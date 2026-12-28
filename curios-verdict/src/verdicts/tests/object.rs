@@ -57,7 +57,7 @@ fn copied(from: &Path, into: &Path) {
 /// The dependency's library, saying `word` beside two declarations that never change.
 fn library_of_three(word: &str) -> String {
     format!(
-        "{}\npub let other: Str = \"other\";\n\npub let third: Str = \"third\";\n",
+        "{}\npub def other: Str = \"other\";\n\npub def third: Str = \"third\";\n",
         library(word)
     )
 }
@@ -167,13 +167,13 @@ fn opening_a_cabinet_writes_nothing_until_a_unit_is_addressed() {
 fn a_lint_stores_no_copy_of_its_source() {
     let source = |binders: &str| {
         let mut text =
-            String::from("use /std/{Nat, Str}\n\npub let message: Str =\n    \"first\";\n");
+            String::from("use /std/{Nat, Str}\n\npub def message: Str =\n    \"first\";\n");
         for index in 0..200 {
             text.push_str(
-                &("\npub let padding_".to_owned() + &index.to_string() + "(n: Nat) -> Nat => n;\n"),
+                &("\npub def padding_".to_owned() + &index.to_string() + "(n: Nat) -> Nat => n;\n"),
             );
         }
-        text.push_str(&("\npub let dropped(".to_owned() + binders + ") -> Nat => n;\n"));
+        text.push_str(&("\npub def dropped(".to_owned() + binders + ") -> Nat => n;\n"));
         text
     };
     let filed = |name: &str, library: &str| {

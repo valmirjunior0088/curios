@@ -18,13 +18,13 @@ fn broken(item: &TopItem) -> &TopBroken {
 
 #[test]
 fn a_broken_item_is_skipped_to_the_next_item() {
-    let items = items("pub let a : Nat = ;\npub let b : Nat = 1;\n");
+    let items = items("pub def a : Nat = ;\npub def b : Nat = 1;\n");
 
     let [first, second] = items.as_slice() else {
         panic!("two items, got {items:?}");
     };
     let first = broken(first);
-    assert_eq!(first.text(), "pub let a : Nat = ;\n");
+    assert_eq!(first.text(), "pub def a : Nat = ;\n");
     assert!(
         first.error.report().message().contains("expected: a term"),
         "{}",
@@ -36,14 +36,14 @@ fn a_broken_item_is_skipped_to_the_next_item() {
 /// A line that begins with no head word is skipped without a word: it is part of the broken text, and the next that does is where the loop resumes.
 #[test]
 fn a_line_that_begins_no_item_is_skipped_silently() {
-    let items = items("pub let a : Nat = ;\nnot an item\n  neither this\nlet b : Nat = 1;\n");
+    let items = items("pub def a : Nat = ;\nnot an item\n  neither this\ndef b : Nat = 1;\n");
 
     let [first, second] = items.as_slice() else {
         panic!("two items, got {items:?}");
     };
     assert_eq!(
         broken(first).text(),
-        "pub let a : Nat = ;\nnot an item\n  neither this\n"
+        "pub def a : Nat = ;\nnot an item\n  neither this\n"
     );
     assert!(matches!(second, TopItem::Let(_)));
 }
@@ -84,62 +84,62 @@ fn a_broken_item_costs_itself_alone() {
     for (broken, text) in [
         (
             "a body left out",
-            "let x : Nat =\nlet y : Nat = 2;\nlet z : Nat = y;\n",
+            "def x : Nat =\ndef y : Nat = 2;\ndef z : Nat = y;\n",
         ),
         (
             "a body left out before a `pub`",
-            "let x : Nat =\npub let y : Nat = 2;\nlet z : Nat = y;\n",
+            "def x : Nat =\npub def y : Nat = 2;\ndef z : Nat = y;\n",
         ),
         (
             "a bracket left open",
-            "pub let x : Nat = (1;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "pub def x : Nat = (1;\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "a bracket opened past the failure",
-            "pub let x : Nat = , (;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "pub def x : Nat = , (;\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "a line of a block string",
-            "pub let x : Str = cat(, \"\"\"\npub let inner : Nat = 1;\n\"\"\");\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "pub def x : Str = cat(, \"\"\"\npub def inner : Nat = 1;\n\"\"\");\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "a block string nothing closes",
-            "pub let x : Str = \"\"\"\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "pub def x : Str = \"\"\"\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "a string whose line a backslash ends",
-            "pub let x : Str = \"a\\\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "pub def x : Str = \"a\\\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "a malformed escape",
-            "pub let x : Str = \"\\u{zz}\";\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "pub def x : Str = \"\\u{zz}\";\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "a documented item",
-            "--- A number.\npub let x : Nat = ;\nlet y : Nat = 2;\n--- Another.\nlet z : Nat = 3;\n",
+            "--- A number.\npub def x : Nat = ;\ndef y : Nat = 2;\n--- Another.\ndef z : Nat = 3;\n",
         ),
         (
             "documented constructors",
-            "induct x : pub Type\n--- One.\n| a(n : )\n--- Two.\n| b()\nend\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "induct x : pub Type\n--- One.\n| a(n : )\n--- Two.\n| b()\nend\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "a local binding at the margin",
-            "pub let x : Nat =\nlet a = 1;\na + ;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "pub def x : Nat =\nlet a = 1;\na + ;\ndef y : Nat = 2;\ndef z : Nat = 3;\n",
         ),
         (
             "an indented file",
-            "  pub let x : Nat = ;\n  let y : Nat = 2;\n  let z : Nat = 3;\n",
+            "  pub def x : Nat = ;\n  def y : Nat = 2;\n  def z : Nat = 3;\n",
         ),
     ] {
         assert_eq!(declared(text), ["broken x", "y", "z"], "{broken}");
 
-        let within = format!("mod inner {{\n{text}}}\nlet after : Nat = 4;\n");
+        let within = format!("mod inner {{\n{text}}}\ndef after : Nat = 4;\n");
         assert_eq!(
             declared(&within),
             ["inner { broken x, y, z }", "after"],
             "{broken}, in an inline module"
         );
-        let deeper = format!("mod outer {{\n{within}}}\nlet last : Nat = 5;\n");
+        let deeper = format!("mod outer {{\n{within}}}\ndef last : Nat = 5;\n");
         assert_eq!(
             declared(&deeper),
             ["outer { inner { broken x, y, z }, after }", "last"],
@@ -153,39 +153,43 @@ fn a_broken_item_costs_itself_alone() {
 fn an_item_on_a_broken_ones_line_is_read_where_its_head_begins_no_term() {
     for (text, read) in [
         (
-            "pub let x : Nat = ; pub let y : Nat = 2;\nlet z : Nat = y;\n",
+            "pub def x : Nat = ; pub def y : Nat = 2;\ndef z : Nat = y;\n",
             vec!["broken x", "y", "z"],
         ),
         (
-            "let x : Nat = ; struct S : Type { n : Nat }\nlet z : Nat = 3;\n",
+            "def x : Nat = ; struct S : Type { n : Nat }\ndef z : Nat = 3;\n",
             vec!["broken x", "S", "z"],
         ),
         (
-            "mod m { pub let x : Nat = ; pub let y : Nat = 2; }\nlet z : Nat = 3;\n",
+            "mod m { pub def x : Nat = ; pub def y : Nat = 2; }\ndef z : Nat = 3;\n",
             vec!["m { broken x, y }", "z"],
         ),
         (
-            "let x : Nat = ; let y : Nat = 2;\nlet z : Nat = 3;\n",
+            "def x : Nat = ; def y : Nat = 2;\ndef z : Nat = 3;\n",
+            vec!["broken x", "y", "z"],
+        ),
+        (
+            "def x : Nat = ; test y => 1;\ndef z : Nat = 3;\n",
             vec!["broken x", "z"],
         ),
         (
-            "let x : Nat = f(; pub let y : Nat = 2;\nlet z : Nat = 3;\n",
+            "def x : Nat = f(; pub def y : Nat = 2;\ndef z : Nat = 3;\n",
             vec!["broken x", "z"],
         ),
         (
-            "let x : Nat = , \"; pub let q : Nat = 1;\";\nlet z : Nat = 3;\n",
+            "def x : Nat = , \"; pub def q : Nat = 1;\";\ndef z : Nat = 3;\n",
             vec!["broken x", "z"],
         ),
         (
-            "let x : Nat = , -- ; pub let q : Nat = 1;\nlet z : Nat = 3;\n",
+            "def x : Nat = , -- ; pub def q : Nat = 1;\ndef z : Nat = 3;\n",
             vec!["broken x", "z"],
         ),
         (
-            "pub let x : Nat = ; pub and w : Nat = 1;\nlet z : Nat = 3;\n",
+            "pub def x : Nat = ; pub and w : Nat = 1;\ndef z : Nat = 3;\n",
             vec!["broken x", "broken", "z"],
         ),
         (
-            "pub mod m { pub let x : Nat = ; pub let y : Nat = 2; }\nlet z : Nat = 3;\n",
+            "pub mod m { pub def x : Nat = ; pub def y : Nat = 2; }\ndef z : Nat = 3;\n",
             vec!["m { broken x, y }", "z"],
         ),
     ] {
@@ -198,15 +202,15 @@ fn an_item_on_a_broken_ones_line_is_read_where_its_head_begins_no_term() {
 fn text_of_a_module_that_is_no_item_is_a_broken_item() {
     for (text, read) in [
         (
-            "let x : Nat = 1;\n%%%\nlet y : Nat = 2;\n",
+            "def x : Nat = 1;\n%%%\ndef y : Nat = 2;\n",
             ["x", "broken", "y"],
         ),
         (
-            "let x : Nat = 1;\nlet y : Nat = 2;\n%%%\n",
+            "def x : Nat = 1;\ndef y : Nat = 2;\n%%%\n",
             ["x", "y", "broken"],
         ),
         (
-            "let x : Nat = ;\nlet y = 1;\nlet z : Nat = 2;\n",
+            "def x : Nat = ;\nlet y = 1;\ndef z : Nat = 2;\n",
             ["broken x", "broken y", "z"],
         ),
     ] {
@@ -223,7 +227,7 @@ fn an_uncommitted_failure_still_ends_the_loop() {
 
 #[test]
 fn a_broken_item_names_what_its_head_declared() {
-    let by_let = items("pub let broken : Nat = ;\n");
+    let by_let = items("pub def broken : Nat = ;\n");
     assert_eq!(
         broken(&by_let[0])
             .declares
@@ -241,7 +245,7 @@ fn a_broken_item_names_what_its_head_declared() {
         Some("Bad")
     );
 
-    let by_nothing = items("pub let = 1;\n");
+    let by_nothing = items("pub def = 1;\n");
     assert!(broken(&by_nothing[0]).declares.is_none());
 }
 
@@ -249,12 +253,12 @@ fn a_broken_item_names_what_its_head_declared() {
 #[test]
 fn a_let_with_two_words_for_a_name_says_neither() {
     for (source, declares) in [
-        ("pub let mut b: Nat = 1;\n", None),
-        ("pub let b Nat = 1;\n", None),
-        ("pub let my-b: Nat = 1;\n", None),
-        ("pub let b[A](a: A) -> A => a;\n", Some("b")),
-        ("pub let b<A>(a: A) -> A => a;\n", Some("b")),
-        ("pub let b{A: Type}(a: A) -> A => a;\n", Some("b")),
+        ("pub def mut b: Nat = 1;\n", None),
+        ("pub def b Nat = 1;\n", None),
+        ("pub def my-b: Nat = 1;\n", None),
+        ("pub def b[A](a: A) -> A => a;\n", Some("b")),
+        ("pub def b<A>(a: A) -> A => a;\n", Some("b")),
+        ("pub def b{A: Type}(a: A) -> A => a;\n", Some("b")),
     ] {
         let read = items(source);
 
@@ -286,7 +290,7 @@ satisfy Show(Two) { show(x) => let f() -> Str => "a"; let g() -> Str => ; f() }
         ),
     ] {
         assert_eq!(
-            declared(&format!("{broken}let g(n: Nat) -> Nat => n;\n")),
+            declared(&format!("{broken}def g(n: Nat) -> Nat => n;\n")),
             read,
             "{broken}"
         );
@@ -299,15 +303,15 @@ fn a_broken_item_ends_no_later_than_its_module() {
     for (broken, text) in [
         (
             "a brace within a block string",
-            "mod m {\n    let x : Str = cat(, \"\"\"\n    }\n    \"\"\");\n    let y : Nat = 1;\n}\nlet z : Nat = 2;\n",
+            "mod m {\n    def x : Str = cat(, \"\"\"\n    }\n    \"\"\");\n    def y : Nat = 1;\n}\ndef z : Nat = 2;\n",
         ),
         (
             "a brace of the item's own",
-            "mod m {\n    let x : { a : Nat } = ;\n    let y : Nat = 1;\n}\nlet z : Nat = 2;\n",
+            "mod m {\n    def x : { a : Nat } = ;\n    def y : Nat = 1;\n}\ndef z : Nat = 2;\n",
         ),
         (
             "a brace of the item's own, written at the margin",
-            "mod m {\n    let x : { a : Nat\n} = ;\n    let y : Nat = 1;\n}\nlet z : Nat = 2;\n",
+            "mod m {\n    def x : { a : Nat\n} = ;\n    def y : Nat = 1;\n}\ndef z : Nat = 2;\n",
         ),
     ] {
         assert_eq!(declared(text), ["m { broken x, y }", "z"], "{broken}");
@@ -316,15 +320,15 @@ fn a_broken_item_ends_no_later_than_its_module() {
     for (broken, text) in [
         (
             "a body left out",
-            "mod m {\n    let y : Nat = 1;\n    let x : Nat =\n}\nlet z : Nat = 2;\n",
+            "mod m {\n    def y : Nat = 1;\n    def x : Nat =\n}\ndef z : Nat = 2;\n",
         ),
         (
             "a brace left open before the failure",
-            "mod m {\n    let y : Nat = 1;\n    let x : { a : Nat\n}\nlet z : Nat = 2;\n",
+            "mod m {\n    def y : Nat = 1;\n    def x : { a : Nat\n}\ndef z : Nat = 2;\n",
         ),
         (
             "a brace left open and read past",
-            "mod m {\n    let y : Nat = 1;\n    let x : { a : Nat, ;\n}\nlet z : Nat = 2;\n",
+            "mod m {\n    def y : Nat = 1;\n    def x : { a : Nat, ;\n}\ndef z : Nat = 2;\n",
         ),
     ] {
         assert_eq!(declared(text), ["m { y, broken x }", "z"], "{broken}");
@@ -335,7 +339,7 @@ fn a_broken_item_ends_no_later_than_its_module() {
 #[test]
 fn two_modules_closed_on_one_line_end_past_a_brace_left_open() {
     assert_eq!(
-        declared("mod a {\n    mod b {\n        let x : { n : Nat\n}}\nlet z : Nat = 2;\n"),
+        declared("mod a {\n    mod b {\n        def x : { n : Nat\n}}\ndef z : Nat = 2;\n"),
         ["a { b { broken x } }", "z"]
     );
 }
@@ -345,26 +349,26 @@ fn two_modules_closed_on_one_line_end_past_a_brace_left_open() {
 fn a_module_left_open_ends_where_its_neighbour_begins() {
     for (text, read) in [
         (
-            "mod m {\n    let x : Nat = 1;\n\nlet y : Nat = 2;\nmod n {\n    let z : Nat = 3;\n}\n",
+            "mod m {\n    def x : Nat = 1;\n\ndef y : Nat = 2;\nmod n {\n    def z : Nat = 3;\n}\n",
             ["m { x, broken }", "y", "n { z }"].as_slice(),
         ),
         (
-            "mod m {\n    let x : Nat = ;\n\nlet y : Nat = 2;\n",
+            "mod m {\n    def x : Nat = ;\n\ndef y : Nat = 2;\n",
             &["m { broken x, broken }", "y"],
         ),
         (
-            "mod m {\n    mod n {\n        let x : Nat = 1;\n\n    let y : Nat = 2;\n}\nlet z : Nat = 3;\n",
+            "mod m {\n    mod n {\n        def x : Nat = 1;\n\n    def y : Nat = 2;\n}\ndef z : Nat = 3;\n",
             &["m { n { x, broken }, y }", "z"],
         ),
         (
-            "mod m {\n    mod n {\n        let x : Nat = 1;\n}\nlet z : Nat = 3;\n",
+            "mod m {\n    mod n {\n        def x : Nat = 1;\n}\ndef z : Nat = 3;\n",
             &["m { n { x }, broken }", "z"],
         ),
     ] {
         assert_eq!(declared(text), read, "{text}");
     }
 
-    let program = Entrypoint::parse(&Source::inline("mod m {\n    let x : Nat = 1;\n\nx\n"))
+    let program = Entrypoint::parse(&Source::inline("mod m {\n    def x : Nat = 1;\n\nx\n"))
         .expect("the final term is the program's");
     assert_eq!(declared_by(&program.module.items), ["m { x, broken }"]);
 }
@@ -374,15 +378,15 @@ fn a_module_left_open_ends_where_its_neighbour_begins() {
 fn a_malformed_comment_beside_a_brace_costs_its_module_no_item() {
     for (text, read) in [
         (
-            "mod m {\n    let x : Nat = 1;\n}\n--a\n-- b\n--c\nlet y : Nat = 2;\n",
+            "mod m {\n    def x : Nat = 1;\n}\n--a\n-- b\n--c\ndef y : Nat = 2;\n",
             ["m { x, broken, broken }", "y"],
         ),
         (
-            "mod m {\n    --a\n    let x : Nat = 1;\n}\nlet y : Nat = 2;\n",
+            "mod m {\n    --a\n    def x : Nat = 1;\n}\ndef y : Nat = 2;\n",
             ["m { broken, x }", "y"],
         ),
         (
-            "mod m {\nmod n {\nlet x : Nat = 1;\n}\n--a\n}\n--b\nlet y : Nat = 2;\n",
+            "mod m {\nmod n {\ndef x : Nat = 1;\n}\n--a\n}\n--b\ndef y : Nat = 2;\n",
             ["m { n { x, broken }, broken }", "y"],
         ),
     ] {
@@ -394,8 +398,8 @@ fn a_malformed_comment_beside_a_brace_costs_its_module_no_item() {
 #[test]
 fn a_closed_module_holds_its_items_at_any_column() {
     for text in [
-        "    mod m {\n        let x : Nat = 1;\n    let y : Nat = 2;\n}\nlet z : Nat = 3;\n",
-        "  mod m {\n    let x : Nat = 1;\nlet y : Nat = 2;\n    }\nlet z : Nat = 3;\n",
+        "    mod m {\n        def x : Nat = 1;\n    def y : Nat = 2;\n}\ndef z : Nat = 3;\n",
+        "  mod m {\n    def x : Nat = 1;\ndef y : Nat = 2;\n    }\ndef z : Nat = 3;\n",
     ] {
         assert_eq!(declared(text), ["m { x, y }", "z"], "{text}");
     }
@@ -431,7 +435,7 @@ fn modules_left_open_one_in_another_are_each_told_of_their_brace() {
 /// A formatter, and a package reading what its header declares, act on no module with a hole in it, however deep the hole is.
 #[test]
 fn a_whole_reading_refuses_a_broken_item_at_any_depth() {
-    let text = "mod m {\n    mod n {\n        let x : Nat = ;\n    }\n}\n";
+    let text = "mod m {\n    mod n {\n        def x : Nat = ;\n    }\n}\n";
 
     let read = text.parse::<Module>().unwrap_err();
     let formatted = parse_for_format(&Source::inline(text))
@@ -447,9 +451,9 @@ fn a_whole_reading_refuses_a_broken_item_at_any_depth() {
 #[test]
 fn a_text_ending_in_a_module_is_a_module_where_that_module_is_closed() {
     for (text, form) in [
-        ("mod m {\n    let x : Nat = ;\n}\n", Form::Module),
-        ("mod m {\n    let x : Nat = ;\n", Form::Program),
-        ("mod m {\n    let x : Nat = 1;\n", Form::Program),
+        ("mod m {\n    def x : Nat = ;\n}\n", Form::Module),
+        ("mod m {\n    def x : Nat = ;\n", Form::Program),
+        ("mod m {\n    def x : Nat = 1;\n", Form::Program),
     ] {
         assert_eq!(
             Form::of(&Source::inline(text), WrittenIn::Program),
@@ -461,7 +465,7 @@ fn a_text_ending_in_a_module_is_a_module_where_that_module_is_closed() {
 
 #[test]
 fn the_whole_or_nothing_reading_refuses_at_the_first_broken_item() {
-    let error = "pub let a : Nat = ;\npub let b : Nat = 1;"
+    let error = "pub def a : Nat = ;\npub def b : Nat = 1;"
         .parse::<Module>()
         .unwrap_err();
 
@@ -482,7 +486,7 @@ fn the_whole_or_nothing_reading_refuses_at_the_first_broken_item() {
 fn a_loose_module_holds_each_broken_item() {
     let source = Source::named(
         SourceName::stdin(),
-        "let a : Nat = (1 +;\npub let b : Nat = 2;\nlet c : Nat = );\npub let d : Nat = 4;\n",
+        "def a : Nat = (1 +;\npub def b : Nat = 2;\ndef c : Nat = );\npub def d : Nat = 4;\n",
     );
 
     assert_eq!(Form::of(&source, WrittenIn::Program), Form::Module);
@@ -502,7 +506,7 @@ fn a_loose_module_holds_each_broken_item() {
 fn a_broken_last_item_reports_itself_rather_than_the_missing_tail() {
     let unread = Entrypoint::parse(&Source::named(
         SourceName::stdin(),
-        "pub let a : Nat = ;\n/std/print(\"\")\n",
+        "pub def a : Nat = ;\n/std/print(\"\")\n",
     ))
     .expect_err("the tail was swallowed");
     let error = unread.first();
@@ -529,7 +533,7 @@ fn a_broken_last_item_reports_itself_rather_than_the_missing_tail() {
 fn a_program_that_lost_its_final_term_reports_each_broken_item() {
     let unread = Entrypoint::parse(&Source::named(
         SourceName::stdin(),
-        "let a : Nat = (1 +;\nlet b : Nat = 2;\nlet c : Nat = );\n/std/print(\"\")\n",
+        "def a : Nat = (1 +;\ndef b : Nat = 2;\ndef c : Nat = );\n/std/print(\"\")\n",
     ))
     .expect_err("the final term was taken");
 
@@ -548,7 +552,7 @@ fn a_program_that_lost_its_final_term_reports_each_broken_item() {
 fn a_final_term_that_does_not_read_is_told_after_each_broken_item() {
     let unread = Entrypoint::parse(&Source::named(
         SourceName::stdin(),
-        "pub let x : Nat = ;\npub let y : Nat = 2;\n\"\"\"x\n",
+        "pub def x : Nat = ;\npub def y : Nat = 2;\n\"\"\"x\n",
     ))
     .expect_err("neither `x` nor the term reads");
 
@@ -566,11 +570,11 @@ fn a_final_term_that_does_not_read_is_told_after_each_broken_item() {
 #[test]
 fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
     for (failing, wanted) in [
-        ("let b(n : Nat) -> Nat => n\n", "expected: `;`"),
-        ("let b : Nat = 1\n", "expected: `;`"),
-        ("let b(n : Nat) -> Nat => n +;\n", "expected: a term"),
+        ("def b(n : Nat) -> Nat => n\n", "expected: `;`"),
+        ("def b : Nat = 1\n", "expected: `;`"),
+        ("def b(n : Nat) -> Nat => n +;\n", "expected: a term"),
     ] {
-        let items = items(&format!("let a : Nat = 1;\n{failing}let c : Nat = 3;\n"));
+        let items = items(&format!("def a : Nat = 1;\n{failing}def c : Nat = 3;\n"));
 
         let [first, second, third] = items.as_slice() else {
             panic!("three items, got {items:?}");
@@ -614,25 +618,25 @@ fn quoted(text: &str) -> Vec<&str> {
 #[test]
 fn a_private_item_broken_in_its_signature_costs_one_item() {
     for (failing, slip) in [
-        ("let b: Option(List(Nat) = none();", "="),
-        ("let b(n: List(Nat; 1)) -> Nat => n;", ";"),
-        ("let b(n: List(Nat, m: Nat) -> Nat => n;", ":"),
-        ("let b(n: Nat -> Nat => n;", "->"),
-        ("let b(n: Nat, m( Nat) -> Nat => n;", "->"),
-        ("let b(n(: Nat) -> Nat => n;", ":"),
-        ("let b(use Show(Nat; 1)) -> Nat => 1;", ";"),
-        ("let b(n: Nat) -> Option(List(Nat) => none();", "=>"),
+        ("def b: Option(List(Nat) = none();", "="),
+        ("def b(n: List(Nat; 1)) -> Nat => n;", ";"),
+        ("def b(n: List(Nat, m: Nat) -> Nat => n;", ":"),
+        ("def b(n: Nat -> Nat => n;", "->"),
+        ("def b(n: Nat, m( Nat) -> Nat => n;", "->"),
+        ("def b(n(: Nat) -> Nat => n;", ":"),
+        ("def b(use Show(Nat; 1)) -> Nat => 1;", ";"),
+        ("def b(n: Nat) -> Option(List(Nat) => none();", "=>"),
         ("satisfy (n: List(Nat; 1)) -> Show(Nat) { show = n }", ";"),
         ("satisfy (use Show(Nat; 1)) -> Show(Nat) { show = 1 }", ";"),
     ] {
-        let publics: &[&str] = match failing.starts_with("let") {
+        let publics: &[&str] = match failing.starts_with("def") {
             true => &["", "pub "],
             false => &[""],
         };
         for public in publics {
             assert_eq!(
                 quoted(&format!(
-                    "let a: Nat = 1;\n{public}{failing}\nlet c: Nat = );\n1"
+                    "def a: Nat = 1;\n{public}{failing}\ndef c: Nat = );\n1"
                 )),
                 [slip, ")"],
                 "{public}{failing}"
@@ -673,7 +677,7 @@ fn text_neither_an_item_nor_the_final_term_opens_with_costs_one_item() {
         ("pubb let b: Nat = 1;", "pubb let b: Nat = 1;"),
     ] {
         assert_eq!(
-            told_from(&format!("let a: Nat = 1;\n{failing}\nlet c: Nat = );\n1")),
+            told_from(&format!("def a: Nat = 1;\n{failing}\ndef c: Nat = );\n1")),
             [slip, ");"],
             "{failing}"
         );
@@ -687,12 +691,12 @@ fn an_item_that_may_have_been_the_final_terms_refuses_its_program_alone() {
         "",
         "b",
         "let c = b; c",
-        "let c: Nat = b!;\nc",
-        "let c: Nat = 1;\nlet c: Str = \"a\";\nc",
-        "pub let c: Nat = 1;\nc",
+        "def c: Nat = b!;\nc",
+        "def c: Nat = 1;\ndef c: Str = \"a\";\nc",
+        "pub def c: Nat = 1;\nc",
     ] {
         for failing in ["let b <- read();", "let b Nat = 1;", "lett b: Nat = 1;"] {
-            let text = format!("let a: Nat = 1;\n{failing}\n{following}");
+            let text = format!("def a: Nat = 1;\n{failing}\n{following}");
             let source = Source::inline(&text);
 
             let unread = Entrypoint::parse(&source).expect_err(&text);
@@ -705,7 +709,7 @@ fn an_item_that_may_have_been_the_final_terms_refuses_its_program_alone() {
         }
     }
 
-    let own = "let a: Nat = 1;\npub let b Nat = 1;\nlet c: Nat = b!;\nc";
+    let own = "def a: Nat = 1;\npub def b Nat = 1;\ndef c: Nat = b!;\nc";
     let program = Entrypoint::parse(&Source::inline(own)).expect("its final term is known");
     assert_eq!(program.module.unread().len(), 1);
 }
@@ -713,11 +717,11 @@ fn an_item_that_may_have_been_the_final_terms_refuses_its_program_alone() {
 /// A `let` neither reading opens is a broken item's text where that item, its value left out, was read on into it: the one mistake is told once, and what follows is read. Past where the item broke it is another mistake, and may be the final term's.
 #[test]
 fn a_let_a_broken_item_was_read_into_contests_nothing() {
-    let into = "let a: Nat =\nlet b\nlet c: Nat = b;\nc";
+    let into = "def a: Nat =\nlet b\ndef c: Nat = b;\nc";
     let program = Entrypoint::parse(&Source::inline(into)).expect("its final term is known");
     assert_eq!(program.module.unread().len(), 1);
 
-    let past = "let a: Nat = 1 1;\nlet b <- read();\nlet c: Nat = b!;\nc";
+    let past = "def a: Nat = 1 1;\nlet b <- read();\ndef c: Nat = b!;\nc";
     let unread = Entrypoint::parse(&Source::inline(past)).expect_err("`b` may be the term's");
     assert_eq!(unread.reports().len(), 2);
 }
@@ -738,9 +742,8 @@ fn a_program_of_broken_items_and_a_long_chain_are_each_read_once() {
 #[test]
 fn a_mistake_two_items_are_broken_by_is_told_once() {
     for (text, slip) in [
-        ("let a: Nat =\nlet b: Nat\nlet c: Nat = 1;\n1", "let"),
-        ("let a: Nat =\nlet b: Nat = (1, 2;\nlet c: Nat = 1;\n1", ";"),
-        ("let a: Nat =\nlet b: Nat = (1, 2;", ";"),
+        ("def a: Nat =\nsatisfy(use Show(A;\ndef c: Nat = 1;\n1", ";"),
+        ("def a: Nat =\nsatisfy(use Show(A;", ";"),
     ] {
         assert_eq!(quoted(text), [slip], "{text}");
     }
@@ -755,7 +758,7 @@ fn a_tail_that_opens_as_a_private_item_does_is_still_a_tail() {
         "satisfy(1 + 2, use shown + 1, @_)",
         "let x = 1; x",
     ] {
-        let program = format!("let a: Nat = 1;\n{tail}")
+        let program = format!("def a: Nat = 1;\n{tail}")
             .parse::<Entrypoint>()
             .unwrap_or_else(|error| panic!("{tail}\n{}", error.report().render()));
 
@@ -769,7 +772,7 @@ fn a_tail_that_opens_as_a_private_item_does_is_still_a_tail() {
 /// A `concept`'s fall-through ends at its label, as a `test`'s does: past it a broken concept is its own diagnosis, and the items around it are still read.
 #[test]
 fn a_private_concept_broken_past_its_label_costs_one_item() {
-    let items = items("concept Shape(A : Type) { area(A) -> Nat }\nlet c : Nat = 3;\n");
+    let items = items("concept Shape(A : Type) { area(A) -> Nat }\ndef c : Nat = 3;\n");
 
     let [first, second] = items.as_slice() else {
         panic!("two items, got {items:?}");
@@ -794,7 +797,7 @@ fn a_private_concept_broken_past_its_label_costs_one_item() {
 /// `concept` stays a contextual word: a program whose tail calls a function of that name holds no broken concept.
 #[test]
 fn a_tail_that_calls_a_function_named_concept_is_still_a_tail() {
-    let entrypoint = "let concept(n : Nat) -> Nat => n;\nconcept(1)"
+    let entrypoint = "def concept(n : Nat) -> Nat => n;\nconcept(1)"
         .parse::<Entrypoint>()
         .unwrap();
 

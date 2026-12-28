@@ -3,7 +3,7 @@ use /std/{Bytes, Byte, Nat, Option, Map, Show, Spell, Test}
 use /std/Bool/{Holds}
 
 -- The third byte of a run at least three long: `Bytes/get` asks a bound on the length of the bytes, and the count makes one on `n` that bound.
-let third(@n: Nat, b: Bytes/Sized(n), @ok: Holds(2 < n)) -> Byte =>
+def third(@n: Nat, b: Bytes/Sized(n), @ok: Holds(2 < n)) -> Byte =>
     Bytes/get(b.bytes, 2);
 
 -- The count is a bound, so a literal at the length its type states needs no proof of it.

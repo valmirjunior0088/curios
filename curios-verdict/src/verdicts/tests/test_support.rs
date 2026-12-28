@@ -163,7 +163,7 @@ pub fn project(name: &str) -> Temporary {
 /// The dependency's library, saying `word`.
 pub fn library(word: &str) -> String {
     fill!(
-        "use /std/{Str}\n\npub let message: Str =\n    \"${word}\";\n",
+        "use /std/{Str}\n\npub def message: Str =\n    \"${word}\";\n",
         word
     )
 }
@@ -187,7 +187,7 @@ pub fn filed(root: &Path) -> Vec<Vec<u8>> {
 }
 
 /// An entry with a declaration of its own, so the unit of its declarations holds something.
-pub const DECLARING_ENTRY: &str = "use /std/{Fmt, Str}\nuse /shape/{message}\n\nlet twice: Str = Str/concat(message, message);\n\nFmt/print(\"%\\n\")(twice)\n";
+pub const DECLARING_ENTRY: &str = "use /std/{Fmt, Str}\nuse /shape/{message}\n\ndef twice: Str = Str/concat(message, message);\n\nFmt/print(\"%\\n\")(twice)\n";
 
 /// The cabinet, saying what a fold did with the unit of its entry's own declarations: `reused` where the cabinet handed it back, `recompiled` where it was compiled over a baseline, `compiled` otherwise.
 pub struct Watching<'a> {
@@ -287,7 +287,7 @@ pub fn packs(root: &Path) -> Vec<PathBuf> {
 /// `base`'s `x` as `body` computes it.
 pub fn base_library(body: &str) -> String {
     fill!(
-        "use /std/{Nat}\n\npub let x(n: Nat) -> Nat => ${body};\n",
+        "use /std/{Nat}\n\npub def x(n: Nat) -> Nat => ${body};\n",
         body
     )
 }

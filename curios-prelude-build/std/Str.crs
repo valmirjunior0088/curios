@@ -6,13 +6,13 @@ use utf8/{Scan, classify, step, scan_from, count_scalars, begins_scalars_of, two
 
 --- That bytes are well-formed UTF-8, which is what `Str` carries: what that rests on, from any scan state, and what the operations carry it through.
 pub mod Valid
-pub use Valid/{let Valid}
+pub use Valid/{def Valid}
 
 --- A position in text: a byte offset at which a character may begin, typed by the text it belongs to.
 ---
 --- Deciding one reads a single byte; that such an offset is where valid text divides into valid text is `Valid/before` and `Valid/after`.
 pub mod At
-pub use At/{let At}
+pub use At/{def At}
 
 -- The rules of UAX #29 that decide where an extended grapheme cluster ends, which a step to a cluster's end and the walk through all of them read.
 mod grapheme
@@ -23,15 +23,15 @@ use search/{seek, occurrence, first_occurrence, back_over}
 
 --- How many characters, not bytes, with how a concatenation's count is its halves'.
 pub mod length
-pub use length/{let length}
+pub use length/{def length}
 
 --- The order of two texts, by code point, and its laws.
 pub mod ord
-pub use ord/{let ord}
+pub use ord/{def ord}
 
 --- A normalization form of UAX #15, which `normalize` brings a text to.
 pub mod Form
-pub use Form/{let Form}
+pub use Form/{def Form}
 
 -- How a text is brought to a normalization form: each character decomposed, the marks put in canonical order, and the result composed again where the form composes.
 mod normalization
@@ -52,12 +52,12 @@ pub struct Str: pub Type {
 }
 
 --- The UTF-8 bytes.
-pub let to_bytes(s: Str) -> Bytes =>
+pub def to_bytes(s: Str) -> Bytes =>
     s.bytes;
 
 -- Each byte is put to `scan_from` by itself rather than to `step`: only bytes that are not text are read here, and a second caller of `step` would keep it from being folded into the scan every `try_of_bytes` runs.
 --- How many of the bytes read so far are text once `rest` has been read from `sc`. On a byte UTF-8 does not admit, or at an end inside a character, it is `last`, the last offset that fell between characters. `read` counts the bytes before `rest`.
-let text_before(sc: Scan, rest: Bytes, read: Nat, last: Nat) -> Nat =>
+def text_before(sc: Scan, rest: Bytes, read: Nat, last: Nat) -> Nat =>
     match rest
     | 0x[] => last
     | 0x[h, ..t] =>
@@ -69,18 +69,18 @@ let text_before(sc: Scan, rest: Bytes, read: Nat, last: Nat) -> Nat =>
     end;
 
 --- The text the bytes encode, or where they stop being text: the length of their longest prefix that is well-formed UTF-8, which is where the first character that is not begins.
-pub let try_of_bytes(b: Bytes) -> Result(Nat, Str) =>
+pub def try_of_bytes(b: Bytes) -> Result(Nat, Str) =>
     match Valid/try(Scan/lead(), b)
     | some(v) => Result/success(Str { bytes = b })
     | none() => Result/failure(text_before(Scan/lead(), b, 0, 0))
     end;
 
 -- U+FFFD, which stands where bytes are no text.
-let replacement: Char =
+def replacement: Char =
     '\u{FFFD}';
 
 -- The character the scalar `n` is, or U+FFFD where it is none.
-let scalar(n: Nat) -> Char =>
+def scalar(n: Nat) -> Char =>
     match Char/try_of_nat(n) | some(c) => c | none() => replacement end;
 
 -- Where a decoding that replaces what is not text stands.
@@ -94,7 +94,7 @@ struct Decoding: Type {
 }
 
 -- A decoding of the characters `read` after `c` begins a character.
-let begun(c: Byte, read: List(Char)) -> Decoding =>
+def begun(c: Byte, read: List(Char)) -> Decoding =>
     match classify(c)
     | ascii() => Decoding { scan = Scan/lead(), bits = 0, read = [scalar(Byte/to_nat(c)), ..read] }
     | lead(count, lo, hi, payload) =>
@@ -103,7 +103,7 @@ let begun(c: Byte, read: List(Char)) -> Decoding =>
     end;
 
 -- `at` with `c` read: a byte the character in flight admits goes into it, and one it does not ends it as U+FFFD and begins anew.
-let replaced(c: Byte, at: Decoding) -> Decoding =>
+def replaced(c: Byte, at: Decoding) -> Decoding =>
     let Decoding { scan, bits, read } = at;
     let n = Byte/to_nat(c);
     match scan
@@ -122,7 +122,7 @@ let replaced(c: Byte, at: Decoding) -> Decoding =>
     end;
 
 --- The text the bytes encode, each maximal ill-formed subsequence replaced by U+FFFD as Unicode's substitution practice and the Encoding Standard's UTF-8 decoder replace it: one for a byte no character begins with, one for a character a byte it cannot hold cuts short, and one for a character the bytes end inside. Well-formed bytes are the text they are.
-pub let of_bytes_lossy(b: Bytes) -> Str =>
+pub def of_bytes_lossy(b: Bytes) -> Str =>
     match try_of_bytes(b)
     | success(s) => s
     | failure(_) =>
@@ -134,32 +134,32 @@ pub let of_bytes_lossy(b: Bytes) -> Str =>
     end;
 
 --- The one-character string.
-pub let of_char(c: Char) -> Str =>
+pub def of_char(c: Char) -> Str =>
     Str { bytes = Char/to_utf8(c), @valid = Valid/encoded(c) };
 
 --- Equal bytes are equal strings.
-pub let eq_of_bytes(a: Str, b: Str, p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
+pub def eq_of_bytes(a: Str, b: Str, p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
     let refl() = p;
     Eq/refl();
 
 --- `a` then `b`.
-pub let concat(a: Str, b: Str) -> Str =>
+pub def concat(a: Str, b: Str) -> Str =>
     Str { bytes = 0x[..a.bytes, ..b.bytes], @valid = Valid/concat(a.valid, b.valid) };
 
 --- The text before `at`, cut in O(1).
-pub let before(s: Str, at: At(s)) -> Str =>
+pub def before(s: Str, at: At(s)) -> Str =>
     Str {
         bytes = Bytes/slice(s.bytes, 0, at.offset, @at.within),
         @valid = Valid/before(s.valid, at.offset, at.within, at.boundary) };
 
 --- The text from `at` on, cut in O(1).
-pub let after(s: Str, at: At(s)) -> Str =>
+pub def after(s: Str, at: At(s)) -> Str =>
     Str {
         bytes = Bytes/drop(s.bytes, at.offset, @at.within),
         @valid = Valid/after(s.valid, at.offset, at.within, at.boundary) };
 
 --- The text from `from` to `to`, cut in O(1): what lies before `to` in the text after `from`.
-pub let between(s: Str, from: At(s), to: At(s), @ordered: Holds(from.offset <= to.offset)) -> Str =>
+pub def between(s: Str, from: At(s), to: At(s), @ordered: Holds(from.offset <= to.offset)) -> Str =>
     let count = to.offset - from.offset;
     let within: Holds(from.offset + count <= Bytes/length(s.bytes)) = prove();
     Str {
@@ -171,7 +171,7 @@ pub let between(s: Str, from: At(s), to: At(s), @ordered: Holds(from.offset <= t
 
 -- One walk over the characters, which carries where the cluster in hand began: walked cluster by cluster, each character that opens one would be read twice and its class asked twice, as the end of the cluster before it and as its own beginning. So this loop and `At/next_grapheme`'s stand side by side over the rules they share; one under both would hand what is left of the walk to each cluster as a function.
 --- `s` as its extended grapheme clusters, in order: what a reader sees as its characters, each a letter with its marks, an emoji sequence or a flag as one, by the boundaries of [`At/next_grapheme`].
-pub let graphemes(s: Str) -> List(Str) =>
+pub def graphemes(s: Str) -> List(Str) =>
     match At/try_next(s, At/start(s))
     | none() => []
     | some(first) =>
@@ -212,38 +212,38 @@ pub let graphemes(s: Str) -> List(Str) =>
     end;
 
 --- The concatenation, in order.
-pub let flatten(parts: List(Str)) -> Str =>
+pub def flatten(parts: List(Str)) -> Str =>
     List/fold(parts, "", (p, acc) => concat(acc, p));
 
 --- Whether the two are equal.
-pub let eql(a: Str, b: Str) -> Bool =>
+pub def eql(a: Str, b: Str) -> Bool =>
     to_bytes(a) == to_bytes(b);
 
-let lower_ascii_bytes(b: Bytes) -> Bytes =>
+def lower_ascii_bytes(b: Bytes) -> Bytes =>
     Bytes/fold(b, 0x[], (byte, acc) => 0x[..acc, Byte/to_ascii_lower(byte)]);
 
 --- Equality with ASCII letters compared regardless of case; every other character exactly.
-pub let eql_ignoring_ascii_case(a: Str, b: Str) -> Bool =>
+pub def eql_ignoring_ascii_case(a: Str, b: Str) -> Bool =>
     lower_ascii_bytes(to_bytes(a)) == lower_ascii_bytes(to_bytes(b));
 
 --- `s` in upper case, Unicode's `toUppercase`: each character by its full mapping, `Char/to_upper`, so `straße` becomes `STRASSE`.
-pub let to_upper(s: Str) -> Str =>
+pub def to_upper(s: Str) -> Str =>
     fold(s, "", (c, written) => concat(written, Char/to_upper(c)));
 
 --- `s` folded for caseless comparison, Unicode's `toCasefold`: each character by its full folding, `Char/to_casefold`, so `Straße` and `STRASSE` both become `strasse`.
-pub let to_casefold(s: Str) -> Str =>
+pub def to_casefold(s: Str) -> Str =>
     fold(s, "", (c, written) => concat(written, Char/to_casefold(c)));
 
 --- `s` in the normalization form `form` (UAX #15), so the spellings Unicode calls equivalent become one: `é` written as one character or as `e` and a combining acute accent is the one character under `nfc()` and the two under `nfd()`, and `ﬁ` becomes `fi` under `nfkc()`. `==` stays a comparison of characters, so a program comparing text from a user, a file name or the web normalizes both sides to one form first.
-pub let normalize(s: Str, form: Form) -> Str =>
+pub def normalize(s: Str, form: Form) -> Str =>
     normalized(s, form);
 
 --- Whether `s` is in the normalization form `form` already: whether normalizing it changes nothing.
-pub let is_normalized(s: Str, form: Form) -> Bool =>
+pub def is_normalized(s: Str, form: Form) -> Bool =>
     normalize(s, form) == s;
 
 --- Whether the two are equal regardless of case, Unicode's default caseless matching: their folds are equal, so `Straße` matches `STRASSE`. Every character's case is read, past ASCII too; `eql_ignoring_ascii_case` is the comparison a protocol that folds ASCII alone reads.
-pub let eql_ignoring_case(a: Str, b: Str) -> Bool =>
+pub def eql_ignoring_case(a: Str, b: Str) -> Bool =>
     to_casefold(a) == to_casefold(b);
 
 -- How far `to_lower` has come: the text it has written, whether the last character it read that is not case-ignorable is cased, and a capital sigma it holds back, as what the case-ignorable characters after it lower to, until the next character that is not case-ignorable, or the end, decides whether the sigma ends a word.
@@ -254,7 +254,7 @@ struct Lowering: Type {
 }
 
 --- `s` in lower case, as Unicode's `toLowercase`: each character by its full mapping (`Char/to_lower`), except that a capital sigma ending a word becomes `ς` (`Final_Sigma`: after a cased character and before none, case-ignorable characters skipped), so `ΟΔΟΣ` becomes `οδος`.
-pub let to_lower(s: Str) -> Str =>
+pub def to_lower(s: Str) -> Str =>
     let settled(written: Str, held: Option(Str), next_cased: Bool) -> Str =>
         match held
         | none() => written
@@ -292,7 +292,7 @@ pub let to_lower(s: Str) -> Str =>
 --- `s` written `n` times.
 ---
 --- Half the copies are built once and joined to themselves, with `s` once more where `n` is odd, so `n` copies take a number of joins logarithmic in `n` and hold each half once.
-pub let repeat(s: Str, n: Nat) -> Str =>
+pub def repeat(s: Str, n: Nat) -> Str =>
     match n < 2
     | true => match n | 0 => "" | _ => s end
     | false =>
@@ -302,7 +302,7 @@ pub let repeat(s: Str, n: Nat) -> Str =>
     end;
 
 -- A character is read whole at its lead byte, its continuation bytes in a line rather than a turn each, so no bits of one are carried from a turn to the next. The walk carries the string's validity between characters and reads off it what the scan would find, that the continuation bytes a lead byte owes are there, each in its range, so it tests none of them and a character cut short is no arm at all; every character it hands `f` is built with its proof. The proofs erase.
-let fold_from(@A: Type, f: (Char, A) -> A, b: Bytes, v: Valid(b), acc: A) -> A =>
+def fold_from(@A: Type, f: (Char, A) -> A, b: Bytes, v: Valid(b), acc: A) -> A =>
     match b
     | 0x[] => acc
     | 0x[h, ..t] =>
@@ -361,11 +361,11 @@ let fold_from(@A: Type, f: (Char, A) -> A, b: Bytes, v: Valid(b), acc: A) -> A =
     end;
 
 --- Left to right over the characters with `f(char, acc)`.
-pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
+pub def fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
     fold_from(f, s.bytes, s.valid, init);
 
 --- A walk over `whole` that stands `taken` bytes in, before `passed` and then `t`, stands before `t` once it passes `passed`.
-let passing(
+def passing(
     @whole: Bytes,
     @passed: Bytes,
     @t: Bytes,
@@ -390,7 +390,7 @@ let passing(
                 end));
 
 --- Where a walk over `whole` stops, `taken` bytes in, before `b` and the character `stop` begins it with: valid bytes begin where a character may.
-let stopped(
+def stopped(
     @whole: Str,
     @b: Bytes,
     v: Valid(b),
@@ -406,7 +406,7 @@ let stopped(
 
 --- Where the characters at the front of `b` that `pred` accepts end in `whole`, `b` being what follows its first `taken` bytes, and the first character it refused, or `none` at the end. It decodes as [`fold`] does. Its place in `whole` is carried as proofs only, so the stop is a position of `whole` without a slice being made.
 -- A stop passes the walk's own `b`: filled from the refined type, a hidden argument is `0x[h, ..t]` rebuilt where the walk stands.
-let leading(
+def leading(
     b: Bytes,
     v: Valid(b),
     pred: (Char) -> Bool,
@@ -502,15 +502,15 @@ let leading(
     end;
 
 --- The characters.
-pub let to_list(s: Str) -> List(Char) =>
+pub def to_list(s: Str) -> List(Char) =>
     fold(s, [], (c, acc) => [..acc, c]);
 
 --- The text `chars` spell, in order: what `to_list` reads back.
-pub let of_list(chars: List(Char)) -> Str =>
+pub def of_list(chars: List(Char)) -> Str =>
     flatten(List/map(chars, of_char));
 
 -- `count_scalars` splits at the seam of a concatenation whose first half reads to the end, from whatever state the reading starts in — the strengthening `length/concat` needs to descend a byte, where the state has moved.
-let count_concat(
+def count_concat(
     a: Bytes,
     b: Bytes,
     @s: Scan,
@@ -531,27 +531,27 @@ let count_concat(
     end;
 
 --- Whether there are no characters.
-pub let is_empty(s: Str) -> Bool =>
+pub def is_empty(s: Str) -> Bool =>
     Bytes/is_empty(to_bytes(s));
 
 --- Where the first character `pred` accepts is, or `none`.
-pub let find_index(s: Str, pred: (Char) -> Bool) -> Option(At(s)) =>
+pub def find_index(s: Str, pred: (Char) -> Bool) -> Option(At(s)) =>
     Option/map(seek(s, At/start(s), pred), (found) => found.at);
 
 --- Where `piece` first occurs in `s`, or `none`; the empty piece occurs at the start. A character is searched as the text it spells, `of_char(c)`.
-pub let index_of(s: Str, piece: Str) -> Option(At(s)) =>
+pub def index_of(s: Str, piece: Str) -> Option(At(s)) =>
     Option/map(first_occurrence(s, piece), (found) => found.start);
 
 --- The first character `pred` accepts, or `none`.
-pub let find(s: Str, pred: (Char) -> Bool) -> Option(Char) =>
+pub def find(s: Str, pred: (Char) -> Bool) -> Option(Char) =>
     Option/map(seek(s, At/start(s), pred), (found) => found.char);
 
 --- Whether `piece` occurs in `s`; the empty piece occurs in every text.
-pub let contains(s: Str, piece: Str) -> Bool =>
+pub def contains(s: Str, piece: Str) -> Bool =>
     Option/is_some(first_occurrence(s, piece));
 
 --- `parts` with `sep` between each pair.
-pub let join(parts: List(Str), sep: Str) -> Str =>
+pub def join(parts: List(Str), sep: Str) -> Str =>
     List/balanced(
         List/length(parts),
         "",
@@ -559,7 +559,7 @@ pub let join(parts: List(Str), sep: Str) -> Str =>
         (l, r) => concat(concat(l, sep), r));
 
 --- Bytes are what lies before `k` followed by what lies from `k` on.
-let split_at(
+def split_at(
     b: Bytes,
     k: Nat,
     within: Holds(k <= Bytes/length(b)),
@@ -575,7 +575,7 @@ let split_at(
 
 -- Compared as bytes, UTF-8 encoding each character one way: valid text that holds a valid piece's bytes at a boundary holds its characters, and goes on past them as valid text, so the position past it is a boundary with no character decoded.
 --- Where `piece` follows `from` in `s`: the position past it, which is not before `from`, or `none` when `s` does not hold it there.
-pub let follows(
+pub def follows(
     s: Str,
     from: At(s),
     piece: Str,
@@ -605,7 +605,7 @@ pub let follows(
     end;
 
 --- The position past the longest run of characters from `from` that `pred` accepts, which is not before `from`: one walk over the bytes from `from`, which stops at the first character refused or at the end, its position built where it stops.
-pub let span(
+pub def span(
     s: Str,
     from: At(s),
     pred: (Char) -> Bool,
@@ -616,26 +616,26 @@ pub let span(
     (past = At/of_after(s, from, walked.at), reach = prove());
 
 --- Without leading and trailing whitespace: what `Char/is_whitespace` accepts, Unicode's `White_Space`.
-pub let trim(s: Str) -> Str =>
+pub def trim(s: Str) -> Str =>
     trim_end(trim_start(s));
 
 --- Without leading whitespace, as `trim` reads it.
-pub let trim_start(s: Str) -> Str =>
+pub def trim_start(s: Str) -> Str =>
     match find_index(s, (c) => Bool/not(Char/is_whitespace(c)))
     | some(at) => after(s, at)
     | none() => ""
     end;
 
 --- Without trailing whitespace, as `trim` reads it.
-pub let trim_end(s: Str) -> Str =>
+pub def trim_end(s: Str) -> Str =>
     before(s, back_over(s, At/finish(s), Char/is_whitespace));
 
 --- `s` without `prefix` at its front, or `none` when it does not begin with it.
-pub let strip_prefix(s: Str, prefix: Str) -> Option(Str) =>
+pub def strip_prefix(s: Str, prefix: Str) -> Option(Str) =>
     Option/map(follows(s, At/start(s), prefix), (met) => after(s, met.past));
 
 --- `s` without `suffix` at its end, or `none` when it does not end with it: the bytes where it would begin compared with its own, a valid suffix beginning where a character may.
-pub let strip_suffix(s: Str, suffix: Str) -> Option(Str) =>
+pub def strip_suffix(s: Str, suffix: Str) -> Option(Str) =>
     let n = Bytes/length(suffix.bytes);
     match Bool/holds(n <= Bytes/length(s.bytes))
     | some(_), Bytes/drop(s.bytes, Bytes/length(s.bytes) - n) == suffix.bytes =>
@@ -656,19 +656,19 @@ pub let strip_suffix(s: Str, suffix: Str) -> Option(Str) =>
     end;
 
 --- Whether `s` begins with `prefix`.
-pub let starts_with(s: Str, prefix: Str) -> Bool =>
+pub def starts_with(s: Str, prefix: Str) -> Bool =>
     Option/is_some(strip_prefix(s, prefix));
 
 --- Whether `s` ends with `suffix`.
-pub let ends_with(s: Str, suffix: Str) -> Bool =>
+pub def ends_with(s: Str, suffix: Str) -> Bool =>
     Option/is_some(strip_suffix(s, suffix));
 
 --- The text before the first `sep` and the text after it, or `none` when `sep` does not occur.
-pub let split_once(s: Str, sep: Str) -> Option({Str, Str}) =>
+pub def split_once(s: Str, sep: Str) -> Option({Str, Str}) =>
     Option/map(first_occurrence(s, sep), (found) => (before(s, found.start), after(s, found.past)));
 
 --- The pieces between occurrences of `sep`, the separators dropped; an empty separator splits into characters.
-pub let split(s: Str, sep: Str) -> List(Str) =>
+pub def split(s: Str, sep: Str) -> List(Str) =>
     match Bool/holds(0 < Bytes/length(sep.bytes))
     | none() => List/map(to_list(s), of_char)
     | some(filled) =>
@@ -687,7 +687,7 @@ pub let split(s: Str, sep: Str) -> List(Str) =>
     end;
 
 --- Every occurrence of `from` replaced by `to`, left to right; an empty `from` changes nothing.
-pub let replace(s: Str, from: Str, to: Str) -> Str =>
+pub def replace(s: Str, from: Str, to: Str) -> Str =>
     match Bool/holds(0 < Bytes/length(from.bytes))
     | none() => s
     | some(filled) =>
@@ -708,7 +708,7 @@ pub let replace(s: Str, from: Str, to: Str) -> Str =>
     end;
 
 --- `s` with each character that `with` maps to `some` replaced by its answer. The runs between are copied as slices of `s`, so the result needs no revalidation. Encoders escape through it.
-pub let escape(s: Str, with: (Char) -> Option(Str)) -> Str =>
+pub def escape(s: Str, with: (Char) -> Option(Str)) -> Str =>
     At/forward(
         (at) => (written: Str, run: At(s), ordered: Holds(run.offset <= at.offset)) -> Str,
         (at, again) =>
@@ -731,7 +731,7 @@ pub let escape(s: Str, with: (Char) -> Option(Str)) -> Str =>
         Nat/le/refl(0));
 
 --- The lines: split on newlines, one trailing carriage return dropped from each, and a final newline closing the last line rather than opening an empty one.
-pub let lines(s: Str) -> List(Str) =>
+pub def lines(s: Str) -> List(Str) =>
     let strip(line: Str) -> Str =>
         match strip_suffix(line, "\r")
         | some(bare) => bare
@@ -756,15 +756,15 @@ pub let lines(s: Str) -> List(Str) =>
         []);
 
 --- `s` widened to `n` characters with `c` at the front; a string already that wide is unchanged.
-pub let pad_start(s: Str, n: Nat, c: Char) -> Str =>
+pub def pad_start(s: Str, n: Nat, c: Char) -> Str =>
     concat(repeat(of_char(c), n - length(s)), s);
 
 --- `s` widened to `n` characters with `c` at the end; a string already that wide is unchanged.
-pub let pad_end(s: Str, n: Nat, c: Char) -> Str =>
+pub def pad_end(s: Str, n: Nat, c: Char) -> Str =>
     concat(s, repeat(of_char(c), n - length(s)));
 
 -- Their bytes are one run by `Bytes`'s own law, and a string is its bytes.
-let eq_of_eql(a: Str, b: Str, h: Holds(eql(a, b))) -> Eq()(a, b) =>
+def eq_of_eql(a: Str, b: Str, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     eq_of_bytes(a, b, prove());
 
 satisfy Eql(Str) {

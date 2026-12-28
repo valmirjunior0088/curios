@@ -63,13 +63,13 @@ induct /Vouched: pub Prop
 end
 
 ${mark}
-let /lemma: #{node = InductType} /Vouched() =
+def /lemma: #{node = InductType} /Vouched() =
     ${proof};
 
-let /spare: #{node = InductType} /Vouched() =
+def /spare: #{node = InductType} /Vouched() =
     #{node = Variant} /Vouched/qed(());
 
-let /corollary: #{node = InductType} /Vouched() =
+def /corollary: #{node = InductType} /Vouched() =
     /lemma;
 "#;
 
@@ -158,7 +158,7 @@ fn a_read_of_a_body_falls_where_its_definition_starts_or_stops_being_a_proof() {
 
 /// `written` with `five : Nat = identity(6)`: the edit both walks below are over.
 fn edited_five() -> Definitions {
-    let five = declared_item("let /five: #NatType = /identity(6);", "five");
+    let five = declared_item("def /five: #NatType = /identity(6);", "five");
 
     replaced(&versioned(written()), "five", five)
 }
@@ -280,14 +280,14 @@ fn a_stores_verdict_that_read_a_name_nothing_holds_is_passed_over() {
 /// `G`'s declared type is `Type 5` in every version, so cumulativity admits an `H` body at any level up to 5; what moves between versions is the *value* sort `H`'s body reaches, which `G` republishes.
 const VALUE_SORTS: &str = r#"
 #{value_sort = ${h}}
-let /H: #{level = 5} Type =
+def /H: #{level = 5} Type =
     ${h_body};
 
 #{value_sort = ${g}}
-let /G: #{level = 5} Type =
+def /G: #{level = 5} Type =
     /H;
 
-let /D: (x: /G) -> /G =
+def /D: (x: /G) -> /G =
     (x: /G) => x;
 "#;
 
@@ -299,7 +299,7 @@ fn value_sort_definitions(h_body: &str, h: &str, g: &str) -> Definitions {
 /// `${name} : Type 5 = ${body}`, stating the sort `${sort}` its value inhabits.
 const AN_ALIAS: &str = r#"
 #{value_sort = ${sort}}
-let /${name}: #{level = 5} Type =
+def /${name}: #{level = 5} Type =
     ${body};
 "#;
 
@@ -399,10 +399,10 @@ fn a_read_of_a_members_body_digests_its_whole_recursion() {
     let written = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "0");
     let siblings_body = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "1");
     let siblings_type = written.replace(
-        "let /g2: (n: #NatType)",
-        "let /g2: (n: ((T: Type) => T)(#NatType))",
+        "def /g2: (n: #NatType)",
+        "def /g2: (n: ((T: Type) => T)(#NatType))",
     );
-    let another_recursion = written.replace("let /g1: (n: #NatType)", "let /g1: (m: #NatType)");
+    let another_recursion = written.replace("def /g1: (n: #NatType)", "def /g1: (m: #NatType)");
     assert_ne!(written, siblings_type);
     assert_ne!(written, another_recursion);
 
@@ -427,10 +427,10 @@ fn a_read_of_a_members_body_digests_its_siblings_names() {
         fill!(
             r#"
 #{rec = /f}
-let /f: (n: #NatType) -> #NatType =
+def /f: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /f(k) end;
 #{rec = /f}
-let /${sibling}: (n: #NatType) -> #NatType =
+def /${sibling}: (n: #NatType) -> #NatType =
     (n: #NatType) => /f(n);
 "#,
             sibling
@@ -492,7 +492,7 @@ fn a_reader_of_a_moved_value_sort_is_stated_the_sort_a_whole_compile_states() {
 /// `M : Type 5 = L` stating `Type 0`: an alias of the warm unit's lying publication, judged by a whole walk with that unit in scope.
 const A_LATER_ALIAS: &str = r#"
 #{value_sort = Type}
-let /M: #{level = 5} Type =
+def /M: #{level = 5} Type =
     /L;
 "#;
 
@@ -512,7 +512,7 @@ fn a_later_walk_states_an_alias_the_sort_its_value_inhabits() {
 /// `Spin`, a group descending to `Nat`, `Kept`, a type over one of its values, and `slow`, whose type costs three thousand of its unfoldings to read.
 const A_TYPE_COSTLY_TO_READ: &str = r#"
 #{rec = /Spin}
-let /Spin: (n: #NatType) -> Type =
+def /Spin: (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type}
         match n
@@ -520,15 +520,15 @@ let /Spin: (n: #NatType) -> Type =
         | k + 1 => /Spin(k)
         end;
 
-let /Kept: (n: #NatType, x: /Spin(n)) -> Type =
+def /Kept: (n: #NatType, x: /Spin(n)) -> Type =
     (n: #NatType, x: /Spin(n)) => #NatType;
 
-let /slow: /Kept(3000, 0) =
+def /slow: /Kept(3000, 0) =
     0;
 "#;
 
 const ITS_READER: &str = r#"
-let /reader: #NatType =
+def /reader: #NatType =
     /slow;
 "#;
 
@@ -579,19 +579,19 @@ fn a_record_is_taken_at_a_budget_that_would_not_judge_its_item() {
 
 /// `held`'s type names a proof, `lemma`, through `about`; `reader` names neither, and no judgment of `held` reads `spare`.
 const HOLDING: &str = r#"
-let /spare: #NatType =
+def /spare: #NatType =
     1;
 
-let /lemma: (P: Prop, h: P) -> P =
+def /lemma: (P: Prop, h: P) -> P =
     (P: Prop, h: P) => h;
 
-let /about: (l: (P: Prop, h: P) -> P) -> Type =
+def /about: (l: (P: Prop, h: P) -> P) -> Type =
     (l: (P: Prop, h: P) -> P) => #NatType;
 
-let /held: /about(/lemma) =
+def /held: /about(/lemma) =
     ${held};
 
-let /reader: #NatType =
+def /reader: #NatType =
     ${reader};
 "#;
 
@@ -644,7 +644,7 @@ fn a_group_is_taken_from_a_store_as_its_walk_stated_it_and_no_other_way() {
     assert_eq!(filed.refusals(), Vec::new());
     let stated = filed.definitions();
     let store = Shelf::filed(stated, filed.certification());
-    let baseline = walked(&core_text_module("let /five: #NatType = 5;"));
+    let baseline = walked(&core_text_module("def /five: #NatType = 5;"));
 
     for budget in (0..8).map(|doubling| 250 << doubling) {
         let walk = |module: &Definitions| {
@@ -673,10 +673,10 @@ induct /Vouched: pub Prop
 | qed(u: {})
 end
 
-let /Shown: ${sort} =
+def /Shown: ${sort} =
     ${shown};
 
-let /kept: (h: /Shown) -> #NatType =
+def /kept: (h: /Shown) -> #NatType =
     (h: /Shown) => 0;
 "#;
 

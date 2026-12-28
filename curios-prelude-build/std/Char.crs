@@ -2,7 +2,7 @@ mod tests
 
 --- That a code point is a Unicode scalar value, which is what `Char` carries, and deciding it where no guard has.
 pub mod Valid
-pub use Valid/{let Valid}
+pub use Valid/{def Valid}
 
 --- The tables of the Unicode Character Database the toolchain pins, as `/sys/unicode` holds them: the searches that answer a character's class, its case mapping, its decomposition and the composite of a pair from one.
 mod unicode
@@ -12,19 +12,19 @@ mod hangul
 
 --- A character's `Grapheme_Cluster_Break` class (UAX #29).
 pub mod GraphemeBreak
-pub use GraphemeBreak/{let GraphemeBreak}
+pub use GraphemeBreak/{def GraphemeBreak}
 
 --- A character's `Indic_Conjunct_Break` class.
 pub mod IndicConjunctBreak
-pub use IndicConjunctBreak/{let IndicConjunctBreak}
+pub use IndicConjunctBreak/{def IndicConjunctBreak}
 
 --- What the rules of extended grapheme clusters read of a character: its three classes, by one question.
 pub mod ClusterBreak
-pub use ClusterBreak/{let ClusterBreak}
+pub use ClusterBreak/{def ClusterBreak}
 
 --- A character's `East_Asian_Width` class (UAX #11).
 pub mod EastAsianWidth
-pub use EastAsianWidth/{let EastAsianWidth}
+pub use EastAsianWidth/{def EastAsianWidth}
 
 use /std/{Nat, Byte, Bool, Bytes, Option, Ordering, Eq, Str, Show, Spell, Fmt, prove}
 use /std/ops/{Cmp, Ord, Eql}
@@ -39,152 +39,152 @@ pub struct Char: pub Type {
 }
 
 --- The code point.
-pub let to_nat(c: Char) -> Nat =>
+pub def to_nat(c: Char) -> Nat =>
     c.code;
 
 --- The character with code point `code`, or `none` for a surrogate or a value past `U+10FFFF`.
-pub let try_of_nat(code: Nat) -> Option(Char) =>
+pub def try_of_nat(code: Nat) -> Option(Char) =>
     match Valid/try(code)
     | some(valid) => Option/some(Char { code = code })
     | none() => Option/none()
     end;
 
 --- Equal code points are equal characters.
-pub let eq_of_code(a: Char, b: Char, proof: Eq()(a.code, b.code)) -> Eq()(a, b) =>
+pub def eq_of_code(a: Char, b: Char, proof: Eq()(a.code, b.code)) -> Eq()(a, b) =>
     let refl() = proof;
     Eq/refl();
 
 --- Whether the two are equal.
-pub let eql(a: Char, b: Char) -> Bool =>
+pub def eql(a: Char, b: Char) -> Bool =>
     a.code == b.code;
 
 --- Code-point order.
-pub let ord(a: Char, b: Char) -> Ordering =>
+pub def ord(a: Char, b: Char) -> Ordering =>
     Nat/ord(a.code, b.code);
 
 -- Read through `ord` it would be a stuck match on an `Ordering`, which no law relates to another.
 --- Whether `a` is below `b` in code-point order.
 ---
 --- Defined on the code points, as `Byte`'s order is on its values, so it reduces to a comparison of naturals with the same laws: its negation is the dual comparison, and swapping the operands mirrors it.
-pub let lt(a: Char, b: Char) -> Bool =>
+pub def lt(a: Char, b: Char) -> Bool =>
     a.code < b.code;
 
 --- Whether `a` is at most `b` in code-point order.
-pub let le(a: Char, b: Char) -> Bool =>
+pub def le(a: Char, b: Char) -> Bool =>
     a.code <= b.code;
 
 --- Whether `a` is above `b` in code-point order.
-pub let gt(a: Char, b: Char) -> Bool =>
+pub def gt(a: Char, b: Char) -> Bool =>
     a.code > b.code;
 
 --- Whether `a` is at least `b` in code-point order.
-pub let ge(a: Char, b: Char) -> Bool =>
+pub def ge(a: Char, b: Char) -> Bool =>
     a.code >= b.code;
 
 --- Space, tab, newline, vertical tab, form feed or carriage return.
-pub let is_ascii_whitespace(c: Char) -> Bool =>
+pub def is_ascii_whitespace(c: Char) -> Bool =>
     c.code == ' ' || Nat/in_range(c.code, '\t', '\r');
 
 --- Whether `c` is `Extended_Pictographic`, which rule GB11 of UAX #29 reads to keep an emoji sequence in one cluster.
-pub let is_extended_pictographic(c: Char) -> Bool =>
+pub def is_extended_pictographic(c: Char) -> Bool =>
     ClusterBreak/of(c).pictographic;
 
 --- Whether `c` presents as an emoji where nothing asks otherwise (`Emoji_Presentation`).
-pub let is_emoji_presentation(c: Char) -> Bool =>
+pub def is_emoji_presentation(c: Char) -> Bool =>
     unicode/held(/sys/unicode/emoji_presentation, c);
 
 --- `0` through `9`.
-pub let is_ascii_digit(c: Char) -> Bool =>
+pub def is_ascii_digit(c: Char) -> Bool =>
     Nat/in_range(c.code, '0', '9');
 
 --- `a` through `z`.
-pub let is_ascii_lower(c: Char) -> Bool =>
+pub def is_ascii_lower(c: Char) -> Bool =>
     Nat/in_range(c.code, 'a', 'z');
 
 --- `A` through `Z`.
-pub let is_ascii_upper(c: Char) -> Bool =>
+pub def is_ascii_upper(c: Char) -> Bool =>
     Nat/in_range(c.code, 'A', 'Z');
 
 --- An ASCII letter.
-pub let is_ascii_alpha(c: Char) -> Bool =>
+pub def is_ascii_alpha(c: Char) -> Bool =>
     is_ascii_lower(c) || is_ascii_upper(c);
 
 --- An ASCII letter or digit.
-pub let is_ascii_alphanumeric(c: Char) -> Bool =>
+pub def is_ascii_alphanumeric(c: Char) -> Bool =>
     is_ascii_alpha(c) || is_ascii_digit(c);
 
 --- An ASCII uppercase letter lowered; anything else unchanged.
-pub let to_ascii_lower(c: Char) -> Char =>
+pub def to_ascii_lower(c: Char) -> Char =>
     match is_ascii_upper(c)
     | true => Char { code = c.code + 0x20, @valid = Valid/below_surrogates(c.code + 0x20, prove()) }
     | false => c
     end;
 
 --- An ASCII lowercase letter raised; anything else unchanged.
-pub let to_ascii_upper(c: Char) -> Char =>
+pub def to_ascii_upper(c: Char) -> Char =>
     match is_ascii_lower(c)
     | true => Char { code = c.code - 0x20, @valid = Valid/below_surrogates(c.code - 0x20, prove()) }
     | false => c
     end;
 
 -- Every record of `/sys/unicode/upper` maps onto scalar values, decided by reading each when `/std` is built.
-let upper_lands: Holds(unicode/every_record_lands(/sys/unicode/upper)) =
+def upper_lands: Holds(unicode/every_record_lands(/sys/unicode/upper)) =
     True/qed();
 
 --- `c` in upper case: its full mapping, the database's `Uppercase_Mapping`, as text — one to three characters, `ß` becoming `SS` — and `c` itself where the database maps it to no other. What `Str/to_upper` writes for each character of a text.
-pub let to_upper(c: Char) -> Str =>
+pub def to_upper(c: Char) -> Str =>
     unicode/mapping(/sys/unicode/upper, upper_lands, c);
 
 -- Every record of `/sys/unicode/lower` maps onto scalar values, decided by reading each when `/std` is built.
-let lower_lands: Holds(unicode/every_record_lands(/sys/unicode/lower)) =
+def lower_lands: Holds(unicode/every_record_lands(/sys/unicode/lower)) =
     True/qed();
 
 --- `c` in lower case, as text: its full mapping, the database's `Lowercase_Mapping` (`İ` becomes `i̇`), or `c` itself where there is none. It reads no context, so `Σ` becomes `σ`; `Str/to_lower` writes a word's final sigma as `ς`.
-pub let to_lower(c: Char) -> Str =>
+pub def to_lower(c: Char) -> Str =>
     unicode/mapping(/sys/unicode/lower, lower_lands, c);
 
 -- Every record of `/sys/unicode/fold` maps onto scalar values, decided by reading each when `/std` is built.
-let fold_lands: Holds(unicode/every_record_lands(/sys/unicode/fold)) =
+def fold_lands: Holds(unicode/every_record_lands(/sys/unicode/fold)) =
     True/qed();
 
 --- `c` folded for caseless comparison, as text: its full folding, the database's `Case_Folding` common and full rows (`ß` and `ẞ` become `ss`, `Σ` and `ς` both become `σ`), or `c` itself where there is none. `Str/to_casefold` applies it to each character.
-pub let to_casefold(c: Char) -> Str =>
+pub def to_casefold(c: Char) -> Str =>
     unicode/mapping(/sys/unicode/fold, fold_lands, c);
 
 -- Every place of the canonical decomposition's characters spells a scalar value, decided by reading each when `/std` is built.
-let canonical_lands: Holds(
+def canonical_lands: Holds(
     unicode/every_scalar_lands(/sys/unicode/canonical_decomposition_scalars)) =
     True/qed();
 
 -- Every entry of the canonical decomposition names places its characters hold, decided by reading each when `/std` is built.
-let canonical_within: Holds(
+def canonical_within: Holds(
     unicode/every_entry_within(
         /sys/unicode/canonical_decomposition,
         /sys/unicode/canonical_decomposition_scalars)) =
     True/qed();
 
 -- Every place of the compatibility decomposition's characters spells a scalar value, decided by reading each when `/std` is built.
-let compatibility_lands: Holds(
+def compatibility_lands: Holds(
     unicode/every_scalar_lands(/sys/unicode/compatibility_decomposition_scalars)) =
     True/qed();
 
 -- Every entry of the compatibility decomposition names places its characters hold, decided by reading each when `/std` is built.
-let compatibility_within: Holds(
+def compatibility_within: Holds(
     unicode/every_entry_within(
         /sys/unicode/compatibility_decomposition,
         /sys/unicode/compatibility_decomposition_scalars)) =
     True/qed();
 
 -- Every primary composite is a scalar value, decided by reading each when `/std` is built.
-let composites_land: Holds(unicode/every_composite_lands(/sys/unicode/composition)) =
+def composites_land: Holds(unicode/every_composite_lands(/sys/unicode/composition)) =
     True/qed();
 
 --- `c`'s canonical combining class (UAX #15): `0` for a starter, and for a combining mark the class that orders it among the marks beside it, a dot below's 220 before an acute accent's 230. What `Str/normalize` puts a text's marks in order by.
-pub let combining_class(c: Char) -> Nat =>
+pub def combining_class(c: Char) -> Nat =>
     unicode/class(/sys/unicode/combining_class, 0, c);
 
 --- `c` decomposed fully under canonical equivalence (UAX #15), as text: its base and its marks, `é` becoming `e` and a combining acute accent, a Hangul syllable its jamo, and `c` itself where it decomposes to no other. What `Str/normalize` writes for it under `nfd()`, before a text's marks are put in order.
-pub let canonical_decomposition(c: Char) -> Str =>
+pub def canonical_decomposition(c: Char) -> Str =>
     match hangul/decomposed(c)
     | some(jamo) => jamo
     | none() =>
@@ -200,7 +200,7 @@ pub let canonical_decomposition(c: Char) -> Str =>
     end;
 
 --- `c` decomposed fully under compatibility equivalence (UAX #15), as text: what a ligature, a width variant or a superscript stands for, `ﬁ` becoming `fi` and `²` becoming `2`, and its canonical decomposition where it stands for nothing more. What `Str/normalize` writes for it under `nfkd()`, before a text's marks are put in order.
-pub let compatibility_decomposition(c: Char) -> Str =>
+pub def compatibility_decomposition(c: Char) -> Str =>
     match unicode/decomposition(
         /sys/unicode/compatibility_decomposition,
         /sys/unicode/compatibility_decomposition_scalars,
@@ -212,38 +212,38 @@ pub let compatibility_decomposition(c: Char) -> Str =>
     end;
 
 --- The primary composite of `first` then `second` (UAX #15): the one character whose canonical decomposition is the two and which no exclusion keeps from composing, a Hangul syllable of its jamo, or `none` where the two compose to none. What `Str/normalize` composes a text's characters by under `nfc()`.
-pub let primary_composite(first: Char, second: Char) -> Option(Char) =>
+pub def primary_composite(first: Char, second: Char) -> Option(Char) =>
     match hangul/composed(first, second)
     | some(syllable) => Option/some(syllable)
     | none() => unicode/composite(/sys/unicode/composition, composites_land, first, second)
     end;
 
 --- Whether `c` is `Lowercase`, as the database states: a lower letter of any script, or a character it counts among them; `is_ascii_lower` asks of `a`–`z` alone.
-pub let is_lower(c: Char) -> Bool =>
+pub def is_lower(c: Char) -> Bool =>
     unicode/held(/sys/unicode/lowercase, c);
 
 --- Whether `c` is `Uppercase`, as the database states: an upper letter of any script, or a character it counts among them; a titlecase letter such as `ǅ` is neither, and `is_ascii_upper` asks of `A`–`Z` alone.
-pub let is_upper(c: Char) -> Bool =>
+pub def is_upper(c: Char) -> Bool =>
     unicode/held(/sys/unicode/uppercase, c);
 
 --- Whether `c` is `Alphabetic`, as the database states: a letter of any script, or a mark or number it counts among them — what an identifier begins with. `is_ascii_alpha` asks of `a`–`z` and `A`–`Z` alone.
-pub let is_alpha(c: Char) -> Bool =>
+pub def is_alpha(c: Char) -> Bool =>
     unicode/held(/sys/unicode/alphabetic, c);
 
 --- Whether `c` is `White_Space`, as the database states: the six `is_ascii_whitespace` asks of, the next line, the line and paragraph separators, and every space separator (`Zs`), the no-break and the ideographic spaces among them.
-pub let is_whitespace(c: Char) -> Bool =>
+pub def is_whitespace(c: Char) -> Bool =>
     unicode/held(/sys/unicode/white_space, c);
 
 --- Whether `c` is a control character, of the general category `Cc` as the database states: `U+0000` to `U+001F`, and `U+007F` to `U+009F`.
-pub let is_control(c: Char) -> Bool =>
+pub def is_control(c: Char) -> Bool =>
     unicode/held(/sys/unicode/control, c);
 
 --- Whether `c` is `Default_Ignorable_Code_Point`, as the database states: one a renderer shows nothing of where it does not support it, a zero-width space or joiner, a direction mark or override, a variation selector, a tag.
-pub let is_default_ignorable(c: Char) -> Bool =>
+pub def is_default_ignorable(c: Char) -> Bool =>
     unicode/held(/sys/unicode/default_ignorable, c);
 
 --- Whether `c` prints as nothing, or as a blank no reader takes for a space: white space other than the space, the tab, the line feed and the carriage return, a control character, or a default-ignorable one. What the reference keeps out of a program outside a literal, and what a report spells by its code point, `U+200B`.
-pub let is_unseen(c: Char) -> Bool =>
+pub def is_unseen(c: Char) -> Bool =>
     match c
     | ' ' => false
     | '\t' => false
@@ -259,13 +259,13 @@ pub let is_unseen(c: Char) -> Bool =>
 
 -- Its low four bits are below sixteen by Euclid's facts of them.
 -- The upper-case hexadecimal digit of `n`'s lowest four bits.
-let low_hex_digit(n: Nat) -> Char =>
+def low_hex_digit(n: Nat) -> Char =>
     let split = Nat/DivMod/of(n, 0x10);
     to_ascii_upper(of_hex_digit(n % 0x10));
 
 -- A scalar value is below `0x110000`, so it takes six digits at most.
 -- `code` in upper-case hexadecimal, four digits at least, as a report spells a code point.
-let scalar_digits(code: Nat) -> Str =>
+def scalar_digits(code: Nat) -> Str =>
     let four =
         [
             low_hex_digit(code / 0x1000),
@@ -280,7 +280,7 @@ let scalar_digits(code: Nat) -> Str =>
         end);
 
 --- `c` as a literal closed by `quote` writes it: the line feed, the tab, the carriage return, the backslash and `quote` by their escapes, a character `is_unseen` answers for by its scalar value, `\u{…}` in four upper-case hexadecimal digits or as many more as it takes, and every other character as it is.
-pub let in_literal(c: Char, quote: Char) -> Str =>
+pub def in_literal(c: Char, quote: Char) -> Str =>
     match
     | eql(c, quote) => Str/concat("\\", Str/of_char(quote))
     | _ =>
@@ -298,16 +298,16 @@ pub let in_literal(c: Char, quote: Char) -> Str =>
     end;
 
 --- Whether `c` is `Cased`: a letter with case, or one the database counts among them.
-pub let is_cased(c: Char) -> Bool =>
+pub def is_cased(c: Char) -> Bool =>
     unicode/held(/sys/unicode/cased, c);
 
 --- Whether `c` is `Case_Ignorable`: a mark, a modifier or a mark of punctuation the case of a word reads past, as the database states.
-pub let is_case_ignorable(c: Char) -> Bool =>
+pub def is_case_ignorable(c: Char) -> Bool =>
     unicode/held(/sys/unicode/case_ignorable, c);
 
 -- Both codes are scalar values under the bound, which the nibble's own guard narrows.
 --- The lowercase hexadecimal digit of `nibble`, a number below sixteen.
-pub let of_hex_digit(nibble: Nat, @ok: Holds(nibble < 0x10)) -> Char =>
+pub def of_hex_digit(nibble: Nat, @ok: Holds(nibble < 0x10)) -> Char =>
     match nibble < 10
     | true => Char { code = nibble + '0', @valid = Valid/below_surrogates(nibble + '0', prove()) }
     | false =>
@@ -317,7 +317,7 @@ pub let of_hex_digit(nibble: Nat, @ok: Holds(nibble < 0x10)) -> Char =>
     end;
 
 --- The value of a hexadecimal digit in either case, or `none`.
-pub let try_to_hex_digit(c: Char) -> Option(Nat/Below(0x10)) =>
+pub def try_to_hex_digit(c: Char) -> Option(Nat/Below(0x10)) =>
     match
     | is_ascii_digit(c) => Option/some(Nat/Below/of(c.code - '0'))
     | Nat/in_range(c.code, 'a', 'f') => Option/some(Nat/Below/of(c.code - 'a' + 10))
@@ -326,14 +326,14 @@ pub let try_to_hex_digit(c: Char) -> Option(Nat/Below(0x10)) =>
     end;
 
 --- The character a byte below 128 encodes, or `none`.
-pub let try_of_ascii(byte: Byte) -> Option(Char) =>
+pub def try_of_ascii(byte: Byte) -> Option(Char) =>
     match Byte/to_nat(byte) < 0x80
     | true => try_of_nat(Byte/to_nat(byte))
     | false => Option/none()
     end;
 
 --- The byte a character below 128 encodes, or `none`.
-pub let try_to_ascii(c: Char) -> Option(Byte) =>
+pub def try_to_ascii(c: Char) -> Option(Byte) =>
     match c.code < 0x80
     | true => Option/some(Byte/of_nat(c.code))
     | false => Option/none()
@@ -341,7 +341,7 @@ pub let try_to_ascii(c: Char) -> Option(Byte) =>
 
 -- Each byte is built under the bound it is proved to satisfy, and none is masked. A continuation byte's six bits are below `0x40` by the remainder or the quotient that selects them, Euclid's bounds of which are bound ahead of the bytes. A lead byte's payload is below its family's width because the code point is below the family's end: the guard says so for the first three families, and for the fourth, which has no guard, `c.valid` does — a scalar value is at most `U+10FFFF`, so its lead byte is at most `F4`.
 --- The UTF-8 encoding, one to four bytes: `/std/Str/Valid/encoded` proves them well-formed.
-pub let to_utf8(c: Char) -> Bytes =>
+pub def to_utf8(c: Char) -> Bytes =>
     let code = c.code;
     match
     | code < 0x80 => 0x[Byte/of_nat(code)]
@@ -371,7 +371,7 @@ pub let to_utf8(c: Char) -> Bytes =>
     end;
 
 -- Their codes are one by `Nat`'s own law, and a character is its code.
-let eq_of_eql(a: Char, b: Char, h: Holds(eql(a, b))) -> Eq()(a, b) =>
+def eq_of_eql(a: Char, b: Char, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     eq_of_code(a, b, prove());
 
 satisfy Eql(Char) {

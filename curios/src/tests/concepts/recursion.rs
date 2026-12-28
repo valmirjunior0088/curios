@@ -13,7 +13,7 @@ fn declaration(elaborated: &str, name: &str) -> String {
     let lines = elaborated.lines().collect::<Vec<_>>();
     let head = lines
         .iter()
-        .position(|line| line.contains(&format!("let {name}:")))
+        .position(|line| line.contains(&format!("def {name}:")))
         .unwrap_or_else(|| panic!("{name} is declared:\n{elaborated}"));
     let start = (0..head)
         .rev()
@@ -199,7 +199,7 @@ fn a_cycle_of_three_declarations_says_what_each_needs_in_any_order() {
     let members = [
         "struct Tree: pub Type { held: Named/of(@Key) }",
         "satisfy Named(Key) { of = Alias }",
-        "let Alias: Type = Tree;",
+        "def Alias: Type = Tree;",
     ];
 
     for order in [
@@ -233,7 +233,7 @@ fn a_cycle_of_three_declarations_says_what_each_needs_in_any_order() {
 // A definition and the witness it resolves to, each needing the other, are one recursion as two witnesses are: `describe`'s goal resolves to `Show(Box)`, whose `show` calls `describe`.
 #[test]
 fn a_definition_and_the_witness_it_resolves_to_are_one_recursion_in_either_order() {
-    let describe = "let describe(b: Box) -> Str => Show/show(b);";
+    let describe = "def describe(b: Box) -> Str => Show/show(b);";
     let witness = r#"satisfy Show(Box) { show(b) => match b.value | 0 => "empty" | _ => describe(Box { value = 0 }) end }"#;
     let program = |first: &str, second: &str| {
         fill!(
@@ -260,9 +260,9 @@ fn witnesses_may_delegate_to_functions_that_need_one_another() {
     let source = r#"
         use /std/{Nat, Str, Show}
         induct A : pub Type | a(Nat) | ab(B) end induct B : pub Type | b(Nat) | ba(A) end
-        let show_a(x : A) -> Str =>
+        def show_a(x : A) -> Str =>
             match x | a(n) => Nat/to_str(n) | ab(y) => show_b(y) end;
-        let show_b(x : B) -> Str =>
+        def show_b(x : B) -> Str =>
             match x | b(n) => Nat/to_str(n) | ba(y) => show_a(y) end;
         satisfy Show(A) { show(x) => show_a(x), }
         satisfy Show(B) { show(x) => show_b(x), }
@@ -435,7 +435,7 @@ fn a_witness_reads_its_own_method_through_its_entry_as_written() {
             lt(A, A) -> Bool,
             is_lt(a: A, b: A) -> Eq()(lt(a, b), Ordering/is_lt(ord(a, b))),
         }
-        let reversed(x: Two, y: Two) -> Ordering =>
+        def reversed(x: Two, y: Two) -> Ordering =>
             match x
             | low() => match y | low() => Ordering/eq() | high() => Ordering/gt() end
             | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end
@@ -500,7 +500,7 @@ fn a_witnesss_call_over_a_constructor_is_its_siblings_call_over_the_payload() {
     let held = fill!(
         r#"
         ${group}
-        pub let held(f: Forest) -> Eq()(Size/size(Tree/node(f)), Size/size(f)) => Eq/refl();
+        pub def held(f: Forest) -> Eq()(Size/size(Tree/node(f)), Size/size(f)) => Eq/refl();
         /std/print("held")
         "#,
         group = group
@@ -508,8 +508,8 @@ fn a_witnesss_call_over_a_constructor_is_its_siblings_call_over_the_payload() {
     assert_eq!(run(&held), b"held");
 
     for apart in [
-        "pub let apart(t: Tree, f: Forest) -> Eq()(Size/size(Tree/node(f)), Size/size(Forest/cons(t, f))) => Eq/refl();",
-        "pub let apart(t: Tree, f: Forest) -> Eq()(Size/size(t), Size/size(f)) => Eq/refl();",
+        "pub def apart(t: Tree, f: Forest) -> Eq()(Size/size(Tree/node(f)), Size/size(Forest/cons(t, f))) => Eq/refl();",
+        "pub def apart(t: Tree, f: Forest) -> Eq()(Size/size(t), Size/size(f)) => Eq/refl();",
     ] {
         let source = fill!(
             r#"

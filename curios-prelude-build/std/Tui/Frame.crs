@@ -3,11 +3,11 @@ use /std/Tui/{Style, Glyph, Line, Tile, View}
 use /std/Bool/{Holds}
 
 --- `h` rows of `w` tiles: what a view is drawn as, and what the renderer compares from one frame to the next.
-pub let Frame(w: Nat, h: Nat) -> Type =>
+pub def Frame(w: Nat, h: Nat) -> Type =>
     List/Sized(List/Sized(Tile, w), h);
 
 -- Pad with `fill` or cut, whichever the count calls for: fitting a frame into a box is this at both axes.
-let padded(@T: Type, fill: T, m: Nat) -> (List(T)) -> List(T) =>
+def padded(@T: Type, fill: T, m: Nat) -> (List(T)) -> List(T) =>
     match m
     | 0 => (_) => []
     | k + 1 =>
@@ -19,7 +19,7 @@ let padded(@T: Type, fill: T, m: Nat) -> (List(T)) -> List(T) =>
     end;
 
 -- Either arm adds exactly one element to a run the shorter padding already counted, so the count is the one asked for whatever the input was.
-let padded_length(
+def padded_length(
     @T: Type,
     fill: T,
     m: Nat,
@@ -39,17 +39,17 @@ let padded_length(
     end;
 
 -- The elements at exactly `m`, cut or padded with `fill`: what a box makes of a run along each of its axes, and the one place a count is given to a list.
-let resize(@T: Type, fill: T, m: Nat, l: List(T)) -> List/Sized(T, m) =>
+def resize(@T: Type, fill: T, m: Nat, l: List(T)) -> List/Sized(T, m) =>
     List/Sized { list = padded(fill, m)(l), @counted = padded_length(fill, m)(l) };
 
-let drop_upto(@T: Type, l: List(T), k: Nat) -> List(T) =>
+def drop_upto(@T: Type, l: List(T), k: Nat) -> List(T) =>
     match k
     | 0 => l
     | j + 1 => match drop_upto(l, j) | [] => [] | [_, ..rest] => rest end
     end;
 
 -- What a run of tiles keeps of its wide glyphs, read after `waiting`, a wide glyph whose second column has not come: a wide glyph keeps its second column and that column its glyph, and a cut that parted the two shows a blank where either stood.
-let mended_after(waiting: Option(Tile), row: List(Tile)) -> List(Tile) =>
+def mended_after(waiting: Option(Tile), row: List(Tile)) -> List(Tile) =>
     match row
     | [] => match waiting | some(_) => [Tile/blank] | none() => [] end
     | [tile, ..rest] =>
@@ -76,11 +76,11 @@ let mended_after(waiting: Option(Tile), row: List(Tile)) -> List(Tile) =>
     end;
 
 -- How many tiles a wide glyph that waits for its second column still owes the run: the one it is shown as, whether that column comes or not.
-let owed(waiting: Option(Tile)) -> Nat =>
+def owed(waiting: Option(Tile)) -> Nat =>
     match waiting | some(_) => 1 | none() => 0 end;
 
 -- Every tile answers one, the waiting one among them, so a mended run keeps its length.
-let mended_length(
+def mended_length(
     waiting: Option(Tile),
     row: List(Tile),
 ) -> Holds(List/length(mended_after(waiting, row)) == List/length(row) + owed(waiting)) =>
@@ -104,21 +104,21 @@ let mended_length(
     end;
 
 -- A row of exactly `w` tiles from `tiles`, cut or padded with blanks, its wide glyphs mended where the cut parted one.
-let row(w: Nat, tiles: List(Tile)) -> List/Sized(Tile, w) =>
+def row(w: Nat, tiles: List(Tile)) -> List/Sized(Tile, w) =>
     let cut = resize(Tile/blank, w, tiles);
     let kept = mended_length(Option/none(), cut.list);
     List/Sized { list = mended_after(Option/none(), cut.list) };
 
 -- `rows` at exactly `w` by `h`: each row cut or padded, and rows of blanks beneath where they fall short.
-let boxed(rows: List(List(Tile)), w: Nat, h: Nat) -> Frame(w, h) =>
+def boxed(rows: List(List(Tile)), w: Nat, h: Nat) -> Frame(w, h) =>
     resize(row(w, []), h, List/map(rows, (r) => row(w, r)));
 
 -- The rows of `frame` as the lists a view laid out among others is joined by.
-let listed(@w: Nat, @h: Nat, frame: Frame(w, h)) -> List(List(Tile)) =>
+def listed(@w: Nat, @h: Nat, frame: Frame(w, h)) -> List(List(Tile)) =>
     List/map(frame.list, (r) => r.list);
 
 -- `top`'s rows spliced into `base`'s from column `x` and row `y`, each row of `base` keeping its length.
-let overlaid(base: List(List(Tile)), top: List(List(Tile)), x: Nat, y: Nat) -> List(List(Tile)) =>
+def overlaid(base: List(List(Tile)), top: List(List(Tile)), x: Nat, y: Nat) -> List(List(Tile)) =>
     List/map(
         List/indexed(base),
         (r: {Nat, List(Tile)}) =>
@@ -143,21 +143,21 @@ let overlaid(base: List(List(Tile)), top: List(List(Tile)), x: Nat, y: Nat) -> L
             end);
 
 -- `tile` with its style passed through `f`.
-let restyled(f: (Style) -> Style, tile: Tile) -> Tile =>
+def restyled(f: (Style) -> Style, tile: Tile) -> Tile =>
     match tile
     | glyph(g, s) => Tile/glyph(g, f(s))
     | continuation() => tile
     end;
 
 -- The tiles `g` takes in `style`: itself, and a continuation where it is wide.
-let tiles(g: Glyph, style: Style) -> List(Tile) =>
+def tiles(g: Glyph, style: Style) -> List(Tile) =>
     match Glyph/width(g) == 2
     | true => [Tile/glyph(g, style), Tile/continuation()]
     | false => [Tile/glyph(g, style)]
     end;
 
 -- `v` drawn as rows of tiles: `View/height(v)` rows of `View/width(v)` tiles each.
-let drawn(v: View) -> List(List(Tile)) =>
+def drawn(v: View) -> List(List(Tile)) =>
     match v
     | filled(g, style, fw, fh) =>
         let run = row(fw, List/flatten(List/replicate(fw, tiles(g, style))));
@@ -185,22 +185,22 @@ let drawn(v: View) -> List(List(Tile)) =>
     end;
 
 --- `s` drawn: the tiles every reading of a view agrees on. The view `s` fits is boxed once, at the size `s` is typed by.
-pub let of(@w: Nat, @h: Nat, s: View/Sized(w, h)) -> Frame(w, h) =>
+pub def of(@w: Nat, @h: Nat, s: View/Sized(w, h)) -> Frame(w, h) =>
     boxed(drawn(View/content(s)), w, h);
 
 --- `w` by `h` of blanks.
-pub let blank(w: Nat, h: Nat) -> Frame(w, h) =>
+pub def blank(w: Nat, h: Nat) -> Frame(w, h) =>
     boxed([], w, h);
 
 --- The frame as text, one string per row. A continuation contributes nothing, so a wide glyph reads back as itself.
-pub let to_lines(@w: Nat, @h: Nat, frame: Frame(w, h)) -> List(Str) =>
+pub def to_lines(@w: Nat, @h: Nat, frame: Frame(w, h)) -> List(Str) =>
     List/map(frame.list, (r) =>
         Str/flatten(
             List/map(r.list, (tile) =>
                 match tile | glyph(g, _) => Glyph/text(g) | continuation() => "" end)));
 
 --- The tile at `x`, `y`, under the evidence that both are within the frame.
-pub let get(
+pub def get(
     @w: Nat,
     @h: Nat,
     frame: Frame(w, h),

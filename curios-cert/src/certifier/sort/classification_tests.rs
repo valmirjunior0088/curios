@@ -157,7 +157,7 @@ fn a_slot_of_a_recursive_members_call_is_typed() {
         declared(
             &mut certifier,
             &fill!(
-                "#{rec = /${name}}\nlet /${name}: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => ${former} | pred + 1 => /${name}(pred) end;",
+                "#{rec = /${name}}\ndef /${name}: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => ${former} | pred + 1 => /${name}(pred) end;",
                 name,
                 former
             ),
@@ -209,7 +209,7 @@ fn a_universe_instance_over_a_defined_scheme_classifies_at_the_instances_level()
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{universe_context = {parameter_count = 1}}\nlet /A: #{level = u + 1} Type = #{level = u} Type;",
+        "#{universe_context = {parameter_count = 1}}\ndef /A: #{level = u + 1} Type = #{level = u} Type;",
     );
 
     let two = Level::constant(2);
@@ -252,7 +252,7 @@ fn a_universe_instance_over_a_bodiless_scheme_classifies_at_the_instances_level(
 
 /// `F : (Nat) -> ${sort}`, defined as a function that decides something of its argument before it answers `${body}` either way: applied, it is no type former, and reducing the application evaluates the argument.
 const FAMILY: &str = r#"
-let /F: (n: #NatType) -> ${sort} =
+def /F: (n: #NatType) -> ${sort} =
     (n: #NatType) =>
         #{goal = ${sort}}
         match #NatLe(#NatAdd(n, 1), 10)
@@ -292,7 +292,7 @@ fn an_application_of_a_declaration_into_a_computed_prop_is_a_proposition_unreduc
     declared(&mut certifier, BASES);
     declared(
         &mut certifier,
-        "#{rec = /L}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => Prop | pred + 1 => /L(pred) end;",
+        "#{rec = /L}\ndef /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => Prop | pred + 1 => /L(pred) end;",
     );
     declared(
         &mut certifier,
@@ -361,7 +361,7 @@ fn a_tower_of_negations_is_classified_on_the_default_stack() {
 #[test]
 fn a_type_that_unfolds_to_a_list_of_itself_runs_the_budget_out() {
     let mut certifier = certifier();
-    declared(&mut certifier, "#{rec = /B}\nlet /B: Type = #ListType(/B);");
+    declared(&mut certifier, "#{rec = /B}\ndef /B: Type = #ListType(/B);");
 
     assert!(matches!(
         sort_of(&mut certifier, &term("/B")),

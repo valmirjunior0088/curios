@@ -97,7 +97,7 @@ fn a_recursion_with_no_value_is_placed_at_its_name_and_notes_the_call_it_goes_ro
         use /std/{Nat}
 
         induct Empty: Type end
-        let spin(n: Nat) -> Empty => match n | 0 => spin(1) | k + 1 => spin(k) end;
+        def spin(n: Nat) -> Empty => match n | 0 => spin(1) | k + 1 => spin(k) end;
 
         /std/print("x")
     "#;
@@ -130,7 +130,7 @@ fn a_cycle_is_placed_at_its_first_members_name() {
     let source = r#"
         struct Tree: Type { held: Forest }
 
-        let Forest: Type = Tree;
+        def Forest: Type = Tree;
 
         /std/print("x")
     "#;
@@ -146,7 +146,7 @@ fn a_cycle_through_a_witness_is_placed_at_its_first_member() {
             holding: Type,
         }
 
-        let Forest: Type = Holding/holding(@Key);
+        def Forest: Type = Holding/holding(@Key);
 
         struct Tree: Type { held: Forest }
 
@@ -171,7 +171,7 @@ fn a_private_name_in_a_public_signature_is_placed_at_the_item_that_exposes_it() 
                 n: Nat,
             }
 
-            pub let leak(h: Hidden) -> Nat => h.n;
+            pub def leak(h: Hidden) -> Nat => h.n;
         }
 
         /std/print("x")
@@ -205,12 +205,12 @@ fn a_private_name_in_a_public_representation_is_placed_at_the_type_that_exposes_
 fn a_conflicting_export_is_placed_at_the_selector_that_arrives_second() {
     let source = r#"
         mod A {
-            pub let x: /std/Nat = 1;
+            pub def x: /std/Nat = 1;
         }
 
         mod B {
-            pub let y: /std/Nat = 2;
-            pub let x: /std/Nat = 2;
+            pub def y: /std/Nat = 2;
+            pub def x: /std/Nat = 2;
         }
 
         mod C {
@@ -235,11 +235,11 @@ fn a_conflicting_export_is_placed_at_the_selector_that_arrives_second() {
 fn a_conflicting_glob_export_is_placed_at_its_path() {
     let source = r#"
         mod A {
-            pub let x: /std/Nat = 1;
+            pub def x: /std/Nat = 1;
         }
 
         mod B {
-            pub let x: /std/Nat = 2;
+            pub def x: /std/Nat = 2;
         }
 
         mod C {
@@ -256,7 +256,7 @@ fn a_conflicting_glob_export_is_placed_at_its_path() {
 fn a_re_export_of_a_missing_name_is_placed_at_its_selector() {
     let source = r#"
         mod A {
-            pub let x: /std/Nat = 1;
+            pub def x: /std/Nat = 1;
         }
 
         mod C {
@@ -292,9 +292,9 @@ fn a_cycle_notes_every_member_but_the_one_it_stands_at() {
     let source = r#"
         struct A: Type { held: B }
 
-        let B: Type = C;
+        def B: Type = C;
 
-        let C: Type = A;
+        def C: Type = A;
 
         /std/print("x")
     "#;
@@ -317,7 +317,7 @@ fn a_cycle_through_a_witness_notes_where_the_witness_is_declared() {
             holding: Type,
         }
 
-        let Forest: Type = Holding/holding(@Key);
+        def Forest: Type = Holding/holding(@Key);
 
         struct Tree: Type { held: Forest }
 
@@ -397,9 +397,9 @@ fn a_duplicate_witness_in_the_same_words_notes_the_one_that_stood_first() {
 fn a_sort_decided_twice_notes_the_term_that_decided_it_first() {
     let source = r#"
         use /std/{Nat}
-        let at_type(B: Type) -> Nat => 0;
-        let at_prop(P: Prop) -> Nat => 0;
-        pub let both(A: Sort) -> Nat => at_type(A) + at_prop(A);
+        def at_type(B: Type) -> Nat => 0;
+        def at_prop(P: Prop) -> Nat => 0;
+        pub def both(A: Sort) -> Nat => at_type(A) + at_prop(A);
         /std/print("")
     "#;
     assert_eq!(placed(source), at("A"));
@@ -411,8 +411,8 @@ fn a_sort_decided_twice_notes_the_term_that_decided_it_first() {
 fn a_conversion_held_up_by_a_goal_notes_the_goal() {
     let source = r#"
         use /std/{Nat, Eq}
-        let g(@n : Nat, h : Eq()(n * 2, 7)) -> {} => ();
-        let stuck(k : Nat, h : Eq()(k, 7)) -> {} => g(Eq/cong(?, h));
+        def g(@n : Nat, h : Eq()(n * 2, 7)) -> {} => ();
+        def stuck(k : Nat, h : Eq()(k, 7)) -> {} => g(Eq/cong(?, h));
         /std/Io/pure(())
     "#;
     assert_eq!(noted(source), [note("?", "this goal `?` was never solved")]);
@@ -439,7 +439,7 @@ fn an_import_of_a_declared_label_notes_the_declaration() {
     let source = r#"
         use /std/{Nat}
 
-        let Nat: Type = /std/Bool;
+        def Nat: Type = /std/Bool;
 
         /std/print("x")
     "#;
@@ -452,7 +452,7 @@ fn an_import_of_a_declared_label_notes_the_declaration() {
     );
     let other = &reports[0].notes[0].span;
     assert!(
-        other.source.text()[..other.start].ends_with("let "),
+        other.source.text()[..other.start].ends_with("def "),
         "noted after {:?}",
         &other.source.text()[..other.start]
     );

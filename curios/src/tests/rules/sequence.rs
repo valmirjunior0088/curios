@@ -21,7 +21,7 @@ fn a_fill_and_its_snoc_spelling_are_never_told_apart() {
         use /std/{Nat, Byte, Bytes}
         use /std/Bool/{True, False, Holds}
 
-        let absurd(n: Nat, a: Byte, h: Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a]))) -> Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a])) =>
+        def absurd(n: Nat, a: Byte, h: Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a]))) -> Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a])) =>
             h;
 
         let at_zero = absurd(0, 7, True/qed());
@@ -43,7 +43,7 @@ fn a_fill_that_may_be_empty_does_not_clash_with_the_empty_value() {
         use /std/{Eq, Nat, Byte, Bytes}
         use /std/Bool/{False}
 
-        let absurd(n: Nat, a: Byte, h: Eq()(Bytes/replicate(n + 1, a), 0x[])) -> False =>
+        def absurd(n: Nat, a: Byte, h: Eq()(Bytes/replicate(n + 1, a), 0x[])) -> False =>
             match h end;
 
         let bad = absurd;
@@ -73,10 +73,10 @@ fn a_law_past_a_standing_operand_is_its_lemma_and_no_step() {
         r#"
         use /std/{Eq, Bytes, List}
 
-        let regrouped(a: Bytes, b: Bytes, c: Bytes) -> Eq()(0x[..0x[..a, ..b], ..c], 0x[..a, ..b, ..c]) =>
+        def regrouped(a: Bytes, b: Bytes, c: Bytes) -> Eq()(0x[..0x[..a, ..b], ..c], 0x[..a, ..b, ..c]) =>
             Bytes/concat/assoc(a, b, c);
 
-        let ended(@T: Type, a: List(T)) -> Eq()([..a, ..[]], a) =>
+        def ended(@T: Type, a: List(T)) -> Eq()([..a, ..[]], a) =>
             List/concat/empty_r(a);
 
         /std/print("ok")
@@ -99,7 +99,7 @@ fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
         use /std/{Bytes, prove}
         use /std/Bool/{Holds}
 
-        let longer(b: Bytes, c: Bytes) -> Holds(Bytes/length(b) <= Bytes/length(0x[..b, ..c])) =>
+        def longer(b: Bytes, c: Bytes) -> Holds(Bytes/length(b) <= Bytes/length(0x[..b, ..c])) =>
             let sum = Bytes/concat/length(b, c);
             prove();
 
@@ -121,12 +121,12 @@ fn a_map_by_a_function_that_is_the_identity_almost_everywhere_is_not_its_list() 
         r#"
         use /std/{Nat, List, Eq}
 
-        let moved(xs: List(Nat)) -> Eq()(List/map(xs, (v: Nat) => v + 1 - 1), xs) =>
+        def moved(xs: List(Nat)) -> Eq()(List/map(xs, (v: Nat) => v + 1 - 1), xs) =>
             List/map/identity(xs);
 
-        let sum(ys: List(Nat)) -> Nat => List/fold(ys, 0, (y: Nat, acc: Nat) => y + acc);
+        def sum(ys: List(Nat)) -> Nat => List/fold(ys, 0, (y: Nat, acc: Nat) => y + acc);
 
-        let at_zero: Eq()(sum(List/map([0], (v: Nat) => v + 1 - 1)), sum([0])) =
+        def at_zero: Eq()(sum(List/map([0], (v: Nat) => v + 1 - 1)), sum([0])) =
             Eq/cong(sum, moved([0]));
 
         /std/print("ok")
@@ -147,9 +147,9 @@ fn a_fold_over_a_concatenation_threads_its_operands_in_order() {
         r#"
         use /std/{Nat, List, Eq}
 
-        let step(x: Nat, acc: Nat) -> Nat => acc * 10 + x;
+        def step(x: Nat, acc: Nat) -> Nat => acc * 10 + x;
 
-        let swapped(xs: List(Nat), ys: List(Nat)) -> Eq()(List/fold([..xs, ..ys], 0, step), List/fold(ys, List/fold(xs, 0, step), step)) =>
+        def swapped(xs: List(Nat), ys: List(Nat)) -> Eq()(List/fold([..xs, ..ys], 0, step), List/fold(ys, List/fold(xs, 0, step), step)) =>
             List/fold/concat(xs, ys, 0, step);
 
         let at = swapped([1], [2]);
@@ -171,12 +171,12 @@ fn a_pointwise_operation_answers_the_bytes_its_runs_spell_wherever_they_split() 
         use /std/{Bytes, Eq}
         use /std/Bool/{True, Holds}
 
-        let spelled : Bytes = 0x[..Bytes/replicate(65, 0x0F), ..0x[], ..Bytes/replicate(66, 0x3C)];
-        let regrouped : Bytes = 0x[..Bytes/replicate(60, 0x0F), ..0x[..Bytes/replicate(5, 0x0F), ..Bytes/replicate(66, 0x3C)]];
-        let flipped : Bytes = 0x[..Bytes/replicate(65, 0xF0), ..Bytes/replicate(66, 0xC3)];
+        def spelled : Bytes = 0x[..Bytes/replicate(65, 0x0F), ..0x[], ..Bytes/replicate(66, 0x3C)];
+        def regrouped : Bytes = 0x[..Bytes/replicate(60, 0x0F), ..0x[..Bytes/replicate(5, 0x0F), ..Bytes/replicate(66, 0x3C)]];
+        def flipped : Bytes = 0x[..Bytes/replicate(65, 0xF0), ..Bytes/replicate(66, 0xC3)];
 
-        let claimed : Holds(Bytes/eql(Bytes/not(spelled), flipped)) = True/qed();
-        let grouping : Eq()(spelled, regrouped) = Eq/refl();
+        def claimed : Holds(Bytes/eql(Bytes/not(spelled), flipped)) = True/qed();
+        def grouping : Eq()(spelled, regrouped) = Eq/refl();
 
         let carried = Eq/subst((z: Bytes) => Holds(Bytes/eql(Bytes/not(z), flipped)), grouping, claimed);
         /std/print("ok")
@@ -195,7 +195,7 @@ fn two_runs_of_two_lengths_do_not_combine() {
     control(
         r#"
         use /std/{Bytes}
-        let combined : Bytes = Bytes/xor(0x[7, 7], 0x[1, 2]);
+        def combined : Bytes = Bytes/xor(0x[7, 7], 0x[1, 2]);
         /std/print("ok")
         "#,
         b"ok",
@@ -217,8 +217,8 @@ fn runs_past_the_fusion_cap_that_part_at_their_last_byte_are_two_values() {
         use /std/{Bytes, Eq}
         use /std/Bool/{True, Holds}
 
-        let run : Bytes = Bytes/replicate(65, 0x00);
-        let merged : Eq()(0x[..run, 0x01], 0x[..Bytes/replicate(64, 0x00), 0x00, 0x01]) = Eq/refl();
+        def run : Bytes = Bytes/replicate(65, 0x00);
+        def merged : Eq()(0x[..run, 0x01], 0x[..Bytes/replicate(64, 0x00), 0x00, 0x01]) = Eq/refl();
 
         let carried = Eq/subst((z: Bytes) => Holds(Bytes/eql(z, 0x[..run, 0x01])), merged, True/qed());
         /std/print("ok")
@@ -258,11 +258,11 @@ fn two_runs_whose_sampled_bytes_agree_are_still_two_values() {
         use /std/{Bytes, Nat, Byte, Eq}
         use /std/Bool/{True, Holds}
 
-        let zeros : Bytes = Bytes/replicate(100, 0x00);
-        let marked : Bytes = ${marked};
-        let sum(z: Bytes) -> Nat => Bytes/fold(z, 0, (h: Byte, acc: Nat) => acc + Byte/to_nat(h));
+        def zeros : Bytes = Bytes/replicate(100, 0x00);
+        def marked : Bytes = ${marked};
+        def sum(z: Bytes) -> Nat => Bytes/fold(z, 0, (h: Byte, acc: Nat) => acc + Byte/to_nat(h));
 
-        let conflated : Eq()(sum(zeros) + sum(marked), 1) = Eq/refl();
+        def conflated : Eq()(sum(zeros) + sum(marked), 1) = Eq/refl();
 
         /std/print(Nat/to_str(sum(zeros) + sum(marked)))
         "#,
@@ -283,7 +283,7 @@ fn a_surrogate_is_neither_text_nor_a_character() {
         r#"
         use /std/{Str}
 
-        let edge: Str = Str { bytes = 0x[0xED, 0x9F, 0x80] };
+        def edge: Str = Str { bytes = 0x[0xED, 0x9F, 0x80] };
 
         /std/print("ok")
         "#,
@@ -297,7 +297,7 @@ fn a_surrogate_is_neither_text_nor_a_character() {
         r#"
         use /std/{Char}
 
-        let edge: Char = Char { code = 0xD7FF };
+        def edge: Char = Char { code = 0xD7FF };
 
         /std/print("ok")
         "#,
@@ -315,7 +315,7 @@ fn a_surrogate_character_built_past_the_elaborator_is_refused_by_its_hidden_fiel
     let source = r#"
         use /std/{Char}
 
-        pub let c: Char = Char { code = 65 };
+        pub def c: Char = Char { code = 65 };
 
         /std/print("A")
         "#;
@@ -365,16 +365,16 @@ fn a_match_or_a_projection_forces_the_call_a_fold_answers() {
             use /std/{Nat, List, Bool}
             use /std/Bool/{True, Holds}
 
-            pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match List/fold([5], f(k), (_: Nat, b: Nat) => b) | 0 => 7 | _ => 9 end end;
-            pub let y: Holds(f(1) == 7) = True/qed();
+            pub def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match List/fold([5], f(k), (_: Nat, b: Nat) => b) | 0 => 7 | _ => 9 end end;
+            pub def y: Holds(f(1) == 7) = True/qed();
 
-            pub let member(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => member(k) end;
-            pub let c3: match List/fold([5], member(3), (_: Nat, b: Nat) => b) | 0 => Bool | _ => Nat end = true;
-            pub let S: match List/fold([5], member(3), (_: Nat, b: Nat) => b) | 0 => Type | _ => Type end = Bool;
-            pub let s: S = true;
+            pub def member(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => member(k) end;
+            pub def c3: match List/fold([5], member(3), (_: Nat, b: Nat) => b) | 0 => Bool | _ => Nat end = true;
+            pub def S: match List/fold([5], member(3), (_: Nat, b: Nat) => b) | 0 => Type | _ => Type end = Bool;
+            pub def s: S = true;
 
-            pub let pair(n: Nat) -> {Nat, Nat} => match n | 0 => (0, 1) | k + 1 => pair(k) end;
-            pub let p: Holds(List/fold([5], pair(3), (_: Nat, b: {Nat, Nat}) => b).0 == 0) = True/qed();
+            pub def pair(n: Nat) -> {Nat, Nat} => match n | 0 => (0, 1) | k + 1 => pair(k) end;
+            pub def p: Holds(List/fold([5], pair(3), (_: Nat, b: {Nat, Nat}) => b).0 == 0) = True/qed();
 
             /std/print("ok")
             "#),
@@ -390,7 +390,7 @@ fn byte_runs_of_one_length_are_not_apart_by_their_lengths() {
         use /std/{Byte}
         use /std/Bool/{True, False, Holds}
 
-        pub let apart(d: Byte) -> Holds(0x[1, d] != 0x[1]) => True/qed();
+        pub def apart(d: Byte) -> Holds(0x[1, d] != 0x[1]) => True/qed();
 
         let forged = apart;
 
@@ -400,7 +400,7 @@ fn byte_runs_of_one_length_are_not_apart_by_their_lengths() {
     )
     .refused(&[
         ("0x[1])", "0x[1, 2])"),
-        ("let forged = apart;", "let forged: False = apart(2);"),
+        ("let forged = apart;", "def forged: False = apart(2);"),
     ])
     .by_elaborator_in("/apart", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })

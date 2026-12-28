@@ -1,5 +1,5 @@
 -- The element of `[0, k, ..t]` at an index, read at two spellings of one number: it is `0` at `0` and `k` at no successors over `0`. `/zero` proves the claim at `0`, conversion takes `#Nat(Succ(0, 0))` for the same number, so `/moved` states it there, and `#ListGet`'s rule reads any `Succ` as one element to step past, so the claim `/bad` takes it at is a false one.
-let /Cut: (
+def /Cut: (
     k: #NatType,
     t: #ListType(#NatType),
     n: #NatType,
@@ -33,10 +33,10 @@ let /Cut: (
                         #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]))),
                 w));
 
-let /Claim: (v: #NatType) -> Prop =
+def /Claim: (v: #NatType) -> Prop =
     (v: #NatType) => /sys/Bool/Holds(#NatEql(v, 0));
 
-let /zero: (
+def /zero: (
     k: #NatType,
     t: #ListType(#NatType),
     @w: /sys/Bool/Holds(
@@ -57,7 +57,7 @@ let /zero: (
                     #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
     ) => /sys/Bool/True/qed();
 
-let /moved: (
+def /moved: (
     k: #NatType,
     t: #ListType(#NatType),
     @w: /sys/Bool/Holds(
@@ -78,7 +78,7 @@ let /moved: (
                     #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
     ) => /zero(k, t, @w);
 
-let /bad: (
+def /bad: (
     k: #NatType,
     t: #ListType(#NatType),
     @w: /sys/Bool/Holds(

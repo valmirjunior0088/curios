@@ -18,34 +18,34 @@ induct Chain: Type
 | cons(Nat, Chain)
 end
 
-let cells: Nat = 10000;
-let ballast_cells: Nat = BALLAST_CELLS;
+def cells: Nat = 10000;
+def ballast_cells: Nat = BALLAST_CELLS;
 
-let build(n: Nat, x: Nat, acc: Chain) -> Chain =>
+def build(n: Nat, x: Nat, acc: Chain) -> Chain =>
     match n
     | 0 => acc
     | m + 1 => build(m, 75 * x % 65537, Chain/cons(x, acc))
     end;
 
-let step(rest: Chain, acc: Chain) -> Chain =>
+def step(rest: Chain, acc: Chain) -> Chain =>
     match rest
     | nil() => acc
     | cons(v, tail) => step(tail, Chain/cons((75 * v + 13) % 65537, acc))
     end;
 
-let rounds(k: Nat, c: Chain) -> Chain =>
+def rounds(k: Nat, c: Chain) -> Chain =>
     match k
     | 0 => c
     | m + 1 => rounds(m, step(c, Chain/nil()))
     end;
 
-let total(c: Chain, acc: Nat) -> Nat =>
+def total(c: Chain, acc: Nat) -> Nat =>
     match c
     | nil() => acc
     | cons(v, tail) => total(tail, (acc + v) % 1000003)
     end;
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     let input = /std/List/first(arguments);
     match input
@@ -121,21 +121,21 @@ induct Chain: Type
 | cons(Nat, Chain)
 end
 
-let ballast_cells: Nat = BALLAST_CELLS;
+def ballast_cells: Nat = BALLAST_CELLS;
 
-let build(n: Nat, x: Nat, acc: Chain) -> Chain =>
+def build(n: Nat, x: Nat, acc: Chain) -> Chain =>
     match n
     | 0 => acc
     | m + 1 => build(m, 75 * x % 65537, Chain/cons(x, acc))
     end;
 
-let drain(c: Chain, acc: Nat) -> Nat =>
+def drain(c: Chain, acc: Nat) -> Nat =>
     match c
     | nil() => acc
     | cons(v, tail) => drain(tail, (acc + v) % 1000003)
     end;
 
-let walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
+def walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
     match n
     | 0 => m
     | k + 1 =>
@@ -143,7 +143,7 @@ let walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
         walk(k, i + 1, y, Map/insert(m, Bytes/of_nat(y), i % 1000003))
     end;
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     let input = /std/List/first(arguments);
     match input
@@ -196,7 +196,7 @@ pub fn spines_collection_decomposition() {
 /// `spines` over a map of byte keys, `KEY` its key of `y`: the stock program's walk with the key widened, read the same way.
 const SPINES_KEYED: &str = r#"use /std/{Str, Nat, Map, Io, Bytes}
 
-let walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
+def walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
     match n
     | 0 => m
     | k + 1 =>
@@ -204,7 +204,7 @@ let walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
         walk(k, i + 1, y, Map/insert(m, KEY, i % 1000003))
     end;
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     let input = /std/List/first(arguments);
     match input
@@ -231,7 +231,7 @@ entry()
 /// The keys of [`SPINES_KEYED`] with the map removed: the same generator and the same key a step, its length added up where the map would take it.
 const KEYS_ALONE: &str = r#"use /std/{Str, Nat, Io, Bytes}
 
-let walk(n: Nat, x: Nat, acc: Nat) -> Nat =>
+def walk(n: Nat, x: Nat, acc: Nat) -> Nat =>
     match n
     | 0 => acc
     | k + 1 =>
@@ -239,7 +239,7 @@ let walk(n: Nat, x: Nat, acc: Nat) -> Nat =>
         walk(k, y, (acc + Bytes/length(KEY)) % 1000003)
     end;
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     let input = /std/List/first(arguments);
     match input

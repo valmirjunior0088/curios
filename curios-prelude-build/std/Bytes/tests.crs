@@ -10,20 +10,20 @@ test atom_splice_builds_the_written_sequence =>
     Test/equal(0x[0x48, i, bang], Str/to_bytes("Hi!"));
 
 -- An atom leading a spread lowers to the cons spelling the packed-match refinement builds — the singleton `append(0x[], h)` concatenated with the tail — so a literal written that way *is* the cons spine rather than merely equal to one. Stated over symbolic operands through `length` and `try_get`, the two observations that reduce across that spine, so nothing here is reached by folding literals. These are proofs rather than tests: each is a claim about every `h` and `t`, so it is stated in a type and discharged by the certifier on every build, and there is nothing left for a run to decide.
-let _bytes_cons_has_the_length_of_its_tail_plus_one(
+def _bytes_cons_has_the_length_of_its_tail_plus_one(
     h: Byte,
     t: Bytes,
 ) -> Eq()(Bytes/length(0x[h, ..t]), 1 + Bytes/length(t)) =>
     Eq/refl();
 
-let _bytes_cons_decodes_its_head_first(
+def _bytes_cons_decodes_its_head_first(
     h: Byte,
     t: Bytes,
 ) -> Eq()(Bytes/try_get(0x[h, ..t], 0), Option/some(h)) =>
     Eq/refl();
 
 -- `Bytes/concat` is what a spread builds, as a function a program can hand on.
-let _bytes_concat_is_the_spread(a: Bytes, b: Bytes) -> Eq()(Bytes/concat(a, b), 0x[..a, ..b]) =>
+def _bytes_concat_is_the_spread(a: Bytes, b: Bytes) -> Eq()(Bytes/concat(a, b), 0x[..a, ..b]) =>
     Eq/refl();
 
 test bytes_concat_is_handed_to_a_function =>
@@ -49,10 +49,10 @@ test a_prefix_is_stripped_only_where_the_run_begins_with_it =>
         Test/equal(Bytes/strip_prefix(0x['-'], 0x['-', '-']), Option/none())]);
 
 -- The orders of `Bytes` and `Str` walk both runs' structure, so a type may name them: each is stated reflexive here, a statement an index walked upward under a guard is refused for.
-let bytes_order_is_reflexive(a: Bytes) -> Eq()(Bytes/ord(a, a), Ordering/eq()) =>
+def bytes_order_is_reflexive(a: Bytes) -> Eq()(Bytes/ord(a, a), Ordering/eq()) =>
     Ord/refl(a);
 
-let _str_order_is_reflexive(a: Str) -> Eq()(Str/ord(a, a), Ordering/eq()) =>
+def _str_order_is_reflexive(a: Str) -> Eq()(Str/ord(a, a), Ordering/eq()) =>
     bytes_order_is_reflexive(Str/to_bytes(a));
 
 -- A proper prefix first, then the first place the two differ.
@@ -78,7 +78,7 @@ test runs_part_at_a_byte_only_where_a_byte_decides =>
         Test/assert("a run is not below itself", Bool/not(Bytes/ord/below(0x[1, 2], 0x[1, 2])))]);
 
 -- A run below another at a byte is before it behind any prefix and ahead of any two suffixes.
-let _a_run_below_another_is_before_it_wherever_the_two_stand(
+def _a_run_below_another_is_before_it_wherever_the_two_stand(
     p: Bytes,
     a: Bytes,
     b: Bytes,
@@ -96,10 +96,10 @@ let _a_run_below_another_is_before_it_wherever_the_two_stand(
             Bytes/ord/below/onto(a, b, s, u, parted)));
 
 -- The order of bytes carries across a middle run, and reads through a shared prefix.
-let _the_order_of_bytes_is_transitive: Ord/Trans(Ord/le_by(Bytes/ord)) =
+def _the_order_of_bytes_is_transitive: Ord/Trans(Ord/le_by(Bytes/ord)) =
     (a, b, c, p, q) => Ord/Lawful/trans(a, b, c, p, q);
 
-let _the_order_of_bytes_reads_past_a_shared_prefix(
+def _the_order_of_bytes_reads_past_a_shared_prefix(
     p: Bytes,
     a: Bytes,
     b: Bytes,
@@ -107,7 +107,7 @@ let _the_order_of_bytes_reads_past_a_shared_prefix(
     Bytes/ord/past(p, a, b);
 
 -- The encoding of a number a byte at a time, as `Bytes/of_nat` is stated.
-let a_byte_at_a_time(n: Nat) -> Bytes =>
+def a_byte_at_a_time(n: Nat) -> Bytes =>
     match n == 0
     | true => 0x[]
     | false => 0x[Byte/low(n), ..a_byte_at_a_time(n / 256)]
@@ -131,19 +131,19 @@ test a_long_number_is_written_in_halves =>
         (125001, Option/some(0x00), Option/some(0x01)));
 
 -- The encoding of a positive number opens with its low byte by the definition.
-let _an_encoding_opens_with_the_low_byte(
+def _an_encoding_opens_with_the_low_byte(
     k: Nat,
 ) -> Eq()(Bytes/try_get(Bytes/of_nat(k + 1), 0), Option/some(Byte/low(k + 1))) =>
     Eq/refl();
 
 -- And it goes on with the encoding of the rest, by the encoding's law.
-let _an_encoding_goes_on_with_the_rest(
+def _an_encoding_goes_on_with_the_rest(
     k: Nat,
 ) -> Eq()(Bytes/of_nat(k + 1), 0x[Byte/low(k + 1), ..Bytes/of_nat((k + 1) / 256)]) =>
     Bytes/of_nat_cons(k + 1);
 
 -- Two numbers of one encoding are one, by the encoding's injection.
-let _two_numbers_of_one_encoding_are_one(
+def _two_numbers_of_one_encoding_are_one(
     a: Nat,
     b: Nat,
     same: Eq()(Bytes/of_nat(a), Bytes/of_nat(b)),
@@ -151,7 +151,7 @@ let _two_numbers_of_one_encoding_are_one(
     Bytes/of_nat_inj(a, b, same);
 
 -- The number of a run a byte at a time, as `Bytes/to_nat` is stated.
-let a_byte_read_at_a_time(b: Bytes) -> Nat =>
+def a_byte_read_at_a_time(b: Bytes) -> Nat =>
     match b
     | 0x[] => 0
     | 0x[h, ..t] => Byte/to_nat(h) + 256 * a_byte_read_at_a_time(t)
@@ -178,12 +178,12 @@ test a_long_run_is_read_in_halves =>
     Test/equal(Bytes/to_nat(Bytes/of_nat(number)), number);
 
 -- A run of bytes read as a number: bounded by its width, and injective at one width.
-let _a_run_denotes_a_number_below_its_width(
+def _a_run_denotes_a_number_below_its_width(
     b: Bytes,
 ) -> Holds(Bytes/to_nat(b) < Nat/pow(256, Bytes/length(b))) =>
     Bytes/to_nat/below(b);
 
-let _two_runs_of_one_length_and_one_number_are_one(
+def _two_runs_of_one_length_and_one_number_are_one(
     a: Bytes,
     b: Bytes,
     same: Eq()(Bytes/length(a), Bytes/length(b)),
@@ -192,7 +192,7 @@ let _two_runs_of_one_length_and_one_number_are_one(
     Bytes/to_nat_inj(a, b, same, e);
 
 -- Two runs that open with a byte combine as those bytes do and the rests after them, by the definition, and the answer is as long as either: `xor` stands for the three, each `combine` at its byte's operation.
-let _an_xor_takes_a_byte_of_each_run(
+def _an_xor_takes_a_byte_of_each_run(
     x: Byte,
     y: Byte,
     s: Bytes,
@@ -201,7 +201,7 @@ let _an_xor_takes_a_byte_of_each_run(
 ) -> Eq()(Bytes/xor(0x[x, ..s], 0x[y, ..t]), 0x[Byte/xor(x, y), ..Bytes/xor(s, t)]) =>
     Eq/refl();
 
-let _an_xor_is_as_long_as_its_runs(
+def _an_xor_is_as_long_as_its_runs(
     a: Bytes,
     b: Bytes,
     @same: Holds(Bytes/length(a) == Bytes/length(b)),
@@ -209,7 +209,7 @@ let _an_xor_is_as_long_as_its_runs(
     let kept = Bytes/combine/length(a, b, Byte/xor);
     prove();
 
-let _a_run_flipped_is_as_long_as_it_was(
+def _a_run_flipped_is_as_long_as_it_was(
     b: Bytes,
 ) -> Holds(Bytes/length(Bytes/not(b)) == Bytes/length(b)) =>
     let kept = Bytes/not/length(b);

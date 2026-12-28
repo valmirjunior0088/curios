@@ -19,7 +19,7 @@ use {
 fn the_first_argument_is_the_word_after_the_programs_name() {
     let (system, io) = MockHost::builder().args(["prog", "hello", "world"]).build();
     run_text(r#"
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, /std/Option/unwrap_or(/std/List/first(/std/Proc/args()!), 0x[])))!;
     /std/Io/pure(());
 entry()
@@ -38,7 +38,7 @@ fn the_programs_name_is_answered_apart_from_its_arguments() {
     run_text(
         r#"
         use /std/{Bytes, Io, List, Nat, Proc, print}
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let name = Proc/program()!;
             let arguments = Proc/args()!;
             let _ = Io/Try/run(Io/write(Proc/stdout, name))!;
@@ -67,7 +67,7 @@ fn args_answer_an_empty_argument_and_one_of_every_byte() {
     run_text(
         r#"
         use /std/{Bytes, Io, List, Nat, Proc, Str, print}
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let arguments = Proc/args()!;
             let () = print(Str/join(List/map(arguments, (b) => Nat/to_str(Bytes/length(b))), ","))!;
             let _ = Io/Try/run(Io/write(Proc/stdout, Bytes/flatten(arguments)))!;
@@ -90,7 +90,7 @@ fn env_found_unwraps_to_some() {
     run_text(
         r#"
         use /std/{Io}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             match /std/Proc/env("HOME")!
             | some(v) => let _ = Io/Try/run(/std/Io/write(/std/Proc/stdout, v))!; /std/Io/pure(())
             | none() => let _ = /std/print("missing")!; /std/Io/pure(())
@@ -109,7 +109,7 @@ fn env_absent_is_none() {
     assert_eq!(
         run(r#"
         use /std/{Io}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             match /std/Proc/env("NOPE")!
             | some(v) => let _ = Io/Try/run(/std/Io/write(/std/Proc/stdout, v))!; /std/Io/pure(())
             | none() => let _ = /std/print("missing")!; /std/Io/pure(())
@@ -124,7 +124,7 @@ fn env_absent_is_none() {
 fn exit_halts_with_code() {
     // The exit surfaces its code *and* the trailing write never runs: it waits on nothing once it has asked, so the run ends there. The result type is supplied because the exit yields whatever its region wants, and a `_` nothing reads wants nothing in particular; the function's local binder may carry the same annotation.
     let entrypoint = r#"
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, 7)!;
             let _ = /std/print("unreachable")!;
             /std/Io/pure(());
@@ -155,10 +155,10 @@ fn a_proof_may_hold_an_exit_and_nothing_exits() {
     let source = r#"
         use /std/{Byte, Io, Nat, Proc}
         use /std/Bool/{True}
-        let leave(code: Byte) -> Io(Nat) => Proc/exit(code);
-        let lemma(_: Io(Nat)) -> True => True/qed();
-        pub let p(code: Byte) -> True => lemma(leave(code));
-        pub let went_on(code: Byte) -> Nat => let _: True = p(code); 7;
+        def leave(code: Byte) -> Io(Nat) => Proc/exit(code);
+        def lemma(_: Io(Nat)) -> True => True/qed();
+        pub def p(code: Byte) -> True => lemma(leave(code));
+        pub def went_on(code: Byte) -> Nat => let _: True = p(code); 7;
         /std/print(Nat/to_str(went_on(3)))
         "#;
 
@@ -180,10 +180,10 @@ fn exit_in_local_binding_halts() {
     // A forced description bound to a name nothing reads still performs: `dead` is never mentioned again, and the program still exits 3 without reaching the write, so erasure must not collapse such a binding to the unit constant. `go` returns an `Io` for the force to have a region at all — an unforced `/std/Proc/exit(3)` would be an inert description, which is the whole point of the carrier.
     let entrypoint = r#"
         use /std/{Nat, Str, Io}
-        let go(n : /std/Nat) -> Io(/std/Nat) =>
+        def go(n : /std/Nat) -> Io(/std/Nat) =>
             let dead : {} = /std/Proc/exit(3)!;
             Io/pure(n);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let v = go(1)!;
             let _ = /std/print(/std/Nat/to_str(v))!;
             /std/Io/pure(());
@@ -213,12 +213,12 @@ fn an_exit_ends_a_region_of_any_type() {
     // `exit` yields whatever its region wants, so an arm that exits ends an `Io(Str)` region without producing a string, and the program exits with the code before the write.
     let entrypoint = r#"
         use /std/{Nat, Str, Io}
-        let f(n : Nat) -> Io(Str) =>
+        def f(n : Nat) -> Io(Str) =>
             match n
             | 0 => /std/Proc/exit(7)
             | _ => Io/pure("ok")
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let s = f(0)!;
             let _ = /std/print(s)!;
             /std/Io/pure(());
@@ -273,10 +273,10 @@ fn child_program(body: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Nat, Option, Result, Show, Io, Path, Proc}
-        let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let program() -> Io/Try(Io/Error, Str) =>
+        def text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
+        def program() -> Io/Try(Io/Error, Str) =>
             Io/Try/scope((scope) => ${body});
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))

@@ -3,7 +3,7 @@ use /std/{Nat, Char, List, Io, Test, Tui}
 use /std/Tui/{Style, Frame, Pane, Key, Input, Event, Directive}
 
 -- A counter: `+` and `-` change it, `q` quits, `!` asks for an `Io` that answers the count doubled.
-let counter: Tui(Nat, Nat) =
+def counter: Tui(Nat, Nat) =
     Tui {
         init = (0, Directive/none()),
         update(model, event) =>
@@ -25,7 +25,7 @@ let counter: Tui(Nat, Nat) =
             end,
         view(model) => Pane/paragraph(Style/plain, Nat/to_str(model)) };
 
-let press(c: Char) -> Event(Nat) =>
+def press(c: Char) -> Event(Nat) =>
     Event/input(Input/key(Key/plain(Key/Code/char(c))));
 
 test the_fold_runs_every_event_through_update =>

@@ -13,7 +13,7 @@ fn declaration_produces_a_wasm_import() {
     let module = compile(
         r#"
             foreign frobnicate(Nat, Bytes) -> Nat;
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let n = frobnicate(5, 0x[0x00, 0x01])!;
                 /std/print(/std/Nat/to_str(n));
             entry()
@@ -60,7 +60,7 @@ fn a_program_is_handed_the_rows_it_reaches() {
         r#"
             foreign reached(Nat) -> Nat;
             foreign unreached(Nat) -> Nat;
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let n = reached(5)!;
                 /std/print(/std/Nat/to_str(n));
             entry()
@@ -86,7 +86,7 @@ fn rows_alike_but_for_their_labels_are_each_handed_over_as_written() {
             r#"
             foreign first() -> {status: Nat, bytes: Bytes};
             foreign second() -> {code: Nat, data: Bytes};
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let _ = ${one}()!;
                 let _ = ${other}()!;
                 /std/print("");
@@ -129,7 +129,7 @@ fn a_library_row_and_a_program_row_import_by_the_names_they_are_declared_under()
     let module = compile(
         r#"
             foreign frobnicate(Nat) -> Nat;
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, 0x[0x00]))!;
                 let n = frobnicate(5)!;
                 /std/print(/std/Nat/to_str(n));
@@ -160,9 +160,9 @@ fn a_row_of_no_operand_is_called() {
         r#"
             foreign clock() -> Nat;
             foreign gone() -> Never;
-            let called : /std/Io(/std/Nat) = clock();
-            let held : () -> /std/Io(/std/Nat) = clock;
-            let ended : /std/Io(/std/Nat) = gone();
+            def called : /std/Io(/std/Nat) = clock();
+            def held : () -> /std/Io(/std/Nat) = clock;
+            def ended : /std/Io(/std/Nat) = gone();
             /std/Io/pure(())
         "#,
     )
@@ -171,7 +171,7 @@ fn a_row_of_no_operand_is_called() {
     let refusal = typecheck(
         r#"
             foreign clock() -> Nat;
-            let description : /std/Io(/std/Nat) = clock;
+            def description : /std/Io(/std/Nat) = clock;
             /std/Io/pure(())
         "#,
     )
@@ -187,7 +187,7 @@ fn a_report_spells_a_row_as_its_declaration_is_reached() {
         &[
             (
                 "lib.crs",
-                "mod inner\n\nuse /std/{Eq, Io, Nat}\n\nlet deep(n: Nat) -> Io(Nat) => Io/pure(n);\n\nlet p: Eq()(inner/deep(1), deep(1)) = Eq/refl();\n",
+                "mod inner\n\nuse /std/{Eq, Io, Nat}\n\ndef deep(n: Nat) -> Io(Nat) => Io/pure(n);\n\ndef p: Eq()(inner/deep(1), deep(1)) = Eq/refl();\n",
             ),
             ("inner.crs", "pub foreign deep(Nat) -> Nat;\n"),
         ],
@@ -209,7 +209,7 @@ fn a_row_its_reader_cannot_reach_is_shown_as_the_call_that_reaches_it() {
     let refusal = typecheck(
         r#"
             use /std/{Eq, Io, Proc}
-            pub let p: Eq()(Proc/args(), Io/pure([])) = Eq/refl();
+            pub def p: Eq()(Proc/args(), Io/pure([])) = Eq/refl();
             /std/print("")
         "#,
     )

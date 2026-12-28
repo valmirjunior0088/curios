@@ -1,10 +1,10 @@
 --- Two answers taken in turn, the second where the first is `eq`, with the laws of that step.
 pub mod then
-pub use then/{let then}
+pub use then/{def then}
 
 --- Whether three answers chain, which makes an order built of steps transitive.
 pub mod chains
-pub use chains/{let chains}
+pub use chains/{def chains}
 
 use /std/{Bool, Eq, Hash, Show, Spell}
 use /std/ops/{Cmp, Ord, Eql}
@@ -22,7 +22,7 @@ end
 pub use Ordering/*
 
 --- The answer with the operands swapped.
-pub let flip(r: Ordering) -> Ordering =>
+pub def flip(r: Ordering) -> Ordering =>
     match r
     | lt() => Ordering/gt()
     | eq() => Ordering/eq()
@@ -30,27 +30,27 @@ pub let flip(r: Ordering) -> Ordering =>
     end;
 
 --- Equal answers flip to equal answers.
-pub let cong_flip(@s: Ordering, @t: Ordering, p: Eq()(s, t)) -> Eq()(flip(s), flip(t)) =>
+pub def cong_flip(@s: Ordering, @t: Ordering, p: Eq()(s, t)) -> Eq()(flip(s), flip(t)) =>
     Eq/cong(flip, p);
 
 --- Whether the answer is `lt`.
-pub let is_lt(r: Ordering) -> Bool =>
+pub def is_lt(r: Ordering) -> Bool =>
     match r | lt() => true | eq() | gt() => false end;
 
 --- Whether the answer is `eq`.
-pub let is_eq(r: Ordering) -> Bool =>
+pub def is_eq(r: Ordering) -> Bool =>
     match r | lt() => false | eq() => true | gt() => false end;
 
 --- Whether the answer is `gt`.
-pub let is_gt(r: Ordering) -> Bool =>
+pub def is_gt(r: Ordering) -> Bool =>
     match r | lt() | eq() => false | gt() => true end;
 
 --- Whether the answer is `lt` or `eq`.
-pub let is_le(r: Ordering) -> Bool =>
+pub def is_le(r: Ordering) -> Bool =>
     match r | lt() | eq() => true | gt() => false end;
 
 --- Whether the answer is `gt` or `eq`.
-pub let is_ge(r: Ordering) -> Bool =>
+pub def is_ge(r: Ordering) -> Bool =>
     match r | lt() => false | eq() | gt() => true end;
 
 satisfy Eql(Ordering) {

@@ -304,7 +304,7 @@ fn a_scalar_crosses_to_a_plugin_and_back() {
     let code = run_against(
         r#"
         foreign double(Nat) -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
@@ -322,7 +322,7 @@ fn a_byte_crosses_to_a_plugin_and_back() {
     let code = run_against(
         r#"
         foreign flip(Byte) -> Byte;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let top = flip(0)!;
             let bottom = flip(255)!;
             let _ = /std/Proc/exit(@{}, match /std/Byte/to_nat(bottom) == 0 | true => top | false => 1 end)!;
@@ -342,7 +342,7 @@ fn a_plugin_byte_past_255_is_refused() {
     let refusal = run_against(
         r#"
         foreign bump(Byte) -> Byte;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, bump(255)!)!;
             /std/Io/pure(());
         entry()
@@ -363,7 +363,7 @@ fn a_module_of_scalar_rows_needs_no_memory_and_no_allocator() {
     let code = run_linked(
         r#"
         foreign double(Nat) -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
@@ -381,7 +381,7 @@ fn a_row_taking_a_byte_string_is_refused_where_its_module_exports_no_allocator()
     let refusal = run_linked(
         r#"
         foreign echo(Bytes) -> Bytes;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = echo(/std/Str/to_bytes("curios"))!;
             /std/Io/pure(());
         entry()
@@ -403,7 +403,7 @@ fn a_row_crossing_a_byte_string_is_refused_where_its_module_exports_no_memory() 
     let refusal = run_linked(
         r#"
         foreign echo(Bytes) -> Bytes;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = echo(/std/Str/to_bytes("curios"))!;
             /std/Io/pure(());
         entry()
@@ -425,7 +425,7 @@ fn a_byte_string_crosses_through_the_plugins_memory() {
     let code = run_against(
         r#"
         foreign echo(Bytes) -> Bytes;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let answered = echo(/std/Str/to_bytes("curios"))!;
             let matched = /std/Bytes/eql(answered, /std/Str/to_bytes("curios"));
             let _ = /std/Proc/exit(@{}, match matched | true => 9 | false => 1 end)!;
@@ -446,7 +446,7 @@ fn a_declaration_nothing_answers_is_refused_where_a_program_reaches_it() {
         r#"
         foreign double(Nat) -> Nat;
         foreign unclaimed(Nat) -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)! + unclaimed(1)!))!;
             /std/Io/pure(());
         entry()
@@ -468,7 +468,7 @@ fn a_declaration_nothing_reaches_asks_for_no_implementation() {
         r#"
         foreign double(Nat) -> Nat;
         foreign unclaimed(Nat) -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
@@ -486,7 +486,7 @@ fn an_export_of_another_type_is_refused_before_the_program_runs() {
     let refusal = run_against(
         r#"
         foreign flip(Byte) -> Byte;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, flip(0)!)!;
             /std/Io/pure(());
         entry()
@@ -509,7 +509,7 @@ fn a_claim_on_a_missing_export_is_refused_listing_what_there_is() {
     let refusal = run_against(
         r#"
         foreign double(Nat) -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
@@ -531,7 +531,7 @@ fn a_nat_answered_with_every_bit_set_is_read_unsigned() {
     let code = run_against(
         r#"
         foreign ones() -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let answered = ones()!;
             let _ = /std/Proc/exit(@{}, match answered == 18446744073709551615 | true => 9 | false => 1 end)!;
             /std/Io/pure(());
@@ -551,7 +551,7 @@ fn a_declaration_two_modules_claim_is_refused() {
     let refusal = run_linked(
         r#"
         foreign double(Nat) -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
@@ -572,7 +572,7 @@ fn a_modules_trap_names_the_module_the_export_and_the_cause() {
     let refusal = run_against(
         r#"
         foreign boom() -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(boom()!))!;
             /std/Io/pure(());
         entry()
@@ -593,7 +593,7 @@ fn an_answer_past_a_modules_memory_names_the_module_and_the_export() {
     let refusal = run_against(
         r#"
         foreign far() -> Bytes;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(/std/Bytes/length(far()!)))!;
             /std/Io/pure(());
         entry()
@@ -614,7 +614,7 @@ fn an_answer_at_the_last_address_is_refused_as_any_past_the_memory_is() {
     let area = run_linked(
         r#"
         foreign pair() -> {flag: Byte, count: Nat};
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let answered = pair()!;
             let _ = /std/Proc/exit(@{}, answered.flag)!;
             /std/Io/pure(());
@@ -626,7 +626,7 @@ fn an_answer_at_the_last_address_is_refused_as_any_past_the_memory_is() {
     let vast = run_against(
         r#"
         foreign vast() -> Bytes;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(/std/Bytes/length(vast()!)))!;
             /std/Io/pure(());
         entry()
@@ -656,7 +656,7 @@ fn a_modules_recursion_from_a_deep_frame_stops_on_the_engines_trap() {
         r#"
         use /std/{Io, List, Nat}
         foreign spin() -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let numbers = List/range(0, 2000000);
             let walked = List/traverse(numbers, (n: Nat) => match n == 1999999 | true => spin() | false => Io/pure(n) end)!;
             let _ = /std/Proc/exit(@{}, /std/Byte/low(List/length(walked)))!;

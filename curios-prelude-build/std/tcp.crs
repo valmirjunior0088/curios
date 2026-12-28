@@ -3,14 +3,14 @@ mod resolve
 
 --- The port a connection is made to or listened for at.
 pub mod Port
-pub use Port/{let Port}
+pub use Port/{def Port}
 
 --- A connected socket: connecting it into a scope, and reading and writing it.
 pub mod Socket
 
 --- A bound, listening socket, and the accept loop written over it.
 pub mod Listener
-pub use Listener/{let Listener}
+pub use Listener/{def Listener}
 
 use /std/{Io}
 use /std/internal/{Handle}
@@ -23,5 +23,5 @@ pub struct Socket: Type {
 }
 
 -- `h` given to `s` as a connection it owns, the release answered closing it and saying nothing to the peer: what the peer is to hear is said by whoever wrote the message, by `Io/finish`.
-let owned(s: Io/Scope, h: Handle) -> Io(Io/Release) =>
+def owned(s: Io/Scope, h: Handle) -> Io(Io/Release) =>
     Io/defer(s, Io/close(h));

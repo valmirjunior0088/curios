@@ -100,28 +100,28 @@ fn map_insert_rebuilds_its_node_at_every_level_in_a_loop_using_its_map_once() {
 #[test]
 fn a_map_whose_values_and_keys_are_read_a_part_at_a_time_rebuilds_its_node_at_every_level() {
     let definitions = r#"
-        let walk(n: Nat, x: Nat, m: Map(Nat, {Nat, Nat})) -> Map(Nat, {Nat, Nat}) =>
+        def walk(n: Nat, x: Nat, m: Map(Nat, {Nat, Nat})) -> Map(Nat, {Nat, Nat}) =>
             match n
             | 0 => m
             | k + 1 =>
                 let y = 75 * x % 65537;
                 walk(k, y, Map/insert(m, y, (y % 256, k)))
             end;
-        let paired(n: Nat, x: Nat, m: Map({Nat, Nat}, Nat)) -> Map({Nat, Nat}, Nat) =>
+        def paired(n: Nat, x: Nat, m: Map({Nat, Nat}, Nat)) -> Map({Nat, Nat}, Nat) =>
             match n
             | 0 => m
             | k + 1 =>
                 let y = 75 * x % 65537;
                 paired(k, y, Map/insert(m, (y % 256, y), k))
             end;
-        let filled(n: Nat, x: Nat, m: Map(Nat, List(Nat))) -> Map(Nat, List(Nat)) =>
+        def filled(n: Nat, x: Nat, m: Map(Nat, List(Nat))) -> Map(Nat, List(Nat)) =>
             match n
             | 0 => m
             | k + 1 =>
                 let y = 75 * x % 65537;
                 filled(k, y, Map/insert(m, y, [y, k]))
             end;
-        let marked(m: Map(Nat, List(Nat)), key: Nat) -> Map(Nat, List(Nat)) =>
+        def marked(m: Map(Nat, List(Nat)), key: Nat) -> Map(Nat, List(Nat)) =>
             match Map/try_get(m, key)
             | some(xs) =>
                 Map/insert(
@@ -158,7 +158,7 @@ fn a_map_whose_values_and_keys_are_read_a_part_at_a_time_rebuilds_its_node_at_ev
 fn a_map_of_structures_an_update_rebuilds_has_its_node_rebuilt_at_every_level() {
     let walk = r#"
         struct Entry: pub Type { id: Nat, n: Nat }
-        let walk(n: Nat, x: Nat, m: Map(Nat, Entry)) -> Map(Nat, Entry) =>
+        def walk(n: Nat, x: Nat, m: Map(Nat, Entry)) -> Map(Nat, Entry) =>
             match n
             | 0 => m
             | k + 1 =>
@@ -198,7 +198,7 @@ fn a_map_a_loop_reads_before_an_insert_rebuilds_its_node_at_every_level() {
     ] {
         let walk = fill!(
             r#"
-            let walk(n: Nat, x: Nat, m: Map(Nat, Nat)) -> Map(Nat, Nat) =>
+            def walk(n: Nat, x: Nat, m: Map(Nat, Nat)) -> Map(Nat, Nat) =>
                 match n
                 | 0 => m
                 | k + 1 =>
@@ -225,30 +225,30 @@ fn a_map_a_loop_reads_before_an_insert_rebuilds_its_node_at_every_level() {
 #[test]
 fn a_map_a_reader_holds_beside_its_insert_answers_as_if_copied() {
     let definitions = r#"
-        let fill(n: Nat, m: Map(Nat, Nat)) -> Map(Nat, Nat) =>
+        def fill(n: Nat, m: Map(Nat, Nat)) -> Map(Nat, Nat) =>
             match n | 0 => m | k + 1 => fill(k, Map/insert(m, n, n + 6)) end;
-        let looped(a: Map(Nat, Nat), b: Map(Nat, Nat), k: Nat) -> Nat =>
+        def looped(a: Map(Nat, Nat), b: Map(Nat, Nat), k: Nat) -> Nat =>
             match k
             | 0 =>
                 let b2 = Map/insert(b, 1, 99);
                 Option/unwrap_or(Map/try_get(a, 1), 0) * 1000 + Map/length(b2)
             | j + 1 => looped(a, b, j)
             end;
-        let called(a: Map(Nat, Nat), b: Map(Nat, Nat), k: Nat) -> Nat =>
+        def called(a: Map(Nat, Nat), b: Map(Nat, Nat), k: Nat) -> Nat =>
             match k
             | 0 =>
                 let b2 = Map/insert(b, 1, 99);
                 Option/unwrap_or(Map/try_get(a, 1), 0) * 1000 + Map/length(b2)
             | j + 1 => match called(a, b, j) | 0 => 1 | i + 1 => i + 1 end
             end;
-        let probe(x: Map(Nat, Nat), t: Map(Nat, Nat), k: Nat) -> Nat =>
+        def probe(x: Map(Nat, Nat), t: Map(Nat, Nat), k: Nat) -> Nat =>
             match k
             | 0 =>
                 let x2 = Map/insert(x, 1, 99);
                 Map/length(x2) * 1000 + Option/unwrap_or(Map/try_get(t, 1), 0)
             | j + 1 => probe(x, t, j)
             end;
-        let outer(x: Map(Nat, Nat), n: Nat) -> Nat =>
+        def outer(x: Map(Nat, Nat), n: Nat) -> Nat =>
             probe(x, x, n);
     "#;
     for start in [
@@ -286,7 +286,7 @@ fn an_insert_into_a_map_read_again_leaves_the_maps_held_once_their_rebuilds() {
         &[
             TWO_WALKS,
             r#"
-            let held(n: Nat) -> Nat =>
+            def held(n: Nat) -> Nat =>
                 let m = walk(3, 0, n % 65537, Map/empty());
                 Map/length(Map/insert(m, 70000, 1)) + Map/length(m);
             "#,
@@ -344,7 +344,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
     let walks = [
         // Read after its insert.
         r#"
-        let walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
+        def walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
             match n
             | 0 => acc + Map/length(m)
             | k + 1 => let m2 = Map/insert(m, k % 97, k); walk(k, m2, acc + Map/length(m))
@@ -352,7 +352,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
         "#,
         // Two maps sharing a subtree, the older read again.
         r#"
-        let walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
+        def walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
             match n
             | 0 => acc + Map/length(m)
             | k + 1 =>
@@ -363,7 +363,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
         "#,
         // Held by a list.
         r#"
-        let walk(n: Nat, ms: List(Map(Nat, Nat)), acc: Nat) -> Nat =>
+        def walk(n: Nat, ms: List(Map(Nat, Nat)), acc: Nat) -> Nat =>
             match List/first(ms)
             | none() => acc
             | some(m) =>
@@ -375,7 +375,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
         "#,
         // Captured by a closure called after the insert.
         r#"
-        let walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
+        def walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
             match n
             | 0 => acc + Map/length(m)
             | k + 1 =>
@@ -386,8 +386,8 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
         "#,
         // Constant data inserted into afresh on every round.
         r#"
-        let base: Map(Nat, Nat) = Map/insert(Map/insert(Map/empty(), 1, 1), 2, 2);
-        let walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
+        def base: Map(Nat, Nat) = Map/insert(Map/insert(Map/empty(), 1, 1), 2, 2);
+        def walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
             match n
             | 0 => acc + Map/length(m)
             | k + 1 => walk(k, m, acc + Map/length(Map/insert(base, k % 97, k)))
@@ -413,7 +413,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
 fn a_map_a_box_holds_answers_as_if_copied() {
     let source = r#"
         use /std/{Str, Nat, Map, List, Option, Result, Io, Proc, Fmt, Box}
-        let execute() -> Io/Try(Str, {}) =>
+        def execute() -> Io/Try(Str, {}) =>
             let arguments = Proc/args()!;
             let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
@@ -440,7 +440,7 @@ fn a_map_two_keys_of_a_map_hold_is_inserted_into_by_a_copy() {
         &[
             TWO_WALKS,
             r#"
-            let nest(n: Nat) -> Nat =>
+            def nest(n: Nat) -> Nat =>
                 let inner = walk(n, 0, (n + 1) % 65537, Map/empty());
                 let outer: Map(Nat, Map(Nat, Nat)) =
                     Map/insert(Map/insert(Map/empty(), 1, inner), 2, inner);
@@ -471,7 +471,7 @@ fn a_constant_tree_a_map_holds_is_inserted_into_by_a_copy() {
         &[
             SEARCH_TREE,
             r#"
-            let visit(n: Nat, m: Map(Nat, Tree), acc: Nat) -> Nat =>
+            def visit(n: Nat, m: Map(Nat, Tree), acc: Nat) -> Nat =>
                 match n
                 | 0 => acc
                 | k + 1 =>
@@ -501,7 +501,7 @@ fn an_insert_returning_the_node_it_was_handed_rebuilds_where_it_descends() {
         | leaf()
         | node(left: Tree, key: Nat, right: Tree)
         end
-        let insert(t: Tree, k: Nat) -> Tree =>
+        def insert(t: Tree, k: Nat) -> Tree =>
             match t
             | leaf() => Tree/node(Tree/leaf(), k, Tree/leaf())
             | node(l, x, r) =>
@@ -511,8 +511,8 @@ fn an_insert_returning_the_node_it_was_handed_rebuilds_where_it_descends() {
                 | _ => t
                 end
             end;
-        let size(t: Tree) -> Nat => match t | leaf() => 0 | node(l, _, r) => size(l) + 1 + size(r) end;
-        let walk(n: Nat, x: Nat, t: Tree) -> Tree =>
+        def size(t: Tree) -> Nat => match t | leaf() => 0 | node(l, _, r) => size(l) + 1 + size(r) end;
+        def walk(n: Nat, x: Nat, t: Tree) -> Tree =>
             match n | 0 => t | k + 1 => let y = 75 * x % 65537; walk(k, y, insert(t, y)) end;
     "#;
     let (lowered, module) = modules(&program(
@@ -552,14 +552,14 @@ fn summed_then_dug(fields: &str, filled: &str, bound: &str) -> String {
         &fill!(
             r#"
             induct Tree: Type | leaf(${fields}) | node(Nat, Tree, Tree) end
-            let build(d: Nat, v: Nat) -> Tree =>
+            def build(d: Nat, v: Nat) -> Tree =>
                 match d
                 | 0 => Tree/leaf(${filled})
                 | e + 1 => Tree/node(v, build(e, v * 2), build(e, v * 2 + 1))
                 end;
-            let sum(t: Tree) -> Nat =>
+            def sum(t: Tree) -> Nat =>
                 match t | leaf(${bound}) => a | node(a, l, r) => a + sum(l) + sum(r) end;
-            let dig(d: Nat, t: Tree) -> Tree =>
+            def dig(d: Nat, t: Tree) -> Tree =>
                 match d
                 | 0 => t
                 | e + 1 =>
@@ -568,7 +568,7 @@ fn summed_then_dug(fields: &str, filled: &str, bound: &str) -> String {
                     | node(a, l, r) => Tree/node(a + 1, dig(e, l), r)
                     end
                 end;
-            let dug(n: Nat) -> Nat =>
+            def dug(n: Nat) -> Nat =>
                 let t = build(n, 1);
                 let before = sum(t);
                 before * 1000 + sum(dig(n, t));

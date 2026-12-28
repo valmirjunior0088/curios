@@ -13,14 +13,14 @@ induct /D(X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)): pub Type
         match h | trefl(@C) => (x: C) -> #{node = InductType} /Void() end)
 end
 
-let /pf: #{node = InductType} /TEq()(#{node = InductType} /E(), #{node = InductType} /E()) =
+def /pf: #{node = InductType} /TEq()(#{node = InductType} /E(), #{node = InductType} /E()) =
     /TEq/trefl(@#{node = InductType} /E());
 
 induct /E: pub Type
 | e(d: #{node = InductType} /D(#{node = InductType} /E(), #{node = InductType} /E(), /pf))
 end
 
-let /open: (
+def /open: (
     d:
         #{node = InductType}
         /D(
@@ -41,7 +41,7 @@ let /open: (
             cases = {family = /D}}
         match d | c(f) => f end;
 
-let /sa: (x: #{node = InductType} /E()) -> #{node = InductType} /Void() =
+def /sa: (x: #{node = InductType} /E()) -> #{node = InductType} /Void() =
     (x: #{node = InductType} /E()) =>
         #{goal = #{node = InductType} /Void(), cases = {family = /E}}
         match x | e(d) => /open(d)(x) end;

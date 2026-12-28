@@ -9,8 +9,8 @@ The error keeps the two apart: a spent budget is no refusal (`Exhaustion`, `curi
 - **The order of two hypotheses decides.** Shown on 2026-12-28 by `check --budget 1000000`, with the compiler built from `a54ce7c9e1`:
 
   ```text
-  let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-  let row: (n: Nat, x: Nat, y: Nat, p: Holds(slow(100000000) == n), q: Holds(x < y)) -> Holds(x < y) = (n, x, y, p, q) => prove();
+  def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+  def row: (n: Nat, x: Nat, y: Nat, p: Holds(slow(100000000) == n), q: Holds(x < y)) -> Holds(x < y) = (n, x, y, p, q) => prove();
   ```
 
   This is a budget spent, reducing `Holds(x < y)`, and the report never names `p`. Controls: accepted with `q` ahead of `p`, and with `slow(3)` in `p`. Asking `Holds(x <= y)`, it is a budget spent in either order. Cause, by reading: each hypothesis in turn is read and compared on the declaration's budget (`stated_by_a_fact`, `curios-elab/src/entailment.rs`), and then every one is reduced for what it says (`Reader::collect`, `curios-elab/src/entailment/facts.rs`), where a guard has an allowance.
@@ -24,9 +24,9 @@ The error keeps the two apart: a spent budget is no refusal (`Exhaustion`, `curi
 - **A recursion is not shown to end, for a value a little long to compute.** Its matches are written otherwise where that shows it to end, and what each is on is computed for it on 100,000 units, once (`comes_to_soon`, `curios-elab/src/elaborate/match_.rs`). One that takes more leaves the match as it was, and `--budget` does not move that figure. A recursion refused so is told only that its report ran out, and one accepted so is told nothing. Shown on 2026-12-28 by `check`, with the compiler built from `adbca2c390`:
 
   ```text
-  let down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
-  let far(k: Nat) -> Option(Nat) => match down(1000, 0) | 0 => Option/none() | _ + 1 => Option/some(k) end;
-  let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match far(k) | none() => 0 | some(j) => g(j) + 1 end end;
+  def down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
+  def far(k: Nat) -> Option(Nat) => match down(1000, 0) | 0 => Option/none() | _ + 1 => Option/some(k) end;
+  def g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match far(k) | none() => 0 | some(j) => g(j) + 1 end end;
   ```
 
   `Eq()(g(0), 0)` is refused by `Eq/refl()`, "`g` is not shown to end, so nothing unfolds it", at 1,000 rounds, and at 10,000 under `--budget 300000000`. Controls: accepted at 3 rounds, and at 10,000 with `none() => 0` left out.

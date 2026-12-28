@@ -34,7 +34,7 @@ fn a_look_at_the_head_of_a_list_prepended_to_copies_no_more_than_it_reads() {
         compiled_of(&fill!(
             r#"
             use /std/{Str, Nat, List, Option, Result, Proc, Fmt, Io}
-            let squeezed(i: Nat, acc: List(Nat)) -> List(Nat) =>
+            def squeezed(i: Nat, acc: List(Nat)) -> List(Nat) =>
                 match i
                 | 0 => acc
                 | m + 1 =>
@@ -47,7 +47,7 @@ fn a_look_at_the_head_of_a_list_prepended_to_copies_no_more_than_it_reads() {
                         end
                     end
                 end;
-            let execute() -> Io/Try(Str, {}) =>
+            def execute() -> Io/Try(Str, {}) =>
                 let arguments = Proc/args()!;
                 let bytes = Option/to_result(List/first(arguments), "no input")!;
                 let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;

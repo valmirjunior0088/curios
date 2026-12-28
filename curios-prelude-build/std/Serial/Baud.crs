@@ -51,11 +51,11 @@ satisfy Spell(Baud) {
 }
 
 --- The speed `number`, under the evidence that a line may be set to it: a literal's is discharged where it is written, and a computed one's from the facts in scope.
-pub let of(number: Nat, @settable: Holds(0 < number && number < Nat/pow(2, 32))) -> Baud =>
+pub def of(number: Nat, @settable: Holds(0 < number && number < Nat/pow(2, 32))) -> Baud =>
     Baud { number, @settable };
 
 --- The speed `number`, or `none` where no line is set to it.
-pub let try_of(number: Nat) -> Option(Baud) =>
+pub def try_of(number: Nat) -> Option(Baud) =>
     match 0 < number && number < Nat/pow(2, 32)
     | true => Option/some(of(number))
     | false => Option/none()

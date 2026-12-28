@@ -7,8 +7,8 @@ fn answered(term: &str) -> Vec<u8> {
     run(&fill!(
         "use /std/{Nat, print}
         struct Point: Type { x: Nat, y: Nat }
-        let p: Point = Point { x = 2, y = 5 };
-        let program(x: Nat, y: Nat, a: Nat) -> Nat => ${term};
+        def p: Point = Point { x = 2, y = 5 };
+        def program(x: Nat, y: Nat, a: Nat) -> Nat => ${term};
         print(Nat/to_str(program(3, 7, 9)))",
         term,
     ))
@@ -19,8 +19,8 @@ fn refused(term: &str) -> String {
     error(&fill!(
         "use /std/{Nat, print}
         struct Point: Type { x: Nat, y: Nat }
-        let p: Point = Point { x = 2, y = 5 };
-        let program(x: Nat, y: Nat, a: Nat) -> Nat => ${term};
+        def p: Point = Point { x = 2, y = 5 };
+        def program(x: Nat, y: Nat, a: Nat) -> Nat => ${term};
         print(Nat/to_str(program(3, 7, 9)))",
         term,
     ))
@@ -109,7 +109,7 @@ fn a_structures_one_field_with_no_name_is_written_alone() {
             struct Meters: Type { Nat }
             struct Even: Type { Nat, @small: Holds(0 < 9) }
             struct Tagged: Type { @k: Nat, Nat }
-            let program(n: Nat) -> Nat => ${term};
+            def program(n: Nat) -> Nat => ${term};
             print(Nat/to_str(program(4)))",
             term,
         )
@@ -154,8 +154,8 @@ fn a_concepts_value_names_its_methods() {
             "use /std/{Nat, print}
             concept Base(A: Type): Type { base: A }
             concept Both(A: Type): Type { use Base(A), both: A }
-            let nine: Base(Nat) = Base { base = 9 };
-            let program(both: Nat) -> Both(Nat) => Both { ${entries} };
+            def nine: Base(Nat) = Base { base = 9 };
+            def program(both: Nat) -> Both(Nat) => Both { ${entries} };
             print(Nat/to_str(Both/both(@_, use program(4))))",
             entries,
         )

@@ -350,7 +350,7 @@ fn a_refused_item_is_told_of_to_nobody() {
 fn a_module_refused_before_its_items_is_told_of_to_nobody() {
     let module = |context: &str| {
         core_text_module(&fill!(
-            "let /sound: #NatType = 1;\n${context}\nlet /held: #NatType = 0;",
+            "def /sound: #NatType = 1;\n${context}\ndef /held: #NatType = 0;",
             context
         ))
     };

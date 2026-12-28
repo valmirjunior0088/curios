@@ -14,15 +14,15 @@ induct /Same(A: #{level = u} Sort): (A, A) -> pub #{level = u} Prop
 end
 
 #{universe_context = {parameter_count = 1, quality_count = 1}}
-let /tt: (A: #{level = u} Sort, x: A, y: A) -> A =
+def /tt: (A: #{level = u} Sort, x: A, y: A) -> A =
     (A: #{level = u} Sort, x: A, y: A) => x;
 
 #{universe_context = {parameter_count = 1, quality_count = 1}}
-let /ff: (A: #{level = u} Sort, x: A, y: A) -> A =
+def /ff: (A: #{level = u} Sort, x: A, y: A) -> A =
     (A: #{level = u} Sort, x: A, y: A) => y;
 
 #{universe_context = {parameter_count = 1, quality_count = 1}}
-let /says: (p: (A: #{level = u} Sort, x: A, y: A) -> A) -> #{level = u + 1} Prop =
+def /says: (p: (A: #{level = u} Sort, x: A, y: A) -> A) -> #{level = u + 1} Prop =
     (p: (A: #{level = u} Sort, x: A, y: A) -> A) =>
         #{node = InductType, universes = {levels = [u + 1], qualities = [Param(0)]}}
         /Same((A2: #{level = u} Sort, x2: A2, y2: A2) -> A2)(
@@ -33,7 +33,7 @@ let /says: (p: (A: #{level = u} Sort, x: A, y: A) -> A) -> #{level = u + 1} Prop
 /// `Univ.{u}: Type 2 = Type u`, where `u <= 1`.
 const LEVELS: &str = r#"
 #{universe_context = {parameter_count = 1, constraints = [u <= 1]}}
-let /Univ: #{level = 2} Type = #{level = u} Type;
+def /Univ: #{level = 2} Type = #{level = u} Type;
 "#;
 
 /// Where a pair is compared: alone, as a sum's operand beside `x`, and as one beside `0`.
@@ -109,7 +109,7 @@ fn a_chain_through_two_levels_holds_its_one_true_step_and_refuses_the_rest() {
 /// `k`, `(x: (A: Sort, a: A) -> A, n: Nat) -> Nat`, over a value whose type's sort its caller chooses, recursive on its count so that a call of it stays stuck.
 const AT_TWO_SORTS: &str = r#"
 #{rec = /k, universe_context = {parameter_count = 1, quality_count = 1}}
-let /k: (x: (A: #{level = u} Sort, a: A) -> A, n: #NatType) -> #NatType =
+def /k: (x: (A: #{level = u} Sort, a: A) -> A, n: #NatType) -> #NatType =
     (x: (A: #{level = u} Sort, a: A) -> A, n: #NatType) =>
         #{goal = #NatType}
         match n

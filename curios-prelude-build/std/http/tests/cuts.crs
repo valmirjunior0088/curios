@@ -23,7 +23,7 @@ satisfy (@A: Type, use Spell(A)) -> Spell(Fed(A)) {
 }
 
 -- A reader that holds `held`, asks `piece`, and takes one more of `segments` each time it is told more is wanted, as one over a socket does.
-let fed(
+def fed(
     @S: Type,
     @A: Type,
     piece: (state: S, held: Bytes) -> Io/Reader/Step(held, S, Refusal, A),
@@ -42,20 +42,20 @@ let fed(
         end
     end;
 
-let front(b: Bytes, k: Nat) -> Bytes =>
+def front(b: Bytes, k: Nat) -> Bytes =>
     match Bool/holds(k <= Bytes/length(b))
     | some(within) => Bytes/slice(b, 0, k, @within)
     | none() => b
     end;
 
-let past(b: Bytes, k: Nat) -> Bytes =>
+def past(b: Bytes, k: Nat) -> Bytes =>
     match Bool/holds(k <= Bytes/length(b))
     | some(within) => Bytes/drop(b, k, @within)
     | none() => 0x[]
     end;
 
 -- A chunked body read as `fed` reads one piece, its chunks taken one after another, `content` what they have held so far and `said` what they have said beside it.
-let fed_chunks(
+def fed_chunks(
     limits: Limits,
     content: Bytes,
     said: Nat,
@@ -84,7 +84,7 @@ let fed_chunks(
     end;
 
 -- Whether `reading` reads `wire` as `expected` however `wire` is cut in two.
-let whole_at_every_cut(
+def whole_at_every_cut(
     reading: (List(Bytes)) -> Fed(Bytes),
     wire: Bytes,
     expected: Fed(Bytes),
@@ -94,10 +94,10 @@ let whole_at_every_cut(
         (k) => reading([front(wire, k), past(wire, k)]) == expected);
 
 -- Whether `reading` still wants more at every place short of `whole` that `wire` may stop.
-let wanting_at_every_stop(reading: (List(Bytes)) -> Fed(Bytes), wire: Bytes, whole: Nat) -> Bool =>
+def wanting_at_every_stop(reading: (List(Bytes)) -> Fed(Bytes), wire: Bytes, whole: Nat) -> Bool =>
     List/all(List/range(0, whole), (k) => reading([front(wire, k)]) == Fed/wanting());
 
-let head(limits: Limits) -> (List(Bytes)) -> Fed(Bytes) =>
+def head(limits: Limits) -> (List(Bytes)) -> Fed(Bytes) =>
     (segments) =>
         fed(
             (searched: read/Searched, held: Bytes) => read/head(limits, true, searched, held),
@@ -105,10 +105,10 @@ let head(limits: Limits) -> (List(Bytes)) -> Fed(Bytes) =>
             0x[],
             segments);
 
-let chunked(limits: Limits) -> (List(Bytes)) -> Fed(Bytes) =>
+def chunked(limits: Limits) -> (List(Bytes)) -> Fed(Bytes) =>
     (segments) => fed_chunks(limits, 0x[], 0, read/unchunked, 0x[], segments);
 
-let stated(n: Nat) -> (List(Bytes)) -> Fed(Bytes) =>
+def stated(n: Nat) -> (List(Bytes)) -> Fed(Bytes) =>
     (segments) =>
         fed(((): {}, held: Bytes) => read/length(Limits/server, n, held), (), 0x[], segments);
 
@@ -162,7 +162,7 @@ test a_chunked_body_reads_whole_at_every_cut =>
             Fed/whole(0x[], 0x[]))]);
 
 -- Every octet of `b` an arrival of its own.
-let octets(b: Bytes) -> List(Bytes) =>
+def octets(b: Bytes) -> List(Bytes) =>
     Bytes/fold(b, [], (byte, acc) => [..acc, 0x[byte]]);
 
 -- A head and a chunked body read whole when every octet arrives alone, each look resuming where the last stopped: inside a line end, inside the empty line that ends a head, inside a size line, a chunk and a trailer section.
@@ -180,10 +180,10 @@ test the_pieces_read_whole_an_octet_at_a_time =>
             Fed/whole(Str/to_bytes("Wikipedia in\r\n\r\nchunks."), Str/to_bytes("next")))]);
 
 -- Bounds small enough to reach: a start line of sixteen octets, a head of forty, a size line of four.
-let small: Limits =
+def small: Limits =
     Limits { line = 16, head = 40, content = 32, chunk_line = 4 };
 
-let bees(n: Nat) -> Str =>
+def bees(n: Nat) -> Str =>
     Str/flatten(List/replicate(n, "b"));
 
 -- A bound is met by what is known to be the start line's, the head's, the size line's or the trailer section's — never by the octets a line end begins with — so a piece at its bound reads whole at every cut, one octet past it is refused at every cut, and the empty lines a lenient head passes over count towards its bound.

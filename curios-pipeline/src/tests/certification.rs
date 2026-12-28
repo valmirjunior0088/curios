@@ -14,43 +14,43 @@ use {
 /// A total function, one that recurses without descending — a single-member `rec` group, since its body names itself — and a value reaching the first.
 const SOURCE: &str = "use /std/{Nat}
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let spin(n: Nat) -> Nat => spin(n);
+pub def spin(n: Nat) -> Nat => spin(n);
 
-pub let twice: Nat = double(2);
+pub def twice: Nat = double(2);
 ";
 
 /// Each way an item's recursion fails to descend, and four definitions whose own recursion descends: two whose calls come back to where they started, a definition reaching one that loops, which is partial, one calling a host row that never returns, which is total, a proof whose reduction discards a loop, which is total, and the same term at `Nat`, which is partial.
 const VERDICTS: &str = "use /std/{Nat, Byte, Io}
 use /std/Bool/{True}
 
-pub let looping(n: Nat) -> Nat => sibling(n + 1);
-pub let sibling(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => looping(k) end;
+pub def looping(n: Nat) -> Nat => sibling(n + 1);
+pub def sibling(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => looping(k) end;
 
-pub let reaches(n: Nat) -> Nat => looping(n);
+pub def reaches(n: Nat) -> Nat => looping(n);
 
 foreign abort(Byte) -> Never;
 
-pub let quits(b: Byte) -> Io(Nat) => abort(b);
+pub def quits(b: Byte) -> Io(Nat) => abort(b);
 
-let first(a: Nat, _b: Nat) -> Nat => a;
+def first(a: Nat, _b: Nat) -> Nat => a;
 
-let closed(_n: Nat) -> True => True/qed();
+def closed(_n: Nat) -> True => True/qed();
 
-pub let discards: True = closed(first(0, looping(3)));
+pub def discards: True = closed(first(0, looping(3)));
 
-pub let value: Nat = first(0, looping(3));
+pub def value: Nat = first(0, looping(3));
 ";
 
 /// A type named by a value typed at it, a value that names neither, and a family whose one constructor takes it.
 const READING: &str = "use /std/{Nat}
 
-pub let Count: Type = Nat;
+pub def Count: Type = Nat;
 
-pub let three: Count = 3;
+pub def three: Count = 3;
 
-pub let four: Nat = 4;
+pub def four: Nat = 4;
 
 pub induct Box: pub Type
 | mk(Count)
@@ -295,17 +295,17 @@ fn the_restored_prelude_carries_a_record_covering_every_definition() {
 fn a_sealed_program_marks_its_functions_from_the_certifiers_records() {
     let source = "use /std/{Nat, List, Proc}
 
-let halve(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => halve(j, acc + 2) end;
-let double(n: Nat) -> Nat =>
+def halve(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => halve(j, acc + 2) end;
+def double(n: Nat) -> Nat =>
     halve(n, 0);
 
-let whirl(k: Nat) -> Nat => whirl(k);
-let spin(n: Nat) -> Nat =>
+def whirl(k: Nat) -> Nat => whirl(k);
+def spin(n: Nat) -> Nat =>
     whirl(n);
 
-let subject : /std/Nat = double(2) + spin(0);
+def subject : /std/Nat = double(2) + spin(0);
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let _ = List/length(Proc/args()!);
     /std/print(Nat/to_str(subject));
 
@@ -389,7 +389,7 @@ end
 #[test]
 fn a_refused_declaration_stops_the_compile_with_the_prelude() {
     for declarations in [
-        "pub let f(X: Type, c: Code(X), x: X) -> X =>
+        "pub def f(X: Type, c: Code(X), x: X) -> X =>
     match c
     | big() => x + 0
     end;",
@@ -401,7 +401,7 @@ satisfy Pick(/std/Nat) {
     pick(X, c, x) => match c | big() => x + 0 end,
 }
 
-pub let chosen(c: Code(/std/Nat)) -> /std/Nat => Pick/pick(@/std/Nat, /std/Nat, c, 1);",
+pub def chosen(c: Code(/std/Nat)) -> /std/Nat => Pick/pick(@/std/Nat, /std/Nat, c, 1);",
     ] {
         let source = format!("{CODE}{declarations}\n\n/std/print(\"\")\n");
 

@@ -5,15 +5,15 @@ use /std/Bool/{True, False, Holds}
 
 -- `xor` takes a case on its first operand being nought, then on its second, and between two that are not it is twice the `xor` of their halves and exactly one of their low bits set: these three are its definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
 --- Nought flips no bit of the other: `xor(0, y)` is `y`.
-pub let zero_l(y: Nat) -> Eq()(xor(0, y), y) =>
+pub def zero_l(y: Nat) -> Eq()(xor(0, y), y) =>
     Eq/refl();
 
 --- Nought flips no bit of the other: `xor(x, 0)` is `x`.
-pub let zero_r(x: Nat) -> Eq()(xor(x, 0), x) =>
+pub def zero_r(x: Nat) -> Eq()(xor(x, 0), x) =>
     match x | 0 => Eq/refl() | _ + 1 => Eq/refl() end;
 
 --- Between two naturals that are not nought, A `xor` is twice the `xor` of their halves and exactly one of their low bits set.
-pub let halved(
+pub def halved(
     x: Nat,
     y: Nat,
     p: Holds(0 < x),
@@ -38,7 +38,7 @@ pub let halved(
 
 -- By recursion on the power's exponent: each operand's half is below the power before, so the halves' `xor` is, and doubled with one more bit it is below this one.
 --- A `xor` of two naturals below a power of two is below it.
-pub let below(
+pub def below(
     x: Nat,
     y: Nat,
     k: Nat,
@@ -75,7 +75,7 @@ pub let below(
 
 -- By recursion on the count: a mask's half is the mask one bit shorter and its low bit is set, so the halves' `xor` is what the half leaves of it, and each low bit is the other's complement.
 --- The `k` low bits a natural leaves of a mask: `xor(pow(2, k) - 1, r)` is `pow(2, k) - 1 - r` where `r` is below the power of two at `k`.
-pub let complement(
+pub def complement(
     r: Nat,
     k: Nat,
     p: Holds(r < Nat/pow(2, k)),

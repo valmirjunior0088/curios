@@ -7,36 +7,36 @@ use /std/Toml/keys/{key_dotted}
 use /std/Toml/numbers/{flt_number, flt_special, int_value}
 use /std/Toml/date_time/{date_time_value}
 
-let str_basic_value() -> Parse(Str, Toml) =>
+def str_basic_value() -> Parse(Str, Toml) =>
     Parse/map(Parse/or(str_ml_basic(), str_basic()), (s) => Toml/str(s));
 
-let str_literal_value() -> Parse(Str, Toml) =>
+def str_literal_value() -> Parse(Str, Toml) =>
     Parse/map(Parse/or(str_ml_literal(), str_literal()), (s) => Toml/str(s));
 
-let true_value() -> Parse(Str, Toml) =>
+def true_value() -> Parse(Str, Toml) =>
     Parse/map(Parse/str/literal("true"), (()) => Toml/bool(true));
 
-let false_value() -> Parse(Str, Toml) =>
+def false_value() -> Parse(Str, Toml) =>
     Parse/map(Parse/str/literal("false"), (()) => Toml/bool(false));
 
-let signed_number_value() -> Parse(Str, Toml) =>
+def signed_number_value() -> Parse(Str, Toml) =>
     Parse/or(flt_number(), Parse/or(int_value(), flt_special()));
 
-let special_value() -> Parse(Str, Toml) =>
+def special_value() -> Parse(Str, Toml) =>
     Parse/label(flt_special(), "expected value");
 
-let digit_led_value() -> Parse(Str, Toml) =>
+def digit_led_value() -> Parse(Str, Toml) =>
     Parse/or(date_time_value(), Parse/or(flt_number(), int_value()));
 
-let inline_comma() -> Parse(Str, {}) =>
+def inline_comma() -> Parse(Str, {}) =>
     let _ = Parse/str/expect(',')!;
     ws();
 
-let array_value() -> Parse(Str, Toml) =>
+def array_value() -> Parse(Str, Toml) =>
     let _ = Parse/label(Parse/str/expect('['), "expected array")!;
     array_items([]);
 
-let array_items(acc: List(Toml)) -> Parse(Str, Toml) =>
+def array_items(acc: List(Toml)) -> Parse(Str, Toml) =>
     let () = trivia()!;
     let closed = Parse/optional(Parse/str/expect(']'))!;
     match closed
@@ -57,7 +57,7 @@ let array_items(acc: List(Toml)) -> Parse(Str, Toml) =>
         end
     end;
 
-let inline_table_value() -> Parse(Str, Toml) =>
+def inline_table_value() -> Parse(Str, Toml) =>
     let _ = Parse/label(Parse/str/expect('{'), "expected inline table")!;
     let () = ws()!;
     let empty = Parse/optional(Parse/str/expect('}'))!;
@@ -72,7 +72,7 @@ let inline_table_value() -> Parse(Str, Toml) =>
         end
     end;
 
-let inline_pair() -> Parse(Str, {List(Str), Toml}) =>
+def inline_pair() -> Parse(Str, {List(Str), Toml}) =>
     let path = key_dotted()!;
     let () = ws()!;
     let _ = Parse/label(Parse/str/expect('='), "expected '=' in inline table")!;
@@ -81,7 +81,7 @@ let inline_pair() -> Parse(Str, {List(Str), Toml}) =>
     let () = ws()!;
     Parse/pure((path, v));
 
-pub let value() -> Parse(Str, Toml) =>
+pub def value() -> Parse(Str, Toml) =>
     let next = Parse/str/peek()!;
     match next
     | none() => Parse/fail("expected value")

@@ -13,8 +13,8 @@ use {
 fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
     let source = r#"
         use /std/{Show, Io, Path, Serial}
-        let port: Path = Path/of_str("/dev/ttyUSB0");
-        let custom: Serial/Config =
+        def port: Path = Path/of_str("/dev/ttyUSB0");
+        def custom: Serial/Config =
             Serial/Config {
                 baud = Serial/Baud/of(9600),
                 data_bits = Serial/DataBits/seven(),
@@ -22,14 +22,14 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
                 stop_bits = Serial/StopBits/two(),
                 flow = Serial/Flow/hardware(),
             };
-        let open_close(c: Serial/Config) -> Io/Try(Io/Error, {}) =>
+        def open_close(c: Serial/Config) -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((scope) =>
                 let _ = Serial/open(scope, port, c)!;
                 Io/Try/pure(()));
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             let _ = open_close(Serial/config(Serial/Baud/of(115200)))!;
             open_close(custom);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             match Io/Try/run(program())!
             | success(_) => /std/print("closed")
             | failure(e) => /std/print(Show/show(e))
@@ -57,13 +57,13 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
     let source = r#"
         use /std/{Str, Bytes, Option, Show, Io, Path, Serial, Proc}
         use /std/ops/{Monad}
-        let exchange(s: Serial) -> Io/Try(Io/Error, Bytes) =>
+        def exchange(s: Serial) -> Io/Try(Io/Error, Bytes) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             let input = Io/Reader/new(s)!;
             let line = Io/Reader/line(input)!;
             let _ = Io/flush(s)!;
             Io/Try/pure(Option/unwrap_or(line, 0x[]));
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(Serial/Baud/of(115200)))!; exchange(opened)))!;
             match r
             | success(line) => Io/bind(Io/Try/run(Io/write(Proc/stdout, line)), (_) => Io/pure(()))
@@ -87,10 +87,10 @@ fn a_scope_closes_its_port_without_a_drain() {
     let source = r#"
         use /std/{Str, Show, Io, Path, Serial}
         use /std/ops/{Monad}
-        let failing(s: Serial) -> Io/Try(Io/Error, {}) =>
+        def failing(s: Serial) -> Io/Try(Io/Error, {}) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             Io/Try/raise(Io/Error/of(Io/Error/not_found()));
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(Serial/Baud/of(115200)))!; failing(opened)))!;
             match r
             | success(_) => /std/print("drained")
@@ -114,7 +114,7 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     let source = r#"
         use /std/{Bytes, Option, Show, Io, Path, Serial, Proc}
         use /std/ops/{Monad}
-        let reset(s: Serial) -> Io/Try(Io/Error, Bytes) =>
+        def reset(s: Serial) -> Io/Try(Io/Error, Bytes) =>
             let _ = Serial/set_dtr(s, false)!;
             let _ = Serial/set_rts(s, true)!;
             let _ = Serial/set_dtr(s, true)!;
@@ -122,7 +122,7 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
             let input = Io/Reader/new(s)!;
             let line = Io/Reader/line(input)!;
             Io/Try/pure(Option/unwrap_or(line, 0x[]));
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/Try/run(Io/Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(Serial/Baud/of(115200)))!; reset(opened)))!;
             match r
             | success(line) => Io/bind(Io/Try/run(Io/write(Proc/stdout, line)), (_) => Io/pure(()))
@@ -147,13 +147,13 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
 fn opens_are_refused_by_name() {
     let source = r#"
         use /std/{Nat, Option, Str, Result, Show, Io, Path, Serial}
-        let elsewhere: Path = Path/of_str("/dev/ttyACM9");
-        let _fastest: Serial/Config = Serial/config(Serial/Baud/of(4294967295));
-        let _read(speed: Nat) -> Option(Serial/Config) =>
+        def elsewhere: Path = Path/of_str("/dev/ttyACM9");
+        def _fastest: Serial/Config = Serial/config(Serial/Baud/of(4294967295));
+        def _read(speed: Nat) -> Option(Serial/Config) =>
             Option/map(Serial/Baud/try_of(speed), Serial/config);
-        let shown(@A: Type, r: Result(Io/Error, A)) -> Str =>
+        def shown(@A: Type, r: Result(Io/Error, A)) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let missing = Io/Try/run(Io/Try/scope((scope) => let _ = Serial/open(scope, elsewhere, Serial/config(Serial/Baud/of(9600)))!; Io/Try/pure(())))!;
             /std/print(shown(missing));
         program()
@@ -168,7 +168,7 @@ fn opens_are_refused_by_name() {
     let framed = error(
         r#"
         use /std/{Io, Serial}
-        let framed: Serial/Config = Serial/Config { ..Serial/config(Serial/Baud/of(9600)), data_bits = 5 };
+        def framed: Serial/Config = Serial/Config { ..Serial/config(Serial/Baud/of(9600)), data_bits = 5 };
         Io/pure(())
         "#,
     );
@@ -178,7 +178,7 @@ fn opens_are_refused_by_name() {
         let refused = error(&fill!(
             r#"
             use /std/{Io, Serial}
-            let set: Serial/Config = Serial/config(Serial/Baud/of(${speed}));
+            def set: Serial/Config = Serial/config(Serial/Baud/of(${speed}));
             Io/pure(())
             "#,
             speed
@@ -195,7 +195,7 @@ fn opens_are_refused_by_name() {
 fn list_names_the_devices_the_host_has_and_is_empty_without_any() {
     let source = r#"
         use /std/{Str, List, Show, Io, Serial}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             match Io/Try/run(Serial/list())!
             | success(ports) => /std/print(Str/join(List/map(ports, (p) => Show/show(p)), ","))
             | failure(e) => /std/print(Show/show(e))

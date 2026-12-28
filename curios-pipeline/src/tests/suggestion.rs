@@ -7,13 +7,13 @@ fn a_computed_equality_goal_suggests_refl() {
     // The motivating base case: `? : Eq()(0 + 0, 2 * 0)` — the indices unify through reduction, so the report suggests the complete candidate. The step case gets it too: `(p + 1) + (p + 1)` is `(p + p) + 2`, `2 * (p + 1)` is `2 * p + 2`, and `2 * p` is `p + p` by its step — the whole theorem is computation, which makes the fixture a probe of the suggestion rather than of its filtering.
     let source = r#"
         use /std/{Nat, Eq}
-        let double(n : Nat) -> Nat => n + n;
-        let double_correct(n : Nat) -> Eq()(double(n), 2 * n) =>
+        def double(n : Nat) -> Nat => n + n;
+        def double_correct(n : Nat) -> Eq()(double(n), 2 * n) =>
             match n
             | 0 => ?
             | p + 1 => ?
             end;
-        let subject : /std/Nat = double(21);
+        def subject : /std/Nat = double(21);
         /std/Io/pure(())
     "#;
 
@@ -40,7 +40,7 @@ fn impossible_constructors_are_not_suggested() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (m + 1)
         end
-        let v : Vec(Nat)(0) = ?;
+        def v : Vec(Nat)(0) = ?;
         /std/Io/pure(())
     "#;
 
@@ -61,7 +61,7 @@ fn a_constructors_binder_at_a_sort_is_offered_the_index_that_solves_it() {
         induct Holds : (T : Type) -> Type
         | mk(U : Type) : (U)
         end
-        let h : Holds(Nat) = ?;
+        def h : Holds(Nat) = ?;
         /std/Io/pure(())
     "#;
 
@@ -77,8 +77,8 @@ fn a_constructors_binder_at_a_sort_is_offered_the_index_that_solves_it() {
 fn a_scope_binder_fitting_the_goal_is_suggested() {
     let source = r#"
         use /std/{Nat}
-        let f(x : Nat) -> Nat => ?;
-        let subject : /std/Nat = f(1);
+        def f(x : Nat) -> Nat => ?;
+        def subject : /std/Nat = f(1);
         /std/Io/pure(())
     "#;
 
@@ -91,8 +91,8 @@ fn a_scope_binder_fitting_the_goal_is_suggested() {
 fn a_solved_goal_gets_no_suggestions() {
     // A suggestion beside a `? =` answer is noise; solved goals carry none.
     let source = r#"
-        let id(A : Type, a : A) -> A => a;
-        let subject : /std/Nat = id(?, 5);
+        def id(A : Type, a : A) -> A => a;
+        def subject : /std/Nat = id(?, 5);
         /std/Io/pure(())
     "#;
 
@@ -107,8 +107,8 @@ fn a_module_function_fitting_the_goal_is_suggested_with_pinned_arguments() {
     // The application-fit pool: `mk`'s output `Eq()(n, n)` unifies with the goal `Eq()(3, 3)`, pinning `n := 3` — and the pinned argument displays filled because the candidate is materialized before the transaction rolls back. Complete fits rank by pool order, so the constructor fit leads.
     let source = r#"
         use /std/{Nat, Eq}
-        let mk(n : Nat) -> Eq()(n, n) => Eq/refl();
-        let claim : Eq()(3, 3) = ?;
+        def mk(n : Nat) -> Eq()(n, n) => Eq/refl();
+        def claim : Eq()(3, 3) = ?;
         /std/Io/pure(())
     "#;
 
@@ -129,8 +129,8 @@ fn an_application_fit_mentioning_a_scope_binder_is_suggested() {
     // The same fit as above, but the goal sits inside a function body and mentions its binder: `mk`'s output `Eq()(n, n)` unifies with `Eq()(k, k)` by `n := k`. The suggestion pass assumes the goal's telescope into a frame first: run on the bare context, `n`'s metavariable would be born closed and the solution `k` would fail the solver's scope check, so every application fit inside a function body would silently vanish.
     let source = r#"
         use /std/{Nat, Eq}
-        let mk(n : Nat) -> Eq()(n, n) => Eq/refl();
-        let claim(k : Nat) -> Eq()(k, k) => ?;
+        def mk(n : Nat) -> Eq()(n, n) => Eq/refl();
+        def claim(k : Nat) -> Eq()(k, k) => ?;
         /std/Io/pure(())
     "#;
 
@@ -144,8 +144,8 @@ fn a_module_function_written_below_the_goal_is_suggested() {
     // A goal is reported once every declaration of the unit has elaborated, so what fits it is drawn from the unit as it is written, wherever the goal stands in it: `claim` elaborates before `mk`, which nothing above it reads.
     let source = r#"
         use /std/{Nat, Eq}
-        let claim : Eq()(3, 3) = ?;
-        let mk(n : Nat) -> Eq()(n, n) => Eq/refl();
+        def claim : Eq()(3, 3) = ?;
+        def mk(n : Nat) -> Eq()(n, n) => Eq/refl();
         /std/Io/pure(())
     "#;
 
@@ -159,8 +159,8 @@ fn two_goals_are_each_offered_the_others_definition() {
     // A definition that holds a goal is read by its type alone, so it fits another goal as any definition does, and neither report waits on the other goal being filled.
     let source = r#"
         use /std/{Nat, Eq}
-        let left(k : Nat) -> Eq()(k, k) => ?;
-        let right(k : Nat) -> Eq()(k, k) => ?;
+        def left(k : Nat) -> Eq()(k, k) => ?;
+        def right(k : Nat) -> Eq()(k, k) => ?;
         /std/Io/pure(())
     "#;
 
@@ -168,11 +168,11 @@ fn two_goals_are_each_offered_the_others_definition() {
     let reports: Vec<&str> = error.split("\n\n").collect();
     let left = reports
         .iter()
-        .find(|report| report.contains("let left("))
+        .find(|report| report.contains("def left("))
         .expect("the first goal reports");
     let right = reports
         .iter()
-        .find(|report| report.contains("let right("))
+        .find(|report| report.contains("def right("))
         .expect("the second goal reports");
 
     assert!(left.contains("right(k)"), "unexpected error: {error}");
@@ -187,7 +187,7 @@ fn a_goal_in_a_witness_is_offered_a_module_function() {
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
-        let render(n : Nat) -> Str => Nat/to_str(n);
+        def render(n : Nat) -> Str => Nat/to_str(n);
         satisfy Show(Nat) {
             show(n) => ?
         }
@@ -204,7 +204,7 @@ fn an_imported_lemma_is_suggested_with_its_proof_slot_filled_from_the_scope() {
     // Pool 5 and the scope fill together. `Eq/sym` is never mentioned by the program — it arrives through `use /std/{Eq}` — and its explicit slot is a proof the goal cannot pin; the output pins `x := k, y := c`, and `h : Eq()(k, c)` is the one binder whose type then fits the slot. The complete fit leads; `Eq/cong(?, h)` follows as the refinement whose function is open. Spelled `Eq/sym`, the path the import resolves under, not the `/std/Eq/sym` Core holds. The type is a parameter, which decides no equality: at `Nat` the equation follows from `h` by arithmetic, and the report leads with `prove()` in the place of a fit.
     let source = r#"
         use /std/{Eq}
-        let flip(@T : Type, k : T, c : T, h : Eq()(k, c)) -> Eq()(c, k) => ?;
+        def flip(@T : Type, k : T, c : T, h : Eq()(k, c)) -> Eq()(c, k) => ?;
         /std/Io/pure(())
     "#;
 
@@ -229,9 +229,9 @@ fn a_hypothesis_fills_an_imported_lemmas_proof_slot_under_an_open_function() {
     let source = r#"
         use /std/{Eq}
         induct N : Type | z() | s(N) end
-        let double(n : N) -> N => match n | z() => N/z() | s(p) => N/s(N/s(double(p))) end;
-        let twice(from : N, n : N) -> N => match n | z() => from | s(p) => N/s(N/s(twice(from, p))) end;
-        let double_correct(n : N) -> Eq()(double(n), twice(N/z(), n)) =>
+        def double(n : N) -> N => match n | z() => N/z() | s(p) => N/s(N/s(double(p))) end;
+        def twice(from : N, n : N) -> N => match n | z() => from | s(p) => N/s(N/s(twice(from, p))) end;
+        def double_correct(n : N) -> Eq()(double(n), twice(N/z(), n)) =>
             match n
             | z() => Eq/refl()
             | s(p) =>
@@ -260,8 +260,8 @@ fn an_application_fit_nothing_pinned_is_not_suggested() {
     // `touch`'s output `Eq()(y + 1, x + 1)` converts with `Eq()(3, 3)` by pinning only hidden slots; its one explicit slot stays a hole with nothing in scope to fill it. `touch(?)` says no more than `touch` has an argument, so it is dropped — where `mk(3)`, whose explicit slot the goal pinned, is kept (see `a_module_function_fitting_the_goal_is_suggested_with_pinned_arguments`).
     let source = r#"
         use /std/{Nat, Eq}
-        let touch(@x : Nat, @y : Nat, e : Eq()(x, y)) -> Eq()(y + 1, x + 1) => Eq/sym(Eq/cong((z) => z + 1, e));
-        let claim : Eq()(3, 3) = ?;
+        def touch(@x : Nat, @y : Nat, e : Eq()(x, y)) -> Eq()(y + 1, x + 1) => Eq/sym(Eq/cong((z) => z + 1, e));
+        def claim : Eq()(3, 3) = ?;
         /std/Io/pure(())
     "#;
 
@@ -279,7 +279,7 @@ fn a_suggested_imported_candidate_compiles_when_pasted() {
     // The paste-and-recheck contract for a pool-5 candidate: `Eq/sym(h)` as suggested in `an_imported_lemma_is_suggested_with_its_proof_slot_filled_from_the_scope`.
     let source = r#"
         use /std/{Eq}
-        let flip(@T : Type, k : T, c : T, h : Eq()(k, c)) -> Eq()(c, k) => Eq/sym(h);
+        def flip(@T : Type, k : T, c : T, h : Eq()(k, c)) -> Eq()(c, k) => Eq/sym(h);
         /std/Io/pure(())
     "#;
 
@@ -291,9 +291,9 @@ fn an_import_is_offered_only_below_its_use() {
     // `use` binds from its own position to the end of its body. Above `use /std/{Eq}` its reader has no `Eq` at hand, so the goal there is offered nothing of the module: `/std/Eq/sym(h)` would compile, as a call out of any module of the library would, and none of those is offered. The same goal below it is offered `Eq/sym(h)`.
     let source = r#"
         use /std/{Nat}
-        let above(k : Nat, h : /std/Eq/Eq()(k, 7)) -> /std/Eq/Eq()(7, k) => ?;
+        def above(k : Nat, h : /std/Eq/Eq()(k, 7)) -> /std/Eq/Eq()(7, k) => ?;
         use /std/{Eq}
-        let below(k : Nat, h : Eq()(k, 7)) -> Eq()(7, k) => ?;
+        def below(k : Nat, h : Eq()(k, 7)) -> Eq()(7, k) => ?;
         /std/Io/pure(())
     "#;
 
@@ -301,11 +301,11 @@ fn an_import_is_offered_only_below_its_use() {
     let reports: Vec<&str> = error.split("\n\n").collect();
     let above = reports
         .iter()
-        .find(|report| report.contains("let above("))
+        .find(|report| report.contains("def above("))
         .expect("the goal above its import reports");
     let below = reports
         .iter()
-        .find(|report| report.contains("let below("))
+        .find(|report| report.contains("def below("))
         .expect("the goal below its import reports");
 
     assert!(
@@ -325,9 +325,9 @@ fn a_nested_modules_import_stays_in_its_body() {
         use /std/{Nat}
         pub mod M {
             use /std/{Nat, Eq}
-            pub let inner(k : Nat, h : Eq()(k, 7)) -> Eq()(7, k) => ?;
+            pub def inner(k : Nat, h : Eq()(k, 7)) -> Eq()(7, k) => ?;
         }
-        let outer(k : Nat, h : /std/Eq/Eq()(k, 7)) -> /std/Eq/Eq()(7, k) => ?;
+        def outer(k : Nat, h : /std/Eq/Eq()(k, 7)) -> /std/Eq/Eq()(7, k) => ?;
         /std/Io/pure(())
     "#;
 
@@ -335,11 +335,11 @@ fn a_nested_modules_import_stays_in_its_body() {
     let reports: Vec<&str> = error.split("\n\n").collect();
     let inner = reports
         .iter()
-        .find(|report| report.contains("let inner("))
+        .find(|report| report.contains("def inner("))
         .expect("the goal inside the module reports");
     let outer = reports
         .iter()
-        .find(|report| report.contains("let outer("))
+        .find(|report| report.contains("def outer("))
         .expect("the goal in the root body reports");
 
     assert!(
@@ -357,11 +357,11 @@ fn a_goal_in_a_type_stands_where_the_type_is_written() {
     // A type's goal is spelled by, and offered what, the imports above its declaration reach, as a definition's is, and never what the program's last line does: above `use /std/{Eq}` it is offered nothing of a module its reader has not at hand, below it is offered `Eq/sym(h)`, and one inside `M` is by the import `M` holds.
     let source = r#"
         use /std/{Nat}
-        let Is(k: Nat, p: /std/Eq/Eq()(7, k)) -> Type => Nat;
+        def Is(k: Nat, p: /std/Eq/Eq()(7, k)) -> Type => Nat;
         induct Above: Type | above(k: Nat, h: /std/Eq/Eq()(k, 7), there: Is(k, ?)) end
         pub mod M {
             use /std/{Nat, Eq}
-            pub let Is(k: Nat, p: Eq()(7, k)) -> Type => Nat;
+            pub def Is(k: Nat, p: Eq()(7, k)) -> Type => Nat;
             pub induct Inner: Type | inner(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) end
         }
         struct Between: Type { k: Nat, h: /std/Eq/Eq()(k, 7), there: Is(k, ?) }
@@ -397,10 +397,10 @@ fn a_goal_in_a_recursion_stands_where_its_own_member_is_written() {
         let source = fill!(
             r#"
             use /std/{Nat}
-            let Is(k: Nat, p: /std/Eq/Eq()(7, k)) -> Type => Nat;
-            let ${other}(n: Nat) -> Nat => let g = ${named}; n;
+            def Is(k: Nat, p: /std/Eq/Eq()(7, k)) -> Type => Nat;
+            def ${other}(n: Nat) -> Nat => let g = ${named}; n;
             use /std/{Eq}
-            let second(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) -> Nat => ${other}(k);
+            def second(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) -> Nat => ${other}(k);
             /std/Io/pure(())
             "#,
             other,
@@ -419,8 +419,8 @@ fn the_goals_own_definition_is_not_suggested() {
     // Suggesting the definition a goal sits inside would be circular for a plain `let`; the pools exclude the owner. The scope binder still fits.
     let source = r#"
         use /std/{Nat}
-        let f(x : Nat) -> Nat => ?;
-        let subject : /std/Nat = f(1);
+        def f(x : Nat) -> Nat => ?;
+        def subject : /std/Nat = f(1);
         /std/Io/pure(())
     "#;
 
@@ -435,7 +435,7 @@ fn a_suggested_complete_candidate_compiles_when_pasted() {
     // The paste-and-recheck contract: the candidate suggested for the fixture in `a_computed_equality_goal_suggests_refl`'s base shape compiles.
     let source = r#"
         use /std/{Nat, Eq}
-        let claim : Eq()(1 + 2, 3) = Eq/refl();
+        def claim : Eq()(1 + 2, 3) = Eq/refl();
         /std/Io/pure(())
     "#;
 
@@ -447,14 +447,14 @@ fn a_suggested_complete_candidate_compiles_when_pasted() {
 fn a_goal_in_an_arm_is_offered_what_fits_under_its_guard() {
     let source = r#"
         use /std/{Bool, Nat, Eq}
-        let f(b : Bool) -> Nat =>
+        def f(b : Bool) -> Nat =>
             match b
             | true =>
                 let _p : Eq()(b, true) = ?;
                 0
             | false => 1
             end;
-        let subject : /std/Nat = f(true);
+        def subject : /std/Nat = f(true);
         /std/Io/pure(())
     "#;
 
@@ -471,7 +471,7 @@ fn a_candidate_of_the_other_sort_is_not_suggested() {
     // A goal's candidates are what `check` admits there, and `check` admits no proposition where a type is wanted: a family into `Type` and a type are offered, a predicate and a proposition are not.
     let source = r#"
         use /std/{Bool}
-        let pick(
+        def pick(
             is: (b: Bool) -> Prop,
             family: (b: Bool) -> Type,
             p: Prop,
@@ -501,10 +501,10 @@ fn a_goal_under_two_guards_is_offered_the_proof_the_inner_one_gives() {
         use /std/{Bool, Nat}
         use /std/Bool/{Holds, True}
 
-        let p(x: Nat) -> Bool => x % 2 == 0;
-        let q(c: Bool, y: Nat) -> Nat => match c | true => y | false => 0 end;
+        def p(x: Nat) -> Bool => x % 2 == 0;
+        def q(c: Bool, y: Nat) -> Nat => match c | true => y | false => 0 end;
 
-        let f(x: Nat, y: Nat, z: Nat) -> Nat =>
+        def f(x: Nat, y: Nat, z: Nat) -> Nat =>
             match p(x)
             | true =>
                 match q(p(x), y) <= z
@@ -534,8 +534,8 @@ fn a_goal_its_guard_decides_names_the_guard_and_offers_prove() {
     let source = r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let share(total: Nat, people: Nat, @_: Holds(people > 0)) -> Nat => total / people;
-        let tab(total: Nat, guests: Nat) -> Nat =>
+        def share(total: Nat, people: Nat, @_: Holds(people > 0)) -> Nat => total / people;
+        def tab(total: Nat, guests: Nat) -> Nat =>
             match guests > 0 | true => share(total, guests, @?) | false => 0 end;
         /std/Io/pure(())
     "#;
@@ -558,8 +558,8 @@ fn a_goal_an_unnamed_hypothesis_proves_is_offered_prove() {
     let source = r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let share(total: Nat, people: Nat, @_: Holds(people > 0)) -> Nat => total / people;
-        let tab(total: Nat, guests: Nat, @_: Holds(guests >= 2)) -> Nat =>
+        def share(total: Nat, people: Nat, @_: Holds(people > 0)) -> Nat => total / people;
+        def tab(total: Nat, guests: Nat, @_: Holds(guests >= 2)) -> Nat =>
             share(total, guests, @?);
         /std/Io/pure(())
     "#;
@@ -579,7 +579,7 @@ fn a_goal_an_unnamed_hypothesis_proves_is_offered_prove() {
 fn a_head_whose_result_is_its_own_parameter_is_offered_only_with_its_arguments_written() {
     let source = r#"
         use /std/{Nat, List}
-        let row(xs: List(Nat), i: Nat) -> Nat =>
+        def row(xs: List(Nat), i: Nat) -> Nat =>
             match i < List/length(xs) | true => List/get(xs, i, @?) | false => 0 end;
         /std/Io/pure(())
     "#;
@@ -598,13 +598,13 @@ fn a_fit_whose_bound_nothing_proves_writes_the_bound_open() {
     let open = r#"
         use /std/{Nat, List}
         struct Name: Type { Nat }
-        let pick(names: List(Name), i: Nat) -> Name => ?;
+        def pick(names: List(Name), i: Nat) -> Name => ?;
         /std/Io/pure(())
     "#;
     let guarded = r#"
         use /std/{Nat, List}
         struct Name: Type { Nat }
-        let pick(names: List(Name), i: Nat) -> Name =>
+        def pick(names: List(Name), i: Nat) -> Name =>
             match i < List/length(names) | true => ? | false => Name { 0 } end;
         /std/Io/pure(())
     "#;

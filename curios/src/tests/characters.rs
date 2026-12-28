@@ -7,11 +7,11 @@ fn a_character_realizes_at_the_expected_carrier() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Int, Byte, Bool, Char, Str, Io, Show, print}
-        let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
-        let n: Nat = 'a';
-        let b: Byte = 'a';
-        let i: Int = 'a';
-        let entry() -> /std/Io({}) =>
+        def line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
+        def n: Nat = 'a';
+        def b: Byte = 'a';
+        def i: Int = 'a';
+        def entry() -> /std/Io({}) =>
             let c = 'a';
             let _ = line(Nat/to_str(n))!;
             let _ = line(Show/show(b))!;
@@ -29,7 +29,7 @@ fn an_operator_pins_a_character_operand_from_context() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Str, Io}
-        let n: Nat = 'a' + 1;
+        def n: Nat = 'a' + 1;
         /std/print(Str/concat(Nat/to_str(n), "\n"))
         "#),
         b"98\n"
@@ -76,7 +76,7 @@ fn a_character_does_not_realize_at_flt_or_bool() {
     let report = error(
         r#"
         use /std/{Flt, Io}
-        let f: Flt = 'a';
+        def f: Flt = 'a';
         /std/print("")
         "#,
     );
@@ -85,7 +85,7 @@ fn a_character_does_not_realize_at_flt_or_bool() {
     let report = error(
         r#"
         use /std/{Bool, Io}
-        let z: Bool = 'a';
+        def z: Bool = 'a';
         /std/print("")
         "#,
     );
@@ -97,7 +97,7 @@ fn a_character_past_the_byte_range_is_refused() {
     let report = error(
         r#"
         use /std/{Byte, Io}
-        let b: Byte = '€';
+        def b: Byte = '€';
         /std/print("")
         "#,
     );
@@ -109,7 +109,7 @@ fn a_character_dispatches_as_a_nat_literal() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Char, Str, Io}
-        let name(c: Char) -> Str =>
+        def name(c: Char) -> Str =>
             match Char/to_nat(c)
             | '\n' => "newline"
             | '\\' => "backslash"
@@ -117,7 +117,7 @@ fn a_character_dispatches_as_a_nat_literal() {
             | 0 => "nul"
             | _ => "other"
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Str/concat(name('\n'), "\n"))!;
             let _ = /std/print(Str/concat(name('\\'), "\n"))!;
             let _ = /std/print(Str/concat(name('a'), "\n"))!;
@@ -134,7 +134,7 @@ fn a_character_pattern_nests_inside_a_constructor() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Option, Str, Io}
-        let m: Option(Nat) = Option/some(120);
+        def m: Option(Nat) = Option/some(120);
         match m
         | some('x') => /std/print("the letter x\n")
         | some('y') => /std/print("the letter y\n")
@@ -150,7 +150,7 @@ fn a_character_pattern_nests_inside_a_constructor() {
 fn a_character_case_joins_successor_peeling() {
     let source = r#"
         use /std/{List, Nat, Str}
-        let f(n: Nat) -> Nat =>
+        def f(n: Nat) -> Nat =>
             match n
             | 'a' => 0
             | p + 1 => p
@@ -167,7 +167,7 @@ fn a_character_dispatch_requires_a_default() {
     let report = error(
         r#"
         use /std/{Nat, Io}
-        let f(n: Nat) -> Nat => match n | 'a' => 0 end;
+        def f(n: Nat) -> Nat => match n | 'a' => 0 end;
         /std/print("")
         "#,
     );
@@ -180,7 +180,7 @@ fn a_char_is_taken_for_no_number() {
     for carrier in ["Nat", "Byte"] {
         let program = |value: &str| {
             fill!(
-                "use /std/{Char, ${carrier}}\nlet c: Char = 'a';\nlet n: ${carrier} = ${value};\n/std/print(\"\")",
+                "use /std/{Char, ${carrier}}\ndef c: Char = 'a';\ndef n: ${carrier} = ${value};\n/std/print(\"\")",
                 carrier,
                 value
             )
@@ -193,7 +193,7 @@ fn a_char_is_taken_for_no_number() {
     let report = error(
         r#"
         use /std/{Bool, Char}
-        let c: Char = 'a';
+        def c: Char = 'a';
         /std/print(Bool/to_str(c == 97))
         "#,
     );

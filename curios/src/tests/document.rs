@@ -449,14 +449,14 @@ fn a_member_a_module_exposes_is_the_line_that_exposes_it() {
         listed,
         [
             "pub induct Tone: pub Type\n| high()\n| low()\nend",
-            "pub let pitch: /std/Nat",
+            "pub def pitch: /std/Nat",
             "pub use Tone/{low} of /shades/tone/Tone",
             "pub induct Shade: pub Type\n| dark()\n| light()\nend",
-            "pub let other: /std/Nat",
+            "pub def other: /std/Nat",
             "pub use Shade/{dark}, pub use Shade/{light} of /shades/Shade",
             "pub concept Named(A: Type): pub Type {\n    name(A) -> /std/Str,\n}",
             "satisfy Named(Shade)",
-            "pub let same(s: Shade) -> /std/Eq()(s, s)",
+            "pub def same(s: Shade) -> /std/Eq()(s, s)",
         ]
     );
 }
@@ -539,18 +539,18 @@ fn shades() -> curios_document::Documentation {
                     "pub use tone/{Tone, pitch}\n",
                     "pub use tone/Tone/{low}\n\n",
                     "pub induct Shade: pub Type\n| dark()\n| light()\nend\n\n",
-                    "pub let other: /std/Nat =\n    1;\n\n",
+                    "pub def other: /std/Nat =\n    1;\n\n",
                     "pub use Shade/*\n\n",
                     "pub concept Named(A: Type): pub Type {\n    name(A) -> /std/Str,\n}\n\n",
                     "satisfy Named(Shade) {\n    name(_) => \"shade\",\n}\n\n",
-                    "pub let same(s: Shade) -> /std/Eq()(s, s) =>\n    /std/Eq/refl();\n",
+                    "pub def same(s: Shade) -> /std/Eq()(s, s) =>\n    /std/Eq/refl();\n",
                 ),
             ),
             (
                 "tone.crs",
                 concat!(
                     "pub induct Tone: pub Type\n| high()\n| low()\nend\n\n",
-                    "pub let pitch: /std/Nat =\n    2;\n",
+                    "pub def pitch: /std/Nat =\n    2;\n",
                 ),
             ),
         ],
@@ -571,13 +571,13 @@ fn an_adopted_signature_spells_its_names_below_their_root() {
     let documentation = standard_library();
 
     let (trip, _) = shown(&documentation, "/std/Io/Latch", "trip");
-    assert_eq!(trip, "pub let trip(l: Io/Latch) -> Io({})");
+    assert_eq!(trip, "pub def trip(l: Io/Latch) -> Io({})");
     let (tripped, _) = shown(&documentation, "/std/Io/Latch", "tripped");
-    assert_eq!(tripped, "pub let tripped(l: Io/Latch) -> Io(Bool)");
+    assert_eq!(tripped, "pub def tripped(l: Io/Latch) -> Io(Bool)");
     let (get, _) = shown(&documentation, "/std/Bytes", "get");
     assert_eq!(
         get,
-        "pub let get(b: Bytes, i: Nat, @ok: Bool/Holds(i < Bytes/length(b))) -> Byte"
+        "pub def get(b: Bytes, i: Nat, @ok: Bool/Holds(i < Bytes/length(b))) -> Byte"
     );
 
     let in_full = documentation
@@ -668,25 +668,25 @@ fn a_package_documents_its_interface_for_its_consumers() {
                     "pub induct Shape: pub Type\n--- Round.\n| circle(Nat)\n| square(Nat)\nend\n\n",
                     "pub induct Secret: Type\n| hidden(Nat)\nend\n\n",
                     "--- The area.\n",
-                    "pub let area(@A: Type, s: Shape, fallback: Option(A)) -> Nat =>\n",
+                    "pub def area(@A: Type, s: Shape, fallback: Option(A)) -> Nat =>\n",
                     "    match s | circle(r) => r * r | square(w) => w * w end;\n\n",
-                    "let helper: Nat =\n    1;\n\n",
+                    "def helper: Nat =\n    1;\n\n",
                     "--- Mint one.\n",
-                    "pub let mint(t: Token) -> Nat =>\n    1;\n\n",
+                    "pub def mint(t: Token) -> Nat =>\n    1;\n\n",
                     "pub use geometry/{origin}\n",
                 ),
             ),
             (
                 "geometry.crs",
-                "use /std/{Nat}\n\n--- Where it starts.\npub let origin: Nat =\n    0;\n",
+                "use /std/{Nat}\n\n--- Where it starts.\npub def origin: Nat =\n    0;\n",
             ),
             (
                 "hidden.crs",
                 concat!(
-                    "pub let unseen: /std/Nat =\n    2;\n\n",
+                    "pub def unseen: /std/Nat =\n    2;\n\n",
                     "--- A token.\n",
                     "pub induct Token: pub Type\n| token(/std/Nat)\nend\n\n",
-                    "pub let kept: /std/Nat =\n    3;\n",
+                    "pub def kept: /std/Nat =\n    3;\n",
                 ),
             ),
         ],
@@ -804,7 +804,7 @@ fn a_package_documents_its_interface_for_its_consumers() {
     let area = named("area");
     assert_eq!(
         area.signature.text,
-        "pub let area(@A: Type, s: Shape, fallback: Option(A)) -> Nat"
+        "pub def area(@A: Type, s: Shape, fallback: Option(A)) -> Nat"
     );
     let referents = area
         .signature
@@ -889,9 +889,9 @@ fn a_signature_paints_each_word_and_name_by_what_it_is() {
                 "lib.crs",
                 concat!(
                     "use /std/{Nat, Option, Show, Eq}\n\n",
-                    "pub let seven: Nat =\n    7;\n\n",
-                    "pub let pick(concept: Nat, letà: Nat) -> Nat =>\n    concept + letà;\n\n",
-                    "pub let need(@A: Type, use Show(A), p: Eq()(Option/some(Nat/add(seven, 1)), Option/some(8))) -> Nat =>\n    0;\n\n",
+                    "pub def seven: Nat =\n    7;\n\n",
+                    "pub def pick(concept: Nat, letà: Nat) -> Nat =>\n    concept + letà;\n\n",
+                    "pub def need(@A: Type, use Show(A), p: Eq()(Option/some(Nat/add(seven, 1)), Option/some(8))) -> Nat =>\n    0;\n\n",
                     "pub concept Sized(A: Type): pub Type {\n    size(A) -> Nat,\n}\n\n",
                     "satisfy Sized(Nat) {\n    size(n) => n,\n}\n\n",
                     "pub foreign halt(Nat, List(Bytes)) -> Never;\n",
@@ -920,7 +920,7 @@ fn a_signature_paints_each_word_and_name_by_what_it_is() {
         painted(signature("pick")),
         [
             ("pub", keyword),
-            ("let", keyword),
+            ("def", keyword),
             ("Nat", type_),
             ("Nat", type_),
             ("Nat", type_)
@@ -932,7 +932,7 @@ fn a_signature_paints_each_word_and_name_by_what_it_is() {
         painted(signature("need")),
         [
             ("pub", keyword),
-            ("let", keyword),
+            ("def", keyword),
             ("Type", Some(Class::Sort)),
             ("use", keyword),
             ("Show", Some(Class::Concept)),

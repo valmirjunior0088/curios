@@ -137,12 +137,12 @@ fn a_record_handed_on_states_what_it_applied_where_it_was_answered() {
             m: (Nat) -> Nat,
         }
 
-        let d(f: (Nat) -> Nat) -> Handlers =>
+        def d(f: (Nat) -> Nat) -> Handlers =>
             Handlers { y = 0, m = (x) => match x | 0 => 0 | n + 1 => f(n) end };
 
-        let call(r: Handlers, t: Nat) -> Nat => r.m(t);
+        def call(r: Handlers, t: Nat) -> Nat => r.m(t);
 
-        let g(t: Nat) -> Nat => call(d(g), t);
+        def g(t: Nat) -> Nat => call(d(g), t);
 
         /std/print("ok")
         "#,
@@ -163,7 +163,7 @@ fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
             law(a: A, b: A) -> Eq()(cmp(b, a), Ordering/flip(cmp(a, b))),
         }
 
-        let step(
+        def step(
             @x: Ordering,
             @y: Ordering,
             @fx: Ordering,
@@ -173,7 +173,7 @@ fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
         ) -> Eq()(Ordering/then(fx, fy), Ordering/flip(Ordering/then(x, y))) =>
             Ordering/then/flips(head, rest);
 
-        let seq(@T: Type, use Order(T), a: List(T), b: List(T)) -> Ordering =>
+        def seq(@T: Type, use Order(T), a: List(T), b: List(T)) -> Ordering =>
             match a
             | [] => match b | [] => Ordering/eq() | [_, .._] => Ordering/lt() end
             | [x, ..xs] =>
@@ -183,7 +183,7 @@ fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
                 end
             end;
 
-        let seq_law(
+        def seq_law(
             @T: Type,
             use Order(T),
             a: List(T),
@@ -239,13 +239,13 @@ fn a_law_taking_its_containers_law_apart_descends() {
             law(a: A, b: A) -> Eq()(ord(a, b), ord(a, b)),
         }
 
-        let seq_ord(@T: Type, use Order(T), a: List(T), b: List(T)) -> Bool =>
+        def seq_ord(@T: Type, use Order(T), a: List(T), b: List(T)) -> Bool =>
             match a
             | [] => match b | [] => true | [_, .._] => false end
             | [x, ..xs] => match b | [] => false | [y, ..ys] => Bool/and(Order/ord(x, y), seq_ord(xs, ys)) end
             end;
 
-        let seq_law(@T: Type, use Order(T), a: List(T), b: List(T)) -> Eq()(seq_ord(a, b), seq_ord(a, b)) =>
+        def seq_law(@T: Type, use Order(T), a: List(T), b: List(T)) -> Eq()(seq_ord(a, b), seq_ord(a, b)) =>
             match a
             | [] => Eq/refl()
             | [x, ..xs] =>
@@ -413,15 +413,15 @@ fn a_field_of_a_parameter_handed_on_is_applied_where_its_callee_applies_it() {
 
         induct Doc: Type | leaf() | arr(List(Doc)) end
 
-        let all(@T: Type, e: Inner(T), s: List(T)) -> True =>
+        def all(@T: Type, e: Inner(T), s: List(T)) -> True =>
             match s
             | [] => True/qed()
             | [x, ..xs] => match e.step(x) | refl() => all(e, xs) end
             end;
 
-        let through(@T: Type, o: Outer(T), s: List(T)) -> True => all(o.inner, s);
+        def through(@T: Type, o: Outer(T), s: List(T)) -> True => all(o.inner, s);
 
-        let w: Outer(Doc) =
+        def w: Outer(Doc) =
             Outer { inner = Inner { step(d) => match d | leaf() => True/qed() | arr(s) => through(w, s) end } };
 
         /std/print("ok")
@@ -445,13 +445,13 @@ fn a_witness_whose_superclass_is_built_from_its_premise_publishes_how_it_applies
             law(a: A, b: A) -> Eq()(ord(a, b), ord(a, b)),
         }
 
-        let seq_ord(@T: Type, use Order(T), a: List(T), b: List(T)) -> Bool =>
+        def seq_ord(@T: Type, use Order(T), a: List(T), b: List(T)) -> Bool =>
             match a
             | [] => match b | [] => true | [_, .._] => false end
             | [x, ..xs] => match b | [] => false | [y, ..ys] => Bool/and(Order/ord(x, y), seq_ord(xs, ys)) end
             end;
 
-        let seq_law(@T: Type, use Order(T), a: List(T), b: List(T)) -> Eq()(seq_ord(a, b), seq_ord(a, b)) =>
+        def seq_law(@T: Type, use Order(T), a: List(T), b: List(T)) -> Eq()(seq_ord(a, b), seq_ord(a, b)) =>
             match a
             | [] => Eq/refl()
             | [x, ..xs] =>
@@ -507,13 +507,13 @@ fn a_definition_held_at_a_field_is_called_through_its_parts() {
             law(a: A, b: A) -> Eq()(ord(a, b), ord(a, b)),
         }
 
-        let seq_ord(@T: Type, use Order(T), a: List(T), b: List(T)) -> Bool =>
+        def seq_ord(@T: Type, use Order(T), a: List(T), b: List(T)) -> Bool =>
             match a
             | [] => match b | [] => true | [_, .._] => false end
             | [x, ..xs] => match b | [] => false | [y, ..ys] => Bool/and(Order/ord(x, y), seq_ord(xs, ys)) end
             end;
 
-        let seq_law(@T: Type, use Order(T), a: List(T), b: List(T)) -> Eq()(seq_ord(a, b), seq_ord(a, b)) =>
+        def seq_law(@T: Type, use Order(T), a: List(T), b: List(T)) -> Eq()(seq_ord(a, b), seq_ord(a, b)) =>
             match a
             | [] => Eq/refl()
             | [x, ..xs] =>
@@ -578,18 +578,18 @@ fn a_record_recursing_through_a_slot_that_holds_an_applied_definition_descends()
 
         induct Doc: Type | leaf() | arr(List(Doc)) end
 
-        let all(@T: Type, e: Inner(T), s: List(T)) -> True =>
+        def all(@T: Type, e: Inner(T), s: List(T)) -> True =>
             match s
             | [] => True/qed()
             | [x, ..xs] => match e.step(x) | refl() => all(e, xs) end
             end;
 
-        let each(@T: Type, e: Inner(T)) -> Inner(List(T)) => Inner { step(s) => all(e, s) };
+        def each(@T: Type, e: Inner(T)) -> Inner(List(T)) => Inner { step(s) => all(e, s) };
 
-        let lift(@T: Type, o: Outer(T)) -> Outer(List(T)) =>
+        def lift(@T: Type, o: Outer(T)) -> Outer(List(T)) =>
             Outer { inner = each(o.inner), go(_) => True/qed() };
 
-        let w: Outer(Doc) =
+        def w: Outer(Doc) =
             Outer {
                 inner = Inner { step(d) => match d | leaf() => True/qed() | arr(s) => lift(w).inner.step(s) end },
                 go(_) => True/qed(),
@@ -615,12 +615,12 @@ fn a_definition_held_at_a_slot_and_called_beside_it_is_graded_by_each_call() {
 
         induct Doc: Type | leaf() | arr(List(Doc)) end
 
-        let same(@T: Type, e: Inner(T)) -> Inner(T) => Inner { step(a) => e.step(a) };
+        def same(@T: Type, e: Inner(T)) -> Inner(T) => Inner { step(a) => e.step(a) };
 
-        let lift(@T: Type, o: Outer(T)) -> Outer(T) =>
+        def lift(@T: Type, o: Outer(T)) -> Outer(T) =>
             Outer { inner = same(o.inner), go(a) => same(o.inner).step(a) };
 
-        let w: Outer(Doc) =
+        def w: Outer(Doc) =
             Outer {
                 inner = Inner {
                     step(d) =>
@@ -651,13 +651,13 @@ fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_pa
 
         struct Outer: Type { a: Inner }
 
-        let kept(_: Outer) -> True => True/qed();
+        def kept(_: Outer) -> True => True/qed();
 
-        let hold(g: (Nat) -> Outer) -> Inner => Inner { step(k) => kept(g(k)) };
+        def hold(g: (Nat) -> Outer) -> Inner => Inner { step(k) => kept(g(k)) };
 
-        let leaf(n: Nat) -> Outer => Outer { a = Inner { step(_) => True/qed() } };
+        def leaf(n: Nat) -> Outer => Outer { a = Inner { step(_) => True/qed() } };
 
-        let m(n: Nat) -> Outer => Outer { a = hold(leaf) };
+        def m(n: Nat) -> Outer => Outer { a = hold(leaf) };
 
         let _ = m(0).a.step(0);
         /std/print("ok")
@@ -681,11 +681,11 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
 
         struct Outer: Type { a: Inner }
 
-        let hold(g: (Nat) -> True) -> Inner => Inner { step(k) => g(k) };
+        def hold(g: (Nat) -> True) -> Inner => Inner { step(k) => g(k) };
 
-        let m(n: Nat, f: (Nat) -> True) -> Outer => Outer { a = hold((j) => f(j)) };
+        def m(n: Nat, f: (Nat) -> True) -> Outer => Outer { a = hold((j) => f(j)) };
 
-        let spin(k: Nat) -> True => match k | 0 => True/qed() | p + 1 => m(k, (x) => spin(p)).a.step(k) end;
+        def spin(k: Nat) -> True => match k | 0 => True/qed() | p + 1 => m(k, (x) => spin(p)).a.step(k) end;
 
         let _ = spin(3);
         /std/print("ok")
@@ -720,10 +720,10 @@ fn a_definition_applied_in_a_record_a_field_lambda_answers_is_graded_by_its_summ
 
         ${answered}
 
-        let hold(k: Nat, g: (Nat) -> True) -> Inner =>
+        def hold(k: Nat, g: (Nat) -> True) -> Inner =>
             Inner { step = (_) => match k | 0 => True/qed() | p + 1 => g(p) end };
 
-        let w: Outer = Outer { make = (k) => ${made} };
+        def w: Outer = Outer { make = (k) => ${made} };
 
         let _ = w.make(3).${reached}.step(0);
         /std/print("ok")
@@ -746,15 +746,15 @@ fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
 
         struct Held: Type { value: Bool }
 
-        let keep(g: (Nat) -> Bool) -> (Nat) -> Bool => g;
+        def keep(g: (Nat) -> Bool) -> (Nat) -> Bool => g;
 
-        let make(_: Nat, f: (Nat) -> Bool, k: Nat) -> Held => Held { value = keep(f)(k) };
+        def make(_: Nat, f: (Nat) -> Bool, k: Nat) -> Held => Held { value = keep(f)(k) };
 
-        let read(e: Held) -> Bool => e.value;
+        def read(e: Held) -> Bool => e.value;
 
-        let constant(_: Nat) -> Bool => true;
+        def constant(_: Nat) -> Bool => true;
 
-        let loops(c: Bool) -> Bool =>
+        def loops(c: Bool) -> Bool =>
             match c
             | false => true
             | true => xor(read(make(0, (_) => c, 0)), true)
@@ -767,7 +767,7 @@ fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
     held.loops("/loops", &[("(_) => c, 0", "(_) => loops(c), 0")]);
     // The member itself, bare, in the lambda's place.
     held.loops("/loops", &[
-        ("let loops(c: Bool) -> Bool", "let loops(n: Nat) -> Bool"),
+        ("def loops(c: Bool) -> Bool", "def loops(n: Nat) -> Bool"),
         ("match c\n            | false => true\n            | true => xor(read(make(0, (_) => c, 0)), true)", "match n\n            | 0 => true\n            | _ + 1 => xor(read(make(0, loops, n)), true)"),
     ]);
     // Where `make`'s summary does state its use of `f`, the recursion was always counted.
@@ -807,13 +807,13 @@ fn an_argument_its_own_call_applies_past_the_bound_is_walked_as_any_term() {
 
         struct Runner: Type {{ all: Bool, one: Bool, go: (Nat) -> Bool }}
 
-        let run(f: (Nat, Nat, Nat, Nat) -> Bool, a: Nat, b: Nat, d: Nat) -> Runner =>
+        def run(f: (Nat, Nat, Nat, Nat) -> Bool, a: Nat, b: Nat, d: Nat) -> Runner =>
             Runner {{ all = {}, one = f(a, b, d, a), go(_) => false }};
 
-        let drive(r: Runner) -> Bool =>
+        def drive(r: Runner) -> Bool =>
             match r.go(0) | false => r.one | true => true end;
 
-        let loops(c: Bool) -> Bool =>
+        def loops(c: Bool) -> Bool =>
             match c
             | false => true
             | true => xor(drive(run((_, _, _, _) => c, 0, 0, 0)), true)

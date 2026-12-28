@@ -34,7 +34,7 @@ satisfy Spell(EastAsianWidth) {
 }
 
 -- The class `/sys/east_asian_width` gives `code`.
-let of_code(code: Nat) -> EastAsianWidth =>
+def of_code(code: Nat) -> EastAsianWidth =>
     match
     | code == /sys/east_asian_width/ambiguous => ambiguous()
     | code == /sys/east_asian_width/halfwidth => halfwidth()
@@ -45,11 +45,11 @@ let of_code(code: Nat) -> EastAsianWidth =>
     end;
 
 -- Every code `/sys` names is a case of `of_code`: a class the database gains is refused here until the ladder has its arm.
-let _every_code_the_database_names_is_a_case: Holds(
+def _every_code_the_database_names_is_a_case: Holds(
     List/all(/sys/east_asian_width/codes, (code: Nat) =>
         code == /sys/east_asian_width/neutral || of_code(code) != neutral())) =
     True/qed();
 
 --- `c`'s class.
-pub let of(c: Char) -> EastAsianWidth =>
+pub def of(c: Char) -> EastAsianWidth =>
     of_code(unicode/class(/sys/unicode/east_asian_width, /sys/east_asian_width/missing, c));

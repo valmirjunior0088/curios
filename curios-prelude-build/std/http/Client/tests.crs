@@ -3,7 +3,7 @@ use /std/{Str, Nat, Bytes, List, Option, Test}
 use /std/http/{Method, Url, Request, Response, Field}
 use /std/http/Client/{redirected, redirect_of, peer, keeps_tls}
 
-let sent: Request =
+def sent: Request =
     Request {
         method = Method/post(),
         url = Url/of_str("https://a.example/form"),
@@ -16,7 +16,7 @@ let sent: Request =
         body = 0x['h', 'i'] };
 
 -- The method, the URL, the fields' names and the content's length a request carries.
-let carried(r: Request) -> Str =>
+def carried(r: Request) -> Str =>
     Str/join(
         [
             Method/to_str(r.method),
@@ -105,7 +105,7 @@ test a_connection_names_an_address_without_its_brackets =>
         Test/equal(peer(Url/of_str("http://a%2Fb/")), Option/none())]);
 
 -- Where a redirect points: the URL its client is asked to follow it to, or the reply itself.
-let pointed(r: Response) -> Str =>
+def pointed(r: Response) -> Str =>
     match redirect_of(sent, r)
     | none() => "the reply"
     | some(target) => Url/to_str(target)

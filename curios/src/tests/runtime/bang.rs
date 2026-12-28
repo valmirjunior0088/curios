@@ -10,7 +10,7 @@ fn functions_entrypoints_and_witness_methods_sequence_in_their_expected_monads()
     for source in [
         r#"
         use /std/{Io, print}
-        let task() -> Io({}) => let _ = print("a")!; print("b");
+        def task() -> Io({}) => let _ = print("a")!; print("b");
         let _ = task()!;
         print("c")
         "#,
@@ -43,9 +43,9 @@ fn dispatches_through_a_user_monad_witness() {
             pure(@A, x) => Box { unbox = x },
             bind(@A, @B, m, f) => f(m.unbox)
         }
-        let a : Box(Nat) = Box { unbox = 3 };
-        let b : Box(Nat) = Box { unbox = 4 };
-        let result() -> Box(Nat) => Monad/pure(Nat/add(a!, b!));
+        def a : Box(Nat) = Box { unbox = 3 };
+        def b : Box(Nat) = Box { unbox = 4 };
+        def result() -> Box(Nat) => Monad/pure(Nat/add(a!, b!));
         /std/print(Nat/to_str(result().unbox))
         "#;
 
@@ -58,7 +58,7 @@ fn std_parse_threads_bangs_left_to_right() {
     let source = r#"
         use /std/{Parse, Byte, Bytes, Nat, Result}
 
-        let parser() -> Parse/Parse(Bytes, Nat) =>
+        def parser() -> Parse/Parse(Bytes, Nat) =>
             Parse/pure(Nat/sub(Byte/to_nat(Parse/bytes/byte()!), Byte/to_nat(Parse/bytes/byte()!)));
 
         match Parse/run(parser(), /std/Str/to_bytes("BA"))
@@ -84,9 +84,9 @@ fn region_mixes_action_types() {
     let source = r#"
         use /std/{Parse, Byte, Bytes, Bool, Result, Str}
 
-        let is_a : (Byte) -> Bool = (b) => b == 0x41;
+        def is_a : (Byte) -> Bool = (b) => b == 0x41;
 
-        let parser() -> Parse/Parse(Bytes, Bytes) =>
+        def parser() -> Parse/Parse(Bytes, Bytes) =>
             Parse/pure(0x[..Parse/bytes/take_while(is_a)!, Parse/bytes/byte()!]);
 
         match Parse/run(parser(), /std/Str/to_bytes("AB"))
@@ -114,7 +114,7 @@ fn region_mixes_action_types() {
 fn a_failure_inside_an_argument_stops_the_enclosing_result_computation() {
     let source = r#"
         use /std/{Result, Str, Nat, print}
-        let result() -> Result(Str, Nat) =>
+        def result() -> Result(Str, Nat) =>
             Result/success(Nat/add(Result/failure(@Str, @Nat, "failed")!, 1));
         match result()
         | success(n) => print(Nat/to_str(n))
@@ -129,7 +129,7 @@ fn a_function_constructs_a_nested_description_before_its_scope_runs() {
     let source = r#"
         use /std/{Io, print}
         use /std/ops/{Monad}
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let body() -> Io({}) =>
                 let _ = print("body")!;
                 Io/pure(());

@@ -147,17 +147,17 @@ fn a_family_of_three_hundred_constructors_takes_its_own_arms() {
         ${constructors}
         end
 
-        let show(read: (Big) -> Nat, bigs: List(Big), acc: Str) -> Str =>
+        def show(read: (Big) -> Nat, bigs: List(Big), acc: Str) -> Str =>
             match bigs
             | [] => acc
             | [big, ..rest] => show(read, rest, Str/concat(acc, Str/concat(" ", Nat/to_str(read(big)))))
             end;
-        let walk(pick: (Nat) -> Big, k: Nat, acc: List(Big)) -> List(Big) =>
+        def walk(pick: (Nat) -> Big, k: Nat, acc: List(Big)) -> List(Big) =>
             match k
             | 0 => acc
             | m + 1 => walk(pick, m, [..acc, pick(m)])
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let pick(k: Nat) -> Big =>
                 match k
@@ -199,14 +199,14 @@ fn a_value_of_a_computed_type_carries_what_each_branch_holds() {
 fn a_recursion_of_a_computed_type_answers_what_each_branch_builds() {
     let source = r#"
         use /std/{Str, Nat, Bool, List, Proc}
-        let Held(b: Bool) -> Type =>
+        def Held(b: Bool) -> Type =>
             match b | true => Nat | false => Str end;
-        let count(b: Bool, n: Nat) -> Held(b) =>
+        def count(b: Bool, n: Nat) -> Held(b) =>
             match b
             | false => Str/concat("text ", Nat/to_str(n))
             | true => match n | 0 => 10 | k + 1 => count(b, k) + 1 end
             end;
-        let told(b: Bool, n: Nat) -> Str =>
+        def told(b: Bool, n: Nat) -> Str =>
             let v = count(b, n);
             let tell: (Held(b)) -> Str =
                 match b
@@ -214,7 +214,7 @@ fn a_recursion_of_a_computed_type_answers_what_each_branch_builds() {
                 | false => (x) => x
                 end;
             tell(v);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             /std/print(Str/join([told(taint % 2 == 0, taint + 2), told(taint % 2 == 1, taint + 3)], " | "));
         entry()
@@ -229,14 +229,14 @@ fn a_recursion_of_a_computed_type_conjoins_no_constructors_number() {
     let source = r#"
         use /std/{Str, Nat, Bool, List, Proc}
         induct Colour: Type | red() | green() | blue() end
-        let Held(b: Bool) -> Type =>
+        def Held(b: Bool) -> Type =>
             match b | true => Bool | false => Colour end;
-        let count(b: Bool, n: Nat) -> Held(b) =>
+        def count(b: Bool, n: Nat) -> Held(b) =>
             match b
             | false => Colour/blue()
             | true => match n | 0 => true | k + 1 => count(b, k) && (k < 9) end
             end;
-        let told(b: Bool, n: Nat) -> Str =>
+        def told(b: Bool, n: Nat) -> Str =>
             let v = count(b, n);
             let tell: (Held(b)) -> Str =
                 match b
@@ -244,7 +244,7 @@ fn a_recursion_of_a_computed_type_conjoins_no_constructors_number() {
                 | false => (x) => match x | red() => "red" | green() => "green" | blue() => "blue" end
                 end;
             tell(v);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             /std/print(Str/join([told(taint % 2 == 0, taint + 2), told(taint % 2 == 1, taint + 3)], " | "));
         entry()
@@ -266,7 +266,7 @@ fn a_text_two_arms_walk_is_measured_in_those_arms_alone() {
         | shout(Bytes)
         end
 
-        let next(k: Nat, s: Bytes) -> Event =>
+        def next(k: Nat, s: Bytes) -> Event =>
             match k % 4
             | 0 => Event/quiet()
             | 1 => Event/word(s)
@@ -274,12 +274,12 @@ fn a_text_two_arms_walk_is_measured_in_those_arms_alone() {
             | _ => Event/pair(k, k * k)
             end;
 
-        let walk(t: Bytes, a: Nat) -> Nat =>
+        def walk(t: Bytes, a: Nat) -> Nat =>
             match t
             | 0x[] => a
             | 0x[h, ..r] => walk(r, (a * 31 + Byte/to_nat(h) * 7 + 5) % 65521)
             end;
-        let score(event: Event, acc: Nat, k: Nat) -> Nat =>
+        def score(event: Event, acc: Nat, k: Nat) -> Nat =>
             match event
             | quiet() => acc + 1
             | pair(x, y) => (x * 3 + y * 5 + acc * 7 + k) % 65521
@@ -287,13 +287,13 @@ fn a_text_two_arms_walk_is_measured_in_those_arms_alone() {
             | shout(t) => walk(t, k)
             end;
 
-        let go(k: Nat, s: Bytes, acc: Nat) -> Nat =>
+        def go(k: Nat, s: Bytes, acc: Nat) -> Nat =>
             match k
             | 0 => acc
             | m + 1 => go(m, s, (score(next(m, s), acc, m) * 3 + score(next(m + 1, s), m, acc)) % 65521)
             end;
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             let s = match List/try_get(args, 0) | some(b) => b | none() => 0x[] end;
             /std/print(Nat/to_str(go(List/length(args) + 3, s, 0)));
@@ -343,7 +343,7 @@ fn packed_unary_payload_declines_the_immediate_encoding() {
         | pair(Nat, Nat)
         end
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let g = match taint | 0 => Gauge/tiny(7) | _ => Gauge/pair(taint, taint) end;
             match g
@@ -360,7 +360,7 @@ fn packed_unary_payload_declines_the_immediate_encoding() {
         | pair(Nat, Nat)
         end
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let g = match taint | 0 => Gauge/tiny(0x[7]) | _ => Gauge/pair(taint, taint) end;
             match g
@@ -400,7 +400,7 @@ fn a_two_way_dispatch_is_a_branch_not_a_table() {
         | right(Nat)
         end
 
-        let decide(flag: Bool, n : Nat, acc : Nat) -> Nat =>
+        def decide(flag: Bool, n : Nat, acc : Nat) -> Nat =>
             match n
             | 0 => acc
             | m + 1 =>
@@ -408,7 +408,7 @@ fn a_two_way_dispatch_is_a_branch_not_a_table() {
                 let folded = match chosen | left(x) => x + 65521 | right(x) => x + 65519 end;
                 decide(flag, m, acc + folded)
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let flag : Bool = taint == 0;
             /std/print(Nat/to_str(decide(flag, taint + 3, 0) + decide(flag, taint + 4, 1)));
@@ -441,17 +441,17 @@ fn a_tuple_is_read_at_its_own_final_type() {
         | link(Nat, Chain)
         end
 
-        let total(c : Chain, acc : Nat) -> Nat =>
+        def total(c : Chain, acc : Nat) -> Nat =>
             match c
             | stop() => acc
             | link(v, rest) => total(rest, (acc + v) % 999983)
             end;
-        let build(n : Nat, acc : Chain) -> Chain =>
+        def build(n : Nat, acc : Chain) -> Chain =>
             match n
             | 0 => acc
             | m + 1 => build(m, Chain/link(m, acc))
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             /std/print(Nat/to_str(total(build(taint + 3, Chain/stop()), 0) + total(build(taint + 4, Chain/stop()), 1)));
         entry()
@@ -499,7 +499,7 @@ fn a_rope_is_entered_through_its_final_shapes() {
     let source = r#"
         use /std/{Str, Char, Nat, List, Bytes, Proc}
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let text = Str/concat(Nat/to_str(n + 7), Str/repeat("é→𝄞", 4));
             let walked = Str/fold(text, 0, (c, a) => (a * 31 + Char/to_nat(c)) % 1000003);
@@ -538,7 +538,7 @@ fn a_read_in_a_loop_keeps_the_run_it_last_resolved() {
     let wat = wat(r#"
         use /std/{Str, Char, Nat, List, Proc}
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let text = Str/concat(Nat/to_str(n + 7), Str/repeat("é→𝄞", 4));
             /std/print(Nat/to_str(Str/fold(text, 0, (c, a) => (a * 31 + Char/to_nat(c)) % 1000003)));
@@ -597,7 +597,7 @@ fn a_list_fold_walks_its_list_through_a_window() {
     let source = r#"
         use /std/{Nat, List, Proc}
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let xs = List/map(List/range(0, 64), (i) => i * 7 + n);
             /std/print(Nat/to_str(List/fold(xs, 7, (x, acc) => (acc * 31 + x) % 65521)));
@@ -642,7 +642,7 @@ fn a_window_walk_holds_its_end_and_length_in_words_read_unsigned() {
     let source = r#"
         use /std/{Str, Bytes, Byte, Nat, List, Proc}
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let text = Str/to_bytes(Str/concat(Nat/to_str(n), "abcdefgh"));
             /std/print(Nat/to_str(Bytes/fold(text, 7, (b, acc) => (acc * 31 + Byte/to_nat(b)) % 65521)));
@@ -690,17 +690,17 @@ fn a_monomorphic_slot_carries_its_own_type() {
         | link(Nat, Chain)
         end
 
-        let total(c : Chain, acc : Nat) -> Nat =>
+        def total(c : Chain, acc : Nat) -> Nat =>
             match c
             | stop() => acc
             | link(v, rest) => total(rest, (acc + v) % 999983)
             end;
-        let build(n : Nat, acc : Chain) -> Chain =>
+        def build(n : Nat, acc : Chain) -> Chain =>
             match n
             | 0 => acc
             | m + 1 => build(m, Chain/link(m, acc))
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             /std/print(Nat/to_str(total(build(taint + 3, Chain/stop()), 0) + total(build(taint + 4, Chain/stop()), 1)));
         entry()
@@ -750,18 +750,18 @@ fn decided_twice(left: &str, right: &str, made: &str, read: &str) -> String {
         struct P: Type { a: Nat, b: Nat, e: Nat }
         struct Q: Type { c: Nat, d: Nat }
 
-        let Held(b: Bool) -> Type => match b | true => ${left} | false => ${right} end;
+        def Held(b: Bool) -> Type => match b | true => ${left} | false => ${right} end;
 
-        let read(b: Bool, x: Held(b)) -> Nat =>
+        def read(b: Bool, x: Held(b)) -> Nat =>
             match b | true => x.a + x.e | false => ${read} end;
 
-        let walk(b: Bool, k: Nat, x: Held(b), total: Nat) -> Nat =>
+        def walk(b: Bool, k: Nat, x: Held(b), total: Nat) -> Nat =>
             match k
             | 0 => total
             | j + 1 => match b | true => walk(b, j, x, total + x.b) | false => walk(b, j, x, total + 1) end
             end;
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let total = match n == 0
                 | true => read(false, ${made}) + walk(false, n + 3, ${made}, 0)
@@ -796,14 +796,14 @@ fn a_narrow_structure_answered_by_a_call_is_read_as_itself_under_a_wider_ones_ar
         use /std/{Bool, List, Nat, Proc}
         struct P: Type { a: Nat, b: Nat }
         struct Q: Type { c: Nat, d: Nat, e: Nat }
-        let T(b: Bool) -> Type => match b | true => P | false => Q end;
-        let narrow(k: Nat, n: Nat) -> P =>
+        def T(b: Bool) -> Type => match b | true => P | false => Q end;
+        def narrow(k: Nat, n: Nat) -> P =>
             match k | 0 => P{ a = n, b = n + 2 } | m + 1 => let r = narrow(m, n + m); P{ a = r.b, b = r.a + 1 } end;
-        let wide(k: Nat, n: Nat) -> Q =>
+        def wide(k: Nat, n: Nat) -> Q =>
             match k | 0 => Q{ c = n, d = n + 2, e = n } | m + 1 => let r = wide(m, n + m); Q{ c = r.d, d = r.c + 1, e = r.e + r.c } end;
-        let read(b: Bool, x: T(b)) -> Nat =>
+        def read(b: Bool, x: T(b)) -> Nat =>
             match b | true => x.a + x.b | false => x.c + x.e end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             let n = List/length(args);
             let b = n == 0;
@@ -819,7 +819,7 @@ fn a_narrow_structure_answered_by_a_call_is_read_as_itself_under_a_wider_ones_ar
 fn a_shift_by_a_count_past_every_width_answers() {
     let source = r#"
         use /std/{List, Nat, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             let n = List/length(args);
             /std/print(Nat/to_str(Nat/shl(n, 18446744073709551615) + Nat/shr(n + 5, 18446744073709551616)));
@@ -859,14 +859,14 @@ fn a_reader_of_a_number_or_of_something_built_answers() {
                 r#"
                 use /std/{Bool, Flt, List, Nat, Option, Proc}
 
-                let Held(b: Bool) -> Type => match b | true => ${scalar} | false => ${made_type} end;
+                def Held(b: Bool) -> Type => match b | true => ${scalar} | false => ${made_type} end;
 
-                let read(b: Bool, x: Held(b)) -> Nat => match b | true => ${reads} | false => ${takes} end;
+                def read(b: Bool, x: Held(b)) -> Nat => match b | true => ${reads} | false => ${takes} end;
 
-                let go(b: Bool, n: Nat) -> Nat =>
+                def go(b: Bool, n: Nat) -> Nat =>
                     match b | true => read(b, ${scalar_made}) | false => read(b, ${made}) end;
 
-                let entry() -> /std/Io({}) =>
+                def entry() -> /std/Io({}) =>
                     let n = List/length(Proc/args()!);
                     /std/print(Nat/to_str(go(n == 0, n) * 100 + go(n == 1, n)));
                 entry()
@@ -893,21 +893,21 @@ fn a_constant_row_an_arm_no_run_takes_would_build_is_not_built() {
 
             struct Sample: Type { weight: Flt, count: Nat }
 
-            let Held(b: Bool) -> Type => match b | true => Flt | false => Nat end;
+            def Held(b: Bool) -> Type => match b | true => Flt | false => Nat end;
 
-            let read(b: Bool, x: Held(b)) -> List(Sample) =>
+            def read(b: Bool, x: Held(b)) -> List(Sample) =>
                 match b
                 | true => [Sample{ weight = x, count = 3 }]
                 | false => [Sample{ weight = 0.5, count = x }]
                 end;
 
-            let go(b: Bool, n: Nat) -> List(Sample) =>
+            def go(b: Bool, n: Nat) -> List(Sample) =>
                 match b | true => read(b, Flt/of_nat(n)) | false => read(b, ${made}) end;
 
-            let total(s: List(Sample)) -> Nat =>
+            def total(s: List(Sample)) -> Nat =>
                 List/fold(s, 0, (y, a) => a + y.count * 10 + (match y.weight < 1.0 | true => 1 | false => 2 end));
 
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let n = List/length(Proc/args()!);
                 /std/print(Nat/to_str(total(go(n == 0, n)) * 100 + total(go(n == 1, n))));
             entry()
@@ -929,21 +929,21 @@ fn a_constant_row_an_arm_no_run_takes_would_build_is_not_built() {
             struct Q: Type { c: Nat, d: Nat }
             struct Wrap: Type { inner: P, count: Nat }
 
-            let Held(b: Bool) -> Type => match b | true => P | false => Q end;
+            def Held(b: Bool) -> Type => match b | true => P | false => Q end;
 
-            let read(b: Bool, x: Held(b)) -> List(Wrap) =>
+            def read(b: Bool, x: Held(b)) -> List(Wrap) =>
                 match b
                 | true => [Wrap{ inner = x, count = 3 }]
                 | false => [Wrap{ inner = P{ a = 0, b = 0, e = 0 }, count = x.d }]
                 end;
 
-            let go(b: Bool, n: Nat) -> List(Wrap) =>
+            def go(b: Bool, n: Nat) -> List(Wrap) =>
                 match b | true => read(b, P{ a = n, b = 2, e = 3 }) | false => read(b, Q{ c = ${made}, d = 4 }) end;
 
-            let total(s: List(Wrap)) -> Nat =>
+            def total(s: List(Wrap)) -> Nat =>
                 List/fold(s, 0, (y, a) => a + y.count * 10 + y.inner.a + y.inner.e);
 
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let n = List/length(Proc/args()!);
                 /std/print(Nat/to_str(total(go(n == 0, n)) * 100 + total(go(n == 1, n))));
             entry()
@@ -967,23 +967,23 @@ fn a_list_an_arm_no_run_takes_hands_to_a_flag_is_compiled() {
             r#"
             use /std/{Bool, List, Nat, Proc}
 
-            let Held(b: Bool) -> Type => match b | true => Bool | false => ${made_type} end;
+            def Held(b: Bool) -> Type => match b | true => Bool | false => ${made_type} end;
 
-            let spin(k: Nat, x: Bool, acc: Nat) -> Nat =>
+            def spin(k: Nat, x: Bool, acc: Nat) -> Nat =>
                 match k
                 | 0 => acc
                 | j + 1 => spin(j, acc < 5, match x | true => acc + j + 1 | false => acc * 2 end)
                 end;
 
-            let weigh(x: List(Nat)) -> Nat => List/fold(x, 1, (y, a) => a * 3 + y);
+            def weigh(x: List(Nat)) -> Nat => List/fold(x, 1, (y, a) => a * 3 + y);
 
-            let read(b: Bool, n: Nat, x: Held(b)) -> Nat =>
+            def read(b: Bool, n: Nat, x: Held(b)) -> Nat =>
                 match b | true => spin(n + 3, x, 1) | false => ${reads} end;
 
-            let go(b: Bool, n: Nat) -> Nat =>
+            def go(b: Bool, n: Nat) -> Nat =>
                 match b | true => read(b, n, n < 3) | false => read(b, n, ${made}) end;
 
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let n = List/length(Proc/args()!);
                 let both = go(n == 0, n) * 100 + go(n == 1, n);
                 /std/print(Nat/to_str(both * 1000 + spin(n + 2, n < 1, 2) * 10 + weigh([n])));
@@ -1007,18 +1007,18 @@ fn a_number_matched_as_a_flag_in_an_arm_no_run_takes_is_compiled() {
             r#"
             use /std/{Bool, List, Nat, Proc}
 
-            let Held(b: Bool) -> Type => match b | true => Bool | false => Nat end;
-            let Kept(b: Bool) -> Type => match b | true => Bool | false => List(Nat) end;
+            def Held(b: Bool) -> Type => match b | true => Bool | false => Nat end;
+            def Kept(b: Bool) -> Type => match b | true => Bool | false => List(Nat) end;
 
-            let spin(k: Nat, x: Bool, acc: Nat) -> Nat =>
+            def spin(k: Nat, x: Bool, acc: Nat) -> Nat =>
                 match k
                 | 0 => acc
                 | j + 1 => spin(j, acc < 5, match x | true => acc + j + 1 | false => acc * 2 end)
                 end;
 
-            let weigh(x: List(Nat)) -> Nat => List/fold(x, 1, (y, a) => a * 3 + y);
+            def weigh(x: List(Nat)) -> Nat => List/fold(x, 1, (y, a) => a * 3 + y);
 
-            let read(b: Bool, k: Nat, x: Held(b), y: Kept(b), acc: Nat) -> Nat =>
+            def read(b: Bool, k: Nat, x: Held(b), y: Kept(b), acc: Nat) -> Nat =>
                 match k
                 | 0 => acc
                 | j + 1 =>
@@ -1028,10 +1028,10 @@ fn a_number_matched_as_a_flag_in_an_arm_no_run_takes_is_compiled() {
                     end
                 end;
 
-            let go(b: Bool, n: Nat) -> Nat =>
+            def go(b: Bool, n: Nat) -> Nat =>
                 match b | true => n | false => read(b, n + 3, ${tag}, [n, 2], 0) end;
 
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let n = List/length(Proc/args()!);
                 /std/print(Nat/to_str(go(n == 1, n)));
             entry()

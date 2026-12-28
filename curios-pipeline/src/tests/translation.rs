@@ -87,7 +87,7 @@ fn type_(source: &str, name: &str) -> String {
 fn a_call_is_written_with_its_name_as_the_reader_reaches_it() {
     let source = r#"
         use /std/{Nat}
-        pub let subject: Nat = Nat/add(1, 2);
+        pub def subject: Nat = Nat/add(1, 2);
     "#;
 
     assert_eq!(
@@ -100,7 +100,7 @@ fn a_call_is_written_with_its_name_as_the_reader_reaches_it() {
 fn an_operator_is_written_as_the_operator() {
     let source = r#"
         use /std/{Nat}
-        pub let subject(n: Nat) -> Nat => n * 2 + 1;
+        pub def subject(n: Nat) -> Nat => n * 2 + 1;
     "#;
 
     assert_eq!(
@@ -114,7 +114,7 @@ fn an_operator_that_takes_a_bound_is_written_without_its_proof() {
     let source = r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        pub let subject(n: Nat, d: Nat, @positive: Holds(0 < d)) -> Nat => n / d + n % d;
+        pub def subject(n: Nat, d: Nat, @positive: Holds(0 < d)) -> Nat => n / d + n % d;
     "#;
 
     assert_eq!(
@@ -127,7 +127,7 @@ fn an_operator_that_takes_a_bound_is_written_without_its_proof() {
 fn a_function_type_keeps_its_marks_and_its_names() {
     let source = r#"
         use /std/{Nat, List}
-        pub let subject: (@A: Type, xs: List(A), Nat) -> List(A) = (@A, xs, _) => xs;
+        pub def subject: (@A: Type, xs: List(A), Nat) -> List(A) = (@A, xs, _) => xs;
     "#;
 
     assert_eq!(
@@ -143,7 +143,7 @@ fn a_function_type_keeps_its_marks_and_its_names() {
 fn a_tuple_and_its_type_are_written_with_their_labels() {
     let source = r#"
         use /std/{Nat, Bool}
-        pub let subject: {count: Nat, done: Bool} = (count = 3, done = true);
+        pub def subject: {count: Nat, done: Bool} = (count = 3, done = true);
     "#;
 
     assert_eq!(
@@ -156,7 +156,7 @@ fn a_tuple_and_its_type_are_written_with_their_labels() {
 fn a_tuples_projection_is_written_by_the_label_its_type_gives_it() {
     let source = r#"
         use /std/{Nat, Bool}
-        pub let subject(pair: {count: Nat, done: Bool}) -> Bool => pair.done;
+        pub def subject(pair: {count: Nat, done: Bool}) -> Bool => pair.done;
     "#;
 
     assert_eq!(body(source, "subject"), "(pair) => pair.done");
@@ -170,9 +170,9 @@ fn a_structures_projection_is_written_by_its_label_or_its_plain_place() {
         use /std/Bool/{Holds}
         pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str }
         pub struct Lone: pub Type { @size: Nat, Str }
-        pub let labelled(wide: Wide) -> Str => wide.b;
-        pub let placed(lone: Lone) -> Str => lone.0;
-        pub let hidden(wide: Wide) -> Holds(wide.a < 10) => wide.small;
+        pub def labelled(wide: Wide) -> Str => wide.b;
+        pub def placed(lone: Lone) -> Str => lone.0;
+        pub def hidden(wide: Wide) -> Holds(wide.a < 10) => wide.small;
     "#;
 
     assert_eq!(body(source, "labelled"), "(wide) => wide.b");
@@ -191,7 +191,7 @@ fn a_structures_literal_is_written_with_its_hidden_field_under_its_mark() {
         use /std/{Nat, Str}
         use /std/Bool/{Holds}
         pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str }
-        pub let subject(n: Nat, below: (k: Nat) -> Holds(k < 10)) -> Wide =>
+        pub def subject(n: Nat, below: (k: Nat) -> Holds(k < 10)) -> Wide =>
             Wide { a = n, @small = below(n), b = "x" };
     "#;
 
@@ -210,10 +210,10 @@ fn a_hidden_proof_elaboration_fills_again_is_left_out() {
         pub induct Positive: pub Type
         | at(n: Nat, @_: Holds(0 < n))
         end
-        pub let below(a: Nat, b: Nat, @_: Holds(a <= b)) -> Nat => a;
-        pub let called(n: Nat, @small: Holds(n < 10)) -> Nat => below(n, 10);
-        pub let constructed: Positive = Positive/at(3);
-        pub let literal: Wide = Wide { a = 3, @small = True/qed(), b = "x" };
+        pub def below(a: Nat, b: Nat, @_: Holds(a <= b)) -> Nat => a;
+        pub def called(n: Nat, @small: Holds(n < 10)) -> Nat => below(n, 10);
+        pub def constructed: Positive = Positive/at(3);
+        pub def literal: Wide = Wide { a = 3, @small = True/qed(), b = "x" };
     "#;
 
     assert_eq!(body(source, "called"), "(n, @small) => below(n, 10)");
@@ -227,8 +227,8 @@ fn a_proof_left_out_ahead_of_a_written_hidden_member_holds_its_place() {
     let source = r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        pub let pinned(@_: Holds(0 < 1), @A: Type, value: A) -> A => value;
-        pub let subject: Nat = pinned(@_, @Nat, 3);
+        pub def pinned(@_: Holds(0 < 1), @A: Type, value: A) -> A => value;
+        pub def subject: Nat = pinned(@_, @Nat, 3);
     "#;
 
     assert_eq!(body(source, "subject"), "pinned(@_, @Nat, 3)");
@@ -238,8 +238,8 @@ fn a_proof_left_out_ahead_of_a_written_hidden_member_holds_its_place() {
 fn a_nominal_type_and_a_constructor_are_written_with_their_marks() {
     let source = r#"
         use /std/{Nat, Option, Eq}
-        pub let chosen: Option(Nat) = Option/some(3);
-        pub let equal: Eq(@Nat)(3, 3) = Eq/refl(@Nat, @3);
+        pub def chosen: Option(Nat) = Option/some(3);
+        pub def equal: Eq(@Nat)(3, 3) = Eq/refl(@Nat, @3);
     "#;
 
     assert_eq!(
@@ -257,7 +257,7 @@ fn a_nominal_type_and_a_constructor_are_written_with_their_marks() {
 fn a_match_on_a_constructor_is_written_as_its_patterns() {
     let source = r#"
         use /std/{Nat, Option}
-        pub let subject(chosen: Option(Nat)) -> Nat =>
+        pub def subject(chosen: Option(Nat)) -> Nat =>
             match chosen
             | some(n) => n + 1
             | none() => 0
@@ -275,7 +275,7 @@ fn a_match_on_a_constructor_is_written_as_its_patterns() {
 fn a_match_on_an_equation_between_two_terms_is_written_as_the_match() {
     let source = r#"
         use /std/{Nat, Eq}
-        pub let subject(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, same: Eq()(f(n), g(n))) -> Eq()(f(n) + 1, g(n) + 1) =>
+        pub def subject(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, same: Eq()(f(n), g(n))) -> Eq()(f(n) + 1, g(n) + 1) =>
             match same | refl() => Eq/refl() end;
     "#;
 
@@ -291,7 +291,7 @@ fn a_proof_bound_again_beside_an_equation_is_left_to_elaboration() {
     let source = r#"
         use /std/{Nat, Bytes, Eq}
         use /std/Bool/{Holds}
-        pub let subject(a: () -> Bytes, b: () -> Bytes, n: Nat, same: Eq()(a(), b()), @inside: Holds(n <= Bytes/length(b()))) -> Eq()(Bytes/slice(b(), 0, n, @inside), Bytes/slice(b(), 0, n, @inside)) =>
+        pub def subject(a: () -> Bytes, b: () -> Bytes, n: Nat, same: Eq()(a(), b()), @inside: Holds(n <= Bytes/length(b()))) -> Eq()(Bytes/slice(b(), 0, n, @inside), Bytes/slice(b(), 0, n, @inside)) =>
             match same | refl() => Eq/refl() end;
     "#;
 
@@ -305,7 +305,7 @@ fn a_proof_bound_again_beside_an_equation_is_left_to_elaboration() {
 fn a_match_on_a_truth_value_is_written_as_its_two_arms() {
     let source = r#"
         use /std/{Nat, Bool}
-        pub let subject(flag: Bool) -> Nat => match flag | true => 1 | false => 0 end;
+        pub def subject(flag: Bool) -> Nat => match flag | true => 1 | false => 0 end;
     "#;
 
     assert_eq!(
@@ -318,7 +318,7 @@ fn a_match_on_a_truth_value_is_written_as_its_two_arms() {
 fn a_match_over_a_number_is_written_as_its_two_shapes() {
     let source = r#"
         use /std/{Nat}
-        pub let subject(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p + 2 end;
+        pub def subject(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p + 2 end;
     "#;
 
     assert_eq!(
@@ -331,7 +331,7 @@ fn a_match_over_a_number_is_written_as_its_two_shapes() {
 fn a_match_over_a_list_is_written_as_its_two_shapes() {
     let source = r#"
         use /std/{Nat, List}
-        pub let subject(xs: List(Nat)) -> Nat => match xs | [] => 0 | [x, ..rest] => x end;
+        pub def subject(xs: List(Nat)) -> Nat => match xs | [] => 0 | [x, ..rest] => x end;
     "#;
 
     assert_eq!(
@@ -344,7 +344,7 @@ fn a_match_over_a_list_is_written_as_its_two_shapes() {
 fn a_local_binding_is_written_as_a_let() {
     let source = r#"
         use /std/{Nat}
-        pub let subject(n: Nat) -> Nat =>
+        pub def subject(n: Nat) -> Nat =>
             let twice: Nat = n + n;
             twice * twice;
     "#;
@@ -359,13 +359,13 @@ fn a_local_binding_is_written_as_a_let() {
 fn literals_are_written_as_the_grammar_spells_them() {
     let source = r#"
         use /std/{Nat, Str, Char, List, Bytes}
-        pub let text: Str = "body";
-        pub let letter: Char = 'a';
-        pub let quote: Char = '\'';
-        pub let line: Char = '\n';
-        pub let hidden: Char = '\u{0}';
-        pub let items: List(Nat) = [1, 2, 3];
-        pub let bytes: Bytes = 0x[0x48, 0x69];
+        pub def text: Str = "body";
+        pub def letter: Char = 'a';
+        pub def quote: Char = '\'';
+        pub def line: Char = '\n';
+        pub def hidden: Char = '\u{0}';
+        pub def items: List(Nat) = [1, 2, 3];
+        pub def bytes: Bytes = 0x[0x48, 0x69];
     "#;
 
     assert_eq!(body(source, "text"), "\"body\"");
@@ -381,7 +381,7 @@ fn literals_are_written_as_the_grammar_spells_them() {
 fn a_dispatch_by_value_is_written_with_its_fallthrough() {
     let source = r#"
         use /std/{Nat}
-        pub let subject(n: Nat) -> Nat => match n | 1 => 10 | 2 => 20 | _ => 0 end;
+        pub def subject(n: Nat) -> Nat => match n | 1 => 10 | 2 => 20 | _ => 0 end;
     "#;
 
     assert_eq!(
@@ -395,7 +395,7 @@ fn a_dispatch_by_value_is_written_with_its_fallthrough() {
 fn a_lambda_handed_to_a_call_is_written_where_it_stands() {
     let source = r#"
         use /std/{Nat, List}
-        pub let subject(xs: List(Nat)) -> List(Nat) => List/map(xs, (x) => x + 1);
+        pub def subject(xs: List(Nat)) -> List(Nat) => List/map(xs, (x) => x + 1);
     "#;
 
     assert_eq!(
@@ -409,7 +409,7 @@ fn a_lambda_handed_to_a_call_is_written_where_it_stands() {
 fn a_witness_binder_is_written_unnamed_and_restored_where_it_is_used() {
     let source = r#"
         use /std/{Str, Show}
-        pub let subject(@A: Type, use Show(A), x: A) -> Str => Show/show(x);
+        pub def subject(@A: Type, use Show(A), x: A) -> Str => Show/show(x);
     "#;
 
     assert_eq!(
@@ -426,8 +426,8 @@ fn a_witness_binder_is_written_unnamed_and_restored_where_it_is_used() {
 fn a_witness_resolution_would_not_restore_is_written() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        pub let loud: Show(Nat) = Show { show(n) => "n" };
-        pub let subject(n: Nat) -> Str => Show/show(@Nat, use loud, n);
+        pub def loud: Show(Nat) = Show { show(n) => "n" };
+        pub def subject(n: Nat) -> Str => Show/show(@Nat, use loud, n);
     "#;
 
     assert_eq!(body(source, "subject"), "(n) => Show/show(@_, use loud, n)");
@@ -438,7 +438,7 @@ fn a_witness_resolution_would_not_restore_is_written() {
 fn a_witness_resolution_restores_is_left_out() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        pub let subject(n: Nat) -> Str => Show/show(n);
+        pub def subject(n: Nat) -> Str => Show/show(n);
     "#;
 
     assert_eq!(body(source, "subject"), "(n) => Show/show(n)");

@@ -10,15 +10,15 @@ fn a_callee_is_typed_through_an_arms_equation_met_at_another_spelling() {
     let source = r#"
         use /std/{Nat, Bool}
 
-        let Pick(c: Bool) -> Type =>
+        def Pick(c: Bool) -> Type =>
             match c
             | true => (Nat) -> Nat
             | false => Nat
             end;
 
-        let same(n: Nat) -> Nat => n;
+        def same(n: Nat) -> Nat => n;
 
-        let guarded(f: (Nat) -> Bool, n: Nat, g: Pick(f(same(n)))) -> Nat =>
+        def guarded(f: (Nat) -> Bool, n: Nat, g: Pick(f(same(n)))) -> Nat =>
             match f(n)
             | true => g(3)
             | false => 0
@@ -37,13 +37,13 @@ fn a_callee_is_typed_through_an_arms_equation_met_under_another_proof() {
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
 
-        let Pick(c: Bool) -> Type =>
+        def Pick(c: Bool) -> Type =>
             match c
             | true => (Nat) -> Nat
             | false => Nat
             end;
 
-        let weighed(
+        def weighed(
             n: Nat,
             p: Holds(0 < n),
             q: Holds(0 < n),
@@ -67,13 +67,13 @@ fn a_callee_is_typed_through_an_arms_equation_met_at_an_expansion() {
     let source = r#"
         use /std/{Nat, Bool}
 
-        let Pick(c: Bool) -> Type =>
+        def Pick(c: Bool) -> Type =>
             match c
             | true => (Nat) -> Nat
             | false => Nat
             end;
 
-        let through(
+        def through(
             h: ((Nat) -> Nat) -> Bool,
             f: (Nat) -> Nat,
             g: Pick(h((x) => f(x))),

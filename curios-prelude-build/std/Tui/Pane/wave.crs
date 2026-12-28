@@ -2,15 +2,15 @@ use /std/{Nat, Flt, Bool, Str, List, Option}
 use /std/Tui/{Style, Line, Pane}
 
 -- The row a reading stands on, counted from the bottom of `h` rows that span `lo` to `hi`: the nearest one, the end row for a reading past either end, and none for a reading no row is nearest to.
-let level(p: Flt, lo: Flt, hi: Flt, h: Nat) -> Option(Nat) =>
+def level(p: Flt, lo: Flt, hi: Flt, h: Nat) -> Option(Nat) =>
     let top = Flt/of_nat(h - 1);
     Flt/try_to_nat(Flt/nearest(Flt/max(+0.0, Flt/min((p - lo) / (hi - lo) * top, top))));
 
-let within(from: Nat, to: Nat, at: Nat) -> Bool =>
+def within(from: Nat, to: Nat, at: Nat) -> Bool =>
     Nat/min(from, to) <= at && at <= Nat/max(from, to);
 
 -- The stroke through `row` of a column whose line arrives from the row `from` and stands at `to`. A column with no row of its own is blank, and one after such a column starts flat.
-let stroke(from: Option(Nat), to: Option(Nat), row: Nat) -> Str =>
+def stroke(from: Option(Nat), to: Option(Nat), row: Nat) -> Str =>
     match to
     | none() => " "
     | some(b) =>
@@ -25,7 +25,7 @@ let stroke(from: Option(Nat), to: Option(Nat), row: Nat) -> Str =>
     end;
 
 -- Each of `levels` beside the one its line arrives from: `before` for the first, and for every other the level ahead of it.
-let arriving(before: Option(Nat), levels: List(Option(Nat))) -> List({Option(Nat), Option(Nat)}) =>
+def arriving(before: Option(Nat), levels: List(Option(Nat))) -> List({Option(Nat), Option(Nat)}) =>
     match levels
     | [] => []
     | [to, ..more] => [(before, to), ..arriving(to, more)]
@@ -34,7 +34,7 @@ let arriving(before: Option(Nat), levels: List(Option(Nat))) -> List({Option(Nat
 --- The last of `points` that fit its width as a line of box-drawing strokes in `style`, one reading a column from the left, on a scale from `lo` at the bottom row to `hi` at the top. A reading past either end is drawn at that end, and one that is no number leaves its column blank, the line starting flat after it.
 ---
 --- A `lo` above `hi` draws the line upside down. Where the two are equal no reading has a place between them: one above goes to the top row, one below to the bottom, and one equal to them is blank.
-pub let wave(style: Style, points: List(Flt), lo: Flt, hi: Flt) -> Pane =>
+pub def wave(style: Style, points: List(Flt), lo: Flt, hi: Flt) -> Pane =>
     (w, h) =>
         let levels =
             List/map(List/drop(points, List/length(points) - w), (p) => level(p, lo, hi, h));

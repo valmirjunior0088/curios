@@ -82,7 +82,7 @@ fn program(definitions: &str, result: &str) -> String {
         r#"
         use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
         ${definitions}
-        let execute() -> Io/Try(Str, {}) =>
+        def execute() -> Io/Try(Str, {}) =>
             let arguments = Proc/args()!;
             let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
@@ -105,9 +105,9 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
         | stop()
         | link(Nat, Chain)
         end
-        let build(n: Nat) -> Chain =>
+        def build(n: Nat) -> Chain =>
             match n | 0 => Chain/stop() | m + 1 => Chain/link(n, build(m)) end;
-        let total(c: Chain) -> Nat =>
+        def total(c: Chain) -> Nat =>
             match c | stop() => 0 | link(x, rest) => x + total(rest) end;
         "#,
         "total(build(n))",
@@ -116,7 +116,7 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
     (
         "an affine step on the call's own answer",
         r#"
-        let step(n: Nat) -> Nat =>
+        def step(n: Nat) -> Nat =>
             match n | 0 => 0 | m + 1 => (step(m) * 3 + 1) % 1000003 end;
         "#,
         "step(n)",
@@ -125,9 +125,9 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
     (
         "two members calling each other",
         r#"
-        let ping(n: Nat) -> Nat =>
+        def ping(n: Nat) -> Nat =>
             match n | 0 => 0 | m + 1 => (pong(m) * 3 + 1) % 1000003 end;
-        let pong(n: Nat) -> Nat =>
+        def pong(n: Nat) -> Nat =>
             match n | 0 => 1 | m + 1 => (ping(m) * 5 + 2) % 1000003 end;
         "#,
         "ping(n)",
@@ -140,9 +140,9 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
         | leaf()
         | node(Tree, Tree)
         end
-        let grow(n: Nat) -> Tree =>
+        def grow(n: Nat) -> Tree =>
             match n | 0 => Tree/leaf() | m + 1 => Tree/node(grow(m), Tree/leaf()) end;
-        let depth(t: Tree) -> Nat =>
+        def depth(t: Tree) -> Nat =>
             match t | leaf() => 0 | node(l, r) => Nat/max(depth(l), depth(r)) + 1 end;
         "#,
         "depth(grow(n))",
@@ -154,12 +154,12 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
         induct Pair: Type
         | pair(Nat, Nat)
         end
-        let walk(n: Nat) -> Pair =>
+        def walk(n: Nat) -> Pair =>
             match n
             | 0 => Pair/pair(0, 1)
             | m + 1 => match walk(m) | pair(a, b) => Pair/pair(b, (a + b) % 1000003) end
             end;
-        let first(p: Pair) -> Nat => match p | pair(a, _) => a end;
+        def first(p: Pair) -> Nat => match p | pair(a, _) => a end;
         "#,
         "first(walk(n))",
         "3",
@@ -170,11 +170,11 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
         induct Rose: Type
         | rose(Nat, List(Rose))
         end
-        let grow(n: Nat) -> Rose =>
+        def grow(n: Nat) -> Rose =>
             match n | 0 => Rose/rose(0, []) | m + 1 => Rose/rose(n, [grow(m)]) end;
-        let sum(l: List(Nat)) -> Nat =>
+        def sum(l: List(Nat)) -> Nat =>
             match l | [] => 0 | [x, ..rest] => x + sum(rest) end;
-        let total(r: Rose) -> Nat =>
+        def total(r: Rose) -> Nat =>
             match r | rose(x, children) => (x + sum(List/map(children, total))) % 1000003 end;
         "#,
         "total(grow(n))",
@@ -183,9 +183,9 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
     (
         "a call through a closure picked from a list",
         r#"
-        let call(gs: List((Nat) -> Nat), i: Nat, n: Nat) -> Nat =>
+        def call(gs: List((Nat) -> Nat), i: Nat, n: Nat) -> Nat =>
             match List/try_get(gs, i) | some(g) => g(n) | none() => n end;
-        let down(n: Nat) -> Nat =>
+        def down(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | m + 1 => (call([(x: Nat) => x, down], 1 - n % 2 + n % 2, m) * 3 + 1) % 1000003
@@ -197,9 +197,9 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
     (
         "a recursion defined within a recursion",
         r#"
-        let inner(n: Nat, m: Nat) -> Nat =>
+        def inner(n: Nat, m: Nat) -> Nat =>
             match m | 0 => n | j + 1 => (inner(n, j) * 3 + 1) % 1000003 end;
-        let outer(n: Nat) -> Nat =>
+        def outer(n: Nat) -> Nat =>
             match n | 0 => 0 | k + 1 => (outer(k) + inner(n, n % 7)) % 1000003 end;
         "#,
         "outer(n)",
@@ -212,11 +212,11 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
         | leaf()
         | node(Nat, Tree, Tree)
         end
-        let grow(n: Nat) -> Tree =>
+        def grow(n: Nat) -> Tree =>
             match n | 0 => Tree/leaf() | m + 1 => Tree/node(n, grow(m), Tree/leaf()) end;
-        let lift(t: Tree) -> Tree =>
+        def lift(t: Tree) -> Tree =>
             match t | leaf() => Tree/leaf() | node(x, l, r) => Tree/node(x + 1, lift(l), lift(r)) end;
-        let total(t: Tree) -> Nat =>
+        def total(t: Tree) -> Nat =>
             match t | leaf() => 0 | node(x, l, r) => x + total(l) + total(r) end;
         "#,
         "total(lift(grow(n)))",
@@ -229,15 +229,15 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
         | leaf()
         | node(Nat, Tree, Tree)
         end
-        let grow(n: Nat) -> Tree =>
+        def grow(n: Nat) -> Tree =>
             match n | 0 => Tree/leaf() | m + 1 => Tree/node(n, grow(m), Tree/leaf()) end;
-        let lift(t: Tree) -> Tree =>
+        def lift(t: Tree) -> Tree =>
             match t | leaf() => Tree/leaf() | node(x, l, r) => Tree/node(x + 1, lift(l), lift(r)) end;
-        let total(t: Tree) -> Nat =>
+        def total(t: Tree) -> Nat =>
             match t | leaf() => 0 | node(x, l, r) => x + total(l) + total(r) end;
-        let sum(l: List(Nat)) -> Nat =>
+        def sum(l: List(Nat)) -> Nat =>
             match l | [] => 0 | [x, ..rest] => x + sum(rest) end;
-        let walk(n: Nat) -> Nat =>
+        def walk(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | m + 1 =>
@@ -388,9 +388,9 @@ fn arities(arities: usize) -> String {
         let args = vec!["n"; arity].join(", ");
         fill!(
             r#"
-            let call${arity}(gs: List((${arrow}) -> Nat), i: Nat, n: Nat) -> Nat =>
+            def call${arity}(gs: List((${arrow}) -> Nat), i: Nat, n: Nat) -> Nat =>
                 match List/try_get(gs, i) | some(g) => g(${args}) | none() => n end;
-            let down${arity}(n: Nat) -> Nat =>
+            def down${arity}(n: Nat) -> Nat =>
                 match n
                 | 0 => 0
                 | m + 1 => call${arity}([(${params}) => x0, (${params}) => down${arity}(x0) + 1], 1 - m % 2 + m % 2, m)
@@ -447,9 +447,9 @@ fn nesting(depth: usize) -> String {
     }
     fill!(
         r#"
-        let call(gs: List((Nat) -> Nat), i: Nat, n: Nat) -> Nat =>
+        def call(gs: List((Nat) -> Nat), i: Nat, n: Nat) -> Nat =>
             match List/try_get(gs, i) | some(g) => g(n) | none() => n end;
-        let down(n: Nat) -> Nat =>
+        def down(n: Nat) -> Nat =>
             match n | 0 => 0 | m + 1 => ${body} % 1000003 end;
         "#,
         body,

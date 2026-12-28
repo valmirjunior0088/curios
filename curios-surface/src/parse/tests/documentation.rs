@@ -5,7 +5,7 @@ use {crate::parse::test_support::*, crate::*};
 /// A `---` block attaches to the declaration below it, line by line, with a bare `---` as a paragraph break; blank lines and plain comments between the block and the declaration are insignificant, and the plain comment stays a comment.
 #[test]
 fn a_documentation_comment_attaches_to_the_declaration_below_it() {
-    let source = "--- Doubles.\n---\n--- Twice, that is.\n\n-- plain\npub let double(n: Nat) -> Nat => n + n;";
+    let source = "--- Doubles.\n---\n--- Twice, that is.\n\n-- plain\npub def double(n: Nat) -> Nat => n + n;";
     let module = source.parse::<Module>().unwrap();
     let TopItem::Let(definition) = &module.items[0] else {
         panic!("expected a let item");
@@ -50,7 +50,7 @@ fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_let() 
         "--- Numbers.\nmod nat\n",
         "--- Structural.\nsatisfy Equal(Nat) {\n    ..\n}\n",
         "--- Ticks.\nforeign clock() -> Nat;\n",
-        "--- The other.\nlet b: Nat = 2;\n",
+        "--- The other.\ndef b: Nat = 2;\n",
     );
     let module = source.parse::<Module>().unwrap();
 
@@ -77,7 +77,7 @@ fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_let() 
 fn a_documentation_comment_before_nothing_is_refused() {
     for source in [
         "--- lost\n",
-        "let x: Nat = 1;\n--- lost\n\n",
+        "def x: Nat = 1;\n--- lost\n\n",
         "induct T: Type\n| a()\n--- lost\nend",
         "struct P: Type {\n    x: Nat,\n    --- lost\n}",
         "concept C(A: Type): Type {\n    --- lost\n}",
@@ -88,9 +88,9 @@ fn a_documentation_comment_before_nothing_is_refused() {
 
     // A program refuses the same three places: before its tail, after it, and where the block is all that follows its items — the last read as a program by a command that tries one first.
     for source in [
-        "let x: Nat = 1;\n--- lost\nx",
-        "let x: Nat = 1;\nx\n--- lost\n",
-        "let x: Nat = 1;\n--- lost\n",
+        "def x: Nat = 1;\n--- lost\nx",
+        "def x: Nat = 1;\nx\n--- lost\n",
+        "def x: Nat = 1;\n--- lost\n",
     ] {
         let error = source.parse::<Entrypoint>().unwrap_err().format();
         assert!(error.contains("immediately precedes"), "{source}: {error}");
@@ -117,8 +117,8 @@ fn a_documentation_comment_before_use_or_test_is_refused() {
 #[test]
 fn two_documentation_comments_before_one_declaration_are_refused() {
     for source in [
-        "--- one\n\n--- two\nlet x: Nat = 1;",
-        "--- one\n-- plain\n--- two\nlet x: Nat = 1;",
+        "--- one\n\n--- two\ndef x: Nat = 1;",
+        "--- one\n-- plain\n--- two\ndef x: Nat = 1;",
     ] {
         let error = source.parse::<Module>().unwrap_err().format();
         assert!(
@@ -141,13 +141,13 @@ fn two_documentation_comments_before_one_declaration_are_refused() {
 /// A block takes lines of its own: `---` after code is refused, and so is `---` glued to its text, a fourth dash included.
 #[test]
 fn a_documentation_comment_takes_a_line_of_its_own_and_its_space() {
-    let error = "let x: Nat = 1; --- trailing\nlet y: Nat = 2;"
+    let error = "def x: Nat = 1; --- trailing\ndef y: Nat = 2;"
         .parse::<Module>()
         .unwrap_err()
         .format();
     assert!(error.contains("line of its own"), "{error}");
 
-    for source in ["---glued\nlet x: Nat = 1;", "----\nlet x: Nat = 1;"] {
+    for source in ["---glued\ndef x: Nat = 1;", "----\ndef x: Nat = 1;"] {
         let error = source.parse::<Module>().unwrap_err().format();
         assert!(error.contains("with the space"), "{source}: {error}");
     }
@@ -158,7 +158,7 @@ fn a_documentation_comment_takes_a_line_of_its_own_and_its_space() {
 fn a_documentation_comment_after_a_declaration_opens_the_next_item() {
     let source = concat!(
         "satisfy Show(Nat) {\n    show = f,\n}\n",
-        "--- Next.\npub let x: Nat = 1;\n",
+        "--- Next.\npub def x: Nat = 1;\n",
         "--- Type.\npub induct T: Type\nend\n",
         "--- Witness.\nsatisfy Spell(T) {\n    ..\n}\n",
     );

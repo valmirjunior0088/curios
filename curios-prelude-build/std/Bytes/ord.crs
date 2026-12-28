@@ -1,6 +1,6 @@
 --- Whether two runs part at a byte where the first's is the smaller, with the laws of what stands past that byte.
 pub mod below
-pub use below/{let below}
+pub use below/{def below}
 
 use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove}
 use /std/ops/{Cmp, Ord}
@@ -9,7 +9,7 @@ use /std/Bool/{True, Holds}
 --- Bytewise, a proper prefix first.
 ---
 --- A walk over both runs' structure, so a type may name it and its laws are recursions of the same shape.
-pub let ord(a: Bytes, b: Bytes) -> Ordering =>
+pub def ord(a: Bytes, b: Bytes) -> Ordering =>
     match a
     | 0x[] => match b | 0x[] => Ordering/eq() | _ => Ordering/lt() end
     | 0x[h, ..t] =>
@@ -25,7 +25,7 @@ pub let ord(a: Bytes, b: Bytes) -> Ordering =>
     end;
 
 --- `ord` answers through a shared prefix as it does past it.
-pub let past(p: Bytes, a: Bytes, b: Bytes) -> Eq()(ord(0x[..p, ..a], 0x[..p, ..b]), ord(a, b)) =>
+pub def past(p: Bytes, a: Bytes, b: Bytes) -> Eq()(ord(0x[..p, ..a], 0x[..p, ..b]), ord(a, b)) =>
     match p
     | 0x[] => Eq/refl()
     | 0x[h, ..t] =>
@@ -44,7 +44,7 @@ pub let past(p: Bytes, a: Bytes, b: Bytes) -> Eq()(ord(0x[..p, ..a], 0x[..p, ..b
 
 -- A recursion over both runs: `ord` at two conses is a step, its heads' answer and then its tails', so both are `eq`, the heads one byte by `Ord/Lawful/eq` on their values.
 --- `ord(a, b)` is `eq` only where `a` is `b`: the order agrees with equality.
-let eq(a: Bytes, b: Bytes, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
+def eq(a: Bytes, b: Bytes, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
     match a
     | 0x[] =>
         match b
@@ -70,7 +70,7 @@ let eq(a: Bytes, b: Bytes, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
 
 -- A recursion over both runs: where the two heads differ the answer is theirs, which `Ord/Lawful/flips` flips, and where they tie it is the tails'.
 --- `ord` answers the flipped answer with its operands swapped.
-let flips: Ord/Flips(ord) =
+def flips: Ord/Flips(ord) =
     (a, b) =>
         match a
         | 0x[] => match b | 0x[] | 0x[_, .._] => Eq/refl() end
@@ -121,7 +121,7 @@ let flips: Ord/Flips(ord) =
         end;
 
 -- Whether two conses whose heads answer `o` are in order: what `ord` as a relation reduces to once its heads are compared.
-let after(o: Ordering, t: Bytes, r: Bytes) -> Bool =>
+def after(o: Ordering, t: Bytes, r: Bytes) -> Bool =>
     Ordering/is_le(
         match o
         | eq() => ord(t, r)
@@ -131,7 +131,7 @@ let after(o: Ordering, t: Bytes, r: Bytes) -> Bool =>
 
 -- A recursion over the three runs: the heads' answers are `Nat/ord`'s, which carries across the middle head, and where all three heads tie the answer is the tails'.
 --- `ord` as a relation carries across a middle run.
-let trans: Ord/Trans(Ord/le_by(ord)) =
+def trans: Ord/Trans(Ord/le_by(ord)) =
     (a, b, c, p, q) =>
         match a
         | 0x[] => match c | 0x[] | 0x[_, .._] => True/qed() end

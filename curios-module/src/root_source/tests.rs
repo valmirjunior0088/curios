@@ -77,7 +77,7 @@ fn the_declared_files_are_what_the_mod_chains_reach() {
 fn text_written_as_a_module_is_supplied_at_the_prefix_given() {
     let unit = RootSource::supplied_module(
         "stdin",
-        &Source::named(SourceName::stdin(), "pub let one : /std/Nat = 1;\n"),
+        &Source::named(SourceName::stdin(), "pub def one : /std/Nat = 1;\n"),
     )
     .expect("items alone are a module");
 
@@ -159,7 +159,7 @@ fn a_header_whose_mod_line_was_not_read_answers_that_it_could_not_be() {
         &[
             ("lib.crs", "pub mod = area\npub mod parse\npub mod whole\n"),
             ("parse.crs", "pub mod {\n"),
-            ("whole.crs", "pub let : /std/Nat = 1;\npub mod inner\n"),
+            ("whole.crs", "pub def : /std/Nat = 1;\npub mod inner\n"),
         ],
     );
     let source = json(&root);

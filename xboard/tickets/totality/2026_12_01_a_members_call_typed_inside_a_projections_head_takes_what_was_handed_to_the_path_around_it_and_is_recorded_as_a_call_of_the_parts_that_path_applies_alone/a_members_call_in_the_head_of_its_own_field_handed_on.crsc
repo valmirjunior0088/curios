@@ -1,5 +1,5 @@
 -- `/m(x, c).g(0)` is, at `c` true, the negation of `/m(/m(x, c), c).f(0)`, and the outer `f` runs its record's `g`, which is the same value again. The field `f` of the outer call is handed to `/at`, which applies it. The certifier keeps what a callee applies of a member's path by the member's name, for the next path rooted there, and types a projection's head before it takes that: so the inner call `/m(x, c)`, an argument of the head, takes it, and is recorded as a call of `/m`'s leading lambdas and of `f` alone, where its record escapes into the outer call and its `g` runs. The cycle through `g` is never recorded. `/case`, `/step` and `/no` are the proof of `False` that follows.
-let /not: (b: #BoolType) -> #BoolType =
+def /not: (b: #BoolType) -> #BoolType =
     (b: #BoolType) =>
         #{goal = #BoolType} match b | false => true | true => false end;
 
@@ -8,14 +8,14 @@ struct /Two: pub Type {
     g: (#NatType) -> #BoolType,
 }
 
-let /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
+def /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
     (h: (u: #NatType) -> #BoolType) => h(0);
 
-let /base: /Two =
+def /base: /Two =
     /Two { (u: #NatType) => true, (u: #NatType) => true };
 
 #{rec = /m, inhabitant = () => (x: /Two, c: #BoolType) => /base}
-let /m: (x: /Two, c: #BoolType) -> /Two =
+def /m: (x: /Two, c: #BoolType) -> /Two =
     (x: /Two, c: #BoolType) =>
         /Two {
             (u: #NatType) => (#{field = Struct(/Two, 1)} x.1)(u),
@@ -26,7 +26,7 @@ let /m: (x: /Two, c: #BoolType) -> /Two =
                 | true => /not(/at(#{field = Struct(/Two, 0)} /m(/m(x, c), c).0))
                 end };
 
-let /case: (
+def /case: (
     c: #BoolType,
     h: /sys/Bool/Holds(c),
     X: (y: #BoolType) -> #BoolType,
@@ -54,7 +54,7 @@ let /case: (
             (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(@#BoolType, @X(true))
         end;
 
-let /step: (
+def /step: (
     c: #BoolType,
     h: /sys/Bool/Holds(c),
 ) ->
@@ -65,7 +65,7 @@ let /step: (
     (c: #BoolType, h: /sys/Bool/Holds(c)) =>
         /case(c, h, (y: #BoolType) => /not(/at(#{field = Struct(/Two, 0)} /m(/m(/base, y), y).0)));
 
-let /no: (
+def /no: (
     b: #BoolType,
     e:
         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
@@ -85,7 +85,7 @@ let /no: (
             #{goal = /sys/Bool/False, cases = {family = /sys/Eq}} match e end
         end;
 
-let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
+def /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
     (c: #BoolType, h: /sys/Bool/Holds(c)) =>
         /no((#{field = Struct(/Two, 1)} /m(/base, c).1)(0), /step(c, h));
 

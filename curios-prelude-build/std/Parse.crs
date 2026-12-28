@@ -2,7 +2,7 @@ mod tests
 
 --- Why a parser refused, and where.
 pub mod Error
-pub use Error/{let Error}
+pub use Error/{def Error}
 
 --- Parsers over bytes: the carrier whose positions lie within the input, and the primitives that read bytes.
 pub mod bytes
@@ -36,11 +36,11 @@ struct Refusal: Type {
 }
 
 -- A refusal at `offset`, open to an alternative.
-let declined(message: Str, offset: Nat) -> Refusal =>
+def declined(message: Str, offset: Nat) -> Refusal =>
     Refusal { error = Error { message = message, offset = offset }, committed = false };
 
 -- Of two refusals, the one that got further into the input, or the first on a tie. An `or` reports it when neither alternative committed: the one that got further matched more of the input, and on a tie the alternative written first is the reading the grammar leads with.
-let further(e: Refusal, f: Refusal) -> Refusal =>
+def further(e: Refusal, f: Refusal) -> Refusal =>
     match e.error.offset < f.error.offset | true => f | false => e end;
 
 --- A parser reading an `I` whose positions carry `P`: from a position to a position and a value, or a refusal. Every position it passes on carries `P`, so a primitive relies on what its carrier's positions guarantee instead of checking again. `Parse(I, A)` names it by its carrier alone, the spelling everything but a primitive uses.
@@ -49,26 +49,26 @@ pub struct Of(I: Type, P: (Bytes, Nat) -> Prop, A: Type): Type {
 }
 
 --- A parser reading an `I` into an `A` — `Parse(Bytes, A)` over bytes, `Parse(Str, A)` over text. The combinators below are written once for both.
-pub let Parse(I: Type, use Input(I), A: Type) -> Type =>
+pub def Parse(I: Type, use Input(I), A: Type) -> Type =>
     Of(I, (input: Bytes, offset: Nat) => Input/Admits(@I, input, offset), A);
 
 --- A position a parser reading an `I` may stand at in `input`.
-pub let Pos(I: Type, use Input(I), input: Bytes) -> Type =>
+pub def Pos(I: Type, use Input(I), input: Bytes) -> Type =>
     At((input: Bytes, offset: Nat) => Input/Admits(@I, input, offset), input);
 
 --- `p` from the start of `input`: its value, or the refusal that stopped it, at a byte offset into the input's bytes. A parser that stops early still succeeds, so a parser that must consume everything ends with `eof()`.
-pub let run(@I: Type, use Input(I), @A: Type, p: Parse(I, A), input: I) -> Result(Error, A) =>
+pub def run(@I: Type, use Input(I), @A: Type, p: Parse(I, A), input: I) -> Result(Error, A) =>
     match p.run(Input/bytes(input), At { offset = 0, holds = Input/start(input) })
     | success((_, a)) => Result/success(a)
     | failure(refusal) => Result/failure(refusal.error)
     end;
 
 --- `a`, consuming nothing, at any carrier's positions: what `pure` and the `Monad` witness share.
-let unit(@I: Type, @P: (Bytes, Nat) -> Prop, @A: Type, a: A) -> Of(I, P, A) =>
+def unit(@I: Type, @P: (Bytes, Nat) -> Prop, @A: Type, a: A) -> Of(I, P, A) =>
     Of { run(_, at) => Result/success((at, a)) };
 
 --- `p`, then `f` on its value from where it stopped, at any carrier's positions: what `bind` and the `Monad` witness share.
-let chain(
+def chain(
     @I: Type,
     @P: (Bytes, Nat) -> Prop,
     @A: Type,
@@ -84,15 +84,15 @@ let chain(
             end };
 
 --- `a`, consuming nothing.
-pub let pure(@I: Type, use Input(I), @A: Type, a: A) -> Parse(I, A) =>
+pub def pure(@I: Type, use Input(I), @A: Type, a: A) -> Parse(I, A) =>
     unit(a);
 
 --- Decline with `msg`, consuming nothing.
-pub let fail(@I: Type, use Input(I), @A: Type, msg: Str) -> Parse(I, A) =>
+pub def fail(@I: Type, use Input(I), @A: Type, msg: Str) -> Parse(I, A) =>
     Of { run(_, at) => Result/failure(declined(msg, at.offset)) };
 
 --- `f` on the value.
-pub let map(
+pub def map(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -108,7 +108,7 @@ pub let map(
             end };
 
 --- `p`, then `f` on its value from where it stopped.
-pub let bind(
+pub def bind(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -119,7 +119,7 @@ pub let bind(
     chain(p, f);
 
 --- `p`, or else `q` from the same position when `p` declines. A committed refusal is reported as it is; when both decline, the one that got further is reported, since that alternative matched more of the input, and `p`'s on a tie.
-pub let or(@I: Type, use Input(I), @A: Type, p: Parse(I, A), q: Parse(I, A)) -> Parse(I, A) =>
+pub def or(@I: Type, use Input(I), @A: Type, p: Parse(I, A), q: Parse(I, A)) -> Parse(I, A) =>
     Of {
         run(input, at) =>
             match p.run(input, at)
@@ -140,7 +140,7 @@ pub let or(@I: Type, use Input(I), @A: Type, p: Parse(I, A), q: Parse(I, A)) -> 
             end };
 
 --- `p` as the shape the input has been recognized to have: a refusal inside it is committed, so an enclosing `or` reports it rather than trying an alternative.
-pub let commit(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, A) =>
+pub def commit(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, A) =>
     Of {
         run(input, at) =>
             match p.run(input, at)
@@ -150,7 +150,7 @@ pub let commit(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, A) 
             end };
 
 --- `p`, declining with `msg` where it started in place of its own reason. A committed refusal is reported as it is.
-pub let label(@I: Type, use Input(I), @A: Type, p: Parse(I, A), msg: Str) -> Parse(I, A) =>
+pub def label(@I: Type, use Input(I), @A: Type, p: Parse(I, A), msg: Str) -> Parse(I, A) =>
     Of {
         run(input, at) =>
             match p.run(input, at)
@@ -163,11 +163,11 @@ pub let label(@I: Type, use Input(I), @A: Type, p: Parse(I, A), msg: Str) -> Par
             end };
 
 --- `p`'s value, or `none` when it declines, consuming nothing then.
-pub let optional(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, Option(A)) =>
+pub def optional(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, Option(A)) =>
     or(map(p, (a) => Option/some(a)), pure(Option/none()));
 
 --- `p` then `q`, their values paired.
-pub let and(
+pub def and(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -187,7 +187,7 @@ pub let and(
             end };
 
 --- `p` for its value alone: the position is left where `p` started.
-pub let lookahead(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, A) =>
+pub def lookahead(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, A) =>
     Of {
         run(input, at) =>
             match p.run(input, at)
@@ -196,7 +196,7 @@ pub let lookahead(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, 
             end };
 
 --- The end of the input; declines while anything remains.
-pub let eof(@I: Type, use Input(I)) -> Parse(I, {}) =>
+pub def eof(@I: Type, use Input(I)) -> Parse(I, {}) =>
     Of {
         run(input, at) =>
             match at.offset < Bytes/length(input)
@@ -205,7 +205,7 @@ pub let eof(@I: Type, use Input(I)) -> Parse(I, {}) =>
             end };
 
 -- `many0` where it has come to: the values collected, and the position after them.
-let many_from(
+def many_from(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -228,15 +228,15 @@ let many_from(
     end;
 
 --- `p` repeated until it declines or consumes nothing, the values collected.
-pub let many0(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, List(A)) =>
+pub def many0(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, List(A)) =>
     Of { run(input, at) => many_from(p, input, [], at) };
 
 --- `many0` with a first value owed: where `p` declines at the start, its refusal is the parser's rather than an empty list.
-pub let many1(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, List(A)) =>
+pub def many1(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, List(A)) =>
     bind(p, (first) => map(many0(p), (rest) => [first, ..rest]));
 
 -- `separated` past its first element: the elements collected, and the position after them.
-let separated_from(
+def separated_from(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -274,7 +274,7 @@ let separated_from(
     end;
 
 --- The loop behind the four `sep_by` parsers. `owed` says whether a first element that declines is the list's refusal or an empty list, and `trailing` whether a separator with no element after it closes the list, consumed, or leaves the element owed.
-let separated(
+def separated(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -301,7 +301,7 @@ let separated(
             end };
 
 --- `elem` separated by `sep`, zero or more times, the elements collected. Once a separator is read the next element is owed, so its refusal is the list's: a list a separator may close is `sep_by0_trailing`.
-pub let sep_by0(
+pub def sep_by0(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -312,7 +312,7 @@ pub let sep_by0(
     separated(elem, sep, false, false);
 
 --- `sep_by0` with a first element owed: where `elem` declines at the start, its refusal is the list's rather than an empty list.
-pub let sep_by1(
+pub def sep_by1(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -323,7 +323,7 @@ pub let sep_by1(
     separated(elem, sep, true, false);
 
 --- `sep_by0` where a separator may close the list: one with no element after it is consumed, and ends it.
-pub let sep_by0_trailing(
+pub def sep_by0_trailing(
     @I: Type,
     use Input(I),
     @A: Type,
@@ -334,7 +334,7 @@ pub let sep_by0_trailing(
     separated(elem, sep, false, true);
 
 --- `sep_by1` where a separator may close the list.
-pub let sep_by1_trailing(
+pub def sep_by1_trailing(
     @I: Type,
     use Input(I),
     @A: Type,

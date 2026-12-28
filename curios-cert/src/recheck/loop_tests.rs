@@ -5,32 +5,32 @@ use {super::test_support::*, crate::*, curios_common::fill};
 /// `/g`, not shown to end, with what reaches it: `/found` by its name, `/pick(/g(1))` as a value of a family, `/drop(x, /g(1))` beside a local its reduct does not name, and `/T` a type chosen by a `Bool`.
 const LOOP: &str = r#"
 #{rec = /g, inhabitant = () => (n: #NatType) => 0}
-let /g: (n: #NatType) -> #NatType =
+def /g: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /g(#NatAdd(k, 1)) end;
-let /found: #NatType = /g(1);
-let /drop: (n: #NatType, m: #NatType) -> #NatType = (n: #NatType, m: #NatType) => m;
-let /T: (b: #BoolType) -> Type =
+def /found: #NatType = /g(1);
+def /drop: (n: #NatType, m: #NatType) -> #NatType = (n: #NatType, m: #NatType) => m;
+def /T: (b: #BoolType) -> Type =
     (b: #BoolType) => #{goal = Type} match b | false => #BoolType | true => #NatType end;
 induct /Maybe: pub Type
 | none()
 | some(x: #NatType)
 end
-let /pick: (n: #NatType) -> #{node = InductType} /Maybe() =
+def /pick: (n: #NatType) -> #{node = InductType} /Maybe() =
     (n: #NatType) =>
         #{goal = #{node = InductType} /Maybe()} match n
         | 0 => /Maybe/none()
         | k + 1 => /Maybe/some(k)
         end;
-let /present: (m: #{node = InductType} /Maybe()) -> #BoolType =
+def /present: (m: #{node = InductType} /Maybe()) -> #BoolType =
     (m: #{node = InductType} /Maybe()) =>
         #{goal = #BoolType, cases = {family = /Maybe}} match m | none() => false | some(_) => true end;
 "#;
 
 /// The same over a `/g` that ends, which computes.
 const ENDS: &str = r#"
-let /g: (n: #NatType) -> #NatType =
+def /g: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => k end;
-let /found: #NatType = /g(1);
+def /found: #NatType = /g(1);
 "#;
 
 /// `/g(1) <= 2` and the same of `/found`, which is it.
@@ -75,7 +75,7 @@ fn beside(value: &str, claim: &str) -> String {
 /// What the certifier says of `/p`, declared as `stated` over `declared`.
 fn judged(declared: &str, stated: &str) -> Vec<Refusal> {
     text_refusals(&fill!(
-        "${PROPOSITIONS}\n${declared}\nlet /p: ${stated}",
+        "${PROPOSITIONS}\n${declared}\ndef /p: ${stated}",
         PROPOSITIONS,
         declared,
         stated
@@ -265,7 +265,7 @@ fn an_arms_restatement_that_names_a_loop_alone_is_recorded_for_that_arm() {
 fn two_cases_of_a_loop_at_once_prove_nothing_outside_the_arms_that_say_them() {
     let absurd = fill!(
         r#"
-        let /both: (n: #NatType, h: /std/Bool/Holds(#NatLe(n, 2)), k: /std/Bool/Holds(${not})) -> /std/Bool/False =
+        def /both: (n: #NatType, h: /std/Bool/Holds(#NatLe(n, 2)), k: /std/Bool/Holds(${not})) -> /std/Bool/False =
             (n: #NatType, h: /std/Bool/Holds(#NatLe(n, 2)), k: /std/Bool/Holds(${not})) =>
                 #{goal = /std/Bool/False} match #NatLe(n, 2) | false => h | true => k end;
         "#,
@@ -306,7 +306,7 @@ fn two_cases_of_a_loop_at_once_prove_nothing_outside_the_arms_that_say_them() {
 fn what_a_recursion_holds_in_an_arm_on_a_loop_is_not_what_it_holds_after_it() {
     let chosen = r#"
         #{rec = /chosen, universe_context = {parameter_count = 1, constraints = [u <= 1]}}
-        let /chosen: (n: #NatType) -> #{level = 2} Type =
+        def /chosen: (n: #NatType) -> #{level = 2} Type =
             (n: #NatType) =>
                 #{goal = #{level = 2} Type} match n
                 | 0 =>
@@ -353,9 +353,9 @@ fn what_a_recursion_reads_of_a_loop_off_a_stated_instance_is_the_arms() {
         | mk(x: #NatType): (x)
         end
         #{proof = true}
-        let /shown: #{node = InductType} /Is()(/g(1)) = #{node = Variant} /Is/mk(/g(1));
+        def /shown: #{node = InductType} /Is()(/g(1)) = #{node = Variant} /Is/mk(/g(1));
         #{rec = /chosen, universe_context = {parameter_count = 1, constraints = [u <= 1]}}
-        let /chosen: (n: #NatType) -> #{level = 2} Type =
+        def /chosen: (n: #NatType) -> #{level = 2} Type =
             (n: #NatType) =>
                 #{goal = #{level = 2} Type} match n
                 | 0 =>
@@ -404,8 +404,8 @@ fn an_arm_knows_a_loop_a_match_on_a_proof_reads_off_its_instance() {
         | mk(x: #NatType): (x)
         end
         #{proof = true}
-        let /shown: #{node = InductType} /Is()(/g(1)) = #{node = Variant} /Is/mk(/g(1));
-        let /read: #NatType = #{goal = #NatType, cases = {family = /Is, stated = #{node = InductType} /Is()(/g(1))}} match /shown | mk(x) => x end;
+        def /shown: #{node = InductType} /Is()(/g(1)) = #{node = Variant} /Is/mk(/g(1));
+        def /read: #NatType = #{goal = #NatType, cases = {family = /Is, stated = #{node = InductType} /Is()(/g(1))}} match /shown | mk(x) => x end;
     "#;
     let declared = fill!("${LOOP}${shown}", LOOP, shown);
     let claim = "#NatLe(/read, 2)";
@@ -464,10 +464,10 @@ fn an_arm_knows_a_loop_a_constructors_index_names() {
 /// `/a` and `/b`, one group not shown to end: `/b` splits on `/a(0) <= 2`, a call of a member under way, and answers `${yes}` where it holds and `${no}` where it does not.
 const GROUP: &str = r#"
 #{rec = /a, inhabitant = () => (n: #NatType) => 0}
-let /a: (n: #NatType) -> #NatType =
+def /a: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /b(#NatAdd(k, 1)) end;
 #{rec = /a, inhabitant = () => (n: #NatType) => 0}
-let /b: (n: #NatType) -> #NatType =
+def /b: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n
         | 0 => 0

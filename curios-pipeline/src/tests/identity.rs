@@ -20,7 +20,7 @@ fn a_proof_over_a_product_is_spelled_alike_from_any_floor() {
         "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let exchanged(a: Nat, b: Nat, c: Nat, h: Holds(a * b <= c)) -> Holds(b * a <= c + 1) => prove();",
+pub def exchanged(a: Nat, b: Nat, c: Nat, h: Holds(a * b <= c)) -> Holds(b * a <= c + 1) => prove();",
     );
     with_prelude(|prelude| {
         let source = UnitSource::mounted(&modules);
@@ -33,13 +33,13 @@ pub let exchanged(a: Nat, b: Nat, c: Nat, h: Holds(a * b <= c)) -> Holds(b * a <
 const STATED: &str = "use /std/{Nat}
 use /std/Bool/{True, Holds}
 
-pub let Count: Type = Nat;
+pub def Count: Type = Nat;
 
-pub let kept(n: Nat, h: Holds(n < 3)) -> Holds(n < 3) =>
+pub def kept(n: Nat, h: Holds(n < 3)) -> Holds(n < 3) =>
     let again = h;
     again;
 
-pub let always(n: Nat) -> True =>
+pub def always(n: Nat) -> True =>
     match n | 0 => True/qed() | k + 1 => always(k) end;
 
 pub induct Below(A: Type): (Nat) -> pub Type

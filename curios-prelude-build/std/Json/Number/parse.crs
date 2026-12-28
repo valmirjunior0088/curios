@@ -3,7 +3,7 @@ use /std/Json/{Number}
 use /std/internal/digits/{past_zeros}
 
 --- A nonempty run of decimal digits, owed once the character before it has been read.
-let digits1() -> Parse(Str, Str) =>
+def digits1() -> Parse(Str, Str) =>
     let run = Parse/str/take_while(Char/is_ascii_digit)!;
     match Str/is_empty(run)
     | true => Parse/fail("expected digit")
@@ -11,7 +11,7 @@ let digits1() -> Parse(Str, Str) =>
     end;
 
 --- The integer part: `0` alone, or a run of digits that does not open with it. A zero ends the part where it stands, so `01` is a zero with a `1` after it, which no document continues with.
-let int_part() -> Parse(Str, Str) =>
+def int_part() -> Parse(Str, Str) =>
     let first = Parse/str/peek()!;
     match first
     | some(c) =>
@@ -24,14 +24,14 @@ let int_part() -> Parse(Str, Str) =>
     end;
 
 --- The fraction: the digits after a point, or none where no point is written. A point owes a digit.
-let frac_part() -> Parse(Str, Str) =>
+def frac_part() -> Parse(Str, Str) =>
     let point = Parse/optional(Parse/str/expect('.'))!;
     match point
     | some(_) => Parse/commit(digits1())
     | none() => Parse/pure("")
     end;
 
-let exp_fields() -> Parse(Str, Int) =>
+def exp_fields() -> Parse(Str, Int) =>
     let sign = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     let run = digits1()!;
     -- The zeros that open an exponent say nothing, and a number is read where what is left holds up to 4,300 digits, the bound `Json/Number/try_to_int` has.
@@ -52,7 +52,7 @@ let exp_fields() -> Parse(Str, Int) =>
     end;
 
 --- The exponent: what follows an `e` of either case, or zero where none is written. An `e` owes a digit.
-let exp_part() -> Parse(Str, Int) =>
+def exp_part() -> Parse(Str, Int) =>
     let marker = Parse/optional(Parse/str/char_if((c) => c == 'e' || c == 'E'))!;
     match marker
     | some(_) => Parse/commit(exp_fields())
@@ -60,7 +60,7 @@ let exp_part() -> Parse(Str, Int) =>
     end;
 
 --- A number as RFC 8259 §6 writes one — `-? (0 | [1-9][0-9]*) (\.[0-9]+)? ([eE][+-]?[0-9]+)?` — read exactly, at any size: `-0` is zero. It stops where the number ends, so a text that is to hold one number and nothing else is read by it and `Parse/eof`.
-pub let parse() -> Parse(Str, Number) =>
+pub def parse() -> Parse(Str, Number) =>
     let minus = Parse/optional(Parse/str/expect('-'))!;
     let whole = int_part()!;
     let fraction = frac_part()!;

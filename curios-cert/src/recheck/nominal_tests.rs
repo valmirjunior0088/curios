@@ -167,17 +167,17 @@ fn a_members_case_is_named_by_no_payload_of_its_own_item() {
 
 /// `/decode` is written before `/T` and matches on one, and `/T`'s second case states a field's type by calling `/decoded`, which calls it: the item reads its own cases back through the two, and `/decode`, stored ahead of the family it names, finds no entry for it. `/constant` is written before `/U` and names only its former, and `/U`'s second case calls it: it too finds no entry, and `/U` reads nothing of its item back through it.
 const CASES_READ_THROUGH_A_DEFINITION: &str = r#"
-let /decode: (x: #{node = InductType} /T()) -> Type =
+def /decode: (x: #{node = InductType} /T()) -> Type =
     (x: #{node = InductType} /T()) =>
         #{goal = Type, cases = {family = /T}}
         match x | a() => #NatType | _ => #BoolType end;
-let /decoded: (x: #{node = InductType} /T()) -> Type =
+def /decoded: (x: #{node = InductType} /T()) -> Type =
     (x: #{node = InductType} /T()) => /decode(x);
 induct /T: pub Type
 | a()
 | b(x: #{node = InductType} /T(), y: /decoded(x))
 end
-let /constant: (x: #{node = InductType} /U()) -> Type =
+def /constant: (x: #{node = InductType} /U()) -> Type =
     (x: #{node = InductType} /U()) => #NatType;
 induct /U: pub Type
 | a()

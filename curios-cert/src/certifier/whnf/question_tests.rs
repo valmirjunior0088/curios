@@ -435,7 +435,7 @@ fn a_proof_question_the_budget_ends_leaves_no_answer_behind() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{rec = /t}\nlet /t: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | below + 1 => #ListType(/t(below)) end;",
+        "#{rec = /t}\ndef /t: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | below + 1 => #ListType(/t(below)) end;",
     );
     let h = Free::local(900, Some("h"));
     certifier.assume(&h, &term("/t(1000000000)"));

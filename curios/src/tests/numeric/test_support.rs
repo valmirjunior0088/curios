@@ -24,7 +24,7 @@ pub fn table(rows: &[&str], taint: bool) -> String {
     fill!(
         r#"
         use /std/{Nat, Int, Flt, Byte, Bytes, Str, Option, Io, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
         let bytes = match Io/Try/run(Io/read(Proc/stdin, 16))!
             | success(bytes(b, @_)) => b
             | success(ended()) => 0x[]

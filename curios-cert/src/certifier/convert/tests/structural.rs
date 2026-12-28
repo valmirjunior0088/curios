@@ -77,7 +77,7 @@ fn beta_equal_terms_convert() {
 #[test]
 fn a_definition_converts_with_its_value() {
     let mut certifier = certifier();
-    declared(&mut certifier, "let /f: #NatType = 3;");
+    declared(&mut certifier, "def /f: #NatType = 3;");
 
     assert_eq!(
         convert(&mut certifier, &term("#NatType"), &term("/f"), &term("3")),
@@ -91,7 +91,7 @@ fn a_definition_converts_with_its_value() {
 #[test]
 fn an_intrinsic_is_congruent_in_its_operands() {
     let mut certifier = certifier();
-    declared(&mut certifier, "let /m: #NatType = #{binding = Free(7)} n;");
+    declared(&mut certifier, "def /m: #NatType = #{binding = Free(7)} n;");
     let [left, right] = terms("(#NatMul(#{binding = Free(7)} n, 3), #NatMul(/m, 3))");
 
     assert_eq!(

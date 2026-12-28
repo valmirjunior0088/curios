@@ -75,7 +75,7 @@ fn definition(text: &str) -> Definition {
 }
 
 /// `poly.{u, v} : (x : Type.{u}) -> Type.{v} = (x) => x` under `${constraints}`.
-const POLY: &str = "#{universe_context = {parameter_count = 2, constraints = [${constraints}]}}\nlet /poly: (x: #{level = u} Type) -> #{level = v} Type = (x: #{level = u} Type) => x;";
+const POLY: &str = "#{universe_context = {parameter_count = 2, constraints = [${constraints}]}}\ndef /poly: (x: #{level = u} Type) -> #{level = v} Type = (x: #{level = u} Type) => x;";
 
 /// A generic definition is checked *under* its own constraint set. `(x : Type.{u}) => x` inhabits `(x : Type.{u}) -> Type.{v}` exactly when `u ≤ v` is among the hypotheses — discarding them would refuse a correct polymorphic definition.
 #[test]
@@ -104,7 +104,7 @@ fn a_definition_checks_under_its_own_constraints() {
 fn an_instance_must_satisfy_its_schemes_constraints() {
     let mut certifier = certifier();
     let bounded = definition(
-        "#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}\nlet /bounded: #{level = u} Type = #NatType;",
+        "#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}\ndef /bounded: #{level = u} Type = #NatType;",
     );
     certifier
         .declare(&bounded.name, &bounded.type_, &bounded.universe_context)
@@ -132,7 +132,7 @@ fn a_recursive_type_that_does_not_descend_is_an_unknown_type() {
     assert_eq!(
         checked(
             &mut certifier(),
-            "#{rec = /Bad, inhabitant = () => {}}\nlet /Bad: Type = /Bad;"
+            "#{rec = /Bad, inhabitant = () => {}}\ndef /Bad: Type = /Bad;"
         ),
         Ok(false)
     );
@@ -144,7 +144,7 @@ fn a_recursive_value_needs_no_descent() {
     assert_eq!(
         checked(
             &mut certifier(),
-            "#{rec = /f, inhabitant = () => (n: #NatType) => 0}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
+            "#{rec = /f, inhabitant = () => (n: #NatType) => 0}\ndef /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
         ),
         Ok(false)
     );

@@ -30,13 +30,13 @@ pub enum Shape {
     Recursions,
     /// `(x, x)`, in a recursive member's body, the last line handed to the member as its argument: a call's argument is read as a size, so the tower is what the totality grading reads.
     Handed,
-    /// `{T, T}`, a top-level alias of the alias before it.
+    /// `{T, T}`, an alias of the alias before it, each a `let` of the program's final term.
     Aliases,
-    /// `(T) -> T`, a top-level alias of the alias before it.
+    /// `(T) -> T`, an alias of the alias before it, each a `let` of the program's final term.
     Arrows,
     /// `{t, t}`, a `let` of the one before it in a structure's field type, which the variance and positivity walks read by value: a field type whose tree doubles a line.
     Fields,
-    /// `(x, x)` twice, as two top-level chains built apart and claimed equal.
+    /// `(x, x)` twice, as two chains of the program's final term, built apart and claimed equal.
     TwoTowers,
     /// `g(x, x)` twice in one function's body, the second chain from a spelling that only reduces to the first's, and the two claimed equal: one spelling is not the other, so equality cannot answer and conversion compares them.
     Apart,
@@ -173,7 +173,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
         ),
         Shape::Handed => {
             source.push_str("use /std/{Nat}\n\n");
-            source.push_str("let tower(@A: Type, _: A, n: Nat) -> Nat =>\n");
+            source.push_str("def tower(@A: Type, _: A, n: Nat) -> Nat =>\n");
             source.push_str("    match n\n    | 0 => 0\n    | p + 1 =>\n");
             chain(&mut source, "        ", "x", lines, "(p, p)", |x| {
                 format!("({x}, {x})")
@@ -201,7 +201,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
             });
             let _ = writeln!(
                 source,
-                "        t{lines}\n    )()\n}}\n\nlet keep(s: S) -> S => s;"
+                "        t{lines}\n    )()\n}}\n\ndef keep(s: S) -> S => s;"
             );
         }
         Shape::TwoTowers => {
@@ -219,7 +219,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
         }
         Shape::Apart => {
             source.push_str("use /std/{Nat, Eq}\n\n");
-            source.push_str("let tower(g: (Nat, Nat) -> Nat, n: Nat) -> Nat =>\n");
+            source.push_str("def tower(g: (Nat, Nat) -> Nat, n: Nat) -> Nat =>\n");
             chain(&mut source, "    ", "x", lines, "g(n, n)", |x| {
                 format!("g({x}, {x})")
             });
@@ -233,7 +233,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
         }
         Shape::Bounded => {
             source.push_str("use /std/{Nat, prove}\nuse /std/Bool/{Holds}\n\n");
-            source.push_str("let tower(n: Nat) -> Nat =>\n    let x0 = n;\n");
+            source.push_str("def tower(n: Nat) -> Nat =>\n    let x0 = n;\n");
             for index in 1..=lines {
                 let before = format!("x{}", index - 1);
                 let _ = writeln!(
@@ -272,7 +272,7 @@ pub fn chain(
 fn function(source: &mut String, stands: Stands, lines: usize, body: &Body) {
     let last = format!("x{lines}");
     source.push_str(&fill!("use /std/{${imports}}\n\n", imports = body.imports));
-    let _ = writeln!(source, "let tower({}) -> Nat =>", body.parameters);
+    let _ = writeln!(source, "def tower({}) -> Nat =>", body.parameters);
 
     match stands {
         Stands::Function => {

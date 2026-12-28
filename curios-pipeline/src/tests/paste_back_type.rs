@@ -6,7 +6,7 @@ use {super::test_support::*, curios_common::fill};
 fn a_polymorphic_signature_over_imported_names_reads_back() {
     let source = r#"
         use /std/{List}
-        pub let t: ? = List/map;
+        pub def t: ? = List/map;
         /std/print("")
     "#;
 
@@ -17,8 +17,8 @@ fn a_polymorphic_signature_over_imported_names_reads_back() {
 fn a_local_function_type_reads_back() {
     let source = r#"
         use /std/{Nat}
-        let double(n: Nat) -> Nat => n + n;
-        pub let t: ? = double;
+        def double(n: Nat) -> Nat => n + n;
+        pub def t: ? = double;
         /std/print("")
     "#;
 
@@ -29,7 +29,7 @@ fn a_local_function_type_reads_back() {
 fn a_tuple_type_reads_back() {
     let source = r#"
         use /std/{Nat, Bool}
-        pub let t: ? = (1, true);
+        pub def t: ? = (1, true);
         /std/print("")
     "#;
 
@@ -40,7 +40,7 @@ fn a_tuple_type_reads_back() {
 fn an_applied_family_reads_back() {
     let source = r#"
         use /std/{Nat, Option}
-        pub let t: ? = Option/some(1);
+        pub def t: ? = Option/some(1);
         /std/print("")
     "#;
 
@@ -51,7 +51,7 @@ fn an_applied_family_reads_back() {
 fn a_proposition_over_an_implicit_parameter_reads_back() {
     let source = r#"
         use /std/{Nat, Eq}
-        pub let t: ? = Eq/refl(@Nat, @3);
+        pub def t: ? = Eq/refl(@Nat, @3);
         /std/print("")
     "#;
 
@@ -62,7 +62,7 @@ fn a_proposition_over_an_implicit_parameter_reads_back() {
 fn a_type_holding_a_lambda_reads_back() {
     let source = r#"
         use /std/{Nat, Eq}
-        pub let t: ? = Eq/refl(@(Nat) -> Nat, @(n: Nat) => n);
+        pub def t: ? = Eq/refl(@(Nat) -> Nat, @(n: Nat) => n);
         /std/print("")
     "#;
 
@@ -77,9 +77,9 @@ fn an_indexed_family_and_its_applications_read_back() {
         | nil(): (0)
         | cons(@m: Nat, x: T, xs: Vec(T)(m)): (m + 1)
         end
-        pub let family: ? = Vec;
-        pub let at_nat: ? = Vec(Nat);
-        pub let value: ? = Vec/cons(7, Vec/nil());
+        pub def family: ? = Vec;
+        pub def at_nat: ? = Vec(Nat);
+        pub def value: ? = Vec/cons(7, Vec/nil());
         /std/print("")
     "#;
 
@@ -92,8 +92,8 @@ fn an_operator_under_an_abstract_witness_reads_back() {
     let source = r#"
         use /std/{Eq}
         use /std/ops/{Add}
-        pub let f(@A: Type, use Add(A), a: A) -> Eq()(a + a, a + a) => Eq/refl();
-        pub let t: ? = f;
+        pub def f(@A: Type, use Add(A), a: A) -> Eq()(a + a, a + a) => Eq/refl();
+        pub def t: ? = f;
         /std/print("")
     "#;
 
@@ -106,10 +106,10 @@ fn a_call_with_a_witness_between_two_implicits_reads_back() {
     let source = r#"
         use /std/{Nat, Bool, Show}
         use /std/Bool/{Holds}
-        pub let pick(@K: Type, use Show(K), @V: Type, key: K, value: V) -> Bool => true;
-        pub let held(@K: Type, use Show(K), @V: Type, key: K, value: V) -> Holds(pick(key, value)) =>
+        pub def pick(@K: Type, use Show(K), @V: Type, key: K, value: V) -> Bool => true;
+        pub def held(@K: Type, use Show(K), @V: Type, key: K, value: V) -> Holds(pick(key, value)) =>
             /std/Bool/True/qed();
-        pub let t: ? = held;
+        pub def t: ? = held;
         /std/print("")
     "#;
 
@@ -121,7 +121,7 @@ fn a_standard_alias_taking_a_witness_reads_back() {
     // `/std/Parse`'s `Parse(I, use Input(I), A)`: the `use` argument is the function type's own binder.
     let source = r#"
         use /std/{Parse}
-        pub let t: ? = Parse/pure;
+        pub def t: ? = Parse/pure;
         /std/print("")
     "#;
 
@@ -132,7 +132,7 @@ fn a_standard_alias_taking_a_witness_reads_back() {
 fn a_type_over_names_nothing_imported_reads_back() {
     // Nothing is imported, so `List` resolves nowhere, however unambiguous a suffix it is: every name is written by a path that reaches it.
     let source = r#"
-        pub let t: ? = /std/List/map;
+        pub def t: ? = /std/List/map;
         /std/print("")
     "#;
 
@@ -144,7 +144,7 @@ fn a_built_in_operation_reads_back() {
     // A built-in operation is spelled as the `/std` declaration that re-exports it resolves from the reader, like any other name.
     let source = r#"
         use /std/{Nat, Eq}
-        pub let t: ? = (a: Nat, b: Nat) => Eq/refl(@Nat, @Nat/shl(a, b));
+        pub def t: ? = (a: Nat, b: Nat) => Eq/refl(@Nat, @Nat/shl(a, b));
         /std/print("")
     "#;
 
@@ -160,7 +160,7 @@ fn a_constructors_hidden_proof_is_left_out_whatever_its_family_takes() {
             use /std/{Nat, Eq}
             use /std/Bool/{Holds}
             ${family}
-            let x: Eq()(${call}3), ${call}4)) = Eq/refl();
+            def x: Eq()(${call}3), ${call}4)) = Eq/refl();
             /std/Io/pure(())
             "#,
             family,

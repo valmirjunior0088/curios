@@ -8,8 +8,8 @@ use {crate::test_support::*, curios_common::fill};
 fn pure_and_bind_sequence_a_description() {
     let source = r#"
         use /std/{Io, print}
-        let a : Io({}) = print("a");
-        let b : Io({}) = print("b");
+        def a : Io({}) = print("a");
+        def b : Io({}) = print("b");
         Io/bind(a, (_) => b)
         "#;
 
@@ -21,9 +21,9 @@ fn pure_and_bind_sequence_a_description() {
 fn bang_sequences_a_description_like_an_explicit_bind() {
     let source = r#"
         use /std/{Io, print}
-        let a : Io({}) = print("a");
-        let b : Io({}) = print("b");
-        let entry() -> /std/Io({}) =>
+        def a : Io({}) = print("a");
+        def b : Io({}) = print("b");
+        def entry() -> /std/Io({}) =>
             let _ = a!;
             b;
         entry()
@@ -37,7 +37,7 @@ fn bang_sequences_a_description_like_an_explicit_bind() {
 fn bind_passes_the_action_result_to_its_continuation() {
     let source = r#"
         use /std/{Io, Nat, print}
-        let n : Io(Nat) = Io/pure(7);
+        def n : Io(Nat) = Io/pure(7);
         Io/bind(n, (k) => print(Nat/to_str(k + 1)))
         "#;
 
@@ -51,8 +51,8 @@ fn bind_passes_the_action_result_to_its_continuation() {
 fn a_description_bound_once_and_forced_twice_performs_twice() {
     let source = r#"
         use /std/{Io, print}
-        let step(_ : {}) -> Io({}) => print("x");
-        let a : Io({}) = Io/bind(Io/pure(()), step);
+        def step(_ : {}) -> Io({}) => print("x");
+        def a : Io({}) = Io/bind(Io/pure(()), step);
         Io/bind(a, (_) => a)
         "#;
 
@@ -65,7 +65,7 @@ fn a_non_io_tail_is_refused() {
     let error = typecheck(
         r#"
         use /std/{Nat}
-        let n : Nat = 7;
+        def n : Nat = 7;
         n
         "#,
     )
@@ -83,7 +83,7 @@ fn an_io_scrutinee_is_refused() {
     let error = typecheck(
         r#"
         use /std/{Io, print}
-        let a : Io({}) = Io/pure(());
+        def a : Io({}) = Io/pure(());
         match a
         | true => print("t")
         | false => print("f")
@@ -124,16 +124,16 @@ fn state_threads_through_a_bang_region() {
     let source = r#"
         use /std/{Nat, State, print}
         use /std/State/{change, get, set, update}
-        pub let fresh() -> State(Nat, Nat) =>
+        pub def fresh() -> State(Nat, Nat) =>
             let n = get()!;
             let _ = set(n + 1)!;
             State/pure(n);
-        pub let steps() -> State(Nat, {Nat, Nat}) =>
+        pub def steps() -> State(Nat, {Nat, Nat}) =>
             let a = fresh()!;
             let _ = update((n) => n * 2)!;
             let b = change((s) => (s + 1, s))!;
             State/pure((a, b));
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let out = State/run(steps(), 3);
             let _ = print(Nat/to_str(out.1.0))!;
             let _ = print(Nat/to_str(out.1.1))!;
@@ -150,7 +150,7 @@ fn state_threads_through_a_bang_region() {
 fn a_state_region_cannot_perform_io() {
     let source = r#"
         use /std/{Nat, State, print}
-        pub let leak() -> State(Nat, {}) =>
+        pub def leak() -> State(Nat, {}) =>
             let _ = print("effect")!;
             State/pure(());
         let out = State/run(leak(), 0);
@@ -172,15 +172,15 @@ fn a_raise_short_circuits_the_region() {
     let source = r#"
         use /std/{Nat, Str, Result, print}
         use /std/Result/{raise, rescue}
-        pub let checked_div(a: Nat, b: Nat) -> Result(Str, Nat) =>
+        pub def checked_div(a: Nat, b: Nat) -> Result(Str, Nat) =>
             match 0 < b
             | false => raise("division by zero")
             | true => Result/pure(a / b)
             end;
-        pub let compute(a: Nat, b: Nat) -> Result(Str, Nat) =>
+        pub def compute(a: Nat, b: Nat) -> Result(Str, Nat) =>
             let q = checked_div(a, b)!;
             Result/pure(q + 1);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let ok =
                 match compute(10, 2)
                 | success(n) => Nat/to_str(n)
@@ -205,7 +205,7 @@ fn a_raise_short_circuits_the_region() {
 fn a_result_value_sequences_in_a_result_region() {
     let source = r#"
         use /std/{Nat, Str, Result, print}
-        pub let add_pair(a: Result(Str, Nat), b: Result(Str, Nat)) -> Result(Str, Nat) =>
+        pub def add_pair(a: Result(Str, Nat), b: Result(Str, Nat)) -> Result(Str, Nat) =>
             let x = a!;
             let y = b!;
             Result/success(x + y);
@@ -228,11 +228,11 @@ fn a_result_computed_from_an_argument_is_read() {
             r#"
             use /std/{Str, Nat, Bool, Io, print}
             use /std/ops/{Monad}
-            let Shape(b: ${argument}) -> Type =>
+            def Shape(b: ${argument}) -> Type =>
                 match b | ${first} => Io({}) | ${rest} => Nat end;
-            let say(b: ${argument}) -> Shape(b) =>
+            def say(b: ${argument}) -> Shape(b) =>
                 match b | ${first} => print("said\n") | ${rest} => 0 end;
-            let execute() -> Io/Try(Str, {}) =>
+            def execute() -> Io/Try(Str, {}) =>
                 let () = ${action}!;
                 Io/Try/pure(());
             execute()

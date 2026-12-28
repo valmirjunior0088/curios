@@ -9,7 +9,7 @@ use {crate::test_support::*, curios_common::fill};
 fn lambda_inserts_an_omitted_implicit_binder() {
     let source = r#"
         use /std/{Nat, Str}
-        let id : (@A : Type, x : A) -> A = (x) => x;
+        def id : (@A : Type, x : A) -> A = (x) => x;
         /std/print(Nat/to_str(id(5)))
         "#;
     assert_eq!(run(source), b"5");
@@ -20,7 +20,7 @@ fn lambda_inserts_an_omitted_implicit_binder() {
 fn lambda_may_write_the_implicit_binder() {
     let source = r#"
         use /std/{Nat, Str}
-        let id : (@A : Type, x : A) -> A = (@A, x) => x;
+        def id : (@A : Type, x : A) -> A = (@A, x) => x;
         /std/print(Nat/to_str(id(5)))
         "#;
     assert_eq!(run(source), b"5");
@@ -31,7 +31,7 @@ fn lambda_may_write_the_implicit_binder() {
 fn lambda_inserts_an_omitted_witness_binder() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        let showit : (@A : Type, use Show(A), x : A) -> Str = (x) => Show/show(x);
+        def showit : (@A : Type, use Show(A), x : A) -> Str = (x) => Show/show(x);
         /std/print(showit(7))
         "#;
     assert_eq!(run(source), b"7");
@@ -42,7 +42,7 @@ fn lambda_inserts_an_omitted_witness_binder() {
 fn lambda_may_write_the_witness_member() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        let showit : (@A : Type, use Show(A), x : A) -> Str = (@A, use _, x) => Show/show(x);
+        def showit : (@A : Type, use Show(A), x : A) -> Str = (@A, use _, x) => Show/show(x);
         /std/print(showit(7))
         "#;
     assert_eq!(run(source), b"7");
@@ -53,7 +53,7 @@ fn lambda_may_write_the_witness_member() {
 fn lambda_plain_binder_never_binds_a_hidden_slot() {
     let source = r#"
         use /std/{Nat, Str}
-        let bad : (@A : Type, x : A) -> A = (a, x) => x;
+        def bad : (@A : Type, x : A) -> A = (a, x) => x;
         /std/print(Nat/to_str(bad(5)))
         "#;
     // The implicit is inserted before `a`, so `a` binds `x` and `x` is surplus, which is what the refusal says — a count would say `2, 2`.
@@ -82,7 +82,7 @@ fn a_lambda_binder_that_claims_no_parameter_is_named_as_surplus() {
     surplus(
         r#"
         use /std/{Str, Show}
-        let bad : (@A : Type, use Show(A), value : A) -> Str = (A, show, value) => Show/show(value);
+        def bad : (@A : Type, use Show(A), value : A) -> Str = (A, show, value) => Show/show(value);
         /std/print(bad(5))
         "#,
     );
@@ -91,7 +91,7 @@ fn a_lambda_binder_that_claims_no_parameter_is_named_as_surplus() {
     surplus(
         r#"
         use /std/{Nat}
-        let bad : (x : Nat) -> Nat = (x, @A) => x;
+        def bad : (x : Nat) -> Nat = (x, @A) => x;
         /std/print(Nat/to_str(bad(5)))
         "#,
     );
@@ -104,7 +104,7 @@ fn a_lambda_binder_that_claims_no_parameter_is_named_as_surplus() {
 fn a_lambda_short_of_a_parameter_counts_the_explicit_ones() {
     let source = r#"
         use /std/{Nat}
-        let bad : (@A : Type, x : Nat, y : Nat) -> Nat = (x) => x;
+        def bad : (@A : Type, x : Nat, y : Nat) -> Nat = (x) => x;
         /std/print(Nat/to_str(bad(5, 6)))
         "#;
     assert!(
@@ -119,7 +119,7 @@ fn a_lambda_short_of_a_parameter_counts_the_explicit_ones() {
 fn lambda_marked_binder_on_explicit_slot_is_rejected() {
     let source = r#"
         use /std/{Nat, Str}
-        let bad : (x : Nat) -> Nat = (@x) => x;
+        def bad : (x : Nat) -> Nat = (@x) => x;
         /std/print(Nat/to_str(bad(5)))
         "#;
     assert!(
@@ -135,8 +135,8 @@ fn a_bare_reference_with_no_plain_binder_is_the_function_it_names() {
     let value = error(
         r#"
         use /std/{Nat, List}
-        let empty(@A : Type) -> List(A) => [];
-        let e : List(Nat) = empty;
+        def empty(@A : Type) -> List(A) => [];
+        def e : List(Nat) = empty;
         /std/print("unreachable")
         "#,
     );
@@ -148,8 +148,8 @@ fn a_bare_reference_with_no_plain_binder_is_the_function_it_names() {
     let arrow = error(
         r#"
         use /std/{Nat}
-        let pair_of(@A : Type) -> (x : A, y : A) -> Type => (x, y) => A;
-        let p : (x : Nat, y : Nat) -> Type = pair_of;
+        def pair_of(@A : Type) -> (x : A, y : A) -> Type => (x, y) => A;
+        def p : (x : Nat, y : Nat) -> Type = pair_of;
         /std/print("unreachable")
         "#,
     );
@@ -161,9 +161,9 @@ fn a_bare_reference_with_no_plain_binder_is_the_function_it_names() {
 fn bare_reference_keeps_its_type_at_a_hidden_expectation() {
     let source = r#"
         use /std/{Nat, Str}
-        let ident(@A : Type, a : A) -> A =>
+        def ident(@A : Type, a : A) -> A =>
             a;
-        let keep : (@A : Type, a : A) -> A =
+        def keep : (@A : Type, a : A) -> A =
             ident;
         /std/print(Nat/to_str(keep(9)))
         "#;
@@ -175,13 +175,13 @@ fn waiting_at(arrow: &str) -> String {
     fill!(
         r#"
         use /std/{Nat, Bool, Eq, print}
-        let F(b: Bool) -> Type => match b
+        def F(b: Bool) -> Type => match b
             | true => ${arrow}
             | false => Nat
             end;
-        let ident(@A: Type, a: A) -> A => a;
-        let take(@b: Bool, f: F(b), e: Eq()(b, true)) -> Nat => 1;
-        let early(@b: Bool, e: Eq()(b, true), f: F(b)) -> Nat => 1;
+        def ident(@A: Type, a: A) -> A => a;
+        def take(@b: Bool, f: F(b), e: Eq()(b, true)) -> Nat => 1;
+        def early(@b: Bool, e: Eq()(b, true), f: F(b)) -> Nat => 1;
         print(Nat/to_str(take(ident, Eq/refl()) + early(Eq/refl(), ident)))
         "#,
         arrow,
@@ -200,12 +200,12 @@ fn bare_reference_waits_at_an_expectation_stuck_on_a_metavariable() {
 fn bare_reference_at_an_expectation_never_decided_names_what_was_never_solved() {
     let source = r#"
         use /std/{Nat, Bool, print}
-        let F(b: Bool) -> Type => match b
+        def F(b: Bool) -> Type => match b
             | true => (x: Nat) -> Nat
             | false => Nat
             end;
-        let ident(@A: Type, a: A) -> A => a;
-        let take(@b: Bool, _: F(b)) -> Nat => 1;
+        def ident(@A: Type, a: A) -> A => a;
+        def take(@b: Bool, _: F(b)) -> Nat => 1;
         print(Nat/to_str(take(ident)))
         "#;
     let error = error(source);

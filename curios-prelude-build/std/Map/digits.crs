@@ -3,22 +3,22 @@ use /std/ops/{Ord}
 use /std/Bool/{True, False, Holds}
 
 -- A byte's high nibble.
-let high(x: Nat) -> Nat =>
+def high(x: Nat) -> Nat =>
     Nat/shr(x, 4);
 
 -- A byte's low nibble.
-let low(x: Nat) -> Nat =>
+def low(x: Nat) -> Nat =>
     Nat/and(x, 15);
 
 -- A number is its high nibble sixteen times over and its low one, which is below sixteen: a shift by four bits is the quotient by sixteen and a mask of four the remainder, which is all a proof here reads of the two.
-let nibbles(x: Nat) -> {joined: Eq()(x, 16 * high(x) + low(x)), bounded: Holds(low(x) < 16)} =>
+def nibbles(x: Nat) -> {joined: Eq()(x, 16 * high(x) + low(x)), bounded: Holds(low(x) < 16)} =>
     let quotient = Nat/shr/quotient(x, 4);
     let remainder = Nat/and/remainder(x, 4);
     let split = Nat/DivMod/of(x, 16);
     (joined = prove(), bounded = prove());
 
 --- The digit of `k` at byte `g`, place `o` of four: place zero says whether the byte exists, the next two are its high and low nibble, and no fork reads the fourth. A missing byte has every digit zero, so a run that ends sorts before every run that continues.
-let at_place(k: Bytes, g: Nat, o: Nat) -> Nat =>
+def at_place(k: Bytes, g: Nat, o: Nat) -> Nat =>
     match g < Bytes/length(k)
     | false => 0
     | true =>
@@ -31,7 +31,7 @@ let at_place(k: Bytes, g: Nat, o: Nat) -> Nat =>
     end;
 
 --- The digit of `k` at `p`, four to a byte.
-pub let digit(k: Bytes, p: Nat) -> Nat =>
+pub def digit(k: Bytes, p: Nat) -> Nat =>
     at_place(k, p / 4, p % 4);
 
 --- Where two runs part: nowhere, or at a position.
@@ -41,7 +41,7 @@ pub induct Parted: pub Type
 end
 
 -- Where `a` and `b` first differ, their bytes counted from `g`.
-let parts(a: Bytes, b: Bytes, g: Nat) -> Parted =>
+def parts(a: Bytes, b: Bytes, g: Nat) -> Parted =>
     match (a, b)
     | (0x[], 0x[]) => Parted/same()
     | (0x[], 0x[_, .._]) | (0x[_, .._], 0x[]) => Parted/at(4 * g)
@@ -59,11 +59,11 @@ let parts(a: Bytes, b: Bytes, g: Nat) -> Parted =>
 --- The first position at which two runs differ, or that they are one run: where a byte exists in one and not the other, or the nibble at which two bytes first differ.
 ---
 --- It recurs on the runs' structure, so a type may mention it.
-pub let crit(a: Bytes, b: Bytes) -> Parted =>
+pub def crit(a: Bytes, b: Bytes) -> Parted =>
     parts(a, b, 0);
 
 --- A digit is below sixteen, so it indexes a fork's twigs.
-pub let small(k: Bytes, p: Nat) -> Holds(digit(k, p) < 16) =>
+pub def small(k: Bytes, p: Nat) -> Holds(digit(k, p) < 16) =>
     match p / 4 < Bytes/length(k)
     | false => True/qed()
     | true =>
@@ -92,11 +92,11 @@ struct Shifted(a: Bytes, b: Bytes, g: Nat, c: Nat): Prop {
 }
 
 -- What `parts` answers is true of the runs: nowhere says they are one run, and a position that they are apart at it.
-let Found(a: Bytes, b: Bytes, g: Nat, found: Parted) -> Prop =>
+def Found(a: Bytes, b: Bytes, g: Nat, found: Parted) -> Prop =>
     match found | same() => Eq()(a, b) | at(c) => Shifted(a, b, g, c) end;
 
 -- A position four on or more is a position of the run past its first byte.
-let onward(
+def onward(
     h: Byte,
     t: Bytes,
     j: Nat,
@@ -106,7 +106,7 @@ let onward(
     Eq/refl();
 
 -- A position below four is its place in the first byte.
-let inward(k: Bytes, j: Nat, under: Holds(j < 4)) -> Eq()(digit(k, j), at_place(k, 0, j)) =>
+def inward(k: Bytes, j: Nat, under: Holds(j < 4)) -> Eq()(digit(k, j), at_place(k, 0, j)) =>
     let split = Nat/DivMod/below(j, 4, under);
     Eq/subst(
         (v: Nat) => Eq()(at_place(k, j / 4, v), at_place(k, 0, j)),
@@ -117,7 +117,7 @@ let inward(k: Bytes, j: Nat, under: Holds(j < 4)) -> Eq()(digit(k, j), at_place(
             Eq/refl()));
 
 -- Two runs led by one byte agree at every position of it.
-let led(
+def led(
     h: Byte,
     t: Bytes,
     r: Bytes,
@@ -127,7 +127,7 @@ let led(
     Eq/trans(inward(0x[h, ..t], j, under), Eq/sym(inward(0x[h, ..r], j, under)));
 
 -- Two runs apart past a shared first byte are apart four positions on.
-let lifted(
+def lifted(
     h: Byte,
     t: Bytes,
     r: Bytes,
@@ -146,7 +146,7 @@ let lifted(
         differs = apart.differs };
 
 -- Two runs apart four positions on or more past one first byte are apart past it.
-let lowered(
+def lowered(
     h: Byte,
     t: Bytes,
     r: Bytes,
@@ -162,14 +162,14 @@ let lowered(
                 Eq/sym(Nat/sub/add_back(4, c, over)),
                 apart.differs) };
 
-let ended(k: Byte, r: Bytes) -> Apart(0x[], 0x[k, ..r], 0) =>
+def ended(k: Byte, r: Bytes) -> Apart(0x[], 0x[k, ..r], 0) =>
     Apart { below(_, under) => match under end, differs = True/qed() };
 
-let outlasted(h: Byte, t: Bytes) -> Apart(0x[h, ..t], 0x[], 0) =>
+def outlasted(h: Byte, t: Bytes) -> Apart(0x[h, ..t], 0x[], 0) =>
     Apart { below(_, under) => match under end, differs = True/qed() };
 
 -- Two bytes alike in both nibbles are one byte.
-let joined(
+def joined(
     h: Byte,
     k: Byte,
     up: Eq()(high(Byte/to_nat(h)), high(Byte/to_nat(k))),
@@ -181,7 +181,7 @@ let joined(
     Byte/to_nat_inj(h, k, prove(@Eq()(hn, kn)));
 
 -- Two bytes that differ, alike in their high nibble, differ in their low one.
-let low_differs(
+def low_differs(
     h: Byte,
     k: Byte,
     differs: Holds(Bool/not(h == k)),
@@ -197,7 +197,7 @@ let low_differs(
     end;
 
 -- What `parts` answers is true of the two runs.
-let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
+def spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
     match (a, b)
     | (0x[], 0x[]) => Eq/refl()
     | (0x[], 0x[k, ..r]) =>
@@ -260,20 +260,20 @@ let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
     end;
 
 --- What an answer of `crit` says of two runs: that they are one run, or that they are apart at a position.
-pub let Parting(a: Bytes, b: Bytes, found: Parted) -> Prop =>
+pub def Parting(a: Bytes, b: Bytes, found: Parted) -> Prop =>
     match found | same() => Eq()(a, b) | at(c) => Apart(a, b, c) end;
 
 --- What `crit` answers is true of the two runs.
-pub let parting(a: Bytes, b: Bytes) -> Parting(a, b, crit(a, b)) =>
+pub def parting(a: Bytes, b: Bytes) -> Parting(a, b, crit(a, b)) =>
     let inner = spec(a, b, 0);
     match parts(a, b, 0) | same() => inner | at(_) => inner.apart end;
 
 --- Two runs apart at a position are apart at it either way round.
-pub let turned(a: Bytes, b: Bytes, c: Nat, apart: Apart(a, b, c)) -> Apart(b, a, c) =>
+pub def turned(a: Bytes, b: Bytes, c: Nat, apart: Apart(a, b, c)) -> Apart(b, a, c) =>
     Apart { below(j, under) => Eq/sym(apart.below(j, under)), differs = prove() };
 
 --- A run that agrees with another through a position is apart at that position from whatever the other is.
-pub let reheaded(
+pub def reheaded(
     a: Bytes,
     n: Bytes,
     b: Bytes,
@@ -287,13 +287,13 @@ pub let reheaded(
             match Eq/sym(agree(c, prove())) | refl() => apart.differs end };
 
 -- A number whose high nibble is below another's is below it.
-let higher(x: Nat, y: Nat, up: Holds(high(x) < high(y))) -> Holds(x < y) =>
+def higher(x: Nat, y: Nat, up: Holds(high(x) < high(y))) -> Holds(x < y) =>
     let split_x = nibbles(x);
     let split_y = nibbles(y);
     prove();
 
 -- A number alike in its high nibble with another and below it in its low one is below it.
-let lower(
+def lower(
     x: Nat,
     y: Nat,
     up: Eq()(high(x), high(y)),
@@ -304,7 +304,7 @@ let lower(
     prove();
 
 -- Two runs whose first bytes are in order are in order.
-let headed(
+def headed(
     h: Byte,
     k: Byte,
     t: Bytes,
@@ -324,7 +324,7 @@ let headed(
         Eq/refl());
 
 --- A run whose digit is the smaller at the first position where it differs from another is before it in byte order: the digits are each byte's nibbles from the top, after a digit marking that the byte exists, so that position is where `Bytes/ord` decides.
-pub let before(
+pub def before(
     a: Bytes,
     b: Bytes,
     c: Nat,

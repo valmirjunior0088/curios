@@ -8,11 +8,11 @@ struct Pen: Type {
 }
 
 -- Whether every terminal agrees on how far `text` moves the cursor: text of ASCII alone.
-let agreed(text: Bytes) -> Bool =>
+def agreed(text: Bytes) -> Bool =>
     Bytes/all(text, (b) => b < '\u{80}');
 
 -- The pen once `tile` is written at `x`, `y`, unless it is what `before` shows there. After a glyph whose width terminals may disagree on the pen forgets where it stands, so the next tile it writes moves there first: a terminal that measures a glyph otherwise misplaces that glyph alone.
-let paint(pen: Pen, x: Nat, y: Nat, tile: Tile, before: Option(Tile)) -> Pen =>
+def paint(pen: Pen, x: Nat, y: Nat, tile: Tile, before: Option(Tile)) -> Pen =>
     match before == Option/some(tile)
     | true => pen
     | false =>
@@ -38,7 +38,7 @@ let paint(pen: Pen, x: Nat, y: Nat, tile: Tile, before: Option(Tile)) -> Pen =>
         end
     end;
 
-let paint_row(
+def paint_row(
     @w: Nat,
     pen: Pen,
     y: Nat,
@@ -56,7 +56,7 @@ let paint_row(
         (entry, acc) => paint(acc, entry.0, y, entry.1.0, entry.1.1));
 
 --- The bytes that take the terminal from `previous` to `next`: tiles written only where they differ, inside one synchronized update where `synchronized` says the terminal shows one whole, and the cursor placed at `cursor` where it stands within the frame, and hidden otherwise. With no previous frame the screen is cleared and every tile written.
-pub let render(
+pub def render(
     @w: Nat,
     @h: Nat,
     previous: Option(Frame(w, h)),

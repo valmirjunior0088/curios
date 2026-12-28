@@ -18,11 +18,11 @@ use /std/Bool/{False, True, Holds}
 
 struct Never : Type { n : Nat, ok : Holds(n < 0) }
 
-let cast(@A : Type, @B : Type, p : Eq()(A, B), x : A) -> B => match p | refl() => x end;
+def cast(@A : Type, @B : Type, p : Eq()(A, B), x : A) -> B => match p | refl() => x end;
 
 ${lemmas}
 
-pub let forged(${parameters}) -> Str => cast(match ${proof} end, 5);
+pub def forged(${parameters}) -> Str => cast(match ${proof} end, 5);
 
 /std/print("refuted")
 "#,
@@ -37,37 +37,37 @@ pub let forged(${parameters}) -> Str => cast(match ${proof} end, 5);
 fn a_recursion_at_a_type_with_no_value_is_refused_whatever_proof_it_is_handed_to() {
     for (lemmas, parameters, proof, handed) in [
         (
-            "let refute(f : (Nat) -> Never) -> False => f(1).ok;",
+            "def refute(f : (Nat) -> Never) -> False => f(1).ok;",
             "g : (Nat) -> Never",
             "refute(g)",
             "never",
         ),
         (
-            "let apply(@V : Type, v : V, h : (V) -> False) -> False => h(v);\n\nlet refute(f : (Nat) -> Never) -> False => apply(f(1), (n) => n.ok);",
+            "def apply(@V : Type, v : V, h : (V) -> False) -> False => h(v);\n\ndef refute(f : (Nat) -> Never) -> False => apply(f(1), (n) => n.ok);",
             "g : (Nat) -> Never",
             "refute(g)",
             "never",
         ),
         (
-            "induct Some(B : Type) : Prop | intro(v : B) end\n\nlet out(@B : Type, a : B, b : B, p : Eq(@B)(a, b)) -> Some(B) => match p | refl(@z) => Some/intro(z) end;\n\nlet refute(f : (Nat) -> Never) -> False => match out(f(1), f(1), Eq/refl()) | intro(v) => v.ok end;",
+            "induct Some(B : Type) : Prop | intro(v : B) end\n\ndef out(@B : Type, a : B, b : B, p : Eq(@B)(a, b)) -> Some(B) => match p | refl(@z) => Some/intro(z) end;\n\ndef refute(f : (Nat) -> Never) -> False => match out(f(1), f(1), Eq/refl()) | intro(v) => v.ok end;",
             "g : (Nat) -> Never",
             "refute(g)",
             "never",
         ),
         (
-            "let mine(xs : List(Nat), g : (Nat) -> Never) -> List(Never) =>\n    match xs | [] => [] | [h, ..t] => [g(h), ..mine(t, g)] end;\n\nlet refute(xs : List(Nat), g : (Nat) -> Never, at : Holds(0 < List/length(mine(xs, g)))) -> False =>\n    match mine(xs, g) | [] => at | [h, .._] => h.ok end;",
+            "def mine(xs : List(Nat), g : (Nat) -> Never) -> List(Never) =>\n    match xs | [] => [] | [h, ..t] => [g(h), ..mine(t, g)] end;\n\ndef refute(xs : List(Nat), g : (Nat) -> Never, at : Holds(0 < List/length(mine(xs, g)))) -> False =>\n    match mine(xs, g) | [] => at | [h, .._] => h.ok end;",
             "g : (Nat) -> Never",
             "refute([1], g, True/qed())",
             "never",
         ),
         (
-            "let refute(f : (List(Never)) -> List(Never), at : Holds(0 < List/length(f([])))) -> False =>\n    match f([]) | [] => at | [h, .._] => h.ok end;",
+            "def refute(f : (List(Never)) -> List(Never), at : Holds(0 < List/length(f([])))) -> False =>\n    match f([]) | [] => at | [h, .._] => h.ok end;",
             "f : (List(Never)) -> List(Never), at : Holds(0 < List/length(f([])))",
             "refute(f, at)",
             "(_) => [never(0)], True/qed()",
         ),
         (
-            "let only_empty(l : List(Never)) -> Prop => match l | [] => True | [_, .._] => False end;\n\nlet use_law(@A : Type, Q : (A) -> Prop, a : A, law : (a : A) -> Q(a)) -> Q(a) => law(a);\n\nlet handed(@A : Type, Q : (A) -> Prop, f : (A) -> A, law : (a : A) -> Q(a), x : A) -> Q(f(x)) => use_law(Q, f(x), law);\n\nlet each(l : List(Never)) -> only_empty(l) => match l | [] => True/qed() | [h, .._] => match h.ok end end;",
+            "def only_empty(l : List(Never)) -> Prop => match l | [] => True | [_, .._] => False end;\n\ndef use_law(@A : Type, Q : (A) -> Prop, a : A, law : (a : A) -> Q(a)) -> Q(a) => law(a);\n\ndef handed(@A : Type, Q : (A) -> Prop, f : (A) -> A, law : (a : A) -> Q(a), x : A) -> Q(f(x)) => use_law(Q, f(x), law);\n\ndef each(l : List(Never)) -> only_empty(l) => match l | [] => True/qed() | [h, .._] => match h.ok end end;",
             "f : (List(Never)) -> List(Never), bad : (only_empty(f([]))) -> False",
             "bad(handed(only_empty, f, each, []))",
             "(_) => [never(0)], (p) => p",
@@ -75,7 +75,7 @@ fn a_recursion_at_a_type_with_no_value_is_refused_whatever_proof_it_is_handed_to
     ] {
         let program = control(&forging(lemmas, parameters, proof), b"refuted");
         let handing = fill!(
-            "let never(k : Nat) -> Never => never(k);\n\n/std/print(forged(${handed}))",
+            "def never(k : Nat) -> Never => never(k);\n\n/std/print(forged(${handed}))",
             handed
         );
         program
@@ -93,22 +93,22 @@ fn a_loop_takes_no_value_from_a_recursion_that_hands_itself_on() {
 
         induct Empty : Type end
 
-        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
+        def E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
 
         induct Tag(x : Nat, v : E(x)) : Type | tag() end
         induct Ap : (Type) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (Tag(x, g(x))) end
         induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(Tag(x, v))) -> E(x + 1)) end
 
-        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
+        def mk(x : Nat, v : E(x)) -> Packed(x, v) =>
             Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
 
         struct Key : Type {}
         concept Gives(K : Type) : Type { give : (n : Nat) -> E(n) }
 
-        let spin(u : (n : Nat) -> E(n), m : Nat, h : (Ap(Tag(m, u(m)))) -> E(m + 1), k : Nat) -> E(m + 1) =>
+        def spin(u : (n : Nat) -> E(n), m : Nat, h : (Ap(Tag(m, u(m)))) -> E(m + 1), k : Nat) -> E(m + 1) =>
             spin(u, m, h, k);
 
-        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
+        pub def f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
             match n
             | 0 => 0
             | m + 1 => match mk(m, u(m)) | packed(h) => spin(u, m, h, 0) end
@@ -122,7 +122,7 @@ fn a_loop_takes_no_value_from_a_recursion_that_hands_itself_on() {
     // A recursion goes by its first member in the order of names.
     for (handed, beside, first) in [
         ("f", "", "/f"),
-        ("back", "pub let back(n : Nat) -> E(n) => f(n);", "/back"),
+        ("back", "pub def back(n : Nat) -> E(n) => f(n);", "/back"),
         (
             "((x : Nat) => Gives/give(@Key, x))",
             "satisfy Gives(Key) { give = f }",
@@ -155,22 +155,22 @@ fn a_function_is_one_recursion_with_a_loop_whose_type_names_it() {
 
         induct Empty : Type end
 
-        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
+        def E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
 
         induct Tag(x : Nat, v : E(x)) : Type | tag() end
         induct Ap : (Type) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (Tag(x, g(x))) end
         induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(Tag(x, v))) -> E(x + 1)) end
 
-        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
+        def mk(x : Nat, v : E(x)) -> Packed(x, v) =>
             Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
 
-        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
+        pub def f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
             match n
             | 0 => 0
             | m + 1 => match mk(m, u(m)) | packed(h) => spin(m, u, h, 0) end
             end;
 
-        let spin(m : Nat, u : (n : Nat) -> E(n), h : (Ap(Tag(m, u(m)))) -> E(m + 1), k : Nat) -> E(m + 1) =>
+        def spin(m : Nat, u : (n : Nat) -> E(n), h : (Ap(Tag(m, u(m)))) -> E(m + 1), k : Nat) -> E(m + 1) =>
             spin(m, u, h, k);
 
         /std/print("f")
@@ -200,19 +200,19 @@ fn a_recursion_answering_a_type_of_which_a_value_is_built_is_accepted() {
         | tag(@n : Nat) : (n)
         end
 
-        pub let number(k : Nat) -> Nat => number(k);
-        pub let text(k : Nat) -> Str => text(k);
-        pub let truth(k : Nat) -> Bool => truth(k);
-        pub let list(k : Nat) -> List(Nat) => list(k);
-        pub let maybe(@A : Type, k : Nat) -> Option(A) => maybe(k);
-        pub let function(k : Nat) -> (Nat, Str) -> Bool => function(k);
-        pub let tuple(k : Nat) -> {Nat, Bool} => tuple(k);
-        pub let record(k : Nat) -> Pair => record(k);
-        pub let indexed(k : Nat) -> Tagged(k) => indexed(k);
-        pub let given(@A : Type, a : A, k : Nat) -> A => given(a, k);
-        pub let applied(@A : Type, make : (Nat) -> A, k : Nat) -> A => applied(make, k);
-        pub let field(@A : Type, p : {A, Nat}, k : Nat) -> A => field(p, k);
-        pub let effect(@A : Type, k : Nat) -> Io(A) => effect(k);
+        pub def number(k : Nat) -> Nat => number(k);
+        pub def text(k : Nat) -> Str => text(k);
+        pub def truth(k : Nat) -> Bool => truth(k);
+        pub def list(k : Nat) -> List(Nat) => list(k);
+        pub def maybe(@A : Type, k : Nat) -> Option(A) => maybe(k);
+        pub def function(k : Nat) -> (Nat, Str) -> Bool => function(k);
+        pub def tuple(k : Nat) -> {Nat, Bool} => tuple(k);
+        pub def record(k : Nat) -> Pair => record(k);
+        pub def indexed(k : Nat) -> Tagged(k) => indexed(k);
+        pub def given(@A : Type, a : A, k : Nat) -> A => given(a, k);
+        pub def applied(@A : Type, make : (Nat) -> A, k : Nat) -> A => applied(make, k);
+        pub def field(@A : Type, p : {A, Nat}, k : Nat) -> A => field(p, k);
+        pub def effect(@A : Type, k : Nat) -> Io(A) => effect(k);
 
         /std/print("built")
         "#,
@@ -225,13 +225,13 @@ fn a_recursion_answering_a_type_of_which_a_value_is_built_is_accepted() {
 fn a_recursion_answering_a_type_of_which_no_value_is_built_is_refused() {
     for (source, prints, edits, at) in [
         (
-            "use /std/{Nat}\ninduct Empty : Type end\npub let spin(k : Nat) -> Nat => spin(k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ninduct Empty : Type end\npub def spin(k : Nat) -> Nat => spin(k);\n/std/print(\"spin\")\n",
             "spin",
             vec![("-> Nat => spin(k)", "-> Empty => spin(k)")],
             "/spin",
         ),
         (
-            "use /std/{Nat}\npub let spin(@A : Type, a : A, k : Nat) -> A => spin(a, k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\npub def spin(@A : Type, a : A, k : Nat) -> A => spin(a, k);\n/std/print(\"spin\")\n",
             "spin",
             vec![(
                 "a : A, k : Nat) -> A => spin(a, k)",
@@ -240,7 +240,7 @@ fn a_recursion_answering_a_type_of_which_no_value_is_built_is_refused() {
             "/spin",
         ),
         (
-            "use /std/{Nat, List}\ninduct Empty : Type end\npub let handed(xs : List(Nat)) -> List/fold([1], Nat, (_, t) => t) => handed(xs);\n/std/print(\"handed\")\n",
+            "use /std/{Nat, List}\ninduct Empty : Type end\npub def handed(xs : List(Nat)) -> List/fold([1], Nat, (_, t) => t) => handed(xs);\n/std/print(\"handed\")\n",
             "handed",
             vec![(
                 "List/fold([1], Nat, (_, t) => t)",
@@ -249,7 +249,7 @@ fn a_recursion_answering_a_type_of_which_no_value_is_built_is_refused() {
             "/handed",
         ),
         (
-            "use /std/{Nat}\ninduct Stream : Type | more(head : Nat, rest : () -> Stream) | stop() end\npub let from(n : Nat) -> Stream => Stream/more(n, () => from(n + 1));\n/std/print(\"from\")\n",
+            "use /std/{Nat}\ninduct Stream : Type | more(head : Nat, rest : () -> Stream) | stop() end\npub def from(n : Nat) -> Stream => Stream/more(n, () => from(n + 1));\n/std/print(\"from\")\n",
             "from",
             vec![(" | stop() end", " end")],
             "/from",
@@ -266,7 +266,7 @@ fn a_recursion_answering_a_type_of_which_no_value_is_built_is_refused() {
 fn what_the_rule_costs_is_written_another_way() {
     for (source, prints, edits, at) in [
         (
-            "use /std/{Option}\ninduct Step(S : Type, R : Type) : Type | again(s : S) | done(r : R) end\npub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> Option(R) =>\n    match step(s) | again(t) => iterate(step, t) | done(r) => Option/some(r) end;\n/std/print(\"iterate\")\n",
+            "use /std/{Option}\ninduct Step(S : Type, R : Type) : Type | again(s : S) | done(r : R) end\npub def iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> Option(R) =>\n    match step(s) | again(t) => iterate(step, t) | done(r) => Option/some(r) end;\n/std/print(\"iterate\")\n",
             "iterate",
             vec![
                 ("s : S) -> Option(R) =>", "s : S) -> R =>"),
@@ -275,7 +275,7 @@ fn what_the_rule_costs_is_written_another_way() {
             "/iterate",
         ),
         (
-            "use /std/{Nat, Option, prove}\nuse /std/Bool/{Holds}\nstruct Positive : Type { n : Nat, ok : Holds(0 < n) }\npub let grow(p : Nat) -> Option(Positive) =>\n    match 0 < p | true => Option/some(Positive { n = p, ok = prove() }) | false => grow(p + 1) end;\n/std/print(\"grow\")\n",
+            "use /std/{Nat, Option, prove}\nuse /std/Bool/{Holds}\nstruct Positive : Type { n : Nat, ok : Holds(0 < n) }\npub def grow(p : Nat) -> Option(Positive) =>\n    match 0 < p | true => Option/some(Positive { n = p, ok = prove() }) | false => grow(p + 1) end;\n/std/print(\"grow\")\n",
             "grow",
             vec![
                 ("-> Option(Positive) =>", "-> Positive =>"),
@@ -287,7 +287,7 @@ fn what_the_rule_costs_is_written_another_way() {
             "/grow",
         ),
         (
-            "use /std/{Nat}\ninduct Has(A : Type) : Prop | has(a : A) end\npub let spin(@A : Type, @h : Has(A), a : A, n : Nat) -> A => spin(@A, @h, a, n);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ninduct Has(A : Type) : Prop | has(a : A) end\npub def spin(@A : Type, @h : Has(A), a : A, n : Nat) -> A => spin(@A, @h, a, n);\n/std/print(\"spin\")\n",
             "spin",
             vec![(
                 "a : A, n : Nat) -> A => spin(@A, @h, a, n)",
@@ -307,25 +307,25 @@ fn what_the_rule_costs_is_written_another_way() {
 fn a_value_is_applied_at_the_arguments_the_type_asked_names() {
     for (source, prints, edits, at) in [
         (
-            "use /std/{Nat}\nuse /std/ops/{Monad}\npub let again(@M : (Type) -> Type, use Monad(M), @A : Type, a : A, k : Nat) -> M(A) => again(a, k);\n/std/print(\"again\")\n",
+            "use /std/{Nat}\nuse /std/ops/{Monad}\npub def again(@M : (Type) -> Type, use Monad(M), @A : Type, a : A, k : Nat) -> M(A) => again(a, k);\n/std/print(\"again\")\n",
             "again",
             vec![("use Monad(M), ", "")],
             "/again",
         ),
         (
-            "use /std/{Nat}\nuse /std/ops/{Monad}\npub let count(@F : (Type) -> Type, use Monad(F), k : Nat) -> F(Nat) => count(k);\n/std/print(\"count\")\n",
+            "use /std/{Nat}\nuse /std/ops/{Monad}\npub def count(@F : (Type) -> Type, use Monad(F), k : Nat) -> F(Nat) => count(k);\n/std/print(\"count\")\n",
             "count",
             vec![("use Monad(F), ", "")],
             "/count",
         ),
         (
-            "use /std/{Nat, List}\npub let fill(mk : (n : Nat) -> List/Sized(Nat, n), k : Nat) -> List/Sized(Nat, k) => fill(mk, k);\n/std/print(\"fill\")\n",
+            "use /std/{Nat, List}\npub def fill(mk : (n : Nat) -> List/Sized(Nat, n), k : Nat) -> List/Sized(Nat, k) => fill(mk, k);\n/std/print(\"fill\")\n",
             "fill",
             vec![("-> List/Sized(Nat, n), k", "-> List/Sized(Nat, n + 1), k")],
             "/fill",
         ),
         (
-            "use /std/{Nat}\ninduct Sing : (n : Nat) -> Type | at(n : Nat) : (n) end\npub let spin(k : Nat) -> Sing(k) => spin(k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ninduct Sing : (n : Nat) -> Type | at(n : Nat) : (n) end\npub def spin(k : Nat) -> Sing(k) => spin(k);\n/std/print(\"spin\")\n",
             "spin",
             vec![("at(n : Nat) : (n)", "at(n : Nat) : (n + 1)")],
             "/spin",
@@ -346,15 +346,15 @@ fn a_family_met_inside_itself_at_a_part_of_its_instance_is_built_again() {
 
         struct Twice(A : Type) : Type { one : A, two : A }
 
-        pub let nested(k : Nat) -> Twice(Twice(Nat)) => nested(k);
-        pub let read(@A : Type, t : Twice(Twice(A)), k : Nat) -> A => read(t, k);
+        pub def nested(k : Nat) -> Twice(Twice(Nat)) => nested(k);
+        pub def read(@A : Type, t : Twice(Twice(A)), k : Nat) -> A => read(t, k);
 
         /std/print("built")
         "#,
         b"built",
     );
     control(
-        "use /std/{Nat, List}\ninduct Nest(A : Type) : Type | leaf(x : A) | mk(x : A, rest : Nest(List(A))) end\npub let spin(k : Nat) -> Nest(Nat) => spin(k);\n/std/print(\"spin\")\n",
+        "use /std/{Nat, List}\ninduct Nest(A : Type) : Type | leaf(x : A) | mk(x : A, rest : Nest(List(A))) end\npub def spin(k : Nat) -> Nest(Nat) => spin(k);\n/std/print(\"spin\")\n",
         b"spin",
     )
     .refused(&[("| leaf(x : A) ", "")])
@@ -366,16 +366,16 @@ fn a_family_met_inside_itself_at_a_part_of_its_instance_is_built_again() {
 fn a_recursion_with_no_value_is_told_where_it_is_declared() {
     for (source, words) in [
         (
-            "use /std/{print}\ninduct Step(S : Type, R : Type) : Type | again(s : S) | done(r : R) end\npub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n    match step(s) | again(t) => iterate(step, t) | done(r) => r end;\nprint(\"iterate\")\n",
-            "no value\n│  `iterate` is not shown to end, and no value of what it answers, `R`, was found\n│  around the calls below no argument comes back smaller: `step` comes back at most `step` and `s` of no known size\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  an arm that answers one, resting on no guard, would show it\n│  a parameter at `R` would give it one\n│\n│  4 │     match step(s) | again(t) => iterate(step, t) | done(r) => r end;\n│    │                                 ^^^^^^^^^^^^^^^^\n│\n├─ `iterate` calls `iterate` here, `step` at most `step` and `s` of no known size; 4:33\n│\n│  3 │ pub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n│    │         ^^^^^^^\n│\n└─ [error] 3:9",
+            "use /std/{print}\ninduct Step(S : Type, R : Type) : Type | again(s : S) | done(r : R) end\npub def iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n    match step(s) | again(t) => iterate(step, t) | done(r) => r end;\nprint(\"iterate\")\n",
+            "no value\n│  `iterate` is not shown to end, and no value of what it answers, `R`, was found\n│  around the calls below no argument comes back smaller: `step` comes back at most `step` and `s` of no known size\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  an arm that answers one, resting on no guard, would show it\n│  a parameter at `R` would give it one\n│\n│  4 │     match step(s) | again(t) => iterate(step, t) | done(r) => r end;\n│    │                                 ^^^^^^^^^^^^^^^^\n│\n├─ `iterate` calls `iterate` here, `step` at most `step` and `s` of no known size; 4:33\n│\n│  3 │ pub def iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n│    │         ^^^^^^^\n│\n└─ [error] 3:9",
         ),
         (
-            "use /std/{Nat, print}\ninduct Empty : Type end\npub let spin(k : Nat) -> Empty => spin(k);\nprint(\"spin\")\n",
-            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Empty`, was found\n│  around the calls below no argument comes back smaller: `k` comes back at most `k`\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  an arm that answers one, resting on no guard, would show it\n│\n│  3 │ pub let spin(k : Nat) -> Empty => spin(k);\n│    │                                   ^^^^^^^\n│\n├─ `spin` calls `spin` here, `k` at most `k`; 3:35\n│\n│  3 │ pub let spin(k : Nat) -> Empty => spin(k);\n│    │         ^^^^\n│\n└─ [error] 3:9",
+            "use /std/{Nat, print}\ninduct Empty : Type end\npub def spin(k : Nat) -> Empty => spin(k);\nprint(\"spin\")\n",
+            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Empty`, was found\n│  around the calls below no argument comes back smaller: `k` comes back at most `k`\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  an arm that answers one, resting on no guard, would show it\n│\n│  3 │ pub def spin(k : Nat) -> Empty => spin(k);\n│    │                                   ^^^^^^^\n│\n├─ `spin` calls `spin` here, `k` at most `k`; 3:35\n│\n│  3 │ pub def spin(k : Nat) -> Empty => spin(k);\n│    │         ^^^^\n│\n└─ [error] 3:9",
         ),
         (
-            "use /std/{Nat, print}\nuse /std/Bool/{Holds}\nstruct Never(n : Nat) : Type { ok : Holds(n < 0) }\npub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\nprint(\"spin\")\n",
-            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Never(m + 1)`, was found\n│  around the calls below no argument comes back smaller: `m` comes back at most `m` and `k` at most `k`\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  an arm that answers one, resting on no guard, would show it\n│  a parameter at `Never(m + 1)` would give it one\n│\n│  4 │ pub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │                                                   ^^^^^^^^^^\n│\n├─ `spin` calls `spin` here, `m` at most `m` and `k` at most `k`; 4:51\n│\n│  4 │ pub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │         ^^^^\n│\n└─ [error] 4:9",
+            "use /std/{Nat, print}\nuse /std/Bool/{Holds}\nstruct Never(n : Nat) : Type { ok : Holds(n < 0) }\npub def spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\nprint(\"spin\")\n",
+            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Never(m + 1)`, was found\n│  around the calls below no argument comes back smaller: `m` comes back at most `m` and `k` at most `k`\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  an arm that answers one, resting on no guard, would show it\n│  a parameter at `Never(m + 1)` would give it one\n│\n│  4 │ pub def spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │                                                   ^^^^^^^^^^\n│\n├─ `spin` calls `spin` here, `m` at most `m` and `k` at most `k`; 4:51\n│\n│  4 │ pub def spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │         ^^^^\n│\n└─ [error] 4:9",
         ),
     ] {
         assert_eq!(error(source), words);
@@ -388,7 +388,7 @@ fn a_proof_whose_descent_is_not_seen_is_told_the_call_it_goes_round() {
     let source = r#"
         use /std/{Nat}
         induct Acc: (Nat) -> Prop | intro(x: Nat, below: (y: Nat) -> Acc(y)): (x) end
-        pub let all(x: Nat) -> Acc(x) => Acc/intro(x, (y) => all(y));
+        pub def all(x: Nat) -> Acc(x) => Acc/intro(x, (y) => all(y));
         /std/print("all")
         "#;
     let report = error(source);
@@ -410,11 +410,11 @@ fn a_proof_whose_descent_is_not_seen_is_told_the_call_it_goes_round() {
 fn a_recursion_with_no_value_at_a_sort_left_to_its_caller_is_told_as_any_other() {
     for (declared, words) in [
         (
-            "let last(@A: Sort, n: Nat) -> A => last(n);",
+            "def last(@A: Sort, n: Nat) -> A => last(n);",
             "`last` is not shown to end, and no value of what it answers, `A`, was found",
         ),
         (
-            "let last(@A: Sort, a: A, n: Nat) -> Empty => last(a, n);",
+            "def last(@A: Sort, a: A, n: Nat) -> Empty => last(a, n);",
             "`last` is not shown to end, and no value of what it answers, `Empty`, was found",
         ),
     ] {
@@ -444,7 +444,7 @@ fn what_a_recursion_answers_is_told_on_one_line_wherever_it_was_written() {
         use /std/{Nat}
         use /std/Bool/{Holds}
         struct Never(n: Nat): Type { ok: Holds(n < 0) }
-        let loop(m: Nat) -> Never(
+        def loop(m: Nat) -> Never(
             m + 1
         ) => loop(m);
         /std/print("loop")
@@ -465,7 +465,7 @@ fn a_recursion_at_a_proposition_that_is_proved_is_accepted() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        pub let weaker(n: Nat, @h: Holds(n < 3)) -> Holds(n < 4) => weaker(n, @h);
+        pub def weaker(n: Nat, @h: Holds(n < 3)) -> Holds(n < 4) => weaker(n, @h);
 
         /std/print("proved")
         "#,
@@ -485,7 +485,7 @@ fn a_value_that_ties_two_levels_ties_them_as_an_arm_answering_it_does() {
             use /std/{Nat}
 
             pub struct Held: pub Type { carrier: Prop, size: Nat }
-            pub let d(${parameters}, n: Nat) -> Held => ${body};
+            pub def d(${parameters}, n: Nat) -> Held => ${body};
 
             /std/print("held")
             "#,
@@ -547,7 +547,7 @@ fn a_value_is_made_once_for_a_type_met_on_many_paths() {
 
     control(
         &fill!(
-            "use /std/{Nat}\nstruct R0: Type { size: Nat }\n${records}pub let spin(n: Nat) -> R60 => spin(n);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\nstruct R0: Type { size: Nat }\n${records}pub def spin(n: Nat) -> R60 => spin(n);\n/std/print(\"spin\")\n",
             records
         ),
         b"spin",
@@ -569,7 +569,7 @@ fn a_type_with_no_value_is_asked_once_however_many_paths_reach_it() {
 
     control(
         &fill!(
-            "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct T0: Type { n: Nat, @ok: Holds(n < 0) }\n${families}induct Top: Type | a(x: T60) | c() end\npub let spin(n: Nat) -> Top => spin(n);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct T0: Type { n: Nat, @ok: Holds(n < 0) }\n${families}induct Top: Type | a(x: T60) | c() end\npub def spin(n: Nat) -> Top => spin(n);\n/std/print(\"spin\")\n",
             families
         ),
         b"spin",
@@ -587,7 +587,7 @@ fn a_type_with_no_value_inside_another_is_asked_again_past_it() {
         induct A: Type | first(x: X) | last() end
         induct X: Type | x(a: A, n: Nat) end
         struct Top: Type { a: A, x: X }
-        pub let spin(n: Nat) -> Top => spin(n);
+        pub def spin(n: Nat) -> Top => spin(n);
 
         /std/print("spin")
         "#,
@@ -602,7 +602,7 @@ fn a_type_with_no_value_inside_another_is_asked_again_past_it() {
 fn a_field_is_chosen_again_where_a_later_one_rests_on_it() {
     for (source, prints, edits, at) in [
         (
-            "use /std/{Nat, Bool}\nuse /std/Bool/{Holds}\nstruct Found(p: (Nat) -> Bool): Type { at: Nat, @ok: Holds(p(at)) }\npub let search(p: (Nat) -> Bool, at: Nat, @ok: Holds(p(at)), n: Nat) -> Found(p) =>\n    match p(n) | true => Found { at = n } | false => search(p, at, @ok, n + 1) end;\n/std/print(\"search\")\n",
+            "use /std/{Nat, Bool}\nuse /std/Bool/{Holds}\nstruct Found(p: (Nat) -> Bool): Type { at: Nat, @ok: Holds(p(at)) }\npub def search(p: (Nat) -> Bool, at: Nat, @ok: Holds(p(at)), n: Nat) -> Found(p) =>\n    match p(n) | true => Found { at = n } | false => search(p, at, @ok, n + 1) end;\n/std/print(\"search\")\n",
             "search",
             vec![
                 ("at: Nat, @ok: Holds(p(at)), n: Nat", "at: Nat, n: Nat"),
@@ -611,7 +611,7 @@ fn a_field_is_chosen_again_where_a_later_one_rests_on_it() {
             "/search",
         ),
         (
-            "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Between(low: Nat, high: Nat): Type { at: Nat, @above: Holds(low <= at), @below: Holds(at <= high) }\npub let within(low: Nat, high: Nat, @order: Holds(low <= high), n: Nat) -> Between(low, high) => within(low, high, @order, n + 1);\n/std/print(\"within\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Between(low: Nat, high: Nat): Type { at: Nat, @above: Holds(low <= at), @below: Holds(at <= high) }\npub def within(low: Nat, high: Nat, @order: Holds(low <= high), n: Nat) -> Between(low, high) => within(low, high, @order, n + 1);\n/std/print(\"within\")\n",
             "within",
             vec![
                 ("@order: Holds(low <= high), n: Nat", "n: Nat"),
@@ -638,7 +638,7 @@ fn a_search_that_chooses_again_stops_short_of_every_choice() {
         use /std/Bool/{Holds}
 
         struct Six: Type { a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, g: Nat, @ok: Holds(a <= a + b + c + d + e + g) }
-        pub let f(p: Nat, q: Nat, r: Nat, s: Nat, t: Nat, n: Nat) -> Six => f(p, q, r, s, t, n + 1);
+        pub def f(p: Nat, q: Nat, r: Nat, s: Nat, t: Nat, n: Nat) -> Six => f(p, q, r, s, t, n + 1);
 
         /std/print("six")
         "#,
@@ -654,7 +654,7 @@ fn a_search_that_chooses_again_stops_short_of_every_choice() {
 // What an arm of a loop answers is a value where the type and the scope give none: `Positive { n = 7 }`, whose bound `0` does not meet, and a list of two, which no search of the type builds. Each is refused with that arm taken out. An answer that holds only under its arm's guard is no value, `n` as a `Positive` where `0 < n`, and neither is one that names the loop.
 #[test]
 fn what_an_arm_answers_is_a_value() {
-    let positive = "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let up(n: Nat) -> Positive =>\n    match n == 7 | true => Positive { n = 7 } | false => up(n + 1) end;\n/std/print(\"up\")\n";
+    let positive = "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub def up(n: Nat) -> Positive =>\n    match n == 7 | true => Positive { n = 7 } | false => up(n + 1) end;\n/std/print(\"up\")\n";
     for (source, prints, edits, at) in [
         (
             positive,
@@ -678,7 +678,7 @@ fn what_an_arm_answers_is_a_value() {
             "/up",
         ),
         (
-            "use /std/{Nat, List}\npub let settle(n: Nat) -> List/Sized(Nat, 2) =>\n    match n == 7\n    | true => List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()))\n    | false => settle(n + 1)\n    end;\n/std/print(\"settle\")\n",
+            "use /std/{Nat, List}\npub def settle(n: Nat) -> List/Sized(Nat, 2) =>\n    match n == 7\n    | true => List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()))\n    | false => settle(n + 1)\n    end;\n/std/print(\"settle\")\n",
             "settle",
             vec![(
                 "| true => List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()))",
@@ -688,7 +688,7 @@ fn what_an_arm_answers_is_a_value() {
         ),
         // The search builds no proposition, so an arm is what shows one.
         (
-            "use /std/{Nat}\nuse /std/Bool/{True}\npub let claim(n: Nat) -> Prop => match n == 7 | true => True | false => claim(n + 1) end;\n/std/print(\"claim\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{True}\npub def claim(n: Nat) -> Prop => match n == 7 | true => True | false => claim(n + 1) end;\n/std/print(\"claim\")\n",
             "claim",
             vec![("| true => True", "| true => claim(n + 2)")],
             "/claim",
@@ -709,8 +709,8 @@ fn a_member_answering_an_earlier_one_has_a_value() {
         use /std/Bool/{Holds}
 
         struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
-        pub let one(n: Nat) -> Positive => match n == 7 | true => Positive { n = 7 } | false => other(n + 1) end;
-        pub let other(n: Nat) -> Positive => one(n + 1);
+        pub def one(n: Nat) -> Positive => match n == 7 | true => Positive { n = 7 } | false => other(n + 1) end;
+        pub def other(n: Nat) -> Positive => one(n + 1);
 
         /std/print("one")
         "#,
@@ -725,23 +725,23 @@ fn a_member_answering_an_earlier_one_has_a_value() {
 fn an_index_that_computes_is_read_off_the_one_asked() {
     for (source, edits) in [
         (
-            "use /std/{Nat}\ninduct Split: (n: Nat) -> Type | at(a: Nat, b: Nat): (a + b) end\npub let spin(x: Nat, y: Nat) -> Split(x * 2 + y) => spin(x, y);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ninduct Split: (n: Nat) -> Type | at(a: Nat, b: Nat): (a + b) end\npub def spin(x: Nat, y: Nat) -> Split(x * 2 + y) => spin(x, y);\n/std/print(\"spin\")\n",
             &[("(a + b)", "(a + b + 1)")],
         ),
         (
-            "use /std/{Nat, List}\ninduct Counted: (n: Nat) -> Type | of(xs: List(Nat)): (List/length(xs)) end\npub let spin(ys: List(Nat), k: Nat) -> Counted(List/length(ys)) => spin(ys, k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat, List}\ninduct Counted: (n: Nat) -> Type | of(xs: List(Nat)): (List/length(xs)) end\npub def spin(ys: List(Nat), k: Nat) -> Counted(List/length(ys)) => spin(ys, k);\n/std/print(\"spin\")\n",
             &[("(List/length(xs))", "(List/length(xs) + 1)")],
         ),
         (
-            "use /std/{Nat}\ninduct Pair: (a: Nat, b: Nat) -> Type | pair(a: Nat, b: Nat): (a, a + b) end\npub let spin(x: Nat, y: Nat) -> Pair(x, x + y) => spin(x, y);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ninduct Pair: (a: Nat, b: Nat) -> Type | pair(a: Nat, b: Nat): (a, a + b) end\npub def spin(x: Nat, y: Nat) -> Pair(x, x + y) => spin(x, y);\n/std/print(\"spin\")\n",
             &[("(a, a + b)", "(a, a + b + 1)")],
         ),
         (
-            "use /std/{Nat}\nuse /std/Bool/{Holds}\nlet pick(a: Nat, _: Nat, c: Nat) -> Nat => a + c;\ninduct Three: (n: Nat) -> Type | at(a: Nat, b: Nat, c: Nat): (pick(a, b, c)) end\nlet middle(@n: Nat, t: Three(n)) -> Nat => match t | at(_, b, _) => b end;\nstruct Kept(x: Nat, y: Nat, z: Nat): Type { s: Three(pick(x, z, y)), @ok: Holds(middle(s) <= 0) }\npub let spin(x: Nat, y: Nat, z: Nat) -> Kept(x, y, z) => spin(x, y, z);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\ndef pick(a: Nat, _: Nat, c: Nat) -> Nat => a + c;\ninduct Three: (n: Nat) -> Type | at(a: Nat, b: Nat, c: Nat): (pick(a, b, c)) end\ndef middle(@n: Nat, t: Three(n)) -> Nat => match t | at(_, b, _) => b end;\nstruct Kept(x: Nat, y: Nat, z: Nat): Type { s: Three(pick(x, z, y)), @ok: Holds(middle(s) <= 0) }\npub def spin(x: Nat, y: Nat, z: Nat) -> Kept(x, y, z) => spin(x, y, z);\n/std/print(\"spin\")\n",
             &[("middle(s) <= 0", "middle(s) < 0")],
         ),
         (
-            "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\nlet size(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => size(k) + 1 end;\nlet size_pos(n: Nat) -> Holds(0 < size(n)) => match n | 0 => prove() | _ + 1 => prove() end;\ninduct Over: (n: Nat, p: Holds(0 < n)) -> Type | at(n: Nat, p: Holds(0 < n)): (n, p) end\npub let spin(y: Nat, k: Nat) -> Over(size(y), size_pos(y)) => spin(y, k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\ndef size(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => size(k) + 1 end;\ndef size_pos(n: Nat) -> Holds(0 < size(n)) => match n | 0 => prove() | _ + 1 => prove() end;\ninduct Over: (n: Nat, p: Holds(0 < n)) -> Type | at(n: Nat, p: Holds(0 < n)): (n, p) end\npub def spin(y: Nat, k: Nat) -> Over(size(y), size_pos(y)) => spin(y, k);\n/std/print(\"spin\")\n",
             &[(
                 "at(n: Nat, p: Holds(0 < n))",
                 "at(n: Nat, p: Holds(0 < n), q: Holds(n < 0))",
@@ -759,28 +759,28 @@ fn an_index_that_computes_is_read_off_the_one_asked() {
 fn a_part_is_read_of_an_answer_that_computes_on_its_argument() {
     for (source, edits) in [
         (
-            "use /std/{Nat}\nlet At(A: Type, n: Nat) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub let spin(@A: Type, give: (n: Nat) -> At(A, n), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ndef At(A: Type, n: Nat) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub def spin(@A: Type, give: (n: Nat) -> At(A, n), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
             &[(
                 "0 => {A, Nat} | _ + 1 => Nat",
                 "0 => Nat | _ + 1 => {A, Nat}",
             )],
         ),
         (
-            "use /std/{Nat}\nlet At(A: Type, n: Nat) -> Type => match n == 0 | true => (Nat) -> {A, Nat} | false => Nat end;\npub let spin(@A: Type, give: (n: Nat) -> At(A, n), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ndef At(A: Type, n: Nat) -> Type => match n == 0 | true => (Nat) -> {A, Nat} | false => Nat end;\npub def spin(@A: Type, give: (n: Nat) -> At(A, n), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
             &[(
                 "true => (Nat) -> {A, Nat} | false => Nat",
                 "true => Nat | false => (Nat) -> {A, Nat}",
             )],
         ),
         (
-            "use /std/{Nat, Io}\nlet At(A: Type, n: Nat, _: Io(Nat)) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub let spin(@A: Type, give: (act: Io(Nat)) -> (n: Nat, more: Io(Nat)) -> At(A, n, more), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat, Io}\ndef At(A: Type, n: Nat, _: Io(Nat)) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub def spin(@A: Type, give: (act: Io(Nat)) -> (n: Nat, more: Io(Nat)) -> At(A, n, more), k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
             &[(
                 "0 => {A, Nat} | _ + 1 => Nat",
                 "0 => Nat | _ + 1 => {A, Nat}",
             )],
         ),
         (
-            "use /std/{Nat}\nlet At(A: Type, n: Nat) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub let spin(@A: Type, give: (n: Nat) -> {Nat, (m: Nat) -> At(A, n + m)}, k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ndef At(A: Type, n: Nat) -> Type => match n | 0 => {A, Nat} | _ + 1 => Nat end;\npub def spin(@A: Type, give: (n: Nat) -> {Nat, (m: Nat) -> At(A, n + m)}, k: Nat) -> A => spin(give, k);\n/std/print(\"spin\")\n",
             &[(
                 "0 => {A, Nat} | _ + 1 => Nat",
                 "0 => Nat | _ + 1 => {A, Nat}",
@@ -798,11 +798,11 @@ fn a_part_is_read_of_an_answer_that_computes_on_its_argument() {
 fn an_argument_left_open_is_no_search_s_to_fill() {
     for (source, given) in [
         (
-            "use /std/{Nat}\ninduct Sing: (n: Nat) -> Type | at(n: Nat): (n) end\nlet Any(@n: Nat) -> Type => Sing(n);\npub let spin(k: Nat) -> Any() => spin(k);\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\ninduct Sing: (n: Nat) -> Type | at(n: Nat): (n) end\ndef Any(@n: Nat) -> Type => Sing(n);\npub def spin(k: Nat) -> Any() => spin(k);\n/std/print(\"spin\")\n",
             ("Any() =>", "Any(@k) =>"),
         ),
         (
-            "use /std/{Nat}\nuse /std/Bool/{Holds}\nlet same(@n: Nat, k: Nat) -> Nat => k + n * 0;\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let spin(k: Nat) -> Positive => match k == 3 | true => Positive { n = 7 } | false => spin(same(k)) end;\n/std/print(\"spin\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\ndef same(@n: Nat, k: Nat) -> Nat => k + n * 0;\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub def spin(k: Nat) -> Positive => match k == 3 | true => Positive { n = 7 } | false => spin(same(k)) end;\n/std/print(\"spin\")\n",
             ("same(k)", "same(@1, k)"),
         ),
     ] {
@@ -820,11 +820,11 @@ fn an_argument_left_open_is_no_search_s_to_fill() {
 fn a_field_that_names_an_action_is_built_at_it() {
     for (source, edits) in [
         (
-            "use /std/{Nat, Io}\nuse /std/Bool/{Holds}\ninduct Ran: (act: Io(Nat)) -> Type | ran(act: Io(Nat), n: Nat, @ok: Holds(n <= 0)): (act) end\nstruct Log: Type { act: Io(Nat), seen: Ran(act) }\npub let spin(n: Nat) -> Log => spin(n);\n/std/print(\"spin\")\n",
+            "use /std/{Nat, Io}\nuse /std/Bool/{Holds}\ninduct Ran: (act: Io(Nat)) -> Type | ran(act: Io(Nat), n: Nat, @ok: Holds(n <= 0)): (act) end\nstruct Log: Type { act: Io(Nat), seen: Ran(act) }\npub def spin(n: Nat) -> Log => spin(n);\n/std/print(\"spin\")\n",
             &[("Holds(n <= 0)", "Holds(n < 0)")],
         ),
         (
-            "use /std/{Nat, Io}\nuse /std/Bool/{Holds}\ninduct Ran: (act: Io(Nat)) -> Type | ran(act: Io(Nat), n: Nat, @ok: Holds(n <= 0)): (act) end\nstruct Log: Type { act: (Nat) -> Io(Nat), seen: Ran(act(0)), again: Ran(act(1)) }\npub let spin(n: Nat) -> Log => spin(n);\n/std/print(\"spin\")\n",
+            "use /std/{Nat, Io}\nuse /std/Bool/{Holds}\ninduct Ran: (act: Io(Nat)) -> Type | ran(act: Io(Nat), n: Nat, @ok: Holds(n <= 0)): (act) end\nstruct Log: Type { act: (Nat) -> Io(Nat), seen: Ran(act(0)), again: Ran(act(1)) }\npub def spin(n: Nat) -> Log => spin(n);\n/std/print(\"spin\")\n",
             &[("Holds(n <= 0)", "Holds(n < 0)")],
         ),
     ] {
@@ -839,7 +839,7 @@ fn a_field_that_names_an_action_is_built_at_it() {
 fn what_an_arm_binds_is_given_a_value() {
     for (source, prints, edits, at) in [
         (
-            "use /std/{Nat, Option}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let first(f: (Nat) -> Option(Nat), n: Nat) -> Positive =>\n    match f(n) | some(v) => Positive { n = v + 1 } | none() => first(f, n + 1) end;\n/std/print(\"first\")\n",
+            "use /std/{Nat, Option}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub def first(f: (Nat) -> Option(Nat), n: Nat) -> Positive =>\n    match f(n) | some(v) => Positive { n = v + 1 } | none() => first(f, n + 1) end;\n/std/print(\"first\")\n",
             "first",
             vec![(
                 "Positive { n = v + 1 }",
@@ -848,13 +848,13 @@ fn what_an_arm_binds_is_given_a_value() {
             "/first",
         ),
         (
-            "use /std/{Nat, List}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub let head(f: (Nat) -> List(Nat), n: Nat) -> Positive =>\n    match f(n) | [x, ..xs] => Positive { n = x + List/length(xs) + 1 } | [] => head(f, n + 1) end;\n/std/print(\"head\")\n",
+            "use /std/{Nat, List}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub def head(f: (Nat) -> List(Nat), n: Nat) -> Positive =>\n    match f(n) | [x, ..xs] => Positive { n = x + List/length(xs) + 1 } | [] => head(f, n + 1) end;\n/std/print(\"head\")\n",
             "head",
             vec![("Positive { n = x + List/length(xs) + 1 }", "head(f, x)")],
             "/head",
         ),
         (
-            "use /std/{Nat, Option, Io}\nuse /std/Bool/{Holds}\nstruct Act: Type { run: Io({}), n: Nat, @ok: Holds(0 < n) }\npub let act(f: (Nat) -> Option(Io({})), n: Nat) -> Act =>\n    match f(n) | some(run) => Act { run = run, n = 7 } | none() => act(f, n + 1) end;\n/std/print(\"act\")\n",
+            "use /std/{Nat, Option, Io}\nuse /std/Bool/{Holds}\nstruct Act: Type { run: Io({}), n: Nat, @ok: Holds(0 < n) }\npub def act(f: (Nat) -> Option(Io({})), n: Nat) -> Act =>\n    match f(n) | some(run) => Act { run = run, n = 7 } | none() => act(f, n + 1) end;\n/std/print(\"act\")\n",
             "act",
             vec![(
                 "Act { run = run, n = 7 }",
@@ -863,7 +863,7 @@ fn what_an_arm_binds_is_given_a_value() {
             "/act",
         ),
         (
-            "use /std/{Nat, Option}\npub let gen(@A: Type, f: (Nat) -> Option(A), n: Nat) -> Option(A) =>\n    match f(n) | some(a) => Option/some(a) | none() => gen(f, n + 1) end;\n/std/print(\"gen\")\n",
+            "use /std/{Nat, Option}\npub def gen(@A: Type, f: (Nat) -> Option(A), n: Nat) -> Option(A) =>\n    match f(n) | some(a) => Option/some(a) | none() => gen(f, n + 1) end;\n/std/print(\"gen\")\n",
             "gen",
             vec![
                 ("n: Nat) -> Option(A)", "n: Nat) -> A"),

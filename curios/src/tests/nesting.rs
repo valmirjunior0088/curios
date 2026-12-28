@@ -1074,7 +1074,7 @@ fn each_growth_a_place_names_puts_its_depth_there() {
 fn two_nests_of_calls_are_compared_at_their_depth() {
     let nest = |inner: &str| format!("{}{inner}{}", "f(".repeat(DEPTH), ")".repeat(DEPTH));
     let program = format!(
-        "use /std/{{Eq, Nat, print}}\nlet f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) end;\nlet same(n: Nat) -> Nat => n;\nlet _claim(x: Nat) -> Eq()({}, {}) => Eq/refl();\nprint(\"ok\")\n",
+        "use /std/{{Eq, Nat, print}}\ndef f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) end;\ndef same(n: Nat) -> Nat => n;\ndef _claim(x: Nat) -> Eq()({}, {}) => Eq/refl();\nprint(\"ok\")\n",
         nest("x"),
         nest("same(x)")
     );

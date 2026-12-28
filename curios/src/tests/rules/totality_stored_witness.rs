@@ -14,7 +14,7 @@ fn witnesses(declared: &str, key: &str, rank: &str) -> String {
 
         concept Rank(A: Type): Type { use Below(A), rank(A, A) -> Nat }
 
-        let ranked(@A: Type, use Rank(A), xs: List(A), ys: List(A)) -> Nat =>
+        def ranked(@A: Type, use Rank(A), xs: List(A), ys: List(A)) -> Nat =>
             match xs
             | [] => 0
             | [x, ..xt] =>
@@ -36,7 +36,7 @@ fn witnesses(declared: &str, key: &str, rank: &str) -> String {
         satisfy Below(${key}) { below(a, b) => Rank/rank(a, b) == 0 }
         satisfy Rank(${key}) { rank(a, b) => ${rank} }
 
-        let law(a: ${key}, b: ${key}) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();
+        def law(a: ${key}, b: ${key}) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -50,7 +50,7 @@ fn witnesses(declared: &str, key: &str, rank: &str) -> String {
 fn read_off(declared: &str, key: &str, rank: &str, loops: &[(&str, &str)]) {
     let accepted = control(&witnesses(declared, key, rank), b"ok");
     let law = fill!(
-        "let law(a: ${key}, b: ${key}) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();",
+        "def law(a: ${key}, b: ${key}) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();",
         key,
     );
     let at = format!("/witness~/Rank(/{key})");
@@ -136,7 +136,7 @@ fn a_containers_witness_read_off_its_holder_proves_its_law_under_its_premise() {
                 "rank(xs, ys) => Rank/rank(xs, ys)",
             ),
             (
-                "let law(a: List(Point), b: List(Point)) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();",
+                "def law(a: List(Point), b: List(Point)) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();",
                 "",
             ),
         ]);

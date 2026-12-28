@@ -18,13 +18,13 @@ fn a_dispatch_that_does_not_enumerate_zero_licenses_no_decrease() {
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match n
             | 0 => {}
             | _ => Down(n - 1)
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -32,7 +32,7 @@ fn a_dispatch_that_does_not_enumerate_zero_licenses_no_decrease() {
     )
     .loops(
         "/Down",
-        &[("| 0 => {}", "| 1 => {}"), ("let held : Down(2) = ();", "")],
+        &[("| 0 => {}", "| 1 => {}"), ("def held : Down(2) = ();", "")],
     );
 }
 
@@ -49,13 +49,13 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match n > 0
             | true => Down(n - 1)
             | false => {}
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -65,20 +65,20 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
         "/Down",
         &[
             ("match n > 0", "match n < 10"),
-            ("let held : Down(2) = ();", ""),
+            ("def held : Down(2) = ();", ""),
         ],
     );
     control(
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match 0 < n
             | true => Down(n - 1)
             | false => {}
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -88,22 +88,22 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
         "/Down",
         &[
             ("match 0 < n", "match 10 > n"),
-            ("let held : Down(2) = ();", ""),
+            ("def held : Down(2) = ();", ""),
         ],
     );
     control(
         r#"
         use /std/{Nat, Bool}
 
-        let guard(n : Nat) -> Bool => n > 0;
+        def guard(n : Nat) -> Bool => n > 0;
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match guard(n)
             | true => Down(n - 1)
             | false => {}
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -113,7 +113,7 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
         "/Down",
         &[
             ("=> n > 0;", "=> n < 10;"),
-            ("let held : Down(2) = ();", ""),
+            ("def held : Down(2) = ();", ""),
         ],
     );
 }
@@ -122,13 +122,13 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
 const A_DESCENT_UNDER_A_NEGATED_GUARD: &str = r#"
     use /std/{Nat, Bool}
 
-    let Down(n : Nat) -> Type =>
+    def Down(n : Nat) -> Type =>
         match ${guard}
         | true => Down(n - 1)
         | false => {}
         end;
 
-    let held : Down(2) = ();
+    def held : Down(2) = ();
 
     /std/print("ok")
     "#;
@@ -142,7 +142,7 @@ fn a_negated_comparison_licenses_the_decrease_its_dual_does() {
     ] {
         control(&fill!(A_DESCENT_UNDER_A_NEGATED_GUARD, guard), b"ok").loops(
             "/Down",
-            &[(guard, refused), ("let held : Down(2) = ();", "")],
+            &[(guard, refused), ("def held : Down(2) = ();", "")],
         );
     }
 }
@@ -158,13 +158,13 @@ fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match n
             | 0 => {}
             | _ => Down(n / 2)
             end;
 
-        let held : Down(4) = ();
+        def held : Down(4) = ();
 
         /std/print("ok")
         "#,
@@ -174,7 +174,7 @@ fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
         "/Down",
         &[
             ("Down(n / 2)", "Down(n / 1)"),
-            ("let held : Down(4) = ();", ""),
+            ("def held : Down(4) = ();", ""),
         ],
     );
     control(
@@ -182,13 +182,13 @@ fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let Down(n : Nat, k : Nat, @ok : Holds(0 < k)) -> Type =>
+        def Down(n : Nat, k : Nat, @ok : Holds(0 < k)) -> Type =>
             match n
             | 0 => {}
             | _ => Down(n / 2, k)
             end;
 
-        let held : Down(4, 2) = ();
+        def held : Down(4, 2) = ();
 
         /std/print("ok")
         "#,
@@ -198,7 +198,7 @@ fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
         "/Down",
         &[
             ("Down(n / 2, k)", "Down(n / k, k)"),
-            ("let held : Down(4, 2) = ();", ""),
+            ("def held : Down(4, 2) = ();", ""),
         ],
     );
 }
@@ -216,13 +216,13 @@ fn a_nonzero_fact_does_not_escape_the_arm_that_established_it() {
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match n > 0
             | true => Down(n - 1)
             | false => {}
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -235,20 +235,20 @@ fn a_nonzero_fact_does_not_escape_the_arm_that_established_it() {
                 "| true => Down(n - 1)\n            | false => {}",
                 "| true => {}\n            | false => Down(n - 1)",
             ),
-            ("let held : Down(2) = ();", ""),
+            ("def held : Down(2) = ();", ""),
         ],
     );
     control(
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match n > 0
             | true => Down(n / 2)
             | false => {}
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -261,7 +261,7 @@ fn a_nonzero_fact_does_not_escape_the_arm_that_established_it() {
                 "| true => Down(n / 2)\n            | false => {}",
                 "| true => {}\n            | false => Down(n / 2)",
             ),
-            ("let held : Down(2) = ();", ""),
+            ("def held : Down(2) = ();", ""),
         ],
     );
 }
@@ -273,17 +273,17 @@ fn a_type_reached_through_an_alias_descends_as_one_written_out() {
         r#"
         use /std/{Nat, Option}
 
-        let U : Type = Type;
+        def U : Type = Type;
 
-        let wrap(A : U) -> U => Option(A);
+        def wrap(A : U) -> U => Option(A);
 
-        let Down(n : Nat) -> U =>
+        def Down(n : Nat) -> U =>
             match n
             | 0 => {}
             | _ => wrap(Down(n - 1))
             end;
 
-        let held : Down(1) = Option/none();
+        def held : Down(1) = Option/none();
 
         /std/print("ok")
         "#,
@@ -293,7 +293,7 @@ fn a_type_reached_through_an_alias_descends_as_one_written_out() {
         "/Down",
         &[
             ("wrap(Down(n - 1))", "wrap(Down(n))"),
-            ("let held : Down(1) = Option/none();", ""),
+            ("def held : Down(1) = Option/none();", ""),
         ],
     );
 }
@@ -309,7 +309,7 @@ fn a_call_through_a_constructor_payload_descends() {
         | intro(@x : A, below : (y : A, r : R(y, x)) -> Accessible(R)(y)) : (x)
         end
 
-        let strong(
+        def strong(
             P : (Nat) -> Prop,
             step : (n : Nat, ih : (m : Nat, lt : Holds(m < n)) -> P(m)) -> P(n),
             n : Nat,
@@ -330,9 +330,9 @@ fn a_halving_walk_descends_on_its_span_halved_and_stands_in_a_type() {
     let source = r#"
         use /std/{Str, Eq, List}
 
-        let _in_a_type: Eq()(Str/repeat("ab", 2), "abab") = Eq/refl();
-        let _summed: Eq()(List/balanced(5, 0, (i) => i.number + 1, (l, r) => l + r), 15) = Eq/refl();
-        let _joined: Eq()(Str/join(["a", "b", "c", "d", "e"], ","), "a,b,c,d,e") = Eq/refl();
+        def _in_a_type: Eq()(Str/repeat("ab", 2), "abab") = Eq/refl();
+        def _summed: Eq()(List/balanced(5, 0, (i) => i.number + 1, (l, r) => l + r), 15) = Eq/refl();
+        def _joined: Eq()(Str/join(["a", "b", "c", "d", "e"], ","), "a,b,c,d,e") = Eq/refl();
 
         /std/print(Str/repeat("ab", 3))
         "#;
@@ -346,13 +346,13 @@ fn a_subtraction_by_zero_licenses_no_decrease() {
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match n
             | 0 => {}
             | _ => Down(n - 1)
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -362,7 +362,7 @@ fn a_subtraction_by_zero_licenses_no_decrease() {
         "/Down",
         &[
             ("Down(n - 1)", "Down(n - 0)"),
-            ("let held : Down(2) = ();", ""),
+            ("def held : Down(2) = ();", ""),
         ],
     );
 }
@@ -374,13 +374,13 @@ fn a_subtraction_past_the_layer_a_successor_arm_peels_descends() {
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match n
             | 0 => {}
             | _ => Down(n - 2)
             end;
 
-        let held : Down(4) = ();
+        def held : Down(4) = ();
 
         /std/print("ok")
         "#,
@@ -388,7 +388,7 @@ fn a_subtraction_past_the_layer_a_successor_arm_peels_descends() {
     )
     .loops(
         "/Down",
-        &[("| 0 => {}", "| 1 => {}"), ("let held : Down(4) = ();", "")],
+        &[("| 0 => {}", "| 1 => {}"), ("def held : Down(4) = ();", "")],
     );
 }
 
@@ -399,13 +399,13 @@ fn a_comparison_of_two_binders_rules_zero_out_of_the_one_it_bounds() {
         r#"
         use /std/{Nat}
 
-        let Down(i : Nat, n : Nat) -> Type =>
+        def Down(i : Nat, n : Nat) -> Type =>
             match i < n
             | true => Down(i, n - 1)
             | false => {}
             end;
 
-        let held : Down(1, 3) = ();
+        def held : Down(1, 3) = ();
 
         /std/print("ok")
         "#,
@@ -415,7 +415,7 @@ fn a_comparison_of_two_binders_rules_zero_out_of_the_one_it_bounds() {
         "/Down",
         &[
             ("match i < n", "match i <= n"),
-            ("let held : Down(1, 3) = ();", ""),
+            ("def held : Down(1, 3) = ();", ""),
         ],
     );
 }
@@ -427,13 +427,13 @@ fn a_guard_with_no_head_that_does_not_exclude_zero_licenses_no_decrease() {
         r#"
         use /std/{Nat}
 
-        let Down(n : Nat) -> Type =>
+        def Down(n : Nat) -> Type =>
             match
             | n > 0 => Down(n - 1)
             | _ => {}
             end;
 
-        let held : Down(2) = ();
+        def held : Down(2) = ();
 
         /std/print("ok")
         "#,
@@ -443,7 +443,7 @@ fn a_guard_with_no_head_that_does_not_exclude_zero_licenses_no_decrease() {
         "/Down",
         &[
             ("| n > 0 =>", "| n < 10 =>"),
-            ("let held : Down(2) = ();", ""),
+            ("def held : Down(2) = ();", ""),
         ],
     );
 }
@@ -456,7 +456,7 @@ fn a_recursion_that_hands_its_arguments_on_exchanged_does_not_descend() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let swap(x : Nat, y : Nat) -> True =>
+        def swap(x : Nat, y : Nat) -> True =>
             match x
             | 0 => True/qed()
             | k + 1 => swap(k, y + 1)
@@ -480,7 +480,7 @@ fn an_element_read_at_an_index_is_below_its_list() {
         | rose(Nat, List(Rose))
         end
 
-        let leftmost(t: Rose) -> Nat =>
+        def leftmost(t: Rose) -> Nat =>
             match t
             | rose(n, cs) =>
                 match 0 < List/length(cs)
@@ -506,14 +506,14 @@ fn a_quotient_an_equation_names_is_below_what_it_divides() {
         r#"
         use /std/{Nat, Eq}
 
-        let same(x: Nat) -> Eq()(x, x) => Eq/refl();
-        pub let down(n: Nat) -> Nat =>
+        def same(x: Nat) -> Eq()(x, x) => Eq/refl();
+        pub def down(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | _ + 1 => match same(n / 2) | refl(@z) => down(z) end
             end;
-        pub let T(n: Nat) -> Type => match down(n) | 0 => Nat | _ + 1 => {} end;
-        pub let x: T(2) = 3;
+        pub def T(n: Nat) -> Type => match down(n) | 0 => Nat | _ + 1 => {} end;
+        pub def x: T(2) = 3;
 
         /std/print("ok")
         "#,

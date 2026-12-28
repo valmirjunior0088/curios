@@ -1,20 +1,20 @@
 -- `f1` and `f2` are one function, so `same` holds: their recursions have one shape, and the certifier compares the two whole, every member of both. The next version edits `g2` alone, where `f2(1)` answers 1 and `f1(1)` answers 0.
 #{rec = /a/f1}
-let /a/f1: (n: #NatType) -> #NatType =
+def /a/f1: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /a/g1(k) end;
 
 #{rec = /a/f1}
-let /a/g1: (n: #NatType) -> #NatType =
+def /a/g1: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /a/f1(k) end;
 
 #{rec = /a/f2}
-let /a/f2: (n: #NatType) -> #NatType =
+def /a/f2: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /a/g2(k) end;
 
 #{rec = /a/f2}
-let /a/g2: (n: #NatType) -> #NatType =
+def /a/g2: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /a/f2(k) end;

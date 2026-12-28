@@ -38,8 +38,8 @@ fn a_character_no_reader_sees_is_refused_by_its_code_point() {
 #[test]
 fn a_leading_byte_order_mark_is_passed_over() {
     assert!("\u{FEFF}let x = 1;\nx".parse::<Entrypoint>().is_ok());
-    assert!("let x: Nat = 1;\n".parse::<Module>().is_ok());
-    assert!("\u{FEFF}let x: Nat = 1;\n".parse::<Module>().is_ok());
+    assert!("def x: Nat = 1;\n".parse::<Module>().is_ok());
+    assert!("\u{FEFF}def x: Nat = 1;\n".parse::<Module>().is_ok());
     let report = "\u{FEFF}\u{FEFF}let x = 1;\nx"
         .parse::<Entrypoint>()
         .unwrap_err()

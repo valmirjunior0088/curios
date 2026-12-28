@@ -3,7 +3,7 @@ use /std/{Bool, Nat, Int, List, Option, Eq, Map, Test, prove}
 use /std/time/{Timestamp, Duration, Date, Time, DateTime, Month, Weekday, Offset, OffsetDateTime}
 
 -- The date a day count names, as its fields.
-let fields(n: Int) -> {Int, Nat, Nat} =>
+def fields(n: Int) -> {Int, Nat, Nat} =>
     let d = Date/of_days(n);
     (d.year, Month/to_nat(d.month), d.day);
 
@@ -124,7 +124,7 @@ test every_time_reads_back_as_it_was_written =>
         Test/equal(Duration/try_of_str("PT"), Option/none())]);
 
 -- Every day of one 400-year era: each date is the next one's predecessor in the calendar, and the day count reads back from each.
-let follows(prev: Date, next: Date) -> Bool =>
+def follows(prev: Date, next: Date) -> Bool =>
     match
     | prev.day < Date/days_in_month(prev.year, prev.month) =>
         next.year == prev.year && next.month == prev.month && next.day == prev.day + 1
@@ -149,26 +149,26 @@ test dates_key_a_map_in_date_order =>
     Test/equal(Map/values(m), ["a", "b", "c"]);
 
 -- Claims the types hold: the absolute layer's laws are the count's own, and closed dates are decided where they are written.
-let _a_difference_undoes_an_addition(
+def _a_difference_undoes_an_addition(
     t: Timestamp,
     d: Duration,
 ) -> Eq()(Timestamp/diff(Timestamp/add(t, d), t), d) =>
     prove();
 
-let _two_additions_are_one_of_their_sum(
+def _two_additions_are_one_of_their_sum(
     t: Timestamp,
     a: Duration,
     b: Duration,
 ) -> Eq()(Timestamp/add(Timestamp/add(t, a), b), Timestamp/add(t, a + b)) =>
     prove();
 
-let _a_length_added_and_taken_away_is_itself(a: Duration, b: Duration) -> Eq()(a + b - b, a) =>
+def _a_length_added_and_taken_away_is_itself(a: Duration, b: Duration) -> Eq()(a + b - b, a) =>
     prove();
 
-let _the_leap_day_of_2000_is_a_tuesday: Eq()(
+def _the_leap_day_of_2000_is_a_tuesday: Eq()(
     Option/map(Date/try_of(+2000, Month/february(), 29), Date/weekday),
     Option/some(Weekday/tuesday())) =
     Eq/refl();
 
-let _1900_has_no_leap_day: Eq()(Date/try_of(+1900, Month/february(), 29), Option/none()) =
+def _1900_has_no_leap_day: Eq()(Date/try_of(+1900, Month/february(), 29), Option/none()) =
     Eq/refl();

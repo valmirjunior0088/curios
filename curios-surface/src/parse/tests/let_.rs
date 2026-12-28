@@ -5,7 +5,7 @@ use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 #[test]
 fn top_let_without_pub() {
     assert_eq!(
-        "let x : Type = Type;".parse::<Module>().unwrap().items,
+        "def x : Type = Type;".parse::<Module>().unwrap().items,
         vec![TopItem::Let(TopLet {
             core: (),
             doc: None,
@@ -22,7 +22,7 @@ fn top_let_without_pub() {
 #[test]
 fn top_let_with_pub() {
     assert_eq!(
-        "pub let x : Type = Type;".parse::<Module>().unwrap().items,
+        "pub def x : Type = Type;".parse::<Module>().unwrap().items,
         vec![TopItem::Let(TopLet {
             core: (),
             doc: None,
@@ -56,8 +56,8 @@ fn let_requires_a_type() {
 fn refusals(signature: &str) -> [(String, String); 3] {
     [
         format!("let {signature};"),
-        format!("pub let {signature};"),
-        format!("pub let f() -> Nat =>\n    let {signature};\n    1;"),
+        format!("pub def {signature};"),
+        format!("pub def f() -> Nat =>\n    let {signature};\n    1;"),
     ]
     .map(|source| {
         let report = source.parse::<Module>().expect_err(&source).report();
@@ -162,7 +162,7 @@ fn a_malformed_test_in_a_program_reports_its_own_fault() {
 /// A declaration's label is spanned over the word alone, whatever whitespace follows it: the span is what a report about the declaration underlines.
 #[test]
 fn every_declaration_label_spans_its_word_alone() {
-    let module = "pub let  x  : Type = Type;\nmod  Inner\ninduct  Foo  : Type | bar() end\nstruct  Pt  : Type { }\nconcept  Sh (A : Type) : Type { }\ntest  it  => Type;\nforeign  clock() -> Nat;"
+    let module = "pub def  x  : Type = Type;\nmod  Inner\ninduct  Foo  : Type | bar() end\nstruct  Pt  : Type { }\nconcept  Sh (A : Type) : Type { }\ntest  it  => Type;\nforeign  clock() -> Nat;"
         .parse::<Module>()
         .unwrap();
     let spelled = module
@@ -186,11 +186,11 @@ fn every_declaration_label_spans_its_word_alone() {
 #[test]
 fn a_chain_where_a_term_is_read_is_refused_naming_the_rule() {
     for source in [
-        "let f() -> Nat => let x = let y = 1; y; x;",
-        "let f() -> Nat => g(1, let y = 1; y);",
-        "let f() -> List(Nat) => [let y = 1; y];",
-        "let f() -> P => P { x = let y = 1; y };",
-        "let f() -> Nat => 1 + (let y = 1; y);",
+        "def f() -> Nat => let x = let y = 1; y; x;",
+        "def f() -> Nat => g(1, let y = 1; y);",
+        "def f() -> List(Nat) => [let y = 1; y];",
+        "def f() -> P => P { x = let y = 1; y };",
+        "def f() -> Nat => 1 + (let y = 1; y);",
     ] {
         let report = source.parse::<Module>().unwrap_err().format();
         assert!(
@@ -204,13 +204,13 @@ fn a_chain_where_a_term_is_read_is_refused_naming_the_rule() {
 #[test]
 fn a_chain_is_read_wherever_a_body_is() {
     for source in [
-        "let f() -> Nat => let y = 1; y;",
-        "let v : Nat = let y = 1; y;",
-        "let f() -> (Nat) -> Nat => (n) => let y = n; y;",
-        "let f(b: Bool) -> Nat => match b | true => let y = 1; y | false => 0 end;",
+        "def f() -> Nat => let y = 1; y;",
+        "def v : Nat = let y = 1; y;",
+        "def f() -> (Nat) -> Nat => (n) => let y = n; y;",
+        "def f(b: Bool) -> Nat => match b | true => let y = 1; y | false => 0 end;",
         "test t => let y = 1; Test/pass();",
-        "let f() -> P => P { g(n) => let y = n; y };",
-        "let f() -> Nat => let y = 1; let z = y; z;",
+        "def f() -> P => P { g(n) => let y = n; y };",
+        "def f() -> Nat => let y = 1; let z = y; z;",
     ] {
         if let Err(error) = source.parse::<Module>() {
             panic!("{source:?} refused: {}", error.format());

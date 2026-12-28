@@ -9,7 +9,7 @@ use {
 };
 
 /// `witness`, a structure of one method comparing two numbers by `${compared}`: the stand-in for a dispatch, projected and applied as elaboration spells a concept call.
-const WITNESS: &str = "let /witness: {le: (a: #NatType, b: #NatType) -> #BoolType} = ((a: #NatType, b: #NatType) => ${compared},);";
+const WITNESS: &str = "def /witness: {le: (a: #NatType, b: #NatType) -> #BoolType} = ((a: #NatType, b: #NatType) => ${compared},);";
 
 /// A failed guard's equation says what the guard is, and nothing of the comparison that holds where it fails: `m <= n` in the arm where `n < m` is `false` is a lemma's, and reduction leaves it the comparison it is.
 #[test]
@@ -144,7 +144,7 @@ fn dispatched_through(certifier: &mut Certifier, layers: usize) -> [Term; 2] {
         declared(
             certifier,
             &fill!(
-                "let /layer${layer}: (first: #NatType, second: #NatType) -> #BoolType = (first: #NatType, second: #NatType) => ${body};",
+                "def /layer${layer}: (first: #NatType, second: #NatType) -> #BoolType = (first: #NatType, second: #NatType) => ${body};",
                 layer,
                 body
             ),
@@ -234,7 +234,7 @@ fn an_operand_with_no_value_is_compared_as_written() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{universe_context = {parameter_count = 1}}\nlet /lifted: #{level = u + 2} Type = #{level = u + 1} Type;",
+        "#{universe_context = {parameter_count = 1}}\ndef /lifted: #{level = u + 2} Type = #{level = u + 1} Type;",
     );
     let max = u32::MAX;
     let [undefined, probe] = under(

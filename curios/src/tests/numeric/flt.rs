@@ -7,7 +7,7 @@ use {crate::test_support::*, curios_common::fill};
 fn codec_round_trips_on_runtime_values() {
     let source = r#"
         use /std/{Str, Nat, Flt, Bytes, Option, List, Bool, Io}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let one = Flt/of_nat(List/length(/std/Proc/args()!) + 3) / +3.0;
             let check(x : Flt) -> Str =>
                 let back = Option/unwrap_or(Flt/try_of_str(Flt/to_str(x)), +nan.0);
@@ -32,7 +32,7 @@ fn codec_round_trips_on_runtime_values() {
 #[test]
 fn flt_to_le_bytes_prints_raw_bytes() {
     let source = r#"
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, /std/Flt/to_le_bytes(+1.5)))!;
             /std/Io/pure(());
         entry()
@@ -45,7 +45,7 @@ fn flt_to_le_bytes_prints_raw_bytes() {
 fn flt_of_le_bytes_roundtrips_raw_bytes() {
     // Full-pipeline inverse of `to_le_bytes`: assemble the float back from its eight little-endian bytes, then re-serialize. The program is closed, so this also exercises the type-level and optimizer folds of `of_le_bytes`.
     let source = r#"
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, /std/Flt/to_le_bytes(/std/Flt/of_le_bytes(/std/Flt/to_le_bytes(+1.5)))))!;
             /std/Io/pure(());
         entry()
@@ -59,10 +59,10 @@ fn flt_of_le_bytes_roundtrips_raw_bytes() {
 fn the_non_finite_literals_are_the_values_flt_computes() {
     let source = r#"
         use /std/{Flt, Eq}
-        let _inf: Eq()(+inf.0, Flt/div(+1.0, +0.0)) = Eq/refl();
-        let _neg_inf: Eq()(-inf.0, Flt/div(-1.0, +0.0)) = Eq/refl();
-        let _nan: Eq()(+nan.0, Flt/div(+0.0, +0.0)) = Eq/refl();
-        let _neg_nan: Eq()(-nan.0, Flt/neg(+nan.0)) = Eq/refl();
+        def _inf: Eq()(+inf.0, Flt/div(+1.0, +0.0)) = Eq/refl();
+        def _neg_inf: Eq()(-inf.0, Flt/div(-1.0, +0.0)) = Eq/refl();
+        def _nan: Eq()(+nan.0, Flt/div(+0.0, +0.0)) = Eq/refl();
+        def _neg_nan: Eq()(-nan.0, Flt/neg(+nan.0)) = Eq/refl();
         /std/print(match Flt/eql(+nan.0, +nan.0) | true => "equal" | false => "unequal" end)
         "#;
 
@@ -79,7 +79,7 @@ fn floats_compare_as_ieee_with_no_laws_and_no_order() {
             use /std/ops/{Eql}
             struct Reading: pub Type { at: Flt }
             satisfy Eql(Reading) { .. }
-            let all(a: Flt, b: Flt) -> Str =>
+            def all(a: Flt, b: Flt) -> Str =>
                 Str/join([
                     Bool/to_str(a == b),
                     Bool/to_str(a != b),

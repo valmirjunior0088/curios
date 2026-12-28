@@ -16,7 +16,7 @@ pub struct DivMod(i: Int, d: Int): pub Type {
 
 -- `/` and `Int/rem` take one case, on the form of each operand: these four are their definition, over `Nat`'s at the naturals the forms hold. Both checkers take each as a step where the forms are written, and the build certifying them holds both to it. Every other law here is proved from them.
 --- A natural divided by a natural is what `Nat` divides them to.
-pub let naturals(
+pub def naturals(
     a: Nat,
     b: Nat,
     @ok: Holds(b != 0),
@@ -26,7 +26,7 @@ pub let naturals(
     (quotient = Eq/refl(), remainder = Eq/refl());
 
 --- A natural divided by `-1 - b` is divided by `b + 1`, its quotient negated.
-pub let by_negative(
+pub def by_negative(
     a: Nat,
     b: Nat,
 ) -> {
@@ -35,7 +35,7 @@ pub let by_negative(
     (quotient = Eq/refl(), remainder = Eq/refl());
 
 --- `-1 - a` divided by a natural: its quotient is as far below zero as `a`'s is above, and its remainder is counted from the divisor down.
-pub let of_negative(
+pub def of_negative(
     a: Nat,
     b: Nat,
     @ok: Holds(b != 0),
@@ -45,7 +45,7 @@ pub let of_negative(
     (quotient = Eq/refl(), remainder = Eq/refl());
 
 --- `-1 - a` divided by `-1 - b` is divided by `b + 1`, its quotient negated.
-pub let negatives(
+pub def negatives(
     a: Nat,
     b: Nat,
 ) -> {
@@ -54,7 +54,7 @@ pub let negatives(
     (quotient = Eq/refl(), remainder = Eq/refl());
 
 -- On the forms of the two, each over `Nat`'s own facts of the naturals they hold.
-let euclid(
+def euclid(
     i: Int,
     d: Int,
     @ok: NonZero(d),
@@ -79,7 +79,7 @@ let euclid(
 --- Division with remainder, certified: the quotient and remainder `/` and `Int/rem` compute, with their equation and bound.
 ---
 --- Bound by a `let` where a proof reads one of the two, as in `let split = Int/DivMod/of(i, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
-pub let of(i: Int, d: Int, @ok: NonZero(d)) -> DivMod(i, d) =>
+pub def of(i: Int, d: Int, @ok: NonZero(d)) -> DivMod(i, d) =>
     let proved = euclid(i, d);
     DivMod {
         quotient = i / d,

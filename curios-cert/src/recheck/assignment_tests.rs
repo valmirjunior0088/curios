@@ -10,7 +10,7 @@ use {
 /// `/same` holds any two values of a sort its caller states one, which irrelevance makes true where that sort is `Prop` and nothing makes true where it is `Type`; used at `Type`, it carries `Holds(true)` to `Holds(false)`.
 const TWO_VALUES_ONE_BY_A_DEFINITION: &str = r#"
 #{universe_context = {quality_count = 1}}
-let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
+def /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
     (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) => g;
 (
     #{universes = {qualities = [Type]}}
@@ -26,7 +26,7 @@ let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
 /// `/same` again, as a top-level group.
 const TWO_VALUES_ONE_BY_A_GROUP: &str = r#"
 #{rec = /same, universe_context = {quality_count = 1}}
-let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
+def /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
     (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) => g;
 (
     #{universes = {qualities = [Type]}}
@@ -41,12 +41,12 @@ let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
 
 /// `/Through`'s one payload is typed by `/only`, which takes a proposition, so the entry is well typed where the sort its caller states is `Prop` and at no other. At `Type`, `/only(Bool)` is a proposition by what `/only` declares and `Bool` by what it unfolds to: `through(true)` and `through(false)` are one by irrelevance, `/get` reads them apart, and the closing term carries `Holds(get(through(true)))` to `Holds(get(through(false)))`.
 const AN_ENTRY_WELL_TYPED_AT_PROP_ALONE: &str = r#"
-let /only : (X: Prop) -> Prop = (X: Prop) => X;
+def /only : (X: Prop) -> Prop = (X: Prop) => X;
 #{universe_context = {quality_count = 1}}
 induct /Through(A: Sort): pub Type
 | through(x: /only(A))
 end
-let /get : (t: #{node = InductType, universes = {qualities = [Type]}} /Through(#BoolType)) -> #BoolType =
+def /get : (t: #{node = InductType, universes = {qualities = [Type]}} /Through(#BoolType)) -> #BoolType =
     (t: #{node = InductType, universes = {qualities = [Type]}} /Through(#BoolType)) =>
         #{goal = #BoolType, cases = {family = /Through}}
         match t
@@ -75,18 +75,18 @@ let /get : (t: #{node = InductType, universes = {qualities = [Type]}} /Through(#
 const TWO_INSTANCES_APART_IN_A_SORT: &str = r#"
 #{universe_context = {parameter_count = 1, quality_count = 1}}
 struct /S(X: #{level = u} Type): pub #{level = u + 1} Type { f: (A: Sort, t: A, e: A) -> A }
-let /tt : #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType) =
+def /tt : #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType) =
     #{universes = {levels = [0], qualities = [Type]}}
     /S(#BoolType) { (A: Type, t: A, e: A) => t };
-let /ff : #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType) =
+def /ff : #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType) =
     #{universes = {levels = [0], qualities = [Type]}}
     /S(#BoolType) { (A: Type, t: A, e: A) => e };
-let /read : (s: #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType)) -> #BoolType =
+def /read : (s: #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType)) -> #BoolType =
     (s: #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType)) =>
         (#{field = Struct(/S, 0)} (s).0)(#BoolType, true, false);
-let /up : (s: #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType)) -> #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType) =
+def /up : (s: #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType)) -> #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType) =
     (s: #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType)) => s;
-let /same : (
+def /same : (
     p: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType),
     q: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType),
     G: (r: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType)) -> Prop,
@@ -98,7 +98,7 @@ let /same : (
         G: (r: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType)) -> Prop,
         g: G(p)
     ) => g;
-let /down : (p: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType)) -> #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType) =
+def /down : (p: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType)) -> #{node = StructType, universes = {levels = [0], qualities = [Type]}} /S(#BoolType) =
     (p: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType)) => p;
 /same(
     /up(/tt),
@@ -118,7 +118,7 @@ end
 induct /Is(@A: Sort, c: A): (x: A) -> pub Type
 | yes(): (c)
 end
-let /bad : (
+def /bad : (
     w:
         #{node = InductType, universes = {qualities = [Prop]}}
         /Is(
@@ -165,13 +165,13 @@ const NOMINAL_NODES_SHORT_OF_A_SORT_OR_PAST_ONE: &str = r#"
 induct /Box(A: Sort): pub Type
 | box(x: A)
 end
-let /a_type_stating_none : #{level = 1} Type =
+def /a_type_stating_none : #{level = 1} Type =
     #{node = InductType, universes = {qualities = []}}
     /Box(#BoolType);
-let /a_value_stating_none : #{node = InductType, universes = {qualities = [Type]}} /Box(#BoolType) =
+def /a_value_stating_none : #{node = InductType, universes = {qualities = [Type]}} /Box(#BoolType) =
     #{node = Variant, universes = {qualities = []}}
     /Box/box(@#BoolType, false);
-let /a_value_stating_two : #{node = InductType, universes = {qualities = [Type]}} /Box(#BoolType) =
+def /a_value_stating_two : #{node = InductType, universes = {qualities = [Type]}} /Box(#BoolType) =
     #{node = Variant, universes = {qualities = [Type, Prop]}}
     /Box/box(@#BoolType, false);
 /std/Bool/True/qed()
@@ -184,26 +184,26 @@ induct /Same(@A: Sort): (x: A, y: A) -> pub Prop
 | refl(@z: A): (z, z)
 end
 #{universe_context = {quality_count = 1}}
-let /id : (@A: Sort, a: A) -> A = (@A: Sort, a: A) => a;
+def /id : (@A: Sort, a: A) -> A = (@A: Sort, a: A) => a;
 #{rec = /in_a_member, universe_context = {quality_count = 1}}
-let /in_a_member : (@A: Sort, n: #NatType) -> #NatType =
+def /in_a_member : (@A: Sort, n: #NatType) -> #NatType =
     (@A: Sort, n: #NatType) => ((X: #{quality = Param(1)} Sort) => n)(#BoolType);
 #{universe_context = {quality_count = 1}}
-let /in_a_let : (@A: Sort, n: #NatType) -> #NatType =
+def /in_a_let : (@A: Sort, n: #NatType) -> #NatType =
     (@A: Sort, n: #NatType) =>
         let X: #{level = 1, quality = Param(1)} Sort = #BoolType;
         n;
 #{universe_context = {quality_count = 1}}
 struct /InAField(A: Sort): pub #{level = 1} Type { f: #{quality = Param(1)} Sort }
 #{universe_context = {quality_count = 1}}
-let /in_a_stated_instance : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) -> #NatType =
+def /in_a_stated_instance : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) -> #NatType =
     (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) =>
         #{goal = #NatType, cases = {family = /Same, stated = #{node = InductType, universes = {qualities = [Param(1)]}} /Same(A)(x, y)}}
         match h
         | refl(@z) => 0
         end;
 #{universe_context = {quality_count = 1}}
-let /in_a_goal : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) -> Prop =
+def /in_a_goal : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) -> Prop =
     (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) =>
         #{goal = #{level = 1, quality = Param(1)} Sort, cases = {family = /Same}} match h
         | refl(@z) =>
@@ -211,7 +211,7 @@ let /in_a_goal : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qua
             /std/Bool/True()
         end;
 #{universe_context = {quality_count = 1}}
-let /in_an_instance : (@A: Sort, a: A) -> A =
+def /in_an_instance : (@A: Sort, a: A) -> A =
     (@A: Sort, a: A) => (#{universes = {qualities = [Param(1)]}} /id)(@A, a);
 /std/Bool/True/qed()
 "#;
@@ -260,7 +260,7 @@ induct /G: pub Type
         )
 )
 end
-let /neg : (
+def /neg : (
     x:
         #{node = InductType}
         /G()
@@ -324,7 +324,7 @@ induct /Lv(
         end
 )
 end
-let /up : (
+def /up : (
     v:
         #{node = InductType, universes = {levels = [0], qualities = [Prop]}}
         /Lv(

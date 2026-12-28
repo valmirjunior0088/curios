@@ -7,14 +7,14 @@ fn a_recursion_on_a_lists_tail_is_a_right_fold() {
     // A `List` case split, its cons arm calling itself on the tail: `f(h, t) = f(t) * 10 + h` is non-commutative, so the result distinguishes a structural `foldr` (head is the *first* element, the call is at the tail) from a reversed walk: `[1,2,3,4]` gives `4321`, not `1234`.
     let source = r#"
         use /std/{Str, Nat, List, Io}
-        let xs : List(Nat) = [1, 2, 3, 4];
-        let digits_of(l : List(Nat)) -> Nat =>
+        def xs : List(Nat) = [1, 2, 3, 4];
+        def digits_of(l : List(Nat)) -> Nat =>
             match l
             | [] => 0
             | [h, ..t] => Nat/add(Nat/mul(digits_of(t), 10), h)
             end;
-        let digits : Nat = digits_of(xs);
-        let entry() -> /std/Io({}) =>
+        def digits : Nat = digits_of(xs);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(digits))!;
             /std/Io/pure(());
         entry()
@@ -27,8 +27,8 @@ fn list_fold_is_a_left_loop() {
     // `List/fold` is the structural left fold, an intrinsic whose erasure is a bounded `Nat` fold over the length with one read per step. `f(h, acc) = acc * 10 + h` is non-commutative, so the result pins the order: `[1, 2, 3, 4]` folds to `1234`, the mirror of what a recursion on the tail gives.
     let source = r#"
         use /std/{Str, Nat, List, Io}
-        let digits : Nat = List/fold([1, 2, 3, 4], 0, (h, acc) => acc * 10 + h);
-        let entry() -> /std/Io({}) =>
+        def digits : Nat = List/fold([1, 2, 3, 4], 0, (h, acc) => acc * 10 + h);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(digits))!;
             /std/Io/pure(());
         entry()
@@ -41,8 +41,8 @@ fn list_map_fills_every_slot() {
     // `List/map` emits as the shared `$list/map` helper, one fill loop: size the result from the source's length, allocate once, then write `f(src[i])` into slot `i` through the closure table. A non-identity `f` (`+1`) over `[10, 20, 30]` must fill *every* slot, not just one: `get(_, 0) + get(_, 2)` = 11 + 31 = 42.
     let source = r#"
         use /std/{Str, Nat, List, Option, Io}
-        let xs : List(Nat) = List/map([10, 20, 30], (n) => Nat/add(n, 1));
-        let entry() -> /std/Io({}) =>
+        def xs : List(Nat) = List/map([10, 20, 30], (n) => Nat/add(n, 1));
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(Nat/add(Option/unwrap_or(List/first(xs), 0), Option/unwrap_or(List/try_get(xs, 2), 0))))!;
             /std/Io/pure(());
         entry()
@@ -55,10 +55,10 @@ fn list_map_distributes_over_cons() {
     // The equation that lets `List/map` stand in for a structural `foldr` in proofs: for a SYMBOLIC tail `t`, `map f (x :: t) ≡ f x :: map f t` *definitionally*. `refl` checks because a map over a list that opens with an element computes, the element mapped and the map going on over what follows it, which is the definition's own equation at a cons and no law: a map over a concatenation of two symbolic lists is `/std`'s `List/map/concat`.
     let source = r#"
         use /std/{Str, Eq, Nat, List, Io}
-        let step(f : (Nat) -> Nat, x : Nat, t : List(Nat))
+        def step(f : (Nat) -> Nat, x : Nat, t : List(Nat))
             -> Eq()(List/map([x, ..t], f), [f(x), ..List/map(t, f)]) =>
             Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -71,14 +71,14 @@ fn a_recursion_on_a_packed_tail_is_a_right_fold() {
     // A `Bytes` case split, as a `List` one: the leading byte `h` is reflected as a `Nat`. Same non-commutative `foldr` probe as `a_recursion_on_a_lists_tail_is_a_right_fold`: the bytes `0x[0x01, 0x02, 0x03, 0x04]` give `4321`, not `1234`, pinning head = first byte and the call at the tail.
     let source = r#"
         use /std/{Str, Nat, Byte, Bytes, Io}
-        let bytes : Bytes = 0x[0x01, 0x02, 0x03, 0x04];
-        let digits_of(b : Bytes) -> Nat =>
+        def bytes : Bytes = 0x[0x01, 0x02, 0x03, 0x04];
+        def digits_of(b : Bytes) -> Nat =>
             match b
             | 0x[] => 0
             | 0x[h, ..t] => Nat/add(Nat/mul(digits_of(t), 10), Byte/to_nat(h))
             end;
-        let digits : Nat = digits_of(bytes);
-        let entry() -> /std/Io({}) =>
+        def digits : Nat = digits_of(bytes);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(digits))!;
             /std/Io/pure(());
         entry()
@@ -91,15 +91,15 @@ fn bytes_concat_is_a_free_monoid() {
     // Concatenation computes on its first operand, so the empty run before a value is the value and a literal run re-segments, both by `refl` at a SYMBOLIC operand that `reduce` cannot fold. What holds past a standing operand is a lemma of `/std` by induction on it, associativity and the right unit, and conversion takes neither: `rules::sequence`'s `a_law_past_a_standing_operand_is_its_lemma_and_no_step` holds the refusals. A parenthesized spread operand is what keeps the two nestings apart: writing the operands flat would let the literal build one `BytesConcat` for both sides, and the equation would hold by syntax.
     let source = r#"
         use /std/{Str, Eq, Bytes, Io}
-        let assoc(a : Bytes, b : Bytes, c : Bytes)
+        def assoc(a : Bytes, b : Bytes, c : Bytes)
             -> Eq()(0x[..(0x[..a, ..b]), ..c], 0x[..a, ..(0x[..b, ..c])]) =>
             Bytes/concat/assoc(a, b, c);
-        let left_id(a : Bytes) -> Eq()(0x[..(0x[]), ..a], a) => Eq/refl();
-        let right_id(a : Bytes) -> Eq()(0x[..a, ..(0x[])], a) => Bytes/concat/empty_r(a);
-        let resegment(x : Bytes)
+        def left_id(a : Bytes) -> Eq()(0x[..(0x[]), ..a], a) => Eq/refl();
+        def right_id(a : Bytes) -> Eq()(0x[..a, ..(0x[])], a) => Bytes/concat/empty_r(a);
+        def resegment(x : Bytes)
             -> Eq()(0x[0x01, 0x02, ..x], 0x[0x01, ..(0x[0x02, ..x])]) =>
             Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -112,8 +112,8 @@ fn bytes_concat_leading_byte_clash_is_rejected() {
     // The dual: a leading-byte disagreement under a shared symbolic tail leaves the two apart, so `0x[0x01] ++ x` and `0x[0x02] ++ x` are never convertible and the `refl` is rejected. Guards the reading of two values from their fronts (`curios-core`'s `fronts`) against deciding unequal values equal.
     let source = r#"
         use /std/{Str, Eq, Bytes, Io}
-        let bad(x : Bytes) -> Eq()(0x[0x01, ..x], 0x[0x02, ..x]) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def bad(x : Bytes) -> Eq()(0x[0x01, ..x], 0x[0x02, ..x]) => Eq/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -131,13 +131,13 @@ fn a_literal_run_is_the_same_value_however_it_is_grouped() {
     // Both carriers, because each flattens in its own representation: `Bytes` over packed runs, and `List` over element vectors whose entries are compared syntactically.
     let source = r#"
         use /std/{Str, Eq, Bytes, Bool, List, Io}
-        let bytes_law(rest : Bytes)
+        def bytes_law(rest : Bytes)
             -> Eq()(0x[..0x[0x30, 0x31], ..0x[0x32, 0x33], ..rest], 0x[..0x[0x30, 0x31, 0x32, 0x33], ..rest]) =>
             Eq/refl();
-        let list_law(@T : Type, xs : List(T), p : T, q : T, r : T)
+        def list_law(@T : Type, xs : List(T), p : T, q : T, r : T)
             -> Eq()([..[p, q], ..[r], ..xs], [..[p, q, r], ..xs]) =>
             Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -150,9 +150,9 @@ fn a_regrouped_run_still_respects_its_order() {
     // The control the law above would be worthless without: regrouping preserves element order, so the reading must run through adjacent literal operands without becoming blind to a reordering. Two bytes swapped across the seam are apart, and the `refl` is rejected.
     let source = r#"
         use /std/{Str, Eq, Bytes, Io}
-        let bad(rest : Bytes)
+        def bad(rest : Bytes)
             -> Eq()(0x[..0x[0x30], ..0x[0x31], ..rest], 0x[..0x[0x31, 0x30], ..rest]) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -168,19 +168,19 @@ fn a_symbolic_run_is_the_same_value_however_it_is_grouped() {
     // Stated as a program because the two checkers meet it in turn, and the polymorphic fold is the shape a proof about a structural `reverse` reaches on its first inductive step.
     let source = r#"
         use /std/{Str, Eq, Nat, Bytes, List, Io}
-        let plus(x : Nat, y : Nat) -> Nat => x + y;
-        let list_law(t : List(Nat), h : Nat, g : (Nat) -> List(Nat), a : Nat, b : Nat)
+        def plus(x : Nat, y : Nat) -> Nat => x + y;
+        def list_law(t : List(Nat), h : Nat, g : (Nat) -> List(Nat), a : Nat, b : Nat)
             -> Eq()([..[..g(a + b), ..t], ..[h]], [..g(plus(a, b)), ..t, ..[h]]) =>
             List/concat/assoc(g(a + b), t, [h]);
-        let bytes_law(t : Bytes, g : (Nat) -> Bytes, a : Nat, b : Nat)
+        def bytes_law(t : Bytes, g : (Nat) -> Bytes, a : Nat, b : Nat)
             -> Eq()(0x[..0x[..g(a + b), ..t], 0], 0x[..g(plus(a, b)), ..t, 0]) =>
             Bytes/concat/assoc(g(a + b), t, 0x[0]);
-        let rev(@T : Type, l : List(T)) -> List(T) =>
+        def rev(@T : Type, l : List(T)) -> List(T) =>
             match l | [] => [] | [h, ..t] => [..rev(t), ..[h]] end;
-        let fold_law(@T : Type, t : List(T), b : List(T), h : T)
+        def fold_law(@T : Type, t : List(T), b : List(T), h : T)
             -> Eq()([..[..rev(b), ..rev(t)], ..[h]], [..rev(b), ..rev(t), ..[h]]) =>
             List/concat/assoc(rev(b), rev(t), [h]);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -195,19 +195,19 @@ fn a_length_and_a_window_do_not_depend_on_grouping() {
     // Each law puts the *same* run on both sides under different groupings, so what is being proven is precisely that grouping is invisible. `curios-core`'s `reduce::intrinsic` tests state the same thing against the folds directly and over more shapes; this is the both-checkers half.
     let source = r#"
         use /std/{Str, Eq, Bytes, Byte, Nat, List, Option, Io}
-        let split_length : Eq()(Bytes/length(0x[..0x[0x30, 0x31], ..0x[0x32, 0x33, 0x34]]), 5) = Eq/refl();
-        let nested_length : Eq()(Bytes/length(0x[..0x[..0x[0x30], ..0x[0x31]], ..0x[0x32, 0x33, 0x34]]), 5) =
+        def split_length : Eq()(Bytes/length(0x[..0x[0x30, 0x31], ..0x[0x32, 0x33, 0x34]]), 5) = Eq/refl();
+        def nested_length : Eq()(Bytes/length(0x[..0x[..0x[0x30], ..0x[0x31]], ..0x[0x32, 0x33, 0x34]]), 5) =
             Eq/refl();
-        let split_window
+        def split_window
             : Eq()(Bytes/slice(0x[..0x[0x30, 0x31], ..0x[0x32, 0x33, 0x34]], 1, 3), 0x[0x31, 0x32, 0x33]) =
             Eq/refl();
-        let third : Byte = 0x33;
-        let split_index
+        def third : Byte = 0x33;
+        def split_index
             : Eq()(Bytes/try_get(0x[..0x[0x30, 0x31], ..0x[0x32, 0x33, 0x34]], 3), Option/some(third)) =
             Eq/refl();
-        let list_length(p : Nat, q : Nat, r : Nat)
+        def list_length(p : Nat, q : Nat, r : Nat)
             -> Eq()(List/length([..[p, q], ..[r]]), 3) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -221,10 +221,10 @@ fn a_pointwise_operation_over_runs_past_the_fusion_cap_is_the_operation_over_the
     let source = r#"
         use /std/{Str, Bool, Bytes, Io}
         use /std/Bool/{True, Holds}
-        let run : Bytes = Bytes/replicate(65, 0);
-        let flipped : Holds(Bytes/eql(Bytes/not(0x[..run, ..run]), Bytes/replicate(130, 0xFF))) =
+        def run : Bytes = Bytes/replicate(65, 0);
+        def flipped : Holds(Bytes/eql(Bytes/not(0x[..run, ..run]), Bytes/replicate(130, 0xFF))) =
             True/qed();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -240,7 +240,7 @@ fn bytes_slice_is_a_monoid_citizen() {
     let source = r#"
         use /std/{Str, Eq, Bytes, Nat, Io, prove}
         use /std/Bool/{Holds}
-        let split(b : Bytes, s : Nat, l1 : Nat, l2 : Nat,
+        def split(b : Bytes, s : Nat, l1 : Nat, l2 : Nat,
                   @total : Holds((s + l1) + l2 <= Bytes/length(b)))
             -> Eq()(0x[
                     ..Bytes/slice(
@@ -263,12 +263,12 @@ fn bytes_slice_is_a_monoid_citizen() {
                 | j + 1 => split(t, j, l1, l2)
                 end
             end;
-        let empty(b : Bytes, i : Nat, il : Holds(i <= Bytes/length(b)))
+        def empty(b : Bytes, i : Nat, il : Holds(i <= Bytes/length(b)))
             -> Eq()(Bytes/slice(b, i, 0, @il), 0x[]) => Eq/refl();
-        let full(b : Bytes)
+        def full(b : Bytes)
             -> Eq()(Bytes/slice(b, 0, Bytes/length(b), @Nat/le/refl(Bytes/length(b))), b) =>
             Bytes/slice/whole(b);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -282,7 +282,7 @@ fn list_slice_is_a_monoid_citizen() {
     let source = r#"
         use /std/{Str, Eq, List, Nat, Io, prove}
         use /std/Bool/{Holds}
-        let split(@T : Type, a : List(T), s : Nat, l1 : Nat, l2 : Nat,
+        def split(@T : Type, a : List(T), s : Nat, l1 : Nat, l2 : Nat,
                   @total : Holds((s + l1) + l2 <= List/length(a)))
             -> Eq()([
                     ..List/slice(
@@ -305,12 +305,12 @@ fn list_slice_is_a_monoid_citizen() {
                 | j + 1 => split(t, j, l1, l2)
                 end
             end;
-        let empty(@T : Type, a : List(T), i : Nat, il : Holds(i <= List/length(a)))
+        def empty(@T : Type, a : List(T), i : Nat, il : Holds(i <= List/length(a)))
             -> Eq()(List/slice(@T, a, i, 0, @il), []) => Eq/refl();
-        let full(@T : Type, a : List(T))
+        def full(@T : Type, a : List(T))
             -> Eq()(List/slice(@T, a, 0, List/length(a), @Nat/le/refl(List/length(a))), a) =>
             List/slice/whole(a);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -323,10 +323,10 @@ fn list_append_is_concat_with_a_single() {
     // A trailing element entry lowers to an append and a spread of a singleton to a concatenation — two different terms, so this is reduction doing the work rather than the two sides being spelled alike. An append is its base before the one element, `base ++ [e]`, the step that converts them, for a symbolic base and element that `reduce` cannot fold.
     let source = r#"
         use /std/{Str, Eq, List, Io}
-        let law(@T : Type, xs : List(T), y : T)
+        def law(@T : Type, xs : List(T), y : T)
             -> Eq()([..xs, y], [..xs, ..[y]]) =>
             Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -339,10 +339,10 @@ fn bytes_append_is_concat_with_a_single_byte() {
     // The `Bytes` twin of `list_append_is_concat_with_a_single`: an atom splice is its base before the one byte, `base ++ 0x[b]`, so it converts to the concatenation-with-a-one-byte form by `refl` even for a symbolic base and a symbolic byte.
     let source = r#"
         use /std/{Str, Eq, Byte, Bytes, Io}
-        let law(xs : Bytes, y : Byte)
+        def law(xs : Bytes, y : Byte)
             -> Eq()(0x[..xs, ..(0x[y])], 0x[..xs, y]) =>
             Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -355,13 +355,13 @@ fn bytes_len_reduces_across_a_cons_spine() {
     // The `Bytes/length` partner of the slice/get cons-reduction: a run that opens with a byte is one longer than what follows it, the definition's equation at a cons, so a cons spine's length reduces to a `succ` over the tail's — `len(cons(h, t)) = succ(len t)`. `Nat/lt` then discharges the codepoint walk's bounds guard on that spine: `lt(0, succ _) = true` (the left literal is below the successor floor) and `lt(succ _, 0) = false` (the left is at least the floor). All by `refl` for a SYMBOLIC tail, the pair that lets the codepoint walk step a symbolic cons.
     let source = r#"
         use /std/{Str, Eq, Byte, Bytes, Nat, Io}
-        let len(h : Byte, t : Bytes)
+        def len(h : Byte, t : Bytes)
             -> Eq()(Bytes/length(0x[h, ..t]), Nat/add(1, Bytes/length(t))) => Eq/refl();
-        let guard(h : Byte, t : Bytes)
+        def guard(h : Byte, t : Bytes)
             -> Eq()(Nat/lt(0, Bytes/length(0x[h, ..t])), true) => Eq/refl();
-        let floor(h : Byte, t : Bytes)
+        def floor(h : Byte, t : Bytes)
             -> Eq()(Nat/lt(Bytes/length(0x[h, ..t]), 0), false) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -374,11 +374,11 @@ fn an_append_over_a_nonempty_base_still_decodes_its_first_atom() {
     // The front reading (`core::free_monoid`'s `Reading`) opens an append over any base, as `core::spine`'s two-value peel does: `append(0x[0x48], b)` — what `0x[0x48, b]` lowers to — is its base before the one byte, and gives up the base's first generator as a concatenation does. `get` at index 0 is the sharp probe: it reduces only where the leading generator is exposed, and every appended atom here is SYMBOLIC, so nothing is literal folding. `chained` is the recursive case — adjacent atoms lower to `append(append(...))`, whose first generator sits two bases down.
     let source = r#"
         use /std/{Str, Eq, Byte, Bytes, Bool, Option, Io}
-        let lead : Byte = 0x48;
-        let byte_head(b : Byte) -> Eq()(Bytes/try_get(0x[0x48, b], 0), Option/some(lead)) => Eq/refl();
-        let chained(a : Byte, b : Byte) -> Eq()(Bytes/try_get(0x[0x48, a, b], 0), Option/some(lead)) => Eq/refl();
-        let chained_len(a : Byte, b : Byte) -> Eq()(Bytes/length(0x[a, b]), 2) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def lead : Byte = 0x48;
+        def byte_head(b : Byte) -> Eq()(Bytes/try_get(0x[0x48, b], 0), Option/some(lead)) => Eq/refl();
+        def chained(a : Byte, b : Byte) -> Eq()(Bytes/try_get(0x[0x48, a, b], 0), Option/some(lead)) => Eq/refl();
+        def chained_len(a : Byte, b : Byte) -> Eq()(Bytes/length(0x[a, b]), 2) => Eq/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -391,9 +391,9 @@ fn nat_sub_peels_a_successor_spine() {
     // The subtraction twin of `NatAdd`'s successor peeling: `(s + inner) - k` reduces to `(s - k) + inner` when the literal `k` is within the successor floor `s`, even for a SYMBOLIC `inner` that `reduce` cannot fold. This is what turns the `succ e - 1` bounds the cons slice rule emits back into `e`, so a slice over a symbolic cons keeps reducing. `peel` thins the floor; `to_zero` exhausts it, leaving the bare tail.
     let source = r#"
         use /std/{Str, Eq, Nat, Io}
-        let peel(n : Nat) -> Eq()(Nat/sub(Nat/add(3, n), 1), Nat/add(2, n)) => Eq/refl();
-        let to_zero(n : Nat) -> Eq()(Nat/sub(Nat/add(1, n), 1), n) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def peel(n : Nat) -> Eq()(Nat/sub(Nat/add(3, n), 1), Nat/add(2, n)) => Eq/refl();
+        def to_zero(n : Nat) -> Eq()(Nat/sub(Nat/add(1, n), 1), n) => Eq/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -406,15 +406,15 @@ fn list_concat_is_a_free_monoid() {
     // The `List` twin of `bytes_concat_is_a_free_monoid`: the empty list before a value is the value and a literal run re-segments, both by `refl` for SYMBOLIC lists (and elements) that `reduce` cannot fold, and associativity and the right unit are `/std`'s lemmas by induction on the first operand. A spread whose operand is itself a list literal is what keeps the two nestings apart, exactly as the parenthesized packed operand does for `Bytes`.
     let source = r#"
         use /std/{Str, Eq, List, Io}
-        let assoc(@T : Type, a : List(T), b : List(T), c : List(T))
+        def assoc(@T : Type, a : List(T), b : List(T), c : List(T))
             -> Eq()([..[..a, ..b], ..c], [..a, ..[..b, ..c]]) =>
             List/concat/assoc(a, b, c);
-        let left_id(@T : Type, a : List(T)) -> Eq()([..[], ..a], a) => Eq/refl();
-        let right_id(@T : Type, a : List(T)) -> Eq()([..a, ..[]], a) => List/concat/empty_r(a);
-        let resegment(@T : Type, a : T, b : T, c : List(T))
+        def left_id(@T : Type, a : List(T)) -> Eq()([..[], ..a], a) => Eq/refl();
+        def right_id(@T : Type, a : List(T)) -> Eq()([..a, ..[]], a) => List/concat/empty_r(a);
+        def resegment(@T : Type, a : T, b : T, c : List(T))
             -> Eq()([a, b, ..c], [a, ..[b, ..c]]) =>
             Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -427,8 +427,8 @@ fn list_concat_length_clash_is_rejected() {
     // Unlike `Bytes`, a `List` element disagreement is NOT a clash (elements are terms that may be convertible) — but a literal *length* mismatch still is: `[x, y]` and `[x]` peel their shared head and leave one side longer, a definite `Clash`, so the `refl` is rejected. Exercises the clash of a generator against the end in the reading of two fronts (the element-mismatch case instead hands the two elements to conversion).
     let source = r#"
         use /std/{Str, Eq, List, Io}
-        let bad(@T : Type, x : T, y : T) -> Eq()([x, y], [x]) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def bad(@T : Type, x : T, y : T) -> Eq()([x, y], [x]) => Eq/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -442,7 +442,7 @@ fn empty_bytes_literal_is_the_empty_sequence() {
     // The empty `Bytes` literal concatenated with a value is the identity.
     assert_eq!(
         run(r#"
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, 0x[../std/Str/to_bytes("ok")]))!;
     /std/Io/pure(());
 entry()
@@ -457,7 +457,7 @@ fn a_position_past_a_character_meets_the_operand_after_it() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Bytes, Char, Str, Eq}
-        let _past(a: Bytes, b: Bytes, c: Char)
+        def _past(a: Bytes, b: Bytes, c: Char)
             -> Eq()(Bytes/drop(0x[..a, ..Str/of_char(c).bytes, ..b], Bytes/length(a) + Bytes/length(Char/to_utf8(c)), @Bytes/drop/fits(a, 0x[..Char/to_utf8(c), ..b], Bytes/length(Char/to_utf8(c)), @Bytes/drop/fits(Char/to_utf8(c), b, 0))), b) =>
             Eq/trans(
                 Bytes/drop/past(a, 0x[..Char/to_utf8(c), ..b], Bytes/length(Char/to_utf8(c)), @Bytes/drop/fits(Char/to_utf8(c), b, 0)),

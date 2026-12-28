@@ -10,7 +10,7 @@ fn a_value_of_a_non_monad_under_a_bang_is_a_mismatch_at_the_value() {
         pub struct Box(A: Type): pub Type {
             A,
         }
-        pub let main() -> Io({}) =>
+        pub def main() -> Io({}) =>
             let b: Box(Nat) = Box { 1 };
             let _ = b!;
             print("unreachable");
@@ -33,7 +33,7 @@ fn a_flex_action_still_sequences_without_lifting() {
     let source = r#"
         use /std/{Io, Nat, print}
         use /std/ops/{Monad}
-        pub let main() -> Io({}) =>
+        pub def main() -> Io({}) =>
             let n = Monad/pure(65)!;
             print(Nat/to_str(n));
         main()
@@ -49,10 +49,10 @@ fn a_match_whose_arms_alone_are_actions_is_run_under_a_bang() {
         let source = fill!(
             r#"
             use /std/{Io, Nat, print}
-            let Fam(n: Nat) -> Type => match n | 0 => Io(Nat) | _ + 1 => Io(Nat) end;
-            let act(n: Nat) -> Fam(n) => match n | 0 => Io/pure(1) | _ + 1 => Io/pure(2) end;
-            let stated(n: Nat) -> Io(Nat) => match n | 0 => act(n) | _ + 1 => act(n) end;
-            let go(n: Nat) -> Io({}) =>
+            def Fam(n: Nat) -> Type => match n | 0 => Io(Nat) | _ + 1 => Io(Nat) end;
+            def act(n: Nat) -> Fam(n) => match n | 0 => Io/pure(1) | _ + 1 => Io/pure(2) end;
+            def stated(n: Nat) -> Io(Nat) => match n | 0 => act(n) | _ + 1 => act(n) end;
+            def go(n: Nat) -> Io({}) =>
                 let x = ${bound};
                 print(Nat/to_str(x));
             go(3)
@@ -80,9 +80,9 @@ fn a_callback_whose_monad_names_its_parameter_is_run_under_a_bang() {
             pure(@_, a) => On { Io/pure(a) },
             bind(@_, @_, action, next) => On { Io/bind(action.0, (a) => next(a).0) },
         }
-        let with(@A: Type, body: (tag: Tag) -> On(tag, A)) -> Io(A) =>
+        def with(@A: Type, body: (tag: Tag) -> On(tag, A)) -> Io(A) =>
             body(Tag { 1 }).0;
-        pub let main() -> Io({}) =>
+        pub def main() -> Io({}) =>
             let n = with((tag) => Monad/pure(65))!;
             print(Nat/to_str(n));
         main()
@@ -112,7 +112,7 @@ fn a_bang_in_an_inference_position_region_is_refused() {
 fn a_region_whose_type_never_comes_is_refused_at_its_bang() {
     let source = r#"
         use /std/{Io, print}
-        let ignore(@T: Type, program: () -> T) -> Io({}) => print("x");
+        def ignore(@T: Type, program: () -> T) -> Io({}) => print("x");
         ignore(() =>
             let _ = print("a")!;
             print("b"))
@@ -134,8 +134,8 @@ fn a_region_whose_type_never_comes_is_refused_at_its_bang() {
 fn a_region_waits_for_the_arm_beside_it_to_state_its_type() {
     let source = r#"
         use /std/{Nat, Io, print}
-        let ignore(@T: Type, program: () -> T) -> Io({}) => print("x");
-        let n: Nat = 3;
+        def ignore(@T: Type, program: () -> T) -> Io({}) => print("x");
+        def n: Nat = 3;
         ignore(() =>
             match n
             | 0 =>
@@ -157,7 +157,7 @@ fn a_bang_in_a_region_that_is_no_monad_names_the_region_type() {
         (
             r#"
         use /std/{Str, Bool, print}
-        let probe(tag : Str, r : Bool) -> Bool =>
+        def probe(tag : Str, r : Bool) -> Bool =>
             let _ = print(tag)!;
             r;
         /std/Io/pure(())
@@ -167,7 +167,7 @@ fn a_bang_in_a_region_that_is_no_monad_names_the_region_type() {
         (
             r#"
         use /std/{Nat, List, print}
-        let f(xs : List(Nat)) -> Nat => List/fold(xs, 0, (x, acc) => print("x")!);
+        def f(xs : List(Nat)) -> Nat => List/fold(xs, 0, (x, acc) => print("x")!);
         /std/Io/pure(())
         "#,
             "Nat",
@@ -177,7 +177,7 @@ fn a_bang_in_a_region_that_is_no_monad_names_the_region_type() {
             r#"
         use /std/{Io}
         use /std/Bool/{True, Holds}
-        let sequenced() -> Holds(true) => let _ = Io/pure(1)!; True/qed();
+        def sequenced() -> Holds(true) => let _ = Io/pure(1)!; True/qed();
         /std/Io/pure(())
         "#,
             "Holds(true)",
@@ -193,13 +193,13 @@ fn a_bang_in_a_region_that_is_no_monad_names_the_region_type() {
 #[test]
 fn a_function_names_its_invalid_sequencing_type_and_a_value_the_rule_it_breaks() {
     for (binding, refusal) in [
-        ("let n: Nat = Io/pure(3)!;", "region: `Nat`"),
+        ("def n: Nat = Io/pure(3)!;", "region: `Nat`"),
         (
-            "let latch: Io/Latch = Io/Latch/new()!;",
+            "def latch: Io/Latch = Io/Latch/new()!;",
             "region: `Io/Latch`",
         ),
         (
-            "let xs: List(Nat) = Io/pure([1])!;",
+            "def xs: List(Nat) = Io/pure([1])!;",
             "wanted: `/std/ops/Monad/Lift(Io, List)`",
         ),
     ] {
@@ -223,7 +223,7 @@ fn a_function_names_its_invalid_sequencing_type_and_a_value_the_rule_it_breaks()
 #[test]
 fn a_bang_after_a_value_names_no_call_of_bind() {
     let error = typecheck(
-        "use /std/{Nat, Io}\nlet both() -> Io({}) =>\n    let x = 1!;\n    Io/pure(());\nboth()\n",
+        "use /std/{Nat, Io}\ndef both() -> Io({}) =>\n    let x = 1!;\n    Io/pure(());\nboth()\n",
     )
     .expect_err("a numeral is no action");
 
@@ -240,7 +240,7 @@ fn a_bang_sequences_in_a_region_whose_monad_is_a_parameter() {
     let source = r#"
         use /std/{Nat}
         use /std/ops/{Monad}
-        let f(@M : (Type) -> Type, use Monad(M), a : M(Nat)) -> M(Nat) =>
+        def f(@M : (Type) -> Type, use Monad(M), a : M(Nat)) -> M(Nat) =>
             let x = a!;
             Monad/pure(x + 1);
         /std/Io/pure(())
@@ -252,7 +252,7 @@ fn a_bang_sequences_in_a_region_whose_monad_is_a_parameter() {
 #[test]
 fn a_long_sequencing_chain_compiles_and_runs() {
     // `inline_known_calls` prunes each inlined callee's dead body between sweeps; left standing, its call sites would keep counting, callees would turn multi-site, and a `!` chain's continuations would duplicate exponentially — 16 sequenced actions would not finish compiling.
-    let mut source = String::from("use /std/{Str, Io, print}\nlet main() -> Io({}) =>\n");
+    let mut source = String::from("use /std/{Str, Io, print}\ndef main() -> Io({}) =>\n");
     for _ in 0..24 {
         source.push_str("let _ = print(\"x\")!;\n");
     }
@@ -267,9 +267,9 @@ fn a_long_sequencing_chain_compiles_and_runs() {
 fn a_bang_reads_its_monad_where_only_the_value_slot_is_open() {
     let source = r#"
         use /std/{Io, Nat, Str}
-        let take(@A: Type, body: (Nat) -> Io/Try(Io/Error, A)) -> Io/Try(Io/Error, A) =>
+        def take(@A: Type, body: (Nat) -> Io/Try(Io/Error, A)) -> Io/Try(Io/Error, A) =>
             body(1);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let outcome = Io/Try/run(take((n) =>
                 let a = Io/Try/pure(@Io/Error, n)!;
                 Io/Try/pure(a + 1)))!;
@@ -288,7 +288,7 @@ fn a_region_that_names_no_monad_is_still_refused() {
     let rigid = error(
         r#"
         use /std/{Bool, Str, print}
-        let probe(tag: Str, r: Bool) -> Bool =>
+        def probe(tag: Str, r: Bool) -> Bool =>
             let _ = print(tag)!;
             r;
         /std/print("x")
@@ -303,7 +303,7 @@ fn a_region_that_names_no_monad_is_still_refused() {
     let undetermined = error(
         r#"
         use /std/{Io, Nat}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let go = Io/Try/run((() => let a = Io/Try/pure(@Io/Error, 1)!; Io/Try/pure(a + 1))())!;
             /std/print("ok");
         entry()
@@ -332,7 +332,7 @@ fn a_region_that_is_no_monad_is_told_the_result_to_write() {
         let report = error(&fill!(
             r#"
             use /std/{Io, Nat, Option, Str}
-            let f(a: ${parameter}) -> Str =>
+            def f(a: ${parameter}) -> Str =>
                 let n = a!;
                 Nat/to_str(n);
             /std/print("")
@@ -356,9 +356,9 @@ fn a_result_to_write_that_was_not_computed_is_said_to_be_left_out() {
         let source = fill!(
             r#"
             use /std/{Nat, Option, Str}
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let Act(n: Nat) -> Type => match n | 0 => Option(Nat) | _ + 1 => Nat end;
-            let f(a: Act(slow(${rounds}))) -> Str =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def Act(n: Nat) -> Type => match n | 0 => Option(Nat) | _ + 1 => Nat end;
+            def f(a: Act(slow(${rounds}))) -> Str =>
                 let n = a!;
                 "";
             /std/print("")
@@ -390,21 +390,21 @@ fn a_result_to_write_that_was_not_computed_is_said_to_be_left_out() {
 fn a_result_is_told_to_the_author_who_wrote_it_alone() {
     let told = "one whose result is `Io(Nat)` sequences this one";
     for (item, result) in [
-        ("let f(n: Nat) -> Nat => let () = print(\"a\")!; n;", told),
+        ("def f(n: Nat) -> Nat => let () = print(\"a\")!; n;", told),
         (
-            "let f(n: Nat) -> Nat => let g(m: Nat) -> Nat => match print(\"a\")! | () => m end; g(n);",
+            "def f(n: Nat) -> Nat => let g(m: Nat) -> Nat => match print(\"a\")! | () => m end; g(n);",
             told,
         ),
         (
-            "let Fam(n: Nat) -> Type => match n | 0 => Nat | _ => Str end;\nlet f(n: Nat) -> Fam(n) => match n | 0 => let () = print(\"a\")!; 0 | _ => \"\" end;",
+            "def Fam(n: Nat) -> Type => match n | 0 => Nat | _ => Str end;\ndef f(n: Nat) -> Fam(n) => match n | 0 => let () = print(\"a\")!; 0 | _ => \"\" end;",
             "one whose result is `Io(Fam(n))` sequences this one",
         ),
         (
-            "let f(xs: List(Nat)) -> Nat => List/fold(xs, 0, (x, acc) => let () = print(\"a\")!; acc + x);",
+            "def f(xs: List(Nat)) -> Nat => List/fold(xs, 0, (x, acc) => let () = print(\"a\")!; acc + x);",
             "",
         ),
         (
-            "struct Step: pub Type { run: (Nat) -> Nat }\nlet s: Step = Step { run = (n) => let () = print(\"a\")!; n };",
+            "struct Step: pub Type { run: (Nat) -> Nat }\ndef s: Step = Step { run = (n) => let () = print(\"a\")!; n };",
             "",
         ),
         (
@@ -412,10 +412,10 @@ fn a_result_is_told_to_the_author_who_wrote_it_alone() {
             "",
         ),
         (
-            "let Step: Type = (Nat) -> Nat;\nlet f: Step = (n) => let () = print(\"a\")!; n;",
+            "def Step: Type = (Nat) -> Nat;\ndef f: Step = (n) => let () = print(\"a\")!; n;",
             "",
         ),
-        ("let f(n: Nat) -> Type => let () = print(\"a\")!; Nat;", ""),
+        ("def f(n: Nat) -> Type => let () = print(\"a\")!; Nat;", ""),
     ] {
         let report = error(&fill!(
             "use /std/{Io, List, Nat, Show, Str, print}\n${item}\nprint(\"\")\n",
@@ -437,7 +437,7 @@ fn a_goal_in_a_refused_bangs_action_is_told_by_no_report() {
     let report = error(
         r#"
         use /std/{Nat, print}
-        let f(n: Nat) -> Nat =>
+        def f(n: Nat) -> Nat =>
             let () = print(?)!;
             n;
         print("")
@@ -459,7 +459,7 @@ fn a_region_that_is_no_monad_is_written_as_its_reader_writes_it() {
         r#"
         use /std/{Str, print, prove}
         use /std/Bool/{Holds}
-        let region(s: Str, t: Str) -> Holds(s == t) =>
+        def region(s: Str, t: Str) -> Holds(s == t) =>
             let _ = print(s)!;
             prove();
         /std/print("x")
@@ -480,7 +480,7 @@ fn a_stranded_sequencing_leaves_its_result_a_goal() {
         r#"
         use /std/{Nat, Str}
         use /std/ops/{Monad}
-        let g(@M: (Type) -> Type, use Monad(M), a: M(Str)) -> Nat =>
+        def g(@M: (Type) -> Type, use Monad(M), a: M(Str)) -> Nat =>
             Monad/bind(a, (_) => Monad/pure(1));
         /std/print("x")
         "#,
@@ -518,13 +518,13 @@ const INDEXED: &str = r#"
         read_once(@n: Nat, stream: F(n)) -> In(n, Nat),
     }
     satisfy Reads(Key) { read_once(k) => In { Io/pure(k.0) } }
-    let answer(@M: (Type) -> Type, @A: Type, use Monad(M), a: A) -> Over(M, A) =>
+    def answer(@M: (Type) -> Type, @A: Type, use Monad(M), a: A) -> Over(M, A) =>
         Over { Monad/pure(a) };
-    let within(@A: Type, body: (n: Nat) -> In(n, A)) -> Io(A) => body(3).0;
-    let beneath(@A: Type, body: (n: Nat) -> Over((X: Type) => In(n, X), A)) -> Io(A) =>
+    def within(@A: Type, body: (n: Nat) -> In(n, A)) -> Io(A) => body(3).0;
+    def beneath(@A: Type, body: (n: Nat) -> Over((X: Type) => In(n, X), A)) -> Io(A) =>
         body(3).0.0;
-    let key(n: Nat) -> In(n, Key(n)) => In { Io/pure(Key { n }) };
-    let key_beneath(n: Nat) -> Over((X: Type) => In(n, X), Key(n)) => Over { key(n) };
+    def key(n: Nat) -> In(n, Key(n)) => In { Io/pure(Key { n }) };
+    def key_beneath(n: Nat) -> Over((X: Type) => In(n, X), Key(n)) => Over { key(n) };
     "#;
 
 /// An action kept for after the body it needs is told of the answer that would carry the body's binder out, the type named, though that type is known only once a witness is found, late in its declaration, and in a function of no parameter as in one of a parameter. The value itself, whose type needs no witness, is told the same, and the action run in the body is accepted.
@@ -534,7 +534,7 @@ fn an_action_kept_for_after_its_body_is_told_of_the_binder_it_names() {
         let answering = |body: &str, key: &str, answer: &str| {
             typecheck(&fill!(
                 "${indexed}
-                let entry(${parameters}) -> Io({}) =>
+                def entry(${parameters}) -> Io({}) =>
                     let _ = ${body}((n) =>
                         let k = ${key}(n)!;
                         ${answer})!;
@@ -590,7 +590,7 @@ fn an_action_kept_by_a_pure_of_no_named_monad_is_told_as_undecided() {
     for parameters in ["", "m: Nat"] {
         let report = typecheck(&fill!(
             "${indexed}
-            let entry(${parameters}) -> Io({}) =>
+            def entry(${parameters}) -> Io({}) =>
                 let _ = within((n) =>
                     let k = key(n)!;
                     Monad/pure(Reads/read_once(k)))!;
@@ -622,10 +622,10 @@ fn an_escape_behind_a_guess_among_several_is_not_told() {
             satisfy (@k: Nat) -> Reads((i: Nat) => Slot(i, k)) {
                 read_once(s) => In { Io/pure(s.0) },
             }
-            let plain(@F: (Nat) -> Type, @n: Nat, _stream: F(n)) -> In(n, Nat) =>
+            def plain(@F: (Nat) -> Type, @n: Nat, _stream: F(n)) -> In(n, Nat) =>
                 In { Io/pure(0) };
-            let out(@A: Type, _body: (n: Nat, s: Slot(3, n)) -> A) -> Nat => 0;
-            let entry(m: Nat) -> Nat => out((n, s) => ${call}) + m;
+            def out(@A: Type, _body: (n: Nat, s: Slot(3, n)) -> A) -> Nat => 0;
+            def entry(m: Nat) -> Nat => out((n, s) => ${call}) + m;
             Io/pure(())
             "#,
             call

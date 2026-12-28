@@ -26,13 +26,13 @@ end
 /// `id : (A : Sort, a : A) -> A`, leaving its one sort to its caller under `${node}`, and `id` used at `Type` and at `Prop`.
 const USED_AT_BOTH: &str = r#"
 #{${node}universe_context = {quality_count = 1}}
-let /id: (A: Sort, a: A) -> A =
+def /id: (A: Sort, a: A) -> A =
     (A: Sort, a: A) => a;
 
-let /at_data: #NatType =
+def /at_data: #NatType =
     (#{universes = {qualities = [Type]}} /id)(#NatType, 0);
 
-let /at_proof: #{node = InductType} /Held() =
+def /at_proof: #{node = InductType} /Held() =
     (#{universes = {qualities = [Prop]}} /id)(
         #{node = InductType} /Held(),
         #{node = Variant} /Held/qed());
@@ -41,14 +41,14 @@ let /at_proof: #{node = InductType} /Held() =
 /// `back : (A : Sort) -> ${sort} = (A) => A`, leaving its one sort to its caller under `${node}`: well typed at the sorts `${sort}` holds.
 const BACK: &str = r#"
 #{${node}universe_context = {quality_count = 1}}
-let /back: (A: Sort) -> ${sort} =
+def /back: (A: Sort) -> ${sort} =
     (A: Sort) => A;
 "#;
 
 /// `id : (A : Sort, a : A) -> A`, leaving its one sort to its caller.
 const ID: &str = r#"
 #{universe_context = {quality_count = 1}}
-let /id: (A: Sort, a: A) -> A =
+def /id: (A: Sort, a: A) -> A =
     (A: Sort, a: A) => a;
 "#;
 #[test]
@@ -78,7 +78,7 @@ fn a_declaration_ill_typed_at_one_sort_alone_is_refused_at_it() {
                 "a registry entry",
                 fill!(
                     r#"
-let /only: (X: ${sort}) -> ${sort} =
+def /only: (X: ${sort}) -> ${sort} =
     (X: ${sort}) => X;
 
 #{universe_context = {quality_count = 1}}
@@ -141,7 +141,7 @@ fn an_occurrence_states_every_sort_its_declaration_leaves() {
     let cases: [(&str, String, Expected); 3] = [
         (
             "no sort stated",
-            fill!("${ID}\nlet /user: #NatType = /id(#NatType, 0);", ID),
+            fill!("${ID}\ndef /user: #NatType = /id(#NatType, 0);", ID),
             |error| {
                 matches!(
                     error,
@@ -157,10 +157,10 @@ fn an_occurrence_states_every_sort_its_declaration_leaves() {
             "one sort stated of two",
             r#"
 #{universe_context = {quality_count = 2}}
-let /both: (A: Sort, B: #{quality = Param(1)} Sort, a: A) -> A =
+def /both: (A: Sort, B: #{quality = Param(1)} Sort, a: A) -> A =
     (A: Sort, B: #{quality = Param(1)} Sort, a: A) => a;
 
-let /user: #NatType =
+def /user: #NatType =
     (#{universes = {qualities = [Type]}} /both)(#NatType, #NatType, 0);
 "#
             .to_string(),
@@ -178,7 +178,7 @@ let /user: #NatType =
         (
             "a parameter stated by a declaration that leaves none",
             fill!(
-                "${ID}\nlet /user: #NatType = (#{universes = {qualities = [Param(0)]}} /id)(#NatType, 0);",
+                "${ID}\ndef /user: #NatType = (#{universes = {qualities = [Param(0)]}} /id)(#NatType, 0);",
                 ID
             ),
             |error| matches!(error, Error::OpenSort(_)),
@@ -200,7 +200,7 @@ fn a_sort_past_the_ones_a_declaration_leaves_is_refused() {
     let verdicts = text_refusals(
         r#"
 #{universe_context = {quality_count = 1}}
-let /past: (A: #{quality = Param(1)} Sort) -> #{quality = Param(1)} Sort =
+def /past: (A: #{quality = Param(1)} Sort) -> #{quality = Param(1)} Sort =
     (A: #{quality = Param(1)} Sort) => A;
 "#,
     );
@@ -224,10 +224,10 @@ induct /Box(A: Sort): pub Type
 | box(a: A)
 end
 ${HELD}
-let /a_number: #{node = InductType, universes = {qualities = [Type]}} /Box(#NatType) =
+def /a_number: #{node = InductType, universes = {qualities = [Type]}} /Box(#NatType) =
     #{node = Variant, universes = {qualities = [Type]}} /Box/box(@#NatType, 0);
 
-let /a_proof:
+def /a_proof:
     #{node = InductType, universes = {qualities = [Prop]}}
     /Box(#{node = InductType} /Held()) =
     #{node = Variant, universes = {qualities = [Prop]}}
@@ -250,7 +250,7 @@ induct /Tagged: pub Type
 | tag()
 end
 
-let /coerce: (x: #{node = InductType, universes = {qualities = [Prop]}} /Tagged()) ->
+def /coerce: (x: #{node = InductType, universes = {qualities = [Prop]}} /Tagged()) ->
     #{node = InductType, universes = {qualities = [${to}]}}
     /Tagged() =
     (x: #{node = InductType, universes = {qualities = [Prop]}} /Tagged()) => x;
@@ -289,7 +289,7 @@ fn a_recursive_group_is_used_at_a_type_and_at_a_proposition() {
 fn a_declaration_leaves_no_more_sorts_than_the_limit() {
     let stated = UniverseContext::QUALITY_LIMIT + 1;
     let verdicts = text_refusals(&fill!(
-        "#{universe_context = {quality_count = ${stated}}}\nlet /many: #NatType = 0;",
+        "#{universe_context = {quality_count = ${stated}}}\ndef /many: #NatType = 0;",
         stated
     ));
 
@@ -313,7 +313,7 @@ induct /Two: pub Prop
 end
 
 #{universe_context = {quality_count = 1}}
-let /pick: (A: Sort, t: #{node = InductType} /Two(), x: A, y: A) -> A =
+def /pick: (A: Sort, t: #{node = InductType} /Two(), x: A, y: A) -> A =
     (A: Sort, t: #{node = InductType} /Two(), x: A, y: A) =>
         #{goal = A, cases = {family = /Two}} match t | a() => x | b() => y end;
 "#,
@@ -356,7 +356,7 @@ fn a_recursion_into_a_sort_left_to_its_caller_is_asked_for_a_value_as_any_other(
         fill!(
             r#"
 #{rec = /spin, universe_context = {quality_count = 1}${stated}}
-let /spin: (A: Sort, ${parameter}n: #NatType) -> A =
+def /spin: (A: Sort, ${parameter}n: #NatType) -> A =
     (A: Sort, ${parameter}n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(A, ${argument}n);
 "#,
             parameter,
@@ -383,7 +383,7 @@ fn a_group_stating_a_sort_its_context_does_not_leave_is_refused() {
     let verdicts = text_refusals(
         r#"
 #{rec = /id}
-let /id: (A: Sort, a: A) -> A =
+def /id: (A: Sort, a: A) -> A =
     (A: Sort, a: A) => a;
 "#,
     );
@@ -403,7 +403,7 @@ fn a_value_sort_is_stated_as_every_assignment_reaches_it() {
     let rechecked = text_certified(
         r#"
 #{universe_context = {quality_count = 1}, value_sort = #{quality = Param(1)} Sort}
-let /T: Type =
+def /T: Type =
     #NatType;
 "#,
     );
@@ -484,7 +484,7 @@ induct /Lv(
             match h | refl(@z) => #NatType end)
 end
 
-let /coerce: (
+def /coerce: (
     A: Type,
     x: A,
     y: A,

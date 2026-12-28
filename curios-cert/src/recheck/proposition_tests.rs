@@ -19,27 +19,27 @@ end
 induct /False: pub Prop
 end
 
-let /unbox: (b: #{node = InductType} /Box()) -> Type =
+def /unbox: (b: #{node = InductType} /Box()) -> Type =
     (b: #{node = InductType} /Box()) => #{goal = Type, cases = {family = /Box}} match b | mk(a) => a end;
 
-let /boxes_equal: (A: Type, B: Type) ->
+def /boxes_equal: (A: Type, B: Type) ->
     #{node = InductType}
     /Eq(#{node = InductType} /Box())(#{node = Variant} /Box/mk(A), #{node = Variant} /Box/mk(B)) =
     (A: Type, B: Type) =>
         #{node = Variant} /Eq/refl(@#{node = InductType} /Box(), #{node = Variant} /Box/mk(A));
 
-let /types_equal: (A: Type, B: Type) -> #{node = InductType} /Eq(Type)(A, B) =
+def /types_equal: (A: Type, B: Type) -> #{node = InductType} /Eq(Type)(A, B) =
     (A: Type, B: Type) =>
         #{goal = #{node = InductType} /Eq(Type)(/unbox(#{node = Variant} /Box/mk(A)), /unbox(#{node = Variant} /Box/mk(B))), cases = {family = /Eq}}
         match /boxes_equal(A, B)
         | refl(z) => #{node = Variant} /Eq/refl(@Type, /unbox(z))
         end;
 
-let /cast: (A: Type, B: Type, v: A) -> B =
+def /cast: (A: Type, B: Type, v: A) -> B =
     (A: Type, B: Type, v: A) =>
         (#{goal = (w: A) -> B, cases = {family = /Eq}} match /types_equal(A, B) | refl(z) => (w2: z) => w2 end)(v);
 
-let /forged: #{node = InductType} /False() =
+def /forged: #{node = InductType} /False() =
     /cast({}, #{node = InductType} /False(), ());
 
 /forged
@@ -70,7 +70,7 @@ end
 
 foreign /exit(@A: Type, #ByteType) -> A;
 
-let /bad: #{node = InductType} /Held() =
+def /bad: #{node = InductType} /Held() =
     #{node = Variant} /Held/qed(${carried});
 "#;
 
@@ -116,12 +116,12 @@ struct /Wrap(b: #BoolType): pub Prop {
     held: #{goal = Prop} match b | false => #NatType | true => #NatType end,
 }
 
-let /forged:
+def /forged:
     #{node = InductType}
     /Eq(#{node = StructType} /Wrap(true))(/Wrap(true) { 0 }, /Wrap(true) { 1 }) =
     #{node = Variant} /Eq/refl(@#{node = StructType} /Wrap(true), /Wrap(true) { 0 });
 
-let /cast: (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1) =
+def /cast: (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1) =
     #{goal =
         (w: #{node = InductType} /Held()(#{field = Struct(/Wrap, 0)} (/Wrap(true) { 0 }).0)) ->
             #{node = InductType}
@@ -130,10 +130,10 @@ let /cast: (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(
     | refl(z) => (w2: #{node = InductType} /Held()(#{field = Struct(/Wrap, 0)} z.0)) => w2
     end;
 
-let /held: #{node = InductType} /Held()(1) =
+def /held: #{node = InductType} /Held()(1) =
     /cast(#{node = Variant} /Held/yes());
 
-let /boom: #{node = InductType} /False() =
+def /boom: #{node = InductType} /False() =
     #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 "#;
 
@@ -176,7 +176,7 @@ struct /Wrap(b: #BoolType): pub Prop {
     end,
 }
 
-let /wrapped: #{node = StructType} /Wrap(true) =
+def /wrapped: #{node = StructType} /Wrap(true) =
     /Wrap(true) { #{node = Variant} /True/qed() };
 "#;
 
@@ -193,17 +193,17 @@ induct /Vouched: pub Prop
 end
 
 #{rec = /lemma}
-let /lemma: #{node = InductType} /Vouched() =
+def /lemma: #{node = InductType} /Vouched() =
     #{node = Variant} /Vouched/qed(());
 
-let /corollary: #{node = InductType} /Vouched() =
+def /corollary: #{node = InductType} /Vouched() =
     /lemma;
 "#;
 
 /// The group of one member `lemma : Nat = 2`, marked a proof.
 const A_GROUP_MARKED_A_PROOF_AT_NAT: &str = r#"
 #{rec = /lemma, proof = true}
-let /lemma: #NatType =
+def /lemma: #NatType =
     2;
 "#;
 
@@ -222,8 +222,8 @@ fn a_groups_member_is_stated_a_proof_where_its_type_is_a_proposition() {
 /// `/T` is `Bool`, written with a decorator stating that its value is a proposition, and the term this closes with is one at `/H(false)` built from one at `/H(true)`.
 const FORGED_VALUE_SORT: &str = r#"
 #{value_sort = Prop}
-let /T : Type = #BoolType;
-let /H : (x: /T) -> Prop = (x: /T) => /std/Bool/Holds(x);
+def /T : Type = #BoolType;
+def /H : (x: /T) -> Prop = (x: /T) => /std/Bool/Holds(x);
 ((h: /H(false)) => h)(
     ((k: /H(true)) => k)(
         #{node = Variant}
@@ -259,7 +259,7 @@ const A_PAYLOAD_AT_THE_CALLERS_SORT: &str = r#"
 induct /Box(A: Sort): pub Prop
 | box(x: A)
 end
-let /H : (
+def /H : (
     b:
         #{node = InductType, universes = {qualities = [Type]}}
         /Box(#BoolType)
@@ -318,7 +318,7 @@ struct /Box: pub Type {
         /std/Bool/False()
 }
 #{rec = /spin}
-let /spin : (u: {}) ->
+def /spin : (u: {}) ->
     #{node = StructType}
     /Box() =
     (u: {}) => /spin(u);
@@ -335,21 +335,21 @@ concept /Lawful(A: Type): pub Type {
         #{node = InductType}
         /std/Bool/False()
 }
-let /in_a_let : #NatType =
+def /in_a_let : #NatType =
     (let q:
         #{node = InductType}
         /std/Bool/False() =
         #{field = Struct(/Box, 0)}
         (/spin(())).0;
     0);
-let /in_a_field :
+def /in_a_field :
     #{node = StructType}
     /Box() =
     /Box {
         #{field = Struct(/Box, 0)}
         (/spin(())).0
     };
-let /in_a_payload :
+def /in_a_payload :
     #{node = InductType}
     /Wit() =
     #{node = Variant}
@@ -357,7 +357,7 @@ let /in_a_payload :
         #{field = Struct(/Box, 0)}
         (/spin(())).0
     );
-let /take : (
+def /take : (
     @p:
         #{node = InductType}
         /std/Bool/False()
@@ -367,9 +367,9 @@ let /take : (
             #{node = InductType}
             /std/Bool/False()
     ) => 0;
-let /in_an_implicit : #NatType =
+def /in_an_implicit : #NatType =
     /take(@#{field = Struct(/Box, 0)} (/spin(())).0);
-let /in_a_method :
+def /in_a_method :
     #{node = StructType}
     /Lawful(#NatType) =
     /Lawful(#NatType) {
@@ -379,7 +379,7 @@ let /in_a_method :
             (/spin(())).0
     };
 #{kind = Test}
-let /in_a_test : #NatType =
+def /in_a_test : #NatType =
     (let q:
         #{node = InductType}
         /std/Bool/False() =
@@ -412,7 +412,7 @@ const A_PROPOSITION_AT_A_TYPE_PARAMETER: &str = r#"
 induct /Holder(A: Type): pub Type
 | hold(a: A)
 end
-let /held : Type =
+def /held : Type =
     #{node = InductType}
     /Holder(
         #{node = InductType}
@@ -463,10 +463,10 @@ induct /Accessible(
         /Accessible(A, R)(y)
 ): (x)
 end
-let /R : (y: #NatType, x: #NatType) -> Prop =
+def /R : (y: #NatType, x: #NatType) -> Prop =
     (y: #NatType, x: #NatType) => /std/Bool/Holds(#NatLe(#NatAdd(x, 1), y));
 #{rec = /f}
-let /f : (
+def /f : (
     n: #NatType,
     lt: (k: #NatType) -> /std/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
     a:

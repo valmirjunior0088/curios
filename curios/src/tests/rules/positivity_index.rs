@@ -15,7 +15,7 @@ fn an_indexed_family_recursing_at_a_computed_index_is_admitted() {
         | more(@m : Nat, rest : Run(m)) : (m + 1)
         end
 
-        let two : Run(2) = Run/more(Run/more(Run/stop()));
+        def two : Run(2) = Run/more(Run/more(Run/stop()));
 
         match two
         | more(@_, _) => /std/print("indexed")

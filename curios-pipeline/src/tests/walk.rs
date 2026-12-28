@@ -21,7 +21,7 @@ induct Tone: Type
 | hush()
 end
 
-let said: Str = Spoken/spoken(Tone/hush());
+def said: Str = Spoken/spoken(Tone/hush());
 
 satisfy Spoken(Tone) {
     spoken(_) => "hush",
@@ -97,12 +97,12 @@ fn a_recursion_its_texts_show_is_asked_for_whole_at_its_first_cycle() {
         let called = (0..size)
             .map(|index| {
                 format!(
-                    "let g{index}(n: Nat) -> Nat => match n | 0 => {index} | p + 1 => f(p) end;\n"
+                    "def g{index}(n: Nat) -> Nat => match n | 0 => {index} | p + 1 => f(p) end;\n"
                 )
             })
             .collect::<String>();
         let told = walked(&format!(
-            "use /std/{{Nat}}\n\npub let f(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => {calls} end;\n{called}"
+            "use /std/{{Nat}}\n\npub def f(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => {calls} end;\n{called}"
         ));
         assert_eq!(told.last(), Some(&(size + 1, size + 1, None)));
 

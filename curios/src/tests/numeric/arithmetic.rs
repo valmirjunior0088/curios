@@ -8,14 +8,14 @@ fn a_root_on_no_measure_stays_folded_in_a_type_and_the_library_s_arithmetic_is_a
     let refused = r#"
         use /std/{Nat, Str}
         use /std/Bool/{True, Holds}
-        let root(n: Nat, x: Nat) -> Nat =>
+        def root(n: Nat, x: Nat) -> Nat =>
             match x
             | 0 => 0
             | xp + 1 =>
                 let y = (x + n / (xp + 1)) / 2;
                 match y < x | true => root(n, y) | false => x end
             end;
-        let claim(h: Holds(root(16, 8) <= 4)) -> Nat => 0;
+        def claim(h: Holds(root(16, 8) <= 4)) -> Nat => 0;
         /std/print(Nat/to_str(claim(True/qed())))
         "#;
     let refusal = error(refused);
@@ -28,9 +28,9 @@ fn a_root_on_no_measure_stays_folded_in_a_type_and_the_library_s_arithmetic_is_a
     let accepted = r#"
         use /std/{Nat, Str}
         use /std/Bool/{True, Holds}
-        let halved: Holds(Nat/log2(1024) <= 10) = True/qed();
-        let divided: Holds(Nat/gcd(4, 6) <= 2) = True/qed();
-        let rooted: Holds(Nat/sqrt(16) <= 4) = True/qed();
+        def halved: Holds(Nat/log2(1024) <= 10) = True/qed();
+        def divided: Holds(Nat/gcd(4, 6) <= 2) = True/qed();
+        def rooted: Holds(Nat/sqrt(16) <= 4) = True/qed();
         /std/print("ok")
         "#;
     assert_eq!(run(accepted), b"ok");

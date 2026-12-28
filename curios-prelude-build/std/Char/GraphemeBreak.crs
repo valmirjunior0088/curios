@@ -49,5 +49,5 @@ satisfy Spell(GraphemeBreak) {
 }
 
 --- `c`'s class.
-pub let of(c: Char) -> GraphemeBreak =>
+pub def of(c: Char) -> GraphemeBreak =>
     ClusterBreak/of(c).grapheme;

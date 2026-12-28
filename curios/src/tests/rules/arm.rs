@@ -8,7 +8,7 @@ fn a_recursive_call_at_the_predecessor_is_typed_there() {
     control(
         r#"
         use /std/{Nat, List}
-        let bogus(n : Nat) -> List/Sized(Nat, n) =>
+        def bogus(n : Nat) -> List/Sized(Nat, n) =>
             match n
             | 0 => List/Sized/nil()
             | k + 1 => List/Sized/cons(k, bogus(k))
@@ -35,7 +35,7 @@ fn a_dispatch_default_is_checked_at_its_scrutinee() {
     control(
         r#"
         use /std/{Nat, Eq}
-        let bogus(n : Nat) -> Eq()(n, n) =>
+        def bogus(n : Nat) -> Eq()(n, n) =>
             match n
             | 0 => Eq/refl()
             | _ => Eq/refl()
@@ -56,7 +56,7 @@ fn a_boolean_arm_is_checked_at_its_own_case() {
     control(
         r#"
         use /std/{Bool, Eq}
-        let bogus(b : Bool) -> Eq()(Bool/not(Bool/not(b)), b) =>
+        def bogus(b : Bool) -> Eq()(Bool/not(Bool/not(b)), b) =>
             match b
             | true => Eq/refl()
             | false => Eq/refl()
@@ -80,7 +80,7 @@ fn a_dispatch_literal_arm_is_checked_at_that_literal() {
     control(
         r#"
         use /std/{Nat, Eq}
-        let bogus(n : Nat) -> Eq()(n, n) =>
+        def bogus(n : Nat) -> Eq()(n, n) =>
             match n
             | 0 => Eq/refl()
             | 1 => Eq/refl()
@@ -104,7 +104,7 @@ fn a_guard_at_most_does_not_answer_the_strict_comparison() {
         use /std/{Nat}
         use /std/Bool/{True, Holds}
 
-        let strict(x: Nat, y: Nat, h: Holds(x <= y)) -> Holds(x <= y) =>
+        def strict(x: Nat, y: Nat, h: Holds(x <= y)) -> Holds(x <= y) =>
             match x <= y | true => True/qed() | false => match h end end;
 
         /std/print(Nat/to_str(0))
@@ -123,7 +123,7 @@ fn what_an_arms_equation_holds_one_is_apart_after_the_arm() {
     control(r#"
         use /std/{Nat, Eq}
 
-        let leak(f: (Nat) -> Nat, h: (Nat) -> Nat, x: Nat) -> Eq()(f(h(x)), f(h(x))) =>
+        def leak(f: (Nat) -> Nat, h: (Nat) -> Nat, x: Nat) -> Eq()(f(h(x)), f(h(x))) =>
             let warm: Nat = match h(x) | 0 => let seen: Eq()(f(h(x)), f(0)) = Eq/refl(); 0 | k + 1 => 0 end;
             Eq/refl();
 
@@ -140,8 +140,8 @@ fn a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split() 
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
 
-        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let leak(c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), guard: Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> True =>
+        def F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        def leak(c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), guard: Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> True =>
             match h(p, q)
             | _ + 1 => match nought end
             | 0 =>
@@ -166,8 +166,8 @@ fn a_guard_settled_in_one_arm_of_a_split_answers_nothing_in_the_other() {
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
 
-        let F(c: Bool) -> Type => match c | false => {} | true => Nat end;
-        let leak(c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), guard: Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> True =>
+        def F(c: Bool) -> Type => match c | false => {} | true => Nat end;
+        def leak(c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), guard: Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> True =>
             match h(p, q)
             | _ + 1 => match nought end
             | 0 =>
@@ -195,10 +195,10 @@ fn a_float_equality_arm_learns_no_equation_of_its_operands() {
         use /std/{Flt, Eq}
         use /std/Bool/{True, Holds}
 
-        let eq_of_eql(a: Flt, b: Flt, h: Holds(Flt/eql(a, b))) -> Holds(Flt/eql(a, b)) =>
+        def eq_of_eql(a: Flt, b: Flt, h: Holds(Flt/eql(a, b))) -> Holds(Flt/eql(a, b)) =>
             match Flt/eql(a, b) | true => True/qed() | false => match h end end;
 
-        let _same: Holds(Flt/eql(+0.0, -0.0)) = eq_of_eql(+0.0, -0.0, True/qed());
+        def _same: Holds(Flt/eql(+0.0, -0.0)) = eq_of_eql(+0.0, -0.0, True/qed());
 
         /std/print("ok")
         "#,
@@ -207,7 +207,7 @@ fn a_float_equality_arm_learns_no_equation_of_its_operands() {
     .refused(&[
         ("-> Holds(Flt/eql(a, b)) =>", "-> Eq()(a, b) =>"),
         ("| true => True/qed()", "| true => Eq/refl()"),
-        ("let _same: Holds(Flt/eql(+0.0, -0.0))", "let _forged: Eq()(+0.0, -0.0)"),
+        ("def _same: Holds(Flt/eql(+0.0, -0.0))", "def _forged: Eq()(+0.0, -0.0)"),
     ])
     .by_elaborator_in(
         "/eq_of_eql",
@@ -223,10 +223,10 @@ fn a_false_float_comparison_arm_learns_no_mirror() {
         use /std/{Nat, Bool, prove}
         use /std/Bool/{True, Holds}
 
-        let mirror(a: Nat, b: Nat, h: Holds(Bool/not(Nat/lt(a, b)))) -> Holds(Nat/le(b, a)) =>
+        def mirror(a: Nat, b: Nat, h: Holds(Bool/not(Nat/lt(a, b)))) -> Holds(Nat/le(b, a)) =>
             match Nat/lt(a, b) | true => match h end | false => prove() end;
 
-        let _mirrored: Holds(Nat/le(1, 2)) = mirror(2, 1, True/qed());
+        def _mirrored: Holds(Nat/le(1, 2)) = mirror(2, 1, True/qed());
 
         /std/print("ok")
         "#,
@@ -240,8 +240,8 @@ fn a_false_float_comparison_arm_learns_no_mirror() {
         ),
         ("match Nat/lt(a, b) |", "match Flt/lt(a, b) |"),
         (
-            "let _mirrored: Holds(Nat/le(1, 2)) = mirror(2, 1, True/qed());",
-            "let _forged: Holds(Flt/le(1.0, +nan.0)) = mirror(+nan.0, 1.0, True/qed());",
+            "def _mirrored: Holds(Nat/le(1, 2)) = mirror(2, 1, True/qed());",
+            "def _forged: Holds(Flt/le(1.0, +nan.0)) = mirror(+nan.0, 1.0, True/qed());",
         ),
     ])
     .by_elaborator_in(
@@ -257,7 +257,7 @@ fn a_literal_dispatch_reads_no_float() {
         r#"
         use /std/{Nat}
 
-        let tag(f: Nat) -> Nat => match f | 0 => 1 | _ => 0 end;
+        def tag(f: Nat) -> Nat => match f | 0 => 1 | _ => 0 end;
 
         /std/print(Nat/to_str(tag(0)))
         "#,
@@ -290,9 +290,9 @@ fn a_case_reads_its_own_familys_parameter_in_a_group() {
         | base()
         end
 
-        let f(x: A(1)) -> Nat => match x | mkA(h, _) => 1 end;
+        def f(x: A(1)) -> Nat => match x | mkA(h, _) => 1 end;
 
-        let forged: Nat = f(A/mkA(True/qed(), B/base()));
+        def forged: Nat = f(A/mkA(True/qed(), B/base()));
 
         /std/print(Nat/to_str(forged))
         "#,
@@ -301,7 +301,7 @@ fn a_case_reads_its_own_familys_parameter_in_a_group() {
     .refused(&[
         ("f(x: A(1)) -> Nat", "f(x: A(0)) -> False"),
         ("mkA(h, _) => 1", "mkA(h, _) => h"),
-        ("let forged: Nat", "let forged: False"),
+        ("def forged: Nat", "def forged: False"),
         ("Nat/to_str(forged)", "\"FORGED\""),
     ])
     .by_elaborator_in("/forged", |error| {
@@ -316,9 +316,9 @@ fn a_guard_settled_under_an_inner_arms_equation_answers_nothing_after_that_arm()
         use /std/{Nat, Bool, Eq}
         use /std/Bool/{True, Holds}
 
-        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
-        let leak(g: (Bool) -> Bool, c: Bool, h: (F(g(c))) -> Nat, k: (Nat) -> Bool, p: F(g(c)), q: F(g(c)), at: Eq()(h(p), h(q))) -> True =>
+        def F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        def same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
+        def leak(g: (Bool) -> Bool, c: Bool, h: (F(g(c))) -> Nat, k: (Nat) -> Bool, p: F(g(c)), q: F(g(c)), at: Eq()(h(p), h(q))) -> True =>
             match (match same(at) | true => k(0) | false => k(1) end)
             | true =>
                 let split: {} = match g(c) | false => () | true => let one: Holds(k(0)) = True/qed(); () end;
@@ -341,7 +341,7 @@ fn a_refused_arm_is_not_withdrawn_by_its_siblings_equation() {
         use /std/{Nat, Bool}
         use /std/Bool/{True, False, Holds}
 
-        let w(g: (Bool) -> Bool, e: Bool, h: Holds(g(e))) -> Holds(g(e)) =>
+        def w(g: (Bool) -> Bool, e: Bool, h: Holds(g(e))) -> Holds(g(e)) =>
             match g(e)
             | false => let k: Holds(g(e) == false) = True/qed(); match h end
             | true => True/qed()
@@ -362,8 +362,8 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
         use /std/{Nat, Bool}
         use /std/Bool/{True, False, Holds}
 
-        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> P(k) =>
+        def F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        def f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> P(k) =>
             match h(p, q)
             | _ + 1 => match nought end
             | 0 =>
@@ -384,7 +384,7 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
             ("into: (Holds(true || k(0))) -> P(k)", "into: (Holds(k(0))) -> P(k)"),
             ("let inside: Holds(k(0)) =", "let inside: Holds(true || k(0)) ="),
             ("let after: Holds(true || k(0)) =", "let after: Holds(k(0)) ="),
-            ("let forged = f;", "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, (x: Nat, _y: Nat) => x, (n: Nat) => n == 1, 0, 1, True/qed(), (x: Holds(0 == 1)) => x)(True/qed());"),
+            ("let forged = f;", "def forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, (x: Nat, _y: Nat) => x, (n: Nat) => n == 1, 0, 1, True/qed(), (x: Holds(0 == 1)) => x)(True/qed());"),
         ])
         .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
 }
@@ -397,8 +397,8 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
 
-        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> P(k) =>
+        def F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        def f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c), F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), nought: Holds(h(p, q) == 0), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(q, p) | 0 => k(0) | _ => k(1) end)) -> P(k) =>
             match h(p, q)
             | _ + 1 => match nought end
             | 0 =>
@@ -421,7 +421,7 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
         ("let after: Holds(true || k(0))", "let after: Holds(k(0))"),
         (
             "/std/print(\"ok\")",
-            "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, true, (x: Nat, _y: Nat) => x, (n: Nat) => n == 1, 0, 1, True/qed(), (x: Holds(0 == 1)) => x)(True/qed());\n\n        /std/print(\"ok\")",
+            "def forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, true, (x: Nat, _y: Nat) => x, (n: Nat) => n == 1, 0, 1, True/qed(), (x: Holds(0 == 1)) => x)(True/qed());\n\n        /std/print(\"ok\")",
         ),
     ])
     .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
@@ -435,10 +435,10 @@ fn a_float_comparisons_mirror_is_not_read_under_its_false_arm() {
         use /std/{Nat, Bool, prove}
         use /std/Bool/{True, False, Holds}
 
-        pub let M(b: Bool, x: Nat, y: Nat) -> Prop =>
+        pub def M(b: Bool, x: Nat, y: Nat) -> Prop =>
             match b | true => True | false => Holds(Nat/le(y, x)) end;
 
-        pub let f(x: Nat, y: Nat) -> M(Nat/lt(x, y), x, y) =>
+        pub def f(x: Nat, y: Nat) -> M(Nat/lt(x, y), x, y) =>
             match Nat/lt(x, y) | true => True/qed() | false => prove() end;
 
         let forged = f;
@@ -456,7 +456,7 @@ fn a_float_comparisons_mirror_is_not_read_under_its_false_arm() {
             "f(x: Flt, y: Flt) -> M(Flt/lt(x, y), x, y)",
         ),
         ("match Nat/lt(x, y) |", "match Flt/lt(x, y) |"),
-        ("let forged = f;", "let forged: False = f(+nan.0, 0.0);"),
+        ("let forged = f;", "def forged: False = f(+nan.0, 0.0);"),
     ])
     .by_elaborator_in("/f", |error| {
         matches!(error, Error::UndischargedBound { .. })
@@ -471,7 +471,7 @@ fn a_character_dispatch_default_is_checked_at_its_scrutinee() {
         use /std/{Char}
         use /std/Bool/{True, Holds}
 
-        let bogus(c: Char) -> Holds(true || c == 'a') =>
+        def bogus(c: Char) -> Holds(true || c == 'a') =>
             match c
             | 'a' => True/qed()
             | _ => True/qed()
@@ -495,7 +495,7 @@ fn a_string_arm_is_checked_at_the_bytes_it_read() {
         use /std/{Str}
         use /std/Bool/{True, Holds}
 
-        let bogus(s: Str, h: Holds(s == s)) -> Holds(s == s) =>
+        def bogus(s: Str, h: Holds(s == s)) -> Holds(s == s) =>
             match s
             | "ab" => True/qed()
             | "a" => True/qed()
@@ -523,7 +523,7 @@ fn a_guards_fall_through_is_checked_where_the_guard_failed() {
         use /std/{Char}
         use /std/Bool/{True, Holds}
 
-        let bogus(c: Char) -> Holds(true || c == 'a') =>
+        def bogus(c: Char) -> Holds(true || c == 'a') =>
             match c
             | x, x == 'a' => True/qed()
             | _ => True/qed()
@@ -547,7 +547,7 @@ fn a_bind_guards_fall_through_is_checked_where_its_string_was_missed() {
         use /std/{Str}
         use /std/Bool/{True, Holds}
 
-        let bogus(s: Str, g: (Str) -> Str) -> Holds(true || g(s) == "ok") =>
+        def bogus(s: Str, g: (Str) -> Str) -> Holds(true || g(s) == "ok") =>
             match s
             | x, let "ok" = g(x) => True/qed()
             | _ => True/qed()
@@ -574,9 +574,9 @@ fn a_character_dispatch_on_a_type_an_arm_reduces_is_checked_at_its_scrutinee() {
         use /std/{Bool, Char, Nat}
         use /std/Bool/{True, Holds}
 
-        let T(b: Bool) -> Type => match b | true => Char | false => Nat end;
+        def T(b: Bool) -> Type => match b | true => Char | false => Nat end;
 
-        let bogus(g: (Nat) -> Bool, n: Nat, x: T(g(n))) -> Holds(match g(n) | true => true || x == 'a' | false => true end) =>
+        def bogus(g: (Nat) -> Bool, n: Nat, x: T(g(n))) -> Holds(match g(n) | true => true || x == 'a' | false => true end) =>
             match g(n)
             | true =>
                 match x
@@ -603,9 +603,9 @@ fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
         use /std/{Nat, Bool, Char, Eq}
         use /std/Bool/{True, Holds}
 
-        let F(n: Nat) -> Type => match n | 'a' => {} | _ => Nat end;
-        let same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
-        let leak(c: Char, h: (F(Char/to_nat(c))) -> Nat, k: (Nat) -> Bool, p: F(Char/to_nat(c)), q: F(Char/to_nat(c)), at: Eq()(h(p), h(q))) -> True =>
+        def F(n: Nat) -> Type => match n | 'a' => {} | _ => Nat end;
+        def same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
+        def leak(c: Char, h: (F(Char/to_nat(c))) -> Nat, k: (Nat) -> Bool, p: F(Char/to_nat(c)), q: F(Char/to_nat(c)), at: Eq()(h(p), h(q))) -> True =>
             match (match same(at) | true => k(0) | false => k(1) end)
             | true =>
                 let split: {} = match c | 'a' => let one: Holds(k(0)) = True/qed(); () | _ => () end;
@@ -628,7 +628,7 @@ fn a_projection_refined_through_a_lets_definition_answers_nothing_in_a_sibling_a
         use /std/{Nat}
         use /std/Bool/{True, Holds}
 
-        let pair(n: Nat, g: (Nat) -> {Nat, Nat}) -> Nat =>
+        def pair(n: Nat, g: (Nat) -> {Nat, Nat}) -> Nat =>
             let p = g(n);
             match p
             | (3, _) =>
@@ -654,19 +654,19 @@ fn a_value_stays_what_it_computes_to_where_an_arm_assumed_another() {
         r#"
         use /std/{Nat, Option, List, Eq, prove}
 
-        let pick(@A: Type, k: Nat, x: A) -> Option(A) =>
+        def pick(@A: Type, k: Nat, x: A) -> Option(A) =>
             match k | 0 => Option/none() | _ + 1 => Option/some(x) end;
 
-        let rep(@A: Type, k: Nat, x: A) -> List(A) =>
+        def rep(@A: Type, k: Nat, x: A) -> List(A) =>
             match k | 0 => [] | _ + 1 => [x] end;
 
-        let picked(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(pick(k, x), Option/none()) =>
+        def picked(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(pick(k, x), Option/none()) =>
             match pick(k, x)
             | none() => match e | refl() => Eq/refl() end
             | some(_) => match e | refl() => prove() end
             end;
 
-        let repeated(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(rep(k, x), []) =>
+        def repeated(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(rep(k, x), []) =>
             match rep(k, x)
             | [] => match e | refl() => Eq/refl() end
             | [_, .._] => match e | refl() => prove() end
@@ -703,21 +703,21 @@ fn what_is_read_of_a_value_is_what_it_holds_in_an_arm_as_above_it() {
 
         struct Held: pub Type { held: Option(Nat), left: Nat }
 
-        let get(o: Option(Nat)) -> Nat => match o | some(x) => x | none() => 0 end;
-        let wrap(n: Nat) -> Option(Nat) => Option/some(n);
-        let hold(n: Nat) -> Held => Held { held = Option/some(n), left = n };
+        def get(o: Option(Nat)) -> Nat => match o | some(x) => x | none() => 0 end;
+        def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+        def hold(n: Nat) -> Held => Held { held = Option/some(n), left = n };
 
-        let above(g: (Nat) -> Nat, n: Nat) -> Nat =>
+        def above(g: (Nat) -> Nat, n: Nat) -> Nat =>
             let _: Eq()(get(Option/some(g(n))), g(n)) = Eq/refl();
             1;
 
-        let called(g: (Nat) -> Nat, n: Nat) -> Nat =>
+        def called(g: (Nat) -> Nat, n: Nat) -> Nat =>
             match wrap(g(n))
             | none() => 0
             | some(w) => let _: Eq()(get(Option/some(g(n))), g(n)) = Eq/refl(); w
             end;
 
-        let field(g: (Nat) -> Nat, n: Nat) -> Nat =>
+        def field(g: (Nat) -> Nat, n: Nat) -> Nat =>
             match hold(g(n)).held
             | none() => 0
             | some(w) => let _: Eq()(get(Option/some(g(n))), g(n)) = Eq/refl(); w
@@ -729,7 +729,7 @@ fn what_is_read_of_a_value_is_what_it_holds_in_an_arm_as_above_it() {
     );
     for (at, ending) in [
         ("above", "\n            1;"),
-        ("called", " w\n            end;\n\n        let field"),
+        ("called", " w\n            end;\n\n        def field"),
         ("field", " w\n            end;\n\n        /std/print"),
     ] {
         let claim = |other: &str| {
@@ -750,7 +750,7 @@ fn a_fact_between_two_matched_calls_is_read_alike_by_both_checkers() {
         r#"
         use /std/{Nat, Eq}
 
-        let f(g: (Nat) -> Nat, n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
+        def f(g: (Nat) -> Nat, n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
             match g(n)
             | 0 => 0
             | u + 1 =>
@@ -785,9 +785,9 @@ fn an_arm_at_a_literal_under_a_successor_gives_a_type_the_literal() {
         | of(n: Nat): (n)
         end
 
-        let five(_: Of(5)) -> Nat => 1;
+        def five(_: Of(5)) -> Nat => 1;
 
-        let f(n: Nat, at: Of(n)) -> Nat =>
+        def f(n: Nat, at: Of(n)) -> Nat =>
             match n
             | 0 => 0
             | _ + 1 => match n | 5 => five(at) | _ => 0 end
@@ -808,10 +808,10 @@ fn a_part_an_arm_names_is_the_part_the_value_holds_by_its_fact() {
         r#"
         use /std/{Nat, Option, Eq, prove}
 
-        let pick(@A: Type, k: Nat, x: A) -> Option(A) =>
+        def pick(@A: Type, k: Nat, x: A) -> Option(A) =>
             match k | 0 => Option/none() | _ + 1 => Option/some(x) end;
 
-        let picked(@A: Type, k: Nat, x: A, e: Eq()(k, 1)) -> Eq()(pick(k, x), Option/some(x)) =>
+        def picked(@A: Type, k: Nat, x: A, e: Eq()(k, 1)) -> Eq()(pick(k, x), Option/some(x)) =>
             match pick(k, x)
             | none() => match e | refl() => prove() end
             | some(_) => match e | refl() => prove() end
@@ -850,16 +850,16 @@ fn two_calls_that_compute_to_each_others_cases_are_each_what_they_compute_to() {
         | box(@k: Nat): (k)
         end
 
-        let plus(x: Nat, y: Nat) -> Nat => x + y;
-        let size(@k: Nat, b: Box(k)) -> Nat => match b | box(@j) => j end;
+        def plus(x: Nat, y: Nat) -> Nat => x + y;
+        def size(@k: Nat, b: Box(k)) -> Nat => match b | box(@j) => j end;
 
-        let f(n: Nat, m: Nat, k: Nat) -> Box(n + m) =>
+        def f(n: Nat, m: Nat, k: Nat) -> Box(n + m) =>
             match k | 0 => Box/box(@plus(n, m)) | _ + 1 => Box/box(@n + m) end;
 
-        let g(n: Nat, m: Nat, k: Nat) -> Box(plus(n, m)) =>
+        def g(n: Nat, m: Nat, k: Nat) -> Box(plus(n, m)) =>
             match k | 0 => Box/box(@n + m) | _ + 1 => Box/box(@plus(n, m)) end;
 
-        let traded(n: Nat, m: Nat, k: Nat, e: Eq()(k, 0)) -> Eq()(size(f(n, m, 0)), n + m) =>
+        def traded(n: Nat, m: Nat, k: Nat, e: Eq()(k, 0)) -> Eq()(size(f(n, m, 0)), n + m) =>
             match f(n, m, k)
             | box() =>
                 match g(n, m, k)
@@ -893,12 +893,12 @@ fn a_guard_at_a_case_a_value_could_not_be_is_not_worked_out_for_it() {
         fill!(
             r#"
             use /std/{Nat, Bool, Option, List, Eq}
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let after(n: Nat, o: Option(Nat)) -> Option(Nat) => match slow(n) | 0 => o | _ + 1 => Option/none() end;
-            let past(n: Nat, l: List(Nat)) -> List(Nat) => match slow(n) | 0 => l | _ + 1 => [] end;
-            let same(@A: Type, x: A) -> A => x;
-            let has(o: Option(Nat)) -> Bool => match o | some(_) => true | none() => false end;
-            let f(g: (Nat) -> Option(Nat), n: Nat, o: Option(Nat), l: List(Nat)) -> Nat => ${body};
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def after(n: Nat, o: Option(Nat)) -> Option(Nat) => match slow(n) | 0 => o | _ + 1 => Option/none() end;
+            def past(n: Nat, l: List(Nat)) -> List(Nat) => match slow(n) | 0 => l | _ + 1 => [] end;
+            def same(@A: Type, x: A) -> A => x;
+            def has(o: Option(Nat)) -> Bool => match o | some(_) => true | none() => false end;
+            def f(g: (Nat) -> Option(Nat), n: Nat, o: Option(Nat), l: List(Nat)) -> Nat => ${body};
             /std/print("")
             "#,
             body
@@ -946,12 +946,12 @@ fn facts_that_lead_round_are_each_answered_once() {
         r#"
         use /std/{Nat, Eq}
 
-        let pair(n: Nat) -> {Nat, Nat} => (n, 0);
-        let strict(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k + 1 end;
-        let down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
-        let same(n: Nat) -> Nat => n;
+        def pair(n: Nat) -> {Nat, Nat} => (n, 0);
+        def strict(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k + 1 end;
+        def down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+        def same(n: Nat) -> Nat => n;
 
-        let beside(
+        def beside(
             x: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat,
             p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat},
             a: Eq()(p.0, g(n)), b: Eq()(q.0, h(n)), c: Eq()(r.0, g(n)),
@@ -962,7 +962,7 @@ fn facts_that_lead_round_are_each_answered_once() {
                 let _: Eq()(x(n), h(n)) = Eq/refl(); 0
             end end end end end end;
 
-        let within(
+        def within(
             g: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, p: {Nat, Nat}, q: {Nat, Nat},
             a: Eq()(p.0, h(n)), b: Eq()(q.0, strict(g(n))),
             c: Eq()(p, pair(g(n))), d: Eq()(q, pair(h(n)))
@@ -987,7 +987,7 @@ fn a_scrutinee_no_arm_names_is_checked() {
     let bare = control(
         r#"
         use /std/{Nat, Map}
-        let bogus(n : Nat, m : Map(Nat, Nat)) -> Nat =>
+        def bogus(n : Nat, m : Map(Nat, Nat)) -> Nat =>
             match Map/length(m)
             | _ => n
             end;
@@ -1013,7 +1013,7 @@ fn a_scrutinee_no_arm_names_is_checked() {
     control(
         r#"
         use /std/{Nat, Map}
-        let bogus(n : Nat, m : Map(Nat, Nat)) -> Nat =>
+        def bogus(n : Nat, m : Map(Nat, Nat)) -> Nat =>
             match Map/length(m)
             | _, 5 < n => 5
             | _ => n

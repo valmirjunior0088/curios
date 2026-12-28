@@ -311,7 +311,7 @@ fn a_budget_that_cannot_compute_the_scrutinee_withdraws_no_refusal() {
         let mut certifier = Certifier::new(budget);
         declared(
             &mut certifier,
-            "#{rec = /down}\nlet /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
+            "#{rec = /down}\ndef /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
         );
 
         infer(&mut certifier, &term(&nat_by("/down(50000)", WRONG)))

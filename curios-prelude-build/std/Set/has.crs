@@ -2,11 +2,11 @@ use /std/{Bool, Option, Eq, Map, Hash, Set}
 use /std/Bool/{False}
 
 --- Whether `k` is an element.
-pub let has(@K: Type, use Hash/Key(K), s: Set(K), k: K) -> Bool =>
+pub def has(@K: Type, use Hash/Key(K), s: Set(K), k: K) -> Bool =>
     Map/has(s.map, k);
 
 -- Whether an option holds a value, carried across an equation between two options.
-let held(
+def held(
     @A: Type,
     @x: Option(A),
     @y: Option(A),
@@ -15,11 +15,11 @@ let held(
     Eq/cong((m: Option(A)) => Option/is_some(m), e);
 
 --- The empty set has no element.
-pub let of_empty(@K: Type, use Hash/Key(K), k: K) -> Eq()(has(Set/empty(), k), false) =>
+pub def of_empty(@K: Type, use Hash/Key(K), k: K) -> Eq()(has(Set/empty(), k), false) =>
     Eq/refl();
 
 --- `Set/insert` makes `k` an element.
-pub let of_insert(
+pub def of_insert(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),
@@ -28,7 +28,7 @@ pub let of_insert(
     held(Map/try_get/of_insert(s.map, k, ()));
 
 --- `Set/insert` leaves every other key as it was.
-pub let of_insert_other(
+pub def of_insert_other(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),
@@ -39,7 +39,7 @@ pub let of_insert_other(
     held(Map/try_get/of_insert_other(s.map, k, (), other, apart));
 
 --- `Set/remove` leaves `k` no element.
-pub let of_remove(
+pub def of_remove(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),
@@ -48,7 +48,7 @@ pub let of_remove(
     held(Map/try_get/of_remove(s.map, k));
 
 --- `Set/remove` leaves every other key as it was.
-pub let of_remove_other(
+pub def of_remove_other(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),
@@ -59,7 +59,7 @@ pub let of_remove_other(
     held(Map/try_get/of_remove_other(s.map, k, other, apart));
 
 -- Whether the first of two options holding a value answers holds one: whether either does.
-let either(
+def either(
     @A: Type,
     x: Option(A),
     y: Option(A),
@@ -69,7 +69,7 @@ let either(
     end;
 
 --- An element of `Set/union` is an element of either.
-pub let of_union(
+pub def of_union(
     @K: Type,
     use Hash/Key(K),
     a: Set(K),
@@ -81,7 +81,7 @@ pub let of_union(
         either(Map/try_get(a.map, k), Map/try_get(b.map, k)));
 
 -- Whether an option a condition filters holds a value: whether it held one and the condition holds.
-let kept(
+def kept(
     @A: Type,
     x: Option(A),
     c: Bool,
@@ -91,7 +91,7 @@ let kept(
     end;
 
 --- An element of `Set/intersection` is an element of both.
-pub let of_intersection(
+pub def of_intersection(
     @K: Type,
     use Hash/Key(K),
     a: Set(K),
@@ -103,7 +103,7 @@ pub let of_intersection(
         kept(Map/try_get(a.map, k), Map/has(b.map, k)));
 
 --- An element of `Set/difference` is an element of the first and no element of the second.
-pub let of_difference(
+pub def of_difference(
     @K: Type,
     use Hash/Key(K),
     a: Set(K),
@@ -115,7 +115,7 @@ pub let of_difference(
         kept(Map/try_get(a.map, k), Bool/not(Map/has(b.map, k))));
 
 -- Two options of the unit type that agree on whether they hold a value are one option: the value each holds is `()`.
-let held_once(
+def held_once(
     x: Option({}),
     y: Option({}),
     e: Eq()(Option/is_some(x), Option/is_some(y)),
@@ -134,7 +134,7 @@ let held_once(
     end;
 
 --- Two sets with the same elements are one set.
-pub let extensional(
+pub def extensional(
     @K: Type,
     use Hash/Key(K),
     a: Set(K),

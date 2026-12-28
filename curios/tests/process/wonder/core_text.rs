@@ -76,7 +76,7 @@ fn a_declaration_the_certifier_refuses_is_reported_where_its_text_writes_it() {
     write(
         &root,
         "proof.crsc",
-        "let /proof/one : #NatType = 1;\nlet /proof/bad : #NatType = #BoolType;\n",
+        "def /proof/one : #NatType = 1;\ndef /proof/bad : #NatType = #BoolType;\n",
     );
 
     let checked = curios(&root, &["check", "proof.crsc"], "");
@@ -98,7 +98,7 @@ fn core_reads_standard_input_as_a_crsc_is_read() {
     assert!(stdout.contains("certifier refusal"), "{stdout}");
     assert!(stdout.contains("<stdin>:1:1"), "{stdout}");
 
-    let as_a_program = curios(&root, &["check", "-"], "let /x : #NatType = 0;\n0\n");
+    let as_a_program = curios(&root, &["check", "-"], "def /x : #NatType = 0;\n0\n");
     let (stdout, _, _) = said(&as_a_program);
     assert!(stdout.contains("syntax error"), "{stdout}");
 
@@ -113,7 +113,7 @@ fn dumped(root: &Path) {
     write(
         root,
         "p.crs",
-        "use /std/{Nat, print}\n\nlet double(n: Nat) -> Nat => n + n;\n\nprint(Nat/to_str(double(21)))\n",
+        "use /std/{Nat, print}\n\ndef double(n: Nat) -> Nat => n + n;\n\nprint(Nat/to_str(double(21)))\n",
     );
     let (dump, stderr, code) = said(&curios(
         root,
@@ -155,7 +155,7 @@ fn a_module_of_core_text_is_reprinted_at_core_elab_as_the_module_it_was_dumped_f
     write(
         &root,
         "double.crs",
-        "pub let double(n: /std/Nat) -> /std/Nat =>\n    n + n;\n",
+        "pub def double(n: /std/Nat) -> /std/Nat =>\n    n + n;\n",
     );
     let rung =
         |name: &str, file: &str| said(&curios(&root, &["wonder", "--stage", name, file], ""));
@@ -208,7 +208,7 @@ fn a_declaration_a_text_writes_is_answered_off_the_unit_it_reads_to() {
         "",
     ));
     assert_eq!(code, Some(0), "{stderr}");
-    assert!(part.contains("let /double"), "{part}");
+    assert!(part.contains("def /double"), "{part}");
 
     let (footprint, stderr, code) = said(&curios(
         &root,

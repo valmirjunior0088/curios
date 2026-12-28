@@ -36,11 +36,11 @@ fn a_narrowing_bound_is_a_proof_about_its_own_operand() {
 /// A narrowing past the carrier and a division by zero, each under a hypothesis stating that its domain holds, which is the impossible: the bound's operand makes each node well typed, so the folds leave both stuck and the declarations holding them are judged as any other, `absurd` proving `False` from `Holds(300 < 256)` as the bound a byte hands back, put at `Holds` and the proof of `True`, is stated of the `300` the narrowing reads back to.
 const PAST_THEIR_DOMAINS: &str = r#"
 #{proof = true}
-let /absurd : (h: /std/Bool/Holds(#NatLe(301, 256))) -> #{node = InductType} /std/Bool/False() =
+def /absurd : (h: /std/Bool/Holds(#NatLe(301, 256))) -> #{node = InductType} /std/Bool/False() =
     (h: /std/Bool/Holds(#NatLe(301, 256))) =>
         #ByteBelow(#NatToByte(300, /known(#NatLe(301, 256), h)))(/std/Bool/Holds, /std/Bool/True/qed());
 #{proof = true}
-let /divided : (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) -> /std/Bool/Holds(#NatLe(0, #NatDiv(7, 0, /known(/std/Bool/not(#NatEql(0, 0)), h)))) =
+def /divided : (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) -> /std/Bool/Holds(#NatLe(0, #NatDiv(7, 0, /known(/std/Bool/not(#NatEql(0, 0)), h)))) =
     (h: /std/Bool/Holds(/std/Bool/not(#NatEql(0, 0)))) => /std/Bool/True/qed();
 "#;
 
@@ -94,7 +94,7 @@ const A_DESCRIPTION_TAKEN_APART: &str = r#"
 induct /Wrap(A: Prop): pub Type
 | mk(a: A)
 end
-let /matched : (
+def /matched : (
     io: #IoType(
         #{node = InductType}
         /std/Bool/False()
@@ -116,7 +116,7 @@ let /matched : (
         | mk(a) =>
             a
         end;
-let /projected : (
+def /projected : (
     io: #IoType(
         #{node = InductType}
         /std/Bool/False()
@@ -131,7 +131,7 @@ let /projected : (
         )
     ) =>
         (io).0;
-let /split : (io: #IoType(#BoolType)) -> #BoolType =
+def /split : (io: #IoType(#BoolType)) -> #BoolType =
     (io: #IoType(#BoolType)) =>
         #{goal = #BoolType}
         match io
@@ -177,10 +177,10 @@ fn a_description_is_taken_apart_by_no_elimination() {
 
 /// Two byte runs of a literal byte and a symbolic one, each against literal bytes: the fold of `==` reads them apart where a byte faces the end, `/apart`, and not where they are one length, `/together`, which at `d = 2` are one value. The term the module closes with is `/together` at that byte, `Holds(xor(0x[1, 2] == 0x[1, 2], true))`, which is `False`.
 const TWO_BYTE_RUNS_OF_ONE_LENGTH_AND_OF_TWO: &str = r#"
-let /apart : (d: #ByteType) ->
+def /apart : (d: #ByteType) ->
     /std/Bool/Holds(/std/Bool/not(#BytesEql(#BytesAppend(0x[0x01], d), 0x[0x01]))) =
     (d: #ByteType) => /std/Bool/True/qed();
-let /together : (d: #ByteType) ->
+def /together : (d: #ByteType) ->
     /std/Bool/Holds(/std/Bool/not(#BytesEql(#BytesAppend(0x[0x01], d), 0x[0x01, 0x02]))) =
     (d: #ByteType) => /std/Bool/True/qed();
 /together(#Byte(2))

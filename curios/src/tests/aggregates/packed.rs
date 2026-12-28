@@ -5,20 +5,20 @@ use {super::test_support::*, crate::test_support::*, curios_native::test_support
 #[test]
 fn vec_cons_with_nat_succ() {
     let source = r#"
-        let Vec(T : Type, n : /std/Nat) -> Type =>
+        def Vec(T : Type, n : /std/Nat) -> Type =>
             match n
             | 0 => {}
             | pred + 1 => { T, Vec(T, pred) }
             end;
 
-        let cons(T : Type, n : /std/Nat, x : T, xs : Vec(T, n)) -> Vec(T, /std/Nat/succ(n)) =>
+        def cons(T : Type, n : /std/Nat, x : T, xs : Vec(T, n)) -> Vec(T, /std/Nat/succ(n)) =>
             (x, xs);
 
-        let head(T : Type, n : /std/Nat, xs : Vec(T, /std/Nat/succ(n))) -> T =>
+        def head(T : Type, n : /std/Nat, xs : Vec(T, /std/Nat/succ(n))) -> T =>
             xs.0;
 
-        let v : Vec(/std/Nat, 1) = cons(/std/Nat, 0, 42, ());
-        let entry() -> /std/Io({}) =>
+        def v : Vec(/std/Nat, 1) = cons(/std/Nat, 0, 42, ());
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(/std/Nat/to_str(head(/std/Nat, 0, v)))!;
             /std/Io/pure(());
         entry()
@@ -36,20 +36,20 @@ fn indexed_vec_append_executes() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
         end
-        let append(@T : Type, @n : Nat, @m : Nat, v : Vec(T)(n), w : Vec(T)(m)) -> Vec(T)(Nat/add(n, m)) =>
+        def append(@T : Type, @n : Nat, @m : Nat, v : Vec(T)(n), w : Vec(T)(m)) -> Vec(T)(Nat/add(n, m)) =>
             match v
             | nil() => w
             | cons(@j, x, xs) => Vec/cons(x, append(xs, w))
             end;
-        let total(@n : Nat, v : Vec(Nat)(n), acc : Nat) -> Nat =>
+        def total(@n : Nat, v : Vec(Nat)(n), acc : Nat) -> Nat =>
             match v
             | nil() => acc
             | cons(@m, x, xs) => total(xs, Nat/add(acc, x))
             end;
-        let a : Vec(Nat)(2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
-        let b : Vec(Nat)(1) = Vec/cons(4, Vec/nil());
-        let c : Vec(Nat)(3) = append(a, b);
-        let entry() -> /std/Io({}) =>
+        def a : Vec(Nat)(2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
+        def b : Vec(Nat)(1) = Vec/cons(4, Vec/nil());
+        def c : Vec(Nat)(3) = append(a, b);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(total(c, 0)))!;
             /std/Io/pure(());
         entry()
@@ -64,10 +64,10 @@ fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
     let source = r#"
         use /std/{Nat, Byte, Bytes, Bool, Str, Option, Io}
 
-        let front(b: Bytes) -> Bytes =>
+        def front(b: Bytes) -> Bytes =>
             match b | 0x[] => 0x[] | 0x[h, ..t] => 0x[h, ..front(t)] end;
 
-        let cut(b: Bytes, k: Nat) -> Bool =>
+        def cut(b: Bytes, k: Nat) -> Bool =>
             match k <= Bytes/length(b)
             | true =>
                 let joined = 0x[..Bytes/slice(b, 0, k), ..Bytes/drop(b, k)];
@@ -75,17 +75,17 @@ fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
             | false => false
             end;
 
-        let cuts(b: Bytes, k: Nat) -> Bool =>
+        def cuts(b: Bytes, k: Nat) -> Bool =>
             match k | 0 => cut(b, 0) | j + 1 => cut(b, j + 1) && cuts(b, j) end;
 
-        let thirds(b: Bytes, k: Nat) -> Bool =>
+        def thirds(b: Bytes, k: Nat) -> Bool =>
             match 2 * k <= Bytes/length(b)
             | true =>
                 0x[..Bytes/slice(b, 0, k), ..Bytes/slice(b, k, k), ..Bytes/drop(b, 2 * k)] == b
             | false => true
             end;
 
-        let prefixes(whole: Bytes, n: Nat) -> Bool =>
+        def prefixes(whole: Bytes, n: Nat) -> Bool =>
             match n
             | 0 => true
             | j + 1 =>
@@ -97,7 +97,7 @@ fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
                 end
             end;
 
-        let led(b: Bytes) -> Bool =>
+        def led(b: Bytes) -> Bool =>
             match 2 <= Bytes/length(b)
             | true =>
                 let (h, k) = (Bytes/get(b, 0), Bytes/get(b, 1));
@@ -113,7 +113,7 @@ fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
             | false => false
             end;
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
             let input = /std/Result/unwrap_or(/std/Io/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
@@ -141,10 +141,10 @@ fn a_packed_run_is_its_parts_on_either_side_of_the_longest_piece() {
     let source = r#"
         use /std/{Nat, Bytes, Bool, List, Io, print, Proc}
 
-        let built(b: Bytes) -> Bytes =>
+        def built(b: Bytes) -> Bytes =>
             Bytes/fold(b, 0x[], (byte, acc) => 0x[..acc, byte]);
 
-        let cuts(b: Bytes, k: Nat) -> Bool =>
+        def cuts(b: Bytes, k: Nat) -> Bool =>
             match k <= Bytes/length(b)
             | true =>
                 let (left, right) = (Bytes/slice(b, 0, k), Bytes/drop(b, k));
@@ -157,7 +157,7 @@ fn a_packed_run_is_its_parts_on_either_side_of_the_longest_piece() {
             | false => false
             end;
 
-        let prefixes(whole: Bytes, n: Nat) -> Bool =>
+        def prefixes(whole: Bytes, n: Nat) -> Bool =>
             match n <= Bytes/length(whole)
             | true =>
                 let b = Bytes/slice(whole, 0, n);
@@ -167,7 +167,7 @@ fn a_packed_run_is_its_parts_on_either_side_of_the_longest_piece() {
             | false => false
             end;
 
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             match Io/Try/run(Io/read(Proc/stdin, 128))!
             | success(bytes(l)) =>
                 -- A run that arrives whole, whose windows stand over a leaf, and the same grown to a node, whose windows stand over its flattening.
@@ -208,13 +208,13 @@ fn a_run_whose_payload_holds_room_crosses_to_a_host_as_its_run() {
     let source = r#"
         use /std/{Bytes, Io, Proc}
 
-        let settled(run: Bytes) -> Bytes =>
+        def settled(run: Bytes) -> Bytes =>
             let filled = Bytes/replicate/length(Bytes/length(run), 0x00);
             let copy = Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00));
             -- The comparison flattens both where they stand, and its answer is read.
             match copy == run | true => copy | false => 0x[] end;
 
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let arrived = Io/Try/run(Io/read(Proc/stdin, 64))!;
             match arrived
             | success(bytes(leaf)) =>

@@ -143,21 +143,21 @@ struct /Pair(A: Type): pub Type {
 }
 
 #{rec = /f}
-let /f: (n: #NatType) -> #NatType =
+def /f: (n: #NatType) -> #NatType =
     (n: #NatType) => #NatAdd(n, 1);
 
 #{rec = /f}
-let /g: #NatType =
+def /g: #NatType =
     /f(0);
 
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
-let /p: #{level = u} Type =
+def /p: #{level = u} Type =
     (#{universes = {levels = [u]}} /f)(2);
 
 test /held =>
     1;
 
-let /m/witness~/std/ops/Add(Nat)#1: (use w: /C()) -> #BoolType =
+def /m/witness~/std/ops/Add(Nat)#1: (use w: /C()) -> #BoolType =
     /m/witness~3;
 
 /Wit/w(

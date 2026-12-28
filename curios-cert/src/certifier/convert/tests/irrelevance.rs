@@ -22,7 +22,7 @@ fn any_two_inhabitants_of_a_proposition_convert() {
 }
 
 /// `${name}(e: ${family}) -> ${result} = match e end`, an elimination of `F`, declared at `${family}`, with no arm, stuck on a variable.
-const STUCK_ON_ITS_ARGUMENT: &str = "let /${name}: (e: ${family}) -> ${result} = (e: ${family}) => #{goal = ${result}, cases = {family = /F}} match e end;";
+const STUCK_ON_ITS_ARGUMENT: &str = "def /${name}: (e: ${family}) -> ${result} = (e: ${family}) => #{goal = ${result}, cases = {family = /F}} match e end;";
 
 /// **Two applications of one definition are compared by their spines before either is unfolded**, so two proofs passed to it meet irrelevance at the parameter's own type, and neither call is opened to say so. `tests::rules`'s row of the same name is the program.
 ///
@@ -154,7 +154,7 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
     // `/F(0)` unfolds to the unit, and `/F(1)` to a record of it.
     declared(
         &mut certifier,
-        "#{rec = /F}\nlet /F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: /F(pred)} end;",
+        "#{rec = /F}\ndef /F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: /F(pred)} end;",
     );
     let hypotheses = fill!(
         "p: ${proposition}, q: ${proposition}, r: ${another}, u: {}, v: {}, s: #{node = StructType} /U(), t: #{node = StructType} /U(), x: {a: #NatType, b: {}}, y: {a: #NatType, b: {}}, f: (x: #NatType) -> {}, g: (x: #NatType) -> {}, a: #NatType, b: #NatType, c: {a: {}, b: {}}, d: {a: {}, b: {}}, w: #{node = StructType} /W(), z: #{node = StructType} /W(), h: /F(0), k: /F(0), i: /F(1), j: /F(1)",
@@ -456,9 +456,9 @@ fn does_not_leak_into_a_relevant_type() {
 
 /// `S(c)`, the propositions at `true` and the types at `false`, and `F(c) : S(c)`, `P` at `true` and `Nat` at `false`.
 const SORT_COMPUTED: &str = r#"
-let /S: (c: #BoolType) -> #{level = 1} Type =
+def /S: (c: #BoolType) -> #{level = 1} Type =
     (c: #BoolType) => #{goal = #{level = 1} Type} match c | false => Type | true => Prop end;
-let /F: (c: #BoolType) -> /S(c) =
+def /F: (c: #BoolType) -> /S(c) =
     (c: #BoolType) => #{goal = /S(c)} match c | false => #NatType | true => ${proposition} end;
 "#;
 
@@ -716,7 +716,7 @@ fn an_elimination_of_a_recursions_stuck_call_opens_its_binders_at_their_types() 
         declared(
             &mut certifier,
             &fill!(
-                "induct /Pair: pub Type\n| two(a: ${held}, b: ${held})\nend\n#{rec = /handed}\nlet /handed: (t: #{node = InductType} /Pair(), k: #NatType) -> #{node = InductType} /Pair() = (t: #{node = InductType} /Pair(), k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => /handed(t, pred) end;",
+                "induct /Pair: pub Type\n| two(a: ${held}, b: ${held})\nend\n#{rec = /handed}\ndef /handed: (t: #{node = InductType} /Pair(), k: #NatType) -> #{node = InductType} /Pair() = (t: #{node = InductType} /Pair(), k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => /handed(t, pred) end;",
                 held
             ),
         );
@@ -791,7 +791,7 @@ fn a_pair_at_a_computed_universe_is_decided_by_the_universe_the_call_comes_to() 
         declared(
             &mut certifier,
             &fill!(
-                "#{rec = /L}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => /L(pred) end;",
+                "#{rec = /L}\ndef /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => /L(pred) end;",
                 universe
             ),
         );

@@ -9,10 +9,10 @@ use crate::into_core::test_support::*;
 fn descendant_reads_its_ancestors_private_binding() {
     run(r#"
         pub mod Owner {
-            let helper : Type = Type;
+            def helper : Type = Type;
             pub mod Worker {
                 use /Owner/{helper}
-                pub let use_it : Type = helper;
+                pub def use_it : Type = helper;
             }
         }
         Type
@@ -27,11 +27,11 @@ fn sibling_cannot_read_a_siblings_private_binding() {
             r#"
         pub mod Owner {
             pub mod A {
-                let secret : Type = Type;
+                def secret : Type = Type;
             }
             pub mod B {
                 use /Owner/A/{secret}
-                pub let use_it : Type = secret;
+                pub def use_it : Type = secret;
             }
         }
         Type
@@ -49,9 +49,9 @@ fn parent_cannot_read_its_childs_private_binding() {
             r#"
         pub mod Owner {
             mod Impl {
-                let secret : Type = Type;
+                def secret : Type = Type;
             }
-            pub let use_it : Type = Impl/secret;
+            pub def use_it : Type = Impl/secret;
         }
         Type
     "#
@@ -66,11 +66,11 @@ fn pub_inside_a_private_module_reaches_the_subtree_only() {
     run(r#"
         pub mod Owner {
             mod Impl {
-                pub let helper : Type = Type;
+                pub def helper : Type = Type;
             }
             pub mod Worker {
                 use /Owner/Impl/{helper}
-                pub let use_it : Type = helper;
+                pub def use_it : Type = helper;
             }
         }
         Type
@@ -81,7 +81,7 @@ fn pub_inside_a_private_module_reaches_the_subtree_only() {
             r#"
         pub mod Owner {
             mod Impl {
-                pub let helper : Type = Type;
+                pub def helper : Type = Type;
             }
         }
         pub mod Outsider {
@@ -100,10 +100,10 @@ fn glob_does_not_import_subtree_private_bindings() {
     let (definitions, _) = lowered(
         r#"
         pub mod Owner {
-            let helper : Type = Type;
+            def helper : Type = Type;
             pub mod Worker {
                 use /Owner/*
-                pub let use_it : Type = helper;
+                pub def use_it : Type = helper;
             }
         }
         Type
@@ -132,7 +132,7 @@ fn rejects_private_module_from_outside_its_declaring_subtree() {
             r#"
         pub mod Owner {
             mod Foo {
-                pub let f : Type = Type;
+                pub def f : Type = Type;
             }
         }
         pub mod Bar {
@@ -150,7 +150,7 @@ fn rejects_private_module_from_outside_its_declaring_subtree() {
 fn allows_a_private_root_module_from_a_sibling() {
     run(r#"
         mod Foo {
-            pub let f : Type = Type;
+            pub def f : Type = Type;
         }
         pub mod Bar {
             use /{Foo}
@@ -163,7 +163,7 @@ fn allows_a_private_root_module_from_a_sibling() {
 fn allows_pub_root_module_via_absolute_path() {
     run(r#"
         pub mod Foo {
-            pub let f : Type = Type;
+            pub def f : Type = Type;
         }
         pub mod Bar {
             use /{Foo}
@@ -180,10 +180,10 @@ fn facade_may_name_what_it_re_exports_in_a_public_signature() {
     run(r#"
         pub mod Facade {
             mod Impl {
-                pub let Helper : Type = Type;
+                pub def Helper : Type = Type;
             }
             pub use Impl/{Helper}
-            pub let build(h : Helper) -> Helper => h;
+            pub def build(h : Helper) -> Helper => h;
         }
         Type
     "#);
@@ -197,10 +197,10 @@ fn public_signature_naming_an_unexported_subtree_item_is_rejected() {
             r#"
         pub mod Facade {
             mod Impl {
-                pub let Helper : Type = Type;
+                pub def Helper : Type = Type;
             }
             use Impl/{Helper}
-            pub let build(h : Helper) -> Helper => h;
+            pub def build(h : Helper) -> Helper => h;
         }
         Type
     "#

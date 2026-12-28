@@ -66,7 +66,7 @@ fn spelled(segments: &[Segment]) -> String {
 fn a_signature_is_cut_at_its_marks_each_painted_by_its_class() {
     let record = record();
     let bundle = Bundle::new(&record);
-    let text = "let pick(concept: Colour) -> Nat";
+    let text = "def pick(concept: Colour) -> Nat";
     let signature = Signature {
         text: text.to_string(),
         marks: vec![
@@ -107,7 +107,7 @@ fn a_signature_is_cut_at_its_marks_each_painted_by_its_class() {
     assert_eq!(
         marked,
         [
-            ("keyword", "let", false),
+            ("keyword", "def", false),
             ("type", "Colour", true),
             ("type", "Nat", false)
         ]
@@ -120,7 +120,7 @@ fn a_sort_word_says_what_it_is() {
     let record = record();
     let bundle = Bundle::new(&record);
     let signature = Signature {
-        text: "let Both(p: Prop) -> Type".to_string(),
+        text: "def Both(p: Prop) -> Type".to_string(),
         marks: vec![
             mark(0, 3, Marked::Word(Class::Keyword)),
             mark(12, 16, Marked::Word(Class::Sort)),
@@ -137,7 +137,7 @@ fn a_sort_word_says_what_it_is() {
         .collect::<Vec<_>>();
 
     assert_eq!(titled.len(), 3, "{titled:?}");
-    assert_eq!(titled[0], ("let".to_string(), None));
+    assert_eq!(titled[0], ("def".to_string(), None));
     assert_eq!(titled[1].0, "Prop");
     assert!(
         titled[1]
@@ -159,7 +159,7 @@ fn a_sort_word_says_what_it_is() {
 fn a_signature_is_laid_out_in_the_lines_its_printer_broke_it_into() {
     let record = record();
     let bundle = Bundle::new(&record);
-    let text = "pub let fold(\n    step: (B, A) -> B,\n    list: List(A),\n) -> B";
+    let text = "pub def fold(\n    step: (B, A) -> B,\n    list: List(A),\n) -> B";
     let signature = Signature {
         text: text.to_string(),
         marks: vec![
@@ -176,7 +176,7 @@ fn a_signature_is_laid_out_in_the_lines_its_printer_broke_it_into() {
             .map(|line| (line.indent, spelled(&line.segments)))
             .collect::<Vec<_>>(),
         [
-            (0, "pub let fold(".to_string()),
+            (0, "pub def fold(".to_string()),
             (4, "step: (B, A) -> B,".to_string()),
             (4, "list: List(A),".to_string()),
             (0, ") -> B".to_string()),
@@ -224,10 +224,10 @@ fn only_the_name_a_signature_declares_is_set_apart() {
             .count()
     };
 
-    assert_eq!(declared("let get(get: Nat) -> Nat", "get"), 1);
-    assert_eq!(declared("let get_or(get: Nat) -> Nat", "get"), 0);
-    assert_eq!(declared("let other(get: Nat) -> Nat", "get"), 0);
-    assert_eq!(declared("let other(\n    get: Nat,\n) -> Nat", "get"), 0);
+    assert_eq!(declared("def get(get: Nat) -> Nat", "get"), 1);
+    assert_eq!(declared("def get_or(get: Nat) -> Nat", "get"), 0);
+    assert_eq!(declared("def other(get: Nat) -> Nat", "get"), 0);
+    assert_eq!(declared("def other(\n    get: Nat,\n) -> Nat", "get"), 0);
 }
 
 /// A declaration's facts are what its source does not show, in one order: how its representation stands, said both ways; what kind of thing the compiler provides; and whether it is proven total, said both ways. A fact that says something is public or proven takes the straight outline, a compiler-provided kind the squared one, and the rest the dashed one.

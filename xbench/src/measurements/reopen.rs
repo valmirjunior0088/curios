@@ -23,7 +23,7 @@ use {
 const QUIET: Duration = SETTLE.saturating_mul(4);
 
 /// The declaration a change adds to a module, a keystroke's worth of a definition.
-const PROBE: &str = "\npub let _probe(a: Nat) -> Nat =>\n    a;\n";
+const PROBE: &str = "\npub def _probe(a: Nat) -> Nat =>\n    a;\n";
 
 /// How many keystrokes a session of [`keystroke_measurements`] reads, after the one it makes unread past its opening.
 const KEYSTROKES: u32 = 10;
@@ -196,7 +196,7 @@ impl Case {
     fn laid(self, root: &Path) -> Laid {
         match self {
             Self::Loose => {
-                write(root, "Part.crs", "pub let value: /std/Nat = 1;\n");
+                write(root, "Part.crs", "pub def value: /std/Nat = 1;\n");
                 let text = "use /std/{Nat}\n\nmod Part\n\n/std/print(Nat/to_str(Part/value))\n";
                 write(root, "main.crs", text);
 
@@ -204,7 +204,7 @@ impl Case {
                     document: root.join("main.crs"),
                     text: text.to_string(),
                     // A program ends in its tail, so its declaration is written ahead of it.
-                    changed: text.replace("\n/std/print", "\nlet _probe: Nat = 1;\n\n/std/print"),
+                    changed: text.replace("\n/std/print", "\ndef _probe: Nat = 1;\n\n/std/print"),
                 }
             }
             Self::Package => {
@@ -228,9 +228,9 @@ impl Case {
                 for module in 0..12 {
                     let declarations = (0..4)
                         .map(|declaration| match declaration % 3 {
-                            0 => format!("\npub let sum_{declaration}(n: Nat) -> Nat => n + {declaration};\n"),
-                            1 => format!("\npub let count_{declaration}(n: Nat) -> Nat =>\n    match n\n    | 0 => 0\n    | m + 1 => count_{declaration}(m) + 1\n    end;\n"),
-                            _ => format!("\npub let zero_{declaration}(n: Nat) -> Eq()(n + 0, n) => Eq/refl();\n"),
+                            0 => format!("\npub def sum_{declaration}(n: Nat) -> Nat => n + {declaration};\n"),
+                            1 => format!("\npub def count_{declaration}(n: Nat) -> Nat =>\n    match n\n    | 0 => 0\n    | m + 1 => count_{declaration}(m) + 1\n    end;\n"),
+                            _ => format!("\npub def zero_{declaration}(n: Nat) -> Eq()(n + 0, n) => Eq/refl();\n"),
                         })
                         .collect::<String>();
                     write(
@@ -362,7 +362,7 @@ fn keystrokes(run: u32, warm: &Path) {
     let typed = phase(TALLIES, || {
         for keystroke in 0..KEYSTROKES {
             written.push_str(&format!(
-                "\npub let _probe_{keystroke}(a: Nat) -> Nat =>\n    a;\n"
+                "\npub def _probe_{keystroke}(a: Nat) -> Nat =>\n    a;\n"
             ));
             editor.awaited(&changing(&uri, &written, keystroke + 3), &uri);
         }

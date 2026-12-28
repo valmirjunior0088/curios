@@ -17,7 +17,7 @@ fn premised_witness_resolves_recursively() {
             show(l) =>
                 List/fold(l, "[", (x, acc) => Str/concat(acc, Show/show(x)))
         }
-        let l : List(Nat) = [1, 2, 3];
+        def l : List(Nat) = [1, 2, 3];
         /std/print(Show/show(l))
         "#;
 
@@ -29,7 +29,7 @@ fn premised_witness_resolves_recursively() {
 fn a_witness_whose_head_is_computed_is_refused_at_its_declaration() {
     let source = r#"
         use /std/{Nat, Bool, Show, Str}
-        let Chosen(flag: Bool) -> Type => match flag | true => Nat | false => Bool end;
+        def Chosen(flag: Bool) -> Type => match flag | true => Nat | false => Bool end;
         satisfy Show(Chosen(true)) { show(n) => "chosen" }
         /std/print("no")
         "#;
@@ -51,8 +51,8 @@ fn a_witness_whose_head_is_computed_is_refused_at_its_declaration() {
 #[test]
 fn a_witness_keyed_through_a_definition_under_its_binder_cannot_be_keyed() {
     for through in [
-        "let through(S: Type, A: Type) -> Type => Box(S, A);",
-        "let through : (Type, Type) -> Type = Box;",
+        "def through(S: Type, A: Type) -> Type => Box(S, A);",
+        "def through : (Type, Type) -> Type = Box;",
     ] {
         let source = fill!(
             r#"
@@ -86,9 +86,9 @@ fn a_premise_naming_a_constant_beside_a_binder_resolves_through_the_constant_edg
         use /std/ops/{Monad}
         use /std/ops/Monad/{Lift}
         pub struct Try(M: (Type) -> Type, E: Type, A: Type): Type { M(Result(E, A)) }
-        let pure(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), a: A) -> Try(M, E, A) =>
+        def pure(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), a: A) -> Try(M, E, A) =>
             Try { Monad/pure(Result/success(a)) };
-        let bind(@M: (Type) -> Type, @E: Type, @A: Type, @B: Type, use Monad(M), m: Try(M, E, A), f: (A) -> Try(M, E, B)) -> Try(M, E, B) =>
+        def bind(@M: (Type) -> Type, @E: Type, @A: Type, @B: Type, use Monad(M), m: Try(M, E, A), f: (A) -> Try(M, E, B)) -> Try(M, E, B) =>
             Try { Monad/bind(m.0, (r: Result(E, A)) => match r | success(a) => f(a).0 | failure(e) => Monad/pure(Result/failure(e)) end) };
         satisfy (@M: (Type) -> Type, @E: Type, use Monad(M)) -> Monad((A: Type) => Try(M, E, A)) {
             pure(@A, a) => pure(a),
@@ -97,12 +97,12 @@ fn a_premise_naming_a_constant_beside_a_binder_resolves_through_the_constant_edg
         satisfy (@M: (Type) -> Type, @E: Type, use Monad(M), use Lift(Io, M)) -> Lift(Io, (A: Type) => Try(M, E, A)) {
             lift(@A, m) => Try { Monad/bind(Lift/lift(m), (a: A) => Monad/pure(Result/success(a))) },
         }
-        let body() -> Try(Io, Nat, Nat) =>
+        def body() -> Try(Io, Nat, Nat) =>
             let _ = print("a")!;
             let _ = Io/yield()!;
             let _ = print("b")!;
             pure(3);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = body().0!;
             match r
             | success(n) => print(Nat/to_str(n))
@@ -156,7 +156,7 @@ fn a_premise_written_through_a_definition_is_weighed_as_it_reduces() {
     };
 
     let message = error(&grows(
-        "let Wider(A: Type) -> Type => List(Option(Option(Option(Option(A)))));",
+        "def Wider(A: Type) -> Type => List(Option(Option(Option(Option(A)))));",
         "Wider(A)",
         r#"print("unreached")"#,
     ));
@@ -166,9 +166,9 @@ fn a_premise_written_through_a_definition_is_weighed_as_it_reduces() {
     );
 
     let answered = run(&grows(
-        "let First(A: Type, B: Type, C: Type) -> Type => Option(A);",
+        "def First(A: Type, B: Type, C: Type) -> Type => Option(A);",
         "First(A, Nat, Nat)",
-        "let x: List(Option(Option(Option(Nat)))) = [];
+        "def x: List(Option(Option(Option(Nat)))) = [];
             print(Nat/to_str(Grows/size(x)))",
     ));
     assert_eq!(answered, b"2");
@@ -180,7 +180,7 @@ fn a_head_written_through_a_definition_is_weighed_as_it_reduces() {
     let source = r#"
         use /std/{Nat, List, Option}
         concept Grows(A: Type): Type { size(A) -> Nat }
-        let Same(A: Type) -> Type => A;
+        def Same(A: Type) -> Type => A;
         satisfy (@A: Type, use Grows(List(Option(A)))) -> Grows(List(Same(Same(Same(A))))) { size = (_) => 1 }
         /std/print("unreached")
         "#;
@@ -198,7 +198,7 @@ fn a_call_over_a_witnesss_parameter_is_refused_in_a_premise() {
     let source = r#"
         use /std/{Nat, List}
         concept Grows(A: Type): Type { size(A) -> Nat }
-        let twice(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => twice(k) + 2 end;
+        def twice(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => twice(k) + 2 end;
         satisfy (@n: Nat, use Grows(List/Sized(Nat, twice(n)))) -> Grows(List(List/Sized(Nat, n))) { size = (_) => 1 }
         /std/print("unreached")
         "#;
@@ -220,7 +220,7 @@ fn a_head_at_a_successor_is_a_witness_of_what_is_past_zero() {
             use /std/{Nat, List, Show, Str, print}
             concept First(V: Type): Type { told(V) -> Str }
             satisfy (@A: Type, @n: Nat, use Show(A)) -> First(List/Sized(A, n + 1)) { told = (_) => "some" }
-            let asked(v: List/Sized(Nat, ${length})) -> Str => First/told(v);
+            def asked(v: List/Sized(Nat, ${length})) -> Str => First/told(v);
             print("read")
             "#,
             length,
@@ -261,8 +261,8 @@ fn a_use_parameter_at_a_proposition_is_refused_where_it_is_declared() {
         r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let f(n: Nat, use Holds(n < 10)) -> Nat => n;
-        let g: Nat = f(3);
+        def f(n: Nat, use Holds(n < 10)) -> Nat => n;
+        def g: Nat = f(3);
         /std/print("unreachable")
         "#,
     );
@@ -318,8 +318,8 @@ fn an_inferred_lambda_has_no_use_member() {
 fn a_use_parameter_through_an_alias_of_a_concept_application_resolves() {
     let source = r#"
         use /std/{Nat, Show, Str}
-        let ShowNat: Type = Show(Nat);
-        let f(use ShowNat, n: Nat) -> Str => Show/show(n);
+        def ShowNat: Type = Show(Nat);
+        def f(use ShowNat, n: Nat) -> Str => Show/show(n);
         /std/print(f(3))
         "#;
 
@@ -332,7 +332,7 @@ fn an_implicit_parameter_at_a_concept_nothing_mentions_is_refused_where_it_is_de
     let report = error(
         r#"
         use /std/{Nat, Str, Show}
-        let shown(@A: Type, @s: Show(A), x: A) -> Str => "x";
+        def shown(@A: Type, @s: Show(A), x: A) -> Str => "x";
         /std/print("unreachable")
         "#,
     );
@@ -356,10 +356,10 @@ fn an_implicit_parameter_at_a_concept_nothing_mentions_is_refused_where_it_is_de
             key: K,
             value: V
         }
-        let under(@K: Type, @from: Key(K), @V: Type, at: Slot(K, use from, V), key: K) -> Bool =>
+        def under(@K: Type, @from: Key(K), @V: Type, at: Slot(K, use from, V), key: K) -> Bool =>
             Key/same(@_, use from, at.key, key);
-        let never: Key(Nat) = Key { same(a, b) => false };
-        let bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
+        def never: Key(Nat) = Key { same(a, b) => false };
+        def bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
         print(Bool/to_str(under(bare, 2)))
         "#;
 
@@ -373,7 +373,7 @@ fn an_operator_under_a_local_premise_decides_nothing_the_carriers_witness_would(
         use /std/{Nat}
         use /std/ops/{Eql}
         use /std/Bool/{True, Holds}
-        let _under(use Eql(Nat), x: Nat) -> Holds(x == x) => True/qed();
+        def _under(use Eql(Nat), x: Nat) -> Holds(x == x) => True/qed();
         /std/print("")
         "#;
     let report = error(reduced);
@@ -385,7 +385,7 @@ fn an_operator_under_a_local_premise_decides_nothing_the_carriers_witness_would(
     let guarded = r#"
         use /std/{Nat, List}
         use /std/ops/{Eql}
-        let _under(use Eql(Nat), x: Nat, y: Nat) -> Nat =>
+        def _under(use Eql(Nat), x: Nat, y: Nat) -> Nat =>
             match x == y | true => List/get([1], y - x) | false => 0 end;
         /std/print("")
         "#;
@@ -408,16 +408,16 @@ fn a_goal_waits_for_a_premise_in_scope_that_a_later_argument_decides() {
                 same(K, K) -> Bool
             }
             ${registered}
-            let never: Key(Nat) = Key { same(a, b) => false };
-            let empty: Key(Str) = Key { same(a, b) => false };
-            let Pick(b: Bool) -> Type => match b | true => Nat | false => Str end;
-            let given(b: Bool) -> Key(Pick(b)) => match b | true => never | false => empty end;
+            def never: Key(Nat) = Key { same(a, b) => false };
+            def empty: Key(Str) = Key { same(a, b) => false };
+            def Pick(b: Bool) -> Type => match b | true => Nat | false => Str end;
+            def given(b: Bool) -> Key(Pick(b)) => match b | true => never | false => empty end;
             induct Flag: (Bool) -> Type | flag(b: Bool): (b) end
-            let before(@b: Bool, at: Flag(b), body: (use Key(Pick(b))) -> Bool) -> Bool =>
+            def before(@b: Bool, at: Flag(b), body: (use Key(Pick(b))) -> Bool) -> Bool =>
                 body(use given(b));
-            let after(@b: Bool, body: (use Key(Pick(b))) -> Bool, at: Flag(b)) -> Bool =>
+            def after(@b: Bool, body: (use Key(Pick(b))) -> Bool, at: Flag(b)) -> Bool =>
                 body(use given(b));
-            let two: Nat = 2;
+            def two: Nat = 2;
             print(Str/join([
                 Bool/to_str(before(Flag/flag(true), (use _) => Key/same(two, two))),
                 Bool/to_str(after((use _) => Key/same(two, two), Flag/flag(true))),
@@ -437,18 +437,18 @@ fn a_lambda_handed_a_premise_waits_for_what_its_concept_is_applied_to() {
         use /std/{Nat, Bool, Str, print}
         use /std/ops/{Number}
         induct Flag: (Bool) -> Type | flag(b: Bool): (b) end
-        let Pick(b: Bool, A: Type) -> Type => match b | true => A | false => Str end;
+        def Pick(b: Bool, A: Type) -> Type => match b | true => A | false => Str end;
         concept Named(K: Type): Type { of: Type }
         satisfy Named(Nat) { of = (Nat) -> Nat }
-        let bump: Named/of(@Nat) = (n) => n + 1;
+        def bump: Named/of(@Nat) = (n) => n + 1;
         "#;
     let called = r#"
-        let after(@b: Bool, body: (use Named(Pick(b, Nat))) -> Nat, at: Flag(b)) -> Nat => 0;
+        def after(@b: Bool, body: (use Named(Pick(b, Nat))) -> Nat, at: Flag(b)) -> Nat => 0;
         print(Nat/to_str(after((use _) => let f: Named/of(@Nat) = bump; f(2), Flag/flag(false))))
         "#;
     let numeral = r#"
-        let after(@b: Bool, A: Type, body: (use Number(Pick(b, A))) -> Nat, at: Flag(b)) -> Nat => 0;
-        let two(A: Type, use Number(A), count: (A) -> Nat) -> Nat =>
+        def after(@b: Bool, A: Type, body: (use Number(Pick(b, A))) -> Nat, at: Flag(b)) -> Nat => 0;
+        def two(A: Type, use Number(A), count: (A) -> Nat) -> Nat =>
             after(A, (use _) => count(2), Flag/flag(false));
         print(Nat/to_str(two(Nat, (n) => n)))
         "#;
@@ -456,7 +456,7 @@ fn a_lambda_handed_a_premise_waits_for_what_its_concept_is_applied_to() {
     let followed = |parameter: &str| {
         fill!(
             r#"
-            let after(@b: Bool, body: (use Named(Pick(b, Nat)), Pick(b, Nat)) -> Nat, at: Flag(b)) -> Nat => 0;
+            def after(@b: Bool, body: (use Named(Pick(b, Nat)), Pick(b, Nat)) -> Nat, at: Flag(b)) -> Nat => 0;
             print(Nat/to_str(
                 after((use _, ${parameter}) => let f: Named/of(@Nat) = bump; f(2), Flag/flag(false))))
             "#,
@@ -468,16 +468,16 @@ fn a_lambda_handed_a_premise_waits_for_what_its_concept_is_applied_to() {
         concept Key(K: Type): Type { same(K, K) -> Bool }
         satisfy Key(Nat) { same(a, b) => a == b }
         satisfy Key(Int) { same(a, b) => a == b }
-        let after(@T: Type, body: (use Key(T)) -> Bool, x: T) -> Nat => 0;
-        let given(@T: Type, body: (use Key(T), T) -> Bool, x: T) -> Nat => 0;
-        let among(@T: Type, body: (use Key(T), List(T)) -> Bool, x: T) -> Nat => 0;
+        def after(@T: Type, body: (use Key(T)) -> Bool, x: T) -> Nat => 0;
+        def given(@T: Type, body: (use Key(T), T) -> Bool, x: T) -> Nat => 0;
+        def among(@T: Type, body: (use Key(T), List(T)) -> Bool, x: T) -> Nat => 0;
         struct Run(@A: Type): Type { items: List(A) }
         struct Both(@A: Type, B: Type): Type { one: A, two: B }
-        let through(@T: Type, body: (use Key(T), Run(@T)) -> Bool, x: T) -> Nat => 0;
-        let paired(@S: Type, @T: Type, body: (use Key(T), Both(@S, T)) -> Bool, x: T, y: S) -> Nat => 0;
-        let listed(@S: Type, @T: Type, body: (use Key(T), List(Both(@S, T))) -> Bool, x: T, y: S) -> Nat => 0;
-        let two: Nat = 2;
-        let i: Int = -2;
+        def through(@T: Type, body: (use Key(T), Run(@T)) -> Bool, x: T) -> Nat => 0;
+        def paired(@S: Type, @T: Type, body: (use Key(T), Both(@S, T)) -> Bool, x: T, y: S) -> Nat => 0;
+        def listed(@S: Type, @T: Type, body: (use Key(T), List(Both(@S, T))) -> Bool, x: T, y: S) -> Nat => 0;
+        def two: Nat = 2;
+        def i: Int = -2;
         "#;
     let last = |call: &str| format!("print(Nat/to_str({call}))\n");
     for source in [
@@ -535,7 +535,7 @@ fn a_witness_applying_no_concept_is_refused_as_naming_none() {
             && intrinsic.contains("`Nat(Nat)` applies a head that is no concept"),
         "{intrinsic}"
     );
-    let defined = refused("let Alias: Type = Nat;\nsatisfy Alias(Nat) { }");
+    let defined = refused("def Alias: Type = Nat;\nsatisfy Alias(Nat) { }");
     assert!(
         defined.contains("not a concept")
             && defined.contains("`Alias(Nat)` applies a head that is no concept"),
@@ -558,8 +558,8 @@ fn a_premise_holding_a_definition_under_a_list_is_weighed_as_it_reduces() {
             r#"
             use /std/{Nat, List, Option, print}
             concept Grows(A: Type): Type { size(A) -> Nat }
-            let Held: Type = Option(Nat);
-            let One(A: Type) -> Type => Option(A);
+            def Held: Type = Option(Nat);
+            def One(A: Type) -> Type => Option(A);
             satisfy (@A: Type, use Grows(List(${premise}))) -> Grows(List(${head})) { size = (_) => 1 }
             print("ok")
             "#,
@@ -589,9 +589,9 @@ fn a_premise_in_scope_gives_a_call_no_operand_of_an_operation() {
             use /std/{Nat}
             pub concept Tagged(T: Type): Type { tag: Nat }
             pub induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
-            pub let get(@k: Nat, use Tagged(Gap(${premise})), n: Nat) -> Nat =>
+            pub def get(@k: Nat, use Tagged(Gap(${premise})), n: Nat) -> Nat =>
                 Tagged/tag(@Gap(${premise})) + n;
-            pub let outer(k: Nat, use Tagged(Gap(${premise}))) -> Nat => ${call};
+            pub def outer(k: Nat, use Tagged(Gap(${premise}))) -> Nat => ${call};
             /std/print("ok")
             "#,
             premise,
@@ -617,14 +617,14 @@ fn a_premise_in_scope_gives_a_call_no_family_its_arguments_leave_out() {
             use /std/{Nat, Bool}
             use /std/ops/{Monad}
             struct Point: pub Type { x: Nat }
-            let inner(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
-            let each(
+            def inner(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
+            def each(
                 @F: (Type, Type) -> Type,
                 @S: Type,
                 use Monad((A: Type) => F(S, A)),
                 _k: ({S, Nat}) -> Nat,
             ) -> F(S, Nat) => Monad/pure(1);
-            let _by(@G: (Type, Type) -> Type, use Monad((A: Type) => ${premise})) -> ${answer} => ${call};
+            def _by(@G: (Type, Type) -> Type, use Monad((A: Type) => ${premise})) -> ${answer} => ${call};
             /std/print("ok")
             "#,
             premise,

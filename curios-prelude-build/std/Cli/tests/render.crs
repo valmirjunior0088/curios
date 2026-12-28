@@ -2,7 +2,7 @@
 use /std/{Cli, Str, Option, Test}
 use /std/ops/{Eql}
 
-let serve: Cli =
+def serve: Cli =
     Cli/of(
         Cli/leaf(
             "serve",

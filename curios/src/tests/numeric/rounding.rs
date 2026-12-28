@@ -105,7 +105,7 @@ fn every_operation_that_rounds_executes_as_the_model_rounds() {
     let source = fill!(
         r#"
         use /std/{Nat, Int, Flt, Bytes, List, Io, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let one = Flt/of_nat(List/length(Proc/args()!) + 3) / +3.0;
             let zero = List/length(Proc/args()!);
             let operands = List/map([
@@ -208,7 +208,7 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
     let source = fill!(
         r#"
         use /std/{Flt, Str, Bytes, List, Io, Option, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let unread = Str/repeat("0", List/length(Proc/args()!));
             let cases: List(Str) = List/map([${cases}], (s) => Str/concat(s, unread));
             let results = List/map(cases, (s) => Option/unwrap_or(Flt/try_of_hex_str(s), +nan.0));

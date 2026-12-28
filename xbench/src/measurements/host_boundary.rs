@@ -27,7 +27,7 @@ use {
 const STREAM_COPY: &str = r#"
     use /std/{Io, Proc}
 
-    let copy() -> Io({}) =>
+    def copy() -> Io({}) =>
         let c = Io/Try/run(Io/read(Proc/stdin, 4096))!;
         match c
         | success(bytes(bytes, @_)) =>
@@ -43,7 +43,7 @@ const STREAM_COPY: &str = r#"
 const PRINT_LOOP: &str = r#"
     use /std/{Nat, Io, print}
 
-    let lines(n: Nat) -> Io({}) =>
+    def lines(n: Nat) -> Io({}) =>
         match n
         | 0 => Io/pure(())
         | k + 1 =>
@@ -58,7 +58,7 @@ const PRINT_LOOP: &str = r#"
 const PURE_LOOP: &str = r#"
     use /std/{Nat, Io}
 
-    let lines(n: Nat) -> Io({}) =>
+    def lines(n: Nat) -> Io({}) =>
         match n
         | 0 => Io/pure(())
         | k + 1 =>
@@ -168,7 +168,7 @@ fn loop_program(looped: &Looped) -> String {
         use /std/{Str, Nat, List, Option, Result, Io, Proc}
         ${imports}
 
-        let turns(n: Nat) -> Io({}) =>
+        def turns(n: Nat) -> Io({}) =>
             match n
             | 0 => Io/pure(())
             | k + 1 =>
@@ -176,7 +176,7 @@ fn loop_program(looped: &Looped) -> String {
                 turns(k)
             end;
 
-        let execute() -> Io/Try(Str, {}) =>
+        def execute() -> Io/Try(Str, {}) =>
             let arguments = Proc/args()!;
             let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;

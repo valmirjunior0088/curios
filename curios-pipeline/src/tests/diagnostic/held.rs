@@ -21,11 +21,11 @@ fn a_type_is_shown_by_the_names_it_was_written_with() {
         use /std/{Nat, Io}
 
         pub struct Region: Type { at: Nat }
-        pub let empty() -> Region => Region { at = 0 };
+        pub def empty() -> Region => Region { at = 0 };
         pub induct At(r: Region, A: Type): Type
         | at(A)
         end
-        pub let f() -> At(empty(), Nat) => 3;
+        pub def f() -> At(empty(), Nat) => 3;
 
         Io/pure(())
     "#,
@@ -39,8 +39,8 @@ fn a_type_is_shown_by_the_names_it_was_written_with() {
         r#"
         use /std/{Nat, Str, List, Io}
 
-        pub let Names() -> Type => List(Str);
-        pub let f() -> List(Names()) => 3;
+        pub def Names() -> Type => List(Str);
+        pub def f() -> List(Names()) => 3;
 
         Io/pure(())
     "#,
@@ -58,9 +58,9 @@ fn a_mismatch_beneath_an_alias_states_the_pair_it_parts_on() {
         r#"
         use /std/{Nat, Str, List, Io}
 
-        pub let Names() -> Type => List(Str);
-        pub let Table() -> Type => List(Names());
-        pub let f(t: Table()) -> List(List(Nat)) => t;
+        pub def Names() -> Type => List(Str);
+        pub def Table() -> Type => List(Names());
+        pub def f(t: Table()) -> List(List(Nat)) => t;
 
         Io/pure(())
     "#,
@@ -80,7 +80,7 @@ fn a_pair_names_the_definitions_unfolded_to_reach_it() {
         r#"
         use /std/{Nat, Str, List, Io}
 
-        pub let f() -> Nat =>
+        pub def f() -> Nat =>
             let Local() -> Type => List(Str);
             let xs: Local() = [];
             xs;
@@ -97,8 +97,8 @@ fn a_pair_names_the_definitions_unfolded_to_reach_it() {
         r#"
         use /std/{Nat, Eq, Io}
 
-        pub let double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
-        pub let c(x: Nat) -> Eq()(double(x), x + x) => Eq/refl();
+        pub def double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
+        pub def c(x: Nat) -> Eq()(double(x), x + x) => Eq/refl();
 
         Io/pure(())
     "#,
@@ -116,20 +116,20 @@ fn a_type_whose_shape_is_refused_is_stated_as_written_and_as_it_reduces() {
         r#"
         use /std/{Nat, Str, List, Io}
 
-        pub let Count() -> Type => Nat;
-        pub let Names() -> Type => List(Str);
+        pub def Count() -> Type => Nat;
+        pub def Names() -> Type => List(Str);
         pub induct Two: pub Type
         | one()
         | two()
         end
-        pub let a(n: Count()) -> Nat => n(3);
-        pub let b(n: Count()) -> Nat => n.0;
-        pub let c(n: Names()) -> Nat => match n | true => 1 | false => 0 end;
-        pub let d(n: Names()) -> Nat => match n | (_, _) => 1 end;
-        pub let e() -> Names() => (x) => x;
-        pub let f() -> Names() => (1, 2);
-        pub let g(n: Count()) -> Nat => match n | one() => 1 | two() => 2 end;
-        pub let h() -> Count() => let n = Io/pure(1)!; n;
+        pub def a(n: Count()) -> Nat => n(3);
+        pub def b(n: Count()) -> Nat => n.0;
+        pub def c(n: Names()) -> Nat => match n | true => 1 | false => 0 end;
+        pub def d(n: Names()) -> Nat => match n | (_, _) => 1 end;
+        pub def e() -> Names() => (x) => x;
+        pub def f() -> Names() => (1, 2);
+        pub def g(n: Count()) -> Nat => match n | one() => 1 | two() => 2 end;
+        pub def h() -> Count() => let n = Io/pure(1)!; n;
 
         Io/pure(())
     "#,
@@ -153,8 +153,8 @@ fn a_type_whose_shape_is_refused_is_stated_as_written_and_as_it_reduces() {
         use /std/{Str, Show, Io}
 
         pub struct Opaque: pub Type { n: Str }
-        pub let Hidden() -> Type => Opaque;
-        pub let say(x: Hidden()) -> Str => Show/show(x);
+        pub def Hidden() -> Type => Opaque;
+        pub def say(x: Hidden()) -> Str => Show/show(x);
 
         Io/pure(())
     "#,
@@ -186,8 +186,8 @@ fn a_dictionary_is_shown_by_the_name_it_was_handed_by() {
         satisfy Lawful(Nat) {
             eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
-        pub let always: Same(Nat) = Same { same(_, _) => true };
-        pub let forged: Eq()(0, 1) = Lawful/eq(@Nat, use always, 0, 1, True/qed());
+        pub def always: Same(Nat) = Same { same(_, _) => true };
+        pub def forged: Eq()(0, 1) = Lawful/eq(@Nat, use always, 0, 1, True/qed());
 
         Io/pure(())
     "#,
@@ -205,8 +205,8 @@ fn a_motive_at_a_case_is_shown_as_the_call_at_that_case() {
         r#"
         use /std/{Nat, Bool, Eq, Io}
 
-        pub let f(b: Bool) -> Nat => match b | true => 1 | false => 2 end;
-        pub let g(b: Bool) -> Eq()(f(b), 1) => match b | true => Eq/refl() | false => Eq/refl() end;
+        pub def f(b: Bool) -> Nat => match b | true => 1 | false => 2 end;
+        pub def g(b: Bool) -> Eq()(f(b), 1) => match b | true => Eq/refl() | false => Eq/refl() end;
 
         Io/pure(())
     "#,
@@ -231,9 +231,9 @@ fn a_redex_that_would_copy_a_match_is_shown_as_it_is_held() {
                 r#"
                 use /std/{Nat, Bool, Eq, Io}
 
-                pub let same(@A: Type, a: A) -> A => a;
-                pub let w(a: Nat) -> Nat => a;
-                pub let p(b: Bool, n: Nat) -> Eq()(${nested}, 0) => Eq/refl();
+                pub def same(@A: Type, a: A) -> A => a;
+                pub def w(a: Nat) -> Nat => a;
+                pub def p(b: Bool, n: Nat) -> Eq()(${nested}, 0) => Eq/refl();
 
                 Io/pure(())
             "#,
@@ -260,8 +260,8 @@ fn a_side_is_read_through_a_redex_that_stands() {
         r#"
         use /std/{Nat, Bool, Eq, Io}
 
-        pub let f(_: Nat, _: Nat) -> Nat => 7;
-        pub let p(b: Bool, n: Nat) -> Eq()(((t: Nat) => f(t, t))(match b | true => n | false => 0 end), 0) =>
+        pub def f(_: Nat, _: Nat) -> Nat => 7;
+        pub def p(b: Bool, n: Nat) -> Eq()(((t: Nat) => f(t, t))(match b | true => n | false => 0 end), 0) =>
             Eq/refl();
 
         Io/pure(())
@@ -280,7 +280,7 @@ fn a_text_the_compiler_built_is_shown_as_its_literal() {
         r#"
         use /std/{Io, Fmt}
 
-        pub let f() -> Io({}) =>
+        pub def f() -> Io({}) =>
             let g = Fmt/print("% + %\n")(1);
             ?;
 
@@ -296,7 +296,7 @@ fn a_text_the_compiler_built_is_shown_as_its_literal() {
         r#"
         use /std/{Nat, Fmt, Io}
 
-        pub let f() -> Nat => Fmt/print("% + %\n");
+        pub def f() -> Nat => Fmt/print("% + %\n");
 
         Io/pure(())
     "#,
@@ -316,7 +316,7 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
             &[
                 (
                     "lib.crs",
-                    "mod inner\n\nuse /std/{Str}\n\npub let y: Str = inner/g(1);\n",
+                    "mod inner\n\nuse /std/{Str}\n\npub def y: Str = inner/g(1);\n",
                 ),
                 (
                     "inner.crs",
@@ -325,8 +325,8 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
                         use /std/{Nat}
 
                         ${hidden} Hidden() -> Type => Nat;
-                        pub let F() -> Type => (Nat) -> Hidden();
-                        pub let g: F() = (n) => n;
+                        pub def F() -> Type => (Nat) -> Hidden();
+                        pub def g: F() = (n) => n;
                         "#,
                         hidden,
                     ),
@@ -338,9 +338,9 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
             .expect_err("a natural is no text")
     };
 
-    let private = shown("let");
+    let private = shown("def");
     assert!(private.contains("inferred: `/std/Nat`"), "{private}");
-    let public = shown("pub let");
+    let public = shown("pub def");
     assert!(public.contains("inferred: `inner/Hidden()`"), "{public}");
 
     let put_whole = |hidden: &str| {
@@ -350,10 +350,10 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
                 use /std/{Nat}
 
                 ${hidden} Hidden() -> Type => Nat;
-                pub let F() -> Type => (Nat) -> Hidden();
-                pub let g: F() = (n) => n;
+                pub def F() -> Type => (Nat) -> Hidden();
+                pub def g: F() = (n) => n;
             }
-            let y: /std/Str = inner/g(1);
+            def y: /std/Str = inner/g(1);
             /std/Io/pure(())
             "#,
             hidden,
@@ -369,9 +369,9 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
         }
     };
 
-    let private = put_whole("let");
+    let private = put_whole("def");
     assert!(private.contains("inferred: `/std/Nat`"), "{private}");
-    let public = put_whole("pub let");
+    let public = put_whole("pub def");
     assert!(public.contains("inferred: `inner/Hidden()`"), "{public}");
 }
 
@@ -383,25 +383,25 @@ fn over_spans(inside: &str, outside: &str) -> String {
             use /std/{Nat, List}
 
             pub struct Span: Type { nanos: Nat }
-            pub let of(n: Nat) -> Span => Span { nanos = n };
-            pub let sum(a: Span, b: Span) -> Span => Span { nanos = a.nanos + b.nanos };
-            pub let total(xs: List(Nat)) -> Span => Span { nanos = List/length(xs) };
-            pub let length(s: Span) -> Nat => s.nanos;
+            pub def of(n: Nat) -> Span => Span { nanos = n };
+            pub def sum(a: Span, b: Span) -> Span => Span { nanos = a.nanos + b.nanos };
+            pub def total(xs: List(Nat)) -> Span => Span { nanos = List/length(xs) };
+            pub def length(s: Span) -> Nat => s.nanos;
 
             pub induct Apart: (Span, Span) -> pub Prop end
             pub induct Long: (Nat) -> pub Prop end
-            pub let Same(a: Span, b: Span) -> Prop => Apart(a, b);
-            pub let Short(s: Span) -> Prop => Long(length(s) + 1);
-            pub let same(a: Span, b: Span, @_: Same(a, b)) -> Nat => 0;
-            pub let short(s: Span, @_: Short(s)) -> Nat => 0;
+            pub def Same(a: Span, b: Span) -> Prop => Apart(a, b);
+            pub def Short(s: Span) -> Prop => Long(length(s) + 1);
+            pub def same(a: Span, b: Span, @_: Same(a, b)) -> Nat => 0;
+            pub def short(s: Span, @_: Short(s)) -> Nat => 0;
 
             pub induct Both: (Span, Span) -> Type
             | both(a: Span, b: Span): (a, b)
             end
-            pub let make(a: Span) -> Both(a, Span { nanos = 1 }) => Both/both(a, Span { nanos = 1 });
-            let Twice(s: Span) -> Type => Both(s, s);
-            pub let Made() -> Type => (s: Span) -> Twice(s);
-            pub let made: Made() = (s) => Both/both(s, s);
+            pub def make(a: Span) -> Both(a, Span { nanos = 1 }) => Both/both(a, Span { nanos = 1 });
+            def Twice(s: Span) -> Type => Both(s, s);
+            pub def Made() -> Type => (s: Span) -> Twice(s);
+            pub def made: Made() = (s) => Both/both(s, s);
             ${inside}
         }
 
@@ -422,7 +422,7 @@ fn a_call_stands_where_its_value_is_closed_to_the_reader() {
         let call = format!("spans/sum(spans/of({first}), spans/of(2)), spans/of(4)");
         let report = over_spans(
             "",
-            &format!("pub let f({parameters}) -> Nat => spans/same({call});"),
+            &format!("pub def f({parameters}) -> Nat => spans/same({call});"),
         );
         assert!(
             report.contains(&format!("which reduces to `spans/Apart({call})`"))
@@ -433,7 +433,7 @@ fn a_call_stands_where_its_value_is_closed_to_the_reader() {
         );
     }
 
-    let read = over_spans("", "pub let f(s: spans/Span) -> Nat => spans/short(s);");
+    let read = over_spans("", "pub def f(s: spans/Span) -> Nat => spans/short(s);");
     assert!(
         read.contains("which reduces to `spans/Long(spans/length(s) + 1)`")
             && read.contains(
@@ -442,7 +442,7 @@ fn a_call_stands_where_its_value_is_closed_to_the_reader() {
         "{read}"
     );
 
-    let open = over_spans("pub let f() -> Nat => same(sum(of(1), of(2)), of(4));", "");
+    let open = over_spans("pub def f() -> Nat => same(sum(of(1), of(2)), of(4));", "");
     assert!(
         open.contains("which reduces to `Apart(Span { nanos = 3 }, Span { nanos = 4 })`")
             && !open.contains("the compiler holds it"),
@@ -460,13 +460,13 @@ fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
                 use /std/{Nat, Io}
 
                 pub induct Long: (Nat) -> pub Prop end
-                pub let Short(n: Nat) -> Prop => Long(n);
-                pub let short(n: Nat, @_: Short(n)) -> Nat => 0;
+                pub def Short(n: Nat) -> Prop => Long(n);
+                pub def short(n: Nat, @_: Short(n)) -> Nat => 0;
                 pub mod m {
-                    ${visibility}let h(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end;
-                    pub let g(n: /std/Nat) -> /std/Nat => h(n);
+                    ${visibility}def h(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end;
+                    pub def g(n: /std/Nat) -> /std/Nat => h(n);
                 }
-                pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => short(m/g(k)) end;
+                pub def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => short(m/g(k)) end;
 
                 Io/pure(())
             "#,
@@ -498,7 +498,7 @@ fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
 fn a_call_that_stands_keeps_the_arguments_its_reader_wrote() {
     let report = over_spans(
         "",
-        "pub let f() -> Nat => spans/same(spans/total(/std/List/replicate(2000, 0)), spans/of(4));",
+        "pub def f() -> Nat => spans/same(spans/total(/std/List/replicate(2000, 0)), spans/of(4));",
     );
     let (_, told) = report
         .split_once("which reduces to `")
@@ -518,7 +518,7 @@ fn a_call_that_stands_keeps_the_arguments_its_reader_wrote() {
 fn a_call_stands_only_in_a_term_its_reader_then_writes() {
     let beside_a_literal = over_spans(
         "",
-        "pub let f() -> spans/Both(spans/of(4), spans/of(1)) => spans/make(spans/sum(spans/of(1), spans/of(2)));",
+        "pub def f() -> spans/Both(spans/of(4), spans/of(1)) => spans/make(spans/sum(spans/of(1), spans/of(2)));",
     );
     assert!(
         beside_a_literal
@@ -528,7 +528,7 @@ fn a_call_stands_only_in_a_term_its_reader_then_writes() {
         "{beside_a_literal}"
     );
 
-    let of_calls = over_spans("", "pub let f() -> Nat => spans/made(spans/of(1));");
+    let of_calls = over_spans("", "pub def f() -> Nat => spans/made(spans/of(1));");
     assert!(
         of_calls.contains("inferred: `spans/Both(spans/of(1), spans/of(1))`"),
         "{of_calls}"
@@ -543,7 +543,7 @@ fn against_zero(parameters: &str, body: &str) -> String {
         use /std/Bool/{Holds, False}
 
         pub induct Two: Type | none() | one(n: Nat) end
-        pub let f() -> Nat =>
+        pub def f() -> Nat =>
             let same: Eq()((${parameters}) => ${body}, (${parameters}) => 0) = Eq/refl();
             0;
 
@@ -617,8 +617,8 @@ fn an_arm_leaves_out_what_its_scrutinees_case_decides() {
             use /std/{Nat, Eq, Io}
 
             pub induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
-            pub let size(@n: Nat, v: Vect(n)) -> Nat => n;
-            pub let t(f: (Nat) -> Nat, n: Nat, v: Vect(${index})) -> Nat =>
+            pub def size(@n: Nat, v: Vect(n)) -> Nat => n;
+            pub def t(f: (Nat) -> Nat, n: Nat, v: Vect(${index})) -> Nat =>
                 let same: Eq()(match v | nil() => 0 | cons(k, r) => size(v) end, 7) = Eq/refl();
                 0;
 

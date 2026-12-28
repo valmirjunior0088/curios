@@ -7,10 +7,10 @@ induct Two: Prop
 | b()
 end
 
-let F(c: Bool) -> Type =>
+def F(c: Bool) -> Type =>
     match c | true => Two | false => Nat end;
 
-let f(
+def f(
     c: Bool,
     h: (F(c)) -> Nat,
     k: (Nat) -> Bool,

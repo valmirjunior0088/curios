@@ -3,19 +3,19 @@ pub use /sys/Nat/{mul}
 use /std/{Nat, Eq}
 
 --- Nought times a number: `0 * n` is `0`.
-pub let zero_l(n: Nat) -> Eq()(0 * n, 0) =>
+pub def zero_l(n: Nat) -> Eq()(0 * n, 0) =>
     Eq/refl();
 
 --- A successor on the left: `(n + 1) * k` is `k + n * k`.
-pub let succ_l(n: Nat, k: Nat) -> Eq()((n + 1) * k, k + n * k) =>
+pub def succ_l(n: Nat, k: Nat) -> Eq()((n + 1) * k, k + n * k) =>
     Eq/refl();
 
 --- A number times nought: `n * 0` is `0`.
-pub let zero(n: Nat) -> Eq()(n * 0, 0) =>
+pub def zero(n: Nat) -> Eq()(n * 0, 0) =>
     Eq/refl();
 
 --- Multiplying by a successor: `n * (k + 1)` is `n + n * k`.
-pub let succ(n: Nat, k: Nat) -> Eq()(n * (k + 1), n + n * k) =>
+pub def succ(n: Nat, k: Nat) -> Eq()(n * (k + 1), n + n * k) =>
     match n
     | 0 => Eq/refl()
     | j + 1 =>
@@ -25,25 +25,25 @@ pub let succ(n: Nat, k: Nat) -> Eq()(n * (k + 1), n + n * k) =>
     end;
 
 --- One on the left: `1 * n` is `n`.
-pub let one_l(n: Nat) -> Eq()(1 * n, n) =>
+pub def one_l(n: Nat) -> Eq()(1 * n, n) =>
     Eq/refl();
 
 --- Multiplying by one: `n * 1` is `n`.
-pub let one(n: Nat) -> Eq()(n * 1, n) =>
+pub def one(n: Nat) -> Eq()(n * 1, n) =>
     match n
     | 0 => Eq/refl()
     | k + 1 => Eq/cong((x: Nat) => x + 1, one(k))
     end;
 
 --- Commutativity: `n * k` is `k * n`.
-pub let comm(n: Nat, k: Nat) -> Eq()(n * k, k * n) =>
+pub def comm(n: Nat, k: Nat) -> Eq()(n * k, k * n) =>
     match n
     | 0 => Eq/refl()
     | j + 1 => Eq/trans(Eq/cong((x: Nat) => k + x, comm(j, k)), Eq/sym(succ(k, j)))
     end;
 
 --- A product by a sum: `n * (a + b)` is `n * a + n * b`.
-pub let of_add(n: Nat, a: Nat, b: Nat) -> Eq()(n * (a + b), n * a + n * b) =>
+pub def of_add(n: Nat, a: Nat, b: Nat) -> Eq()(n * (a + b), n * a + n * b) =>
     match n
     | 0 => Eq/refl()
     | k + 1 =>
@@ -53,7 +53,7 @@ pub let of_add(n: Nat, a: Nat, b: Nat) -> Eq()(n * (a + b), n * a + n * b) =>
     end;
 
 --- A product of a sum: `(a + b) * n` is `a * n + b * n`.
-pub let of_add_l(a: Nat, b: Nat, n: Nat) -> Eq()((a + b) * n, a * n + b * n) =>
+pub def of_add_l(a: Nat, b: Nat, n: Nat) -> Eq()((a + b) * n, a * n + b * n) =>
     match a
     | 0 => Eq/refl()
     | k + 1 =>
@@ -63,7 +63,7 @@ pub let of_add_l(a: Nat, b: Nat, n: Nat) -> Eq()((a + b) * n, a * n + b * n) =>
     end;
 
 --- Associativity: `(a * b) * c` is `a * (b * c)`.
-pub let assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a * b * c, a * (b * c)) =>
+pub def assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a * b * c, a * (b * c)) =>
     match a
     | 0 => Eq/refl()
     | k + 1 => Eq/trans(of_add_l(b, k * b, c), Eq/cong((x: Nat) => b * c + x, assoc(k, b, c)))

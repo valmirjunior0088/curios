@@ -2,15 +2,15 @@
 use /std/{Bool, Channel, Nat, Option, Test}
 
 -- The value a take found, where it found one.
-let found(@A: Type, taken: Channel/Take(A)) -> Option(A) =>
+def found(@A: Type, taken: Channel/Take(A)) -> Option(A) =>
     match taken | item(a) => Option/some(a) | _ => Option/none() end;
 
 -- Whether a take found the channel finished and drained.
-let drained(@A: Type, taken: Channel/Take(A)) -> Bool =>
+def drained(@A: Type, taken: Channel/Take(A)) -> Bool =>
     match taken | ended() => true | _ => false end;
 
 -- Whether a push found the channel at capacity while it was still open.
-let full(outcome: Channel/Push) -> Bool =>
+def full(outcome: Channel/Push) -> Bool =>
     match outcome | full() => true | _ => false end;
 
 -- The length follows each push and take, and the capacity is the one the channel was made with: a push past it finds the channel full.

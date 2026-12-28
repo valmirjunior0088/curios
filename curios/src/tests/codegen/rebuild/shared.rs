@@ -11,15 +11,15 @@ const ROPE: &str = r#"
     | red(value: Nat, rest: Rope)
     | blue(value: Nat, rest: Rope)
     end
-    let make(n: Nat, acc: Rope) -> Rope =>
+    def make(n: Nat, acc: Rope) -> Rope =>
         match n | 0 => acc | k + 1 => make(k, Rope/red(k, acc)) end;
-    let flip(r: Rope, acc: Rope) -> Rope =>
+    def flip(r: Rope, acc: Rope) -> Rope =>
         match r
         | tip(_) => acc
         | red(v, rest) => flip(rest, Rope/blue(v, acc))
         | blue(v, rest) => flip(rest, Rope/red(v + 1, acc))
         end;
-    let total(r: Rope, sum: Nat) -> Nat =>
+    def total(r: Rope, sum: Nat) -> Nat =>
         match r
         | tip(v) => (sum + v) % 1000003
         | red(v, rest) => total(rest, (sum + v) % 1000003)
@@ -33,7 +33,7 @@ const ROPE_FLIPPED_TWICE: &str =
 
 /// A rope of [`ROPE`]'s links in alternating colors, built over a tip that is a literal.
 const MIXED_ROPE: &str = r#"
-    let mixed(n: Nat, acc: Rope) -> Rope =>
+    def mixed(n: Nat, acc: Rope) -> Rope =>
         match n
         | 0 => acc
         | k + 1 =>
@@ -46,7 +46,7 @@ const MIXED_ROPE: &str = r#"
 
 /// A list of four counters, each round of a loop adding to the one its round names: read at an index, then updated there.
 const BUMPS: &str = r#"
-let bump(k: Nat, l: List(Nat)) -> List(Nat) =>
+def bump(k: Nat, l: List(Nat)) -> List(Nat) =>
     match k
     | 0 => l
     | j + 1 =>
@@ -60,7 +60,7 @@ const BUMPS_SUM: &str = "List/fold(bump(n, [n, n, n, n]), 0, (x, acc) => (acc + 
 
 /// A list updated while a window of it, an append to it and the list itself are still read, and a constant list updated while it is read.
 const KEPT_LISTS: &str = r#"
-let kept(n: Nat) -> Nat =>
+def kept(n: Nat) -> Nat =>
     let l = [n, n + 1, n + 2, n + 3];
     let w = List/slice(l, 1, 2);
     let c = [..l, n];
@@ -77,12 +77,12 @@ induct N: Type
 | leaf(key: Nat, value: Nat)
 | branch(twigs: List(N))
 end
-let fresh(k: Nat, v: Nat, d: Nat) -> N =>
+def fresh(k: Nat, v: Nat, d: Nat) -> N =>
     match d
     | 0 => N/leaf(k, v)
     | e + 1 => N/branch([fresh(k, v, e), N/empty(), N/empty(), N/empty()])
     end;
-let put(t: N, k: Nat, v: Nat) -> N =>
+def put(t: N, k: Nat, v: Nat) -> N =>
     match t
     | empty() => t
     | leaf(k0, _) => N/leaf(k0, v)
@@ -93,13 +93,13 @@ let put(t: N, k: Nat, v: Nat) -> N =>
         | false => N/branch(tw)
         end
     end;
-let sum(t: N) -> Nat =>
+def sum(t: N) -> Nat =>
     match t
     | empty() => 0
     | leaf(_, v) => v
     | branch(tw) => List/fold(tw, 0, (c, acc) => (acc + sum(c)) % 1000003)
     end;
-let walk(n: Nat, t: N) -> N =>
+def walk(n: Nat, t: N) -> N =>
     match n
     | 0 => t
     | m + 1 => walk(m, put(t, m, m + 1))
@@ -117,7 +117,7 @@ fn a_constant_leaf_a_fork_holds_is_never_rebuilt() {
         | leaf()
         | node(left: Tree, key: Nat, right: Tree)
         end
-        let insert(t: Tree, k: Nat) -> Tree =>
+        def insert(t: Tree, k: Nat) -> Tree =>
             match t
             | leaf() => Tree/node(Tree/leaf(), k, Tree/leaf())
             | node(l, x, r) =>
@@ -127,8 +127,8 @@ fn a_constant_leaf_a_fork_holds_is_never_rebuilt() {
                 | _ => Tree/node(l, x, r)
                 end
             end;
-        let size(t: Tree) -> Nat => match t | leaf() => 0 | node(l, _, r) => size(l) + 1 + size(r) end;
-        let walk(n: Nat, x: Nat, t: Tree) -> Tree =>
+        def size(t: Tree) -> Nat => match t | leaf() => 0 | node(l, _, r) => size(l) + 1 + size(r) end;
+        def walk(n: Nat, x: Nat, t: Tree) -> Tree =>
             match n | 0 => t | k + 1 => let y = 75 * x % 65537; walk(k, y, insert(t, y)) end;
     "#;
     let (_, module) = modules(&program(
@@ -178,7 +178,7 @@ fn a_path_copy_keeps_the_branches_it_shares_out_of_a_rebuild() {
         &[
             SEARCH_TREE,
             r#"
-            let copied(n: Nat) -> Nat =>
+            def copied(n: Nat) -> Nat =>
                 let t0 = walk(n, (n + 1) % 65537, Tree/node(Tree/leaf(), n + 30000, Tree/leaf()));
                 let t1 = insert(t0, 1);
                 let t2 = insert(insert(t1, 2), 65000);
@@ -202,7 +202,7 @@ fn a_branch_read_on_every_round_of_a_loop_is_inserted_into_by_a_copy() {
         &[
             SEARCH_TREE,
             r#"
-            let drip_from(t: Tree, k: Nat, acc: Nat) -> Nat =>
+            def drip_from(t: Tree, k: Nat, acc: Nat) -> Nat =>
                 match k
                 | 0 => acc
                 | j + 1 =>
@@ -211,7 +211,7 @@ fn a_branch_read_on_every_round_of_a_loop_is_inserted_into_by_a_copy() {
                     | node(l, _, _) => drip_from(t, j, acc + size(insert(l, 70000 + j)))
                     end
                 end;
-            let drip(n: Nat, t: Tree) -> Nat =>
+            def drip(n: Nat, t: Tree) -> Nat =>
                 drip_from(t, n, 0);
             "#,
         ]
@@ -231,7 +231,7 @@ fn a_branch_of_a_tree_a_loop_hands_on_as_it_took_it_is_inserted_into_by_a_copy()
         &[
             SEARCH_TREE,
             r#"
-            let drip(n: Nat, t: Tree, acc: Nat) -> Nat =>
+            def drip(n: Nat, t: Tree, acc: Nat) -> Nat =>
                 match n
                 | 0 => acc + size(t)
                 | k + 1 =>
@@ -354,11 +354,11 @@ fn replacing([element, weight, old, made]: [&str; 4], past_a_call: bool) -> Stri
     fill!(
         r#"
         struct Cell: Type { a: Nat, b: Nat }
-        let heavy(i: Nat, n: Nat) -> Nat =>
+        def heavy(i: Nat, n: Nat) -> Nat =>
             match i | 0 => n % 7 | 1 => 3 | j + 2 => (heavy(j + 1, n) + heavy(j, n)) % 1000 end;
-        let at_or(xs: List(Nat), at: Nat) -> Nat =>
+        def at_or(xs: List(Nat), at: Nat) -> Nat =>
             match at < List/length(xs) | true => List/get(xs, at) | false => 0 end;
-        let turn(n: Nat, xs: List(${element}), acc: Nat) -> Nat =>
+        def turn(n: Nat, xs: List(${element}), acc: Nat) -> Nat =>
             match n
             | 0 => List/fold(xs, acc, (x, s) => (s + ${weight}) % 1000003)
             | k + 1 =>
@@ -425,7 +425,7 @@ fn an_arm_reading_what_an_update_replaced_leaves_the_update_in_place() {
 #[test]
 fn an_arm_reading_the_length_of_what_a_loop_updated_leaves_the_updates_in_place() {
     let turns = r#"
-        let turns(n: Nat, xs: List(Nat), acc: Nat) -> Nat =>
+        def turns(n: Nat, xs: List(Nat), acc: Nat) -> Nat =>
             match n
             | 0 => List/fold(xs, acc, (x, s) => (s + x) % 1000003)
             | k + 1 =>
@@ -465,12 +465,12 @@ fn a_structure_the_program_only_rebuilds_compiles_and_answers() {
         | leaf(key: Nat, value: Nat)
         | branch(twigs: T(N))
         end
-        let get2(@X: Type, t: T(X), d: Nat) -> X => match d | 0 => t.c0 | _ => t.c1 end;
-        let set2(@X: Type, t: T(X), d: Nat, x: X) -> T(X) =>
+        def get2(@X: Type, t: T(X), d: Nat) -> X => match d | 0 => t.c0 | _ => t.c1 end;
+        def set2(@X: Type, t: T(X), d: Nat, x: X) -> T(X) =>
             match d | 0 => T { ..t, c0 = x } | _ => T { ..t, c1 = x } end;
-        let take2(t: T(N), d: Nat) -> {N, T(N)} =>
+        def take2(t: T(N), d: Nat) -> {N, T(N)} =>
             match d | 0 => (t.c0, T { ..t, c0 = N/empty() }) | _ => (t.c1, T { ..t, c1 = N/empty() }) end;
-        let replace(t: N, k: Nat, v: Nat) -> N =>
+        def replace(t: N, k: Nat, v: Nat) -> N =>
             match t
             | empty() => t
             | leaf(k0, _) => N/leaf(k0, v)
@@ -479,14 +479,14 @@ fn a_structure_the_program_only_rebuilds_compiles_and_answers() {
                 let (s, rest) = take2(tw, d);
                 N/branch(set2(rest, d, replace(s, k / 2, v)))
             end;
-        let first(k: Nat, v: Nat) -> N => N/leaf(k, v);
-        let insert(m: Option(N), k: Nat, v: Nat) -> Option(N) =>
+        def first(k: Nat, v: Nat) -> N => N/leaf(k, v);
+        def insert(m: Option(N), k: Nat, v: Nat) -> Option(N) =>
             match m | none() => Option/some(first(k, v)) | some(t) => Option/some(replace(t, k, v)) end;
-        let fold_twigs(tw: T(N), i: Nat, acc: Nat) -> Nat =>
+        def fold_twigs(tw: T(N), i: Nat, acc: Nat) -> Nat =>
             match i < 2 | false => acc | true => fold_twigs(tw, i + 1, fold(get2(tw, i), acc)) end;
-        let fold(t: N, acc: Nat) -> Nat =>
+        def fold(t: N, acc: Nat) -> Nat =>
             match t | empty() => acc | leaf(_, v) => acc + v | branch(tw) => fold_twigs(tw, 0, acc) end;
-        let walk(n: Nat, m: Option(N)) -> Option(N) => match n | 0 => m | j + 1 => walk(j, insert(m, j, j + 1)) end;
+        def walk(n: Nat, m: Option(N)) -> Option(N) => match n | 0 => m | j + 1 => walk(j, insert(m, j, j + 1)) end;
     "#;
     let result = "match walk(n, Option/none()) | none() => 0 | some(t) => fold(t, 0) end";
     let (_, module) = modules(&program(twigs, result));
@@ -507,10 +507,10 @@ fn a_structure_the_program_only_rebuilds_compiles_and_answers() {
 fn a_record_built_only_of_another_is_rebuilt_where_a_list_starts_on_one() {
     let bumps = r#"
         struct T: Type { a: Nat, b: Nat }
-        let bump(l: List(T), k: Nat) -> List(T) =>
+        def bump(l: List(T), k: Nat) -> List(T) =>
             match List/try_get(l, 0) | none() => l | some(t) => [T { ..t, a = t.a + k }] end;
-        let loop(l: List(T), n: Nat) -> List(T) => match n | 0 => l | k + 1 => loop(bump(l, k), k) end;
-        let sum(l: List(T)) -> Nat => match List/try_get(l, 0) | none() => 0 | some(t) => t.a + t.b end;
+        def loop(l: List(T), n: Nat) -> List(T) => match n | 0 => l | k + 1 => loop(bump(l, k), k) end;
+        def sum(l: List(T)) -> Nat => match List/try_get(l, 0) | none() => 0 | some(t) => t.a + t.b end;
     "#;
     let [once, empty] = ["sum(bump([], n))", "sum(loop([], n))"].map(|result| {
         let (_, module) = modules(&program(bumps, result));
@@ -649,13 +649,13 @@ fn a_program_answers_alike_rebuilding_in_place_or_not() {
         | empty()
         | node(rank: Nat, key: Nat, left: Heap, right: Heap)
         end
-        let rank(h: Heap) -> Nat => match h | empty() => 0 | node(r, _, _, _) => r end;
-        let make(k: Nat, a: Heap, b: Heap) -> Heap =>
+        def rank(h: Heap) -> Nat => match h | empty() => 0 | node(r, _, _, _) => r end;
+        def make(k: Nat, a: Heap, b: Heap) -> Heap =>
             match
             | rank(b) <= rank(a) => Heap/node(rank(b) + 1, k, a, b)
             | _ => Heap/node(rank(a) + 1, k, b, a)
             end;
-        let merge(a: Heap, b: Heap) -> Heap =>
+        def merge(a: Heap, b: Heap) -> Heap =>
             match a
             | empty() => b
             | node(_, ka, la, ra) =>
@@ -668,8 +668,8 @@ fn a_program_answers_alike_rebuilding_in_place_or_not() {
                     end
                 end
             end;
-        let least(h: Heap) -> Nat => match h | empty() => 0 | node(_, k, _, _) => k end;
-        let walk(n: Nat, x: Nat, h: Heap) -> Heap =>
+        def least(h: Heap) -> Nat => match h | empty() => 0 | node(_, k, _, _) => k end;
+        def walk(n: Nat, x: Nat, h: Heap) -> Heap =>
             match n
             | 0 => h
             | k + 1 =>
@@ -796,7 +796,7 @@ fn a_part_held_under_another_name_reads_as_it_was() {
             };
             let source = program(
                 &format!(
-                    "{PARTS} let probe(n: Nat, t: Tree) -> Nat => match t | leaf(a, _) => a | node(_, l, xs, r) => let held = {held}; {body} end;"
+                    "{PARTS} def probe(n: Nat, t: Tree) -> Nat => match t | leaf(a, _) => a | node(_, l, xs, r) => let held = {held}; {body} end;"
                 ),
                 "probe(n, build(n, 1))",
             );
@@ -824,13 +824,13 @@ fn a_list_two_structures_hold_is_not_written_where_a_match_reads_a_field_of_one(
                     flag: Bool,
                     xs: List(Nat),
                 }
-                let pick(@T: Type, n: Nat, a: T, b: T) -> T =>
+                def pick(@T: Type, n: Nat, a: T, b: T) -> T =>
                     match n | 0 => a | m + 1 => pick(m, b, a) end;
-                let first(xs: List(Nat)) -> Nat =>
+                def first(xs: List(Nat)) -> Nat =>
                     match 0 < List/length(xs) | true => List/get(xs, 0) | false => 0 end;
-                let set(xs: List(Nat), to: Nat) -> List(Nat) =>
+                def set(xs: List(Nat), to: Nat) -> List(Nat) =>
                     match 0 < List/length(xs) | true => List/set(xs, 0, to) | false => xs end;
-                let probe(n: Nat, i: Nat) -> Nat =>
+                def probe(n: Nat, i: Nat) -> Nat =>
                     let xs = pick(n, [n, n + 1], [n + 1, n]);
                     let other = ${other};
                     let ps = [Held { flag = n % 2 == 0, xs = xs }, Held { flag = n % 2 == 1, xs = other }];

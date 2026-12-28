@@ -10,13 +10,13 @@ A recursion not shown to end owes a value of what it answers, and the compiler t
 
 ```crs
 struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
-let up(n: Nat) -> Positive => match n == 7 | true => Positive { n = 7 } | false => up(n + 1) end;
+def up(n: Nat) -> Positive => match n == 7 | true => Positive { n = 7 } | false => up(n + 1) end;
 ```
 
 But the branch is read last, once the search has found nothing. Where the search finds a value that does not serve, the author's own is never looked at. Shown on 2026-12-28 by `check`: `spin` is refused, "this `Sort` can only be `Type`", with `h` standing in it, over the `Held` of the first program below. Control: accepted with `h` after `g`.
 
 ```crs
-let spin(@A: Sort, h: Held(A), g: (X: Type) -> Held(X), n: Nat) -> Held(A) =>
+def spin(@A: Sort, h: Held(A), g: (X: Type) -> Held(X), n: Nat) -> Held(A) =>
     match n < 100 | true => spin(@A, h, g, n + 1) | false => h end;
 ```
 

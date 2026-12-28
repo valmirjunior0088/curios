@@ -25,65 +25,65 @@ satisfy Eql/Lawful(Color) {
 }
 
 --- Palette colour 0.
-pub let black: Color =
+pub def black: Color =
     Color/ansi(0);
 
 --- Palette colour 1.
-pub let red: Color =
+pub def red: Color =
     Color/ansi(1);
 
 --- Palette colour 2.
-pub let green: Color =
+pub def green: Color =
     Color/ansi(2);
 
 --- Palette colour 3.
-pub let yellow: Color =
+pub def yellow: Color =
     Color/ansi(3);
 
 --- Palette colour 4.
-pub let blue: Color =
+pub def blue: Color =
     Color/ansi(4);
 
 --- Palette colour 5.
-pub let magenta: Color =
+pub def magenta: Color =
     Color/ansi(5);
 
 --- Palette colour 6.
-pub let cyan: Color =
+pub def cyan: Color =
     Color/ansi(6);
 
 --- Palette colour 7.
-pub let white: Color =
+pub def white: Color =
     Color/ansi(7);
 
 --- Palette colour 8.
-pub let bright_black: Color =
+pub def bright_black: Color =
     Color/ansi(8);
 
 --- Palette colour 9.
-pub let bright_red: Color =
+pub def bright_red: Color =
     Color/ansi(9);
 
 --- Palette colour 10.
-pub let bright_green: Color =
+pub def bright_green: Color =
     Color/ansi(10);
 
 --- Palette colour 11.
-pub let bright_yellow: Color =
+pub def bright_yellow: Color =
     Color/ansi(11);
 
 --- Palette colour 12.
-pub let bright_blue: Color =
+pub def bright_blue: Color =
     Color/ansi(12);
 
 --- Palette colour 13.
-pub let bright_magenta: Color =
+pub def bright_magenta: Color =
     Color/ansi(13);
 
 --- Palette colour 14.
-pub let bright_cyan: Color =
+pub def bright_cyan: Color =
     Color/ansi(14);
 
 --- Palette colour 15.
-pub let bright_white: Color =
+pub def bright_white: Color =
     Color/ansi(15);

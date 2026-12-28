@@ -9,7 +9,7 @@ const HEAD: &str = r#"
         use /std/{Nat, Eq, Bool}
         use /std/Bool/{Holds}
 
-        let steps(n: Nat, count: Nat) -> Nat =>
+        def steps(n: Nat, count: Nat) -> Nat =>
             match n <= 1
             | true => count
             | false =>
@@ -18,13 +18,13 @@ const HEAD: &str = r#"
                 | _ => steps(3 * n + 1, count + 1)
                 end
             end;
-        let found: Nat = steps(6, 0);
+        def found: Nat = steps(6, 0);
 
-        let need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
-        let one(b: Bool, e: Eq()(b, true)) -> Nat => 1;
-        let two(b: Bool, e: Eq()(b, false)) -> Nat => 2;
-        let pick(b: Bool) -> Nat => match b | true => 3 | false => 7 end;
-        let three(b: Bool, @_: Eq()(pick(b), 3)) -> Nat => 3;
+        def need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
+        def one(b: Bool, e: Eq()(b, true)) -> Nat => 1;
+        def two(b: Bool, e: Eq()(b, false)) -> Nat => 2;
+        def pick(b: Bool) -> Nat => match b | true => 3 | false => 7 end;
+        def three(b: Bool, @_: Eq()(pick(b), 3)) -> Nat => 3;
 "#;
 
 /// The programs both checkers accept, `${v}` being the value guarded.
@@ -181,7 +181,7 @@ fn over(programs: &[(&str, &str)], parameters: &str, value: &str) -> String {
         .iter()
         .map(|(name, body)| {
             fill!(
-                "let ${name}(${parameters}f: (Nat) -> Bool, g: (Nat) -> Bool, n: Nat) -> Nat => ${body};\n",
+                "def ${name}(${parameters}f: (Nat) -> Bool, g: (Nat) -> Bool, n: Nat) -> Nat => ${body};\n",
                 name,
                 parameters,
                 body = &body.replace("${v}", value)
@@ -228,11 +228,11 @@ fn a_guard_answers_every_spelling_of_a_loops_call_in_an_arm_that_knows_its_value
     let program = |call: &str, spelled: &str| {
         fill!(
             r#"${HEAD}
-        let inside(f: (Nat) -> Bool) -> Nat =>
+        def inside(f: (Nat) -> Bool) -> Nat =>
             match f(${call}) | true => match ${call} | 0 => one(f(${spelled}), Eq/refl()) | _ + 1 => one(f(${spelled}), Eq/refl()) end | false => 0 end;
-        let around(f: (Nat) -> Bool) -> Nat =>
+        def around(f: (Nat) -> Bool) -> Nat =>
             match ${call} | 0 => match f(${call}) | true => one(f(${spelled}), Eq/refl()) | false => 0 end | _ + 1 => 0 end;
-        let part(h: (Nat, Nat) -> Bool, p: (Nat) -> Nat, n: Nat) -> Nat =>
+        def part(h: (Nat, Nat) -> Bool, p: (Nat) -> Nat, n: Nat) -> Nat =>
             match p(n)
             | 0 => match h(${call}, p(n)) | true => match ${call} | 0 => one(h(${spelled}, 0), Eq/refl()) | _ + 1 => 0 end | false => 0 end
             | _ + 1 => 0
@@ -271,24 +271,24 @@ fn a_loops_value_is_guarded_at_the_top_of_a_file_as_a_functions_parameter_is() {
     let program = fill!(
         r#"${HEAD}
         use /std/{List, Str}
-        let names: List(Str) = ["a", "b"];
-        let positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;
-        let at_top: Str = match found < List/length(names) | true => List/get(names, found) | false => "" end;
-        let handed(n: Nat) -> Str => match n < List/length(names) | true => List/get(names, n) | false => "" end;
-        let number: Nat = match found | 0 => 0 | _ + 1 => positive(found) end;
-        let both: Nat = match (found < 9, found < 9) | (true, true) => 1 | (false, false) => 0 end;
-        let bound: Nat = match found < 9 | true => need(found) | false => 0 end;
-        let there(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => back(k) end;
-        let back(n: Nat) -> Nat => there(n + 1);
-        let group: Nat = match there(0) < 9 | true => need(there(0)) | false => 0 end;
+        def names: List(Str) = ["a", "b"];
+        def positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;
+        def at_top: Str = match found < List/length(names) | true => List/get(names, found) | false => "" end;
+        def handed(n: Nat) -> Str => match n < List/length(names) | true => List/get(names, n) | false => "" end;
+        def number: Nat = match found | 0 => 0 | _ + 1 => positive(found) end;
+        def both: Nat = match (found < 9, found < 9) | (true, true) => 1 | (false, false) => 0 end;
+        def bound: Nat = match found < 9 | true => need(found) | false => 0 end;
+        def there(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => back(k) end;
+        def back(n: Nat) -> Nat => there(n + 1);
+        def group: Nat = match there(0) < 9 | true => need(there(0)) | false => 0 end;
         /std/print("ok")"#,
         HEAD
     );
 
     control(&program, b"ok")
         .refused(&[(
-            "let bound: Nat = match found < 9 | true => need(found)",
-            "let bound: Nat = match found < 9 | true => need(steps(7, 0))",
+            "def bound: Nat = match found < 9 | true => need(found)",
+            "def bound: Nat = match found < 9 | true => need(steps(7, 0))",
         )])
         .by_elaborator_in("/bound", |error| {
             matches!(error, Error::UndischargedBound { .. })
@@ -300,12 +300,12 @@ fn a_loops_value_is_guarded_at_the_top_of_a_file_as_a_functions_parameter_is() {
 fn a_value_cast_in_an_arm_no_value_reaches_proves_nothing_false() {
     let program = fill!(
         r#"${HEAD}
-        let five(e: Eq()(found, 5), low: Eq()(found < 3, true)) -> Eq()(5 < 3, true) =>
+        def five(e: Eq()(found, 5), low: Eq()(found < 3, true)) -> Eq()(5 < 3, true) =>
             Eq/subst((x: Nat) => Eq()(x < 3, true), e, low);
-        let cast(@A: Type, @B: Type, e: Eq()(5 < 3, true), a: A) -> B =>
+        def cast(@A: Type, @B: Type, e: Eq()(5 < 3, true), a: A) -> B =>
             Eq/subst((b: Bool) => match b | true => B | false => A end, e, a);
-        let is(@A: Type, a: A, b: A, e: Eq()(a, b)) -> Nat => 1;
-        let out() -> Nat =>
+        def is(@A: Type, a: A, b: A, e: Eq()(a, b)) -> Nat => 1;
+        def out() -> Nat =>
             match found < 3
             | true => match found
                 | 5 =>

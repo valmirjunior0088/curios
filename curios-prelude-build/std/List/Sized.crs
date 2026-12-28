@@ -13,11 +13,11 @@ pub struct Sized(T: Type, n: Nat): pub Type {
 }
 
 --- `l` at the length it turns out to have.
-pub let of(@T: Type, l: List(T)) -> Sized(T, List/length(l)) =>
+pub def of(@T: Type, l: List(T)) -> Sized(T, List/length(l)) =>
     Sized { list = l };
 
 --- Two whose lists are equal are equal, since the count is a proof and proofs do not differ.
-pub let eq_of_list(
+pub def eq_of_list(
     @T: Type,
     @n: Nat,
     v: Sized(T, n),
@@ -28,41 +28,41 @@ pub let eq_of_list(
     Eq/refl();
 
 --- No elements.
-pub let nil(@T: Type) -> Sized(T, 0) =>
+pub def nil(@T: Type) -> Sized(T, 0) =>
     Sized { list = [] };
 
 --- `x` in front of a list one shorter.
-pub let cons(@T: Type, @n: Nat, x: T, v: Sized(T, n)) -> Sized(T, n + 1) =>
+pub def cons(@T: Type, @n: Nat, x: T, v: Sized(T, n)) -> Sized(T, n + 1) =>
     Sized { list = [x, ..v.list] };
 
 --- The element at `i`, under the evidence that `i < n`.
-pub let get(@T: Type, @n: Nat, v: Sized(T, n), i: Nat, @ok: Holds(i < n)) -> T =>
+pub def get(@T: Type, @n: Nat, v: Sized(T, n), i: Nat, @ok: Holds(i < n)) -> T =>
     List/get(v.list, i);
 
 --- `v` with `x` at `i`, under the evidence that `i < n`: the count carries over, since an update keeps the length.
-pub let set(@T: Type, @n: Nat, v: Sized(T, n), i: Nat, x: T, @ok: Holds(i < n)) -> Sized(T, n) =>
+pub def set(@T: Type, @n: Nat, v: Sized(T, n), i: Nat, x: T, @ok: Holds(i < n)) -> Sized(T, n) =>
     let kept = List/set/length(v.list, i, x);
     Sized { list = List/set(@T, v.list, i, x) };
 
 --- Everything after the first element.
-pub let rest(@T: Type, @n: Nat, v: Sized(T, n + 1)) -> Sized(T, n) =>
+pub def rest(@T: Type, @n: Nat, v: Sized(T, n + 1)) -> Sized(T, n) =>
     match v.list
     | [] => match prove(@False) end
     | [_, ..t] => Sized { list = t }
     end;
 
 --- `v` then `w`.
-pub let append(@T: Type, @n: Nat, @m: Nat, v: Sized(T, n), w: Sized(T, m)) -> Sized(T, n + m) =>
+pub def append(@T: Type, @n: Nat, @m: Nat, v: Sized(T, n), w: Sized(T, m)) -> Sized(T, n + m) =>
     let sum = List/concat/length(v.list, w.list);
     Sized { list = [..v.list, ..w.list] };
 
 --- `f` on every element.
-pub let map(@A: Type, @B: Type, @n: Nat, v: Sized(A, n), f: (A) -> B) -> Sized(B, n) =>
+pub def map(@A: Type, @B: Type, @n: Nat, v: Sized(A, n), f: (A) -> B) -> Sized(B, n) =>
     let kept = List/map/length(v.list, f);
     Sized { list = List/map(v.list, f) };
 
 -- A run of one value is as long as the count it was built from, which the recursion's own shape gives.
-let replicate_length(@T: Type, n: Nat, x: T) -> Holds(List/length(List/replicate(n, x)) == n) =>
+def replicate_length(@T: Type, n: Nat, x: T) -> Holds(List/length(List/replicate(n, x)) == n) =>
     match n
     | 0 => prove()
     | k + 1 =>
@@ -71,11 +71,11 @@ let replicate_length(@T: Type, n: Nat, x: T) -> Holds(List/length(List/replicate
     end;
 
 --- `n` copies of `x`.
-pub let replicate(@T: Type, n: Nat, x: T) -> Sized(T, n) =>
+pub def replicate(@T: Type, n: Nat, x: T) -> Sized(T, n) =>
     Sized { list = List/replicate(n, x), @counted = replicate_length(n, x) };
 
 --- Pairs, position by position.
-pub let zip(@A: Type, @B: Type, @n: Nat, v: Sized(A, n), w: Sized(B, n)) -> Sized({A, B}, n) =>
+pub def zip(@A: Type, @B: Type, @n: Nat, v: Sized(A, n), w: Sized(B, n)) -> Sized({A, B}, n) =>
     match n
     | 0 => nil()
     | _ + 1 => cons((get(v, 0), get(w, 0)), zip(rest(v), rest(w)))

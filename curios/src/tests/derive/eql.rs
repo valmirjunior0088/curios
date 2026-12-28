@@ -11,8 +11,8 @@ fn derived_equality_is_structural() {
         use /std/ops/{Eql}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
-        let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
-        let entry() -> /std/Io({}) =>
+        def show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Tree/leaf(1) == Tree/leaf(1)))!;
             let _ = print(show(Tree/leaf(1) == Tree/leaf(2)))!;
             let _ = print(show(Tree/node(Tree/leaf(1), Tree/leaf(2)) == Tree/node(Tree/leaf(1), Tree/leaf(2))))!;
@@ -34,8 +34,8 @@ fn a_struct_and_a_parameterized_family_compare_fieldwise() {
         induct Box(A: Type): pub Type | boxed(A) end
         satisfy Eql(Point) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
-        let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
-        let entry() -> /std/Io({}) =>
+        def show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Point { x = 1, y = 2 } == Point { x = 1, y = 2 }))!;
             let _ = print(show(Point { x = 1, y = 2 } != Point { x = 1, y = 3 }))!;
             let _ = print(show(Box/boxed("a") == Box/boxed("a")))!;
@@ -59,8 +59,8 @@ fn proofs_take_no_part_in_equality() {
         end
         satisfy Eql(Certified) { .. }
         satisfy (@T: Type, @n: Nat, use Eql(T)) -> Eql(Vec(T)(n)) { .. }
-        let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
-        let entry() -> /std/Io({}) =>
+        def show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Certified/cert(1, Eq/refl()) == Certified/cert(1, Eq/refl())))!;
             let _ = print(show(Certified/cert(1, Eq/refl()) == Certified/cert(2, Eq/refl())))!;
             let _ = print(show(Vec/cons(1, Vec/cons(2, Vec/nil())) == Vec/cons(1, Vec/cons(2, Vec/nil()))))!;
@@ -144,14 +144,14 @@ fn a_payload_two_values_read_at_one_type_is_compared() {
         induct Beside: (size: Nat) -> pub Type
         | beside(@n: Nat, label: Nat, data: List/Sized(Nat, n)): (n + 1)
         end
-        let ignoring(_: Nat) -> Type => Nat;
+        def ignoring(_: Nat) -> Type => Nat;
         struct Named: pub Type { len: Nat, count: ignoring(len) }
         satisfy (@n: Nat) -> Eql(Fixed(n)) { .. }
         satisfy (@n: Nat) -> Eql(Beside(n)) { .. }
         satisfy Eql(Named) { .. }
-        let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
-        let one: Named = Named { len = 1, count = 2 };
-        let other: Named = Named { len = 1, count = 3 };
+        def show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
+        def one: Named = Named { len = 1, count = 2 };
+        def other: Named = Named { len = 1, count = 3 };
         print(Str/concat(show(one == one), show(one == other)))
         "#;
 
@@ -171,7 +171,7 @@ fn a_hidden_member_takes_part_in_a_derived_witness_under_its_mark() {
         struct Sized: Type { @len: Nat, items: Nat }
         satisfy Eql(Sized) { .. }
         satisfy Spell(Sized) { .. }
-        let size(t: Tagged) -> Nat => match t | tag(@s, _) => s end;
+        def size(t: Tagged) -> Nat => match t | tag(@s, _) => s end;
         let (a, b) = (Tagged/tag(@9, 1), Tagged/tag(@2, 1));
         let _ = print(Str/flatten([Bool/to_str(a == b), " ", Bool/to_str(Bytes/eql(Hash/hash(a), Hash/hash(b))), " ", Spell/spell(a), " ", Nat/to_str(size(a)), " ", Nat/to_str(size(b))]))!;
         print(Str/flatten([" ", Spell/spell(Sized { @len = 9, items = 1 }), " ", Bool/to_str(Sized { @len = 9, items = 1 } == Sized { @len = 2, items = 1 })]))
@@ -206,9 +206,9 @@ fn the_standard_library_derives_option_result_and_order() {
     let source = r#"
         use /std/{Nat, Bool, Str, Option, Result, Ordering, Spell, print}
         use /std/ops/{Eql}
-        let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
-        let failing: Result(Str, Nat) = Result/failure("no");
-        let entry() -> /std/Io({}) =>
+        def show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
+        def failing: Result(Str, Nat) = Result/failure("no");
+        def entry() -> /std/Io({}) =>
             let _ = print(Spell/spell(Option/some(1)))!;
             let _ = print("\n")!;
             let _ = print(Spell/spell(Option/none(@Nat)))!;

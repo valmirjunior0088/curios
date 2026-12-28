@@ -198,7 +198,7 @@ fn family(constructors: usize) -> String {
         .map(|index| format!("| k{index}()\n"))
         .collect::<String>();
     let values = (0..10)
-        .map(|index| format!("let v{index}: K = K/k{index}();\n"))
+        .map(|index| format!("def v{index}: K = K/k{index}();\n"))
         .collect::<String>();
 
     format!(
@@ -224,7 +224,7 @@ fn a_value_of_a_family_twice_as_wide_is_evaluated_in_about_twice_the_bytes() {
 }
 
 /// A value held to a type it names through another declaration: each checker asks whether the value's type may stand where the one named is wanted.
-const JUDGED: &str = "pub let Count: Type = /std/Nat;\npub let three: Count = 3;\n";
+const JUDGED: &str = "pub def Count: Type = /std/Nat;\npub def three: Count = 3;\n";
 
 /// `curios wonder --stage` at `rung` over `program` on standard input in `root`, under `--profile` filed at `stream`: what it answered.
 fn staged(root: &Path, stream: &Path, rung: &str, program: &str) -> Output {
@@ -413,7 +413,7 @@ fn a_recording_a_write_failed_on_is_said_to_be_cut_short() {
 }
 
 /// A match on an equality whose arm leaves out `refl`'s payload, which `Eq` declares as `z`, and one on an option whose arm names `some`'s payload `v`.
-const ARMS: &str = "use /std/{Eq, Nat, Option}\n\npub let turned(a: Nat, b: Nat, p: Eq()(a, b)) -> Eq()(b, a) => match p | refl() => Eq/refl() end;\n\npub let held(o: Option(Nat)) -> Nat => match o | some(v) => v | none() => 0 end;\n";
+const ARMS: &str = "use /std/{Eq, Nat, Option}\n\npub def turned(a: Nat, b: Nat, p: Eq()(a, b)) -> Eq()(b, a) => match p | refl() => Eq/refl() end;\n\npub def held(o: Option(Nat)) -> Nat => match o | some(v) => v | none() => 0 end;\n";
 
 // The certifier names an arm's binder as the arm writes it, and as its constructor declares it where the arm writes none, so what it judges in the arm reads by a name its reader knows: `refl`'s payload, left out, is `z`, and `some`'s is `v`.
 #[test]
@@ -437,7 +437,7 @@ fn the_certifier_names_an_arm_s_binder_by_the_arm_and_else_by_its_constructor() 
 }
 
 /// Two calls of one definition apart in an argument it does not read, each stuck on the other: conversion compares them as calls, finds `a + b` and `c + 1` apart, and holds the two one once it unfolds them.
-const UNREAD: &str = "use /std/{Nat, Eq}\n\nlet second(_: Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;\n\npub let unread(a: Nat, b: Nat, c: Nat) -> Eq()(second(a + b, c), second(c + 1, c)) => Eq/refl();\n";
+const UNREAD: &str = "use /std/{Nat, Eq}\n\ndef second(_: Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;\n\npub def unread(a: Nat, b: Nat, c: Nat) -> Eq()(second(a + b, c), second(c + 1, c)) => Eq/refl();\n";
 
 /// The judgments `timeline` holds, each slice holding a question (`curios_tracing::judged!`), by its place among the timeline's slices, in the order they began.
 fn judgments(timeline: &Timeline) -> impl Iterator<Item = usize> + '_ {
@@ -591,7 +591,7 @@ fn a_refused_comparison_reads_down_to_the_pair_the_chain_decided_nothing_of() {
 }
 
 /// A function type held below another apart two tuples deep in its codomain.
-const POSED: &str = "use /std/{Nat, Bool}\n\npub let wrong(g: (x: Nat) -> {Nat, {Nat, Nat}}) -> (Nat) -> {Nat, {Nat, Bool}} => g;\n";
+const POSED: &str = "use /std/{Nat, Bool}\n\npub def wrong(g: (x: Nat) -> {Nat, {Nat, Nat}}) -> (Nat) -> {Nat, {Nat, Bool}} => g;\n";
 
 // The elaborator's queue takes a problem up after the step that posed it returned, outside that step's slice: each is read beneath the judgment that posed it all the same, by the flow out of that one's end, so the refused comparison reads down its spine through every problem a step posed in its place, to the pair it was reached by. The problem handed the queue is judged by whoever handed it, around the queue, so what its step poses is taken up inside it.
 #[test]
@@ -724,7 +724,7 @@ fn each_term_the_elaborator_types_is_a_judgment() {
 }
 
 /// A numeral handed to a function whose parameter's type the numeral's own call gives, after the call that took the function has returned.
-const WAITED: &str = "use /std/{Nat}\n\npub let same(@T: Type, x: T) -> T => x;\n\npub let later() -> Nat => same((y) => y)(5);\n";
+const WAITED: &str = "use /std/{Nat}\n\npub def same(@T: Type, x: T) -> T => x;\n\npub def later() -> Nat => same((y) => y)(5);\n";
 
 // A check whose type is not yet known waits, and is retried once its type is: the attempt that waited concludes `blocked`, and the retry, a judgment of its own taken up after that attempt ended, is read beneath it by the flow out of its end, the check run again beneath the retry.
 #[test]
@@ -848,7 +848,7 @@ fn a_solution_and_a_typing_are_each_a_judgment() {
 }
 
 /// One declaration asking a bound twice: for `small(y)` the hypothesis `y < 3` proves it, and for `small(y + 9)` nothing in scope does.
-const ENTAILED: &str = "use /std/{Nat}\nuse /std/Bool/{Holds}\n\npub let small(x: Nat, @_: Holds(x < 5)) -> Nat => x;\n\npub let both(y: Nat, @below: Holds(y < 3)) -> Nat => small(y) + small(y + 9);\n";
+const ENTAILED: &str = "use /std/{Nat}\nuse /std/Bool/{Holds}\n\npub def small(x: Nat, @_: Holds(x < 5)) -> Nat => x;\n\npub def both(y: Nat, @below: Holds(y < 3)) -> Nat => small(y) + small(y + 9);\n";
 
 // The procedure that proves a bound writes a judgment of it, the bound its question, in force while it works: the check of the proof it wrote reads beneath it, and a bound it proves nothing of is refused there.
 #[test]
@@ -927,7 +927,7 @@ fn refused_trees(timeline: &Timeline) -> Vec<usize> {
 }
 
 /// A local definition applied to itself: generalization is the top level's, so the local one's level would need to be strictly below itself.
-const SELF_APPLIED: &str = "pub let self_applied: (@A: Type, x: A) -> A =\n    let id(@A: Type, x: A) -> A => x;\n    id(id);\n";
+const SELF_APPLIED: &str = "pub def self_applied: (@A: Type, x: A) -> A =\n    let id(@A: Type, x: A) -> A => x;\n    id(id);\n";
 
 // The levels a declaration closes on are one judgment, its question the constraints they are held to: a conflict among them refuses it, each constraint of the least conflict a level judgment refused beneath it, so the declaration reads as one refused tree down to a constraint of its conflict.
 #[test]
@@ -956,7 +956,7 @@ fn a_declaration_whose_levels_conflict_reads_down_to_a_constraint_of_the_conflic
 }
 
 /// A scheme that states a bound of its own, `lt`'s on the levels of its two arguments, used in a body, which closes at levels decided, and a bound whose second conjunct holds that use: the proof written for the conjunction names the use again, where its levels are decided already.
-const RESTATED: &str = "use /std/{Nat, Bool}\nuse /std/Bool/{Holds}\n\npub let tie(@T: Type, _: T) -> Type => T;\n\npub let lt(F: (Type) -> Type, G: (Type) -> Type) -> Type => G(tie(F));\n\npub let same(T: Type) -> Type => T;\n\npub let ok(_: Type, x: Nat) -> Bool => x < 5;\n\npub let two(x: Nat) -> Bool => ok(lt(same, same), x) && ok(lt(same, same), x + 1);\n\npub let small(x: Nat, @_: Holds(two(x))) -> Nat => x;\n\npub let twice(y: Nat, @a: Holds(y < 5), @b: Holds(y + 1 < 5)) -> Nat => small(y);\n";
+const RESTATED: &str = "use /std/{Nat, Bool}\nuse /std/Bool/{Holds}\n\npub def tie(@T: Type, _: T) -> Type => T;\n\npub def lt(F: (Type) -> Type, G: (Type) -> Type) -> Type => G(tie(F));\n\npub def same(T: Type) -> Type => T;\n\npub def ok(_: Type, x: Nat) -> Bool => x < 5;\n\npub def two(x: Nat) -> Bool => ok(lt(same, same), x) && ok(lt(same, same), x + 1);\n\npub def small(x: Nat, @_: Holds(two(x))) -> Nat => x;\n\npub def twice(y: Nat, @a: Holds(y < 5), @b: Holds(y + 1 < 5)) -> Nat => small(y);\n";
 
 // A bound a scheme restates at a use whose levels are decided is decided as it is asked, and judged there as a constraint a comparison raises is: a level judgment of it, holding.
 #[test]
@@ -977,7 +977,7 @@ fn a_bound_a_scheme_restates_at_decided_levels_is_a_level_judgment() {
     );
 }
 
-const ESCAPING: &str = "pub let escaping: Type =\n    let apply(@A: Type, _: (X: Type, x: X) -> A) -> Type => A;\n    apply((Y, x) => x);\n";
+const ESCAPING: &str = "pub def escaping: Type =\n    let apply(@A: Type, _: (X: Type, x: X) -> A) -> Type => A;\n    apply((Y, x) => x);\n";
 
 // A candidate a scope check refuses names what it found out of the hole's scope: `apply`'s `A` is born outside the lambda, whose body offers it `Y`, the lambda's own binder.
 #[test]
@@ -1002,7 +1002,7 @@ fn a_candidate_a_scope_check_refuses_names_what_is_out_of_the_hole_s_scope() {
     );
 }
 
-const RESTRICTED: &str = "use /std/{Eq, Nat}\n\nlet pick(@A: Type, @v: A, _: Nat) -> Eq(@A)(v, v) => Eq/refl();\nlet both(@A: Type, @v: A, _: Eq(@A)(v, v), _: Eq(@A)(v, v)) -> Nat => 0;\n\npub let restricted(d: Nat) -> Nat =>\n    let s: Eq(@Nat)(d, d) = Eq/refl();\n    let r = (() => let x = d; pick(x))();\n    both(r, s);\n";
+const RESTRICTED: &str = "use /std/{Eq, Nat}\n\ndef pick(@A: Type, @v: A, _: Nat) -> Eq(@A)(v, v) => Eq/refl();\ndef both(@A: Type, @v: A, _: Eq(@A)(v, v), _: Eq(@A)(v, v)) -> Nat => 0;\n\npub def restricted(d: Nat) -> Nat =>\n    let s: Eq(@Nat)(d, d) = Eq/refl();\n    let r = (() => let x = d; pick(x))();\n    both(r, s);\n";
 
 // A hole its block leaves unsolved is restricted to the binders that remain where the block ends, which solves it to a stand-in: `pick`'s `v` is born over the block's `x`, and the block ends with it unsolved.
 #[test]

@@ -4,7 +4,7 @@ use /std/Cli/{Value, Field, Presence, Positional, Positionals, Command, Failure,
 use /std/Cli/Parsed/{Presented, Carrier, Values, Chosen}
 use /std/Cli/scan/{Seen, Raw}
 
-let lifted(@A: Type, @B: Type, r: Reading(A), f: (A) -> B) -> Reading(B) =>
+def lifted(@A: Type, @B: Type, r: Reading(A), f: (A) -> B) -> Reading(B) =>
     match r
     | parsed(a) => Reading/parsed(f(a))
     | help(path) => Reading/help(path)
@@ -12,13 +12,13 @@ let lifted(@A: Type, @B: Type, r: Reading(A), f: (A) -> B) -> Reading(B) =>
     | refused(path, failure) => Reading/refused(path, failure)
     end;
 
-let reading(v: Value, name: Str, value: Bytes) -> Result(Failure, v.A) =>
+def reading(v: Value, name: Str, value: Bytes) -> Result(Failure, v.A) =>
     match v.read(value)
     | success(a) => Result/success(a)
     | failure(reason) => Result/failure(Failure/bad_value(name, reason))
     end;
 
-let readings(v: Value, name: Str, values: List(Bytes)) -> Result(Failure, List(v.A)) =>
+def readings(v: Value, name: Str, values: List(Bytes)) -> Result(Failure, List(v.A)) =>
     match values
     | [] => Result/success([])
     | [t, ..more] =>
@@ -28,7 +28,7 @@ let readings(v: Value, name: Str, values: List(Bytes)) -> Result(Failure, List(v
     end;
 
 -- The variable `f` declares, as a refusal names it, and its value, where the environment sets it: an empty variable is unset, as a shell reads one.
-let variable(f: Field, env: Map(Str, Bytes)) -> Option({Str, Bytes}) =>
+def variable(f: Field, env: Map(Str, Bytes)) -> Option({Str, Bytes}) =>
     match f.env
     | some(name) =>
         match Map/try_get(env, name)
@@ -39,14 +39,14 @@ let variable(f: Field, env: Map(Str, Bytes)) -> Option({Str, Bytes}) =>
     end;
 
 -- A flag's or a toggle's variable, read as clap reads one: these twelve words in any case, and anything else refused.
-let switch(name: Str, value: Bytes) -> Result(Failure, Bool) =>
+def switch(name: Str, value: Bytes) -> Result(Failure, Bool) =>
     match Str/try_of_bytes(value)
     | failure(_) => Result/failure(Failure/bad_value(name, "not valid UTF-8"))
     | success(text) => switch_word(name, text)
     end;
 
 -- The twelve words a switch reads, in any case, and anything else refused.
-let switch_word(name: Str, text: Str) -> Result(Failure, Bool) =>
+def switch_word(name: Str, text: Str) -> Result(Failure, Bool) =>
     match Str/to_lower(text)
     | "y" | "yes" | "t" | "true" | "on" | "1" => Result/success(true)
     | "n" | "no" | "f" | "false" | "off" | "0" => Result/success(false)
@@ -58,14 +58,14 @@ let switch_word(name: Str, text: Str) -> Result(Failure, Bool) =>
                     text)))
     end;
 
-let given(seen: List(Seen)) -> Nat =>
+def given(seen: List(Seen)) -> Nat =>
     List/length(List/filter(seen, (s) =>
         match s | given() => true | _ => false end));
 
-let given_values(seen: List(Seen)) -> List(Bytes) =>
+def given_values(seen: List(Seen)) -> List(Bytes) =>
     List/concat_map(seen, (s) => match s | value(b) => [b] | _ => [] end);
 
-let switched(seen: List(Seen)) -> Option(Bool) =>
+def switched(seen: List(Seen)) -> Option(Bool) =>
     List/fold(
         seen,
         Option/none(),
@@ -77,7 +77,7 @@ let switched(seen: List(Seen)) -> Option(Bool) =>
             end);
 
 -- The long names of the alternatives the line picked, each once, in the order the line last gave each.
-let picks(seen: List(Seen)) -> List(Str) =>
+def picks(seen: List(Seen)) -> List(Str) =>
     List/fold(
         List/reverse(seen),
         [],
@@ -87,14 +87,14 @@ let picks(seen: List(Seen)) -> List(Str) =>
             | _ => held
             end);
 
-let present(@A: Type, presence: Presence(A), a: A) -> Presented(A, presence) =>
+def present(@A: Type, presence: Presence(A), a: A) -> Presented(A, presence) =>
     match presence
     | required() => a
     | optional() => Option/some(a)
     | default(_) => a
     end;
 
-let absent(@A: Type, presence: Presence(A), name: Str) -> Result(Failure, Presented(A, presence)) =>
+def absent(@A: Type, presence: Presence(A), name: Str) -> Result(Failure, Presented(A, presence)) =>
     match presence
     | required() => Result/failure(Failure/missing_required(name))
     | optional() => Result/success(Option/none())
@@ -102,7 +102,7 @@ let absent(@A: Type, presence: Presence(A), name: Str) -> Result(Failure, Presen
     end;
 
 -- A variable stands for its option where the line leaves the option out, and is read by the reader the line's text for that option takes, a refusal naming the variable.
-let read_field(
+def read_field(
     f: Field,
     seen: List(Seen),
     env: Map(Str, Bytes),
@@ -183,7 +183,7 @@ let read_field(
     end;
 
 -- The texts the line gave `f`, or the variable it is read from where the line gave none, which a read as the program runs reads again: an option's last value, a `many`'s every value, a choice's chosen name; a flag, a count and a toggle are read as what they are, and give none.
-let given_texts(f: Field, seen: List(Seen), env: Map(Str, Bytes)) -> List(Bytes) =>
+def given_texts(f: Field, seen: List(Seen), env: Map(Str, Bytes)) -> List(Bytes) =>
     let line =
         match f.kind
         | option(_, _) =>
@@ -205,7 +205,7 @@ let given_texts(f: Field, seen: List(Seen), env: Map(Str, Bytes)) -> List(Bytes)
         end
     end;
 
-let read_options(
+def read_options(
     fields: List(Field),
     at: Nat,
     seen: Map(Nat, List(Seen)),
@@ -220,7 +220,7 @@ let read_options(
         Result/success(Values/cons(head, given_texts(f, mine, env), tail))
     end;
 
-let read_required(
+def read_required(
     ps: List(Positional),
     tokens: List(Bytes),
 ) -> Result(Failure, {Values(Parsed/required_slots(ps)), List(Bytes)}) =>
@@ -236,7 +236,7 @@ let read_required(
         end
     end;
 
-let read_optional(
+def read_optional(
     ps: List(Positional),
     tokens: List(Bytes),
 ) -> Result(Failure, {Values(Parsed/optional_slots(ps)), List(Bytes)}) =>
@@ -254,7 +254,7 @@ let read_optional(
         end
     end;
 
-let read_rest(
+def read_rest(
     p: Option(Positional),
     tokens: List(Bytes),
 ) -> Result(Failure, Values(Parsed/rest_slots(p))) =>
@@ -269,7 +269,7 @@ let read_rest(
         Result/success(Values/cons(all, tokens, Values/nil()))
     end;
 
-let leaf_values(
+def leaf_values(
     options: List(Field),
     ps: Positionals,
     raw: Raw,
@@ -282,7 +282,7 @@ let leaf_values(
     Result/success(Parsed/appended(o, Parsed/appended(r, Parsed/appended(q, t))));
 
 -- What `raw` asks before the line is read further: help, then the version.
-let asked(@A: Type, raw: Raw, path: List(Str), version: Option(Str)) -> Option(Reading(A)) =>
+def asked(@A: Type, raw: Raw, path: List(Str), version: Option(Str)) -> Option(Reading(A)) =>
     match
     | raw.help => Option/some(Reading/help(path))
     | raw.version, let some(text) = version => Option/some(Reading/version(text))
@@ -290,7 +290,7 @@ let asked(@A: Type, raw: Raw, path: List(Str), version: Option(Str)) -> Option(R
     end;
 
 -- What a group's line answers ahead of any refusal: the group's own help, then its command's, and then the version, whichever of the two was asked for it. `read` is what the command's part of the line read as, where a word names one.
-let screen(
+def screen(
     @A: Type,
     @B: Type,
     raw: Raw,
@@ -304,7 +304,7 @@ let screen(
     | _ => asked(raw, here, stated)
     end;
 
-pub let command(
+pub def command(
     c: Command,
     tokens: List(Bytes),
     path: List(Str),
@@ -359,7 +359,7 @@ pub let command(
         end
     end;
 
-let chosen(
+def chosen(
     commands: List(Command),
     word: Bytes,
     tokens: List(Bytes),

@@ -2,10 +2,10 @@
 use /std/{Nat, Bool}
 use /std/Bool/{True, False, Holds}
 
-let F(c: Bool) -> Type =>
+def F(c: Bool) -> Type =>
     match c | true => {} | false => Nat end;
 
-let f(
+def f(
     c: Bool,
     h: (F(c)) -> Nat,
     k: (Nat) -> Bool,

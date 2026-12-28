@@ -9,7 +9,7 @@ fn transparent_alias_exposure_audits_the_complete_representation() {
         mod M {
             struct Hidden : Type { Type }
             struct Open : pub Type { Hidden }
-            pub let Alias : Type = Open;
+            pub def Alias : Type = Open;
         }
         Type
     "#,
@@ -28,7 +28,7 @@ fn parameterized_transparent_alias_exposure_audits_the_complete_representation()
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { hidden : Hidden, value : A }
-            pub let Alias(A : Type) -> Type => Open(A);
+            pub def Alias(A : Type) -> Type => Open(A);
         }
         Type
     "#,
@@ -47,7 +47,7 @@ fn specialized_direct_type_alias_exposure_audits_the_complete_representation() {
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { hidden : Hidden, value : A }
-            pub let Alias : Type = Open(Type);
+            pub def Alias : Type = Open(Type);
         }
         Type
     "#,
@@ -66,7 +66,7 @@ fn reordered_direct_type_alias_exposure_audits_the_complete_representation() {
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type, B : Type) : pub Type { hidden : Hidden, a : A, b : B }
-            pub let Alias(A : Type, B : Type) -> Type => Open(B, A);
+            pub def Alias(A : Type, B : Type) -> Type => Open(B, A);
         }
         Type
     "#,
@@ -85,8 +85,8 @@ fn chained_direct_type_aliases_expose_the_complete_representation_to_the_audit()
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { hidden : Hidden, value : A }
-            let Middle(A : Type) -> Type => Open(A);
-            pub let Alias(A : Type) -> Type => Middle(A);
+            def Middle(A : Type) -> Type => Open(A);
+            pub def Alias(A : Type) -> Type => Middle(A);
         }
         Type
     "#,
@@ -104,7 +104,7 @@ fn a_chain_of_aliases_is_lowered_in_its_length() {
     let chain = (1..3_000)
         .map(|link| {
             fill!(
-                "let F${link}(A : Type) -> Type => F${before}(A);\n",
+                "def F${link}(A : Type) -> Type => F${before}(A);\n",
                 link,
                 before = link - 1,
             )
@@ -112,7 +112,7 @@ fn a_chain_of_aliases_is_lowered_in_its_length() {
         .collect::<String>();
 
     run(&fill!(
-        "let F0(A : Type) -> Type => A;\n${chain}pub let Last(A : Type) -> Type => F2999(A);\nType\n",
+        "def F0(A : Type) -> Type => A;\n${chain}pub def Last(A : Type) -> Type => F2999(A);\nType\n",
         chain,
     ));
 }
@@ -124,7 +124,7 @@ fn constant_direct_type_family_alias_exposure_audits_the_complete_representation
         mod M {
             struct Hidden : Type { Type }
             struct Open : pub Type { hidden : Hidden }
-            pub let Alias(_A : Type) -> Type => Open;
+            pub def Alias(_A : Type) -> Type => Open;
         }
         Type
     "#,
@@ -143,7 +143,7 @@ fn direct_type_alias_audits_private_body_dependencies() {
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { value : A }
-            pub let Alias : Type = Open(Hidden);
+            pub def Alias : Type = Open(Hidden);
         }
         Type
     "#,
@@ -160,9 +160,9 @@ fn direct_type_alias_accepts_separately_exposed_body_dependencies() {
     run(r#"
         mod M {
             struct Hidden : Type { Type }
-            pub let PublicHidden : Type = Hidden;
+            pub def PublicHidden : Type = Hidden;
             struct Open(A : Type) : pub Type { value : A }
-            pub let Alias : Type = Open(Hidden);
+            pub def Alias : Type = Open(Hidden);
         }
         Type
     "#);
@@ -174,7 +174,7 @@ fn direct_type_alias_does_not_expose_an_opaque_nominals_fields() {
         mod M {
             struct Hidden : Type { Type }
             struct Opaque(A : Type) : Type { hidden : Hidden, value : A }
-            pub let Alias : Type = Opaque(Type);
+            pub def Alias : Type = Opaque(Type);
         }
         Type
     "#);
@@ -186,7 +186,7 @@ fn local_head_is_not_a_direct_type_alias() {
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { value : A }
-            pub let Alias(F : (Type) -> Type) -> Type => F(Hidden);
+            pub def Alias(F : (Type) -> Type) -> Type => F(Hidden);
         }
         Type
     "#);
@@ -198,12 +198,12 @@ fn computed_heads_are_not_direct_type_aliases() {
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { value : A }
-            pub let LetHead : Type =
+            pub def LetHead : Type =
                 let F : (Type) -> Type = Open;
                 F(Hidden);
-            pub let BetaHead : Type = ((A : Type) => Open(A))(Hidden);
-            pub let ProjectionHead : Type = (Open, Open).0(Hidden);
-            pub let MatchHead : Type =
+            pub def BetaHead : Type = ((A : Type) => Open(A))(Hidden);
+            pub def ProjectionHead : Type = (Open, Open).0(Hidden);
+            pub def MatchHead : Type =
                 match true
                 | true => Open(Hidden)
                 | false => Open(Hidden)
@@ -217,10 +217,10 @@ fn computed_heads_are_not_direct_type_aliases() {
 fn aliased_universe_annotation_is_not_a_direct_type_alias() {
     run(r#"
         mod M {
-            pub let Universe : Type = Type;
+            pub def Universe : Type = Type;
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { value : A }
-            pub let Alias : Universe = Open(Hidden);
+            pub def Alias : Universe = Open(Hidden);
         }
         Type
     "#);
@@ -230,8 +230,8 @@ fn aliased_universe_annotation_is_not_a_direct_type_alias() {
 fn cyclic_direct_type_aliases_terminate_without_nominal_exposure() {
     run(r#"
         mod M {
-            pub let A(T : Type) -> Type => B(T);
-            pub let B(T : Type) -> Type => A(T);
+            pub def A(T : Type) -> Type => B(T);
+            pub def B(T : Type) -> Type => A(T);
         }
         Type
     "#);
@@ -244,7 +244,7 @@ fn non_type_identity_alias_exposure_still_audits_the_complete_representation() {
         mod M {
             struct Hidden : Type { Type }
             struct Open : pub Type { hidden : Hidden }
-            pub let Alias : {} = Open;
+            pub def Alias : {} = Open;
         }
         Type
     "#,

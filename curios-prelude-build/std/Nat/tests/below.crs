@@ -2,11 +2,11 @@
 use /std/{List, Nat, Option, Map, Show, Spell, Test}
 
 -- The item at `i`: `List/get` asks that the place lies within the list, which `i`'s type says.
-let item(l: List(Nat), i: Nat/Below(List/length(l))) -> Nat =>
+def item(l: List(Nat), i: Nat/Below(List/length(l))) -> Nat =>
     List/get(l, i.number);
 
 -- The place before `i`, and the first before itself: it is below `n` since `i` is.
-let before(@n: Nat, i: Nat/Below(n)) -> Nat/Below(n) =>
+def before(@n: Nat, i: Nat/Below(n)) -> Nat/Below(n) =>
     Nat/Below/of(i.number - 1);
 
 test a_place_below_a_length_reads_the_list_with_no_proof =>

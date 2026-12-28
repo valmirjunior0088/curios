@@ -9,12 +9,12 @@ use crate::test_support::*;
 fn lambda_annotation_names_an_earlier_binder() {
     let source = r#"
         use /std/{Nat, Eq}
-        let flip : (@A : Type, s : A, t : A, q : Eq()(s, t)) -> Eq()(t, s) =
+        def flip : (@A : Type, s : A, t : A, q : Eq()(s, t)) -> Eq()(t, s) =
             (@A, s : A, t : A, q : Eq()(s, t)) =>
                 match q
                 | refl(@z) => Eq/refl()
                 end;
-        let _flipped : Eq()(2, 2) = flip(2, 2, Eq/refl());
+        def _flipped : Eq()(2, 2) = flip(2, 2, Eq/refl());
         /std/print(Nat/to_str(2))
         "#;
     assert_eq!(run(source), b"2");
@@ -25,9 +25,9 @@ fn lambda_annotation_names_an_earlier_binder() {
 fn func_type_and_lambda_accept_the_same_dependent_telescope() {
     let source = r#"
         use /std/{Nat, Eq}
-        let apply(f : (s : Nat, t : Nat, q : Eq()(s, t)) -> Nat) -> Nat =>
+        def apply(f : (s : Nat, t : Nat, q : Eq()(s, t)) -> Nat) -> Nat =>
             f(7, 7, Eq/refl());
-        let written : (s : Nat, t : Nat, q : Eq()(s, t)) -> Nat =
+        def written : (s : Nat, t : Nat, q : Eq()(s, t)) -> Nat =
             (s : Nat, t : Nat, q : Eq()(s, t)) => s;
         /std/print(Nat/to_str(apply(written)))
         "#;
@@ -39,7 +39,7 @@ fn func_type_and_lambda_accept_the_same_dependent_telescope() {
 fn lambda_annotation_names_a_tuple_pattern_leaf() {
     let source = r#"
         use /std/{Nat, Eq}
-        let first : (pair : {Nat, Nat}, q : Eq()(pair.0, pair.1)) -> Nat =
+        def first : (pair : {Nat, Nat}, q : Eq()(pair.0, pair.1)) -> Nat =
             ((lo, hi), q : Eq()(lo, hi)) => lo;
         /std/print(Nat/to_str(first((4, 4), Eq/refl())))
         "#;
@@ -55,7 +55,7 @@ fn lambda_annotation_names_a_struct_pattern_leaf() {
             lo : Nat,
             hi : Nat,
         }
-        let high : (span : Span, q : Eq()(span.lo, span.hi)) -> Nat =
+        def high : (span : Span, q : Eq()(span.lo, span.hi)) -> Nat =
             (Span { lo, hi }, q : Eq()(lo, hi)) => hi;
         /std/print(Nat/to_str(high(Span { lo = 9, hi = 9 }, Eq/refl())))
         "#;
@@ -67,8 +67,8 @@ fn lambda_annotation_names_a_struct_pattern_leaf() {
 fn an_earlier_binder_shadows_a_module_binding_in_a_later_annotation() {
     let source = r#"
         use /std/{Nat, Bool}
-        let T : Type = Bool;
-        let identity : (T : Type, value : T) -> T = (T, value : T) => value;
+        def T : Type = Bool;
+        def identity : (T : Type, value : T) -> T = (T, value : T) => value;
         /std/print(Nat/to_str(identity(Nat, 3)))
         "#;
     assert_eq!(run(source), b"3");
@@ -80,9 +80,9 @@ fn a_definition_takes_a_bound_it_never_names() {
     let source = r#"
         use /std/{Nat, Str, print}
         use /std/Bool/{Holds}
-        let positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;
-        let twice(n: Nat, @_: Holds(0 < n)) -> Nat => positive(n) + positive(n);
-        let second(_: Nat, n: Nat) -> Nat => n;
+        def positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;
+        def twice(n: Nat, @_: Holds(0 < n)) -> Nat => positive(n) + positive(n);
+        def second(_: Nat, n: Nat) -> Nat => n;
         print(Nat/to_str(twice(second(7, 3))))
         "#;
 
@@ -98,7 +98,7 @@ fn a_payload_takes_an_unnamed_implicit_member() {
         induct Positive: pub Type
         | at(n: Nat, @_: Holds(0 < n))
         end
-        let value(p: Positive) -> Nat => match p | at(n, @_) => n end;
+        def value(p: Positive) -> Nat => match p | at(n, @_) => n end;
         print(Nat/to_str(value(Positive/at(4))))
         "#;
 
@@ -124,7 +124,7 @@ fn an_unnamed_member_is_reached_by_no_name() {
         r#"
         use /std/{Nat, Str, print}
         struct Meters: pub Type { Nat }
-        let m: Meters = Meters { 4 };
+        def m: Meters = Meters { 4 };
         print(Nat/to_str(m._0))
         "#,
     );
@@ -141,7 +141,7 @@ fn a_foreign_declarations_operands_have_no_names() {
         r#"
         use /std/{Nat, Bytes, Str, print}
         foreign frobnicate(Nat, Bytes) -> Nat;
-        let f: Str = frobnicate;
+        def f: Str = frobnicate;
         print("no")
         "#,
     );

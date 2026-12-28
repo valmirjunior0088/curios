@@ -32,10 +32,10 @@ That length is not a comment, and nobody has to remember to check it. Try tellin
 ```crs
 use /std/{Nat, List}
 
-pub let empty: List/Sized(Nat, 0) =
+pub def empty: List/Sized(Nat, 0) =
     List/Sized/nil();
 
-pub let single: List/Sized(Nat, 1) =
+pub def single: List/Sized(Nat, 1) =
     empty;
 ```
 
@@ -102,7 +102,7 @@ That gives you a whole package, and the manifest declares the two things a packa
 -- lib.crs
 use /std/{Str}
 
-pub let message: Str =
+pub def message: Str =
     "Hello, world!";
 ```
 

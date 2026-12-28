@@ -24,7 +24,7 @@ fn an_inferred_implicit_does_not_break_a_refinement_key() {
             test(n, b) => match b | true => true | false => false end,
         }
 
-        let refined(t : Nat, b : Bool) -> Str =>
+        def refined(t : Nat, b : Bool) -> Str =>
             match Pred/test(t, b)
             | true =>
                 let p : Eq()(true, Pred/test(t, b)) = Eq/refl();
@@ -49,10 +49,10 @@ fn a_matched_payload_converts_against_the_value_it_carried() {
         | cons(V, L(V))
         end
 
-        let head_opt(@V : Type, l : L(V)) -> Option(V) =>
+        def head_opt(@V : Type, l : L(V)) -> Option(V) =>
             match l | nil() => Option/none() | cons(h, t) => Option/some(h) end;
 
-        let carried : Eq()(head_opt(L/cons(7, L/nil())), Option/some(7)) = Eq/refl();
+        def carried : Eq()(head_opt(L/cons(7, L/nil())), Option/some(7)) = Eq/refl();
 
         /std/print("carried")
         "#;
@@ -71,10 +71,10 @@ fn a_matched_payload_still_refuses_a_false_equation() {
         | cons(V, L(V))
         end
 
-        let head_opt(@V : Type, l : L(V)) -> Option(V) =>
+        def head_opt(@V : Type, l : L(V)) -> Option(V) =>
             match l | nil() => Option/none() | cons(h, t) => Option/some(h) end;
 
-        let carried : Eq()(head_opt(L/cons(7, L/nil())), Option/some(8)) = Eq/refl();
+        def carried : Eq()(head_opt(L/cons(7, L/nil())), Option/some(8)) = Eq/refl();
 
         /std/print("carried")
         "#;
@@ -100,19 +100,19 @@ fn an_immediate_arm_payload_survives_arithmetic_in_a_loop() {
         | cons(Nat, L)
         end
 
-        let build(n : Nat, acc : L) -> L =>
+        def build(n : Nat, acc : L) -> L =>
             match n
             | 0 => acc
             | m + 1 => build(m, L/cons(m, acc))
             end;
 
-        let total(c : L, acc : Nat) -> Nat =>
+        def total(c : L, acc : Nat) -> Nat =>
             match c
             | stop(z) => acc + z
             | cons(v, tail) => total(tail, acc + v)
             end;
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let bytes = match Io/Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
                 | success(ended()) => 0x[]
@@ -141,8 +141,8 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
         | zero(): (0)
         | other(n: Nat): (n + 1)
         end
-        let needs_zero(n: Nat, @ok: Holds(n == 0)) -> Nat => 7;
-        let w(t: Tag(1)) -> Nat => match t | zero() => needs_zero(1) | other(_) => 0 end;
+        def needs_zero(n: Nat, @ok: Holds(n == 0)) -> Nat => 7;
+        def w(t: Tag(1)) -> Nat => match t | zero() => needs_zero(1) | other(_) => 0 end;
         /std/print("unreachable")
         "#,
     );
@@ -161,7 +161,7 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
         induct Two: (a: Nat, b: Nat) -> Type
         | mk(): (0, 1)
         end
-        let f(n: Nat, h: Eq()(n, 7), x: Two(n, n)) -> Eq()(n, 7) => match x | mk() => h end;
+        def f(n: Nat, h: Eq()(n, 7), x: Two(n, n)) -> Eq()(n, 7) => match x | mk() => h end;
         /std/print("unreachable")
         "#,
     );
@@ -190,7 +190,7 @@ fn a_match_on_a_known_constructor_names_its_parts() {
             induct Is: (o: Option(Nat)) -> Type
             | is(o: Option(Nat)): (o)
             end
-            let down(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => m end;
+            def down(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => m end;
             ${matched}
             Io/pure(())
             "#,
@@ -200,117 +200,117 @@ fn a_match_on_a_known_constructor_names_its_parts() {
 
     for (matched, held, another) in [
         (
-            "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match n | 0 => 0 | m + 1 => CLAIM 1 end end end;",
+            "def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match n | 0 => 0 | m + 1 => CLAIM 1 end end end;",
             "let _: Eq()(m, k) = Eq/refl(); let _: Eq()(m, i + 1) = Eq/refl();",
             "let _: Eq()(m, i) = Eq/refl();",
         ),
         (
-            "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match n | 0 => 0 | m + 1 => match k | 0 => 0 | i + 1 => CLAIM 1 end end end;",
+            "def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match n | 0 => 0 | m + 1 => match k | 0 => 0 | i + 1 => CLAIM 1 end end end;",
             "let _: Eq()(m, k) = Eq/refl(); let _: Eq()(m, i + 1) = Eq/refl();",
             "let _: Eq()(m, i) = Eq/refl();",
         ),
         (
-            "let f(l: List(Nat)) -> Nat => match l | [] => 0 | [h, ..t] => match t | [] => 0 | [b, ..s] => match l | [] => 0 | [a, ..r] => CLAIM 1 end end end;",
+            "def f(l: List(Nat)) -> Nat => match l | [] => 0 | [h, ..t] => match t | [] => 0 | [b, ..s] => match l | [] => 0 | [a, ..r] => CLAIM 1 end end end;",
             "let _: Eq()(a, h) = Eq/refl(); let _: Eq()(r, t) = Eq/refl(); let _: Eq()(r, [b, ..s]) = Eq/refl();",
             "let _: Eq()(r, s) = Eq/refl();",
         ),
         (
-            "let f(o: Option(Option(Nat))) -> Nat => match o | none() => 0 | some(w) => match w | none() => 0 | some(x) => match o | none() => 0 | some(u) => CLAIM 1 end end end;",
+            "def f(o: Option(Option(Nat))) -> Nat => match o | none() => 0 | some(w) => match w | none() => 0 | some(x) => match o | none() => 0 | some(u) => CLAIM 1 end end end;",
             "let _: Eq()(u, w) = Eq/refl(); let _: Eq()(u, Option/some(x)) = Eq/refl();",
             "let _: Eq()(u, Option/some(x + 1)) = Eq/refl();",
         ),
         (
-            "let f(xs: List(Nat)) -> Nat => match List/length(xs) | 0 => 0 | k + 1 => match List/length(xs) | 0 => 0 | j + 1 => CLAIM 1 end end;",
+            "def f(xs: List(Nat)) -> Nat => match List/length(xs) | 0 => 0 | k + 1 => match List/length(xs) | 0 => 0 | j + 1 => CLAIM 1 end end;",
             "let _: Eq()(j, k) = Eq/refl(); let _: Eq()(List/length(xs), j + 1) = Eq/refl();",
             "let _: Eq()(j, k + 1) = Eq/refl();",
         ),
         (
-            "let f(xs: List(Nat)) -> Nat => match List/length(xs) | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match List/length(xs) | 0 => 0 | j + 1 => CLAIM 1 end end end;",
+            "def f(xs: List(Nat)) -> Nat => match List/length(xs) | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match List/length(xs) | 0 => 0 | j + 1 => CLAIM 1 end end end;",
             "let _: Eq()(j, k) = Eq/refl(); let _: Eq()(j, i + 1) = Eq/refl();",
             "let _: Eq()(j, i) = Eq/refl();",
         ),
         (
-            "let f(p: {Nat, Nat}) -> Nat => match p.0 | 0 => 0 | k + 1 => match p.0 | 0 => 0 | j + 1 => CLAIM 1 end end;",
+            "def f(p: {Nat, Nat}) -> Nat => match p.0 | 0 => 0 | k + 1 => match p.0 | 0 => 0 | j + 1 => CLAIM 1 end end;",
             "let _: Eq()(j, k) = Eq/refl();",
             "let _: Eq()(j, p.1) = Eq/refl();",
         ),
         (
-            "let f(g: (Nat) -> List(Nat)) -> Nat => match g(1) | [] => 0 | [h, ..t] => match t | [] => 0 | [b, ..s] => match g(1) | [] => 0 | [a, ..r] => CLAIM 1 end end end;",
+            "def f(g: (Nat) -> List(Nat)) -> Nat => match g(1) | [] => 0 | [h, ..t] => match t | [] => 0 | [b, ..s] => match g(1) | [] => 0 | [a, ..r] => CLAIM 1 end end end;",
             "let _: Eq()(a, h) = Eq/refl(); let _: Eq()(r, t) = Eq/refl();",
             "let _: Eq()(r, s) = Eq/refl();",
         ),
         (
-            "let f(g: (Nat) -> Option(Nat)) -> Nat => match g(1) | none() => 0 | some(w) => match g(1) | none() => 0 | some(u) => CLAIM 1 end end;",
+            "def f(g: (Nat) -> Option(Nat)) -> Nat => match g(1) | none() => 0 | some(w) => match g(1) | none() => 0 | some(u) => CLAIM 1 end end;",
             "let _: Eq()(u, w) = Eq/refl();",
             "let _: Eq()(u, w + 1) = Eq/refl();",
         ),
         (
-            "let f(g: (Nat) -> Option(Nat)) -> Nat => match g(1) | none() => 0 | some(w) => match g(2) | none() => 0 | some(u) => CLAIM 1 end end;",
+            "def f(g: (Nat) -> Option(Nat)) -> Nat => match g(1) | none() => 0 | some(w) => match g(2) | none() => 0 | some(u) => CLAIM 1 end end;",
             "let _: Eq()(g(2), Option/some(u)) = Eq/refl();",
             "let _: Eq()(u, w) = Eq/refl();",
         ),
         (
-            "let f(n: Nat, g: (n: Nat) -> Vect(n)) -> Nat => match g(n) | nil() => 0 | cons(k, r) => match g(n) | nil() => 0 | cons(j, q) => CLAIM 1 end end;",
+            "def f(n: Nat, g: (n: Nat) -> Vect(n)) -> Nat => match g(n) | nil() => 0 | cons(k, r) => match g(n) | nil() => 0 | cons(j, q) => CLAIM 1 end end;",
             "let _: Eq()(j, k) = Eq/refl(); let _: Eq(@Vect(k))(q, r) = Eq/refl();",
             "let _: Eq()(j, k + 1) = Eq/refl();",
         ),
         (
-            "let f(n: Nat) -> Nat => let x = n; match x | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match n | 0 => 0 | m + 1 => CLAIM 1 end end end;",
+            "def f(n: Nat) -> Nat => let x = n; match x | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match n | 0 => 0 | m + 1 => CLAIM 1 end end end;",
             "let _: Eq()(m, k) = Eq/refl();",
             "let _: Eq()(m, i) = Eq/refl();",
         ),
         (
-            "let f(x: Nat, y: Nat, e: Eq()(x, y)) -> Nat => match e | refl() => match x | 0 => 0 | k + 1 => match y | 0 => 0 | m + 1 => CLAIM 1 end end end;",
+            "def f(x: Nat, y: Nat, e: Eq()(x, y)) -> Nat => match e | refl() => match x | 0 => 0 | k + 1 => match y | 0 => 0 | m + 1 => CLAIM 1 end end end;",
             "let _: Eq()(m, k) = Eq/refl();",
             "let _: Eq()(m, k + 1) = Eq/refl();",
         ),
         (
-            "let f(n: Nat) -> Nat => match n | 3 => match n | 0 => 0 | m + 1 => CLAIM 1 end | _ => 0 end;",
+            "def f(n: Nat) -> Nat => match n | 3 => match n | 0 => 0 | m + 1 => CLAIM 1 end | _ => 0 end;",
             "let _: Eq()(m, 2) = Eq/refl();",
             "let _: Eq()(m, 3) = Eq/refl();",
         ),
         (
-            "let f(n: Nat, e: Eq()(n, 3)) -> Nat => match e | refl() => match n | 0 => 0 | m + 1 => CLAIM 1 end end;",
+            "def f(n: Nat, e: Eq()(n, 3)) -> Nat => match e | refl() => match n | 0 => 0 | m + 1 => CLAIM 1 end end;",
             "let _: Eq()(m, 2) = Eq/refl();",
             "let _: Eq()(m, 3) = Eq/refl();",
         ),
         (
-            "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match n | 0 => 0 | j + 1 => CLAIM 1 end end;",
+            "def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match n | 0 => 0 | j + 1 => CLAIM 1 end end;",
             "let _: Eq()(j, k) = Eq/refl(); let _: Eq()(n, k + 1) = Eq/refl(); let _: Eq()(down(k + 1), j) = Eq/refl();",
             "let _: Eq()(j, k + 1) = Eq/refl();",
         ),
         (
-            "let f(l: List(Nat)) -> Nat => match l | [] => 0 | [h, ..t] => match l | [] => 0 | [g, ..r] => CLAIM 1 end end;",
+            "def f(l: List(Nat)) -> Nat => match l | [] => 0 | [h, ..t] => match l | [] => 0 | [g, ..r] => CLAIM 1 end end;",
             "let _: Eq()(g, h) = Eq/refl(); let _: Eq()(r, t) = Eq/refl();",
             "let _: Eq()(g, h + 1) = Eq/refl();",
         ),
         (
-            "let f(o: Option(Nat)) -> Nat => match o | none() => 0 | some(w) => match o | none() => 0 | some(u) => CLAIM 1 end end;",
+            "def f(o: Option(Nat)) -> Nat => match o | none() => 0 | some(w) => match o | none() => 0 | some(u) => CLAIM 1 end end;",
             "let _: Eq()(u, w) = Eq/refl(); let _: Eq()(o, Option/some(u)) = Eq/refl();",
             "let _: Eq()(u, w + 1) = Eq/refl();",
         ),
         (
-            "let f(n: Nat, v: Vect(n)) -> Nat => match v | nil() => 0 | cons(k, r) => match v | nil() => 0 | cons(j, q) => CLAIM 1 end end;",
+            "def f(n: Nat, v: Vect(n)) -> Nat => match v | nil() => 0 | cons(k, r) => match v | nil() => 0 | cons(j, q) => CLAIM 1 end end;",
             "let _: Eq()(j, k) = Eq/refl(); let _: Eq(@Vect(k))(q, r) = Eq/refl();",
             "let _: Eq()(j, k + 1) = Eq/refl();",
         ),
         (
-            "let f(p: Pack) -> Nat => match p | pack(n, v) => match p | pack(m, w) => CLAIM 1 end end;",
+            "def f(p: Pack) -> Nat => match p | pack(n, v) => match p | pack(m, w) => CLAIM 1 end end;",
             "let _: Eq()(m, n) = Eq/refl(); let _: Eq(@Vect(n))(w, v) = Eq/refl();",
             "let _: Eq()(m, n + 1) = Eq/refl();",
         ),
         (
-            "let f(n: Nat) -> Nat => match Option/some(n) | none() => 0 | some(u) => CLAIM 1 end;",
+            "def f(n: Nat) -> Nat => match Option/some(n) | none() => 0 | some(u) => CLAIM 1 end;",
             "let _: Eq()(u, n) = Eq/refl();",
             "let _: Eq()(u, n + 1) = Eq/refl();",
         ),
         (
-            "let f() -> Nat => match Option/some(3) | none() => 0 | some(u) => CLAIM 1 end;",
+            "def f() -> Nat => match Option/some(3) | none() => 0 | some(u) => CLAIM 1 end;",
             "let _: Eq()(u, 3) = Eq/refl();",
             "let _: Eq()(u, 4) = Eq/refl();",
         ),
         (
-            "let f(x: Option(Nat)) -> Nat => match x | none() => 0 | some(a) => let go(z: Is(x)) -> Is(x) => match x | none() => z | some(b) => CLAIM z end; 1 end;",
+            "def f(x: Option(Nat)) -> Nat => match x | none() => 0 | some(a) => let go(z: Is(x)) -> Is(x) => match x | none() => z | some(b) => CLAIM z end; 1 end;",
             "let _: Eq()(b, a) = Eq/refl();",
             "let _: Eq()(b, a + 1) = Eq/refl();",
         ),
@@ -344,8 +344,8 @@ fn a_part_that_is_an_expression_keeps_the_name_an_arm_gives_it() {
     };
 
     for told in [
-        "let told(f: (Nat) -> Nat, k: Nat, v: Vect(f(k))) -> Nat => match Pack/pack(f(k), v) | pack(n, w) => match w | nil() => 0 | cons(m, _) => let _: Eq()(n, CLAIM) = Eq/refl(); m end end;",
-        "let told(f: (Nat) -> Nat, k: Nat, p: Pack, e: (n: Nat) -> Eq()(n, f(k))) -> Nat => match p | pack(o, v) => match e(o) | refl() => match p | pack(n, w) => match w | nil() => 0 | cons(m, _) => let _: Eq()(n, CLAIM) = Eq/refl(); m end end end end;",
+        "def told(f: (Nat) -> Nat, k: Nat, v: Vect(f(k))) -> Nat => match Pack/pack(f(k), v) | pack(n, w) => match w | nil() => 0 | cons(m, _) => let _: Eq()(n, CLAIM) = Eq/refl(); m end end;",
+        "def told(f: (Nat) -> Nat, k: Nat, p: Pack, e: (n: Nat) -> Eq()(n, f(k))) -> Nat => match p | pack(o, v) => match e(o) | refl() => match p | pack(n, w) => match w | nil() => 0 | cons(m, _) => let _: Eq()(n, CLAIM) = Eq/refl(); m end end end end;",
     ] {
         typecheck(&source(&told.replace("CLAIM", "m + 1")))
             .unwrap_or_else(|error| panic!("{told}: {error}"));
@@ -361,7 +361,7 @@ fn a_call_matched_twice_is_taken_apart_once() {
         fill!(
             r#"
             use /std/{Nat, List}
-            let last(xs: List(Nat), n: Nat) -> Nat =>
+            def last(xs: List(Nat), n: Nat) -> Nat =>
                 match List/length(xs)
                 | 0 => 0
                 | k + 1 => match ${between} | 0 => 50 | _ + 1 => match List/length(xs) | 0 => 100 | m + 1 => List/get(xs, ${index}) end end
@@ -386,18 +386,18 @@ fn a_type_that_matches_a_call_twice_is_read_at_its_value() {
         fill!(
             r#"
             use /std/{Nat, List}
-            let same(xs: List(Nat)) -> List/Sized(Nat, List/length(xs)) =>
+            def same(xs: List(Nat)) -> List/Sized(Nat, List/length(xs)) =>
                 match List/length(xs)
                 | 0 => List/Sized/nil()
                 | _ + 1 => match List/length(xs) | j + 1 => List/Sized/replicate(${built}, 0) end
                 end;
-            let T(xs: List(Nat)) -> Type =>
+            def T(xs: List(Nat)) -> Type =>
                 match List/length(xs)
                 | 0 => Nat
                 | _ + 1 => match List/length(xs) | 0 => Nat | j + 1 => List/Sized(Nat, j) end
                 end;
-            let t: T([1, 2]) = List/Sized/replicate(${held}, 0);
-            let sum(xs: List(Nat), g: (Nat) -> Nat) -> Nat =>
+            def t: T([1, 2]) = List/Sized/replicate(${held}, 0);
+            def sum(xs: List(Nat), g: (Nat) -> Nat) -> Nat =>
                 match List/length(xs)
                 | 0 => 0
                 | k + 1 => match List/length(xs) | 0 => 0 | j + 1 => match j | 0 => g(k) | i + 1 => g(i) + k end end
@@ -426,8 +426,8 @@ fn an_arm_ruled_out_around_its_match_answers_what_the_match_does() {
             fill!(
                 r#"
                 use /std/{Nat, List, print}
-                let len(xs: List(Nat)) -> Nat => List/length(xs);
-                let same(${binders}) -> List/Sized(Nat, ${matched}) =>
+                def len(xs: List(Nat)) -> Nat => List/length(xs);
+                def same(${binders}) -> List/Sized(Nat, ${matched}) =>
                     match ${matched}
                     | 0 => List/Sized/nil()
                     | k + 1 => match ${matched} ${dead} | _ + 1 => List/Sized/replicate(k + 1, 0) end
@@ -463,8 +463,8 @@ fn a_call_held_above_the_one_matched_first_keeps_its_own_names() {
             use /std/{Io, Nat, Eq}
             induct Code: pub Type | code(t: Type) end
             struct At(A: Type, a: A): pub Type { b: A }
-            let g(n: Nat) -> Code => match n | 0 => Code/code(Nat) | _ + 1 => Code/code(Nat) end;
-            let after(n: Nat) -> Nat =>
+            def g(n: Nat) -> Code => match n | 0 => Code/code(Nat) | _ + 1 => Code/code(Nat) end;
+            def after(n: Nat) -> Nat =>
                 match g(n)
                 | code(t) =>
                     let y: Code = g(n);
@@ -493,7 +493,7 @@ fn a_recursion_on_a_second_matchs_name_ends_in_either_order() {
             r#"
             use /std/{Io, Nat, prove}
             use /std/Bool/{Holds}
-            let low(n: Nat) -> Holds(0 <= n) =>
+            def low(n: Nat) -> Holds(0 <= n) =>
                 match n
                 | 0 => prove()
                 | k + 1 => ${arms}
@@ -525,32 +525,32 @@ fn a_recursion_on_a_second_matchs_name_ends_in_either_order() {
 fn a_recursion_ends_on_a_name_of_a_value_known_otherwise() {
     for (proof, part, whole) in [
         (
-            "let f(n: Nat, q: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match e(n, q + 1) | refl() => match q | 0 => prove() | i + 1 => match n | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, q, e); prove() end end end;",
+            "def f(n: Nat, q: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match e(n, q + 1) | refl() => match q | 0 => prove() | i + 1 => match n | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, q, e); prove() end end end;",
             "m",
             "n",
         ),
         (
-            "let f(n: Nat, q: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match e(n, q + 1) | refl() => match n | 0 => prove() | o + 1 => match q | 0 => prove() | i + 1 => match n | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, q, e); prove() end end end end;",
+            "def f(n: Nat, q: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match e(n, q + 1) | refl() => match n | 0 => prove() | o + 1 => match q | 0 => prove() | i + 1 => match n | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, q, e); prove() end end end end;",
             "m",
             "n",
         ),
         (
-            "let f(x: Nat, y: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= y) => match e(x, y) | refl() => match x | 0 => prove() | k + 1 => match k | 0 => prove() | i + 1 => match y | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(x, AT, e); prove() end end end end;",
+            "def f(x: Nat, y: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= y) => match e(x, y) | refl() => match x | 0 => prove() | k + 1 => match k | 0 => prove() | i + 1 => match y | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(x, AT, e); prove() end end end end;",
             "m",
             "y",
         ),
         (
-            "let same(n: Nat) -> Nat => n; let f(n: Nat, a: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match same(n) | 0 => prove() | k + 1 => match a | 0 => prove() | p + 1 => match k | 0 => prove() | i + 1 => match e(p, i + 1) | refl() => match same(n) | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, a, e); prove() end end end end end;",
+            "def same(n: Nat) -> Nat => n; def f(n: Nat, a: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match same(n) | 0 => prove() | k + 1 => match a | 0 => prove() | p + 1 => match k | 0 => prove() | i + 1 => match e(p, i + 1) | refl() => match same(n) | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, a, e); prove() end end end end end;",
             "m",
             "n",
         ),
         (
-            "let same(n: Nat) -> Nat => n; let f(n: Nat) -> Holds(0 <= n) => match same(n) | 3 => match same(n) | 0 => prove() | j + 1 => let _: Holds(0 <= AT) = f(AT); prove() end | _ => prove() end;",
+            "def same(n: Nat) -> Nat => n; def f(n: Nat) -> Holds(0 <= n) => match same(n) | 3 => match same(n) | 0 => prove() | j + 1 => let _: Holds(0 <= AT) = f(AT); prove() end | _ => prove() end;",
             "j",
             "n",
         ),
         (
-            "struct Node: Type { kids: List(Node) } let f(t: Node, a: Node, b: List(Node), e: (x: List(Node), y: List(Node)) -> Eq()(x, y)) -> Holds(true) => match e(t.kids, [a, ..b]) | refl() => match t.kids | [] => prove() | [h, ..r] => let _: Holds(true) = f(AT, a, b, e); prove() end end;",
+            "struct Node: Type { kids: List(Node) } def f(t: Node, a: Node, b: List(Node), e: (x: List(Node), y: List(Node)) -> Eq()(x, y)) -> Holds(true) => match e(t.kids, [a, ..b]) | refl() => match t.kids | [] => prove() | [h, ..r] => let _: Holds(true) = f(AT, a, b, e); prove() end end;",
             "h",
             "t",
         ),
@@ -585,10 +585,10 @@ fn a_second_match_answers_a_pair_whose_type_nothing_states() {
     let source = r#"
         use /std/{Nat, List, Str}
 
-        let number(n: Nat) -> Nat =>
+        def number(n: Nat) -> Nat =>
             let r = match n | 0 => (0, 0) | k + 1 => match n | 0 => (0, 0) | j + 1 => (j, k) end end;
             r.0 + r.1;
-        let list(l: List(Nat)) -> Nat =>
+        def list(l: List(Nat)) -> Nat =>
             let r = match l
                 | [] => (0, 0)
                 | [_, .._] => match l | [] => (0, 0) | [h, ..t] => (h, List/length(t)) end
@@ -615,9 +615,9 @@ fn a_match_in_a_type_a_call_copies_is_given_back_as_it_was_built() {
             fill!(
                 r#"
                 use /std/{Io, Nat, Bool, List, Option}
-                let grow(x: ${type_}, @A: Type, a: A) -> match x | ${first} => (A) -> Nat | ${second} => List(A) end =>
+                def grow(x: ${type_}, @A: Type, a: A) -> match x | ${first} => (A) -> Nat | ${second} => List(A) end =>
                     match x | ${first} => (_) => 0 | ${second} => [a] end;
-                let shown(x: ${type_}, n: Nat) -> Nat =>
+                def shown(x: ${type_}, n: Nat) -> Nat =>
                     let _ = ${shown};
                     0;
                 Io/pure(())
@@ -662,7 +662,7 @@ fn what_an_arm_says_is_spelled_into_no_type_a_call_copies() {
             induct Tag: (Nat) -> Type
             | tag(n: Nat): (n)
             end
-            let f(n: Nat, m: Nat, p: Eq()(n, m), l: List(Tag(n)),
+            def f(n: Nat, m: Nat, p: Eq()(n, m), l: List(Tag(n)),
                   wrap: (x: Nat, g: ${type_}) -> ${equal}(match x | 0 => ${zero} | _ + 1 => g end, g)) -> Nat =>
                 let _ = Eq/sym(wrap(n, ${value}));
                 0;
@@ -683,9 +683,9 @@ fn what_an_arm_says_is_spelled_into_no_type_a_call_copies() {
 fn a_second_match_in_a_type_a_call_copies_is_its_arm_where_conversion_holds_the_two_one() {
     let proof = r#"
         use /std/{Io, Nat, Eq, Option}
-        let both(k: Nat, j: Nat, e: Eq()(Option/some(k), Option/some(j)))
+        def both(k: Nat, j: Nat, e: Eq()(Option/some(k), Option/some(j)))
             -> Eq()(Option/some(k), Option/some(j)) => e;
-        let f(n: Option(Nat), q: Eq()(n, n),
+        def f(n: Option(Nat), q: Eq()(n, n),
               keep: (x: Option(Nat), y: Option(Nat), e: Eq()(x, y)) -> Nat,
               said: (x: Option(Nat), y: Option(Nat), e: Eq()(x, y)) ->
                   Eq()(keep(x, y, match x
@@ -705,9 +705,9 @@ fn a_second_match_in_a_type_a_call_copies_is_its_arm_where_conversion_holds_the_
         induct Is: (k: Nat, v: Vect(k + 1)) -> Type
         | is(k: Nat, v: Vect(k + 1)): (k, v)
         end
-        let at(n: Nat, v: Vect(n)) -> List(match n | 0 => Nat | k + 1 => Is(k, v) end) => [];
-        let same(@A: Type, a: A) -> A => a;
-        let shown(n: Nat, v: Vect(n)) -> Nat =>
+        def at(n: Nat, v: Vect(n)) -> List(match n | 0 => Nat | k + 1 => Is(k, v) end) => [];
+        def same(@A: Type, a: A) -> A => a;
+        def shown(n: Nat, v: Vect(n)) -> Nat =>
             match v | nil() => 0 | cons(j, r) => let _ = same(at(n, Vect/cons(j, r))); 1 end;
         Io/pure(())
         "#;
@@ -723,12 +723,12 @@ fn a_value_matched_twice_is_taken_apart_once() {
     let source = r#"
         use /std/{Nat, List, Str}
 
-        let sum(n: Nat) -> Nat =>
+        def sum(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => match n | 0 => 100 | j + 1 => k + 1 + sum(j) end
             end;
-        let total(l: List(Nat)) -> Nat =>
+        def total(l: List(Nat)) -> Nat =>
             match l
             | [] => 0
             | [h, ..t] => match l | [] => 100 | [g, ..r] => h + g + total(r) end
@@ -749,7 +749,7 @@ fn a_refusal_in_a_nest_of_dead_arms_names_each() {
         format!("match 0 | 0 => 0 | _ + 1 => {inner} end")
     });
     let error = error(&format!(
-        "use /std/{{Nat, print}}\nlet f(x: Nat) -> Nat => {nested};\nprint(\"x\")\n"
+        "use /std/{{Nat, print}}\ndef f(x: Nat) -> Nat => {nested};\nprint(\"x\")\n"
     ));
 
     assert_eq!(error.matches("this arm is never taken").count(), DEPTH);
@@ -768,7 +768,7 @@ fn a_refusal_tells_the_arms_around_it_in_the_order_they_stand() {
         | first(Nat)
         | second(Nat)
         end
-        let next(e: Either, t: Turn) -> Nat =>
+        def next(e: Either, t: Turn) -> Nat =>
             match t
             | first(_) | second(_) =>
                 match 0

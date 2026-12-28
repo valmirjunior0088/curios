@@ -2,26 +2,26 @@ use /std/{Bool, Eq}
 use /std/Bool/{True, Holds}
 
 --- True when either is.
-pub let or(a: Bool, b: Bool) -> Bool =>
+pub def or(a: Bool, b: Bool) -> Bool =>
     match a | true => true | false => b end;
 
 -- `||` matches on its first operand, so these two hold by its definition and nothing else of it does: `b || false` is `b` by cases on `b`.
 --- `true` first: `true || b` is `true`.
-pub let true_l(b: Bool) -> Eq()(true || b, true) =>
+pub def true_l(b: Bool) -> Eq()(true || b, true) =>
     Eq/refl();
 
 --- `false` first: `false || b` is `b`.
-pub let false_l(b: Bool) -> Eq()(false || b, b) =>
+pub def false_l(b: Bool) -> Eq()(false || b, b) =>
     Eq/refl();
 
 -- By cases on `a`, since `||` reduces at each.
 --- A disjunction from its first decision: `a || b` holds where `a` does.
-pub let of_first(a: Bool, b: Bool, p: Holds(a)) -> Holds(a || b) =>
+pub def of_first(a: Bool, b: Bool, p: Holds(a)) -> Holds(a || b) =>
     match a
     | true => True/qed()
     | false => match p end
     end;
 
 --- A disjunction from its second decision: `a || b` holds where `b` does.
-pub let of_second(a: Bool, b: Bool, q: Holds(b)) -> Holds(a || b) =>
+pub def of_second(a: Bool, b: Bool, q: Holds(b)) -> Holds(a || b) =>
     match a | true => True/qed() | false => q end;

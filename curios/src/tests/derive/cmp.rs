@@ -16,7 +16,7 @@ satisfy Eql/Lawful(Two) { .. }
 fn a_derived_comparison_reads_a_written_order() {
     let source = fill!(
         r#"${TWO}
-        let reversed(x: Two, y: Two) -> Ordering =>
+        def reversed(x: Two, y: Two) -> Ordering =>
             match x
             | low() => match y | low() => Ordering/eq() | high() => Ordering/gt() end
             | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end
@@ -48,7 +48,7 @@ fn a_derived_comparison_reads_a_written_order() {
             is_lt(_, _) => Eq/refl(),
             is_le(_, _) => Eq/refl(),
         }
-        let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
+        def show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
         let _ = print(show(Two/high() < Two/low()))!;
         let _ = print(show(Two/low() <= Two/high()))!;
         let _ = print(show(Two/low() > Two/high()))!;

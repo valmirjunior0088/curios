@@ -3,11 +3,11 @@ use /std/ops/{Eql}
 use /std/Tui/{Key, Input, Reply, Mode}
 use /std/Bool/{False, Holds}
 
-let at(b: Bytes, i: Nat) -> Option(Nat) =>
+def at(b: Bytes, i: Nat) -> Option(Nat) =>
     Option/map(Bytes/try_get(b, i), Byte/to_nat);
 
 -- `code` with the modifiers a modifier parameter `m` states: one more than their bits, Shift 1, Alt 2, Ctrl 4 and Super 8, the bits of Hyper, Meta and the lock keys left out.
-let modified(code: Key/Code, m: Nat) -> Key =>
+def modified(code: Key/Code, m: Nat) -> Key =>
     let bits = m - 1;
     Key {
         code = code,
@@ -17,11 +17,11 @@ let modified(code: Key/Code, m: Nat) -> Key =>
         super = Nat/and(bits, 8) > 0 };
 
 -- The character of a code below the surrogates, which every code this decoder builds one from is.
-let low(code: Nat, @below: Holds(code < 0xD800)) -> Char =>
+def low(code: Nat, @below: Holds(code < 0xD800)) -> Char =>
     Char { code = code, @valid = Char/Valid/below_surrogates(code, below) };
 
 -- The key a control byte is: one below the space, or the delete. The four past `^Z` stand beside the signs `\`, `]`, `^` and `_`, and no byte past them is a control, so no other has a key here.
-let control(n: Nat, @ok: Holds(n < ' ' || n == '\u{7F}')) -> Key =>
+def control(n: Nat, @ok: Holds(n < ' ' || n == '\u{7F}')) -> Key =>
     match n
     | 0x0D => Key/plain(Key/Code/enter())
     | 0x09 => Key/plain(Key/Code/tab())
@@ -34,7 +34,7 @@ let control(n: Nat, @ok: Holds(n < ' ' || n == '\u{7F}')) -> Key =>
     end;
 
 -- The key a `~` sequence names by its first parameter: the editing keys, and the function keys as VT220 numbers them.
-let tilde(n: Nat) -> Option(Key/Code) =>
+def tilde(n: Nat) -> Option(Key/Code) =>
     match n
     | 1 => Option/some(Key/Code/home())
     | 2 => Option/some(Key/Code/insert())
@@ -68,7 +68,7 @@ let tilde(n: Nat) -> Option(Key/Code) =>
     end;
 
 -- The key a sequence names by its final byte: the cursor keys, and the first four function keys.
-let final_code(n: Nat) -> Option(Key/Code) =>
+def final_code(n: Nat) -> Option(Key/Code) =>
     match n
     | 'A' => Option/some(Key/Code/up())
     | 'B' => Option/some(Key/Code/down())
@@ -93,7 +93,7 @@ struct Sequence: Type {
 }
 
 -- `sequence` at `j`, past its private marker: the sub-parameter being read, the sub-parameters and the parameters before it, each last first, and the last intermediate byte.
-let sequence_from(
+def sequence_from(
     b: Bytes,
     marker: Nat,
     j: Nat,
@@ -150,13 +150,13 @@ let sequence_from(
     end;
 
 --- The control sequence whose parameter bytes begin at `i`, or `none` where the chunk ends first. A private marker (`<`, `=`, `>` or `?`) is read where it opens the parameters. Parameters are `;` apart and their sub-parameters `:` apart, read as ECMA-48 reads them: digits accumulate from zero, an empty one is `none`, each control function stating its own default, and an empty last one is left out. A byte that cannot appear in a sequence ends it unread, with final byte 0, and is then read on its own.
-let sequence(b: Bytes, i: Nat) -> Option(Sequence) =>
+def sequence(b: Bytes, i: Nat) -> Option(Sequence) =>
     let marker = Option/unwrap_or(Option/filter(at(b, i), (n) => Nat/in_range(n, 0x3C, 0x3F)), 0);
     let start = match marker == 0 | true => i | false => i + 1 end;
     sequence_from(b, marker, start, Option/none(), [], [], 0);
 
 -- The first sub-parameter of the parameter at `k`, or `none` where the parameter is empty or absent.
-let parameter(p: Sequence, k: Nat) -> Option(Nat) =>
+def parameter(p: Sequence, k: Nat) -> Option(Nat) =>
     Option/flatten(Option/bind(List/try_get(p.params, k), (subs) => List/first(subs)));
 
 --- What a decode read, and what it left.
@@ -191,15 +191,15 @@ induct Step: Type
 | pasting(Nat)
 end
 
-let paste_end: Bytes =
+def paste_end: Bytes =
     0x[0x1B, '[', '2', '0', '1', '~'];
 
 --- The input a key is, read up to `next`.
-let pressed(k: Key, next: Nat) -> Step =>
+def pressed(k: Key, next: Nat) -> Step =>
     Step/input(Input/key(k), next);
 
 --- Whether the bytes of `bytes` from `j` on, as far as they have come, go on with the character read up to `scan`.
-let goes_on(bytes: Bytes, j: Nat, scan: Str/utf8/Scan) -> Bool =>
+def goes_on(bytes: Bytes, j: Nat, scan: Str/utf8/Scan) -> Bool =>
     match Bytes/try_get(bytes, j)
     | none() => true
     | some(byte) =>
@@ -210,7 +210,7 @@ let goes_on(bytes: Bytes, j: Nat, scan: Str/utf8/Scan) -> Bool =>
     end;
 
 --- The character the byte of `bytes` at `i` begins and `more` bytes continue, read up to past them: the bytes are decided text as the bytes they are, so the text is known to hold them and has a first character. A byte that begins none is passed over, as is one the bytes that have come do not go on with, and a character the chunk ends inside is cut.
-let scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
+def scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
     match Bool/holds(i + (more + 1) <= Bytes/length(bytes))
     | none() =>
         match goes_on(bytes, i, Str/utf8/Scan/lead())
@@ -230,7 +230,7 @@ let scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
     end;
 
 --- Whether the bytes of `bytes` from `j` on are `mark`, or begin it where the chunk ends first.
-let begins(bytes: Bytes, j: Nat, mark: Bytes) -> Bool =>
+def begins(bytes: Bytes, j: Nat, mark: Bytes) -> Bool =>
     match mark
     | 0x[] => true
     | 0x[first, ..more] =>
@@ -247,7 +247,7 @@ induct Pasted: Type
 end
 
 -- `pasted` where the search has come to: `after` is what follows `i`, and no end marker begins in its first `j` bytes.
-let pasted_from(after: Bytes, i: Nat, j: Nat, @within: Holds(j <= Bytes/length(after))) -> Pasted =>
+def pasted_from(after: Bytes, i: Nat, j: Nat, @within: Holds(j <= Bytes/length(after))) -> Pasted =>
     match Bool/holds(j < Bytes/length(after))
     | none() => Pasted/open(after, 0x[])
     | some(inside) =>
@@ -263,11 +263,11 @@ let pasted_from(after: Bytes, i: Nat, j: Nat, @within: Holds(j <= Bytes/length(a
     end;
 
 --- What `bytes` hold from `i` on of a paste open there.
-let pasted(bytes: Bytes, i: Nat, @inside: Holds(i <= Bytes/length(bytes))) -> Pasted =>
+def pasted(bytes: Bytes, i: Nat, @inside: Holds(i <= Bytes/length(bytes))) -> Pasted =>
     pasted_from(Bytes/drop(bytes, i), i, 0);
 
 --- A sequence with the private marker `?`: the replies to what a session asks.
-let replied(p: Sequence) -> Step =>
+def replied(p: Sequence) -> Step =>
     match
     | p.intermediate == '$' && p.final == 'y' =>
         match Option/bind(parameter(p, 0), Mode/try_of_nat)
@@ -283,7 +283,7 @@ let replied(p: Sequence) -> Step =>
     end;
 
 --- A sequence with no private marker and no intermediate: a key, a paste's opener, a resize or a change of focus. An omitted modifier is 1, no modifiers; the key a `~` names has no default, its final being a private one.
-let sent(p: Sequence) -> Step =>
+def sent(p: Sequence) -> Step =>
     let m = Option/unwrap_or(parameter(p, 1), 1);
     match p.final
     | '~' =>
@@ -317,7 +317,7 @@ let sent(p: Sequence) -> Step =>
     end;
 
 --- The function key `ESC [ [` begins, by the letter at `j` of `bytes`: F1 to F5, which the Linux console sends as `A` to `E`. A sequence ends at that second `[` everywhere else, so any other byte there is read on its own.
-let console(bytes: Bytes, j: Nat) -> Step =>
+def console(bytes: Bytes, j: Nat) -> Step =>
     match at(bytes, j)
     | none() => Step/cut()
     | some(n), Nat/in_range(n, 'A', 'E') => pressed(Key/plain(Key/Code/f(n - 0x40)), j + 1)
@@ -325,7 +325,7 @@ let console(bytes: Bytes, j: Nat) -> Step =>
     end;
 
 --- The control sequence whose parameter bytes begin at `j` of `bytes`, the Linux console's function keys among them, or Alt with `[` where the byte there can begin none, which is read on its own.
-let csi(bytes: Bytes, j: Nat) -> Step =>
+def csi(bytes: Bytes, j: Nat) -> Step =>
     match at(bytes, j)
     | none() => Step/cut()
     | some(n) =>
@@ -346,7 +346,7 @@ let csi(bytes: Bytes, j: Nat) -> Step =>
     end;
 
 --- The single shift three whose final byte is at `j` of `bytes`, or Alt with `O` where the byte there can end none, which is read on its own.
-let ss3(bytes: Bytes, j: Nat) -> Step =>
+def ss3(bytes: Bytes, j: Nat) -> Step =>
     match at(bytes, j)
     | none() => Step/cut()
     | some(n) =>
@@ -358,7 +358,7 @@ let ss3(bytes: Bytes, j: Nat) -> Step =>
     end;
 
 --- What the Escape at `i` of `bytes` begins: a control sequence, a single shift three, a key with Alt held, or the Escape key itself.
-let escape(bytes: Bytes, i: Nat) -> Step =>
+def escape(bytes: Bytes, i: Nat) -> Step =>
     match Bytes/try_get(bytes, i + 1)
     | none() => Step/cut()
     | some(byte) =>
@@ -376,11 +376,11 @@ let escape(bytes: Bytes, i: Nat) -> Step =>
     end;
 
 --- `bytes` as the inputs and the replies they encode, up to the first sequence the chunk ends inside; that tail is `rest`, for the next chunk to complete. The text of a paste is told as far as it came, and nothing of it is `rest` but what may be its end marker's start.
-pub let decode(bytes: Bytes) -> Decoded =>
+pub def decode(bytes: Bytes) -> Decoded =>
     resume(bytes, false);
 
 -- `resume` from `i`: whether a paste stands open there, and the inputs and the replies read before it, each last first.
-let resume_from(
+def resume_from(
     bytes: Bytes,
     i: Nat,
     pasting: Bool,
@@ -444,11 +444,11 @@ let resume_from(
     end;
 
 --- `decode` of what an earlier one left with the next chunk after it, `from` the `pasting` it answered: whether they begin inside a paste.
-pub let resume(bytes: Bytes, from: Bool) -> Decoded =>
+pub def resume(bytes: Bytes, from: Bool) -> Decoded =>
     resume_from(bytes, 0, from, [], []);
 
 --- `rest` once nothing more came: an Escape with a `[` or an `O` alone after it is that key with Alt held, as before any other character; any other leading Escape is the Escape key, and what follows it is read again on its own. For a rest left outside a paste, inside which no byte is a key.
-pub let flush(rest: Bytes) -> {inputs: List(Input), replies: List(Reply)} =>
+pub def flush(rest: Bytes) -> {inputs: List(Input), replies: List(Reply)} =>
     match rest
     | 0x[] => (inputs = [], replies = [])
     | 0x[0x1B, '['] => (inputs = [Input/key(Key/with_alt(Key/Code/char('[')))], replies = [])

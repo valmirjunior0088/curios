@@ -11,17 +11,17 @@ fn an_implicit_born_under_two_guards_is_solved_from_an_arm_inside() {
         use /std/{Eq, Bool, Nat, print}
         use /std/Bool/{Holds}
 
-        let p(x: Nat) -> Bool => x % 2 == 0;
-        let q(c: Bool, y: Nat) -> Nat => match c | true => y | false => 0 end;
+        def p(x: Nat) -> Bool => x % 2 == 0;
+        def q(c: Bool, y: Nat) -> Nat => match c | true => y | false => 0 end;
 
         struct Le(z: Nat): Type {
             low: Nat,
             @ok: Holds(low <= z),
         }
 
-        let same(@z: Nat, @w: Le(z), e: Eq(@Le(z))(w, w)) -> Nat => w.low;
+        def same(@z: Nat, @w: Le(z), e: Eq(@Le(z))(w, w)) -> Nat => w.low;
 
-        let where_born(x: Nat, y: Nat, z: Nat) -> Nat =>
+        def where_born(x: Nat, y: Nat, z: Nat) -> Nat =>
             match p(x)
             | true =>
                 match q(p(x), y) <= z
@@ -31,7 +31,7 @@ fn an_implicit_born_under_two_guards_is_solved_from_an_arm_inside() {
             | false => 0
             end;
 
-        let from_an_arm(x: Nat, y: Nat, z: Nat, b: Bool) -> Nat =>
+        def from_an_arm(x: Nat, y: Nat, z: Nat, b: Bool) -> Nat =>
             match p(x)
             | true =>
                 match q(p(x), y) <= z
@@ -43,7 +43,7 @@ fn an_implicit_born_under_two_guards_is_solved_from_an_arm_inside() {
             | false => 0
             end;
 
-        let from_a_guards_arm(x: Nat, y: Nat, z: Nat, k: Nat) -> Nat =>
+        def from_a_guards_arm(x: Nat, y: Nat, z: Nat, k: Nat) -> Nat =>
             match p(x)
             | true =>
                 match q(p(x), y) <= z
@@ -55,7 +55,7 @@ fn an_implicit_born_under_two_guards_is_solved_from_an_arm_inside() {
             | false => 0
             end;
 
-        let under_one_guard(y: Nat, z: Nat, b: Bool) -> Nat =>
+        def under_one_guard(y: Nat, z: Nat, b: Bool) -> Nat =>
             match y <= z
             | true =>
                 let r: Eq(@Le(z))(Le { low = y }, Le { low = y }) = Eq/refl();
@@ -80,9 +80,9 @@ fn an_implicit_whose_type_is_a_sort_only_where_it_is_met_is_solved() {
         typecheck(
             r#"
             use /std/{Bool, Eq, Io, Nat}
-            let F(b: Bool) -> Type => match b | true => Type | false => Nat end;
-            let omitted(b: Bool, @x: F(b)) -> F(b) => x;
-            let at(n: Nat) -> Nat =>
+            def F(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            def omitted(b: Bool, @x: F(b)) -> F(b) => x;
+            def at(n: Nat) -> Nat =>
                 let t() -> Type => let b = true; omitted(b);
                 let keep(@x: t(), e: Eq()(x, x)) -> Nat => 0;
                 let e: Eq()(n, n) = Eq/refl();
@@ -102,9 +102,9 @@ fn two_variables_of_an_implicit_whose_type_is_prop_only_where_it_is_met_are_equa
             r#"
             use /std/{Bool, Eq, Io, Nat}
             use /std/Bool/{True}
-            let P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
-            let omitted(b: Bool, @x: P(b)) -> P(b) => x;
-            let at(n: Nat) -> Nat =>
+            def P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
+            def omitted(b: Bool, @x: P(b)) -> P(b) => x;
+            def at(n: Nat) -> Nat =>
                 let t() -> Prop => let b = true; omitted(b);
                 let same(x: t(), y: t()) -> Eq()(x, y) => Eq/refl();
                 let _u: t() = True/qed();
@@ -126,9 +126,9 @@ fn an_implicit_function_is_typed_where_it_is_met() {
             struct Tag: pub Type { Nat }
             struct Key(t: Tag): pub Type { Nat }
             struct Fam(t: Tag, k: Key(t)): pub Type { Nat }
-            let fam(@t: Tag, k: Key(t)) -> Fam(t, k) => Fam { k.0 };
-            let Over(t: Tag, @F: (Key(t)) -> Type) -> Type => (k: Key(t)) -> F(k);
-            let both(g: (t: Tag) -> Type, _: (u: Tag) -> g(u)) -> Io({}) => Io/pure(());
+            def fam(@t: Tag, k: Key(t)) -> Fam(t, k) => Fam { k.0 };
+            def Over(t: Tag, @F: (Key(t)) -> Type) -> Type => (k: Key(t)) -> F(k);
+            def both(g: (t: Tag) -> Type, _: (u: Tag) -> g(u)) -> Io({}) => Io/pure(());
             both((t) => Over(t), (u) => (k) => fam(@u, k))
             "#
         ),
@@ -144,9 +144,9 @@ fn a_literal_waiting_on_a_hole_is_taken_apart_at_the_sort_it_is_met_at() {
             r#"
             use /std/{Bool, Io, Nat}
             use /std/Bool/{True}
-            let P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
-            let omitted(b: Bool, @x: P(b)) -> P(b) => x;
-            let at(n: Nat) -> Nat =>
+            def P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
+            def omitted(b: Bool, @x: P(b)) -> P(b) => x;
+            def at(n: Nat) -> Nat =>
                 let t() -> Prop => let b = true; omitted(b);
                 let q: t() = ${literal};
                 n;

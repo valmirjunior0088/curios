@@ -163,13 +163,13 @@ induct F: Type
 | right()
 end
 
-let build(n: Nat, acc: List(F)) -> List(F) =>
+def build(n: Nat, acc: List(F)) -> List(F) =>
     match n
     | 0 => acc
     | m + 1 => build(m, [..acc, match m % 2 | 0 => F/left() | _ => F/right() end])
     end;
 
-let rounds(r: Nat, l: List(F), s: Nat) -> Nat =>
+def rounds(r: Nat, l: List(F), s: Nat) -> Nat =>
     match r
     | 0 => s
     | q + 1 =>
@@ -177,7 +177,7 @@ let rounds(r: Nat, l: List(F), s: Nat) -> Nat =>
             match e | left() => (t + 1) % 1000003 | right() => (t + 2) % 1000003 end))
     end;
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     let input = /std/List/first(arguments);
     match input
@@ -203,13 +203,13 @@ induct F: Type
 | right(Nat)
 end
 
-let build(n: Nat, acc: List(F)) -> List(F) =>
+def build(n: Nat, acc: List(F)) -> List(F) =>
     match n
     | 0 => acc
     | m + 1 => build(m, [..acc, match m % 2 | 0 => F/left(m) | _ => F/right(m) end])
     end;
 
-let rounds(r: Nat, l: List(F), s: Nat) -> Nat =>
+def rounds(r: Nat, l: List(F), s: Nat) -> Nat =>
     match r
     | 0 => s
     | q + 1 =>
@@ -217,7 +217,7 @@ let rounds(r: Nat, l: List(F), s: Nat) -> Nat =>
             match e | left(v) => (t + v) % 1000003 | right(v) => (t + v + 1) % 1000003 end))
     end;
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     let input = /std/List/first(arguments);
     match input

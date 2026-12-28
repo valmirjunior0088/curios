@@ -9,19 +9,19 @@ use internal/{Node}
 
 --- The value at a key, with the theorems of what each operation leaves there and that two maps alike at every key are one.
 pub mod try_get
-pub use try_get/{let try_get}
+pub use try_get/{def try_get}
 
 --- A map's keys, with the theorem that they are in their type's own order.
 pub mod keys
-pub use keys/{let keys}
+pub use keys/{def keys}
 
 --- A map's least entry, with the theorems that its key is the map's and that no key of the map is below it.
 pub mod least
-pub use least/{let least}
+pub use least/{def least}
 
 --- A map's greatest entry, with the theorems that its key is the map's and that no key of the map is above it.
 pub mod greatest
-pub use greatest/{let greatest}
+pub use greatest/{def greatest}
 
 use /std/{Nat, Bool, Str, List, Option, Eq, Hash, Show, Spell, Fmt}
 use /std/ops/{Eql}
@@ -38,19 +38,19 @@ pub struct Map(K: Type, use Hash/Key(K), V: Type): Type {
 }
 
 --- The map with no entry.
-pub let empty(@K: Type, use Hash/Key(K), @V: Type) -> Map(K, V) =>
+pub def empty(@K: Type, use Hash/Key(K), @V: Type) -> Map(K, V) =>
     Map { root = Node/empty(), @sound = True/qed() };
 
 --- How many entries, counted: the trie holds its entries and nothing beside them, so the count is a walk over every one.
-pub let length(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> Nat =>
+pub def length(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> Nat =>
     fold(m, 0, (_, _, n) => n + 1);
 
 --- Whether `key` has an entry.
-pub let has(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Bool =>
+pub def has(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Bool =>
     Option/is_some(try_get(m, key));
 
 --- The value at `key`, under the evidence that it has an entry.
-pub let get(
+pub def get(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -64,7 +64,7 @@ pub let get(
     end;
 
 --- `m` with `key` at `v`, replacing an entry under the same key.
-pub let insert(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, v: V) -> Map(K, V) =>
+pub def insert(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, v: V) -> Map(K, V) =>
     match Node/filled(m.root)
     | false => Map { root = Node/leaf(key, v), @sound = True/qed() }
     | true =>
@@ -80,7 +80,7 @@ pub let insert(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, v: V) 
     end;
 
 -- The leaf an insertion wedges in beside the node it parted from is sound in that node's place.
-let parted_sound(
+def parted_sound(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -98,7 +98,7 @@ let parted_sound(
     Node/wedged(c, d, n, key, Hash/hash(key), v, Eq/refl(), sound, wedging);
 
 --- `m` without `key`; unchanged when absent.
-pub let remove(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Map(K, V) =>
+pub def remove(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Map(K, V) =>
     match Node/remove(m.root, Hash/hash(key), @m.sound)
     | gone(_) => Map { root = Node/empty(), @sound = True/qed() }
     | kept(n2, @stands, @_, @_) => Map { root = n2, @sound = stands.sound }
@@ -108,7 +108,7 @@ pub let remove(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Map
     end;
 
 --- Over the entries in the order of their keys, with `f(key, value, acc)`.
-pub let fold(
+pub def fold(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -120,23 +120,23 @@ pub let fold(
     Node/fold(m.root, init, f);
 
 --- The entries, in the order of their keys.
-pub let to_list(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> List({K, V}) =>
+pub def to_list(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> List({K, V}) =>
     fold(m, [], (k, v, acc) => [..acc, (k, v)]);
 
 --- The values, in the order of their keys.
-pub let values(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> List(V) =>
+pub def values(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> List(V) =>
     fold(m, [], (_, v, acc) => [..acc, v]);
 
 --- The map of the pairs, a later pair replacing an earlier one under the same key.
-pub let of_list(@K: Type, use Hash/Key(K), @V: Type, l: List({K, V})) -> Map(K, V) =>
+pub def of_list(@K: Type, use Hash/Key(K), @V: Type, l: List({K, V})) -> Map(K, V) =>
     List/fold(l, empty(), ((k, v), acc) => insert(acc, k, v));
 
 --- The value at `key`, or `default`.
-pub let get_or(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, default: V) -> V =>
+pub def get_or(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, default: V) -> V =>
     Option/unwrap_or(try_get(m, key), default);
 
 --- The entry at `key` rewritten by `f`, which sees the current value or `none` and answers the value to keep or `none` to remove.
-pub let update(
+pub def update(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -150,7 +150,7 @@ pub let update(
     end;
 
 --- `f` on every value. The keys and their dictionary stay, so the trie keeps its shape.
-pub let map(
+pub def map(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -161,7 +161,7 @@ pub let map(
     Map { root = Node/map(m.root, f), @sound = Node/mapped(m.root, f, m.sound) };
 
 --- The entries `pred` accepts.
-pub let filter(
+pub def filter(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -175,11 +175,11 @@ pub let filter(
             match pred(k, v) | true => insert(acc, k, v) | false => acc end);
 
 --- Every entry of either, `b`'s winning under a shared key. Both are maps of one type, so of one dictionary.
-pub let union(@K: Type, use Hash/Key(K), @V: Type, a: Map(K, V), b: Map(K, V)) -> Map(K, V) =>
+pub def union(@K: Type, use Hash/Key(K), @V: Type, a: Map(K, V), b: Map(K, V)) -> Map(K, V) =>
     fold(b, a, (k, v, acc) => insert(acc, k, v));
 
 --- The entries of `a` at a key `b` has an entry at. `b`'s values are not read, so it may hold any.
-pub let intersection(
+pub def intersection(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -190,7 +190,7 @@ pub let intersection(
     filter(a, (k: K, _: V) => has(b, k));
 
 --- The entries of `a` at a key `b` has no entry at. `b`'s values are not read, so it may hold any.
-pub let difference(
+pub def difference(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -201,7 +201,7 @@ pub let difference(
     filter(a, (k: K, _: V) => Bool/not(has(b, k)));
 
 --- `m`, built under the dictionary `from`, as a map under the one in scope. Every entry is inserted again, since the shape of a trie is its dictionary's.
-pub let rekey(
+pub def rekey(
     @K: Type,
     @from: Hash/Key(K),
     use Hash/Key(K),
@@ -230,7 +230,7 @@ satisfy (
 }
 
 -- The text of each entry, in the order of their keys, a comma between two. A fold over the map, so what `text` does with a value is done to the map's own.
-let texts(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), text: (K, V) -> Str) -> Str =>
+def texts(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), text: (K, V) -> Str) -> Str =>
     Str/join(fold(m, [], (k, v, written: List(Str)) => [..written, text(k, v)]), ", ");
 
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Show(K), use Show(V)) -> Show(Map(K, V)) {

@@ -7,7 +7,7 @@ use crate::test_support::*;
 fn tainted_packed_literals_fuse_to_flat_chunks() {
     let source = r#"
         use /std/{Nat, List, Byte, Bytes, Str, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let a: Byte = match taint | 0 => 7 | _ => 9 end;
             let y: Byte = match taint | 0 => 8 | _ => 10 end;
@@ -38,7 +38,7 @@ fn indexed_field_store_fuses_to_flat_build() {
         | pack(items: List(Nat))
         end
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let pre = [taint + 1, taint + 2];
             let post = [taint + 3, taint + 4];
@@ -73,7 +73,7 @@ fn a_shared_tuple_field_settles_nothing() {
     let source = r#"
         use /std/{Nat, List, Proc}
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let a: {List(Nat), Nat, Nat} = ([n, 2, 3], 0, 0);
             let b: {Nat, Nat, Nat} = (7, n, 0);
@@ -101,16 +101,16 @@ fn a_field_that_is_a_list_at_one_type_alone_settles_nothing() {
         | node(value: A, rest: Tree(A))
         end
 
-        let bytes_sum(t: Tree(Bytes)) -> Nat =>
+        def bytes_sum(t: Tree(Bytes)) -> Nat =>
             match t | leaf() => 0 | node(v, r) => Bytes/length(v) + bytes_sum(r) end;
-        let lists_sum(t: Tree(List(Nat))) -> Nat =>
+        def lists_sum(t: Tree(List(Nat))) -> Nat =>
             match t | leaf() => 0 | node(v, r) => List/length(v) + lists_sum(r) end;
-        let bytes(n: Nat) -> Tree(Bytes) =>
+        def bytes(n: Nat) -> Tree(Bytes) =>
             match n | 0 => Tree/leaf() | m + 1 => Tree/node(0x[1, 2, 3], bytes(m)) end;
-        let lists(n: Nat) -> Tree(List(Nat)) =>
+        def lists(n: Nat) -> Tree(List(Nat)) =>
             match n | 0 => Tree/leaf() | m + 1 => Tree/node([m, m], lists(m)) end;
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!) + 2;
             /std/print(Nat/to_str(bytes_sum(bytes(n)) * 10 + lists_sum(lists(n))));
         entry()
@@ -126,23 +126,23 @@ fn a_field_whose_type_another_decides_settles_nothing() {
     let source = r#"
         use /std/{Bool, Bytes, List, Nat, Proc}
 
-        let Held(tag: Bool) -> Type => match tag | true => List(Nat) | false => Bytes end;
+        def Held(tag: Bool) -> Type => match tag | true => List(Nat) | false => Bytes end;
 
         struct Slot: Type { tag: Bool, held: Held(tag) }
 
-        let size(s: Slot) -> Nat =>
+        def size(s: Slot) -> Nat =>
             match s
             | Slot{ tag = tag, held = held } =>
                 match tag | true => List/length(held) | false => Bytes/length(held) end
             end;
 
-        let build(n: Nat) -> Slot =>
+        def build(n: Nat) -> Slot =>
             match n == 0
             | true => Slot{ tag = false, held = 0x[1, 2, 3] }
             | false => Slot{ tag = true, held = [n, n] }
             end;
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             /std/print(Nat/to_str(size(build(List/length(Proc/args()!)))));
         entry()
         "#;
@@ -160,7 +160,7 @@ fn regrown_field_store_stays_lazy() {
         | keep(items: List(Nat))
         end
 
-        let grow(taint: Nat, n: Nat, acc: Acc) -> Acc =>
+        def grow(taint: Nat, n: Nat, acc: Acc) -> Acc =>
             match n
             | 0 => acc
             | m + 1 =>
@@ -168,7 +168,7 @@ fn regrown_field_store_stays_lazy() {
                 | keep(items) => grow(taint, m, Acc/keep([..items, m + taint]))
                 end
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let result = grow(taint, 3, Acc/keep([]));
             match result
@@ -198,7 +198,7 @@ fn regrown_field_store_stays_lazy() {
 fn indexed_local_concat_fuses_to_flat_build() {
     let source = r#"
         use /std/{Nat, List, Str, Option, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let a = [taint + 1, taint + 2];
             let b = [taint + 3, taint + 4];

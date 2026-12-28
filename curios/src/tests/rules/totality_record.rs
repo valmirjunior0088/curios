@@ -54,7 +54,7 @@ fn a_derived_witness_on_a_recursive_type_is_reached_by_a_type() {
             ..
         }
 
-        let Same(a: Tree, b: Tree) -> /std/Bool/True =>
+        def Same(a: Tree, b: Tree) -> /std/Bool/True =>
             match a == b | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
 
         /std/print("ok")
@@ -104,7 +104,7 @@ fn a_tuple_of_handlers_calling_each_other_descends_field_by_field() {
         r#"
         use /std/{Nat}
 
-        let handlers: {(Nat) -> Nat, (Nat) -> Nat} = (
+        def handlers: {(Nat) -> Nat, (Nat) -> Nat} = (
             (n) => match n | 0 => 0 | k + 1 => handlers.1(k) end,
             (n) => match n | 0 => 1 | k + 1 => handlers.0(k) end
         );
@@ -129,9 +129,9 @@ fn a_member_handed_bare_is_a_call_of_each_of_its_parts() {
         r#"
         use /std/{Nat}
 
-        let apply0(w: {(Nat) -> Nat}, n: Nat) -> Nat => w.0(n);
+        def apply0(w: {(Nat) -> Nat}, n: Nat) -> Nat => w.0(n);
 
-        let W: {(Nat) -> Nat} = ((n) => match n | 0 => 0 | k + 1 => W.0(k) end,);
+        def W: {(Nat) -> Nat} = ((n) => match n | 0 => 0 | k + 1 => W.0(k) end,);
 
         /std/print("ok")
         "#,
@@ -147,10 +147,10 @@ fn a_member_handed_where_its_callee_applies_it_is_a_call_of_each_of_its_parts() 
         r#"
         use /std/{Nat}
 
-        let go(f: (Nat) -> {(Nat) -> Nat}, n: Nat) -> Nat =>
+        def go(f: (Nat) -> {(Nat) -> Nat}, n: Nat) -> Nat =>
             match n | 0 => f(0).0(0) | k + 1 => go(f, k) end;
 
-        let W(m: Nat) -> {(Nat) -> Nat} => ((x) => match x | 0 => m | k + 1 => W(m).0(k) end,);
+        def W(m: Nat) -> {(Nat) -> Nat} => ((x) => match x | 0 => m | k + 1 => W(m).0(k) end,);
 
         /std/print("ok")
         "#,
@@ -174,7 +174,7 @@ fn a_witness_handed_to_a_container_operation_descends_where_the_operation_applie
             same(a, b) => a == b,
         }
 
-        let same_list(@A: Type, use Same(A), a: List(A), b: List(A)) -> Bool =>
+        def same_list(@A: Type, use Same(A), a: List(A), b: List(A)) -> Bool =>
             match (a, b)
             | ([], []) => true
             | ([x, ..xs], [y, ..ys]) => Same/same(x, y) && same_list(xs, ys)
@@ -211,7 +211,7 @@ fn a_witness_applied_to_its_own_parameters_and_handed_to_a_container_operation_d
             same(a, b) => a == b,
         }
 
-        let same_list(@A: Type, use Same(A), a: List(A), b: List(A)) -> Bool =>
+        def same_list(@A: Type, use Same(A), a: List(A), b: List(A)) -> Bool =>
             match (a, b)
             | ([], []) => true
             | ([x, ..xs], [y, ..ys]) => Same/same(x, y) && same_list(xs, ys)
@@ -244,10 +244,10 @@ fn a_structure_of_handlers_handed_to_a_walker_descends_where_the_walker_applies_
         | rose(Nat, List(Rose))
         end
 
-        let walk(h: {(Rose) -> Nat}, l: List(Rose)) -> Nat =>
+        def walk(h: {(Rose) -> Nat}, l: List(Rose)) -> Nat =>
             match l | [] => 0 | [x, ..xs] => h.0(x) + walk(h, xs) end;
 
-        let sizes: {(Rose) -> Nat} = ((t) => match t | rose(n, cs) => n + walk(sizes, cs) end,);
+        def sizes: {(Rose) -> Nat} = ((t) => match t | rose(n, cs) => n + walk(sizes, cs) end,);
 
         /std/print("ok")
         "#,
@@ -267,10 +267,10 @@ fn a_record_literal_handed_to_a_walker_binds_each_field_as_the_walker_applies_it
         | rose(Nat, List(Rose))
         end
 
-        let walk(h: {(Rose) -> Nat}, l: List(Rose)) -> Nat =>
+        def walk(h: {(Rose) -> Nat}, l: List(Rose)) -> Nat =>
             match l | [] => 0 | [x, ..xs] => h.0(x) + walk(h, xs) end;
 
-        let sizes: {(Rose) -> Nat} = ((t) => match t | rose(n, cs) => n + walk(((u) => sizes.0(u),), cs) end,);
+        def sizes: {(Rose) -> Nat} = ((t) => match t | rose(n, cs) => n + walk(((u) => sizes.0(u),), cs) end,);
 
         /std/print("ok")
         "#,
@@ -290,10 +290,10 @@ fn a_structure_of_handlers_handed_where_nothing_is_summarized_is_graded_as_unrel
         | rose(Nat, List(Rose))
         end
 
-        let walk(h: {(Rose) -> Nat}, l: List(Rose)) -> Nat =>
+        def walk(h: {(Rose) -> Nat}, l: List(Rose)) -> Nat =>
             match l | [] => 0 | [x, ..xs] => h.0(x) + walk(h, xs) end;
 
-        let sizes: {(Rose) -> Nat} = ((t) => match t | rose(n, cs) => n + walk(sizes, cs) end,);
+        def sizes: {(Rose) -> Nat} = ((t) => match t | rose(n, cs) => n + walk(sizes, cs) end,);
 
         /std/print("ok")
         "#,
@@ -318,7 +318,7 @@ fn a_derived_witness_compares_children_held_in_a_container_through_the_container
             ..
         }
 
-        let Same(a: Rose, b: Rose) -> /std/Bool/True =>
+        def Same(a: Rose, b: Rose) -> /std/Bool/True =>
             match a == b | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
 
         /std/print("ok")
@@ -343,7 +343,7 @@ fn a_derived_witness_under_a_telescope_compares_children_held_in_a_container() {
             ..
         }
 
-        let Same(a: Rose(Nat), b: Rose(Nat)) -> /std/Bool/True =>
+        def Same(a: Rose(Nat), b: Rose(Nat)) -> /std/Bool/True =>
             match a == b | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
 
         /std/print("ok")
@@ -409,7 +409,7 @@ fn a_field_lambda_is_the_part_at_its_slot_among_every_field() {
             down: (Nat) -> Nat,
         }
 
-        let H: Handlers = Handlers {
+        def H: Handlers = Handlers {
             base = 0,
             loop = (n) => match n | 0 => 0 | k + 1 => H.loop(k) end,
             down = (n) => match n | 0 => 0 | k + 1 => H.down(k) end,
@@ -429,7 +429,7 @@ fn a_field_of_what_a_field_lambda_answers_is_no_part_of_the_member() {
         r#"
         use /std/{Nat}
 
-        let W: {(Nat) -> {Nat, (Nat) -> Nat}, (Nat) -> Nat} = (
+        def W: {(Nat) -> {Nat, (Nat) -> Nat}, (Nat) -> Nat} = (
             (m) => (0, (z) => W.1(z)),
             (n) => match n | 0 => 0 | k + 1 => W.1(k) end
         );
@@ -448,7 +448,7 @@ fn a_call_through_a_field_calls_the_fields_answered_beside_it() {
         r#"
         use /std/{Nat}
 
-        let W(n: Nat) -> {(Nat) -> Nat, Nat} => (
+        def W(n: Nat) -> {(Nat) -> Nat, Nat} => (
             (m) => match m | 0 => 0 | k + 1 => W(n).0(k) end,
             n * 2
         );
@@ -467,11 +467,11 @@ fn a_record_that_escapes_is_a_call_of_every_part_under_where_it_stands() {
         r#"
         use /std/{Nat}
 
-        let pass(r: {(Nat) -> Nat}) -> {(Nat) -> Nat} => r;
+        def pass(r: {(Nat) -> Nat}) -> {(Nat) -> Nat} => r;
 
-        let W(n: Nat) -> {(Nat) -> Nat} => ((m) => match m | 0 => n | k + 1 => W(n).0(k) end,);
+        def W(n: Nat) -> {(Nat) -> Nat} => ((m) => match m | 0 => n | k + 1 => W(n).0(k) end,);
 
-        let V: {{(Nat) -> Nat}} = (((m) => match m | 0 => 0 | k + 1 => V.0.0(k) end,),);
+        def V: {{(Nat) -> Nat}} = (((m) => match m | 0 => 0 | k + 1 => V.0.0(k) end,),);
 
         /std/print("ok")
         "#,
@@ -493,9 +493,9 @@ fn a_member_handed_bare_where_no_part_lies_at_the_field_applied_calls_its_leadin
         r#"
         use /std/{Nat}
 
-        let apply1(w: {Nat, (Nat) -> Nat}, n: Nat) -> Nat => w.1(n);
+        def apply1(w: {Nat, (Nat) -> Nat}, n: Nat) -> Nat => w.1(n);
 
-        let W: {Nat, (Nat) -> Nat} = (0, (y) => match y | 0 => 1 | k + 1 => apply1(W, k) end);
+        def W: {Nat, (Nat) -> Nat} = (0, (y) => match y | 0 => 1 | k + 1 => apply1(W, k) end);
 
         /std/print("ok")
         "#,
@@ -520,10 +520,10 @@ fn a_definitions_field_call_is_graded_by_the_field_it_projects() {
         r#"
         use /std/{Nat, Bool}
 
-        let w(n: Nat, f: (Nat) -> Bool) -> {(Nat) -> Bool, (Nat) -> Bool} =>
+        def w(n: Nat, f: (Nat) -> Bool) -> {(Nat) -> Bool, (Nat) -> Bool} =>
             ((x) => match n | 0 => false | k + 1 => f(k) end, (y) => f(n));
 
-        let spin(n: Nat) -> Bool => w(n, (c) => spin(c)).0(0);
+        def spin(n: Nat) -> Bool => w(n, (c) => spin(c)).0(0);
 
         /std/print("ok")
         "#,
@@ -542,10 +542,10 @@ fn a_definitions_nested_field_call_is_graded_by_the_path_it_projects() {
         r#"
         use /std/{Nat, Bool}
 
-        let w(n: Nat, f: (Nat) -> Bool) -> {{(Nat) -> Bool, (Nat) -> Bool}} =>
+        def w(n: Nat, f: (Nat) -> Bool) -> {{(Nat) -> Bool, (Nat) -> Bool}} =>
             (((x) => match n | 0 => false | k + 1 => f(k) end, (y) => f(n)),);
 
-        let spin(n: Nat) -> Bool => w(n, (c) => spin(c)).0.0(0);
+        def spin(n: Nat) -> Bool => w(n, (c) => spin(c)).0.0(0);
 
         /std/print("ok")
         "#,
@@ -568,10 +568,10 @@ fn a_record_literal_hands_each_field_its_own_applications_alone() {
         | rose(Nat, List(Rose))
         end
 
-        let walk(h: {(Rose) -> Nat, (Rose) -> Nat}, t: Rose) -> Nat =>
+        def walk(h: {(Rose) -> Nat, (Rose) -> Nat}, t: Rose) -> Nat =>
             match t | rose(n, cs) => List/fold(cs, 0, (c, acc) => acc + h.0(c)) + h.1(t) end;
 
-        let sizes(t: Rose) -> Nat => walk(((u) => sizes(u), (v) => 0), t);
+        def sizes(t: Rose) -> Nat => walk(((u) => sizes(u), (v) => 0), t);
 
         /std/print("ok")
         "#,
@@ -606,7 +606,7 @@ fn an_arm_its_scrutinees_constructor_rules_out_holds_no_call() {
                 end,
         }
 
-        let both: Eq()(Same/same(Tree/leaf(), Tree/leaf()), true) = Eq/refl();
+        def both: Eq()(Same/same(Tree/leaf(), Tree/leaf()), true) = Eq/refl();
 
         /std/print(Bool/to_str(Same/same(Tree/leaf(), Tree/leaf())))
         "#,

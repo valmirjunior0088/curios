@@ -13,7 +13,7 @@ struct Ratio: Type {
 
 -- A number of `b` bits is below ten to the `b`, so one past either end of the finite floats is told from `d` and `e` before any power of ten is built.
 --- The float nearest to `decimal`, correctly rounded with ties to even.
-pub let of_decimal(decimal: Flt/Decimal) -> Flt =>
+pub def of_decimal(decimal: Flt/Decimal) -> Flt =>
     let Flt/Decimal { negative, digits = d, exponent = e } = decimal;
     let zero = match negative | true => -0.0 | false => +0.0 end;
     match
@@ -55,30 +55,30 @@ pub let of_decimal(decimal: Flt/Decimal) -> Flt =>
     end;
 
 --- The float a decimal or hex text spells, correctly rounded: an optional sign, then digits with an optional point and an optional `e` exponent, or `0x` and hex digits with an optional point and an optional `p` exponent. An optional sign before `inf`, `infinity`, `nan` or `snan`, in any case, reads as that value of that sign, and a NaN may carry a payload as `nan(0x5)`: every spelling `to_str` and `to_hex_str` write, and what IEEE 754 §5.12.1 requires a reader to accept. `none` for any other text.
-pub let try_of_str(s: Str) -> Option(Flt) =>
+pub def try_of_str(s: Str) -> Option(Flt) =>
     Result/to_option(Parse/run(number(true), s));
 
 --- An optional sign: whether it is `-`.
-pub let sign() -> Parse(Str, Bool) =>
+pub def sign() -> Parse(Str, Bool) =>
     let written = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     Parse/pure(match written | some(c) => c == '-' | none() => false end);
 
 --- A run of decimal digits, possibly empty.
-pub let decimal_run() -> Parse(Str, Str) =>
+pub def decimal_run() -> Parse(Str, Str) =>
     Parse/str/take_while(Char/is_ascii_digit);
 
 --- A run of hex digits in either case, possibly empty.
-pub let hex_run() -> Parse(Str, Str) =>
+pub def hex_run() -> Parse(Str, Str) =>
     Parse/str/take_while((c) => Option/is_some(Char/try_to_hex_digit(c)));
 
 --- `0x`, in either case.
-pub let hex_mark() -> Parse(Str, {}) =>
+pub def hex_mark() -> Parse(Str, {}) =>
     let _ = Parse/str/expect('0')!;
     let _ = Parse/str/char_if((c) => c == 'x' || c == 'X')!;
     Parse/pure(());
 
 --- What follows a significand: nothing, which is an exponent of zero, or `lower` or `upper` and then an optional sign and at least one decimal digit. `digits` is how many the significand is written with.
-pub let exponent_after(lower: Char, upper: Char, digits: Nat) -> Parse(Str, Int) =>
+pub def exponent_after(lower: Char, upper: Char, digits: Nat) -> Parse(Str, Int) =>
     let marker = Parse/optional(Parse/str/char_if((c) => c == lower || c == upper))!;
     match marker
     | none() => Parse/pure(+0)
@@ -102,12 +102,12 @@ pub let exponent_after(lower: Char, upper: Char, digits: Nat) -> Parse(Str, Int)
     end;
 
 --- What follows a point, or nothing where no point is written: the run `digits` reads after it.
-pub let fraction_of(digits: Parse(Str, Str)) -> Parse(Str, Str) =>
+pub def fraction_of(digits: Parse(Str, Str)) -> Parse(Str, Str) =>
     let point = Parse/optional(Parse/str/expect('.'))!;
     match point | some(_) => digits | none() => Parse/pure("") end;
 
 --- A NaN's payload: `(0x…)` in hex of either case, or the kind's own where none is written.
-pub let nan_payload(signaling: Bool) -> Parse(Str, Nat) =>
+pub def nan_payload(signaling: Bool) -> Parse(Str, Nat) =>
     let open = Parse/optional(Parse/str/expect('('))!;
     match open
     | none() => Parse/pure(match signaling | true => 1 | false => 0 end)
@@ -123,7 +123,7 @@ pub let nan_payload(signaling: Bool) -> Parse(Str, Nat) =>
     end;
 
 --- The NaN of one kind, of `negative`'s sign, with the payload written after its name. A payload the kind cannot carry is refused rather than read as zero: text that spells no NaN is not a number here.
-pub let nan(negative: Bool, signaling: Bool) -> Parse(Str, Flt) =>
+pub def nan(negative: Bool, signaling: Bool) -> Parse(Str, Flt) =>
     let payload = nan_payload(signaling)!;
     let kind =
         match signaling
@@ -139,7 +139,7 @@ pub let nan(negative: Bool, signaling: Bool) -> Parse(Str, Flt) =>
     end;
 
 --- The infinity or NaN a special name spells, of `negative`'s sign: `inf` or `infinity`, and `nan` or `snan` with an optional payload, in any case. The decimal and hex readers share it, since both write these values the same way.
-pub let special(negative: Bool) -> Parse(Str, Flt) =>
+pub def special(negative: Bool) -> Parse(Str, Flt) =>
     let name = Parse/str/take_while(Char/is_ascii_alpha)!;
     match
     | Str/eql_ignoring_ascii_case(name, "inf") || Str/eql_ignoring_ascii_case(name, "infinity") =>
@@ -150,7 +150,7 @@ pub let special(negative: Bool) -> Parse(Str, Flt) =>
     end;
 
 --- Hex text after its sign, rounded once: `0x`, hex digits with an optional point and at least one digit among them, and an optional `p` exponent. The number it spells is a whole number times a power of two, which `exact/round` takes whatever the exponent.
-pub let hexadecimal(negative: Bool) -> Parse(Str, Flt) =>
+pub def hexadecimal(negative: Bool) -> Parse(Str, Flt) =>
     let () = hex_mark()!;
     let whole = hex_run()!;
     let fraction = fraction_of(hex_run())!;
@@ -165,7 +165,7 @@ pub let hexadecimal(negative: Bool) -> Parse(Str, Flt) =>
     end;
 
 --- Decimal text after its sign, rounded once: digits with an optional point and at least one digit among them, and an optional `e` exponent.
-pub let decimal(negative: Bool) -> Parse(Str, Flt) =>
+pub def decimal(negative: Bool) -> Parse(Str, Flt) =>
     let whole = decimal_run()!;
     let fraction = fraction_of(decimal_run())!;
     let written = Str/concat(whole, fraction);
@@ -179,7 +179,7 @@ pub let decimal(negative: Bool) -> Parse(Str, Flt) =>
     end;
 
 --- A whole number text, read to its end: a sign, then a special name, hex text, or — where `decimals` — decimal text.
-pub let number(decimals: Bool) -> Parse(Str, Flt) =>
+pub def number(decimals: Bool) -> Parse(Str, Flt) =>
     let negative = sign()!;
     let finite: Parse(Str, Flt) =
         match decimals
@@ -191,7 +191,7 @@ pub let number(decimals: Bool) -> Parse(Str, Flt) =>
     Parse/pure(value);
 
 --- The number a nonempty run of hex digits spells, in either case, or `none`.
-pub let hex_value(s: Str) -> Option(Nat) =>
+pub def hex_value(s: Str) -> Option(Nat) =>
     match Str/is_empty(s)
     | true => Option/none()
     | false =>
@@ -205,5 +205,5 @@ pub let hex_value(s: Str) -> Option(Nat) =>
     end;
 
 --- The float hex text spells, `0x` and all: an optional sign, `0x`, hex digits with an optional point, and an optional `p` exponent, rounded once — and the infinities and NaNs by the names `to_hex_str` writes for them. `none` for any other text.
-pub let try_of_hex_str(s: Str) -> Option(Flt) =>
+pub def try_of_hex_str(s: Str) -> Option(Flt) =>
     Result/to_option(Parse/run(number(false), s));

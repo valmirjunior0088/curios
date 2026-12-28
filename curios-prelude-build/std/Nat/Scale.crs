@@ -17,7 +17,7 @@ pub struct Scale(n: Nat): pub Type {
 --- A positive `n` taken apart into its factors of two and its odd part, by halving while it is even.
 ---
 --- Zero has no odd part, and the premise excludes it rather than a conventional answer standing in.
-pub let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
+pub def of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
     match 0 < n
     | true =>
         let split = Nat/DivMod/of(n, 2);
@@ -42,7 +42,7 @@ pub let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
     end;
 
 -- An odd number is no even one, by a step of two on each side.
-let parted(m: Nat, n: Nat, e: Holds(2 * m + 1 == 2 * n)) -> False =>
+def parted(m: Nat, n: Nat, e: Holds(2 * m + 1 == 2 * n)) -> False =>
     match n
     | 0 => match e end
     | np + 1 =>
@@ -54,7 +54,7 @@ let parted(m: Nat, n: Nat, e: Holds(2 * m + 1 == 2 * n)) -> False =>
 
 -- By induction on both counts. Where one is zero and the other is not, an odd number would be even, which [`parted`] refutes; where neither is, both sides halve.
 --- One number has one odd part at one count: `2 * m + 1` shifted by `k` and `2 * n + 1` shifted by `j` are one number only where `k` is `j` and `m` is `n`.
-pub let unique(
+pub def unique(
     k: Nat,
     m: Nat,
     j: Nat,

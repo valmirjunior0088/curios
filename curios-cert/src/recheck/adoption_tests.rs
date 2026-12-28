@@ -82,7 +82,7 @@ fn a_walk_over_a_version_files_what_a_walk_over_every_declaration_files() {
     let baseline = versioned(written());
     let certification = walked(&baseline).certification().clone();
     let identity = declared_item(
-        "let /identity: (x: #NatType) -> #NatType = (x: #NatType) => 7;",
+        "def /identity: (x: #NatType) -> #NatType = (x: #NatType) => 7;",
         "identity",
     );
 
@@ -146,7 +146,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
     let edited = replaced(
         &baseline,
         "three",
-        declared_item("let /shadowed: #NatType = 3;", "shadowed"),
+        declared_item("def /shadowed: #NatType = 3;", "shadowed"),
     );
     let (places, now) = (Places::of(&baseline), Places::of(&edited));
 
@@ -180,14 +180,14 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
 /// `A.{u, v | u + ${offset} <= v} : Type v = Type u`: its body inhabits `Type (u + 1)`, so it fits its declared type only where its declaration assumes `u + 1 <= v`.
 const SCHEME: &str = r#"
 #{universe_context = {parameter_count = 2, constraints = [u + ${offset} <= v]}}
-let /A: #{level = v} Type =
+def /A: #{level = v} Type =
     #{level = u} Type;
 "#;
 
 /// `user.{u, v | u + 1 <= v} : Type v = A.{u, v}`, whose instance discharges `u + 1 <= v`.
 const USER: &str = r#"
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /user: #{level = v} Type =
+def /user: #{level = v} Type =
     #{universes = {levels = [u, v]}} /A;
 "#;
 
@@ -226,7 +226,7 @@ fn a_declaration_the_walk_does_not_visit_is_unbound_before_its_place() {
     let edited = replaced(
         &baseline,
         "alias",
-        declared_item("let /alias: Type = /five;", "alias"),
+        declared_item("def /alias: Type = /five;", "alias"),
     );
 
     let whole = walked_whole(&edited);
@@ -246,7 +246,7 @@ fn a_declaration_the_walk_does_not_visit_is_unbound_before_its_place() {
 /// A family's and a record's entry is read once the walk has passed its place, as a definition is: `E` respelled to name `F`, stored after it, finds it undeclared, as a walk over every declaration does, though the walk over the baseline visits `E` alone; with `F` stored first both accept.
 #[test]
 fn an_entry_the_walk_does_not_visit_is_undeclared_before_its_place() {
-    const E: &str = "let /E: Type = #NatType;";
+    const E: &str = "def /E: Type = #NatType;";
 
     for (declared, named) in [
         ("induct /F: pub Type\nend", "#{node = InductType} /F()"),
@@ -265,7 +265,7 @@ fn an_entry_the_walk_does_not_visit_is_undeclared_before_its_place() {
             let edited = replaced(
                 &baseline,
                 "E",
-                declared_item(&fill!("let /E: Type = ${named};", named), "E"),
+                declared_item(&fill!("def /E: Type = ${named};", named), "E"),
             );
 
             let whole = walked_whole(&edited);
@@ -301,13 +301,13 @@ fn a_declaration_whose_terms_and_reads_stand_takes_the_baselines_verdict() {
 const CHAINED: &str = r#"
 ${base}
 
-let /middle: #NatType =
+def /middle: #NatType =
     /base(1);
 
-let /top: #NatType =
+def /top: #NatType =
     /middle;
 
-let /apart: #NatType =
+def /apart: #NatType =
     7;
 "#;
 
@@ -315,9 +315,9 @@ let /apart: #NatType =
 fn chained_definitions(partial: bool) -> Definitions {
     let base = match partial {
         true => {
-            "#{rec = /base, inhabitant = () => (n: #NatType) => 0}\nlet /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
+            "#{rec = /base, inhabitant = () => (n: #NatType) => 0}\ndef /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
         }
-        false => "let /base: (n: #NatType) -> #NatType = (n: #NatType) => n;",
+        false => "def /base: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     };
 
     core_text_module(&fill!(CHAINED, base))
@@ -376,7 +376,7 @@ induct /Absurd: pub Prop
 end
 
 #{rec = /loop, proof = true}
-let /loop: #{node = InductType} /Absurd() =
+def /loop: #{node = InductType} /Absurd() =
     /loop;
 "#;
 
@@ -437,7 +437,7 @@ induct /Big: (i: #{level = 5} Type) -> pub #{level = 6} Type
 | big(): (${target})
 end
 
-let /f: (X: ${assumed}, b: #{node = InductType} /Big()(X)) -> X =
+def /f: (X: ${assumed}, b: #{node = InductType} /Big()(X)) -> X =
     (X: ${assumed}, b: #{node = InductType} /Big()(X)) =>
         #{goal = X, cases = {family = /Big}} match b | big() => ${body} end;
 "#;
@@ -501,7 +501,7 @@ fn a_kept_index_refinement_above_the_variables_sort_reaches_no_closed_term() {
 
 /// `g : Type 4 = f(Type 4, Big/big())`, beside [`REFINING`]'s family and function: the one call the arm is reachable through.
 const APPLYING: &str = r#"
-let /g: #{level = 4} Type =
+def /g: #{level = 4} Type =
     /f(#{level = 4} Type, #{node = Variant} /Big/big());
 "#;
 
@@ -543,7 +543,7 @@ fn a_carried_variance_the_walk_denies_is_refused_over_its_baseline_as_over_none(
 /// `A.{u, v} : Type v = Type u` as a one-member group, its context stating `${constraints}`, the scheme [`SCHEME`] declares as a `let`: its body inhabits `Type (u + 1)`, so it fits the declared type only where the declaration assumes `u + 1 <= v`.
 const GROUPED: &str = r#"
 #{rec = /A, universe_context = {parameter_count = 2${constraints}}}
-let /A: #{level = v} Type =
+def /A: #{level = v} Type =
     #{level = u} Type;
 "#;
 
@@ -571,7 +571,7 @@ fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_i
 /// The declaration is that ticket's `carrier`, a `let` there and a group here: a group's context is what a comparison part by part once left out, and a `let`'s was not. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
 const CARRIER: &str = r#"
 #{rec = /carrier, universe_context = {parameter_count = 4${constraints}}}
-let /carrier:
+def /carrier:
     {
         bottom: #{level = w} Type,
         universe: #{level = w} Type,
@@ -607,7 +607,7 @@ struct /Boxed: pub Type {
     proof: #{node = InductType} /False(),
 }
 
-let /paradox: #{node = InductType} /False() =
+def /paradox: #{node = InductType} /False() =
     #{field = Struct(/Boxed, 0)}
     (
         #{share = 0}
@@ -713,10 +713,10 @@ fn hurkens_paradox_through_a_group_offered_without_its_context_is_refused() {
 }
 
 /// `lemma : (P: Prop, h: P) -> P = (P, h) => h`, the item the baseline's walk states the marks of.
-const LEMMA: &str = "let /lemma: (P: Prop, h: P) -> P = (P: Prop, h: P) => h;";
+const LEMMA: &str = "def /lemma: (P: Prop, h: P) -> P = (P: Prop, h: P) => h;";
 
 /// `datum : (A: Type, a: A) -> A = (A, a) => a`, [`LEMMA`]'s twin at `Type`.
-const DATUM: &str = "let /datum: (A: Type, a: A) -> A = (A: Type, a: A) => a;";
+const DATUM: &str = "def /datum: (A: Type, a: A) -> A = (A: Type, a: A) => a;";
 
 /// An item is the baseline's own where it is stored byte for byte as the baseline stores it: `lemma` as the baseline's walk stated it is, and as it was written, stating no proof, or as a walk states it with `k` for `h`, it is not.
 #[test]
@@ -730,7 +730,7 @@ fn an_item_is_the_baselines_where_it_is_stored_as_the_baselines_is() {
         certification: stated.certification(),
     };
     let renamed = walked(&core_text_module(
-        "let /lemma: (P: Prop, k: P) -> P = (P: Prop, k: P) => k;",
+        "def /lemma: (P: Prop, k: P) -> P = (P: Prop, k: P) => k;",
     ));
 
     assert!(baseline.owns(&definitions.items[0]));
@@ -747,7 +747,7 @@ fn an_item_made_again_is_handed_back_with_the_baselines_statements_under_its_own
         &baseline,
         "lemma",
         declared_item(
-            "let /lemma: (Q: Prop, k: Q) -> Q = (#{proof = true} Q: Prop, k: Q) => k;",
+            "def /lemma: (Q: Prop, k: Q) -> Q = (#{proof = true} Q: Prop, k: Q) => k;",
             "lemma",
         ),
     );
@@ -785,7 +785,7 @@ fn a_module_that_declares_a_name_twice_reaches_no_walk_over_a_baseline() {
         &baseline,
         "three",
         declared_item(
-            "let /identity: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+            "def /identity: (x: #NatType) -> #NatType = (x: #NatType) => x;",
             "identity",
         ),
     );
@@ -813,14 +813,14 @@ fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names
     items.replace(
         at("lemma"),
         declared_item(
-            "let /datum: (B: Type, b: B) -> B = (B: Type, #{proof = true} b: B) => b;",
+            "def /datum: (B: Type, b: B) -> B = (B: Type, #{proof = true} b: B) => b;",
             "datum",
         ),
     );
     items.replace(
         at("datum"),
         declared_item(
-            "let /lemma: (Q: Prop, k: Q) -> Q = (Q: Prop, k: Q) => k;",
+            "def /lemma: (Q: Prop, k: Q) -> Q = (Q: Prop, k: Q) => k;",
             "lemma",
         ),
     );
@@ -868,12 +868,12 @@ fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names
 fn a_read_of_a_unit_nothing_was_said_of_is_asked_again() {
     let scope = |alias: &str| {
         already_judged(&core_text_module(&fill!(
-            "let /alias: Type =\n    ${alias};\n",
+            "def /alias: Type =\n    ${alias};\n",
             alias
         )))
     };
     let (then, now) = (scope("#NatType"), scope("#BoolType"));
-    let module = versioned(core_text_module("let /three: /alias =\n    3;\n"));
+    let module = versioned(core_text_module("def /three: /alias =\n    3;\n"));
     let certification = fixture_certified(&module, BUDGET, &then.globals())
         .certification()
         .clone();

@@ -6,12 +6,12 @@ use /std/Map/internal/{Node}
 use /std/Bool/{Holds}
 
 --- The keys, in their type's own order: each is before every one after it, by [`pairwise`].
-pub let keys(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> List(K) =>
+pub def keys(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> List(K) =>
     Node/collect(m.root, []);
 
 -- A map's trie is sound, so a key under a branch's twig is before every key under the twigs after it as `Bytes/ord` reads their encodings, and `Hash/Key/mono` makes that the keys' own order. It asks nothing beyond the map's `Hash/Key(K)`.
 --- The keys of a map are in strict order by their type's own order, each before every one after it.
-pub let pairwise(
+pub def pairwise(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -23,7 +23,7 @@ pub let pairwise(
         Node/ascending(m.root, m.sound));
 
 --- The keys of a map are in strict order at adjacent elements, as a decision.
-pub let ordered(
+pub def ordered(
     @K: Type,
     use Hash/Key(K),
     @V: Type,

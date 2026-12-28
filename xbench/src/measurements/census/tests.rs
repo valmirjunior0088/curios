@@ -5,7 +5,7 @@ use super::*;
 fn a_string_folds_accumulator_and_window_are_no_regions() {
     let source = r#"
         use /std/{Nat, Str, Char, List, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let n : Nat = taint;
             let text : Str = Nat/to_str(n);
@@ -50,22 +50,22 @@ fn walking(walked: &str) -> Rebirth {
         | nil()
         | cons(Nat, Chain)
         end
-        let step(rest: Chain, acc: Chain) -> Chain =>
+        def step(rest: Chain, acc: Chain) -> Chain =>
             match rest
             | nil() => acc
             | cons(v, tail) => step(tail, Chain/cons(v + 1, acc))
             end;
-        let build(n: Nat, acc: Chain) -> Chain =>
+        def build(n: Nat, acc: Chain) -> Chain =>
             match n
             | 0 => acc
             | m + 1 => build(m, Chain/cons(n, acc))
             end;
-        let total(c: Chain, acc: Nat) -> Nat =>
+        def total(c: Chain, acc: Nat) -> Nat =>
             match c
             | nil() => acc
             | cons(v, tail) => total(tail, (acc + v) % 1000003)
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let arguments = /std/Proc/args()!;
             let input = /std/List/first(arguments);
             match input

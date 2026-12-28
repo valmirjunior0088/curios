@@ -5,19 +5,19 @@ use /std/Bool/{Holds}
 
 -- `-` recurses on its second operand and stops at nought, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
 --- Subtracting nought: `n - 0` is `n`.
-pub let zero(n: Nat) -> Eq()(n - 0, n) =>
+pub def zero(n: Nat) -> Eq()(n - 0, n) =>
     Eq/refl();
 
 --- Nought less a successor stops at nought: `0 - (k + 1)` is `0`.
-pub let zero_succ(k: Nat) -> Eq()(0 - (k + 1), 0) =>
+pub def zero_succ(k: Nat) -> Eq()(0 - (k + 1), 0) =>
     Eq/refl();
 
 --- One more on each side cancels: `(n + 1) - (k + 1)` is `n - k`.
-pub let succ(n: Nat, k: Nat) -> Eq()(n + 1 - (k + 1), n - k) =>
+pub def succ(n: Nat, k: Nat) -> Eq()(n + 1 - (k + 1), n - k) =>
     Eq/refl();
 
 --- What `b - a` took off is added back whole: `a + (b - a)` is `b` where `a <= b`, which is what makes it true, since `-` truncates.
-pub let add_back(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
+pub def add_back(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
     match a
     | 0 => Eq/refl()
     | ap + 1 =>
@@ -28,5 +28,5 @@ pub let add_back(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
     end;
 
 --- A natural less itself is nought: `n - n` is `0`.
-pub let self(n: Nat) -> Eq()(n - n, 0) =>
+pub def self(n: Nat) -> Eq()(n - n, 0) =>
     match n | 0 => Eq/refl() | k + 1 => self(k) end;

@@ -125,8 +125,8 @@ pub fn named(program: &str, buffer: &str, written: &str, nth: usize) -> Option<S
 }
 
 pub const CHECKED: &str = "\
-let one: /std/Nat = 1;
-let two: /std/Nat = one;
-let three: /std/Nat = two;
+def one: /std/Nat = 1;
+def two: /std/Nat = one;
+def three: /std/Nat = two;
 /std/print(\"\")
 ";

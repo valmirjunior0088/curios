@@ -133,11 +133,11 @@ fn a_history_puts_its_proof_over_the_units_its_steps_compiled() {
         steps: vec![Step::Unit {
             mount: "lib".to_string(),
             written: WrittenIn::CoreText,
-            text: "let /lib/Carrier: Type = #NatType;\nlet /lib/carrier: /lib/Carrier = 0;\n"
+            text: "def /lib/Carrier: Type = #NatType;\ndef /lib/carrier: /lib/Carrier = 0;\n"
                 .to_string(),
         }],
         proof: Proof::Module(
-            "let /read: /lib/Carrier = 1;\nlet /paradox: /sys/Bool/False = /lib/carrier;\n/paradox"
+            "def /read: /lib/Carrier = 1;\ndef /paradox: /sys/Bool/False = /lib/carrier;\n/paradox"
                 .to_string(),
         ),
         expect: vec![by_certifier(
@@ -175,7 +175,7 @@ fn a_step_the_certifier_refuses_is_reported_in_its_step() {
         &[Step::Unit {
             mount: "lib".to_string(),
             written: WrittenIn::CoreText,
-            text: "let /lib/bad : #NatType = #BoolType;\n".to_string(),
+            text: "def /lib/bad : #NatType = #BoolType;\n".to_string(),
         }],
         &Proof::Module("0".to_string()),
     );
@@ -201,7 +201,7 @@ fn a_program_step_refused_stops_the_history_by_no_checker() {
         steps: vec![Step::Unit {
             mount: "lib".to_string(),
             written: WrittenIn::Program,
-            text: "pub let truth: /std/Bool/True = 0;\n".to_string(),
+            text: "pub def truth: /std/Bool/True = 0;\n".to_string(),
         }],
         proof: Proof::Module("0".to_string()),
         expect: vec![Expected {

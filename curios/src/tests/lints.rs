@@ -63,12 +63,12 @@ fn the_way_out_of_a_lint_leaves_a_program_that_does_the_same() {
 /// The ways out of all a program is told are taken together: a module deleted leaves an import of it naming nothing, so the import is told beside it, whoever reads it.
 #[test]
 fn the_ways_out_told_together_leave_a_program_that_does_the_same() {
-    let inner = "mod inner {\n    pub let x(n: /std/Nat) -> /std/Nat => n;\n}\n\n";
+    let inner = "mod inner {\n    pub def x(n: /std/Nat) -> /std/Nat => n;\n}\n\n";
     let print = "/std/print(\"1\")\n";
 
     for (before, after, count) in [
         (
-            "use /inner/{x}\n\nlet spare(n: /std/Nat) -> /std/Nat => x(n);\n\n",
+            "use /inner/{x}\n\ndef spare(n: /std/Nat) -> /std/Nat => x(n);\n\n",
             "",
             3,
         ),
@@ -129,7 +129,7 @@ print("1")
             fill!(
                 r#"use /std/{Nat, print}
 
-let first(a: Nat, ${text}: Nat) -> Nat => a;
+def first(a: Nat, ${text}: Nat) -> Nat => a;
 
 print(Nat/to_str(first(1, 2)))
 "#,
@@ -146,7 +146,7 @@ print(Nat/to_str(first(1, 2)))
             fill!(
                 r#"use /std/{Nat, print}
 
-let one(${text}: {}) -> Nat => 1;
+def one(${text}: {}) -> Nat => 1;
 
 print(Nat/to_str(one(())))
 "#,
@@ -165,7 +165,7 @@ print(Nat/to_str(one(())))
 
 struct Point: Type { x: Nat, y: Nat }
 
-let first(p: Point) -> Nat =>
+def first(p: Point) -> Nat =>
     let Point { x${text} } = p;
     x;
 
@@ -184,7 +184,7 @@ print(Nat/to_str(first(Point { x = 1, y = 2 })))
             fill!(
                 r#"use /std/{Nat, print}
 
-let f(n: Nat) -> Nat =>
+def f(n: Nat) -> Nat =>
     ${text}n;
 
 print(Nat/to_str(f(1)))
@@ -202,7 +202,7 @@ print(Nat/to_str(f(1)))
             fill!(
                 r#"use /std/{Nat, print}
 
-let f(n: Nat) -> Nat =>
+def f(n: Nat) -> Nat =>
     ${text}n;
 
 print(Nat/to_str(f(1)))
@@ -220,7 +220,7 @@ print(Nat/to_str(f(1)))
             fill!(
                 r#"use /std/{Io, print}
 
-let f() -> Io({}) =>
+def f() -> Io({}) =>
     ${text}print("1");
 
 f()
@@ -240,9 +240,9 @@ f()
 
 induct Held: Type | held(Nat) end
 
-let number(h: Held) -> Nat => match h | held(n) => n end;
+def number(h: Held) -> Nat => match h | held(n) => n end;
 
-let f(h: Held) -> Nat =>
+def f(h: Held) -> Nat =>
     let n = number(h);
     ${text};
 
@@ -261,7 +261,7 @@ print(Nat/to_str(f(Held/held(1))))
             fill!(
                 r#"use /std/{Io, print}
 
-let f() -> Io({}) =>
+def f() -> Io({}) =>
     let ${text} = print("1")!;
     print("2");
 
@@ -280,7 +280,7 @@ f()
             fill!(
                 r#"use /std/{Nat, print}
 
-let one(${text}: {}) -> Nat => 1;
+def one(${text}: {}) -> Nat => 1;
 
 print(Nat/to_str(one(())))
 "#,
@@ -297,7 +297,7 @@ print(Nat/to_str(one(())))
             fill!(
                 r#"use /std/{Nat, Result, Str, print}
 
-let one(r: Result(Str, {})) -> Nat =>
+def one(r: Result(Str, {})) -> Nat =>
     match r
     | success(${text}) => 1
     | failure(_) => 0
@@ -319,7 +319,7 @@ print(Nat/to_str(one(Result/success(()))))
                 r#"use /std/{Nat, print}
 use /std/Bool/{Holds}
 
-let halved(n: Nat, k: Nat, @${text}: Holds(0 < k)) -> Nat => n / k;
+def halved(n: Nat, k: Nat, @${text}: Holds(0 < k)) -> Nat => n / k;
 
 print(Nat/to_str(halved(4, 2)))
 "#,
@@ -337,7 +337,7 @@ print(Nat/to_str(halved(4, 2)))
                 r#"use /std/{Bytes, Nat, print, prove}
 use /std/Bool/{Holds}
 
-let _bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t))) =>
+def _bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t))) =>
     let ${text} = Bytes/to_nat/below(t);
     prove();
 
@@ -362,9 +362,9 @@ induct Small(n: Nat): Type
 | no()
 end
 
-let needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+def needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
 
-let pick(n: Nat, s: Small(n)) -> Nat =>
+def pick(n: Nat, s: Small(n)) -> Nat =>
     match (n, s)
     ${text}
     | _ => 0
@@ -388,7 +388,7 @@ print(Nat/to_str(pick(3, Small/no())))
                 text
             )
         },
-        before: "let spare: /std/Nat = 2;\n\n",
+        before: "def spare: /std/Nat = 2;\n\n",
         after: "",
         prints: "1",
     },
@@ -396,7 +396,7 @@ print(Nat/to_str(pick(3, Small/no())))
         told: "unused declaration\n  `spare` is never used\n  delete it, make it `pub`, or name it `_spare` to keep it unused",
         program: |text| {
             fill!(
-                r#"let ${text}: /std/Nat = 2;
+                r#"def ${text}: /std/Nat = 2;
 
 /std/print("1")
 "#,
@@ -418,8 +418,8 @@ print(Nat/to_str(pick(3, Small/no())))
                 text
             )
         },
-        before: "let",
-        after: "pub let",
+        before: "def",
+        after: "pub def",
         prints: "1",
     },
     Row {
@@ -431,7 +431,7 @@ print(Nat/to_str(pick(3, Small/no())))
 mod inner {
     use /std/{Nat}
 
-    pub let one: Nat = 1;
+    pub def one: Nat = 1;
 ${text}}
 
 print(Nat/to_str(inner/one))
@@ -439,7 +439,7 @@ print(Nat/to_str(inner/one))
                 text
             )
         },
-        before: "    let spare: Nat = 2;\n",
+        before: "    def spare: Nat = 2;\n",
         after: "",
         prints: "1",
     },
@@ -452,7 +452,7 @@ print(Nat/to_str(inner/one))
                 text
             )
         },
-        before: "mod inner {\n    pub let spare: /std/Nat = 2;\n}\n\n",
+        before: "mod inner {\n    pub def spare: /std/Nat = 2;\n}\n\n",
         after: "",
         prints: "1",
     },
@@ -461,7 +461,7 @@ print(Nat/to_str(inner/one))
         program: |text| {
             fill!(
                 r#"${text} inner {
-    pub let spare: /std/Nat = 2;
+    pub def spare: /std/Nat = 2;
 }
 
 /std/print("1")
@@ -479,7 +479,7 @@ print(Nat/to_str(inner/one))
             fill!(
                 r#"use /std/{Nat, print}
 
-let f(n: Nat) -> Nat =>
+def f(n: Nat) -> Nat =>
     match n
     | 0 => 1
     | ${text}
@@ -500,7 +500,7 @@ print(Nat/to_str(f(3)))
             fill!(
                 r#"use /std/{Nat, print}
 
-let f(n: Nat) -> Nat =>
+def f(n: Nat) -> Nat =>
     ${text};
 
 print(Nat/to_str(f(1)))
@@ -520,9 +520,9 @@ print(Nat/to_str(f(1)))
 
 induct Held: Type | held(Nat) end
 
-let number(h: Held) -> Nat => match h | held(n) => n end;
+def number(h: Held) -> Nat => match h | held(n) => n end;
 
-let f(h: Held) -> Nat =>
+def f(h: Held) -> Nat =>
     let n = number(h);
     ${text};
 

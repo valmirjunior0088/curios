@@ -65,7 +65,7 @@ pub const JUDGED_ENVIRONMENT: &str = r#"
 induct /Shadowed: pub Type
 end
 
-let /shadowed: #NatType =
+def /shadowed: #NatType =
     0;
 "#;
 
@@ -130,16 +130,16 @@ pub fn global(symbol: &str) -> Global {
 
 /// `alias : Type = ${alias}`, `three : alias = 3`, `identity : (Nat) -> Nat = (x) => ${returned}`, and `five : Nat = identity(5)`: `three` unfolds `alias`, and `five` types `identity` and unfolds nothing.
 pub const READING: &str = r#"
-let /alias: Type =
+def /alias: Type =
     ${alias};
 
-let /three: /alias =
+def /three: /alias =
     3;
 
-let /identity: (x: #NatType) -> #NatType =
+def /identity: (x: #NatType) -> #NatType =
     (x: #NatType) => ${returned};
 
-let /five: #NatType =
+def /five: #NatType =
     /identity(5);
 "#;
 
@@ -162,7 +162,7 @@ induct /std/Bool/True: pub Prop
 | qed()
 end
 
-let /std/Bool/Holds : (b: #BoolType) -> Prop =
+def /std/Bool/Holds : (b: #BoolType) -> Prop =
     (b: #BoolType) =>
         #{goal = Prop}
         match b
@@ -177,19 +177,19 @@ let /std/Bool/Holds : (b: #BoolType) -> Prop =
 
 /// The operators of `Bool`, each the match `/std` defines it as.
 pub const OPERATORS: &str = r#"
-let /std/Bool/not : (b: #BoolType) -> #BoolType =
+def /std/Bool/not : (b: #BoolType) -> #BoolType =
     (b: #BoolType) =>
         #{goal = #BoolType} match b | false => true | true => false end;
 
-let /std/Bool/and : (a: #BoolType, b: #BoolType) -> #BoolType =
+def /std/Bool/and : (a: #BoolType, b: #BoolType) -> #BoolType =
     (a: #BoolType, b: #BoolType) =>
         #{goal = #BoolType} match a | false => false | true => b end;
 
-let /std/Bool/or : (a: #BoolType, b: #BoolType) -> #BoolType =
+def /std/Bool/or : (a: #BoolType, b: #BoolType) -> #BoolType =
     (a: #BoolType, b: #BoolType) =>
         #{goal = #BoolType} match a | false => b | true => true end;
 
-let /std/Bool/eql : (a: #BoolType, b: #BoolType) -> #BoolType =
+def /std/Bool/eql : (a: #BoolType, b: #BoolType) -> #BoolType =
     (a: #BoolType, b: #BoolType) =>
         #{goal = #BoolType} match a | false => /std/Bool/not(b) | true => b end;
 "#;
@@ -197,7 +197,7 @@ let /std/Bool/eql : (a: #BoolType, b: #BoolType) -> #BoolType =
 /// The step from a proof of `Holds(b)` to the bound an operation's row states of `b`, by a match on `b`, where `/sys/Bool/known_of_holds` matches on the proof: what a fixture hands an operation its proof through, as every declaration of `/sys` does. It stands over [`PROPOSITIONS`].
 pub const KNOWN_OF_HOLDS: &str = r#"
 #{proof = true}
-let /known : (b: #BoolType, h: /std/Bool/Holds(b)) -> (family: (any: #BoolType) -> Prop, value: family(true)) -> family(b) =
+def /known : (b: #BoolType, h: /std/Bool/Holds(b)) -> (family: (any: #BoolType) -> Prop, value: family(true)) -> family(b) =
     (b: #BoolType, h: /std/Bool/Holds(b)) =>
         (family: (any: #BoolType) -> Prop, value: family(true)) =>
             #{goal = family(b)}
@@ -222,7 +222,7 @@ induct /F: pub Type
 | mk(x: #NatType)
 end
 
-let /held: #{goal = Type, cases = {family = /F}} match #{node = Variant} /F/mk(3) | ${arm} => #NatType end =
+def /held: #{goal = Type, cases = {family = /F}} match #{node = Variant} /F/mk(3) | ${arm} => #NatType end =
     3;
 "#;
 
@@ -299,16 +299,16 @@ pub fn core_text_module(text: &str) -> Definitions {
 /// Two recursions of one shape, `f1` with `g1` and `f2` with `g2`, each member handing its predecessor to its sibling, `g2` answering `${zero}` at 0 where every other member answers 0.
 pub const TWO_RECURSIONS_OF_ONE_SHAPE: &str = r#"
 #{rec = /f1}
-let /f1: (n: #NatType) -> #NatType =
+def /f1: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /g1(k) end;
 #{rec = /f1}
-let /g1: (n: #NatType) -> #NatType =
+def /g1: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /f1(k) end;
 #{rec = /f2}
-let /f2: (n: #NatType) -> #NatType =
+def /f2: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /g2(k) end;
 #{rec = /f2}
-let /g2: (n: #NatType) -> #NatType =
+def /g2: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => ${zero} | k + 1 => /f2(k) end;
 "#;
 
@@ -317,7 +317,7 @@ pub const ONE_FUNCTION: &str = r#"
 induct /Same: (f: (#NatType) -> #NatType) -> pub Prop
 | mk(): (/f1)
 end
-let /same: #{node = InductType} /Same()(/f2) =
+def /same: #{node = InductType} /Same()(/f2) =
     #{node = Variant} /Same/mk();
 "#;
 
@@ -527,15 +527,15 @@ pub fn type_at(level: u32) -> Term {
 /// The walk states `L`'s value sort by `sort_of(K)`, which reads `K`'s *published* sort with nothing run, so what it states of `L` is a function of what it stated of `K` and of nothing else about `K`, and nothing the module says of a sort.
 pub const CHAINED_SORTS: &str = r#"
 #{value_sort = ${h}}
-let /H: #{level = 5} Type =
+def /H: #{level = 5} Type =
     ${h_body};
 
 #{value_sort = ${k}}
-let /K: #{level = 5} Type =
+def /K: #{level = 5} Type =
     /H;
 
 #{value_sort = ${l}}
-let /L: #{level = 5} Type =
+def /L: #{level = 5} Type =
     /K;
 "#;
 
@@ -565,17 +565,17 @@ induct /Seven: (i: #NatType) -> pub Prop
 end
 
 #{rec = /count}
-let /count: (n: #NatType) -> #NatType =
+def /count: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 7 | k + 1 => /count(k) end;
 
 #{rec = /P}
-let /P: (n: #NatType) -> Prop =
+def /P: (n: #NatType) -> Prop =
     (n: #NatType) => #{node = InductType} /Q()(0);
 #{rec = /P}
-let /lemma: (n: #NatType) -> /P(n) =
+def /lemma: (n: #NatType) -> /P(n) =
     (n: #NatType) => #{node = Variant} /Q/q();
 #{rec = /P}
-let /pad: #{node = InductType} /Seven()(/count(20000)) =
+def /pad: #{node = InductType} /Seven()(/count(20000)) =
     #{node = Variant} /Seven/seven();
 "#;
 

@@ -33,7 +33,7 @@ fn package(root: &Path) {
         .expect("the test's file is written");
     fs::write(
         root.join("exe.crs"),
-        "let main() -> /std/Io({}) => let doubled = /clock/double(3)!;\n/std/print(/std/Nat/to_str(doubled));\nmain()\n",
+        "def main() -> /std/Io({}) => let doubled = /clock/double(3)!;\n/std/print(/std/Nat/to_str(doubled));\nmain()\n",
     )
     .expect("the test's file is written");
 }

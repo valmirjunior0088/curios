@@ -1,20 +1,20 @@
 -- `g2` answers 1 at 0, so `f2` is no longer `f1` and `same` is refused. Its record named `f2`, whose own body is as it was, and a read of a member was digested by that body alone, so the verdict on `same` stood. A read of a member is now digested by the recursion it is one of, whole.
 #{rec = /a/f1}
-let /a/f1: (n: #NatType) -> #NatType =
+def /a/f1: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /a/g1(k) end;
 
 #{rec = /a/f1}
-let /a/g1: (n: #NatType) -> #NatType =
+def /a/g1: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /a/f1(k) end;
 
 #{rec = /a/f2}
-let /a/f2: (n: #NatType) -> #NatType =
+def /a/f2: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /a/g2(k) end;
 
 #{rec = /a/f2}
-let /a/g2: (n: #NatType) -> #NatType =
+def /a/g2: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 1 | k + 1 => /a/f2(k) end;

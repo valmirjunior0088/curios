@@ -12,22 +12,22 @@ induct Got(R: Prop): Type
 | none()
 end
 
-let Bam(b: Bool) -> Type =>
+def Bam(b: Bool) -> Type =>
     match b | true => {} | false => Nat end;
 
-let Gam(g: (Nat) -> Nat) -> Type =>
+def Gam(g: (Nat) -> Nat) -> Type =>
     match g(0) == 0 | true => {} | false => Nat end;
 
-let same(b: Bool) -> Bool =>
+def same(b: Bool) -> Bool =>
     b;
 
-let f(k: (Nat) -> Bool, x: Nat, y: Nat, u: Nat, v: Nat, c: Bool) -> Bool =>
+def f(k: (Nat) -> Bool, x: Nat, y: Nat, u: Nat, v: Nat, c: Bool) -> Bool =>
     match (x - y) * (u - v) == 0
     | true => k(0)
     | false => match c | true => k(1) | false => k(2) end
     end;
 
-let lemma(
+def lemma(
     b: Bool,
     g: (Nat) -> Nat,
     s: Is(g),
@@ -66,13 +66,13 @@ let lemma(
         end
     end;
 
-let Told(r: Got(False)) -> Prop =>
+def Told(r: Got(False)) -> Prop =>
     match r | got(_e) => False | none() => True end;
 
-let told(r: Got(False)) -> Told(r) =>
+def told(r: Got(False)) -> Told(r) =>
     match r | got(e) => e | none() => True/qed() end;
 
-let k(n: Nat) -> Bool =>
+def k(n: Nat) -> Bool =>
     0 < n;
 
 told(

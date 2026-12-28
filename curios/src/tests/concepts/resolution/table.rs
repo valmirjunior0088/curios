@@ -20,7 +20,7 @@ fn concept_witness_resolves_through_wrapper() {
         satisfy Show(Nat) {
             show(n) => Nat/to_str(n)
         }
-        let n : Nat = 42;
+        def n : Nat = 42;
         /std/print(Show/show(n))
         "#;
 
@@ -38,9 +38,9 @@ fn explicit_use_argument_overrides() {
         satisfy Show(Nat) {
             show(n) => Nat/to_str(n)
         }
-        let parens : Show(Nat) =
+        def parens : Show(Nat) =
             Show(Nat) { show = (n) => Str/concat("(", Str/concat(Nat/to_str(n), ")")) };
-        let n : Nat = 7;
+        def n : Nat = 7;
         /std/print(Show/show(@_, use parens, n))
         "#;
 
@@ -52,7 +52,7 @@ fn explicit_use_argument_overrides() {
 fn prelude_show_resolves() {
     let source = r#"
         use /std/{Nat, Show}
-        let n : Nat = 42;
+        def n : Nat = 42;
         /std/print(Show/show(n))
         "#;
 
@@ -65,8 +65,8 @@ fn prelude_eql_resolves() {
     let source = r#"
         use /std/{Nat, Bool}
         use /std/ops/{Eql}
-        let a : Nat = 5;
-        let b : Nat = 5;
+        def a : Nat = 5;
+        def b : Nat = 5;
         /std/print(Bool/to_str(Eql/eql(a, b)))
         "#;
 
@@ -87,8 +87,8 @@ fn multi_param_witnesses_share_a_first_head() {
         satisfy Into(Nat, Bool) {
             into(n) => Nat/eql(n, 1)
         }
-        let s : Str = Into/into(2);
-        let b : Bool = Into/into(2);
+        def s : Str = Into/into(2);
+        def b : Bool = Into/into(2);
         /std/print(Bool/to_str(b))
         "#;
 
@@ -106,7 +106,7 @@ fn open_parameter_does_not_infer_from_the_witness() {
         satisfy Into(Nat, Str) {
             into(n) => Nat/to_str(n)
         }
-        pub let discard(@A : Type, x : A) -> Nat => 0;
+        pub def discard(@A : Type, x : A) -> Nat => 0;
         /std/print(Nat/to_str(discard(Into/into(1))))
         "#;
 
@@ -133,7 +133,7 @@ fn an_open_key_no_witness_agrees_with_reports_no_witness() {
         satisfy Into(Nat, Str) {
             into(n) => Nat/to_str(n)
         }
-        pub let discard(@A : Type, x : A) -> Nat => 0;
+        pub def discard(@A : Type, x : A) -> Nat => 0;
         /std/print(Nat/to_str(discard(Into/into(true))))
         "#;
 
@@ -154,9 +154,9 @@ fn syn_add_concept_resolves_everywhere() {
         satisfy Add(Point) {
             add(a, b) => Point { x = Nat/add(a.x, b.x), y = Nat/add(a.y, b.y) }
         }
-        pub let double(@A : Type, use Add(A), v : A) -> A => Add/add(v, v);
-        let p : Point = double(Point { x = 3, y = 4 });
-        let n : Nat = Add/add(20, 1);
+        pub def double(@A : Type, use Add(A), v : A) -> A => Add/add(v, v);
+        def p : Point = double(Point { x = 3, y = 4 });
+        def n : Nat = Add/add(20, 1);
         /std/print(Nat/to_str(Nat/add(p.x, n)))
         "#;
 
@@ -169,10 +169,10 @@ fn eql_and_cmp_resolve_across_intrinsics() {
     let source = r#"
         use /std/{Nat, Int, Bool, Str}
         use /std/ops/{Cmp, Eql}
-        let a : Bool = Eql/eql(2, 2);
-        let b : Bool = Eql/eql("abc", "abc");
-        let c : Bool = Cmp/lt(+1, +2);
-        let d : Bool = Cmp/le(3, 3);
+        def a : Bool = Eql/eql(2, 2);
+        def b : Bool = Eql/eql("abc", "abc");
+        def c : Bool = Cmp/lt(+1, +2);
+        def d : Bool = Cmp/le(3, 3);
         /std/print(Bool/to_str(Bool/and(Bool/and(a, b), Bool/and(c, d))))
         "#;
 
@@ -187,7 +187,7 @@ fn forward_declared_witness_resolves() {
         pub concept Eqx(A : Type) : pub Type {
             eqx(A, A) -> Bool
         }
-        pub let uses_eqx(a : Nat, b : Nat) -> Bool => Eqx/eqx(a, b);
+        pub def uses_eqx(a : Nat, b : Nat) -> Bool => Eqx/eqx(a, b);
         satisfy Eqx(Nat) {
             eqx(a, b) => Nat/eql(a, b)
         }
@@ -203,8 +203,8 @@ fn a_witness_spelled_through_a_name_for_its_type_is_keyed_at_the_type() {
     let source = r#"
         use /std/{Nat, Show, Str}
         pub struct Box: pub Type { value: Nat }
-        let Alias: Type = Box;
-        let shown: Str = Show/show(Box { value = 1 });
+        def Alias: Type = Box;
+        def shown: Str = Show/show(Box { value = 1 });
         satisfy Show(Alias) { show(b) => "boxed" }
         /std/print(shown)
         "#;
@@ -221,18 +221,18 @@ fn a_constructor_a_goal_computes_is_keyed_by_the_former_it_computes() {
         concept Tag(F : (Type) -> Type) : Type {
             tag : Nat
         }
-        let partial(F : (Type, Type) -> Type, S : Type) -> (Type) -> Type => (A) => F(S, A);
-        let through(S : Type, A : Type) -> Type => Box(S, A);
+        def partial(F : (Type, Type) -> Type, S : Type) -> (Type) -> Type => (A) => F(S, A);
+        def through(S : Type, A : Type) -> Type => Box(S, A);
         satisfy (@S : Type) -> Tag((A : Type) => Box(S, A)) {
             tag = 1
         }
-        let outside : Nat = Tag/tag(@partial(Box, Nat));
-        let inside(n : Nat) -> Nat =>
+        def outside : Nat = Tag/tag(@partial(Box, Nat));
+        def inside(n : Nat) -> Nat =>
             match n
             | 0 => Tag/tag(@partial(Box, Nat))
             | k + 1 => k
             end;
-        let defined : Nat = Tag/tag(@((A : Type) => through(Nat, A)));
+        def defined : Nat = Tag/tag(@((A : Type) => through(Nat, A)));
         /std/print(Nat/to_str(outside + inside(0) + defined))
         "#;
 
@@ -303,7 +303,7 @@ fn a_type_is_keyed_inside_its_own_item_as_the_declaration_it_will_be() {
 fn a_method_called_by_its_path_is_the_projection_off_its_witness() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        let subject: Str = Show/show(5);
+        def subject: Str = Show/show(5);
         /std/print(subject)
         "#;
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
@@ -334,7 +334,7 @@ fn a_method_called_by_its_path_is_the_projection_off_its_witness() {
 fn a_method_passed_as_a_value_is_its_field_of_the_witness_its_use_resolves() {
     let source = r#"
         use /std/{Nat, Str, Show, List}
-        let shown: List(Str) = List/map([1, 2, 3], Show/show);
+        def shown: List(Str) = List/map([1, 2, 3], Show/show);
         /std/print(Str/join(shown, ", "))
         "#;
 
@@ -352,7 +352,7 @@ fn a_witness_answers_no_goal_that_leaves_its_parameters_open() {
             pub induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
             pub struct Wrap(T: Type): Type { size: Nat }
             satisfy ${declared} { tag = 7 }
-            pub let read(x: Nat, y: Nat, xs: List(Nat)) -> Nat => Tagged/tag(@${goal});
+            pub def read(x: Nat, y: Nat, xs: List(Nat)) -> Nat => Tagged/tag(@${goal});
             /std/print(Nat/to_str(read(5, 3, [])))
             "#,
             declared,

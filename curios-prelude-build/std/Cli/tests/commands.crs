@@ -2,7 +2,7 @@
 use /std/{Cli, Str, Bool, Option, List, Map, Box, Io, Test}
 use /std/Cli/{Parsed}
 
-let deps: Cli =
+def deps: Cli =
     Cli/of(
         Cli/group(
             "deps",
@@ -22,7 +22,7 @@ let deps: Cli =
         Option/some("1.0.0"));
 
 -- What the line reaches, a word each: the group's own option and what the handler of the command it chose read, the nested group dispatching inside its handler, or the screen or refusal the line answers with.
-let read(argv: List(Str)) -> Io(Str) =>
+def read(argv: List(Str)) -> Io(Str) =>
     match Cli/parse(deps, List/map(argv, Str/to_bytes), Map/empty())
     | parsed(p) =>
         let said = Box/new(@Str, "none")!;
@@ -62,7 +62,7 @@ let read(argv: List(Str)) -> Io(Str) =>
     end;
 
 -- That the line `argv` reaches `expected`.
-let reads(argv: List(Str), expected: Str) -> Test({}) =>
+def reads(argv: List(Str), expected: Str) -> Test({}) =>
     let got = read(argv)!;
     Test/equal(got, expected);
 
@@ -86,7 +86,7 @@ test help_names_the_path_that_reached_it =>
         reads(["registry", "list", "--version"], "version 1.0.0")]);
 
 -- A group whose own option must be given.
-let rooted: Cli =
+def rooted: Cli =
     Cli/of(
         Cli/group(
             "deps",
@@ -96,7 +96,7 @@ let rooted: Cli =
         Option/some("1.0.0"));
 
 -- What `rooted` answers the line `argv`.
-let rooted_reads(argv: List(Str)) -> Str =>
+def rooted_reads(argv: List(Str)) -> Str =>
     match Cli/parse(rooted, List/map(argv, Str/to_bytes), Map/empty())
     | parsed(p) => Str/concat("root ", Parsed/get(p, "root"))
     | help(path) => Str/concat("help ", Str/join(path, " "))

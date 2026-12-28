@@ -18,9 +18,9 @@ fn audit_accepts_a_separately_exposed_dependency() {
     run(r#"
         mod M {
             struct Hidden : Type { Type }
-            pub let PublicHidden : Type = Hidden;
+            pub def PublicHidden : Type = Hidden;
             struct Open : pub Type { Hidden }
-            pub let PublicOpen : Type = Open;
+            pub def PublicOpen : Type = Open;
         }
         Type
     "#);
@@ -31,7 +31,7 @@ fn direct_representation_exposure_accepts_a_separately_exposed_dependency() {
     run(r#"
         mod M {
             struct Hidden : Type { Type }
-            pub let PublicHidden : Type = Hidden;
+            pub def PublicHidden : Type = Hidden;
             pub struct Open : pub Type { Hidden }
         }
         Type
@@ -49,7 +49,7 @@ fn a_public_name_in_a_private_module_is_told_of_the_module() {
                 pub struct T : pub Type { Type }
             }
             use Inner/{T}
-            pub let g(t : T) -> T => t;
+            pub def g(t : T) -> T => t;
         }
         Type
     "#,
@@ -77,7 +77,7 @@ fn a_name_exported_into_a_private_module_is_told_of_that_one() {
                 pub use Inner/{T}
             }
             use Outer/{T}
-            pub let g(t : T) -> T => t;
+            pub def g(t : T) -> T => t;
         }
         Type
     "#,
@@ -100,7 +100,7 @@ fn a_constructor_of_a_kept_family_is_told_of_its_representation() {
         pub mod M {
             pub induct T : ${representation} | make() end
             pub induct Is(t : T) : pub Type | is() end
-            pub let g(p : Is(T/make())) -> Type => Type;
+            pub def g(p : Is(T/make())) -> Type => Type;
         }
         Type
     "#,
@@ -127,7 +127,7 @@ fn a_private_name_in_a_private_module_is_told_to_mark_the_name() {
         pub mod M {
             mod Inner {
                 struct T : Type { Type }
-                pub let make(t : T) -> T => t;
+                pub def make(t : T) -> T => t;
             }
         }
         Type

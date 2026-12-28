@@ -1,7 +1,7 @@
 -- The pure path algebra: bytes underneath, `/` as the one separator, and the functions a listing entry or a specification needs.
 use /std/{Str, List, Option, Path, Test}
 
-let p(s: Str) -> Path =>
+def p(s: Str) -> Path =>
     Path/of_str(s);
 
 -- A join never doubles the separator and never invents one, and an empty side is the other side.

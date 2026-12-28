@@ -16,7 +16,7 @@ fn a_program_reads_and_writes_the_streams_its_host_was_handed() {
     let source = r#"
         use /std/{Io, Proc}
 
-        let copy() -> Io({}) =>
+        def copy() -> Io({}) =>
             let c = Io/Try/run(Io/read(Proc/stdin, 4096))!;
             match c
             | success(bytes(bytes, @_)) =>
@@ -56,13 +56,13 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
         use /std/time/{Duration}
         use /std/ops/{Monad}
 
-        let told(name: Str) -> Io({}) => print_err(Str/concat(name, "|"));
+        def told(name: Str) -> Io({}) => print_err(Str/concat(name, "|"));
 
-        let spin() -> Io({}) =>
+        def spin() -> Io({}) =>
             let () = print("y")!;
             spin();
 
-        let ending(s: Io/Scope, count: Nat) -> Io({}) =>
+        def ending(s: Io/Scope, count: Nat) -> Io({}) =>
             match count
             | 0 => Monad/pure(())
             | 1 => Monad/lift(Proc/exit(7))
@@ -75,7 +75,7 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
             | _ => Monad/lift(spin())
             end;
 
-        let entry() -> Io/Try(Io/Error, {}) =>
+        def entry() -> Io/Try(Io/Error, {}) =>
             let count = List/length(Proc/args()!);
             Io/Try/scope((outer) =>
                 let _ = Io/defer(outer, told("outer"))!;
@@ -124,14 +124,14 @@ fn run_drains_a_real_child_through_the_scheduler() {
     let source = fill!(
         r#"
         use /std/{Str, Bytes, Option, Result, Show, Io, Path, File, Proc}
-        let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let program() -> Io/Try(Io/Error, {}) =>
+        def text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
+        def program() -> Io/Try(Io/Error, {}) =>
             let e = Proc/run(Proc/of("/bin/echo", ["hi"]), 0x[])!;
             let c = Proc/run(Proc/of("/bin/cat", []), Str/to_bytes("fed"))!;
             let first = Str/flatten([text(e.stdout), ":", Show/show(e.exit)]);
             let second = Str/flatten([text(c.stdout), ":", Show/show(c.exit)]);
             File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/flatten([first, "|", second])));
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))
@@ -158,10 +158,10 @@ fn a_child_receives_an_argument_that_is_no_text_unchanged() {
     let source = fill!(
         r#"
         use /std/{Show, Io, Path, File, Proc}
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             let e = Proc/run(Proc { ..Proc/of("/bin/echo", []), args = [0x[0xFF, 0x61]] }, 0x[])!;
             File/write_all(Path/of_str("${path}"), e.stdout);
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))
@@ -188,13 +188,13 @@ fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
     let source = fill!(
         r#"
         use /std/{Str, Option, Show, Io, Path, File, Proc}
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             let echo = Proc { ..Proc/of("/bin/echo", []), stdout = Proc/Stdio/null() };
             let here = Proc/status(echo)!;
             let nowhere = Io/Try/run(Proc/status(Proc { ..echo, cwd = Option/some(Path/of_str("")) }))!;
             let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
             File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/join([Show/show(here), shown], " ")));
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))
@@ -226,17 +226,17 @@ fn every_missing_directory_is_made_and_a_file_in_the_way_is_refused() {
     let source = fill!(
         r#"
         use /std/{Str, List, Show, Io, Path, File, fs}
-        let made(name: Str) -> Io/Try(Io/Error, Str) =>
+        def made(name: Str) -> Io/Try(Io/Error, Str) =>
             let r = Io/Try/run(fs/create_dir_all(Path/of_str(Str/concat("${base}/", name))))!;
             Io/Try/pure(match r | success(_) => "ok" | failure(e) => Show/show(e) end);
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             let through = made("g/./h")!;
             let ended = made("u/v/")!;
             let again = made("u/v")!;
             let over = made("file")!;
             let beneath = made("file/w")!;
             File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/join([through, ended, again, over, beneath], " ")));
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))
@@ -269,11 +269,11 @@ const PIPED: &str = r#"
     use /std/{Nat, Bytes, Str, Option, Result, Show, Io, Path, File, Proc}
     use /std/time/{Duration}
     use /std/ops/{Monad}
-    let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
-    let mebibyte: Bytes = grown(0x[0x61], 20);
-    let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Io/Try(Io/Error, Proc/Child(stdin, stdout, Proc/Stdio/inherit())) =>
+    def grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
+    def mebibyte: Bytes = grown(0x[0x61], 20);
+    def started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Io/Try(Io/Error, Proc/Child(stdin, stdout, Proc/Stdio/inherit())) =>
         Proc/Child/spawn(s, Proc { ..Proc/of("/bin/sh", ["-c", script]), stdin = stdin, stdout = stdout });
-    let cut(@A: Type, timed: Option(A)) -> Str => match timed | none() => "cut" | some(_) => "whole" end;
+    def cut(@A: Type, timed: Option(A)) -> Str => match timed | none() => "cut" | some(_) => "whole" end;
 "#;
 
 /// What a program over [`PIPED`] whose `program()` reports through `${path}` wrote to its report, run against the real host.
@@ -286,7 +286,7 @@ fn reported(name: &str, program: &str) -> Vec<u8> {
         PIPED,
         fill!(program, path).as_str(),
         r#"
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))
@@ -308,7 +308,7 @@ fn a_write_a_timeout_cuts_reaches_its_reader_whole() {
     let written = reported(
         "write-cut",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "sleep 0.5; cat", Proc/Stdio/piped(), Proc/Stdio/piped())!;
                 let into = Proc/Child/stdin(c);
@@ -339,7 +339,7 @@ fn a_copy_a_timeout_cuts_loses_nothing() {
     let written = reported(
         "copy-cut",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let source = started(s, "head -c 1048576 /dev/zero", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let sink = started(s, "sleep 0.5; wc -c", Proc/Stdio/piped(), Proc/Stdio/piped())!;
@@ -368,7 +368,7 @@ fn a_drain_that_fails_after_a_cut_write_is_answered_by_the_next_flush() {
     let written = reported(
         "drain-fails",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "sleep 0.3", Proc/Stdio/piped(), Proc/Stdio/null())!;
                 let into = Proc/Child/stdin(c);
@@ -389,7 +389,7 @@ fn a_wait_hands_on_what_a_cut_write_left_held() {
     let written = reported(
         "wait-hands-on",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "sleep 0.5; seq 1 150000; wc -c", Proc/Stdio/piped(), Proc/Stdio/piped())!;
                 let into = Proc/Child/stdin(c);
@@ -418,7 +418,7 @@ fn a_wait_answers_how_a_child_that_reads_nothing_ended() {
     let written = reported(
         "wait-unread",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let waited(before: Duration) -> Io/Try(Io/Error, Str) =>
                     let c = started(s, "sleep 0.3; exec 0<&-; sleep 0.3; exit 3", Proc/Stdio/piped(), Proc/Stdio/null())!;
@@ -444,7 +444,7 @@ fn a_rest_a_timeout_cuts_loses_nothing() {
     let written = reported(
         "rest-cut",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "printf abc; sleep 0.3; printf def", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let out = Proc/Child/stdout(c);
@@ -473,7 +473,7 @@ fn both_outputs_are_read_whole_after_a_wait() {
     let written = reported(
         "wait-then-read",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = Proc/Child/spawn(s, Proc {
                     ..Proc/of("/bin/sh", ["-c", "seq 1 150000; seq 1 150000 >&2"]),
@@ -503,7 +503,7 @@ fn a_wait_between_two_reads_loses_nothing() {
     let written = reported(
         "read-wait-read",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "seq 1 30000", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let head = Io/read(Proc/Child/stdout(c), 10)!;
@@ -525,7 +525,7 @@ fn a_reader_beside_a_wait_reads_in_order() {
     let written = reported(
         "read-beside-a-wait",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "for i in 1 2 3 4 5 6 7 8 9; do echo $i; sleep 0.02; done; echo end", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let output = Io/Reader/new(Proc/Child/stdout(c))!;
@@ -546,7 +546,7 @@ fn a_reader_beside_a_wait_is_woken_by_what_the_wait_takes() {
     let written = reported(
         "woken-beside-a-wait",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "sleep 0.1; echo early; sleep 2", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let waits() -> Io/Try(Io/Error, Bytes) =>
@@ -569,7 +569,7 @@ fn an_output_a_child_left_to_another_process_is_read_past_the_wait() {
     let written = reported(
         "left-behind",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = started(s, "(sleep 0.5; echo late) & echo now", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let exit = Proc/Child/wait(c)!;
@@ -588,7 +588,7 @@ fn the_status_of_a_child_that_fills_its_pipe_is_answered() {
     let written = reported(
         "status-of-a-full-pipe",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             let exit = Proc/status(Proc { ..Proc/of("head", ["-c", "65537", "/dev/zero"]), stdout = Proc/Stdio/piped() })!;
             File/write_all(Path/of_str("${path}"), Str/to_bytes(Show/show(exit)));
         "#,
@@ -604,7 +604,7 @@ fn a_child_waited_for_holds_no_descriptor() {
         "descriptors",
         r#"
         use /std/{fs, List}
-        let waited(s: Io/Scope, n: Nat) -> Io/Try(Io/Error, Nat) =>
+        def waited(s: Io/Scope, n: Nat) -> Io/Try(Io/Error, Nat) =>
             let c = started(s, "echo written", Proc/Stdio/null(), Proc/Stdio/piped())!;
             let _ = Proc/Child/wait(c)!;
             match n
@@ -613,7 +613,7 @@ fn a_child_waited_for_holds_no_descriptor() {
                 Io/Try/pure(List/length(open))
             | m + 1 => waited(s, m)
             end;
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let after_one = waited(s, 0)!;
                 let after_eleven = waited(s, 9)!;
@@ -648,12 +648,12 @@ fn linked(name: &str, body: &str) -> String {
     let source = fill!(
         r#"
         use /std/{Str, List, Show, Io, Path, File, fs}
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             let tree = Path/of_str("${tree}");
             let outside = Path/of_str("${outside}");
             let report = Path/of_str("${report}");
             ${body};
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program())!;
             match r
             | failure(e) => /std/print(Show/show(e))
@@ -730,7 +730,7 @@ fn nothing_is_found_beneath_a_real_file() {
     let written = reported(
         "os-beneath-a-file",
         r#"
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             let () = File/write_all(Path/of_str("${path}.file"), 0x[])!;
             let beneath = Path/of_str("${path}.file/x");
             let there = /std/fs/exists(beneath)!;

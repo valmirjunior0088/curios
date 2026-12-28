@@ -42,7 +42,7 @@ const stopped = async (source, hooks, pattern) => {
 const BYTE = `
 use /std/{Byte, Nat, print}
 foreign byte(Byte) -> Byte;
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let b = byte(7)!;
     print(Nat/to_str(Byte/to_nat(b)));
 main()
@@ -51,7 +51,7 @@ main()
 const FLAG = `
 use /std/{print}
 foreign flag() -> Bool;
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let b = flag()!;
     print(match b | true => "yes" | false => "no" end);
 main()
@@ -60,7 +60,7 @@ main()
 const PAIR = `
 use /std/{Nat, Str, print}
 foreign pair(Nat, Bytes) -> {code: Nat, ok: Bool};
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let r = pair(1, 0x[])!;
     print(Str/flatten([Nat/to_str(r.code), " ", match r.ok | true => "ok" | false => "not ok" end]));
 main()
@@ -69,7 +69,7 @@ main()
 const SPLIT = `
 use /std/{Bytes, List, Nat, Str, print}
 foreign split(Bytes) -> {head: Bytes, count: Nat, rest: List(Bytes)};
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let r = split(0x[1, 2, 3])!;
     print(Str/flatten([Nat/to_str(Bytes/to_nat(r.head)), " ", Nat/to_str(r.count), " ", Str/join(List/map(r.rest, (b) => Nat/to_str(Bytes/to_nat(b))), ",")]));
 main()
@@ -85,7 +85,7 @@ const KEPT = `
 foreign token(Nat) -> Handle;
 foreign collect() -> {};
 foreign take(List(Handle)) -> {};
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let one = token(1)!;
     let two = token(2)!;
     let () = collect()!;
@@ -96,7 +96,7 @@ main()
 const LISTS = `
 use /std/{Nat, Str, List, print}
 foreign lists() -> List(Nat);
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let l = lists()!;
     print(Str/join(List/map(l, Nat/to_str), ","));
 main()
@@ -105,7 +105,7 @@ main()
 const OPTIONS = `
 use /std/{Nat, Str, Option, print}
 foreign maybe(Option(Nat), Option(Bytes)) -> Option(Nat);
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let a = maybe(Option/some(5), Option/none())!;
     let b = maybe(Option/none(), Option/some(0x[1, 2]))!;
     print(Str/flatten([Nat/to_str(Option/unwrap_or(a, 0)), " ", match b | some(_) => "some" | none() => "none" end]));
@@ -117,8 +117,8 @@ use /std/{Str, Option, print}
 foreign made(Nat) -> Option(Handle);
 foreign pass(Option(Handle)) -> Option(Handle);
 foreign word(Option(Bytes)) -> Option(Bytes);
-let said(@A: Type, o: Option(A)) -> Str => match o | some(_) => "some " | none() => "none " end;
-let main() -> /std/Io({}) =>
+def said(@A: Type, o: Option(A)) -> Str => match o | some(_) => "some " | none() => "none " end;
+def main() -> /std/Io({}) =>
     let absent = made(0)!;
     let input = made(1)!;
     let mine = made(2)!;
@@ -135,7 +135,7 @@ const KEEP = `
 use /std/{Io, Proc}
 foreign keep(Bytes) -> Bytes;
 foreign poke() -> {};
-let main() -> /std/Io/Try(Io/Error, {}) =>
+def main() -> /std/Io/Try(Io/Error, {}) =>
     let b = 0x[0x61, 0x62, 0x63];
     let r = keep(b)!;
     let _ = poke()!;
@@ -152,7 +152,7 @@ abort(3)
 const WRITE = `
 use /std/{Io, Show, print}
 foreign token() -> Handle;
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let h = token()!;
     let r = Io/Try/run(Io/write(h, 0x[0x68, 0x69]))!;
     match r
@@ -167,7 +167,7 @@ use /std/{Io, Show, Str, Result, print}
 foreign input() -> Handle;
 foreign output() -> Handle;
 foreign token() -> Handle;
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let said(r: Result(Io/Error, Io/Chunk)) -> Str =>
         match r | success(bytes(_, @_)) => "chunk" | success(ended()) => "eof" | failure(e) => Show/show(e) end;
     let stdin = input()!;
@@ -184,7 +184,7 @@ main()
 const HOOKS = `
 foreign used() -> Nat;
 foreign _unused() -> Nat;
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = used()!;
     /std/print("ran");
 main()
@@ -228,8 +228,8 @@ test("a literal past ten thousand elements, which an engine takes in no one inst
   const source = `
 use /std/{List, Nat, Option, print}
 foreign place() -> Nat;
-let literal: List(Nat) = [${elements}];
-let main() -> /std/Io({}) =>
+def literal: List(Nat) = [${elements}];
+def main() -> /std/Io({}) =>
     let at = place()!;
     print(Nat/to_str(Option/unwrap_or(List/try_get(literal, at), 7)));
 main()
@@ -267,7 +267,7 @@ test("compile hands back the program beside the foreign rows it reaches as plain
 test("a refusal is thrown as its report's runs, each in the role the terminal paints it", () => {
   const roles = ["bold", "dim", "troubled", "aside"];
   // One the parser refuses, and one elaboration refuses.
-  for (const source of ["let = ;", "use /std/{print}\n\nprint(1)"]) {
+  for (const source of ["def = ;", "use /std/{print}\n\nprint(1)"]) {
     let thrown;
     try {
       compile(source);
@@ -554,7 +554,7 @@ test("a late reply is what its promise settled with, held to its row in its own 
   const source = `
 foreign f(Nat) -> Bytes;
 use /std/{Io, Bytes, Nat, print}
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let (_, b) = Io/both(Io/bind(f(1), (_) => f(3)), f(2))!;
     print(Nat/to_str(Bytes/to_nat(b)));
 main()
@@ -751,7 +751,7 @@ test("a stream used against its direction fails with EBADF, and a handle this ho
 test("an open a page denies answers its failure and no handle", async () => {
   const { stdout, trap } = await execute(`
 use /std/{File, Path, Show, print, Io}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let r = Io/Try/run(Io/Try/scope((s) => let _ = File/open(s, Path/of_str("a"), File/Mode/read())!; Io/Try/pure({})))!;
     match r | success(_) => print("opened") | failure(e) => print(Show/show(e)) end;
 main()
@@ -764,7 +764,7 @@ main()
 test("the working directory a page has none of is denied as the bytes it would be", async () => {
   const { stdout, trap } = await execute(`
 use /std/{Proc, Show, print, Io}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let r = Io/Try/run(Proc/cwd())!;
     match r | success(_) => print("here") | failure(e) => print(Show/show(e)) end;
 main()
@@ -777,7 +777,7 @@ main()
 test("listing a directory is denied rather than refused", async () => {
   const { stdout } = await execute(`
 use /std/{Show, Path, print, Io}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let r = Io/Try/run(/std/fs/list(Path/of_str(".")))!;
     match r | success(_) => print("listed") | failure(e) => print(Show/show(e)) end;
 main()
@@ -793,8 +793,8 @@ test("a walk and a removal of a directory are denied at the path handed over", a
   ]) {
     const { stdout, trap } = await execute(`
 use /std/{Show, Path, print, Io}
-let asked() -> Io/Try(Io/Error, {}) => ${asked};
-let main() -> /std/Io({}) =>
+def asked() -> Io/Try(Io/Error, {}) => ${asked};
+def main() -> /std/Io({}) =>
     let r = Io/Try/run(asked())!;
     match r | success(_) => print("done") | failure(e) => print(Show/show(e)) end;
 main()
@@ -809,7 +809,7 @@ test("a program that reads its arguments is refused by the row, which has none t
   await stopped(
     `
 use /std/{List, Nat, print}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let args = /std/Proc/args()!;
     print(Nat/to_str(List/length(args)));
 main()
@@ -822,7 +822,7 @@ main()
 test("a random word is drawn anew each time, and random bytes are as many as were asked for", async () => {
   const { stdout } = await execute(`
 use /std/{Bytes, Nat, print}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let first = /std/rand/bytes(8)!;
     let second = /std/rand/bytes(8)!;
     let many = /std/rand/bytes(21)!;
@@ -838,13 +838,13 @@ test("a recursion a million calls deep finishes on V8's stack, its frames past t
   // The depth is read off the host, so no stage folds the recursion away; a page's stack holds a few thousand of these frames.
   const { stdout, exitCode, trap } = await execute(`
 use /std/{Bytes, Nat, Str, Json, print}
-let step(n: Nat) -> Nat =>
+def step(n: Nat) -> Nat =>
     match n | 0 => 0 | m + 1 => (step(m) * 3 + 1) % 1000003 end;
-let ping(n: Nat) -> Nat =>
+def ping(n: Nat) -> Nat =>
     match n | 0 => 0 | m + 1 => (pong(m) * 3 + 1) % 1000003 end;
-let pong(n: Nat) -> Nat =>
+def pong(n: Nat) -> Nat =>
     match n | 0 => 1 | m + 1 => (ping(m) * 5 + 2) % 1000003 end;
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let drawn = /std/rand/bytes(1)!;
     let n = Bytes/length(drawn.bytes) * 1000000;
     let nested = Str/concat(Str/repeat("[", n / 10), Str/repeat("]", n / 10));
@@ -871,7 +871,7 @@ test("the monotonic clock answers the nanoseconds within a second, a reading jus
   const { stdout } = await execute(`
 use /std/{Int, print}
 use /std/time/{Instant, Duration}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let a = Instant/now()!;
     let b = Instant/now()!;
     print(Int/to_str(Duration/to_nanos(Instant/diff(b, a))));
@@ -884,7 +884,7 @@ main()
 test("an exit ends the run with its code and no return, whatever the code", async () => {
   for (const code of [0, 3, 255]) {
     const outcome = await execute(`
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = /std/print("bye")!;
     /std/Proc/exit(@{}, ${code});
 main()
@@ -905,8 +905,8 @@ test("an exit ends the run whatever a branch beside it goes on with, a wait alre
     const outcome = await execute(`
 use /std/{Io, Proc, print}
 use /std/time/{Duration}
-let on() -> Io({}) => let () = ${step}!; on();
-let main() -> Io({}) =>
+def on() -> Io({}) => let () = ${step}!; on();
+def main() -> Io({}) =>
     let _ = Io/both(Proc/exit(@{}, 3), on())!;
     Io/pure(());
 main()
@@ -919,14 +919,14 @@ main()
 test("an exit ends the run beside a branch that goes on reading an input at its end", async () => {
   const { exitCode, stdout } = await execute(`
 use /std/{Io, Nat, Proc, print}
-let on(n: Nat) -> Io({}) =>
+def on(n: Nat) -> Io({}) =>
     match n
     | 0 => print("read on")
     | k + 1 =>
         let _ = Io/Try/run(Io/read(Proc/stdin, 1))!;
         on(k)
     end;
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let _ = Io/both(Proc/exit(@{}, 3), on(1000))!;
     Io/pure(());
 main()
@@ -938,7 +938,7 @@ main()
 test("a program that finishes its standard output writes nothing more there, and a print after it ends the program saying why", async () => {
   const { stdout, stderr, exitCode } = await execute(`
 use /std/{Io, Proc, print}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = print("before")!;
     let _ = Io/Try/run(Io/finish(Proc/stdout))!;
     print("after");
@@ -966,7 +966,7 @@ test("a program suspended on a timer wakes into its rest, and the event loop run
     `
 use /std/{Io, Nat, Str, print}
 use /std/time/{Instant, Duration}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = print("slept ")!;
     let start = Instant/now()!;
     let woke = Io/bind(Io/sleep(Duration/of_millis(20)), (_) => Io/pure(7))!;
@@ -1002,7 +1002,7 @@ test("a sleep ends no sooner than the clock the program reads says it does", asy
     const { stdout } = await execute(`
 use /std/{Io, Int, print}
 use /std/time/{Instant, Duration}
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let a = Instant/now()!;
     let _ = Io/sleep(Duration/of_millis(5))!;
     let b = Instant/now()!;
@@ -1034,7 +1034,7 @@ test("a wait past what a timer holds sets one that fits, and no more than a shor
 foreign slow() -> Nat;
 use /std/{Io, print}
 use /std/time/{Duration}
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let came = Io/timeout(Duration/of_millis(${millis}), slow())!;
     print(match came | some(_) => "came" | none() => "timed out" end);
 main()
@@ -1071,13 +1071,13 @@ test("a wait already over, or ended by a promise that settles at once, still let
 foreign ready() -> Bool;
 use /std/{Io, print}
 use /std/time/{Duration}
-let poll() -> Io({}) =>
+def poll() -> Io({}) =>
     let r = ready()!;
     match r
     | true => print("ready")
     | false => ${again}
     end;
-let main() -> Io({}) => poll();
+def main() -> Io({}) => poll();
 main()
 `,
       {
@@ -1128,14 +1128,14 @@ foreign slow() -> Nat;
 foreign release() -> {};
 use /std/{Io, Nat, print}
 use /std/time/{Duration}
-let ticks(n: Nat) -> Io({}) =>
+def ticks(n: Nat) -> Io({}) =>
     match n
     | 0 => release()
     | k + 1 =>
         let _ = Io/sleep(Duration/of_millis(1))!;
         ticks(k)
     end;
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let (n, _) = Io/both(slow(), ticks(${sleeps}))!;
     print(Nat/to_str(n));
 main()
@@ -1168,7 +1168,7 @@ test("replies that settle in one turn, or after the one that woke the wait, are 
       `
 foreign slow(Nat) -> Nat;
 use /std/{Io, Nat, print}
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let (a, b) = Io/both(slow(1), slow(2))!;
     print(Nat/to_str(a * 10 + b));
 main()
@@ -1203,7 +1203,7 @@ test("a program suspended on no handle runs its cancel, reports the deadlock and
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, print}
 use /std/ops/{Monad}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = Io/scope((scope) => let _ = Io/defer(scope, print("abandoned"))!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
     print("after");
 main()
@@ -1220,7 +1220,7 @@ test("a deadlock is reported on no standard error the program closed, and ends w
   ]) {
     const { exitCode, stderr } = await execute(`
 use /std/{Io, Proc}
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let _ = Io/Try/run(Io/finish(Proc/${ended}))!;
     Io/never(@{});
 main()
@@ -1235,8 +1235,8 @@ test("an exit releases the scope it is made in before the run ends with its code
   const { exitCode, stdout, stderr, returned } = await execute(`
 use /std/{Io, Proc, print}
 use /std/ops/{Monad}
-let told() -> Io({}) => print("released|");
-let main() -> /std/Io({}) =>
+def told() -> Io({}) => print("released|");
+def main() -> /std/Io({}) =>
     let _ = Io/scope((scope) => let _ = Io/defer(scope, told())!; Monad/lift(Proc/exit(@{}, 7)))!;
     print("after|");
 main()
@@ -1252,8 +1252,8 @@ test("a release that exits in a deadlock leaves the deadlock's code and its repo
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, Proc, print}
 use /std/ops/{Monad}
-let release() -> Io({}) => Io/bind(print("released|"), (_) => Proc/exit(@{}, 4));
-let main() -> /std/Io({}) =>
+def release() -> Io({}) => Io/bind(print("released|"), (_) => Proc/exit(@{}, 4));
+def main() -> /std/Io({}) =>
     let _ = Io/scope((scope) => let _ = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed|"))))!;
     print("after|");
 main()
@@ -1267,8 +1267,8 @@ test("a release that exits during an exit lets the release before it run, and th
   const { exitCode, stdout } = await execute(`
 use /std/{Io, Proc, Str, print}
 use /std/ops/{Monad}
-let told(name: Str) -> Io({}) => print(Str/concat(name, "|"));
-let main() -> /std/Io({}) =>
+def told(name: Str) -> Io({}) => print(Str/concat(name, "|"));
+def main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
         let _ = Io/defer(scope, told("first"))!;
         let _ = Io/defer(scope, Io/bind(told("second"), (_) => Proc/exit(@{}, 8)))!;
@@ -1284,7 +1284,7 @@ test("a release that waits on nothing in a deadlock lets the release before it r
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, print}
 use /std/ops/{Monad}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
         let _ = Io/defer(scope, print("first|"))!;
         let _ = Io/defer(scope, Io/bind(print("second|"), (_) => Io/never(@{})))!;
@@ -1306,11 +1306,11 @@ foreign fetch(Nat) -> Nat;
 foreign settle() -> {};
 use /std/{Io, Nat, print}
 use /std/time/{Duration}
-let rest() -> Io({}) =>
+def rest() -> Io({}) =>
     let _ = Io/sleep(Duration/of_millis(1))!;
     let _ = print("tick ")!;
     settle();
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let (n, _) = Io/both(fetch(3), rest())!;
     print(Nat/to_str(n));
 main()
@@ -1335,7 +1335,7 @@ const CUT = `
 foreign hang(Nat) -> Nat;
 use /std/{Io, print}
 use /std/time/{Duration}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let tick = Io/bind(Io/sleep(Duration/of_millis(30)), (_) => print("tick "));
     let (came, _) = Io/both(Io/timeout(Duration/of_millis(10), hang(1)), tick)!;
     print(match came | some(_) => "came" | none() => "timed out" end);
@@ -1390,7 +1390,7 @@ foreign hang(Nat) -> Nat;
 foreign soon(Nat) -> Nat;
 foreign boom() -> Nat;
 use /std/{Io}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = Io/both(hang(1), Io/bind(soon(1), (_) => boom()))!;
     Io/pure(());
 main()
@@ -1423,7 +1423,7 @@ main()
 
 const INTERLEAVED = `
 use /std/{print, print_err}
-let main() -> /std/Io({}) =>
+def main() -> /std/Io({}) =>
     let _ = print("one ")!;
     let _ = print_err("two ")!;
     print("three");
@@ -1511,11 +1511,11 @@ test("a deadlock cancellation that suspends finishes its cleanup before reportin
 use /std/{Io, print}
 use /std/time/{Duration}
 use /std/ops/{Monad}
-let release() -> Io({}) =>
+def release() -> Io({}) =>
     let _ = print("closing ")!;
     let _ = Io/sleep(Duration/of_millis(10))!;
     print("closed");
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let _ = Io/scope((scope) => let _ = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
     print("after");
 main()

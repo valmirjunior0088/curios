@@ -8,7 +8,7 @@ fn prelude_monad_resolves_by_imitation() {
     let source = r#"
         use /std/{Nat, Str, Option}
         use /std/ops/{Monad}
-        let o : Option(Nat) = Monad/bind(Option/some(20), (x) => Monad/pure(Nat/add(x, 1)));
+        def o : Option(Nat) = Monad/bind(Option/some(20), (x) => Monad/pure(Nat/add(x, 1)));
         /std/print(Nat/to_str(Option/unwrap_or(o, 0)))
         "#;
 
@@ -21,9 +21,9 @@ fn written_higher_kinded_argument_resolves_the_witness() {
     let source = r#"
         use /std/ops/{Monad}
         use /std/{Nat, Str, Option}
-        pub let lift(@M : (Type) -> Type, use Monad(M), seed : Nat) -> M(Nat) =>
+        pub def lift(@M : (Type) -> Type, use Monad(M), seed : Nat) -> M(Nat) =>
             Monad/pure(seed);
-        let o : Option(Nat) = lift(@Option, 7);
+        def o : Option(Nat) = lift(@Option, 7);
         /std/print(Nat/to_str(Option/unwrap_or(o, 0)))
         "#;
 
@@ -36,9 +36,9 @@ fn written_hidden_argument_after_an_explicit_slot_resolves() {
     let source = r#"
         use /std/ops/{Monad}
         use /std/{Nat, Str, Option}
-        pub let lift2(seed : Nat, @M : (Type) -> Type, use Monad(M)) -> M(Nat) =>
+        pub def lift2(seed : Nat, @M : (Type) -> Type, use Monad(M)) -> M(Nat) =>
             Monad/pure(seed);
-        let o : Option(Nat) = lift2(7, @Option);
+        def o : Option(Nat) = lift2(7, @Option);
         /std/print(Nat/to_str(Option/unwrap_or(o, 0)))
         "#;
 
@@ -58,9 +58,9 @@ fn written_type_lambda_argument_resolves_the_witness() {
             pure(x) => Box { x },
             bind(m, f) => f(m.0)
         }
-        pub let lift(@M : (Type) -> Type, use Monad(M), seed : Nat) -> M(Nat) =>
+        pub def lift(@M : (Type) -> Type, use Monad(M), seed : Nat) -> M(Nat) =>
             Monad/pure(seed);
-        let b : Box(Nat) = lift(@((A : Type) => Box(A)), 3);
+        def b : Box(Nat) = lift(@((A : Type) => Box(A)), 3);
         /std/print(Nat/to_str(b.0))
         "#;
 
@@ -73,8 +73,8 @@ fn monad_over_intrinsic_constructor_resolves_by_imitation() {
     let source = r#"
         use /std/{Nat, List, Str}
         use /std/ops/{Monad}
-        let a : List(Nat) = [1];
-        let b : List(Nat) = Monad/bind(a, (x) => a);
+        def a : List(Nat) = [1];
+        def b : List(Nat) = Monad/bind(a, (x) => a);
         /std/print(Nat/to_str(List/length(b)))
         "#;
 
@@ -97,13 +97,13 @@ fn a_witness_keys_through_a_partially_applied_family() {
                 | wrap(a) => f(a)
                 end,
         }
-        let unwrap(@S : Type, @A : Type, m : Box(S, A)) -> A =>
+        def unwrap(@S : Type, @A : Type, m : Box(S, A)) -> A =>
             match m
             | wrap(a) => a
             end;
-        let doubled(@M : (Type) -> Type, use Monad(M), m : M(Nat)) -> M(Nat) =>
+        def doubled(@M : (Type) -> Type, use Monad(M), m : M(Nat)) -> M(Nat) =>
             Monad/bind(m, (n) => Monad/pure(Nat/add(n, n)));
-        let boxed : Box(Str, Nat) = Box/wrap(21);
+        def boxed : Box(Str, Nat) = Box/wrap(21);
         /std/print(Nat/to_str(unwrap(doubled(@(A : Type) => Box(Str, A), boxed))))
         "#;
 

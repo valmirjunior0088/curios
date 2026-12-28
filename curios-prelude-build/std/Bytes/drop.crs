@@ -2,19 +2,19 @@ use /std/{Bytes, Nat, Eq, prove}
 use /std/Bool/{Holds}
 
 --- Everything from `k` on, under the evidence that `k` is within the length.
-pub let drop(b: Bytes, k: Nat, @ok: Holds(k <= Bytes/length(b))) -> Bytes =>
+pub def drop(b: Bytes, k: Nat, @ok: Holds(k <= Bytes/length(b))) -> Bytes =>
     Bytes/slice(b, k, Bytes/length(b) - k);
 
 --- Nothing dropped is the run: `drop(b, 0)` is `b`.
-pub let none(b: Bytes) -> Eq()(drop(b, 0), b) =>
+pub def none(b: Bytes) -> Eq()(drop(b, 0), b) =>
     Bytes/slice/whole(b);
 
 --- Everything dropped leaves nothing: `drop(b, length(b))` is `0x[]`.
-pub let all(b: Bytes) -> Eq()(drop(b, Bytes/length(b), @Nat/le/refl(Bytes/length(b))), 0x[]) =>
+pub def all(b: Bytes) -> Eq()(drop(b, Bytes/length(b), @Nat/le/refl(Bytes/length(b))), 0x[]) =>
     match b | 0x[] => Eq/refl() | 0x[_, ..t] => all(t) end;
 
 --- What a drop leaves is as long as the run less what it dropped.
-pub let length(
+pub def length(
     b: Bytes,
     k: Nat,
     @ok: Holds(k <= Bytes/length(b)),
@@ -22,7 +22,7 @@ pub let length(
     Bytes/slice/length(b, k, Bytes/length(b) - k);
 
 --- `k` lies within what `j` leaves of `b` where `j + k` lies within `b`.
-pub let room(
+pub def room(
     b: Bytes,
     j: Nat,
     k: Nat,
@@ -32,7 +32,7 @@ pub let room(
     prove();
 
 --- A drop of a drop drops both: `drop(drop(b, j), k)` is `drop(b, j + k)`.
-pub let again(
+pub def again(
     b: Bytes,
     j: Nat,
     k: Nat,
@@ -50,7 +50,7 @@ pub let again(
     end;
 
 --- A window at the front of what a drop leaves is the window past the drop: `slice(drop(b, j), 0, n)` is `slice(b, j, n)`.
-pub let window(
+pub def window(
     b: Bytes,
     j: Nat,
     n: Nat,
@@ -68,7 +68,7 @@ pub let window(
     end;
 
 --- `length(a) + k` lies within `0x[..a, ..b]` where `k` lies within `b`.
-pub let fits(
+pub def fits(
     a: Bytes,
     b: Bytes,
     k: Nat,
@@ -78,7 +78,7 @@ pub let fits(
     prove();
 
 --- A drop past a first operand is a drop of what follows it: `drop(0x[..a, ..b], length(a) + k)` is `drop(b, k)`.
-pub let past(
+pub def past(
     a: Bytes,
     b: Bytes,
     k: Nat,

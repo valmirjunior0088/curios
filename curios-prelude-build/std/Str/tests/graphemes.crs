@@ -2,7 +2,7 @@
 use /std/{Str, Char, List, Bool, Test}
 
 -- The clusters of `s`, each found by a step from where the one before it ended.
-let stepped(s: Str) -> List(Str) =>
+def stepped(s: Str) -> List(Str) =>
     Str/At/forward(
         (_: Str/At(s)) => List(Str),
         (p, again) =>
@@ -14,12 +14,12 @@ let stepped(s: Str) -> List(Str) =>
         Str/At/start(s));
 
 -- One character for each thing the rules tell apart: a letter, the two line breaks, a control, a mark, ZWJ, a regional indicator, a prepended sign, a spacing mark, the five Hangul classes, an emoji, and an Indic consonant and linker.
-let kinds: List(Char) =
+def kinds: List(Char) =
     ['a', '\r', '\n', '\u{1}', '\u{301}', '\u{200D}', '\u{1F1EB}', '\u{600}', '\u{903}', '\u{1100}',
         '\u{1161}', '\u{11A8}', '\u{AC00}', '\u{AC01}', '\u{1F468}', '\u{915}', '\u{94D}'];
 
 -- Each of `texts` with each kind of character after it.
-let followed(texts: List(Str)) -> List(Str) =>
+def followed(texts: List(Str)) -> List(Str) =>
     List/flatten(List/map(texts, (s) => List/map(kinds, (c) => Str/concat(s, Str/of_char(c)))));
 
 -- Every text of three characters, one of each kind at each place: the texts the two walks cut apart are the failure.

@@ -555,10 +555,10 @@ const MARKERS: &[(&str, &str)] = &[
     ("Type", "Marker"),
 ];
 
-const MARKED: &str = "let marker_number: Nat = 0;
-let marker_function(x: Nat) -> Nat => x;
-let marker_record: {Nat, Nat} = (0, 0);
-let Marker: Type = Nat;";
+const MARKED: &str = "def marker_number: Nat = 0;
+def marker_function(x: Nat) -> Nat => x;
+def marker_record: {Nat, Nat} = (0, 0);
+def Marker: Type = Nat;";
 
 /// Every node of `term` that holds `marker` as a child.
 fn parents_of(term: &Term, marker: &Term, parents: &mut Vec<Term>) {
@@ -600,7 +600,7 @@ fn every_context_places_its_hole_under_the_former_it_names() {
             let (type_, marker) = marked(context);
             let fill = |template: &str| Context::fill(template, type_, marker, marker);
             format!(
-                "let probe{index}({}) -> {} => {};",
+                "def probe{index}({}) -> {} => {};",
                 fill(context.binders),
                 fill(context.type_),
                 fill(context.around)

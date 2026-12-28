@@ -8,15 +8,15 @@ fn an_implicit_solves_against_a_reduction_through_a_let() {
     let source = r#"
         use /std/{Nat, Eq, Str, Io}
 
-        let through(x : Nat) -> Nat =>
+        def through(x : Nat) -> Nat =>
             let y = x + 1;
             match 0 < x
             | true => y
             | false => y + 1
             end;
 
-        let probe(x : Nat) -> Eq()(through(x), through(x)) => Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def probe(x : Nat) -> Eq()(through(x), through(x)) => Eq/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -33,14 +33,14 @@ fn implicit_inductive_type_param_executes() {
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
-        let sym2(@A : Type, @x : A, @y : A, p : Eq2()(x, y)) -> Eq2()(y, x) =>
+        def sym2(@A : Type, @x : A, @y : A, p : Eq2()(x, y)) -> Eq2()(y, x) =>
             match p
             | refl(@z) => Eq2/refl()
             end;
-        let pinned : Eq2(@Nat)(3, 3) = Eq2/refl();
-        let proof : Eq2()(2, 2) = Eq2/refl();
-        let inferred : Eq2()(2, 2) = sym2(proof);
-        let entry() -> /std/Io({}) =>
+        def pinned : Eq2(@Nat)(3, 3) = Eq2/refl();
+        def proof : Eq2()(2, 2) = Eq2/refl();
+        def inferred : Eq2()(2, 2) = sym2(proof);
+        def entry() -> /std/Io({}) =>
             match inferred
             | refl(@z) => let _ = /std/print(Nat/to_str(z))!; /std/Io/pure(())
             end;
@@ -58,8 +58,8 @@ fn implicit_inductive_type_param_rejects_explicit_spelling() {
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
-        let bad : Eq2(Nat)(2, 2) = Eq2/refl();
-        let entry() -> /std/Io({}) =>
+        def bad : Eq2(Nat)(2, 2) = Eq2/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("no")!;
             /std/Io/pure(());
         entry()
@@ -74,8 +74,8 @@ fn implicit_inductive_type_param_rejects_explicit_spelling() {
 fn subst_family_inserts_implicit_in_eq() {
     let source = r#"
         use /std/{Eq, Nat, Io}
-        let g(n : Nat) -> Nat => n;
-        let lemma(@a : Nat, @b : Nat, p : Eq()(a, b)) -> Eq()(g(a), g(b)) =>
+        def g(n : Nat) -> Nat => n;
+        def lemma(@a : Nat, @b : Nat, p : Eq()(a, b)) -> Eq()(g(a), g(b)) =>
             Eq/subst((x) => Eq()(g(a), g(x)), p, Eq/refl());
         let _ = lemma;
         /std/print("ok")
@@ -89,9 +89,9 @@ fn subst_family_inserts_implicit_in_eq() {
 fn higher_kinded_implicit_infers_by_imitation() {
     let source = r#"
         use /std/{Nat, List, Str, Io}
-        pub let apply_m(@M : (Type) -> Type, @A : Type, x : M(A)) -> M(A) => x;
-        let l : List(Nat) = [1, 2];
-        let k : List(Nat) = apply_m(l);
+        pub def apply_m(@M : (Type) -> Type, @A : Type, x : M(A)) -> M(A) => x;
+        def l : List(Nat) = [1, 2];
+        def k : List(Nat) = apply_m(l);
         /std/print(Nat/to_str(List/length(k)))
         "#;
 
@@ -103,16 +103,16 @@ fn higher_kinded_implicit_infers_by_imitation() {
 fn an_implicit_solves_by_spine_agreement_before_the_head_unfolds() {
     let source = r#"
         use /std/{Nat, Bool, List, Eq, Str, Io}
-        let combine(head : Bool, t : List(Bool)) -> List(Bool) =>
+        def combine(head : Bool, t : List(Bool)) -> List(Bool) =>
             match t
             | [] => match head | true => [head] | false => [] end
             | [_, .._] => [head, ..t]
             end;
-        let trim(bits : List(Bool)) -> List(Bool) =>
+        def trim(bits : List(Bool)) -> List(Bool) =>
             List/fold(bits, [], (head, acc) => combine(head, acc));
-        let through(@t : List(Bool), q : Eq()(trim(t), [])) -> Eq()(trim(t), []) => q;
-        let probe(x : List(Bool), q : Eq()(trim([false, ..x]), [])) -> Eq()(trim([false, ..x]), []) => through(q);
-        let entry() -> /std/Io({}) =>
+        def through(@t : List(Bool), q : Eq()(trim(t), [])) -> Eq()(trim(t), []) => q;
+        def probe(x : List(Bool), q : Eq()(trim([false, ..x]), [])) -> Eq()(trim([false, ..x]), []) => through(q);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -127,9 +127,9 @@ fn a_spine_mismatch_falls_through_to_unfolding() {
     let source = r#"
         use /std/{Nat, Eq, Str, Io}
         use /std/Bool/{Holds}
-        let constant(n : Nat) -> Nat => 0;
-        let same : Eq()(constant(2), constant(1)) = Eq/refl();
-        let entry() -> /std/Io({}) =>
+        def constant(n : Nat) -> Nat => 0;
+        def same : Eq()(constant(2), constant(1)) = Eq/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
             /std/Io/pure(());
         entry()
@@ -143,7 +143,7 @@ fn an_undetermined_value_implicit_is_reported_as_undetermined_not_undischarged()
     // `n` is a `Nat`, not a proposition: nothing about it was ever an obligation, so the report says nothing determined it and shows its type, rather than claiming nothing discharged `Nat` — which is the wording a *bound* gets, and names a fault a reader cannot find here.
     let source = r#"
         use /std/{Nat}
-        let pad(@n: Nat, x: Nat) -> Nat => x;
+        def pad(@n: Nat, x: Nat) -> Nat => x;
         /std/print(Nat/to_str(pad(1)))
         "#;
 
@@ -177,7 +177,7 @@ fn a_type_applied_to_nothing_is_told_beside_the_constructor_wanted_of_it() {
     // `F` is read off a type applied to a scope, and neither a numeral's type nor a text's is applied to anything.
     for (argument, given) in [("5", "Nat"), ("\"x\"", "Str")] {
         let report = refused_after_reads(&format!(
-            "let probe(s: Io/Scope) -> Within(s, Nat) => Reads/read({argument}, 8);"
+            "def probe(s: Io/Scope) -> Within(s, Nat) => Reads/read({argument}, 8);"
         ));
         assert!(
             report.contains(&format!(
@@ -191,7 +191,7 @@ fn a_type_applied_to_nothing_is_told_beside_the_constructor_wanted_of_it() {
 #[test]
 fn a_type_applied_to_what_the_constructor_does_not_take_says_which() {
     let report = refused_after_reads(
-        "let probe(s: Io/Scope, t: Tagged(s, Nat)) -> Within(s, Nat) => Reads/read(t, 8);",
+        "def probe(s: Io/Scope, t: Tagged(s, Nat)) -> Within(s, Nat) => Reads/read(t, 8);",
     );
     assert!(
         report.contains(
@@ -206,7 +206,7 @@ fn a_type_applied_to_what_the_constructor_does_not_take_says_which() {
 fn a_monad_no_type_gives_is_told_by_the_type_given_for_its_action() {
     for (argument, given) in [("5", "Nat"), ("\"x\"", "Str")] {
         let report = refused_after_reads(&format!(
-            "let probe() -> Nat => let _ = Monad/bind({argument}, (x) => Monad/pure(x)); 0;"
+            "def probe() -> Nat => let _ = Monad/bind({argument}, (x) => Monad/pure(x)); 0;"
         ));
         assert!(
             report.contains("the implicit argument `M` of `Monad/bind` was not inferred")
@@ -243,17 +243,17 @@ fn a_solution_whose_reduct_does_not_recheck_is_committed_as_written() {
         use /std/{Bytes, Nat, Eq, print, prove}
         use /std/Bool/{True, Holds}
 
-        let hop(@b: Bytes, some: Holds(0 < Bytes/length(b))) -> Nat =>
+        def hop(@b: Bytes, some: Holds(0 < Bytes/length(b))) -> Nat =>
             match b
             | 0x[] => match some end
             | 0x[_, .._] => 1
             end;
 
-        let reach(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b))) -> Nat =>
+        def reach(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b))) -> Nat =>
             let left = Bytes/drop/length(b, k);
             k + hop(@Bytes/drop(b, k, @within), prove());
 
-        pub let same(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b)))
+        pub def same(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b)))
             -> Eq()(reach(b, k, @within, @here), reach(b, k, @within, @here)) =>
             Eq/refl();
 
@@ -270,22 +270,22 @@ fn a_solution_met_at_a_stuck_operand_is_the_call_as_written() {
         use /std/{Nat, Io}
         use /std/Bool/{Holds}
 
-        let f(k: Nat) -> Nat =>
+        def f(k: Nat) -> Nat =>
             match k
             | 0 => 7
             | n + 1 => n
             end;
 
-        let pick(@a: Nat, h: Holds(a != 3)) -> Nat => a;
+        def pick(@a: Nat, h: Holds(a != 3)) -> Nat => a;
 
-        pub let row(k: Nat, h: Holds(f(k) != 3)) -> Nat => pick(h);
+        pub def row(k: Nat, h: Holds(f(k) != 3)) -> Nat => pick(h);
 
         Io/pure(())
         "#;
     typecheck(program).expect("both checkers accept the call as the solution");
     let elaborated = core_elab(program);
     let row = elaborated
-        .split("let /row")
+        .split("def /row")
         .nth(1)
         .expect("the row is printed");
 
@@ -303,7 +303,7 @@ fn a_solution_holding_a_call_of_a_recursive_function_names_the_function() {
             count: Nat,
         }
 
-        let f(n: Nat) -> Q(n) =>
+        def f(n: Nat) -> Q(n) =>
             match 0 < n
             | true =>
                 let inner = f(n / 2);
@@ -311,13 +311,13 @@ fn a_solution_holding_a_call_of_a_recursive_function_names_the_function() {
             | false => Q { count = 0 }
             end;
 
-        pub let row(n: Nat) -> Eq()(f(n).count, f(n).count) => Eq/refl();
+        pub def row(n: Nat) -> Eq()(f(n).count, f(n).count) => Eq/refl();
 
         Io/pure(())
         "#,
     );
     let row = elaborated
-        .split("let /row")
+        .split("def /row")
         .nth(1)
         .expect("the row is printed");
 
@@ -341,13 +341,13 @@ fn a_solution_met_against_a_projection_off_a_local_definition_is_that_projection
             a: Nat,
         }
 
-        let make(n: Nat) -> P =>
+        def make(n: Nat) -> P =>
             match n
             | 0 => P { a = 0 }
             | m + 1 => P { a = m }
             end;
 
-        pub let row(n: Nat) -> {} =>
+        pub def row(n: Nat) -> {} =>
             let p = make(n);
             let _: Eq()(p.a, p.a) = Eq/refl();
             ();
@@ -356,7 +356,7 @@ fn a_solution_met_against_a_projection_off_a_local_definition_is_that_projection
         "#,
     );
     let row = elaborated
-        .split("let /row")
+        .split("def /row")
         .nth(1)
         .expect("the row is printed");
 
@@ -378,7 +378,7 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
         use /std/{Nat, Eq, Io, prove}
         use /std/Bool/{Holds}
 
-        let doubled(m: Nat, count: Nat) -> Nat =>
+        def doubled(m: Nat, count: Nat) -> Nat =>
             match count | 0 => m | k + 1 => 2 * doubled(m, k) end;
 
         struct Scale(n: Nat): Type {
@@ -387,7 +387,7 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
             joined: Eq()(n, doubled(2 * half + 1, count)),
         }
 
-        let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
+        def of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
             match 0 < n
             | true =>
                 let _ = Nat/DivMod/of(n, 2);
@@ -411,10 +411,10 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
             | false => match ok end
             end;
 
-        pub let same(n: Nat, ok: Holds(0 < n)) -> Eq()(of(n, @ok).count + 1, 1 + of(n, @ok).count) =>
+        pub def same(n: Nat, ok: Holds(0 < n)) -> Eq()(of(n, @ok).count + 1, 1 + of(n, @ok).count) =>
             Eq/refl();
 
-        pub let rebuilt(n: Nat, ok: Holds(0 < n), m: Nat, e: Eq()(m, n))
+        pub def rebuilt(n: Nat, ok: Holds(0 < n), m: Nat, e: Eq()(m, n))
             -> Eq()(m, doubled(2 * of(n, @ok).half + 1, of(n, @ok).count)) =>
             Eq/trans(e, of(n, @ok).joined);
 
@@ -433,7 +433,7 @@ fn a_recursion_a_solution_names_is_itself() {
         use /std/{Nat, Eq, Io, prove}
         use /std/Bool/{Holds}
 
-        let doubled(m: Nat, count: Nat) -> Nat =>
+        def doubled(m: Nat, count: Nat) -> Nat =>
             match count | 0 => m | k + 1 => 2 * doubled(m, k) end;
 
         struct Scale(n: Nat): Type {
@@ -442,7 +442,7 @@ fn a_recursion_a_solution_names_is_itself() {
             joined: Eq()(n, doubled(2 * half + 1, count)),
         }
 
-        let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
+        def of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
             match 0 < n
             | true =>
                 let _ = Nat/DivMod/of(n, 2);
@@ -466,7 +466,7 @@ fn a_recursion_a_solution_names_is_itself() {
                 end
             | false => match ok end
             end;
-        pub let same(n: Nat, ok: Holds(0 < n)) -> Nat =>
+        pub def same(n: Nat, ok: Holds(0 < n)) -> Nat =>
             let commuted: Eq()(of(n, @ok).count + 1, 1 + of(n, @ok).count) = Eq/refl();
             of(n, @ok).count;
 
@@ -486,19 +486,19 @@ fn a_lists_unknown_tail_is_solved_to_what_the_other_side_has_left() {
         | swap(@x : T, @y : T, @l : List(T)) : ([y, x, ..l], [x, y, ..l])
         end
 
-        let tail_of(@T : Type, @h : T, @l : List(T), p : Eq()([h, ..l], [h, ..l])) -> List(T) =>
+        def tail_of(@T : Type, @h : T, @l : List(T), p : Eq()([h, ..l], [h, ..l])) -> List(T) =>
             l;
 
-        let longer_prefix(x : Nat, y : Nat, t : List(Nat)) -> List(Nat) =>
+        def longer_prefix(x : Nat, y : Nat, t : List(Nat)) -> List(Nat) =>
             tail_of(Eq/refl(@_, @[y, x, ..t]));
 
-        let two_tails(x : Nat, a : List(Nat), b : List(Nat)) -> List(Nat) =>
+        def two_tails(x : Nat, a : List(Nat), b : List(Nat)) -> List(Nat) =>
             tail_of(Eq/refl(@_, @[x, ..a, ..b]));
 
-        let literal(x : Nat, y : Nat) -> List(Nat) =>
+        def literal(x : Nat, y : Nat) -> List(Nat) =>
             tail_of(Eq/refl(@List(Nat), @[y, x]));
 
-        let _past_a_concatenation(
+        def _past_a_concatenation(
             a : Nat,
             b : Nat,
             c : List(Nat),
@@ -506,10 +506,10 @@ fn a_lists_unknown_tail_is_solved_to_what_the_other_side_has_left() {
         ) -> Swapped()([a, b, ..c, ..d], [b, a, ..c, ..d]) =>
             Swapped/swap();
 
-        let _of_a_closed_list : Swapped()([2, 1, 3], [1, 2, 3]) =
+        def _of_a_closed_list : Swapped()([2, 1, 3], [1, 2, 3]) =
             Swapped/swap();
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let lengths =
                 List/map(
                     [longer_prefix(1, 2, [3]), two_tails(1, [2], [3]), literal(1, 2)],
@@ -533,7 +533,7 @@ fn a_list_shorter_than_its_constructors_index_is_refused() {
         | swap(@x : T, @y : T, @l : List(T)) : ([y, x, ..l], [x, y, ..l])
         end
 
-        let wrong : Swapped()([1], [1]) =
+        def wrong : Swapped()([1], [1]) =
             Swapped/swap();
 
         /std/Io/pure(())
@@ -559,9 +559,9 @@ fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
             @ok: Holds(low <= z),
         }
 
-        let both(@A: Type, @v: A, a: Eq(@A)(v, v), b: Eq(@A)(v, v)) -> Nat => 0;
+        def both(@A: Type, @v: A, a: Eq(@A)(v, v), b: Eq(@A)(v, v)) -> Nat => 0;
 
-        let f(y: Nat, z: Nat) -> Nat =>
+        def f(y: Nat, z: Nat) -> Nat =>
             let g = Eq/refl();
             match y <= z
             | true => let r: Eq(@Le(z))(Le { low = y }, Le { low = y }) = Eq/refl(); both(g, r)
@@ -588,9 +588,9 @@ fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
             @ok: Holds(low <= z),
         }
 
-        let both(@A: Type, @v: A, a: Eq(@A)(v, v), b: Eq(@A)(v, v)) -> Nat => 0;
+        def both(@A: Type, @v: A, a: Eq(@A)(v, v), b: Eq(@A)(v, v)) -> Nat => 0;
 
-        let f(y: Nat, z: Nat) -> Nat =>
+        def f(y: Nat, z: Nat) -> Nat =>
             match y <= z
             | true => let g = Eq/refl(); let r: Eq(@Le(z))(Le { low = y }, Le { low = y }) = Eq/refl(); both(g, r)
             | false => 0
@@ -614,14 +614,14 @@ fn an_implicit_solves_to_what_a_type_comes_to_past_a_binder() {
             r#"
             use /std/{Nat, Bool, List, print}
 
-            let K(k: Nat) -> Type => Nat;
-            let F(k: Nat) -> Type => match k | 0 => Nat | _ => Bool end;
-            let flag: Bool = true;
-            let D(k: Nat) -> Type => match flag | true => Nat | false => Bool end;
-            let G(m: Nat, k: Nat) -> Type => match m | 0 => Nat | _ => Bool end;
-            let give(${given}k: Nat) -> List(${answer}) => [];
-            let open(@A: Type, body: (k: Nat) -> A) -> A => body(0);
-            let entry(${parameters}) -> Nat => List/length(open((k) => give(${handing}k)));
+            def K(k: Nat) -> Type => Nat;
+            def F(k: Nat) -> Type => match k | 0 => Nat | _ => Bool end;
+            def flag: Bool = true;
+            def D(k: Nat) -> Type => match flag | true => Nat | false => Bool end;
+            def G(m: Nat, k: Nat) -> Type => match m | 0 => Nat | _ => Bool end;
+            def give(${given}k: Nat) -> List(${answer}) => [];
+            def open(@A: Type, body: (k: Nat) -> A) -> A => body(0);
+            def entry(${parameters}) -> Nat => List/length(open((k) => give(${handing}k)));
 
             print(Nat/to_str(entry(${handed})))
             "#,
@@ -652,8 +652,8 @@ fn a_proof_left_out_ahead_of_its_proposition_is_sought_at_either_sort() {
             r#"
             use /std/{Nat, Bool}
             use /std/Bool/{Holds}
-            let given(@P: ${sort}, @h: P, _: (P) -> Nat) -> Nat => 1;
-            let f(n: Nat) -> Nat => ${body};
+            def given(@P: ${sort}, @h: P, _: (P) -> Nat) -> Nat => 1;
+            def f(n: Nat) -> Nat => ${body};
             /std/print("")
             "#,
             sort,
@@ -690,11 +690,11 @@ fn an_implicit_solved_past_a_binder_is_told_as_the_value_it_comes_to() {
         r#"
         use /std/{Nat, Bool, Str, List}
 
-        let wide: Bool = true;
-        let Cell(k: Nat) -> Type => match wide | true => Nat | false => Str end;
-        let give(k: Nat) -> List(Cell(k)) => [];
-        let open(@A: Type, body: (k: Nat) -> A) -> A => body(0);
-        let r: ? = open((k) => give(k));
+        def wide: Bool = true;
+        def Cell(k: Nat) -> Type => match wide | true => Nat | false => Str end;
+        def give(k: Nat) -> List(Cell(k)) => [];
+        def open(@A: Type, body: (k: Nat) -> A) -> A => body(0);
+        def r: ? = open((k) => give(k));
 
         /std/print("ok")
         "#,

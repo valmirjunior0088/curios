@@ -37,13 +37,13 @@ fn chained(name: &str, body: &str) -> Temporary {
     write(
         &root,
         "mid/lib.crs",
-        "use /std/{Nat}\nuse /base/{x}\n\npub let g(n: Nat) -> Nat => x(n);\n",
+        "use /std/{Nat}\nuse /base/{x}\n\npub def g(n: Nat) -> Nat => x(n);\n",
     );
     write(&root, "top/curios.toml", &beside("top", Some("mid")));
     write(
         &root,
         "top/lib.crs",
-        "use /std/{Eq}\nuse /mid/{g}\n\npub let p: Eq()(g(0), 1) = Eq/refl();\n",
+        "use /std/{Eq}\nuse /mid/{g}\n\npub def p: Eq()(g(0), 1) = Eq/refl();\n",
     );
     write(&root, "exe.crs", "use /std/{Io}\n\nIo/pure(())\n");
 

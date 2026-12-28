@@ -2,21 +2,21 @@ use /std/{Bool, Eq}
 use /std/Bool/{True, Holds}
 
 --- True when both are.
-pub let and(a: Bool, b: Bool) -> Bool =>
+pub def and(a: Bool, b: Bool) -> Bool =>
     match a | true => b | false => false end;
 
 -- `&&` matches on its first operand, so these two hold by its definition and nothing else of it does: `b && true` is `b` by cases on `b`.
 --- `true` first: `true && b` is `b`.
-pub let true_l(b: Bool) -> Eq()(true && b, b) =>
+pub def true_l(b: Bool) -> Eq()(true && b, b) =>
     Eq/refl();
 
 --- `false` first: `false && b` is `false`.
-pub let false_l(b: Bool) -> Eq()(false && b, false) =>
+pub def false_l(b: Bool) -> Eq()(false && b, false) =>
     Eq/refl();
 
 -- By cases on `a`, since `&&` reduces at each.
 --- Two decisions that hold, as one: `a && b` holds where `a` does and `b` does.
-pub let both(a: Bool, b: Bool, p: Holds(a), q: Holds(b)) -> Holds(a && b) =>
+pub def both(a: Bool, b: Bool, p: Holds(a), q: Holds(b)) -> Holds(a && b) =>
     match a
     | true => q
     | false => match p end
@@ -24,11 +24,11 @@ pub let both(a: Bool, b: Bool, p: Holds(a), q: Holds(b)) -> Holds(a && b) =>
 
 -- By cases on `a`, as [`both`] is.
 --- The first of two decisions that hold as one: `a` holds where `a && b` does.
-pub let first(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(a) =>
+pub def first(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(a) =>
     match a | true => True/qed() | false => p end;
 
 --- The second of them: `b` holds where `a && b` does.
-pub let second(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(b) =>
+pub def second(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(b) =>
     match a
     | true => p
     | false => match p end

@@ -19,7 +19,7 @@ pub induct Settled: pub Type
 | failed(Io/Error/Reason)
 end
 
-let errors: List({Nat, Io/Error/Reason}) =
+def errors: List({Nat, Io/Error/Reason}) =
     [
         (/sys/status/not_found, Io/Error/not_found()),
         (/sys/status/permission_denied, Io/Error/permission_denied()),
@@ -59,14 +59,14 @@ let errors: List({Nat, Io/Error/Reason}) =
         (/sys/status/no_more_processes, Io/Error/no_more_processes())];
 
 --- The status `code` names: one of the named statuses, or a failure `other` with the errno the host passed through.
-pub let of(code: Nat) -> Status =>
+pub def of(code: Nat) -> Status =>
     match
     | code == /sys/status/would_block => Status/blocked()
     | _ => Status/settled(settled_of(code))
     end;
 
 -- Why `code` says an operation failed, by `table`: its row's where one names it, the errno it carries where it is at the base of that lane or past it, and a reply the library does not know where it is neither.
-let failure_of(table: List({Nat, Io/Error/Reason}), code: Nat) -> Io/Error/Reason =>
+def failure_of(table: List({Nat, Io/Error/Reason}), code: Nat) -> Io/Error/Reason =>
     match List/find(table, (entry: {Nat, Io/Error/Reason}) => entry.0 == code)
     | some(entry) => entry.1
     | none(), /sys/status/other_base <= code => Io/Error/other(code - /sys/status/other_base)
@@ -74,7 +74,7 @@ let failure_of(table: List({Nat, Io/Error/Reason}), code: Nat) -> Io/Error/Reaso
     end;
 
 --- How an operation that did not wait ended, by its `code`.
-let settled_of(code: Nat) -> Settled =>
+def settled_of(code: Nat) -> Settled =>
     match
     | code == /sys/status/ok => Settled/ok()
     | code == /sys/status/eof => Settled/ended()
@@ -82,14 +82,14 @@ let settled_of(code: Nat) -> Settled =>
     end;
 
 --- Nothing where `code` is `ok`, and the failure it names otherwise: what a reading asks of a reply before it reads its payload. A read's end or a wait, which a reply read so cannot answer, is a reply its row rules out.
-pub let succeeded(code: Nat) -> Io/Try(Io/Error, {}) =>
+pub def succeeded(code: Nat) -> Io/Try(Io/Error, {}) =>
     match of(code)
     | settled(s) => answer(s)
     | blocked() => Io/Try/raise(Io/Error/of(Io/Error/invalid_reply()))
     end;
 
 --- Nothing where the operation did what it was asked, and the failure it names otherwise: what a reading answers once its operation settled. A read's end, which a reply read so cannot answer, is a reply its row rules out.
-pub let answer(s: Settled) -> Io/Try(Io/Error, {}) =>
+pub def answer(s: Settled) -> Io/Try(Io/Error, {}) =>
     match s
     | ok() => Io/Try/pure(())
     | failed(why) => Io/Try/raise(Io/Error/of(why))
@@ -97,13 +97,13 @@ pub let answer(s: Settled) -> Io/Try(Io/Error, {}) =>
     end;
 
 -- Every failure the wire names decodes to a case of its own: a status the wire's list gains is refused until `errors` names it.
-let _every_failure_the_wire_names_decodes_to_a_case_of_its_own: Holds(
+def _every_failure_the_wire_names_decodes_to_a_case_of_its_own: Holds(
     List/all(/sys/status/failures, (code: Nat) =>
         match of(code) | settled(failed(other(_))) => false | _ => true end)) =
     True/qed();
 
 -- A code below the errno lane that no row names carries no errno: it is a reply the library does not know, and never the system's error zero, whatever the table comes to leave out.
-let _a_code_below_the_base_that_no_row_names_is_an_invalid_reply: Holds(
+def _a_code_below_the_base_that_no_row_names_is_an_invalid_reply: Holds(
     match failure_of([], /sys/status/not_found)
     | invalid_reply() => true
     | _ => false

@@ -23,9 +23,9 @@ fn the_closing_instance_alone_is_refused(verdicts: &[Refusal]) -> bool {
 /// `/D` at level 2 is a type whose unfolding overflows a level's offset: `D.{2}` is well typed at `Type 1`, and reducing it is refused by `Reduce`.
 const AN_ARGUMENT_THAT_ERRORS_BESIDE_THE_ONE_READ: &str = r#"
 #{universe_context = {parameter_count = 1}}
-let /D : #{level = 1} Type =
+def /D : #{level = 1} Type =
     ((x: #{level = u + 4294967294} Type) => #BoolType)(#NatType);
-let /lemma : (
+def /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
         ((x: #{level = 1} Type, b: #BoolType) => b)(
@@ -70,7 +70,7 @@ induct /Pk: pub Type
 | mk(p: /std/Bool/Holds(true), b: #BoolType)
 end
 #{rec = /stall}
-let /stall : (n: #NatType) -> /std/Bool/Holds(true) =
+def /stall : (n: #NatType) -> /std/Bool/Holds(true) =
     (n: #NatType) =>
         #{goal = /std/Bool/Holds(true)} match n
         | 0 =>
@@ -78,7 +78,7 @@ let /stall : (n: #NatType) -> /std/Bool/Holds(true) =
         | k + 1 =>
             /stall(k)
         end;
-let /lemma : (
+def /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
         #{goal = #BoolType, cases = {family = /Pk}}
@@ -128,7 +128,7 @@ fn a_proof_payload_and_a_let_bound_proof_are_left_as_written_beside_the_data_rea
 /// `/W` at level 0 is a recursion counting `10^11` down, which no budget evaluates.
 const A_WITNESS_AT_AN_INSTANCE_BESIDE_THE_DATA_READ: &str = r#"
 #{rec = /count}
-let /count : (n: #NatType) -> #NatType =
+def /count : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n
         | 0 =>
@@ -137,9 +137,9 @@ let /count : (n: #NatType) -> #NatType =
             /count(k)
         end;
 #{universe_context = {parameter_count = 1}}
-let /W : #NatType =
+def /W : #NatType =
     /count(100000000000);
-let /lemma : (
+def /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
         ((use w: #NatType, b: #BoolType) => b)(
@@ -189,7 +189,7 @@ induct /R2: (n: #NatType, m: #NatType) -> pub Prop
 | mk(x: #NatType, y: #NatType): (x, y)
 end
 #{rec = /stall_r2}
-let /stall_r2 : (n: #NatType) -> #{node = InductType} /R2()(5, 9) =
+def /stall_r2 : (n: #NatType) -> #{node = InductType} /R2()(5, 9) =
     (n: #NatType) =>
         #{goal = #{node = InductType} /R2()(5, 9)} match n
         | 0 =>
@@ -198,7 +198,7 @@ let /stall_r2 : (n: #NatType) -> #{node = InductType} /R2()(5, 9) =
             /stall_r2(k)
         end;
 #{rec = /stall_same}
-let /stall_same : (n: #NatType) -> #{node = InductType} /Same()(true, true) =
+def /stall_same : (n: #NatType) -> #{node = InductType} /Same()(true, true) =
     (n: #NatType) =>
         #{goal = #{node = InductType} /Same()(true, true)} match n
         | 0 =>
@@ -206,7 +206,7 @@ let /stall_same : (n: #NatType) -> #{node = InductType} /Same()(true, true) =
         | k + 1 =>
             /stall_same(k)
         end;
-let /lemma : (
+def /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
         #{
@@ -289,7 +289,7 @@ const A_MATCH_STATING_ANOTHER_INSTANCE: &str = r#"
 induct /R2: (n: #NatType, m: #NatType) -> pub Prop
 | mk(x: #NatType, y: #NatType): (x, y)
 end
-let /elsewhere : /std/Bool/Holds(
+def /elsewhere : /std/Bool/Holds(
     #{
         goal = #BoolType,
         cases = {family = /R2, 
@@ -328,14 +328,14 @@ fn a_match_stating_an_instance_its_scrutinee_does_not_have_is_refused_where_it_i
 
 /// `/second` answers its second argument, and `/pick(x)` names the binder it would be contracted over.
 const LITERALS_THAT_ONLY_LOOK_LIKE_ETA_REDEXES: &str = r#"
-let /second : (a: #BoolType, b: #BoolType) -> #BoolType =
+def /second : (a: #BoolType, b: #BoolType) -> #BoolType =
     (a: #BoolType, b: #BoolType) =>
         b;
-let /pick : (a: #BoolType) -> (b: #BoolType) -> #BoolType =
+def /pick : (a: #BoolType) -> (b: #BoolType) -> #BoolType =
     (a: #BoolType) =>
         (b: #BoolType) =>
             /std/Bool/or(a, b);
-let /lemma : (
+def /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
         /std/Bool/or(
@@ -382,12 +382,12 @@ fn a_literal_that_only_looks_like_an_eta_redex_is_applied_as_it_is() {
 /// `/D` as above: `D.{2}` is well typed and its reduction is refused.
 const AN_ARM_OVER_A_PARAMETER_AN_IMPLICIT_AND_AN_ERROR: &str = r#"
 #{universe_context = {parameter_count = 1}}
-let /D : #{level = 1} Type =
+def /D : #{level = 1} Type =
     ((x: #{level = u + 4294967294} Type) => #BoolType)(#NatType);
 induct /Bx(A: Type): pub #{level = 2} Type
 | mk(@n: #BoolType, t: #{level = 1} Type, a: A, b: #BoolType)
 end
-let /lemma : (
+def /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
         #{goal = #BoolType, cases = {family = /Bx}}
@@ -443,7 +443,7 @@ fn an_arm_binds_a_constructed_values_payload_in_order_past_a_parameter_and_an_im
 /// `parity(3)` is 1 and `parity(4)` is 0.
 const TWO_CALLS_AT_BOTH_DEMANDS_IN_ONE_RUN: &str = r#"
 #{rec = /parity}
-let /parity : (n: #NatType) -> #NatType =
+def /parity : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
         match n
@@ -452,7 +452,7 @@ let /parity : (n: #NatType) -> #NatType =
         | k + 1 =>
             #NatSub(1, /parity(k))
         end;
-let /lemma : (
+def /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
         /std/Bool/or(
@@ -504,10 +504,10 @@ fn two_recursive_calls_reached_at_both_demands_in_one_run_keep_their_own_values(
 
 /// `/dispatch` ignores its local argument, so `dispatch(c0)` resolves to `3 <= 2`, which names no local, and the arm at `true` is one reduction never takes.
 const AN_ARM_UNDER_A_DISPATCH_RESOLVING_TO_A_CLOSED_COMPARISON: &str = r#"
-let /dispatch : (y: #BoolType) -> #BoolType =
+def /dispatch : (y: #BoolType) -> #BoolType =
     (y: #BoolType) =>
         #NatLe(3, 2);
-let /w : {
+def /w : {
     f: (c0: #BoolType) -> #BoolType,
     p: /std/Bool/Holds(#NatLe(3, 2))
 } =
@@ -551,7 +551,7 @@ fn an_arm_whose_dispatch_resolves_to_a_closed_comparison_leaves_nothing_the_decl
 /// `f(1)` matches on a fold of `[5]` whose step returns its accumulator, so the fold answers `f(0)`, which is `0`, and the match `7`; the same fold over `member(3)` answers `0`, so `c3`'s and `S`'s types are their arms at `0`, and over `pair(3)` it answers `(0, 1)`.
 const A_MATCH_OR_A_PROJECTION_ON_A_FOLD_THAT_ANSWERS_A_RECURSIVE_CALL: &str = r#"
 #{rec = /f}
-let /f : (n: #NatType) -> #NatType =
+def /f : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
         match n
@@ -566,10 +566,10 @@ let /f : (n: #NatType) -> #NatType =
                 9
             end
         end;
-let /y : /std/Bool/Holds(#NatEql(/f(1), 7)) =
+def /y : /std/Bool/Holds(#NatEql(/f(1), 7)) =
     /std/Bool/True/qed();
 #{rec = /member}
-let /member : (n: #NatType) -> #NatType =
+def /member : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
         match n
@@ -578,7 +578,7 @@ let /member : (n: #NatType) -> #NatType =
         | k + 1 =>
             /member(k)
         end;
-let /c3 : #{goal = Type}
+def /c3 : #{goal = Type}
     match #ListFold(#NatType, #NatType, #List(#NatType, [5]), /member(3), (a: #NatType, b: #NatType) => b)
     | 0 =>
         #BoolType
@@ -586,7 +586,7 @@ let /c3 : #{goal = Type}
         #NatType
     end =
     true;
-let /S : #{goal = #{level = 1} Type}
+def /S : #{goal = #{level = 1} Type}
     match #ListFold(#NatType, #NatType, #List(#NatType, [5]), /member(3), (a: #NatType, b: #NatType) => b)
     | 0 =>
         Type
@@ -594,10 +594,10 @@ let /S : #{goal = #{level = 1} Type}
         Type
     end =
     #BoolType;
-let /s : /S =
+def /s : /S =
     true;
 #{rec = /pair}
-let /pair : (n: #NatType) -> {#NatType, #NatType} =
+def /pair : (n: #NatType) -> {#NatType, #NatType} =
     (n: #NatType) =>
         #{goal = {#NatType, #NatType}}
         match n
@@ -606,7 +606,7 @@ let /pair : (n: #NatType) -> {#NatType, #NatType} =
         | k + 1 =>
             /pair(k)
         end;
-let /p : /std/Bool/Holds(
+def /p : /std/Bool/Holds(
     #NatEql(
         (#ListFold(#NatType, {#NatType, #NatType}, #List(#NatType, [5]), /pair(3), (a: #NatType, b: {#NatType, #NatType}) => b)).0,
         0
@@ -634,7 +634,7 @@ fn a_match_or_a_projection_forces_the_call_a_fold_answers() {
 /// `f(n)` counts `n` down through an intrinsic's operand, `f(k) + 1` at each successor, a recursion that descends, and `w` states a family at `f` of ten million to be one at one more.
 const A_DEEP_CALL_COMPARED_WITH_ONE_MORE: &str = r#"
 #{rec = /f}
-let /f : (n: #NatType) -> #NatType =
+def /f : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
         match n
@@ -643,7 +643,7 @@ let /f : (n: #NatType) -> #NatType =
         | k + 1 =>
             #NatAdd(/f(k), 1)
         end;
-let /w : (P: (n: #NatType) -> Type, p: P(/f(10000000))) -> P(#NatAdd(/f(10000000), 1)) =
+def /w : (P: (n: #NatType) -> Type, p: P(/f(10000000))) -> P(#NatAdd(/f(10000000), 1)) =
     (P: (n: #NatType) -> Type, p: P(/f(10000000))) =>
         p;
 /std/Bool/True/qed()
@@ -676,14 +676,14 @@ induct /F: (n: #NatType) -> pub Type
 | c(): (0)
 end
 #{rec = /loop}
-let /loop : (u: {}) -> #{node = InductType} /F()(1) =
+def /loop : (u: {}) -> #{node = InductType} /F()(1) =
     (u: {}) => /loop(u);
-let /forged : #{node = InductType} /std/Bool/False() =
+def /forged : #{node = InductType} /std/Bool/False() =
     #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /F}}
     match /loop(())
     | c() => /std/Bool/True/qed()
     end;
-let /typed : #{goal = Prop, cases = {family = /F}} match /loop(()) | c() => #{node = InductType} /std/Bool/True() end =
+def /typed : #{goal = Prop, cases = {family = /F}} match /loop(()) | c() => #{node = InductType} /std/Bool/True() end =
     /std/Bool/True/qed();
 /forged
 "#;

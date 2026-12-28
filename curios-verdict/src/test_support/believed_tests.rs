@@ -66,7 +66,7 @@ end
     let verdicts = put(
         &history,
         r"
-let /down : (
+def /down : (
     b:
         #{node = InductType, universes = {levels = [1]}}
         /lib/Big()
@@ -97,8 +97,8 @@ let /down : (
 fn a_proof_unfolding_a_definition_an_edit_moved_is_judged_again() {
     let unit = |value: u8| {
         fill!(
-            r"let /lib/c : #NatType = ${value};
-let /lib/p :
+            r"def /lib/c : #NatType = ${value};
+def /lib/p :
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
     /sys/Eq(#NatType)(/lib/c, 0) =
     (
@@ -128,7 +128,7 @@ let /lib/p :
 /// `/app/p` unfolds `/mid/m`, a unit that does not move, into `/lib/c`, which an edit moves: both bodies were read by `p`'s judgment, so the read of `/lib` is asked again.
 #[test]
 fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judged_again() {
-    let lib = |value: u8| fill!("use /std/{Nat}\n\npub let c: Nat = ${value};\n", value);
+    let lib = |value: u8| fill!("use /std/{Nat}\n\npub def c: Nat = ${value};\n", value);
     let mut history = History::new();
     history
         .step("lib", WrittenIn::Program, &lib(0))
@@ -137,7 +137,7 @@ fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judge
         .step(
             "mid",
             WrittenIn::Program,
-            "use /std/{Nat}\nuse /lib/{c}\n\npub let m: Nat = c;\n",
+            "use /std/{Nat}\nuse /lib/{c}\n\npub def m: Nat = c;\n",
         )
         .expect("the middle unit builds");
     history
@@ -145,7 +145,7 @@ fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judge
             "app",
             WrittenIn::CoreText,
             r"
-let /app/p :
+def /app/p :
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
     /sys/Eq(#NatType)(/mid/m, 0) =
     (
@@ -172,13 +172,13 @@ let /app/p :
 /// The unit of `w`, a number for each number, which ends or loops, and `t`, which computes by it.
 fn verdict_moved(looping: bool) -> String {
     let w = match looping {
-        false => "let /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => 0;",
+        false => "def /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => 0;",
         true => {
-            "#{rec = /lib/w, inhabitant = () => (n: #NatType) => 0}\nlet /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => /lib/w(n);"
+            "#{rec = /lib/w, inhabitant = () => (n: #NatType) => 0}\ndef /lib/w : (n: #NatType) -> #NatType = (n: #NatType) => /lib/w(n);"
         }
     };
 
-    fill!("${w}\nlet /lib/t : #NatType = /lib/w(0);\n", w)
+    fill!("${w}\ndef /lib/t : #NatType = /lib/w(0);\n", w)
 }
 
 /// The edit moves `w`'s verdict and nothing else `t` reads, a verdict a signature's digest holds. Filed total as before, a call of `t` that never returns would be dropped as one that would have.
@@ -206,7 +206,7 @@ induct /lib/Q: (
 ) -> pub Prop
 | qa(): (/lib/T/a())
 end
-let /lib/f : (
+def /lib/f : (
     t:
         #{node = InductType}
         /lib/T()
@@ -254,12 +254,12 @@ fn a_match_over_a_family_an_edit_gave_a_case_is_judged_again() {
 /// `/lib/Q`, the proposition `q` spells, and `/lib/t`, which proves it by `True`'s proof: `t` stored after `Q`, or ahead of it where `t_first`.
 fn q_and_t(q: &str, t_first: bool) -> String {
     let q = fill!(
-        r"let /lib/Q : Prop =
+        r"def /lib/Q : Prop =
     ${q};
 ",
         q
     );
-    let t = r"let /lib/t : /lib/Q =
+    let t = r"def /lib/t : /lib/Q =
     /sys/Bool/True/qed();
 ";
 
@@ -302,11 +302,11 @@ fn a_declaration_an_edit_moved_past_its_reader_is_unbound_where_the_reader_is_ju
 fn declarations_renamed_into_each_others_places_are_compared_by_their_names() {
     let unit = |first: (&str, &str), second: (&str, &str)| {
         fill!(
-            r"let ${first_name} : Prop =
+            r"def ${first_name} : Prop =
     ${first_value};
-let ${second_name} : Prop =
+def ${second_name} : Prop =
     ${second_value};
-let /lib/t : /lib/Q =
+def /lib/t : /lib/Q =
     /sys/Bool/True/qed();
 ",
             first_name = first.0,
@@ -345,7 +345,7 @@ let /lib/t : /lib/Q =
 fn a_name_declared_under_a_mount_its_unit_does_not_claim_is_asked_of_the_unit_that_holds_it() {
     let declared = |q: &str| {
         fill!(
-            r"let /b/Q : Prop =
+            r"def /b/Q : Prop =
     ${q};
 ",
             q
@@ -359,7 +359,7 @@ fn a_name_declared_under_a_mount_its_unit_does_not_claim_is_asked_of_the_unit_th
         .step(
             "b",
             WrittenIn::CoreText,
-            r"let /b/t : /b/Q =
+            r"def /b/t : /b/Q =
     /sys/Bool/True/qed();
 ",
         )
@@ -384,7 +384,7 @@ fn kinds(q: &str, tested: bool) -> String {
     let check = match tested {
         true => {
             r"#{kind = Test}
-let /lib/check : /lib/Q =
+def /lib/check : /lib/Q =
     /sys/Bool/True/qed();
 "
         }
@@ -392,9 +392,9 @@ let /lib/check : /lib/Q =
     };
 
     fill!(
-        r"let /lib/Q : Prop =
+        r"def /lib/Q : Prop =
     ${q};
-${check}let /lib/t : /lib/Q =
+${check}def /lib/t : /lib/Q =
     /sys/Bool/True/qed();
 ",
         q,
@@ -460,11 +460,11 @@ fn a_proof_over_its_unit_compiled_for_the_other_kind_is_judged_again_where_what_
 /// `/lib/Q`, the proposition `q` spells, `/lib/t`, which proves it, and `/lib/filler`, the proposition `filler` spells.
 fn beside_filler(q: &str, filler: &str) -> String {
     fill!(
-        r"let /lib/Q : Prop =
+        r"def /lib/Q : Prop =
     ${q};
-let /lib/t : /lib/Q =
+def /lib/t : /lib/Q =
     /sys/Bool/True/qed();
-let /lib/filler : Prop =
+def /lib/filler : Prop =
     ${filler};
 ",
         q,
@@ -533,7 +533,7 @@ fn session_library(edited: bool) -> String {
     };
 
     fill!(
-        "use /std/Bool/{False, True}\n\npub let Q: Prop = True;\n\npub let t: Q = True/qed();\n\npub let filler: Prop = ${filler};\n",
+        "use /std/Bool/{False, True}\n\npub def Q: Prop = True;\n\npub def t: Q = True/qed();\n\npub def filler: Prop = ${filler};\n",
         filler
     )
 }
@@ -593,7 +593,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
 
     let refused = with_prelude(|prelude| {
         let predecessors = Predecessors::over(prelude);
-        let text = r"let /lib/Q : Prop =
+        let text = r"def /lib/Q : Prop =
     /sys/Bool/False;
 "
         .parse::<CoreFile>()
@@ -632,15 +632,15 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
 #[test]
 fn a_declaration_stored_ahead_of_what_it_reads_is_refused_over_its_baseline() {
     let ordered = "\
-let /lib/Q : Prop =
+def /lib/Q : Prop =
     /sys/Bool/True;
-let /lib/t : /lib/Q =
+def /lib/t : /lib/Q =
     /sys/Bool/True/qed();
 ";
     let reordered = "\
-let /lib/t : /lib/Q =
+def /lib/t : /lib/Q =
     /sys/Bool/True/qed();
-let /lib/Q : Prop =
+def /lib/Q : Prop =
     /sys/Bool/True;
 ";
     let undeclared = |stepped: &Result<(), Stopped>| {
@@ -773,17 +773,17 @@ pub induct N: pub Type
 | s(p: N)
 end
 
-pub let depth(n: N) -> Nat =>
+pub def depth(n: N) -> Nat =>
     match n
     | z() => 0
     | s(p) => depth(p) + 1
     end;
 
-pub let no_fix_nat(n: Nat, e: Eq()(n, n + 1)) -> False =>
+pub def no_fix_nat(n: Nat, e: Eq()(n, n + 1)) -> False =>
     let h: Holds(n + 1 < n + 1) = Eq/subst((m: Nat) => Holds(m < n + 1), e, prove());
     prove(@False);
 
-pub let no_fix(n: N, e: Eq()(n, N/s(n))) -> False =>
+pub def no_fix(n: N, e: Eq()(n, N/s(n))) -> False =>
     no_fix_nat(depth(n), Eq/cong(depth, e));
 ";
 
@@ -795,7 +795,7 @@ fn applying(below: bool) -> &'static str {
 use /std/{Nat}
 use /base/{N}
 
-pub let apply(x: Nat, k: (Nat) -> N) -> N =>
+pub def apply(x: Nat, k: (Nat) -> N) -> N =>
     match x
     | 0 => N/z()
     | n + 1 => match apply(n, k) | z() => k(n) | s(_) => k(n) end
@@ -807,7 +807,7 @@ pub let apply(x: Nat, k: (Nat) -> N) -> N =>
 use /std/{Nat}
 use /base/{N}
 
-pub let apply(x: Nat, k: (Nat) -> N) -> N =>
+pub def apply(x: Nat, k: (Nat) -> N) -> N =>
     match x
     | 0 => k(0)
     | n + 1 => apply(n, k)
@@ -823,7 +823,7 @@ use /std/{Nat}
 use /base/{N}
 use /lib/{apply}
 
-pub let loop(x: Nat) -> N =>
+pub def loop(x: Nat) -> N =>
     apply(x, (y) => N/s(loop(y)));
 ";
 
@@ -910,7 +910,7 @@ fn applying_field(below: bool) -> &'static str {
 use /std/{Nat}
 use /base/{N}
 
-pub let apply(x: Nat, k: {(Nat) -> N}) -> N =>
+pub def apply(x: Nat, k: {(Nat) -> N}) -> N =>
     match x
     | 0 => N/z()
     | n + 1 => match apply(n, k) | z() => k.0(n) | s(_) => k.0(n) end
@@ -922,7 +922,7 @@ pub let apply(x: Nat, k: {(Nat) -> N}) -> N =>
 use /std/{Nat}
 use /base/{N}
 
-pub let apply(x: Nat, k: {(Nat) -> N}) -> N =>
+pub def apply(x: Nat, k: {(Nat) -> N}) -> N =>
     match x
     | 0 => k.0(0)
     | n + 1 => apply(n, k)
@@ -938,7 +938,7 @@ use /std/{Nat}
 use /base/{N}
 use /lib/{apply}
 
-pub let loop(x: Nat) -> N =>
+pub def loop(x: Nat) -> N =>
     apply(x, ((y) => N/s(loop(y)),));
 ";
 
@@ -993,16 +993,16 @@ fn forwarding(identity: bool) -> String {
         "\
 use /base/{N}
 
-pub let fwd(n: N) -> N =>
+pub def fwd(n: N) -> N =>
     ${body};
 
-pub let apply(x: N, k: (N) -> N) -> N =>
+pub def apply(x: N, k: (N) -> N) -> N =>
     match x
     | z() => N/z()
     | s(p) => match apply(p, k) | z() => k(fwd(p)) | s(_) => k(fwd(p)) end
     end;
 
-pub let loop(x: N) -> N =>
+pub def loop(x: N) -> N =>
     apply(x, (y) => N/s(loop(y)));
 ",
         body,
@@ -1064,7 +1064,7 @@ fn iterating(edited: bool) -> String {
 
     fill!(
         "${carrier}
-pub let each(x: N, k: (N) -> N) -> N =>
+pub def each(x: N, k: (N) -> N) -> N =>
     match x
     | z() => N/z()
     | s(p) => match each(p, k) | z() => k(${at}) | s(_) => k(${at}) end
@@ -1079,7 +1079,7 @@ pub let each(x: N, k: (N) -> N) -> N =>
 const APPLYING_THROUGH_A_WITNESS: &str = "\
 use /base/{N, Down}
 
-pub let apply(x: N, k: (N) -> N) -> N =>
+pub def apply(x: N, k: (N) -> N) -> N =>
     match x
     | z() => N/z()
     | s(p) => match apply(p, k) | z() => k(Down/down(p)) | s(_) => k(Down/down(p)) end
@@ -1090,7 +1090,7 @@ pub let apply(x: N, k: (N) -> N) -> N =>
 const APPLYING_THROUGH_EACH: &str = "\
 use /base/{N, each}
 
-pub let apply(x: N, k: (N) -> N) -> N =>
+pub def apply(x: N, k: (N) -> N) -> N =>
     match x
     | z() => N/z()
     | s(p) => match apply(p, k) | z() => each(x, (y) => k(y)) | s(_) => each(x, (y) => k(y)) end
@@ -1102,7 +1102,7 @@ const LOOPING_THROUGH_APPLY_AT_N: &str = "\
 use /base/{N}
 use /lib/{apply}
 
-pub let loop(x: N) -> N =>
+pub def loop(x: N) -> N =>
     apply(x, (y) => N/s(loop(y)));
 ";
 
@@ -1143,7 +1143,7 @@ fn reached_through_a_definition(value: &str) -> String {
     fill!(
         r"
 #{universe_context = {parameter_count = 1}}
-let /lib/D: #{level = u + 1} Type =
+def /lib/D: #{level = u + 1} Type =
     ${value};
 
 #{universe_context = {parameter_count = 1}}
@@ -1157,7 +1157,7 @@ end
 
 /// `/lib/F.{1}` read at `/lib/F.{0}`.
 const F_LOWERED: &str = r"
-let /coerce: (x: #{node = InductType, universes = {levels = [1]}} /lib/F()) -> #{node = InductType, universes = {levels = [0]}} /lib/F() =
+def /coerce: (x: #{node = InductType, universes = {levels = [1]}} /lib/F()) -> #{node = InductType, universes = {levels = [0]}} /lib/F() =
     (x: #{node = InductType, universes = {levels = [1]}} /lib/F()) => x;
 0
 ";
@@ -1217,7 +1217,7 @@ end
 
 /// `/f/F.{1}` read at `/f/F.{0}`.
 const F_OVER_E_LOWERED: &str = r"
-let /coerce: (x: #{node = InductType, universes = {levels = [1]}} /f/F()) -> #{node = InductType, universes = {levels = [0]}} /f/F() =
+def /coerce: (x: #{node = InductType, universes = {levels = [1]}} /f/F()) -> #{node = InductType, universes = {levels = [0]}} /f/F() =
     (x: #{node = InductType, universes = {levels = [1]}} /f/F()) => x;
 0
 ";

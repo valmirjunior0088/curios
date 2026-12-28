@@ -3,11 +3,11 @@ use /std/Char/{Valid}
 use /std/Bool/{True, Holds}
 
 -- A run is read as the seven bytes `curios-unicode` packs it in: its first scalar in three, its last in three, least significant first, then its class's code.
-let _a_run_is_seven_bytes: Holds(/sys/unicode/run == 7) =
+def _a_run_is_seven_bytes: Holds(/sys/unicode/run == 7) =
     True/qed();
 
 -- A record is read as the seventeen bytes `curios-unicode` packs it in: its first scalar in three, its last in three, the step between the scalars it maps, how many characters each becomes, then three targets in three bytes each.
-let _a_record_is_seventeen_bytes: Holds(/sys/unicode/record == 17) =
+def _a_record_is_seventeen_bytes: Holds(/sys/unicode/record == 17) =
     True/qed();
 
 -- The records of a table a search has not ruled out.
@@ -18,12 +18,12 @@ struct Span(records: Nat): Type {
 }
 
 -- The number the three bytes of `t` from `at` spell, least significant first.
-let number(t: Bytes, at: Nat, @fits: Holds(at + 3 <= Bytes/length(t))) -> Nat =>
+def number(t: Bytes, at: Nat, @fits: Holds(at + 3 <= Bytes/length(t))) -> Nat =>
     Byte/to_nat(Bytes/get(t, at)) + 256 * Byte/to_nat(Bytes/get(t, at + 1))
         + 65536 * Byte/to_nat(Bytes/get(t, at + 2));
 
 -- The place of the record holding `key`, or `none` where none does: a search by halves over `records` records that ascend and never meet, reading each one's first and last key by `first` and `last` — a scalar, or a pair of them as one number.
-let find(
+def find(
     records: Nat,
     first: (i: Nat/Below(records)) -> Nat,
     last: (i: Nat/Below(records)) -> Nat,
@@ -48,7 +48,7 @@ let find(
         Span(records) { lo = 0, hi = records });
 
 --- The code `table`'s run holding `c` gives it, or `missing` where no run does: a search by halves over the runs of a table `/sys/unicode` holds, which ascend and never meet.
-pub let class(table: Bytes, missing: Nat, c: Char) -> Nat =>
+pub def class(table: Bytes, missing: Nat, c: Char) -> Nat =>
     let runs = Bytes/length(table) / 7;
     let split = Nat/DivMod/of(Bytes/length(table), 7);
     match find(
@@ -63,7 +63,7 @@ pub let class(table: Bytes, missing: Nat, c: Char) -> Nat =>
     end;
 
 --- Whether a run of `table`, a binary property's, holds `c`: each of its runs has code `1`, and a character no run holds has none.
-pub let held(table: Bytes, c: Char) -> Bool =>
+pub def held(table: Bytes, c: Char) -> Bool =>
     class(table, 0, c) != 0;
 
 -- A record of a mapping as its seventeen bytes spell it: it covers `first` through `last` stepping by `step`, each scalar becoming `count` characters — the first `target` moved as far as the scalar is from `first`, then `second` and `third`.
@@ -78,7 +78,7 @@ struct Record: Type {
 }
 
 -- The record of `table` at `i`, or `none` past its last. A fact about a record is stated as a match on this one call, so that where a lookup matches on the same call the fact is about the record its arm binds, and nothing is unfolded to read it.
-let record_at(table: Bytes, i: Nat) -> Option(Record) =>
+def record_at(table: Bytes, i: Nat) -> Option(Record) =>
     match 17 * i + 17 <= Bytes/length(table)
     | true =>
         Option/some(
@@ -94,7 +94,7 @@ let record_at(table: Bytes, i: Nat) -> Option(Record) =>
     end;
 
 -- A record is there at every index whose seventeen bytes the table holds.
-let present(
+def present(
     table: Bytes,
     i: Nat,
     fits: Holds(17 * i + 17 <= Bytes/length(table)),
@@ -105,32 +105,32 @@ let present(
     end;
 
 -- Whether a record's shape is one: it covers at least one scalar, steps forward, and makes each one to three characters.
-let shaped(r: Record) -> Bool =>
+def shaped(r: Record) -> Bool =>
     r.first <= r.last && 1 <= r.step && 1 <= r.count && r.count <= 3;
 
 -- Whether every character a record makes is a scalar value: the first target's range, moved as far as the record reaches, and the other two.
-let onto_scalars(r: Record) -> Bool =>
+def onto_scalars(r: Record) -> Bool =>
     Valid/scalars(r.target, r.target + (r.last - r.first)) && Valid/scalars(r.second, r.second)
         && Valid/scalars(r.third, r.third);
 
 -- Whether a record lands among the scalars.
-let lands(r: Record) -> Bool =>
+def lands(r: Record) -> Bool =>
     shaped(r) && onto_scalars(r);
 
 -- Whether the record of `table` at `i` lands among the scalars.
-let record_lands(table: Bytes, i: Nat) -> Bool =>
+def record_lands(table: Bytes, i: Nat) -> Bool =>
     match record_at(table, i) | some(r) => lands(r) | none() => false end;
 
 --- Whether every record of `table`, a mapping's, lands among the scalars: decided by reading each, so `Holds(every_record_lands(table))` at a table `/sys/unicode` holds is discharged by reduction when `/std` is built.
-pub let every_record_lands(table: Bytes) -> Bool =>
+pub def every_record_lands(table: Bytes) -> Bool =>
     Nat/all_below(Bytes/length(table) / 17, (i) => record_lands(table, i));
 
 -- Whether `code` is one of the scalars a record covering it from `first`, stepping by `step`, steps through.
-let stepped(code: Nat, first: Nat, step: Nat, positive: Holds(1 <= step)) -> Bool =>
+def stepped(code: Nat, first: Nat, step: Nat, positive: Holds(1 <= step)) -> Bool =>
     (code - first) % step == 0;
 
 -- What a record's first target becomes for `code`, moved as far as `code` is from the record's first: a scalar value, since the target's range is one and `code` lies no further than the record's last.
-let moved(
+def moved(
     target: Nat,
     first: Nat,
     last: Nat,
@@ -152,7 +152,7 @@ let moved(
                 prove()) };
 
 -- What a record that lands among the scalars states of its shape: the conjuncts `shaped` decides, before the last.
-let counted(
+def counted(
     r: Record,
     fact: Holds(lands(r)),
 ) -> Holds(r.first <= r.last && 1 <= r.step && 1 <= r.count) =>
@@ -162,18 +162,18 @@ let counted(
         Bool/and/first(shaped(r), onto_scalars(r), fact));
 
 -- That a record that lands among the scalars steps forward.
-let steps_of(r: Record, fact: Holds(lands(r))) -> Holds(1 <= r.step) =>
+def steps_of(r: Record, fact: Holds(lands(r))) -> Holds(1 <= r.step) =>
     Bool/and/second(
         r.first <= r.last,
         1 <= r.step,
         Bool/and/first(r.first <= r.last && 1 <= r.step, 1 <= r.count, counted(r, fact)));
 
 -- That a record that lands among the scalars makes at least one character.
-let counts_of(r: Record, fact: Holds(lands(r))) -> Holds(1 <= r.count) =>
+def counts_of(r: Record, fact: Holds(lands(r))) -> Holds(1 <= r.count) =>
     Bool/and/second(r.first <= r.last && 1 <= r.step, 1 <= r.count, counted(r, fact));
 
 -- What a record that lands among the scalars states of its first two targets.
-let leading(
+def leading(
     r: Record,
     fact: Holds(lands(r)),
 ) -> Holds(
@@ -184,7 +184,7 @@ let leading(
         Bool/and/second(shaped(r), onto_scalars(r), fact));
 
 -- That a record's first target, moved as far as the record reaches, stays among the scalars.
-let range_of(
+def range_of(
     r: Record,
     fact: Holds(lands(r)),
 ) -> Holds(Valid/scalars(r.target, r.target + (r.last - r.first))) =>
@@ -194,21 +194,21 @@ let range_of(
         leading(r, fact));
 
 -- That a record's second target is a scalar value.
-let second_of(r: Record, fact: Holds(lands(r))) -> Valid(r.second) =>
+def second_of(r: Record, fact: Holds(lands(r))) -> Valid(r.second) =>
     Bool/and/second(
         Valid/scalars(r.target, r.target + (r.last - r.first)),
         Valid/scalars(r.second, r.second),
         leading(r, fact));
 
 -- That a record's third target is a scalar value.
-let third_of(r: Record, fact: Holds(lands(r))) -> Valid(r.third) =>
+def third_of(r: Record, fact: Holds(lands(r))) -> Valid(r.third) =>
     Bool/and/second(
         Valid/scalars(r.target, r.target + (r.last - r.first)) && Valid/scalars(r.second, r.second),
         Valid/scalars(r.third, r.third),
         Bool/and/second(shaped(r), onto_scalars(r), fact));
 
 -- The characters a record that lands among the scalars makes of `code`, one it covers: its first target moved as far as `code` is from the record's first, then the others it makes. Each fact is read off `fact` by a lemma of its own rather than proved again here, so that no one declaration's check decides them all.
-let made_by(code: Nat, r: Record, fact: Holds(lands(r)), before: Holds(code <= r.last)) -> Str =>
+def made_by(code: Nat, r: Record, fact: Holds(lands(r)), before: Holds(code <= r.last)) -> Str =>
     let one = Str/of_char(moved(r.target, r.first, r.last, code, range_of(r, fact), before));
     let two = Str/of_char(Char { code = r.second, @valid = second_of(r, fact) });
     let three = Str/of_char(Char { code = r.third, @valid = third_of(r, fact) });
@@ -220,7 +220,7 @@ let made_by(code: Nat, r: Record, fact: Holds(lands(r)), before: Holds(code <= r
     end;
 
 -- What a record that lands among the scalars maps `c` to: where `c` is one of the scalars it steps through, the characters it makes of it; any other character stays itself.
-let onto(c: Char, r: Record, fact: Holds(lands(r))) -> Str =>
+def onto(c: Char, r: Record, fact: Holds(lands(r))) -> Str =>
     let code = Char/to_nat(c);
     match r.first <= code
     | false => Str/of_char(c)
@@ -236,7 +236,7 @@ let onto(c: Char, r: Record, fact: Holds(lands(r))) -> Str =>
     end;
 
 --- What `c` becomes under the mapping `table` packs, every record of which lands among the scalars: the characters of the record that covers it, or `c` itself where none does.
-pub let mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char) -> Str =>
+pub def mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char) -> Str =>
     let records = Bytes/length(table) / 17;
     let split = Nat/DivMod/of(Bytes/length(table), 17);
     match find(
@@ -260,26 +260,26 @@ pub let mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char
     end;
 
 -- An entry of a decomposition is read as the seven bytes `curios-unicode` packs it in: its scalar in three, least significant first, the place its characters start among the decomposition's in three, then how many there are.
-let _an_entry_is_seven_bytes: Holds(/sys/unicode/entry == 7) =
+def _an_entry_is_seven_bytes: Holds(/sys/unicode/entry == 7) =
     True/qed();
 
 -- A composite is read as the nine bytes `curios-unicode` packs it in: the first character of the pair it composes from in three, the second in three, then itself in three.
-let _a_composite_is_nine_bytes: Holds(/sys/unicode/composite == 9) =
+def _a_composite_is_nine_bytes: Holds(/sys/unicode/composite == 9) =
     True/qed();
 
 -- Whether the three bytes at the `i`th place of `scalars` spell a scalar value.
-let scalar_lands(scalars: Bytes, i: Nat) -> Bool =>
+def scalar_lands(scalars: Bytes, i: Nat) -> Bool =>
     match 3 * i + 3 <= Bytes/length(scalars)
     | true => Valid/scalars(number(scalars, 3 * i), number(scalars, 3 * i))
     | false => false
     end;
 
 --- Whether every place of `scalars`, three bytes each, spells a scalar value: decided by reading each, so `Holds(every_scalar_lands(scalars))` at a table `/sys/unicode` holds is discharged by reduction when `/std` is built.
-pub let every_scalar_lands(scalars: Bytes) -> Bool =>
+pub def every_scalar_lands(scalars: Bytes) -> Bool =>
     Nat/all_below(Bytes/length(scalars) / 3, (i) => scalar_lands(scalars, i));
 
 -- The character at the `i`th place of `scalars`, every place of which spells a scalar value.
-let scalar_at(
+def scalar_at(
     scalars: Bytes,
     landing: Holds(every_scalar_lands(scalars)),
     i: Nat,
@@ -298,7 +298,7 @@ let scalar_at(
     end;
 
 -- Whether the entry of `entries` at `i` names places of `scalars` alone: it starts at one and runs no further than the last.
-let entry_within(entries: Bytes, scalars: Bytes, i: Nat) -> Bool =>
+def entry_within(entries: Bytes, scalars: Bytes, i: Nat) -> Bool =>
     match 7 * i + 7 <= Bytes/length(entries)
     | true =>
         number(entries, 7 * i + 3) + Byte/to_nat(Bytes/get(entries, 7 * i + 6))
@@ -307,11 +307,11 @@ let entry_within(entries: Bytes, scalars: Bytes, i: Nat) -> Bool =>
     end;
 
 --- Whether every entry of `entries` names places of `scalars` alone: decided by reading each, so it is discharged by reduction at the tables `/sys/unicode` holds when `/std` is built.
-pub let every_entry_within(entries: Bytes, scalars: Bytes) -> Bool =>
+pub def every_entry_within(entries: Bytes, scalars: Bytes) -> Bool =>
     Nat/all_below(Bytes/length(entries) / 7, (i) => entry_within(entries, scalars, i));
 
 -- The `length` characters of `scalars` from its place `start`, which run no further than its last.
-let spelled(
+def spelled(
     scalars: Bytes,
     landing: Holds(every_scalar_lands(scalars)),
     start: Nat,
@@ -327,7 +327,7 @@ let spelled(
     end;
 
 --- What `c` decomposes to under the decomposition `entries` and `scalars` pack, every place of which spells a scalar value and every entry of which names places `scalars` holds: the characters its entry names, or `none` where it has none.
-pub let decomposition(
+pub def decomposition(
     entries: Bytes,
     scalars: Bytes,
     landing: Holds(every_scalar_lands(scalars)),
@@ -364,22 +364,22 @@ pub let decomposition(
     end;
 
 -- Whether the composite of `table` at `i` is a scalar value.
-let composite_lands(table: Bytes, i: Nat) -> Bool =>
+def composite_lands(table: Bytes, i: Nat) -> Bool =>
     match 9 * i + 9 <= Bytes/length(table)
     | true => Valid/scalars(number(table, 9 * i + 6), number(table, 9 * i + 6))
     | false => false
     end;
 
 --- Whether every composite of `table` is a scalar value: decided by reading each, so it is discharged by reduction at the table `/sys/unicode` holds when `/std` is built.
-pub let every_composite_lands(table: Bytes) -> Bool =>
+pub def every_composite_lands(table: Bytes) -> Bool =>
     Nat/all_below(Bytes/length(table) / 9, (i) => composite_lands(table, i));
 
 -- The pair of the composite of `table` at `i` as one number, its first character's code point the more significant: the order the composites ascend in.
-let pair_key(table: Bytes, i: Nat, @fits: Holds(9 * i + 9 <= Bytes/length(table))) -> Nat =>
+def pair_key(table: Bytes, i: Nat, @fits: Holds(9 * i + 9 <= Bytes/length(table))) -> Nat =>
     number(table, 9 * i) * 0x110000 + number(table, 9 * i + 3);
 
 --- The character `a` then `b` compose to under the composites `table` packs, every one of which is a scalar value: the composite the pair names, or `none` where it names none.
-pub let composite(
+pub def composite(
     table: Bytes,
     landing: Holds(every_composite_lands(table)),
     a: Char,

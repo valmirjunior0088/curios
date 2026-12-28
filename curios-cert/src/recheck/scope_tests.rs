@@ -23,10 +23,10 @@ fn over_the_environment(text: &str) -> Rechecked<Definitions> {
 
 /// `shadowed : Bool = true`, and `reader : Nat = shadowed`.
 const SHADOWING: &str = r#"
-let /shadowed: #BoolType =
+def /shadowed: #BoolType =
     true;
 
-let /reader: #NatType =
+def /reader: #NatType =
     /shadowed;
 "#;
 
@@ -156,7 +156,7 @@ fn a_mounted_familys_carrier_is_read_by_the_certifier_and_not_by_its_entry() {
 
 /// `reader : Nat = shadowed`.
 const READER: &str = r#"
-let /reader: #NatType =
+def /reader: #NatType =
     /shadowed;
 "#;
 
@@ -188,7 +188,7 @@ fn a_declaration_equal_to_the_environments_is_refused_for_its_name() {
 
 /// `Shadowed : Nat = 0`, a definition under the name [`JUDGED_ENVIRONMENT`] declares a family by.
 const DEFINITION_UNDER_THE_FAMILY: &str = r#"
-let /Shadowed: #NatType =
+def /Shadowed: #NatType =
     0;
 "#;
 
@@ -213,10 +213,10 @@ fn a_definition_under_a_name_the_environment_declares_a_family_by_is_refused() {
 /// One group of two constants, `shadowed` and `fresh`: the first under a name [`JUDGED_ENVIRONMENT`] holds, the second under none.
 const GROUP_HELD_IN_PART: &str = r#"
 #{rec = /shadowed}
-let /shadowed: #NatType =
+def /shadowed: #NatType =
     0;
 #{rec = /shadowed}
-let /fresh: #NatType =
+def /fresh: #NatType =
     0;
 "#;
 
@@ -245,10 +245,10 @@ induct /Holds: pub Prop
 | qed()
 end
 
-let /p: Prop =
+def /p: Prop =
     #{node = InductType} /Holds();
 
-let /thm: /p =
+def /thm: /p =
     #{node = Variant} /Holds/qed();
 ${again}
 /thm
@@ -257,17 +257,17 @@ ${again}
 
 /// A second `p : Prop = ((x : Holds) => Absurd)(thm)`.
 const THE_STATEMENT_AGAIN: &str = r#"
-let /p: Prop =
+def /p: Prop =
     ((x: #{node = InductType} /Holds()) => #{node = InductType} /Absurd())(/thm);
 "#;
 
 /// One group of two constants, both named `shadowed`.
 const A_GROUP_NAMING_A_MEMBER_TWICE: &str = r#"
 #{rec = /shadowed}
-let /shadowed: #NatType =
+def /shadowed: #NatType =
     0;
 #{rec = /shadowed}
-let /shadowed: #NatType =
+def /shadowed: #NatType =
     0;
 "#;
 
@@ -353,7 +353,7 @@ fn a_registry_entry_mounted_twice_is_a_construction_bug() {
 /// `alias : Type = Nat`, as a unit in scope holds it, with `${decorator}` stating its mark and the sort its value inhabits.
 const ALIAS: &str = r#"
 ${decorator}
-let /alias: Type =
+def /alias: Type =
     #NatType;
 "#;
 
@@ -377,7 +377,7 @@ fn only_mismatched(verdicts: &[Refusal], symbol: &str) -> bool {
 
 /// `three : alias = 3`.
 const THREE: &str = r#"
-let /three: /alias =
+def /three: /alias =
     3;
 "#;
 
@@ -398,7 +398,7 @@ const COERCE: &str = r#"
 induct /Idx: (i: /alias) -> pub Type
 end
 
-let /coerce: (x: /alias, y: /alias, v: #{node = InductType} /Idx()(y)) ->
+def /coerce: (x: /alias, y: /alias, v: #{node = InductType} /Idx()(y)) ->
     #{node = InductType}
     /Idx()(x) =
     (x: /alias, y: /alias, v: #{node = InductType} /Idx()(y)) => v;
@@ -422,9 +422,9 @@ fn a_mounted_definition_marked_a_proof_publishes_no_value_sort() {
 
 /// The reflection a library states its bounds in, declared again under the name the registry knows it by and true of every decision, and the reflection again under a name of the module's own, `/G`, by which every byte is below 256 with nothing written: were a bound stated by that name, a byte narrowed from 300 would carry its own by `qed`, and `/G` at it is `/G(300 < 256)`, which is `False`.
 const HOLDS_RESTATED_TO_GAUGE_A_BYTE: &str = r#"
-let /std/Bool/Holds : (b: #BoolType) -> Prop =
+def /std/Bool/Holds : (b: #BoolType) -> Prop =
     (b: #BoolType) => /std/Bool/True;
-let /G : (b2: #BoolType) -> Prop =
+def /G : (b2: #BoolType) -> Prop =
     (b3: #BoolType) =>
         #{goal = Prop}
         match b3

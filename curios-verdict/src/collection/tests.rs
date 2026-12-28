@@ -41,9 +41,9 @@ fn umbrella(name: &str) -> Temporary {
         &[
             ("curios.toml", &members("\"app\", \"base\"")),
             ("app/curios.toml", "name = \"app\"\n"),
-            ("app/lib.crs", "pub let word : /std/Str = \"app\";\n"),
+            ("app/lib.crs", "pub def word : /std/Str = \"app\";\n"),
             ("base/curios.toml", "name = \"base\"\n"),
-            ("base/lib.crs", "pub let word : /std/Str = \"base\";\n"),
+            ("base/lib.crs", "pub def word : /std/Str = \"base\";\n"),
             ("entry.crs", "/std/print(\"\")\n"),
         ],
     )

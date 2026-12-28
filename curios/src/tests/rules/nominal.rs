@@ -25,7 +25,7 @@ fn types_that_reach_one_another_are_one_item_and_a_type_and_a_definition_are_non
     )
     .refused(&[
         ("| b(a: A)\n", "| b(a: Alias)\n"),
-        ("induct B:", "let Alias: Type = A;\n\n        induct B:"),
+        ("induct B:", "def Alias: Type = A;\n\n        induct B:"),
     ])
     .by_elaborator_in("/A", |error| {
         matches!(error, Error::DeclarationCycle { .. })
@@ -41,13 +41,13 @@ fn a_former_is_typed_as_its_entry_spells_it() {
             held: A,
         }
 
-        let boxing: (A: Type) -> Type = Box;
+        def boxing: (A: Type) -> Type = Box;
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("let boxing: (A: Type) -> Type", "let boxing: Type")])
+    .refused(&[("def boxing: (A: Type) -> Type", "def boxing: Type")])
     .by_elaborator_in("/boxing", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });

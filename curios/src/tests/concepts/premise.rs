@@ -18,15 +18,15 @@ fn a_struct_under_a_premise_is_built_read_and_witnessed() {
             value: V,
             agrees: (K) -> Bool
         }
-        let slot(@K: Type, use Key(K), @V: Type, key: K, value: V) -> Slot(K, V) =>
+        def slot(@K: Type, use Key(K), @V: Type, key: K, value: V) -> Slot(K, V) =>
             Slot { key = key, value = value, agrees = (other) => Key/same(key, other) };
-        let holds(@K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
+        def holds(@K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
             Key/same(at.key, key);
         satisfy (@K: Type, use Key(K), @V: Type, use Show(V)) -> Show(Slot(K, V)) {
             show(at) => Show/show(at.value)
         }
-        let one: Slot(Nat, Str) = slot(1, "one");
-        let written: Slot(Nat, Str) = Slot { key = 2, value = "two", agrees = (other) => false };
+        def one: Slot(Nat, Str) = slot(1, "one");
+        def written: Slot(Nat, Str) = Slot { key = 2, value = "two", agrees = (other) => false };
         let headed = Slot(Nat, Str) { key = 3, value = "three", agrees = (other) => true };
         print(Str/concat(
             Str/concat(Bool/to_str(holds(one, 1)), Bool/to_str(holds(written, 1))),
@@ -51,7 +51,7 @@ fn an_inductive_under_a_premise_is_built_and_matched() {
         | done()
         | link(K, V, Chain(K, V))
         end
-        let find(@K: Type, use Key(K), @V: Type, chain: Chain(K, V), key: K, otherwise: V) -> V =>
+        def find(@K: Type, use Key(K), @V: Type, chain: Chain(K, V), key: K, otherwise: V) -> V =>
             match chain
             | done() => otherwise
             | link(at, value, rest) => match
@@ -59,7 +59,7 @@ fn an_inductive_under_a_premise_is_built_and_matched() {
                 | _ => find(rest, key, otherwise)
                 end
             end;
-        let chain: Chain(Nat, Str) = Chain/link(1, "one", Chain/link(2, "two", Chain/done()));
+        def chain: Chain(Nat, Str) = Chain/link(1, "one", Chain/link(2, "two", Chain/done()));
         print(Str/concat(find(chain, 2, "none"), find(chain, 3, "none")))
         "#;
 
@@ -81,12 +81,12 @@ fn a_struct_under_a_premise_is_destructured_and_updated() {
             key: K,
             value: V
         }
-        let value_of(@K: Type, use Key(K), @V: Type, at: Slot(K, V)) -> V =>
+        def value_of(@K: Type, use Key(K), @V: Type, at: Slot(K, V)) -> V =>
             let Slot { key = key, value = value } = at;
             value;
-        let swap(@K: Type, use Key(K), @V: Type, at: Slot(K, V), value: V) -> Slot(K, V) =>
+        def swap(@K: Type, use Key(K), @V: Type, at: Slot(K, V), value: V) -> Slot(K, V) =>
             Slot { ..at, value = value };
-        let one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
+        def one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
         print(Str/concat(value_of(one), value_of(swap(one, "uno"))))
         "#;
 
@@ -116,8 +116,8 @@ fn a_type_under_a_premise_derives() {
         satisfy (@K: Type, use Key(K), @V: Type, use Eql(K), use Eql(V)) -> Eql(Slot(K, V)) { .. }
         satisfy (@K: Type, use Key(K), @V: Type, use Spell(K), use Spell(V)) -> Spell(Slot(K, V)) { .. }
         satisfy (@K: Type, use Key(K), @V: Type, use Spell(K), use Spell(V)) -> Spell(Chain(K, V)) { .. }
-        let one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
-        let chain: Chain(Nat, Str) = Chain/link(1, "one", Chain/done());
+        def one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
+        def chain: Chain(Nat, Str) = Chain/link(1, "one", Chain/done());
         print(Str/concat(Bool/to_str(one == one), Str/concat(Spell/spell(one), Spell/spell(chain))))
         "#;
 
@@ -142,9 +142,9 @@ fn two_dictionaries_make_two_types() {
             key: K,
             value: V
         }
-        let other: Key(Nat) = Key { same(a, b) => false };
-        let one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
-        let wrong: Slot(Nat, use other, Str) = one;
+        def other: Key(Nat) = Key { same(a, b) => false };
+        def one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
+        def wrong: Slot(Nat, use other, Str) = one;
         print("no")
         "#;
 
@@ -176,8 +176,8 @@ fn a_type_at_the_registered_dictionary_prints_as_written() {
             key: K,
             value: V
         }
-        let one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
-        let seen: ? = one;
+        def one: Slot(Nat, Str) = Slot { key = 1, value = "one" };
+        def seen: ? = one;
         print("no")
         "#;
 
@@ -244,14 +244,14 @@ fn a_type_naming_another_dictionary_is_read_under_it() {
             key: K,
             value: V
         }
-        let never: Key(Nat) = Key { same(a, b) => false };
+        def never: Key(Nat) = Key { same(a, b) => false };
         pub induct Chain(K: Type, use Key(K), V: Type): pub Type
         | done()
         | link(K, V, Chain(K, V))
         end
-        let holds(@K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
+        def holds(@K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
             Key/same(at.key, key);
-        let find(@K: Type, use Key(K), @V: Type, chain: Chain(K, V), key: K, otherwise: V) -> V =>
+        def find(@K: Type, use Key(K), @V: Type, chain: Chain(K, V), key: K, otherwise: V) -> V =>
             match chain
             | done() => otherwise
             | link(at, value, rest) => match
@@ -262,8 +262,8 @@ fn a_type_naming_another_dictionary_is_read_under_it() {
         satisfy (@K: Type, use Key(K), @V: Type) -> Show(Slot(K, V)) {
             show(at) => Bool/to_str(Key/same(at.key, at.key))
         }
-        let plain: Slot(Nat, Str) = Slot { key = 2, value = "two" };
-        let bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
+        def plain: Slot(Nat, Str) = Slot { key = 2, value = "two" };
+        def bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
         let headed = Slot(Nat, use never, Str) { key = 2, value = "two" };
         let chain: Chain(Nat, use never, Str) = Chain/link(@_, use never, 2, "two", Chain/done());
         print(Str/concat(
@@ -303,13 +303,13 @@ fn a_premise_is_named_through_the_witness_that_builds_a_dictionary() {
         satisfy (@A: Type, use Key(A)) -> Sized(Slot(Option(A))) {
             size(at) => match Key/same(at.key, at.key) | true => 1 | false => 0 end
         }
-        let never: Key(Nat) = Key { same(a, b) => false };
-        let made(@A: Type, use Key(A), key: A) -> Slot(Option(A)) =>
+        def never: Key(Nat) = Key { same(a, b) => false };
+        def made(@A: Type, use Key(A), key: A) -> Slot(Option(A)) =>
             Slot { key = Option/some(key) };
-        let through(@A: Type, use Key(A), at: Slot(Option(A))) -> Nat =>
+        def through(@A: Type, use Key(A), at: Slot(Option(A))) -> Nat =>
             Sized/size(at);
-        let one: Slot(Option(Nat)) = Slot { key = Option/some(1) };
-        let two: Slot(Option(Option(Nat))) = Slot { key = Option/some(Option/some(1)) };
+        def one: Slot(Option(Nat)) = Slot { key = Option/some(1) };
+        def two: Slot(Option(Option(Nat))) = Slot { key = Option/some(Option/some(1)) };
         print(Str/concat(
             Str/concat(Nat/to_str(Sized/size(one)), Nat/to_str(Sized/size(two))),
             Str/concat(
@@ -347,8 +347,8 @@ fn a_dictionary_no_witness_builds_names_no_premise() {
         satisfy (@A: Type, use Key(A)) -> Sized(Slot(Option(A))) {
             size(at) => 1
         }
-        let flat: Key(Option(Nat)) = Key { same(a, b) => true };
-        let odd: Slot(Option(Nat), use flat) = Slot { key = Option/some(1) };
+        def flat: Key(Option(Nat)) = Key { same(a, b) => true };
+        def odd: Slot(Option(Nat), use flat) = Slot { key = Option/some(1) };
         print(Nat/to_str(Sized/size(odd)))
         "#;
 
@@ -375,11 +375,11 @@ fn two_dictionaries_in_one_call_are_refused() {
             key: K,
             value: V
         }
-        let never: Key(Nat) = Key { same(a, b) => false };
-        let alike(@K: Type, use Key(K), @V: Type, left: Slot(K, V), right: Slot(K, V)) -> Bool =>
+        def never: Key(Nat) = Key { same(a, b) => false };
+        def alike(@K: Type, use Key(K), @V: Type, left: Slot(K, V), right: Slot(K, V)) -> Bool =>
             Key/same(left.key, right.key);
-        let plain: Slot(Nat, Str) = Slot { key = 2, value = "two" };
-        let bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
+        def plain: Slot(Nat, Str) = Slot { key = 2, value = "two" };
+        def bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
         print(Bool/to_str(alike(plain, bare)))
         "#;
 
@@ -399,17 +399,17 @@ fn a_premise_over_a_stuck_key_waits_for_the_argument_that_gives_it() {
         satisfy Key(Nat) {
             same(a, b) => a == b
         }
-        let never: Key(Nat) = Key { same(a, b) => false };
-        let Pick(b: Bool) -> Type => match b | true => Nat | false => Str end;
+        def never: Key(Nat) = Key { same(a, b) => false };
+        def Pick(b: Bool) -> Type => match b | true => Nat | false => Str end;
         induct Flag: (Bool) -> Type | flag(b: Bool): (b) end
-        let same_at(@b: Bool, use Key(Pick(b)), at: Flag(b), key: Pick(b)) -> Bool =>
+        def same_at(@b: Bool, use Key(Pick(b)), at: Flag(b), key: Pick(b)) -> Bool =>
             Key/same(key, key);
-        let same_after(@b: Bool, at: Flag(b), use Key(Pick(b)), key: Pick(b)) -> Bool =>
+        def same_after(@b: Bool, at: Flag(b), use Key(Pick(b)), key: Pick(b)) -> Bool =>
             Key/same(key, key);
-        let Shelf(b: Bool, use Key(Pick(b))) -> Type => List(Pick(b));
-        let on_shelf(@b: Bool, use Key(Pick(b)), at: Shelf(b), key: Pick(b)) -> Bool =>
+        def Shelf(b: Bool, use Key(Pick(b))) -> Type => List(Pick(b));
+        def on_shelf(@b: Bool, use Key(Pick(b)), at: Shelf(b), key: Pick(b)) -> Bool =>
             Key/same(key, key);
-        let shelved: Shelf(true, use never) = [1, 2];
+        def shelved: Shelf(true, use never) = [1, 2];
         print(Str/join([
             Bool/to_str(same_at(Flag/flag(true), 2)),
             Bool/to_str(same_at(@true, Flag/flag(true), 2)),
@@ -441,19 +441,19 @@ fn a_call_runs_under_the_dictionary_an_argument_names_wherever_its_key_is_fixed(
         | done()
         | link(K, V, Chain(K, V))
         end
-        let never: Key(Nat) = Key { same(a, b) => false };
-        let holds(@K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
+        def never: Key(Nat) = Key { same(a, b) => false };
+        def holds(@K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
             Key/same(at.key, key);
-        let holds_at(K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
+        def holds_at(K: Type, use Key(K), @V: Type, at: Slot(K, V), key: K) -> Bool =>
             Key/same(at.key, key);
-        let holds_after(@K: Type, key: K, use Key(K), @V: Type, at: Slot(K, V)) -> Bool =>
+        def holds_after(@K: Type, key: K, use Key(K), @V: Type, at: Slot(K, V)) -> Bool =>
             Key/same(at.key, key);
-        let heads(@K: Type, use Key(K), @V: Type, chain: Chain(K, V), key: K) -> Bool =>
+        def heads(@K: Type, use Key(K), @V: Type, chain: Chain(K, V), key: K) -> Bool =>
             match chain | done() => false | link(at, _, _) => Key/same(at, key) end;
-        let plain: Slot(Nat, Str) = Slot { key = 2, value = "two" };
-        let bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
-        let chain: Chain(Nat, use never, Str) = Chain/link(2, "two", Chain/done());
-        let two: Nat = 2;
+        def plain: Slot(Nat, Str) = Slot { key = 2, value = "two" };
+        def bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
+        def chain: Chain(Nat, use never, Str) = Chain/link(2, "two", Chain/done());
+        def two: Nat = 2;
         print(Str/join([
             Bool/to_str(holds(bare, 2)),
             Bool/to_str(holds(@Nat, bare, 2)),
@@ -484,7 +484,7 @@ fn a_superclass_is_the_registered_dictionary_whatever_a_field_names() {
         satisfy Hashy(Nat) {
             code(n) => n
         }
-        let other: Hashy(Nat) = Hashy { code(n) => 0 };
+        def other: Hashy(Nat) = Hashy { code(n) => 0 };
         pub struct Slot(K: Type, use Hashy(K), V: Type): pub Type {
             key: K,
             value: V
@@ -493,7 +493,7 @@ fn a_superclass_is_the_registered_dictionary_whatever_a_field_names() {
             use Hashy(K),
             sample: Slot(K, Nat),
         }
-        let odd: Slot(Nat, use other, Nat) = Slot { key = 1, value = 1 };
+        def odd: Slot(Nat, use other, Nat) = Slot { key = 1, value = 1 };
         satisfy Keyed(Nat) {
             sample = odd
         }

@@ -2,19 +2,19 @@ use /std/{Nat, Bool, Byte, Bytes, Eq, prove}
 use /std/Bool/{Holds}
 
 --- The bytes of a number's low part and of its high part, one run after the other: the low part's first where `low_first`, and last otherwise.
-pub let joined(low_first: Bool, low: Bytes, high: Bytes) -> Bytes =>
+pub def joined(low_first: Bool, low: Bytes, high: Bytes) -> Bytes =>
     match low_first
     | true => 0x[..low, ..high]
     | false => 0x[..high, ..low]
     end;
 
-let joined_none(low_first: Bool, high: Bytes) -> Eq()(joined(low_first, 0x[], high), high) =>
+def joined_none(low_first: Bool, high: Bytes) -> Eq()(joined(low_first, 0x[], high), high) =>
     match low_first
     | true => Eq/refl()
     | false => Bytes/concat/empty_r(high)
     end;
 
-let joined_assoc(
+def joined_assoc(
     low_first: Bool,
     a: Bytes,
     b: Bytes,
@@ -28,18 +28,18 @@ let joined_assoc(
     end;
 
 --- A number with its `w` low bytes taken off, a byte at a time.
-pub let down(n: Nat, w: Nat) -> Nat =>
+pub def down(n: Nat, w: Nat) -> Nat =>
     match w | 0 => n | v + 1 => down(n / 256, v) end;
 
 --- The `w` low bytes of a number, a byte at a time.
-pub let digits(low_first: Bool, n: Nat, w: Nat) -> Bytes =>
+pub def digits(low_first: Bool, n: Nat, w: Nat) -> Bytes =>
     match w
     | 0 => 0x[]
     | v + 1 => joined(low_first, 0x[Byte/low(n)], digits(low_first, n / 256, v))
     end;
 
 -- The low `pow(2, k)` bytes of a number: its two halves, each cut off by a shift and written at its width, so the number is written again once a level and not once a byte.
-let wide(low_first: Bool, n: Nat, k: Nat) -> Bytes =>
+def wide(low_first: Bool, n: Nat, k: Nat) -> Bytes =>
     match k
     | 0 => 0x[Byte/low(n)]
     | j + 1 =>
@@ -49,7 +49,7 @@ let wide(low_first: Bool, n: Nat, k: Nat) -> Bytes =>
     end;
 
 --- What `walk` writes of a number, a byte at a time and from a count of the bytes ahead of it, by halves: where the number has bytes past its low `pow(2, j)`, what is past them is written as `walk` would go on to, and they are written whole.
-pub let halved(low_first: Bool, walk: (Nat, Nat) -> Bytes, n: Nat, l: Nat, k: Nat) -> Bytes =>
+pub def halved(low_first: Bool, walk: (Nat, Nat) -> Bytes, n: Nat, l: Nat, k: Nat) -> Bytes =>
     match k
     | 0 => walk(n, l)
     | j + 1 =>
@@ -66,11 +66,11 @@ pub let halved(low_first: Bool, walk: (Nat, Nat) -> Bytes, n: Nat, l: Nat, k: Na
     end;
 
 --- A level whose width holds a number. Any would do, since [`halved`] is its walk at each.
-pub let start(n: Nat) -> Nat =>
+pub def start(n: Nat) -> Nat =>
     Nat/log2(Nat/bit_length(n) + 1) - 2;
 
 --- What is left of a number is at most the number.
-pub let down_at_most(n: Nat, w: Nat) -> Holds(down(n, w) <= n) =>
+pub def down_at_most(n: Nat, w: Nat) -> Holds(down(n, w) <= n) =>
     match w
     | 0 => Nat/le/refl(n)
     | v + 1 =>
@@ -81,7 +81,7 @@ pub let down_at_most(n: Nat, w: Nat) -> Holds(down(n, w) <= n) =>
     end;
 
 -- A multiple of 256 added to a number goes to its quotient, and leaves its remainder.
-let past(
+def past(
     n: Nat,
     x: Nat,
     r: Nat,
@@ -91,7 +91,7 @@ let past(
     Nat/DivMod/unique(n, 256, x + r / 256, r % 256, prove(), euclid.bounded);
 
 -- Past a multiple of the power at `w` bytes, those bytes are the ones of what is added to it, and what is left without them is the multiplier.
-let parts(
+def parts(
     low_first: Bool,
     q: Nat,
     r: Nat,
@@ -123,7 +123,7 @@ let parts(
     end;
 
 -- The low `a + b` bytes are the first `a`, and the `b` past them.
-let digits_join(
+def digits_join(
     low_first: Bool,
     n: Nat,
     a: Nat,
@@ -146,7 +146,7 @@ let digits_join(
     end;
 
 -- A shift takes off the bytes that are taken off one at a time, and what it leaves below it holds the same ones.
-let cut(
+def cut(
     low_first: Bool,
     n: Nat,
     w: Nat,
@@ -173,7 +173,7 @@ let cut(
                 rejoined,
                 taken.low));
 
-let wide_digits(
+def wide_digits(
     low_first: Bool,
     n: Nat,
     k: Nat,
@@ -197,7 +197,7 @@ let wide_digits(
     end;
 
 --- However many levels it is halved by, a number is written as its walk writes it. The walk is held to one law, `walked`: a number that reaches past its low `w` bytes has them written at their end, whatever is written of the rest.
-pub let halved_walks(
+pub def halved_walks(
     low_first: Bool,
     walk: (Nat, Nat) -> Bytes,
     walked: (

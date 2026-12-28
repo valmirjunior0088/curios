@@ -1,14 +1,14 @@
 use /std/{Bool, Eq}
 
 --- True when exactly one is.
-pub let xor(a: Bool, b: Bool) -> Bool =>
+pub def xor(a: Bool, b: Bool) -> Bool =>
     match a | true => Bool/not(b) | false => b end;
 
 -- `xor` matches on its first operand, so these two hold by its definition.
 --- `true` first: `xor(true, b)` is `Bool/not(b)`.
-pub let true_l(b: Bool) -> Eq()(xor(true, b), Bool/not(b)) =>
+pub def true_l(b: Bool) -> Eq()(xor(true, b), Bool/not(b)) =>
     Eq/refl();
 
 --- `false` first: `xor(false, b)` is `b`.
-pub let false_l(b: Bool) -> Eq()(xor(false, b), b) =>
+pub def false_l(b: Bool) -> Eq()(xor(false, b), b) =>
     Eq/refl();

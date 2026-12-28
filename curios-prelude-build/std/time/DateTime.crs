@@ -43,11 +43,11 @@ satisfy Spell(DateTime) {
 }
 
 --- The date-time as ISO 8601's extended format writes it: `2024-02-29T08:49:37`.
-pub let to_str(dt: DateTime) -> Str =>
+pub def to_str(dt: DateTime) -> Str =>
     iso8601/write_date_time(dt);
 
 --- The DateTime ISO 8601's extended format writes as `s`, or `none` for text that writes none.
-pub let try_of_str(s: Str) -> Option(DateTime) =>
+pub def try_of_str(s: Str) -> Option(DateTime) =>
     whole(iso8601/date_time(), s);
 
 satisfy Show(DateTime) {

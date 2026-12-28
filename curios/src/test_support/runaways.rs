@@ -45,11 +45,11 @@ fn denoted(leaves: u32) -> String {
         sum = format!("add({name}, {sum})");
     }
     let env = "(i: Nat) => match i | 0 => a | 1 => b | 2 => c | _ => d end";
-    format!("let claim(a: U, b: U, c: U, d: U) -> Eq()(denote({env}, {syntax}), {sum}) =>")
+    format!("def claim(a: U, b: U, c: U, d: U) -> Eq()(denote({env}, {syntax}), {sum}) =>")
 }
 
 const POWER: &str =
-    "let pw(n: Nat, c: Nat, y: Nat) -> Nat => match n | 0 => c | k + 1 => pw(k, c * y, y) end;";
+    "def pw(n: Nat, c: Nat, y: Nat) -> Nat => match n | 0 => c | k + 1 => pw(k, c * y, y) end;";
 
 /// A runaway as a whole program: its definitions, its one claim closed by `Eq/refl()`, and an entrypoint that reads none of them. A claim is written with its separator, `=` after a value's type and `=>` after a function's result.
 pub fn runaway(shape: Runaway) -> String {
@@ -58,92 +58,92 @@ pub fn runaway(shape: Runaway) -> String {
     let (imports, definitions, claim) = match shape {
         Runaway::Spin => (
             "Nat, Eq, Io",
-            "let spin(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => spin(k) end;".to_string(),
-            "let claim: Eq()(spin(100000000), 0) =".to_string(),
+            "def spin(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => spin(k) end;".to_string(),
+            "def claim: Eq()(spin(100000000), 0) =".to_string(),
         ),
         Runaway::Sums => (
             "Nat, Eq, Io",
-            "let f(c: Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(c + k, k) end;"
+            "def f(c: Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(c + k, k) end;"
                 .to_string(),
-            "let claim(x: Nat, y: Nat) -> Eq()(f(x, y), f(2, y)) =>".to_string(),
+            "def claim(x: Nat, y: Nat) -> Eq()(f(x, y), f(2, y)) =>".to_string(),
         ),
         Runaway::SumsApart => (
             "Nat, Eq, Io",
-            "let f(c: Nat, a: Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(c, a + k, k) end;"
+            "def f(c: Nat, a: Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(c, a + k, k) end;"
                 .to_string(),
-            "let claim(x: Nat, y: Nat) -> Eq()(f(x, 0, y), f(2, 0, y)) =>".to_string(),
+            "def claim(x: Nat, y: Nat) -> Eq()(f(x, 0, y), f(2, 0, y)) =>".to_string(),
         ),
         Runaway::SumsOfCalls => (
             "Nat, Eq, Io",
-            "let g(h: (Nat) -> Nat, s: (Nat) -> Nat, c: Nat, d: Nat, n: Nat) -> Nat =>\n    match n == 0 | true => 0 | false => g(h, s, c + h(d), s(d), n / 2) end;"
+            "def g(h: (Nat) -> Nat, s: (Nat) -> Nat, c: Nat, d: Nat, n: Nat) -> Nat =>\n    match n == 0 | true => 0 | false => g(h, s, c + h(d), s(d), n / 2) end;"
                 .to_string(),
-            "let claim(h: (Nat) -> Nat, s: (Nat) -> Nat, x: Nat, d: Nat, y: Nat)\n    -> Eq()(g(h, s, x, d, y), g(h, s, 2, d, y)) =>"
+            "def claim(h: (Nat) -> Nat, s: (Nat) -> Nat, x: Nat, d: Nat, y: Nat)\n    -> Eq()(g(h, s, x, d, y), g(h, s, 2, d, y)) =>"
                 .to_string(),
         ),
         Runaway::Halvings => (
             "Nat, Eq, Io",
-            "let g(c: Nat, n: Nat) -> Nat => match n == 0 | true => 0 | false => g(c, n / 2) end;"
+            "def g(c: Nat, n: Nat) -> Nat => match n == 0 | true => 0 | false => g(c, n / 2) end;"
                 .to_string(),
-            "let claim(x: Nat, y: Nat) -> Eq()(g(x, y), g(2, y)) =>".to_string(),
+            "def claim(x: Nat, y: Nat) -> Eq()(g(x, y), g(2, y)) =>".to_string(),
         ),
         Runaway::Rounds => {
-            reader.push_str("let read(n: Nat) -> Nat => match claim(n) | refl => 0 end;\n\n");
+            reader.push_str("def read(n: Nat) -> Nat => match claim(n) | refl => 0 end;\n\n");
             (
                 "Nat, Eq, Io",
-                "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) + 2 end;\n\nlet h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => 2 + h(k) end;"
+                "def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) + 2 end;\n\ndef h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => 2 + h(k) end;"
                     .to_string(),
-                "let claim(n: Nat) -> Eq()(f(n), h(n)) =>".to_string(),
+                "def claim(n: Nat) -> Eq()(f(n), h(n)) =>".to_string(),
             )
         }
         Runaway::Classes(steps) => (
             "Nat, Eq, Io",
-            "let acc(h: (Nat) -> Nat, n: Nat, c: Nat) -> Nat => match n | 0 => c | k + 1 => acc(h, k, c + h(k)) end;"
+            "def acc(h: (Nat) -> Nat, n: Nat, c: Nat) -> Nat => match n | 0 => c | k + 1 => acc(h, k, c + h(k)) end;"
                 .to_string(),
-            format!("let claim(h: (Nat) -> Nat, x: Nat) -> Eq()(acc(h, {steps}, x), x) =>"),
+            format!("def claim(h: (Nat) -> Nat, x: Nat) -> Eq()(acc(h, {steps}, x), x) =>"),
         ),
         Runaway::Powers(steps) => (
             "Nat, Eq, Io",
             POWER.to_string(),
-            format!("let claim(a: Nat, b: Nat, y: Nat) -> Eq()(pw({steps}, a + b, y), a) =>"),
+            format!("def claim(a: Nat, b: Nat, y: Nat) -> Eq()(pw({steps}, a + b, y), a) =>"),
         ),
         Runaway::Images(factors, steps) => (
             "Nat, Int, Eq, Io",
             format!(
-                "{POWER}\n\nlet widen(n: Nat, c: Nat) -> Nat =>\n    match n | 0 => 0 | k + 1 => match Int/of_nat(c + k) < +0 | true => 1 | false => widen(k, c) end end;"
+                "{POWER}\n\ndef widen(n: Nat, c: Nat) -> Nat =>\n    match n | 0 => 0 | k + 1 => match Int/of_nat(c + k) < +0 | true => 1 | false => widen(k, c) end end;"
             ),
-            format!("let claim(y: Nat) -> Eq()(widen({steps}, pw({factors}, y, y)), 1) =>"),
+            format!("def claim(y: Nat) -> Eq()(widen({steps}, pw({factors}, y, y)), 1) =>"),
         ),
         Runaway::Nests(steps) => (
             "Nat, Int, Option, Eq, Io",
-            "let nest(n: Nat, T: Type) -> Type => match n | 0 => T | k + 1 => Option(nest(k, T)) end;"
+            "def nest(n: Nat, T: Type) -> Type => match n | 0 => T | k + 1 => Option(nest(k, T)) end;"
                 .to_string(),
-            format!("let claim: Eq()(nest({steps}, Nat), nest({steps}, Int)) ="),
+            format!("def claim: Eq()(nest({steps}, Nat), nest({steps}, Int)) ="),
         ),
         Runaway::Stacks(steps) => {
             reader.push_str(
-                "let read(g: (Nat) -> Nat) -> Nat => match claim(g) | refl => 0 end;\n\n",
+                "def read(g: (Nat) -> Nat) -> Nat => match claim(g) | refl => 0 end;\n\n",
             );
             (
                 "Nat, Eq, Io",
-                "let tower(g: (Nat) -> Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(tower(g, k)) end;\n\nlet stack(g: (Nat) -> Nat, n: Nat, top: Nat) -> Nat => match n | 0 => top | k + 1 => stack(g, k, g(top)) end;"
+                "def tower(g: (Nat) -> Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(tower(g, k)) end;\n\ndef stack(g: (Nat) -> Nat, n: Nat, top: Nat) -> Nat => match n | 0 => top | k + 1 => stack(g, k, g(top)) end;"
                     .to_string(),
-                format!("let claim(g: (Nat) -> Nat) -> Eq()(tower(g, {steps}), stack(g, {steps}, 0)) =>"),
+                format!("def claim(g: (Nat) -> Nat) -> Eq()(tower(g, {steps}), stack(g, {steps}, 0)) =>"),
             )
         }
         Runaway::Walks(steps) => {
             reader.push_str(
-                "let read(g: (Nat) -> Nat, x: Nat) -> Nat => match claim(g, x) | refl => 0 end;\n\n",
+                "def read(g: (Nat) -> Nat, x: Nat) -> Nat => match claim(g, x) | refl => 0 end;\n\n",
             );
             (
                 "Nat, Eq, Io",
-                "let walk(g: (Nat) -> Nat, n: Nat, top: Nat) -> Nat => match n | 0 => g(top) | k + 1 => walk(g, k, top) end;"
+                "def walk(g: (Nat) -> Nat, n: Nat, top: Nat) -> Nat => match n | 0 => g(top) | k + 1 => walk(g, k, top) end;"
                     .to_string(),
-                format!("let claim(g: (Nat) -> Nat, x: Nat) -> Eq()(walk(g, {steps}, x), g(x)) =>"),
+                format!("def claim(g: (Nat) -> Nat, x: Nat) -> Eq()(walk(g, {steps}, x), g(x)) =>"),
             )
         }
         Runaway::Denoted(leaves) => (
             "Nat, Eq, Io",
-            "induct U: Type | z() | s(U) end\n\nlet add(a: U, b: U) -> U => match a | z() => b | s(p) => U/s(add(p, b)) end;\n\ninduct E: Type | var(Nat) | plus(E, E) end\n\nlet denote(env: (Nat) -> U, e: E) -> U =>\n    match e | var(i) => env(i) | plus(l, r) => add(denote(env, l), denote(env, r)) end;"
+            "induct U: Type | z() | s(U) end\n\ndef add(a: U, b: U) -> U => match a | z() => b | s(p) => U/s(add(p, b)) end;\n\ninduct E: Type | var(Nat) | plus(E, E) end\n\ndef denote(env: (Nat) -> U, e: E) -> U =>\n    match e | var(i) => env(i) | plus(l, r) => add(denote(env, l), denote(env, r)) end;"
                 .to_string(),
             denoted(leaves),
         ),

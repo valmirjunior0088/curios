@@ -249,10 +249,10 @@ pub fn walk_mirror_attribution_measurements() {
 const DECODER_DOUBLING: &str = r#"
 use /std/{Str, Nat, Byte, Bytes, Parse, Result, List, Option, Json}
 
-let token_walk: Parse(Bytes, List(Bytes)) =
+def token_walk: Parse(Bytes, List(Bytes)) =
     Parse/sep_by0(Parse/bytes/take_while((b) => Byte/to_nat(b) != ','), Parse/bytes/expect(','));
 
-let work(mode: Str, n: Nat) -> Nat =>
+def work(mode: Str, n: Nat) -> Nat =>
     match
     | Str/eql(mode, "json") =>
         match Json/decode(Str/flatten(["[", Str/repeat("1, ", n), "1]"]))
@@ -267,7 +267,7 @@ let work(mode: Str, n: Nat) -> Nat =>
     | _ => 0
     end;
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     let mode = /std/List/first(arguments);
     let size = /std/List/try_get(arguments, 1);

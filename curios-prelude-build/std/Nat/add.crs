@@ -3,43 +3,43 @@ pub use /sys/Nat/{add}
 use /std/{Nat, Eq}
 
 --- Adding nought: `n + 0` is `n`.
-pub let zero(n: Nat) -> Eq()(n + 0, n) =>
+pub def zero(n: Nat) -> Eq()(n + 0, n) =>
     Eq/refl();
 
 --- Adding a successor: `n + (k + 1)` is `(n + k) + 1`.
-pub let succ(n: Nat, k: Nat) -> Eq()(n + (k + 1), n + k + 1) =>
+pub def succ(n: Nat, k: Nat) -> Eq()(n + (k + 1), n + k + 1) =>
     Eq/refl();
 
 --- A successor on the left: `(n + 1) + k` is `(n + k) + 1`.
-pub let succ_l(n: Nat, k: Nat) -> Eq()(n + 1 + k, n + k + 1) =>
+pub def succ_l(n: Nat, k: Nat) -> Eq()(n + 1 + k, n + k + 1) =>
     match k
     | 0 => Eq/refl()
     | j + 1 => Eq/cong((x: Nat) => x + 1, succ_l(n, j))
     end;
 
 --- Nought on the left: `0 + n` is `n`.
-pub let zero_l(n: Nat) -> Eq()(0 + n, n) =>
+pub def zero_l(n: Nat) -> Eq()(0 + n, n) =>
     match n
     | 0 => Eq/refl()
     | k + 1 => Eq/cong((x: Nat) => x + 1, zero_l(k))
     end;
 
 --- Associativity: `(a + b) + c` is `a + (b + c)`.
-pub let assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a + b + c, a + (b + c)) =>
+pub def assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a + b + c, a + (b + c)) =>
     match c
     | 0 => Eq/refl()
     | k + 1 => Eq/cong((x: Nat) => x + 1, assoc(a, b, k))
     end;
 
 --- Commutativity: `n + k` is `k + n`.
-pub let comm(n: Nat, k: Nat) -> Eq()(n + k, k + n) =>
+pub def comm(n: Nat, k: Nat) -> Eq()(n + k, k + n) =>
     match k
     | 0 => Eq/sym(zero_l(n))
     | j + 1 => Eq/trans(Eq/cong((x: Nat) => x + 1, comm(n, j)), Eq/sym(succ_l(j, n)))
     end;
 
 --- The middle summands of two sums trade places: `(w + x) + (y + z)` is `(w + y) + (x + z)`.
-pub let interchange(w: Nat, x: Nat, y: Nat, z: Nat) -> Eq()(w + x + (y + z), w + y + (x + z)) =>
+pub def interchange(w: Nat, x: Nat, y: Nat, z: Nat) -> Eq()(w + x + (y + z), w + y + (x + z)) =>
     let inner =
         Eq/trans(
             Eq/sym(assoc(x, y, z)),

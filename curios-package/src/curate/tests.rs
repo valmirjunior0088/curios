@@ -339,7 +339,7 @@ fn a_fetched_revision_is_verified_and_placed() {
                 "\"\nname = \"http\"\n"
             ),
         ),
-        ("lib.crs", "pub let get : Type = Type;"),
+        ("lib.crs", "pub def get : Type = Type;"),
     ];
 
     // What the delivery must hash to: the same files, with no repository around them.
@@ -441,7 +441,7 @@ fn a_revision_the_remote_does_not_hold_is_refused_naming_the_revision() {
                 "\"\nname = \"http\"\n"
             ),
         ),
-        ("lib.crs", "pub let get : Type = Type;"),
+        ("lib.crs", "pub def get : Type = Type;"),
     ];
     let measured = tree("curate-absent-expected", files);
     let expected = TreeHash::of(&measured).unwrap();
@@ -489,7 +489,7 @@ fn a_pin_naming_a_branch_or_a_tag_is_delivered() {
                 "\"\nname = \"http\"\n"
             ),
         ),
-        ("lib.crs", "pub let get : Type = Type;"),
+        ("lib.crs", "pub def get : Type = Type;"),
     ];
     let measured = tree("curate-refs-expected", files);
     let expected = TreeHash::of(&measured).unwrap();
@@ -539,7 +539,7 @@ fn a_tree_pinned_through_two_mirrors_is_fetched_once() {
                 "\"\nname = \"shape\"\n"
             ),
         ),
-        ("lib.crs", "pub let message : /std/Str = \"shape\";"),
+        ("lib.crs", "pub def message : /std/Str = \"shape\";"),
     ];
     let measured = tree("curate-mirrors-expected", files);
     let expected = TreeHash::of(&measured).unwrap();
@@ -713,7 +713,7 @@ fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
 fn a_tree_failing_its_pin_writes_nothing() {
     let (_origin, root, served) = served(
         "curate-unwritten",
-        &[("lib.crs", "pub let get : Type = Type;\n")],
+        &[("lib.crs", "pub def get : Type = Type;\n")],
     );
     let arrived = served.hash().clone();
     let pin = TreeHash::parse(&format!("c1:{}", "0".repeat(64))).unwrap();
@@ -807,7 +807,7 @@ fn a_tree_is_delivered_as_committed_whatever_its_attributes_ask() {
             ),
         ),
         (".gitattributes", "*.crs text eol=crlf\n"),
-        ("lib.crs", "pub let get : Type = Type;\n"),
+        ("lib.crs", "pub def get : Type = Type;\n"),
     ];
     let (_origin, root, acquisition) = served("curate-attributes", files);
     let cabinet = Cabinet::of(&root, None);
@@ -817,7 +817,7 @@ fn a_tree_is_delivered_as_committed_whatever_its_attributes_ask() {
 
     assert_eq!(
         fs::read_to_string(cabinet.source(acquisition.hash()).join("lib.crs")).unwrap(),
-        "pub let get : Type = Type;\n"
+        "pub def get : Type = Type;\n"
     );
 }
 
@@ -833,7 +833,7 @@ fn a_symbolic_link_or_a_submodule_in_the_tree_is_refused_by_its_path() {
                 "\"\nname = \"http\"\n"
             ),
         ),
-        ("lib.crs", "pub let get : Type = Type;\n"),
+        ("lib.crs", "pub def get : Type = Type;\n"),
     ];
 
     for (name, held, tag) in [
@@ -1082,7 +1082,7 @@ fn a_tree_that_holds_products_is_refused_by_their_place() {
 /// A `rev` is read as what it is, whatever it begins with: one that would read as `git`'s option, and run a command it names, runs nothing and is refused as a revision that names nothing. An address begins with its protocol.
 #[test]
 fn a_rev_that_reads_as_an_option_runs_nothing() {
-    let files = &[("lib.crs", "pub let get : Type = Type;\n")];
+    let files = &[("lib.crs", "pub def get : Type = Type;\n")];
     let (origin, root, acquisition) = served("curate-options", files);
     let marker = root.join("ran");
     let hostile = format!("--upload-pack=touch {}; git-upload-pack", marker.display());
@@ -1101,7 +1101,7 @@ fn a_rev_that_reads_as_an_option_runs_nothing() {
 /// Two fetches of one tree at once, by two dependents or two invocations sharing a cabinet, are both accepted: each stages where it claimed and none clears another's, and the second to file finds the first's entry, which is the same tree.
 #[test]
 fn two_fetches_of_one_tree_at_once_are_both_accepted() {
-    let files = &[("lib.crs", "pub let get : Type = Type;\n")];
+    let files = &[("lib.crs", "pub def get : Type = Type;\n")];
     let (_origin, root, acquisition) = served("curate-twice", files);
     let cabinet = Cabinet::of(&root, None);
 

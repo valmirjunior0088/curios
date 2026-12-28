@@ -15,7 +15,7 @@ induct /Held: pub Prop
 | qed()
 end
 
-${node}let /p: #{node = InductType} /Held() = ${proof};
+${node}def /p: #{node = InductType} /Held() = ${proof};
 
 induct /Indexed: (i: #{node = InductType} /Held()) -> pub Type
 | mk(): (/p)
@@ -86,7 +86,7 @@ induct /Foo: pub #{level = v} Type
 end
 
 #{universe_context = {parameter_count = 2}}
-let /held: #{level = v} Type =
+def /held: #{level = v} Type =
     #{node = InductType, universes = {levels = [u, u]}} /Foo();
 "#,
     );

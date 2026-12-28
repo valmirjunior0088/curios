@@ -11,20 +11,20 @@ fn a_function_type_is_not_aliased_across_a_mark() {
         r#"
         use /std/{Nat, Bool}
 
-        let F(b: Bool) -> Type =>
+        def F(b: Bool) -> Type =>
             match b
             | true => (@x: Nat) -> Nat
             | false => (x: Nat) -> Nat
             end;
-        let pass(@T: Type, t: T) -> T => t;
-        let f: F(true) = (@x) => x;
-        let g: F(true) = pass(@F(true), f);
+        def pass(@T: Type, t: T) -> T => t;
+        def f: F(true) = (@x) => x;
+        def g: F(true) = pass(@F(true), f);
         /std/print(Nat/to_str(g(@3)))
         "#,
         b"3",
     )
     .refused(&[
-        ("let g: F(true)", "let g: F(false)"),
+        ("def g: F(true)", "def g: F(false)"),
         ("g(@3)", "g(3)"),
     ])
     .by_elaborator_in(
@@ -39,7 +39,7 @@ fn an_equation_between_two_functions_apart_in_a_mark_is_not_stated() {
     let hidden = r#"
         use /std/{Nat, Eq}
 
-        let stated: Eq()((@n: Nat) => n, (@n: Nat) => ((x: Nat) => x)(n)) = Eq/refl();
+        def stated: Eq()((@n: Nat) => n, (@n: Nat) => ((x: Nat) => x)(n)) = Eq/refl();
         /std/print("ok")
         "#;
     assert_eq!(run(hidden), b"ok");
@@ -48,7 +48,7 @@ fn an_equation_between_two_functions_apart_in_a_mark_is_not_stated() {
         r#"
         use /std/{Nat, Eq}
 
-        let stated: Eq()((n: Nat) => n, (n: Nat) => ((x: Nat) => x)(n)) = Eq/refl();
+        def stated: Eq()((n: Nat) => n, (n: Nat) => ((x: Nat) => x)(n)) = Eq/refl();
         /std/print("ok")
         "#,
         b"ok",
@@ -81,16 +81,16 @@ fn a_hidden_member_reduces_at_its_own_position() {
         | tag(a: Nat, @size: Nat, k: Nat)
         end
         struct Sized: Type { a: Nat, @len: Nat, items: Nat }
-        let f: (a: Nat, @b: Nat, c: Nat) -> Nat = (x, z) => z;
-        let read(t: Tagged) -> Nat => match t | tag(x, z) => z end;
-        let s: Sized = Sized { a = 1, @len = 2, items = 3 };
-        let fact: Holds(f(1, @2, 3) + read(Tagged/tag(1, @2, 3)) + s.1 == 9) = True/qed();
+        def f: (a: Nat, @b: Nat, c: Nat) -> Nat = (x, z) => z;
+        def read(t: Tagged) -> Nat => match t | tag(x, z) => z end;
+        def s: Sized = Sized { a = 1, @len = 2, items = 3 };
+        def fact: Holds(f(1, @2, 3) + read(Tagged/tag(1, @2, 3)) + s.1 == 9) = True/qed();
         /std/print(Nat/to_str(f(1, @2, 3) + read(Tagged/tag(1, @2, 3)) + s.1))
         "#,
         b"9",
     )
     .refused(&[
-        ("let fact: Holds(", "let lie: Holds("),
+        ("def fact: Holds(", "def lie: Holds("),
         ("s.1 == 9)", "s.1 == 6)"),
     ])
     .by_elaborator_in(

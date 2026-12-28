@@ -91,14 +91,14 @@ const ROWS: &[Row] = &[
 fn crossings(index: usize, spelling: &str) -> String {
     fill!(
         r#"
-        let held${index}(n: Nat, m: Nat) -> Nat => ${spelling};
-        let turn${index}(k: Nat, m: Nat, x: Nat) -> Nat =>
+        def held${index}(n: Nat, m: Nat) -> Nat => ${spelling};
+        def turn${index}(k: Nat, m: Nat, x: Nat) -> Nat =>
             match k | 0 => x | j + 1 => turn${index}(j, m, held${index}(x * 5 + m, x)) end;
-        let enter${index}(k: Nat, m: Nat, x: Nat) -> Nat =>
+        def enter${index}(k: Nat, m: Nat, x: Nat) -> Nat =>
             match k | 0 => x | j + 1 => enter${index}(j, m, held${index}(x, m)) end;
-        let leave${index}(k: Nat, m: Nat, x: Nat) -> Nat =>
+        def leave${index}(k: Nat, m: Nat, x: Nat) -> Nat =>
             match k | 0 => x | j + 1 => leave${index}(j, m, x * 5 + m) end;
-        let row${index}(n: Nat, m: Nat) -> Str =>
+        def row${index}(n: Nat, m: Nat) -> Str =>
             let one = held${index}(n, m);
             let other = held${index}(m, n);
             let joined = match n < m | true => one | false => other end;
@@ -195,13 +195,13 @@ fn a_number_at_the_edge_of_a_word_crosses_every_edge_as_itself() {
         r#"
         use /std/{Str, Nat, List, Option, Io, print}
         ${functions}
-        let nat(s: Str) -> Nat => Option/unwrap_or(Nat/try_of_str(s), 0);
-        let row(pair: Str) -> Str =>
+        def nat(s: Str) -> Nat => Option/unwrap_or(Nat/try_of_str(s), 0);
+        def row(pair: Str) -> Str =>
             let (ns, ms) = Option/unwrap_or(Str/split_once(pair, " "), (pair, "0"));
             let n = nat(ns);
             let m = nat(ms);
             Str/join([${columns}], "|");
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
             let input = /std/Result/unwrap_or(/std/Io/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
@@ -278,13 +278,13 @@ fn a_number_at_the_edge_of_a_word_crosses_every_edge_as_itself() {
 fn a_length_past_the_sign_bit_crosses_every_edge_as_itself() {
     let source = r#"
         use /std/{Str, Nat, Byte, Bytes, List, Proc}
-        let runs(k: Nat, b: Bytes) -> Bytes =>
+        def runs(k: Nat, b: Bytes) -> Bytes =>
             match k | 0 => b | j + 1 => runs(j, 0x[..b, ..b, 00, 00, 00, 00]) end;
-        let at(b: Bytes, i: Nat) -> Str =>
+        def at(b: Bytes, i: Nat) -> Str =>
             match Bytes/try_get(b, i) | some(x) => Nat/to_str(Byte/to_nat(x)) | none() => "none" end;
-        let back(b: Bytes, i: Nat, fuel: Nat, seen: Str) -> Str =>
+        def back(b: Bytes, i: Nat, fuel: Nat, seen: Str) -> Str =>
             match fuel | 0 => seen | f + 1 => back(b, i - 1, f, Str/concat(seen, at(b, i))) end;
-        let row(b: Bytes, odd: Nat, fuel: Nat) -> Str =>
+        def row(b: Bytes, odd: Nat, fuel: Nat) -> Str =>
             let length = Bytes/length(b);
             let last = length - 1;
             let joined = match odd | 0 => length | _ => last end;
@@ -292,7 +292,7 @@ fn a_length_past_the_sign_bit_crosses_every_edge_as_itself() {
             let called = match List/try_get(closures, odd % 2) | some(f) => f(1) | none() => "no closure" end;
             let side = match last < 2147483648 | true => "below" | false => "past" end;
             Str/join([Nat/to_str(length), back(b, last, fuel, ""), at(b, joined), called, Nat/to_str(last / 3), Nat/to_str(last % 1000), side], " ");
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let middle = 0x[..runs(n, 0x[]), 01, 02, 03, 04, 05, 06, 07, 08];
             let last = 0x[..runs(n + 1, 0x[]), 01, 02, 03];

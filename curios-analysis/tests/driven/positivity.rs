@@ -508,7 +508,7 @@ end
 "#;
 const ANSWERED: &str = r#"
 #{rec = /answered}
-let /answered: (X: Type, n: #NatType) -> Type =
+def /answered: (X: Type, n: #NatType) -> Type =
     (X: Type, n: #NatType) =>
         #{goal = Type}
         match n
@@ -678,14 +678,14 @@ induct /N: pub Type
 | z()
 | s(p: #{node = InductType} /N())
 end
-let /next : (a: #NatType) -> #NatType =
+def /next : (a: #NatType) -> #NatType =
     (a: #NatType) => #NatAdd(a, 1);
 "#;
 
 /// A recursion over [`A_FAMILY_TO_RECURSE_ON`] whose call on `s(p)` hands itself `s(p)` again, so it does not terminate, under the definition whose addition forces it.
 const A_RECURSION_NOT_SHOWN_TO_END: &str = r#"
 #{rec = /m, inhabitant = () => (k: #{node = InductType} /N()) => 0}
-let /m: (k: #{node = InductType} /N()) -> #NatType =
+def /m: (k: #{node = InductType} /N()) -> #NatType =
     (k2: #{node = InductType} /N()) =>
         #{goal = #NatType, cases = {family = /N}}
         match k2
@@ -696,7 +696,7 @@ let /m: (k: #{node = InductType} /N()) -> #NatType =
 
 /// `/W`'s payload is indexed by `/f(k)`, a call of [`A_RECURSION_NOT_SHOWN_TO_END`] the walk meets folded on `k`.
 const A_PAYLOAD_INDEXED_BY_IT: &str = r#"
-let /f : (k: #{node = InductType} /N()) -> #NatType =
+def /f : (k: #{node = InductType} /N()) -> #NatType =
     /m;
 induct /Zero: (n: #NatType) -> pub Type
 | here(): (0)

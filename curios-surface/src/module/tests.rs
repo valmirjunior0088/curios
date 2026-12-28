@@ -6,37 +6,37 @@ fn a_text_is_a_module_when_no_final_term_follows_its_declarations() {
     let form = |text: &str, written| Form::of(&Source::held(Path::new("probe"), text), written);
 
     assert_eq!(
-        form("pub let w : /std/Str = \"a\";\n", WrittenIn::Program),
+        form("pub def w : /std/Str = \"a\";\n", WrittenIn::Program),
         Form::Module
     );
     assert_eq!(form("", WrittenIn::Program), Form::Module);
     assert_eq!(
         form(
-            "pub let w : /std/Str = \"a\";\n/std/print(w)\n",
+            "pub def w : /std/Str = \"a\";\n/std/print(w)\n",
             WrittenIn::Program
         ),
         Form::Program
     );
-    assert_eq!(form("let w : = ;\n", WrittenIn::Program), Form::Program);
+    assert_eq!(form("def w : = ;\n", WrittenIn::Program), Form::Program);
     for (text, expected) in [
         (
-            "let a : /std/Nat = (1 +;\npub let w : /std/Str = \"a\";\n",
+            "def a : /std/Nat = (1 +;\npub def w : /std/Str = \"a\";\n",
             Form::Module,
         ),
         (
-            "let a : /std/Nat = (1 +;\npub let w : /std/Str = \"a\";\nlet c : /std/Nat = );\npub let d : /std/Nat = 4;\n",
+            "def a : /std/Nat = (1 +;\npub def w : /std/Str = \"a\";\ndef c : /std/Nat = );\npub def d : /std/Nat = 4;\n",
             Form::Module,
         ),
         (
-            "pub let w : /std/Str = \"a\";\nlet a : /std/Nat = (1 +;\n",
+            "pub def w : /std/Str = \"a\";\ndef a : /std/Nat = (1 +;\n",
             Form::Program,
         ),
         (
-            "pub let w : /std/Str = \"a\";\nlet a : /std/Nat = (1 +;\n/std/print(w)\n",
+            "pub def w : /std/Str = \"a\";\ndef a : /std/Nat = (1 +;\n/std/print(w)\n",
             Form::Program,
         ),
         (
-            "let a : /std/Nat = (1 +;\npub let w : /std/Str = \"a\";\n/std/print(w)\n",
+            "def a : /std/Nat = (1 +;\npub def w : /std/Str = \"a\";\n/std/print(w)\n",
             Form::Program,
         ),
     ] {
@@ -44,7 +44,7 @@ fn a_text_is_a_module_when_no_final_term_follows_its_declarations() {
     }
 
     // As `--stage core-elab` prints a declaration of a program.
-    let declared = "let /double: (n: #NatType) -> #NatType =\n    (n: #NatType) =>\n        (#{field = Struct(/std/ops/Add, 0)} /std/Nat/witness~/std/ops/Add(Nat).0)(n, n);\n";
+    let declared = "def /double: (n: #NatType) -> #NatType =\n    (n: #NatType) =>\n        (#{field = Struct(/std/ops/Add, 0)} /std/Nat/witness~/std/ops/Add(Nat).0)(n, n);\n";
     assert_eq!(form(declared, WrittenIn::CoreText), Form::Module);
     assert_eq!(
         form(
@@ -59,7 +59,7 @@ fn a_text_is_a_module_when_no_final_term_follows_its_declarations() {
         Form::Program
     );
     assert_eq!(
-        form("pub let w : /std/Str = \"a\";\n", WrittenIn::CoreText),
+        form("pub def w : /std/Str = \"a\";\n", WrittenIn::CoreText),
         Form::Program
     );
 }

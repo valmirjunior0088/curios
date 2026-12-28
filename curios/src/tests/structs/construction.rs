@@ -10,9 +10,9 @@ fn named_fields_run_end_to_end() {
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
         end
-        let p : { n : Nat, v : Vec(Nat)(n) } =
+        def p : { n : Nat, v : Vec(Nat)(n) } =
             (n = 2, v = Vec/cons(30, Vec/cons(12, Vec/nil())));
-        let total(@k : Nat, v : Vec(Nat)(k), acc : Nat) -> Nat =>
+        def total(@k : Nat, v : Vec(Nat)(k), acc : Nat) -> Nat =>
             match v
             | nil() => acc
             | cons(@m, x, xs) => total(xs, Nat/add(acc, x))
@@ -29,7 +29,7 @@ fn struct_transparent_pair_projects() {
     let source = r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
-        let p : Pair(Nat, Nat) = Pair(Nat, Nat) { fst = 2, snd = 5 };
+        def p : Pair(Nat, Nat) = Pair(Nat, Nat) { fst = 2, snd = 5 };
         /std/print(Nat/to_str(Nat/add(p.fst, p.1)))
         "#;
 
@@ -42,7 +42,7 @@ fn struct_parameter_inference_at_construction() {
     let source = r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
-        let p : Pair(Nat, Nat) = Pair { fst = 4, snd = 3 };
+        def p : Pair(Nat, Nat) = Pair { fst = 4, snd = 3 };
         /std/print(Nat/to_str(Nat/mul(p.fst, p.snd)))
         "#;
 
@@ -55,7 +55,7 @@ fn struct_newtype_projects() {
     let source = r#"
         use /std/{Nat}
         pub struct Meters : pub Type { Nat }
-        let m : Meters = Meters { 5 };
+        def m : Meters = Meters { 5 };
         /std/print(Nat/to_str(m.0))
         "#;
 
@@ -72,8 +72,8 @@ fn struct_dependent_fields_run_end_to_end() {
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
         end
         pub struct Sized : pub Type { n : Nat, v : Vec(Nat)(n) }
-        let s : Sized = Sized { n = 2, v = Vec/cons(30, Vec/cons(12, Vec/nil())) };
-        let total(@k : Nat, v : Vec(Nat)(k), acc : Nat) -> Nat =>
+        def s : Sized = Sized { n = 2, v = Vec/cons(30, Vec/cons(12, Vec/nil())) };
+        def total(@k : Nat, v : Vec(Nat)(k), acc : Nat) -> Nat =>
             match v
             | nil() => acc
             | cons(@m, x, xs) => total(xs, Nat/add(acc, x))
@@ -92,8 +92,8 @@ fn struct_abstract_smart_constructor_round_trips() {
         mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
-            pub let of_nat(n : Nat) -> Celsius => Celsius { n };
-            pub let to_nat(c : Celsius) -> Nat => c.0;
+            pub def of_nat(n : Nat) -> Celsius => Celsius { n };
+            pub def to_nat(c : Celsius) -> Nat => c.0;
         }
         /std/print(Nat/to_str(Celsius/to_nat(Celsius/of_nat(42))))
         "#;
@@ -107,7 +107,7 @@ fn struct_is_not_a_tuple() {
     let source = r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
-        let p : { fst : Nat, snd : Nat } = Pair { fst = 1, snd = 2 };
+        def p : { fst : Nat, snd : Nat } = Pair { fst = 1, snd = 2 };
         /std/print("no")
         "#;
 
@@ -122,7 +122,7 @@ fn struct_wrong_field_count_rejected() {
         r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
-        let p : Pair(Nat, Nat) = Pair { fst = 1 };
+        def p : Pair(Nat, Nat) = Pair { fst = 1 };
         /std/print("no")
         "#,
     );
@@ -135,7 +135,7 @@ fn struct_wrong_field_count_rejected() {
         r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
-        let p : Pair(Nat, Nat) = Pair { fst = 1, snd = 2, third = 3 };
+        def p : Pair(Nat, Nat) = Pair { fst = 1, snd = 2, third = 3 };
         /std/print("no")
         "#,
     );
@@ -153,7 +153,7 @@ fn struct_field_label_out_of_order_rejected() {
             r#"
             use /std/{Nat}
             pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
-            let p : Pair(Nat, Nat) = Pair { ${fields} };
+            def p : Pair(Nat, Nat) = Pair { ${fields} };
             /std/print("no")
             "#,
             fields,
@@ -184,8 +184,8 @@ fn struct_field_label_out_of_order_rejected() {
 fn struct_literal_non_struct_head_rejected() {
     let source = r#"
         use /std/{Nat}
-        let Foo : Nat = 3;
-        let bad : Nat = Foo { x = 1 };
+        def Foo : Nat = 3;
+        def bad : Nat = Foo { x = 1 };
         /std/print("no")
         "#;
 
@@ -199,8 +199,8 @@ fn prop_struct_with_prop_fields_runs() {
     let source = r#"
         use /std/{Nat, Eq}
         struct And(A : Prop, B : Prop) : pub Prop { fst : A, snd : B }
-        let p : And(Eq()(0, 0), Eq()(1, 1)) = And { fst = Eq/refl(), snd = Eq/refl() };
-        let proof : Eq()(0, 0) = p.fst;
+        def p : And(Eq()(0, 0), Eq()(1, 1)) = And { fst = Eq/refl(), snd = Eq/refl() };
+        def proof : Eq()(0, 0) = p.fst;
         /std/print(Nat/to_str(7))
         "#;
 
@@ -213,11 +213,11 @@ fn prop_struct_with_informative_field_rejected() {
     let source = r#"
         use /std/{Nat, Eq}
         struct Box : pub Prop { val : Nat }
-        let b0 : Box = Box { val = 0 };
-        let b1 : Box = Box { val = 1 };
-        let irrelevant : Eq()(b0, b1) = Eq/refl();
-        let get(b : Box) -> Nat => b.val;
-        let zero_eq_one : Eq()(0, 1) = Eq/cong(get, irrelevant);
+        def b0 : Box = Box { val = 0 };
+        def b1 : Box = Box { val = 1 };
+        def irrelevant : Eq()(b0, b1) = Eq/refl();
+        def get(b : Box) -> Nat => b.val;
+        def zero_eq_one : Eq()(0, 1) = Eq/cong(get, irrelevant);
         /std/print("no")
         "#;
 
@@ -231,9 +231,9 @@ fn type_struct_distinct_values_not_convertible() {
     let source = r#"
         use /std/{Nat, Eq}
         struct Box : pub Type { val : Nat }
-        let b0 : Box = Box { val = 0 };
-        let b1 : Box = Box { val = 1 };
-        let irrelevant : Eq()(b0, b1) = Eq/refl();
+        def b0 : Box = Box { val = 0 };
+        def b1 : Box = Box { val = 1 };
+        def irrelevant : Eq()(b0, b1) = Eq/refl();
         /std/print("no")
         "#;
 
@@ -247,8 +247,8 @@ fn function_field_sugar_runs_end_to_end() {
     let source = r#"
         use /std/{Nat}
         pub struct Api : pub Type { base : Nat, bump(x : Nat) -> Nat }
-        let api : Api = Api { base = 3, bump(x) => x + 1 };
-        let pair : { seed : Nat, twice(x : Nat) -> Nat } =
+        def api : Api = Api { base = 3, bump(x) => x + 1 };
+        def pair : { seed : Nat, twice(x : Nat) -> Nat } =
             (seed = api.bump(api.base), twice(x) => x + x);
         /std/print(Nat/to_str(pair.twice(pair.seed)))
         "#;
@@ -262,8 +262,8 @@ fn function_field_sugar_takes_its_arguments_apart() {
     let source = r#"
         use /std/{Nat}
         pub struct Api : pub Type { sum(p : {Nat, Nat}) -> Nat }
-        let api : Api = Api { sum((a, b)) => a + b };
-        let pair : { swap(p : {Nat, Nat}) -> {Nat, Nat}, unit(u : {}) -> Nat } =
+        def api : Api = Api { sum((a, b)) => a + b };
+        def pair : { swap(p : {Nat, Nat}) -> {Nat, Nat}, unit(u : {}) -> Nat } =
             (swap((a, b)) => (b, a), unit(()) => 1);
         /std/print(Nat/to_str(api.sum(pair.swap((3, 4))) * 10 + pair.unit(())))
         "#;
@@ -284,7 +284,7 @@ fn a_parameter_typed_by_a_universe_polymorphic_family_is_admitted() {
     let source = r#"
         use /std/{Nat, List}
         struct Boxed(xs : List(Nat)) : pub Type { size : Nat }
-        let b : Boxed([1, 2]) = Boxed([1, 2]) { size = 2 };
+        def b : Boxed([1, 2]) = Boxed([1, 2]) { size = 2 };
         /std/print(Nat/to_str(b.size))
         "#;
 
@@ -298,7 +298,7 @@ fn a_parameter_typed_by_a_family_carrying_a_type_payload_is_admitted() {
         use /std/{Nat}
         induct Carrier : pub Type | wrap(Type) end
         struct Tagged(c : Carrier) : pub Type { size : Nat }
-        let t : Tagged(Carrier/wrap(Nat)) = Tagged(Carrier/wrap(Nat)) { size = 7 };
+        def t : Tagged(Carrier/wrap(Nat)) = Tagged(Carrier/wrap(Nat)) { size = 7 };
         /std/print(Nat/to_str(t.size))
         "#;
 
@@ -311,7 +311,7 @@ fn a_dependent_parameter_telescope_is_admitted() {
     let source = r#"
         use /std/{Nat, List}
         struct Dep(A : Type, xs : List(A)) : pub Type { size : Nat }
-        let d : Dep(Nat, [1]) = Dep(Nat, [1]) { size = 1 };
+        def d : Dep(Nat, [1]) = Dep(Nat, [1]) { size = 1 };
         /std/print(Nat/to_str(d.size))
         "#;
 
@@ -324,7 +324,7 @@ fn a_concept_parameter_typed_by_a_universe_polymorphic_family_is_admitted() {
     let source = r#"
         use /std/{Nat, List}
         concept Sized(F : List(Type)) : pub Type { size(Nat) -> Nat, }
-        let s : Sized([Nat]) = Sized([Nat]) { size(n) => n };
+        def s : Sized([Nat]) = Sized([Nat]) { size(n) => n };
         /std/print(Nat/to_str(Sized/size(@_, use s, 4)))
         "#;
 
@@ -337,7 +337,7 @@ fn a_field_naming_its_own_struct_is_admitted_beside_a_shared_parameter() {
     let source = r#"
         use /std/{Nat, Option}
         struct Cell(A : Type) : pub Type { value : A, next : Option(Cell(A)) }
-        let c : Cell(Nat) = Cell(Nat) { value = 3, next = Option/none() };
+        def c : Cell(Nat) = Cell(Nat) { value = 3, next = Option/none() };
         /std/print(Nat/to_str(c.value))
         "#;
 
@@ -349,8 +349,8 @@ fn a_field_naming_its_own_struct_is_admitted_beside_a_shared_parameter() {
 fn a_mismatch_names_an_unlabeled_tuple_the_way_source_writes_it() {
     let source = r#"
         use /std/{Nat, Bool, Str}
-        let p : {fst : Nat, snd : Bool, thd : Str} = (1, true, "x");
-        let q : {Nat, Bool, Str} = p;
+        def p : {fst : Nat, snd : Bool, thd : Str} = (1, true, "x");
+        def q : {Nat, Bool, Str} = p;
         /std/print("unreachable")
         "#;
 
@@ -368,7 +368,7 @@ fn a_struct_group_may_name_one_another() {
         use /std/{Nat, Option}
         struct Node : pub Type { value: Nat, next: Option(Edge) }
         struct Edge : pub Type { weight: Nat, to: Node }
-        let n : Node = Node {
+        def n : Node = Node {
             value = 1,
             next = Option/some(Edge { weight = 2, to = Node { value = 3, next = Option/none() } }),
         };

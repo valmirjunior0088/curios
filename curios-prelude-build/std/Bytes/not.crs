@@ -2,11 +2,11 @@ use /std/{Bytes, Byte, Eq}
 
 -- An `xor` against a run of all-ones bytes as long as this one, so the width is a fact about the operand rather than a number written here. A fill is as long as its count, `replicate/length`, which is the equal-length bound the `xor` states.
 --- Every bit of every byte flipped.
-pub let not(b: Bytes) -> Bytes =>
+pub def not(b: Bytes) -> Bytes =>
     let filled = Bytes/replicate/length(Bytes/length(b), 0xFF);
     Bytes/xor(b, Bytes/replicate(Bytes/length(b), 0xFF));
 
 --- A run flipped is as long as it was: `length(not(b))` is `length(b)`.
-pub let length(b: Bytes) -> Eq()(Bytes/length(not(b)), Bytes/length(b)) =>
+pub def length(b: Bytes) -> Eq()(Bytes/length(not(b)), Bytes/length(b)) =>
     let filled = Bytes/replicate/length(Bytes/length(b), 0xFF);
     Bytes/combine/length(b, Bytes/replicate(Bytes/length(b), 0xFF), Byte/xor);

@@ -94,7 +94,7 @@ const SERVER: &str = r#"
     use /std/ops/{Monad}
     use /std/tcp/{Listener, Socket, Port}
     use /std/http/{Server, Request, Response, Url}
-    let work(r: Request) -> Io/Try(Io/Error, Response) =>
+    def work(r: Request) -> Io/Try(Io/Error, Response) =>
         let said =
             Response/of_text(
                 200,
@@ -105,19 +105,19 @@ const SERVER: &str = r#"
             Io/Try/pure(Response/with_header(said, "date", "Tue, 15 Nov 1994 08:12:31 GMT"))
         | _ => Io/Try/pure(said)
         end;
-    let handler(r: Request) -> Io(Response) =>
+    def handler(r: Request) -> Io(Response) =>
         let done = Io/Try/run(work(r))!;
         match done
         | success(reply) => Io/pure(reply)
         | failure(why) => Io/pure(Response/of_text(500, Show/show(why)))
         end;
-    let session() -> Io/Try(Io/Error, {}) =>
+    def session() -> Io/Try(Io/Error, {}) =>
         Io/Try/scope((s) =>
             let l = Listener/listen(s, "0.0.0.0", Port/of(8080))!;
             let c = Listener/accept(s, l)!;
             let _ = Server/answer(Server/default, Url/Scheme/http(), handler)(c)!;
             Monad/lift(Io/close(c)));
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let r = Io/Try/run(session())!;
         match r
         | success(_) => Io/pure(())
@@ -418,9 +418,9 @@ const HOLDING: &str = r#"
     use /std/time/{Duration, Instant}
     use /std/tcp/{Listener, Port}
     use /std/http/{Server, Request, Response, Url}
-    let server: Server =
+    def server: Server =
         Server { ..Server/default, quiet = Duration/of_secs(3) };
-    let handler(r: Request) -> Io(Response) =>
+    def handler(r: Request) -> Io(Response) =>
         match
         | Url/path(r.url) == "/large" =>
             Io/pure(Response/of(200, "text/plain", Bytes/replicate(262144, 0x61)))
@@ -429,7 +429,7 @@ const HOLDING: &str = r#"
             Io/pure(Response/of_text(200, "late"))
         | _ => Io/pure(Response/of_text(200, "at once"))
         end;
-    let session() -> Io/Try(Io/Error, Nat) =>
+    def session() -> Io/Try(Io/Error, Nat) =>
         Io/Try/scope((s) =>
             let l = Listener/listen(s, "0.0.0.0", Port/of(8080))!;
             let c = Listener/accept(s, l)!;
@@ -437,7 +437,7 @@ const HOLDING: &str = r#"
             let () = Server/answer(server, Url/Scheme/http(), handler)(c)!;
             let to = Instant/now()!;
             Io/Try/pure(Int/abs(Duration/to_secs(Instant/diff(to, from)))));
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let r = Io/Try/run(session())!;
         match r
         | success(held) => /std/print(Nat/to_str(held))
@@ -585,9 +585,9 @@ fn a_peer_keeps_a_server_waiting_no_longer_than_it_states() {
 const CLIENT: &str = r#"
     use /std/{Str, Bytes, Nat, Option, Result, Show, http, Io}
     use /std/http/{Method, Url, Request}
-    let text(b: Bytes) -> Str =>
+    def text(b: Bytes) -> Str =>
         Result/unwrap_or(Str/try_of_bytes(b), "not text");
-    let told(method: Method, url: Url) -> Io(Str) =>
+    def told(method: Method, url: Url) -> Io(Str) =>
         let r =
             Io/Try/run(http/perform(Request { method = method, url = url, headers = [], body = 0x[] }))!;
         Io/pure(
@@ -609,7 +609,7 @@ const CLIENT: &str = r#"
                 | unresolvable(host) => Str/concat("unresolvable ", host)
                 end
             end);
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let got = told(Method/get(), Url/of_str("http://example.com/"))!;
         let headed = told(Method/head(), Url/of_str("http://head.example/"))!;
         /std/print(Str/flatten([got, "\n", headed]));
@@ -815,11 +815,11 @@ fn a_redirect_goes_where_its_location_resolves(client: &Compiled) {
 const POLICIES: &str = r#"
     use /std/{Str, Nat, Option, Show, Io, print}
     use /std/http/{Client, Field, Request, Response, Url}
-    let shown(r: Response, name: Str) -> Str =>
+    def shown(r: Response, name: Str) -> Str =>
         Option/unwrap_or(
             Option/bind(Response/header(r, name), (value) => Field/Value/try_to_str(value)),
             "-");
-    let told(c: Client, request: Request) -> Io({}) =>
+    def told(c: Client, request: Request) -> Io({}) =>
         let r = Io/Try/run(Client/perform(c, request))!;
         print(
             Str/concat(
@@ -831,19 +831,19 @@ const POLICIES: &str = r#"
                 | failure(e) => Show/show(e)
                 end,
                 "\n"));
-    let one_host: Client =
+    def one_host: Client =
         Client { ..Client/default, follow = (sent, next) => Url/host(sent.url) == Url/host(next.url) };
-    let any: Client =
+    def any: Client =
         Client { ..Client/default, follow = (_, _) => true };
-    let none: Client =
+    def none: Client =
         Client { ..Client/default, redirects = 0, follow = (_, _) => false };
-    let uncredentialed: Client =
+    def uncredentialed: Client =
         Client {
             ..Client/default,
             follow = (_, next) => Option/is_none(Request/header(next, "authorization")) };
-    let speaking(url: Url) -> Request =>
+    def speaking(url: Url) -> Request =>
         Request/with_header(Request/get(url), "authorization", "Basic eDp5");
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let hops = Request/get(Url/of_str("http://example.com/"));
         let () = told(Client/default, hops)!;
         let () = told(one_host, hops)!;
@@ -906,8 +906,8 @@ fn a_program_follows_redirects_by_hand() {
     let source = r#"
         use /std/{Str, Nat, Io, Show, print}
         use /std/http/{Client, Error, Request, Response, Url}
-        let by_hand: Client = Client { ..Client/default, follow = (_, _) => false };
-        let through(request: Request, left: Nat) -> Io/Try(Error, {request: Request, response: Response}) =>
+        def by_hand: Client = Client { ..Client/default, follow = (_, _) => false };
+        def through(request: Request, left: Nat) -> Io/Try(Error, {request: Request, response: Response}) =>
             let response = Client/perform(by_hand, request)!;
             match Client/redirect_of(request, response)
             | none() => Io/Try/pure((request = request, response = response))
@@ -917,7 +917,7 @@ fn a_program_follows_redirects_by_hand() {
                 | rest + 1 => through(Client/redirected(request, response.status.code, target), rest)
                 end
             end;
-        let told(left: Nat) -> Io({}) =>
+        def told(left: Nat) -> Io({}) =>
             let r = Io/Try/run(through(Request/get(Url/of_str("http://example.com/")), left))!;
             print(
                 match r
@@ -925,7 +925,7 @@ fn a_program_follows_redirects_by_hand() {
                     Str/flatten([Url/to_str(last.request.url), " ", Nat/to_str(last.response.status.code), "\n"])
                 | failure(e) => Show/show(e)
                 end);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let () = told(3)!;
             told(1);
         program()

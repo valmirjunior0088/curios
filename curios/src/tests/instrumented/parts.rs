@@ -20,7 +20,7 @@ fn held_chain(depth: usize) -> String {
             declarations,
             "{}",
             fill!(
-                "struct R${level}: Type { x: R${below}, y: R${below} }\n\nlet d${level}(e: (Nat) -> Nat) -> R${level} => R${level} { x = d${below}(e), y = d${below}(e) };\n",
+                "struct R${level}: Type { x: R${below}, y: R${below} }\n\ndef d${level}(e: (Nat) -> Nat) -> R${level} => R${level} { x = d${below}(e), y = d${below}(e) };\n",
                 level,
                 below,
             )
@@ -28,7 +28,7 @@ fn held_chain(depth: usize) -> String {
         .expect("a string takes a line");
     }
     fill!(
-        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n\nlet d0(e: (Nat) -> Nat) -> R0 => R0 { go = (k) => e(k) };\n\n${declarations}let _ = d${depth}((n) => n);\n/std/print(\"ok\")\n",
+        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n\ndef d0(e: (Nat) -> Nat) -> R0 => R0 { go = (k) => e(k) };\n\n${declarations}let _ = d${depth}((n) => n);\n/std/print(\"ok\")\n",
         declarations,
         depth,
     )
@@ -75,13 +75,13 @@ fn stored_chain(depth: usize) -> String {
         .expect("a string takes a line");
         writeln!(
             members,
-            "let m{level}: R{level} = R{level} {{ x = m{below}, y = m{below}, size = {level} }};"
+            "def m{level}: R{level} = R{level} {{ x = m{below}, y = m{below}, size = {level} }};"
         )
         .expect("a string takes a line");
     }
     let members = members.trim_end();
     fill!(
-        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n${declarations}\nlet m0: R0 = R0 { go = (k) => k + m${depth}.size };\n${members}\n\n/std/print(Nat/to_str(m0.go(0)))\n",
+        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n${declarations}\ndef m0: R0 = R0 { go = (k) => k + m${depth}.size };\n${members}\n\n/std/print(Nat/to_str(m0.go(0)))\n",
         declarations,
         depth,
         members,

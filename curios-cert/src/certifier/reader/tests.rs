@@ -213,7 +213,7 @@ fn a_reader_binds_a_fresh_local_within_its_frame() {
 fn a_reader_looks_up_and_notes_what_it_read() {
     let mut certifier = certifier();
     let family = declare_ix(&mut certifier);
-    declared(&mut certifier, "let /three: #NatType = 3;");
+    declared(&mut certifier, "def /three: #NatType = 3;");
     let name = Global::Authored(Qualifier::from(["three"]));
     let _ = certifier.take_reads();
 
@@ -276,7 +276,7 @@ fn a_question_that_outruns_its_budget_is_refused_and_leaves_the_readers_own() {
     let mut certifier = Certifier::new(20_000);
     declared(
         &mut certifier,
-        "#{rec = /down}\nlet /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
+        "#{rec = /down}\ndef /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
     );
     let counted = term("/down(50000)");
     let (goal, other) = (term("#NatType"), term("true"));
@@ -330,7 +330,7 @@ fn a_reader_is_told_whether_the_facts_it_stands_under_contradict() {
             &mut certifier,
             "induct /Or: pub Prop\n| left()\n| right()\nend\n\n\
              induct /Held: pub Type\n| held(n: #NatType)\nend\n\n\
-             let /wrap: (n: #NatType) -> #{node = InductType} /Held() = (n: #NatType) => #{node = Variant} /Held/held(n);",
+             def /wrap: (n: #NatType) -> #{node = InductType} /Held() = (n: #NatType) => #{node = Variant} /Held/held(n);",
         );
         let [(one, its_case), (other, others_case)] = facts;
         let (_, stated) = opened(

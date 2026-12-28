@@ -13,13 +13,13 @@ pub struct Listener: Type {
 --- A listener at this address, the address reusable: `ok` beside its handle, or the status of the failure.
 foreign socket_listen(Bytes) -> {status: Nat, handle: Handle};
 
-let listening(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
+def listening(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
     let reply = socket_listen(addr)!;
     let () = Status/succeeded(reply.status)!;
     Io/Try/pure(reply.handle);
 
 --- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket. A name is bound at the first address the system answers for it and at no other, so a listener at `localhost` may take no connection to `127.0.0.1`: where it matters which, give the address. One that is no address of this machine's is `address_not_here()`. One at `::` takes a connection to any address of this machine, an IPv4 one among them, and one at `0.0.0.0` to any IPv4 one alone.
-pub let listen(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Listener) =>
+pub def listen(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Listener) =>
     let h = naming(Io/Error/address(host, port), Io/Try/bind(resolve(host, port), listening))!;
     let closing = Io/defer(s, Io/close(h))!;
     Io/Try/pure(Listener { handle = h, closing = closing });
@@ -28,7 +28,7 @@ pub let listen(s: Io/Scope, host: Str, port: Port) -> Io/Try(Io/Error, Listener)
 foreign socket_accept(Handle) -> {status: Nat, handle: Handle};
 
 --- The next connection on `l`, waiting until a peer arrives, once what waits beside this has run: before one is taken and not after, where a cancel would lose it. The handle is the library's, so this stays private and `accept` hands out a `Socket`.
-let accepted(l: Listener) -> Io/Try(Io/Error, Handle) =>
+def accepted(l: Listener) -> Io/Try(Io/Error, Handle) =>
     let () = Io/yield()!;
     let (reply, settled) =
         Handle/retried(
@@ -41,7 +41,7 @@ let accepted(l: Listener) -> Io/Try(Io/Error, Handle) =>
     Io/Try/pure(reply.handle);
 
 --- The next connection, waiting until a peer arrives, opened into `s` as `Socket/connect` opens one.
-pub let accept(s: Io/Scope, l: Listener) -> Io/Try(Io/Error, Socket) =>
+pub def accept(s: Io/Scope, l: Listener) -> Io/Try(Io/Error, Socket) =>
     let h = accepted(l)!;
     let closing = owned(s, h)!;
     Io/Try/pure(Socket { handle = h, closing = closing });
@@ -69,7 +69,7 @@ struct Serving: Type {
 }
 
 -- One connection's branch, a child of the serving's scope: it accepts into that scope, so the connection is owned from the step that accepts it, and, where `ready` says the connection may be served, hands it to `handler`. The connection is closed once the handler ends, and only then counted out, so what it held of the process is free before another is accepted for it. It has no scope of its own, which would be one driver more for each of its waits to pass through.
-let connection(v: Serving) -> Io({}) =>
+def connection(v: Serving) -> Io({}) =>
     let next = Io/Try/run(accept(v.scope, v.listener))!;
     match next
     | failure(why) => refused(v, why)
@@ -83,12 +83,12 @@ let connection(v: Serving) -> Io({}) =>
     end;
 
 -- A branch that accepts the next connection, beside whatever runs.
-let accept_next(v: Serving) -> Io({}) =>
+def accept_next(v: Serving) -> Io({}) =>
     let _ = Io/spawn(v.scope, connection(v))!;
     Io/pure(());
 
 -- One connection more, and the next accepted beside it while fewer are open than may be.
-let entered(v: Serving) -> Io({}) =>
+def entered(v: Serving) -> Io({}) =>
     let room =
         Box/change(v.held, (h: Held) =>
             let open = h.open + 1;
@@ -97,14 +97,14 @@ let entered(v: Serving) -> Io({}) =>
     match room | true => accept_next(v) | false => Io/pure(()) end;
 
 -- One connection fewer, and the next accepted where no branch waits to: as many were open as may be, or the last accept failed.
-let left(v: Serving) -> Io({}) =>
+def left(v: Serving) -> Io({}) =>
     let idle =
         Box/change(v.held, (h: Held) =>
             (Held { open = h.open - 1, accepting = true }, Bool/not(h.accepting)))!;
     match idle | true => accept_next(v) | false => Io/pure(()) end;
 
 -- An accept that failed with `why`, counted at the step it failed. A connection that ends has it tried again; where none is open none will end, and `why` is what stops the serving.
-let refused(v: Serving, why: Io/Error) -> Io({}) =>
+def refused(v: Serving, why: Io/Error) -> Io({}) =>
     let open = Box/change(v.held, (h: Held) => (Held { ..h, accepting = false }, h.open))!;
     match open
     | 0 => Io/Future/fill(v.stopped, why)
@@ -112,7 +112,7 @@ let refused(v: Serving, why: Io/Error) -> Io({}) =>
     end;
 
 -- The connections of `l` served in `s`, as many as `connections` at once, each where `ready` lets it be, until an accept fails with none open: that failure is the answer, once every branch has ended.
-let served(
+def served(
     s: Io/Scope,
     l: Listener,
     connections: Nat,
@@ -129,12 +129,12 @@ let served(
     Io/pure(why);
 
 -- How a serving ended: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
-let ended(attempt: Io/Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
+def ended(attempt: Io/Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
     let ending = Io/Try/run(attempt)!;
     Io/pure(Result/unwrap_or_else(ending, (e) => e));
 
 -- The connections to `host` at `port`, listened for in `s` and served as `served` says: what kept it from listening is raised, and what stopped its accepting answered, each naming the address.
-let listened(
+def listened(
     s: Io/Scope,
     host: Str,
     port: Port,
@@ -147,7 +147,7 @@ let listened(
     Io/Try/pure(Io/Error/about(e.why, Io/Error/address(host, port)));
 
 --- Every connection to `host` at `port`, bound as `listen` binds it, handed to `handler` in a branch of its own, `connections` of them at once and no more: at that many none is accepted until one ends, and what connects meanwhile waits in the system's queue, told nothing. An accept that fails, as one does where the program is out of descriptors, is tried again when a connection ends, and ends the serving where none is open. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. A connection is closed once `handler` has answered and its peer told nothing, so a handler ends its message and its connection as `Socket`'s `Io/Finish` says. The serving runs in a scope of its own: a child of a scope around it is not waited for, and the listener is closed however the serving ends.
-pub let serve(
+pub def serve(
     host: Str,
     port: Port,
     connections: Nat,
@@ -160,7 +160,7 @@ pub let serve(
 foreign tls_start_server(Handle, Handle) -> Nat;
 
 -- Whether `socket` was upgraded to a TLS server stream under `cfg`: a connection whose upgrade fails is closed with nothing said, and never served.
-let upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
+def upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
     let status = tls_start_server(socket.handle, cfg)!;
     Io/pure(
         match Status/of(status) | settled(ok()) => true | _ => false end);
@@ -169,7 +169,7 @@ let upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
 foreign tls_server_config(Bytes, Bytes) -> {status: Nat, handle: Handle};
 
 --- `serve` under TLS, every connection upgraded with `cert` and `key` before `handler` sees it. A connection whose upgrade cannot start is closed with nothing said, and `handler` never sees it. The handshake is made by the first read, write or finish of the connection, so a handshake that fails is that call's failure, in `handler`, and a peer that never makes it is waited on there: bound that call with `Io/timeout`, and each one after it too until one has gone through. A handler that answers without `Io/finish` leaves its peer a message cut short.
-pub let serve_tls(
+pub def serve_tls(
     host: Str,
     port: Port,
     cert: Bytes,

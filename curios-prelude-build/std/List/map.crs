@@ -5,11 +5,11 @@ use /std/Bool/{Holds}
 
 -- `map` recurses on the list, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the list.
 --- The empty list maps to itself: `map([], f)` is `[]`.
-pub let empty(@A: Type, @B: Type, f: (A) -> B) -> Eq()(map(@A, @B, [], f), []) =>
+pub def empty(@A: Type, @B: Type, f: (A) -> B) -> Eq()(map(@A, @B, [], f), []) =>
     Eq/refl();
 
 --- An element before a list: `map([h, ..t], f)` is `[f(h), ..map(t, f)]`.
-pub let cons(
+pub def cons(
     @A: Type,
     @B: Type,
     h: A,
@@ -19,7 +19,7 @@ pub let cons(
     Eq/refl();
 
 --- A map keeps the length.
-pub let length(
+pub def length(
     @A: Type,
     @B: Type,
     l: List(A),
@@ -31,14 +31,14 @@ pub let length(
     end;
 
 --- Mapping each element to itself leaves the list as it was.
-pub let identity(@A: Type, l: List(A)) -> Eq()(map(l, (x: A) => x), l) =>
+pub def identity(@A: Type, l: List(A)) -> Eq()(map(l, (x: A) => x), l) =>
     match l
     | [] => Eq/refl()
     | [h, ..t] => Eq/cong((r: List(A)) => [h, ..r], identity(t))
     end;
 
 --- A map goes over a concatenation: `map([..a, ..b], f)` is `[..map(a, f), ..map(b, f)]`.
-pub let concat(
+pub def concat(
     @A: Type,
     @B: Type,
     a: List(A),
@@ -51,7 +51,7 @@ pub let concat(
     end;
 
 --- The element at an index of a map is the function at the element there.
-pub let at(
+pub def at(
     @A: Type,
     @B: Type,
     l: List(A),

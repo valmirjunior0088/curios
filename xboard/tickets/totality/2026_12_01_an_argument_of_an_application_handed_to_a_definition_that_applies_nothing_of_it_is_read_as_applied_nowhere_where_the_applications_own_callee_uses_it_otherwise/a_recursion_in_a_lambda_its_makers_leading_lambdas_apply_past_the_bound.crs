@@ -8,7 +8,7 @@ struct Runner: Type {
     go: (Nat) -> Bool,
 }
 
-let run(f: (Nat, Nat, Nat, Nat) -> Bool, a: Nat, b: Nat, d: Nat) -> Runner =>
+def run(f: (Nat, Nat, Nat, Nat) -> Bool, a: Nat, b: Nat, d: Nat) -> Runner =>
     Runner {
         all =
             xor(
@@ -333,16 +333,16 @@ let run(f: (Nat, Nat, Nat, Nat) -> Bool, a: Nat, b: Nat, d: Nat) -> Runner =>
         one = f(a, b, d, a),
         go(_) => false };
 
-let drive(r: Runner) -> Bool =>
+def drive(r: Runner) -> Bool =>
     match r.go(0) | false => r.one | true => true end;
 
-let loops(c: Bool) -> Bool =>
+def loops(c: Bool) -> Bool =>
     match c
     | false => true
     | true => xor(drive(run((_, _, _, _) => loops(c), 0, 0, 0)), true)
     end;
 
-let case(
+def case(
     c: Bool,
     h: Holds(c),
     x: (Bool) -> Bool,
@@ -352,16 +352,16 @@ let case(
     | true => Eq/refl()
     end;
 
-let step(c: Bool, h: Holds(c)) -> Eq()(loops(c), xor(loops(c), true)) =>
+def step(c: Bool, h: Holds(c)) -> Eq()(loops(c), xor(loops(c), true)) =>
     case(c, h, (y) => xor(drive(run((_, _, _, _) => loops(y), 0, 0, 0)), true));
 
-let no(b: Bool, e: Eq()(b, xor(b, true))) -> False =>
+def no(b: Bool, e: Eq()(b, xor(b, true))) -> False =>
     match b
     | false => match e end
     | true => match e end
     end;
 
-let absurd(c: Bool, h: Holds(c)) -> False =>
+def absurd(c: Bool, h: Holds(c)) -> False =>
     no(loops(c), step(c, h));
 
 absurd(true, True/qed())

@@ -38,7 +38,7 @@ fn ended(source: &str, files: &[(&str, &str)]) -> (u8, Vec<u8>, Vec<u8>) {
 const READS_A_FILE: &str = r#"
     use /std/{Nat, Bytes, Io, File, Path, print}
     use /std/ops/{Monad}
-    let main() -> Io/Try(Io/Error, {}) =>
+    def main() -> Io/Try(Io/Error, {}) =>
         let _ = print("before|")!;
         let held = File/read_all(Path/of_str("notes.txt"))!;
         Monad/lift(print(Nat/to_str(Bytes/length(held))));
@@ -74,7 +74,7 @@ fn a_failure_of_the_programs_own_type_is_written_as_that_type_is_shown() {
         satisfy Show(Broke) {
             show(_) => "it broke",
         }
-        let main: Io/Try(Broke, {}) = Io/Try/raise(Broke/broke());
+        def main: Io/Try(Broke, {}) = Io/Try/raise(Broke/broke());
         main
         "#,
         &[],
@@ -90,7 +90,7 @@ fn a_failed_request_closes_its_program_with_why_there_is_no_reply() {
     let (code, _, errors) = ended(
         r#"
         use /std/{http, Io}
-        let main: Io/Try(http/Error, {}) = Io/Try/raise(http/Error/timeout());
+        def main: Io/Try(http/Error, {}) = Io/Try/raise(http/Error/timeout());
         main
         "#,
         &[],
@@ -110,8 +110,8 @@ fn a_failure_named_by_hand_is_named_once() {
         let source = fill!(
             r#"
             use /std/{Str, Io, File, Path, Show}
-            let notes: Path = Path/of_str("notes.txt");
-            let main() -> Io/Try(${failure}, {}) =>
+            def notes: Path = Path/of_str("notes.txt");
+            def main() -> Io/Try(${failure}, {}) =>
                 let _ = Io/Try/map_failure(File/read_all(notes), (e) => ${named})!;
                 Io/Try/pure(());
             main()
@@ -149,11 +149,11 @@ fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
             r#"
             use /std/{Nat, Str, Io, File, Path, print}
             use /std/ops/{Monad}
-            let read(name: Str) -> Io/Try(Io/Error, {}) =>
+            def read(name: Str) -> Io/Try(Io/Error, {}) =>
                 let _ = File/read_all(Path/of_str(name))!;
                 Monad/lift(print("read"));
-            let choice: Nat = ${choice};
-            let named() -> Io/Try(Io/Error, {}) =>
+            def choice: Nat = ${choice};
+            def named() -> Io/Try(Io/Error, {}) =>
                 let name = Io/pure("notes.txt")!;
                 read(name);
             match choice
@@ -176,7 +176,7 @@ fn a_step_that_may_fail_is_refused_in_an_io_function() {
     let error = typecheck(
         r#"
         use /std/{Io, File, Path}
-        let step() -> Io({}) =>
+        def step() -> Io({}) =>
             let _ = File/read_all(Path/of_str("notes.txt"))!;
             Io/pure(());
         step()
@@ -233,7 +233,7 @@ fn a_description_that_yields_a_value_closes_no_program() {
 #[test]
 fn a_program_that_closes_with_a_pure_description_ends_with_what_its_actions_did() {
     let (code, output, errors) = ended(
-        "use /std/{Io, print}\nlet main() -> Io({}) => let _ = print(\"done\")!; Io/pure(());\nmain()\n",
+        "use /std/{Io, print}\ndef main() -> Io({}) => let _ = print(\"done\")!; Io/pure(());\nmain()\n",
         &[],
     );
 
@@ -256,7 +256,7 @@ fn a_program_reads_a_number_and_prints_its_double() {
     const DOUBLES: &str = r#"
         use /std/{Nat, Str, Option, Io, print, Proc}
         use /std/ops/{Monad}
-        let main() -> Io/Try(Io/Error, {}) =>
+        def main() -> Io/Try(Io/Error, {}) =>
             let input = Io/Reader/new(Proc/stdin)!;
             let line = Io/Reader/line_text(input)!;
             match Option/bind(line, Nat/try_of_str)

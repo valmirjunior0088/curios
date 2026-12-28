@@ -19,7 +19,7 @@ fn a_program() -> Result<String, Box<Report>> {
 
 /// What standard input holds wherever a row of [`MODULE_ON_STDIN`] spells `-`: declarations alone.
 fn a_module() -> Result<String, Box<Report>> {
-    Ok("pub let one : /std/Nat = 1;\n".to_string())
+    Ok("pub def one : /std/Nat = 1;\n".to_string())
 }
 
 /// A refusal on one line of the table: its tag, each fact, each way out and what it is about.

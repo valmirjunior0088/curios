@@ -3,7 +3,7 @@ use /std/ops/{Eql}
 use /std/http/{Limits, Refusal, Framing, Field, octets}
 use /std/Bool/{Holds}
 
-let is(b: Bytes, i: Nat, byte: Nat) -> Bool =>
+def is(b: Bytes, i: Nat, byte: Nat) -> Bool =>
     match Bytes/try_get(b, i)
     | some(x) => Byte/to_nat(x) == byte
     | none() => false
@@ -20,7 +20,7 @@ pub struct LineEnd(b: Bytes, from: Nat): pub Type {
 }
 
 -- The search behind `line_end`, the index it began at carried down so the answer states it and the walk is a loop.
-let line_end_from(
+def line_end_from(
     b: Bytes,
     from: Nat,
     i: Nat,
@@ -36,7 +36,7 @@ let line_end_from(
     end;
 
 --- Where the first line end at or after `i` begins in `b`, both its bytes within `b`, or `none`.
-pub let line_end(b: Bytes, i: Nat) -> Option(LineEnd(b, i)) =>
+pub def line_end(b: Bytes, i: Nat) -> Option(LineEnd(b, i)) =>
     line_end_from(b, i, i);
 
 --- How far a head's reading has come in the bytes held.
@@ -54,11 +54,11 @@ pub struct Searched: pub Type {
 }
 
 --- A head's reading before it has searched anything.
-pub let unsearched: Searched =
+pub def unsearched: Searched =
     Searched { start = 0, through = 0, ending = 0, lined = false };
 
 -- The reading of a head carried from `s` on, an octet at a time, until its empty line ends it, a bound refuses it, or every octet held is searched. What a bound measures is what is known to be the start line's or the head's, which the octets the empty line may begin with are not, so a verdict does not depend on where the bytes were cut.
-let head_from(
+def head_from(
     limits: Limits,
     lenient: Bool,
     s: Searched,
@@ -121,7 +121,7 @@ let head_from(
     end;
 
 --- A message's head: the bytes of its start line and its fields, their line ends between them, without the empty line that ends them. `lenient` passes over the empty lines a request may be preceded by (RFC 9112 §2.2). The state records how far the reading has come, so each look reads only the octets that arrived since the last. A start line past `limits.line` is refused, and so is a head past `limits.head`, the empty lines before it counted.
-pub let head(
+pub def head(
     limits: Limits,
     lenient: Bool,
     searched: Searched,
@@ -130,7 +130,7 @@ pub let head(
     head_from(limits, lenient, searched, held);
 
 --- A body of `n` bytes: the bytes held once there are that many. One longer than `limits.content` is refused before any of it is read.
-pub let length(limits: Limits, n: Nat, held: Bytes) -> Io/Reader/Step(held, {}, Refusal, Bytes) =>
+pub def length(limits: Limits, n: Nat, held: Bytes) -> Io/Reader/Step(held, {}, Refusal, Bytes) =>
     match
     | n > limits.content => Io/Reader/Step/refused(Refusal/content_too_large())
     | n <= Bytes/length(held) => Io/Reader/Step/took(Bytes/slice(held, 0, n), n)
@@ -138,13 +138,13 @@ pub let length(limits: Limits, n: Nat, held: Bytes) -> Io/Reader/Step(held, {}, 
     end;
 
 --- A body the close frames: never complete here, it asks for more until whoever owns the stream sees it end, when the bytes held are the body. More than `limits.content` is refused.
-pub let until_close(limits: Limits, held: Bytes) -> Io/Reader/Step(held, {}, Refusal, Bytes) =>
+pub def until_close(limits: Limits, held: Bytes) -> Io/Reader/Step(held, {}, Refusal, Bytes) =>
     match Bytes/length(held) <= limits.content
     | true => Io/Reader/Step/more(())
     | false => Io/Reader/Step/refused(Refusal/content_too_large())
     end;
 
-let hex(byte: Byte) -> Option(Nat) =>
+def hex(byte: Byte) -> Option(Nat) =>
     let n = Byte/to_nat(byte);
     match
     | Nat/in_range(n, '0', '9') => Option/some(n - '0')
@@ -154,14 +154,14 @@ let hex(byte: Byte) -> Option(Nat) =>
     end;
 
 -- Whether `b`, what follows a chunk's digits, is an extension: a `;`, past the whitespace a reader takes no notice of there (RFC 9112 §7.1.1), and no control octet from there on.
-let extension(b: Bytes) -> Bool =>
+def extension(b: Bytes) -> Bool =>
     match octets/trim(b)
     | 0x[first, .._] => Byte/to_nat(first) == ';' && Bytes/all(b, Field/Value/admits)
     | 0x[] => false
     end;
 
 -- `chunk_size` from `i`, past `digits` digits that make `value`.
-let chunk_size_from(line: Bytes, i: Nat, value: Nat, digits: Nat) -> Option(Nat) =>
+def chunk_size_from(line: Bytes, i: Nat, value: Nat, digits: Nat) -> Option(Nat) =>
     match Bool/holds(i < Bytes/length(line))
     | none() =>
         match digits | 0 => Option/none() | _ => Option/some(value) end
@@ -178,7 +178,7 @@ let chunk_size_from(line: Bytes, i: Nat, value: Nat, digits: Nat) -> Option(Nat)
     end;
 
 -- A chunk's size, read from its size line: hexadecimal digits, one or more, then nothing or an extension, which begins with `;`, whitespace ahead of it or none, and holds no control octet. Anything else is no size line.
-let chunk_size(line: Bytes) -> Option(Nat) =>
+def chunk_size(line: Bytes) -> Option(Nat) =>
     chunk_size_from(line, 0, 0, 0);
 
 --- How far into a chunk the reading has come, in bytes held that begin at the chunk's size line.
@@ -192,7 +192,7 @@ pub induct Chunking: pub Type
 end
 
 --- A chunk's reading before it has searched anything.
-pub let unchunked: Chunking =
+pub def unchunked: Chunking =
     Chunking/size_line(0, false);
 
 --- What a chunked body holds next.
@@ -216,16 +216,16 @@ satisfy Spell(Chunk) {
 }
 
 -- How many octets a carriage return the searched octets end with adds to what is known.
-let carried(ending: Bool) -> Nat =>
+def carried(ending: Bool) -> Nat =>
     match ending | true => 1 | false => 0 end;
 
 -- What a chunked body has said beside its content once a chunk of `size` octets has come under a size line of `at`, `said` being what it had said before: the line and the two line ends, past the sixteen octets and twice its data that every chunk is allowed. A body in chunks of one octet each says nothing by this count, and one that pads them with extensions or with zeros soon does.
-let beside(said: Nat, at: Nat, size: Nat) -> Nat =>
+def beside(said: Nat, at: Nat, size: Nat) -> Nat =>
     let all = said + at + 4;
     all - Nat/min(all, 16 + 2 * size);
 
 -- A chunk's size line searched from `i` on, `ending` saying whether the octet before `i` is a carriage return: the chunk it states once it ends, more wanted until then. Its length is measured as a head's is, by what is known to be the line's.
-let size_from(
+def size_from(
     limits: Limits,
     before: Nat,
     said: Nat,
@@ -272,7 +272,7 @@ let size_from(
     end;
 
 -- A chunk whose size line ends at `at` and states `size`: its data once it and the line end after it have arrived.
-let data_from(
+def data_from(
     said: Nat,
     at: Nat,
     size: Nat,
@@ -291,7 +291,7 @@ let data_from(
     end;
 
 -- The trailer section past the last chunk's size line, which ends at `at`, searched from `i` on, its unfinished line beginning at `line` and `ending` saying whether the octet before `i` is a carriage return: the body's end once an empty line ends the section, more wanted until then. Its length is measured from `at`, by what is known to be the section's.
-let trailers_from(
+def trailers_from(
     limits: Limits,
     at: Nat,
     line: Nat,
@@ -321,7 +321,7 @@ let trailers_from(
 --- The next chunk of a chunked body (RFC 9112 §7.1), `before` octets of its content having been read and `said` octets counted beside it: a chunk's data, or the body's end. Both are `0` for the first chunk, and `said` is then what the last `data` held. The state records where to resume, so each look reads only the octets that arrived since the last, re-reading a size line it completes. A malformed size line, a chunk not followed by a line end, a size line past `limits.chunk_line`, a trailer section past `limits.head`, chunks that hold more than that besides the content, and content past `limits.content` are refused.
 ---
 --- A body is its chunks taken one after another, each a piece of its own, so whoever reads it holds what it has taken so far, and loses that where it is abandoned before the last.
-pub let chunk(
+pub def chunk(
     limits: Limits,
     before: Nat,
     said: Nat,
@@ -336,7 +336,7 @@ pub let chunk(
     end;
 
 -- The rest of a chunked body whose content so far is `content`, with `said` octets counted beside it, from bytes that will not grow, and what follows it.
-let chunks(
+def chunks(
     limits: Limits,
     content: Bytes,
     said: Nat,
@@ -351,7 +351,7 @@ let chunks(
     end;
 
 --- A whole body from bytes that will not grow, as `framing` delimits it, and what follows it: nothing, the octets of a stated length, a chunked body's content, or everything held where the close frames it. A body that has not all arrived is `incomplete`, and one past `limits.content` is refused.
-pub let whole(limits: Limits, framing: Framing, held: Bytes) -> Result(Refusal, {Bytes, Bytes}) =>
+pub def whole(limits: Limits, framing: Framing, held: Bytes) -> Result(Refusal, {Bytes, Bytes}) =>
     match framing
     | none() => Result/success((0x[], held))
     | length(n) =>

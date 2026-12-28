@@ -12,7 +12,7 @@ induct Other(U: Type): Type
 | wrap(m: Mix(U))
 end
 
-let Ex(d: Other(Nat)) -> Type =>
+def Ex(d: Other(Nat)) -> Type =>
     match d
     | wrap(m) => match m | ty(t) => t | base(x) => {} | hold(o) => {} end
     end;
@@ -29,7 +29,7 @@ induct Bad: Type
 | c(w: W(Bad))
 end
 
-let notBad(b: Bad) -> False =>
+def notBad(b: Bad) -> False =>
     match b
     | c(w) =>
         match w

@@ -12,7 +12,7 @@ use {
 /// Recursions that answer a call of their own, each a group: `moving` carries an accumulator, `through` hands its match to `pick`, and `both` hands itself to `each`, whose stuck form names the two.
 const CALLS: &str = r#"
 #{rec = /moving}
-let /moving: (n: #NatType, acc: #NatType) -> #NatType =
+def /moving: (n: #NatType, acc: #NatType) -> #NatType =
     (n: #NatType, acc: #NatType) =>
         #{goal = #NatType}
         match n
@@ -20,7 +20,7 @@ let /moving: (n: #NatType, acc: #NatType) -> #NatType =
         | pred + 1 => /moving(pred, #NatAdd(acc, 1))
         end;
 #{rec = /pick}
-let /pick: (n: #NatType, value: #NatType) -> #NatType =
+def /pick: (n: #NatType, value: #NatType) -> #NatType =
     (n: #NatType, value: #NatType) =>
         #{goal = #NatType}
         match n
@@ -28,7 +28,7 @@ let /pick: (n: #NatType, value: #NatType) -> #NatType =
         | pred + 1 => /pick(pred, value)
         end;
 #{rec = /through}
-let /through: (n: #NatType) -> #NatType =
+def /through: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         /pick(
             0,
@@ -38,7 +38,7 @@ let /through: (n: #NatType) -> #NatType =
             | pred + 1 => /through(pred)
             end);
 #{rec = /each}
-let /each: (f: (n: #NatType) -> #NatType, n: #NatType) -> #NatType =
+def /each: (f: (n: #NatType) -> #NatType, n: #NatType) -> #NatType =
     (f: (n: #NatType) -> #NatType, n: #NatType) =>
         #{goal = #NatType}
         match n
@@ -46,12 +46,12 @@ let /each: (f: (n: #NatType) -> #NatType, n: #NatType) -> #NatType =
         | pred + 1 => #NatAdd(f(pred), /each(f, pred))
         end;
 #{rec = /both}
-let /both: (n: #NatType) -> #NatType =
+def /both: (n: #NatType) -> #NatType =
     (n: #NatType) => /each(/both, n);
 "#;
 
 /// `/stuck`, a number whose recursion does not descend, so nothing unfolds it and a match on it is stuck.
-const STUCK: &str = "#{rec = /stuck, inhabitant = () => 0}\nlet /stuck: #NatType = /stuck;";
+const STUCK: &str = "#{rec = /stuck, inhabitant = () => 0}\ndef /stuck: #NatType = /stuck;";
 
 /// `term` forced, and what forcing hands back forced again, which is the same.
 fn forced(certifier: &mut Certifier, term: &Term) -> Term {
@@ -161,7 +161,7 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
         &mut certifier,
         r#"
 #{rec = /down, inhabitant = () => (n: #NatType) => 0}
-let /down: (n: #NatType) -> #NatType =
+def /down: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
         match n
@@ -169,7 +169,7 @@ let /down: (n: #NatType) -> #NatType =
         | pred + 1 => /down(pred)
         end;
 #{rec = /down, inhabitant = () => (n: #NatType) => 0}
-let /held: (n: #NatType) -> #NatType =
+def /held: (n: #NatType) -> #NatType =
     #{goal = (n: #NatType) -> #NatType}
     match /stuck
     | 0 => (n: #NatType) => n
@@ -230,7 +230,7 @@ fn passing(certifier: &mut Certifier, count: usize, size: usize) -> Term {
             definitions,
             "{}",
             fill!(
-                "#{rec = /pass${at}}\nlet /pass${at}: (n: #NatType, value: #NatType) -> #NatType =\n    (n: #NatType, value: #NatType) =>\n        #{goal = #NatType}\n        match n\n        | 0 => ${answered}\n        | pred + 1 => /pass${at}(pred, value)\n        end;",
+                "#{rec = /pass${at}}\ndef /pass${at}: (n: #NatType, value: #NatType) -> #NatType =\n    (n: #NatType, value: #NatType) =>\n        #{goal = #NatType}\n        match n\n        | 0 => ${answered}\n        | pred + 1 => /pass${at}(pred, value)\n        end;",
                 at,
                 answered,
             )
@@ -258,14 +258,14 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
         &mut certifier,
         r#"
 #{rec = /held, inhabitant = () => (n: #NatType) => 0}
-let /held: (n: #NatType) -> #NatType =
+def /held: (n: #NatType) -> #NatType =
     #{goal = (n: #NatType) -> #NatType}
     match /stuck
     | 0 => (n: #NatType) => n
     | pred + 1 => /held
     end;
 #{rec = /pair, inhabitant = () => (0, 0)}
-let /pair: {#NatType, #NatType} =
+def /pair: {#NatType, #NatType} =
     #{goal = {#NatType, #NatType}}
     match /stuck
     | 0 => (0, 1)

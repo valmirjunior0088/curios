@@ -21,8 +21,8 @@ use {
 fn two_units_claiming_one_prefix_is_diagnosed() {
     let error = compile_with_units(
         &[
-            ("dup", "pub let a : /std/Nat = 1;"),
-            ("dup", "pub let b : /std/Nat = 2;"),
+            ("dup", "pub def a : /std/Nat = 1;"),
+            ("dup", "pub def b : /std/Nat = 2;"),
         ],
         "0",
     )
@@ -40,8 +40,8 @@ fn two_units_claiming_one_prefix_is_diagnosed() {
 #[test]
 fn an_entry_module_colliding_with_a_mount_is_diagnosed() {
     let error = compile_with_units(
-        &[("lib", "pub let a : /std/Nat = 1;")],
-        "mod lib {\n    pub let b : /std/Nat = 2;\n}\n/std/print(/std/Nat/to_str(0))",
+        &[("lib", "pub def a : /std/Nat = 1;")],
+        "mod lib {\n    pub def b : /std/Nat = 2;\n}\n/std/print(/std/Nat/to_str(0))",
     )
     .expect_err("an entry cannot declare a module a unit already mounts");
 
@@ -52,7 +52,7 @@ fn an_entry_module_colliding_with_a_mount_is_diagnosed() {
 #[test]
 fn a_mount_wins_over_the_entrys_empty_prefix() {
     compile_with_units(
-        &[("json", "pub let answer : /std/Nat = 42;")],
+        &[("json", "pub def answer : /std/Nat = 42;")],
         "/std/print(/std/Nat/to_str(/json/answer))",
     )
     .expect("a mounted prefix resolves");
@@ -63,8 +63,8 @@ fn a_mount_wins_over_the_entrys_empty_prefix() {
 fn two_mounts_are_both_reachable() {
     compile_with_units(
         &[
-            ("json", "pub let a : /std/Nat = 1;"),
-            ("http", "pub let b : /std/Nat = 2;"),
+            ("json", "pub def a : /std/Nat = 1;"),
+            ("http", "pub def b : /std/Nat = 2;"),
         ],
         "/std/print(/std/Nat/to_str(/std/Nat/add(/json/a, /http/b)))",
     )
@@ -75,8 +75,8 @@ fn two_mounts_are_both_reachable() {
 #[test]
 fn a_prefix_claimed_twice_is_refused() {
     let error = compile_with_units(
-        &[("json", "pub let a : /std/Nat = 1;")],
-        "mod json {\n    pub let b : /std/Nat = 2;\n}\n/std/print(/std/Nat/to_str(0))",
+        &[("json", "pub def a : /std/Nat = 1;")],
+        "mod json {\n    pub def b : /std/Nat = 2;\n}\n/std/print(/std/Nat/to_str(0))",
     )
     .expect_err("an entry cannot declare a module a mount already claims");
 
@@ -90,7 +90,7 @@ fn a_prefix_claimed_twice_is_refused() {
 #[test]
 fn an_entry_reaches_a_mounted_units_public_name() {
     compile_with_units(
-        &[("lib", "pub let answer : /std/Nat = 42;")],
+        &[("lib", "pub def answer : /std/Nat = 42;")],
         "/std/print(/std/Nat/to_str(/lib/answer))",
     )
     .expect("a mounted unit's public name resolves from the entry");
@@ -132,8 +132,8 @@ fn the_orphan_rule_fires_across_units_and_not_across_modules() {
 /// The control is the same unit with the value reading nothing: a refusal that fired for it would be the fixture's.
 #[test]
 fn a_unit_declaring_a_self_reading_value_is_refused_where_it_is_compiled() {
-    let knot = mounted("knot", "pub let xs : /std/Nat = /std/Nat/add(xs, 1);");
-    let plain = mounted("knot", "pub let xs : /std/Nat = /std/Nat/add(1, 1);");
+    let knot = mounted("knot", "pub def xs : /std/Nat = /std/Nat/add(xs, 1);");
+    let plain = mounted("knot", "pub def xs : /std/Nat = /std/Nat/add(1, 1);");
 
     let refusal = compile_each(&[&knot])
         .err()
@@ -147,7 +147,7 @@ fn a_unit_declaring_a_self_reading_value_is_refused_where_it_is_compiled() {
         "expected a note at the value's name, got: {refusal}"
     );
     assert!(
-        refusal.contains("pub let xs : /std/Nat = /std/Nat/add(xs, 1);"),
+        refusal.contains("pub def xs : /std/Nat = /std/Nat/add(xs, 1);"),
         "expected the refusal framed at the value's own line, got: {refusal}"
     );
 
@@ -161,11 +161,11 @@ fn a_unit_declaring_a_self_reading_value_is_refused_where_it_is_compiled() {
 fn a_units_stored_bytes_do_not_depend_on_what_was_compiled_before_it() {
     let pre = mounted(
         "pre",
-        "pub let pick(@A: Type, a: A) -> A => a;\npub let one: /std/Nat = pick(1);",
+        "pub def pick(@A: Type, a: A) -> A => a;\npub def one: /std/Nat = pick(1);",
     );
     let lib = mounted(
         "lib",
-        "pub let same(@A: Type, a: A) -> A => a;\npub let three: /std/Nat = same(3);",
+        "pub def same(@A: Type, a: A) -> A => a;\npub def three: /std/Nat = same(3);",
     );
     let last = |sources: &[&RootSource]| {
         compile_in_order(sources)
@@ -217,7 +217,7 @@ fn a_units_stored_bytes_do_not_depend_on_what_was_compiled_before_it() {
 fn an_index_names_every_blob_its_unit_stores() {
     let lib = mounted(
         "lib",
-        "pub let same(@A: Type, a: A) -> A => a;\npub let three: /std/Nat = same(3);",
+        "pub def same(@A: Type, a: A) -> A => a;\npub def three: /std/Nat = same(3);",
     );
     let unit = compile_in_order(&[&lib])
         .pop()
@@ -248,9 +248,9 @@ fn scope_of<'a>(prelude: &[&'a Unit], earlier: &'a [Unit]) -> Vec<&'a PreparedTe
 /// The paths a unit gives its names are listed once for the unit, and every report over it reads the one list: two units compiled after `/lib` are handed the very table the first of them to ask had made.
 #[test]
 fn a_units_paths_are_listed_once_for_every_report_over_it() {
-    let lib = mounted("lib", "pub let x: /std/Nat = 1;");
-    let one = mounted("one", "pub let a: /std/Nat = /lib/x;");
-    let two = mounted("two", "pub let b: /std/Nat = /lib/x;");
+    let lib = mounted("lib", "pub def x: /std/Nat = 1;");
+    let one = mounted("one", "pub def a: /std/Nat = /lib/x;");
+    let two = mounted("two", "pub def b: /std/Nat = /lib/x;");
     let units = compile_in_order(&[&lib, &one, &two]);
 
     with_prelude(|prelude| {
@@ -275,9 +275,9 @@ fn a_units_paths_are_listed_once_for_every_report_over_it() {
 /// A name one unit declares and a later one exports is written by the path either gives it, read in one order whichever unit the reader stands in: the facade's own module reaches it by its label, a unit after both by the facade's path, the shorter, and a unit that may not name the facade by the declaring unit's alone.
 #[test]
 fn a_name_a_later_unit_exports_is_spelled_by_either_units_path() {
-    let lib = mounted("lib", "pub mod deep {\n    pub let x: /std/Nat = 1;\n}");
+    let lib = mounted("lib", "pub mod deep {\n    pub def x: /std/Nat = 1;\n}");
     let facade = mounted("facade", "pub use /lib/deep/{x}");
-    let reader = mounted("reader", "pub let read: /std/Nat = /facade/x;");
+    let reader = mounted("reader", "pub def read: /std/Nat = /facade/x;");
     let units = compile_in_order(&[&lib, &facade, &reader]);
     let x = Global::Authored(Qualifier::from(["lib", "deep", "x"]));
 
@@ -314,7 +314,7 @@ fn a_name_a_later_unit_exports_is_spelled_by_either_units_path() {
 /// `/lib/a/x` is written four ways, its own path and three re-exports, and the lowering reaches the modules exporting it through tables it walks in a hash's order. The paths a report is handed for a name are listed its own first and then by path, so sixteen compilations hand over one list; in the order they were reached, two would agree one time in six.
 #[test]
 fn a_name_exported_along_several_paths_is_listed_the_same_every_time() {
-    let source = "pub mod a {\n    pub let x: /std/Nat = 1;\n}\npub mod b {\n    pub use /lib/a/{x}\n}\npub mod c {\n    pub use /lib/a/{x}\n}\npub mod d {\n    pub use /lib/a/{x}\n}";
+    let source = "pub mod a {\n    pub def x: /std/Nat = 1;\n}\npub mod b {\n    pub use /lib/a/{x}\n}\npub mod c {\n    pub use /lib/a/{x}\n}\npub mod d {\n    pub use /lib/a/{x}\n}";
 
     for _ in 0..16 {
         let unit = unit_of(source);
@@ -345,10 +345,10 @@ fn a_name_exported_along_several_paths_is_listed_the_same_every_time() {
 /// A unit compiled after another restores none of the other's records. What its elaboration reads of an earlier unit's is what was concluded of each definition, which the earlier unit stores with what it is for its successors ([`Unit::classifications`]): so one whose every record is unreadable stands before another as one whose records read does, the later unit's definition total because the one it calls is, where a definition nothing is concluded of passes on a partial verdict.
 #[test]
 fn a_unit_compiled_after_another_restores_none_of_its_records() {
-    let earlier = unit_of("pub let twice(n: /std/Nat) -> /std/Nat => /std/Nat/add(n, n);");
+    let earlier = unit_of("pub def twice(n: /std/Nat) -> /std/Nat => /std/Nat/add(n, n);");
     let unreadable = restored_with_unreadable_records(&earlier);
     let totality = |after: &Unit| {
-        unit_after("after", "pub let four: /std/Nat = /lib/twice(2);", &[after])
+        unit_after("after", "pub def four: /std/Nat = /lib/twice(2);", &[after])
             .classifications()
             .classified(&Global::Authored(Qualifier::from(["after", "four"])))
             .and_then(|classified| classified.totality)
@@ -381,7 +381,7 @@ fn opened_at<'u>(unit: &'u Unit, name: &str) -> Option<&'u str> {
 #[test]
 fn a_restored_record_calls_a_local_what_its_own_declaration_does() {
     let unit = restored(&unit_of(
-        "pub let first(@A: Type, a: A) -> A => a;\n\npub let second(@B: Type, b: B) -> B => b;\n",
+        "pub def first(@A: Type, a: A) -> A => a;\n\npub def second(@B: Type, b: B) -> B => b;\n",
     ));
 
     assert_eq!(opened_at(&unit, "first"), Some("A"));
@@ -391,12 +391,12 @@ fn a_restored_record_calls_a_local_what_its_own_declaration_does() {
 /// A program that checks restores no anchors of the units before it, where their declarations lie in their texts. The anchors are gathered where a report is first placed, and a program that checks and schedules no test places none: so a unit whose stored texts are unreadable stands before one.
 #[test]
 fn a_program_that_checks_restores_no_anchors_of_the_units_before_it() {
-    let earlier = unit_of("pub let two: /std/Nat = 2;");
+    let earlier = unit_of("pub def two: /std/Nat = 2;");
     let unreadable = restored_with_unreadable_anchors(&earlier);
 
     assert!(
         checked_after(
-            "let _two: /std/Nat = /lib/two;\n\n/std/Io/pure(())",
+            "def _two: /std/Nat = /lib/two;\n\n/std/Io/pure(())",
             &[&unreadable]
         )
         .verdict
@@ -422,7 +422,7 @@ pub mod shapes {
     | line(length: Nat)
     end
 
-    pub let long(shape: Shape) -> Nat =>
+    pub def long(shape: Shape) -> Nat =>
         match shape
         | dot() => 0
         | line(length) => length
@@ -433,7 +433,7 @@ pub concept Sized(A: Type): Type {
     size(a: A) -> Nat,
 }
 
-pub let twice(n: Nat) -> Nat => n + n;
+pub def twice(n: Nat) -> Nat => n + n;
 ";
 
 /// A unit compiled after another restores nothing of what the other's lowering minted, where each binder and each name of its text is written: what it asks of that is the module each declaration is written in, which the unit stores with what it is for its successors ([`PreparedText::islands`]). So a unit whose every mint is unreadable stands before another that names its type, its constructors, its concept's method and its functions.
@@ -445,9 +445,9 @@ fn a_unit_compiled_after_another_restores_nothing_its_lowering_minted() {
         "after",
         "use /lib/shapes/{Shape, long}
 
-pub let size(n: /std/Nat) -> /std/Nat => /lib/twice(long(Shape/line(n)));
+pub def size(n: /std/Nat) -> /std/Nat => /lib/twice(long(Shape/line(n)));
 
-pub let sized(@A: Type, a: A, use /lib/Sized(A)) -> /std/Nat => /lib/Sized/size(a);
+pub def sized(@A: Type, a: A, use /lib/Sized(A)) -> /std/Nat => /lib/Sized/size(a);
 ",
         &[&unreadable],
     );
@@ -494,7 +494,7 @@ fn what_a_lowering_minted_is_restored_as_it_was_held() {
 fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
     let baseline = restored(&unit_of(LABELLED));
     let edited = recompile_over(
-        &fill!("${LABELLED}\npub let more: Nat = 0;\n", LABELLED),
+        &fill!("${LABELLED}\npub def more: Nat = 0;\n", LABELLED),
         &baseline,
     )
     .unwrap();
@@ -524,16 +524,16 @@ fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
 /// A unit in scope declaring `double` and `label`, whose text writes a `Str`.
 const LABELLED: &str = "use /std/{Nat, Str}
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let label(s: Nat) -> Str => \"x\";
+pub def label(s: Nat) -> Str => \"x\";
 ";
 
 /// `has` unfolds `double` and hands `label` to `List/map`, whose element type is solved to the `Str` that `label`'s text writes.
 const READS_A_TERM: &str = "use /std/{Eq, List, Str}
 use /dep/{double, label}
 
-pub let has: {Eq()(double(1), 2), List(Str)} = (Eq/refl(), List/map([1], label));
+pub def has: {Eq()(double(1), 2), List(Str)} = (Eq/refl(), List/map([1], label));
 ";
 
 /// A declaration files the places of its own text alone, so a unit is stored alike compiled after a unit in scope held as that unit was compiled and after the same unit restored: the `Str` `has` settles `List/map`'s element type at is `label`'s, a term that carries its position in the `/dep` compiled in the same process and none in the one restored, and is read under none of either, so no place is filed for it.
@@ -551,10 +551,10 @@ fn a_declaration_files_the_places_of_its_own_text_alone() {
 #[test]
 fn a_unit_is_stored_alike_however_one_in_its_scope_was_come_by() {
     let (read, stuck) = A_BAD_SCAN
-        .split_once("pub let stuck")
+        .split_once("pub def stuck")
         .expect("the scan declares `stuck`");
     let app = [
-        "use /std/{Nat, Eq}\nuse /std/Bool/{False}\nuse /dep/{Scan, step, from, from_bad, interrupted}\n\npub let stuck",
+        "use /std/{Nat, Eq}\nuse /std/Bool/{False}\nuse /dep/{Scan, step, from, from_bad, interrupted}\n\npub def stuck",
         stuck,
     ]
     .concat();

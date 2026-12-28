@@ -9,7 +9,7 @@ fn a_variable_forced_twice_is_one_equation_between_its_forcings() {
         r#"
         use /std/{Nat, Eq, Option}
 
-        let injective(@x: Nat, @y: Nat, e: Eq()(Option/some(x), Option/some(y))) -> Eq()(x, y) =>
+        def injective(@x: Nat, @y: Nat, e: Eq()(Option/some(x), Option/some(y))) -> Eq()(x, y) =>
             match e | refl() => Eq/refl() end;
 
         /std/print("ok")
@@ -33,7 +33,7 @@ fn an_outer_variable_forced_twice_refines_the_binders_its_forcings_name() {
         | mk(z: Nat, w: Nat): (z + 1, w + 1)
         end
 
-        let same(@n: Nat, t: Two(n, n)) -> Nat =>
+        def same(@n: Nat, t: Two(n, n)) -> Nat =>
             match t
             | mk(z, w) =>
                 let _: Eq()(z, w) = Eq/refl();
@@ -56,7 +56,7 @@ fn a_cons_index_is_taken_apart_at_its_known_element() {
         use /std/{Eq, List}
         use /std/List/{Member}
 
-        let head_is(
+        def head_is(
             @T: Type,
             @x: T,
             @h: T,
@@ -92,7 +92,7 @@ fn a_word_with_no_known_element_at_its_head_is_not_taken_apart() {
                     r#"
         use /std/{Eq, ${named}}
 
-        let learned(@x: ${element}, @y: ${element}, @a: ${word}, @b: ${word}, e: Eq()(${open}x, ..a], ${open}y, ..b])) -> Eq()(${left}, ${right}) =>
+        def learned(@x: ${element}, @y: ${element}, @a: ${word}, @b: ${word}, e: Eq()(${open}x, ..a], ${open}y, ..b])) -> Eq()(${left}, ${right}) =>
             match e | refl() => Eq/refl() end;
 
         /std/print("ok")
@@ -134,7 +134,7 @@ fn an_undecided_component_leaves_its_siblings_solved() {
         | mk(z: Nat): ((z, f(z)))
         end
 
-        let second(@f: (Nat) -> Nat, @a: Nat, @n: Nat, p: Paired(f)((n, f(a)))) -> Nat =>
+        def second(@f: (Nat) -> Nat, @a: Nat, @n: Nat, p: Paired(f)((n, f(a)))) -> Nat =>
             match p
             | mk(z) =>
                 let _: Eq()(z, n) = Eq/refl();
@@ -162,7 +162,7 @@ fn a_binder_forced_to_a_projection_is_solved_to_it() {
         | mk(z: Nat): (z)
         end
 
-        let first(p: {Nat, Nat}, s: Single(p.0)) -> Nat =>
+        def first(p: {Nat, Nat}, s: Single(p.0)) -> Nat =>
             match s
             | mk(z) =>
                 let _: Eq()(z, p.0) = Eq/refl();
@@ -195,7 +195,7 @@ fn a_solution_does_not_reach_its_variable_through_a_refined_projection() {
         | mk(): (Tree/node(m))
         end
 
-        pub let g(p: {Tree, Tree}, b: (t: Tree) -> Box(p.0)(t)) -> Tree =>
+        pub def g(p: {Tree, Tree}, b: (t: Tree) -> Box(p.0)(t)) -> Tree =>
             match p.0
             | leaf() => Tree/leaf()
             | node(t) => match b(t) | mk() => let _: Eq()(t, t) = Eq/refl(); t end
@@ -225,7 +225,7 @@ fn a_solution_does_not_reach_its_variable_through_a_refined_application() {
         | mk(): (Tree/node(m))
         end
 
-        pub let g(f: (Tree) -> Tree, p: Tree, b: (t: Tree) -> Box(f(p))(t)) -> Tree =>
+        pub def g(f: (Tree) -> Tree, p: Tree, b: (t: Tree) -> Box(f(p))(t)) -> Tree =>
             match f(p)
             | leaf() => Tree/leaf()
             | node(t) => match b(t) | mk() => let _: Eq()(t, t) = Eq/refl(); t end
@@ -250,7 +250,7 @@ fn a_solution_does_not_reach_its_variable_through_a_refined_variable() {
         | mk(z: List(Nat), e: Eq()(m, [2, ..z])): (z)
         end
 
-        let g(m: List(Nat), b: Box(m)([1, ..m])) -> Nat =>
+        def g(m: List(Nat), b: Box(m)([1, ..m])) -> Nat =>
             match b
             | mk(_, e) => match e | refl() => 0 end
             end;
@@ -281,13 +281,13 @@ fn an_equation_of_two_sums_is_decided_by_no_law() {
         | above(n: Nat, k: Nat): (n + 2)
         end
 
-        let low(k: Nat, m: Nat, P: (Nat) -> Type, v: Above(m + 2), f: (n: Nat) -> P(n)) -> P(m) =>
+        def low(k: Nat, m: Nat, P: (Nat) -> Type, v: Above(m + 2), f: (n: Nat) -> P(n)) -> P(m) =>
             match v | above(n, _) => f(n) end;
 
-        let by_equation(k: Nat, m: Nat, P: (Nat) -> Type, v: At(k)(m + k), f: (n: Nat) -> P(n)) -> P(m) =>
+        def by_equation(k: Nat, m: Nat, P: (Nat) -> Type, v: At(k)(m + k), f: (n: Nat) -> P(n)) -> P(m) =>
             at_variable(k, m, P, m + k, v, Eq/refl(), f);
 
-        let at_variable(
+        def at_variable(
             k: Nat,
             m: Nat,
             P: (Nat) -> Type,
@@ -316,7 +316,7 @@ fn a_natural_met_against_its_own_successor_is_impossible() {
         r#"
         use /std/{Nat, Eq}
 
-        let never(@n: Nat, e: Eq()(n, n + 1)) -> Nat => match e end;
+        def never(@n: Nat, e: Eq()(n, n + 1)) -> Nat => match e end;
 
         /std/print("ok")
         "#,
@@ -335,7 +335,7 @@ fn a_list_met_against_a_longer_list_holding_it_is_impossible() {
         r#"
         use /std/{Nat, Eq, List}
 
-        let never(@l: List(Nat), @m: List(Nat), e: Eq()(l, [1, ..l])) -> Nat => match e end;
+        def never(@l: List(Nat), @m: List(Nat), e: Eq()(l, [1, ..l])) -> Nat => match e end;
 
         /std/print("ok")
         "#,
@@ -359,7 +359,7 @@ fn a_tree_met_against_a_tree_holding_it_is_impossible() {
         | node(Tree, Tree)
         end
 
-        let never(@f: (Tree) -> Tree, @t: Tree, e: Eq()(t, Tree/node(t, t))) -> Nat => match e end;
+        def never(@f: (Tree) -> Tree, @t: Tree, e: Eq()(t, Tree/node(t, t))) -> Nat => match e end;
 
         /std/print("ok")
         "#,
@@ -382,7 +382,7 @@ fn a_proof_met_against_a_constructor_holding_it_is_reachable() {
         | wrap(Wrap)
         end
 
-        let owed(@p: Wrap, e: Eq()(p, Wrap/wrap(p))) -> Nat => match e | refl() => 0 end;
+        def owed(@p: Wrap, e: Eq()(p, Wrap/wrap(p))) -> Nat => match e | refl() => 0 end;
 
         /std/print("ok")
         "#,
@@ -407,25 +407,25 @@ fn a_proof_met_against_a_pair_of_proofs_holding_it_is_reachable() {
 
         struct Pair(A: Prop, B: Prop): pub Prop { left: A, right: B }
 
-        let pack(A: Prop, a: A) -> {A: Prop, a: A} => (A, a);
+        def pack(A: Prop, a: A) -> {A: Prop, a: A} => (A, a);
 
-        let tuple(P: Prop, h: P, e: Eq()(pack(P, h), pack({P, P}, (h, h)))) -> Nat =>
+        def tuple(P: Prop, h: P, e: Eq()(pack(P, h), pack({P, P}, (h, h)))) -> Nat =>
             match e | refl() => 1 end;
 
-        let record(
+        def record(
             P: Prop,
             h: P,
             e: Eq()(pack(P, h), pack(Pair(P, P), Pair { left = h, right = h })),
         ) -> Nat =>
             match e | refl() => 2 end;
 
-        let family(P: Prop, h: P, e: Eq()(pack(P, h), pack(Both(P, P), Both/both(h, h)))) -> Nat =>
+        def family(P: Prop, h: P, e: Eq()(pack(P, h), pack(Both(P, P), Both/both(h, h)))) -> Nat =>
             match e | refl() => 3 end;
 
-        let field(p: {A: Prop, a: A}, e: Eq()(pack(p.0, p.1), pack({p.0, p.0}, (p.1, p.1)))) -> Nat =>
+        def field(p: {A: Prop, a: A}, e: Eq()(pack(p.0, p.1), pack({p.0, p.0}, (p.1, p.1)))) -> Nat =>
             match e | refl() => 4 end;
 
-        let types(P: Prop, e: Eq()(P, {P, P})) -> Nat =>
+        def types(P: Prop, e: Eq()(P, {P, P})) -> Nat =>
             match e | refl() => 5 end;
 
         /std/print("ok")
@@ -452,9 +452,9 @@ fn a_value_met_against_a_tuple_holding_it_is_impossible() {
         r#"
         use /std/{Nat, Eq}
 
-        let pack(A: Type, a: A) -> {A: Type, a: A} => (A, a);
+        def pack(A: Type, a: A) -> {A: Type, a: A} => (A, a);
 
-        let never(
+        def never(
             T: Type,
             f: (T) -> {T, Nat},
             x: T,
@@ -488,10 +488,10 @@ fn a_value_met_against_a_constructor_holding_it_beneath_a_proof_is_reachable() {
         | t(Squash(T))
         end
 
-        let one: Eq()(T/t(Squash/squash(T/w())), T/t(Squash/squash(T/t(Squash/squash(T/w()))))) =
+        def one: Eq()(T/t(Squash/squash(T/w())), T/t(Squash/squash(T/t(Squash/squash(T/w()))))) =
             Eq/refl();
 
-        let owed(@x: T, e: Eq()(x, T/t(Squash/squash(x)))) -> Nat => match e | refl() => 0 end;
+        def owed(@x: T, e: Eq()(x, T/t(Squash/squash(x)))) -> Nat => match e | refl() => 0 end;
 
         /std/print("ok")
         "#,
@@ -514,7 +514,7 @@ fn a_scrutinee_is_typed_in_its_own_arm_as_its_case_is() {
         | same(@z: Nat): (z, z)
         end
 
-        let kept(g: (Nat) -> Nat, n: Nat, m: Nat, h: Same(g(n), g(m) + 1), k: Same(g(n), g(m) + 1)) -> Same(g(n), g(m) + 1) =>
+        def kept(g: (Nat) -> Nat, n: Nat, m: Nat, h: Same(g(n), g(m) + 1), k: Same(g(n), g(m) + 1)) -> Same(g(n), g(m) + 1) =>
             match h | same() => k end;
 
         /std/print("ok")
@@ -534,7 +534,7 @@ fn a_bound_in_an_arm_follows_from_no_equation_its_scrutinee_was_declared_at() {
         r#"
         use /std/{Nat, Eq, Bool, prove}
 
-        let below(g: (Nat) -> Nat, n: Nat, m: Nat, h: Eq()(g(n), g(m) + 1), k: Eq()(g(n), g(m) + 1)) -> Bool/Holds(g(m) <= g(n)) =>
+        def below(g: (Nat) -> Nat, n: Nat, m: Nat, h: Eq()(g(n), g(m) + 1), k: Eq()(g(n), g(m) + 1)) -> Bool/Holds(g(m) <= g(n)) =>
             match h | refl() => prove() end;
 
         /std/print("ok")
@@ -556,7 +556,7 @@ fn a_struct_literal_is_taken_apart_field_by_field() {
 
         struct P: Type { x: Nat, y: Nat }
 
-        let first(u: Nat, v: Nat, h: Eq()(P { x = u, y = v }, P { x = 1, y = 2 })) -> Eq()(u, 1) =>
+        def first(u: Nat, v: Nat, h: Eq()(P { x = u, y = v }, P { x = 1, y = 2 })) -> Eq()(u, 1) =>
             match h | refl() => Eq/refl() end;
 
         /std/print("ok")
@@ -578,7 +578,7 @@ fn a_record_met_against_a_literal_holding_it_is_impossible() {
 
         struct W: Type { next: Option(W) }
 
-        let never(@f: (W) -> W, @w: W, e: Eq()(w, W { next = Option/some(w) })) -> Nat => match e end;
+        def never(@f: (W) -> W, @w: W, e: Eq()(w, W { next = Option/some(w) })) -> Nat => match e end;
 
         /std/print("ok")
         "#,
@@ -602,21 +602,21 @@ fn a_field_read_an_index_equation_names_is_solved() {
 
         struct Any: Type { T: Type, v: T }
 
-        let fields(a: P, b: P, hx: Eq()(a.x, b.x), hy: Eq()(a.y, b.y)) -> Eq()(a, b) =>
+        def fields(a: P, b: P, hx: Eq()(a.x, b.x), hy: Eq()(a.y, b.y)) -> Eq()(a, b) =>
             let refl() = hx;
             let refl() = hy;
             Eq/refl();
 
-        let pair(a: {Nat, Nat}, b: {Nat, Nat}, h0: Eq()(a.0, b.0), h1: Eq()(a.1, b.1)) -> Eq()(a, b) =>
+        def pair(a: {Nat, Nat}, b: {Nat, Nat}, h0: Eq()(a.0, b.0), h1: Eq()(a.1, b.1)) -> Eq()(a, b) =>
             let refl() = h0;
             let refl() = h1;
             Eq/refl();
 
-        let three(p: P, h: Eq()(p.x, 3)) -> Holds(p.x == 3) =>
+        def three(p: P, h: Eq()(p.x, 3)) -> Holds(p.x == 3) =>
             let refl() = h;
             True/qed();
 
-        let any(a: Any, e: Eq()(a.T, Nat)) -> Nat =>
+        def any(a: Any, e: Eq()(a.T, Nat)) -> Nat =>
             let refl() = e;
             a.v + 1;
 
@@ -645,7 +645,7 @@ fn a_field_read_met_against_a_longer_list_holding_it_is_impossible() {
 
         struct L: Type { l: List(Nat) }
 
-        let never(p: L, q: L, h: Eq()(p.l, [1, ..p.l])) -> Nat => match h end;
+        def never(p: L, q: L, h: Eq()(p.l, [1, ..p.l])) -> Nat => match h end;
 
         /std/print("ok")
         "#,
@@ -666,7 +666,7 @@ fn a_root_solved_after_its_field_holds_the_literals_field_to_the_value() {
 
         struct P: Type { x: Nat, y: Nat }
 
-        let never(p: P, h: Eq()((p.x, p), (3, P { x = 5, y = 0 }))) -> Nat => match h end;
+        def never(p: P, h: Eq()((p.x, p), (3, P { x = 5, y = 0 }))) -> Nat => match h end;
 
         /std/print("ok")
         "#,
@@ -687,19 +687,19 @@ fn a_field_read_solved_to_another_is_read_through_it() {
 
         struct P: Type { x: Nat, y: Nat }
 
-        let id(p: P) -> P => p;
+        def id(p: P) -> P => p;
 
-        let onward(p: P, q: P, r: P, e: Eq()(p.x, q.x), f: Eq()(q.x, r.x)) -> Eq()(id(p).x, r.x) =>
+        def onward(p: P, q: P, r: P, e: Eq()(p.x, q.x), f: Eq()(q.x, r.x)) -> Eq()(id(p).x, r.x) =>
             let refl() = e;
             let refl() = f;
             Eq/refl();
 
-        let backward(p: P, q: P, r: P, e: Eq()(p.x, q.x), f: Eq()(q.x, r.x)) -> Eq()(id(p).x, r.x) =>
+        def backward(p: P, q: P, r: P, e: Eq()(p.x, q.x), f: Eq()(q.x, r.x)) -> Eq()(id(p).x, r.x) =>
             let refl() = f;
             let refl() = e;
             Eq/refl();
 
-        let beneath(
+        def beneath(
             g: (Nat) -> Nat,
             p: P,
             q: P,
@@ -716,8 +716,8 @@ fn a_field_read_solved_to_another_is_read_through_it() {
         b"ok",
     )
     .refused(&[(
-        "let refl() = e;\n            let refl() = f;\n            Eq/refl();\n\n        let backward",
-        "let refl() = e;\n            let _ = f;\n            Eq/refl();\n\n        let backward",
+        "let refl() = e;\n            let refl() = f;\n            Eq/refl();\n\n        def backward",
+        "let refl() = e;\n            let _ = f;\n            Eq/refl();\n\n        def backward",
     )])
     .by_elaborator_in("/onward", |error| {
         matches!(error, Error::TypeMismatch { .. })
@@ -735,12 +735,12 @@ fn a_case_is_solved_before_its_scrutinee_is_recorded() {
         | box(@k: Nat): (k)
         end
 
-        let size(@k: Nat, b: Box(k)) -> Nat => match b | box(@j) => j end;
+        def size(@k: Nat, b: Box(k)) -> Nat => match b | box(@j) => j end;
 
-        let equated(n: Nat, m: Nat, g: (Nat) -> Nat, f: (Nat) -> Eq()(g(n), m)) -> Eq()(g(n), m) =>
+        def equated(n: Nat, m: Nat, g: (Nat) -> Nat, f: (Nat) -> Eq()(g(n), m)) -> Eq()(g(n), m) =>
             match f(n) | refl() => Eq/refl() end;
 
-        let sized(n: Nat, m: Nat, h: (Nat) -> Nat, f: (k: Nat) -> Box(h(k))) -> {Nat, Eq()(size(f(n)), h(n))} =>
+        def sized(n: Nat, m: Nat, h: (Nat) -> Nat, f: (k: Nat) -> Box(h(k))) -> {Nat, Eq()(size(f(n)), h(n))} =>
             match f(n) | box() => (0, Eq/refl()) end;
 
         /std/print("ok")
@@ -771,10 +771,10 @@ fn a_field_read_is_solved_where_its_proof_is_a_call() {
 
         struct D: Type { nanos: Nat, other: Nat }
 
-        let by_law(a: D, b: D, h: Holds(a.nanos == b.nanos)) -> Eq()(a.nanos, b.nanos) =>
+        def by_law(a: D, b: D, h: Holds(a.nanos == b.nanos)) -> Eq()(a.nanos, b.nanos) =>
             match Eql/Lawful/eq(a.nanos, b.nanos, h) | refl() => Eq/refl() end;
 
-        let by_parameter(a: D, b: D, f: (a: D, b: D) -> Eq()(a.nanos, b.nanos)) -> Eq()(a.nanos, b.nanos) =>
+        def by_parameter(a: D, b: D, f: (a: D, b: D) -> Eq()(a.nanos, b.nanos)) -> Eq()(a.nanos, b.nanos) =>
             match f(a, b) | refl() => Eq/refl() end;
 
         /std/print("ok")
@@ -801,17 +801,17 @@ fn an_inferred_type_argument_names_no_local_an_arm_solves() {
 
         struct S: Type { f0: Bool, f1: Bool }
 
-        let inferred(l: (@A: Type, x: A, y: A) -> Eq()(x, y), a: S, b: S) -> Eq()(a, b) =>
+        def inferred(l: (@A: Type, x: A, y: A) -> Eq()(x, y), a: S, b: S) -> Eq()(a, b) =>
             let refl() = l(a.f0, b.f0);
             let refl() = l(a.f1, b.f1);
             Eq/refl();
 
-        let written(l: (@A: Type, x: A, y: A) -> Eq()(x, y), a: S, b: S) -> Eq()(a, b) =>
+        def written(l: (@A: Type, x: A, y: A) -> Eq()(x, y), a: S, b: S) -> Eq()(a, b) =>
             let refl() = l(@Bool, a.f0, b.f0);
             let refl() = l(@Bool, a.f1, b.f1);
             Eq/refl();
 
-        let law(a: S, b: S, p: Holds(a.f0 == b.f0), q: Holds(a.f1 == b.f1)) -> Eq()(a, b) =>
+        def law(a: S, b: S, p: Holds(a.f0 == b.f0), q: Holds(a.f1 == b.f1)) -> Eq()(a, b) =>
             let refl() = Eql/Lawful/eq(a.f0, b.f0, p);
             let refl() = Eql/Lawful/eq(a.f1, b.f1, q);
             Eq/refl();
@@ -849,7 +849,7 @@ fn two_fields_of_one_root_stand_aside() {
         | same(@z: Nat): (z, z)
         end
 
-        let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>
+        def apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>
             let same() = h;
             Eq/refl();
 
@@ -858,8 +858,8 @@ fn two_fields_of_one_root_stand_aside() {
         b"ok",
     )
     .refused(&[(
-        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>",
-        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, p.1)) -> Eq()(p.0, p.1) =>",
+        "def apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>",
+        "def apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, p.1)) -> Eq()(p.0, p.1) =>",
     )])
     .by_elaborator_in("/apart", |error| {
         matches!(error, Error::TypeMismatch { .. })
@@ -875,9 +875,9 @@ fn a_field_equation_is_read_in_its_own_arm_alone() {
 
         struct P: Type { x: Nat, y: Nat }
 
-        let k(p: P) -> Nat => match p.x | 3 => 1 | _ => 0 end;
+        def k(p: P) -> Nat => match p.x | 3 => 1 | _ => 0 end;
 
-        let local(p: P, b: Bool, h: Eq()(p.x, 3)) -> Nat =>
+        def local(p: P, b: Bool, h: Eq()(p.x, 3)) -> Nat =>
             match b
             | true =>
                 let refl() = h;
@@ -908,7 +908,7 @@ fn a_recursion_only_a_field_equation_shows_descending_does_not_descend() {
 
         struct P: Type { x: Nat, y: Nat }
 
-        let g(n: Nat, p: P, e: (m: Nat) -> Eq()(p.x, m)) -> True =>
+        def g(n: Nat, p: P, e: (m: Nat) -> Eq()(p.x, m)) -> True =>
             match n
             | 0 => True/qed()
             | j + 1 =>
@@ -938,10 +938,10 @@ fn a_solution_across_a_standing_type_equation_is_not_taken() {
         | mk(u: Nat): (({Bool, Bool}, (true, false)))
         end
 
-        let zero(m: Nat, n: Nat, x: Same(({Nat, Nat}, (m, n)))) -> Eq()(m, 0) =>
+        def zero(m: Nat, n: Nat, x: Same(({Nat, Nat}, (m, n)))) -> Eq()(m, 0) =>
             match x | mk(_) => Eq/refl() end;
 
-        let bump(m: Nat, n: Nat, x: Other(({Nat, Nat}, (m, n)))) -> Nat =>
+        def bump(m: Nat, n: Nat, x: Other(({Nat, Nat}, (m, n)))) -> Nat =>
             match x | mk(_) => m + n end;
 
         let _ = zero(0, 3, Same/mk(3));
@@ -967,15 +967,15 @@ fn a_literal_against_a_call_is_solved_by_its_fields() {
         r#"
         use /std/{Nat, Eq}
 
-        let first(g: (Nat) -> {Nat, Nat}, c: Nat, m: Nat, n: Nat, h: Eq()((m, n), g(c))) -> Eq()(n, g(c).1) =>
+        def first(g: (Nat) -> {Nat, Nat}, c: Nat, m: Nat, n: Nat, h: Eq()((m, n), g(c))) -> Eq()(n, g(c).1) =>
             let refl() = h;
             Eq/refl();
 
-        let swapped(g: (Nat) -> {Nat, Nat}, c: Nat, m: Nat, n: Nat, h: Eq()(g(c), (m, n))) -> Eq()(m, g(c).0) =>
+        def swapped(g: (Nat) -> {Nat, Nat}, c: Nat, m: Nat, n: Nat, h: Eq()(g(c), (m, n))) -> Eq()(m, g(c).0) =>
             let refl() = h;
             Eq/refl();
 
-        let nested(g: (Nat) -> {{Nat, Nat}, Nat}, c: Nat, m: Nat, n: Nat, k: Nat, h: Eq()(((m, n), k), g(c))) -> Eq()(n, g(c).0.1) =>
+        def nested(g: (Nat) -> {{Nat, Nat}, Nat}, c: Nat, m: Nat, n: Nat, k: Nat, h: Eq()(((m, n), k), g(c))) -> Eq()(n, g(c).0.1) =>
             let refl() = h;
             Eq/refl();
 
@@ -1001,11 +1001,11 @@ fn a_hidden_field_is_taken_at_its_own_slot() {
             v: Nat,
         }
 
-        let hidden(g: (Nat) -> S, c: Nat, l: Nat, m: Nat, h: Eq()(S { @len = l, v = m }, g(c))) -> Eq()(l, g(c).len) =>
+        def hidden(g: (Nat) -> S, c: Nat, l: Nat, m: Nat, h: Eq()(S { @len = l, v = m }, g(c))) -> Eq()(l, g(c).len) =>
             let refl() = h;
             Eq/refl();
 
-        let plain(g: (Nat) -> S, c: Nat, l: Nat, m: Nat, h: Eq()(S { @len = l, v = m }, g(c))) -> Eq()(m, g(c).v) =>
+        def plain(g: (Nat) -> S, c: Nat, l: Nat, m: Nat, h: Eq()(S { @len = l, v = m }, g(c))) -> Eq()(m, g(c).v) =>
             let refl() = h;
             Eq/refl();
 
@@ -1026,7 +1026,7 @@ fn a_literal_against_a_variable_it_reaches_is_solved_by_its_fields() {
         r#"
         use /std/{Nat, Eq}
 
-        let second(p: {Nat, Nat}, h: Eq()(p, (p.0, 5))) -> Eq()(p.1, 5) =>
+        def second(p: {Nat, Nat}, h: Eq()(p, (p.0, 5))) -> Eq()(p.1, 5) =>
             let refl() = h;
             Eq/refl();
 
@@ -1047,7 +1047,7 @@ fn a_variable_reaching_its_own_field_is_left_unsolved() {
         r#"
         use /std/{Nat, Eq}
 
-        let own(g: (Nat) -> {Nat, Nat}, m: Nat, n: Nat, h: Eq()((m, n), g(m))) -> Eq()(n, g(m).1) =>
+        def own(g: (Nat) -> {Nat, Nat}, m: Nat, n: Nat, h: Eq()((m, n), g(m))) -> Eq()(n, g(m).1) =>
             let refl() = h;
             Eq/refl();
 
@@ -1066,7 +1066,7 @@ fn a_clash_through_a_field_is_one_only_where_its_values_are_apart() {
         r#"
         use /std/{Nat, Eq}
 
-        let apart(g: (Nat) -> {Nat, Nat}, c: Nat, n: Nat, h: Eq()((0, n), g(c))) -> Nat =>
+        def apart(g: (Nat) -> {Nat, Nat}, c: Nat, n: Nat, h: Eq()((0, n), g(c))) -> Nat =>
             match g(c).0
             | 1 => match h end
             | _ => 0
@@ -1096,7 +1096,7 @@ fn two_proofs_of_one_proposition_at_a_slot_are_one() {
 
         struct S: Type { t: Two }
 
-        let apart(g: (Nat) -> S, c: Nat, h: Eq()(S { t = Two/a() }, g(c))) -> Eq()(1, 1) =>
+        def apart(g: (Nat) -> S, c: Nat, h: Eq()(S { t = Two/a() }, g(c))) -> Eq()(1, 1) =>
             match g(c).t
             | b() => match h end
             | a() => Eq/refl()
@@ -1125,7 +1125,7 @@ fn a_literal_against_a_side_of_another_record_is_not_taken_apart() {
         | mk(f: (Nat) -> W): ((W, f(0)))
         end
 
-        let arm(m: Nat, n: Nat, x: F(({Nat, Nat}, (m, n)))) -> Nat =>
+        def arm(m: Nat, n: Nat, x: F(({Nat, Nat}, (m, n)))) -> Nat =>
             match x
             | mk(_) => m + n
             end;
@@ -1148,14 +1148,14 @@ fn a_solution_across_a_type_two_indices_name_is_not_taken() {
             induct Box: Type | box(Code) end
             induct Wrap: Type | wrap(Box) end
 
-            let El(w: Wrap) -> Type => match w | wrap(box(code(A))) => A end;
-            let at(b: Box, x: El(Wrap/wrap(b))) -> {c: Box, w: Wrap, x: El(w)} => (b, Wrap/wrap(b), x);
+            def El(w: Wrap) -> Type => match w | wrap(box(code(A))) => A end;
+            def at(b: Box, x: El(Wrap/wrap(b))) -> {c: Box, w: Wrap, x: El(w)} => (b, Wrap/wrap(b), x);
 
             induct F: ({c: Box, w: Wrap, x: El(w)}) -> Type
             | mk(): (${stands})
             end
 
-            let bump(m: Nat, n: Nat, x: F(${matched})) -> Nat => match x | mk() => m + n end;
+            def bump(m: Nat, n: Nat, x: F(${matched})) -> Nat => match x | mk() => m + n end;
 
             /std/print("ok")
             "#,
@@ -1180,7 +1180,7 @@ fn a_solution_across_a_type_two_indices_name_is_not_taken() {
 const TWO_EQUAL_FIELDS: &str = r#"
 use /std/{Nat, Eq}
 
-let taught(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+def taught(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
     let refl() = e;
     match ${matched}
     | 0 => 0
@@ -1211,7 +1211,7 @@ fn a_case_an_arm_learned_is_kept_past_a_later_equation() {
         r#"
         use /std/{Nat, Eq}
 
-        let gone(a: {Nat, Nat}, b: {Nat, Nat}, c: {Nat, Nat}, e: Eq()(c.0, b.0), g: Eq()(a, b)) -> Nat =>
+        def gone(a: {Nat, Nat}, b: {Nat, Nat}, c: {Nat, Nat}, e: Eq()(c.0, b.0), g: Eq()(a, b)) -> Nat =>
             match a.0
             | 0 => 0
             | k + 1 =>
@@ -1221,7 +1221,7 @@ fn a_case_an_arm_learned_is_kept_past_a_later_equation() {
                 1
             end;
 
-        let regress(
+        def regress(
             a: {Nat, Nat},
             b: {Nat, Nat},
             c: {Nat, Nat},
@@ -1240,7 +1240,7 @@ fn a_case_an_arm_learned_is_kept_past_a_later_equation() {
                 1
             end;
 
-        let later(
+        def later(
             p: {Nat, Nat},
             q: {Nat, Nat},
             r: {Nat, Nat},
@@ -1285,9 +1285,9 @@ fn read_through(binders: &str, matched: &[&str], claim: &str) -> String {
         r#"
         use /std/{Nat, Eq}
 
-        let down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
+        def down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
 
-        let read(${binders}) -> Eq()(${claim}) => ${matches} Eq/refl();
+        def read(${binders}) -> Eq()(${claim}) => ${matches} Eq/refl();
 
         /std/print("ok")
         "#,
@@ -1344,11 +1344,11 @@ fn read_in_arms(binders: &str, arms: &[&str], claim: &str) -> String {
         r#"
         use /std/{Nat, Eq}
 
-        let down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
-        let same(n: Nat) -> Nat => n;
-        let pick(u: Nat, x: Nat, y: Nat) -> Nat => match u | 0 => x | _ + 1 => y end;
+        def down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
+        def same(n: Nat) -> Nat => n;
+        def pick(u: Nat, x: Nat, y: Nat) -> Nat => match u | 0 => x | _ + 1 => y end;
 
-        let read(${binders}, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Nat =>
+        def read(${binders}, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Nat =>
             ${body};
 
         /std/print("ok")
@@ -1560,11 +1560,11 @@ fn a_number_known_by_two_equations_that_are_one_is_read_to_one_end() {
         r#"
         use /std/{Nat, Eq}
 
-        let down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
-        let link(n: Nat, k: Nat, j: Nat, a: Eq()(n, k + 1), b: Eq()(n, j + 1)) -> Eq()(k, j) =>
+        def down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
+        def link(n: Nat, k: Nat, j: Nat, a: Eq()(n, k + 1), b: Eq()(n, j + 1)) -> Eq()(k, j) =>
             match a | refl() => match b | refl() => Eq/refl() end end;
 
-        let before(n: Nat, k: Nat, a: Eq()(n, k + 1)) -> Nat =>
+        def before(n: Nat, k: Nat, a: Eq()(n, k + 1)) -> Nat =>
             let refl() = a;
             match n
             | 0 => 0
@@ -1591,7 +1591,7 @@ fn fields_that_are_types_are_equated_with_each_other() {
         run(r#"
         use /std/{Nat, List, Eq, Option}
 
-        let former(
+        def former(
             A: Type,
             p: {Type, Nat},
             q: {Type, Nat},
@@ -1608,7 +1608,7 @@ fn fields_that_are_types_are_equated_with_each_other() {
             let _: Eq(@Type)(r.0, List(A)) = Eq/refl();
             match xs | [] => 0 | [_, .._] => 1 end;
 
-        let level(
+        def level(
             p: {Type, Nat},
             q: {Type, Nat},
             s: {Type, Nat},
@@ -1639,7 +1639,7 @@ fn a_type_a_field_came_to_is_not_the_one_the_field_was_learned_to_be() {
 
         induct At: (Nat) -> Type | at(n: Nat): (n) end
 
-        pub let read(p: {Type, Nat}, x: Nat, y: Nat, e: Eq(@Type)(p.0, At(y)), g: Eq()(p, (At(x), 0)), v: At(x)) -> At(y) =>
+        pub def read(p: {Type, Nat}, x: Nat, y: Nat, e: Eq(@Type)(p.0, At(y)), g: Eq()(p, (At(x), 0)), v: At(x)) -> At(y) =>
             match g | refl() => Eq/subst((T: Type) => T, e, v) end;
 
         /std/print("ok")
@@ -1660,7 +1660,7 @@ fn a_case_recorded_at_another_term_answers_nothing_past_its_arm() {
         (
             r#"
             use /std/{Nat, Eq}
-            let life(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+            def life(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
                 let refl() = e;
                 let inside: Nat = match q.0 | 0 => let _: Eq()(p.0, 0) = Eq/refl(); 1 | _ + 1 => 2 end;
                 inside;
@@ -1674,8 +1674,8 @@ fn a_case_recorded_at_another_term_answers_nothing_past_its_arm() {
             r#"
             use /std/{Bool, Nat, Eq}
             use /std/Bool/{True, Holds}
-            let test(k: (Nat) -> Bool, n: Nat) -> Bool => match n | 0 => k(0) | _ + 1 => k(1) end;
-            let held(k: (Nat) -> Bool, p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+            def test(k: (Nat) -> Bool, n: Nat) -> Bool => match n | 0 => k(0) | _ + 1 => k(1) end;
+            def held(k: (Nat) -> Bool, p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
                 let refl() = e;
                 match test(k, p.0)
                 | false => 0
@@ -1693,7 +1693,7 @@ fn a_case_recorded_at_another_term_answers_nothing_past_its_arm() {
             r#"
             use /std/{Nat, Eq, Option}
             struct Facts(p: {Type, Nat}, q: {Type, Nat}, r: {Type, Nat}): Type { n: Nat, a: Eq()(Nat, p.0), b: Eq()(r.0, q.0), c: Eq()(p, q) }
-            let leak(p: {Type, Nat}, q: {Type, Nat}, r: {Type, Nat}, o: Option(Facts(p, q, r))) -> Nat =>
+            def leak(p: {Type, Nat}, q: {Type, Nat}, r: {Type, Nat}, o: Option(Facts(p, q, r))) -> Nat =>
                 let inside: Nat = match o | none() => 0 | some(t) => match t.a | refl() => match t.b | refl() => match t.c | refl() => let _: Eq(@Type)(Nat, r.0) = Eq/refl(); 1 end end end end;
                 inside;
             /std/print("ok")
@@ -1716,9 +1716,9 @@ fn a_case_that_stands_for_another_is_recorded_as_that_one() {
         run(r#"
         use /std/{Nat, Eq}
 
-        let g(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 0 end;
+        def g(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 0 end;
 
-        let masked(
+        def masked(
             p: {Nat, Nat},
             q: {Nat, Nat},
             r: {Nat, Nat},
@@ -1747,7 +1747,7 @@ fn a_case_is_kept_past_a_match_on_an_equal_field() {
         r#"
         use /std/{Nat, Eq}
 
-        let resum(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+        def resum(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
             let refl() = e;
             match q.0
             | 0 => 0
@@ -1781,7 +1781,7 @@ fn a_field_equated_with_a_call_on_itself_does_not_answer_itself() {
         r#"
         use /std/{Nat, Eq}
 
-        let turned(
+        def turned(
             g: (Nat) -> Nat,
             p: {Nat, Nat},
             q: {Nat, Nat},
@@ -1812,7 +1812,7 @@ fn an_equated_field_is_read_in_the_type_of_a_later_one() {
 
         struct Sized: Type { len: Nat, data: List/Sized(Nat, len) }
 
-        let one_by_one(
+        def one_by_one(
             l: (@n: Nat, x: List/Sized(Nat, n), y: List/Sized(Nat, n)) -> Eq()(x, y),
             a: Sized,
             b: Sized,
@@ -1839,7 +1839,7 @@ fn equations_lead_to_no_circle_where_one_of_them_is_withheld() {
         run(r#"
         use /std/{Nat, Eq}
 
-        let veiled(
+        def veiled(
             p: {Nat, Nat},
             q: {Nat, Nat},
             t: {Nat, Nat},
@@ -1878,18 +1878,18 @@ fn a_solved_variable_is_handed_on_at_its_declared_type() {
         r#"
         use /std/{Nat, Bool, Eq}
 
-        let fst(p: {Type, Nat}) -> Type => p.0;
+        def fst(p: {Type, Nat}) -> Type => p.0;
         induct At: ({Type, Nat}) -> Type | mk(n: Nat): ((Nat, n)) end
 
-        let held(p: {Type, Nat}, e: At(p)) -> Type =>
+        def held(p: {Type, Nat}, e: At(p)) -> Type =>
             match e | mk(n) => fst(p) end;
 
-        let same(p: {Type, Nat}, e: At(p)) -> Eq()(fst(p), Nat) =>
+        def same(p: {Type, Nat}, e: At(p)) -> Eq()(fst(p), Nat) =>
             match e | mk(n) => Eq/refl() end;
 
         induct Of: ({A: Type, b: A}) -> Type | of(): ((Nat, 0)) end
 
-        let field(p: {Type, Nat}, x: p.0, e: Of((p.0, x))) -> Nat =>
+        def field(p: {Type, Nat}, x: p.0, e: Of((p.0, x))) -> Nat =>
             match e | of() => 1 end;
 
         /std/print("ok")
@@ -1907,18 +1907,18 @@ fn a_solved_variable_is_held_to_the_level_its_value_is_written_at() {
         r#"
         use /std/{Nat, Bool}
 
-        let up(b: Bool) -> Type => match b | true => Nat | false => Type end;
-        let id(@T: Type, t: T) -> T => t;
+        def up(b: Bool) -> Type => match b | true => Nat | false => Type end;
+        def id(@T: Type, t: T) -> T => t;
         induct Wide: (Type) -> Type | wide(): ({Nat, up(true)}) end
         induct Answers: ((Nat) -> Type) -> Type | answers(): ((n) => up(true)) end
 
-        let whole(A: Type, e: Wide(A)) -> Nat =>
+        def whole(A: Type, e: Wide(A)) -> Nat =>
             match e | wide() => 1 end;
 
-        let used(A: Type, e: Wide(A), x: A) -> A =>
+        def used(A: Type, e: Wide(A), x: A) -> A =>
             match e | wide() => id(@A, x) end;
 
-        let answered(F: (Nat) -> Type, e: Answers(F)) -> Nat =>
+        def answered(F: (Nat) -> Type, e: Answers(F)) -> Nat =>
             match e | answers() => 1 end;
 
         /std/print("ok")

@@ -12,8 +12,8 @@ fn a_recursion_past_an_arm_that_never_runs_is_shown_to_end_with_the_arm_written(
         r#"
         use /std/{Nat, Option, Eq}
 
-        let wrap(n: Nat) -> Option(Nat) => Option/some(n);
-        let g(n: Nat) -> Nat =>
+        def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+        def g(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => match wrap(k) | none() => 0 | some(j) => g(j) + 1 end
@@ -21,7 +21,7 @@ fn a_recursion_past_an_arm_that_never_runs_is_shown_to_end_with_the_arm_written(
 
         induct T: Type | leaf() | node(sub: T) end
         struct R(x: T): pub Type { y: T, e: Eq()(x, y) }
-        let h(x: T, r: R(x)) -> Nat =>
+        def h(x: T, r: R(x)) -> Nat =>
             let refl() = r.e;
             match x
             | leaf() => 0
@@ -56,11 +56,11 @@ fn a_match_too_long_to_compute_decides_nothing_of_the_one_beside_it() {
             use /std/{Nat, Bool, Option, Eq}
             use /std/Bool/{Holds}
 
-            let down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
-            let wrap(n: Nat) -> Option(Nat) => Option/some(n);
-            let told(s: Nat) -> Bool =>
+            def down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
+            def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            def told(s: Nat) -> Bool =>
                 s < 5 && (match down(10000, 0) | 0 => false | _ + 1 => s < 9 end);
-            let g(n: Nat, s: Nat, p: Holds(told(s))) -> Nat =>
+            def g(n: Nat, s: Nat, p: Holds(told(s))) -> Nat =>
                 match n | 0 => 0 | k + 1 => ${arm} end;
             let _(s: Nat, p: Holds(told(s))) -> Eq()(g(0, s, p), 0) => Eq/refl();
             /std/print("")
@@ -108,8 +108,8 @@ fn a_recursion_refused_with_a_way_unasked_says_the_budget_ran_out() {
             | zero(n: Nat): (0, n)
             | succ(m: Nat, n: Nat, Le(m, n)): (m + 1, n + 1)
             end
-            let down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
-            let spin(n: Nat) -> ${answers} => match down(${from}, 0) | 0 => spin(n) | _ + 1 => spin(n) end;
+            def down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
+            def spin(n: Nat) -> ${answers} => match down(${from}, 0) | 0 => spin(n) | _ + 1 => spin(n) end;
             /std/print("")
             "#,
             from,
@@ -140,19 +140,19 @@ fn a_recursion_on_a_variable_an_index_solved_is_shown_to_end_in_either_order() {
         use /std/{Nat}
 
         induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
-        let nought(n: Nat) -> Vect(n) =>
+        def nought(n: Nat) -> Vect(n) =>
             match n | 0 => Vect/nil() | k + 1 => Vect/cons(k, nought(k)) end;
         induct Le: (Nat, Nat) -> pub Prop
         | zero(n: Nat): (0, n)
         | succ(m: Nat, n: Nat, Le(m, n)): (m + 1, n + 1)
         end
-        let low(n: Nat, v: Vect(n)) -> Le(n, n) =>
+        def low(n: Nat, v: Vect(n)) -> Le(n, n) =>
             match v
             | nil() => Le/zero(0)
             | cons(k, r) => match n | m + 1 => Le/succ(m, m, low(m, nought(m))) end
             end;
 
-        let told(n: Nat, @_: Le(n, n)) -> Nat => n;
+        def told(n: Nat, @_: Le(n, n)) -> Nat => n;
         /std/print(Nat/to_str(told(3, @low(3, nought(3)))))
         "#,
         b"3",
@@ -186,31 +186,31 @@ fn a_recursion_on_what_an_index_solved_ends_at_every_carrier() {
         use /std/{Nat, List, Bytes, Bool, Eq}
 
         induct L: (Nat) -> Type | three(): (3) | other(n: Nat): (n) end
-        let literal(n: Nat, l: L(n)) -> Nat =>
+        def literal(n: Nat, l: L(n)) -> Nat =>
             match l
             | other(_) => 0
             | three() => match n | 0 => 0 | m + 1 => literal(m, L/other(m)) + 1 end
             end;
 
         induct C: (List(Nat)) -> Type | one(t: List(Nat)): ([1, ..t]) | any(l: List(Nat)): (l) end
-        let list(l: List(Nat), c: C(l)) -> Nat =>
+        def list(l: List(Nat), c: C(l)) -> Nat =>
             match c
             | any(_) => 0
             | one(t) => match l | [] => 0 | [h, ..r] => list(r, C/any(r)) + 1 end
             end;
 
         induct B: (Bytes) -> Type | nought(t: Bytes): (0x[00, ..t]) | some(l: Bytes): (l) end
-        let bytes(l: Bytes, c: B(l)) -> Nat =>
+        def bytes(l: Bytes, c: B(l)) -> Nat =>
             match c
             | some(_) => 0
             | nought(t) => match l | 0x[] => 0 | 0x[h, ..r] => bytes(r, B/some(r)) + 1 end
             end;
 
         induct P: (Nat) -> Type | z(): (0) | s(q: Nat): (q + 1) end
-        let mk(n: Nat) -> P(n) => match n | 0 => P/z() | q + 1 => P/s(q) end;
-        let even(n: Nat, p: P(n)) -> Bool =>
+        def mk(n: Nat) -> P(n) => match n | 0 => P/z() | q + 1 => P/s(q) end;
+        def even(n: Nat, p: P(n)) -> Bool =>
             match p | z() => true | s(q) => match n | m + 1 => odd(m, mk(m)) end end;
-        let odd(n: Nat, p: P(n)) -> Bool =>
+        def odd(n: Nat, p: P(n)) -> Bool =>
             match p | z() => false | s(q) => match n | m + 1 => even(m, mk(m)) end end;
 
         let _: Eq()(literal(3, L/three()), 1) = Eq/refl();
@@ -264,7 +264,7 @@ fn a_recursion_on_a_name_a_proof_makes_one_with_another_is_shown_to_end() {
 
         induct T: Type | leaf() | node(sub: T) end
         struct S(y: T): pub Type { x: T, e: Eq()(x, y) }
-        let f(y: T, s: S(y)) -> Nat =>
+        def f(y: T, s: S(y)) -> Nat =>
             let x = s.x;
             let refl() = s.e;
             match x
@@ -318,23 +318,23 @@ fn what_is_read_through_a_call_at_a_sum_is_read_past_a_second_match() {
         use /std/Bool/{Holds}
 
         induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
-        let nought(n: Nat) -> Vect(n) =>
+        def nought(n: Nat) -> Vect(n) =>
             match n | 0 => Vect/nil() | k + 1 => Vect/cons(k, nought(k)) end;
-        let snd(@a: Bool, @b: Bool, p: Holds(a && b)) -> Holds(b) =>
+        def snd(@a: Bool, @b: Bool, p: Holds(a && b)) -> Holds(b) =>
             match a | true => p | false => match p end end;
 
-        let parts(n: Nat, v: Vect(n), s: Str, t: Str) -> Bool =>
+        def parts(n: Nat, v: Vect(n), s: Str, t: Str) -> Bool =>
             (match v | nil() => true | cons(k, r) => match n | m + 1 => m == k end end) && s == t;
-        let proved(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z), p: Holds(parts(y + z, v, s, t))) -> Holds(s == t) =>
+        def proved(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z), p: Holds(parts(y + z, v, s, t))) -> Holds(s == t) =>
             prove();
-        let guarded(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z)) -> Nat =>
+        def guarded(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z)) -> Nat =>
             match parts(y + z, v, s, t) | true => let _: Holds(s == t) = prove(); 1 | false => 0 end;
-        let inferred(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z), p: Holds(parts(y + z, v, s, t))) -> Holds(s == t) =>
+        def inferred(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z), p: Holds(parts(y + z, v, s, t))) -> Holds(s == t) =>
             snd(p);
 
-        let up(n: Nat, v: Vect(n)) -> Bool =>
+        def up(n: Nat, v: Vect(n)) -> Bool =>
             match v | nil() => true | cons(k, r) => match n | m + 1 => up(m, nought(m)) end end;
-        let past(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z), p: Holds(up(y + z, v) && s == t)) -> Holds(s == t) =>
+        def past(y: Nat, z: Nat, s: Str, t: Str, v: Vect(y + z), p: Holds(up(y + z, v) && s == t)) -> Holds(s == t) =>
             snd(p);
         let _: Holds(up(2, nought(2))) = /std/Bool/True/qed();
 
@@ -353,8 +353,8 @@ fn a_call_under_a_match_with_names_of_its_own_is_a_tail_call() {
         use /std/{Nat}
 
         induct P: (Nat) -> Type | z(): (0) | s(q: Nat): (q + 1) end
-        let mk(n: Nat) -> P(n) => match n | 0 => P/z() | q + 1 => P/s(q) end;
-        let count(n: Nat, p: P(n), sum: Nat) -> Nat =>
+        def mk(n: Nat) -> P(n) => match n | 0 => P/z() | q + 1 => P/s(q) end;
+        def count(n: Nat, p: P(n), sum: Nat) -> Nat =>
             match p | z() => sum | s(q) => match n | m + 1 => count(m, mk(m), sum + 1) end end;
 
         /std/print(Nat/to_str(count(5000000, mk(5000000), 0)))

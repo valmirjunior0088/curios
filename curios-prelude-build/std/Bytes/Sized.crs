@@ -13,23 +13,23 @@ pub struct Sized(n: Nat): pub Type {
 }
 
 --- `b` at the length it turns out to have.
-pub let of(b: Bytes) -> Sized(Bytes/length(b)) =>
+pub def of(b: Bytes) -> Sized(Bytes/length(b)) =>
     Sized { bytes = b };
 
 --- `b` as a run of `n` bytes, or `none` where it holds another count of them.
-pub let try_of(n: Nat, b: Bytes) -> Option(Sized(n)) =>
+pub def try_of(n: Nat, b: Bytes) -> Option(Sized(n)) =>
     match Bytes/length(b) == n
     | true => Option/some(Sized { bytes = b })
     | false => Option/none()
     end;
 
 --- Two of equal bytes are equal, since the count is a proof and proofs do not differ.
-pub let eq_of_bytes(@n: Nat, a: Sized(n), b: Sized(n), p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
+pub def eq_of_bytes(@n: Nat, a: Sized(n), b: Sized(n), p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
     let refl() = p;
     Eq/refl();
 
 --- `a` then `b`.
-pub let append(@n: Nat, @m: Nat, a: Sized(n), b: Sized(m)) -> Sized(n + m) =>
+pub def append(@n: Nat, @m: Nat, a: Sized(n), b: Sized(m)) -> Sized(n + m) =>
     let sum = Bytes/concat/length(a.bytes, b.bytes);
     Sized { bytes = 0x[..a.bytes, ..b.bytes] };
 

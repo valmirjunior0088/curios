@@ -1,5 +1,5 @@
 -- `/loops(true)` is the negation of itself: it calls itself inside a lambda handed to `/make`, which calls the lambda through `/keep`, a use `/make`'s summary states nothing of. `/make`'s record is handed to `/read`, which reads a field of it and applies nothing, and the lambda is then walked as applied nowhere, so the recursion in it is never counted and `/loops` is taken as total. `/case` rewrites `/loops(c)` at a `c` that holds, `/step` states `/loops(c)` equal to its negation, and `/no` refutes that.
-let /not: (b: #BoolType) -> #BoolType =
+def /not: (b: #BoolType) -> #BoolType =
     (b: #BoolType) =>
         #{goal = #BoolType} match b | false => true | true => false end;
 
@@ -7,17 +7,17 @@ struct /Held: pub Type {
     value: #BoolType,
 }
 
-let /keep: (g: (x: #NatType) -> #BoolType) -> (x: #NatType) -> #BoolType =
+def /keep: (g: (x: #NatType) -> #BoolType) -> (x: #NatType) -> #BoolType =
     (g: (x: #NatType) -> #BoolType) => g;
 
-let /make: (unused: #NatType, f: (x: #NatType) -> #BoolType) -> /Held =
+def /make: (unused: #NatType, f: (x: #NatType) -> #BoolType) -> /Held =
     (unused: #NatType, f: (x: #NatType) -> #BoolType) => /Held { /keep(f)(0) };
 
-let /read: (e: /Held) -> #BoolType =
+def /read: (e: /Held) -> #BoolType =
     (e: /Held) => #{field = Struct(/Held, 0)} e.0;
 
 #{rec = /loops, inhabitant = () => (c: #BoolType) => true}
-let /loops: (c: #BoolType) -> #BoolType =
+def /loops: (c: #BoolType) -> #BoolType =
     (c: #BoolType) =>
         #{goal = #BoolType}
         match c
@@ -25,7 +25,7 @@ let /loops: (c: #BoolType) -> #BoolType =
         | true => /not(/read(/make(0, (x: #NatType) => /loops(c))))
         end;
 
-let /case: (
+def /case: (
     c: #BoolType,
     h: /sys/Bool/Holds(c),
     X: (y: #BoolType) -> #BoolType,
@@ -53,7 +53,7 @@ let /case: (
             (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(@#BoolType, @X(true))
         end;
 
-let /step: (
+def /step: (
     c: #BoolType,
     h: /sys/Bool/Holds(c),
 ) ->
@@ -62,7 +62,7 @@ let /step: (
     (c: #BoolType, h: /sys/Bool/Holds(c)) =>
         /case(c, h, (y: #BoolType) => /not(/read(/make(0, (x: #NatType) => /loops(y)))));
 
-let /no: (
+def /no: (
     b: #BoolType,
     e:
         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
@@ -82,7 +82,7 @@ let /no: (
             #{goal = /sys/Bool/False, cases = {family = /sys/Eq}} match e end
         end;
 
-let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
+def /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
     (c: #BoolType, h: /sys/Bool/Holds(c)) => /no(/loops(c), /step(c, h));
 
 /absurd(true, /sys/Bool/True/qed())

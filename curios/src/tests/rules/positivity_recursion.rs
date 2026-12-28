@@ -18,7 +18,7 @@ fn a_recursive_proposition_over_a_tree_is_read_by_its_unfolding() {
         | fork(l: Tree(V), r: Tree(V))
         end
 
-        let Balanced(@V: Type, t: Tree(V)) -> Prop =>
+        def Balanced(@V: Type, t: Tree(V)) -> Prop =>
             match t | tip(_) => Bool/True | fork(l, r) => {Balanced(l), Balanced(r)} end;
 
         struct B(V: Type): pub Type { t: Tree(V), @ok: Balanced(t) }
@@ -50,9 +50,9 @@ fn a_mutual_pair_over_a_list_of_trees_is_read_by_its_unfolding() {
         | node(kids: List(Rose(V)))
         end
 
-        let Ok(@V: Type, t: Rose(V)) -> Prop =>
+        def Ok(@V: Type, t: Rose(V)) -> Prop =>
             match t | leaf(_) => Bool/True | node(kids) => All(kids) end;
-        let All(@V: Type, l: List(Rose(V))) -> Prop =>
+        def All(@V: Type, l: List(Rose(V))) -> Prop =>
             match l | [] => Bool/True | [x, ..rest] => {Ok(x), All(rest)} end;
 
         struct Held(V: Type): pub Type { t: Rose(V), @ok: Ok(t) }
@@ -78,7 +78,7 @@ fn a_recursion_handed_the_declarations_parameter_is_read_by_its_unfolding() {
         induct Void: pub Type
         end
 
-        let R(X: Type, k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(X, k - 1)} end;
+        def R(X: Type, k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(X, k - 1)} end;
 
         struct S(X: Type): pub Type {
             n: Nat,
@@ -107,7 +107,7 @@ fn a_definition_wrapping_its_own_call_left_of_an_arrow_reads_its_parameter_both_
         r#"
         use /std/{Nat}
 
-        let R(X: Type, n: Nat) -> Type =>
+        def R(X: Type, n: Nat) -> Type =>
             match n | 0 => X | k + 1 => {Nat, R(X, k)} end;
 
         induct Bad: pub Type
@@ -136,7 +136,7 @@ fn a_predicate_over_a_list_of_the_family_itself_is_held_through_a_container() {
     let predicate = r#"
         use /std/{List, Bool}
 
-        let AllSmall(@X: Type, l: List(X)) -> Prop =>
+        def AllSmall(@X: Type, l: List(X)) -> Prop =>
             match l | [] => Bool/True | [_, ..rest] => AllSmall(rest) end;
         "#;
 
@@ -162,7 +162,7 @@ fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unf
         induct Void: pub Type
         end
 
-        let R(A: Type, B: Type, C: Type, n: Nat) -> Type =>
+        def R(A: Type, B: Type, C: Type, n: Nat) -> Type =>
             match n | 0 => A | k + 1 => R(B, C, A, k) end;
 
         induct Bad: pub Type
@@ -196,8 +196,8 @@ fn a_recursion_a_member_calls_reads_the_members_parameter_through_its_own_summar
         induct Void: pub Type
         end
 
-        let Inner(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(X, j)} end;
-        let Outer(X: Type, n: Nat) -> Type =>
+        def Inner(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(X, j)} end;
+        def Outer(X: Type, n: Nat) -> Type =>
             match n
             | 0 => {Nat, Inner(X, n)}
             | m + 1 => Outer({X, Nat}, m)
@@ -229,12 +229,12 @@ fn two_recursions_that_lead_back_to_each_other_are_read_by_the_two_unfoldings() 
         induct Void: pub Type
         end
 
-        let Outer(X: Type, n: Nat) -> Type =>
+        def Outer(X: Type, n: Nat) -> Type =>
             match n
             | 0 => X
             | m + 1 => {Nat, Inner(X, m, m)}
             end;
-        let Inner(X: Type, m: Nat, k: Nat) -> Type =>
+        def Inner(X: Type, m: Nat, k: Nat) -> Type =>
             match k
             | 0 => Outer(X, m)
             | j + 1 => {Nat, Inner(X, m, j)}
@@ -264,10 +264,10 @@ fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argumen
         r#"
         use /std/{List, Bool, Nat}
 
-        let AllSmall(@X: Type, l: List(X)) -> Prop =>
+        def AllSmall(@X: Type, l: List(X)) -> Prop =>
             match l | [] => Bool/True | [_, ..rest] => AllSmall(rest) end;
 
-        let Twice(@Y: Type, l: List(Y), n: Nat) -> Prop =>
+        def Twice(@Y: Type, l: List(Y), n: Nat) -> Prop =>
             match n | 0 => AllSmall(l) | k + 1 => Twice(l, k) end;
 
         struct Bag(X: Type): pub Type { n: Nat, kids: List(X), @ok: Twice(kids, n) }
@@ -297,8 +297,8 @@ fn a_definition_that_hands_its_parameter_to_a_recursion_is_read_through_it() {
     let source = r#"
         use /std/{Nat}
 
-        let Inner(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(X, j)} end;
-        let Outer(X: Type, n: Nat) -> Type =>
+        def Inner(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(X, j)} end;
+        def Outer(X: Type, n: Nat) -> Type =>
             Inner(X, n);
 
         induct Good: pub Type
@@ -306,7 +306,7 @@ fn a_definition_that_hands_its_parameter_to_a_recursion_is_read_through_it() {
         | z()
         end
 
-        pub let use_it(b: Good) -> Nat => match b | c(n, _) => n | z() => 0 end;
+        pub def use_it(b: Good) -> Nat => match b | c(n, _) => n | z() => 0 end;
 
         /std/print("inner only")
         "#;
@@ -318,11 +318,11 @@ fn a_definition_that_hands_its_parameter_to_a_recursion_is_read_through_it() {
 fn a_binder_typed_through_a_recursion_is_classified() {
     let source = r#"
         use /std/{Nat}
-        let a(k: Nat) -> Type => match k | 0 => Nat | s + 1 => a(s) end;
-        pub let f(n: Nat) -> Type =>
+        def a(k: Nat) -> Type => match k | 0 => Nat | s + 1 => a(s) end;
+        pub def f(n: Nat) -> Type =>
             a(n);
-        pub let same(x: f(3)) -> f(3) => x;
-        pub let g(n: Nat, x: f(n)) -> Nat => 0;
+        pub def same(x: f(3)) -> f(3) => x;
+        pub def g(n: Nat, x: f(n)) -> Nat => 0;
         /std/print("x")
         "#;
     assert_eq!(run(source), b"x");
@@ -333,16 +333,16 @@ fn a_binder_typed_through_a_recursion_is_classified() {
 fn a_type_computed_by_a_recursion_through_a_local_function_is_classified() {
     let source = r#"
         use /std/{Nat}
-        let first(k: Nat) -> Type => match k | 0 => {} | j + 1 => {first(j)} end;
-        let T(n: Nat) -> Type =>
+        def first(k: Nat) -> Type => match k | 0 => {} | j + 1 => {first(j)} end;
+        def T(n: Nat) -> Type =>
             let second(k: Nat) -> Type => match k | 0 => Nat | j + 1 => first(j) end;
             second(n);
-        let given(n: Nat, _t: T(n)) -> Nat => n;
+        def given(n: Nat, _t: T(n)) -> Nat => n;
         struct Held: Type { n: Nat, held: T(n) }
         induct Carried: Type
         | carried(n: Nat, held: T(n))
         end
-        let read(c: Carried) -> Nat => match c | carried(0, held) => held | carried(n, _) => n end;
+        def read(c: Carried) -> Nat => match c | carried(0, held) => held | carried(n, _) => n end;
         /std/print(Nat/to_str(given(1, ()) + read(Carried/carried(0, 4)) + Held { n = 2, held = ((),) }.n))
         "#;
     assert_eq!(run(source), b"7");
@@ -353,11 +353,11 @@ fn a_type_computed_by_a_recursion_through_a_local_function_is_classified() {
 fn a_type_computed_past_a_let_and_through_a_recursion_is_classified() {
     let source = r#"
         use /std/{Nat}
-        let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
-        pub let T(n: Nat) -> Type =>
+        def below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
+        pub def T(n: Nat) -> Type =>
             let m = n;
             match m | 0 => Nat | _ => below(m) end;
-        pub let given(n: Nat, _t: T(n)) -> Nat => n;
+        pub def given(n: Nat, _t: T(n)) -> Nat => n;
         /std/print("ok")
         "#;
     assert_eq!(run(source), b"ok");
@@ -368,11 +368,11 @@ fn a_type_computed_past_a_let_and_through_a_recursion_is_classified() {
 fn a_list_literal_at_a_type_computed_past_a_let_is_classified() {
     let source = r#"
         use /std/{List, Nat}
-        let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
-        let T(n: Nat) -> Type =>
+        def below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
+        def T(n: Nat) -> Type =>
             let m = n;
             match m | 0 => Nat | _ => below(m) end;
-        let one(n: Nat, t: T(n)) -> List(T(n)) => [t];
+        def one(n: Nat, t: T(n)) -> List(T(n)) => [t];
         /std/print("ok")
         "#;
     assert_eq!(run(source), b"ok");
@@ -383,14 +383,14 @@ fn a_list_literal_at_a_type_computed_past_a_let_is_classified() {
 fn a_type_read_off_a_recursive_calls_function_or_record_is_classified() {
     let source = r#"
         use /std/{Nat}
-        let Fam(n: Nat) -> Type => match n | 0 => (Nat) -> Type | m + 1 => Fam(m) end;
+        def Fam(n: Nat) -> Type => match n | 0 => (Nat) -> Type | m + 1 => Fam(m) end;
         struct Applied(F: Fam(1)): Type { n: Nat, held: F(0) }
-        let applied(h: Applied((_) => Nat)) -> Nat => let x: Nat = h.held; x + h.n;
-        let Row(n: Nat) -> Type => match n | 0 => {Type, Nat} | m + 1 => Row(m) end;
+        def applied(h: Applied((_) => Nat)) -> Nat => let x: Nat = h.held; x + h.n;
+        def Row(n: Nat) -> Type => match n | 0 => {Type, Nat} | m + 1 => Row(m) end;
         struct Projected(r: Row(1)): Type { n: Nat, held: r.0 }
-        let projected(h: Projected((Nat, 0))) -> Nat => let x: Nat = h.held; x + h.n;
-        let a: Applied((_) => Nat) = Applied { n = 1, held = 2 };
-        let b: Projected((Nat, 0)) = Projected { n = 10, held = 20 };
+        def projected(h: Projected((Nat, 0))) -> Nat => let x: Nat = h.held; x + h.n;
+        def a: Applied((_) => Nat) = Applied { n = 1, held = 2 };
+        def b: Projected((Nat, 0)) = Projected { n = 10, held = 20 };
         /std/print(Nat/to_str(applied(a) + projected(b)))
         "#;
     assert_eq!(run(source), b"33");

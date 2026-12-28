@@ -17,15 +17,15 @@ fn two_neutrals_at_a_record_with_a_relevant_field_stay_apart() {
         r#"
         use /std/{Eq, Nat}
 
-        let apart(r : {{}, {}}, s : {{}, {}}) -> Eq(@({{}, {}}))(r, s) => Eq/refl();
+        def apart(r : {{}, {}}, s : {{}, {}}) -> Eq(@({{}, {}}))(r, s) => Eq/refl();
 
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[(
-        "let apart(r : {{}, {}}, s : {{}, {}}) -> Eq(@({{}, {}}))(r, s)",
-        "let apart(r : {Nat, {}}, s : {Nat, {}}) -> Eq(@({Nat, {}}))(r, s)",
+        "def apart(r : {{}, {}}, s : {{}, {}}) -> Eq(@({{}, {}}))(r, s)",
+        "def apart(r : {Nat, {}}, s : {Nat, {}}) -> Eq(@({Nat, {}}))(r, s)",
     )])
     .by_elaborator_in("/apart", |error| {
         matches!(error, Error::TypeMismatch { .. })
@@ -54,7 +54,7 @@ fn two_neutrals_at_a_struct_with_a_relevant_field_stay_apart() {
 
         struct V: pub Type { n: {}, u: {} }
 
-        let apart(r : V, s : V) -> Eq(@(V))(r, s) => Eq/refl();
+        def apart(r : V, s : V) -> Eq(@(V))(r, s) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -74,7 +74,7 @@ fn two_neutrals_at_a_struct_that_reaches_itself_stay_apart() {
 
         struct R: pub Type { next: (Nat) -> {} }
 
-        let apart(r : R, s : R) -> Eq(@(R))(r, s) => Eq/refl();
+        def apart(r : R, s : R) -> Eq(@(R))(r, s) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -94,7 +94,7 @@ fn two_neutrals_at_a_struct_nested_over_a_relevant_field_stay_apart() {
 
         struct Pair(A: Type): pub Type { a: A, b: A }
 
-        let apart(r : Pair(Pair({})), s : Pair(Pair({})))
+        def apart(r : Pair(Pair({})), s : Pair(Pair({})))
             -> Eq(@(Pair(Pair({}))))(r, s)
             => Eq/refl();
 
@@ -103,7 +103,7 @@ fn two_neutrals_at_a_struct_nested_over_a_relevant_field_stay_apart() {
         b"ok",
     )
     .refused(&[
-        ("let apart(r : Pair(Pair({})), s : Pair(Pair({})))\n            -> Eq(@(Pair(Pair({}))))(r, s)", "let apart(r : Pair(Pair(Nat)), s : Pair(Pair(Nat)))\n            -> Eq(@(Pair(Pair(Nat))))(r, s)"),
+        ("def apart(r : Pair(Pair({})), s : Pair(Pair({})))\n            -> Eq(@(Pair(Pair({}))))(r, s)", "def apart(r : Pair(Pair(Nat)), s : Pair(Pair(Nat)))\n            -> Eq(@(Pair(Pair(Nat))))(r, s)"),
     ])
     .by_elaborator_in("/apart", |error| {
         matches!(error, Error::TypeMismatch { .. })
@@ -119,7 +119,7 @@ fn two_neutrals_at_structs_that_reach_each_other_stay_apart() {
         struct Left: pub Prop { right: (Nat) -> Right }
         struct Right: pub Prop { left: (Nat) -> Left }
 
-        let apart(r : Left, s : Left) -> Eq(@(Left))(r, s) => Eq/refl();
+        def apart(r : Left, s : Left) -> Eq(@(Left))(r, s) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -178,7 +178,7 @@ fn two_neutrals_at_a_groups_member_with_a_relevant_field_stay_apart() {
         struct Outer: pub Prop { inner: Inner, u: Eq()(0, 0) }
         struct Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }
 
-        let apart(r : Outer, s : Outer) -> Eq(@(Outer))(r, s) => Eq/refl();
+        def apart(r : Outer, s : Outer) -> Eq(@(Outer))(r, s) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -217,7 +217,7 @@ fn two_neutrals_stay_apart_where_a_lookup_gives_them_a_type_with_a_relevant_fiel
         r#"
         use /std/{Eq, Nat, Bool}
 
-        let apart(b : Bool, r : {{}, {}}, s : {{}, {}})
+        def apart(b : Bool, r : {{}, {}}, s : {{}, {}})
             -> Eq(@(Nat))((match b | true => (r, 1) | false => (r, 2) end).1,
                           (match b | true => (s, 1) | false => (s, 2) end).1)
             => Eq/refl();
@@ -247,7 +247,7 @@ fn a_stuck_elimination_at_a_relevant_type_stays_apart_from_a_variable() {
         r#"
         use /std/{Eq, Nat, Bool}
 
-        let apart(b : Bool, c : Bool, m : Eq()(0, 0), n : Eq()(0, 0))
+        def apart(b : Bool, c : Bool, m : Eq()(0, 0), n : Eq()(0, 0))
             -> Eq(@(Nat))((match c
                            | true => (match b | true => m | false => n end, 1)
                            | false => (m, 2) end).1,
@@ -275,7 +275,7 @@ fn a_constructors_value_at_a_relevant_family_stays_apart_from_a_variable() {
         r#"
         use /std/{Eq, Nat, Bool, Option}
 
-        let apart(b : Bool, o : Eq()(0, 0))
+        def apart(b : Bool, o : Eq()(0, 0))
             -> Eq(@(Nat))((match b | true => (o, 1) | false => (o, 2) end).1,
                           (match b | true => (Eq/refl(@Nat, @0), 1) | false => (Eq/refl(@Nat, @0), 2) end).1)
             => Eq/refl();
@@ -314,7 +314,7 @@ fn two_binders_of_an_arm_at_a_relevant_type_stay_apart() {
         | two(m : Eq()(0, 0), n : Eq()(0, 0))
         end
 
-        let apart(t : Two)
+        def apart(t : Two)
             -> Eq(@(Nat))((match t | two(m, n) => (m, 1) end).1,
                           (match t | two(m, n) => (n, 1) end).1)
             => Eq/refl();
@@ -342,11 +342,11 @@ fn two_neutrals_at_a_struct_whose_relevant_field_is_hidden_stay_apart() {
 
         struct S: pub Type { @k: {}, u: {} }
 
-        let F(t: S) -> Prop => Holds(true);
+        def F(t: S) -> Prop => Holds(true);
 
-        let cast(r: S, s: S, G: (S) -> Prop, y: G(r)) -> G(s) => y;
+        def cast(r: S, s: S, G: (S) -> Prop, y: G(r)) -> G(s) => y;
 
-        let _held: F(S { @k = (), u = () }) = cast(S { @k = (), u = () }, S { @k = (), u = () }, F, True/qed());
+        def _held: F(S { @k = (), u = () }) = cast(S { @k = (), u = () }, S { @k = (), u = () }, F, True/qed());
 
         /std/print("1")
         "#,
@@ -355,7 +355,7 @@ fn two_neutrals_at_a_struct_whose_relevant_field_is_hidden_stay_apart() {
     .refused(&[
         ("@k: {}", "@k: Nat"),
         ("Holds(true)", "Holds(match t.k | 1 => true | _ => false end)"),
-        ("let _held: F(S { @k = (), u = () }) = cast(S { @k = (), u = () }, S { @k = (), u = () }, F, True/qed())", "let _forged: False = cast(S { @k = 1, u = () }, S { @k = 0, u = () }, F, True/qed())"),
+        ("def _held: F(S { @k = (), u = () }) = cast(S { @k = (), u = () }, S { @k = (), u = () }, F, True/qed())", "def _forged: False = cast(S { @k = 1, u = () }, S { @k = 0, u = () }, F, True/qed())"),
     ])
     .by_elaborator_in("/cast", |error| matches!(error, Error::TypeMismatch { .. }));
 }

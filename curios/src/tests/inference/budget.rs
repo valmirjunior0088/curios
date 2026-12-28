@@ -11,9 +11,9 @@ fn a_recursion_in_a_type_is_refused_within_a_small_budget() {
         fill!(
             r#"
             use /std/{Nat, Byte, Bytes, Eq}
-            let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
+            def widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
                 match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
-            let held: Eq()(Bytes/length(widen(1, ${rounds}, 0x[1, 1])), ${length}) = Eq/refl();
+            def held: Eq()(Bytes/length(widen(1, ${rounds}, 0x[1, 1])), ${length}) = Eq/refl();
             /std/print("ok")
             "#,
             rounds,
@@ -32,9 +32,9 @@ fn a_recursion_in_a_type_is_refused_within_a_small_budget() {
 fn a_literal_depth_packed_recursion_compiles_within_the_default_budget() {
     let source = r#"
         use /std/{Nat, List, Byte, Bytes, Str, Proc}
-        let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
+        def widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
             match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let t: Byte = match taint == 0 | true => 1 | false => 0 end;
             let grown = 0x[t, 1];
@@ -62,9 +62,9 @@ fn acceptance_is_upward_closed_in_the_budget() {
             "a recursion over an accumulator, run by a type",
             r#"
             use /std/{Nat, Byte, Bytes, Eq}
-            let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
+            def widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
                 match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
-            let held: Eq()(Bytes/length(widen(1, 1000, 0x[1, 1])), 1002) = Eq/refl();
+            def held: Eq()(Bytes/length(widen(1, 1000, 0x[1, 1])), 1002) = Eq/refl();
             /std/print("ok")
             "#,
         ),
@@ -72,9 +72,9 @@ fn acceptance_is_upward_closed_in_the_budget() {
             "guards discharging window bounds",
             r#"
             use /std/{Str, Bytes, Nat}
-            let head(b : Bytes) -> Bytes =>
+            def head(b : Bytes) -> Bytes =>
                 match 10 <= Bytes/length(b) | true => Bytes/slice(b, 0, 10) | false => 0x[] end;
-            let interior(b : Bytes, k : Nat) -> Bytes =>
+            def interior(b : Bytes, k : Nat) -> Bytes =>
                 match 1 + k <= Bytes/length(b) | true => Bytes/slice(b, 1, k) | false => 0x[] end;
             let named = 0x[0x61, 0x62, 0x63];
             let over_a_definition(k : Nat) -> Bytes =>
@@ -89,12 +89,12 @@ fn acceptance_is_upward_closed_in_the_budget() {
             "a type that is a recursion descending by division",
             r#"
             use /std/{Nat}
-            let Good(n : Nat) -> Type =>
+            def Good(n : Nat) -> Type =>
                 match n
                 | 0 => {}
                 | _ => Good(n / 2)
                 end;
-            let held : Good(Nat/pow(2, 1000)) = ();
+            def held : Good(Nat/pow(2, 1000)) = ();
             /std/print("ok")
             "#,
         ),
@@ -102,12 +102,12 @@ fn acceptance_is_upward_closed_in_the_budget() {
             "a proof closed by evaluating its subject",
             r#"
             use /std/{Nat, Eq}
-            let sum(n : Nat) -> Nat =>
+            def sum(n : Nat) -> Nat =>
                 match n
                 | 0 => 0
                 | p + 1 => sum(p) + p
                 end;
-            let _held : Eq()(sum(200), 19900) = Eq/refl();
+            def _held : Eq()(sum(200), 19900) = Eq/refl();
             /std/print("ok")
             "#,
         ),

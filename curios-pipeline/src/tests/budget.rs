@@ -35,12 +35,12 @@ fn smallest(accepted: impl Fn(u64) -> bool) -> u64 {
 
 /// Twelve aliases, each applying the one before it twice, so reading through the last costs four thousand unfoldings.
 fn aliases() -> String {
-    let mut source = String::from("let W1(A: Type) -> Type => A;\n");
+    let mut source = String::from("def W1(A: Type) -> Type => A;\n");
     for index in 2..=12 {
         let below = index - 1;
         writeln!(
             source,
-            "let W{index}(A: Type) -> Type => W{below}(W{below}(A));"
+            "def W{index}(A: Type) -> Type => W{below}(W{below}(A));"
         )
         .unwrap();
     }
@@ -69,7 +69,7 @@ fn values(count: usize) -> String {
     for index in 1..=count {
         writeln!(
             source,
-            "induct B{index}: Type\n| b{index}()\nend\nlet value{index}: W12(B{index}) = B{index}/b{index}();"
+            "induct B{index}: Type\n| b{index}()\nend\ndef value{index}: W12(B{index}) = B{index}/b{index}();"
         )
         .unwrap();
     }
@@ -83,7 +83,7 @@ fn value_over(sort: &str) -> String {
     let mut source = aliases();
     writeln!(
         source,
-        "induct B: Type\n| b()\nend\nlet value(@S1: {sort}, @S2: {sort}, @S3: {sort}, s1: S1, s2: S2, s3: S3) -> W12(B) => B/b();"
+        "induct B: Type\n| b()\nend\ndef value(@S1: {sort}, @S2: {sort}, @S3: {sort}, s1: S1, s2: S2, s3: S3) -> W12(B) => B/b();"
     )
     .unwrap();
     source.push_str("/std/Io/pure(())\n");
@@ -235,11 +235,11 @@ fn beside_a_withdrawn_arm(row: &str) -> Result<(), String> {
         &fill!(
             r#"use /std/{Nat, Bool}
 
-pub let F(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => Nat end;
-pub let either(b: Bool, e: Bool) -> Bool => match b | true => true | false => e end;
-let count(n: Nat) -> Bool => match n | 0 => true | k + 1 => count(k) end;
-pub let costly(_n: Nat) -> Nat => match count(10000000) | true => 0 | false => 1 end;
-pub let f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+pub def F(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => Nat end;
+pub def either(b: Bool, e: Bool) -> Bool => match b | true => true | false => e end;
+def count(n: Nat) -> Bool => match n | 0 => true | k + 1 => count(k) end;
+pub def costly(_n: Nat) -> Nat => match count(10000000) | true => 0 | false => 1 end;
+pub def f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
     match (either(b, e), d)
     | (false, true) => ${row}
     | (_, false) => match b | true => x(1) | false => 2 end

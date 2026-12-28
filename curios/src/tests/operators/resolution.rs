@@ -8,7 +8,7 @@ fn an_operator_with_no_literal_operand_takes_no_default() {
     assert_eq!(
         run(r#"
         use /std/{Byte, Bool, print}
-        let id(@A: Type, a: A) -> A => a;
+        def id(@A: Type, a: A) -> A => a;
         let same = id((x) => x == x);
         let at_byte: (Byte) -> Bool = same;
         print(Bool/to_str(at_byte(7)))
@@ -19,7 +19,7 @@ fn an_operator_with_no_literal_operand_takes_no_default() {
     let report = error(
         r#"
         use /std/{Bool}
-        let id(@A: Type, a: A) -> A => a;
+        def id(@A: Type, a: A) -> A => a;
         let same = id((x) => x == x);
         /std/print("unreachable")
         "#,
@@ -36,7 +36,7 @@ fn infix_resolves_to_int_for_signed_literals() {
     assert_eq!(
         run(r#"
             use /std/{Str, Int, Io}
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let _ = /std/print(Int/to_str(-2 - +3))!;
                 /std/Io/pure(());
             entry()
@@ -51,8 +51,8 @@ fn infix_resolves_against_a_bound_variable_type() {
     assert_eq!(
         run(r#"
             use /std/{Str, Int, Io}
-            let x : Int = -10;
-            let entry() -> /std/Io({}) =>
+            def x : Int = -10;
+            def entry() -> /std/Io({}) =>
                 let _ = /std/print(Int/to_str(x + 1))!;
                 /std/Io/pure(());
             entry()
@@ -67,8 +67,8 @@ fn infix_mixes_a_float_variable_with_an_integer_literal() {
     assert_eq!(
         run(r#"
             use /std/{Str, Flt, Io}
-            let x : Flt = 3.0;
-            let entry() -> /std/Io({}) =>
+            def x : Flt = 3.0;
+            def entry() -> /std/Io({}) =>
                 let _ = (match Flt/lt(x + 1, 4.5)
                 | true => /std/print("less")
                 | false => /std/print("more")
@@ -85,7 +85,7 @@ fn infix_undefined_operator_for_type_is_rejected() {
     // `&&` only has a witness on `Bool`, so `nat && nat` has no `And(Nat)` — a compile-time error, same as any other operator at an un-witnessed type.
     let source = r#"
         use /std/{Str, Io}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = (match 1 && 2
             | true => /std/print("yes")
             | false => /std/print("no")
@@ -105,9 +105,9 @@ fn infix_mismatched_operand_types_are_rejected() {
     // No implicit coercion: a `Nat` and an `Int` cannot be added.
     let source = r#"
         use /std/{Nat, Str, Int, Io}
-        let n : Nat = 1;
-        let i : Int = -1;
-        let entry() -> /std/Io({}) =>
+        def n : Nat = 1;
+        def i : Int = -1;
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Int/to_str(n + i))!;
             /std/Io/pure(());
         entry()
@@ -129,9 +129,9 @@ fn infix_add_on_a_user_record_resolves_its_witness() {
             satisfy Add(Point) {
                 add(a, b) => Point { x = a.x + b.x, y = a.y + b.y }
             }
-            let p : Point = Point { x = 3, y = 4 };
-            let q : Point = p + p;
-            let entry() -> /std/Io({}) =>
+            def p : Point = Point { x = 3, y = 4 };
+            def q : Point = p + p;
+            def entry() -> /std/Io({}) =>
                 let _ = /std/print(Nat/to_str(q.y))!;
                 /std/Io/pure(());
             entry()
@@ -146,9 +146,9 @@ fn a_swapped_comparison_runs_its_operands_in_written_order() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Bool, Str, print}
-        let f() -> /std/Io(Nat) => let _ = print("f ")!; /std/Io/pure(1);
-        let g() -> /std/Io(Nat) => let _ = print("g ")!; /std/Io/pure(2);
-        let entry() -> /std/Io({}) => print(Bool/to_str(f()! > g()!));
+        def f() -> /std/Io(Nat) => let _ = print("f ")!; /std/Io/pure(1);
+        def g() -> /std/Io(Nat) => let _ = print("g ")!; /std/Io/pure(2);
+        def entry() -> /std/Io({}) => print(Bool/to_str(f()! > g()!));
         entry()
         "#),
         b"f g false"
@@ -162,7 +162,7 @@ fn a_refused_swapped_comparison_names_its_own_operator() {
         r#"
         use /std/{Nat, Bool, Str, print}
         struct Point: pub Type { x: Nat }
-        let p: Point = Point { x = 1 };
+        def p: Point = Point { x = 1 };
         print(Bool/to_str(p > p))
         "#,
     );
@@ -181,8 +181,8 @@ fn a_disequality_is_the_negation_of_its_witness_s_equality() {
             satisfy Eql(Any) {
                 eql(_, _) => true,
             }
-            let a : Any = Any/any();
-            let b : Any = Any/any();
+            def a : Any = Any/any();
+            def b : Any = Any/any();
             print(Bool/to_str(a != b))
         "#),
         b"false"
@@ -196,8 +196,8 @@ fn infix_resolves_against_a_local_use_premise() {
         run(r#"
             use /std/{Nat, Str, Io}
             use /std/ops/{Add}
-            pub let double(@A : Type, use Add(A), x : A) -> A => x + x;
-            let entry() -> /std/Io({}) =>
+            pub def double(@A : Type, use Add(A), x : A) -> A => x + x;
+            def entry() -> /std/Io({}) =>
                 let _ = /std/print(Nat/to_str(double(21)))!;
                 /std/Io/pure(());
             entry()
@@ -211,8 +211,8 @@ fn infix_resolves_against_a_local_use_premise() {
 fn infix_without_witness_reports_no_witness() {
     let source = r#"
         use /std/{Bool, Str, Io}
-        let b : Bool = true + false;
-        let entry() -> /std/Io({}) =>
+        def b : Bool = true + false;
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Bool/to_str(b))!;
             /std/Io/pure(());
         entry()
@@ -231,9 +231,9 @@ fn infix_literal_against_a_user_type_is_rejected() {
         satisfy Add(Point) {
             add(a, b) => Point { x = a.x + b.x, y = a.y + b.y }
         }
-        let p : Point = Point { x = 1, y = 2 };
-        let q : Point = p + 1;
-        let entry() -> /std/Io({}) =>
+        def p : Point = Point { x = 1, y = 2 };
+        def q : Point = p + 1;
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(q.x))!;
             /std/Io/pure(());
         entry()
@@ -248,7 +248,7 @@ fn an_operand_refused_at_a_solved_operand_type_names_the_type() {
     let report = error(
         r#"
         use /std/{Nat, Str}
-        let f(n: Nat) -> Nat => n + "two";
+        def f(n: Nat) -> Nat => n + "two";
         /std/print("")
         "#,
     );
@@ -268,7 +268,7 @@ fn an_operator_of_no_meaning_at_one_operand_is_told_ahead_of_the_other() {
         error(&fill!(
             r#"
             use /std/{Io, Nat, Option, Str}
-            let f(o: Option(Nat)) -> Io({}) =>
+            def f(o: Option(Nat)) -> Io({}) =>
                 let _ = ${expression};
                 /std/print("");
             f(Option/none())
@@ -304,7 +304,7 @@ fn a_place_the_operator_has_no_meaning_at_is_held_to_what_it_comes_to() {
         error(&fill!(
             r#"
             use /std/{Nat, Option, Str, print}
-            let f(count: Nat, name: Str) -> ${answer} => ${expression};
+            def f(count: Nat, name: Str) -> ${answer} => ${expression};
             print("")
             "#,
             answer,
@@ -352,7 +352,7 @@ fn a_place_the_operator_has_no_meaning_at_is_held_to_what_it_comes_to() {
 fn infix_under_a_guard_takes_its_witness_where_it_stands() {
     let source = r#"
         use /std/{Nat, Bool}
-        let guarded(a: Nat, b: Nat, c: Nat) -> Nat =>
+        def guarded(a: Nat, b: Nat, c: Nat) -> Nat =>
             match (a * b + c) % 7 <= (a + b * c) % 5
             | true =>
                 match (a + c) / 3 <= (b * b + a) % 11

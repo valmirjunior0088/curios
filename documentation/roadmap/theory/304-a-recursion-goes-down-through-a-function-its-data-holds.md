@@ -9,7 +9,7 @@ Run on 2026-12-27, over
 ```curios
 induct T: Type | leaf() | node(f: (Nat) -> T) end
 induct Fin: (T) -> Prop | end_(): (T/leaf()) | all(f: (Nat) -> T, each: (n: Nat) -> Fin(f(n))): (T/node(f)) end
-let fin(t: T) -> Fin(t) => match t | leaf() => Fin/end_() | node(f) => Fin/all(f, (n) => fin(f(n))) end;
+def fin(t: T) -> Fin(t) => match t | leaf() => Fin/end_() | node(f) => Fin/all(f, (n) => fin(f(n))) end;
 ```
 
 `fin` is refused, "`fin` is not shown to end, and no value of what it answers, `Fin(t)`, was found", though it is true. With `node(f: T)`, `each: Fin(f)` and `fin(f)` it is accepted. A function over `T` that answers a number is accepted too, and stands folded in a type, so no proof computes with it.

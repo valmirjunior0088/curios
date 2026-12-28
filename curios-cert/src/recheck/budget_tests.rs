@@ -9,21 +9,21 @@ use {
 
 /// `Alias : Type = Good`, `Spin : Type` a group that descends from a billion to `Nat`, `spent : Spin = 0`, which runs a judgment out unfolding `Spin`, and last `Good`, whose one case holds an `Alias`. A group that does not descend would spend nothing: it unfolds to nothing.
 const SPENT_BESIDE_AN_ALIASED_PAYLOAD: &str = r#"
-let /Alias: Type =
+def /Alias: Type =
     #{node = InductType} /Good();
 
 #{rec = /x}
-let /x: (n: #NatType) -> Type =
+def /x: (n: #NatType) -> Type =
     (n2: #NatType) =>
         #{goal = Type}
         match n2
         | 0 => #NatType
         | k + 1 => /x(k)
         end;
-let /Spin: Type =
+def /Spin: Type =
     /x(1000000000);
 
-let /spent: /Spin =
+def /spent: /Spin =
     0;
 
 induct /Good: pub Type
@@ -34,7 +34,7 @@ end
 /// `Count.{u} : (X : Type u) -> Nat`, two list folds nested over `${list}` that reach `0` in as many steps as its length squared, and `Held.{u} : (i : Nat) -> Type u` whose one case targets `Count(Nat)`: a variance walk reads the index by reducing it, which costs as much as the folds. A recursive call is its own weak-head form, so only a fold over a literal costs the walk its steps.
 const HELD_AT_A_COUNTED_INDEX: &str = r#"
 #{universe_context = {parameter_count = 1}}
-let /Count: (X: #{level = u} Type) -> #NatType =
+def /Count: (X: #{level = u} Type) -> #NatType =
     (X: #{level = u} Type) => #ListFold(#NatType, #NatType, ${list}, 0, (a: #NatType, b: #NatType) => #ListFold(#NatType, #NatType, ${list}, b, (c: #NatType, d: #NatType) => #NatAdd(d, c)));
 
 #{universe_context = {parameter_count = 1}}
@@ -49,7 +49,7 @@ induct /Absurd: pub Prop
 end
 
 #{rec = /bad}
-let /bad: #{node = InductType} /Absurd() =
+def /bad: #{node = InductType} /Absurd() =
     /bad;
 "#;
 
@@ -156,10 +156,10 @@ fn no_budget_accepts_a_loop_at_a_type_with_no_value() {
 /// `lemma` at a recursion that does not descend, as a proof.
 const THE_PROOF_PAST_A_RECURSION: &str = r#"
 #{rec = /spin, inhabitant = () => (u: {}) => 0}
-let /spin: (u: {}) -> #NatType =
+def /spin: (u: {}) -> #NatType =
     (u2: {}) => /spin(u2);
 
-let /past: #{node = InductType} /Q()(0) =
+def /past: #{node = InductType} /Q()(0) =
     /lemma(/spin(()));
 "#;
 
@@ -214,20 +214,20 @@ fn a_byte_moved_past(levels: usize) -> String {
 induct /Same: (x: #BytesType, y: #BytesType) -> pub Prop
 | same(x: #BytesType): (x, x)
 end
-let /a0: #BytesType =
+def /a0: #BytesType =
     0x[${run}];
 "#,
         run = vec!["0x07"; 65].join(", ")
     );
     for below in 0..levels {
         module.push_str(&fill!(
-            "let /a${line}: #BytesType =\n    #BytesConcat([/a${below}, /a${below}]);\n",
+            "def /a${line}: #BytesType =\n    #BytesConcat([/a${below}, /a${below}]);\n",
             line = below + 1,
             below
         ));
     }
     module.push_str(&fill!(
-        r#"let /moved: #{node = InductType} /Same()(#BytesConcat([0x[0x07], /a${levels}]), #BytesConcat([/a${levels}, 0x[0x07]])) =
+        r#"def /moved: #{node = InductType} /Same()(#BytesConcat([0x[0x07], /a${levels}]), #BytesConcat([/a${levels}, 0x[0x07]])) =
     #{node = Variant} /Same/same(#BytesConcat([0x[0x07], /a${levels}]));
 "#,
         levels

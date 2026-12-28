@@ -13,16 +13,16 @@ const PACK: &str = r#"
         use /std/{Bool, Nat, Eq, Option}
         use /std/Bool/{True, Holds}
 
-        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let same(b: Bool) -> Bool => b;
+        def F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        def same(b: Bool) -> Bool => b;
 
         induct Pack: Type
         | pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c), e: Eq()(h(p), h(p)))
         end
 
-        let kept(e: Pack) -> Pack => e;
-        let cast(@x: Nat, @y: Nat, e: Eq()(x, y), b: Bool) -> Bool => match e | refl() => b end;
-        let test(k: (Nat) -> Bool, a: Pack) -> Bool =>
+        def kept(e: Pack) -> Pack => e;
+        def cast(@x: Nat, @y: Nat, e: Eq()(x, y), b: Bool) -> Bool => match e | refl() => b end;
+        def test(k: (Nat) -> Bool, a: Pack) -> Bool =>
             match a | pack(_, _, _, _, e) => cast(e, k(0)) end;
 "#;
 
@@ -48,7 +48,7 @@ fn a_guard_read_through_another_equations_case_answers_nothing_after_the_split()
         control(
             &over_pack(&fill!(
                 r#"
-        let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
+        def lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
             match g(y)
             | pack(c, h, p, q, _) =>
                 match test(k, g(y))
@@ -84,10 +84,10 @@ fn a_guard_read_through_another_guard_answers_nothing_after_the_split() {
     control(
         &over_pack(
             r#"
-        let tri(k: (Nat) -> Bool, m: (Nat) -> Bool) -> Bool =>
+        def tri(k: (Nat) -> Bool, m: (Nat) -> Bool) -> Bool =>
             match k(0) | true => m(0) | false => m(1) end;
 
-        let lemma(k: (Nat) -> Bool, m: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
+        def lemma(k: (Nat) -> Bool, m: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
             match g(y)
             | pack(c, h, p, q, _) =>
                 match test(k, g(y))
@@ -126,7 +126,7 @@ fn a_guard_read_through_a_variable_an_outer_arm_solved_answers_nothing_after_the
         control(
             &over_pack(&fill!(
                 r#"
-        let lemma(k: (Nat) -> Bool, e: Pack) -> Nat =>
+        def lemma(k: (Nat) -> Bool, e: Pack) -> Nat =>
             match e
             | pack(c, h, p, q, _) =>
                 match test(k, e)
@@ -164,10 +164,10 @@ fn a_guard_over_locals_a_split_types_again_answers_nothing_after_it() {
         use /std/{Bool, Nat, Eq}
         use /std/Bool/{True, Holds}
 
-        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let same(b: Bool) -> Bool => b;
+        def F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        def same(b: Bool) -> Bool => b;
 
-        let lemma(c: Bool, k: (Nat) -> Bool, h: (F(c), F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
+        def lemma(c: Bool, k: (Nat) -> Bool, h: (F(c), F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
             match h(p, q)
             | _ + 1 => 0
             | 0 =>
@@ -205,11 +205,11 @@ fn a_reduct_taken_in_an_arm_goes_with_it() {
         use /std/{Bool, Nat, Eq}
         use /std/Bool/{True, Holds}
 
-        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let moved(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Nat => match e | refl() => 0 end;
-        let zero(n: Nat, _e: Holds(n == 0)) -> Nat => 1;
+        def F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        def moved(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Nat => match e | refl() => 0 end;
+        def zero(n: Nat, _e: Holds(n == 0)) -> Nat => 1;
 
-        let lemma(c: Bool, h: (F(c), F(c)) -> Nat, p: F(c), q: F(c), same: Eq()(h(p, q), h(p, q)), apart: Eq()(h(p, q), h(q, p))) -> Nat =>
+        def lemma(c: Bool, h: (F(c), F(c)) -> Nat, p: F(c), q: F(c), same: Eq()(h(p, q), h(p, q)), apart: Eq()(h(p, q), h(q, p))) -> Nat =>
             let _split: Nat =
                 match c
                 | true => zero(moved(apart), True/qed())
@@ -236,10 +236,10 @@ fn a_solution_checked_outside_the_arm_is_checked_at_the_types_there() {
         | tagged(n: Nat)
         end
 
-        let trio(@A: Type, _a: A, _b: A, _c: A) -> Nat => 1;
-        let seen(@A: Type, n: Nat, m: Nat, _e: Eq()(n, m), a: A) -> A => a;
+        def trio(@A: Type, _a: A, _b: A, _c: A) -> Nat => 1;
+        def seen(@A: Type, n: Nat, m: Nat, _e: Eq()(n, m), a: A) -> A => a;
 
-        let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, z: Nat, w: Eq()(k(5), k(5)), ox: Option(Option(Tagged(z, k(5), w)))) -> Nat =>
+        def lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, z: Nat, w: Eq()(k(5), k(5)), ox: Option(Option(Tagged(z, k(5), w)))) -> Nat =>
             match g(y)
             | pack(c, h, p, q, _) =>
                 match test(k, g(y))
@@ -274,10 +274,10 @@ fn a_guard_first_asked_in_an_arm_answers_after_it() {
         | wrap(c: Bool)
         end
 
-        let same(b: Bool) -> Bool => b;
-        let test(k: (Nat) -> Bool, e: Wrap) -> Bool => match e | wrap(_c) => k(0) end;
+        def same(b: Bool) -> Bool => b;
+        def test(k: (Nat) -> Bool, e: Wrap) -> Bool => match e | wrap(_c) => k(0) end;
 
-        let late(k: (Nat) -> Bool, g: (Nat) -> Wrap, y: Nat) -> Nat =>
+        def late(k: (Nat) -> Bool, g: (Nat) -> Wrap, y: Nat) -> Nat =>
             match g(y)
             | wrap(c) =>
                 match test(k, g(y))
@@ -314,10 +314,10 @@ fn a_guard_is_read_in_an_arm_whatever_was_settled_beside_it() {
         | tag(n: Nat)
         end
 
-        let same(b: Bool) -> Bool => b;
-        let pick(a: Bool, m: (Nat) -> Bool) -> Bool => match a | true => m(5) | false => m(6) end;
+        def same(b: Bool) -> Bool => b;
+        def pick(a: Bool, m: (Nat) -> Bool) -> Bool => match a | true => m(5) | false => m(6) end;
 
-        let warm(c: Bool, k: (${argument}) -> Bool, z: ${argument}, m: (Nat) -> Bool) -> Nat =>
+        def warm(c: Bool, k: (${argument}) -> Bool, z: ${argument}, m: (Nat) -> Bool) -> Nat =>
             match same(k(${at}))
             | false => 0
             | true => ${body}
@@ -381,10 +381,10 @@ fn a_guard_that_reads_an_equation_an_arm_moves_answers_whatever_was_asked_first(
         use /std/{Bool, Nat, Option, Eq}
         use /std/Bool/{True, Holds}
 
-        let same(b: Bool) -> Bool => b;
+        def same(b: Bool) -> Bool => b;
         ${definitions}
 
-        let f(g: (Nat) -> Option(Nat), h: (Nat) -> Bool, k: (Nat) -> Bool, s: (Nat) -> Bool, y: Nat) -> Nat =>
+        def f(g: (Nat) -> Option(Nat), h: (Nat) -> Bool, k: (Nat) -> Bool, s: (Nat) -> Bool, y: Nat) -> Nat =>
             ${body};
 
         /std/print(Nat/to_str(f((n) => Option/some(n), (_) => true, (_) => true, (_) => true, 0)))
@@ -395,7 +395,7 @@ fn a_guard_that_reads_an_equation_an_arm_moves_answers_whatever_was_asked_first(
     };
     let after = |asked: &str| {
         program(
-            "let pick(o: Option(Nat), b: Bool) -> Bool => match o | some(_) => b | none() => false end;",
+            "def pick(o: Option(Nat), b: Bool) -> Bool => match o | some(_) => b | none() => false end;",
             &fill!(
                 "match g(y) | none() => 0 | some(x) =>
                 match pick(g(y), k(0)) | false => 0 | true =>
@@ -410,7 +410,7 @@ fn a_guard_that_reads_an_equation_an_arm_moves_answers_whatever_was_asked_first(
     };
     let inside = |asked: &str| {
         program(
-            "let pick(o: Option(Nat), k: (Nat) -> Bool) -> Bool => match o | some(n) => k(n) | none() => false end;",
+            "def pick(o: Option(Nat), k: (Nat) -> Bool) -> Bool => match o | some(n) => k(n) | none() => false end;",
             &fill!(
                 "match g(y) | none() => 0 | some(x) =>
                 match pick(g(y), k) | false => 0 | true =>
@@ -424,8 +424,8 @@ fn a_guard_that_reads_an_equation_an_arm_moves_answers_whatever_was_asked_first(
     };
     let through_another = |asked: &str| {
         program(
-            "let pick(o: Option(Nat), b: Bool) -> Bool => match o | some(_) => b | none() => false end;
-        let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;",
+            "def pick(o: Option(Nat), b: Bool) -> Bool => match o | some(_) => b | none() => false end;
+        def both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;",
             &fill!(
                 "match pick(g(y), k(0)) | false => 0 | true =>
                 match g(y) | none() => 0 | some(x) =>
@@ -441,7 +441,7 @@ fn a_guard_that_reads_an_equation_an_arm_moves_answers_whatever_was_asked_first(
     };
     let on_a_scrutinee = |asked: &str| {
         program(
-            "let pick(o: Option(Nat), h: (Nat) -> Bool, b: Bool) -> Bool =>
+            "def pick(o: Option(Nat), h: (Nat) -> Bool, b: Bool) -> Bool =>
             match o | some(n) => match h(n) | true => b | false => false end | none() => false end;",
             &fill!(
                 "match g(y) | none() => 0 | some(n) =>
@@ -528,7 +528,7 @@ fn a_guard_proves_the_same_bound_in_every_arm_inside_it() {
                 });
                 fill!(
                     "
-        let ${place}(q: (Nat) -> Bool, n: Nat, m: Nat, k: Nat, j: Nat, f: Eq()(j, m), h: (Nat) -> Eq()(n, 3)) -> Nat =>
+        def ${place}(q: (Nat) -> Bool, n: Nat, m: Nat, k: Nat, j: Nat, f: Eq()(j, m), h: (Nat) -> Eq()(n, 3)) -> Nat =>
             ${body};",
                     place,
                     body
@@ -541,15 +541,15 @@ fn a_guard_proves_the_same_bound_in_every_arm_inside_it() {
         use /std/{Bool, Eq, Nat}
         use /std/Bool/{Holds}
 
-        let small(n: Nat) -> Bool => n < 5;
-        let again(n: Nat) -> Bool => small(n);
-        let said(n: Nat, m: Nat) -> Bool => match small(n) | true => m < 3 | false => false end;
-        let held(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match small(n) | true => q(m) | false => false end;
-        let last(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match held(q, n, m) | true => m < 3 | false => false end;
-        let hidden(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match small(n) | true => q(m) && m < 3 | false => false end;
-        let picked(q: (Nat) -> Bool, n: Nat) -> (Nat) -> Bool =>
+        def small(n: Nat) -> Bool => n < 5;
+        def again(n: Nat) -> Bool => small(n);
+        def said(n: Nat, m: Nat) -> Bool => match small(n) | true => m < 3 | false => false end;
+        def held(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match small(n) | true => q(m) | false => false end;
+        def last(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match held(q, n, m) | true => m < 3 | false => false end;
+        def hidden(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match small(n) | true => q(m) && m < 3 | false => false end;
+        def picked(q: (Nat) -> Bool, n: Nat) -> (Nat) -> Bool =>
             match small(n) | true => (m) => q(m) && m < 3 | false => (_) => false end;
-        let needs(q: (Nat) -> Bool, m: Nat, @_: ${bound}) -> Nat => m;
+        def needs(q: (Nat) -> Bool, m: Nat, @_: ${bound}) -> Nat => m;
         ${lemmas}
 
         /std/print("ok")
@@ -578,10 +578,10 @@ fn a_guard_between_two_matches_an_equation_makes_one_reads_the_first() {
         use /std/Option/{some, none}
         use /std/Bool/{True, Holds}
 
-        let small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
-        let same(o: Option(Nat)) -> Option(Nat) => o;
+        def small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+        def same(o: Option(Nat)) -> Option(Nat) => o;
 
-        let f(g: (Nat) -> Option(Nat), y: Nat, w: Nat, e: Eq()(y, w)) -> Nat =>
+        def f(g: (Nat) -> Option(Nat), y: Nat, w: Nat, e: Eq()(y, w)) -> Nat =>
             match g(y)
             | none() => 0
             | some(x) =>
@@ -616,9 +616,9 @@ fn a_binder_asked_about_before_its_sort_is_known_is_asked_again() {
         fill!(
             r#"
             use /std/{Io, Nat, Bool, Option, Eq}
-            let Kind(b: Bool) -> Type => match b | true => Prop | false => Type end;
-            let tot(o: Option(Nat), m: Nat) -> Nat => match o | none() => m | some(x) => x + m end;
-            let f(F: (b: Bool) -> ${sort}, g: (Nat) -> Bool, m: Nat, u: Nat, v: Option(Nat)) -> Nat =>
+            def Kind(b: Bool) -> Type => match b | true => Prop | false => Type end;
+            def tot(o: Option(Nat), m: Nat) -> Nat => match o | none() => m | some(x) => x + m end;
+            def f(F: (b: Bool) -> ${sort}, g: (Nat) -> Bool, m: Nat, u: Nat, v: Option(Nat)) -> Nat =>
                 match tot(v, m)
                 | 9 =>
                     match g(u)
@@ -658,7 +658,7 @@ fn two_guards_an_equation_made_one_answer_in_a_split_on_the_variable_it_solved()
         use /std/{Nat, Bool, Eq}
         use /std/Bool/{True, Holds}
 
-        let lemma(g: (Nat) -> Bool, x: Nat, y: Nat, e: Eq()(x, y)) -> Nat =>
+        def lemma(g: (Nat) -> Bool, x: Nat, y: Nat, e: Eq()(x, y)) -> Nat =>
             match e
             | refl() =>
                 match g(y)
@@ -692,7 +692,7 @@ fn a_guard_over_a_variable_matched_twice_answers_after_the_second() {
                 r#"
         use /std/{Nat, Eq}
 
-        let lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
+        def lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
             match x
             | 0 => 0
             | _ + 1 =>
@@ -729,7 +729,7 @@ fn a_guard_outside_two_matches_on_one_variable_answers_after_the_second() {
         r#"
         use /std/{Nat, Eq}
 
-        let lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
+        def lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
             match f(x)
             | 0 => 0
             | v + 1 =>
@@ -761,7 +761,7 @@ fn a_match_on_one_of_two_variables_an_equation_made_one_says_its_case_of_both() 
         use /std/{Nat, Bool, Eq}
         use /std/Bool/{True, Holds}
 
-        let lemma(x: Bool, y: Bool, e: Eq()(x, y)) -> Nat =>
+        def lemma(x: Bool, y: Bool, e: Eq()(x, y)) -> Nat =>
             match e
             | refl() =>
                 match ${matched}
@@ -797,9 +797,9 @@ fn the_names_two_matches_give_one_predecessor_are_shown_one() {
                 r#"
         use /std/{Nat, Eq}
 
-        let same(a: Nat, b: Nat, e: Eq()(a + 1, b + 1)) -> Eq()(a, b) =>
+        def same(a: Nat, b: Nat, e: Eq()(a + 1, b + 1)) -> Eq()(a, b) =>
             match e | refl() => Eq/refl() end;
-        let lemma(x: Nat) -> Nat =>
+        def lemma(x: Nat) -> Nat =>
             match x
             | 0 => 0
             | u + 1 =>
@@ -830,7 +830,7 @@ fn a_guard_over_a_let_matched_twice_answers_after_the_second() {
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
 
-        let lemma(g: (Nat) -> Bool, f: (Nat) -> Nat, x: Nat) -> Nat =>
+        def lemma(g: (Nat) -> Bool, f: (Nat) -> Nat, x: Nat) -> Nat =>
             let a = f(x);
             match g(a)
             | false => 0
@@ -860,8 +860,8 @@ fn a_guard_on_a_definition_over_a_let_of_a_matched_variable_answers_after_the_se
         r#"
         use /std/{Nat, Eq}
 
-        let via(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
-        let lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
+        def via(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+        def lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
             match x
             | 0 => 0
             | _ + 1 =>
@@ -891,9 +891,9 @@ fn a_match_on_one_of_two_variables_an_equation_made_one_types_what_both_stand_fo
         r#"
         use /std/{Nat, Eq}
 
-        let dec(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+        def dec(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
         induct Is: (n: Nat) -> Type | is(m: Nat): (dec(m)) end
-        let read(k: Nat, i: Is(dec(k)), j: Is(dec(k)), e: Eq()(i, j)) -> Is(dec(k)) =>
+        def read(k: Nat, i: Is(dec(k)), j: Is(dec(k)), e: Eq()(i, j)) -> Is(dec(k)) =>
             match e | refl(@z) => match i | is(_) => j end end;
 
         /std/print("ok")

@@ -8,7 +8,7 @@ fn a_proposition_where_a_proof_belongs_is_named_and_its_metavariables_are_not_nu
     let source = r#"
         use /std/{Nat, Eq, Io}
 
-        let step(n: Nat, ih: Eq()(n + n, n * 2)) -> Eq()((n + 1) + (n + 1), (n + 1) * 2) =>
+        def step(n: Nat, ih: Eq()(n + n, n * 2)) -> Eq()((n + 1) + (n + 1), (n + 1) * 2) =>
             Eq/cong((x) => x + 2, Eq()(n + n, n * 2));
 
         Io/pure(())
@@ -29,11 +29,11 @@ fn a_type_given_where_something_of_it_belongs_is_told_so() {
     // The same collision with nothing left open: `True` where its own proof belongs, and `Nat` where a number does. What was given is the very type expected of it.
     for (binding, told) in [
         (
-            "let _m: True = True;",
+            "def _m: True = True;",
             "a proposition was given where a proof of it was expected",
         ),
         (
-            "let _z: Nat = Nat;",
+            "def _z: Nat = Nat;",
             "a type was given where a value of it was expected",
         ),
     ] {
@@ -78,10 +78,10 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
     let pure = "a value was given where an action with that result was expected\n│  make it one with `Io/pure`";
 
     for (binding, told) in [
-        ("let _f(a: Io(Nat)) -> Nat => a;", action),
-        ("let _f(a: Io/Try(Str, Nat)) -> Nat => a;", action),
-        (r#"let _c: Char = "a";"#, quotes),
-        ("let _f(n: Nat) -> Io(Nat) => n;", pure),
+        ("def _f(a: Io(Nat)) -> Nat => a;", action),
+        ("def _f(a: Io/Try(Str, Nat)) -> Nat => a;", action),
+        (r#"def _c: Char = "a";"#, quotes),
+        ("def _f(n: Nat) -> Io(Nat) => n;", pure),
     ] {
         let error = refused(binding);
         assert!(
@@ -91,12 +91,12 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
     }
 
     for binding in [
-        "let _f(a: Io(Str)) -> Nat => a;",
-        "let _f(s: Str) -> Io(Nat) => s;",
-        "let _f(n: Nat) -> Io/Try(Str, Nat) => n;",
-        "let _f(n: Nat) -> Option(Nat) => n;",
-        "struct Job(A: Type): pub Type { run: Io(A) }\nlet _f(a: Job(Nat)) -> Nat => a;",
-        "let _f(s: Str) -> Char => s;",
+        "def _f(a: Io(Str)) -> Nat => a;",
+        "def _f(s: Str) -> Io(Nat) => s;",
+        "def _f(n: Nat) -> Io/Try(Str, Nat) => n;",
+        "def _f(n: Nat) -> Option(Nat) => n;",
+        "struct Job(A: Type): pub Type { run: Io(A) }\ndef _f(a: Job(Nat)) -> Nat => a;",
+        "def _f(s: Str) -> Char => s;",
     ] {
         let error = refused(binding);
         assert!(
@@ -113,30 +113,30 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
 #[test]
 fn a_value_one_constructor_holds_is_told_to_be_taken_out_with_a_match() {
     for (item, constructor) in [
-        ("let _f(a: Option(Nat)) -> Nat => a;", Some("some")),
-        ("let _f(a: Result(Str, Nat)) -> Nat => a;", Some("success")),
-        ("let _f(a: Result(Str, Nat)) -> Str => a;", Some("failure")),
-        ("let _f(a: Option(Io(Nat))) -> Io(Nat) => a;", Some("some")),
-        ("let _n: Nat = Option/some(1);", Some("some")),
+        ("def _f(a: Option(Nat)) -> Nat => a;", Some("some")),
+        ("def _f(a: Result(Str, Nat)) -> Nat => a;", Some("success")),
+        ("def _f(a: Result(Str, Nat)) -> Str => a;", Some("failure")),
+        ("def _f(a: Option(Io(Nat))) -> Io(Nat) => a;", Some("some")),
+        ("def _n: Nat = Option/some(1);", Some("some")),
         (
-            "induct Tree(A: Type): pub Type | leaf(A) | fork(Tree(A), Tree(A)) end\nlet _f(a: Tree(Nat)) -> Nat => a;",
+            "induct Tree(A: Type): pub Type | leaf(A) | fork(Tree(A), Tree(A)) end\ndef _f(a: Tree(Nat)) -> Nat => a;",
             Some("leaf"),
         ),
-        ("let _f(a: Result(Nat, Nat)) -> Nat => a;", None),
-        ("let _f(a: Option(Str)) -> Nat => a;", None),
-        ("let _n: Nat = Option/none();", None),
-        ("let _f(a: List(Nat)) -> Nat => a;", None),
-        ("let _f(a: Json) -> Str => a;", None),
+        ("def _f(a: Result(Nat, Nat)) -> Nat => a;", None),
+        ("def _f(a: Option(Str)) -> Nat => a;", None),
+        ("def _n: Nat = Option/none();", None),
+        ("def _f(a: List(Nat)) -> Nat => a;", None),
+        ("def _f(a: Json) -> Str => a;", None),
         (
-            "induct Twice(A: Type): pub Type | twice(A, A) end\nlet _f(a: Twice(Nat)) -> Nat => a;",
+            "induct Twice(A: Type): pub Type | twice(A, A) end\ndef _f(a: Twice(Nat)) -> Nat => a;",
             None,
         ),
         (
-            "induct Slot(A: Type): (Nat) -> pub Type | full(A): (1) | empty(): (0) end\nlet _f(a: Slot(Nat)(0)) -> Nat => a;",
+            "induct Slot(A: Type): (Nat) -> pub Type | full(A): (1) | empty(): (0) end\ndef _f(a: Slot(Nat)(0)) -> Nat => a;",
             None,
         ),
         (
-            "mod Own { pub induct Shut(A: Type): Type | shut(A) end }\nlet _f(a: Own/Shut(Nat)) -> Nat => a;",
+            "mod Own { pub induct Shut(A: Type): Type | shut(A) end }\ndef _f(a: Own/Shut(Nat)) -> Nat => a;",
             None,
         ),
     ] {
@@ -181,7 +181,7 @@ fn a_pattern_held_to_an_action_is_told_what_hands_over_its_answer() {
 
                 struct Point: pub Type { x: Nat }
                 struct Job(A: Type): pub Type { run: Io(A) }
-                let _f(a: ${type_}) -> Nat => match a | ${pattern} => 0 end;
+                def _f(a: ${type_}) -> Nat => match a | ${pattern} => 0 end;
 
                 Io/pure(())
                 "#,
@@ -217,7 +217,7 @@ fn a_pattern_held_to_what_a_constructor_holds_is_told_to_take_it_out() {
             use /std/{Nat, Str, List, Option, Result, Io}
 
             struct Point: pub Type { x: Nat }
-            let _f(a: ${type_}) -> Nat => match a | ${pattern} => 0 end;
+            def _f(a: ${type_}) -> Nat => match a | ${pattern} => 0 end;
 
             Io/pure(())
             "#,
@@ -241,8 +241,8 @@ fn a_pattern_held_to_what_a_constructor_holds_is_told_to_take_it_out() {
 fn a_type_given_where_something_of_another_type_belongs_is_told_by_its_two_sides_alone() {
     // A proposition and a type where a number belongs: neither is `Nat`, so nothing of either was expected, and the report says no more than what was inferred and what was expected.
     for (binding, inferred) in [
-        ("let _x: Nat = True;", "inferred: `Prop`"),
-        ("let _y: Nat = Str;", "inferred: `Type`"),
+        ("def _x: Nat = True;", "inferred: `Prop`"),
+        ("def _y: Nat = Str;", "inferred: `Type`"),
     ] {
         let source = fill!(
             r#"
@@ -274,8 +274,8 @@ fn a_proof_handed_to_an_implicit_type_is_reported_as_a_proposition() {
         use /std/{Io}
         use /std/Bool/{True}
 
-        let keep(@A: Type, a: A) -> A => a;
-        let proof: True = keep(True/qed());
+        def keep(@A: Type, a: A) -> A => a;
+        def proof: True = keep(True/qed());
 
         Io/pure(())
     "#;
@@ -295,8 +295,8 @@ fn a_proof_handed_to_an_implicit_type_is_reported_as_a_proposition() {
     let source = r#"
         use /std/{Nat, Io}
 
-        let keep(@A: Type, a: A) -> A => a;
-        let data: Nat = keep(3);
+        def keep(@A: Type, a: A) -> A => a;
+        def data: Nat = keep(3);
 
         Io/pure(())
     "#;
@@ -309,8 +309,8 @@ fn a_value_handed_to_an_implicit_proposition_is_reported_as_a_type() {
     let source = r#"
         use /std/{Nat, Io}
 
-        let proves(@P: Prop, p: P) -> Nat => 0;
-        let count: Nat = proves(5);
+        def proves(@P: Prop, p: P) -> Nat => 0;
+        def count: Nat = proves(5);
 
         Io/pure(())
     "#;
@@ -333,7 +333,7 @@ fn a_refusal_at_the_tail_of_a_let_is_placed_at_the_tail() {
     let source = r#"
         use /std/{Nat, Bool, Io}
 
-        let pick(x: Nat) -> Bool =>
+        def pick(x: Nat) -> Bool =>
             let n = 5;
             Nat/add(n, x);
 
@@ -352,7 +352,7 @@ fn an_unbound_name_is_offered_its_reachable_spelling_or_its_import() {
     let source = r#"
         use /std/{Nat, Eq, Io}
 
-        let step(n: Nat, ih: Eq()(n + n, n * 2)) -> Eq()((n + 1) + (n + 1), (n + 1) * 2) =>
+        def step(n: Nat, ih: Eq()(n + n, n * 2)) -> Eq()((n + 1) + (n + 1), (n + 1) * 2) =>
             cong((x) => x + 2, ih);
 
         Io/pure(())
@@ -368,7 +368,7 @@ fn an_unbound_name_is_offered_its_reachable_spelling_or_its_import() {
     let source = r#"
         use /std/{Io}
 
-        let f(b: Bool) -> Bool => b;
+        def f(b: Bool) -> Bool => b;
 
         Io/pure(())
     "#;
@@ -393,7 +393,7 @@ fn a_rigid_mismatch_still_reports_as_a_mismatch() {
     let source = r#"
         use /std/{Nat, Io}
 
-        let bad: Nat = true;
+        def bad: Nat = true;
 
         Io/pure(())
     "#;
@@ -413,13 +413,13 @@ fn goal_reports_spell_no_universe_instances() {
     // A goal under a match over a universe-polymorphic family must not report an instance such as `Eq.{?u311}(…)` — a spelling Curios does not even have. Report display erases universe instances, so no `.{` (and no `?u`) ever appears.
     let source = r#"
         use /std/{Nat, Eq}
-        let double(n : Nat) -> Nat => n + n;
-        let double_correct(n : Nat) -> Eq()(double(n), n * 2) =>
+        def double(n : Nat) -> Nat => n + n;
+        def double_correct(n : Nat) -> Eq()(double(n), n * 2) =>
             match n
             | 0 => ?
             | p + 1 => ?
             end;
-        let subject : /std/Nat = double(21);
+        def subject : /std/Nat = double(21);
         /std/Io/pure(())
     "#;
 
@@ -439,7 +439,7 @@ fn mismatch_reports_spell_no_universe_instances() {
     // The goal path erases instances structurally; a mismatch carries raw terms to the formatter, which suppresses them at the printer. Same unspellable `.{…}`, same absence — over a nominal family, which is the only thing that carries an instance (`Bool` and `Nat` never did).
     let source = r#"
         use /std/{Nat, Str, Option}
-        let bad : Str = Option/some(1);
+        def bad : Str = Option/some(1);
         /std/Io/pure(())
     "#;
 
@@ -459,8 +459,8 @@ fn a_mismatch_over_a_polymorphic_head_spells_no_universe_metas() {
     // The instance suffixes are gone by the sibling above, but a `Type`'s *own* level is a separate node, and a diagnostic over a polymorphic head is where unsolved ones cluster: unsuppressed, this fixture would read `(A: Type.{?u263}) -> Nat` against `(#…: (#…: Type.{?u261}) -> Type.{?u262}) -> Nat`. Three placeholders, none of them the disagreement. A concrete level still prints — only a metavariable-headed one is suppressed, which `curios-core`'s `a_concrete_level_prints_where_a_metavariable_headed_one_is_suppressed` holds over terms built by hand: a declaration's levels are its callers', so a program's report meets none above zero that is decided.
     let source = r#"
         use /std/{Nat}
-        let g(A : Type) -> Nat => 0;
-        let f : ((Type) -> Type) -> Nat = g;
+        def g(A : Type) -> Nat => 0;
+        def f : ((Type) -> Type) -> Nat = g;
         /std/Io/pure(())
     "#;
 
@@ -479,7 +479,7 @@ fn a_mismatch_marks_an_implicit_nominal_parameter() {
     // `Eq(@A : Type) : (A, A) -> pub Prop` has one implicit parameter and two indices, so a use site writes `Eq()(5, 6)`. The type a mismatch shows is held as an `InductType`, which carries no plicities — leaving `Eq(Nat)(2 + 3, 2 + 3)`, an explicit argument where the surface takes an implicit one. The marks come from the type constructor's own definition, which is where lowering left them.
     let source = r#"
         use /std/{Nat, Eq}
-        let claim : Eq()(2 + 3, 6) = Eq/refl();
+        def claim : Eq()(2 + 3, 6) = Eq/refl();
         /std/Io/pure(())
     "#;
 
@@ -499,23 +499,23 @@ fn a_mismatch_marks_an_implicit_nominal_parameter() {
 /// The pair a comparison parted on is the deepest of values its reader writes whole. A text is one, given as a literal, computed by a call, or named: two built over variables are stated by the parts of them that differ, a name, a call or a literal, and by the calls that built them where no part is one. So is a value of a representation closed where the report is read, whose fields no reader there can name, and one given by a definition's name is stated as what the definition is. Two texts one past what is printed of each are stated from where they part. An open representation and a number are taken apart as before.
 #[test]
 fn a_pair_is_no_deeper_than_a_value_written_whole() {
-    let told = "pub let told(n: Str) -> Str => Str/concat(n, \"bc\");";
+    let told = "pub def told(n: Str) -> Str => Str/concat(n, \"bc\");";
     let long = format!(
-        "pub let told(n: Str) -> Str => Str/concat(n, \"{}\");",
+        "pub def told(n: Str) -> Str => Str/concat(n, \"{}\");",
         "x".repeat(64)
     );
     let sealed = "pub mod m {
         use /std/{Nat}
         pub struct Sealed: Type { inner: Nat, twice: Nat }
-        pub let make(n: Nat) -> Sealed => Sealed { inner = n + 1, twice = n + n };
-        pub let more(v: Sealed, n: Nat) -> Sealed => Sealed { inner = v.inner + n, twice = v.twice + n };
+        pub def make(n: Nat) -> Sealed => Sealed { inner = n + 1, twice = n + n };
+        pub def more(v: Sealed, n: Nat) -> Sealed => Sealed { inner = v.inner + n, twice = v.twice + n };
     }";
     let open = "pub struct Open: pub Type { inner: Nat }";
-    let double = "pub let double(n: Nat) -> Nat => n + n;";
-    let name = "pub let name(s: Str, n: Nat) -> Str => Str/concat(s, Nat/to_str(n));";
-    let named = "pub let one: Duration = Duration/of_secs(+1);
-        pub let two: Duration = Duration/of_millis(+1500);
-        pub let three: Duration = two;";
+    let double = "pub def double(n: Nat) -> Nat => n + n;";
+    let name = "pub def name(s: Str, n: Nat) -> Str => Str/concat(s, Nat/to_str(n));";
+    let named = "pub def one: Duration = Duration/of_secs(+1);
+        pub def two: Duration = Duration/of_millis(+1500);
+        pub def three: Duration = two;";
     let late = ["a", "b"].map(|last| format!("\"{}{last}\"", "x".repeat(64)));
     let late = late.join(", ");
     for (items, binders, sides, parted) in [
@@ -643,7 +643,7 @@ fn a_pair_is_no_deeper_than_a_value_written_whole() {
 
             ${items}
 
-            let claim(${binders}) -> Eq()(${sides}) => Eq/refl();
+            def claim(${binders}) -> Eq()(${sides}) => Eq/refl();
 
             Io/pure(())
             "#,
@@ -675,7 +675,7 @@ fn a_pair_is_no_deeper_than_a_value_written_whole() {
             r#"
             use /std/{Nat, Str, Char, Eq, Io}
 
-            let claim(s: ${carrier}, t: ${carrier}) -> Nat =>
+            def claim(s: ${carrier}, t: ${carrier}) -> Nat =>
                 match s
                 | ${literal} => let p: Eq()(s, t) = Eq/refl(); 0
                 | _ => 1
@@ -697,15 +697,15 @@ fn a_pair_is_no_deeper_than_a_value_written_whole() {
 fn a_character_is_told_as_its_literal() {
     for (program, told) in [
         (
-            "let claim() -> Eq()('a', 'b') => Eq/refl();",
+            "def claim() -> Eq()('a', 'b') => Eq/refl();",
             "expected: `Eq(@Char)('a', 'b')`",
         ),
         (
-            r"let claim() -> Eq()('\'', '\u{0}') => Eq/refl();",
+            r"def claim() -> Eq()('\'', '\u{0}') => Eq/refl();",
             r"expected: `Eq(@Char)('\'', '\u{0}')`",
         ),
         (
-            "let d(k: Char, @h: Holds(k == 'a')) -> Nat => 0; let _n: Nat = d('b');",
+            "def d(k: Char, @h: Holds(k == 'a')) -> Nat => 0; def _n: Nat = d('b');",
             "nothing discharged `Holds('b' == 'a')`",
         ),
     ] {
@@ -732,7 +732,7 @@ fn a_mismatch_leaves_an_explicit_nominal_parameter_unmarked() {
     // The other side of the same rule: `Option(A : Type)` declares its parameter explicit, so `Option(Nat)` is already what a use site writes and gains no mark. A blanket "parameters are implicit" rule would have spelled this `Option(@Nat)`.
     let source = r#"
         use /std/{Nat, Option, Bool}
-        let o : Option(Nat) = Option/some(true);
+        def o : Option(Nat) = Option/some(true);
         /std/Io/pure(())
     "#;
 
@@ -750,7 +750,7 @@ fn a_mismatch_marks_an_implicit_struct_parameter() {
     let source = r#"
         use /std/{Nat, Str}
         pub struct Box(@A : Type) : pub Type { it : A }
-        let f : Str = Box { it = 1 };
+        def f : Str = Box { it = 1 };
         /std/Io/pure(())
     "#;
 
@@ -773,12 +773,12 @@ fn a_stuck_call_under_a_constructor_is_spelled_by_its_name() {
         | s(N)
         end
 
-        let add(a: N, b: N) -> N =>
+        def add(a: N, b: N) -> N =>
             match a | z() => b | s(k) => N/s(add(k, b)) end;
 
-        let step(k: N) -> Eq()(add(N/s(k), N/z()), N/s(add(k, N/z()))) => Eq/refl();
+        def step(k: N) -> Eq()(add(N/s(k), N/z()), N/s(add(k, N/z()))) => Eq/refl();
 
-        let wrong(k: N) -> Eq()(add(N/s(k), N/z()), N/s(k)) => step(k);
+        def wrong(k: N) -> Eq()(add(N/s(k), N/z()), N/s(k)) => step(k);
 
         Io/pure(())
     "#;
@@ -796,7 +796,7 @@ fn a_mismatch_over_an_applied_head_is_located() {
     // A value body's spine forms are rebuilt by the `!`-hoisting walk rather than routed through the span-stamping lowering entry, so an applied head can reach elaboration unspanned and report with no snippet at all, where the same mismatch over a bare variable reports one; this holds it to the snippet.
     let source = r#"
         use /std/{Nat, Str, Option}
-        let bad : Str = Option/some(1);
+        def bad : Str = Option/some(1);
         /std/Io/pure(())
     "#;
 
@@ -832,7 +832,7 @@ fn goal_types_spell_negated_equality_as_neq() {
     // `a != b` elaborates to the negation of `Eql`'s `eql`, projected off the operand type's witness; the report folds the negation back to `!=`.
     let source = r#"
         use /std/{Nat, Bool, Eq}
-        let claim : Eq()(1 != 2, true) = ?;
+        def claim : Eq()(1 != 2, true) = ?;
         /std/Io/pure(())
     "#;
 
@@ -859,7 +859,7 @@ fn a_float_comparison_is_written_by_its_operator() {
         let source = fill!(
             r#"
             use /std/{Flt, Eq}
-            let claim(a: Flt, b: Flt) -> Eq()(${written}, true) => Eq/refl();
+            def claim(a: Flt, b: Flt) -> Eq()(${written}, true) => Eq/refl();
             /std/Io/pure(())
             "#,
             written,
@@ -881,7 +881,7 @@ fn a_laws_call_leaves_the_dictionary_its_concept_is_about_to_resolution() {
         use /std/{Nat, Eq}
         use /std/ops/{Eql}
         use /std/Bool/{Holds}
-        let g(n: Nat, h: Holds(n == 4)) -> Eq()(Eql/Lawful/eq(n, 4, h), Eql/Lawful/eq(n, 4, h)) => ?;
+        def g(n: Nat, h: Holds(n == 4)) -> Eq()(Eql/Lawful/eq(n, 4, h), Eql/Lawful/eq(n, 4, h)) => ?;
         /std/Io/pure(())
     "#;
 
@@ -898,8 +898,8 @@ fn a_wide_goal_type_breaks_across_lines_in_the_report() {
     // The report renders terms within a fixed width, so a function type too wide for one line breaks one binder per line, while short goal types (every other goal test) stay on one.
     let source = r#"
         use /std/{Nat}
-        let f : (first_argument : Nat, second_argument : Nat, third_argument : Nat, fourth_argument : Nat, fifth_argument : Nat) -> Nat = ?;
-        let subject : /std/Nat = f(1, 2, 3, 4, 5);
+        def f : (first_argument : Nat, second_argument : Nat, third_argument : Nat, fourth_argument : Nat, fifth_argument : Nat) -> Nat = ?;
+        def subject : /std/Nat = f(1, 2, 3, 4, 5);
         /std/Io/pure(())
     "#;
 
@@ -917,8 +917,8 @@ fn a_hard_error_beside_a_goal_is_reported_with_it() {
     // A goal already registered does not soften a later hard failure, and the failure does not hide the goal: elaboration recovers past the refused item, so the run reports both — the refusal first, then the goal batch — and classifies as the refusal's (`goal::a_goal_beside_a_refusal_classifies_as_mixed`).
     let source = r#"
         use /std/{Nat}
-        let m : Nat = ?;
-        let bad : Nat = true;
+        def m : Nat = ?;
+        def bad : Nat = true;
         /std/Io/pure(())
     "#;
 
@@ -937,8 +937,8 @@ fn a_hard_error_beside_a_goal_is_reported_with_it() {
 fn a_mismatch_at_a_polymorphic_reference_keeps_its_caret() {
     let source = r#"
         use /std/{Nat}
-        let g(A : Type) -> Nat => 0;
-        let f : ((Type) -> Type) -> Nat = g;
+        def g(A : Type) -> Nat => 0;
+        def f : ((Type) -> Type) -> Nat = g;
         /std/Io/pure(())
     "#;
 
@@ -946,7 +946,7 @@ fn a_mismatch_at_a_polymorphic_reference_keeps_its_caret() {
 
     let snippet = error
         .lines()
-        .position(|line| line.ends_with("let f : ((Type) -> Type) -> Nat = g;"))
+        .position(|line| line.ends_with("def f : ((Type) -> Type) -> Nat = g;"))
         .unwrap_or_else(|| panic!("the mismatch lost its source snippet: {error}"));
     let caret = error.lines().nth(snippet + 1).unwrap_or_default();
     assert_eq!(
@@ -969,7 +969,7 @@ fn a_typed_mistake_names_what_is_written_instead() {
         r#"
         use /std/{Io}
 
-        let go() -> Io(()) => Io/pure(());
+        def go() -> Io(()) => Io/pure(());
 
         go()
     "#,
@@ -984,7 +984,7 @@ fn a_typed_mistake_names_what_is_written_instead() {
         r#"
         use /std/{Nat, Io}
 
-        let n: Nat = (1, 2);
+        def n: Nat = (1, 2);
 
         Io/pure(())
     "#,
@@ -1012,8 +1012,8 @@ fn a_typed_mistake_names_what_is_written_instead() {
         r#"
         use /std/{Nat, Io}
 
-        let double(n: Nat) -> Nat => n + n;
-        let four: Nat = double(1, 2);
+        def double(n: Nat) -> Nat => n + n;
+        def four: Nat = double(1, 2);
 
         Io/pure(())
     "#,
@@ -1031,7 +1031,7 @@ fn a_mismatch_at_a_binder_hiding_a_name_notes_the_binder() {
     let source = r#"
         use /std/{Nat, Io}
 
-        let f: (@n: Nat, x: Nat) -> Nat = (@Nat, x) => let y: Nat = x; y;
+        def f: (@n: Nat, x: Nat) -> Nat = (@Nat, x) => let y: Nat = x; y;
 
         Io/pure(())
     "#;

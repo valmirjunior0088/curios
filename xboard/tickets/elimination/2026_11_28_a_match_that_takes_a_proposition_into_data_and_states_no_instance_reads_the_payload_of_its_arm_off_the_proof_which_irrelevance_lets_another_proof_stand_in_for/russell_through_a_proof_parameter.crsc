@@ -19,7 +19,7 @@ induct /Kd3(
         match p | trefl(@C) => C end)
 end
 
-let /coerce: (
+def /coerce: (
     x:
         #{node = InductType, universes = {levels = [1, 2]}}
         /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type)),
@@ -32,7 +32,7 @@ let /coerce: (
             /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type)),
     ) => x;
 
-let /down: (A: #{level = 1} Type) -> #{level = 0} Type =
+def /down: (A: #{level = 1} Type) -> #{level = 0} Type =
     (A: #{level = 1} Type) =>
         #{goal = #{level = 0} Type, cases = {family = /Kd3}}
         match /coerce(
@@ -49,23 +49,23 @@ induct /Id(A: #{level = 1} Type): (x: A, y: A) -> pub #{level = 1} Type
 | idrefl(@z: A): (z, z)
 end
 
-let /Mem: (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) -> #{level = 1} Type =
+def /Mem: (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) -> #{level = 1} Type =
     (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) =>
         #{goal = #{level = 1} Type, cases = {family = /Fam}}
         match y
         | mk(A, f) => {a: A, e: #{node = InductType} /Id(#{node = InductType} /Fam())(f(a), x)}
         end;
 
-let /NotSelf: (x: #{node = InductType} /Fam()) -> #{level = 1} Type =
+def /NotSelf: (x: #{node = InductType} /Fam()) -> #{level = 1} Type =
     (x: #{node = InductType} /Fam()) => (m: /Mem(x, x)) -> #{node = InductType} /Void();
 
-let /R: #{node = InductType} /Fam() =
+def /R: #{node = InductType} /Fam() =
     #{node = Variant}
     /Fam/mk(
         /down({x: #{node = InductType} /Fam(), h: /NotSelf(x)}),
         (p: /down({x: #{node = InductType} /Fam(), h: /NotSelf(x)})) => p.0);
 
-let /tr: (
+def /tr: (
     x: #{node = InductType} /Fam(),
     y: #{node = InductType} /Fam(),
     e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
@@ -80,10 +80,10 @@ let /tr: (
         #{goal = /NotSelf(y), cases = {family = /Id}}
         match e | idrefl(@z) => h end;
 
-let /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
+def /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
     (m: /Mem(/R, /R)) => /tr(m.0.0, /R, m.1, m.0.1)(m);
 
-let /self: (h: /NotSelf(/R)) -> /Mem(/R, /R) =
+def /self: (h: /NotSelf(/R)) -> /Mem(/R, /R) =
     (h: /NotSelf(/R)) => ((/R, h), /Id/idrefl(@#{node = InductType} /Fam(), @/R));
 
 #{goal = /sys/Bool/False, cases = {family = /Void}}

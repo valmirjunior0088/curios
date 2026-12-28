@@ -7,7 +7,7 @@ use crate::test_support::*;
 fn a_tuple_shows_as_its_literal() {
     let source = r#"
         use /std/{Show, Nat, Bool, Str, List}
-        let parts: List(Str) = [
+        def parts: List(Str) = [
             Show/show((1, true)),
             Show/show(()),
             Show/show((5,)),
@@ -39,8 +39,8 @@ fn a_tuple_shows_through_a_premise() {
 fn a_format_directive_shows_a_tuple() {
     let source = r#"
         use /std/{Nat, Bool, Fmt}
-        let a: {Nat, Bool} = (1, true);
-        let u: {} = ();
+        def a: {Nat, Bool} = (1, true);
+        def u: {} = ();
         Fmt/print("% and %")(a)(u)
         "#;
 
@@ -52,10 +52,10 @@ fn equality_is_componentwise() {
     let source = r#"
         use /std/{Show, Nat, Bool, Str, List}
         use /std/ops/{Eql}
-        let a: {Nat, Bool} = (1, true);
-        let b: {Nat, Bool} = (2, true);
-        let u: {} = ();
-        let parts: List(Str) = [
+        def a: {Nat, Bool} = (1, true);
+        def b: {Nat, Bool} = (2, true);
+        def u: {} = ();
+        def parts: List(Str) = [
             Show/show(a == a),
             Show/show(a == b),
             Show/show(a != b),
@@ -72,10 +72,10 @@ fn equality_is_componentwise() {
 fn ordering_is_lexicographic() {
     let source = r#"
         use /std/{Show, Ordering, Nat, Str, List} use /std/ops/{Ord}
-        let p: {Nat, Nat} = (1, 2);
-        let q: {Nat, Nat} = (1, 3);
-        let r: {Nat, Nat} = (2, 2);
-        let parts: List(Str) = [
+        def p: {Nat, Nat} = (1, 2);
+        def q: {Nat, Nat} = (1, 3);
+        def r: {Nat, Nat} = (2, 2);
+        def parts: List(Str) = [
             Show/show(Ord/ord(p, q)),
             Show/show(Ord/ord(r, q)),
             Show/show(Ord/ord(p, p)),

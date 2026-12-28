@@ -16,13 +16,13 @@ fn duplicate_witness_is_an_error() {
         satisfy Show(Nat) {
             show(n) => Nat/to_str(n)
         }
-        let n : Nat = 1;
+        def n : Nat = 1;
         /std/print(Show/show(n))
         "#,
         b"1",
     )
     .refused(&[
-        ("        let n : Nat = 1;", "        satisfy Show(Nat) {\n            show(n) => Nat/to_str(n)\n        }\n        let n : Nat = 1;"),
+        ("        def n : Nat = 1;", "        satisfy Show(Nat) {\n            show(n) => Nat/to_str(n)\n        }\n        def n : Nat = 1;"),
     ])
     .by_elaborator_in("/witness~/Show(Nat)#1", |error| {
         matches!(error, Error::DuplicateWitness { concept, key, first, second, .. } if *concept == global("/Show") && pinned_key(key) == "Nat" && *first == Qualifier::empty() && *second == Qualifier::empty())
@@ -68,7 +68,7 @@ fn a_witness_whose_head_leaves_a_parameter_open_is_refused() {
         struct Wrap(T: Type): pub Type { size: Nat }
         satisfy (@a: Nat) -> Tagged(Gap(a + 1)) { tag = 7 }
         satisfy (@A: Type) -> Tagged(Wrap(List(A))) { tag = 8 }
-        let tag(x: Nat) -> Nat => Tagged/tag(@Gap(x + 1)) + Tagged/tag(@Wrap(List(Nat)));
+        def tag(x: Nat) -> Nat => Tagged/tag(@Gap(x + 1)) + Tagged/tag(@Wrap(List(Nat)));
         /std/print(Nat/to_str(tag(0)))
         "#,
         b"15",
@@ -138,7 +138,7 @@ fn orphan_witness_is_rejected() {
         use /std/ops/{Add}
         induct Mine : pub Type | m() end
         satisfy Add(Mine) { add(a, b) => a }
-        let n : Bool = true;
+        def n : Bool = true;
         /std/print("ok")
         "#,
         b"ok",
@@ -185,7 +185,7 @@ fn witness_for_a_locally_owned_type_is_not_an_orphan() {
         satisfy Show(Wrapper) {
             show(w) => Nat/to_str(w.inner)
         }
-        let w : Wrapper = Wrapper { inner = 7 };
+        def w : Wrapper = Wrapper { inner = 7 };
         /std/print(Show/show(w))
         "#;
 
@@ -228,14 +228,14 @@ fn a_witness_spelled_through_a_name_for_a_type_collides_with_the_types_own() {
         r#"
         use /std/{Nat, Str}
         concept Named(A : Type) : pub Type { name() -> Str }
-        let N : Type = Nat;
+        def N : Type = Nat;
         satisfy Named(N) { name() => "alias" }
         /std/print(Named/name(@Nat))
         "#,
         b"alias",
     )
     .refused(&[
-        ("        let N : Type = Nat;", "        satisfy Named(Nat) { name() => \"nat\" }\n        let N : Type = Nat;"),
+        ("        def N : Type = Nat;", "        satisfy Named(Nat) { name() => \"nat\" }\n        def N : Type = Nat;"),
     ])
     .by_elaborator_in("/witness~/Named(Nat)#1", |error| {
         matches!(error, Error::DuplicateWitness { concept, key, .. } if *concept == global("/Named") && pinned_key(key) == "Nat")
@@ -325,7 +325,7 @@ fn a_tuple_witness_for_an_entry_concept_registers() {
         satisfy Tag({Nat, Bool}) {
             tag(t) => "mine",
         }
-        let z: {Nat, Bool} = (1, true);
+        def z: {Nat, Bool} = (1, true);
         /std/print(Tag/tag(z))
         "#;
 

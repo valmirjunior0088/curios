@@ -31,7 +31,7 @@ satisfy Eql/Lawful(Style) {
 }
 
 --- The terminal's default colours and no attribute.
-pub let plain: Style =
+pub def plain: Style =
     Style {
         fg = Color/default(),
         bg = Color/default(),

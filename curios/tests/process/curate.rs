@@ -276,7 +276,7 @@ fn one_commit_delivers_one_tree_whatever_the_configuration() {
         "dep",
         &[
             (".gitattributes", "*.crs filter=shout\n"),
-            ("lib.crs", "pub let said = 1;\n"),
+            ("lib.crs", "pub def said = 1;\n"),
         ],
     );
     let app = app(&root);
@@ -428,12 +428,12 @@ fn a_command_inside_a_delivered_tree_leaves_it_as_it_was_fetched() {
         &configuration,
         "dep",
         &[
-            ("lib.crs", "pub let said : /std/Nat = 1;\n"),
+            ("lib.crs", "pub def said : /std/Nat = 1;\n"),
             ("exe.crs", "/std/print(\"\")\n"),
         ],
     );
     let app = app(&root);
-    write(&app, "lib.crs", "pub let same : /std/Nat = /dep/said;\n");
+    write(&app, "lib.crs", "pub def same : /std/Nat = /dep/said;\n");
     let pinned = curios(
         &app,
         &configuration,

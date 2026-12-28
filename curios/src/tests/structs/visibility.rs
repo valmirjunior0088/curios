@@ -11,7 +11,7 @@ fn struct_private_construction_rejected() {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
         }
-        let c : Celsius/Celsius = Celsius/Celsius { 42 };
+        def c : Celsius/Celsius = Celsius/Celsius { 42 };
         /std/print("no")
         "#;
 
@@ -30,9 +30,9 @@ fn struct_private_projection_rejected() {
         mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
-            pub let of_nat(n : Nat) -> Celsius => Celsius { n };
+            pub def of_nat(n : Nat) -> Celsius => Celsius { n };
         }
-        let c : Celsius/Celsius = Celsius/of_nat(42);
+        def c : Celsius/Celsius = Celsius/of_nat(42);
         /std/print(Nat/to_str(c.0))
         "#;
 
@@ -50,12 +50,12 @@ fn refused_outside(arm: &str) -> String {
         mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
-            pub let of_nat(n : Nat) -> Celsius => Celsius { n };
+            pub def of_nat(n : Nat) -> Celsius => Celsius { n };
             pub induct Temp : Type
             | celsius(Nat)
             end
         }
-        let f(c : Celsius/Celsius, t : Celsius/Temp) -> Nat =>
+        def f(c : Celsius/Celsius, t : Celsius/Temp) -> Nat =>
             match (c, t)
             | ${arm}
             end;
@@ -90,7 +90,7 @@ fn pub_signature_exposing_private_sibling_is_rejected() {
         mod M {
             use /std/{Nat}
             struct Secret : Type { Nat }
-            pub let f(s : Secret) -> Nat => 1;
+            pub def f(s : Secret) -> Nat => 1;
         }
         /std/print("no")
         "#;
@@ -113,7 +113,7 @@ fn pub_signature_exposing_private_child_module_is_rejected() {
                 pub struct T : pub Type { n : Nat }
             }
             use Inner/{T}
-            pub let g(t : T) -> T => t;
+            pub def g(t : T) -> T => t;
         }
         /std/print("no")
         "#;
@@ -229,7 +229,7 @@ fn hidden_struct_fields_are_not_interface_but_exposed_fields_are() {
             use /std/{Nat}
             struct Secret : pub Type { n : Nat }
             pub struct Opaque : Type { Secret }
-            pub let mk() -> Opaque => Opaque { Secret { n = 1 } };
+            pub def mk() -> Opaque => Opaque { Secret { n = 1 } };
         }
         let o = M/mk();
         /std/print("ok")
@@ -263,8 +263,8 @@ fn struct_private_representation_open_in_descendant() {
             pub mod Build {
                 use /std/{Nat}
                 use /Celsius/{Celsius}
-                pub let of_nat(n : Nat) -> Celsius => Celsius { n };
-                pub let to_nat(c : Celsius) -> Nat => c.0;
+                pub def of_nat(n : Nat) -> Celsius => Celsius { n };
+                pub def to_nat(c : Celsius) -> Nat => c.0;
             }
         }
         /std/print(Nat/to_str(Celsius/Build/to_nat(Celsius/Build/of_nat(42))))
@@ -286,7 +286,7 @@ fn struct_private_representation_closed_to_siblings() {
             pub mod Other {
                 use /std/{Nat}
                 use /Owner/Celsius/{Celsius}
-                pub let of_nat(n : Nat) -> Celsius => Celsius { n };
+                pub def of_nat(n : Nat) -> Celsius => Celsius { n };
             }
         }
         /std/print("no")
@@ -310,11 +310,11 @@ fn opaque_inductive_is_eliminable_in_a_descendant() {
             | on()
             | off()
             end
-            pub let on : Flag = Flag/on();
+            pub def on : Flag = Flag/on();
             pub mod Read {
                 use /std/{Nat}
                 use /Flag/{Flag}
-                pub let to_nat(f : Flag) -> Nat =>
+                pub def to_nat(f : Flag) -> Nat =>
                     match f
                     | on() => 42
                     | off() => 0
@@ -332,7 +332,7 @@ fn opaque_inductive_is_eliminable_in_a_descendant() {
 fn async_future_plumbing_is_not_reachable_from_user_code() {
     let source = r#"
         use /std/{Nat, Box, Option, Io}
-        let _held(f: Io/Future(Nat)) -> Box(Option(Nat)) => f.0;
+        def _held(f: Io/Future(Nat)) -> Box(Option(Nat)) => f.0;
         /std/print("no")
         "#;
 
@@ -368,8 +368,8 @@ fn a_public_signature_may_hold_a_string_literal_and_a_written_qed() {
     let source = r#"
         use /std/{Eq}
         use /std/Bool/{True}
-        pub let same: Eq()("a", "a") = Eq/refl();
-        pub let shown: Eq()(True/qed(), True/qed()) = Eq/refl();
+        pub def same: Eq()("a", "a") = Eq/refl();
+        pub def shown: Eq()(True/qed(), True/qed()) = Eq/refl();
         /std/print("held")
         "#;
 
@@ -408,22 +408,22 @@ fn a_public_signature_reads_no_field_its_callers_may_not() {
         (
             LABELLED,
             "port",
-            "pub let need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;",
+            "pub def need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;",
         ),
         (
             LABELLED,
             "port",
-            "pub let below(b: Box) -> Holds(b.port.number < 10) => b.port.below;",
+            "pub def below(b: Box) -> Holds(b.port.number < 10) => b.port.below;",
         ),
         (
             "Nat/Below(10)",
             "0",
-            "pub let below(b: Box) -> Holds(b.0.number < 10) => b.0.below;",
+            "pub def below(b: Box) -> Holds(b.0.number < 10) => b.0.below;",
         ),
         (
             LABELLED,
             "port",
-            "pub let need(b: Box, @_: Holds((match b | Box { port } => port.number end) < 10)) -> Nat => 0;",
+            "pub def need(b: Box, @_: Holds((match b | Box { port } => port.number end) < 10)) -> Nat => 0;",
         ),
         (
             LABELLED,
@@ -444,7 +444,7 @@ fn a_public_signature_reads_no_field_its_callers_may_not() {
             LABELLED,
             "port",
             "struct Open: pub Type { of: Box, low: Holds(of.port.number < 10) }
-            pub let Shown: Type = Open;",
+            pub def Shown: Type = Open;",
         ),
     ] {
         let refused = typecheck(&beside_a_box("Type", fields, written)).expect_err(written);
@@ -482,27 +482,27 @@ fn a_public_signature_neither_builds_nor_takes_apart_what_is_closed_to_its_calle
     for (declared, written, [does, instead]) in [
         (
             "",
-            "pub let same(b: Box, p: Eq()(b, Box { port = Nat/Below/of(3) })) -> Nat => 0;",
+            "pub def same(b: Box, p: Eq()(b, Box { port = Nat/Below/of(3) })) -> Nat => 0;",
             ["builds a `Box`", "build it in a function"],
         ),
         (
             "",
-            "pub let same(b: Box, p: Eq()(b, Box { ..b, port = Nat/Below/of(3) })) -> Nat => 0;",
+            "pub def same(b: Box, p: Eq()(b, Box { ..b, port = Nat/Below/of(3) })) -> Nat => 0;",
             ["builds a `Box`", "build it in a function"],
         ),
         (
             LIGHT,
-            "pub let lit(l: Light, @_: Holds(match l | on() => true | off() => false end)) -> Nat => 0;",
+            "pub def lit(l: Light, @_: Holds(match l | on() => true | off() => false end)) -> Nat => 0;",
             ["takes a `Light` apart", "take it apart in a function"],
         ),
         (
             "pub induct Never: KEPT end",
-            "pub let none(n: Never, p: Eq()(0, match n end)) -> Nat => 0;",
+            "pub def none(n: Never, p: Eq()(0, match n end)) -> Nat => 0;",
             ["takes a `Never` apart", "take it apart in a function"],
         ),
         (
             "",
-            "pub let same(b: Box, @_: Holds(match b | Box {} => true end)) -> Nat => 0;",
+            "pub def same(b: Box, @_: Holds(match b | Box {} => true end)) -> Nat => 0;",
             ["takes a `Box` apart", "take it apart in a function"],
         ),
         // A structure that is open states its fields, and may keep them instead.
@@ -514,7 +514,7 @@ fn a_public_signature_neither_builds_nor_takes_apart_what_is_closed_to_its_calle
         // A dictionary written out builds its concept, which a sealed one keeps to its module.
         (
             "pub concept Low(A: Type): KEPT { low() -> Nat }",
-            "pub let same(l: Low(Nat), p: Eq()(l, Low { low() => 1 })) -> Nat => 0;",
+            "pub def same(l: Low(Nat), p: Eq()(l, Low { low() => 1 })) -> Nat => 0;",
             ["builds a `Low`", "build it in a function"],
         ),
     ] {
@@ -534,7 +534,7 @@ fn a_public_signature_neither_builds_nor_takes_apart_what_is_closed_to_its_calle
 #[test]
 fn a_concepts_method_reads_no_field_its_callers_may_not() {
     const ROW: &str =
-        "let row(A: Type, use /Box/Low(A), a: A, b: /Box/Box) -> Nat => /Box/Low/low(a, b);";
+        "def row(A: Type, use /Box/Low(A), a: A, b: /Box/Box) -> Nat => /Box/Low/low(a, b);";
     for sealed in ["Type", "pub Type"] {
         let method = fill!(
             "pub concept Low(A: Type): ${sealed} { low(a: A, b: Box, @_: Holds(b.port.number < 10)) -> Nat }",
@@ -619,10 +619,10 @@ fn a_witness_at_a_type_that_holds_a_private_one_is_asked_for_by_nobody_outside()
                  struct Tag(b: Box): pub Type { n: Nat }
                  struct Under(b: Box): pub Type { n: Nat }
                  pub struct Open(b: Box): pub Type { n: Nat }
-                 let Hidden(b: Box) -> Type => /std/List(Tag(b));
-                 let Short(b: Box) -> Type => /std/List(Open(b));
-                 pub let Named(b: Box) -> Type => Under(b);
-                 pub let Pair(b: Box) -> Type => {Tag(b), Nat};
+                 def Hidden(b: Box) -> Type => /std/List(Tag(b));
+                 def Short(b: Box) -> Type => /std/List(Open(b));
+                 pub def Named(b: Box) -> Type => Under(b);
+                 pub def Pair(b: Box) -> Type => {Tag(b), Nat};
                  satisfy (@b: Box, @_: Holds(b.port.number < 10)) -> C(${at}) { c() => 0 }",
                 at
             );
@@ -644,7 +644,7 @@ fn a_witness_at_a_type_that_holds_a_private_one_is_asked_for_by_nobody_outside()
             representation,
             "port: Nat/Below(10)",
             "pub concept C(A: Type): pub Type { c() -> Nat }
-             let one() -> Box => Box { port = Nat/Below/of(3) };
+             def one() -> Box => Box { port = Nat/Below/of(3) };
              satisfy (@_: Holds(one().port.number < 10)) -> C(/std/List(Nat)) { c() => 0 }",
         )
     };
@@ -659,10 +659,10 @@ fn a_proposition_over_a_private_field_is_carried_by_who_may_not_read_it() {
     let source = outside_a_box(
         "Type",
         "port: Nat/Below(10)",
-        "pub let Small(b: Box) -> Prop => Holds(b.port.number < 10);
-         pub let small(b: Box) -> Small(b) => b.port.below;
-         pub let at(b: Box, @_: Small(b)) -> Nat => b.port.number;",
-        "let row(b: /Box/Box) -> Nat => /Box/at(b, @/Box/small(b));",
+        "pub def Small(b: Box) -> Prop => Holds(b.port.number < 10);
+         pub def small(b: Box) -> Small(b) => b.port.below;
+         pub def at(b: Box, @_: Small(b)) -> Nat => b.port.number;",
+        "def row(b: /Box/Box) -> Nat => /Box/at(b, @/Box/small(b));",
     );
     assert_eq!(typecheck(&source), Ok(()));
 }
@@ -675,27 +675,27 @@ fn a_signature_that_states_no_private_field_is_accepted() {
             use /std/{Nat}
             use /std/Bool/{Holds}
             pub concept Pick(A: Type): Type { pick(A) -> Nat/Below(10) }
-            pub let need(A: Type, use /Box/Pick/Pick(A), a: A, @_: Holds(/Box/Pick/Pick/pick(a).number < 10)) -> Nat => 0;
+            pub def need(A: Type, use /Box/Pick/Pick(A), a: A, @_: Holds(/Box/Pick/Pick/pick(a).number < 10)) -> Nat => 0;
          }",
         "mod Pick {
             use /std/{Nat}
             use /std/Bool/{Holds}
             pub concept Pick(A: Type): Type { pick(A) -> Nat/Below(10) }
-            pub let need(A: Type, held: /Box/Pick/Pick(A), a: A, @_: Holds(held.pick(a).number < 10)) -> Nat => 0;
+            pub def need(A: Type, held: /Box/Pick/Pick(A), a: A, @_: Holds(held.pick(a).number < 10)) -> Nat => 0;
          }",
-        "let need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;",
-        "mod Beneath { use /std/{Nat} use /std/Bool/{Holds} let need(b: /Box/Box, @_: Holds(b.port.number < 10)) -> Nat => 0; }",
+        "def need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;",
+        "mod Beneath { use /std/{Nat} use /std/Bool/{Holds} def need(b: /Box/Box, @_: Holds(b.port.number < 10)) -> Nat => 0; }",
         "pub struct Shut: Type { of: Box, low: Holds(of.port.number < 10) }",
         "struct Open: pub Type { of: Box, low: Holds(of.port.number < 10) }",
-        "pub let port(b: Box) -> Nat => b.port.number;
-         pub let need(b: Box, @_: Holds(port(b) < 10)) -> Nat => 0;
-         pub let below(b: Box) -> Holds(port(b) < 10) => b.port.below;",
-        "pub let number(b: Box) -> Nat => b.port.number;
-         pub let ten(n: Nat, @_: Holds(n < 10)) -> Nat => n;
-         pub let same(b: Box) -> Eq()(ten(number(b)), ten(number(b))) => Eq/refl();",
-        "pub let shown(b: Box) -> Option(Nat) => Option/some(b.port.number);
-         pub let inner(@n: Nat, p: Eq()(Option/some(n), Option/some(n))) -> Nat => 0;
-         pub let read(b: Box, p: Eq()(shown(b), shown(b))) -> Eq()(inner(p), 0) => Eq/refl();",
+        "pub def port(b: Box) -> Nat => b.port.number;
+         pub def need(b: Box, @_: Holds(port(b) < 10)) -> Nat => 0;
+         pub def below(b: Box) -> Holds(port(b) < 10) => b.port.below;",
+        "pub def number(b: Box) -> Nat => b.port.number;
+         pub def ten(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+         pub def same(b: Box) -> Eq()(ten(number(b)), ten(number(b))) => Eq/refl();",
+        "pub def shown(b: Box) -> Option(Nat) => Option/some(b.port.number);
+         pub def inner(@n: Nat, p: Eq()(Option/some(n), Option/some(n))) -> Nat => 0;
+         pub def read(b: Box, p: Eq()(shown(b), shown(b))) -> Eq()(inner(p), 0) => Eq/refl();",
     ] {
         let source = beside_a_box("Type", "port: Nat/Below(10)", written);
         assert_eq!(typecheck(&source), Ok(()), "{written}");
@@ -705,10 +705,10 @@ fn a_signature_that_states_no_private_field_is_accepted() {
 /// A field read off a declaration is one term wherever it is written, and each signature of a recursion that writes it answers for it: the public member is refused where a private one, elaborated ahead of it, wrote the same read.
 #[test]
 fn a_field_read_off_a_declaration_is_answered_for_by_each_signature_that_writes_it() {
-    const RECURSION: &str = "pub let config: Box = Box { port = Nat/Below/of(3) };
-            let first(n: Nat, low: Holds(config.port.number < 10)) -> Nat =>
+    const RECURSION: &str = "pub def config: Box = Box { port = Nat/Below/of(3) };
+            def first(n: Nat, low: Holds(config.port.number < 10)) -> Nat =>
                 match n | 0 => 0 | p + 1 => second(p, low) end;
-            pub let second(n: Nat, low: Holds(config.port.number < 10)) -> Nat =>
+            pub def second(n: Nat, low: Holds(config.port.number < 10)) -> Nat =>
                 match n | 0 => 0 | p + 1 => first(p, low) end;";
     let within = |representation| beside_a_box(representation, "port: Nat/Below(10)", RECURSION);
 

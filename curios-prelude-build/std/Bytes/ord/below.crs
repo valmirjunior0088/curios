@@ -5,7 +5,7 @@ use /std/Bool/{True, Holds}
 --- Whether `a` and `b` part at a byte where `a`'s is the smaller, neither running out before it.
 ---
 --- It is `ord`'s `lt` decided at a byte rather than by one run ending first, so it holds whatever follows either run. That is what one value's encoding must guarantee against another's where encodings are concatenated, and what complementing every byte reverses.
-pub let below(a: Bytes, b: Bytes) -> Bool =>
+pub def below(a: Bytes, b: Bytes) -> Bool =>
     match a
     | 0x[] => false
     | 0x[h, ..t] =>
@@ -21,7 +21,7 @@ pub let below(a: Bytes, b: Bytes) -> Bool =>
     end;
 
 --- Two runs whose heads are in order part there.
-pub let of_heads(
+pub def of_heads(
     h: Byte,
     k: Byte,
     t: Bytes,
@@ -35,7 +35,7 @@ pub let of_heads(
         True/qed());
 
 --- A run below another at a byte is `lt` to it.
-pub let lt(
+pub def lt(
     a: Bytes,
     b: Bytes,
     parted: Holds(below(a, b)),
@@ -55,7 +55,7 @@ pub let lt(
     end;
 
 --- Two runs that part at a byte still do with anything after each.
-pub let onto(
+pub def onto(
     a: Bytes,
     b: Bytes,
     s: Bytes,
@@ -77,7 +77,7 @@ pub let onto(
     end;
 
 --- Two runs that part at a byte still do behind a shared prefix.
-pub let past(
+pub def past(
     p: Bytes,
     a: Bytes,
     b: Bytes,

@@ -15,7 +15,7 @@ const WRITTEN: [Written; 8] = [
         reads: "each shape a list takes by each thing done to it",
         program: r#"
         -- The list a cell asks something of, then the lists it was made of and those made of it: a list written flat, one joined, a window, and a list once written, twice, written again since, and cut.
-        let shaped(shape: Nat, n: Nat) -> List(List(Nat)) =>
+        def shaped(shape: Nat, n: Nat) -> List(List(Nat)) =>
             match shape
             | 0 => [List/map(row(n), (x) => x + 1)]
             | 1 =>
@@ -36,7 +36,7 @@ const WRITTEN: [Written; 8] = [
             end;
 
         -- An answer over `l`: a write, reads, a window, a join, a map whose function writes `l`, and a fold whose function does.
-        let asked(op: Nat, l: List(Nat)) -> List(Nat) =>
+        def asked(op: Nat, l: List(Nat)) -> List(Nat) =>
             match op
             | 0 => put(l, 3, 801)
             | 1 => [at(l, 3), at(l, 0), at(l, 1)]
@@ -47,7 +47,7 @@ const WRITTEN: [Written; 8] = [
             end;
 
         -- The answer is read after the list it was asked of was written twice, and then every list it began with.
-        let cell(shape: Nat, op: Nat, n: Nat) -> Nat =>
+        def cell(shape: Nat, op: Nat, n: Nat) -> Nat =>
             let made = shaped(shape, n);
             let l = seen(made, 0);
             let answer = asked(op, l);
@@ -55,7 +55,7 @@ const WRITTEN: [Written; 8] = [
             let again = put(after, 3, 902);
             List/fold([answer, after, again, ..made], 0, (x, acc) => total(x, acc));
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let none = List/length(Proc/args()!);
             List/each([31, 32, 33], (n) =>
                 List/each(row(7), (shape) =>
@@ -88,12 +88,12 @@ const WRITTEN: [Written; 8] = [
     Written {
         reads: "two writes at one index, a list read as many times as it is long and one more, a list of four made from it since, and one written that was joined",
         program: r#"
-        let told(lists: List(List(Nat)), i: Nat, h: Nat) -> Nat =>
+        def told(lists: List(List(Nat)), i: Nat, h: Nat) -> Nat =>
             List/fold(lists, h, (l, acc) => mixed(acc, at(l, i)));
-        let near(lists: List(List(Nat)), h: Nat) -> Nat =>
+        def near(lists: List(List(Nat)), h: Nat) -> Nat =>
             told(lists, 8, told(lists, 7, told(lists, 6, told(lists, 5, h))));
 
-        let chain(n: Nat) -> List(Nat) =>
+        def chain(n: Nat) -> List(Nat) =>
             let a = put(row(n), 5, 101);
             let b = put(a, 5, 102);
             let c = put(b, 6, 103);
@@ -106,7 +106,7 @@ const WRITTEN: [Written; 8] = [
             let whole = List/fold([a, b, c, d, e, f], three, (l, acc) => total(l, acc));
             [one, two, three, near([a, b, c, d, e, f], whole)];
 
-        let bound(n: Nat, times: Nat) -> Nat =>
+        def bound(n: Nat, times: Nat) -> Nat =>
             let a = put(row(n), 3, 201);
             let b = put(a, 3, 202);
             let h = List/fold(row(times), 0, (k, acc) => mixed(acc, at(a, 4 + k % 20)));
@@ -115,11 +115,11 @@ const WRITTEN: [Written; 8] = [
             let d = put(a, 4, 204);
             total(d, total(c, total(b, total(a, g))));
 
-        let snoc(l: List(Nat), x: Nat) -> List(Nat) => [..l, x];
-        let ahead(l: List(Nat)) -> List(Nat) => [1, 2, ..l];
-        let both(a: List(Nat), b: List(Nat)) -> List(Nat) => [..a, ..b];
+        def snoc(l: List(Nat), x: Nat) -> List(Nat) => [..l, x];
+        def ahead(l: List(Nat)) -> List(Nat) => [1, 2, ..l];
+        def both(a: List(Nat), b: List(Nat)) -> List(Nat) => [..a, ..b];
 
-        let joined(n: Nat) -> List(Nat) =>
+        def joined(n: Nat) -> List(Nat) =>
             let a = put(row(n), 3, 301);
             let b = put(a, 3, 302);
             let l = snoc(a, 9);
@@ -135,7 +135,7 @@ const WRITTEN: [Written; 8] = [
             let two = ends(total(c, total(d, one)));
             [one, total(m, total(r, total(l, two)))];
 
-        let sweep(l: List(Nat), k: Nat, acc: Nat) -> Nat =>
+        def sweep(l: List(Nat), k: Nat, acc: Nat) -> Nat =>
             match k
             | 0 => acc
             | p + 1 =>
@@ -144,7 +144,7 @@ const WRITTEN: [Written; 8] = [
                 sweep(l, p, mixed(mixed(acc, here), at(made, p - 1)))
             end;
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let none = List/length(Proc/args()!);
             List/each([31, 32, 33, 64], (k) =>
                 let n = k + none;
@@ -175,17 +175,17 @@ const WRITTEN: [Written; 8] = [
     Written {
         reads: "a list handed to a loop that has it to itself, set from one that is read afterwards",
         program: r#"
-        let fill(l: List(Nat), k: Nat, salt: Nat) -> List(Nat) =>
+        def fill(l: List(Nat), k: Nat, salt: Nat) -> List(Nat) =>
             match k | 0 => l | p + 1 => fill(put(l, p, salt + p), p, salt) end;
 
-        let lives(n: Nat) -> List(Nat) =>
+        def lives(n: Nat) -> List(Nat) =>
             let a = fill(List/replicate(n, 7), n, 1);
             let b = put(a, 3, 500);
             let c = fill(b, n, 1000);
             let e = fill(put(c, 6, 1), n, 2000);
             [total(e, 0), total(a, 0)];
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let none = List/length(Proc/args()!);
             List/each([31, 32, 33, 100], (n) => line(lives(n + none)));
         entry()
@@ -199,7 +199,7 @@ const WRITTEN: [Written; 8] = [
     Written {
         reads: "a list written and read at the index written in one step, by a loop that has it to itself and by one that has not",
         program: r#"
-        let along(l: List(Nat), k: Nat, h: Nat) -> Nat =>
+        def along(l: List(Nat), k: Nat, h: Nat) -> Nat =>
             match k
             | 0 => total(l, h)
             | p + 1 =>
@@ -207,14 +207,14 @@ const WRITTEN: [Written; 8] = [
                 along(made, p, mixed(mixed(h, at(made, p)), at(made, k)))
             end;
 
-        let steps(n: Nat) -> List(Nat) =>
+        def steps(n: Nat) -> List(Nat) =>
             let a = put(row(n), 3, 500);
             let one = along(List/replicate(n, 7), n, 1);
             let two = along(put(row(n), 0, 401), n, one);
             let three = along(put(a, 4, 600), n, two);
             [one, two, three, total(a, 0)];
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let none = List/length(Proc/args()!);
             List/each([31, 32, 33, 100], (n) => line(steps(n + none)));
         entry()
@@ -228,7 +228,7 @@ const WRITTEN: [Written; 8] = [
     Written {
         reads: "one version read and written from again and again, a list read, written, and read newer and older in a step, two lists read in turn at one place, what the step before wrote, and a list handed from loop to loop and then cut",
         program: r#"
-        let toggled(v: List(Nat), k: Nat, acc: Nat) -> Nat =>
+        def toggled(v: List(Nat), k: Nat, acc: Nat) -> Nat =>
             match k
             | 0 => acc
             | p + 1 =>
@@ -238,7 +238,7 @@ const WRITTEN: [Written; 8] = [
                 toggled(v, p, mixed(mixed(acc, x), at(made, i)))
             end;
 
-        let both(l: List(Nat), k: Nat, acc: Nat) -> Nat =>
+        def both(l: List(Nat), k: Nat, acc: Nat) -> Nat =>
             match k
             | 0 => total(l, acc)
             | p + 1 =>
@@ -249,7 +249,7 @@ const WRITTEN: [Written; 8] = [
                 both(w, p, mixed(mixed(mixed(acc, a), b), at(l, i)))
             end;
 
-        let alternate(a: List(Nat), b: List(Nat), k: Nat, acc: Nat) -> Nat =>
+        def alternate(a: List(Nat), b: List(Nat), k: Nat, acc: Nat) -> Nat =>
             match k
             | 0 => total(b, total(a, acc))
             | p + 1 =>
@@ -257,7 +257,7 @@ const WRITTEN: [Written; 8] = [
                 alternate(b, put(a, i, p), p, mixed(acc, at(a, i)))
             end;
 
-        let raised(l: List(Nat), m: Nat, k: Nat, acc: Nat) -> Nat =>
+        def raised(l: List(Nat), m: Nat, k: Nat, acc: Nat) -> Nat =>
             match k
             | 0 => total(l, acc)
             | p + 1 =>
@@ -265,7 +265,7 @@ const WRITTEN: [Written; 8] = [
                 raised(put(l, p % (m + 1), x + 1), m, p, mixed(acc, x))
             end;
 
-        let between(n: Nat) -> List(Nat) =>
+        def between(n: Nat) -> List(Nat) =>
             let v = put(row(n), 0, 701);
             let t = total(v, total(v, 0));
             let w = put(v, 1, 702);
@@ -273,7 +273,7 @@ const WRITTEN: [Written; 8] = [
             let x = put(w, 2, 703);
             [t, total(v, 0), total(w, 0), total(x, 0), total(win, 0), at(v, 1), at(w, 1)];
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let none = List/length(Proc/args()!);
             List/each([31, 32, 40], (k) =>
                 let n = k + none;
@@ -295,13 +295,13 @@ const WRITTEN: [Written; 8] = [
         program: r#"
         induct Tree: Type | leaf(Nat) | node(List(Tree)) end
 
-        let sum(t: Tree) -> Nat =>
+        def sum(t: Tree) -> Nat =>
             match t | leaf(n) => n | node(l) => List/fold(l, 1, (c, acc) => (acc * 3 + sum(c)) % 1000003) end;
 
-        let hold(l: List(Tree), i: Nat, t: Tree) -> List(Tree) =>
+        def hold(l: List(Tree), i: Nat, t: Tree) -> List(Tree) =>
             match Bool/holds(i < List/length(l)) | none() => l | some(ok) => List/set(l, i, t, @ok) end;
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let none = List/length(Proc/args()!);
             let a = hold(List/map(row(40 + none), (k) => Tree/leaf(k)), 0, Tree/leaf(9));
             let b = hold(a, 1, Tree/node(a));
@@ -317,7 +317,7 @@ const WRITTEN: [Written; 8] = [
     Written {
         reads: "a list one task reads while another writes from it",
         program: r#"
-        let reader(l: List(Nat), k: Nat, acc: Nat) -> Io(Nat) =>
+        def reader(l: List(Nat), k: Nat, acc: Nat) -> Io(Nat) =>
             match k
             | 0 => Io/pure(acc)
             | p + 1 =>
@@ -325,7 +325,7 @@ const WRITTEN: [Written; 8] = [
                 reader(l, p, mixed(acc, at(l, p)))
             end;
 
-        let writer(l: List(Nat), k: Nat) -> Io(Nat) =>
+        def writer(l: List(Nat), k: Nat) -> Io(Nat) =>
             match k
             | 0 => Io/pure(total(l, 0))
             | p + 1 =>
@@ -334,7 +334,7 @@ const WRITTEN: [Written; 8] = [
                 writer(made, p)
             end;
 
-        let together(s: Io/Scope) -> Io(Nat) =>
+        def together(s: Io/Scope) -> Io(Nat) =>
             let none = List/length(Proc/args()!);
             let a = put(row(40 + none), 3, 500);
             let r = Io/spawn(s, reader(a, 40, 0))!;
@@ -343,7 +343,7 @@ const WRITTEN: [Written; 8] = [
             let wrote = Io/Task/join(w)!;
             Io/pure(total(a, mixed(Option/unwrap_or(read, 0), Option/unwrap_or(wrote, 0))));
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let n = Io/scope(together)!;
             line([n]);
         entry()
@@ -356,22 +356,22 @@ const WRITTEN: [Written; 8] = [
         program: r#"
         struct Table: pub Type { cells: List(Nat), n: Nat }
         -- Each table keeps a list written from the one before it, and is written on after it is kept.
-        let tables(l: List(Nat), i: Nat, held: List(Table)) -> List(Table) =>
+        def tables(l: List(Nat), i: Nat, held: List(Table)) -> List(Table) =>
             match i
             | 0 => held
             | j + 1 =>
                 let written = put(l, j, 500 + j);
                 tables(put(written, j + 1, 600 + j), j, [..held, Table { cells = written, n = j }])
             end;
-        let kept(n: Nat) -> List(Nat) =>
+        def kept(n: Nat) -> List(Nat) =>
             let held = tables(row(n), 4, []);
             List/map([..held, ..held], (t) => mixed(mixed(at(t.cells, t.n), at(t.cells, t.n + 1)), at(t.cells, 3)));
-        let flat(n: Nat) -> List(Nat) =>
+        def flat(n: Nat) -> List(Nat) =>
             let a = put(row(n), 3, 501);
             let f = [..a, 7, 8];
             let b = put(a, 3, 502);
             [at(f, 3), at(f, n), at(f, n + 1), at(b, 3), at(a, 3)];
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let none = List/length(Proc/args()!);
             List/each([31, 32, 33], (k) =>
                 let n = k + none;
@@ -428,7 +428,7 @@ fn a_loop_that_writes_a_list_collects_by_its_writes() {
 const READ_WHOLE_EACH_ROUND: &str = r#"
 ${parts}
 
-let reread(l: List(Nat), k: Nat, h: Nat) -> Nat =>
+def reread(l: List(Nat), k: Nat, h: Nat) -> Nat =>
     match k
     | 0 => h
     | p + 1 =>
@@ -436,7 +436,7 @@ let reread(l: List(Nat), k: Nat, h: Nat) -> Nat =>
         reread(made, p, total(made, h))
     end;
 
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let asked = size()!;
     line([reread(grown([asked], 3999), asked / 10, 0)]);
 
@@ -460,10 +460,10 @@ fn a_loop_that_reads_its_list_whole_after_each_write_copies_it_as_its_writes_do(
 const DRAWN: &str = r#"
 ${LIST_PARTS}
 
-let kept(pool: List(List(Nat)), a: Nat, l: List(Nat)) -> List(List(Nat)) =>
+def kept(pool: List(List(Nat)), a: Nat, l: List(Nat)) -> List(List(Nat)) =>
     match Bool/holds(a < List/length(pool)) | none() => pool | some(ok) => List/set(pool, a, l, @ok) end;
 
-let step(op: Nat, a: Nat, b: Nat, i: Nat, x: Nat, pool: List(List(Nat)), h: Nat) -> {List(List(Nat)), Nat} =>
+def step(op: Nat, a: Nat, b: Nat, i: Nat, x: Nat, pool: List(List(Nat)), h: Nat) -> {List(List(Nat)), Nat} =>
     let la = seen(pool, a);
     let lb = seen(pool, b);
     match op
@@ -493,9 +493,9 @@ let step(op: Nat, a: Nat, b: Nat, i: Nat, x: Nat, pool: List(List(Nat)), h: Nat)
     | _ => (kept(pool, b, put(put(la, i, x), i, x + 1)), mixed(h, at(lb, i)))
     end;
 
-let next(s: Nat) -> Nat => (s * 4005 + 1) % 262139;
+def next(s: Nat) -> Nat => (s * 4005 + 1) % 262139;
 
-let going(k: Nat, s: Nat, pool: List(List(Nat)), h: Nat) -> Nat =>
+def going(k: Nat, s: Nat, pool: List(List(Nat)), h: Nat) -> Nat =>
     match k
     | 0 => List/fold(pool, h, (l, acc) => total(l, acc))
     | p + 1 =>
@@ -507,11 +507,11 @@ let going(k: Nat, s: Nat, pool: List(List(Nat)), h: Nat) -> Nat =>
         going(p, s4, left, read)
     end;
 
-let begun(none: Nat) -> List(List(Nat)) =>
+def begun(none: Nat) -> List(List(Nat)) =>
     List/map(List/range(0, 36), (k) =>
         List/range(k + none, k + match k % 5 | 0 => 31 | 1 => 32 | 2 => 33 | 3 => 40 | _ => 64 end));
 
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let none = List/length(Proc/args()!);
     List/each(List/range(1, ${seeds} + 1), (seed) =>
         print(Str/concat(Nat/to_str(going(${steps}, seed * 6151 + none, begun(none), 0)), "\n")));

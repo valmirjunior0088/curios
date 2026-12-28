@@ -1,4 +1,4 @@
-pub use /sys/{let Byte}
+pub use /sys/{def Byte}
 pub use /sys/Byte/{of_nat, to_nat, below}
 
 use /std/{Ordering, Nat, Bool, Char, Str, Show, Spell, Hash, Eq, prove}
@@ -6,11 +6,11 @@ use /std/ops/{Cmp, Ord, Eql, And, Or}
 use /std/Bool/{Holds}
 
 --- Whether the two are equal.
-pub let eql(a: Byte, b: Byte) -> Bool =>
+pub def eql(a: Byte, b: Byte) -> Bool =>
     to_nat(a) == to_nat(b);
 
 -- The two proofs are of one proposition once the numbers are one, so the narrowings are one term.
-let of_nat_cong(
+def of_nat_cong(
     m: Nat,
     n: Nat,
     @p: Holds(m < 256),
@@ -22,24 +22,24 @@ let of_nat_cong(
 
 -- A byte is the byte of its own number under the bound it hands back, since `of_nat(to_nat(b))` converts with `b`.
 --- Two bytes of one number are one byte: [`to_nat`] is injective.
-pub let to_nat_inj(a: Byte, b: Byte, e: Eq()(to_nat(a), to_nat(b))) -> Eq()(a, b) =>
+pub def to_nat_inj(a: Byte, b: Byte, e: Eq()(to_nat(a), to_nat(b))) -> Eq()(a, b) =>
     of_nat_cong(to_nat(a), to_nat(b), @below(a), @below(b), e);
 
 -- A remainder by 256 is below it, which is Euclid's bound, so a site that takes a number's low byte carries no proof, a type among them.
 --- The least significant byte of `n`: its remainder by 256.
-pub let low(n: Nat) -> Byte =>
+pub def low(n: Nat) -> Byte =>
     of_nat(n % 256, @Nat/DivMod/of(n, 256).bounded);
 
 -- The digits are the quotient and the remainder by sixteen, each below sixteen by Euclid's facts of them.
 --- `b` as two lowercase hexadecimal digits, the high one first: `0f` for `15`.
-pub let to_hex_str(b: Byte) -> Str =>
+pub def to_hex_str(b: Byte) -> Str =>
     let n = to_nat(b);
     let in_byte = below(b);
     let split = Nat/DivMod/of(n, 0x10);
     Str/concat(Str/of_char(Char/of_hex_digit(n / 0x10)), Str/of_char(Char/of_hex_digit(n % 0x10)));
 
 --- An ASCII uppercase letter lowered; any other byte unchanged.
-pub let to_ascii_lower(b: Byte) -> Byte =>
+pub def to_ascii_lower(b: Byte) -> Byte =>
     let n = to_nat(b);
     match Nat/in_range(n, 'A', 'Z')
     | true => of_nat(n + 0x20)
@@ -47,54 +47,54 @@ pub let to_ascii_lower(b: Byte) -> Byte =>
     end;
 
 -- `Eql/Lawful`'s law at `Byte`: the numbers are equal by `Nat`'s.
-let eq_of_eql(a: Byte, b: Byte, h: Holds(eql(a, b))) -> Eq()(a, b) =>
+def eq_of_eql(a: Byte, b: Byte, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     to_nat_inj(a, b, prove());
 
 --- Whether `a` is below `b`.
-pub let lt(a: Byte, b: Byte) -> Bool =>
+pub def lt(a: Byte, b: Byte) -> Bool =>
     to_nat(a) < to_nat(b);
 
 --- Whether `a` is below `b` or equal to it.
-pub let le(a: Byte, b: Byte) -> Bool =>
+pub def le(a: Byte, b: Byte) -> Bool =>
     to_nat(a) <= to_nat(b);
 
 --- Whether `a` is above `b`.
-pub let gt(a: Byte, b: Byte) -> Bool =>
+pub def gt(a: Byte, b: Byte) -> Bool =>
     to_nat(a) > to_nat(b);
 
 --- Whether `a` is above `b` or equal to it.
-pub let ge(a: Byte, b: Byte) -> Bool =>
+pub def ge(a: Byte, b: Byte) -> Bool =>
     to_nat(a) >= to_nat(b);
 
 -- A conjunction never exceeds its first operand, which is below `256`.
 --- The bitwise conjunction.
-pub let and(a: Byte, b: Byte) -> Byte =>
+pub def and(a: Byte, b: Byte) -> Byte =>
     let in_byte = below(a);
     let at_most = Nat/and/at_most_l(to_nat(a), to_nat(b));
     of_nat(Nat/and(to_nat(a), to_nat(b)));
 
 -- A join of bits reaches no bit neither side can, and `256` is the power of two at eight.
 --- The bitwise disjunction.
-pub let or(a: Byte, b: Byte) -> Byte =>
+pub def or(a: Byte, b: Byte) -> Byte =>
     of_nat(
         Nat/or(to_nat(a), to_nat(b)),
         @Nat/or/below(to_nat(a), to_nat(b), 8, below(a), below(b)));
 
 -- As `or`, a difference of bits reaching no bit neither side can.
 --- The bitwise difference.
-pub let xor(a: Byte, b: Byte) -> Byte =>
+pub def xor(a: Byte, b: Byte) -> Byte =>
     of_nat(
         Nat/xor(to_nat(a), to_nat(b)),
         @Nat/xor/below(to_nat(a), to_nat(b), 8, below(a), below(b)));
 
 -- Spelled as a subtraction from the all-ones byte rather than as a complement, because `Nat` is unbounded and has no complement to take: what a width-8 `not` means is the distance to that width's largest value.
 --- Every bit of the byte flipped.
-pub let not(a: Byte) -> Byte =>
+pub def not(a: Byte) -> Byte =>
     of_nat(255 - to_nat(a));
 
 -- `count` is guarded rather than masked. `Nat` is unbounded, so the shift builds its whole product before the conjunction narrows it — a number as wide as the count, on the way to an answer that is `0`. The guard computes that answer instead of the number.
 --- The byte shifted left by `count`, the bits carried past the width discarded.
-pub let shl(a: Byte, count: Nat) -> Byte =>
+pub def shl(a: Byte, count: Nat) -> Byte =>
     match count < 8
     | true =>
         let at_most = Nat/and/at_most_r(Nat/shl(to_nat(a), count), 0xFF);
@@ -104,28 +104,28 @@ pub let shl(a: Byte, count: Nat) -> Byte =>
 
 -- No guard and no mask: a right shift only ever discards bits, so the result is under the byte's own bound at every count.
 --- The byte shifted right by `count`, the bits carried past zero discarded.
-pub let shr(a: Byte, count: Nat) -> Byte =>
+pub def shr(a: Byte, count: Nat) -> Byte =>
     let in_byte = below(a);
     let at_most = Nat/shr/at_most(to_nat(a), count);
     of_nat(Nat/shr(to_nat(a), count));
 
 -- The count is taken modulo the width, which is what makes this total without a guard: the remainder carries its own bound in the term, so the shift below can never reach far enough to leave the envelope.
 --- The byte rotated left by `count`, the bits carried past the width re-entering at the bottom.
-pub let rotl(a: Byte, count: Nat) -> Byte =>
+pub def rotl(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
     let turned = Nat/or(Nat/shl(to_nat(a), places), Nat/shr(to_nat(a), 8 - places));
     let at_most = Nat/and/at_most_r(turned, 0xFF);
     of_nat(Nat/and(turned, 0xFF));
 
 --- The byte rotated right by `count`, the bits carried past zero re-entering at the top.
-pub let rotr(a: Byte, count: Nat) -> Byte =>
+pub def rotr(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
     let turned = Nat/or(Nat/shr(to_nat(a), places), Nat/shl(to_nat(a), 8 - places));
     let at_most = Nat/and/at_most_r(turned, 0xFF);
     of_nat(Nat/and(turned, 0xFF));
 
 --- The order of the two values.
-pub let ord(a: Byte, b: Byte) -> Ordering =>
+pub def ord(a: Byte, b: Byte) -> Ordering =>
     match
     | lt(a, b) => Ordering/lt()
     | a == b => Ordering/eq()

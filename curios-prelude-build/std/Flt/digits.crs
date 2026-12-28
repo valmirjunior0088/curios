@@ -1,11 +1,11 @@
 use /std/{Nat, Int, Str, Bool, List, Fmt, prove}
 use /std/Bool/{Holds}
 
-pub let pow2(k: Nat) -> Nat =>
+pub def pow2(k: Nat) -> Nat =>
     Nat/shl(1, k);
 
 --- The quotient and remainder of `r` by a positive `s`.
-pub let div_mod(r: Nat, s: Nat, @positive: Holds(0 < s)) -> {Nat, Nat} =>
+pub def div_mod(r: Nat, s: Nat, @positive: Holds(0 < s)) -> {Nat, Nat} =>
     (r / s, r % s);
 
 -- The scale and both gaps are positive, which the walks over them descend by.
@@ -31,7 +31,7 @@ pub struct Interval: pub Type {
 
 -- A positive scale grows under each ten, so every step leaves less of `r + mp` above it, and the walk descends on what is left: it is what lets `to_str` stand in a type with no count beside it.
 --- `v` with its scale raised by tens until `r + mp` is no longer above it, and `k` by one each time.
-pub let scale_up(v: Interval) -> Interval =>
+pub def scale_up(v: Interval) -> Interval =>
     let rpm = v.r + v.mp;
     Nat/descend(
         (gap: Nat) => gap,
@@ -50,7 +50,7 @@ pub let scale_up(v: Interval) -> Interval =>
 
 -- The gap above is positive, so every step leaves less of `s` above `r + mp`, which the walk descends on.
 --- `v` with `r`, `mp` and `mm` raised by tens while ten of `r + mp` still fit in its scale, and `k` lowered by one each time.
-pub let scale_down(v: Interval) -> Interval =>
+pub def scale_down(v: Interval) -> Interval =>
     let s = v.s;
     Nat/descend(
         (gap: Nat) => gap,
@@ -80,7 +80,7 @@ pub let scale_down(v: Interval) -> Interval =>
         @v.below);
 
 -- The digit that ends a spelling: `d`, or the one above it. Where the interval admits one of the two, that one; where it admits both, the nearer to the remainder `rem` of `s`, a tie going up.
-pub let closing(d: Nat, rem: Nat, s: Nat, low: Bool, high: Bool) -> Nat =>
+pub def closing(d: Nat, rem: Nat, s: Nat, low: Bool, high: Bool) -> Nat =>
     match
     | Bool/not(low) => d + 1
     | Bool/not(high) => d
@@ -90,7 +90,7 @@ pub let closing(d: Nat, rem: Nat, s: Nat, low: Bool, high: Bool) -> Nat =>
 
 -- The gap below is positive and grows tenfold a step, and a step that goes on found it at or under a remainder by `s`, which is below `s`, so every step leaves less of `s` above it, which the walk descends on.
 --- The shortest digits that tell the float apart: one digit a step, until what is left of `r` falls within a half-gap of an end of the interval.
-pub let generate(
+pub def generate(
     r: Nat,
     s: Nat,
     mp: Nat,
@@ -131,11 +131,11 @@ pub let generate(
         mp,
         mm);
 
-pub let digits_to_str(ds: List(Nat)) -> Str =>
+pub def digits_to_str(ds: List(Nat)) -> Str =>
     List/fold(ds, "", (d, acc) => Str/concat(acc, Nat/to_str(d)));
 
 --- The decimal digits of `n`, most significant first.
-pub let digits_of(n: Nat) -> List(Nat) =>
+pub def digits_of(n: Nat) -> List(Nat) =>
     match n < 10
     | true => [n]
     | false =>
@@ -144,7 +144,7 @@ pub let digits_of(n: Nat) -> List(Nat) =>
         [..digits_of(n / 10), digit]
     end;
 
-pub let normalize(ds: List(Nat)) -> {List(Nat), Bool} =>
+pub def normalize(ds: List(Nat)) -> {List(Nat), Bool} =>
     match ds
     | [] => ([], false)
     | [10] => ([0], true)
@@ -159,7 +159,7 @@ pub let normalize(ds: List(Nat)) -> {List(Nat), Bool} =>
     end;
 
 --- The interval of the float of significand `f_mant` and exponent field `exp_field`, at the decimal exponent zero.
-pub let setup(f_mant: Nat, exp_field: Nat) -> Interval =>
+pub def setup(f_mant: Nat, exp_field: Nat) -> Interval =>
     let hidden = pow2(52);
     match exp_field >= 1075
     | true =>
@@ -186,7 +186,7 @@ pub let setup(f_mant: Nat, exp_field: Nat) -> Interval =>
     end;
 
 --- The digits `ds` with the decimal point `k` places into them: before them, after zeros, when `k` is not positive; between two of them when it falls inside; and after them, behind zeros, when it falls past the end.
-pub let layout(ds: List(Nat), k: Int) -> Str =>
+pub def layout(ds: List(Nat), k: Int) -> Str =>
     let length = List/length(ds);
     let leading = (pad: Nat) => Str/flatten(["0.", Str/repeat("0", pad), digits_to_str(ds)]);
     match k >= +0
@@ -207,11 +207,11 @@ pub let layout(ds: List(Nat), k: Int) -> Str =>
     end;
 
 -- The shortest digits that tell a float apart, most significant first, and how many places into them the decimal point stands: what `layout` lays out.
-pub let Shortest: Type =
+pub def Shortest: Type =
     {digits: List(Nat), point: Int};
 
 --- The shortest digits that tell apart the float of significand `f_mant` and exponent field `exp_field`, and where the decimal point stands among them.
-pub let shortest(f_mant: Nat, exp_field: Nat, even: Bool) -> Shortest =>
+pub def shortest(f_mant: Nat, exp_field: Nat, even: Bool) -> Shortest =>
     let scaled = scale_down(scale_up(setup(f_mant, exp_field)));
     let digits =
         generate(scaled.r, scaled.s, scaled.mp, scaled.mm, even, @scaled.scale, @scaled.below);
@@ -221,12 +221,12 @@ pub let shortest(f_mant: Nat, exp_field: Nat, even: Bool) -> Shortest =>
     | false => (digits = norm, point = scaled.k)
     end;
 
-pub let render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>
+pub def render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>
     let found = shortest(f_mant, exp_field, even);
     layout(found.digits, found.point);
 
 --- `m · 2^e / 10^k` rounded to an integer, ties to even.
-pub let decimal_digits(m: Nat, e: Int, k: Int) -> Nat =>
+pub def decimal_digits(m: Nat, e: Int, k: Int) -> Nat =>
     let numerator = Nat/shl(m, Int/abs(Int/max(e, +0))) * Nat/pow(10, Int/abs(Int/min(k, +0)));
     let denominator = Nat/shl(1, Int/abs(Int/min(e, +0))) * Nat/pow(10, Int/abs(Int/max(k, +0)));
     let positive_two = Nat/pow/positive(2, Int/abs(Int/min(e, +0)), prove());
@@ -236,7 +236,7 @@ pub let decimal_digits(m: Nat, e: Int, k: Int) -> Nat =>
     match up | true => q + 1 | false => q end;
 
 --- `n` significant digits of `m · 2^e`, `m` positive, laid out as `layout` lays digits out. The exponent of the last digit is estimated from the binary exponent, within one since `log₁₀ 2` is `0.30103` to five places, and then corrected by the digits it yields.
-pub let significant(m: Nat, e: Int, n: Nat) -> Str =>
+pub def significant(m: Nat, e: Int, n: Nat) -> Str =>
     let p = e + Int/of_nat(Nat/bit_length(m)) - +1;
     let scaled = p * +30103;
     let log10 =

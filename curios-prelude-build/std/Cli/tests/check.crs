@@ -2,13 +2,13 @@
 use /std/{Cli, Str, Option, List, Show, Test}
 use /std/ops/{Eql}
 
-let problems(command: Cli/Command, version: Option(Str)) -> Str =>
+def problems(command: Cli/Command, version: Option(Str)) -> Str =>
     match Cli/checked(command, version)
     | success(_) => "well formed"
     | failure(ps) => Str/join(List/map(ps, Show/show), "; ")
     end;
 
-let leaf(options: List(Cli/Field), ps: List(Cli/Positional)) -> Cli/Command =>
+def leaf(options: List(Cli/Field), ps: List(Cli/Positional)) -> Cli/Command =>
     Cli/leaf("tool", "A tool", options, Cli/positionals(ps));
 
 -- Two options answering to one name, an option answering to a built-in, and a switch's negation meeting an option of that name are each refused by the name.
@@ -106,7 +106,7 @@ satisfy Eql(Depth) {
     ..
 }
 
-let depth(presence: Cli/Presence(Depth)) -> Cli/Field =>
+def depth(presence: Cli/Presence(Depth)) -> Cli/Field =>
     Cli/choice(
         "depth",
         [

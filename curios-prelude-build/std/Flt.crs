@@ -1,6 +1,6 @@
 mod tests
 
-pub use /sys/{let Flt}
+pub use /sys/{def Flt}
 pub use /sys/Flt/{add, sub, mul, div, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt, floor,
     ceil, trunc, nearest, copysign, of_nat, of_int, to_nat, to_int, to_le_bytes, of_le_bytes}
 
@@ -21,39 +21,39 @@ use /std/ops/{Add, Sub, Mul, Div, Rem, Eql, Cmp}
 use /std/Bool/{True, Holds}
 
 --- Whether `f` is a number: neither infinity nor a NaN.
-pub let is_finite(f: Flt) -> Bool =>
+pub def is_finite(f: Flt) -> Bool =>
     gt(f, -inf.0) && lt(f, +inf.0);
 
 --- That `f` is a number, decided: the domain `to_int` states.
-pub let Finite(f: Flt) -> Prop =>
+pub def Finite(f: Flt) -> Prop =>
     Holds(lt(-inf.0, f) && lt(f, +inf.0));
 
 --- That `f` is zero or above and a number, decided: the domain `to_nat` states. `-0.0` qualifies.
-pub let NonNeg(f: Flt) -> Prop =>
+pub def NonNeg(f: Flt) -> Prop =>
     Holds(le(+0.0, f) && lt(f, +inf.0));
 
 --- Whether `f` is a NaN, of either sign and kind.
-pub let is_nan(f: Flt) -> Bool =>
+pub def is_nan(f: Flt) -> Bool =>
     Bool/not(eql(f, f));
 
 --- Whether `f`'s sign bit is set, a NaN's and a zero's included.
-pub let is_sign_minus(f: Flt) -> Bool =>
+pub def is_sign_minus(f: Flt) -> Bool =>
     exact/bits(f) >= Nat/shl(1, 63);
 
 --- Whether `f` is an infinity of either sign.
-pub let is_infinite(f: Flt) -> Bool =>
+pub def is_infinite(f: Flt) -> Bool =>
     eql(f, +inf.0) || eql(f, -inf.0);
 
 --- Whether `f` is a zero of either sign.
-pub let is_zero(f: Flt) -> Bool =>
+pub def is_zero(f: Flt) -> Bool =>
     eql(f, +0.0);
 
 --- Whether `f` is subnormal: nonzero and finite with the exponent field clear.
-pub let is_subnormal(f: Flt) -> Bool =>
+pub def is_subnormal(f: Flt) -> Bool =>
     Bool/not(is_zero(f)) && Nat/shr(exact/bits(f), 52) % 2048 == 0;
 
 --- The float whose little-endian bytes these are, or `none` unless there are exactly eight.
-pub let try_of_le_bytes(b: Bytes) -> Option(Flt) =>
+pub def try_of_le_bytes(b: Bytes) -> Option(Flt) =>
     match Bytes/length(b) == 8
     | true => Option/some(of_le_bytes(b, @True/qed()))
     | false => Option/none()
@@ -61,7 +61,7 @@ pub let try_of_le_bytes(b: Bytes) -> Option(Flt) =>
 
 -- `trunc` is exact, and so are what it drops and the step, since every float of `2^52` or more is whole.
 --- The whole number nearest `f`, and the one farther from zero where it falls halfway.
-pub let round(f: Flt) -> Flt =>
+pub def round(f: Flt) -> Flt =>
     let whole = trunc(f);
     match ge(abs(sub(f, whole)), +0.5)
     | true => add(whole, copysign(+1.0, f))
@@ -69,22 +69,22 @@ pub let round(f: Flt) -> Flt =>
     end;
 
 --- The procedure that decides `Finite(f)`: the evidence when `f` is a number, `none` otherwise.
-pub let finite(f: Flt) -> Option(Finite(f)) =>
+pub def finite(f: Flt) -> Option(Finite(f)) =>
     Bool/holds(lt(-inf.0, f) && lt(f, +inf.0));
 
 --- The procedure that decides `NonNeg(f)`: the evidence when `f` is a non-negative number, `none` otherwise. `-0.0` qualifies.
-pub let non_neg(f: Flt) -> Option(NonNeg(f)) =>
+pub def non_neg(f: Flt) -> Option(NonNeg(f)) =>
     Bool/holds(ge(f, +0.0) && lt(f, +inf.0));
 
 --- `f` truncated toward zero, or `none` unless it is a non-negative number.
-pub let try_to_nat(f: Flt) -> Option(Nat) =>
+pub def try_to_nat(f: Flt) -> Option(Nat) =>
     match non_neg(f)
     | some(ok) => Option/some(to_nat(f, @ok))
     | none() => Option/none()
     end;
 
 --- `f` truncated toward zero, or `none` unless it is a number.
-pub let try_to_int(f: Flt) -> Option(Int) =>
+pub def try_to_int(f: Flt) -> Option(Int) =>
     match finite(f)
     | some(ok) => Option/some(to_int(f, @ok))
     | none() => Option/none()
@@ -95,7 +95,7 @@ pub let try_to_int(f: Flt) -> Option(Int) =>
 --- [`eql`] and [`lt`] stay IEEE's comparisons, which call the two zeros equal and leave a NaN unordered. This is the order a sort of floats names, `List/sort_by(xs, Flt/ord)`, since IEEE's `==` and `<` are no order and so `Flt` has no `Ord`, and the identity `Hash` already reads. It is also how this library spells IEEE's `totalOrder(x, y)`, as `ord(x, y) != gt`, and `totalOrderMag(x, y)`, as `ord(abs(x), abs(y)) != gt`.
 ---
 --- It compares [`total_key`]s, an injective encoding ([`total_key_inj`]), so the order is total and answers `eq` exactly at equality, by `Nat/ord`'s laws. That `ord` agrees with that order at every pair, including the comparisons it starts with, is not proved: no law ties [`lt`] to the bits.
-pub let ord(x: Flt, y: Flt) -> Ordering =>
+pub def ord(x: Flt, y: Flt) -> Ordering =>
     match
     | lt(x, y) => Ordering/lt()
     | lt(y, x) => Ordering/gt()
@@ -103,7 +103,7 @@ pub let ord(x: Flt, y: Flt) -> Ordering =>
     end;
 
 --- `f`'s bits as the natural whose order is the total one: a negative pattern complemented below `2⁶³`, a positive one lifted above it. In [`ord`] only equal numbers and NaNs reach it, since a comparison decides every other pair.
-pub let total_key(f: Flt) -> Nat =>
+pub def total_key(f: Flt) -> Nat =>
     let bits = Bytes/to_nat(to_le_bytes(f));
     let top = pow2(63);
     match bits >= top
@@ -113,20 +113,20 @@ pub let total_key(f: Flt) -> Nat =>
 
 -- [`to_le_bytes`] is injective because `of_le_bytes` undoes it, which is what makes the bytes a float's identity: the two zeros and every NaN pattern are apart, as their encodings are.
 --- A float is its bytes: two floats with one encoding are one float.
-pub let eq_of_le_bytes(a: Flt, b: Flt, same: Eq()(to_le_bytes(a), to_le_bytes(b))) -> Eq()(a, b) =>
+pub def eq_of_le_bytes(a: Flt, b: Flt, same: Eq()(to_le_bytes(a), to_le_bytes(b))) -> Eq()(a, b) =>
     Option/some_inj(Eq/cong(try_of_le_bytes, same));
 
 --- Whether `a` and `b` are one float, bit for bit: the relation `Eq` is, which tells `+0.0` from `-0.0` and holds of a NaN and itself, where [`eql`] is IEEE's equality and does neither. Java's `Double.equals` and Julia's `===`.
-pub let identical(a: Flt, b: Flt) -> Bool =>
+pub def identical(a: Flt, b: Flt) -> Bool =>
     to_le_bytes(a) == to_le_bytes(b);
 
 --- Two identical floats are one float.
-pub let eq_of_identical(a: Flt, b: Flt, same: Holds(identical(a, b))) -> Eq()(a, b) =>
+pub def eq_of_identical(a: Flt, b: Flt, same: Holds(identical(a, b))) -> Eq()(a, b) =>
     eq_of_le_bytes(a, b, prove());
 
 -- So the order `Nat/ord` reads through the key is a total order that answers `eq` exactly at an equation, by `Nat/ord`'s own laws. A key at or above `2^63` is a pattern with its sign clear, lifted, and one below it a pattern with its sign set, complemented, and neither map folds two patterns into one below `2^64`, where eight bytes keep every pattern.
 --- Two floats with one [`total_key`] are one float: the key tells every pattern apart.
-pub let total_key_inj(a: Flt, b: Flt, e: Eq()(total_key(a), total_key(b))) -> Eq()(a, b) =>
+pub def total_key_inj(a: Flt, b: Flt, e: Eq()(total_key(a), total_key(b))) -> Eq()(a, b) =>
     let la: Holds(Bytes/to_nat(to_le_bytes(a)) < 18446744073709551616) =
         Bytes/to_nat/below(to_le_bytes(a));
     let lb: Holds(Bytes/to_nat(to_le_bytes(b)) < 18446744073709551616) =
@@ -164,7 +164,7 @@ struct Fields: Type {
     mantissa: Nat,
 }
 
-let fields(f: Flt) -> Fields =>
+def fields(f: Flt) -> Fields =>
     let b = to_le_bytes(f);
     -- `to_le_bytes`'s length reduces to eight, so every index below discharges its bound by reduction.
     let at(i: Nat, @ok: Holds(i < 8)) -> Nat => Byte/to_nat(Bytes/get(b, i, @ok));
@@ -202,14 +202,14 @@ satisfy Spell(Decimal) {
 }
 
 -- The significand the fields of a finite float spell: the mantissa, under its hidden bit where the float is normal.
-let significand(parts: Fields) -> Nat =>
+def significand(parts: Fields) -> Nat =>
     match parts.exponent == 0
     | true => parts.mantissa
     | false => parts.mantissa + pow2(52)
     end;
 
 --- The shortest decimal that reads back as `f`, always signed: `+2.5`, `-0`, `+inf`, `-inf`. A NaN writes its sign, its kind and its payload where that is not the kind's own — `+nan`, `-snan`, `+nan(0x5)` — so every NaN reads back as the pattern it is.
-pub let to_str(f: Flt) -> Str =>
+pub def to_str(f: Flt) -> Str =>
     let parts = fields(f);
     let sign = match parts.negative | true => "-" | false => "+" end;
     match parts.exponent
@@ -233,7 +233,7 @@ pub let to_str(f: Flt) -> Str =>
     end;
 
 --- The shortest decimal that reads back as `f`, as the number `to_str` writes, a zero of either sign being `0` at exponent zero. `none` for an infinity or a NaN, which no decimal is.
-pub let try_to_decimal(f: Flt) -> Option(Decimal) =>
+pub def try_to_decimal(f: Flt) -> Option(Decimal) =>
     let parts = fields(f);
     match parts.exponent
     | 0x7FF => Option/none()
@@ -250,7 +250,7 @@ pub let try_to_decimal(f: Flt) -> Option(Decimal) =>
     end;
 
 -- `n`'s hex digits ahead of `acc`, the digits below them already written.
-let hex_onto(n: Nat, acc: Str) -> Str =>
+def hex_onto(n: Nat, acc: Str) -> Str =>
     let split = Nat/DivMod/of(n, 16);
     let written = Str/concat(Str/of_char(Char/of_hex_digit(n % 16)), acc);
     match n < 16
@@ -259,11 +259,11 @@ let hex_onto(n: Nat, acc: Str) -> Str =>
     end;
 
 --- `n`'s hex digits, most significant first and lowercase, `0` for zero.
-let hex_str(n: Nat) -> Str =>
+def hex_str(n: Nat) -> Str =>
     hex_onto(n, "");
 
 --- `f` as a hex significand and a binary exponent (§5.12.3), always signed and exact, since the digits are the significand's own bits: `+0x1.8p+1` for `3`, `+0x0.0000000000001p-1022` for the least subnormal, `+0x0p+0` and `-0x0p+0` for the zeros, and the infinities and NaNs as `to_str` spells them.
-pub let to_hex_str(f: Flt) -> Str =>
+pub def to_hex_str(f: Flt) -> Str =>
     let b = exact/bits(f);
     let sign = match is_sign_minus(f) | true => "-" | false => "+" end;
     let field = Nat/shr(b, 52) % 2048;
@@ -288,7 +288,7 @@ pub let to_hex_str(f: Flt) -> Str =>
     end;
 
 --- `n` as `count` hex digits with its trailing zero digits dropped: what is left and how many digits it spans.
-let trimmed(n: Nat, count: Nat) -> {Nat, Nat} =>
+def trimmed(n: Nat, count: Nat) -> {Nat, Nat} =>
     match count
     | 0 => (n, 0)
     | pred + 1 =>
@@ -299,7 +299,7 @@ let trimmed(n: Nat, count: Nat) -> {Nat, Nat} =>
     end;
 
 --- `f` written with exactly `n` significant digits, rounded to nearest with ties to even, and laid out as `to_str` lays out digits (§5.12.2).
-pub let to_str_significant(f: Flt, n: Nat, @ok: Holds(0 < n)) -> Str =>
+pub def to_str_significant(f: Flt, n: Nat, @ok: Holds(0 < n)) -> Str =>
     match n
     | 0 => match ok end
     | k + 1 =>

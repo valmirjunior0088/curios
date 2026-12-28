@@ -86,7 +86,7 @@ fn a_nullary_arrow_codomain_is_a_strictly_positive_payload() {
         | later(() -> Susp(A))
         end
 
-        let delayed : Susp(Nat) = Susp/later(() => Susp/now(7));
+        def delayed : Susp(Nat) = Susp/later(() => Susp/now(7));
 
         match delayed
         | now(_) => /std/print("no")
@@ -107,7 +107,7 @@ fn an_io_payload_is_a_strictly_positive_occurrence() {
         | more(next : Io(Step(A)))
         end
 
-        let machine : Step(Nat) = Step/more(Io/pure(Step/done(7)));
+        def machine : Step(Nat) = Step/more(Io/pure(Step/done(7)));
 
         match machine
         | done(_) => /std/print("no")

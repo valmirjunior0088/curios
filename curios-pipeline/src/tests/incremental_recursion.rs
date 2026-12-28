@@ -44,13 +44,13 @@ fn three(even: &str, odd: &str, third: &str) -> String {
     fill!(
         "use /std/{Nat, Bool}
 
-pub let outside(n: Nat) -> Bool => even(n);
+pub def outside(n: Nat) -> Bool => even(n);
 
-pub let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => ${even} end;
+pub def even(n: Nat) -> Bool => match n | 0 => true | p + 1 => ${even} end;
 
-pub let odd(n: Nat) -> Bool => match n | 0 => false | p + 1 => ${odd} end;
+pub def odd(n: Nat) -> Bool => match n | 0 => false | p + 1 => ${odd} end;
 
-pub let third(n: Nat) -> Bool => match n | 0 => false | p + 1 => ${third} end;
+pub def third(n: Nat) -> Bool => match n | 0 => false | p + 1 => ${third} end;
 ",
         even,
         odd,
@@ -98,7 +98,7 @@ fn types_whose_cases_an_edit_changes_answer_as_the_whole_compile_does() {
         fill!(
             "use /std/{Nat}
 
-pub let holds(t: Tree) -> Nat => 1;
+pub def holds(t: Tree) -> Nat => 1;
 
 pub induct Tree: pub Type | leaf() | node(${tree}) end
 
@@ -128,9 +128,9 @@ fn a_definition_and_the_witness_it_reads_answer_as_the_whole_compile_does() {
 
 pub induct Num: pub Type | zero() | succ(Num) end
 
-pub let two: Num = Num/succ(Num/zero()) + Num/succ(Num/zero());
+pub def two: Num = Num/succ(Num/zero()) + Num/succ(Num/zero());
 
-pub let add(a: Num, b: Num) -> Num => match a | zero() => b | succ(n) => ${step} end;
+pub def add(a: Num, b: Num) -> Num => match a | zero() => b | succ(n) => ${step} end;
 
 satisfy Add(Num) { ${method} }
 ",
@@ -169,11 +169,11 @@ fn a_renamed_sibling_reaches_what_reads_the_member_beside_it() {
         fill!(
             "use /std/{Nat, List}
 
-pub let T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(${sibling}(k)) end;
+pub def T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(${sibling}(k)) end;
 
-pub let ${sibling}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(T(k)) end;
+pub def ${sibling}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(T(k)) end;
 
-pub let measured(n: Nat, x: T(n + 1)) -> Nat => List/length(x);
+pub def measured(n: Nat, x: T(n + 1)) -> Nat => List/length(x);
 ",
             sibling
         )
@@ -201,9 +201,9 @@ fn a_kept_recursion_is_told_with_the_calls_that_go_round_it() {
         fill!(
             "use /std/{Nat, Eq}
 
-${above}pub let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
+${above}pub def g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
 
-pub let used() -> Eq()(g(${value}), g(0)) => Eq/refl();
+pub def used() -> Eq()(g(${value}), g(0)) => Eq/refl();
 ",
             above,
             value,
@@ -211,7 +211,7 @@ pub let used() -> Eq()(g(${value}), g(0)) => Eq/refl();
     };
     let baseline = unit_of(&text("", "0"));
 
-    for (above, line) in [("", "; 3:"), ("pub let other: Nat = 1;\n\n", "; 5:")] {
+    for (above, line) in [("", "; 3:"), ("pub def other: Nat = 1;\n\n", "; 5:")] {
         let edited = text(above, "1");
         let Err(whole) = compile_modules(&mounted("lib", &edited)) else {
             panic!("`g` at two numbers is not one term");
@@ -235,10 +235,10 @@ pub let used() -> Eq()(g(${value}), g(0)) => Eq/refl();
 #[test]
 fn a_recursion_of_a_unit_in_scope_is_told_with_no_reason() {
     let looping =
-        "pub let g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;\n";
+        "pub def g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;\n";
     let unit = unit_of(looping);
     let checked = checked_after(
-        "let _used: /std/Eq()(/lib/g(1), /lib/g(0)) = /std/Eq/refl();\n\n/std/Io/pure(())",
+        "def _used: /std/Eq()(/lib/g(1), /lib/g(0)) = /std/Eq/refl();\n\n/std/Io/pure(())",
         &[&unit],
     );
     let Err(refused) = checked.verdict else {
@@ -260,11 +260,11 @@ fn a_recursion_whose_attempts_an_edit_decides_answers_as_the_whole_compile_does(
         fill!(
             "use /std/{Nat, Option}
 
-pub let outside(n: Nat) -> Nat => count(n);
+pub def outside(n: Nat) -> Nat => count(n);
 
-pub let pick(a: Nat, b: Nat) -> Option(Nat) => ${answered};
+pub def pick(a: Nat, b: Nat) -> Option(Nat) => ${answered};
 
-pub let count(n: Nat) -> Nat =>
+pub def count(n: Nat) -> Nat =>
     match n | 0 => 0 | k + 1 => match pick(n, k) | none() => 0 | some(j) => count(j) + 1 end end;
 ",
             answered

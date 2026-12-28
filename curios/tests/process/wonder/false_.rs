@@ -6,12 +6,12 @@ use super::test_support::*;
 const HANDED_PAST: &str = "use /std/{Nat}
 use /std/Bool/{False}
 
-let hide(n: Nat, f: (Nat) -> False) -> False =>
+def hide(n: Nat, f: (Nat) -> False) -> False =>
     match n | 0 => wrap(n)(f) | k + 1 => f(k) end;
-let wrap(m: Nat) -> ((Nat) -> False) -> False =>
+def wrap(m: Nat) -> ((Nat) -> False) -> False =>
     match m | 0 => (g) => g(0) | k + 1 => (g) => hide(k, g) end;
 
-let spin(n: Nat) -> False =>
+def spin(n: Nat) -> False =>
     hide(n, (c) => spin(c));
 
 spin(0)
@@ -28,7 +28,7 @@ induct /Q: (i: #{node = InductType} /Wit()) -> pub Prop
 end
 
 #{rec = /f}
-let /f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
+def /f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
     (w02: #{node = InductType} /Wit(), q2: #{node = InductType} /Q()(w02)) =>
         #{goal = /sys/Bool/False, cases = {family = /Q}} match q2 | c(v) => /f(v, q2) end;
 /f(#{node = Variant} /Wit/base(), #{node = Variant} /Q/c(#{node = Variant} /Wit/base()))

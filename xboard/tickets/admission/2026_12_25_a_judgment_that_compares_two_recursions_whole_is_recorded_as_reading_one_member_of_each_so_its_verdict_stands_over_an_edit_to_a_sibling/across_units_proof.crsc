@@ -1,4 +1,4 @@
-let /paradox: /sys/Bool/False =
+def /paradox: /sys/Bool/False =
     /b/cast(/a/f2, /b/same);
 
 /paradox

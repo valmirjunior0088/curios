@@ -7,9 +7,9 @@ use {crate::test_support::*, curios_common::fill};
 fn proof_bound_as_a_statement_does_not_run_its_certificate() {
     let source = r#"
         use /std/{Nat, Eq, prove}
-        let a : Nat = 6;
-        let b : Nat = 7;
-        let p : Eq()(a + (b - a), b) = Nat/sub/add_back(a, b, prove());
+        def a : Nat = 6;
+        def b : Nat = 7;
+        def p : Eq()(a + (b - a), b) = Nat/sub/add_back(a, b, prove());
         /std/print("ok")
         "#;
     assert_eq!(run(source), b"ok");
@@ -22,7 +22,7 @@ fn a_let_bound_proof_leaves_no_computation_behind() {
         use /std/{Nat, List, Io, Proc, Byte, prove}
         use /std/Nat/{le}
         use /std/Bool/{Holds}
-        let use_it(a: Nat, b: Nat, _p: Holds(a <= b)) -> Nat => a + b;
+        def use_it(a: Nat, b: Nat, _p: Holds(a <= b)) -> Nat => a + b;
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
             let p = le/trans(@n, @n, @n + 1, le/refl(n), prove());
@@ -43,7 +43,7 @@ fn a_top_level_proof_does_not_run_before_the_program() {
         use /std/Bool/{True}
         use /std/Nat/{le}
         use /std/Bool/{Holds}
-        let p: Holds(300 <= 301) = le/trans(@300, @300, @301, le/refl(300), True/qed());
+        def p: Holds(300 <= 301) = le/trans(@300, @300, @301, le/refl(300), True/qed());
         print("ok")
         "#;
     let optimized = cps_optm(source);
@@ -62,11 +62,11 @@ fn a_proof_or_a_type_in_a_list_is_not_computed() {
             r#"
             use /std/{Nat, List, Proc}
             use /std/Bool/{True}
-            let spin(n: Nat) -> Nat => spin(n);
-            let first(a: Nat, _: Nat) -> Nat => a;
-            let closed(_: Nat) -> True => True/qed();
-            let Wide(_: Nat) -> Type => Nat;
-            let entry() -> /std/Io({}) =>
+            def spin(n: Nat) -> Nat => spin(n);
+            def first(a: Nat, _: Nat) -> Nat => a;
+            def closed(_: Nat) -> True => True/qed();
+            def Wide(_: Nat) -> Type => Nat;
+            def entry() -> /std/Io({}) =>
                 let n = List/length(Proc/args()!);
                 let held: List(${element}) = [${value}];
                 /std/print(Nat/to_str(List/length(held)));
@@ -97,12 +97,12 @@ fn a_type_an_arm_answers_is_not_computed() {
         cps_optm(&fill!(
             r#"
             use /std/{Nat, Bool, List, Proc}
-            let spin(n: Nat) -> Nat => spin(n);
-            let Wide(_: Nat) -> Type => Nat;
-            let K(b: Bool) -> Type => match b | true => Type | false => Nat end;
-            let at(b: Bool, n: Nat) -> K(b) => match b | true => ${kind} | false => ${number} end;
-            let take(b: Bool, _: K(b)) -> Nat => 4;
-            let entry() -> /std/Io({}) =>
+            def spin(n: Nat) -> Nat => spin(n);
+            def Wide(_: Nat) -> Type => Nat;
+            def K(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            def at(b: Bool, n: Nat) -> K(b) => match b | true => ${kind} | false => ${number} end;
+            def take(b: Bool, _: K(b)) -> Nat => 4;
+            def entry() -> /std/Io({}) =>
                 let n = List/length(Proc/args()!);
                 /std/print(Nat/to_str(take(n < 100, at(n < 100, n))));
             entry()
@@ -131,13 +131,13 @@ fn a_value_carried_along_an_equation_leaves_no_side_behind() {
         | nil(): (0)
         | cons(n: Nat, x: A, xs: Vec(A)(n)): (n + 1)
         end
-        let total(@n: Nat, v: Vec(Nat)(n)) -> Nat => match v | nil() => 0 | cons(_, x, xs) => x + total(xs) end;
-        let ones(n: Nat) -> Vec(Nat)(n) => match n | 0 => Vec/nil() | m + 1 => Vec/cons(m, 1, ones(m)) end;
-        let left(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => left(m) + left(m) + 1 end;
-        let right(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => right(m) + right(m) + 1 end;
-        let alike(n: Nat) -> Eq()(left(n), right(n)) =>
+        def total(@n: Nat, v: Vec(Nat)(n)) -> Nat => match v | nil() => 0 | cons(_, x, xs) => x + total(xs) end;
+        def ones(n: Nat) -> Vec(Nat)(n) => match n | 0 => Vec/nil() | m + 1 => Vec/cons(m, 1, ones(m)) end;
+        def left(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => left(m) + left(m) + 1 end;
+        def right(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => right(m) + right(m) + 1 end;
+        def alike(n: Nat) -> Eq()(left(n), right(n)) =>
             match n | 0 => Eq/refl() | m + 1 => Eq/cong((k: Nat) => k + k + 1, alike(m)) end;
-        let carried(n: Nat, v: Vec(Nat)(left(n))) -> Vec(Nat)(right(n)) =>
+        def carried(n: Nat, v: Vec(Nat)(left(n))) -> Vec(Nat)(right(n)) =>
             match alike(n) | refl() => v end;
         let n = List/length(Proc/args()!) + 3;
         Fmt/print("%\n")(${shown})
@@ -169,14 +169,14 @@ fn a_value_carried_along_an_equation_computes_neither_side() {
         | nil(): (0)
         | cons(n: Nat, x: A, xs: Vec(A)(n)): (n + 1)
         end
-        let spin(n: Nat) -> Nat => spin(n + 1);
-        let head(@n: Nat, v: Vec(Nat)(n)) -> Nat => match v | nil() => 0 | cons(_, x, _) => x end;
-        let seven: Vec(Nat)(1) = Vec/cons(0, 7, Vec/nil());
-        let there(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Vec(Nat)(List/length(l)) =>
+        def spin(n: Nat) -> Nat => spin(n + 1);
+        def head(@n: Nat, v: Vec(Nat)(n)) -> Nat => match v | nil() => 0 | cons(_, x, _) => x end;
+        def seven: Vec(Nat)(1) = Vec/cons(0, 7, Vec/nil());
+        def there(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Vec(Nat)(List/length(l)) =>
             match List/map/length(l, f) | refl() => v end;
-        let back(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(l))) -> Vec(Nat)(List/length(List/map(l, f))) =>
+        def back(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(l))) -> Vec(Nat)(List/length(List/map(l, f))) =>
             match Eq/sym(List/map/length(l, f)) | refl() => v end;
-        let direct(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Nat =>
+        def direct(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Nat =>
             match v | nil() => 0 | cons(_, x, _) => x end;
         Fmt/print("%\n")(${shown})
         "#,
@@ -203,11 +203,11 @@ fn a_value_carried_along_an_equation_computes_neither_side() {
 fn an_arm_that_reads_a_side_of_its_equation_is_handed_it() {
     let source = r#"
         use /std/{Nat, Eq, Fmt, List, Proc}
-        let named(n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
+        def named(n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
             ((x: Nat, e: Eq()(n, x)) => match e | refl() => x end)(m, e);
-        let pinned(n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
+        def pinned(n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
             ((x: Nat, e: Eq()(n, x)) => match e | refl(@z) => z end)(m, e);
-        let through(n: Nat, m: Nat, e: Eq()(n, m), p: Eq()(m, n)) -> Nat =>
+        def through(n: Nat, m: Nat, e: Eq()(n, m), p: Eq()(m, n)) -> Nat =>
             ((x: Nat, e: Eq()(n, x), p: Eq()(x, n)) =>
                 match e | refl() => match p | refl(@z) => z end end)(m, e, p);
         let n = List/length(Proc/args()!) + 3;
@@ -222,7 +222,7 @@ fn an_arm_that_reads_a_side_of_its_equation_is_handed_it() {
 fn an_unused_total_value_leaves_no_computation_behind() {
     let source = r#"
         use /std/{Nat, List, Io, Proc, Byte}
-        let count(a: Nat, b: Nat) -> Nat =>
+        def count(a: Nat, b: Nat) -> Nat =>
             match a | 0 => b | ap + 1 => count(ap, b + 1) end;
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
@@ -241,7 +241,7 @@ fn an_unused_total_value_leaves_no_computation_behind() {
 fn an_unused_partial_value_is_still_computed() {
     let source = r#"
         use /std/{Nat, List, Io, Proc, Byte}
-        let count(a: Nat, b: Nat) -> Nat =>
+        def count(a: Nat, b: Nat) -> Nat =>
             match a | 0 => b | _ + 1 => count(a, b + 1) end;
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
@@ -260,9 +260,9 @@ fn an_unused_partial_value_is_still_computed() {
 fn proof_in_an_erased_position_is_not_evaluated() {
     let source = r#"
         use /std/{Nat, Eq, prove}
-        let a : Nat = 6;
-        let b : Nat = 7;
-        let consume(x : Nat, y : Nat, p : Eq()(x + (y - x), y)) -> Nat => 42;
+        def a : Nat = 6;
+        def b : Nat = 7;
+        def consume(x : Nat, y : Nat, p : Eq()(x + (y - x), y)) -> Nat => 42;
         /std/print(Nat/to_str(consume(a, b, Nat/sub/add_back(a, b, prove()))))
         "#;
     assert_eq!(run(source), b"42");
@@ -299,7 +299,7 @@ fn an_unused_parser_built_through_a_witness_method_is_pruned() {
         r#"
         use /std/{Parse, Bytes, Nat}
         use /std/ops/{Monad}
-        let unused: Parse(Bytes, Nat) =
+        def unused: Parse(Bytes, Nat) =
             Monad/bind(Parse/pure(@Bytes, use _, @Nat, 7), (n: Nat) => Parse/pure(n + 1));
         /std/print("hi")
         "#,
@@ -313,7 +313,7 @@ fn an_unused_parser_built_through_a_witness_method_is_pruned() {
 fn a_recursion_on_a_bound_is_fused_with_its_step() {
     let source = r#"
         use /std/{Nat, List, Io, Proc, Byte, prove}
-        let sum_to(n: Nat) -> Nat =>
+        def sum_to(n: Nat) -> Nat =>
             Nat/descend(
                 (k: Nat) => k,
                 (_) => Nat,

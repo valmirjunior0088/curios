@@ -26,10 +26,10 @@ const SUBJECTS: &[(&str, &str)] = &[
         "values and a proof",
         r#"
         use /std/{Nat, Bool, Eq}
-        let count : Nat = 3;
-        let flag : Bool = true;
-        let same : Eq()(1, 1) = Eq/refl();
-        let twice(n : Nat) -> Nat => n + n;
+        def count : Nat = 3;
+        def flag : Bool = true;
+        def same : Eq()(1, 1) = Eq/refl();
+        def twice(n : Nat) -> Nat => n + n;
         /std/print(Nat/to_str(twice(count)))
         "#,
     ),
@@ -37,8 +37,8 @@ const SUBJECTS: &[(&str, &str)] = &[
         "an indexed family and its inhabitant",
         r#"
         use /std/{Nat, List}
-        let pair : List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()));
-        let length : Nat = 2;
+        def pair : List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()));
+        def length : Nat = 2;
         /std/print(Nat/to_str(length))
         "#,
     ),
@@ -47,8 +47,8 @@ const SUBJECTS: &[(&str, &str)] = &[
         r#"
         use /std/{Nat, Str, Show}
         struct Point : pub Type { x : Nat, y : Nat }
-        let origin : Point = Point { x = 0, y = 0 };
-        let shown : Str = Show/show(origin.x);
+        def origin : Point = Point { x = 0, y = 0 };
+        def shown : Str = Show/show(origin.x);
         /std/print(shown)
         "#,
     ),
@@ -186,12 +186,12 @@ const GRAFTS: &[(&str, &str, &str)] = &[
         "a vector of the wrong length",
         r#"
         use /std/{Nat, List}
-        let subject : List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()));
+        def subject : List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()));
         /std/print("donor")
         "#,
         r#"
         use /std/{Nat, List}
-        let subject : List/Sized(Nat, 3) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/cons(3, List/Sized/nil())));
+        def subject : List/Sized(Nat, 3) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/cons(3, List/Sized/nil())));
         /std/print("host")
         "#,
     ),
@@ -199,12 +199,12 @@ const GRAFTS: &[(&str, &str, &str)] = &[
         "an equation between the wrong pair",
         r#"
         use /std/{Nat, Eq}
-        let subject : Eq()(1, 1) = Eq/refl();
+        def subject : Eq()(1, 1) = Eq/refl();
         /std/print("donor")
         "#,
         r#"
         use /std/{Nat, Eq}
-        let subject : Eq()(2, 2) = Eq/refl();
+        def subject : Eq()(2, 2) = Eq/refl();
         /std/print("host")
         "#,
     ),

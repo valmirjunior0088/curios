@@ -1,5 +1,5 @@
 -- The byte of `0x[0, k, ..t]` at an index, read at two spellings of one number: it is `0` at `0` and `k` at no successors over `0`. `/zero` proves the claim at `0`, conversion takes `#Nat(Succ(0, 0))` for the same number, so `/moved` states it there, and `#BytesGet`'s rule reads any `Succ` as one generator to step past, so the claim `/bad` takes it at is a false one.
-let /Cut: (
+def /Cut: (
     k: #ByteType,
     t: #BytesType,
     n: #NatType,
@@ -22,10 +22,10 @@ let /Cut: (
                     #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]))),
                 w));
 
-let /Claim: (v: #ByteType) -> Prop =
+def /Claim: (v: #ByteType) -> Prop =
     (v: #ByteType) => /sys/Bool/Holds(#NatEql(#ByteToNat(v), 0));
 
-let /zero: (
+def /zero: (
     k: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(
@@ -38,7 +38,7 @@ let /zero: (
             #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
     ) => /sys/Bool/True/qed();
 
-let /moved: (
+def /moved: (
     k: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(
@@ -51,7 +51,7 @@ let /moved: (
             #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
     ) => /zero(k, t, @w);
 
-let /bad: (
+def /bad: (
     k: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(

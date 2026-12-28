@@ -1,29 +1,29 @@
 mod tests
 
-pub use /sys/{let Io}
+pub use /sys/{def Io}
 pub use /sys/Io/{pure, bind}
 
 --- The failure every host operation reports: why, and what was asked of.
 pub mod Error
-pub use Error/{let Error}
+pub use Error/{def Error}
 
 --- An action that may fail: an `Io(Result(E, A))` sequenced so that a failure stops the region.
 ---
 --- Inside a `Try` region, `!` sequences a `Try` of the same failure, a `Result` or an `Io` action. Every host operation that can fail returns a `Try`. `both` and `all` run fallible actions side by side, the first failure failing them all.
 pub mod Try
-pub use Try/{let Try}
+pub use Try/{def Try}
 
 --- A value filled once, which whatever waits on it waits for until it is.
 pub mod Future
-pub use Future/{let Future}
+pub use Future/{def Future}
 
 --- A mark tripped once that stays tripped, which a branch waits on until another trips it.
 pub mod Latch
-pub use Latch/{let Latch}
+pub use Latch/{def Latch}
 
 --- A stream with the bytes read ahead of what was asked of it, and the reads that cut a piece from them.
 pub mod Reader
-pub use Reader/{let Reader}
+pub use Reader/{def Reader}
 
 --- Waiting for a task's answer.
 pub mod Task
@@ -87,7 +87,7 @@ pub struct Scope: Type {
 --- `body` run with a scope it spawns children into and opens resources into, and its answer once it has one. The children run beside the body, and those still running when the body answers are cancelled where they wait: a description's answer is all it yields, so a child the body needs is joined before it answers. One that has not started by then never does: a body that spawns `print("one")` and answers `Io/pure(())` prints nothing, and one that answers `Io/join_all(s)` prints it. Then every release deferred to the scope that has not run does, the latest first, and none is told how the scope ended — however it ends, its children are cancelled before its resources are released. A release that waits holds the scope's answer until it is done, unless a branch beside the scope asked for it: the scope's end goes on past that one, as whoever asks second does. A run that a signal asks to end runs them where it next waits, as one that exits does; one that traps, or that a signal ends at once, runs none.
 ---
 --- A scope, a resource opened into it and a task of it are plain values, so a body can hand one out, and one used after the scope has ended is over. An operation on the resource answers `closed`, and a resource opened into the ended scope is closed as it is opened. `spawn`, `Task/join`, `join_all`, `defer` and `release` say what each does then.
-pub let scope(@A: Type, body: (Scope) -> Io(A)) -> Io(A) =>
+pub def scope(@A: Type, body: (Scope) -> Io(A)) -> Io(A) =>
     let children = Box/new(Children { spawned = [], called = Option/none() })!;
     let live = Box/new(Live { count = 0, idle = Option/none() })!;
     let releases = Box/new(Releases { filed = [], next = 0, done = 0, ended = false })!;
@@ -106,7 +106,7 @@ pub let scope(@A: Type, body: (Scope) -> Io(A)) -> Io(A) =>
     using(released(s), driven());
 
 -- What a scope's driver takes on: every child spawned into `children` since it last asked, in the order they were spawned, called to them by the latch the next spawn trips.
-let spawned(children: Box(Children)) -> Intake =>
+def spawned(children: Box(Children)) -> Intake =>
     Intake {
         take =
             Box/change(children, (c: Children) =>
@@ -114,7 +114,7 @@ let spawned(children: Box(Children)) -> Intake =>
         called = bind(called_by(children), (latch) => pure([latch])) };
 
 -- The latch the next spawn into `children` trips: the one there, or a fresh one left there, made before the change that leaves it, since a change cannot make one, and only where none is there.
-let called_by(children: Box(Children)) -> Io(Latch) =>
+def called_by(children: Box(Children)) -> Io(Latch) =>
     let there = Box/get(children)!;
     match there.called
     | some(latch) => pure(latch)
@@ -128,12 +128,12 @@ let called_by(children: Box(Children)) -> Io(Latch) =>
     end;
 
 -- Every release `s` still holds, the latest first. The scope has ended from this step on, so none is filed behind the last.
-let released(s: Scope) -> Io({}) =>
+def released(s: Scope) -> Io({}) =>
     let () = Box/update(s.releases, (rs: Releases) => Releases { ..rs, ended = true })!;
     each(s.releases);
 
 -- The latest of `releases`, and then those before it, each taken out as it is run, so one that another asks for first is not run again, and each run however the one before it ended: one dropped at the end of a program, where nothing is left to wake it, has its cancel performed, as `using` performs a body's, and those before it then run, so none is lost to a wait in another.
-let each(releases: Box(Releases)) -> Io({}) =>
+def each(releases: Box(Releases)) -> Io({}) =>
     let latest =
         Box/change(releases, (rs: Releases) =>
             match rs.filed
@@ -146,7 +146,7 @@ let each(releases: Box(Releases)) -> Io({}) =>
     end;
 
 -- `run`, taken out of `releases`, and then one release more done, however it ended. Where none is left the host is told so: only then, since a release that asks for the last one is itself still running.
-let finishing(releases: Box(Releases), run: Io({})) -> Io({}) =>
+def finishing(releases: Box(Releases), run: Io({})) -> Io({}) =>
     let finished() -> Io({}) =>
         let last =
             Box/change(releases, (rs: Releases) =>
@@ -156,7 +156,7 @@ let finishing(releases: Box(Releases), run: Io({})) -> Io({}) =>
     using(finished(), to_its_end(run));
 
 -- `run`, which goes on where it is cut, however often: the cancel of a wait of its own is that wait again and the rest of it, so what cuts it waits for its end. A wait on no handle may be one that nothing is left to wake, which the host says at the end of a program by going on from it though nothing it waits on has moved, which a driver passes on (`woken`) and nothing else says (`left`).
-let to_its_end(run: Io({})) -> Io({}) =>
+def to_its_end(run: Io({})) -> Io({}) =>
     /sys/Io/advance(
         run,
         (()) => pure(()),
@@ -173,12 +173,12 @@ let to_its_end(run: Io({})) -> Io({}) =>
                 further));
 
 -- What going on from a release's wait on no handle comes to: the rest of the release where a latch it waits on is tripped, and otherwise what drops it, since nothing will ever wake it.
-let left(tripped: List(Latch), cancel: Io({}), rest: Io({})) -> Io({}) =>
+def left(tripped: List(Latch), cancel: Io({}), rest: Io({})) -> Io({}) =>
     let ended = any_tripped(tripped)!;
     match ended | true => to_its_end(rest) | false => cancel end;
 
 -- The release of `filed` numbered `number`, beside the others, where it is there. The latest stands first and no number is given twice, so one below the number asked for says that it is gone.
-let taken(filed: List(Filed), number: Nat) -> Option({Io({}), List(Filed)}) =>
+def taken(filed: List(Filed), number: Nat) -> Option({Io({}), List(Filed)}) =>
     match filed
     | [] => Option/none()
     | [f, ..more] =>
@@ -200,11 +200,11 @@ let taken(filed: List(Filed), number: Nat) -> Option({Io({}), List(Filed)}) =>
 foreign releases_pending(Bool) -> {};
 
 -- One more child of `live`.
-let child_started(live: Box(Live)) -> Io({}) =>
+def child_started(live: Box(Live)) -> Io({}) =>
     Box/update(live, (l: Live) => Live { ..l, count = l.count + 1 });
 
 -- One child of `live` ended: the count lowered, and every join waiting woken where none is left.
-let child_ended(live: Box(Live)) -> Io({}) =>
+def child_ended(live: Box(Live)) -> Io({}) =>
     let idle =
         Box/change(live, (l: Live) =>
             match l.count
@@ -214,7 +214,7 @@ let child_ended(live: Box(Live)) -> Io({}) =>
     match idle | some(latch) => Latch/trip(latch) | none() => pure(()) end;
 
 -- What `join_all` asks: done where no child of `s` is left, or none goes any further.
-let none_left(s: Scope) -> Io(Option({})) =>
+def none_left(s: Scope) -> Io(Option({})) =>
     let l = Box/get(s.live)!;
     let stopped = Latch/tripped(s.stopped)!;
     pure(
@@ -224,7 +224,7 @@ let none_left(s: Scope) -> Io(Option({})) =>
         end);
 
 -- The latch a join waits on while children are left: the one there, or a fresh one left there. The latch is made before the change that leaves it, since a change cannot make one, and only where none is there.
-let idle_latch(live: Box(Live)) -> Io(Latch) =>
+def idle_latch(live: Box(Live)) -> Io(Latch) =>
     let there = Box/get(live)!;
     match there.idle
     | some(latch) => pure(latch)
@@ -238,7 +238,7 @@ let idle_latch(live: Box(Live)) -> Io(Latch) =>
     end;
 
 -- What `join_all` suspends on.
-let idled(s: Scope) -> Io(Waiting) =>
+def idled(s: Scope) -> Io(Waiting) =>
     let latch = idle_latch(s.live)!;
     pure(on_tripped([latch, s.stopped]));
 
@@ -250,7 +250,7 @@ pub struct Task(A: Type): Type {
 }
 
 --- `child` run beside the body of the scope `s`, answering at once with the task `Task/join` waits on. Any branch may spawn into a scope that is running, one beside the scope as one inside it, and the child starts whatever the body waits on. A child still running when the body of its scope answers is cancelled where it waits, and one spawned once the scope has answered never runs, which its join says, answering `none`, and nothing else does. What it answers, a failure as much as a value, is read only by a join: a child nobody joins fails without anyone hearing it.
-pub let spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(A)) =>
+pub def spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(A)) =>
     let f = Future/new()!;
     let finished = bind(child, (a) => bind(Future/fill(f, a), (()) => child_ended(s.live)));
     let stopped = Latch/tripped(s.stopped)!;
@@ -259,7 +259,7 @@ pub let spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(A)) =>
     pure(Task { answer = f, stopped = s.stopped });
 
 -- `child` left for the driver of `s` to take, and the driver called to it where it waits. A scope whose children go no further is left none, since nothing would take it from there.
-let filed(s: Scope, child: Io({})) -> Io({}) =>
+def filed(s: Scope, child: Io({})) -> Io({}) =>
     let () = child_started(s.live)!;
     let called =
         Box/change(s.children, (c: Children) =>
@@ -270,7 +270,7 @@ let filed(s: Scope, child: Io({})) -> Io({}) =>
     end;
 
 --- Until every child spawned into `s` has ended, those spawned meanwhile among them: what a body that needs all of its children finished asks before it answers. Done at once where the scope has ended.
-pub let join_all(s: Scope) -> Io({}) =>
+pub def join_all(s: Scope) -> Io({}) =>
     until(none_left(s), idled(s));
 
 --- A release deferred to a scope: it runs once, when `release` asks for it or when the scope ends, whichever comes first.
@@ -280,7 +280,7 @@ pub struct Release: Type {
 }
 
 --- `run` as the release of `s`: run when `s` ends, however it ends, after its children are cancelled and before every release deferred to it earlier that has not run; or run before that, where `release` is given what this answers. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as the scope ends, `run` runs at once, and what is answered then finds nothing to run. It is told nothing of how the scope ended, since a body that dealt with a failure of its own ends as one that met none: what a peer is to hear is for whoever wrote the message to say, by `Io/finish`. A release that has begun runs to its end: a `select` or a `timeout` that settles meanwhile waits for it, and so does an ending asked from outside, so one that waits for a peer, or for another branch, is given a `timeout` of its own, around that wait: one around a scope the release runs waits for that scope's releases in turn.
-pub let defer(s: Scope, run: Io({})) -> Io(Release) =>
+pub def defer(s: Scope, run: Io({})) -> Io(Release) =>
     let (number, first) =
         Box/change(s.releases, (rs: Releases) =>
             let number = rs.next;
@@ -307,7 +307,7 @@ pub let defer(s: Scope, run: Io({})) -> Io(Release) =>
     pure(Release { releases = s.releases, number = number });
 
 --- `r` run now, where it has not run and is not running, and then not again when its scope ends: how a program lets go of something before the scope it is in ends, and the scope keeps nothing of it. One that has run, that runs at this moment or whose scope has ended is done at once: whoever asks second does not wait for the first. A release that has begun runs to its end though what asked for it is cut, as at its scope's end, and its scope does not run it again.
-pub let release(r: Release) -> Io({}) =>
+pub def release(r: Release) -> Io({}) =>
     let found =
         Box/change(r.releases, (rs: Releases) =>
             match taken(rs.filed, r.number)
@@ -323,11 +323,11 @@ pub let release(r: Release) -> Io({}) =>
 foreign clock_deadline(Int, Nat) -> Handle;
 
 -- The most seconds the wire carries: a deadline past them is one no clock reaches, and is waited on as the furthest the wire states.
-let furthest: Int =
+def furthest: Int =
     Int/shl(+1, 63) - +1;
 
 --- A handle ready once the monotonic clock has reached `i`: what a description suspends on to wait until then. One already past is ready at once; one before the clock's origin crosses as the origin, which has passed too.
-let deadline(i: Instant) -> Io(Handle) =>
+def deadline(i: Instant) -> Io(Handle) =>
     let (seconds, nanos) =
         (Instant/to_nanos(i) / 1000000000, Int/rem(Instant/to_nanos(i), 1000000000));
     match
@@ -337,34 +337,34 @@ let deadline(i: Instant) -> Io(Handle) =>
     end;
 
 --- Until the monotonic clock has reached `i`, on a deadline of its own, closed whether the wait ends or is cancelled. An instant already past ends the wait at once.
-pub let sleep_until(i: Instant) -> Io({}) =>
+pub def sleep_until(i: Instant) -> Io({}) =>
     let h = deadline(i)!;
     suspend_on(Waiting { on = [h], tripped = [], release = Close/close(h) });
 
 --- Until `d` has passed from now: the clock read once, and a wait until then. A length of no time, or of less, ends at once.
-pub let sleep(d: Duration) -> Io({}) =>
+pub def sleep(d: Duration) -> Io({}) =>
     let now = Instant/now()!;
     sleep_until(Instant/add(now, d));
 
 -- A latch tripped already: what a suspension that may go on at once waits on. Private to the subtree, which is where every such suspension is made.
-let ready() -> Io(Latch) =>
+def ready() -> Io(Latch) =>
     let latch = Latch/new()!;
     let () = Latch/trip(latch)!;
     pure(latch);
 
 --- Let what waits beside this run, and go on: a suspension on a latch tripped already, which whatever advances it may go on from at once, and which the top of a program goes on from without waiting.
-pub let yield() -> Io({}) =>
+pub def yield() -> Io({}) =>
     let latch = ready()!;
     wait_tripped([latch]);
 
 -- Over `wait_tripped` and not `select([])`, which would bring the driver into every program that prints, since an exit waits here.
 --- An action that never answers: a wait on nothing, which nothing wakes. It ends where it is cancelled, by the scope it runs in, a `select` or an exit; at the top of a program it is a deadlock, which the host reports.
-pub let never(@A: Type) -> Io(A) =>
+pub def never(@A: Type) -> Io(A) =>
     let () = wait_tripped([])!;
     never();
 
 -- `body`, and then `release` however it ended: where it ran to its end, and where whatever advances it drops it while it waits, which `release` runs for as the cancel of every suspension the body passes out. The scope's machinery: a program defers a release to a scope instead.
-let using(@A: Type, release: Io({}), body: Io(A)) -> Io(A) =>
+def using(@A: Type, release: Io({}), body: Io(A)) -> Io(A) =>
     /sys/Io/advance(
         body,
         (a) => bind(release, (()) => pure(a)),
@@ -372,7 +372,7 @@ let using(@A: Type, release: Io({}), body: Io(A)) -> Io(A) =>
             /sys/Io/suspend(on, tripped, using(release, cancel), using(release, rest)));
 
 -- `a`'s answer, or `none` where `latch` is tripped while `a` waits: each of its suspensions waits on the latch as well, and the step after one that finds it tripped performs the cancel in place of the rest.
-let cut_by(@A: Type, latch: Latch, a: Io(A)) -> Io(Option(A)) =>
+def cut_by(@A: Type, latch: Latch, a: Io(A)) -> Io(Option(A)) =>
     /sys/Io/advance(
         a,
         (x) => pure(Option/some(x)),
@@ -390,7 +390,7 @@ let cut_by(@A: Type, latch: Latch, a: Io(A)) -> Io(Option(A)) =>
                         end)));
 
 -- `body`, with `first` done before anything that cancels it, where a release of `using` is run after.
-let before_cancel(first: Io({}), body: Io({})) -> Io({}) =>
+def before_cancel(first: Io({}), body: Io({})) -> Io({}) =>
     /sys/Io/advance(
         body,
         (()) => pure(()),
@@ -444,7 +444,7 @@ pub concept Close(S: Type): pub Type {
 pub use Close/*
 
 --- Every chunk of `from` written to `to` until `from` ends; the first failure on either side is the answer. A chunk read is taken by the write before anything waits, so a copy cancelled where it waits has moved whole chunks and lost none.
-pub let copy(@S: Type, @T: Type, use Read(S), use Write(T), from: S, to: T) -> Try(Error, {}) =>
+pub def copy(@S: Type, @T: Type, use Read(S), use Write(T), from: S, to: T) -> Try(Error, {}) =>
     let c = Read/read(from, 4096)!;
     match c
     | bytes(b) =>
@@ -461,7 +461,7 @@ induct Branch: Type
 end
 
 -- `b` advanced until it ends or suspends: nothing where it ended, or the branch it suspended as.
-let step(b: Io({})) -> Io(Option(Branch)) =>
+def step(b: Io({})) -> Io(Option(Branch)) =>
     /sys/Io/advance(
         b,
         (()) => pure(Option/none()),
@@ -469,7 +469,7 @@ let step(b: Io({})) -> Io(Option(Branch)) =>
             pure(Option/some(Branch/waiting(on, tripped, cancel, rest))));
 
 -- Whether a latch of `latches` is tripped.
-let any_tripped(latches: List(Latch)) -> Io(Bool) =>
+def any_tripped(latches: List(Latch)) -> Io(Bool) =>
     match latches
     | [] => pure(false)
     | [latch, ..more] =>
@@ -478,14 +478,14 @@ let any_tripped(latches: List(Latch)) -> Io(Bool) =>
     end;
 
 -- Whether a position of `ready`, which ascends, stands below `next`, and the positions from `next` on.
-let split(ready: List(Nat), next: Nat) -> {any: Bool, rest: List(Nat)} =>
+def split(ready: List(Nat), next: Nat) -> {any: Bool, rest: List(Nat)} =>
     match ready
     | [p, ..more], p < next => (any = true, rest = List/drop_while(more, (q) => q < next))
     | _ => (any = false, rest = ready)
     end;
 
 -- The handles the waiting branches of `branches` wait on, in their order: all of a waiting branch's together and none for a fresh one, which is how `pass` counts its way through them.
-let handles(branches: List(Branch)) -> List(Handle) =>
+def handles(branches: List(Branch)) -> List(Handle) =>
     match branches
     | [] => []
     | [b, ..more] =>
@@ -496,12 +496,12 @@ let handles(branches: List(Branch)) -> List(Handle) =>
     end;
 
 -- The latches the waiting branches of `branches` wait on, in their order.
-let latches(branches: List(Branch)) -> List(Latch) =>
+def latches(branches: List(Branch)) -> List(Latch) =>
     List/concat_map(branches, (b: Branch) =>
         match b | waiting(_, tripped, _, _) => tripped | fresh(_) => [] end);
 
 -- Every waiting branch's cancel, begun in their order and run side by side, since one may wait for what another lets go of: each goes on however another ended. A branch that never started has nothing to cancel.
-let cancel_all(branches: List(Branch)) -> Io({}) =>
+def cancel_all(branches: List(Branch)) -> Io({}) =>
     let cancels =
         List/concat_map(branches, (b: Branch) =>
             match b
@@ -513,11 +513,11 @@ let cancel_all(branches: List(Branch)) -> Io({}) =>
     | _ => drive(cancels, nothing_more(), pure(false))
     end;
 
-let kept(stepped: Option(Branch), after: List(Branch)) -> List(Branch) =>
+def kept(stepped: Option(Branch), after: List(Branch)) -> List(Branch) =>
     match stepped | some(b) => [b, ..after] | none() => after end;
 
 -- One pass over `branches`, whose handles stand from `at` on among those that were asked of, as `handles` puts them, `ready` holding the positions from there on of the ones that are ready: a fresh branch is started, a waiting one whose handle is ready or whose latch is tripped advanced, and any other kept as it waits. A pass advances nothing more once `settled` holds. Answers the branches after the pass, and whether any moved.
-let pass(
+def pass(
     branches: List(Branch),
     at: Nat,
     ready: List(Nat),
@@ -559,7 +559,7 @@ struct Intake: Type {
 }
 
 -- `branches`, with whatever `intake` hands over before each pass, advanced pass after pass until `settled` holds or none is left: the one place `/std` holds the rests of several branches and performs a dropped one's cancel, under every combinator. A pass that moved something yields outward on a latch tripped already, so whatever advances this description runs its own branches between passes; a pass that moved nothing suspends outward on every handle and latch its branches wait on and on what calls it to `intake`, and on nothing where there is none of either. No branch comes unheard between the two: a pass that moved nothing ran nothing. The branches still waiting when it ends are cancelled, each once, and so is every one of them where whatever advances it cancels it.
-let drive(held: List(Branch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
+def drive(held: List(Branch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
     let incoming = intake.take!;
     let branches = [..held, ..incoming];
     let done = settled!;
@@ -599,7 +599,7 @@ let drive(held: List(Branch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
     end;
 
 -- `next`, which waits on no handle, gone on with: as ever where a latch of `waited` is tripped, and otherwise with each branch gone on from as well, since what goes on from this though nothing moved says that nothing will wake any of them.
-let woken(next: List(Branch), waited: List(Latch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
+def woken(next: List(Branch), waited: List(Latch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
     let moved = any_tripped(waited)!;
     match moved
     | true => drive(next, intake, settled)
@@ -615,19 +615,19 @@ let woken(next: List(Branch), waited: List(Latch), intake: Intake, settled: Io(B
     end;
 
 -- What a driver over a fixed set of branches takes on.
-let nothing_more() -> Intake =>
+def nothing_more() -> Intake =>
     Intake { take = pure([]), called = pure([]) };
 
 -- Whether `f` has been filled.
-let answered(@A: Type, f: Future(A)) -> Io(Bool) =>
+def answered(@A: Type, f: Future(A)) -> Io(Bool) =>
     bind(Future/poll(f), (held) => pure(Option/is_some(held)));
 
 -- `a` as a branch that fills `f` with its answer.
-let into(@A: Type, a: Io(A), f: Future(A)) -> Branch =>
+def into(@A: Type, a: Io(A), f: Future(A)) -> Branch =>
     Branch/fresh(bind(a, (x) => Future/fill(f, x)));
 
 --- `a` and `b` side by side, and both answers once both have them.
-pub let both(@A: Type, @B: Type, a: Io(A), b: Io(B)) -> Io({A, B}) =>
+pub def both(@A: Type, @B: Type, a: Io(A), b: Io(B)) -> Io({A, B}) =>
     let fa = Future/new()!;
     let fb = Future/new()!;
     let () = drive([into(a, fa), into(b, fb)], nothing_more(), pure(false))!;
@@ -636,7 +636,7 @@ pub let both(@A: Type, @B: Type, a: Io(A), b: Io(B)) -> Io({A, B}) =>
     pure((x, y));
 
 -- A future for each action of `actions`, beside it.
-let promised(
+def promised(
     @A: Type,
     actions: List(Io(A)),
 ) -> Io(List/Sized({Io(A), Future(A)}, List/length(actions))) =>
@@ -649,7 +649,7 @@ let promised(
     end;
 
 -- The answer of each future of `fs`, in their order.
-let awaited(@A: Type, fs: List(Future(A))) -> Io(List/Sized(A, List/length(fs))) =>
+def awaited(@A: Type, fs: List(Future(A))) -> Io(List/Sized(A, List/length(fs))) =>
     match fs
     | [] => pure(List/Sized/nil())
     | [f, ..more] =>
@@ -659,7 +659,7 @@ let awaited(@A: Type, fs: List(Future(A))) -> Io(List/Sized(A, List/length(fs)))
     end;
 
 --- Every action of `actions` side by side, and their answers in their order once all have them, one for each action: an answer is read by its position, with no case for one missing, whatever the actions do.
-pub let all(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
+pub def all(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
     let pairs = promised(actions)!;
     let () =
         drive(
@@ -673,13 +673,13 @@ pub let all(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(acti
 --- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, but where `a` reads a stream, which lets the others run first, or writes one, which lets them run once its bytes are taken: `timeout(Duration/zero, a)` tries a read, and makes a write. In a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers, as with `never`. Every one cancelled has ended before this answers, the releases of its scopes among it, so a release that waits holds the answer.
 ---
 --- Every action of `/std` cancelled where it waits has lost nothing: what it took before it waited is answered already or kept where the drop cannot reach it, so a take, a read, a join, a `Future`'s wait, a sleep, a `copy` and a `Reader`'s reads can be dropped and run again without loss. A write takes its whole message before it waits, which the stream then holds and hands on whole, so one that is cut is not made again; a reader keeps what it read ahead in itself. Closing a stream drops what it holds, so what a cut write left there is handed on by a `flush` or a `finish` before the stream is closed. Keep what must not be lost as the last step of its action, and do what follows after `select` answers. An action of your own that holds something across a wait of its own keeps it where a drop cannot lose it: in a `Box` before it waits, as `Io/Reader` keeps the bytes it read ahead, or in a release deferred to its scope, which runs however the scope ends.
-pub let select(@A: Type, actions: List(Io(A))) -> Io(A) =>
+pub def select(@A: Type, actions: List(Io(A))) -> Io(A) =>
     let won: Future(A) = Future/new()!;
     let () = drive(List/map(actions, (a: Io(A)) => into(a, won)), nothing_more(), answered(won))!;
     Future/wait(won);
 
 --- `a`'s answer, or `none` where `d` passes first, `a` then cancelled where it waits: a `select` against a sleep that begins with `a`, so what `a` does before its first wait counts. An action that never waits runs to its end, since nothing cancels it there, and its answer is given however late it comes: what it took to reach it is taken, and an answer dropped would lose that. Where `d` passes first, `a`'s cancel and the releases of its scopes are done before `none` is answered, so a release that waits holds the answer past `d`, and so does what the system has begun and nothing stops, as an operation on a file: to hear by `d` whether such a one is done, spawn it and time its join, which leaves it to its scope.
-pub let timeout(@A: Type, d: Duration, a: Io(A)) -> Io(Option(A)) =>
+pub def timeout(@A: Type, d: Duration, a: Io(A)) -> Io(Option(A)) =>
     let start = Instant/now()!;
     let deadline = Instant/add(start, d);
     select([

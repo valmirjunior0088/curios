@@ -163,7 +163,7 @@ fn asked_under_guards(rows: &[Guarded]) -> Vec<Answers> {
         .enumerate()
         .map(|(index, row)| {
             format!(
-                "let law{index}({}) -> Bool => match | {} => let _: {} = Eq/refl(); true | _ => false end;",
+                "def law{index}({}) -> Bool => match | {} => let _: {} = Eq/refl(); true | _ => false end;",
                 row.binders, row.guards, row.claim
             )
         })
@@ -176,7 +176,7 @@ fn asked_under_guards(rows: &[Guarded]) -> Vec<Answers> {
         .enumerate()
         .map(|(index, row)| {
             format!(
-                "let stated{index}({}) -> {PACKED} => match | {} => {} | _ => claimed(0, 0) end;",
+                "def stated{index}({}) -> {PACKED} => match | {} => {} | _ => claimed(0, 0) end;",
                 row.binders,
                 row.guards,
                 stating(&row.claim)

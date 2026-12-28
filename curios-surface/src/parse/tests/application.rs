@@ -223,7 +223,7 @@ fn implicit_marks_on_binders_and_arguments() {
 
 #[test]
 fn implicit_marks_on_let_shorthand_and_inductive_params() {
-    let m = "let foo(@T : Type, x : T) -> T => x;"
+    let m = "def foo(@T : Type, x : T) -> T => x;"
         .parse::<Module>()
         .unwrap();
     match &m.items[0] {
@@ -271,7 +271,7 @@ fn at_on_a_binder_type_is_a_parse_error() {
         assert!(report.contains(no_type), "{report}");
     }
     for source in [
-        "let foo(n : @Nat) -> Nat => n;",
+        "def foo(n : @Nat) -> Nat => n;",
         "induct Boxed : Type | box(ghost : @Nat) end",
     ] {
         let report = source.parse::<Module>().unwrap_err().format();

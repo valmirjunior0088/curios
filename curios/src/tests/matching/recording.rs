@@ -25,9 +25,9 @@ fn a_bound_given_up_in_a_dead_arm_says_the_arm_is_never_taken() {
         use /std/{Nat, Bool, print}
         use /std/Bool/{Holds}
 
-        let flag: Bool = false;
-        let needs(n: Nat, @_: Holds(flag)) -> Nat => n;
-        let dead(n: Nat) -> Nat => match flag | true => needs(n) | false => 0 end;
+        def flag: Bool = false;
+        def needs(n: Nat, @_: Holds(flag)) -> Nat => n;
+        def dead(n: Nat) -> Nat => match flag | true => needs(n) | false => 0 end;
 
         print(Nat/to_str(dead(1)))
         "#,
@@ -47,8 +47,8 @@ fn a_bound_given_up_under_a_guard_long_to_compute_is_told_as_the_bound() {
             r#"
         use /std/{Nat, print}
 
-        let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-        let asked(n: Nat) -> Nat =>
+        def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        def asked(n: Nat) -> Nat =>
             match slow(20000000)
             | 0 => let q = ${divided}; q + 1
             | _ + 1 => 0
@@ -79,10 +79,10 @@ fn a_report_that_does_not_reach_the_guard_of_its_arm_says_it_ran_out() {
             use /std/{Nat, Bool, print}
             use /std/Bool/{True, Holds}
 
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let flag: Bool = false;
-            let needs(n: Nat, @_: Holds(flag)) -> Nat => n;
-            let asked(n: Nat) -> Nat =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def flag: Bool = false;
+            def needs(n: Nat, @_: Holds(flag)) -> Nat => n;
+            def asked(n: Nat) -> Nat =>
                 match slow(${rounds})
                 | 0 => 0
                 | _ + 1 => ${wrong}
@@ -120,24 +120,24 @@ fn dead(binders: &str, body: &str) -> String {
         use /std/{Nat, Bool, List, Option, print}
         use /std/Bool/{True, Holds}
 
-        let three(_k: Nat) -> Nat => 3;
-        let six(k: Nat) -> Nat => three(k) + three(k);
-        let nought(_k: Nat) -> Nat => 0;
-        let one_of(_k: Nat) -> List(Nat) => [1];
-        let none_of(_k: Nat) -> List(Nat) => [];
-        let off(_k: Nat) -> Bool => false;
-        let pick(_k: Nat) -> Option(Nat) => Option/some(1);
+        def three(_k: Nat) -> Nat => 3;
+        def six(k: Nat) -> Nat => three(k) + three(k);
+        def nought(_k: Nat) -> Nat => 0;
+        def one_of(_k: Nat) -> List(Nat) => [1];
+        def none_of(_k: Nat) -> List(Nat) => [];
+        def off(_k: Nat) -> Bool => false;
+        def pick(_k: Nat) -> Option(Nat) => Option/some(1);
 
         induct Tag: (Nat) -> Type
         | zero(): (0)
         | other(n: Nat): (n + 1)
         end
 
-        let flag: Bool = false;
-        let unproved(n: Nat, @_: Holds(flag)) -> Nat => n;
-        let nine(n: Nat, @_: Holds(n == 9)) -> Nat => n;
+        def flag: Bool = false;
+        def unproved(n: Nat, @_: Holds(flag)) -> Nat => n;
+        def nine(n: Nat, @_: Holds(n == 9)) -> Nat => n;
 
-        let dead(${binders}) -> Nat => ${body};
+        def dead(${binders}) -> Nat => ${body};
 
         print("unreachable")
         "#,
@@ -236,8 +236,8 @@ fn a_bound_under_guards_that_contradict_each_other_is_proved() {
             r#"
         use /std/{Nat, Bool, print}
 
-        let both(n: Nat, m: Nat) -> Bool => (0 < n) && (0 < m);
-        let f(n: Nat, m: Nat) -> Nat => ${body};
+        def both(n: Nat, m: Nat) -> Bool => (0 < n) && (0 < m);
+        def f(n: Nat, m: Nat) -> Nat => ${body};
 
         print(Nat/to_str(f(1, 1)))
         "#,
@@ -304,7 +304,7 @@ fn a_dispatch_that_resolves_to_a_closed_comparison_records_nothing() {
             eql(a, b) => Nat/lt(3, 2),
         }
 
-        let dead(x: U, y: U) -> Nat =>
+        def dead(x: U, y: U) -> Nat =>
             match x == y
             | true =>
                 let _p: Holds(Nat/lt(3, 2)) = True/qed();
@@ -324,9 +324,9 @@ fn a_guard_over_a_top_level_name_records_nothing() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{True, Holds}
 
-        let flag: Bool = false;
+        def flag: Bool = false;
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             match flag
             | true =>
                 let _p: Holds(flag) = True/qed();
@@ -346,9 +346,9 @@ fn a_guard_over_a_global_projection_records_nothing() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{True, Holds}
 
-        let pair: {Bool, Nat} = (false, 0);
+        def pair: {Bool, Nat} = (false, 0);
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             match pair.0
             | true =>
                 let _p: Holds(pair.0) = True/qed();
@@ -369,7 +369,7 @@ fn a_guard_over_a_local_definition_of_a_closed_term_records_nothing() {
         use /std/{Nat, print}
         use /std/Bool/{True, Holds}
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             let c = Nat/lt(3, 2);
             match c
             | true =>
@@ -390,7 +390,7 @@ fn a_guard_over_a_parameter_records_its_equation() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{True, Holds}
 
-        let live(b: Bool, n: Nat) -> Nat =>
+        def live(b: Bool, n: Nat) -> Nat =>
             match b
             | true =>
                 let _p: Holds(b) = True/qed();
@@ -423,7 +423,7 @@ fn a_guard_an_inner_case_contradicts_answers_nothing_in_that_arm() {
         use /std/{Nat, print}
         use /std/Bool/{True, Holds}
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             match n < 3
             | true =>
                 match n
@@ -447,7 +447,7 @@ fn a_guard_an_inner_boolean_case_contradicts_answers_nothing_in_that_arm() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{True, Holds}
 
-        let dead(flag: Bool) -> Nat =>
+        def dead(flag: Bool) -> Nat =>
             match Bool/not(flag)
             | true =>
                 match flag
@@ -472,9 +472,9 @@ fn a_guard_over_a_call_an_inner_case_contradicts_answers_nothing_in_that_arm() {
         use /std/{Nat, print}
         use /std/Bool/{True, Holds}
 
-        let bound(n: Nat) -> Nat => match n | 0 => 7 | _ => 0 end;
+        def bound(n: Nat) -> Nat => match n | 0 => 7 | _ => 0 end;
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             match bound(n) < 5
             | true =>
                 match n
@@ -499,7 +499,7 @@ fn a_guard_under_the_case_that_contradicts_it_records_nothing() {
         use /std/{Nat, print}
         use /std/Bool/{True, Holds}
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             match n
             | 5 =>
                 match n < 3
@@ -524,7 +524,7 @@ fn a_second_match_on_a_variable_an_arm_fixed_refines_nothing() {
         use /std/{Nat, print}
         use /std/Bool/{True, Holds}
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             match n
             | 5 =>
                 match n
@@ -555,7 +555,7 @@ fn a_contradiction_claimed_in_a_dead_arm_is_refused_as_one_that_does_not_follow(
         use /std/{Nat, print, prove}
         use /std/Bool/{False}
 
-        let dead(n: Nat) -> Nat =>
+        def dead(n: Nat) -> Nat =>
             match n < 3
             | true =>
                 match n
@@ -583,9 +583,9 @@ fn a_guard_an_inner_case_agrees_with_holds_there_by_reduction() {
         use /std/{Nat, print}
         use /std/Bool/{True, Holds}
 
-        let bound(n: Nat) -> Nat => match n | 0 => 1 | _ => 9 end;
+        def bound(n: Nat) -> Nat => match n | 0 => 1 | _ => 9 end;
 
-        let live(n: Nat) -> Nat =>
+        def live(n: Nat) -> Nat =>
             match bound(n) < 5
             | true =>
                 match n
@@ -616,12 +616,12 @@ fn a_guard_ruled_out_by_the_guard_around_it_says_so_where_its_arm_solves_a_varia
                 use /std/{Nat, Bool, print}
                 use /std/Bool/{True, Holds}
 
-                let flag: Bool = false;
-                let unproved(n: Nat, @_: Holds(flag)) -> Nat => n;
-                let small(n: Nat) -> Bool => n < 5;
-                let picked(n: Nat) -> Nat => match small(n) | true => 3 | false => 0 end;
+                def flag: Bool = false;
+                def unproved(n: Nat, @_: Holds(flag)) -> Nat => n;
+                def small(n: Nat) -> Bool => n < 5;
+                def picked(n: Nat) -> Nat => match small(n) | true => 3 | false => 0 end;
 
-                let dead(n: Nat) -> Nat =>
+                def dead(n: Nat) -> Nat =>
                     match small(n)
                     | true => ${matched} | 0 => ${body} | _ + 1 => 1 end
                     | false => 0
@@ -678,7 +678,7 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
         let report = error(&fill!(
             r#"
             use /std/{Nat, List, Option, print}
-            let dead(n: Nat, xs: List(Nat)) -> Nat => ${body};
+            def dead(n: Nat, xs: List(Nat)) -> Nat => ${body};
             print(Nat/to_str(dead(1, [])))
             "#,
             body
@@ -740,7 +740,7 @@ fn a_guard_over_a_type_parameter_says_the_arm_it_rules_out_is_never_taken() {
     let report = error(
         r#"
         use /std/{Nat, List, Eq}
-        let rest(@A: Type, xs: List(A)) -> Nat =>
+        def rest(@A: Type, xs: List(A)) -> Nat =>
             match 0 < List/length(xs)
             | false => 0
             | true => match xs | [] => let _: Eq()(1, 2) = Eq/refl(); 1 | [_, ..t] => List/length(t) end
@@ -774,7 +774,7 @@ fn a_contradicted_guard_recorded_at_another_term_is_named_as_written() {
         let report = error(&fill!(
             r#"
             use /std/{Nat, Eq}
-            let dead(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()${equated}, g: Eq()((3, 0), p)) -> Nat =>
+            def dead(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()${equated}, g: Eq()((3, 0), p)) -> Nat =>
                 let refl() = e;
                 ${body};
             /std/print("ok")

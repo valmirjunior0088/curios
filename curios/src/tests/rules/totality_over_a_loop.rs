@@ -11,7 +11,7 @@ const ROOT: &str = r#"
     use /std/{Nat, Eq, prove}
     use /std/Bool/{Holds}
 
-    let root(n: Nat) -> Nat => match n * n < 7 | true => root(n + 1) | false => n end;
+    def root(n: Nat) -> Nat => match n * n < 7 | true => root(n + 1) | false => n end;
     "#;
 
 // A proof may rest on what a search answers, whose end nothing shows: a number the program computed before the proof, a proof the compiler found by itself, in a hypothesis's type alone, and in the bound a guard over two answers discharges. Nothing computes the proof, and the search answers. Finding a value for the search's type is all the certifier asks of it.
@@ -20,14 +20,14 @@ fn a_proof_may_rest_on_a_search_whose_end_nothing_shows() {
     for (program, prints) in [
         (
             r#"
-            let outer(x: Nat, k: Nat, e: Eq()(x, root(k))) -> Nat => match e | refl() => x end;
+            def outer(x: Nat, k: Nat, e: Eq()(x, root(k))) -> Nat => match e | refl() => x end;
             /std/print(Nat/to_str(outer(root(0), 0, Eq/refl())))
             "#,
             "3",
         ),
         (
             r#"
-            let moved(n: Nat) -> Nat =>
+            def moved(n: Nat) -> Nat =>
                 let r = root(n);
                 match n | 0 => r | _k + 1 => let _p: Holds(r <= r) = Nat/le/refl(r); r end;
             /std/print(Nat/to_str(moved(9)))
@@ -36,22 +36,22 @@ fn a_proof_may_rest_on_a_search_whose_end_nothing_shows() {
         ),
         (
             r#"
-            let _t(x: Nat, k: Nat, e: Eq()(x, root(k))) -> Eq()(x, x) => match e | refl() => Eq/refl() end;
+            def _t(x: Nat, k: Nat, e: Eq()(x, root(k))) -> Eq()(x, x) => match e | refl() => Eq/refl() end;
             /std/print("ok")
             "#,
             "ok",
         ),
         (
             r#"
-            let row(n: Nat) -> Nat => let _p: Holds(root(n) <= root(n) + 1) = prove(); n;
+            def row(n: Nat) -> Nat => let _p: Holds(root(n) <= root(n) + 1) = prove(); n;
             /std/print(Nat/to_str(row(4)))
             "#,
             "4",
         ),
         (
             r#"
-            let need(k: Nat, @h: Holds(k < 9)) -> Nat => k;
-            let f(n: Nat, y: Nat) -> Nat =>
+            def need(k: Nat, @h: Holds(k < 9)) -> Nat => k;
+            def f(n: Nat, y: Nat) -> Nat =>
                 let s = root(n);
                 let t = root(y);
                 match s + t < 10 | true => match s | 0 => 0 | k + 1 => need(k) end | false => 0 end;
@@ -74,13 +74,13 @@ fn over_a_loop(branch: &str, argument: &str) -> String {
         r#"
         use /std/{Nat, Str, Eq, print}
 
-        let loop(k: Nat) -> Nat => loop(k);
-        let same(e: Nat) -> Eq()(Str, Str) => match e | 0 => Eq/refl() | _ => Eq/refl() end;
-        let cast(@A: Type, @B: Type, p: Eq()(A, B), a: A) -> B => match p | refl() => a end;
-        let lemma(n: Nat) -> Eq()(Str, Str) => let e = loop(n); same(e);
+        def loop(k: Nat) -> Nat => loop(k);
+        def same(e: Nat) -> Eq()(Str, Str) => match e | 0 => Eq/refl() | _ => Eq/refl() end;
+        def cast(@A: Type, @B: Type, p: Eq()(A, B), a: A) -> B => match p | refl() => a end;
+        def lemma(n: Nat) -> Eq()(Str, Str) => let e = loop(n); same(e);
         struct Holder: Type { run: (Nat) -> Nat }
 
-        let forged(n: Nat) -> Str =>
+        def forged(n: Nat) -> Str =>
             match n
             | 0 => "none"
             | _ => ${branch}
@@ -119,7 +119,7 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
     for (program, prints) in [
         (
             r#"
-            let ignore(@A: Type, x: A, _p: True) -> A => x;
+            def ignore(@A: Type, x: A, _p: True) -> A => x;
             /std/print(Nat/to_str(ignore(0, held(()).p)))
             "#,
             "0",
@@ -127,14 +127,14 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
         (
             r#"
             induct Holder: Type | hold(f: (True) -> Nat) end
-            let leak(h: Holder) -> Nat => match h | hold(f) => f(held(()).p) end;
+            def leak(h: Holder) -> Nat => match h | hold(f) => f(held(()).p) end;
             /std/print(Nat/to_str(leak(Holder/hold((_p) => 1))))
             "#,
             "1",
         ),
         (
             r#"
-            let apply_it(fs: List((True) -> Nat)) -> Nat =>
+            def apply_it(fs: List((True) -> Nat)) -> Nat =>
                 match fs | [] => 0 | [head, .._] => head(held(()).p) end;
             /std/print(Nat/to_str(apply_it([(_p) => 2])))
             "#,
@@ -143,7 +143,7 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
         (
             r#"
             struct Api: Type { take: (True) -> Nat }
-            let api: Api = Api { take = (_p) => 7 };
+            def api: Api = Api { take = (_p) => 7 };
             /std/print(Nat/to_str(api.take(held(()).p)))
             "#,
             "7",
@@ -158,8 +158,8 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
         ),
         (
             r#"
-            let mk(_n: Nat) -> True => True/qed();
-            let use_it(n: Nat) -> Nat => let _w: True = mk(spin(0)); n;
+            def mk(_n: Nat) -> True => True/qed();
+            def use_it(n: Nat) -> Nat => let _w: True = mk(spin(0)); n;
             /std/print(Nat/to_str(use_it(5)))
             "#,
             "5",
@@ -167,22 +167,22 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
         (
             r#"
             induct Tagged: Prop | tag(n: Nat) end
-            let use_it(n: Nat) -> Nat => let _w: Tagged = Tagged/tag(spin(0)); n;
+            def use_it(n: Nat) -> Nat => let _w: Tagged = Tagged/tag(spin(0)); n;
             /std/print(Nat/to_str(use_it(5)))
             "#,
             "5",
         ),
         (
             r#"
-            let mk(_n: Nat) -> True => True/qed();
-            let use_it(n: Nat) -> Nat => match mk(spin(0)) | refl() => n end;
+            def mk(_n: Nat) -> True => True/qed();
+            def use_it(n: Nat) -> Nat => match mk(spin(0)) | refl() => n end;
             /std/print(Nat/to_str(use_it(5)))
             "#,
             "5",
         ),
         (
             r#"
-            let use_it(n: Nat) -> Nat =>
+            def use_it(n: Nat) -> Nat =>
                 let _w: True = match spin(0) | 0 => True/qed() | _ => True/qed() end;
                 n;
             /std/print(Nat/to_str(use_it(5)))
@@ -193,22 +193,22 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
             r#"
             concept Trivial(A: Type): Prop { fact(A) -> True }
             satisfy Trivial(Nat) { fact(_n) => held(()).p }
-            let needs(@A: Type, use Trivial(A), _x: A) -> Nat => 6;
+            def needs(@A: Type, use Trivial(A), _x: A) -> Nat => 6;
             /std/print(Nat/to_str(needs(5)))
             "#,
             "6",
         ),
         (
             r#"
-            let _p: True = match Json/decode("x") | success(_) => True/qed() | failure(_) => True/qed() end;
+            def _p: True = match Json/decode("x") | success(_) => True/qed() | failure(_) => True/qed() end;
             /std/print("ok")
             "#,
             "ok",
         ),
         (
             r#"
-            let P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
-            let f(k: (Nat) -> Bool) -> Nat =>
+            def P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
+            def f(k: (Nat) -> Bool) -> Nat =>
                 match k(0)
                 | true =>
                     let hold(t: P(k(0)), it: t) -> t => match spin(0) | 0 => it | _ => it end;
@@ -222,9 +222,9 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
         ),
         (
             r#"
-            let round(@P: Type, t: P) -> P => round(@P, t);
-            let S(c: Bool) -> Type => match c | false => Type | true => Prop end;
-            let _g(c: Bool, P: S(c)) -> Nat =>
+            def round(@P: Type, t: P) -> P => round(@P, t);
+            def S(c: Bool) -> Type => match c | false => Type | true => Prop end;
+            def _g(c: Bool, P: S(c)) -> Nat =>
                 match c
                 | false => let _at(x: P) -> Nat => let _y: P = round(@P, x); 0; 1
                 | true => 2
@@ -235,8 +235,8 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
         ),
         (
             r#"
-            let lemma(_x: Io(Nat)) -> True => True/qed();
-            pub let p: True = match true | true => True/qed() | false => lemma(Io/pure(spin(0))) end;
+            def lemma(_x: Io(Nat)) -> True => True/qed();
+            pub def p: True = match true | true => True/qed() | false => lemma(Io/pure(spin(0))) end;
             /std/print("ok")
             "#,
             "ok",
@@ -247,9 +247,9 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
             use /std/{Nat, Bool, List, Io, Json}
             use /std/Bool/{True}
 
-            let spin(n: Nat) -> Nat => spin(n);
+            def spin(n: Nat) -> Nat => spin(n);
             struct Held: Type { p: True }
-            let held(u: {}) -> Held => held(u);
+            def held(u: {}) -> Held => held(u);
             ${program}
             "#,
             program
@@ -262,13 +262,13 @@ fn a_proof_over_a_loop_is_accepted_wherever_it_stands() {
 #[test]
 fn a_type_may_name_a_loop_however_it_is_written() {
     for program in [
-        "struct Held(n: Nat, p: Eq()(n, n)): pub Type { x: Nat }\nlet _T(_u: {}) -> Type => let e: Nat = spin(0); Held(e, same(e));",
-        "struct Held(n: Nat, p: Eq()(n, n)): pub Type { x: Nat }\nlet _T(_u: {}) -> Type => Held(spin(0), same(spin(0)));",
-        "let count(@A: Type, use Number(A), k: Nat) -> A => count(k);\nlet _kept(n: Nat) -> Nat => match n | 0 => 1 | _ => let e = count(n); let _: Eq()(e, e) = same(e); 2 end;",
-        "let mk(_n: Nat) -> True => True/qed();\nlet Q(_p: True) -> Type => Nat;\nlet get(n: Nat) -> Q(mk(n)) => n;\nlet _read(_k: Nat) -> Nat => let g = get(spin(0)); g;",
-        "let _d(n: Nat) -> {carrier: Type, size: Nat} => match n | 0 => (carrier = Nat, size = 0) | _ => _d(n) end;",
-        "struct Held: Type { carrier: Type, size: Nat }\nlet _d(n: Nat) -> Held => match n | 0 => Held { carrier = Nat, size = 0 } | _ => _d(n) end;",
-        "let Shape(n: Nat) -> Type => match n | 0 => Nat | m + 1 => Shape(m) end;\nlet ignore(@A: Type, x: Nat) -> Nat => x;\npub let inf(k: Nat) -> Nat => let _ = ignore(@Shape(inf(k)), 5); 0;",
+        "struct Held(n: Nat, p: Eq()(n, n)): pub Type { x: Nat }\ndef _T(_u: {}) -> Type => let e: Nat = spin(0); Held(e, same(e));",
+        "struct Held(n: Nat, p: Eq()(n, n)): pub Type { x: Nat }\ndef _T(_u: {}) -> Type => Held(spin(0), same(spin(0)));",
+        "def count(@A: Type, use Number(A), k: Nat) -> A => count(k);\ndef _kept(n: Nat) -> Nat => match n | 0 => 1 | _ => let e = count(n); let _: Eq()(e, e) = same(e); 2 end;",
+        "def mk(_n: Nat) -> True => True/qed();\ndef Q(_p: True) -> Type => Nat;\ndef get(n: Nat) -> Q(mk(n)) => n;\ndef _read(_k: Nat) -> Nat => let g = get(spin(0)); g;",
+        "def _d(n: Nat) -> {carrier: Type, size: Nat} => match n | 0 => (carrier = Nat, size = 0) | _ => _d(n) end;",
+        "struct Held: Type { carrier: Type, size: Nat }\ndef _d(n: Nat) -> Held => match n | 0 => Held { carrier = Nat, size = 0 } | _ => _d(n) end;",
+        "def Shape(n: Nat) -> Type => match n | 0 => Nat | m + 1 => Shape(m) end;\ndef ignore(@A: Type, x: Nat) -> Nat => x;\npub def inf(k: Nat) -> Nat => let _ = ignore(@Shape(inf(k)), 5); 0;",
     ] {
         assert_eq!(
             run(&fill!(
@@ -276,8 +276,8 @@ fn a_type_may_name_a_loop_however_it_is_written() {
                 use /std/{Nat, Eq}
                 use /std/Bool/{True}
                 use /std/ops/{Number}
-                let spin(n: Nat) -> Nat => spin(n);
-                let same(e: Nat) -> Eq()(e, e) => match e | 0 => Eq/refl() | _ => Eq/refl() end;
+                def spin(n: Nat) -> Nat => spin(n);
+                def same(e: Nat) -> Eq()(e, e) => match e | 0 => Eq/refl() | _ => Eq/refl() end;
                 ${program}
                 /std/print("ok")
                 "#,
@@ -297,13 +297,13 @@ fn what_is_proved_of_a_loop_holds_of_what_the_run_meets() {
         use /std/Bool/{Holds}
 
         struct One: Type { n: Nat, @h: Holds(n == 0) }
-        let forever(n: Nat) -> One => forever(n + 1);
-        let _fact(n: Nat) -> Holds(forever(n).n == 0) => forever(n).h;
+        def forever(n: Nat) -> One => forever(n + 1);
+        def _fact(n: Nat) -> Holds(forever(n).n == 0) => forever(n).h;
 
         struct Small: Type { n: Nat, @h: Holds(n < 9) }
-        let seek(n: Nat) -> Small => match n < 9 | true => Small { n } | false => seek(n - 1) end;
-        let need(k: Nat, @h: Holds(k < 9)) -> Nat => k;
-        let f(n: Nat) -> Nat => let s = seek(n); need(s.n, @s.h);
+        def seek(n: Nat) -> Small => match n < 9 | true => Small { n } | false => seek(n - 1) end;
+        def need(k: Nat, @h: Holds(k < 9)) -> Nat => k;
+        def f(n: Nat) -> Nat => let s = seek(n); need(s.n, @s.h);
 
         /std/print(Nat/to_str(f(12)))
         "#;
@@ -318,9 +318,9 @@ fn a_bound_over_a_loop_is_told_as_any_undischarged_bound() {
             r#"
             use /std/{Nat}
             use /std/Bool/{Holds}
-            let spin(n: Nat) -> Nat => match n | 5 => 5 | _ => spin(n + 1) end;
-            let need(k: Nat, @h: Holds(k < 9)) -> Nat => k;
-            let f(n: Nat) -> Nat => ${body};
+            def spin(n: Nat) -> Nat => match n | 5 => 5 | _ => spin(n + 1) end;
+            def need(k: Nat, @h: Holds(k < 9)) -> Nat => k;
+            def f(n: Nat) -> Nat => ${body};
             /std/print(Nat/to_str(f(3)))
             "#,
             body
@@ -346,24 +346,24 @@ fn a_match_on_a_closed_proof_read_off_a_loop_carries_a_value_there_and_back() {
     control(
         r#"
         use /std/{Nat, Str, Eq}
-        let cast(@A: Type, @B: Type, e: Eq()(A, B), a: A) -> B => match e | refl() => a end;
-        let sym(@A: Type, @B: Type, e: Eq()(A, B)) -> Eq()(B, A) => match e | refl() => Eq/refl() end;
+        def cast(@A: Type, @B: Type, e: Eq()(A, B), a: A) -> B => match e | refl() => a end;
+        def sym(@A: Type, @B: Type, e: Eq()(A, B)) -> Eq()(B, A) => match e | refl() => Eq/refl() end;
         struct Pack(A: Type): Type { T: Type, @h: Eq()(T, A) }
-        let q(@A: Type, x: Pack(A), n: Nat) -> Pack(A) => match n | 0 => x | _ => q(x, n) end;
-        let base: Pack(Nat) = Pack { T = Nat };
-        let there: q(base, 1).T = cast(sym(q(base, 1).h), 3);
-        let back: Nat = cast(q(base, 1).h, there);
-        let _is: Eq()(back, 3) = Eq/refl();
+        def q(@A: Type, x: Pack(A), n: Nat) -> Pack(A) => match n | 0 => x | _ => q(x, n) end;
+        def base: Pack(Nat) = Pack { T = Nat };
+        def there: q(base, 1).T = cast(sym(q(base, 1).h), 3);
+        def back: Nat = cast(q(base, 1).h, there);
+        def _is: Eq()(back, 3) = Eq/refl();
         /std/print(Nat/to_str(back))
         "#,
         b"3",
     )
     .refused(&[
         (
-            "let back: Nat = cast(q(base, 1).h, there);",
-            "let back: Str = there;",
+            "def back: Nat = cast(q(base, 1).h, there);",
+            "def back: Str = there;",
         ),
-        ("let _is: Eq()(back, 3) = Eq/refl();", ""),
+        ("def _is: Eq()(back, 3) = Eq/refl();", ""),
         ("Nat/to_str(back)", "back"),
     ])
     .by_elaborator_in("/back", |error| {
@@ -380,9 +380,9 @@ fn a_proof_of_a_falsehood_read_off_a_loops_carrier_is_refused_at_the_loop() {
         | box(p : /std/Bool/True)
         end
 
-        let forge(n : /std/Nat) -> Box => Box/box(/std/Bool/True/qed());
+        def forge(n : /std/Nat) -> Box => Box/box(/std/Bool/True/qed());
 
-        let boom : /std/Bool/True =
+        def boom : /std/Bool/True =
             match forge(0)
             | box(p) => p
             end;
@@ -394,7 +394,7 @@ fn a_proof_of_a_falsehood_read_off_a_loops_carrier_is_refused_at_the_loop() {
     .refused(&[
         ("box(p : /std/Bool/True)", "box(p : /std/Bool/False)"),
         ("Box/box(/std/Bool/True/qed());", "forge(n + 1);"),
-        ("let boom : /std/Bool/True", "let boom : /std/Bool/False"),
+        ("def boom : /std/Bool/True", "def boom : /std/Bool/False"),
     ])
     .for_no_value("/forge");
 }
@@ -407,7 +407,7 @@ fn a_recursion_through_a_local_function_does_not_descend() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let f(n : Nat) -> True =>
+        def f(n : Nat) -> True =>
             (() => let g(m : Nat) -> True => True/qed(); g)()(n);
 
         let held = f;
@@ -433,13 +433,13 @@ fn a_local_function_that_does_not_call_back_is_no_call() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let outer(n : Nat) -> True =>
+        def outer(n : Nat) -> True =>
             match n
             | 0 => True/qed()
             | p + 1 => (() => let keep(t : True) -> True => t; keep)()(outer(p))
             end;
 
-        let proved : True = outer(3);
+        def proved : True = outer(3);
 
         /std/print("kept")
         "#,
@@ -483,9 +483,9 @@ fn a_bound_is_discharged_through_a_count_over_a_list_holding_a_loop() {
     let source = r#"
         use /std/{Nat, List, Io}
 
-        let spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
+        def spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
 
-        let all_counted(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
+        def all_counted(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
             match actions
             | [] => Io/pure(List/Sized/nil())
             | [a, ..more] =>
@@ -494,7 +494,7 @@ fn a_bound_is_discharged_through_a_count_over_a_list_holding_a_loop() {
                 Io/pure(List/Sized/cons(x, rest))
             end;
 
-        let first() -> Io(Nat) =>
+        def first() -> Io(Nat) =>
             let answers = all_counted([spin(1), Io/pure(2), Io/pure(3)])!;
             Io/pure(List/get(answers.list, 2));
 
@@ -515,13 +515,13 @@ fn a_proof_may_hold_a_call_of_a_row_that_does_not_return() {
 
         foreign abort(Byte) -> Never;
 
-        pub let spin(n: Nat) -> Io(Nat) => spin(n);
+        pub def spin(n: Nat) -> Io(Nat) => spin(n);
 
-        pub let of_io(_: Io(Nat)) -> True => True/qed();
+        pub def of_io(_: Io(Nat)) -> True => True/qed();
 
-        pub let of_call(_: (Byte, Byte) -> Io(Nat)) -> True => True/qed();
+        pub def of_call(_: (Byte, Byte) -> Io(Nat)) -> True => True/qed();
 
-        pub let p: True = ${proof};
+        pub def p: True = ${proof};
 
         /std/print("ok")
         "#,
@@ -548,17 +548,17 @@ fn a_proof_handed_a_loop_at_an_empty_type_is_refused_at_the_loop() {
         induct Empty: Type
         end
 
-        let ex_falso(@e: Empty) -> False => match e end;
+        def ex_falso(@e: Empty) -> False => match e end;
 
-        let held(e: Empty) -> False => ex_falso(@e);
+        def held(e: Empty) -> False => ex_falso(@e);
 
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[(
-        "let held(e: Empty) -> False => ex_falso(@e);",
-        "let loop(u: {}) -> Empty => loop(u);\n\n        let held: False = ex_falso(@loop(()));",
+        "def held(e: Empty) -> False => ex_falso(@e);",
+        "def loop(u: {}) -> Empty => loop(u);\n\n        def held: False = ex_falso(@loop(()));",
     )])
     .for_no_value("/loop");
 }
@@ -575,15 +575,15 @@ fn a_match_stuck_on_a_loop_at_an_instance_no_case_builds_is_refused_at_the_loop(
         | c(): (0)
         end
 
-        let held(x: F(1)) -> False => match x end;
+        def held(x: F(1)) -> False => match x end;
 
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[(
-        "let held(x: F(1)) -> False => match x end;",
-        "let loop(u: {}) -> F(1) => loop(u);\n\n        let held: False = match loop(()) end;",
+        "def held(x: F(1)) -> False => match x end;",
+        "def loop(u: {}) -> F(1) => loop(u);\n\n        def held: False = match loop(()) end;",
     )])
     .for_no_value("/loop");
 }
@@ -594,17 +594,17 @@ fn a_looping_proof_is_accepted_within_a_small_budget() {
     let alone = "use /std/{Nat}
 use /std/Bool/{True}
 
-let go(m: Nat) -> True => go(m);
-pub let outer(n: Nat) -> True => go(n);
+def go(m: Nat) -> True => go(m);
+pub def outer(n: Nat) -> True => go(n);
 
 /std/print(\"ok\")
 ";
     let grouped = "use /std/{Nat}
 use /std/Bool/{True}
 
-let go(m: Nat) -> True => go(m);
-pub let outer(n: Nat) -> True => match n | 0 => go(n) | k + 1 => inner(k) end;
-let inner(n: Nat) -> True => outer(n);
+def go(m: Nat) -> True => go(m);
+pub def outer(n: Nat) -> True => match n | 0 => go(n) | k + 1 => inner(k) end;
+def inner(n: Nat) -> True => outer(n);
 
 /std/print(\"ok\")
 ";
@@ -641,11 +641,11 @@ pub struct Less: Type { lt: (Nat) -> Bool }
 
 pub struct Order: Type { less: Less, ord: (Nat) -> Nat }
 
-pub let less(k: Nat) -> Less =>
+pub def less(k: Nat) -> Less =>
     Less { lt = (n) => match k | 0 => order(k).ord(n) == 0 | j + 1 => order(j).less.lt(n) end };
-let order(k: Nat) -> Order => Order { less = less(k), ord = (n) => n };
+def order(k: Nat) -> Order => Order { less = less(k), ord = (n) => n };
 
-pub let Small(n: Nat) -> /std/Bool/True =>
+pub def Small(n: Nat) -> /std/Bool/True =>
     match less(n).lt(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
 
 /std/print(\"ok\")
@@ -675,7 +675,7 @@ pub let Small(n: Nat) -> /std/Bool/True =>
 // A law proved by the witness that states it is a circle the prover closes, since neither declaration writes it: `law`'s `prove()` crosses its hypothesis by the laws of `==` at `Task`, which are `law` itself. Taken, two tasks of one rank would be one; it is refused for proving an equation of which no value is found. The control's laws are derived.
 #[test]
 fn a_law_the_prover_answers_by_the_witness_that_states_it_is_refused() {
-    let law = "let law(a: Task, b: Task, h: Holds(a == b)) -> Eq()(a, b) => prove();";
+    let law = "def law(a: Task, b: Task, h: Holds(a == b)) -> Eq()(a, b) => prove();";
     let derived = "satisfy Eql/Lawful(Task) { .. }";
     let stated = "satisfy Eql/Lawful(Task) { eq(a, b, h) => law(a, b, h), refl(a) => Eql/Lawful/refl(a.rank) }";
     for [first, second] in [[law, derived], [derived, law]] {
@@ -719,14 +719,14 @@ fn a_circle_is_told_with_the_calls_that_go_round() {
         use /std/ops/{Eql}
 
         induct Tree: pub Type | leaf() | node(Tree, Tree) end
-        let same(a: Tree, b: Tree) -> Bool =>
+        def same(a: Tree, b: Tree) -> Bool =>
             match a
             | leaf() => match b | leaf() => true | node(_, _) => false end
             | node(l, r) => match b | leaf() => false | node(s, u) => same(l, s) && same(r, u) end
             end;
         satisfy Eql(Tree) { eql = same }
-        let reflexive(a: Tree) -> Holds(a == a) => Eql/Lawful/refl(a);
-        let law(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) =>
+        def reflexive(a: Tree) -> Holds(a == a) => Eql/Lawful/refl(a);
+        def law(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) =>
             match a
             | leaf() => match b | leaf() => Eq/refl() | node(_, _) => match h end end
             | node(l, r) =>
@@ -758,25 +758,25 @@ fn a_circle_is_told_with_the_calls_that_go_round() {
 fn a_member_may_take_an_argument_at_a_type_of_its_own_recursion() {
     for (hold, type_, held, answer, value) in [
         (
-            "let hold(@A: Type, _x: A) -> Type => Nat;",
-            "let T(n: Nat) -> Type",
+            "def hold(@A: Type, _x: A) -> Type => Nat;",
+            "def T(n: Nat) -> Type",
             "hold(val)",
             "Nat",
-            "let val(n: Nat, a: T(n)) -> T(n) => val(n, a);",
+            "def val(n: Nat, a: T(n)) -> T(n) => val(n, a);",
         ),
         (
-            "let hold(@A: Type, _x: A) -> Type => Nat;",
-            "let T(n: Nat) -> Type",
+            "def hold(@A: Type, _x: A) -> Type => Nat;",
+            "def T(n: Nat) -> Type",
             "hold(val)",
             "Nat",
-            "let val(n: Nat, a: T(n)) -> {T(n), Nat} => (val(n, a).0, 1);",
+            "def val(n: Nat, a: T(n)) -> {T(n), Nat} => (val(n, a).0, 1);",
         ),
         (
-            "let hold(@A: Prop, _x: A, P: Prop) -> Prop => P;",
-            "let T(n: Nat, P: Prop) -> Prop",
+            "def hold(@A: Prop, _x: A, P: Prop) -> Prop => P;",
+            "def T(n: Nat, P: Prop) -> Prop",
             "hold(val, P)",
             "P",
-            "let val(n: Nat, P: Prop, a: T(n, P)) -> T(n, P) => val(n, P, a);",
+            "def val(n: Nat, P: Prop, a: T(n, P)) -> T(n, P) => val(n, P, a);",
         ),
     ] {
         for body in [held, answer] {
@@ -805,9 +805,9 @@ fn a_member_may_take_an_argument_at_a_type_of_its_own_recursion() {
 fn a_type_may_be_made_of_a_function_that_takes_a_value_at_it() {
     let source = r#"
         use /std/{Nat}
-        let sized(_f: (T) -> Nat) -> Type => Nat;
-        let T: Type = sized(val);
-        let val(_x: T) -> Nat => 1;
+        def sized(_f: (T) -> Nat) -> Type => Nat;
+        def T: Type = sized(val);
+        def val(_x: T) -> Nat => 1;
         /std/print("held")
         "#;
 

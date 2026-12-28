@@ -126,7 +126,7 @@ test a_decision_of_every_number_below_a_bound_is_decided_at_each =>
             Nat/all_below(0, (_) => false))]);
 
 -- A fact the logic reads of no operation is had of every byte by running it: the low bit of a number, which no law of `and` states, is at most one.
-let _a_fact_of_every_byte_is_decided_by_running_it(
+def _a_fact_of_every_byte_is_decided_by_running_it(
     n: Nat,
     under: Holds(n < 256),
 ) -> Holds(Nat/and(n, 1) <= 1) =>

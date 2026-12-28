@@ -6,31 +6,31 @@ use /std/Bool/{True, Holds}
 
 -- `+` is defined on the two forms [`Int/view`] names: widened naturals add as naturals, two negatives add one below, and a widened natural beside a negative is a difference of two widened naturals, which `-`'s definition takes on. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
 --- Two widened naturals: `of_nat(a) + of_nat(b)` is `of_nat(a + b)`.
-pub let nonneg_nonneg(a: Nat, b: Nat) -> Eq()(Int/of_nat(a) + Int/of_nat(b), Int/of_nat(a + b)) =>
+pub def nonneg_nonneg(a: Nat, b: Nat) -> Eq()(Int/of_nat(a) + Int/of_nat(b), Int/of_nat(a + b)) =>
     Eq/refl();
 
 --- A widened natural and a negative: `of_nat(a) + (-1 - of_nat(b))` is `of_nat(a) - of_nat(b + 1)`.
-pub let nonneg_neg(
+pub def nonneg_neg(
     a: Nat,
     b: Nat,
 ) -> Eq()(Int/of_nat(a) + (-1 - Int/of_nat(b)), Int/of_nat(a) - Int/of_nat(b + 1)) =>
     Eq/refl();
 
 --- A negative and a widened natural: `(-1 - of_nat(a)) + of_nat(b)` is `of_nat(b) - of_nat(a + 1)`.
-pub let neg_nonneg(
+pub def neg_nonneg(
     a: Nat,
     b: Nat,
 ) -> Eq()(-1 - Int/of_nat(a) + Int/of_nat(b), Int/of_nat(b) - Int/of_nat(a + 1)) =>
     Eq/refl();
 
 --- Two negatives: `(-1 - of_nat(a)) + (-1 - of_nat(b))` is `-1 - of_nat((a + b) + 1)`.
-pub let neg_neg(
+pub def neg_neg(
     a: Nat,
     b: Nat,
 ) -> Eq()(-1 - Int/of_nat(a) + (-1 - Int/of_nat(b)), -1 - Int/of_nat(a + b + 1)) =>
     Eq/refl();
 
-let of_nats_nonneg(
+def of_nats_nonneg(
     a: Nat,
     b: Nat,
     c: Nat,
@@ -49,7 +49,7 @@ let of_nats_nonneg(
         end
     end;
 
-let of_nats_neg(
+def of_nats_neg(
     a: Nat,
     b: Nat,
     c: Nat,
@@ -69,7 +69,7 @@ let of_nats_neg(
     end;
 
 --- Two differences add componentwise: `(a - b) + (c - e)` is `(a + c) - (b + e)`, over widened naturals.
-pub let of_nats(
+pub def of_nats(
     a: Nat,
     b: Nat,
     c: Nat,
@@ -87,7 +87,7 @@ pub let of_nats(
     end;
 
 --- Subtracting and adding back cancel: `(x - y) + y` is `x`.
-pub let sub_cancel(x: Int, y: Int) -> Eq()(x - y + y, x) =>
+pub def sub_cancel(x: Int, y: Int) -> Eq()(x - y + y, x) =>
     Int/sub/by_nats(
         @(x: Int) => Eq()(x - y + y, x),
         (a: Nat, b: Nat) =>
@@ -113,7 +113,7 @@ pub let sub_cancel(x: Int, y: Int) -> Eq()(x - y + y, x) =>
         x);
 
 --- A sum of two integers no less than zero is no less than zero.
-pub let nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0 <= x + y) =>
+pub def nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0 <= x + y) =>
     match Int/view(x)
     | neg(_) => match p end
     | nonneg(_) =>
@@ -124,15 +124,15 @@ pub let nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0
     end;
 
 --- Adding nought: `x + +0` is `x`.
-pub let zero(x: Int) -> Eq()(x + +0, x) =>
+pub def zero(x: Int) -> Eq()(x + +0, x) =>
     match Int/view(x) | nonneg(_) | neg(_) => Eq/refl() end;
 
 --- Nought on the left: `+0 + x` is `x`.
-pub let zero_l(x: Int) -> Eq()(+0 + x, x) =>
+pub def zero_l(x: Int) -> Eq()(+0 + x, x) =>
     Eq/trans(comm(+0, x), zero(x));
 
 --- Commutativity: `x + y` is `y + x`.
-pub let comm(x: Int, y: Int) -> Eq()(x + y, y + x) =>
+pub def comm(x: Int, y: Int) -> Eq()(x + y, y + x) =>
     Int/sub/by_nats(
         @(x: Int) => Eq()(x + y, y + x),
         (a: Nat, b: Nat) =>
@@ -148,7 +148,7 @@ pub let comm(x: Int, y: Int) -> Eq()(x + y, y + x) =>
         x);
 
 --- Associativity: `(x + y) + z` is `x + (y + z)`.
-pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x + y + z, x + (y + z)) =>
+pub def assoc(x: Int, y: Int, z: Int) -> Eq()(x + y + z, x + (y + z)) =>
     Int/sub/by_nats(
         @(x: Int) => Eq()(x + y + z, x + (y + z)),
         (a: Nat, b: Nat) =>
@@ -165,7 +165,7 @@ pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x + y + z, x + (y + z)) =>
                 y),
         x);
 
-let assoc_of_nats(
+def assoc_of_nats(
     a: Nat,
     b: Nat,
     c: Nat,
@@ -194,13 +194,13 @@ let assoc_of_nats(
             Eq/sym(right)));
 
 --- A summand passes the one after it: `x + (y + z)` is `y + (x + z)`.
-pub let comm_l(x: Int, y: Int, z: Int) -> Eq()(x + (y + z), y + (x + z)) =>
+pub def comm_l(x: Int, y: Int, z: Int) -> Eq()(x + (y + z), y + (x + z)) =>
     Eq/trans(
         Eq/sym(assoc(x, y, z)),
         Eq/trans(Eq/cong((t: Int) => t + z, comm(x, y)), assoc(y, x, z)));
 
 --- The middle summands of two sums trade places: `(w + x) + (y + z)` is `(w + y) + (x + z)`.
-pub let interchange(w: Int, x: Int, y: Int, z: Int) -> Eq()(w + x + (y + z), w + y + (x + z)) =>
+pub def interchange(w: Int, x: Int, y: Int, z: Int) -> Eq()(w + x + (y + z), w + y + (x + z)) =>
     Eq/trans(
         assoc(w, x, y + z),
         Eq/trans(Eq/cong((t: Int) => w + t, comm_l(x, y, z)), Eq/sym(assoc(w, y, x + z))));

@@ -1,124 +1,124 @@
 mod tests
 
-pub use /sys/{let Nat}
+pub use /sys/{def Nat}
 pub use /sys/Nat/{succ, div, rem, ge}
 
 --- A sum, which brings a successor out of either operand, and its laws.
 pub mod add
-pub use add/{let add}
+pub use add/{def add}
 
 --- A product, by recursion on its first operand, and its laws.
 pub mod mul
-pub use mul/{let mul}
+pub use mul/{def mul}
 
 --- A difference that stops at nought, by recursion on its second operand.
 pub mod sub
-pub use sub/{let sub}
+pub use sub/{def sub}
 
 --- Whether two naturals are one, decided by peeling a successor from both.
 pub mod eql
-pub use eql/{let eql}
+pub use eql/{def eql}
 
 -- Proved by recursion on the numbers rather than on evidence: one more on each side of a decided comparison cancels, so the hypothesis about `a + 1` and `b + 1` already is the one about `a` and `b`.
 --- The laws of `a < b`, and its crossings with `a <= b`.
 pub mod lt
-pub use lt/{let lt}
+pub use lt/{def lt}
 
 --- The laws of `a <= b`.
 ---
 --- Decided, so a guard already taken discharges it for free; a proof that has to recurse walks the numbers, as `lt`'s do.
 pub mod le
-pub use le/{let le}
+pub use le/{def le}
 
 --- The smaller of two naturals, and its laws under a hypothesis.
 ---
 --- `min` is a match on `a <= b`, so it computes where that comparison reduces, in an arm of a match on it too, and conversion decides nothing else of it. It reads no hypothesis, so under one on `a <= b` these laws do the rewriting.
 pub mod min
-pub use min/{let min}
+pub use min/{def min}
 
 --- The larger of two naturals, and its laws under a hypothesis.
 pub mod max
-pub use max/{let max}
+pub use max/{def max}
 
 --- A power, and its laws.
 ---
 --- `pow` takes a case on its exponent: to nought it is one and to a successor the base times the power before it, so a literal in the exponent is that many factors. Conversion decides nothing else of it, and each law here is an induction on an exponent: a power of a sum, of one, of a power, of a product, and that a power of a positive base is positive, which a quotient by a power cites.
 pub mod pow
-pub use pow/{let pow}
+pub use pow/{def pow}
 
 --- A left shift, and splitting its count.
 ---
 --- A shift is a power of two times its value, so it steps as that product does and by nothing of its own; the lemma here splits a count at a smaller one, which only a hypothesis allows.
 pub mod shl
-pub use shl/{let shl}
+pub use shl/{def shl}
 
 --- A right shift, the quotient by a power of two, and its laws.
 ---
 --- `shr` takes a case on its count, and at a successor on whether the power of two at it fits the value, so it computes where those reduce, in an arm of a match on one too, and conversion decides nothing else of it.
 pub mod shr
-pub use shr/{let shr}
+pub use shr/{def shr}
 
 --- The bits two naturals share, and its laws.
 ---
 --- `and` takes a case on each operand being nought and then on their halves, so it computes where those tests reduce, in an arm of a match on one too, and conversion decides nothing else of it.
 pub mod and
-pub use and/{let and}
+pub use and/{def and}
 
 --- The bits either of two naturals has, and its laws, by the cases `and` takes.
 pub mod or
-pub use or/{let or}
+pub use or/{def or}
 
 --- The bits exactly one of two naturals has, and its laws, by the cases `and` takes.
 pub mod xor
-pub use xor/{let xor}
+pub use xor/{def xor}
 
 --- The exponent of the highest power of two not above a positive number, with the bounds that make it that.
 pub mod log2
-pub use log2/{let log2}
+pub use log2/{def log2}
 
 --- A natural's length in bits, found by widths where it is long, and its law.
 pub mod bit_length
-pub use bit_length/{let bit_length}
+pub use bit_length/{def bit_length}
 
 --- The order of two naturals, and its laws.
 pub mod ord
-pub use ord/{let ord}
+pub use ord/{def ord}
 
 --- A natural's encoding in the order of the numbers, with the laws that say so.
 pub mod hash
-pub use hash/{let hash}
+pub use hash/{def hash}
 
 --- Recursion on a measure that descends, by a bound the measure fits under.
 pub mod descend
-pub use descend/{let descend}
+pub use descend/{def descend}
 
 --- Whether a decision holds of every number below a bound, and that it then holds of each.
 pub mod all_below
-pub use all_below/{let all_below}
+pub use all_below/{def all_below}
 
 --- A number below another, with the proof that it is.
 pub mod Below
-pub use Below/{let Below}
+pub use Below/{def Below}
 
 --- Division with remainder, certified: `of` hands back the quotient and remainder `/` and `%` compute, with Euclid's identity and the remainder's bound.
 pub mod DivMod
-pub use DivMod/{let DivMod}
+pub use DivMod/{def DivMod}
 
 --- That `d` divides `n`, with its laws beneath.
 pub mod Divides
-pub use Divides/{let Divides}
+pub use Divides/{def Divides}
 
 --- A greatest common divisor with its proofs: it divides both operands, and every common divisor divides it.
 pub mod Gcd
-pub use Gcd/{let Gcd}
+pub use Gcd/{def Gcd}
 
 --- That two numbers share no divisor but one, with Euclid's lemma and the reduced fraction beneath.
 pub mod Coprime
-pub use Coprime/{let Coprime}
+pub use Coprime/{def Coprime}
 
 --- A positive number as an odd part at a binary scale, with the proof that no other pair rebuilds it.
 pub mod Scale
-pub use Scale/{let Scale}
+pub use Scale/{def Scale}
 
 --- The laws a proof the elaborator writes from the facts in scope cites at `Nat`: a `pub` inside it reaches all of `Nat` and no further.
 mod linear
@@ -130,7 +130,7 @@ use /std/Bool/{True, Holds}
 --- That `n` is not zero, decided — what `/` and `%` on `Nat` ask of a divisor, as `Int`'s do of theirs.
 ---
 --- A law that states a quotient or a remainder asks this of its divisor too, so each division it states holds the proof it was handed. Handed `0 < n`, each would hold one written from it.
-pub let NonZero(n: Nat) -> Prop =>
+pub def NonZero(n: Nat) -> Prop =>
     Holds(n != 0);
 
 satisfy Eql(Nat) {
@@ -142,7 +142,7 @@ satisfy Eql/Lawful(Nat) {
     refl = eql_refl,
 }
 
-let eql_refl(n: Nat) -> Holds(eql(n, n)) =>
+def eql_refl(n: Nat) -> Holds(eql(n, n)) =>
     match n | 0 => True/qed() | np + 1 => eql_refl(np) end;
 
 satisfy Add(Nat) {
@@ -170,12 +170,12 @@ satisfy Rem(Nat) {
 }
 
 --- The decimal digit of `d` modulo ten.
-let single_digit(d: Nat) -> Str =>
+def single_digit(d: Nat) -> Str =>
     let split = DivMod/of(d, 10);
     Str/of_char(Char/of_hex_digit(d % 10));
 
 -- The `count` low digits of `n`, zeros ahead.
-let low_digits(n: Nat, count: Nat) -> Str =>
+def low_digits(n: Nat, count: Nat) -> Str =>
     match count
     | 0 => ""
     | before + 1 =>
@@ -184,7 +184,7 @@ let low_digits(n: Nat, count: Nat) -> Str =>
     end;
 
 --- The decimal digits of `n`.
-pub let to_str(n: Nat) -> Str =>
+pub def to_str(n: Nat) -> Str =>
     match
     | n < 10 => single_digit(n)
     | n < 1000000000 =>
@@ -198,7 +198,7 @@ pub let to_str(n: Nat) -> Str =>
     end;
 
 -- Nine digits a step: `part` holds those read since the last, and `scale` ten to how many they are, so the whole number is multiplied a ninth as often. A digit is one byte, and a byte of a longer character is none.
-let digits_from(b: Bytes, whole: Nat, part: Nat, scale: Nat) -> Option(Nat) =>
+def digits_from(b: Bytes, whole: Nat, part: Nat, scale: Nat) -> Option(Nat) =>
     match b
     | 0x[] => Option/some(whole * scale + part)
     | 0x[h, ..t] =>
@@ -216,26 +216,26 @@ let digits_from(b: Bytes, whole: Nat, part: Nat, scale: Nat) -> Option(Nat) =>
 
 -- No bound here: one would answer a numeral too long with the `none` of a text that is no numeral, and leave a program that needs more digits no function.
 --- The number a nonempty run of decimal digits spells, or `none` for any other text. A run of any length is read whole, so a program bounds the text it does not trust.
-pub let try_of_str(s: Str) -> Option(Nat) =>
+pub def try_of_str(s: Str) -> Option(Nat) =>
     match Str/is_empty(s)
     | true => Option/none()
     | false => digits_from(Str/to_bytes(s), 0, 0, 1)
     end;
 
 --- `a - 1`, and `0` at zero.
-pub let pred(a: Nat) -> Nat =>
+pub def pred(a: Nat) -> Nat =>
     a - 1;
 
 --- The greatest common divisor, with `gcd(a, 0)` as `a`, so `gcd(0, 0)` is `0`. It is [`Gcd/of`]'s value: a type may mention it, and its laws are `Gcd`'s.
-pub let gcd(a: Nat, b: Nat) -> Nat =>
+pub def gcd(a: Nat, b: Nat) -> Nat =>
     Gcd/of(a, b).value;
 
 --- The least common multiple, with `lcm(0, 0)` as `0`.
-pub let lcm(a: Nat, b: Nat) -> Nat =>
+pub def lcm(a: Nat, b: Nat) -> Nat =>
     match gcd(a, b) | 0 => 0 | g + 1 => a * b / (g + 1) end;
 
 -- Newton's iteration for the root of `n`, from an `x` no smaller than the root. It goes on only where the next is smaller, which it descends on.
-let sqrt_from(n: Nat, x: Nat) -> Nat =>
+def sqrt_from(n: Nat, x: Nat) -> Nat =>
     descend(
         (x: Nat) => x,
         (_: Nat) => Nat,
@@ -251,28 +251,28 @@ let sqrt_from(n: Nat, x: Nat) -> Nat =>
 --- The floor of the square root.
 ---
 --- Newton's iteration from a power of two above the root, so the cost grows with the root's bit width rather than the root: counting up would take `2⁶⁴` steps for a 128-bit `n`.
-pub let sqrt(n: Nat) -> Nat =>
+pub def sqrt(n: Nat) -> Nat =>
     sqrt_from(n, shl(1, (bit_length(n) + 1) / 2));
 
 --- Whether `n` is even.
-pub let is_even(n: Nat) -> Bool =>
+pub def is_even(n: Nat) -> Bool =>
     n % 2 == 0;
 
 --- How many factors of two a positive `n` holds: [`Scale/of`]'s count.
-pub let trailing_zeros(n: Nat, @ok: Holds(0 < n)) -> Nat =>
+pub def trailing_zeros(n: Nat, @ok: Holds(0 < n)) -> Nat =>
     Scale/of(n).count;
 
 --- A positive `n` with its factors of two divided out, which is odd: `2 * half + 1` for [`Scale/of`]'s half.
-pub let odd_part(n: Nat, @ok: Holds(0 < n)) -> Nat =>
+pub def odd_part(n: Nat, @ok: Holds(0 < n)) -> Nat =>
     2 * Scale/of(n).half + 1;
 
 --- Whether `lo <= c <= hi`.
-pub let in_range(c: Nat, lo: Nat, hi: Nat) -> Bool =>
+pub def in_range(c: Nat, lo: Nat, hi: Nat) -> Bool =>
     lo <= c && c <= hi;
 
 -- Stated over `eql` by name, where `a == b` would read the witness that names this.
 --- `Eql/Lawful`'s law at `Nat`: a decided equality is an equation, by recursion on both sides, since `a + 1 == b + 1` is `a == b` after cancellation.
-let eq_of_eql(a: Nat, b: Nat, h: Holds(eql(a, b))) -> Eq()(a, b) =>
+def eq_of_eql(a: Nat, b: Nat, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     match a
     | 0 =>
         match b

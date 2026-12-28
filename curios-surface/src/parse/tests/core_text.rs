@@ -261,9 +261,9 @@ fn a_program_reads_no_form_of_core_text() {
         assert_eq!(refused_at(error), Some(at), "{source:?}");
     }
     for (source, at) in [
-        ("#{a = b}\nlet a : Nat = 1;\n", 0),
-        ("let /a : Nat = 1;\n", 4),
-        ("let a : Type =\n    #{held = m} Type;\n", 19),
+        ("#{a = b}\ndef a : Nat = 1;\n", 0),
+        ("def /a : Nat = 1;\n", 4),
+        ("def a : Type =\n    #{held = m} Type;\n", 19),
         ("induct /Box: Type\n| box()\nend\n", 7),
     ] {
         let error = source.parse::<Module>().expect_err(source);
@@ -275,14 +275,14 @@ fn a_program_reads_no_form_of_core_text() {
 /// A file's items: each a declaration under its decorator, a definition closed by the `;` it owes and a nominal declaration under its word, a recursion's members naming it alike; a test and a `foreign`; then the entry and the type it states.
 #[test]
 fn a_file_reads_its_items_and_its_entry() {
-    let file = "#{rec = /std/Nat/double}\nlet /std/Nat/double : (n: Nat) -> Nat = (n: Nat) => n;\n#{rec = /std/Nat/double, proof = true}\nlet /Read : Type = Nat;\ninduct /Box: #{level = u} Type\n| box()\nend\nstruct /Pair: (/T) { x: Nat }\ntest /t => x;\nforeign /host_echo(Bytes) -> Bytes;\nmain\n: Nat\n"
+    let file = "#{rec = /std/Nat/double}\ndef /std/Nat/double : (n: Nat) -> Nat = (n: Nat) => n;\n#{rec = /std/Nat/double, proof = true}\ndef /Read : Type = Nat;\ninduct /Box: #{level = u} Type\n| box()\nend\nstruct /Pair: (/T) { x: Nat }\ntest /t => x;\nforeign /host_echo(Bytes) -> Bytes;\nmain\n: Nat\n"
         .parse::<CoreFile>()
         .unwrap();
     let kinds = file
         .items
         .iter()
         .map(|item| match item {
-            CoreItem::Let(definition) => format!("let {}", definition.label),
+            CoreItem::Let(definition) => format!("def {}", definition.label),
             CoreItem::Induct(family) => format!("induct {}", family.label),
             CoreItem::Struct(record) => format!("struct {}", record.label),
             CoreItem::Concept(concept) => format!("concept {}", concept.label),
@@ -293,8 +293,8 @@ fn a_file_reads_its_items_and_its_entry() {
     assert_eq!(
         kinds,
         [
-            "let double",
-            "let Read",
+            "def double",
+            "def Read",
             "induct Box",
             "struct Pair",
             "test t",
@@ -319,7 +319,7 @@ fn a_file_reads_its_items_and_its_entry() {
 /// A declaration of Curios/Core is named by its absolute path, or a witness's identity, never a bare label, and by no path that ends in `_`.
 #[test]
 fn a_declaration_of_core_text_is_named_absolutely() {
-    let report = "let a : Nat = 1;\n"
+    let report = "def a : Nat = 1;\n"
         .parse::<CoreFile>()
         .unwrap_err()
         .format();
@@ -327,13 +327,13 @@ fn a_declaration_of_core_text_is_named_absolutely() {
         report.contains("a declaration of Curios/Core is named by its absolute path"),
         "{report}"
     );
-    let nameless = "let /m/_ : Nat = 1;\n".parse::<CoreFile>().unwrap_err();
+    let nameless = "def /m/_ : Nat = 1;\n".parse::<CoreFile>().unwrap_err();
     assert!(
         nameless.format().contains("`_` is no declaration's name"),
         "{}",
         nameless.format()
     );
-    let file = "#{kind = Witness}\nlet /witness~/Show(Nat) : /Show(Nat) = x;\n"
+    let file = "#{kind = Witness}\ndef /witness~/Show(Nat) : /Show(Nat) = x;\n"
         .parse::<CoreFile>()
         .unwrap();
     let CoreItem::Let(definition) = &file.items[0] else {

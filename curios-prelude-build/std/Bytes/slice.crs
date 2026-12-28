@@ -5,7 +5,7 @@ use /std/Bool/{Holds}
 
 -- `slice` recurses on the run, its start and its count together, so `none`, `cons` and `skip` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the run.
 --- A window of nothing: `slice(b, s, 0)` is `0x[]`.
-pub let none(
+pub def none(
     b: Bytes,
     s: Nat,
     @within: Holds(s <= Bytes/length(b)),
@@ -13,7 +13,7 @@ pub let none(
     Eq/refl();
 
 --- A window opening at the first byte: `slice(0x[h, ..t], 0, n + 1)` is `0x[h, ..slice(t, 0, n)]`.
-pub let cons(
+pub def cons(
     h: Byte,
     t: Bytes,
     n: Nat,
@@ -22,7 +22,7 @@ pub let cons(
     Eq/refl();
 
 --- A window opening past the first byte: `slice(0x[h, ..t], s + 1, n)` is `slice(t, s, n)`.
-pub let skip(
+pub def skip(
     h: Byte,
     t: Bytes,
     s: Nat,
@@ -32,7 +32,7 @@ pub let skip(
     Eq/refl();
 
 --- A window is as long as it is asked to be: `length(slice(b, s, n))` is `n`.
-pub let length(
+pub def length(
     b: Bytes,
     s: Nat,
     n: Nat,
@@ -52,7 +52,7 @@ pub let length(
     end;
 
 --- The window of a whole run is the run: `slice(b, 0, length(b))` is `b`.
-pub let whole(b: Bytes) -> Eq()(slice(b, 0, Bytes/length(b)), b) =>
+pub def whole(b: Bytes) -> Eq()(slice(b, 0, Bytes/length(b)), b) =>
     match b
     | 0x[] => Eq/refl()
     | 0x[h, ..t] => Eq/cong((r: Bytes) => 0x[h, ..r], whole(t))

@@ -53,14 +53,14 @@ fn anew(unit: &PreparedText) -> Vec<String> {
 fn a_declaration_lowered_again_stands_where_it_stood() {
     let root = written(
         "again",
-        "pub let x: Type = Type;\n\npub let y: Type = Type;\n\npub let z: Type = Type;\n",
+        "pub def x: Type = Type;\n\npub def y: Type = Type;\n\npub def z: Type = Type;\n",
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (first, whole) = edited(
         &root,
-        "pub let x: Type = Type;\n\npub let y: Type = x;\n\npub let z: Type = Type;\n",
+        "pub def x: Type = Type;\n\npub def y: Type = x;\n\npub def z: Type = Type;\n",
         &baseline,
     );
     assert_eq!(first.core(), whole.core());
@@ -68,7 +68,7 @@ fn a_declaration_lowered_again_stands_where_it_stood() {
 
     let (second, whole) = edited(
         &root,
-        "pub let x: Type = Type;\n\npub let y: Type = z;\n\npub let z: Type = Type;\n",
+        "pub def x: Type = Type;\n\npub def y: Type = z;\n\npub def z: Type = Type;\n",
         &first,
     );
     assert_eq!(second.core(), whole.core());
@@ -84,14 +84,14 @@ fn a_declaration_lowered_again_stands_where_it_stood() {
 fn a_declaration_moved_ahead_of_another_is_kept_where_it_is_written() {
     let root = written(
         "moved",
-        "pub let x: Type = Type;\n\npub let y: Type = Type;\n\npub let z: Type = Type;\n",
+        "pub def x: Type = Type;\n\npub def y: Type = Type;\n\npub def z: Type = Type;\n",
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
-        "pub let z: Type = Type;\n\npub let x: Type = Type;\n\npub let y: Type = Type;\n",
+        "pub def z: Type = Type;\n\npub def x: Type = Type;\n\npub def y: Type = Type;\n",
         &baseline,
     );
 
@@ -107,14 +107,14 @@ fn a_declaration_moved_ahead_of_another_is_kept_where_it_is_written() {
 fn declarations_added_and_taken_away_leave_the_unit_a_whole_lowering_gives() {
     let root = written(
         "added",
-        "pub let x: Type = Type;\n\npub let y: Type = Type;\n\npub let z: Type = Type;\n",
+        "pub def x: Type = Type;\n\npub def y: Type = Type;\n\npub def z: Type = Type;\n",
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
-        "pub let w: Type = Type;\n\npub let x: Type = Type;\n\npub let v: Type = x;\n\npub let u: Type = v;\n\npub let z: Type = Type;\n",
+        "pub def w: Type = Type;\n\npub def x: Type = Type;\n\npub def v: Type = x;\n\npub def u: Type = v;\n\npub def z: Type = Type;\n",
         &baseline,
     );
 
@@ -235,7 +235,7 @@ fn a_binding_added_reaches_the_modules_that_re_export_it() {
         "glob",
         &[
             ("lib.crs", "pub mod a\npub mod b\n"),
-            ("a.crs", "pub let x: Type = Type;\n"),
+            ("a.crs", "pub def x: Type = Type;\n"),
             ("b.crs", "pub use /lib/a/*\n"),
         ],
     );
@@ -245,7 +245,7 @@ fn a_binding_added_reaches_the_modules_that_re_export_it() {
     let (over, whole) = rewritten(
         &root,
         "a.crs",
-        "pub let x: Type = Type;\n\npub let y: Type = Type;\n",
+        "pub def x: Type = Type;\n\npub def y: Type = Type;\n",
         &baseline,
     );
 
@@ -309,8 +309,8 @@ fn a_module_taken_away_leaves_the_tables() {
         "taken",
         &[
             ("lib.crs", "pub mod a\npub mod b\n"),
-            ("a.crs", "pub let x: Type = Type;\n"),
-            ("b.crs", "pub mod inner {\n    pub let w: Type = Type;\n}\n"),
+            ("a.crs", "pub def x: Type = Type;\n"),
+            ("b.crs", "pub mod inner {\n    pub def w: Type = Type;\n}\n"),
         ],
     );
     let baseline =
@@ -330,14 +330,14 @@ fn a_family_taken_away_takes_its_namespace() {
             ("lib.crs", "pub mod a\n"),
             (
                 "a.crs",
-                "pub induct Colour : pub Type | red() | green() end\n\npub let x: Type = Type;\n",
+                "pub induct Colour : pub Type | red() | green() end\n\npub def x: Type = Type;\n",
             ),
         ],
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
-    let (over, whole) = rewritten(&root, "a.crs", "pub let x: Type = Type;\n", &baseline);
+    let (over, whole) = rewritten(&root, "a.crs", "pub def x: Type = Type;\n", &baseline);
 
     same_unit(&over, &whole);
 }
@@ -358,14 +358,14 @@ fn a_namespace_that_stops_or_starts_being_a_concepts_is_read_again_by_its_reader
                 ("m.crs", first),
                 (
                     "n.crs",
-                    "use /lib/m/{C}\n\npub let through_use : Type = C/meth(@Type);\n",
+                    "use /lib/m/{C}\n\npub def through_use : Type = C/meth(@Type);\n",
                 ),
                 ("p.crs", "pub use /lib/m/{C}\n"),
                 (
                     "q.crs",
-                    "use /lib/p/{C}\n\npub let through_reexport : Type = C/meth(@Type);\n",
+                    "use /lib/p/{C}\n\npub def through_reexport : Type = C/meth(@Type);\n",
                 ),
-                ("r.crs", "pub let absolute : Type = /lib/m/C/meth(@Type);\n"),
+                ("r.crs", "pub def absolute : Type = /lib/m/C/meth(@Type);\n"),
             ],
         );
         let baseline =
@@ -379,7 +379,7 @@ fn a_namespace_that_stops_or_starts_being_a_concepts_is_read_again_by_its_reader
 
 /// The unit `/dep`, declaring `x`, under a directory of its own.
 fn dependency(name: &str) -> (Temporary, PreparedText) {
-    let root = files(name, &[("lib.crs", "pub let x : Type = Type;\n")]);
+    let root = files(name, &[("lib.crs", "pub def x : Type = Type;\n")]);
     let source = RootSource::mounted("dep", RootKind::Ordinary, root.join("lib.crs"), &*root);
     let unit = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
 
@@ -394,7 +394,7 @@ fn a_baseline_lowered_under_another_reach_is_asked_whole() {
         "reach",
         &[
             ("lib.crs", "pub mod a\n"),
-            ("a.crs", "pub let y : Type = /dep/x;\n"),
+            ("a.crs", "pub def y : Type = /dep/x;\n"),
         ],
     );
     let source = library(&root);
@@ -423,7 +423,7 @@ fn a_binding_made_private_is_seen_by_its_module_alone() {
         "private",
         &[
             ("lib.crs", "pub mod a\npub mod b\n"),
-            ("a.crs", "pub let x: Type = Type;\n\npub let y: Type = x;\n"),
+            ("a.crs", "pub def x: Type = Type;\n\npub def y: Type = x;\n"),
             ("b.crs", "pub use /lib/a/{y}\n"),
         ],
     );
@@ -433,7 +433,7 @@ fn a_binding_made_private_is_seen_by_its_module_alone() {
     let (over, whole) = rewritten(
         &root,
         "a.crs",
-        "let x: Type = Type;\n\npub let y: Type = Type;\n\npub let z: Type = y;\n",
+        "def x: Type = Type;\n\npub def y: Type = Type;\n\npub def z: Type = y;\n",
         &baseline,
     );
 
@@ -447,10 +447,10 @@ fn a_re_export_an_edit_adds_is_exported_on_by_the_globs_over_it() {
         "re-export-added",
         &[
             ("lib.crs", "pub mod a\npub mod b\npub mod c\npub mod d\n"),
-            ("a.crs", "pub let x: Type = Type;\n"),
+            ("a.crs", "pub def x: Type = Type;\n"),
             ("b.crs", "pub use /lib/a/*\n"),
             ("c.crs", "pub use /lib/b/*\n"),
-            ("d.crs", "pub let z: Type = Type;\n"),
+            ("d.crs", "pub def z: Type = Type;\n"),
         ],
     );
     let baseline =
@@ -459,7 +459,7 @@ fn a_re_export_an_edit_adds_is_exported_on_by_the_globs_over_it() {
     let (over, whole) = rewritten(
         &root,
         "a.crs",
-        "pub use /lib/d/{z}\n\npub let x: Type = Type;\n",
+        "pub use /lib/d/{z}\n\npub def x: Type = Type;\n",
         &baseline,
     );
 
@@ -473,7 +473,7 @@ fn a_re_export_cycle_an_edit_closes_is_refused_as_a_whole_lowering_refuses_it() 
         (
             "cycle-third",
             "pub mod a\npub mod b\npub mod d\n",
-            "pub let x: Type = Type;\n",
+            "pub def x: Type = Type;\n",
             "pub use /lib/d/{x}\n",
             true,
         ),
@@ -481,13 +481,13 @@ fn a_re_export_cycle_an_edit_closes_is_refused_as_a_whole_lowering_refuses_it() 
             "cycle-own",
             "pub mod a\npub mod b\n",
             "",
-            "pub let x: Type = Type;\n",
+            "pub def x: Type = Type;\n",
             true,
         ),
         (
             "cycle-none",
             "pub mod a\npub mod b\npub mod d\n",
-            "pub let x: Type = Type;\n",
+            "pub def x: Type = Type;\n",
             "pub use /lib/d/{x}\n",
             false,
         ),
@@ -505,7 +505,7 @@ fn a_re_export_cycle_an_edit_closes_is_refused_as_a_whole_lowering_refuses_it() 
             into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
         let edit = match closed {
             true => "pub use /lib/b/{x}\n".to_string(),
-            false => format!("{a}\npub let y: Type = Type;\n"),
+            false => format!("{a}\npub def y: Type = Type;\n"),
         };
 
         let (over, whole) = outcomes(&root, "a.crs", &edit, &baseline);
@@ -522,7 +522,7 @@ fn globs_that_come_to_read_each_other_keep_no_name_of_the_earlier_text() {
         "cycle-glob",
         &[
             ("lib.crs", "pub mod a\npub mod b\n"),
-            ("a.crs", "pub let x: Type = Type;\n"),
+            ("a.crs", "pub def x: Type = Type;\n"),
             ("b.crs", "pub use /lib/a/*\n"),
         ],
     );
@@ -558,7 +558,7 @@ fn refusals(root: &Path, path: &str, text: &str, baseline: &PreparedText) -> (St
 fn a_declaration_lowered_now_exposing_a_private_name_is_refused() {
     let root = written(
         "exposing",
-        "let hidden: Type = Type;\n\npub let shown: Type = Type;\n",
+        "def hidden: Type = Type;\n\npub def shown: Type = Type;\n",
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
@@ -566,7 +566,7 @@ fn a_declaration_lowered_now_exposing_a_private_name_is_refused() {
     let (over, whole) = refusals(
         &root,
         "a.crs",
-        "let hidden: Type = Type;\n\npub let shown(x: hidden) -> Type => Type;\n",
+        "def hidden: Type = Type;\n\npub def shown(x: hidden) -> Type => Type;\n",
         &baseline,
     );
 
@@ -578,7 +578,7 @@ fn a_declaration_lowered_now_exposing_a_private_name_is_refused() {
 fn a_name_made_private_refuses_what_exposes_it() {
     let root = written(
         "hidden",
-        "pub let hidden: Type = Type;\n\npub let shown(x: hidden) -> Type => Type;\n",
+        "pub def hidden: Type = Type;\n\npub def shown(x: hidden) -> Type => Type;\n",
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
@@ -586,7 +586,7 @@ fn a_name_made_private_refuses_what_exposes_it() {
     let (over, whole) = refusals(
         &root,
         "a.crs",
-        "let hidden: Type = Type;\n\npub let shown(x: hidden) -> Type => Type;\n",
+        "def hidden: Type = Type;\n\npub def shown(x: hidden) -> Type => Type;\n",
         &baseline,
     );
 
@@ -609,14 +609,14 @@ fn witnessed(rest: &str) -> String {
 fn a_witness_no_edit_reaches_keeps_its_name() {
     let root = written(
         "witness-kept",
-        &witnessed("satisfy Show(Foo) { show = Foo { } }\n\npub let x: Type = Type;\n"),
+        &witnessed("satisfy Show(Foo) { show = Foo { } }\n\npub def x: Type = Type;\n"),
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
-        &witnessed("satisfy Show(Foo) { show = Foo { } }\n\npub let x: Type = Foo;\n"),
+        &witnessed("satisfy Show(Foo) { show = Foo { } }\n\npub def x: Type = Foo;\n"),
         &baseline,
     );
 
@@ -629,14 +629,14 @@ fn a_witness_no_edit_reaches_keeps_its_name() {
 fn a_witness_whose_key_read_moved_is_named_again() {
     let root = written(
         "witness-rekeyed",
-        &witnessed("pub let Shown: Type = Foo;\n\nsatisfy Show(Shown) { show = Foo { } }\n"),
+        &witnessed("pub def Shown: Type = Foo;\n\nsatisfy Show(Shown) { show = Foo { } }\n"),
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
-        &witnessed("pub let Shown: Type = Bar;\n\nsatisfy Show(Shown) { show = Foo { } }\n"),
+        &witnessed("pub def Shown: Type = Bar;\n\nsatisfy Show(Shown) { show = Foo { } }\n"),
         &baseline,
     );
 
@@ -648,7 +648,7 @@ fn a_witness_whose_key_read_moved_is_named_again() {
 fn a_witness_whose_key_is_spelled_no_longer_takes_back_the_name_it_is_lowered_under() {
     let shown = |shown: &str| {
         witnessed(&fill!(
-            "pub let Shown: Type = ${shown};\n\nsatisfy Show(Bar) { show = Bar { } }\n\nsatisfy Show(Shown) { show = Foo { } }\n",
+            "pub def Shown: Type = ${shown};\n\nsatisfy Show(Bar) { show = Bar { } }\n\nsatisfy Show(Shown) { show = Foo { } }\n",
             shown
         ))
     };
@@ -666,7 +666,7 @@ fn a_witness_whose_key_is_spelled_no_longer_takes_back_the_name_it_is_lowered_un
 fn witnesses_that_take_each_others_names_keep_what_each_minted() {
     let declared = |first: &str, second: &str| {
         fill!(
-            "pub concept Show(A: Type): pub Type { show: A }\n\npub struct Foo: pub Type { }\n\npub struct Bar: pub Type { }\n\npub struct Baz: pub Type { }\n\npub let First: Type = ${first};\n\npub let Second: Type = ${second};\n\n",
+            "pub concept Show(A: Type): pub Type { show: A }\n\npub struct Foo: pub Type { }\n\npub struct Bar: pub Type { }\n\npub struct Baz: pub Type { }\n\npub def First: Type = ${first};\n\npub def Second: Type = ${second};\n\n",
             first,
             second
         )
@@ -793,15 +793,15 @@ fn same_zeros(name: &str, first: &str, edits: &[&str]) {
 /// An import a kept declaration reads nothing through, one of its binders hiding it, is unused over a baseline as whole: where the declaration is asked again, its own file written, and where it is kept unasked, another file written. One that reads the import uses it both ways.
 #[test]
 fn an_import_only_a_binder_hides_is_unused_where_its_declaration_is_kept() {
-    let exporting = "pub let x: Type = Type;\n";
+    let exporting = "pub def x: Type = Type;\n";
     for (name, declared, unused) in [
-        ("lint-hidden", "pub let f(x: Type) -> Type => x;\n", true),
-        ("lint-read", "pub let f: Type = x;\n", false),
+        ("lint-hidden", "pub def f(x: Type) -> Type => x;\n", true),
+        ("lint-read", "pub def f: Type = x;\n", false),
     ] {
         let importing = format!("use /lib/a/{{x}}\n\n{declared}");
         for (edited, text) in [
-            ("b.crs", format!("{importing}\npub let g: Type = Type;\n")),
-            ("a.crs", format!("{exporting}\npub let g: Type = Type;\n")),
+            ("b.crs", format!("{importing}\npub def g: Type = Type;\n")),
+            ("a.crs", format!("{exporting}\npub def g: Type = Type;\n")),
         ] {
             let root = files(
                 &format!("{name}-{}", &edited[..1]),
@@ -830,7 +830,7 @@ fn an_import_only_a_binder_hides_is_unused_where_its_declaration_is_kept() {
 /// A name a module's scope gains under a kept declaration's binder is hidden by it, over a baseline as whole: the scope bound nothing there when the declaration was lowered, which is an answer the edit moves. An import of any other name hides nothing.
 #[test]
 fn a_name_gained_under_a_binder_is_hidden_by_it() {
-    let declared = "pub let f(x: Type) -> Type => x;\n";
+    let declared = "pub def f(x: Type) -> Type => x;\n";
     for (name, imported, hides) in [("gained-hidden", "x", 1), ("gained-apart", "y", 0)] {
         let root = files(
             name,
@@ -838,7 +838,7 @@ fn a_name_gained_under_a_binder_is_hidden_by_it() {
                 ("lib.crs", "pub mod a\npub mod b\n"),
                 (
                     "a.crs",
-                    "pub let x: Type = Type;\n\npub let y: Type = Type;\n",
+                    "pub def x: Type = Type;\n\npub def y: Type = Type;\n",
                 ),
                 ("b.crs", declared),
             ],
@@ -869,10 +869,10 @@ fn a_name_gained_under_a_binder_is_hidden_by_it() {
 fn a_declaration_its_reader_drops_becomes_unused() {
     same_zeros(
         "lint-dropped",
-        "let helper: Type = Type;\n\npub let x: Type = helper;\n",
+        "def helper: Type = Type;\n\npub def x: Type = helper;\n",
         &[
-            "let helper: Type = Type;\n\npub let x: Type = Type;\n",
-            "let helper: Type = Type;\n\npub let x: Type = helper;\n",
+            "def helper: Type = Type;\n\npub def x: Type = Type;\n",
+            "def helper: Type = Type;\n\npub def x: Type = helper;\n",
         ],
     );
 }
@@ -882,10 +882,10 @@ fn a_declaration_its_reader_drops_becomes_unused() {
 fn a_cycle_nothing_reaches_is_unused() {
     same_zeros(
         "lint-cycle",
-        "let even(n: Type) -> Type => odd(n);\n\nlet odd(n: Type) -> Type => even(n);\n\npub let x: Type = even(Type);\n",
+        "def even(n: Type) -> Type => odd(n);\n\ndef odd(n: Type) -> Type => even(n);\n\npub def x: Type = even(Type);\n",
         &[
-            "let even(n: Type) -> Type => odd(n);\n\nlet odd(n: Type) -> Type => even(n);\n\npub let x: Type = Type;\n",
-            "let even(n: Type) -> Type => odd(n);\n\nlet odd(n: Type) -> Type => even(n);\n\npub let x: Type = odd(Type);\n",
+            "def even(n: Type) -> Type => odd(n);\n\ndef odd(n: Type) -> Type => even(n);\n\npub def x: Type = Type;\n",
+            "def even(n: Type) -> Type => odd(n);\n\ndef odd(n: Type) -> Type => even(n);\n\npub def x: Type = odd(Type);\n",
         ],
     );
 }
@@ -895,10 +895,10 @@ fn a_cycle_nothing_reaches_is_unused() {
 fn what_a_declaration_kept_unused_reads_follows_its_prefix() {
     same_zeros(
         "lint-kept",
-        "let helper: Type = Type;\n\nlet _scratch: Type = helper;\n\npub let x: Type = Type;\n",
+        "def helper: Type = Type;\n\ndef _scratch: Type = helper;\n\npub def x: Type = Type;\n",
         &[
-            "let helper: Type = Type;\n\nlet scratch: Type = helper;\n\npub let x: Type = Type;\n",
-            "let helper: Type = Type;\n\nlet _scratch: Type = helper;\n\npub let x: Type = Type;\n",
+            "def helper: Type = Type;\n\ndef scratch: Type = helper;\n\npub def x: Type = Type;\n",
+            "def helper: Type = Type;\n\ndef _scratch: Type = helper;\n\npub def x: Type = Type;\n",
         ],
     );
 }
@@ -912,14 +912,14 @@ fn a_declaration_the_prover_writes_into_a_proof_is_used_over_a_baseline() {
     );
     let dir: &Path = &root;
     fs::create_dir_all(dir.join("Int")).unwrap();
-    fs::write(dir.join("Int/linear.crs"), "let whole: Type = Type;\n").unwrap();
+    fs::write(dir.join("Int/linear.crs"), "def whole: Type = Type;\n").unwrap();
     let source = || RootSource::mounted("std", RootKind::Ordinary, dir.join("lib.crs"), dir);
     let baseline = into_core_unit(&UnitSource::mounted(&source()), &[], syntax(), None).unwrap();
     assert_eq!(zeros_of(&baseline), Vec::<String>::new());
 
     fs::write(
         dir.join("Int.crs"),
-        "mod linear\n\nlet beside: Type = Type;\n",
+        "mod linear\n\ndef beside: Type = Type;\n",
     )
     .unwrap();
     baseline.paths();
@@ -942,10 +942,10 @@ fn a_declaration_the_prover_writes_into_a_proof_is_used_over_a_baseline() {
 fn a_private_module_whose_declarations_go_unused_is_folded() {
     same_zeros(
         "lint-module",
-        "mod inner {\n    pub let w: Type = Type;\n}\n\npub let x: Type = inner/w;\n",
+        "mod inner {\n    pub def w: Type = Type;\n}\n\npub def x: Type = inner/w;\n",
         &[
-            "mod inner {\n    pub let w: Type = Type;\n}\n\npub let x: Type = Type;\n",
-            "mod inner {\n    pub let w: Type = Type;\n}\n\npub let x: Type = Type;\n\npub let y: Type = inner/w;\n",
+            "mod inner {\n    pub def w: Type = Type;\n}\n\npub def x: Type = Type;\n",
+            "mod inner {\n    pub def w: Type = Type;\n}\n\npub def x: Type = Type;\n\npub def y: Type = inner/w;\n",
         ],
     );
 }
@@ -953,9 +953,9 @@ fn a_private_module_whose_declarations_go_unused_is_folded() {
 /// A declaration beside a module of its name is counted in the module that declares it, so an edit leaves a module with a used declaration unfolded, folds it once the declaration beside it alone is used, and reports that one by itself where nothing is.
 #[test]
 fn a_declaration_beside_a_module_of_its_name_is_counted_where_it_is_declared() {
-    let module = "mod inner {\n    pub let w: Type = Type;\n\n    pub let v: Type = Type;\n}\n\n";
+    let module = "mod inner {\n    pub def w: Type = Type;\n\n    pub def v: Type = Type;\n}\n\n";
     let [neither, used, beside] = ["Type", "inner/v", "inner"]
-        .map(|read| format!("{module}let inner: Type = Type;\n\npub let x: Type = {read};\n"));
+        .map(|read| format!("{module}def inner: Type = Type;\n\npub def x: Type = {read};\n"));
 
     same_zeros(
         "lint-named-alike",
@@ -986,8 +986,8 @@ fn tells_an_import(name: &str, texts: &[(&str, bool)]) {
 /// An import in a body an edit leaves unread is told once what it selects is dead, and not once it is read again.
 #[test]
 fn an_import_is_told_where_an_edit_elsewhere_leaves_what_it_selects_dead() {
-    let modules = "mod inner {\n    pub let x: Type = Type;\n}\n\nmod reads {\n    use /lib/a/inner/{x}\n\n    pub let z: Type = x;\n\n    pub let kept: Type = Type;\n}\n\npub let w: Type = reads/kept;\n\n";
-    let [read, unread] = ["reads/z", "Type"].map(|y| format!("{modules}pub let y: Type = {y};\n"));
+    let modules = "mod inner {\n    pub def x: Type = Type;\n}\n\nmod reads {\n    use /lib/a/inner/{x}\n\n    pub def z: Type = x;\n\n    pub def kept: Type = Type;\n}\n\npub def w: Type = reads/kept;\n\n";
+    let [read, unread] = ["reads/z", "Type"].map(|y| format!("{modules}pub def y: Type = {y};\n"));
 
     tells_an_import(
         "lint-dead-import",
@@ -1003,7 +1003,7 @@ fn an_import_is_told_where_an_edit_elsewhere_leaves_what_it_selects_dead() {
 /// An import of what a private module declares is told while nothing live reads it, and not once the module is made public: what it declares is then handed out, though no reader of it moved.
 #[test]
 fn an_import_is_no_longer_told_where_its_module_is_made_public() {
-    let modules = "mod inner {\n    pub let x: Type = Type;\n}\n\nmod reads {\n    use /lib/a/inner/{x}\n\n    let z: Type = x;\n\n    pub let kept: Type = Type;\n}\n\npub let w: Type = reads/kept;\n";
+    let modules = "mod inner {\n    pub def x: Type = Type;\n}\n\nmod reads {\n    use /lib/a/inner/{x}\n\n    def z: Type = x;\n\n    pub def kept: Type = Type;\n}\n\npub def w: Type = reads/kept;\n";
     let [closed, open] = ["", "pub "].map(|shown| format!("{shown}{modules}"));
 
     tells_an_import(
@@ -1019,10 +1019,10 @@ fn an_import_is_no_longer_told_where_its_module_is_made_public() {
 /// An import told in a module an edit takes away is told no longer, though what it selected is dead still, and is told again where the module is written back.
 #[test]
 fn an_import_is_no_longer_told_where_the_module_that_holds_it_is_taken_away() {
-    let inner = "mod inner {\n    pub let x: Type = Type;\n}\n\n";
-    let reads = "mod reads {\n    use /lib/a/inner/{x}\n\n    let z: Type = x;\n\n    pub let kept: Type = Type;\n}\n\n";
-    let held = [inner, reads, "pub let w: Type = reads/kept;\n"].concat();
-    let taken = [inner, "pub let w: Type = Type;\n"].concat();
+    let inner = "mod inner {\n    pub def x: Type = Type;\n}\n\n";
+    let reads = "mod reads {\n    use /lib/a/inner/{x}\n\n    def z: Type = x;\n\n    pub def kept: Type = Type;\n}\n\n";
+    let held = [inner, reads, "pub def w: Type = reads/kept;\n"].concat();
+    let taken = [inner, "pub def w: Type = Type;\n"].concat();
 
     tells_an_import(
         "lint-dead-import-taken",
@@ -1039,10 +1039,10 @@ fn an_import_is_no_longer_told_where_the_module_that_holds_it_is_taken_away() {
 fn a_declaration_made_private_is_reported_where_nothing_reads_it() {
     same_zeros(
         "lint-private",
-        "pub let w: Type = Type;\n\npub let x: Type = Type;\n",
+        "pub def w: Type = Type;\n\npub def x: Type = Type;\n",
         &[
-            "let w: Type = Type;\n\npub let x: Type = Type;\n",
-            "pub let w: Type = Type;\n\npub let x: Type = Type;\n",
+            "def w: Type = Type;\n\npub def x: Type = Type;\n",
+            "pub def w: Type = Type;\n\npub def x: Type = Type;\n",
         ],
     );
 }
@@ -1077,14 +1077,14 @@ fn outcomes(root: &Path, path: &str, text: &str, baseline: &PreparedText) -> (St
 fn an_alias_lowered_again_is_audited_with_the_whole_unit() {
     let root = written(
         "alias",
-        "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub let Alias: Type = Shown;\n\npub let used(x: Alias) -> Type => Type;\n",
+        "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub def Alias: Type = Shown;\n\npub def used(x: Alias) -> Type => Type;\n",
     );
     let baseline =
         into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     for text in [
-        "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub let Alias: Type = Hidden;\n\npub let used(x: Alias) -> Type => Type;\n",
-        "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub let Alias: Type = Shown;\n\npub let used(x: Alias) -> Type => Type;\n\npub let more(x: Alias) -> Type => Type;\n",
+        "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub def Alias: Type = Hidden;\n\npub def used(x: Alias) -> Type => Type;\n",
+        "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub def Alias: Type = Shown;\n\npub def used(x: Alias) -> Type => Type;\n\npub def more(x: Alias) -> Type => Type;\n",
     ] {
         let (over, whole) = outcomes(&root, "a.crs", text, &baseline);
         assert_eq!(over, whole, "after writing {text:?}");
@@ -1099,7 +1099,7 @@ fn a_witness_of_a_standing_file_whose_key_read_moved_is_named_again() {
             "pub concept Show(A: Type): pub Type { show: A }\n\n",
             "pub struct Foo: pub Type { }\n\n",
             "pub struct Bar: pub Type { }\n\n",
-            "pub let Shown: Type = ",
+            "pub def Shown: Type = ",
             shown,
             ";\n",
         ]
@@ -1157,8 +1157,8 @@ fn the_paths_a_report_spells_by_are_revised_where_audiences_moved() {
         "paths",
         &[
             ("lib.crs", "pub mod a\npub mod b\n"),
-            ("a.crs", "pub let x: Type = Type;\n\npub let y: Type = x;\n"),
-            ("b.crs", "pub let z: Type = Type;\n"),
+            ("a.crs", "pub def x: Type = Type;\n\npub def y: Type = x;\n"),
+            ("b.crs", "pub def z: Type = Type;\n"),
         ],
     );
     let baseline =
@@ -1167,7 +1167,7 @@ fn the_paths_a_report_spells_by_are_revised_where_audiences_moved() {
     let (private, whole) = rewritten(
         &root,
         "a.crs",
-        "let x: Type = Type;\n\npub let y: Type = x;\n",
+        "def x: Type = Type;\n\npub def y: Type = x;\n",
         &baseline,
     );
     same_unit(&private, &whole);
@@ -1176,7 +1176,7 @@ fn the_paths_a_report_spells_by_are_revised_where_audiences_moved() {
     let (reexported, whole) = rewritten(
         &root,
         "b.crs",
-        "pub use /lib/a/{y}\n\npub let z: Type = Type;\n",
+        "pub use /lib/a/{y}\n\npub def z: Type = Type;\n",
         &private,
     );
     same_unit(&reexported, &whole);
@@ -1211,8 +1211,8 @@ fn paths_no_report_asked_for_are_made_once_and_revised_after() {
         "paths-deferred",
         &[
             ("lib.crs", "pub mod a\npub mod b\n"),
-            ("a.crs", "pub let x: Type = Type;\n"),
-            ("b.crs", "pub let z: Type = Type;\n"),
+            ("a.crs", "pub def x: Type = Type;\n"),
+            ("b.crs", "pub def z: Type = Type;\n"),
         ],
     );
     let baseline =
@@ -1223,7 +1223,7 @@ fn paths_no_report_asked_for_are_made_once_and_revised_after() {
             .is_some_and(|cell| cell.made.get().is_some())
     };
 
-    let (first, whole) = lowered_over(&root, "a.crs", "let x: Type = Type;\n", &baseline);
+    let (first, whole) = lowered_over(&root, "a.crs", "def x: Type = Type;\n", &baseline);
     assert!(!made(&baseline), "nothing asked for the baseline's paths");
     assert_eq!(first.paths(), whole.paths());
     assert!(
@@ -1234,13 +1234,13 @@ fn paths_no_report_asked_for_are_made_once_and_revised_after() {
     let (second, whole) = lowered_over(
         &root,
         "a.crs",
-        "pub let x: Type = Type;\n\npub let w: Type = Type;\n",
+        "pub def x: Type = Type;\n\npub def w: Type = Type;\n",
         &baseline,
     );
     let (third, third_whole) = lowered_over(
         &root,
         "b.crs",
-        "pub use /lib/a/{w}\n\npub let z: Type = Type;\n",
+        "pub use /lib/a/{w}\n\npub def z: Type = Type;\n",
         &second,
     );
     assert!(!made(&second), "nothing asked for the second unit's paths");

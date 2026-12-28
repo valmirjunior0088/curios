@@ -1,17 +1,17 @@
 mod tests
 
-pub use /sys/{let Box}
+pub use /sys/{def Box}
 pub use /sys/Box/{new, get, set}
 
 use /std/{Io}
 
 --- What `f` answers beside the value it leaves in `b`, given the value `b` holds: read and written with no wait between.
-pub let change(@A: Type, @B: Type, b: Box(A), f: (A) -> {A, B}) -> Io(B) =>
+pub def change(@A: Type, @B: Type, b: Box(A), f: (A) -> {A, B}) -> Io(B) =>
     let a = get(b)!;
     let (left, answer) = f(a);
     let () = set(b, left)!;
     Io/pure(answer);
 
 --- `b` left holding what `f` makes of the value it holds, read and written with no wait between.
-pub let update(@A: Type, b: Box(A), f: (A) -> A) -> Io({}) =>
+pub def update(@A: Type, b: Box(A), f: (A) -> A) -> Io({}) =>
     change(b, (a) => (f(a), ()));

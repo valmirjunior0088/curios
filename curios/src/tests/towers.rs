@@ -69,17 +69,17 @@ fn a_sixty_line_doubled_value_is_measured() {
     let run = |written: &str| vec![written; 65].join(", ");
     let tower = |type_: &str, first: String, line: fn(usize) -> String, length: u128| {
         let mut source =
-            format!("use /std/{{Bytes, Eq, List, Nat}}\n\npub let b0: {type_} = {first};\n");
+            format!("use /std/{{Bytes, Eq, List, Nat}}\n\npub def b0: {type_} = {first};\n");
         for below in 0..60 {
             source.push_str(&format!(
-                "pub let b{}: {type_} = {};\n",
+                "pub def b{}: {type_} = {};\n",
                 below + 1,
                 line(below)
             ));
         }
         let subject = type_.split('(').next().expect("a type has a head");
         source.push_str(&format!(
-            "let counted: Eq()({subject}/length(b60), {length}) = Eq/refl();\n\n/std/print(\"ok\")\n"
+            "def counted: Eq()({subject}/length(b60), {length}) = Eq/refl();\n\n/std/print(\"ok\")\n"
         ));
         source
     };
@@ -116,10 +116,10 @@ fn a_sixty_line_doubled_value_is_compared() {
         let run = vec!["0x07"; 65].join(", ");
         let mut source = String::from("use /std/{Bytes, Eq}\n\n");
         for name in ["b", "c"] {
-            source.push_str(&format!("pub let {name}0: Bytes = 0x[{run}];\n"));
+            source.push_str(&format!("pub def {name}0: Bytes = 0x[{run}];\n"));
             for below in 0..60 {
                 source.push_str(&format!(
-                    "pub let {name}{}: Bytes = 0x[..{name}{below}, ..{name}{below}];\n",
+                    "pub def {name}{}: Bytes = 0x[..{name}{below}, ..{name}{below}];\n",
                     below + 1
                 ));
             }
@@ -129,16 +129,16 @@ fn a_sixty_line_doubled_value_is_compared() {
     };
 
     assert_eq!(
-        program("let same: Eq()(Bytes/eql(b60, c60), true) = Eq/refl();"),
+        program("def same: Eq()(Bytes/eql(b60, c60), true) = Eq/refl();"),
         Ok(())
     );
     for (claim, told) in [
         (
-            "let same: Eq()(Bytes/eql(b60, c59), true) = Eq/refl();",
+            "def same: Eq()(Bytes/eql(b60, c59), true) = Eq/refl();",
             "`false` and `true` differ",
         ),
         (
-            "let same: Eq()(0x[..b60, 0x01], 0x[..c60, 0x02]) = Eq/refl();",
+            "def same: Eq()(0x[..b60, 0x01], 0x[..c60, 0x02]) = Eq/refl();",
             "`0x[..b60, 0x1]` and `0x[..c60, 0x2]` differ",
         ),
     ] {
@@ -150,10 +150,10 @@ fn a_sixty_line_doubled_value_is_compared() {
 /// `a0` to `a${lines}`, each line holding the one before it twice over a run of sixty-five bytes, and `claim` after them, under a budget far below the default one.
 fn doubled_bytes(lines: usize, claim: &str) -> Result<(), String> {
     let run = vec!["0x07"; 65].join(", ");
-    let mut source = format!("use /std/{{Bytes, Eq, Nat}}\n\nlet a0: Bytes = 0x[{run}];\n");
+    let mut source = format!("use /std/{{Bytes, Eq, Nat}}\n\ndef a0: Bytes = 0x[{run}];\n");
     for below in 0..lines {
         source.push_str(&format!(
-            "let a{}: Bytes = 0x[..a{below}, ..a{below}];\n",
+            "def a{}: Bytes = 0x[..a{below}, ..a{below}];\n",
             below + 1
         ));
     }
@@ -171,8 +171,8 @@ fn a_byte_moved_past_a_sixty_line_doubled_value_is_refused_for_its_budget() {
             format!("0x[..a{last}, 0x07]"),
         );
         [
-            format!("let moved: Eq()({left}, {right}) = Eq/refl();"),
-            format!("let moved: Eq()(Bytes/eql({left}, {right}), true) = Eq/refl();"),
+            format!("def moved: Eq()({left}, {right}) = Eq/refl();"),
+            format!("def moved: Eq()(Bytes/eql({left}, {right}), true) = Eq/refl();"),
         ]
     };
 
@@ -191,7 +191,7 @@ fn a_literal_is_told_apart_from_a_sixty_line_doubled_value() {
     for doubled in ["0x[..x, ..a60]", "0x[..a60, ..x]"] {
         let refusal = doubled_bytes(
             60,
-            &format!("let take(@x: Bytes, _e: Eq()({doubled}, 0x[0x07])) -> Nat => 0;\nlet taken = take(Eq/refl());"),
+            &format!("def take(@x: Bytes, _e: Eq()({doubled}, 0x[0x07])) -> Nat => 0;\nlet taken = take(Eq/refl());"),
         )
         .expect_err("one byte is no doubled value");
 
@@ -207,15 +207,15 @@ fn a_literal_is_told_apart_from_a_sixty_line_doubled_value() {
 fn a_match_at_a_sixty_line_doubled_list_is_refused_for_its_budget() {
     let program = |lines: usize| {
         let mut source =
-            String::from("use /std/{List, Nat}\n\nlet l0(v: Nat) -> List(Nat) => [v];\n");
+            String::from("use /std/{List, Nat}\n\ndef l0(v: Nat) -> List(Nat) => [v];\n");
         for below in 0..lines {
             source.push_str(&format!(
-                "let l{}(v: Nat) -> List(Nat) => [..l{below}(v), ..l{below}(v)];\n",
+                "def l{}(v: Nat) -> List(Nat) => [..l{below}(v), ..l{below}(v)];\n",
                 below + 1
             ));
         }
         source.push_str(&format!(
-            "induct At: (l: List(Nat)) -> Type\n| at(g: (Nat) -> Nat, y: Nat): (l{lines}(g(y)))\nend\npub let f(h: (Nat) -> Nat, x: Nat, e: At(l{lines}(h(x)))) -> Nat => match e | at(g, y) => 0 end;\n\n/std/print(\"ok\")\n"
+            "induct At: (l: List(Nat)) -> Type\n| at(g: (Nat) -> Nat, y: Nat): (l{lines}(g(y)))\nend\npub def f(h: (Nat) -> Nat, x: Nat, e: At(l{lines}(h(x)))) -> Nat => match e | at(g, y) => 0 end;\n\n/std/print(\"ok\")\n"
         ));
 
         typecheck_within(200_000, &source)
@@ -230,14 +230,14 @@ fn a_match_at_a_sixty_line_doubled_list_is_refused_for_its_budget() {
 #[test]
 fn a_fold_over_a_sixty_line_doubled_list_is_refused_for_its_budget() {
     let run = vec!["7"; 65].join(", ");
-    let mut source = format!("use /std/{{Eq, List, Nat}}\n\npub let l0: List(Nat) = [{run}];\n");
+    let mut source = format!("use /std/{{Eq, List, Nat}}\n\npub def l0: List(Nat) = [{run}];\n");
     for below in 0..60 {
         source.push_str(&format!(
-            "pub let l{}: List(Nat) = [..l{below}, ..l{below}];\n",
+            "pub def l{}: List(Nat) = [..l{below}, ..l{below}];\n",
             below + 1
         ));
     }
-    source.push_str("let folded: Eq()(List/fold(l60, 0, (_: Nat, n: Nat) => n), 0) = Eq/refl();\n\n/std/print(\"ok\")\n");
+    source.push_str("def folded: Eq()(List/fold(l60, 0, (_: Nat, n: Nat) => n), 0) = Eq/refl();\n\n/std/print(\"ok\")\n");
 
     let refusal = compiles(&source).expect_err("a fold takes a step an element");
     assert!(refusal.contains("budget spent"), "{refusal}");
@@ -248,10 +248,10 @@ fn a_fold_over_a_sixty_line_doubled_list_is_refused_for_its_budget() {
 fn a_closed_value_of_shared_parts_compiles_in_its_size() {
     let tree = "use /std/{Nat, List, Io, Proc, print}
         induct Tree: pub Type | leaf() | node(left: Tree, right: Tree) end
-        let first(tree: Tree) -> Nat => match tree | leaf() => 0 | node(_, _) => 1 end;
-        let tower(n: Nat) -> Tree =>
+        def first(tree: Tree) -> Nat => match tree | leaf() => 0 | node(_, _) => 1 end;
+        def tower(n: Nat) -> Tree =>
             match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
-        let walk(tree: Tree, n: Nat) -> Nat =>
+        def walk(tree: Tree, n: Nat) -> Nat =>
             match n | 0 => first(tree) | m + 1 => walk(tree, m) end;";
 
     let built = format!(
@@ -262,7 +262,7 @@ fn a_closed_value_of_shared_parts_compiles_in_its_size() {
 
     let handed = format!(
         "{tree}
-        let entry() -> Io({{}}) =>
+        def entry() -> Io({{}}) =>
             let arguments = Proc/args()!;
             print(Nat/to_str(walk(tower(64), List/length(arguments))));
         entry()"
@@ -271,7 +271,7 @@ fn a_closed_value_of_shared_parts_compiles_in_its_size() {
 
     let mut written = format!(
         "{tree}
-        let entry() -> Io({{}}) =>
+        def entry() -> Io({{}}) =>
             let arguments = Proc/args()!;
             let tree0 = Tree/leaf();\n"
     );
@@ -291,7 +291,7 @@ fn a_closed_value_of_shared_parts_compiles_in_its_size() {
 #[test]
 fn a_sixty_line_tower_in_an_action_compiles() {
     let mut source = String::from(
-        "use /std/{Io, Nat, print}\n\nlet run(@A: Type, body: () -> Io(A)) -> Io(A) => body();\nlet go() -> Io({}) =>\n    let n = run(() =>\n",
+        "use /std/{Io, Nat, print}\n\ndef run(@A: Type, body: () -> Io(A)) -> Io(A) => body();\ndef go() -> Io({}) =>\n    let n = run(() =>\n",
     );
     chain(&mut source, "        ", "x", 60, "(1, 1)", |before| {
         format!("({before}, {before})")
@@ -305,7 +305,7 @@ fn a_sixty_line_tower_in_an_action_compiles() {
 #[test]
 fn a_sixty_call_tower_of_hidden_values_runs() {
     let mut source = String::from(
-        "use /std/{Nat, List, Io, Proc, print}\n\ninduct Shape: pub Type\n| tip()\n| fork(Shape, Shape)\nend\nstruct On(s: Shape): pub Type { it: Nat }\nlet seed: On(Shape/tip()) = On { it = 1 };\nlet twice(@s: Shape, x: On(s)) -> On(Shape/fork(s, s)) => On { it = x.it };\nlet top(s: Shape) -> Nat => match s | tip() => 1 | fork(_, _) => 2 end;\nlet walk(s: Shape, n: Nat) -> Nat => match n | 0 => top(s) | m + 1 => walk(s, m) end;\nlet held(@s: Shape, x: On(s), n: Nat) -> Nat => walk(s, n);\nlet entry() -> Io({}) =>\n    let arguments = Proc/args()!;\n",
+        "use /std/{Nat, List, Io, Proc, print}\n\ninduct Shape: pub Type\n| tip()\n| fork(Shape, Shape)\nend\nstruct On(s: Shape): pub Type { it: Nat }\ndef seed: On(Shape/tip()) = On { it = 1 };\ndef twice(@s: Shape, x: On(s)) -> On(Shape/fork(s, s)) => On { it = x.it };\ndef top(s: Shape) -> Nat => match s | tip() => 1 | fork(_, _) => 2 end;\ndef walk(s: Shape, n: Nat) -> Nat => match n | 0 => top(s) | m + 1 => walk(s, m) end;\ndef held(@s: Shape, x: On(s), n: Nat) -> Nat => walk(s, n);\ndef entry() -> Io({}) =>\n    let arguments = Proc/args()!;\n",
     );
     chain(&mut source, "    ", "x", 60, "seed", |before| {
         format!("twice({before})")
@@ -326,7 +326,7 @@ fn a_towers_elaborated_rung_prints() {
 /// A mismatch over a tower reports: the type a sixty-line tower of pairs has is shown elided, where its print whole is one no report survives writing.
 #[test]
 fn a_mismatch_over_a_tower_reports() {
-    let mut source = String::from("use /std/{Nat}\n\nlet tower(n: Nat) -> Nat =>\n");
+    let mut source = String::from("use /std/{Nat}\n\ndef tower(n: Nat) -> Nat =>\n");
     chain(&mut source, "    ", "x", 60, "(n, n)", |before| {
         format!("({before}, {before})")
     });

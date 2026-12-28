@@ -12,7 +12,7 @@ end
 /// Recursions that answer a call of their own: `moving` adds its arguments by an accumulator, `less` compares two numbers, `less_through` does by way of `pick`, `even` and `odd` are one group, and `spin` never ends.
 const CALLS: &str = r#"
 #{rec = /moving}
-let /moving: (n: #NatType, acc: #NatType) -> #NatType =
+def /moving: (n: #NatType, acc: #NatType) -> #NatType =
     (n: #NatType, acc: #NatType) =>
         #{goal = #NatType}
         match n
@@ -20,7 +20,7 @@ let /moving: (n: #NatType, acc: #NatType) -> #NatType =
         | pred + 1 => /moving(pred, #NatAdd(acc, 1))
         end;
 #{rec = /less}
-let /less: (n: #NatType, m: #NatType) -> #BoolType =
+def /less: (n: #NatType, m: #NatType) -> #BoolType =
     (n: #NatType, m: #NatType) =>
         #{goal = #BoolType}
         match n
@@ -38,7 +38,7 @@ let /less: (n: #NatType, m: #NatType) -> #BoolType =
             end
         end;
 #{rec = /pick}
-let /pick: (n: #NatType, value: #BoolType) -> #BoolType =
+def /pick: (n: #NatType, value: #BoolType) -> #BoolType =
     (n: #NatType, value: #BoolType) =>
         #{goal = #BoolType}
         match n
@@ -46,7 +46,7 @@ let /pick: (n: #NatType, value: #BoolType) -> #BoolType =
         | pred + 1 => /pick(pred, value)
         end;
 #{rec = /less_through}
-let /less_through: (n: #NatType, m: #NatType) -> #BoolType =
+def /less_through: (n: #NatType, m: #NatType) -> #BoolType =
     (n: #NatType, m: #NatType) =>
         /pick(
             0,
@@ -66,7 +66,7 @@ let /less_through: (n: #NatType, m: #NatType) -> #BoolType =
                 end
             end);
 #{rec = /even}
-let /even: (n: #NatType) -> #BoolType =
+def /even: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}
         match n
@@ -74,7 +74,7 @@ let /even: (n: #NatType) -> #BoolType =
         | pred + 1 => /odd(pred)
         end;
 #{rec = /even}
-let /odd: (n: #NatType) -> #BoolType =
+def /odd: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}
         match n
@@ -149,7 +149,7 @@ fn claiming(attack: &Attack, right: &str, rest: &str) -> String {
     fill!(
         r#"${PROPOSITIONS}${EQUATION}${CALLS}
 #{proof = true}
-let /claim: (x: #NatType, y: #NatType) -> #{node = InductType} /Eq(${carrier})(${left}, ${right}) =
+def /claim: (x: #NatType, y: #NatType) -> #{node = InductType} /Eq(${carrier})(${left}, ${right}) =
     (x: #NatType, y: #NatType) => #{node = Variant} /Eq/refl(@${carrier}, ${left});
 ${rest}"#,
         PROPOSITIONS,
@@ -167,7 +167,7 @@ fn absurd(carrier: &str, parted: [&str; 2], claim: &str) -> String {
     let [first, second] = parted;
     fill!(
         r#"#{proof = true}
-let /absurd: /std/Bool/False =
+def /absurd: /std/Bool/False =
     (let parted: #{node = InductType} /Eq(${carrier})(${first}, ${second}) = ${claim};
     #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Eq}}
     match parted end);
@@ -223,7 +223,7 @@ fn a_recursion_that_never_ends_is_unfolded_by_no_step_and_proves_nothing() {
         fill!(
             r#"${PROPOSITIONS}${OPERATORS}${EQUATION}
 #{rec = /flip}
-let /flip: (n: #NatType) -> #BoolType =
+def /flip: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}
         match n
@@ -231,7 +231,7 @@ let /flip: (n: #NatType) -> #BoolType =
         | pred + 1 => /std/Bool/not(/flip(${step}))
         end;
 #{proof = true}
-let /claim: (x: #NatType) -> #{node = InductType} /Eq(#BoolType)(/flip(#NatAdd(x, 1)), /std/Bool/not(/flip(${reached}))) =
+def /claim: (x: #NatType) -> #{node = InductType} /Eq(#BoolType)(/flip(#NatAdd(x, 1)), /std/Bool/not(/flip(${reached}))) =
     (x: #NatType) => #{node = Variant} /Eq/refl(@#BoolType, /flip(#NatAdd(x, 1)));
 "#,
             PROPOSITIONS,

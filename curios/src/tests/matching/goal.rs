@@ -11,12 +11,12 @@ fn a_default_arm_is_allowed_on_an_indexed_family() {
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
         end
-        let head_or(@T : Type, @n : Nat, v : Vec(T)(n), fallback : T) -> T =>
+        def head_or(@T : Type, @n : Nat, v : Vec(T)(n), fallback : T) -> T =>
             match v
             | cons(@m, x, xs) => x
             | _ => fallback
             end;
-        let v : Vec(Nat)(2) = Vec/cons(8, Vec/cons(9, Vec/nil()));
+        def v : Vec(Nat)(2) = Vec/cons(8, Vec/cons(9, Vec/nil()));
         /std/print(Nat/to_str(head_or(v, 0)))
         "#;
 
@@ -37,7 +37,7 @@ fn a_hypothesis_typed_by_the_scrutinee_needs_no_convoy() {
         | more(c: Byte, st: Scan, t: Bytes, rest: Utf8(step(c, st), t)): (st, 0x[c, ..t])
         end
 
-        let dv(s : Scan, @b : Bytes, d : Utf8(s, b)) -> Eq()(0, 0) =>
+        def dv(s : Scan, @b : Bytes, d : Utf8(s, b)) -> Eq()(0, 0) =>
             match s
             | lead() => match d | stop() => Eq/refl() | more(c, _, t, rest) => dv(step(c, Scan/lead()), rest) end
             | cont(_, _, _) => match d | more(c, _, _, rest) => dv(step(c, s), rest) end
@@ -58,18 +58,18 @@ fn a_match_over_an_expression_reaches_a_guard_behind_a_let() {
     let source = r#"
         use /std/{Nat, Bool, Byte}
         use /std/Bool/{True, Holds}
-        let ladder(c : Byte) -> Bool =>
+        def ladder(c : Byte) -> Bool =>
             let m = Byte/to_nat(c);
             match m < 1 | true => true | false => match Nat/in_range(m, 3, 5) | true => true | false => true end end;
-        let climbs(c : Byte) -> Holds(ladder(c)) =>
+        def climbs(c : Byte) -> Holds(ladder(c)) =>
             match Byte/to_nat(c) < 1
             | true => True/qed()
             | false => match Nat/in_range(Byte/to_nat(c), 3, 5) | true => True/qed() | false => True/qed() end
             end;
-        let aliased(n : Nat) -> Bool =>
+        def aliased(n : Nat) -> Bool =>
             let m = n;
             match Nat/in_range(m, 0, 1) | true => true | false => match Nat/in_range(m, 3, 5) | true => true | false => true end end;
-        let climbs_aliased(n : Nat) -> Holds(aliased(n)) =>
+        def climbs_aliased(n : Nat) -> Holds(aliased(n)) =>
             match Nat/in_range(n, 0, 1)
             | true => True/qed()
             | false => match Nat/in_range(n, 3, 5) | true => True/qed() | false => True/qed() end
@@ -86,8 +86,8 @@ fn a_match_over_an_expression_reaches_an_occurrence_behind_a_definition() {
     let source = r#"
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
-        let below(n : Nat) -> Bool => match n < 5 | true => true | false => n < 10 end;
-        let bounded(n : Nat, h : Holds(n < 10)) -> Holds(below(n)) =>
+        def below(n : Nat) -> Bool => match n < 5 | true => true | false => n < 10 end;
+        def bounded(n : Nat, h : Holds(n < 10)) -> Holds(below(n)) =>
             match n < 5
             | true => True/qed()
             | false => h
@@ -103,7 +103,7 @@ fn a_match_over_an_expression_reaches_an_occurrence_behind_a_definition() {
 fn a_match_over_an_expression_specializes_a_goal_that_writes_it() {
     let source = r#"
         use /std/{Nat, Bool}
-        let pick(n : Nat) -> match n < 5 | true => Nat | false => Bool end =>
+        def pick(n : Nat) -> match n < 5 | true => Nat | false => Bool end =>
             match n < 5
             | true => 3
             | false => true
@@ -120,8 +120,8 @@ fn a_match_over_an_expression_refuses_an_arm_whose_goal_fails() {
     let source = r#"
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
-        let below(n : Nat) -> Bool => match n < 5 | true => true | false => n < 10 end;
-        let unbounded(n : Nat) -> Holds(below(n)) =>
+        def below(n : Nat) -> Bool => match n < 5 | true => true | false => n < 10 end;
+        def unbounded(n : Nat) -> Holds(below(n)) =>
             match n < 5
             | true => True/qed()
             | false => True/qed()
@@ -141,13 +141,13 @@ fn a_case_split_whose_goal_holds_a_proof_about_its_scrutinee_needs_no_convoy() {
     let source = r#"
         use /std/{Nat, Bytes, List, Eq, Byte}
         use /std/Bool/{Holds}
-        let at_bytes(a : Bytes, i : Nat, q : Holds(i < Bytes/length(a)))
+        def at_bytes(a : Bytes, i : Nat, q : Holds(i < Bytes/length(a)))
             -> Eq()(Bytes/get(a, i, @q), Bytes/get(a, i, @q)) =>
             match a | 0x[] => Eq/refl() | 0x[_, .._] => Eq/refl() end;
-        let at_list(@T : Type, xs : List(T), i : Nat, q : Holds(i < List/length(xs)))
+        def at_list(@T : Type, xs : List(T), i : Nat, q : Holds(i < List/length(xs)))
             -> Eq()(List/get(@T, xs, i, @q), List/get(@T, xs, i, @q)) =>
             match xs | [] => Eq/refl() | [_, .._] => Eq/refl() end;
-        let byte_of(n : Nat, q : Holds(n < 256)) -> Eq()(Byte/of_nat(n, @q), Byte/of_nat(n, @q)) =>
+        def byte_of(n : Nat, q : Holds(n < 256)) -> Eq()(Byte/of_nat(n, @q), Byte/of_nat(n, @q)) =>
             match n | 0 => Eq/refl() | p + 1 => Eq/refl() end;
         /std/print("ok")
         "#;
@@ -161,8 +161,8 @@ fn an_arms_goal_that_eliminates_its_scrutinee_is_a_result_a_match_may_store() {
     let variable = r#"
         use /std/{Nat, Bool, prove}
         use /std/Bool/{True, Holds}
-        let g(c : Bool, @ok : Holds(c)) -> Nat => 1;
-        let f(c : Bool, k : Nat) -> Holds((match c | true => g(c, @True/qed()) | false => 0 end) <= 1) =>
+        def g(c : Bool, @ok : Holds(c)) -> Nat => 1;
+        def f(c : Bool, k : Nat) -> Holds((match c | true => g(c, @True/qed()) | false => 0 end) <= 1) =>
             match c
             | true => prove()
             | false => match k | 0 => True/qed() | _ + 1 => True/qed() end
@@ -172,8 +172,8 @@ fn an_arms_goal_that_eliminates_its_scrutinee_is_a_result_a_match_may_store() {
     let call = r#"
         use /std/{Nat, Bool, prove}
         use /std/Bool/{True, Holds}
-        let g(c : Bool, @ok : Holds(c)) -> Nat => 1;
-        let f(p : (Nat) -> Bool, n : Nat, k : Nat) -> Holds((match p(n) | true => g(p(n), @True/qed()) | false => 0 end) <= 1) =>
+        def g(c : Bool, @ok : Holds(c)) -> Nat => 1;
+        def f(p : (Nat) -> Bool, n : Nat, k : Nat) -> Holds((match p(n) | true => g(p(n), @True/qed()) | false => 0 end) <= 1) =>
             match p(n)
             | true => prove()
             | false => match k | 0 => True/qed() | _ + 1 => True/qed() end
@@ -193,10 +193,10 @@ fn a_match_nothing_expects_over_a_proposition_is_decided_by_the_proofs_in_its_ar
     let source = r#"
         use /std/Bool/{True}
         induct Two: Prop | a() | b() end
-        let chosen(t: Two) -> True =>
+        def chosen(t: Two) -> True =>
             let r = match t | a() => True/qed() | b() => True/qed() end;
             r;
-        let _chosen : True = chosen(Two/a());
+        def _chosen : True = chosen(Two/a());
         /std/print("ok")
         "#;
 
@@ -209,7 +209,7 @@ fn a_match_nothing_expects_over_a_proposition_is_refused_where_its_arms_are_data
     let source = r#"
         use /std/{Nat}
         induct Two: Prop | a() | b() end
-        let chosen(t: Two, n: Nat) -> Nat =>
+        def chosen(t: Two, n: Nat) -> Nat =>
             let r = match t | a() => n | b() => n end;
             r;
         /std/print(Nat/to_str(chosen(Two/a(), 3)))
@@ -235,7 +235,7 @@ fn a_goal_that_is_a_match_takes_the_sort_its_arms_decide() {
         "#;
     let inversion = fill!(
         r#"${declared}
-        let unconsed(@T: Type, @P: Prop, @x: T, @m: List(T), i: In()(x, m))
+        def unconsed(@T: Type, @P: Prop, @x: T, @m: List(T), i: In()(x, m))
             -> match m | [] => True | [k, ..r] => (head: (Eq()(x, k)) -> P, tail: (In()(x, r)) -> P) -> P end =>
             match i
             | here() => (head, _) => head(Eq/refl())
@@ -247,7 +247,7 @@ fn a_goal_that_is_a_match_takes_the_sort_its_arms_decide() {
     );
     let data = fill!(
         r#"${declared}
-        let position(@T: Type, @x: T, @m: List(T), i: In()(x, m)) -> match m | [] => Nat | [k, ..r] => Nat end =>
+        def position(@T: Type, @x: T, @m: List(T), i: In()(x, m)) -> match m | [] => Nat | [k, ..r] => Nat end =>
             match i
             | here() => 0
             | there(rest) => 1
@@ -275,7 +275,7 @@ fn an_unnamed_binder_a_shown_term_mentions_is_named_in_the_goals_scope() {
         | nil(): (0)
         | cons(@m: Nat, x: T, xs: Vec(T)(m)): (m + 1)
         end
-        pub let append(@T: Type, @n: Nat, @k: Nat, v: Vec(T)(n), w: Vec(T)(k)) -> Vec(T)(n + k) =>
+        pub def append(@T: Type, @n: Nat, @k: Nat, v: Vec(T)(n), w: Vec(T)(k)) -> Vec(T)(n + k) =>
             match v | nil() => w | cons(x, xs) => ? end;
         /std/print("")
         "#,
@@ -295,7 +295,7 @@ fn a_binder_spelled_like_a_tuple_label_that_cannot_capture_it_keeps_its_name() {
         r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let user(n: Nat, at: Nat, j: Nat, back: {at: Nat, below: Holds(at <= j)}) -> Holds(0 < n - back.at) => ?;
+        def user(n: Nat, at: Nat, j: Nat, back: {at: Nat, below: Holds(at <= j)}) -> Holds(0 < n - back.at) => ?;
         /std/print("")
         "#,
     );
@@ -315,8 +315,8 @@ fn a_report_reads_a_tuple_field_by_its_label_and_an_unlabelled_one_by_its_place(
         r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let labelled(n: Nat, j: Nat, back: {at: Nat, below: Holds(at <= j)}) -> Holds(0 < n - back.at) => ?;
-        let placed(p: {Nat, Nat}) -> Holds(0 < p.0) => ?;
+        def labelled(n: Nat, j: Nat, back: {at: Nat, below: Holds(at <= j)}) -> Holds(0 < n - back.at) => ?;
+        def placed(p: {Nat, Nat}) -> Holds(0 < p.0) => ?;
         /std/print("")
         "#,
     );
@@ -335,7 +335,7 @@ fn a_binder_a_tuple_label_would_capture_is_suffixed() {
         r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let user(frame: Nat, pick: (f: Nat) -> {frame: Nat, next: Holds(f <= frame)}) -> Nat =>
+        def user(frame: Nat, pick: (f: Nat) -> {frame: Nat, next: Holds(f <= frame)}) -> Nat =>
             let r = pick(frame);
             ?;
         /std/print("")
@@ -355,7 +355,7 @@ fn a_goal_in_an_arm_on_an_equation_is_asked_at_the_side_kept() {
     let report = error(
         r#"
         use /std/{Nat, Eq}
-        let moved(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
+        def moved(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
             match e | refl() => ? end;
         /std/print("")
         "#,
@@ -371,7 +371,7 @@ fn a_goal_in_an_arm_on_an_equation_is_asked_at_the_side_kept() {
         r#"
         use /std/{Bytes, Nat, Eq}
         use /std/Bool/{Holds}
-        let held(f: (Bytes) -> Bytes, b: Bytes, c: Bytes, n: Nat, P: (Bytes) -> Type, e: Eq()(f(b), f(c)), there: Holds(n <= Bytes/length(f(c)))) -> P(Bytes/slice(f(c), 0, n, @there)) =>
+        def held(f: (Bytes) -> Bytes, b: Bytes, c: Bytes, n: Nat, P: (Bytes) -> Type, e: Eq()(f(b), f(c)), there: Holds(n <= Bytes/length(f(c)))) -> P(Bytes/slice(f(c), 0, n, @there)) =>
             match e | refl() => ? end;
         /std/print("")
         "#,
@@ -394,8 +394,8 @@ fn a_member_of_a_recursion_is_named_as_its_reader_writes_it() {
         fill!(
             r#"
         use /std/{Nat}
-        pub mod m { pub let g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end; }
-        pub let f(n: Nat) -> Nat => match n | 0 => ${here} | k + 1 => m/g(k) end;
+        pub mod m { pub def g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end; }
+        pub def f(n: Nat) -> Nat => match n | 0 => ${here} | k + 1 => m/g(k) end;
         /std/print("ok")
         "#,
             back,
@@ -427,8 +427,8 @@ fn a_member_of_a_recursion_is_named_as_its_reader_writes_it() {
         let refused = error(&fill!(
             r#"
             use /std/{Nat}
-            pub mod m { pub let g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => /f(k) end; }
-            pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => ${asked} m/g(k) end;
+            pub mod m { pub def g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => /f(k) end; }
+            pub def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => ${asked} m/g(k) end;
             /std/print("ok")
             "#,
             asked
@@ -449,10 +449,10 @@ fn a_goal_offers_nothing_its_reader_reaches_by_no_name() {
                 r#"
             use /std/{Nat}
             pub mod m {
-                ${visibility}let a(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end;
-                pub let g(n: /std/Nat) -> /std/Nat => a(n);
+                ${visibility}def a(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end;
+                pub def g(n: /std/Nat) -> /std/Nat => a(n);
             }
-            pub let f(n: Nat) -> Nat => match n | 0 => ? | k + 1 => m/g(k) end;
+            pub def f(n: Nat) -> Nat => match n | 0 => ? | k + 1 => m/g(k) end;
             /std/print("ok")
             "#,
                 visibility,
@@ -476,10 +476,10 @@ fn a_goal_offers_what_is_private_to_the_module_it_stands_in() {
             r#"
             use /std/{Nat}
             pub mod m {
-                let a(n: /std/Nat) -> /std/Nat => n + 1;
-                pub let g(n: /std/Nat) -> /std/Nat => ${within};
+                def a(n: /std/Nat) -> /std/Nat => n + 1;
+                pub def g(n: /std/Nat) -> /std/Nat => ${within};
             }
-            pub let f(n: Nat) -> Nat => ${beside};
+            pub def f(n: Nat) -> Nat => ${beside};
             /std/print("ok")
             "#,
             within,
@@ -503,9 +503,9 @@ fn a_goal_names_a_computed_scrutinee_as_it_is_written() {
         r#"
         use /std/{Nat, prove}
         use /std/Bool/{Holds}
-        let f(n: Nat) -> {k: Nat, Holds(k < 10)} =>
+        def f(n: Nat) -> {k: Nat, Holds(k < 10)} =>
             match n | 0 => (k = 1, prove()) | _ => (k = 2, prove()) end;
-        let a(n: Nat) -> Nat => match f(n) | (k, p) => ? end;
+        def a(n: Nat) -> Nat => match f(n) | (k, p) => ? end;
         /std/print("")
         "#,
     );
@@ -523,8 +523,8 @@ fn a_goal_under_a_nested_let_pattern_takes_the_case_of_the_expression() {
         r#"
         use /std/{Nat}
         induct Wrap: Type | wrap(k: Nat) end
-        let f(n: Nat) -> {Wrap, Nat} => (Wrap/wrap(n), n);
-        let q(n: Nat, F: (Wrap) -> Type) -> F(f(n).0) => let (wrap(k), _) = f(n); ?;
+        def f(n: Nat) -> {Wrap, Nat} => (Wrap/wrap(n), n);
+        def q(n: Nat, F: (Wrap) -> Type) -> F(f(n).0) => let (wrap(k), _) = f(n); ?;
         /std/print("")
         "#,
     );
@@ -541,7 +541,7 @@ fn an_unnamed_binder_is_offered_as_no_fit() {
         pub induct Tagged: Type
         | tagged(@n: Nat, v: Nat)
         end
-        pub let value(t: Tagged) -> Nat =>
+        pub def value(t: Tagged) -> Nat =>
             match t | tagged(v) => ? end;
         /std/print("")
         "#,

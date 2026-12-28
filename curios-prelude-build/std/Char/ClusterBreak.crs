@@ -13,12 +13,12 @@ pub struct ClusterBreak: pub Type {
 }
 
 -- A code is read as `curios-unicode` packs it: the `Grapheme_Cluster_Break` class in ones, the `Indic_Conjunct_Break` class in sixteens, and a sixty-four where the character is `Extended_Pictographic`.
-let _a_code_is_three_classes: Holds(
+def _a_code_is_three_classes: Holds(
     /sys/unicode/conjunct == 16 && /sys/unicode/pictographic == 64) =
     True/qed();
 
 -- The class `/sys/grapheme_break` gives `code`.
-let grapheme_of(code: Nat) -> GraphemeBreak =>
+def grapheme_of(code: Nat) -> GraphemeBreak =>
     match
     | code == /sys/grapheme_break/cr => GraphemeBreak/cr()
     | code == /sys/grapheme_break/lf => GraphemeBreak/lf()
@@ -37,13 +37,13 @@ let grapheme_of(code: Nat) -> GraphemeBreak =>
     end;
 
 -- Every code `/sys` names is a case of `grapheme_of`: a class the database gains is refused here until the ladder has its arm.
-let _every_code_of_grapheme_cluster_break_is_a_case: Holds(
+def _every_code_of_grapheme_cluster_break_is_a_case: Holds(
     List/all(/sys/grapheme_break/codes, (code: Nat) =>
         code == /sys/grapheme_break/other || grapheme_of(code) != GraphemeBreak/other())) =
     True/qed();
 
 -- The class `/sys/indic_conjunct_break` gives `code`.
-let conjunct_of(code: Nat) -> IndicConjunctBreak =>
+def conjunct_of(code: Nat) -> IndicConjunctBreak =>
     match
     | code == /sys/indic_conjunct_break/linker => IndicConjunctBreak/linker()
     | code == /sys/indic_conjunct_break/consonant => IndicConjunctBreak/consonant()
@@ -52,13 +52,13 @@ let conjunct_of(code: Nat) -> IndicConjunctBreak =>
     end;
 
 -- Every code `/sys` names is a case of `conjunct_of`: a class the database gains is refused here until the ladder has its arm.
-let _every_code_of_indic_conjunct_break_is_a_case: Holds(
+def _every_code_of_indic_conjunct_break_is_a_case: Holds(
     List/all(/sys/indic_conjunct_break/codes, (code: Nat) =>
         code == /sys/indic_conjunct_break/none || conjunct_of(code) != IndicConjunctBreak/none())) =
     True/qed();
 
 --- `c`'s three classes, by one search of the table that holds them together.
-pub let of(c: Char) -> ClusterBreak =>
+pub def of(c: Char) -> ClusterBreak =>
     let missing = /sys/grapheme_break/missing + 16 * /sys/indic_conjunct_break/missing;
     let code = unicode/class(/sys/unicode/cluster_break, missing, c);
     ClusterBreak {

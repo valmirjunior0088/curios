@@ -26,15 +26,15 @@ pub struct Test(A: Type): Type {
 }
 
 --- Succeed with `a` without performing an effect.
-pub let pure(@A: Type, a: A) -> Test(A) =>
+pub def pure(@A: Type, a: A) -> Test(A) =>
     Test { Io/Try/pure(a) };
 
 --- Continue a test that holds; a failure skips `next`.
-pub let bind(@A: Type, @B: Type, test: Test(A), next: (A) -> Test(B)) -> Test(B) =>
+pub def bind(@A: Type, @B: Type, test: Test(A), next: (A) -> Test(B)) -> Test(B) =>
     Test { Io/Try/bind(test.0, (a) => next(a).0) };
 
 --- `body` run with a scope, as `Io/scope` runs one: its children cancelled and its releases run after a success or a failed check, and when a suspended body is cancelled.
-pub let scope(@A: Type, body: (Io/Scope) -> Test(A)) -> Test(A) =>
+pub def scope(@A: Type, body: (Io/Scope) -> Test(A)) -> Test(A) =>
     Test { Io/Try/scope((s) => body(s).0) };
 
 satisfy Monad(Test) {
@@ -51,15 +51,15 @@ satisfy Monad/Lift(Test, Test) {
 }
 
 -- One check that failed, stating `statement` beside the values `facts` spell.
-let found(statement: Str, facts: List({Str, Str})) -> Failures =>
+def found(statement: Str, facts: List({Str, Str})) -> Failures =>
     Failures { first = Failure { steps = [], statement = statement, facts = facts }, rest = [] };
 
 --- End the current test with `message`, skipping its remaining continuations.
-pub let fail(@A: Type, message: Str) -> Test(A) =>
+pub def fail(@A: Type, message: Str) -> Test(A) =>
     Test { Io/Try/raise(found(message, [])) };
 
 -- `action` as a part of a test: where it fails, the check that failed states its error.
-let shown(@E: Type, @A: Type, use Show(E), action: Io/Try(E, A)) -> Test(A) =>
+def shown(@E: Type, @A: Type, use Show(E), action: Io/Try(E, A)) -> Test(A) =>
     Test { Io/Try/map_failure(action, (error: E) => found(Show/show(error), [])) };
 
 --- An action that may fail in a test, which its error ends.
@@ -68,11 +68,11 @@ satisfy (@E: Type, use Show(E)) -> Monad/Lift((A: Type) => Io/Try(E, A), Test) {
 }
 
 --- The test that holds when `condition` is true, stating `label` where it does not: what the condition claims, in its author's words, since a condition has no sides to show.
-pub let assert(label: Str, condition: Bool) -> Test({}) =>
+pub def assert(label: Str, condition: Bool) -> Test({}) =>
     match condition | true => pure(()) | false => fail(label) end;
 
 --- The test that holds when the two are `==`, reporting both when they are not.
-pub let equal(@A: Type, use Eql(A), use Spell(A), actual: A, expected: A) -> Test({}) =>
+pub def equal(@A: Type, use Eql(A), use Spell(A), actual: A, expected: A) -> Test({}) =>
     match actual == expected
     | true => pure(())
     | false =>
@@ -84,11 +84,11 @@ pub let equal(@A: Type, use Eql(A), use Spell(A), actual: A, expected: A) -> Tes
     end;
 
 --- The test `thunk` builds, where it builds one; where it fails, its error is the test's failure.
-pub let try(@E: Type, @A: Type, use Show(E), thunk: () -> Io/Try(E, Test(A))) -> Test(A) =>
+pub def try(@E: Type, @A: Type, use Show(E), thunk: () -> Io/Try(E, Test(A))) -> Test(A) =>
     bind(shown(thunk()), (test) => test);
 
 --- `test` as a named step: `label` leads the path of each failure it reports, ahead of the steps within it, as `Test/all` names each of its cases by its position.
-pub let step(@A: Type, label: Str, test: Test(A)) -> Test(A) =>
+pub def step(@A: Type, label: Str, test: Test(A)) -> Test(A) =>
     let within(failure: Failure) -> Failure =>
         Failure { ..failure, steps = [label, ..failure.steps] };
     Test {
@@ -96,7 +96,7 @@ pub let step(@A: Type, label: Str, test: Test(A)) -> Test(A) =>
             Failures { first = within(failed.first), rest = List/map(failed.rest, within) }) };
 
 -- `failures`, then those of each of `tests`, run in their order whatever the ones before found, each under its index from `index` on.
-let gathered(failures: List(Failure), index: Nat, tests: List(Test({}))) -> Io(List(Failure)) =>
+def gathered(failures: List(Failure), index: Nat, tests: List(Test({}))) -> Io(List(Failure)) =>
     match tests
     | [] => Io/pure(failures)
     | [test, ..more] =>
@@ -105,7 +105,7 @@ let gathered(failures: List(Failure), index: Nat, tests: List(Test({}))) -> Io(L
     end;
 
 --- Check each test in order, reporting every one that fails under its zero-based case index: the cases are independent, so each runs whatever the others found, where a `!` stops at the first failure of steps that depend on one another.
-pub let all(tests: List(Test({}))) -> Test({}) =>
+pub def all(tests: List(Test({}))) -> Test({}) =>
     let failures = gathered([], 0, tests)!;
     match failures
     | [] => pure(())
@@ -113,7 +113,7 @@ pub let all(tests: List(Test({}))) -> Test({}) =>
     end;
 
 --- Run `test` to its end and answer each check that failed, in the order it met them, and none where it held: what a runner reports of a test, since nothing else reads what a check found.
-pub let run(@A: Type, test: Test(A)) -> Io(List(Failure)) =>
+pub def run(@A: Type, test: Test(A)) -> Io(List(Failure)) =>
     let outcome = Io/Try/run(test.0)!;
     Io/pure(
         match outcome

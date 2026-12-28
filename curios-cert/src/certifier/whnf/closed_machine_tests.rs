@@ -9,8 +9,8 @@ use {
 
 /// `g`, which adds one, at `${universes}`, and `twice`, which applies a function twice.
 const TWICE: &str = r#"
-${universes}let /g: (x: #NatType) -> #NatType = (x: #NatType) => #NatAdd(x, 1);
-let /twice: (f: (x: #NatType) -> #NatType) -> (x: #NatType) -> #NatType =
+${universes}def /g: (x: #NatType) -> #NatType = (x: #NatType) => #NatAdd(x, 1);
+def /twice: (f: (x: #NatType) -> #NatType) -> (x: #NatType) -> #NatType =
     (f: (x: #NatType) -> #NatType) => (x: #NatType) => f(f(x));
 "#;
 
@@ -93,15 +93,15 @@ fn bytes(data: &[u8]) -> String {
 /// The recursions the differential fixture calls: `/walk`, over a `Bytes` to its end; `/count`, whose cons arm combines the call at the tail; `/fold`, which threads an accumulator; `/countdown`, over a number; and `/past`, whose result is a function.
 const RECURSIONS: &str = "
 #{rec = /walk}
-let /walk: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => /walk(t) end;
+def /walk: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => /walk(t) end;
 #{rec = /count}
-let /count: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(/count(t), 1) end;
+def /count: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(/count(t), 1) end;
 #{rec = /fold}
-let /fold: (acc: #NatType, b: #BytesType) -> #NatType = (acc: #NatType, b: #BytesType) => #{goal = #NatType} match b | 0x[] => acc | 0x[h, ..t] => /fold(#NatAdd(acc, #ByteToNat(h)), t) end;
+def /fold: (acc: #NatType, b: #BytesType) -> #NatType = (acc: #NatType, b: #BytesType) => #{goal = #NatType} match b | 0x[] => acc | 0x[h, ..t] => /fold(#NatAdd(acc, #ByteToNat(h)), t) end;
 #{rec = /countdown}
-let /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;
+def /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;
 #{rec = /past}
-let /past: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /past(pred)(x) end;
+def /past: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /past(pred)(x) end;
 ";
 
 /// The family the differential fixture matches over, whose entry says which payloads of a constructor are proofs.
@@ -216,7 +216,7 @@ fn the_closed_machine_reads_runs_past_the_fusion_cap_as_the_strategy_does() {
     let holding = |mut certifier: Certifier<'static>| {
         declared(
             &mut certifier,
-            "#{rec = /sum}\nlet /sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), /sum(t)) end;",
+            "#{rec = /sum}\ndef /sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), /sum(t)) end;",
         );
 
         certifier
@@ -271,7 +271,7 @@ fn declare_g(certifier: &mut Certifier) {
 }
 
 /// `/member`, which descends from `n` to its zero case, answering `${zero}` at `${result}` there and `${step}` at each successor over `pred`.
-const DESCENT: &str = "#{rec = /member}\nlet /member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end;";
+const DESCENT: &str = "#{rec = /member}\ndef /member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end;";
 
 /// `/member` ([`DESCENT`]) at `Nat`, answering `0` at zero and `step` at each successor.
 fn descending(step: &str) -> String {
@@ -339,7 +339,7 @@ fn the_closed_machine_folds_a_call_restuck_under_a_reached_head_as_the_strategy_
         declare_g(certifier);
         declared(
             certifier,
-            "let /wrap: (x: #NatType) -> #NatType = (x: #NatType) => /g(x);",
+            "def /wrap: (x: #NatType) -> #NatType = (x: #NatType) => /g(x);",
         );
     };
 
@@ -374,7 +374,7 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
         declare_g(certifier);
         declared(
             certifier,
-            "#{rec = /pick}\nlet /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
+            "#{rec = /pick}\ndef /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
         );
     };
     let straight = "#{goal = #NatType} match n | 0 => #{goal = #NatType} match /g(0) | 0 => 0 | pred + 1 => /member(pred) end | pred + 1 => /member(pred) end";
@@ -395,7 +395,7 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
             declared(
                 certifier,
                 &fill!(
-                    "#{rec = /member}\nlet /member: (n: #NatType) -> #NatType = (n: #NatType) => ${body};",
+                    "#{rec = /member}\ndef /member: (n: #NatType) -> #NatType = (n: #NatType) => ${body};",
                     body
                 ),
             );
@@ -420,14 +420,14 @@ fn the_closed_machine_leaves_a_call_reached_past_an_arm_as_the_strategy_does() {
         declare_g(certifier);
         declared(
             certifier,
-            "let /least: (a: #NatType, b: #NatType) -> #NatType = (a: #NatType, b: #NatType) => #{goal = #NatType} match a | 0 => 0 | pred + 1 => b end;",
+            "def /least: (a: #NatType, b: #NatType) -> #NatType = (a: #NatType, b: #NatType) => #{goal = #NatType} match a | 0 => 0 | pred + 1 => b end;",
         );
         declared(
             certifier,
-            "let /handed: (a: #NatType, b: #NatType) -> #NatType = (a: #NatType, b: #NatType) => /least(a, b);",
+            "def /handed: (a: #NatType, b: #NatType) -> #NatType = (a: #NatType, b: #NatType) => /least(a, b);",
         );
     };
-    let armless = "#{rec = /member}\nlet /member: (n: #NatType) -> #NatType = (n: #NatType) => /least(/g(0), /member(n));";
+    let armless = "#{rec = /member}\ndef /member: (n: #NatType) -> #NatType = (n: #NatType) => /least(/g(0), /member(n));";
 
     for (label, member, expected) in [
         (

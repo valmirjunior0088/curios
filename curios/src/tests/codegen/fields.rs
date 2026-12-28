@@ -15,21 +15,21 @@ use {
 fn a_runtime_dependent_tuple_width_is_split_into_fields() {
     let source = r#"
         use /std/{Bool, Nat, List, Proc}
-        let Shape(b: Bool) -> Type =>
+        def Shape(b: Bool) -> Type =>
             match b | true => {Nat, Nat} | false => {Nat, Nat, Nat} end;
-        let make(b: Bool, n: Nat) -> Shape(b) =>
+        def make(b: Bool, n: Nat) -> Shape(b) =>
             match b
             | true => (n, 2)
             | false => (n, 4, 5)
             end;
-        let loop(b: Bool, x: Shape(b), n: Nat, fuel: Nat) -> Nat =>
+        def loop(b: Bool, x: Shape(b), n: Nat, fuel: Nat) -> Nat =>
             match fuel
             | 0 => match b | true => x.0 | false => x.0 end
             | rest + 1 =>
                 let next = Bool/not(b);
                 loop(next, make(next, n + 1), n + 1, rest)
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let b = Nat/eql(n, 1);
             /std/print(Nat/to_str(loop(b, make(b, n), n, n)));
@@ -135,7 +135,7 @@ fn a_runtime_dependent_tuple_width_is_split_into_fields() {
 fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
     let source = r#"
         use /std/{Nat, Bytes, List, Option, Proc}
-        let walk(b: Bytes, k: Nat) -> Nat =>
+        def walk(b: Bytes, k: Nat) -> Nat =>
             match b
             | 0x[] => k
             | 0x[h, ..t] =>
@@ -144,7 +144,7 @@ fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
                 | false => walk(t, k + 1)
                 end
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
             let bytes = Option/unwrap_or(List/first(arguments), 0x[]);
             /std/print(Nat/to_str(walk(bytes, 0)));
@@ -187,7 +187,7 @@ fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
 fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
     let source = r#"
         use /std/{Nat, Bytes, Byte, List, Option, Proc}
-        let decode(@R: Type, b: Bytes, done: R, step: (Nat, Bytes) -> R) -> R =>
+        def decode(@R: Type, b: Bytes, done: R, step: (Nat, Bytes) -> R) -> R =>
             match b
             | 0x[] => done
             | 0x[h, ..t] =>
@@ -200,9 +200,9 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
                     end
                 end
             end;
-        let sum(b: Bytes, acc: Nat) -> Nat =>
+        def sum(b: Bytes, acc: Nat) -> Nat =>
             decode(b, acc, (n, rest) => sum(rest, acc + n));
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
             let bytes = Option/unwrap_or(List/first(arguments), 0x[]);
             /std/print(Nat/to_str(sum(bytes, 0)));
@@ -267,7 +267,7 @@ fn groups_of(module: &Module, name: &str) -> Vec<Option<Vec<FieldGroup>>> {
 fn a_text_out_of_the_arguments_travels_as_its_window() {
     let source = r#"
         use /std/{Byte, Bytes, List, Nat, Option, Proc}
-        let sum(n: Nat, b: Bytes, total: Nat) -> Nat =>
+        def sum(n: Nat, b: Bytes, total: Nat) -> Nat =>
             match n
             | 0 => total
             | k + 1 => match b
@@ -275,7 +275,7 @@ fn a_text_out_of_the_arguments_travels_as_its_window() {
                 | 0x[x, ..rest] => sum(k, rest, total + Byte/to_nat(x))
                 end
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             let b = match List/first(args) | none() => 0x[] | some(a) => a end;
             /std/print(Nat/to_str(sum(List/length(args) + 3, b, 0)));
@@ -300,8 +300,8 @@ fn a_text_stepped_from_two_places_is_cut_at_neither() {
     let source = r#"
         use /std/{Nat, Str, Char, Show, print}
         use /std/Str/{At}
-        let twice(s: Str, n: Nat) -> Str => match n | 0 => s | m + 1 => twice(Str/concat(s, s), m) end;
-        let size(s: Str) -> Nat =>
+        def twice(s: Str, n: Nat) -> Str => match n | 0 => s | m + 1 => twice(Str/concat(s, s), m) end;
+        def size(s: Str) -> Nat =>
             At/forward(
                 (_: At(s)) => Nat,
                 (p, again) =>
@@ -330,7 +330,7 @@ fn a_text_stepped_from_two_places_is_cut_at_neither() {
 fn a_count_down_before_a_byte_travels_as_its_window() {
     let source = r#"
         use /std/{print, Nat, Str, Proc, List, Option}
-        let program() -> /std/Io({}) =>
+        def program() -> /std/Io({}) =>
             let argument = Option/unwrap_or(List/first(Proc/args()!), 0x[]);
             print(Nat/to_str(Str/length(Str/trim(Str/of_bytes_lossy(argument)))));
         program()
@@ -355,7 +355,7 @@ fn a_count_down_before_a_byte_travels_as_its_window() {
 fn a_slot_is_read_as_a_text_only_under_its_tag() {
     let option = r#"
         use /std/{print, Nat, List, Option, Str, Io, Proc}
-        let weigh(lines: List(Str), mode: Option(Str), total: Nat) -> Nat =>
+        def weigh(lines: List(Str), mode: Option(Str), total: Nat) -> Nat =>
             match lines
             | [] => total
             | [line, ..rest] =>
@@ -364,7 +364,7 @@ fn a_slot_is_read_as_a_text_only_under_its_tag() {
                 | _ => weigh(rest, mode, total + 1)
                 end
             end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let mode: Option(Str) =
                 match Proc/args()!
                 | [first, ..rest] => Option/some(Str/of_bytes_lossy(first))
@@ -375,7 +375,7 @@ fn a_slot_is_read_as_a_text_only_under_its_tag() {
         "#;
     let sequence = r#"
         use /std/{print, Nat, List, Option, Io, Proc}
-        let weigh(n: Nat, mode: Option(List(Nat)), total: Nat) -> Nat =>
+        def weigh(n: Nat, mode: Option(List(Nat)), total: Nat) -> Nat =>
             match n
             | 0 => total
             | k + 1 =>
@@ -384,7 +384,7 @@ fn a_slot_is_read_as_a_text_only_under_its_tag() {
                 | _ => weigh(k, mode, total + 1)
                 end
             end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let mode: Option(List(Nat)) =
                 match Proc/args()!
                 | [_, ..rest] => Option/some([List/length(rest)])
@@ -396,7 +396,7 @@ fn a_slot_is_read_as_a_text_only_under_its_tag() {
     let padded = r#"
         use /std/{print, Byte, Bytes, Nat, Io, Proc}
         induct Mode: Type | quiet() | loud(text: Bytes) end
-        let walk(n: Nat, mode: Mode, total: Nat) -> Nat =>
+        def walk(n: Nat, mode: Mode, total: Nat) -> Nat =>
             match n
             | 0 => total
             | k + 1 =>
@@ -405,7 +405,7 @@ fn a_slot_is_read_as_a_text_only_under_its_tag() {
                 | _ => walk(k, mode, total + 1)
                 end
             end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let mode: Mode =
                 match Proc/args()!
                 | [first, ..rest] => Mode/loud(first)
@@ -434,7 +434,7 @@ fn a_slot_two_constructors_share_is_read_as_the_one_its_tag_names() {
         | moved(Nat, Nat)
         | typed(Str, Nat)
         end
-        let replay(times: Nat, event: Event, total: Nat) -> Nat =>
+        def replay(times: Nat, event: Event, total: Nat) -> Nat =>
             match times
             | 0 => total
             | k + 1 =>
@@ -444,14 +444,14 @@ fn a_slot_two_constructors_share_is_read_as_the_one_its_tag_names() {
                 | typed(_, by) => replay(k, Event/moved((by + k) * 4000000000000, by), total + by)
                 end
             end;
-        let read(y: Nat) -> Event =>
+        def read(y: Nat) -> Event =>
             match y % 2
             | 0 => Event/moved((y + 1) * 4000000000000, 10)
             | _ => Event/typed(Nat/to_str(y), 1)
             end;
-        let top(n: Nat, y: Nat) -> Nat => replay(n, read(y), 0) * 1000 + replay(y, read(n), 0);
-        let number(text: /std/Bytes) -> Nat => Option/unwrap_or(Nat/try_of_str(Str/of_bytes_lossy(text)), 0);
-        let program() -> Io({}) =>
+        def top(n: Nat, y: Nat) -> Nat => replay(n, read(y), 0) * 1000 + replay(y, read(n), 0);
+        def number(text: /std/Bytes) -> Nat => Option/unwrap_or(Nat/try_of_str(Str/of_bytes_lossy(text)), 0);
+        def program() -> Io({}) =>
             match Proc/args()!
             | [a, b, ..rest] => /std/print(Nat/to_str(top(number(a), number(b))))
             | _ => Io/pure(())
@@ -483,9 +483,9 @@ fn a_value_whose_type_another_decides_is_taken_apart_only_where_it_is_read() {
             r#"
         use /std/{Bool, Byte, Bytes, List, Nat, Proc}
 
-        let Held(b: Bool) -> Type => match b | true => Bytes | false => ${other} end;
+        def Held(b: Bool) -> Type => match b | true => Bytes | false => ${other} end;
 
-        let walk(k: Nat, b: Bool, x: Held(b), total: Nat) -> Nat =>
+        def walk(k: Nat, b: Bool, x: Held(b), total: Nat) -> Nat =>
             match k
             | 0 => total
             | m + 1 =>
@@ -499,7 +499,7 @@ fn a_value_whose_type_another_decides_is_taken_apart_only_where_it_is_read() {
                 end
             end;
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let total = walk(n + 3, n == 1, match n == 1 | true => 0x[1, 2, 3] | false => ${made} end, 0);
             /std/print(Nat/to_str(total));
@@ -529,7 +529,7 @@ fn a_text_a_join_carries_in_a_product_travels_as_its_window() {
             r#"
         use /std/{Byte, Bytes, List, Nat, Proc}
         ${declared}
-        let sum(n: Nat, b: Bytes, total: Nat) -> Nat =>
+        def sum(n: Nat, b: Bytes, total: Nat) -> Nat =>
             match n
             | 0 => total
             | k + 1 => match b
@@ -537,7 +537,7 @@ fn a_text_a_join_carries_in_a_product_travels_as_its_window() {
                 | 0x[x, ..rest] => sum(k, rest, total + Byte/to_nat(x))
                 end
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             let r: ${kind} = match args | [a, ..rest] => ${some} | [] => ${none} end;
             /std/print(Nat/to_str(${read}));

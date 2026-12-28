@@ -12,8 +12,8 @@ fn a_bound_whose_subject_a_later_argument_pins_discharges() {
         run(r#"
         use /std/{Nat, Eq}
         use /std/Bool/{Holds}
-        let need(@n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, 3)) -> Nat => n;
-        let g: Nat = need(Eq/refl());
+        def need(@n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, 3)) -> Nat => n;
+        def g: Nat = need(Eq/refl());
         /std/print(Nat/to_str(g))
         "#),
         b"3"
@@ -27,8 +27,8 @@ fn a_bound_whose_subject_the_expected_type_pins_discharges() {
         run(r#"
         use /std/{Nat, List}
         use /std/Bool/{Holds}
-        let mk(@n: Nat, @_ok: Holds(n < 10)) -> List/Sized(Nat, n) => List/Sized/replicate(n, 0);
-        let v: List/Sized(Nat, 3) = mk();
+        def mk(@n: Nat, @_ok: Holds(n < 10)) -> List/Sized(Nat, n) => List/Sized/replicate(n, 0);
+        def v: List/Sized(Nat, 3) = mk();
         /std/print(Nat/to_str(List/length(v.list)))
         "#),
         b"3"
@@ -57,8 +57,8 @@ fn a_late_pinned_bound_that_fails_reports_what_it_reduces_to() {
         r#"
         use /std/{Nat, Eq}
         use /std/Bool/{Holds}
-        let need(@n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, 30)) -> Nat => n;
-        let g: Nat = need(Eq/refl());
+        def need(@n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, 30)) -> Nat => n;
+        def g: Nat = need(Eq/refl());
         /std/print("unreachable")
         "#,
     )
@@ -77,7 +77,7 @@ fn a_refused_bound_reduction_does_not_move_is_said_once() {
         r#"
         use /std/{Nat, prove}
         induct Even: (Nat) -> Prop | zero(): (0) end
-        let other(n: Nat, m: Nat, p: Even(m)) -> Even(n) => prove();
+        def other(n: Nat, m: Nat, p: Even(m)) -> Even(n) => prove();
         /std/print("unreachable")
         "#,
     )
@@ -94,8 +94,8 @@ fn a_late_pinned_bound_holds_under_the_guard_its_slot_was_born_under() {
         r#"
         use /std/{Nat, Eq}
         use /std/Bool/{Holds}
-        let need(m: Nat, @n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, m)) -> Nat => n;
-        let f(m: Nat) -> Nat =>
+        def need(m: Nat, @n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, m)) -> Nat => n;
+        def f(m: Nat) -> Nat =>
             match m < 10 | true => need(m, Eq/refl()) | false => 0 end;
         /std/print("ok")
         "#,
@@ -106,8 +106,8 @@ fn a_late_pinned_bound_holds_under_the_guard_its_slot_was_born_under() {
         r#"
         use /std/{Nat, Eq}
         use /std/Bool/{Holds}
-        let need(m: Nat, @n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, m)) -> Nat => n;
-        let f(m: Nat) -> Nat =>
+        def need(m: Nat, @n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, m)) -> Nat => n;
+        def f(m: Nat) -> Nat =>
             need(m, match m < 10 | true => Eq/refl() | false => Eq/refl() end);
         /std/print("unreachable")
         "#,
@@ -127,8 +127,8 @@ fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
         run(r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let prove(@P: Prop, @p: P) -> P => p;
-        let filled(n : Nat) -> Holds(n <= n + 1) => prove();
+        def prove(@P: Prop, @p: P) -> P => p;
+        def filled(n : Nat) -> Holds(n <= n + 1) => prove();
         /std/print("ok")
         "#),
         b"ok"
@@ -138,8 +138,8 @@ fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
         r#"
         use /std/{Nat, Bool}
         use /std/Bool/{Holds}
-        let prove(@P: Prop, @p: P) -> P => p;
-        let refused(n : Nat) -> Holds(n + 1 <= n) => prove();
+        def prove(@P: Prop, @p: P) -> P => p;
+        def refused(n : Nat) -> Holds(n + 1 <= n) => prove();
         /std/print("unreachable")
         "#,
     )
@@ -158,8 +158,8 @@ fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
         run(r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let prove(@P: Prop, @p: P) -> P => p;
-        let guarded(a : Nat, b : Nat) -> Nat =>
+        def prove(@P: Prop, @p: P) -> P => p;
+        def guarded(a : Nat, b : Nat) -> Nat =>
             match a < b | true => let q: Holds(a < b) = prove(); a | false => b end;
         /std/print("ok")
         "#),
@@ -170,8 +170,8 @@ fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
         r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
-        let prove(@P: Prop, @p: P) -> P => p;
-        let guarded(a : Nat, b : Nat) -> Nat =>
+        def prove(@P: Prop, @p: P) -> P => p;
+        def guarded(a : Nat, b : Nat) -> Nat =>
             let early = prove();
             match a < b | true => let q: Holds(a < b) = early; a | false => b end;
         /std/print("unreachable")
@@ -191,7 +191,7 @@ fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
 ///
 /// A line of a block is read where it stands, so what is asked between the two is asked with the number open. A lambda that hands the fact on would not do: one whose parameter's type holds a part its call may still give is read once that part is given.
 const TAGGED: &str =
-    "struct Tag(n: Nat): Type { mark: Nat } let tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };";
+    "struct Tag(n: Nat): Type { mark: Nat } def tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };";
 
 /// The programs that ask for `goal` at `x` where the fact in scope, `scope`, is stated of `n`, with `n` known to be 5 before the proof is asked for and only after it. Each asks in two ways: by `prove(@goal)`, whose bound is searched as it is inserted, and by `prove()`, whose proposition the annotation gives afterwards, so that its bound is searched on a retry.
 fn known_before_and_after(scope: &str, goal: &str) -> Vec<String> {
@@ -200,7 +200,7 @@ fn known_before_and_after(scope: &str, goal: &str) -> Vec<String> {
             r#"
             ${HEADER}
             ${TAGGED}
-            let row(x: Nat, given: (@n: Nat, tag: Tag(n)) -> ${scope}) -> Nat =>
+            def row(x: Nat, given: (@n: Nat, tag: Tag(n)) -> ${scope}) -> Nat =>
                 let tag = tagged();
                 ${before}
                 let h = given(tag);
@@ -255,8 +255,8 @@ fn a_bound_is_proved_alike_whenever_its_scope_is_solved() {
         fill!(
             r#"
             ${HEADER}
-            let held(@n: Nat) -> Nat => n;
-            let row(x: Nat, given: (m: Nat) -> Holds(x < m)) -> Nat =>
+            def held(@n: Nat) -> Nat => n;
+            def row(x: Nat, given: (m: Nat) -> Holds(x < m)) -> Nat =>
                 let m = held();
                 ${before}
                 let _h: Holds(x < m) = given(m);
@@ -293,7 +293,7 @@ fn a_bound_refused_on_a_retry_waits_on_the_rest_of_its_scope() {
             r#"
             ${HEADER}
             ${TAGGED}
-            let row(
+            def row(
                 x: Nat,
                 given: (@n: Nat, @m: Nat, left: Tag(n), right: Tag(m)) -> {at: Nat, ok: Holds(x < n + m)},
             ) -> Nat =>
@@ -331,9 +331,9 @@ fn a_bound_over_a_loop_is_refused_once_no_fact_can_come_to_state_it() {
             r#"
             ${HEADER}
             ${TAGGED}
-            let spin(a: Nat, b: Nat) -> Bool => spin(a + 1, b);
-            let needs(a: Nat, b: Nat, @ok: Holds(spin(a, b))) -> Nat => a;
-            let row(
+            def spin(a: Nat, b: Nat) -> Bool => spin(a + 1, b);
+            def needs(a: Nat, b: Nat, @ok: Holds(spin(a, b))) -> Nat => a;
+            def row(
                 a: Nat,
                 b: Nat,
                 given: (@m: Nat, @k: Nat, left: Tag(m), right: Tag(k)) -> {at: Nat, ok: Holds(spin(m, k))},
@@ -380,15 +380,15 @@ fn a_bound_waits_on_what_its_statements_metavariables_were_solved_to() {
             r#"
             ${HEADER}
             struct Tag(o: Option(Nat)): Type { mark: Nat }
-            let tagged(@n: Nat) -> Tag(Option/some(n)) => Tag { mark = 0 };
-            let needs(
+            def tagged(@n: Nat) -> Tag(Option/some(n)) => Tag { mark = 0 };
+            def needs(
                 @o: Option(Nat),
                 f: (Option(Nat)) -> Bool,
                 tag: Tag(o),
                 @ok: Holds(f(o)),
                 same: Eq()(o, Option/some(5)),
             ) -> Nat => 0;
-            let row(f: (Option(Nat)) -> Bool${fact}) -> Nat => needs(f, tagged(), Eq/refl());
+            def row(f: (Option(Nat)) -> Bool${fact}) -> Nat => needs(f, tagged(), Eq/refl());
             Io/pure(())
             "#,
             HEADER,
@@ -413,12 +413,12 @@ fn a_bound_whose_scope_is_never_solved_leaves_the_report_to_what_it_waits_on() {
         let program = fill!(
             r#"
             ${HEADER}
-            let open(
+            def open(
                 @n: Nat,
                 x: Nat,
                 body: (h: {at: Nat, ok: Holds(x < n)}) -> Nat${parameter}
             ) -> Nat => 0;
-            let row(x: Nat) -> Nat => open(x, (h) => let _p: ${goal} = prove(); 1${argument});
+            def row(x: Nat) -> Nat => open(x, (h) => let _p: ${goal} = prove(); 1${argument});
             Io/pure(())
             "#,
             HEADER,
@@ -457,12 +457,12 @@ fn a_bound_refused_and_then_proved_pays_for_no_report() {
         fill!(
             r#"
             ${HEADER}
-            let leaves(n: Nat, a: Nat) -> Nat =>
+            def leaves(n: Nat, a: Nat) -> Nat =>
                 match n
                 | 0 => a
                 | k + 1 => leaves(k, a + a) + leaves(k, a + a + 1)
                 end;
-            let picked(late: Bool, n: Nat) -> Bool =>
+            def picked(late: Bool, n: Nat) -> Bool =>
                 match late
                 | true => leaves(n, 1) < 6
                 | false => true
@@ -477,8 +477,8 @@ fn a_bound_refused_and_then_proved_pays_for_no_report() {
     let ordered = |before: &str, after: &str| {
         program(&fill!(
             r#"
-            let held(@late: Bool) -> Bool => late;
-            let row(
+            def held(@late: Bool) -> Bool => late;
+            def row(
                 n: Nat,
                 deep: Holds(20 <= n),
                 given: (b: Bool) -> Holds(picked(b, n)),
@@ -505,7 +505,7 @@ fn a_bound_refused_and_then_proved_pays_for_no_report() {
             | zero(): (0)
             | twice(n: Nat, e: Even(n)): (n + 2)
             end
-            let row(n: Nat, deep: Holds(20 <= n), even: Even(n)) -> Holds(leaves(n, 1) < 6) => prove();
+            def row(n: Nat, deep: Holds(20 <= n), even: Even(n)) -> Holds(leaves(n, 1) < 6) => prove();
             "#;
     let report = typecheck_within(1 << 20, &program(refused)).expect_err("no fact bounds the call");
     assert!(
@@ -541,7 +541,7 @@ fn cased(facts: &[(&str, &str)], case: &str, n: &str) -> [String; 3] {
             | empty(): (0)
             | push(@n: Nat, tail: Sized(n)): (n + 1)
             end
-            let row(x: Nat, g: (Nat) -> Nat, @m: Nat, s: Sized(m), ${given}) -> Nat =>
+            def row(x: Nat, g: (Nat) -> Nat, @m: Nat, s: Sized(m), ${given}) -> Nat =>
                 let tag = tagged(${written});
                 ${before}
                 ${bound}
@@ -630,8 +630,8 @@ fn a_case_whose_facts_are_never_solved_leaves_the_report_to_what_it_waits_on() {
     let program = fill!(
         r#"
         ${HEADER}
-        let open(@n: Nat, x: Nat, k: (h: {at: Nat, ok: Holds(x <= n)}) -> Nat) -> Nat => 0;
-        let row(x: Nat) -> Nat => open(x, (h) => match x | 0 => 1 end);
+        def open(@n: Nat, x: Nat, k: (h: {at: Nat, ok: Holds(x <= n)}) -> Nat) -> Nat => 0;
+        def row(x: Nat) -> Nat => open(x, (h) => match x | 0 => 1 end);
         Io/pure(())
         "#,
         HEADER,

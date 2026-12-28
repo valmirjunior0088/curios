@@ -5,15 +5,15 @@ use /std/Bool/{False, Holds}
 
 -- `or` takes a case on its first operand being nought, then on its second, and between two that are not it is twice the `or` of their halves and either of their low bits set: these three are its definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
 --- Nought keeps every bit of the other: `or(0, y)` is `y`.
-pub let zero_l(y: Nat) -> Eq()(or(0, y), y) =>
+pub def zero_l(y: Nat) -> Eq()(or(0, y), y) =>
     Eq/refl();
 
 --- Nought keeps every bit of the other: `or(x, 0)` is `x`.
-pub let zero_r(x: Nat) -> Eq()(or(x, 0), x) =>
+pub def zero_r(x: Nat) -> Eq()(or(x, 0), x) =>
     match x | 0 => Eq/refl() | _ + 1 => Eq/refl() end;
 
 --- Between two naturals that are not nought, An `or` is twice the `or` of their halves and either of their low bits set.
-pub let halved(
+pub def halved(
     x: Nat,
     y: Nat,
     p: Holds(0 < x),
@@ -38,7 +38,7 @@ pub let halved(
 
 -- By recursion on the power's exponent: each operand's half is below the power before, so the halves' `or` is, and doubled with one more bit it is below this one.
 --- An `or` of two naturals below a power of two is below it.
-pub let below(
+pub def below(
     x: Nat,
     y: Nat,
     k: Nat,

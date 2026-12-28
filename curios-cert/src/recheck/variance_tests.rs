@@ -40,7 +40,7 @@ fn holding(variances: &[&str]) -> String {
 fn coercion(node: &str, family: &str, arguments: &str, from: &str, to: &str) -> String {
     fill!(
         r#"
-let /coerce: (x: #{node = ${node}, universes = {levels = [${from}]}} /${family}${arguments}) ->
+def /coerce: (x: #{node = ${node}, universes = {levels = [${from}]}} /${family}${arguments}) ->
     #{node = ${node}, universes = {levels = [${to}]}}
     /${family}${arguments} =
     (x: #{node = ${node}, universes = {levels = [${from}]}} /${family}${arguments}) => x;
@@ -139,10 +139,10 @@ fn a_definitions_instances_are_compared_at_every_level() {
     let refused = refusals(
         r#"
 #{universe_context = {parameter_count = 1}}
-let /held: #{level = u + 1} Type =
+def /held: #{level = u + 1} Type =
     #{level = u} Type;
 
-let /coerce: (x: #{universes = {levels = [1]}} /held) -> #{universes = {levels = [0]}} /held =
+def /coerce: (x: #{universes = {levels = [1]}} /held) -> #{universes = {levels = [0]}} /held =
     (x: #{universes = {levels = [1]}} /held) => x;
 "#,
     );
@@ -216,7 +216,7 @@ struct /Carrier(M: (T: #{level = u} Type) -> #{level = v} Type): pub #{level = m
     pure: (A: #{level = u} Type, x: A) -> M(A),
 }
 
-let /coerce: (
+def /coerce: (
     x: #{node = StructType, universes = {levels = [${from}]}} /Carrier((T: Type) => #NatType)) ->
     #{node = StructType, universes = {levels = [${to}]}}
     /Carrier(${carrier}) =
@@ -294,7 +294,7 @@ end
 fn a_level_a_reduction_removes_is_carried_as_irrelevant() {
     let module = r#"
 #{universe_context = {parameter_count = 1}}
-let /Alias: (A: #{level = u} Type) -> #{level = u} Type =
+def /Alias: (A: #{level = u} Type) -> #{level = u} Type =
     (A: #{level = u} Type) => A;
 
 #{universe_context = {parameter_count = 1}, variances = [Irrelevant]}
@@ -346,7 +346,7 @@ end
 // A record's walks read it under its own constraints, whatever was declared before it: `Held`'s field is a match on a proof of `Pinned.{u, v}`, an instance only `u + 1 <= v` allows, so under it the match is its arm and `u`, which its goal alone states, is irrelevant. Read under the constraints of `between`, which has none, the match stands and the honest vector is denied. With nothing between, the declaration before states the same constraint and hides it. It fails where stating a record leaves the constraints of another item assumed.
 #[test]
 fn a_records_levels_are_read_under_its_own_constraints() {
-    for between in ["", "let /between: #NatType =\n    0;\n"] {
+    for between in ["", "def /between: #NatType =\n    0;\n"] {
         let module = fill!(
             r#"
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
@@ -412,7 +412,7 @@ fn a_level_reached_through_a_definition_the_walk_unfolds_is_invariant() {
             + &fill!(
                 r#"
 #{universe_context = {parameter_count = 2}}
-let /Pick: #{level = u + 1} Type =
+def /Pick: #{level = u + 1} Type =
     #{node = InductType, universes = {levels = [u]}} /Box();
 
 #{universe_context = {parameter_count = 2}${carried}}
@@ -470,7 +470,7 @@ fn russells_self_application_is_refused_at_the_sort_its_instance_states() {
     let verdicts = refusals(
         &(russell(&["Invariant", "Irrelevant"])
             + r#"
-let /russell: #{node = InductType, universes = {levels = [0, 1]}} /Fam() =
+def /russell: #{node = InductType, universes = {levels = [0, 1]}} /Fam() =
     #{node = Variant, universes = {levels = [0, 1]}}
     /Fam/mk(
         #{node = InductType, universes = {levels = [0, 1]}} /Fam(),
@@ -488,7 +488,7 @@ fn an_irrelevant_levels_higher_instance_is_no_type_at_the_lower_instances_sort()
     let verdicts = refusals(
         &(russell(&["Invariant", "Irrelevant"])
             + r#"
-let /lowered: #{level = 1} Type =
+def /lowered: #{level = 1} Type =
     #{node = InductType, universes = {levels = [0, 2]}} /Fam();
 "#),
     );
@@ -499,7 +499,7 @@ let /lowered: #{level = 1} Type =
 /// `Held@{u}(n)`'s payload is a group's member applied to the family's parameter, a recursion stuck on `n` whose base case is `Type u`, so the level reaches the payload only through a group no reduction opens; `Lied` is the same family carrying that level as irrelevant; `Dropped@{u}(n)`'s group states `u` in its member's type and its body is `#NatType`. `lowered` claims a `Held` at level 1 one at level 0, and `moved` a `Dropped`.
 const LEVELS_A_GROUP_HOLDS: &str = r#"
 #{rec = /m, universe_context = {parameter_count = 1}}
-let /m: (k: #NatType) -> #{level = u + 1} Type =
+def /m: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
         match k
@@ -515,7 +515,7 @@ induct /Held(n: #NatType): pub #{level = u + 2} Type
     x: (#{universes = {levels = [u]}} /m)(n))
 end
 #{rec = /lied_m, universe_context = {parameter_count = 1}}
-let /lied_m: (k: #NatType) -> #{level = u + 1} Type =
+def /lied_m: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
         match k
@@ -531,7 +531,7 @@ induct /Lied(n: #NatType): pub #{level = u + 2} Type
     x: (#{universes = {levels = [u]}} /lied_m)(n))
 end
 #{rec = /dropped_m, universe_context = {parameter_count = 1}}
-let /dropped_m: (k: #NatType) -> #{level = u + 1} Type =
+def /dropped_m: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #NatType;
 #{universe_context = {parameter_count = 1}}
@@ -539,10 +539,10 @@ induct /Dropped(n: #NatType): pub #{level = u + 2} Type
 | dropped(
     x: (#{universes = {levels = [u]}} /dropped_m)(n))
 end
-let /lowered : (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Held(n)) -> #{node = InductType, universes = {levels = [0]}} /Held(n) =
+def /lowered : (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Held(n)) -> #{node = InductType, universes = {levels = [0]}} /Held(n) =
     (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Held(n)) =>
         h;
-let /moved : (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Dropped(n)) -> #{node = InductType, universes = {levels = [0]}} /Dropped(n) =
+def /moved : (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Dropped(n)) -> #{node = InductType, universes = {levels = [0]}} /Dropped(n) =
     (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Dropped(n)) =>
         h;
 /std/Bool/False
@@ -575,7 +575,7 @@ fn stuck_tail(variances: &[&str], sort: &str, arm: &str) -> String {
     fill!(
         r#"
 #{rec = /m, universe_context = {parameter_count = 1}}
-let /m: (B: #{level = u} Type, k: #NatType) -> Type =
+def /m: (B: #{level = u} Type, k: #NatType) -> Type =
     (B: #{level = u} Type, k: #NatType) =>
         #{goal = Type}
         match k
@@ -626,7 +626,7 @@ fn a_level_a_block_whose_tail_is_stuck_does_not_hold_is_irrelevant() {
 /// `f.{u, v}(A : Type v, n : Nat) : Type (u + 1)` is a group's member applied, a recursion stuck on `n` whose zero arm answers `Type u` and which states `v` only in its parameter's type, which no unfolding holds; `same` checks a value of one instance at another apart in `v` alone, and `held` at one apart in `u`, at two ground levels.
 const A_GROUP_AT_TWO_INSTANCES: &str = r#"
 #{rec = /m, universe_context = {parameter_count = 2}}
-let /m: (B: #{level = v} Type, k: #NatType) -> #{level = u + 1} Type =
+def /m: (B: #{level = v} Type, k: #NatType) -> #{level = u + 1} Type =
     (B: #{level = v} Type, k: #NatType) =>
         #{goal = #{level = u + 1} Type}
         match k
@@ -637,13 +637,13 @@ let /m: (B: #{level = v} Type, k: #NatType) -> #{level = u + 1} Type =
             (#{universes = {levels = [u, v]}} /m)(B, j)
         end;
 #{universe_context = {parameter_count = 2}}
-let /f : (A: #{level = v} Type, n: #NatType) -> #{level = u + 1} Type =
+def /f : (A: #{level = v} Type, n: #NatType) -> #{level = u + 1} Type =
     (A: #{level = v} Type, n: #NatType) =>
         (#{universes = {levels = [u, v]}} /m)(A, n);
-let /same : (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) -> (#{universes = {levels = [0, 1]}} /f)(#NatType, n) =
+def /same : (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) -> (#{universes = {levels = [0, 1]}} /f)(#NatType, n) =
     (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) =>
         x;
-let /held : (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) -> (#{universes = {levels = [1, 0]}} /f)(#NatType, n) =
+def /held : (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) -> (#{universes = {levels = [1, 0]}} /f)(#NatType, n) =
     (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) =>
         x;
 /std/Bool/True/qed()
@@ -697,7 +697,7 @@ induct /Kd(
 )
 end
 
-let /coerce: (x: #{node = InductType, universes = {levels = [1, 2]}} /Kd((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) ->
+def /coerce: (x: #{node = InductType, universes = {levels = [1, 2]}} /Kd((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) ->
     #{node = InductType, universes = {levels = [0, 2]}}
     /Kd((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 0} Type)) =
     (x: #{node = InductType, universes = {levels = [1, 2]}} /Kd((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) => x;
@@ -733,26 +733,26 @@ induct /Is(b: #{node = InductType, universes = {levels = [u]}} /Box()): pub #{le
 end
 
 #{universe_context = {parameter_count = 1}}
-let /Pick: #{level = u + 1} Type =
+def /Pick: #{level = u + 1} Type =
     #{level = u} Type;
 
 #{rec = /sibling_a, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /sibling_a: (k: #NatType) -> #{level = u} Type =
+def /sibling_a: (k: #NatType) -> #{level = u} Type =
     (k2: #NatType) =>
         #{goal = #{level = u} Type}
         match k2 | 0 => #NatType | s + 1 => (#{universes = {levels = [u, v]}} /sibling_b)(s) end;
 #{rec = /sibling_a, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /sibling_b: (k3: #NatType) -> #{level = u} Type =
+def /sibling_b: (k3: #NatType) -> #{level = u} Type =
     (k4: #NatType) =>
         #{goal = #{level = u} Type}
         match k4 | 0 => #{level = v} Type | s2 + 1 => (#{universes = {levels = [u, v]}} /sibling_a)(s2) end;
 #{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_sibling: (n: #NatType) -> #{level = u} Type =
+def /by_sibling: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /sibling_a)(n);
 
 #{rec = /by_argument_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_argument_from: (T: #{level = v + 1} Type, k: #NatType) -> #{level = u} Type =
+def /by_argument_from: (T: #{level = v + 1} Type, k: #NatType) -> #{level = u} Type =
     (T: #{level = v + 1} Type, k: #NatType) =>
         #{goal = #{level = u} Type}
         match k
@@ -760,12 +760,12 @@ let /by_argument_from: (T: #{level = v + 1} Type, k: #NatType) -> #{level = u} T
         | j + 1 => (#{universes = {levels = [u, v]}} /by_argument_from)(#{level = v} Type, j)
         end;
 #{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_argument: (n: #NatType) -> #{level = u} Type =
+def /by_argument: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_argument_from)(#NatType, n);
 
 #{rec = /by_nested_inner, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_nested_inner: (l: #NatType) -> #{level = u} Type =
+def /by_nested_inner: (l: #NatType) -> #{level = u} Type =
     (l: #NatType) =>
         #{goal = #{level = u} Type}
         match l
@@ -773,7 +773,7 @@ let /by_nested_inner: (l: #NatType) -> #{level = u} Type =
         | h + 1 => (#{universes = {levels = [u, v]}} /by_nested_inner)(h)
         end;
 #{rec = /by_nested_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_nested_from: (k: #NatType) -> #{level = u} Type =
+def /by_nested_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
         match k
@@ -782,12 +782,12 @@ let /by_nested_from: (k: #NatType) -> #{level = u} Type =
             (#{universes = {levels = [u, v]}} /by_nested_inner)(j)
         end;
 #{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_nested: (n: #NatType) -> #{level = u} Type =
+def /by_nested: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_nested_from)(n);
 
 #{rec = /by_family_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_family_from: (k: #NatType) -> #{level = u} Type =
+def /by_family_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
         match k
@@ -795,12 +795,12 @@ let /by_family_from: (k: #NatType) -> #{level = u} Type =
         | j + 1 => (#{universes = {levels = [u, v]}} /by_family_from)(j)
         end;
 #{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_family: (n: #NatType) -> #{level = u} Type =
+def /by_family: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_family_from)(n);
 
 #{rec = /by_value_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_value_from: (k: #NatType) -> #{level = u} Type =
+def /by_value_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
         match k
@@ -808,12 +808,12 @@ let /by_value_from: (k: #NatType) -> #{level = u} Type =
         | j + 1 => (#{universes = {levels = [u, v]}} /by_value_from)(j)
         end;
 #{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_value: (n: #NatType) -> #{level = u} Type =
+def /by_value: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_value_from)(n);
 
 #{rec = /by_definition_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_definition_from: (k: #NatType) -> #{level = u} Type =
+def /by_definition_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
         match k
@@ -821,21 +821,21 @@ let /by_definition_from: (k: #NatType) -> #{level = u} Type =
         | j + 1 => (#{universes = {levels = [u, v]}} /by_definition_from)(j)
         end;
 #{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
-let /by_definition: (n: #NatType) -> #{level = u} Type =
+def /by_definition: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_definition_from)(n);
 
-let /coerce_sibling : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_sibling)(n)) -> (#{universes = {levels = [3, 1]}} /by_sibling)(n) =
+def /coerce_sibling : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_sibling)(n)) -> (#{universes = {levels = [3, 1]}} /by_sibling)(n) =
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_sibling)(n)) => x;
-let /coerce_argument : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_argument)(n)) -> (#{universes = {levels = [3, 1]}} /by_argument)(n) =
+def /coerce_argument : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_argument)(n)) -> (#{universes = {levels = [3, 1]}} /by_argument)(n) =
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_argument)(n)) => x;
-let /coerce_nested : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_nested)(n)) -> (#{universes = {levels = [3, 1]}} /by_nested)(n) =
+def /coerce_nested : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_nested)(n)) -> (#{universes = {levels = [3, 1]}} /by_nested)(n) =
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_nested)(n)) => x;
-let /coerce_family : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_family)(n)) -> (#{universes = {levels = [3, 1]}} /by_family)(n) =
+def /coerce_family : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_family)(n)) -> (#{universes = {levels = [3, 1]}} /by_family)(n) =
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_family)(n)) => x;
-let /coerce_value : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_value)(n)) -> (#{universes = {levels = [3, 1]}} /by_value)(n) =
+def /coerce_value : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_value)(n)) -> (#{universes = {levels = [3, 1]}} /by_value)(n) =
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_value)(n)) => x;
-let /coerce_definition : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_definition)(n)) -> (#{universes = {levels = [3, 1]}} /by_definition)(n) =
+def /coerce_definition : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_definition)(n)) -> (#{universes = {levels = [3, 1]}} /by_definition)(n) =
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_definition)(n)) => x;
 /std/Bool/True/qed()
 "#;
@@ -888,14 +888,14 @@ induct /Box: pub #{level = u + 1} Type
 end
 
 #{rec = /m, universe_context = {parameter_count = 2, constraints = [u + 2 <= v]}}
-let /m: (j: #NatType) -> #{level = v} Type = (j: #NatType) => #{goal = #{level = v} Type} match j | 0 => #{node = InductType, universes = {levels = [u]}} /Box() | i + 1 => (#{universes = {levels = [u, v]}} /m)(i) end;
+def /m: (j: #NatType) -> #{level = v} Type = (j: #NatType) => #{goal = #{level = v} Type} match j | 0 => #{node = InductType, universes = {levels = [u]}} /Box() | i + 1 => (#{universes = {levels = [u, v]}} /m)(i) end;
 
 #{universe_context = {parameter_count = 2, constraints = [u + 2 <= v]}}
 induct /Fam: (D: #{level = v} Type) -> pub Type
 | mk(k: #NatType): ((#{universes = {levels = [u, v]}} /m)(k))
 end
 
-let /coerce: (k: #NatType, x: #{node = InductType, universes = {levels = [0, 3]}} /Fam()((#{universes = {levels = [0, 3]}} /m)(k))) -> #{node = InductType, universes = {levels = [1, 3]}} /Fam()((#{universes = {levels = [0, 3]}} /m)(k)) =
+def /coerce: (k: #NatType, x: #{node = InductType, universes = {levels = [0, 3]}} /Fam()((#{universes = {levels = [0, 3]}} /m)(k))) -> #{node = InductType, universes = {levels = [1, 3]}} /Fam()((#{universes = {levels = [0, 3]}} /m)(k)) =
     (k: #NatType, x: #{node = InductType, universes = {levels = [0, 3]}} /Fam()((#{universes = {levels = [0, 3]}} /m)(k))) => x;
 "#;
 
@@ -914,9 +914,9 @@ induct /Is(k: #NatType): pub Type
 end
 
 #{rec = /m, universe_context = {parameter_count = 1}}
-let /m: (B: #{level = u} Type, k: #NatType) -> #NatType = (B: #{level = u} Type, k: #NatType) => (#{universes = {levels = [u]}} /m)(B, k);
+def /m: (B: #{level = u} Type, k: #NatType) -> #NatType = (B: #{level = u} Type, k: #NatType) => (#{universes = {levels = [u]}} /m)(B, k);
 
-let /same : (n: #NatType, p: #{node = InductType} /Is((#{universes = {levels = [0]}} /m)(#NatType, n))) -> #{node = InductType} /Is((#{universes = {levels = [1]}} /m)(#NatType, n)) =
+def /same : (n: #NatType, p: #{node = InductType} /Is((#{universes = {levels = [0]}} /m)(#NatType, n))) -> #{node = InductType} /Is((#{universes = {levels = [1]}} /m)(#NatType, n)) =
     (n: #NatType, p: #{node = InductType} /Is((#{universes = {levels = [0]}} /m)(#NatType, n))) => p;
 /std/Bool/True/qed()
 "#;
@@ -947,7 +947,7 @@ induct /Wrap: pub #{level = u + 1} Type
 end
 
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
-let /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap() =
+def /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap() =
     (b: #BoolType) =>
         #{goal = #{node = InductType, universes = {levels = [5]}} /Wrap()}
         match b
@@ -956,13 +956,13 @@ let /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap
         end;
 
 #{rec = /m, universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
-let /m: (x: #BoolType, k: #NatType) -> #{level = 5} Type =
+def /m: (x: #BoolType, k: #NatType) -> #{level = 5} Type =
     (x: #BoolType, k: #NatType) =>
         #{goal = #{level = 5} Type, cases = {family = /Wrap}}
         match (#{universes = {levels = [u]}} /g)(x) | wrap(S) => S end;
 
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
-let /attack0: (x: #BoolType) -> (
+def /attack0: (x: #BoolType) -> (
     y: (
         (#{universes = {levels = [1]}} /m)(x, 0))) -> (
     (#{universes = {levels = [0]}} /m)(x, 0)) =

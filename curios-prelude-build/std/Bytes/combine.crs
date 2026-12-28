@@ -3,7 +3,7 @@ use /std/Bool/{Holds}
 
 -- The equal lengths are asked for and not made: cutting the longer run and padding the shorter are both total, and they disagree, so either would be a choice no caller made.
 --- `f` of the bytes two runs of one length hold at each place, in order.
-pub let combine(
+pub def combine(
     a: Bytes,
     b: Bytes,
     f: (Byte, Byte) -> Byte,
@@ -19,7 +19,7 @@ pub let combine(
     end;
 
 --- Two runs combined are as long as each: `length(combine(a, b, f))` is `length(a)`.
-pub let length(
+pub def length(
     a: Bytes,
     b: Bytes,
     f: (Byte, Byte) -> Byte,

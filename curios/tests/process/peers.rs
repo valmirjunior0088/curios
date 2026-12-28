@@ -21,7 +21,7 @@ const SERVER: &str = r#"
 use /std/{Str, List, Show, File, Path, Proc, Io}
 use /std/tcp/{Listener, Socket, Port}
 
-let handler(c: Socket) -> Io({}) =>
+def handler(c: Socket) -> Io({}) =>
     let held =
         Io/Try/run(
             Io/Try/scope((s) =>
@@ -36,7 +36,7 @@ let handler(c: Socket) -> Io({}) =>
         Io/pure(())
     end;
 
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let arguments = Proc/args()!;
     match List/length(arguments)
     | 0 => /std/print("no connection to hold")
@@ -250,10 +250,10 @@ fn a_run_whose_peer_never_pauses_ends_once_it_is_asked() {
             fill!(
                 r#"
                 use /std/{Io, File, Path, Proc, print}
-                let on(f: ${held}) -> Io/Try(Io/Error, {}) =>
+                def on(f: ${held}) -> Io/Try(Io/Error, {}) =>
                     let _ = ${step}!;
                     on(f);
-                let entry() -> Io({}) =>
+                def entry() -> Io({}) =>
                     let _ =
                         Io/Try/run(
                             Io/Try/scope((s) =>
@@ -297,7 +297,7 @@ fn a_write_beside_an_exit_reaches_its_file() {
     let source = fill!(
         r#"
         use /std/{Io, File, Path, Proc}
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let _ =
                 Io/Try/run(
                     Io/Try/scope((s) =>
@@ -337,10 +337,10 @@ fn a_peer_that_never_pauses_does_not_outlast_a_timeout() {
             r#"
             use /std/{Io, Proc, print}
             use /std/time/{Duration}
-            let drained(@S: Type, use Io/Read(S), from: S) -> Io/Try(Io/Error, {}) =>
+            def drained(@S: Type, use Io/Read(S), from: S) -> Io/Try(Io/Error, {}) =>
                 let _ = Io/read(from, 1)!;
                 drained(from);
-            let entry() -> Io({}) =>
+            def entry() -> Io({}) =>
                 let ended =
                     Io/timeout(
                         Duration/of_millis(200),

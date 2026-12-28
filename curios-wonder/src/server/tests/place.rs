@@ -13,7 +13,7 @@ use {
 /// A member's hover shows it within its owner, as a block's entry does: a constructor by its family's head, its own line and the closing word, with its prose beneath.
 #[test]
 fn a_members_hover_shows_it_within_its_owner() {
-    const PROGRAM: &str = "induct Tone: pub Type\n--- The high one.\n| high()\n| low()\nend\nlet one: Tone = Tone/high();\n/std/print(\"\")\n";
+    const PROGRAM: &str = "induct Tone: pub Type\n--- The high one.\n| high()\n| low()\nend\ndef one: Tone = Tone/high();\n/std/print(\"\")\n";
     let offset = PROGRAM.rfind("high").expect("the program names it");
     let (answer, _) =
         answered_at(PROGRAM, &checked_program(PROGRAM), offset).expect("a name stands there");
@@ -27,7 +27,7 @@ fn a_members_hover_shows_it_within_its_owner() {
 /// A structure's field is shown within its structure as a constructor is within its family, where it is written and where it is read alike, its siblings left out and its prose beneath, and its type said beside where it is read; a tuple type's field, which no declaration writes, by its name.
 #[test]
 fn a_fields_hover_shows_it_within_its_structure() {
-    const PROGRAM: &str = "use /std/{Nat, print}\nstruct Point: pub Type {\n    --- How far along.\n    along: Nat,\n    up: Nat,\n}\nlet read(held: Point) -> Nat => held.along;\nlet tupled(pair: {left: Nat, right: Nat}) -> Nat => pair.left;\nprint(\"\")\n";
+    const PROGRAM: &str = "use /std/{Nat, print}\nstruct Point: pub Type {\n    --- How far along.\n    along: Nat,\n    up: Nat,\n}\ndef read(held: Point) -> Nat => held.along;\ndef tupled(pair: {left: Nat, right: Nat}) -> Nat => pair.left;\nprint(\"\")\n";
     let checked = checked_program(PROGRAM);
     let hover = |offset: Option<usize>| {
         let offset = offset.expect("the program writes it");
@@ -51,8 +51,8 @@ fn a_fields_hover_shows_it_within_its_structure() {
 #[test]
 fn a_bare_names_hover_ends_on_the_line_that_brought_it() {
     const SELECTED: &str =
-        "use /std/{Nat, print}\nlet one: Nat = 1;\nlet two: Nat = one;\nprint(\"\")\n";
-    const GLOBBED: &str = "use /std/*\nlet one: Nat = 1;\nprint(\"\")\n";
+        "use /std/{Nat, print}\ndef one: Nat = 1;\ndef two: Nat = one;\nprint(\"\")\n";
+    const GLOBBED: &str = "use /std/*\ndef one: Nat = 1;\nprint(\"\")\n";
     let hover = |program: &str, written: &str| {
         let offset = program.rfind(written).expect("the program writes it");
         let (answer, _) =
@@ -79,7 +79,7 @@ fn a_bare_names_hover_ends_on_the_line_that_brought_it() {
 #[test]
 fn a_place_answers_alike_through_both_transports() {
     const PROGRAM: &str =
-        "use /std/{Nat, print}\nlet one: Nat = 1;\nlet two: Nat = one + 1;\nprint(\"\")\n";
+        "use /std/{Nat, print}\ndef one: Nat = 1;\ndef two: Nat = one + 1;\nprint(\"\")\n";
     let held = checked_program(PROGRAM);
 
     for (line, text) in PROGRAM.lines().enumerate() {
@@ -137,9 +137,9 @@ end
 satisfy Show(Shade) {
     show(_) => \"shade\",
 }
-let made: Pair = Pair { first = 1 };
-let read(held: Pair) -> Nat => held.first;
-let toned(shade: Shade) -> Nat =>
+def made: Pair = Pair { first = 1 };
+def read(held: Pair) -> Nat => held.first;
+def toned(shade: Shade) -> Nat =>
     match shade
     | dark(depth) => depth
     end;
@@ -192,7 +192,7 @@ pub mod Shapes {
     end
 }
 use /Shapes/{Colour}
-let picked: Colour = Colour/red();
+def picked: Colour = Colour/red();
 /std/print(\"\")
 ";
     let held = checked_program(PROGRAM);
@@ -241,13 +241,13 @@ fn a_buffer_as_it_was_checked_answers_every_name() {
         named(CHECKED, CHECKED, "three", 0).as_deref(),
         Some("/three")
     );
-    assert_eq!(named(CHECKED, CHECKED, "let", 0), None);
+    assert_eq!(named(CHECKED, CHECKED, "def", 0), None);
 }
 
 /// A program its elaboration refuses answers every place of it all the same, off the lowering its check made on the way: a file with one mistake still says where each of its names is declared.
 #[test]
 fn a_refused_program_answers_its_places_from_its_check() {
-    let refused = CHECKED.replace("let two: /std/Nat = one;", "let two: /std/Bool = one;");
+    let refused = CHECKED.replace("def two: /std/Nat = one;", "def two: /std/Bool = one;");
 
     assert!(
         !diagnosed(&refused).diagnostics.is_empty(),
@@ -275,7 +275,7 @@ fn a_declaration_edited_since_the_check_answers_nothing_and_the_others_where_the
 /// An edit touching a text is an edit of it where what it writes reads on as part of the text's own name: a keystroke extending a name leaves another name than the one checked, and one that only follows it leaves the name standing.
 #[test]
 fn a_name_an_edit_extends_waits_for_its_check_and_one_it_only_follows_stands() {
-    const NAMED_LAST: &str = "let one: /std/Nat = 1;\none\n";
+    const NAMED_LAST: &str = "def one: /std/Nat = 1;\none\n";
     assert_eq!(
         named(NAMED_LAST, NAMED_LAST, "one", 1).as_deref(),
         Some("/one")
@@ -303,7 +303,7 @@ fn a_name_an_edit_extends_waits_for_its_check_and_one_it_only_follows_stands() {
 /// Text typed above a declaration that opens as the declaration does reads, from the start, as typed inside it: the declaration still stands, by what the texts share at their ends.
 #[test]
 fn a_declaration_typed_above_another_that_opens_alike_leaves_it_standing() {
-    let above = format!("let zero: /std/Nat = 0;\n\n{CHECKED}");
+    let above = format!("def zero: /std/Nat = 0;\n\n{CHECKED}");
 
     assert_eq!(named(CHECKED, &above, "one", 0).as_deref(), Some("/one"));
     assert_eq!(named(CHECKED, &above, "one", 1).as_deref(), Some("/one"));

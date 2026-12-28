@@ -9,9 +9,9 @@ use {crate::test_support::*, curios_common::fill};
 fn a_tuple_argument_no_caller_pins_settles_to_its_product() {
     let source = r#"
         use /std/{Nat, Io}
-        let swallow(@A : Type, a : A) -> Nat => 0;
-        let n : Nat = swallow((1, 2));
-        let entry() -> /std/Io({}) =>
+        def swallow(@A : Type, a : A) -> Nat => 0;
+        def n : Nat = swallow((1, 2));
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(n))!;
             /std/Io/pure(());
         entry()
@@ -25,7 +25,7 @@ fn a_tuple_argument_no_caller_pins_settles_to_its_product() {
 fn a_tuple_literal_synthesizes_when_its_expected_type_never_gains_structure() {
     let source = r#"
         use /std/{Nat, Bool}
-        let y : ? = (1, true);
+        def y : ? = (1, true);
         /std/print("ok\n")
         "#;
 
@@ -41,7 +41,7 @@ fn a_tuple_literal_synthesizes_when_its_expected_type_never_gains_structure() {
 fn a_one_field_tuple_literal_synthesizes_against_a_written_goal() {
     let source = r#"
         use /std/{Nat}
-        let y : ? = (1,);
+        def y : ? = (1,);
         /std/print("ok\n")
         "#;
 
@@ -59,7 +59,7 @@ fn a_one_field_tuple_literal_synthesizes_against_a_written_goal() {
 fn a_settled_tuple_reports_the_obligation_it_unblocked() {
     let source = r#"
         use /std/{Bool, Show, Str}
-        let s : Str = Show/show((x = true, y = false));
+        def s : Str = Show/show((x = true, y = false));
         /std/print("ok\n")
         "#;
 
@@ -75,8 +75,8 @@ fn a_settled_tuple_reports_the_obligation_it_unblocked() {
 fn a_written_tuple_type_still_checks_the_literal_against_itself() {
     let source = r#"
         use /std/{Nat, Bool, Io}
-        let id(@A : Type, a : A) -> A => a;
-        let z : {Nat, Bool} = id((1, true));
+        def id(@A : Type, a : A) -> A => a;
+        def z : {Nat, Bool} = id((1, true));
         /std/print(Nat/to_str(z.0))
         "#;
 
@@ -89,13 +89,13 @@ fn a_tuple_payload_waits_for_the_index_that_types_it() {
     let source = r#"
         use /std/{Nat, Str, Io}
         induct Labels : pub Type | nil() | cons(Str, Labels) end
-        let Count(L : Labels) -> Type =>
+        def Count(L : Labels) -> Type =>
             match L
             | nil() => {}
             | cons(l, rest) => {Nat, Count(rest)}
             end;
         induct Boxed(L : Labels) : pub Type | mk(Count(L)) end
-        let b : Boxed(Labels/cons("a", Labels/nil())) = Boxed/mk((1, ()));
+        def b : Boxed(Labels/cons("a", Labels/nil())) = Boxed/mk((1, ()));
         match b | mk(_) => /std/print("unlocked") end
         "#;
 
@@ -108,12 +108,12 @@ fn a_payload_stuck_on_a_rigid_index_is_refused_at_the_literal() {
     let source = r#"
         use /std/{Nat, Str, Io}
         induct Labels : pub Type | nil() | cons(Str, Labels) end
-        let Count(L : Labels) -> Type =>
+        def Count(L : Labels) -> Type =>
             match L
             | nil() => {}
             | cons(l, rest) => {Nat, Count(rest)}
             end;
-        let f(L : Labels) -> Nat =>
+        def f(L : Labels) -> Nat =>
             let x : Count(L) = (1, ());
             0;
         /std/print("unreachable")
@@ -132,13 +132,13 @@ fn a_settled_index_measures_the_literal_against_the_type_it_computes() {
     let source = r#"
         use /std/{Nat, Str, Io}
         induct Labels : pub Type | nil() | cons(Str, Labels) end
-        let Count(L : Labels) -> Type =>
+        def Count(L : Labels) -> Type =>
             match L
             | nil() => {}
             | cons(l, rest) => {Nat, Count(rest)}
             end;
         induct Boxed(L : Labels) : pub Type | mk(Count(L)) end
-        let b : Boxed(Labels/nil()) = Boxed/mk((1, ()));
+        def b : Boxed(Labels/nil()) = Boxed/mk((1, ()));
         /std/print("unreachable")
         "#;
 
@@ -166,7 +166,7 @@ fn a_labeled_literal_synthesizes_with_its_labels() {
 fn a_synthesized_labeled_product_reports_its_labels() {
     let source = r#"
         use /std/{Nat, Bool}
-        let y : ? = (a = 1, b = true);
+        def y : ? = (a = 1, b = true);
         /std/print("ok\n")
         "#;
 
@@ -182,7 +182,7 @@ fn a_synthesized_labeled_product_reports_its_labels() {
 fn a_tuple_argument_settles_inside_an_inferred_call() {
     let source = r#"
         use /std/{Nat, Bool, Io}
-        let id(@A : Type, a : A) -> A => a;
+        def id(@A : Type, a : A) -> A => a;
         let z = id((1, true));
         /std/print(Nat/to_str(z.0))
         "#;
@@ -195,7 +195,7 @@ fn a_tuple_argument_settles_inside_an_inferred_call() {
 fn an_inferred_call_commits_to_the_product_as_a_bare_literal_does() {
     let source = r#"
         use /std/{Nat, Bool}
-        let id(@A : Type, a : A) -> A => a;
+        def id(@A : Type, a : A) -> A => a;
         let z = id((1, true));
         let w : {a: Nat, b: Bool} = z;
         /std/print("unreachable")
@@ -215,16 +215,16 @@ fn program(body: &str) -> String {
         r#"
         use /std/{Nat, Int, Byte, Bool, List, Str, Show, print}
         use /std/Bool/{True, Holds}
-        let id(@A: Type, a: A) -> A => a;
-        let g(@A: Type, x: A, pin: A) -> Nat => 0;
-        let first(@A: Type, x: A, pin: A) -> A => x;
-        let second(@A: Type, pin: A, x: A) -> A => x;
+        def id(@A: Type, a: A) -> A => a;
+        def g(@A: Type, x: A, pin: A) -> Nat => 0;
+        def first(@A: Type, x: A, pin: A) -> A => x;
+        def second(@A: Type, pin: A, x: A) -> A => x;
         struct Pair(T: Type): pub Type { a: T, z: T }
-        let b: Byte = 7;
-        let c: Bool = true;
-        let p: Holds(true) = True/qed();
-        let and(s: Str, t: Str) -> Str => Str/concat(s, Str/concat(" ", t));
-        let pair(q: {Byte, Byte}) -> Str => and(Show/show(q.0), Show/show(q.1));
+        def b: Byte = 7;
+        def c: Bool = true;
+        def p: Holds(true) = True/qed();
+        def and(s: Str, t: Str) -> Str => Str/concat(s, Str/concat(" ", t));
+        def pair(q: {Byte, Byte}) -> Str => and(Show/show(q.0), Show/show(q.1));
         ${body}
         "#,
         body
@@ -252,7 +252,7 @@ fn two_literals_at_one_type_fill_each_other_whichever_is_read_first() {
 fn literals_in_a_list_a_structure_and_a_match_share_one_shape() {
     let source = program(
         r#"
-        let head(ys: List({Byte, Byte})) -> Str => match ys | [] => "none" | [h, ..t] => pair(h) end;
+        def head(ys: List({Byte, Byte})) -> Str => match ys | [] => "none" | [h, ..t] => pair(h) end;
         let literal_first = [(5, 1), (b, b)];
         let literal_last = [(b, b), (5, 1)];
         let leading = Pair { a = (5, 1), z = (b, b) };
@@ -274,7 +274,7 @@ fn literals_in_a_list_a_structure_and_a_match_share_one_shape() {
 fn a_literal_inside_a_literal_is_shaped_with_it() {
     let source = program(
         r#"
-        let lone(ys: List(Byte)) -> Str => match ys | [] => "none" | [h, ..t] => Show/show(h) end;
+        def lone(ys: List(Byte)) -> Str => match ys | [] => "none" | [h, ..t] => Show/show(h) end;
         let nested = and(pair(first(((5, 1), c), ((b, b), c)).0), pair(second(((b, b), c), ((5, 1), c)).0));
         let lists = and(lone(first([5], [b])), lone(second([b], [5])));
         print(and(nested, lists))
@@ -315,8 +315,8 @@ fn a_lambda_inside_a_literal_is_typed_by_the_literal_beside_it() {
 fn a_tuple_of_proofs_is_a_proposition_where_it_takes_its_shape() {
     let source = program(
         r#"
-        let idp(@P: Prop, q: P) -> P => q;
-        let gp(@P: Prop, x: P, pin: P) -> Nat => 0;
+        def idp(@P: Prop, q: P) -> P => q;
+        def gp(@P: Prop, x: P, pin: P) -> Nat => 0;
         let alone = idp((p, p));
         let nested = idp(((p, p), (p, p)));
         let listed = [(p, p)];
@@ -402,7 +402,7 @@ fn a_tuple_refused_once_the_item_settled_is_spelled_where_its_literal_stands() {
     let behind = |local: &str| {
         error(&program(&fill!(
             r#"
-            let at(n: Nat) -> Nat =>
+            def at(n: Nat) -> Nat =>
                 ${local}
                 let r = g(((x) => p, (x) => p), ((x: Nat) => p, (x: Nat) => p));
                 n;
@@ -430,8 +430,8 @@ fn a_tuple_of_open_functions_into_propositions_is_refused_where_an_alias_reaches
 {
     let report = error(&program(
         r#"
-        let Id(A: Type) -> Type => A;
-        let h(@A: Type, x: Id(A), pin: Id(A)) -> Nat => 0;
+        def Id(A: Type) -> Type => A;
+        def h(@A: Type, x: Id(A), pin: Id(A)) -> Nat => 0;
         let r = h(((x) => p, (x) => p), ((x: Nat) => p, (x: Nat) => p));
         print("unreachable")
         "#,

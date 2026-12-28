@@ -30,7 +30,7 @@ fn rows_of(text: &str, path: &str) -> Option<Vec<Row>> {
 fn a_module_has_no_footprint() {
     let refused = footprint(
         &Judging::default(),
-        loose("let helper(x : /std/Nat) -> /std/Nat => x + 1;\n"),
+        loose("def helper(x : /std/Nat) -> /std/Nat => x + 1;\n"),
         &Global::Authored(Qualifier::from(["helper"])),
         &Overlay::default(),
         None,
@@ -44,7 +44,7 @@ fn a_module_has_no_footprint() {
 #[test]
 fn a_declaration_the_program_never_reaches_is_not_linked() {
     let rows = rows_of(
-        "let helper(x : /std/Nat) -> /std/Nat => x + 1;\n/std/print(\"hello\\n\")",
+        "def helper(x : /std/Nat) -> /std/Nat => x + 1;\n/std/print(\"hello\\n\")",
         "helper",
     );
 
@@ -68,17 +68,17 @@ fn a_path_naming_nothing_in_scope_has_no_footprint() {
 /// A program reading `n` from its arguments, so nothing folds away: `count` a tail recursion adding `sum_squares` of each number below `n`, `sum_squares` folding `square` over a range, and `fib` a recursion of two calls, which no pass makes a loop of.
 const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
 
-let square(n: Nat) -> Nat => n * n;
+def square(n: Nat) -> Nat => n * n;
 
-let sum_squares(n: Nat) -> Nat => List/fold(List/range(0, n), 0, (k, acc) => acc + square(k));
+def sum_squares(n: Nat) -> Nat => List/fold(List/range(0, n), 0, (k, acc) => acc + square(k));
 
-let count(k: Nat, acc: Nat) -> Nat =>
+def count(k: Nat, acc: Nat) -> Nat =>
     match k | 0 => acc | p + 1 => count(p, acc + sum_squares(p)) end;
 
-let fib(n: Nat) -> Nat =>
+def fib(n: Nat) -> Nat =>
     match n | 0 => 0 | p + 1 => match p | 0 => 1 | q + 1 => fib(p) + fib(q) end end;
 
-let execute() -> Io/Try(Str, {}) =>
+def execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), \"no input\")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => \"invalid utf-8\")!;
@@ -150,19 +150,19 @@ induct Tree: Type
 | node(Nat, Tree, Nat, Tree)
 end
 
-let build(d: Nat, v: Nat) -> Tree =>
+def build(d: Nat, v: Nat) -> Tree =>
     match d
     | 0 => Tree/leaf(v, v)
     | e + 1 => Tree/node(v, build(e, v * 2), v, build(e, v * 2 + 1))
     end;
 
-let sum(t: Tree) -> Nat =>
+def sum(t: Tree) -> Nat =>
     match t | leaf(a, b) => a + b | node(a, l, b, r) => a + sum(l) + b + sum(r) end;
 
-let pick(@T: Type, n: Nat, a: T, b: T) -> T =>
+def pick(@T: Type, n: Nat, a: T, b: T) -> T =>
     match n | 0 => a | m + 1 => pick(m, b, a) end;
 
-let probe(n: Nat) -> Nat =>
+def probe(n: Nat) -> Nat =>
     let u = build(n, 1);
     match u
     | leaf(_, _) => 0
@@ -175,7 +175,7 @@ let probe(n: Nat) -> Nat =>
         end
     end;
 
-let execute() -> Io/Try(Str, {}) =>
+def execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), \"no input\")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => \"invalid utf-8\")!;

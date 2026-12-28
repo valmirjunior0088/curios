@@ -2,10 +2,10 @@
 use /std/{Nat, Eq, Bool}
 use /std/Bool/{True, False, Holds}
 
-let g(n: Nat) -> Nat =>
+def g(n: Nat) -> Nat =>
     match n | 0 => 0 | j + 1 => 1 end;
 
-let f(
+def f(
     h: (Nat) -> Bool,
     n: Nat,
     p: Eq()(g(n), g(g(n))),

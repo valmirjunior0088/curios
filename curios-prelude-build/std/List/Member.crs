@@ -14,13 +14,13 @@ end
 pub use Member/*
 
 --- An empty list has no member.
-pub let absent(@T: Type, @x: T, i: Member()(x, [])) -> False =>
+pub def absent(@T: Type, @x: T, i: Member()(x, [])) -> False =>
     match i end;
 
 --- A member of a cons is its head or a member of its tail, and `P` follows from whichever it is.
 ---
 --- The two cases are continuations, `/std` having no disjunction.
-pub let uncons(
+pub def uncons(
     @T: Type,
     @P: Prop,
     @x: T,
@@ -33,7 +33,7 @@ pub let uncons(
     match i | here() => head(Eq/refl()) | there(rest) => tail(rest) end;
 
 --- A member of `a` is a member of `a` followed by `b`.
-pub let left(
+pub def left(
     @T: Type,
     @x: T,
     @a: List(T),
@@ -46,7 +46,7 @@ pub let left(
     end;
 
 --- A member of `b` is a member of `a` followed by `b`.
-pub let right(
+pub def right(
     @T: Type,
     @x: T,
     a: List(T),
@@ -56,7 +56,7 @@ pub let right(
     match a | [] => i | [_, ..t] => Member/there(right(t, i)) end;
 
 --- A member of `a` followed by `b` is a member of one of the two, and `P` follows from whichever it is.
-pub let split(
+pub def split(
     @T: Type,
     @P: Prop,
     @x: T,

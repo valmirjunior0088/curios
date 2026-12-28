@@ -1,5 +1,5 @@
 -- `/g`'s field lambda applies its own `f` below `n`. `/spin` projects a field out of a tuple literal whose first field is `/g(n, …)` and whose second applies its argument at `n`: the steps after the projection are handed to `/g`'s call, the first application typed inside the tuple, which leaves the list after them what `/g`'s field applies `f` with, and the application around the projection hands it to its own argument, so `c` is bounded below `n`. The projection runs the tuple's own field, which applies the callback at `n`.
-let /g: (
+def /g: (
     n: #NatType,
     u: (#NatType) -> #NatType,
 ) -> {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType} =
@@ -22,7 +22,7 @@ let /g: (
                 end);
 
 #{rec = /spin, proof = true}
-let /spin: (n: #NatType) -> /sys/Bool/False =
+def /spin: (n: #NatType) -> /sys/Bool/False =
     (n: #NatType) =>
         (/g(n, (x: #NatType) => x), (f: (#NatType) -> /sys/Bool/False) => f(n)).1((c: #NatType) =>
             /spin(c));

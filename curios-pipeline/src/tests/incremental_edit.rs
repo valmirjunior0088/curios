@@ -58,13 +58,13 @@ fn an_edited_body_reaches_the_value_computed_over_it() {
 fn an_edited_value_reaches_a_value_computed_over_one_computed_over_it() {
     let base = "use /std/{Nat}
 
-pub let a: Nat = 1;
+pub def a: Nat = 1;
 
-pub let b: Nat = a + 1;
+pub def b: Nat = a + 1;
 
-pub let c: Nat = b + 1;
+pub def c: Nat = b + 1;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let edited = base.replace("a: Nat = 1", "a: Nat = 2");
     let baseline = unit_of(base);
@@ -85,15 +85,15 @@ pub let unrelated: Nat = 7;
 fn a_value_elaborated_again_to_what_it_was_reaches_the_value_computed_over_it() {
     let base = "use /std/{Nat, Eq}
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let proved(n: Nat, same: Eq()(double(2), 4)) -> Nat => double(n);
+pub def proved(n: Nat, same: Eq()(double(2), 4)) -> Nat => double(n);
 
-pub let held: Nat = proved(3, Eq/refl());
+pub def held: Nat = proved(3, Eq/refl());
 
-pub let over: Nat = held + 1;
+pub def over: Nat = held + 1;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let edited = base.replace("n + n", "n * n");
     let baseline = unit_of(base);
@@ -117,13 +117,13 @@ pub let unrelated: Nat = 7;
 fn an_edited_body_reaches_the_declaration_that_unfolded_it_and_stops_there() {
     let base = "use /std/{Nat, Eq}
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let two: Eq()(double(1), 2) = Eq/refl();
+pub def two: Eq()(double(1), 2) = Eq/refl();
 
-pub let four: Eq()(double(1), 2) = two;
+pub def four: Eq()(double(1), 2) = two;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let edited = base.replace("n + n", "n + n + 0");
     let baseline = unit_of(base);
@@ -165,11 +165,11 @@ fn a_renamed_parameter_is_elaborated_again_with_its_dependents() {
 fn a_renamed_parameter_reaches_the_dependent_that_was_handed_its_signature() {
     let base = "use /std/{Nat}
 
-pub let f(base: Nat, exp: Nat) -> Nat => base;
+pub def f(base: Nat, exp: Nat) -> Nat => base;
 
-pub let same(@A: Type, x: A) -> A => x;
+pub def same(@A: Type, x: A) -> A => x;
 
-pub let g(n: Nat) -> Nat => same(f)(n, n);
+pub def g(n: Nat) -> Nat => same(f)(n, n);
 ";
     let edited = base.replace(
         "f(base: Nat, exp: Nat) -> Nat => base",
@@ -185,7 +185,7 @@ pub let g(n: Nat) -> Nat => same(f)(n, n);
 
 #[test]
 fn a_removed_item_is_gone_and_the_rest_is_reused() {
-    let edited = BASE.replace("pub let unrelated: Nat = 7;\n", "");
+    let edited = BASE.replace("pub def unrelated: Nat = 7;\n", "");
     let baseline = unit_of(BASE);
 
     let incremental = recompile_over(&edited, &baseline).unwrap();
@@ -204,7 +204,7 @@ fn a_removed_item_is_gone_and_the_rest_is_reused() {
 /// A declaration renamed is one removed and one added: the record a recompile joins holds an entry under the new name and none under the old.
 #[test]
 fn a_renamed_item_leaves_no_entry_under_its_old_name() {
-    let edited = BASE.replace("pub let unrelated: Nat = 7;", "pub let apart: Nat = 7;");
+    let edited = BASE.replace("pub def unrelated: Nat = 7;", "pub def apart: Nat = 7;");
     let baseline = unit_of(BASE);
 
     let incremental = recompile_over(&edited, &baseline).unwrap();
@@ -221,19 +221,19 @@ fn a_renamed_item_leaves_no_entry_under_its_old_name() {
 fn an_item_moved_past_another_reuses_every_item() {
     let past_another = "use /std/{Nat}
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let twice: Nat = double(2);
+pub def twice: Nat = double(2);
 ";
     let past_its_reader = "use /std/{Nat}
 
-pub let twice: Nat = double(2);
+pub def twice: Nat = double(2);
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let baseline = unit_of(BASE);
 
@@ -264,7 +264,7 @@ satisfy Measured(Nat) {
     measure(n) => n,
 }
 
-pub let measured: Nat = Measured/measure(2);
+pub def measured: Nat = Measured/measure(2);
 ";
     let inserted = base.replace(
         "satisfy Measured(Nat)",
@@ -294,11 +294,11 @@ fn an_edited_struct_recompiles_the_items_that_construct_it() {
 
 pub struct Box: pub Type { value: Nat }
 
-pub let unbox(b: Box) -> Nat => b.value;
+pub def unbox(b: Box) -> Nat => b.value;
 
-pub let value_of_boxed: Nat = (Box { value = 1 }).value;
+pub def value_of_boxed: Nat = (Box { value = 1 }).value;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let sealed = base.replace("Box: pub Type", "Box: Type");
     let baseline = unit_of(base);
@@ -320,13 +320,13 @@ pub let unrelated: Nat = 7;
 fn a_type_former_elaborated_again_to_what_it_was_keeps_what_read_it() {
     let base = "use /std/{Nat, Option}
 
-pub let Same(T: Type) -> Type => T;
+pub def Same(T: Type) -> Type => T;
 
-pub let Wrapped(T: Type) -> Type => T;
+pub def Wrapped(T: Type) -> Type => T;
 
 pub struct Chain: pub Type { next: Wrapped(Option(Chain)) }
 
-pub let length(_chain: Chain) -> Nat => 0;
+pub def length(_chain: Chain) -> Nat => 0;
 ";
     let edited = base.replace(
         "Wrapped(T: Type) -> Type => T",
@@ -354,18 +354,18 @@ pub let length(_chain: Chain) -> Nat => 0;
 fn a_family_elaborated_again_to_its_entry_keeps_what_read_its_constructors() {
     let base = "use /std/{Nat, Bool, Option}
 
-pub let Same(T: Type) -> Type => T;
+pub def Same(T: Type) -> Type => T;
 
-pub let Wrapped(T: Type) -> Type => T;
+pub def Wrapped(T: Type) -> Type => T;
 
 pub induct Chain: pub Type
 | stop()
 | link(Wrapped(Option(Chain)), Nat)
 end
 
-pub let first: Chain = Chain/stop();
+pub def first: Chain = Chain/stop();
 
-pub let count(c: Chain) -> Nat =>
+pub def count(c: Chain) -> Nat =>
     match c | stop() => 0 | link(_, _) => 1 end;
 ";
     let respelled = base.replace(
@@ -409,9 +409,9 @@ use /std/Bool/{Holds}
 
 pub struct Positive: pub Type { n: Nat, ok: Holds(0 < n) }
 
-pub let n_of(p: Positive) -> Nat => p.n;
+pub def n_of(p: Positive) -> Nat => p.n;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let hidden = base.replace("ok: Holds", "@ok: Holds");
     let baseline = unit_of(base);
@@ -440,9 +440,9 @@ pub induct Held(A: Type): pub Type
 | held(w: Wrap(A))
 end
 
-pub let reader(@A: Type, h: Held(A)) -> Held(A) => h;
+pub def reader(@A: Type, h: Held(A)) -> Held(A) => h;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     // `Eq()(A, A)` holds `A` as a value of its own `Type`, so `A`'s level reaches a `Type` and is invariant in `Wrap`. An instance of `Held` then holds the level of the `Wrap` in its payload, which is `Held`'s to its callers beside the level its parameter is typed at: two levels where the baseline's `Held`, holding none, takes one.
     let pinned = base.replace("| wrap(a: A)", "| wrap(a: A, same: Eq()(A, A))");
@@ -469,13 +469,13 @@ fn a_witness_declared_where_none_stood_reaches_the_declaration_that_asked() {
 
 pub struct Box(A: Type): pub Type { value: A }
 
-pub let make(n: Nat) -> Box(Nat) => Box { value = n };
+pub def make(n: Nat) -> Box(Nat) => Box { value = n };
 
-pub let boxed() -> Box(Nat) =>
+pub def boxed() -> Box(Nat) =>
     let _ = make(0);
     make(1);
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let witnessed = fill!(
         "${base}\nsatisfy Monad(Box) { pure(@_, a) => Box { value = a }, bind(@_, @_, m, f) => f(m.value) }\n",
@@ -496,18 +496,18 @@ pub let unrelated: Nat = 7;
 
 /// Two modules each declaring `x`, a declaration reading the one a `use` above it brings in, and one that reads neither.
 const SHADOWED: &str = "pub mod a {
-    pub let x: /std/Nat = 1;
+    pub def x: /std/Nat = 1;
 }
 
 pub mod b {
-    pub let x: /std/Nat = 2;
+    pub def x: /std/Nat = 2;
 }
 
 use /lib/a/{x}
 
-pub let y: /std/Nat = x;
+pub def y: /std/Nat = x;
 
-pub let z: /std/Nat = 3;
+pub def z: /std/Nat = 3;
 ";
 
 /// A declaration's lowered form is the baseline's where its text stands and every name it resolved resolves as it did, and is lowered again where one does not: an edit to the `use` above `y` touches no character of `y`, and the `x` it names is another declaration.
@@ -534,8 +534,8 @@ fn a_declaration_is_lowered_again_where_a_name_it_wrote_resolves_elsewhere() {
 #[test]
 fn a_declaration_written_between_two_others_leaves_their_lowerings_kept() {
     let edited = BASE.replace(
-        "pub let twice",
-        "pub let thrice: Nat = double(3);\n\npub let twice",
+        "pub def twice",
+        "pub def thrice: Nat = double(3);\n\npub def twice",
     );
     let baseline = unit_of(BASE);
 
@@ -558,14 +558,14 @@ pub struct Item: pub Type {
     name: Str,
 }
 
-pub let item(s: Str) -> Item => Item { name = s };
+pub def item(s: Str) -> Item => Item { name = s };
 
 pub struct Row: pub Type {
     long: Item,
     aliases: List(Item),
 }
 
-pub let longs(r: Row, s: Str) -> Row => Row { ..r, aliases = [..r.aliases, item(s)] };
+pub def longs(r: Row, s: Str) -> Row => Row { ..r, aliases = [..r.aliases, item(s)] };
 ";
 
 /// A declaration reads its neighbours as their unit stores them, elaborated beside them or again over them restored: the `Item` that `Row`'s fields and `item`'s signature both name is one node of the table the unit's declarations are published through, as it is one node of the run a stored unit restores them from, so `longs` elaborated again asks what its whole compile asks.
@@ -611,14 +611,14 @@ fn a_reader_of_a_kept_neighbour_and_a_made_one_asks_what_its_whole_compile_asks(
     }
 }
 
-const OVER_A_PAIR: &str = "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub let made: Pair = Pair { fst = 1, snd = 2 };\n";
+const OVER_A_PAIR: &str = "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub def made: Pair = Pair { fst = 1, snd = 2 };\n";
 
 /// A kept definition's signature hands a kept structure's former on with nothing read of its record: what is edited to take such a value apart, naming the structure in a pattern alone, finds the record published.
 #[test]
 fn a_declaration_edited_to_take_apart_a_kept_structure_is_compiled_as_whole() {
     let source = |read: &str| {
         fill!(
-            "${header}\npub let read: Nat = ${read};\n",
+            "${header}\npub def read: Nat = ${read};\n",
             header = OVER_A_PAIR,
             read
         )

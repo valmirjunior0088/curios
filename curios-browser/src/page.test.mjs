@@ -108,7 +108,7 @@ const started = async (
 
 const DOUBLE = "pub foreign double(Nat) -> Nat;\n";
 
-const DOUBLED = `let main() -> /std/Io({}) =>
+const DOUBLED = `def main() -> /std/Io({}) =>
     let n = /app/double(21)!;
     /std/print(/std/Nat/to_str(n));
 main()
@@ -200,7 +200,7 @@ test("an export that is no function is refused before the program runs, naming t
 test("the program's name is the page's, and its arguments each arg= of the query, percent-decoded to bytes", async (t) => {
   const root = tree(t, {
     "app/curios.toml": `compiler = "${version}"\nname = "app"\n`,
-    "app/exe.crs": `let main() -> /std/Io({}) =>
+    "app/exe.crs": `def main() -> /std/Io({}) =>
     let name = /std/Proc/program()!;
     let args = /std/Proc/args()!;
     let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, /std/Bytes/join([name, ..args], 0x[124])))!;
@@ -225,11 +225,11 @@ test("a page's program builds a `Bytes` literal past ten thousand elements, whic
   const root = tree(t, {
     "app/curios.toml": `compiler = "${version}"\nname = "app"\n`,
     "app/exe.crs": `use /std/{Byte, Bytes, Io, List, Nat, Option, Proc, Result, Str}
-let sum(n: Nat) -> Nat =>
+def sum(n: Nat) -> Nat =>
     let one = Byte/low(n);
     let other = Byte/low(n * 3);
     Bytes/fold(0x[${elements}], n, (element, total) => total + Byte/to_nat(element));
-let main() -> Io/Try(Str, {}) =>
+def main() -> Io/Try(Str, {}) =>
     let argument = Option/to_result(List/first(Proc/args()!), "no argument")!;
     let text = Result/map_failure(Str/try_of_bytes(argument), (_) => "no text")!;
     let n = Option/to_result(Nat/try_of_str(text), "no number")!;
@@ -261,7 +261,7 @@ test("a dependency's files stand under its name, and a static entry's at its pag
       rest: '\n[dependencies]\nchart = { path = "../chart" }\n',
     }),
     "app/lib.crs": DOUBLE,
-    "app/exe.crs": `let main() -> /std/Io({}) =>
+    "app/exe.crs": `def main() -> /std/Io({}) =>
     let n = /chart/half(/app/double(21)!)!;
     /std/print(/std/Nat/to_str(n));
 main()

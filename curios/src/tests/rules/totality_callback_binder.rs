@@ -12,12 +12,12 @@ fn a_callback_applied_through_a_lambda_whose_binder_shadows_a_payload_is_graded_
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
-        let some(l : List(Rose), p : (Rose) -> Bool) -> Bool =>
+        def some(l : List(Rose), p : (Rose) -> Bool) -> Bool =>
             match l
             | [] => false
             | [h, ..t] => ((h : Rose) => p(h))(h) || some(t, p)
             end;
-        let has_zero(t : Rose) -> Bool =>
+        def has_zero(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || some(children, (c) => has_zero(c))
             end;
@@ -43,12 +43,12 @@ fn a_callback_applied_to_a_local_that_shadows_a_payload_is_graded_at_the_locals_
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
-        let some(l : List(Rose), p : (Rose) -> Bool) -> Bool =>
+        def some(l : List(Rose), p : (Rose) -> Bool) -> Bool =>
             match l
             | [] => false
             | [h, ..t] => (() => let t = h; p(t))() || some(t, p)
             end;
-        let has_zero(t : Rose) -> Bool =>
+        def has_zero(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || some(children, (c) => has_zero(c))
             end;
@@ -74,14 +74,14 @@ fn a_callback_a_loop_applies_to_its_parameter_is_graded_by_what_the_loop_is_hand
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
-        let nested(l : List(Rose), p : (Rose) -> Bool) -> Bool =>
+        def nested(l : List(Rose), p : (Rose) -> Bool) -> Bool =>
             match l
             | [] => false
             | [h, ..t] => go(h, p, 3) || nested(t, p)
             end;
-        let go(h : Rose, p : (Rose) -> Bool, n : Nat) -> Bool =>
+        def go(h : Rose, p : (Rose) -> Bool, n : Nat) -> Bool =>
             match n | 0 => p(h) | k + 1 => go(h, p, k) end;
-        let has_one(t : Rose) -> Bool =>
+        def has_one(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 1 || nested(children, (c) => has_one(c))
             end;
@@ -98,13 +98,13 @@ fn what_an_arm_establishes_grades_no_callback_applied_outside_it() {
     control(
         r#"
         use /std/{Nat, Bool}
-        let upto(n : Nat, p : (Nat) -> Bool) -> Bool =>
+        def upto(n : Nat, p : (Nat) -> Bool) -> Bool =>
             match n
             | 0 => false
             | 5 => p(4) || upto(4, p)
             | _ => p(n - 1) || upto(n - 1, p)
             end;
-        let deep(n : Nat) -> Bool => upto(n, (m) => deep(m));
+        def deep(n : Nat) -> Bool => upto(n, (m) => deep(m));
         /std/print("ok")
         "#,
         b"ok",
@@ -113,12 +113,12 @@ fn what_an_arm_establishes_grades_no_callback_applied_outside_it() {
     control(
         r#"
         use /std/{Nat, Bool}
-        let down(n : Nat, p : (Nat) -> Bool) -> Bool =>
+        def down(n : Nat, p : (Nat) -> Bool) -> Bool =>
             match n == 0
             | false => p(n - 1) || down(n - 1, p)
             | true => false
             end;
-        let deep(n : Nat) -> Bool => down(n, (m) => deep(m));
+        def deep(n : Nat) -> Bool => down(n, (m) => deep(m));
         /std/print("ok")
         "#,
         b"ok",
@@ -132,9 +132,9 @@ fn an_arm_splitting_an_applied_lambdas_binder_grades_no_callback_applied_past_it
     control(
         r#"
         use /std/{Nat, Bool}
-        let chained(n : Nat, p : (Nat) -> Bool) -> Bool =>
+        def chained(n : Nat, p : (Nat) -> Bool) -> Bool =>
             ((x : Nat) => match x | 0 => false | k + 1 => p(k) || chained(k, p) end)(n);
-        let deeper(n : Nat) -> Bool => chained(n, (m) => deeper(m));
+        def deeper(n : Nat) -> Bool => chained(n, (m) => deeper(m));
         /std/print("ok")
         "#,
         b"ok",
@@ -157,17 +157,17 @@ fn a_callback_a_sibling_applies_is_graded_through_what_the_call_hands_the_siblin
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
-        let walk(fuel : Nat, l : List(Rose), p : (Rose) -> Bool) -> Bool =>
+        def walk(fuel : Nat, l : List(Rose), p : (Rose) -> Bool) -> Bool =>
             match fuel
             | 0 => false
             | k + 1 => visit(k, l, p)
             end;
-        let visit(fuel : Nat, l : List(Rose), p : (Rose) -> Bool) -> Bool =>
+        def visit(fuel : Nat, l : List(Rose), p : (Rose) -> Bool) -> Bool =>
             match l
             | [] => false
             | [h, ..t] => p(h) || walk(fuel, t, p)
             end;
-        let has_zero(t : Rose) -> Bool =>
+        def has_zero(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || walk(9, children, (c) => has_zero(c))
             end;
@@ -187,21 +187,21 @@ fn each_member_of_a_group_publishes_how_it_applies_its_own_callback() {
     let group = control(
         r#"
         use /std/{Nat, List, Bool}
-        let below(l : List(Nat), p : (List(Nat)) -> Bool) -> Bool =>
+        def below(l : List(Nat), p : (List(Nat)) -> Bool) -> Bool =>
             match l
             | [] => false
             | [_, ..t] => p(t) || above(t, p)
             end;
-        let above(l : List(Nat), p : (List(Nat)) -> Bool) -> Bool =>
+        def above(l : List(Nat), p : (List(Nat)) -> Bool) -> Bool =>
             match l
             | [] => false
             | [_, ..t] => p(l) || below(t, p)
             end;
-        let zeros(l : List(Nat)) -> Bool => below(l, (c) => zeros(c));
-        let handed(l : List(Nat)) -> Bool => below(l, twice);
-        let twice(l : List(Nat)) -> Bool => handed(l);
-        let sibling(l : List(Nat)) -> Bool => below(l, (c) => other(c));
-        let other(l : List(Nat)) -> Bool => sibling(l);
+        def zeros(l : List(Nat)) -> Bool => below(l, (c) => zeros(c));
+        def handed(l : List(Nat)) -> Bool => below(l, twice);
+        def twice(l : List(Nat)) -> Bool => handed(l);
+        def sibling(l : List(Nat)) -> Bool => below(l, (c) => other(c));
+        def other(l : List(Nat)) -> Bool => sibling(l);
         /std/print("ok")
         "#,
         b"ok",
@@ -223,7 +223,7 @@ fn a_callback_applied_past_the_applications_limit_is_graded_as_fresh() {
     control(
         r#"
         use /std/{Nat, Bool}
-        let app(a : Nat, b : Nat, c : Nat, f : (Nat, Nat, Nat, Nat, Nat) -> Bool) -> Bool =>
+        def app(a : Nat, b : Nat, c : Nat, f : (Nat, Nat, Nat, Nat, Nat) -> Bool) -> Bool =>
             match a
             | 0 => false
             | x + 1 =>
@@ -253,7 +253,7 @@ fn a_callback_applied_past_the_applications_limit_is_graded_as_fresh() {
                     end
                 end
             end;
-        let deep(a : Nat, b : Nat, c : Nat) -> Bool => app(a, b, c, (p, q, r, s, t) => deep(p, p, p));
+        def deep(a : Nat, b : Nat, c : Nat) -> Bool => app(a, b, c, (p, q, r, s, t) => deep(p, p, p));
         /std/print("ok")
         "#,
         b"ok",
@@ -267,13 +267,13 @@ fn a_binder_that_takes_a_parameters_name_stands_for_what_it_binds() {
     let shadows = control(
         r#"
         use /std/{Nat, Bool}
-        let app(n : Nat, f : (Nat) -> Bool) -> Bool =>
+        def app(n : Nat, f : (Nat) -> Bool) -> Bool =>
             match n
             | 0 => false
             | n + 1 => f(n) || app(n, f)
             end;
-        let deep(n : Nat) -> Bool => app(n, (m) => deep(m));
-        let shadowed(n : Nat) -> Bool => ((n : Nat) => app(n, (m) => shadowed(m)))(n);
+        def deep(n : Nat) -> Bool => app(n, (m) => deep(m));
+        def shadowed(n : Nat) -> Bool => ((n : Nat) => app(n, (m) => shadowed(m)))(n);
         /std/print("ok")
         "#,
         b"ok",
@@ -292,12 +292,12 @@ fn a_lambda_a_callback_answers_takes_none_of_the_callbacks_bounds() {
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
         end
-        let apply_inner(t : Tr, r : Tr, p : (Tr) -> (Tr) -> Nat) -> Nat =>
+        def apply_inner(t : Tr, r : Tr, p : (Tr) -> (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => p(a)(r) + apply_inner(b, r, p)
             end;
-        let size(t : Tr) -> Nat => apply_inner(t, t, (c) => (e) => 1 + size(c));
+        def size(t : Tr) -> Nat => apply_inner(t, t, (c) => (e) => 1 + size(c));
         /std/print("ok")
         "#,
         b"ok",
@@ -315,12 +315,12 @@ fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
         end
-        let split(t : Tr, r : Tr, p : (Tr) -> Nat, q : (Tr) -> Nat) -> Nat =>
+        def split(t : Tr, r : Tr, p : (Tr) -> Nat, q : (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => p(a) + q(r) + split(b, r, p, q)
             end;
-        let size(t : Tr) -> Nat => split(t, t, (c) => 1 + size(c), (e) => 0);
+        def size(t : Tr) -> Nat => split(t, t, (c) => 1 + size(c), (e) => 0);
         /std/print("ok")
         "#,
         b"ok",
@@ -338,17 +338,17 @@ fn a_lambda_a_callback_hands_on_is_bounded_through_the_call_that_hands_it() {
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
         end
-        let each(t : Tr, p : (Tr) -> Nat) -> Nat =>
+        def each(t : Tr, p : (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => p(a) + each(b, p)
             end;
-        let at(n : Nat, x : Tr, f : (Tr) -> Nat) -> Nat =>
+        def at(n : Nat, x : Tr, f : (Tr) -> Nat) -> Nat =>
             match n
             | 0 => f(x)
             | k + 1 => at(k, x, f)
             end;
-        let size(t : Tr) -> Nat => each(t, (c) => 1 + at(0, c, (d) => size(d)));
+        def size(t : Tr) -> Nat => each(t, (c) => 1 + at(0, c, (d) => size(d)));
         /std/print("ok")
         "#,
         b"ok",
@@ -366,13 +366,13 @@ fn a_callback_reached_through_an_indirection_takes_no_bounds() {
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
         end
-        let each(t : Tr, p : (Tr) -> Nat) -> Nat =>
+        def each(t : Tr, p : (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => p(a) + each(b, p)
             end;
-        let twice(f : (Tr) -> Nat, x : Tr) -> (Tr) -> Nat => (y : Tr) => f(y) + f(x);
-        let size(t : Tr) -> Nat => each(t, (c) => 1 + size(c));
+        def twice(f : (Tr) -> Nat, x : Tr) -> (Tr) -> Nat => (y : Tr) => f(y) + f(x);
+        def size(t : Tr) -> Nat => each(t, (c) => 1 + size(c));
         /std/print("ok")
         "#,
         b"ok",
@@ -397,17 +397,17 @@ fn a_callback_is_bounded_by_every_application_its_callee_reaches() {
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
         end
-        let kids(p : (Tr) -> Nat, r : Tr, t : Tr) -> Nat =>
+        def kids(p : (Tr) -> Nat, r : Tr, t : Tr) -> Nat =>
             match t
             | leaf(n) => whole(p, r)
             | node(a, b) => p(a) + kids(p, r, b)
             end;
-        let whole(p : (Tr) -> Nat, r : Tr) -> Nat =>
+        def whole(p : (Tr) -> Nat, r : Tr) -> Nat =>
             match r
             | leaf(n) => n
             | node(a, b) => p(a) + kids(p, a, a)
             end;
-        let size(t : Tr) -> Nat => kids((c) => 1 + size(c), t, t);
+        def size(t : Tr) -> Nat => kids((c) => 1 + size(c), t, t);
         /std/print("ok")
         "#,
         b"ok",
@@ -431,17 +431,17 @@ fn a_lambda_a_summarized_callback_answers_takes_none_of_its_bounds() {
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
         end
-        let apply_inner(t : Tr, r : Tr, q : (Tr) -> (Tr) -> Nat) -> Nat =>
+        def apply_inner(t : Tr, r : Tr, q : (Tr) -> (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => q(a)(r) + apply_inner(b, r, q)
             end;
-        let relay(t : Tr, p : (Tr) -> Nat) -> Nat =>
+        def relay(t : Tr, p : (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => apply_inner(t, t, (x) => (y) => p(x)) + relay(b, p)
             end;
-        let size(t : Tr) -> Nat => relay(t, (c) => 1 + size(c));
+        def size(t : Tr) -> Nat => relay(t, (c) => 1 + size(c));
         /std/print("ok")
         "#,
         b"ok",
@@ -459,18 +459,18 @@ fn a_callback_handed_through_two_callees_is_bounded_by_each_call() {
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
         end
-        let each(t : Tr, p : (Tr) -> Nat) -> Nat =>
+        def each(t : Tr, p : (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => p(a) + each(b, p)
             end;
-        let relay(t : Tr, p : (Tr) -> Nat) -> Nat =>
+        def relay(t : Tr, p : (Tr) -> Nat) -> Nat =>
             match t
             | leaf(n) => n
             | node(a, b) => each(t, (x) => p(x) + p(a)) + relay(b, p)
             end;
-        let size(t : Tr) -> Nat => relay(t, (c) => 1 + size(c));
-        let count(t : Tr) -> Nat => 1 + relay(t, count);
+        def size(t : Tr) -> Nat => relay(t, (c) => 1 + size(c));
+        def count(t : Tr) -> Nat => 1 + relay(t, count);
         /std/print("ok")
         "#,
         b"ok",
@@ -494,21 +494,21 @@ fn a_callback_a_sibling_hands_on_descends_round_the_loop_through_both() {
         | node(label : Nat, children : List(Rose))
         end
 
-        let has_zero(t : Rose) -> Bool =>
+        def has_zero(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || scan(label, children, 1)
             end;
-        let scan(label : Nat, children : List(Rose), k : Nat) -> Bool =>
+        def scan(label : Nat, children : List(Rose), k : Nat) -> Bool =>
             match k
             | 0 => List/any(children, (c) => has_zero(c))
             | j + 1 => scan(label, children, j)
             end;
 
-        let bare(t : Rose) -> Bool =>
+        def bare(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || scan_bare(label, children, 1)
             end;
-        let scan_bare(label : Nat, children : List(Rose), k : Nat) -> Bool =>
+        def scan_bare(label : Nat, children : List(Rose), k : Nat) -> Bool =>
             match k
             | 0 => List/any(children, bare)
             | j + 1 => scan_bare(label, children, j)
@@ -549,15 +549,15 @@ fn a_curried_spine_is_read_whole_as_an_uncurried_call_is() {
         | node(label : Nat, children : List(Rose))
         end
 
-        let any_c(pred: (Rose) -> Bool) -> (List(Rose)) -> Bool =>
+        def any_c(pred: (Rose) -> Bool) -> (List(Rose)) -> Bool =>
             (l) => match l | [] => false | [h, ..t] => pred(h) || any_c(pred)(t) end;
 
-        let has_zero(t : Rose) -> Bool =>
+        def has_zero(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || any_c((c) => has_zero(c))(children)
             end;
 
-        let curried(n : Nat) -> Bool =>
+        def curried(n : Nat) -> Bool =>
             ((x : Nat) => (y : Nat) => match y | 0 => false | k + 1 => curried(k) end)(0)(n);
 
         /std/print("ok")

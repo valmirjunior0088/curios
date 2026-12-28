@@ -52,27 +52,27 @@ fn laws_derive_wherever_an_equality_does() {
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Eql/Lawful(Forest) { .. }
 
-        let one(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) =>
+        def one(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) =>
             Eql/Lawful/eq(a, b, h);
-        let itself(@A: Type, use Eql(A), use Eql/Lawful(A), a: A) -> Holds(a == a) =>
+        def itself(@A: Type, use Eql(A), use Eql/Lawful(A), a: A) -> Holds(a == a) =>
             Eql/Lawful/refl(a);
 
-        let _points(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _exprs(a: Expr, b: Expr, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _docs(a: Doc, b: Doc, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _roses(a: Rose(Doc), b: Rose(Doc), h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _small(a: Small, b: Small, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _certified(a: Certified, b: Certified, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _styles(a: Style, b: Style, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _tiles(a: Tile, b: Tile, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _trees(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _points(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _exprs(a: Expr, b: Expr, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _docs(a: Doc, b: Doc, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _roses(a: Rose(Doc), b: Rose(Doc), h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _small(a: Small, b: Small, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _certified(a: Certified, b: Certified, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _styles(a: Style, b: Style, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _tiles(a: Tile, b: Tile, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _trees(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
 
-        let _an_expr(a: Expr) -> Holds(a == a) => itself(a);
-        let _a_rose(a: Rose(Doc)) -> Holds(a == a) => itself(a);
-        let _a_forest(a: Forest) -> Holds(a == a) => itself(a);
-        let _a_small(a: Small) -> Holds(a == a) => itself(a);
+        def _an_expr(a: Expr) -> Holds(a == a) => itself(a);
+        def _a_rose(a: Rose(Doc)) -> Holds(a == a) => itself(a);
+        def _a_forest(a: Forest) -> Holds(a == a) => itself(a);
+        def _a_small(a: Small) -> Holds(a == a) => itself(a);
 
-        let _closed: Eq()(Doc/obj([("a", Doc/arr([Doc/num(1)]))]), Doc/obj([("a", Doc/arr([Doc/num(1)]))])) =
+        def _closed: Eq()(Doc/obj([("a", Doc/arr([Doc/num(1)]))]), Doc/obj([("a", Doc/arr([Doc/num(1)]))])) =
             Eql/Lawful/eq(
                 Doc/obj([("a", Doc/arr([Doc/num(1)]))]),
                 Doc/obj([("a", Doc/arr([Doc/num(1)]))]),
@@ -97,7 +97,7 @@ fn laws_derive_beside_a_written_equality_that_computes_equality() {
     };
     let hues = |eql: &str| {
         fill!(
-            "induct Hue: pub Type | red() | green() | blue() end\nlet code(h: Hue) -> Nat => match h | red() => 0 | green() => 1 | blue() => 2 end;\nsatisfy Eql(Hue) { eql(a, b) => ${eql} }\nsatisfy Eql/Lawful(Hue) { .. }",
+            "induct Hue: pub Type | red() | green() | blue() end\ndef code(h: Hue) -> Nat => match h | red() => 0 | green() => 1 | blue() => 2 end;\nsatisfy Eql(Hue) { eql(a, b) => ${eql} }\nsatisfy Eql/Lawful(Hue) { .. }",
             eql,
         )
     };
@@ -126,7 +126,7 @@ fn laws_beside_a_written_equality_that_computes_another_are_refused_by_what_does
     };
     let hues = |code: &str| {
         fill!(
-            "induct Hue: pub Type | red() | green() | blue() end\nlet code(h: Hue) -> Nat => match h ${code} end;\nsatisfy Eql(Hue) { eql(a, b) => code(a) == code(b) }\nsatisfy Eql/Lawful(Hue) { .. }",
+            "induct Hue: pub Type | red() | green() | blue() end\ndef code(h: Hue) -> Nat => match h ${code} end;\nsatisfy Eql(Hue) { eql(a, b) => code(a) == code(b) }\nsatisfy Eql/Lawful(Hue) { .. }",
             code,
         )
     };
@@ -228,7 +228,7 @@ fn laws_over_a_payload_two_values_read_at_one_type_derive() {
         induct Beside: (size: Nat) -> pub Type
         | beside(@n: Nat, label: Nat, data: List/Sized(Nat, n)): (n + 1)
         end
-        let ignoring(_: Nat) -> Type => Nat;
+        def ignoring(_: Nat) -> Type => Nat;
         struct Named: pub Type { len: Nat, count: ignoring(len) }
 
         satisfy (@n: Nat) -> Eql(Fixed(n)) { .. }
@@ -242,10 +242,10 @@ fn laws_over_a_payload_two_values_read_at_one_type_derive() {
         satisfy Eql/Lawful(Named) { .. }
         satisfy Ord/Lawful(Named) { .. }
 
-        let _fixed(@n: Nat, a: Fixed(n), b: Fixed(n), h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
-        let _beside(@n: Nat, a: Beside(n), b: Beside(n), h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
-        let _named(a: Named, b: Named, h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
-        let _tied(a: Named, b: Named, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        def _fixed(@n: Nat, a: Fixed(n), b: Fixed(n), h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
+        def _beside(@n: Nat, a: Beside(n), b: Beside(n), h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
+        def _named(a: Named, b: Named, h: Holds(a == b)) -> Eq()(a, b) => Eql/Lawful/eq(a, b, h);
+        def _tied(a: Named, b: Named, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
 
         print("ok")
         "#,
@@ -281,14 +281,14 @@ fn laws_derive_for_a_structure_whatever_its_fields_are() {
         satisfy Eql/Lawful(Empty) { .. }
         satisfy Ord/Lawful(Between) { .. }
 
-        let one(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) =>
+        def one(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) =>
             Eql/Lawful/eq(a, b, h);
-        let _pairs(a: Pair(Str, One), b: Pair(Str, One), h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _between(a: Between, b: Between, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _shown(a: Shown, b: Shown, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _one(a: One, b: One, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _empty(a: Empty, b: Empty, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
-        let _tied(a: Between, b: Between, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        def _pairs(a: Pair(Str, One), b: Pair(Str, One), h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _between(a: Between, b: Between, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _shown(a: Shown, b: Shown, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _one(a: One, b: One, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _empty(a: Empty, b: Empty, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        def _tied(a: Between, b: Between, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
 
         print("ok")
         "#,
@@ -396,9 +396,9 @@ const ORDERED: &str = r#"
 use /std/{Nat, Bool, Str, List, Eq, Ordering, print}
 use /std/Bool/{Holds, True}
 use /std/ops/{Cmp, Eql, Ord}
-let flipped(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) =>
+def flipped(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) =>
     Ord/Lawful/flips(a, b);
-let across(
+def across(
     @A: Type,
     use Ord(A),
     use Ord/Lawful(A),
@@ -409,11 +409,11 @@ let across(
     q: Holds(Ordering/is_le(Ord/ord(b, c))),
 ) -> Holds(Ordering/is_le(Ord/ord(a, c))) =>
     Ord/Lawful/trans(a, b, c, p, q);
-let tied(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
+def tied(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
     Ord/Lawful/eq(a, b, h);
-let below(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(a < b, Ordering/is_lt(Ord/ord(a, b))) =>
+def below(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(a < b, Ordering/is_lt(Ord/ord(a, b))) =>
     Ord/Lawful/is_lt(a, b);
-let at_most(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(a <= b, Ordering/is_le(Ord/ord(a, b))) =>
+def at_most(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(a <= b, Ordering/is_le(Ord/ord(a, b))) =>
     Ord/Lawful/is_le(a, b);
 "#;
 
@@ -484,9 +484,9 @@ fn order_laws_derive_wherever_an_order_does() {
         satisfy Ord/Lawful(Day) { .. }
         satisfy Ord/Lawful(Small) { .. }
 
-        let _spans(a: Span, b: Span) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
-        let _days(a: Day, b: Day) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
-        let _docs(
+        def _spans(a: Span, b: Span) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
+        def _days(a: Day, b: Day) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
+        def _docs(
             a: Doc,
             b: Doc,
             c: Doc,
@@ -494,7 +494,7 @@ fn order_laws_derive_wherever_an_order_does() {
             q: Holds(Ordering/is_le(Ord/ord(b, c))),
         ) -> Holds(Ordering/is_le(Ord/ord(a, c))) =>
             across(a, b, c, p, q);
-        let _small(
+        def _small(
             a: Small,
             b: Small,
             c: Small,
@@ -502,16 +502,16 @@ fn order_laws_derive_wherever_an_order_does() {
             q: Holds(Ordering/is_le(Ord/ord(b, c))),
         ) -> Holds(Ordering/is_le(Ord/ord(a, c))) =>
             across(a, b, c, p, q);
-        let _exprs(a: Expr, b: Expr, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
-        let _trees(a: Tree, b: Tree, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
-        let _certified(a: Certified, b: Certified, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
+        def _exprs(a: Expr, b: Expr, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        def _trees(a: Tree, b: Tree, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        def _certified(a: Certified, b: Certified, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
             tied(a, b, h);
-        let _one_small(a: Small, b: Small, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
-        let _tagged(a: Tagged(Str), b: Tagged(Str)) -> Eq()(a < b, Ordering/is_lt(Ord/ord(a, b))) => below(a, b);
-        let _forests(a: Forest, b: Forest) -> Eq()(a <= b, Ordering/is_le(Ord/ord(a, b))) => at_most(a, b);
-        let _closed: Eq()(Expr/neg(Expr/lit(1)), Expr/neg(Expr/lit(1))) =
+        def _one_small(a: Small, b: Small, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        def _tagged(a: Tagged(Str), b: Tagged(Str)) -> Eq()(a < b, Ordering/is_lt(Ord/ord(a, b))) => below(a, b);
+        def _forests(a: Forest, b: Forest) -> Eq()(a <= b, Ordering/is_le(Ord/ord(a, b))) => at_most(a, b);
+        def _closed: Eq()(Expr/neg(Expr/lit(1)), Expr/neg(Expr/lit(1))) =
             Ord/Lawful/eq(Expr/neg(Expr/lit(1)), Expr/neg(Expr/lit(1)), Eq/refl());
-        let _below: Holds(Expr/lit(9) < Expr/neg(Expr/lit(0))) = True/qed();
+        def _below: Holds(Expr/lit(9) < Expr/neg(Expr/lit(0))) = True/qed();
 
         print("ok")
         "#,
@@ -538,8 +538,8 @@ fn order_laws_derive_through_a_container_under_a_premise() {
         satisfy (@A: Type, use Ord(A)) -> Ord(Rose(A)) { .. }
         satisfy Ord/Lawful(Doc) { .. }
         satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Rose(A)) { .. }
-        let _roses(a: Rose(Doc), b: Rose(Doc)) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
-        let _one_rose(a: Rose(Doc), b: Rose(Doc), h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
+        def _roses(a: Rose(Doc), b: Rose(Doc)) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
+        def _one_rose(a: Rose(Doc), b: Rose(Doc), h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
             tied(a, b, h);
         print("ok")
         "#,
@@ -558,7 +558,7 @@ fn order_laws_beside_a_written_order_that_computes_otherwise_are_refused_naming_
             induct Two: pub Type | low() | high() end
             satisfy Eql(Two) { .. }
             satisfy Eql/Lawful(Two) { .. }
-            let reversed(x: Two, y: Two) -> Ordering =>
+            def reversed(x: Two, y: Two) -> Ordering =>
                 match x
                 | low() => match y | low() => Ordering/eq() | high() => Ordering/gt() end
                 | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end
@@ -619,8 +619,8 @@ fn order_laws_beside_a_written_comparison_that_computes_otherwise_are_refused_na
             induct Two: pub Type | low() | high() end
             satisfy Eql(Two) { .. }
             satisfy Eql/Lawful(Two) { .. }
-            let rank(x: Two) -> Nat => match x | low() => 0 | high() => 1 end;
-            let written(x: Two, y: Two) -> Ordering =>
+            def rank(x: Two) -> Nat => match x | low() => 0 | high() => 1 end;
+            def written(x: Two, y: Two) -> Ordering =>
                 Ordering/then(Nat/ord(rank(x), rank(y)), Ordering/eq());
             satisfy Cmp(Two) {
                 lt(x, y) => ${lt},
@@ -661,8 +661,8 @@ fn the_laws_of_one_order_prove_nothing_of_another() {
     let program = |declared: &str| {
         fill!(
             r#"${ORDERED}
-            let compared: Cmp(Nat) = Cmp { lt(a, b) => b < a, le(a, b) => b <= a };
-            let reverse: Ord(Nat) = Ord { use _, use compared, ord(a, b) => Ord/ord(b, a) };
+            def compared: Cmp(Nat) = Cmp { lt(a, b) => b < a, le(a, b) => b <= a };
+            def reverse: Ord(Nat) = Ord { use _, use compared, ord(a, b) => Ord/ord(b, a) };
             ${declared}
             print("ok")
             "#,
@@ -674,14 +674,14 @@ fn the_laws_of_one_order_prove_nothing_of_another() {
         "Eq()(Ord/ord(@Nat, use reverse, b, a), Ordering/flip(Ord/ord(@Nat, use reverse, a, b)))";
     let own = fill!(
         r#"
-        let laws: Ord/Lawful(Nat, use reverse) =
+        def laws: Ord/Lawful(Nat, use reverse) =
             Ord/Lawful {
                 flips(a, b) => Ord/Lawful/flips(b, a),
                 trans(a, b, c, p, q) => Ord/Lawful/trans(c, b, a, q, p),
                 eq(a, b, h) => Eq/sym(Ord/Lawful/eq(b, a, h)),
                 is_lt(a, b) => Ord/Lawful/is_lt(b, a),
                 is_le(a, b) => Ord/Lawful/is_le(b, a) };
-        let _f(a: Nat, b: Nat) -> ${flipped} => flipped(@Nat, use reverse, use laws, a, b);
+        def _f(a: Nat, b: Nat) -> ${flipped} => flipped(@Nat, use reverse, use laws, a, b);
         "#,
         flipped,
     );
@@ -692,7 +692,7 @@ fn the_laws_of_one_order_prove_nothing_of_another() {
         "flipped(@Nat, use reverse, use _, a, b)",
     ] {
         let report = error(&program(&fill!(
-            "let _f(a: Nat, b: Nat) -> ${flipped} => ${call};",
+            "def _f(a: Nat, b: Nat) -> ${flipped} => ${call};",
             flipped,
             call,
         )));
@@ -762,7 +762,7 @@ fn laws_an_order_breaks_are_refused_where_they_are_declared() {
             induct Side: Type | left() | right() end
             satisfy Eql(Side) { .. }
             satisfy Eql/Lawful(Side) { .. }
-            let ord(a: Side, b: Side) -> Ordering =>
+            def ord(a: Side, b: Side) -> Ordering =>
                 ${ord};
             satisfy Cmp(Side) {
                 lt(a, b) => Ordering/is_lt(ord(a, b)),

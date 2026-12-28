@@ -17,7 +17,7 @@ fn rejects_private_binding_access() {
         run_err(
             r#"
         mod Foo {
-            let f : Type = Type;
+            def f : Type = Type;
         }
         Foo/f
     "#
@@ -33,7 +33,7 @@ fn rejects_private_module_in_path() {
             r#"
         mod Foo {
             mod Bar {
-                pub let f : Type = Type;
+                pub def f : Type = Type;
             }
         }
         Foo/Bar/f
@@ -50,12 +50,12 @@ fn rejects_conflicting_use_qualifiers() {
             r#"
         mod Foo {
             pub mod Baz {
-                pub let f : Type = Type;
+                pub def f : Type = Type;
             }
         }
         mod Bar {
             pub mod Baz {
-                pub let g : Type = Type;
+                pub def g : Type = Type;
             }
         }
         use Foo/{Baz}
@@ -102,7 +102,7 @@ fn pub_use_exposes_qualifier() {
             r#"
             pub mod Foo {
                 pub mod Bar {
-                    pub let f : Type = Type;
+                    pub def f : Type = Type;
                 }
             }
             pub mod MyMod {
@@ -125,7 +125,7 @@ fn rejects_mod_that_overwrites_prior_use() {
             r#"
         mod Foo {
             pub mod Bar {
-                pub let f : Type = Type;
+                pub def f : Type = Type;
             }
         }
         use Foo/{Bar}
@@ -145,7 +145,7 @@ fn use_of_pub_use_path_resolves_through_alias() {
             r#"
             pub mod Foo {
                 pub mod Bar {
-                    pub let f : Type = Type;
+                    pub def f : Type = Type;
                 }
             }
             pub mod MyMod {
@@ -169,7 +169,7 @@ fn chained_pub_use_re_exports_transitively() {
             r#"
             pub mod A {
                 pub mod X {
-                    pub let f : Type = Type;
+                    pub def f : Type = Type;
                 }
             }
             pub mod B {
@@ -201,7 +201,7 @@ fn chained_re_export_resolves_out_of_order() {
                 pub use /C/{x}
             }
             pub mod C {
-                pub let x : Type = Type;
+                pub def x : Type = Type;
             }
             A/x
         "#
@@ -220,10 +220,10 @@ fn rejects_direct_and_re_export_of_same_label() {
         run_err(
             r#"
         pub mod B {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         pub mod A {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
             pub use /B/{x}
         }
         Type
@@ -240,10 +240,10 @@ fn rejects_two_globs_exposing_same_label() {
         run_err(
             r#"
         pub mod B {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         pub mod C {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         pub mod A {
             pub use /B/*
@@ -264,7 +264,7 @@ fn deep_facade_traversal_through_re_exported_module() {
             r#"
             pub mod B {
                 pub mod M {
-                    pub let x : Type = Type;
+                    pub def x : Type = Type;
                 }
             }
             pub mod A {
@@ -289,7 +289,7 @@ fn re_exports_from_own_private_child() {
             r#"
             pub mod Facade {
                 mod Impl {
-                    pub let helper : Type = Type;
+                    pub def helper : Type = Type;
                 }
                 pub use Impl/{helper}
             }
@@ -316,7 +316,7 @@ fn rejects_re_export_through_other_modules_private_child() {
             r#"
         pub mod Other {
             mod Impl {
-                pub let helper : Type = Type;
+                pub def helper : Type = Type;
             }
         }
         pub mod Facade {
@@ -452,7 +452,7 @@ fn declaring_module_can_use_own_opaque_constructors_lexically() {
             | A()
             end
             use U/{A}
-            pub let make : U = A();
+            pub def make : U = A();
         }
         Type
     "#);

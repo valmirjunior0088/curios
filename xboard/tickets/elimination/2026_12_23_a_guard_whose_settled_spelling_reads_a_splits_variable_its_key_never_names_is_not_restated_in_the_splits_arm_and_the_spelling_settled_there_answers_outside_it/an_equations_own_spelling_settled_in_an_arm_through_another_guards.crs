@@ -7,26 +7,26 @@ induct Got(R: Prop): Type
 | none()
 end
 
-let F(c: Bool) -> Type =>
+def F(c: Bool) -> Type =>
     match c | true => {} | false => Nat end;
 
 induct Pack: Type
 | pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c))
 end
 
-let same(b: Bool) -> Bool =>
+def same(b: Bool) -> Bool =>
     b;
 
-let test(k: (Nat) -> Bool, e: Pack) -> Bool =>
+def test(k: (Nat) -> Bool, e: Pack) -> Bool =>
     match e
     | pack(c, h, p, q) =>
         match h(p) - h(q) == 0 | true => k(0) | false => k(1) end
     end;
 
-let tri(k: (Nat) -> Bool, m: (Nat) -> Bool) -> Bool =>
+def tri(k: (Nat) -> Bool, m: (Nat) -> Bool) -> Bool =>
     match k(0) | true => m(0) | false => m(1) end;
 
-let lemma(
+def lemma(
     k: (Nat) -> Bool,
     m: (Nat) -> Bool,
     g: (Nat) -> Pack,
@@ -60,13 +60,13 @@ let lemma(
         end
     end;
 
-let Told(r: Got(False)) -> Prop =>
+def Told(r: Got(False)) -> Prop =>
     match r | got(_e) => False | none() => True end;
 
-let told(r: Got(False)) -> Told(r) =>
+def told(r: Got(False)) -> Told(r) =>
     match r | got(e) => e | none() => True/qed() end;
 
-let k(n: Nat) -> Bool =>
+def k(n: Nat) -> Bool =>
     0 < n;
 
 told(lemma(k, k, (_y: Nat) => Pack/pack(false, (n: Nat) => n, 1, 0), 0, False, (e) => e))

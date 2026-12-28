@@ -30,8 +30,8 @@ fn a_program_compiles_to_the_same_bytes_each_time() {
 #[test]
 fn a_refused_program_reports_alike_each_time() {
     for source in [
-        "use /std/{Nat, Str, Bool}\nlet f(a: Nat, b: Str, c: Bool, d: Nat) -> Nat => ?;\n/std/print(\"x\")\n",
-        "use /std/{Nat, Str, List}\nlet x: Nat = \"a\";\nlet y: Str = List/lenght([1, 2]);\nlet z: Nat = Nat/ad(1, 2);\n/std/print(\"x\")\n",
+        "use /std/{Nat, Str, Bool}\ndef f(a: Nat, b: Str, c: Bool, d: Nat) -> Nat => ?;\n/std/print(\"x\")\n",
+        "use /std/{Nat, Str, List}\ndef x: Nat = \"a\";\ndef y: Str = List/lenght([1, 2]);\ndef z: Nat = Nat/ad(1, 2);\n/std/print(\"x\")\n",
     ] {
         assert_eq!(error(source), error(source), "{source}");
     }

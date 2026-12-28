@@ -11,9 +11,9 @@ fn a_type_level_rec_cannot_tie_the_negative_knot() {
         | sink(f : (A) -> /std/Bool/False)
         end
 
-        let Bad : Type = Sink({});
+        def Bad : Type = Sink({});
 
-        let delta(x : Bad) -> /std/Bool/False =>
+        def delta(x : Bad) -> /std/Bool/False =>
             match x
             | sink(g) => g(())
             end;
@@ -29,7 +29,7 @@ fn a_type_level_rec_cannot_tie_the_negative_knot() {
         ("g(())", "g(x)"),
         (
             "let boom = delta;",
-            "let boom : /std/Bool/False = delta(Sink/sink(delta));",
+            "def boom : /std/Bool/False = delta(Sink/sink(delta));",
         ),
     ])
     .by_elaborator_in("/Bad", |error| {
@@ -46,9 +46,9 @@ fn a_type_a_value_holds_of_itself_ties_no_knot() {
         | sink(f : (A) -> /std/Bool/False)
         end
 
-        let P : {Type, /std/Nat} = (Sink({}), 0);
+        def P : {Type, /std/Nat} = (Sink({}), 0);
 
-        let delta(x : P.0) -> /std/Bool/False =>
+        def delta(x : P.0) -> /std/Bool/False =>
             match x
             | sink(g) => g(())
             end;
@@ -64,7 +64,7 @@ fn a_type_a_value_holds_of_itself_ties_no_knot() {
         ("g(())", "g(x)"),
         (
             "let boom = delta;",
-            "let boom : /std/Bool/False = delta(Sink/sink(delta));",
+            "def boom : /std/Bool/False = delta(Sink/sink(delta));",
         ),
     ])
     .by_elaborator_in("/delta", |error| {
@@ -87,15 +87,15 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
         | more(rest : F)
         end
 
-        let Shape(f : F) -> Type =>
+        def Shape(f : F) -> Type =>
             match f
             | stop() => {}
             | more(rest) => Sink(Shape(rest))
             end;
 
-        let inf(u : {}) -> F => F/more(inf(u));
+        def inf(u : {}) -> F => F/more(inf(u));
 
-        let delta(x : Shape(F/more(F/stop()))) -> /std/Bool/False =>
+        def delta(x : Shape(F/more(F/stop()))) -> /std/Bool/False =>
             match x
             | sink(g) => g(())
             end;
@@ -111,7 +111,7 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
         ("g(())", "g(x)"),
         (
             "let boom = delta;",
-            "let boom : /std/Bool/False = delta(Sink/sink(delta));",
+            "def boom : /std/Bool/False = delta(Sink/sink(delta));",
         ),
     ])
     .by_elaborator_in("/delta", |error| {
@@ -125,9 +125,9 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
 fn a_type_level_rec_through_an_arrow_is_diagnosed_not_aborted() {
     control(
         r#"
-        let Bad : Prop = ({}) -> /std/Bool/False;
+        def Bad : Prop = ({}) -> /std/Bool/False;
 
-        let delta(x : Bad) -> /std/Bool/False => x(());
+        def delta(x : Bad) -> /std/Bool/False => x(());
 
         let boom = delta;
 
@@ -140,7 +140,7 @@ fn a_type_level_rec_through_an_arrow_is_diagnosed_not_aborted() {
         ("x(());", "x(x);"),
         (
             "let boom = delta;",
-            "let boom : /std/Bool/False = delta(delta);",
+            "def boom : /std/Bool/False = delta(delta);",
         ),
     ])
     .by_elaborator_in("/Bad", |error| {
@@ -154,7 +154,7 @@ fn a_partial_definition_stays_usable_in_a_program() {
     let source = r#"
         use /std/{Nat}
 
-        let collatz(n : Nat, steps : Nat) -> Nat =>
+        def collatz(n : Nat, steps : Nat) -> Nat =>
             match
             | n <= 1 => steps
             | n % 2 == 0 => collatz(n / 2, steps + 1)
@@ -178,15 +178,15 @@ fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
         | more(rest : F)
         end
 
-        let Shape(f : F) -> Type =>
+        def Shape(f : F) -> Type =>
             match f
             | stop() => Nat
             | more(rest) => Shape(rest)
             end;
 
-        let inf(u : {}) -> F => F/more(inf(u));
+        def inf(u : {}) -> F => F/more(inf(u));
 
-        let here(x : Shape(F/stop())) -> Nat => 0;
+        def here(x : Shape(F/stop())) -> Nat => 0;
 
         /std/print(Nat/to_str(here(7)))
         "#,
@@ -212,13 +212,13 @@ fn a_productive_type_level_loop_in_a_struct_field_stays_folded() {
         | more(rest : F)
         end
 
-        let Shape(f : F) -> Type =>
+        def Shape(f : F) -> Type =>
             match f
             | stop() => {}
             | more(rest) => Sink(Shape(rest))
             end;
 
-        let inf(u : {}) -> F => F/more(inf(u));
+        def inf(u : {}) -> F => F/more(inf(u));
 
         struct Trap : pub Type { x : Shape(inf(())) }
 
@@ -240,17 +240,17 @@ fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
         | more(rest : F)
         end
 
-        let Shape(f : F) -> Type =>
+        def Shape(f : F) -> Type =>
             match f
             | stop() => Nat
             | more(rest) => Shape(rest)
             end;
 
-        let inf(u : {}) -> F => F/more(inf(u));
+        def inf(u : {}) -> F => F/more(inf(u));
 
         struct Holder : pub Type { x : Shape(F/more(F/stop())) }
 
-        let take(h : Holder) -> Nat => h.x;
+        def take(h : Holder) -> Nat => h.x;
 
         /std/print(Nat/to_str(take(Holder { x = 7 })))
         "#,
@@ -286,13 +286,13 @@ fn a_type_recursing_through_an_application_of_a_datums_payload_does_not_descend(
         | z()
         end
 
-        let Bad(x : F) -> Type =>
+        def Bad(x : F) -> Type =>
             match x
             | c(g) => Bad(g)
             | z() => {}
             end;
 
-        let held : Bad(F/c(F/z())) = ();
+        def held : Bad(F/c(F/z())) = ();
 
         /std/print("ok")
         "#,
@@ -303,7 +303,7 @@ fn a_type_recursing_through_an_application_of_a_datums_payload_does_not_descend(
         &[
             ("| c(g : F)", "| c(g : (Nat) -> F)"),
             ("Bad(g)", "Bad(g(0))"),
-            ("let held : Bad(F/c(F/z())) = ();", ""),
+            ("def held : Bad(F/c(F/z())) = ();", ""),
         ],
     );
 }
@@ -315,13 +315,13 @@ fn a_partial_prelude_definition_stays_folded_in_a_user_unit() {
         r#"
         use /std/{Nat, Json, Str, Option}
 
-        let Bad(s : Str) -> Type =>
+        def Bad(s : Str) -> Type =>
             match Option/to_result(Option/some(s), 0)
             | success(_) => Nat
             | failure(_) => {}
             end;
 
-        let held(s : Str, x : Bad(s)) -> Nat => 0;
+        def held(s : Str, x : Bad(s)) -> Nat => 0;
 
         /std/print(Nat/to_str(held("1", 0)))
         "#,
@@ -345,19 +345,19 @@ fn a_proof_of_a_falsehood_read_off_a_loop_is_refused_at_the_loop_wherever_it_sta
         use /std/{Nat, Bool}
         use /std/Bool/{True, False, Holds}
 
-        let Claim : Prop = True;
+        def Claim : Prop = True;
 
         struct Box: Type { p: Claim }
         induct Wit: Type | w(p: Claim) end
         concept Lawful(A: Type): Type { op(A) -> A, law(x: A) -> Claim }
 
-        let spin(u: {}) -> Box => Box { p = True/qed() };
-        let take(@_: Claim) -> Nat => 0;
+        def spin(u: {}) -> Box => Box { p = True/qed() };
+        def take(@_: Claim) -> Nat => 0;
 
-        pub let in_a_let: Nat = let _: Claim = spin(()).p; 0;
-        pub let in_a_field: Box = Box { p = spin(()).p };
-        pub let in_a_payload: Wit = Wit/w(spin(()).p);
-        pub let in_an_implicit: Nat = take(@spin(()).p);
+        pub def in_a_let: Nat = let _: Claim = spin(()).p; 0;
+        pub def in_a_field: Box = Box { p = spin(()).p };
+        pub def in_a_payload: Wit = Wit/w(spin(()).p);
+        pub def in_an_implicit: Nat = take(@spin(()).p);
         satisfy Lawful(Nat) { op(x) => x, law(_) => spin(()).p }
 
         /std/print(Nat/to_str(in_a_let + in_an_implicit))
@@ -365,10 +365,10 @@ fn a_proof_of_a_falsehood_read_off_a_loop_is_refused_at_the_loop_wherever_it_sta
         b"0",
     )
     .refused(&[
-        ("let Claim : Prop = True;", "let Claim : Prop = False;"),
+        ("def Claim : Prop = True;", "def Claim : Prop = False;"),
         (
-            "let spin(u: {}) -> Box => Box { p = True/qed() };",
-            "let spin(u: {}) -> Box => spin(u);",
+            "def spin(u: {}) -> Box => Box { p = True/qed() };",
+            "def spin(u: {}) -> Box => spin(u);",
         ),
     ])
     .for_no_value("/spin");
@@ -386,11 +386,11 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
         | c(): (0)
         end
 
-        pub let loop(u: {}, x: F(0)) -> F(0) => F/c();
+        pub def loop(u: {}, x: F(0)) -> F(0) => F/c();
 
-        pub let T(x: F(0)) -> Prop => match loop((), x) | c() => True end;
-        pub let typed(x: F(0)) -> T(x) => True/qed();
-        pub let forged(x: F(0)) -> True => match loop((), x) | c() => True/qed() end;
+        pub def T(x: F(0)) -> Prop => match loop((), x) | c() => True end;
+        pub def typed(x: F(0)) -> T(x) => True/qed();
+        pub def forged(x: F(0)) -> True => match loop((), x) | c() => True/qed() end;
 
         /std/print("ok")
         "#,
@@ -422,8 +422,8 @@ fn a_family_whose_index_type_names_a_loop_stays_folded() {
         r#"
         use /std/{Nat, Eq}
 
-        let fine(n: Nat) -> Nat => n;
-        let spin(n: Nat) -> Nat => spin(n);
+        def fine(n: Nat) -> Nat => n;
+        def spin(n: Nat) -> Nat => spin(n);
 
         induct F: (p: Eq()(fine(0), 0)) -> Type
         | f(): (Eq/refl())
@@ -447,12 +447,12 @@ fn a_proof_scrutinee_naming_a_loop_is_accepted() {
         r#"
         use /std/{Nat, Eq}
 
-        let fine(n: Nat) -> Nat => n;
-        let spin(n: Nat) -> Nat => spin(n);
+        def fine(n: Nat) -> Nat => n;
+        def spin(n: Nat) -> Nat => spin(n);
 
-        let lemma(@n: Nat) -> Eq()(n, n) => Eq/refl();
+        def lemma(@n: Nat) -> Eq()(n, n) => Eq/refl();
 
-        let v() -> Nat => match lemma(@fine(0)) | refl() => 0 end;
+        def v() -> Nat => match lemma(@fine(0)) | refl() => 0 end;
 
         /std/print(Nat/to_str(v()))
         "#,
@@ -467,11 +467,11 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     let preamble = r#"
         use /std/{Nat, List, Io}
 
-        let spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
+        def spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
     "#;
     for program in [
         r#"
-        let take(v: List/Sized(Io(Nat), List/length(List/map([1, 2, 3], spin)))) -> Nat => List/length(v.list);
+        def take(v: List/Sized(Io(Nat), List/length(List/map([1, 2, 3], spin)))) -> Nat => List/length(v.list);
 
         /std/print(Nat/to_str(take(List/Sized/of(List/map([1, 2, 3], spin)))))
         "#,
@@ -486,17 +486,17 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
             run(t) => Io/both(t.0, t.1),
         }
 
-        let all_of(@T: Type, use Joint(T), actions: T) -> Io(Joint/Answers(@T)) =>
+        def all_of(@T: Type, use Joint(T), actions: T) -> Io(Joint/Answers(@T)) =>
             Joint/run(actions);
 
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let (a, b) = all_of((Io/pure(1), Io/pure(2)))!;
             /std/print(Nat/to_str(a + b));
 
         main()
         "#,
         r#"
-        let all_counted(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
+        def all_counted(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
             match actions
             | [] => Io/pure(List/Sized/nil())
             | [a, ..more] =>
@@ -505,9 +505,9 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
                 Io/pure(List/Sized/cons(x, rest))
             end;
 
-        let counted() -> Nat => List/length(List/Sized/of(List/map([1, 2, 3], spin)).list);
+        def counted() -> Nat => List/length(List/Sized/of(List/map([1, 2, 3], spin)).list);
 
-        let main() -> Io(Nat) =>
+        def main() -> Io(Nat) =>
             let answers = all_counted(List/map([4, 5, 6], (n: Nat) => Io/pure(n)))!;
             Io/pure(List/length(answers.list) + counted());
 
@@ -531,9 +531,9 @@ fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
         | c(): (0)
         end
 
-        let loop(u: {}) -> F(0) => loop(u);
+        def loop(u: {}) -> F(0) => loop(u);
 
-        let G(x: F(0), A: Type) -> Type => match x | c() => A end;
+        def G(x: F(0), A: Type) -> Type => match x | c() => A end;
 
         induct B: Type
         | mk(f: (G(loop(()), Nat)) -> False)
@@ -557,12 +557,12 @@ fn a_proof_standing_in_a_type_may_name_a_loop() {
         use /std/{Nat, Eq}
         use /std/Bool/{True}
 
-        let fine(n: Nat) -> Nat => n;
-        let spin(n: Nat) -> Nat => spin(n);
+        def fine(n: Nat) -> Nat => n;
+        def spin(n: Nat) -> Nat => spin(n);
 
-        let lemma(@n: Nat) -> Eq()(n, n) => Eq/refl();
+        def lemma(@n: Nat) -> Eq()(n, n) => Eq/refl();
 
-        let T: Prop = match lemma(@fine(0)) | refl() => True end;
+        def T: Prop = match lemma(@fine(0)) | refl() => True end;
 
         /std/print("ok")
         "#,
@@ -585,19 +585,19 @@ fn a_family_instantiated_at_a_loop_ties_no_knot() {
         | more(rest : F)
         end
 
-        let Shape(f : F) -> Type =>
+        def Shape(f : F) -> Type =>
             match f
             | stop() => {}
             | more(rest) => Sink(Shape(rest))
             end;
 
-        let inf(u : {}) -> F => F/more(inf(u));
+        def inf(u : {}) -> F => F/more(inf(u));
 
         induct Trap(f : F) : pub Type
         | mk(x : Shape(f))
         end
 
-        let delta(t : Trap(F/more(F/stop()))) -> /std/Bool/False =>
+        def delta(t : Trap(F/more(F/stop()))) -> /std/Bool/False =>
             match t
             | mk(x) => match x | sink(g) => g(()) end
             end;
@@ -630,17 +630,17 @@ fn a_loop_carried_into_a_type_stays_folded() {
 
         struct Box: Type { f: (u: N) -> N }
 
-        let handed(f: (u: N) -> N, _: Same(f)((u) => f(u))) -> Str => "a";
-        let bound_to(f: (u: N) -> N, _: Same(f)((v) => f(v))) -> Str => "b";
-        let held(b: Box, _: Same(b.f)((u) => (b.f)(u))) -> Str => "c";
+        def handed(f: (u: N) -> N, _: Same(f)((u) => f(u))) -> Str => "a";
+        def bound_to(f: (u: N) -> N, _: Same(f)((v) => f(v))) -> Str => "b";
+        def held(b: Box, _: Same(b.f)((u) => (b.f)(u))) -> Str => "c";
 
-        let grow(n: N) -> N => N/s(grow(n));
+        def grow(n: N) -> N => N/s(grow(n));
 
-        let argument: Str = handed((u) => grow(u), Same/same());
-        let bound: Str =
+        def argument: Str = handed((u) => grow(u), Same/same());
+        def bound: Str =
             let loop = (u: N) => grow(u);
             bound_to(loop, Same/same());
-        let field: Str = held(Box { f = (u) => grow(u) }, Same/same());
+        def field: Str = held(Box { f = (u) => grow(u) }, Same/same());
 
         print(Str/concat(argument, Str/concat(bound, field)))
         "#,

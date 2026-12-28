@@ -42,7 +42,7 @@ fn field(written: &str, within: usize) -> Fielded {
     }
 }
 
-const REFUSED: &str = "let one: /std/Nat = true;\nlet two: /std/Nat = one;\n/std/print(\"\")";
+const REFUSED: &str = "def one: /std/Nat = true;\ndef two: /std/Nat = one;\n/std/print(\"\")";
 
 /// The declaration named at `written`'s first occurrence in `program`, `within` bytes into it.
 fn declared_at(program: &str, written: &str, within: usize) -> Described {
@@ -52,19 +52,19 @@ fn declared_at(program: &str, written: &str, within: usize) -> Described {
     }
 }
 
-const TYPED: &str = "let one: /std/Nat = true;\nlet two: /std/Nat = one;\n/std/print(\"\")";
+const TYPED: &str = "def one: /std/Nat = true;\ndef two: /std/Nat = one;\n/std/print(\"\")";
 
-const LOCAL: &str = "let twice(n: /std/Nat) -> /std/Nat => n + n;\nlet four: /std/Nat = twice(/std/Nat/add(1, 1));\n/std/print(\"\")";
+const LOCAL: &str = "def twice(n: /std/Nat) -> /std/Nat => n + n;\ndef four: /std/Nat = twice(/std/Nat/add(1, 1));\n/std/print(\"\")";
 
-const NAMED: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let inner(taken: /std/Nat) -> /std/Nat => taken;\n    inner(given);\n/std/print(\"\")";
+const NAMED: &str = "def outer(given: /std/Nat) -> /std/Nat =>\n    let inner(taken: /std/Nat) -> /std/Nat => taken;\n    inner(given);\n/std/print(\"\")";
 
-const TWO_OF_ONE_NAME: &str = "let outer(n: /std/Nat, v: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n    let inner(n: /std/Nat, w: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n        let both = (v, w);\n        n;\n    inner(n, v);\n/std/print(\"\")";
+const TWO_OF_ONE_NAME: &str = "def outer(n: /std/Nat, v: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n    let inner(n: /std/Nat, w: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n        let both = (v, w);\n        n;\n    inner(n, v);\n/std/print(\"\")";
 
-const SIBLINGS: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let right(m: /std/Nat) -> /std/Nat => m;\n    let left(k: /std/Nat) -> /std/Nat => right(k);\n    left(given);\n/std/print(\"\")";
+const SIBLINGS: &str = "def outer(given: /std/Nat) -> /std/Nat =>\n    let right(m: /std/Nat) -> /std/Nat => m;\n    let left(k: /std/Nat) -> /std/Nat => right(k);\n    left(given);\n/std/print(\"\")";
 
-const TELESCOPE: &str = "induct Shape(A: Type): Type\n| circle(radius: A)\nend\nlet apply(f: (x: /std/Nat) -> /std/Nat) -> /std/Nat => f(1);\n/std/print(\"\")";
+const TELESCOPE: &str = "induct Shape(A: Type): Type\n| circle(radius: A)\nend\ndef apply(f: (x: /std/Nat) -> /std/Nat) -> /std/Nat => f(1);\n/std/print(\"\")";
 
-const MEMBERS: &str = "struct Sized(n: /std/Nat): Type {\n    size: /std/Nat,\n    count: /std/Eq()(size, n),\n}\nconcept Shown(T: Type): Type {\n    shown: (value: T) -> /std/Nat,\n    again: (value: T) -> /std/Eq()(shown(value), shown(value)),\n}\nlet pairs: Type = {n: /std/Nat, p: /std/Eq()(n, n)};\n/std/print(\"\")";
+const MEMBERS: &str = "struct Sized(n: /std/Nat): Type {\n    size: /std/Nat,\n    count: /std/Eq()(size, n),\n}\nconcept Shown(T: Type): Type {\n    shown: (value: T) -> /std/Nat,\n    again: (value: T) -> /std/Eq()(shown(value), shown(value)),\n}\ndef pairs: Type = {n: /std/Nat, p: /std/Eq()(n, n)};\n/std/print(\"\")";
 
 const WITNESSED: &str = "\
 concept Painted(Canvas: Type): pub Type {
@@ -89,7 +89,7 @@ pub mod Shapes {
     end
 }
 use /Shapes/{Colour}
-let picked: Colour = Colour/red();
+def picked: Colour = Colour/red();
 /std/print(\"\")";
 
 /// What a module answers: its path, and the line and column its `mod` line names it at.
@@ -122,7 +122,7 @@ fn a_name_is_answered_through_its_end_and_no_further() {
     let ended = at(REFUSED, "one", 1, 3).expect("the offset after a name's last byte is at it");
     assert_eq!(said(&ended).0, "/one");
 
-    assert_eq!(at(REFUSED, "let", 0, 1), None);
+    assert_eq!(at(REFUSED, "def", 0, 1), None);
 }
 
 /// A place no name stands at answers the narrowest term written there, as it is written: the literal a refusal stands at.
@@ -313,7 +313,7 @@ fn a_refused_declaration_and_one_reaching_it_answer_the_lowerings_facts() {
 /// A segment of a path that reaches what an item the parser could not read may have declared names no module: the term it stands in answers, as at any place no name stands. A segment that reaches a module answers it beside such an item.
 #[test]
 fn a_segment_no_declaration_that_was_read_makes_answers_no_module() {
-    let program = "mod held {\n    pub struct : pub Type { a: /std/Nat }\n    pub induct Tree: pub Type | leaf( end\n    pub let one: /std/Nat = 1;\n}\nuse held/{Lost}\nlet lost: /std/Nat = held/Pair/of;\nlet leaf: held/Tree = held/Tree/leaf();\nlet one: /std/Nat = held/one;\n/std/print(\"\")";
+    let program = "mod held {\n    pub struct : pub Type { a: /std/Nat }\n    pub induct Tree: pub Type | leaf( end\n    pub def one: /std/Nat = 1;\n}\nuse held/{Lost}\ndef lost: /std/Nat = held/Pair/of;\ndef leaf: held/Tree = held/Tree/leaf();\ndef one: /std/Nat = held/one;\n/std/print(\"\")";
     let module = |written: &str, within: usize| {
         at(program, written, 0, within)
             .is_some_and(|answer| matches!(answer.stands, Stands::Module { .. }))
@@ -390,7 +390,7 @@ fn a_files_declarations_are_listed_in_the_order_they_are_written() {
 #[test]
 fn a_place_answers_the_declaration_its_name_names() {
     const PROGRAM: &str =
-        "use /std/{Bool, print}\nlet flipped: Bool = Bool/not(true);\nprint(\"\")";
+        "use /std/{Bool, print}\ndef flipped: Bool = Bool/not(true);\nprint(\"\")";
     let offset = PROGRAM.find("not").expect("the program writes it");
     let column = offset - PROGRAM[..offset].rfind('\n').expect("on the second line");
     let answer = crate::placed(
@@ -438,7 +438,7 @@ fn a_place_answers_the_declaration_its_name_names() {
 /// A module of the library the compiler was built with answers its path and no place, no file holding its `mod` line, as a declaration of that library answers none.
 #[test]
 fn a_library_modules_segment_answers_no_place() {
-    const PROGRAM: &str = "let three: /std/Nat = /std/Nat/succ(2);\n/std/print(\"\")";
+    const PROGRAM: &str = "def three: /std/Nat = /std/Nat/succ(2);\n/std/print(\"\")";
     let module = at(PROGRAM, "Nat/succ", 0, 0).expect("a module stands there");
 
     assert_eq!(moduled(module), ("/std/Nat".to_string(), None));
@@ -464,7 +464,7 @@ fn a_fields_label_answers_the_field() {
 /// A field read twice in one declaration answers at each of its places: what elaboration says of a place is said of the one asked about, and not of the first written like it.
 #[test]
 fn a_term_written_twice_answers_at_each_of_its_places() {
-    const TWICE: &str = "struct Pair: pub Type { port: /std/Nat, other: /std/Nat }\nstruct Outer: pub Type { within: Pair }\nlet outer: Outer = Outer { within = Pair { port = 3, other = 4 } };\nlet twice: {/std/Nat, /std/Nat} = (outer.within.port, outer.within.port);\n/std/print(\"\")";
+    const TWICE: &str = "struct Pair: pub Type { port: /std/Nat, other: /std/Nat }\nstruct Outer: pub Type { within: Pair }\ndef outer: Outer = Outer { within = Pair { port = 3, other = 4 } };\ndef twice: {/std/Nat, /std/Nat} = (outer.within.port, outer.within.port);\n/std/print(\"\")";
 
     for (within, label) in [("outer.".len(), "within"), ("outer.within.".len(), "port")] {
         for occurrence in [0, 1] {
@@ -481,7 +481,7 @@ fn a_term_written_twice_answers_at_each_of_its_places() {
 /// The scrutinee of a match no arm names is bound under no name ahead of the first row: its inner places answer the types they settled at.
 #[test]
 fn a_term_inside_a_scrutinee_nothing_names_answers_its_type() {
-    const PASSED_OVER: &str = "let none: /std/Nat = match /std/Nat/add(/std/Nat/add(1, 1), 1) | _ => 0 end;\n/std/print(\"\")";
+    const PASSED_OVER: &str = "def none: /std/Nat = match /std/Nat/add(/std/Nat/add(1, 1), 1) | _ => 0 end;\n/std/print(\"\")";
     let applied = at(PASSED_OVER, ", 1)", 0, 1).expect("a term stands there");
 
     assert_eq!(
@@ -525,7 +525,7 @@ fn a_heads_structure_is_answered() {
 fn a_field_of_a_structure_in_scope_answers_where_its_unit_writes_it() {
     const SHAPES: &str = "use /std/{Nat}\npub struct Pair: pub Type {\n    first: Nat,\n}\n";
     const READS: &str =
-        "use /std/{Nat}\nuse /shapes/{Pair}\npub let read(held: Pair) -> Nat => held.first;\n";
+        "use /std/{Nat}\nuse /shapes/{Pair}\npub def read(held: Pair) -> Nat => held.first;\n";
     let library = |mount, file, text| {
         RootSource::supplied_module(mount, &Source::held(file, text))
             .expect("the text is written as a module")
@@ -579,7 +579,7 @@ pub mod Shapes {
     | red()
     end
 }
-let picked: /Shapes/Colour = /Shapes/Colour/red();
+def picked: /Shapes/Colour = /Shapes/Colour/red();
 /std/print(\"\")";
     let module = at(PROGRAM, "Shapes/Colour/red", 0, 0).expect("a module stands there");
     let family = at(PROGRAM, "Colour/red", 0, 0).expect("a name stands there");
@@ -598,11 +598,11 @@ fn a_line_of_a_body_that_declares_nothing_answers_what_it_names() {
         at("use /std/{print}\nprint(\"\")", "print}", 0, 0).expect("a name stands there");
     assert_eq!(said(&selector).0, "/std/print");
 
-    const ALONE: &str = "mod helpers {\n    pub let one: /std/Nat = 1;\n}\n/std/print(\"\")";
+    const ALONE: &str = "mod helpers {\n    pub def one: /std/Nat = 1;\n}\n/std/print(\"\")";
     let declared = at(ALONE, "helpers", 0, 0).expect("a module stands there");
     assert_eq!(moduled(declared), ("/helpers".to_string(), Some((1, 5))));
 
-    const NESTED: &str = "mod outer {\n    mod inner {\n        pub let one: /std/Nat = 1;\n    }\n}\n/std/print(\"\")";
+    const NESTED: &str = "mod outer {\n    mod inner {\n        pub def one: /std/Nat = 1;\n    }\n}\n/std/print(\"\")";
     let inner = at(NESTED, "inner", 0, 0).expect("a module stands there");
     assert_eq!(moduled(inner), ("/outer/inner".to_string(), Some((2, 9))));
     // The body around it writes a line and nothing else too, and is read as well.
@@ -626,7 +626,7 @@ fn a_use_and_a_mod_lines_names_answer_what_they_name() {
     );
 }
 
-const TAKEN_APART: &str = "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\nlet f(n: Nat) -> {k: Nat, Holds(k < 10)} =>\n    match n | 0 => (k = 1, prove()) | _ => (k = 2, prove()) end;\nlet keep(@m: Nat, x: Holds(m < 10)) -> Nat => m;\nlet a(n: Nat) -> Nat => match f(n) | (k, taken) => keep(taken) end;\n/std/print(\"\")";
+const TAKEN_APART: &str = "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\ndef f(n: Nat) -> {k: Nat, Holds(k < 10)} =>\n    match n | 0 => (k = 1, prove()) | _ => (k = 2, prove()) end;\ndef keep(@m: Nat, x: Holds(m < 10)) -> Nat => m;\ndef a(n: Nat) -> Nat => match f(n) | (k, taken) => keep(taken) end;\n/std/print(\"\")";
 
 /// A binder of a pattern whose scrutinee is computed ahead of the match answers its type over the expression the program writes, where it is bound and where it is read alike.
 #[test]
@@ -660,7 +660,7 @@ fn a_file_whose_mod_line_was_not_read_is_answered_by_the_lines_report() {
         .unwrap();
         fs::write(root.join("lib.crs"), header).unwrap();
         let file = root.join("area.crs");
-        fs::write(&file, "pub let one: /std/Nat = 1;\n").unwrap();
+        fs::write(&file, "pub def one: /std/Nat = 1;\n").unwrap();
         let overlay = Overlay::default();
         let subject = || crate::test_support::file_subject(&file, &root, &overlay);
         let judging = Judging::default();
@@ -698,7 +698,7 @@ fn a_file_whose_mod_line_was_not_read_is_answered_by_the_lines_report() {
     assert_eq!(
         asked(
             "unread-let",
-            "pub mod area\npub let : /std/Nat = 1;\npub mod = other;\n"
+            "pub mod area\npub def : /std/Nat = 1;\npub mod = other;\n"
         ),
         (Ok(true), Ok(true))
     );

@@ -2,10 +2,10 @@
 use /std/{Nat, Bool, Str, Char, Option, Test}
 use /std/Tui/{Style, Frame, View, Pane, Key, Listing, Field, Focus}
 
-let shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
+def shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
     Str/join(Frame/to_lines(Frame/of(v)), "/");
 
-let named(name: Str) -> Pane =>
+def named(name: Str) -> Pane =>
     (w, h) => View/fit(View/text(Style/plain, name), w, h);
 
 -- A border is a column and a row of box on every side of what it holds, the title in its top edge.
@@ -23,11 +23,11 @@ test a_paragraph_wraps_breaks_and_fits =>
         "aa bb/cc   /      aa /bb ");
 
 -- `k` pressed with no modifier.
-let press(code: Key/Code) -> Key =>
+def press(code: Key/Code) -> Key =>
     Key/plain(code);
 
 -- The text of a listing's items is the item.
-let itself(s: Str) -> Str =>
+def itself(s: Str) -> Str =>
     s;
 
 -- The selection moves down and stops at the end; the rows scroll so it stays in view.

@@ -5,11 +5,11 @@ use /std/Set/{Set}
 use /std/Bool/{Holds}
 
 --- The elements, in their type's own order: each is before every one after it, by [`pairwise`].
-pub let to_list(@K: Type, use Hash/Key(K), s: Set(K)) -> List(K) =>
+pub def to_list(@K: Type, use Hash/Key(K), s: Set(K)) -> List(K) =>
     Map/keys(s.map);
 
 --- The elements of a set are in strict order by their type's own order, each before every one after it: `Map/keys/pairwise` of the map under it.
-pub let pairwise(
+pub def pairwise(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),
@@ -17,7 +17,7 @@ pub let pairwise(
     Map/keys/pairwise(s.map);
 
 --- The elements of a set are in strict order at adjacent elements, as a decision.
-pub let ordered(
+pub def ordered(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),

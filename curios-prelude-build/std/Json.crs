@@ -1,14 +1,14 @@
 mod tests
 
 mod encode
-pub use encode/{let encode}
+pub use encode/{def encode}
 
 mod decode
-pub use decode/{let decode}
+pub use decode/{def decode}
 
 --- An exact decimal number, what a document's number is.
 pub mod Number
-pub use Number/{let Number}
+pub use Number/{def Number}
 
 use /std/{Bool, Str, List, Spell}
 use /std/ops/{Eql}

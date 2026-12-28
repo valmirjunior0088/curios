@@ -2,12 +2,12 @@ use /std/{Nat, Int, Eq, prove}
 use /std/Bool/{True, Holds}
 
 --- The smaller of the two: `a` where `a <= b`, and `b` where it is not.
-pub let min(a: Int, b: Int) -> Int =>
+pub def min(a: Int, b: Int) -> Int =>
     match a <= b | true => a | false => b end;
 
 -- `min` unfolds to its match, which both checkers step where `a <= b` reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. Nothing else of it is decided: what an order of its operands gives is a lemma here. On the two forms [`Int/view`] names, the comparison reduces between a widened natural and a negative, so those two equations are steps; between two of one form it is a comparison of naturals, so those two are proved by cases.
 --- Two widened naturals: `min(of_nat(a), of_nat(b))` is `of_nat(Nat/min(a, b))`.
-pub let nonneg_nonneg(
+pub def nonneg_nonneg(
     a: Nat,
     b: Nat,
 ) -> Eq()(min(Int/of_nat(a), Int/of_nat(b)), Int/of_nat(Nat/min(a, b))) =>
@@ -25,21 +25,21 @@ pub let nonneg_nonneg(
     end;
 
 --- A widened natural and a negative: `min(of_nat(a), -1 - of_nat(b))` is `-1 - of_nat(b)`.
-pub let nonneg_neg(
+pub def nonneg_neg(
     a: Nat,
     b: Nat,
 ) -> Eq()(min(Int/of_nat(a), -1 - Int/of_nat(b)), -1 - Int/of_nat(b)) =>
     Eq/refl();
 
 --- A negative and a widened natural: `min(-1 - of_nat(a), of_nat(b))` is `-1 - of_nat(a)`.
-pub let neg_nonneg(
+pub def neg_nonneg(
     a: Nat,
     b: Nat,
 ) -> Eq()(min(-1 - Int/of_nat(a), Int/of_nat(b)), -1 - Int/of_nat(a)) =>
     Eq/refl();
 
 --- Two negatives: `min(-1 - of_nat(a), -1 - of_nat(b))` is `-1 - of_nat(Nat/max(a, b))`.
-pub let neg_neg(
+pub def neg_neg(
     a: Nat,
     b: Nat,
 ) -> Eq()(min(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), -1 - Int/of_nat(Nat/max(a, b))) =>
@@ -59,29 +59,29 @@ pub let neg_neg(
     end;
 
 --- The lesser of two is the first where it is no greater.
-pub let of_le(a: Int, b: Int, p: Holds(a <= b)) -> Eq()(min(a, b), a) =>
+pub def of_le(a: Int, b: Int, p: Holds(a <= b)) -> Eq()(min(a, b), a) =>
     match a <= b
     | true => Eq/refl()
     | false => match p end
     end;
 
 --- The lesser of two is the second where it is no greater: [`of_le`] with its operands the other way, the two one where both hold.
-pub let of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(min(a, b), b) =>
+pub def of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(min(a, b), b) =>
     match a <= b
     | true => Int/le/antisym(a, b, True/qed(), p)
     | false => Eq/refl()
     end;
 
 --- The lesser of two is no greater than the first.
-pub let at_most_l(a: Int, b: Int) -> Holds(min(a, b) <= a) =>
+pub def at_most_l(a: Int, b: Int) -> Holds(min(a, b) <= a) =>
     match a <= b | true => prove() | false => prove() end;
 
 --- The lesser of two is no greater than the second.
-pub let at_most_r(a: Int, b: Int) -> Holds(min(a, b) <= b) =>
+pub def at_most_r(a: Int, b: Int) -> Holds(min(a, b) <= b) =>
     match a <= b | true => prove() | false => prove() end;
 
 --- The lesser of two is the same whichever is named first: `min(a, b)` is `min(b, a)`.
-pub let symmetric(a: Int, b: Int) -> Eq()(min(a, b), min(b, a)) =>
+pub def symmetric(a: Int, b: Int) -> Eq()(min(a, b), min(b, a)) =>
     match a <= b
     | true => Eq/sym(of_ge(b, a, True/qed()))
     | false => Eq/sym(of_le(b, a, prove()))

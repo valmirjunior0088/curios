@@ -20,8 +20,8 @@ fn superclass_projection_resolves() {
         satisfy Ordered(Nat) {
             cmp(a, b) => Ordering/lt()
         }
-        pub let same(@A : Type, use Ordered(A), x : A, y : A) -> Bool => Equal/eql(x, y);
-        let n : Nat = 3;
+        pub def same(@A : Type, use Ordered(A), x : A, y : A) -> Bool => Equal/eql(x, y);
+        def n : Nat = 3;
         /std/print(Bool/to_str(same(n, n)))
         "#;
 
@@ -34,8 +34,8 @@ fn prelude_ord_superclass_projects() {
     let source = r#"
         use /std/{Nat, Bool}
         use /std/ops/{Eql, Ord}
-        pub let equal(@A : Type, use Ord(A), x : A, y : A) -> Bool => Eql/eql(x, y);
-        let n : Nat = 4;
+        pub def equal(@A : Type, use Ord(A), x : A, y : A) -> Bool => Eql/eql(x, y);
+        def n : Nat = 4;
         /std/print(Bool/to_str(equal(n, n)))
         "#;
 
@@ -55,9 +55,9 @@ fn higher_kinded_superclass_projects() {
         satisfy MonadPlus(Option) {
             empty(@A) => Option/none()
         }
-        pub let wrap(@M : (Type) -> Type, use MonadPlus(M), m : M(Nat)) -> M(Nat) =>
+        pub def wrap(@M : (Type) -> Type, use MonadPlus(M), m : M(Nat)) -> M(Nat) =>
             Monad/bind(m, (x) => Monad/pure(x));
-        let o : Option(Nat) = wrap(Option/some(11));
+        def o : Option(Nat) = wrap(Option/some(11));
         /std/print(Nat/to_str(Option/unwrap_or(o, 0)))
         "#;
 
@@ -94,7 +94,7 @@ fn a_superclass_edge_is_reached_by_no_label() {
     let projected = r#"
         use /std/{Nat, Bool, Str, print}
         use /std/ops/{Eql, Ord}
-        let peek(@A: Type, o: Ord(A)) -> Eql(A) => o._super0;
+        def peek(@A: Type, o: Ord(A)) -> Eql(A) => o._super0;
         print("no")
         "#;
 
@@ -119,7 +119,7 @@ fn a_superclass_edge_is_reached_by_no_label() {
         satisfy Over(Nat) {
             _super0 = 2
         }
-        let own(@A: Type, o: Over(A)) -> Nat => o._super0;
+        def own(@A: Type, o: Over(A)) -> Nat => o._super0;
         print(Nat/to_str(Over/_super0(@Nat)))
         "#;
 
@@ -131,8 +131,8 @@ fn a_superclass_edge_is_reached_by_no_label() {
 fn a_literals_law_is_stated_over_the_superclass_it_writes() {
     let source = r#"
         use /std/{Nat, Bytes, Hash}
-        let flat: Hash(Nat) = Hash { hash(n) => 0x[] };
-        let _forged: Hash/Key(Nat) = Hash/Key { use flat, use _, mono = Nat/hash/mono };
+        def flat: Hash(Nat) = Hash { hash(n) => 0x[] };
+        def _forged: Hash/Key(Nat) = Hash/Key { use flat, use _, mono = Nat/hash/mono };
         /std/print("")
         "#;
 
@@ -154,7 +154,7 @@ fn an_ambiguous_superclass_names_the_premises_it_is_reached_from() {
         use /std/{Str, Show}
         concept Pretty(T: Type): Type { use Show(T), }
         concept Loud(T: Type): Type { use Show(T), }
-        pub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => ${call};
+        pub def say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => ${call};
         /std/print("")
         "#,
             call
@@ -182,7 +182,7 @@ fn an_ambiguous_superclass_names_what_each_path_reaches() {
         use /std/ops/{Monad}
         pub struct Scope: Type { unit: {} }
         pub struct Act(@s: Scope, A: Type): Type { run: A }
-        pub let f(@s: Scope, @c: Scope, use Monad/Lift((B) => Act(@s, B), (B2) => Act(@c, B2)), x: Nat) -> Act(@c, Nat) =>
+        pub def f(@s: Scope, @c: Scope, use Monad/Lift((B) => Act(@s, B), (B2) => Act(@c, B2)), x: Nat) -> Act(@c, Nat) =>
             Monad/pure(x);
         /std/print("")
         "#;

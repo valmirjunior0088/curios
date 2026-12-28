@@ -10,7 +10,7 @@ fn a_goal_in_a_local_let_annotation_is_reported() {
     let source = r#"
         use /std/{Nat}
 
-        let g(x : Nat) -> Nat =>
+        def g(x : Nat) -> Nat =>
             let y : ? = x + 1;
             y;
 
@@ -43,12 +43,12 @@ fn a_goal_as_a_scrutinee_or_a_guard_is_reported_at_the_type_its_arms_name() {
     let source = r#"
         use /std/{Bool, Bytes, List, Nat, Option}
 
-        let a(k: Nat) -> Nat => match ? | true => k | false => 0 end;
-        let b(o: Option(Nat)) -> Nat => match o | some(k), ? => k | _ => 0 end;
-        let c(o: Option(Nat)) -> Nat => match o | some(k), k > 2, ? => k | _ => 0 end;
-        let d(k: Nat) -> Nat => match ? | 0 => k | _ + 1 => 0 end;
-        let e(k: Nat) -> Nat => match ? | 0x[] => k | 0x[_, .._] => 0 end;
-        let f(k: Nat) -> Nat => match ? | [] => k | [_, .._] => 0 end;
+        def a(k: Nat) -> Nat => match ? | true => k | false => 0 end;
+        def b(o: Option(Nat)) -> Nat => match o | some(k), ? => k | _ => 0 end;
+        def c(o: Option(Nat)) -> Nat => match o | some(k), k > 2, ? => k | _ => 0 end;
+        def d(k: Nat) -> Nat => match ? | 0 => k | _ + 1 => 0 end;
+        def e(k: Nat) -> Nat => match ? | 0x[] => k | 0x[_, .._] => 0 end;
+        def f(k: Nat) -> Nat => match ? | [] => k | [_, .._] => 0 end;
 
         /std/print("unreachable\n")
         "#;
@@ -74,8 +74,8 @@ fn answered(lemma: &str, scope: &str, goal: &str, answer: &str) -> String {
         use /std/Bool/{Holds}
         use /std/ops/{Eql}
         pub induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
-        pub let ${lemma};
-        pub let used(${scope}) -> ${goal} => ${answer};
+        pub def ${lemma};
+        pub def used(${scope}) -> ${goal} => ${answer};
         /std/print("ok")
         "#,
         lemma,
@@ -176,7 +176,7 @@ fn a_bound_an_offer_leaves_open_stands_at_its_own_place() {
 /// A constructor the goal's index spells whole is offered as the call it is: with its bound where nothing proves it, and as it stands where a fact in scope does. Written without it, it is refused.
 #[test]
 fn a_constructor_is_offered_with_the_bound_nothing_proves() {
-    let row = "made() -> Nat => 0;\n        pub induct Row: (Nat) -> Type | kept(n: Nat, @_: Holds(n < 10)): (n) end\n        pub let other() -> Nat => 1";
+    let row = "made() -> Nat => 0;\n        pub induct Row: (Nat) -> Type | kept(n: Nat, @_: Holds(n < 10)): (n) end\n        pub def other() -> Nat => 1";
     let report = error(&answered(row, "k: Nat", "Row(k)", "?"));
     assert!(report.contains("? ≈ Row/kept(k, @?)\n"), "{report}");
     assert!(!report.contains("≈ Row/kept(k)\n"), "{report}");
@@ -194,7 +194,7 @@ fn a_constructor_is_offered_with_the_bound_nothing_proves() {
 #[test]
 fn a_binder_is_offered_for_no_slot_whose_type_waits() {
     let shaped = r#"Shape(n: Nat) -> Type => match n | 0 => Gap(0) | _ => Gap(1) end;
-        pub let shaped(n: Nat, _c: Holds(n < 5)) -> Shape(n) =>
+        pub def shaped(n: Nat, _c: Holds(n < 5)) -> Shape(n) =>
             match n | 0 => Gap/gap(0) | _ => Gap/gap(1) end"#;
 
     for scope in ["k: Nat", "f: (@k: Nat, Gap(k)) -> Nat"] {
@@ -212,7 +212,7 @@ fn a_report_inside_a_witness_leaves_out_what_a_call_over_it_gives_back() {
         use /std/{Nat}
         use /std/ops/{Eql}
         induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
-        let alike(@A: Type, use Eql(A), a: A, n: Nat) -> Nat =>
+        def alike(@A: Type, use Eql(A), a: A, n: Nat) -> Nat =>
             match a == a | true => n | false => 0 end;
         struct Own: pub Type { Nat }
         satisfy Eql(Own) {
@@ -232,7 +232,7 @@ fn made(imports: &str, held: &str, due: &str, answer: &str) -> String {
     fill!(
         r#"
         use /std/{${imports}}
-        let made(held: ${held}) -> ${due} => ${answer};
+        def made(held: ${held}) -> ${due} => ${answer};
         /std/print("ok")
         "#,
         imports,
@@ -273,8 +273,8 @@ fn a_goal_a_value_in_scope_meets_is_offered_nothing_its_types_module_makes() {
     let report = error(
         r#"
         use /std/{Nat}
-        let pad(_: Nat, text: /std/Str) -> /std/Str => text;
-        let made(held: /std/Str) -> /std/Str => ?;
+        def pad(_: Nat, text: /std/Str) -> /std/Str => text;
+        def made(held: /std/Str) -> /std/Str => ?;
         /std/print("ok")
         "#,
     );
@@ -309,7 +309,7 @@ fn fits(imports: &str, scope: &str, due: &str) -> Vec<String> {
     let report = error(&fill!(
         r#"
         use /std/{${imports}}
-        let made(${scope}) -> ${due} => ?;
+        def made(${scope}) -> ${due} => ?;
         /std/print("ok")
         "#,
         imports,

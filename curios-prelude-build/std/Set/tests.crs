@@ -26,7 +26,7 @@ test intersection_and_difference_part_the_first_set_by_the_seconds_elements =>
         Test/equal(Set/difference(s, t), Set/of_list(["a"]))]);
 
 -- The elements of a set are in their type's own order at every pair.
-let _a_sets_elements_are_in_their_order(
+def _a_sets_elements_are_in_their_order(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),
@@ -34,7 +34,7 @@ let _a_sets_elements_are_in_their_order(
     Set/to_list/pairwise(s);
 
 -- Inserting an element twice is inserting it once, for every set: the two have the same elements, which `Set/has/extensional` takes to the sets.
-let _an_element_inserted_twice_is_inserted_once(
+def _an_element_inserted_twice_is_inserted_once(
     @K: Type,
     use Hash/Key(K),
     s: Set(K),
@@ -64,7 +64,7 @@ let _an_element_inserted_twice_is_inserted_once(
             end);
 
 -- No element of an intersection is an element of the difference by the same set, for every two sets: the laws state each as the two decisions at the key, false together in every case.
-let _an_intersection_and_a_difference_share_no_element(
+def _an_intersection_and_a_difference_share_no_element(
     @K: Type,
     use Hash/Key(K),
     a: Set(K),

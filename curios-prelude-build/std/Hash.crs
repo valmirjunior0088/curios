@@ -1,10 +1,10 @@
 --- How a key type encodes to the byte string that identifies it, in its own order: the concept, and the laws every key has from it.
 pub mod Key
-pub use Key/{let Key}
+pub use Key/{def Key}
 
 --- A part's encoding escaped and closed, so it orders as the part does whatever follows it: what a derived encoding writes for every part but its last, with the law it orders by.
 pub mod delimited
-pub use delimited/{let delimited}
+pub use delimited/{def delimited}
 
 use /std/{Nat, Byte, Bytes}
 use /std/Bool/{Holds}
@@ -21,14 +21,14 @@ pub use Hash/*
 
 -- The modulus is a parameter, so the evidence that it is positive is this telescope's `ok`, which `%`'s bound is proved from.
 --- One polynomial lane: `acc · base + byte + 1` reduced modulo `prime`, folded over `b`.
-let lane(b: Bytes, base: Nat, prime: Nat, @ok: Holds(0 < prime)) -> Nat =>
+def lane(b: Bytes, base: Nat, prime: Nat, @ok: Holds(0 < prime)) -> Nat =>
     Bytes/fold(b, 1, (byte, acc) => (acc * base + Byte/to_nat(byte) + 1) % prime);
 
 -- Every intermediate stays below `2^30`, so a lane never leaves the range a `Nat` is held unboxed in: an accumulator is below its prime, so a step is below `prime · base + 257`, and each pair below is chosen to keep it there. `Nat` has no wrapping arithmetic, so the modulus is what bounds a lane. Below `2^23`, a lane is the whole of its three low bytes, so each is written at a width of its own and two lanes that differ are never written alike; the last gives two bytes, which leave some of it out.
 --- Eight bytes summarizing `b`.
 ---
 --- **Not stable across compiler versions: do not persist or transmit one.** It runs three polynomial lanes at distinct primes: enough for dedup, cache keys and Bloom filters, but not adversarially resistant, since whoever chooses the input can force a collision. Use `Hash/hash` where the bytes must keep their meaning.
-pub let digest(b: Bytes) -> Bytes =>
+pub def digest(b: Bytes) -> Bytes =>
     let first = lane(b, 127, 8388593);
     let second = lane(b, 113, 8388581);
     let third = lane(b, 109, 8388571);
@@ -43,5 +43,5 @@ pub let digest(b: Bytes) -> Bytes =>
         Byte/low(third / 256)];
 
 --- The digest of `v`'s encoding.
-pub let of(@T: Type, use Hash(T), v: T) -> Bytes =>
+pub def of(@T: Type, use Hash(T), v: T) -> Bytes =>
     digest(Hash/hash(v));

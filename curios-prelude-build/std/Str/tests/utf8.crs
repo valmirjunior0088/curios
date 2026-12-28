@@ -2,7 +2,7 @@
 use /std/{Str, Char, Nat, Bool, Bytes, List, Test}
 
 -- Whether `try_of_bytes` refuses these bytes, which is what every rejection below asks.
-let rejected(bytes: Bytes) -> Bool =>
+def rejected(bytes: Bytes) -> Bool =>
     match Str/try_of_bytes(bytes)
     | success(_) => false
     | failure(_) => true

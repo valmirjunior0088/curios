@@ -3,50 +3,50 @@ use /std/{Toml, Str, Map, Flt, Bool, Bytes, Byte, Nat, Spell, Test}
 use /std/Bool/{True, Holds}
 
 -- `ch` repeated `k` times: a digit run too long for a reader to count.
-let run_of(ch: Str, k: Nat) -> Str =>
+def run_of(ch: Str, k: Nat) -> Str =>
     match k | 0 => "" | j + 1 => Str/concat(ch, run_of(ch, j)) end;
 
 -- The document decoded and re-encoded, or the reason it was refused.
-let canon(input: Str) -> Str =>
+def canon(input: Str) -> Str =>
     match Toml/decode(input)
     | failure(e) => Str/concat("reject:", Toml/Error/message(e))
     | success(root) => Toml/encode(root)
     end;
 
 -- The document decoded and re-encoded, or that it was refused.
-let decoded(input: Str) -> Str =>
+def decoded(input: Str) -> Str =>
     match Toml/decode(input)
     | failure(_) => "reject"
     | success(root) => Toml/encode(root)
     end;
 
 -- Why the document was refused, or that it was accepted.
-let reason(input: Str) -> Str =>
+def reason(input: Str) -> Str =>
     match Toml/decode(input)
     | failure(e) => Toml/Error/message(e)
     | success(_) => "accept"
     end;
 
 -- The document's refusal rendered whole, or that it was accepted.
-let located(input: Str) -> Str =>
+def located(input: Str) -> Str =>
     match Toml/decode(input)
     | failure(e) => Toml/Error/to_str(e)
     | success(_) => "accept"
     end;
 
 -- Whether the document decodes.
-let verdict(input: Str) -> Str =>
+def verdict(input: Str) -> Str =>
     match Toml/decode(input)
     | failure(_) => "reject"
     | success(_) => "accept"
     end;
 
 -- `b` as lowercase hexadecimal, two digits a byte.
-let hexs(b: Bytes) -> Str =>
+def hexs(b: Bytes) -> Str =>
     Bytes/fold(b, "", (byte, acc) => Str/concat(acc, Byte/to_hex_str(byte)));
 
 -- The bits of the float the document's key `f` holds, or what stood in the way.
-let fbits(input: Str) -> Str =>
+def fbits(input: Str) -> Str =>
     match Toml/decode(input)
     | failure(_) => "reject"
     | success(root) =>
@@ -330,7 +330,7 @@ test a_value_is_equal_to_what_its_document_decodes_to_again =>
             "Toml/arr([Toml/int(+1), Toml/bool(true)])")]);
 
 -- A document's equality is shown to end, through `List`'s witness at an array and `Map`'s, over its trie, at a table, so a type states that two documents are equal and reduction decides it.
-let _two_documents_are_equal_in_a_type: Holds(
+def _two_documents_are_equal_in_a_type: Holds(
     Toml/arr([Toml/table(Map/insert(Map/empty(), "a", Toml/int(+1))), Toml/bool(true)])
         == Toml/arr([Toml/table(Map/insert(Map/empty(), "a", Toml/int(+1))), Toml/bool(true)])) =
     True/qed();

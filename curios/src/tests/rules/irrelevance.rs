@@ -20,7 +20,7 @@ fn a_function_into_a_type_is_not_discharged_uncompared() {
         r#"
         use /std/{Eq, Nat}
 
-        let same(g : (Nat) -> Eq()(0, 0), h : (Nat) -> Eq()(0, 0)) -> Eq()(g, h) => Eq/refl();
+        def same(g : (Nat) -> Eq()(0, 0), h : (Nat) -> Eq()(0, 0)) -> Eq()(g, h) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -51,7 +51,7 @@ fn still_compares_a_records_relevant_component() {
         r#"
         use /std/{Eq, Nat}
 
-        let same(p : {Nat, Eq()(0, 0)}) -> Eq()(p, (p.0, p.1)) => Eq/refl();
+        def same(p : {Nat, Eq()(0, 0)}) -> Eq()(p, (p.0, p.1)) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -74,9 +74,9 @@ fn a_type_with_one_inhabitant_by_a_recursive_call_does_not_part_two_calls() {
         r#"
         use /std/{Eq, Nat}
 
-        let Cell(n: Nat) -> Type => match n | 0 => {{}, ({}) -> Nat} | m + 1 => Cell(m) end;
+        def Cell(n: Nat) -> Type => match n | 0 => {{}, ({}) -> Nat} | m + 1 => Cell(m) end;
 
-        let same(x: Cell(1), y: Cell(1)) -> Eq()(x.1(x.0), x.1(y.0)) => Eq/refl();
+        def same(x: Cell(1), y: Cell(1)) -> Eq()(x.1(x.0), x.1(y.0)) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -93,9 +93,9 @@ fn a_proposition_by_a_recursive_call_is_irrelevant_and_a_type_by_one_is_not() {
         r#"
         use /std/{Nat}
 
-        let level(n: Nat) -> Type => match n | 0 => Prop | m + 1 => level(m) end;
+        def level(n: Nat) -> Type => match n | 0 => Prop | m + 1 => level(m) end;
 
-        let moved(P: level(1), p: P, q: P, F: (P) -> Type, x: F(p)) -> F(q) => x;
+        def moved(P: level(1), p: P, q: P, F: (P) -> Type, x: F(p)) -> F(q) => x;
 
         /std/print("ok")
         "#,
@@ -111,10 +111,10 @@ fn a_proposition_by_a_recursive_call_is_irrelevant_and_a_type_by_one_is_not() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let level(n: Nat) -> Type => match n | 0 => Prop | m + 1 => level(m) end;
-        let P(n: Nat) -> level(1) => match n | 0 => Holds(0 < 1) | m + 1 => P(m) end;
+        def level(n: Nat) -> Type => match n | 0 => Prop | m + 1 => level(m) end;
+        def P(n: Nat) -> level(1) => match n | 0 => Holds(0 < 1) | m + 1 => P(m) end;
 
-        let moved(n: Nat, p: P(n), q: P(n), F: (P(n)) -> Type, x: F(p)) -> F(q) => x;
+        def moved(n: Nat, p: P(n), q: P(n), F: (P(n)) -> Type, x: F(p)) -> F(q) => x;
 
         /std/print("ok")
         "#,
@@ -143,10 +143,10 @@ fn a_proof_under_an_arm_is_one_whichever_question_is_asked_first() {
         use /std/{Nat, Bool, Eq}
         use /std/Bool/{Holds}
 
-        let S(c: Bool) -> Type => match c | true => Prop | false => Type end;
-        let F(b: Bool, c: Bool) -> S(c) => match c | true => Holds(b) | false => Nat end;
+        def S(c: Bool) -> Type => match c | true => Prop | false => Type end;
+        def F(b: Bool, c: Bool) -> S(c) => match c | true => Holds(b) | false => Nat end;
 
-        let one(b: Bool, x: Nat, r: Holds(b), k: (Nat, Holds(b)) -> Nat, w: (Nat) -> Bool, v: (Holds(b)) -> Bool) -> Nat =>
+        def one(b: Bool, x: Nat, r: Holds(b), k: (Nat, Holds(b)) -> Nat, w: (Nat) -> Bool, v: (Holds(b)) -> Bool) -> Nat =>
             match w(k(x, r))
             | true =>
                 let under(p: F(b, w(k(x, r))), q: F(b, w(k(x, r)))) -> Nat =>

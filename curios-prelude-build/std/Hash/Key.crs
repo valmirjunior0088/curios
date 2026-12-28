@@ -19,7 +19,7 @@ pub use Key/*
 
 -- Two keys of one encoding are `eq` in the encodings' order, so in their own by `mono`, and two keys their order ties are one.
 --- Distinct keys encode distinctly.
-pub let inj(
+pub def inj(
     @K: Type,
     use Key(K),
     a: K,
@@ -37,7 +37,7 @@ pub let inj(
                 Ord/refl(Hash/hash(a)))));
 
 --- Two keys whose encodings compare equal are one key: the encodings are one run, and [`inj`] takes that to the keys.
-pub let same(
+pub def same(
     @K: Type,
     use Key(K),
     a: K,
@@ -47,7 +47,7 @@ pub let same(
     inj(a, b, prove());
 
 --- Two keys whose encodings compare unequal are two keys: one key encodes as itself.
-pub let apart(
+pub def apart(
     @K: Type,
     use Key(K),
     a: K,
@@ -58,7 +58,7 @@ pub let apart(
 
 -- The part's answer read off its encodings, the encodings' delimited order read as their step, and the two steps taken in turn.
 --- A derived key's comparison stepped through a part before its last: where the comparison so far `acc` stepped by the part's answer `o`, which `part` reads off the part's encodings `x` and `y`, and then by what follows, `s` against `u`, is the whole comparison, so is `acc` stepped by the delimited part and what follows it. What a derived `mono` is written through, a part at a time from the last back.
-pub let then(
+pub def then(
     acc: Ordering,
     o: Ordering,
     x: Bytes,
@@ -82,7 +82,7 @@ pub let then(
                     Eq/sym(Hash/delimited/ord(x, y, s, u))))));
 
 --- A derived key's comparison stepped through its last part, which stands undelimited: the comparison so far `acc` stepped by the part's answer `o` is `acc` stepped by its encodings' order, which `part` reads it as.
-pub let last(
+pub def last(
     acc: Ordering,
     o: Ordering,
     x: Bytes,

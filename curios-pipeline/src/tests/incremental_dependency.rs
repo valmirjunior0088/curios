@@ -15,11 +15,11 @@ const FILES: [(&str, &str); 5] = [
     ("lib.crs", "pub mod a\npub mod b\npub mod c\npub mod d\n"),
     (
         "a.crs",
-        "use /std/{Nat, Bool}\n\npub let y: Nat = /lib/b/x;\n\npub let z: Nat = 3;\n",
+        "use /std/{Nat, Bool}\n\npub def y: Nat = /lib/b/x;\n\npub def z: Nat = 3;\n",
     ),
     ("b.crs", "pub use /lib/c/{x}\n"),
-    ("c.crs", "pub let x: /std/Nat = 1;\n"),
-    ("d.crs", "pub let x: /std/Nat = 2;\n"),
+    ("c.crs", "pub def x: /std/Nat = 1;\n"),
+    ("d.crs", "pub def x: /std/Nat = 2;\n"),
 ];
 
 /// A file no edit touched is read as the text the baseline read and is not parsed, until a declaration of it is lowered again: `y` wrote a path through an export another file moved. The baseline is a stored unit restored, which holds what each file declared in a source of its own, and the unit is stored as the whole compile of the edited files stores it — the standing file's lint with it, placed in the file as it was read.
@@ -70,7 +70,7 @@ fn a_file_no_edit_reached_keeps_what_its_declarations_read_without_asking_them()
     let compiled = compile_modules(&modules).expect("the unit compiles");
     let baseline = restored(&compiled);
 
-    fs::write(directory.join("d.crs"), "pub let x: /std/Nat = 3;\n")
+    fs::write(directory.join("d.crs"), "pub def x: /std/Nat = 3;\n")
         .expect("a fixture is rewritten");
     let incremental = recompile_modules(&read_from("lib", &directory), &baseline).unwrap();
     let whole = compile_modules(&read_from("lib", &directory)).unwrap();
@@ -96,11 +96,11 @@ fn asking(ask: &str) -> String {
 
 ${ask}
 
-pub let asked: Io(Nat) = ask(2);
+pub def asked: Io(Nat) = ask(2);
 
-pub let same: Eq()(ask(1), ask(1)) = Eq/refl();
+pub def same: Eq()(ask(1), ask(1)) = Eq/refl();
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ",
         ask
     )
@@ -108,7 +108,7 @@ pub let unrelated: Nat = 7;
 
 /// A `foreign`, and a `let` at the type the `foreign` has, which unfolds.
 const ASKED_OF_A_HOST: &str = "pub foreign ask(Nat) -> Nat;";
-const ANSWERED_HERE: &str = "pub let ask(n: Nat) -> Io(Nat) => Io/pure(n);";
+const ANSWERED_HERE: &str = "pub def ask(n: Nat) -> Io(Nat) => Io/pure(n);";
 
 /// A name that stops or starts unfolding under one type is read again by whatever asked what it unfolds to, though no signature moved: a unit is stored as a whole compile stores it, whichever of a `foreign` and a `let` the edit puts in the other's place, and what reads neither is kept.
 #[test]
@@ -132,11 +132,11 @@ fn a_dependencys_foreign_and_let_put_in_each_others_place_are_read_as_what_they_
     let dependent = "use /std/{Nat, Eq, Io}
 use /dep/{ask}
 
-pub let asked: Io(Nat) = ask(2);
+pub def asked: Io(Nat) = ask(2);
 
-pub let same: Eq()(ask(1), ask(1)) = Eq/refl();
+pub def same: Eq()(ask(1), ask(1)) = Eq/refl();
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     for (before, after) in [
         (ANSWERED_HERE, ASKED_OF_A_HOST),
@@ -162,7 +162,7 @@ fn an_equation_through_a_let_is_refused_once_the_name_is_a_foreign() {
         let ask = asking(ask);
         fill!(
             "${ask}
-pub let settled: Eq()(ask(1), Io/pure(1)) = Eq/refl();
+pub def settled: Eq()(ask(1), Io/pure(1)) = Eq/refl();
 ",
             ask
         )
@@ -184,21 +184,21 @@ pub let settled: Eq()(ask(1), Io/pure(1)) = Eq/refl();
 /// A unit `/dep` and a unit `/lib` after it: `twice` and `bound` read a signature of `/dep`, `two` unfolds `double`, and `unrelated` reads nothing of it.
 const DEPENDENCY: &str = "use /std/{Nat}
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let limit: Nat = 4;
+pub def limit: Nat = 4;
 ";
 
 const DEPENDENT: &str = "use /std/{Nat, Eq}
 use /dep/{double, limit}
 
-pub let twice: Nat = double(2);
+pub def twice: Nat = double(2);
 
-pub let two: Eq()(double(1), 2) = Eq/refl();
+pub def two: Eq()(double(1), 2) = Eq/refl();
 
-pub let bound: Nat = limit;
+pub def bound: Nat = limit;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
 
 /// `/lib` compiled over its baseline after `/dep` was edited to `edited`, beside the baseline and a whole compile after the same `/dep`.
@@ -256,7 +256,7 @@ fn a_dependency_whose_signature_moved_redoes_what_read_it() {
 #[test]
 fn a_dependency_that_gained_a_declaration_redoes_nothing_of_its_dependent() {
     let (baseline, incremental, whole) =
-        after_an_edited_dependency(&format!("{DEPENDENCY}\npub let spare: Nat = 9;\n"));
+        after_an_edited_dependency(&format!("{DEPENDENCY}\npub def spare: Nat = 9;\n"));
 
     for name in ["twice", "two", "bound", "unrelated"] {
         assert!(
@@ -274,10 +274,10 @@ fn what_a_unit_records_of_another_follows_what_its_declarations_read_now() {
     let dependency = unit_after("dep", DEPENDENCY, &[]);
     let baseline = unit_after("lib", DEPENDENT, &[&dependency]);
     let edited = DEPENDENT
-        .replace("pub let bound: Nat = limit;", "pub let bound: Nat = 4;")
+        .replace("pub def bound: Nat = limit;", "pub def bound: Nat = 4;")
         .replace(
-            "pub let unrelated: Nat = 7;",
-            "pub let unrelated: Eq()(double(2), 4) = Eq/refl();",
+            "pub def unrelated: Nat = 7;",
+            "pub def unrelated: Eq()(double(2), 4) = Eq/refl();",
         );
 
     let incremental = recompile_after("lib", &edited, &baseline, &[&dependency], &[false]);
@@ -289,11 +289,11 @@ fn what_a_unit_records_of_another_follows_what_its_declarations_read_now() {
 /// What [`UNTAKEN`] holds of another unit: `f` names `/dep`'s `spin` in the arm no reduction takes, and `spin` is made total in `/dep`.
 #[test]
 fn a_definition_partial_only_through_another_units_name_in_an_untaken_arm_turns_total_with_it() {
-    let dependency = "use /std/{Nat}\n\npub let spin(n: Nat) -> Nat => spin(n);\n";
+    let dependency = "use /std/{Nat}\n\npub def spin(n: Nat) -> Nat => spin(n);\n";
     let dependent = "use /std/{Nat}
 use /dep/{spin}
 
-pub let f: Nat =
+pub def f: Nat =
     match true
     | true => 1
     | false => spin(0)
@@ -311,13 +311,13 @@ pub let f: Nat =
 /// An arm knows its case of a recursion another unit holds, by the verdict that unit published: `row` is accepted by its guard on `/dep`'s `count` while nothing unfolds it, and by what the call computes to once `/dep` makes it end.
 #[test]
 fn a_guard_on_another_units_recursion_is_judged_again_once_it_ends() {
-    let dependency = "use /std/{Nat}\n\npub let count(n: Nat) -> Nat => match n | 0 => 3 | k + 1 => count(k + 1) end;\n";
+    let dependency = "use /std/{Nat}\n\npub def count(n: Nat) -> Nat => match n | 0 => 3 | k + 1 => count(k + 1) end;\n";
     let dependent = "use /std/{Nat}
 use /std/Bool/{Holds}
 use /dep/{count}
 
-pub let need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
-pub let row: Nat = match count(5) < 9 | true => need(count(5)) | false => 0 end;
+pub def need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
+pub def row: Nat = match count(5) < 9 | true => need(count(5)) | false => 0 end;
 ";
     let before = unit_after("dep", dependency, &[]);
     let baseline = unit_after("lib", dependent, &[&before]);
@@ -389,8 +389,8 @@ fn a_family_turned_negative_through_one_it_holds_is_composed_through_as_a_whole_
 /// A value computed where its unit is erased ran the erased forms of what it reaches in other units too, each recorded by the digest it had. `/dep`'s `double` is given another body under its signature, so `/lib`'s `twice` is elaborated once and what it erased to is computed again over the `double` that is there now: the unit is the one a whole compile after the edited `/dep` stores.
 #[test]
 fn a_dependency_given_another_body_reaches_the_value_computed_over_it() {
-    let dependency = "use /std/{Nat}\n\npub let double(n: Nat) -> Nat => n + n;\n";
-    let dependent = "use /std/{Nat}\nuse /dep/{double}\n\npub let twice: Nat = double(2);\n";
+    let dependency = "use /std/{Nat}\n\npub def double(n: Nat) -> Nat => n + n;\n";
+    let dependent = "use /std/{Nat}\nuse /dep/{double}\n\npub def twice: Nat = double(2);\n";
     let before = unit_after("dep", dependency, &[]);
     let baseline = unit_after("lib", dependent, &[&before]);
     let moved = unit_after("dep", &dependency.replace("n + n", "n + n + 1"), &[]);
@@ -407,9 +407,9 @@ fn a_dependency_given_another_body_reaches_the_value_computed_over_it() {
 /// A unit `/dep` of two names for a type, which `/lib`'s witnesses are keyed through.
 const TYPE_NAMES: &str = "use /std/{Nat, Int, Bool}
 
-pub let First: Type = Nat;
+pub def First: Type = Nat;
 
-pub let Second: Type = Int;
+pub def Second: Type = Int;
 ";
 
 /// A unit `/lib` of a witness at each of `/dep`'s two names, and a declaration that asks each.
@@ -428,9 +428,9 @@ satisfy Named(Second) {
     name(_) => \"second\",
 }
 
-pub let first(x: First) -> Str => Named/name(x);
+pub def first(x: First) -> Str => Named/name(x);
 
-pub let second(x: Second) -> Str => Named/name(x);
+pub def second(x: Second) -> Str => Named/name(x);
 ";
 
 /// A witness's name holds the key its signature is spelled at, which is read through the definitions the signature names, so one keyed through another unit's name is named by what that name stands for now: `First` stands for another type, and the two names exchange theirs, so that each witness takes the name the other held. No lookup of `/lib` moved. The control gains `/dep` a declaration nothing reads, and every declaration of `/lib` is reused.
@@ -456,7 +456,7 @@ fn a_witness_keyed_through_a_dependencys_name_is_named_by_what_it_stands_for_now
             .replace("Second: Type = Int", "Second: Type = Nat"),
     );
 
-    let unmoved = after(&format!("{TYPE_NAMES}\npub let spare: Nat = 9;\n"));
+    let unmoved = after(&format!("{TYPE_NAMES}\npub def spare: Nat = 9;\n"));
     for name in ["first", "second"] {
         assert!(
             reuses_body(&baseline, &unmoved, name),
@@ -472,7 +472,7 @@ fn a_witness_keyed_through_a_name_of_its_own_unit_is_named_by_what_it_stands_for
         KEYED.replace(
             "use /dep/{First, Second}\n",
             &format!(
-                "use /std/{{Nat, Int, Bool}}\n\npub let First: Type = {first};\n\npub let Second: Type = {second};\n"
+                "use /std/{{Nat, Int, Bool}}\n\npub def First: Type = {first};\n\npub def Second: Type = {second};\n"
             ),
         )
     };

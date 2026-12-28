@@ -45,7 +45,7 @@ fn project(name: &str) -> Temporary {
         "lib.crs",
         r#"use /std/{Nat, Str, Bool, Bytes, Option, Io, Eq, Test}
 
-pub let double(n: Nat) -> Nat => n * 2;
+pub def double(n: Nat) -> Nat => n * 2;
 
 test doubling_passes =>
     Test/equal(double(21), 42);
@@ -627,7 +627,7 @@ fn run_forwards_an_argument_that_is_not_utf8_as_its_bytes() {
     write(
         &root,
         "args.crs",
-        "use /std/{Str, Bytes, List, Show, Io, Proc}\nlet main() -> Io({}) =>\nlet args = Proc/args()!;\n/std/print(Str/join(List/map(args, (a: Bytes) => Show/show(a)), \" \"));\nmain()\n",
+        "use /std/{Str, Bytes, List, Show, Io, Proc}\ndef main() -> Io({}) =>\nlet args = Proc/args()!;\n/std/print(Str/join(List/map(args, (a: Bytes) => Show/show(a)), \" \"));\nmain()\n",
     );
     let output = Command::new(env!("CARGO_BIN_EXE_curios"))
         .env_remove(CABINET)
@@ -654,7 +654,7 @@ fn run_delivers_both_streams_in_the_order_the_program_wrote_them() {
     let (status, output) = merged(
         &root,
         &["run", "-"],
-        "let main() -> /std/Io({}) => let _ = /std/print(\"a\")!;\nlet _ = /std/print_err(\"b\")!;\n/std/print(\"c\\n\");\nmain()\n",
+        "def main() -> /std/Io({}) => let _ = /std/print(\"a\")!;\nlet _ = /std/print_err(\"b\")!;\n/std/print(\"c\\n\");\nmain()\n",
     );
 
     assert!(status.success(), "{output}");
@@ -854,7 +854,7 @@ fn wonder_tests_on_a_testless_package_lists_nothing_and_exits_zero() {
             "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
         ),
     );
-    write(&root, "lib.crs", "pub let zero: /std/Nat = 0;\n");
+    write(&root, "lib.crs", "pub def zero: /std/Nat = 0;\n");
     write(&root, "app.crs", "/std/print(\"ran\\n\")\n");
 
     let output = curios(&root, &["wonder", "--tests"]);
@@ -923,7 +923,7 @@ fn a_goal_beside_a_refusal_exits_one_with_both_reported() {
     write(
         &root,
         "lib.crs",
-        "use /std/{Nat}\n\npub let broken : Nat = true;\n\npub let open : Nat = ?;\n",
+        "use /std/{Nat}\n\npub def broken : Nat = true;\n\npub def open : Nat = ?;\n",
     );
     write(&root, "app.crs", "/std/print(\"ran\\n\")\n");
 
@@ -931,7 +931,7 @@ fn a_goal_beside_a_refusal_exits_one_with_both_reported() {
 
     assert_eq!(output.status.code(), Some(1));
     let report = stderr(&output);
-    assert!(report.contains("pub let broken : Nat = true;"), "{report}");
+    assert!(report.contains("pub def broken : Nat = true;"), "{report}");
     assert!(report.contains("└─ [goal]"), "{report}");
 }
 

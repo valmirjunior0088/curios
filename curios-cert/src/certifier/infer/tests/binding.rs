@@ -165,7 +165,7 @@ fn a_guard_read_through_a_let_answers_a_split_inside_its_arm_and_nothing_after_i
 }
 
 /// `/countdown`, descending from its argument, whose step at `pred` is `${step}`.
-const COUNTDOWN: &str = "#{rec = /countdown, inhabitant = () => (n: #NatType) => 0}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end;";
+const COUNTDOWN: &str = "#{rec = /countdown, inhabitant = () => (n: #NatType) => 0}\ndef /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end;";
 
 /// A call is graded on what it passes: `k` stands for the predecessor, so `/countdown(k)` descends as `/countdown(pred)` does.
 #[test]
@@ -183,7 +183,7 @@ fn a_member_not_shown_to_end_stands_for_nothing_in_its_bodies() {
         let mut certifier = certifier();
         declared(
             &mut certifier,
-            "#{rec = /down}\nlet /down: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /down(pred) end;",
+            "#{rec = /down}\ndef /down: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /down(pred) end;",
         );
 
         checked(

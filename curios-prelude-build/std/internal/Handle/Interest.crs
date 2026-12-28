@@ -7,9 +7,9 @@ pub struct Interest: pub Type {
 }
 
 --- Readability alone.
-pub let readable: Interest =
+pub def readable: Interest =
     Interest { readable = true, writable = false };
 
 --- Writability alone.
-pub let writable: Interest =
+pub def writable: Interest =
     Interest { readable = false, writable = true };

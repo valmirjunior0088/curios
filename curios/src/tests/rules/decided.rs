@@ -12,10 +12,10 @@ fn a_decision_that_holds_is_its_equation_with_true() {
         &fill!(
             r#"
             ${HEADER}
-            let written: Eq()(2 < 3, true) = Eq/refl();
-            let named: Holds(2 < 3) = Eq/refl();
-            let handed: Eq()(2 < 3, true) = True/qed();
-            let across(a: Nat, b: Nat, h: Eq()(a <= b, true)) -> Holds(a + 1 <= b + 1) => h;
+            def written: Eq()(2 < 3, true) = Eq/refl();
+            def named: Holds(2 < 3) = Eq/refl();
+            def handed: Eq()(2 < 3, true) = True/qed();
+            def across(a: Nat, b: Nat, h: Eq()(a <= b, true)) -> Holds(a + 1 <= b + 1) => h;
 
             print("ok")
             "#,
@@ -51,9 +51,9 @@ fn a_guard_serves_the_equation_it_decides() {
         &fill!(
             r#"
             ${HEADER}
-            let under(a: Nat, b: Nat) -> Nat =>
+            def under(a: Nat, b: Nat) -> Nat =>
                 match a < b | true => let _: Eq()(a < b, true) = Eq/refl(); 1 | false => 0 end;
-            let at(xs: List(Nat), i: Nat, h: Eq()(i < List/length(xs), true)) -> Nat =>
+            def at(xs: List(Nat), i: Nat, h: Eq()(i < List/length(xs), true)) -> Nat =>
                 match i < List/length(xs) | true => List/get(xs, i) | false => match h end end;
 
             print(Nat/to_str(under(1, 2) + at([4, 6], 1, Eq/refl())))
@@ -89,8 +89,8 @@ fn a_bound_written_as_the_equation_is_filled() {
             r#"
             ${HEADER}
             struct Small: Type { n: Nat, @ok: Eq()(n < 256, true) }
-            let small: Small = Small { n = 5 };
-            let first(xs: List(Nat), h: Eq()(0 < List/length(xs), true)) -> Nat => List/get(xs, 0);
+            def small: Small = Small { n = 5 };
+            def first(xs: List(Nat), h: Eq()(0 < List/length(xs), true)) -> Nat => List/get(xs, 0);
 
             print(Nat/to_str(small.n + first([2], Eq/refl())))
             "#,
@@ -111,10 +111,10 @@ fn an_equation_with_a_name_that_stands_for_true_states_a_decision() {
         &fill!(
             r#"
             ${HEADER}
-            let yes: /std/Bool = true;
-            let under(xs: List(Nat), i: Nat, h: Eq()(i + 1 < List/length(xs), yes)) -> Nat =>
+            def yes: /std/Bool = true;
+            def under(xs: List(Nat), i: Nat, h: Eq()(i + 1 < List/length(xs), yes)) -> Nat =>
                 List/get(xs, i);
-            let guarded(xs: List(Nat), i: Nat, b: /std/Bool, h: Eq()(i + 1 < List/length(xs), b)) -> Nat =>
+            def guarded(xs: List(Nat), i: Nat, b: /std/Bool, h: Eq()(i + 1 < List/length(xs), b)) -> Nat =>
                 match b | true => List/get(xs, i) | false => 0 end;
 
             print(Nat/to_str(under([4, 6], 0, Eq/refl()) + guarded([3, 5], 0, true, Eq/refl())))
@@ -149,7 +149,7 @@ fn an_equation_is_told_from_a_decision_with_nothing_computed() {
             &fill!(
                 r#"
                 ${HEADER}
-                let long(n: Nat) -> /std/Bool => match n | 0 => true | m + 1 => long(m) end;
+                def long(n: Nat) -> /std/Bool => match n | 0 => true | m + 1 => long(m) end;
                 ${declaration}
 
                 print("ok")
@@ -162,13 +162,13 @@ fn an_equation_is_told_from_a_decision_with_nothing_computed() {
 
     within(
         r#"
-        let f(n: Nat, d: Nat, h: Eq()(n == 1, long(3000000))) -> Nat =>
+        def f(n: Nat, d: Nat, h: Eq()(n == 1, long(3000000))) -> Nat =>
             match 1 < d | true => n / d | false => 0 end;
         "#,
     )
     .expect("a hypothesis nothing uses costs nothing");
 
-    let spent = within("let told: Eq()(long(3000000), true) = Eq/refl();")
+    let spent = within("def told: Eq()(long(3000000), true) = Eq/refl();")
         .expect_err("the side is longer than the budget");
     assert!(spent.contains("budget spent"), "{spent}");
 }

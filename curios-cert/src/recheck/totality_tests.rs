@@ -10,14 +10,14 @@ use {
 /// `sink`, which does not terminate, and `reaches : (Nat) -> Nat`, which calls it: a library one of whose definitions reaches a partial one.
 const LIBRARY: &str = r#"
 #{rec = /sink, inhabitant = () => (n: #NatType) => 0}
-let /sink: (n: #NatType) -> #NatType = (n2: #NatType) => /sink(n2);
+def /sink: (n: #NatType) -> #NatType = (n2: #NatType) => /sink(n2);
 
-let /reaches: (m: #NatType) -> #NatType =
+def /reaches: (m: #NatType) -> #NatType =
     (m: #NatType) => /sink(m);
 "#;
 
 /// `held`, a number `reaches` answers.
-const HELD: &str = "\nlet /held: #NatType = /reaches(0);\n";
+const HELD: &str = "\ndef /held: #NatType = /reaches(0);\n";
 
 /// Partiality is a classification: a definition reaching a partial one is accepted, and a rule refusing every mention of a partial definition would break the language.
 #[test]
@@ -88,7 +88,7 @@ fn covering_the_library(extra: bool) -> Certification {
 /// A verdict is asked of the record of the unit in scope that holds the name, and of no other, so a record may carry an entry its unit answers for nowhere and classify nothing by it. The record here answers for the library and calls both its definitions total, so `held` beneath it and `again`, which reads `held`, are filed total; the same record with `held` added as `Partial`, the judged module's own name, which the library does not declare, must file them so still. Read off any record holding the name, the entry would classify the judged module's `held`, a verdict nothing in scope has any standing to give.
 #[test]
 fn a_record_answers_for_no_name_its_unit_does_not_declare() {
-    let module = fill!("${HELD}let /again: #NatType = /held;\n", HELD);
+    let module = fill!("${HELD}def /again: #NatType = /held;\n", HELD);
     for extra in [false, true] {
         let walked = carried_beneath(&module, &covering_the_library(extra));
         for name in ["held", "again"] {
@@ -131,7 +131,7 @@ induct /Pick: pub Type
 | r()
 end
 
-let /early: #NatType =
+def /early: #NatType =
     #{goal = #NatType, cases = {family = /Pick}}
     match
         #{node = Variant}
@@ -146,7 +146,7 @@ let /early: #NatType =
 /// `late`, a definition whose recursion does not descend.
 const LATE: &str = r#"
 #{rec = /late}
-let /late: #NatType = /late;
+def /late: #NatType = /late;
 "#;
 
 /// Whether `verdicts` refuse the declaration `name` at the root, or the closing term where it is `None`, as one naming `missing`, for which no declaration is registered.
@@ -295,7 +295,7 @@ fn a_familys_former_and_constructors_are_recorded_total() {
 const A_NAME_LEFT_UNDER_A_BINDER: &str = r#"
 ${other}
 
-let /either: (b: #BoolType) -> (n: #NatType) -> #NatType =
+def /either: (b: #BoolType) -> (n: #NatType) -> #NatType =
     (b: #BoolType) =>
         #{goal = (n: #NatType) -> #NatType}
         match b
@@ -312,14 +312,14 @@ fn a_definition_is_filed_again_where_a_name_it_reaches_loses_its_verdict() {
             "${LIBRARY}${chosen}${held}",
             LIBRARY,
             chosen = fill!(A_NAME_LEFT_UNDER_A_BINDER, other),
-            held = "\nlet /held: #NatType = /either(true)(0);\n"
+            held = "\ndef /held: #NatType = /either(true)(0);\n"
         ))
     };
     let baseline = walked(&module(
-        "let /other: (n: #NatType) -> #NatType = (n: #NatType) => n;",
+        "def /other: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     ));
     let edited = module(
-        "#{rec = /other, inhabitant = () => (n: #NatType) => 0}\nlet /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
+        "#{rec = /other, inhabitant = () => (n: #NatType) => 0}\ndef /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
     );
 
     for walked in [

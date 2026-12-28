@@ -272,7 +272,7 @@ fn a_key_over_a_written_order_is_refused_naming_the_order() {
         induct Two: pub Type | low() | high() end
         satisfy Eql(Two) { .. }
         satisfy Eql/Lawful(Two) { .. }
-        let reversed(x: Two, y: Two) -> Ordering =>
+        def reversed(x: Two, y: Two) -> Ordering =>
             match x
             | low() => match y | low() => Ordering/eq() | high() => Ordering/gt() end
             | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end

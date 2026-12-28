@@ -13,7 +13,7 @@ fn certifier() -> Certifier<'static> {
 
 /// `held : Type = ${body}`, under `${context}`: an item whose terms the walk states the binders of. Its type is no part of what is under test.
 const HELD: &str = r#"
-${context}let /held: Type =
+${context}def /held: Type =
     ${body};
 "#;
 

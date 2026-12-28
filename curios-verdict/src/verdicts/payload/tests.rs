@@ -189,12 +189,12 @@ const ENTRY_WITH_MODULE: &str = "mod greeting\n\n/std/print(/greeting/word)\n";
 
 /// The package's library, saying `word`.
 fn library(word: &str) -> String {
-    format!("pub let word : /std/Str =\n    \"{word}\";\n")
+    format!("pub def word : /std/Str =\n    \"{word}\";\n")
 }
 
 /// A module of the entry's own, saying `word`.
 fn greeting(word: &str) -> String {
-    format!("pub let word : /std/Str =\n    \"{word}\";\n")
+    format!("pub def word : /std/Str =\n    \"{word}\";\n")
 }
 
 /// The native payloads the cabinet holds for the project at `root`, each by its file: none for a cabinet that was never created, which is what a refusal to file leaves behind.
@@ -333,7 +333,7 @@ fn a_changed_dependency_set_is_a_miss_at_the_same_address() {
             "\"\nname = \"shape\"\n"
         ),
     );
-    write(&shape, "lib.crs", "pub let side : /std/Nat = 4;\n");
+    write(&shape, "lib.crs", "pub def side : /std/Nat = 4;\n");
 
     let root = project("addressed");
     write(&root, "app.crs", "/std/print(/app/word)\n");
@@ -504,7 +504,7 @@ fn a_payload_does_not_answer_for_another_projects_program() {
             "\"\nname = \"shape\"\n"
         ),
     );
-    write(&shape, "lib.crs", "pub let word : /std/Str = \"shared\";\n");
+    write(&shape, "lib.crs", "pub def word : /std/Str = \"shared\";\n");
 
     let manifest = concat!(
         "compiler = \"",

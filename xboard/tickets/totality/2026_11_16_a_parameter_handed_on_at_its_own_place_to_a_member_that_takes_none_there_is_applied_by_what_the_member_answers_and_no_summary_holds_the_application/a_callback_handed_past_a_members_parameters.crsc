@@ -1,12 +1,12 @@
 -- `/wrap` takes one parameter and answers a function, so `/wrap(n)(f)` hands `f` at the second place to what `/wrap` answers, which applies it to `0`. The summary of how `/hide` applies its parameters reads `f` as handed on at its own place to `/wrap`, which has none there, so it holds `f(k)` alone, below `n`: `/spin(c)` is graded below `n`, and `/spin(0)` is `/wrap(0)(…)` applied, which is `/spin(0)` again.
 #{rec = /hide, proof = true}
-let /hide: (n: #NatType, f: (#NatType) -> /sys/Bool/False) -> /sys/Bool/False =
+def /hide: (n: #NatType, f: (#NatType) -> /sys/Bool/False) -> /sys/Bool/False =
     (n: #NatType, f: (#NatType) -> /sys/Bool/False) =>
         #{goal = /sys/Bool/False}
         match n | 0 => /wrap(n)(f) | k + 1 => f(k) end;
 
 #{rec = /hide, proof = true}
-let /wrap: (m: #NatType) -> ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False =
+def /wrap: (m: #NatType) -> ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False =
     (m: #NatType) =>
         #{goal = ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False}
         match m
@@ -15,7 +15,7 @@ let /wrap: (m: #NatType) -> ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False =
         end;
 
 #{rec = /spin, proof = true}
-let /spin: (n: #NatType) -> /sys/Bool/False =
+def /spin: (n: #NatType) -> /sys/Bool/False =
     (n: #NatType) => /hide(n, (c: #NatType) => /spin(c));
 
 /spin(0)

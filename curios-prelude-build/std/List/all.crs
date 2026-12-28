@@ -2,7 +2,7 @@ use /std/{List, Bool}
 use /std/Bool/{Holds}
 
 --- Whether `pred` accepts every element.
-pub let all(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
+pub def all(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
     match l
     | [] => true
     | [h, ..t] =>
@@ -10,7 +10,7 @@ pub let all(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
     end;
 
 --- An element `pred` accepts, before a list it accepts throughout, makes a list it accepts throughout.
-pub let cons(
+pub def cons(
     @T: Type,
     pred: (T) -> Bool,
     h: T,

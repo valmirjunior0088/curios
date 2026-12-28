@@ -17,7 +17,7 @@ fn canonical_within_width(source: &str) -> String {
 /// A concept method, a function type and a lambda past the width break their parameters as a `let`'s do: a trailing comma, the closer on a line of its own and the arrow after it, so a parameter added later is one line and the arrow never hugs a closer four lines down.
 #[test]
 fn a_method_a_function_type_and_a_lambda_break_their_parameters_as_a_let_does() {
-    let source = "pub concept Laws(A: Type): pub Prop {\n    trans(a: A, b: A, c: A, Holds(Ordering/is_le(ord(a, b))), Holds(Ordering/is_le(ord(b, c)))) -> Holds(Ordering/is_le(ord(a, c))),\n}\nlet step(f: (first: Nat, second: Nat, third: Holds(first < second), fourth: Holds(second < third)) -> Holds(first < third)) -> Nat => 0;\nlet f = (first_argument: Nat, second_argument: Nat, third_argument: Nat, fourth_argument: Nat, fifth_argument: Nat) => first_argument + second_argument;\n()\n";
+    let source = "pub concept Laws(A: Type): pub Prop {\n    trans(a: A, b: A, c: A, Holds(Ordering/is_le(ord(a, b))), Holds(Ordering/is_le(ord(b, c)))) -> Holds(Ordering/is_le(ord(a, c))),\n}\ndef step(f: (first: Nat, second: Nat, third: Holds(first < second), fourth: Holds(second < third)) -> Holds(first < third)) -> Nat => 0;\nlet f = (first_argument: Nat, second_argument: Nat, third_argument: Nat, fourth_argument: Nat, fifth_argument: Nat) => first_argument + second_argument;\n()\n";
     assert_eq!(
         canonical_within_width(source),
         concat!(
@@ -31,7 +31,7 @@ fn a_method_a_function_type_and_a_lambda_break_their_parameters_as_a_let_does() 
             "    ) -> Holds(Ordering/is_le(ord(a, c))),\n",
             "}\n",
             "\n",
-            "let step(\n",
+            "def step(\n",
             "    f: (\n",
             "        first: Nat,\n",
             "        second: Nat,\n",
@@ -77,7 +77,7 @@ fn a_wire_literal_packs_byte_runs_and_separates_every_spread() {
 fn spread_calls_and_nested_packed_literals_remain_breakable() {
     for open in ["[", "0x["] {
         let source = format!(
-            "let out: Shape = f({open}1, 2, ..build(long_argument_one, long_argument_two, long_argument_three, long_argument_four, long_argument_five), 0x[3, 4, ..tail], 5, ..rest], another_argument);\n"
+            "def out: Shape = f({open}1, 2, ..build(long_argument_one, long_argument_two, long_argument_three, long_argument_four, long_argument_five), 0x[3, 4, ..tail], 5, ..rest], another_argument);\n"
         );
         let output = canonical_within_width(&source);
         assert!(output.contains("..build(\n"), "{output}");
@@ -92,7 +92,7 @@ fn spread_calls_and_nested_packed_literals_remain_breakable() {
 #[test]
 fn a_wrapped_argument_does_not_flatten_the_calls_later_arguments() {
     let output = canonical_within_width(
-        "pub let spawn(cmd: Command) -> Io/Try(Io/Error, Child) =>\n\
+        "pub def spawn(cmd: Command) -> Io/Try(Io/Error, Child) =>\n\
          let _ = env_checked(cmd.env)!;\n\
          let reply = proc_spawn([Str/to_bytes(cmd.program), ..List/map(cmd.args, Str/to_bytes)], match cmd.cwd | some(p) => Path/to_bytes(p) | none() => 0x[] end, List/map(cmd.env, env_entry), stdio_of(cmd.stdin), stdio_of(cmd.stdout), stdio_of(cmd.stderr))!;\n\
          reply;\n",
@@ -107,7 +107,7 @@ fn a_wrapped_argument_does_not_flatten_the_calls_later_arguments() {
 #[test]
 fn a_list_in_an_arm_does_not_hide_the_ladders_breaks() {
     let output = canonical_within_width(
-        "let each_ready(reports: Bytes) -> List(Flag) =>\n\
+        "def each_ready(reports: Bytes) -> List(Flag) =>\n\
          match reports | 0x[] => [] | 0x[r, ..rest] => [flagged(r, /sys/event/ready), ..each_ready(rest)] end;\n",
     );
     assert!(output.contains("    match reports\n    | 0x[] => []\n    | 0x[r, ..rest] => [flagged(r, /sys/event/ready), ..each_ready(rest)]\n    end;"), "{output}");
@@ -116,7 +116,7 @@ fn a_list_in_an_arm_does_not_hide_the_ladders_breaks() {
 #[test]
 fn a_list_inside_a_tuple_and_lambda_does_not_flatten_the_enclosing_call() {
     let output = canonical_within_width(
-        "let components(b: Bytes) -> {before: List(Bytes), last: Bytes} =>\n\
+        "def components(b: Bytes) -> {before: List(Bytes), last: Bytes} =>\n\
          let (done, current): {List(Bytes), Bytes} =\n\
          Bytes/fold(b, ([], 0x[]), (byte, (done, current)) => match byte == separator | true => ([..done, current], 0x[]) | false => (done, 0x[..current, byte]) end);\n\
          (before = done, last = current);\n",
@@ -147,7 +147,7 @@ fn lists_in_witness_arms_do_not_hide_the_ladders_breaks() {
 fn packed_atoms_inside_a_list_do_not_flatten_the_calls_later_arguments() {
     let packed = ["alpha"; 24].join(", ");
     let source = format!(
-        "let out: Shape = f([0x[{packed}]], long_argument_one, long_argument_two, long_argument_three, long_argument_four);\n"
+        "def out: Shape = f([0x[{packed}]], long_argument_one, long_argument_two, long_argument_three, long_argument_four);\n"
     );
     let output = canonical_within_width(&source);
     assert!(output.contains("f(\n"), "{output}");
@@ -158,7 +158,7 @@ fn packed_atoms_inside_a_list_do_not_flatten_the_calls_later_arguments() {
 fn a_packed_argument_does_not_flatten_a_call_inside_a_list() {
     let packed = ["alpha"; 24].join(", ");
     let source = format!(
-        "let out: Shape = [f(0x[{packed}], long_argument_one, long_argument_two, long_argument_three, long_argument_four), other(value)];\n"
+        "def out: Shape = [f(0x[{packed}], long_argument_one, long_argument_two, long_argument_three, long_argument_four), other(value)];\n"
     );
     let output = canonical_within_width(&source);
     assert!(output.contains("f(\n"), "{output}");
@@ -168,7 +168,7 @@ fn a_packed_argument_does_not_flatten_a_call_inside_a_list() {
 #[test]
 fn a_multiline_html_child_ends_before_its_next_sibling_begins() {
     let output = canonical_within_width(
-        "pub let document(lang: Str, title: Str, head: List(Html), body: List(Html)) -> Html =>\n\
+        "pub def document(lang: Str, title: Str, head: List(Html), body: List(Html)) -> Html =>\n\
          element(\"html\", [Attr/attr(\"lang\", lang)], [element(\"head\", [], [void(\"meta\", [Attr/attr(\"charset\", \"utf-8\")]), element(\"title\", [], [text(title)]), ..head]), element(\"body\", [], body)]);\n",
     );
     assert!(
@@ -189,11 +189,11 @@ fn a_multiline_html_child_ends_before_its_next_sibling_begins() {
 fn an_applied_match_breaks_its_arms_to_keep_the_argument_attached() {
     assert_eq!(
         canonical_within_width(
-            "pub let first(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(a) =>\n\
+            "pub def first(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(a) =>\n\
              match a | true => (_) => True/qed() | false => (proof_of_a) => proof_of_a end(p);\n",
         ),
         concat!(
-            "pub let first(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(a) =>\n",
+            "pub def first(a: Bool, b: Bool, p: Holds(a && b)) -> Holds(a) =>\n",
             "    match a\n",
             "    | true => (_) => True/qed()\n",
             "    | false => (proof_of_a) => proof_of_a\n",
@@ -206,11 +206,11 @@ fn an_applied_match_breaks_its_arms_to_keep_the_argument_attached() {
 fn an_applied_match_with_no_head_breaks_its_arms_to_keep_the_argument_attached() {
     assert_eq!(
         canonical_within_width(
-            "let selected: Holds(a) =\n\
+            "def selected: Holds(a) =\n\
              match | a => (_) => first_long_function_name() | _ => (h) => second_long_function_name(h) end(p);\n",
         ),
         concat!(
-            "let selected: Holds(a) =\n",
+            "def selected: Holds(a) =\n",
             "    match\n",
             "    | a => (_) => first_long_function_name()\n",
             "    | _ => (h) => second_long_function_name(h)\n",
@@ -250,19 +250,19 @@ fn guards_that_do_not_fit_stand_each_on_a_line_led_by_its_comma() {
 #[test]
 fn a_block_string_stands_where_the_code_around_it_puts_it() {
     let source = concat!(
-        "let page: Str =\n",
+        "def page: Str =\n",
         "    \"\"\"\n",
         "    <ul>\n",
         "        <li>one</li>\n",
         "    </ul>\n",
         "    \"\"\";\n",
         "\n",
-        "let indented: Str =\n",
+        "def indented: Str =\n",
         "    \"\"\"\n",
         "      kept two in\n",
         "    \"\"\";\n",
         "\n",
-        "let local(x: Nat) -> Str =>\n",
+        "def local(x: Nat) -> Str =>\n",
         "    let s =\n",
         "        \"\"\"\n",
         "        a\n",

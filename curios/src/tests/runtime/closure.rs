@@ -19,14 +19,14 @@ fn nullary_closure_survives_erasure_and_codegen() {
         | now(A)
         | later(() -> Susp(A))
         end
-        let force(@A : Type, s : Susp(A), otherwise : A) -> A =>
+        def force(@A : Type, s : Susp(A), otherwise : A) -> A =>
             match s
             | now(a) => a
             | later(k) => force(k(), otherwise)
             end;
-        let prog : Susp(/std/Io({})) =
+        def prog : Susp(/std/Io({})) =
             Susp/later(() => Susp/now(/std/print("ok")));
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let r = force(prog, /std/Io/pure(()));
             let _ = r!;
             let _ = /std/print("!")!;
@@ -44,13 +44,13 @@ fn end_to_end() {
         | left(/std/Int)
         | right(/std/Flt)
         end
-        let pair : Pair = Pair/left(+42);
-        let score : (_ : Pair) -> /std/Int = (p) =>
+        def pair : Pair = Pair/left(+42);
+        def score : (_ : Pair) -> /std/Int = (p) =>
             match p
             | left(_) => +42
             | right(_) => +7
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(/std/Int/to_str(score(pair)))!;
             /std/Io/pure(());
         entry()
@@ -65,15 +65,15 @@ fn local_binders_shadow_module_bindings_without_leaking() {
     let source = r#"
         use /std/{Nat, Str, Io}
         mod Foo {
-            pub let go : /std/Nat = 7;
-            pub let shadowed : /std/Nat =
+            pub def go : /std/Nat = 7;
+            pub def shadowed : /std/Nat =
                 let go : /std/Nat = 3;
                 go;
-            pub let sibling : /std/Nat =
+            pub def sibling : /std/Nat =
                 let probe : /std/Nat = (() => let go : /std/Nat = 3; go)();
                 go;
         }
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(Nat/add(Nat/mul(Foo/shadowed, 10), Foo/sibling)))!;
             /std/Io/pure(());
         entry()
@@ -86,13 +86,13 @@ fn local_binders_shadow_module_bindings_without_leaking() {
 #[test]
 fn triangular_sum() {
     let source = r#"
-        let triangle(n : /std/Nat) -> /std/Nat =>
+        def triangle(n : /std/Nat) -> /std/Nat =>
             match n
             | 0 => 0
             | pred + 1 => /std/Nat/add(triangle(pred), pred)
             end;
-        let result : /std/Nat = triangle(5);
-        let entry() -> /std/Io({}) =>
+        def result : /std/Nat = triangle(5);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(/std/Nat/to_str(result))!;
             /std/Io/pure(());
         entry()
@@ -104,8 +104,8 @@ fn triangular_sum() {
 #[test]
 fn multi_arg_function() {
     let source = r#"
-        let add : (/std/Int, /std/Int) -> /std/Int = (x, y) => /std/Int/add(x, y);
-        let entry() -> /std/Io({}) =>
+        def add : (/std/Int, /std/Int) -> /std/Int = (x, y) => /std/Int/add(x, y);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(/std/Int/to_str(add(+3, +4)))!;
             /std/Io/pure(());
         entry()
@@ -117,8 +117,8 @@ fn multi_arg_function() {
 #[test]
 fn curried_function() {
     let source = r#"
-        let add : (/std/Int) -> (/std/Int) -> /std/Int = (x) => (y) => /std/Int/add(x, y);
-        let entry() -> /std/Io({}) =>
+        def add : (/std/Int) -> (/std/Int) -> /std/Int = (x) => (y) => /std/Int/add(x, y);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(/std/Int/to_str(add(+3)(+4)))!;
             /std/Io/pure(());
         entry()
@@ -132,7 +132,7 @@ fn folds_constant_arg_through_let_function() {
     // `let f(x) = Nat/add(x, 1); f(3)` must fold end-to-end to a literal `4`. The observation point is the host call that consumes it rather than main's return continuation: a program's tail is a description yielding unit, so no user value reaches that continuation at all. `proc_exit` is the shortest host operation, reached here through the narrowing to its `Byte` that the literal discharges, and the code is its first operand, the lane's following it, so a surviving `NatAdd` would mean the fold did not happen.
     let source = r#"
         use /std/{Nat, Byte}
-        let f(x : Nat) -> Nat => Nat/add(x, 1);
+        def f(x : Nat) -> Nat => Nat/add(x, 1);
         /std/Proc/exit(Byte/of_nat(f(3)))
         "#;
 
@@ -177,14 +177,14 @@ fn a_thunk_applied_where_it_stands_calls_a_recursion_with_what_it_captures() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Str, List, Io}
-        let go(i : Nat) -> Nat =>
+        def go(i : Nat) -> Nat =>
                 match i
                 | 0 => 0
                 | k + 1 => go(k) + 1
                 end;
-        let f(n : Nat) -> Nat =>
+        def f(n : Nat) -> Nat =>
             (() => go(n))();
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             /std/print(Nat/to_str(f(List/length(/std/Proc/args()!) + 4)));
         entry()
         "#),
@@ -209,7 +209,7 @@ fn a_padded_variant_survives_a_split_join_at_run_time() {
         | many(List(Thing(E)))
         end
 
-        let flatten(@E: Type, c: Thing(E)) -> {quit: Bool, pending: List(Io(E))} =>
+        def flatten(@E: Type, c: Thing(E)) -> {quit: Bool, pending: List(Io(E))} =>
             match c
             | nothing() => (quit = false, pending = [])
             | stop() => (quit = true, pending = [])
@@ -223,7 +223,7 @@ fn a_padded_variant_survives_a_split_join_at_run_time() {
                         (quit = acc.quit || f.quit, pending = [..acc.pending, ..f.pending]))
             end;
 
-        let step(model: Nat, tag: Nat) -> {Nat, Thing(Nat)} =>
+        def step(model: Nat, tag: Nat) -> {Nat, Thing(Nat)} =>
             match
             | tag == 1 => (model + 1, Thing/nothing())
             | tag == 2 => (model, Thing/stop())
@@ -231,7 +231,7 @@ fn a_padded_variant_survives_a_split_join_at_run_time() {
             | _ => (model, Thing/nothing())
             end;
 
-        let drive(start: Nat, tags: List(Nat)) -> {model: Nat, quit: Bool, pending: List(Io(Nat))} =>
+        def drive(start: Nat, tags: List(Nat)) -> {model: Nat, quit: Bool, pending: List(Io(Nat))} =>
             List/fold(
                 tags,
                 (model = start, quit = false, pending = []),
@@ -244,7 +244,7 @@ fn a_padded_variant_survives_a_split_join_at_run_time() {
                         (model = next.0, quit = f.quit, pending = [..acc.pending, ..f.pending])
                     end);
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let d = drive(n + 6, [1, 3]);
             /std/print(Str/flatten([Nat/to_str(d.model), ":", Nat/to_str(List/length(d.pending))]));
@@ -262,16 +262,16 @@ fn a_closure_whose_arity_a_value_decides_is_called_at_each() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Bool, Str, List}
-        let Shape(b : Bool) -> Type =>
+        def Shape(b : Bool) -> Type =>
             match b | true => (Nat) -> Nat | false => (Nat, Nat) -> Nat end;
-        let pick(b : Bool) -> Shape(b) =>
+        def pick(b : Bool) -> Shape(b) =>
             match b | true => (x) => x + 1 | false => (x, y) => x + y end;
-        let apply(b : Bool, f : Shape(b)) -> Nat =>
+        def apply(b : Bool, f : Shape(b)) -> Nat =>
             match b
             | true => f(10)
             | false => f(10, 20)
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = /std/Proc/args()!;
             let b = List/length(args) == 0;
             /std/print(
@@ -289,19 +289,19 @@ fn a_closure_whose_arity_a_value_decides_is_called_at_each() {
 /// A value whose type an arm decides is read, in the arm no run takes, as what it is not: applied to two arguments where it takes one, or where it is a number or a bare payload, or taken apart as another structure, a tuple or a family. The copy evaluation makes of a closure puts the value in its place there, an arm's own equations put it there with no copy, an alias hides it until explication, and a flag read out of a box leaves the arm no pass can fold; each program answers from the arm it takes.
 #[test]
 fn a_value_read_as_another_kind_where_no_run_arrives_is_never_read() {
-    let arities = "let Shape(b: Bool) -> Type => match b | true => (Nat) -> Nat | false => (Nat, Nat) -> Nat end;";
+    let arities = "def Shape(b: Bool) -> Type => match b | true => (Nat) -> Nat | false => (Nat, Nat) -> Nat end;";
     let numbers =
-        "let Shape(b: Bool) -> Type => match b | true => Nat | false => (Nat) -> Nat end;";
+        "def Shape(b: Bool) -> Type => match b | true => Nat | false => (Nat) -> Nat end;";
     let payloads = "induct Kept: Type | kept(n: Nat) | lost() end
-        let Shape(b: Bool) -> Type => match b | true => Kept | false => (Nat) -> Nat end;
-        let held(k: Kept) -> Nat => match k | kept(n) => n | lost() => 0 end;";
+        def Shape(b: Bool) -> Type => match b | true => Kept | false => (Nat) -> Nat end;
+        def held(k: Kept) -> Nat => match k | kept(n) => n | lost() => 0 end;";
     let records = |other: &str| {
         fill!(
             "struct Two: Type { a: Nat, b: Nat }
         struct Three: Type { a: Nat, b: Nat, c: Nat }
         induct Pick: Type | left(Nat, Nat) | right(Nat) end
         induct Hue: Type | red() | green() | blue() end
-        let Shape(b: Bool) -> Type => match b | true => Two | false => ${other} end;",
+        def Shape(b: Bool) -> Type => match b | true => Two | false => ${other} end;",
             other
         )
     };
@@ -312,28 +312,28 @@ fn a_value_read_as_another_kind_where_no_run_arrives_is_never_read() {
         records("Hue"),
     );
     let two = "Two { a = x, b = x + 1 }";
-    let wrapped = "let wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => f(k) | false => f(k, k) end;";
+    let wrapped = "def wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => f(k) | false => f(k, k) end;";
     let equated = |bound: &str, taken: &str, other: &str| {
         fill!(
-            "let same(@A: Type, a: A) -> A => a;
-        let f(k: (Nat) -> Bool, x: Nat, y: Nat, p: Eq()(x, y)) -> Nat =>
+            "def same(@A: Type, a: A) -> A => a;
+        def f(k: (Nat) -> Bool, x: Nat, y: Nat, p: Eq()(x, y)) -> Nat =>
             match k(x)
             | false => 0
             | true =>
                 let g: Shape(k(x)) = ${bound};
                 match k(y) | true => ${taken} | false => let refl() = p; ${other} end
             end;
-        let asked(n: Nat) -> Nat => f((_) => true, n, n, Eq/refl());",
+        def asked(n: Nat) -> Nat => f((_) => true, n, n, Eq/refl());",
             bound,
             taken,
             other
         )
     };
     let run_time =
-        "let main() -> Io({}) => let n = List/length(Proc/args()!); print(Nat/to_str(asked(n)));
+        "def main() -> Io({}) => let n = List/length(Proc/args()!); print(Nat/to_str(asked(n)));
         main()";
     // The flag comes out of a box, so nothing knows it before the program runs.
-    let boxed = "let main() -> Io({}) =>
+    let boxed = "def main() -> Io({}) =>
             let n = List/length(Proc/args()!);
             let few: (Nat) -> Bool = (m) => m < 7;
             let more: (Nat) -> Bool = (m) => m < 9;
@@ -346,21 +346,21 @@ fn a_value_read_as_another_kind_where_no_run_arrives_is_never_read() {
         (
             arities,
             fill!("${wrapped}
-        let w: (Nat) -> Nat = wrap(true, (a) => a + 1);", wrapped),
+        def w: (Nat) -> Nat = wrap(true, (a) => a + 1);", wrapped),
             "print(Nat/to_str(w(2)))",
             "3",
         ),
         (
             arities,
             fill!("${wrapped}
-        let asked(x: Nat) -> Nat => wrap(true, (a) => a + 1)(x);", wrapped),
+        def asked(x: Nat) -> Nat => wrap(true, (a) => a + 1)(x);", wrapped),
             run_time,
             "1",
         ),
         (
             numbers,
-            "let wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => f + k | false => f(k) end;
-        let w: (Nat) -> Nat = wrap(true, 1);".to_string(),
+            "def wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => f + k | false => f(k) end;
+        def w: (Nat) -> Nat = wrap(true, 1);".to_string(),
             "print(Nat/to_str(w(2)))",
             "3",
         ),
@@ -374,8 +374,8 @@ fn a_value_read_as_another_kind_where_no_run_arrives_is_never_read() {
         ),
         (
             payloads,
-            "let wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => held(f) + k | false => f(k) end;
-        let asked(x: Nat) -> Nat => wrap(true, Kept/kept(5))(x);".to_string(),
+            "def wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => held(f) + k | false => f(k) end;
+        def asked(x: Nat) -> Nat => wrap(true, Kept/kept(5))(x);".to_string(),
             run_time,
             "5",
         ),

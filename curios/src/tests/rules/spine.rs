@@ -26,7 +26,7 @@ fn a_relevant_argument_past_a_curried_head_stays_apart() {
         r#"
         use /std/{Eq, Nat}
 
-        let apart(a : Nat, b : Nat, c : (Nat) -> (Nat) -> Nat, x : Eq()(c(0)(a), 0))
+        def apart(a : Nat, b : Nat, c : (Nat) -> (Nat) -> Nat, x : Eq()(c(0)(a), 0))
             -> Eq()(c(0)(a), 0) => x;
 
         /std/print("ok")
@@ -47,7 +47,7 @@ fn a_spines_arguments_are_typed_under_a_list_read() {
         use /std/{Eq, List, Nat}
         use /std/Bool/{Holds}
 
-        let spine(
+        def spine(
             fs : List(({}) -> Nat), xs : List({}), v : {}, i : Nat,
             @p : Holds(i < List/length(fs)), @q : Holds(i < List/length(xs))
         ) -> Eq()((List/get(fs, i))(List/get(xs, i)), (List/get(fs, i))(v)) => Eq/refl();
@@ -92,9 +92,9 @@ fn two_calls_that_differ_in_a_relevant_argument_stay_apart() {
         r#"
         use /std/{Eq, Nat}
 
-        let shift(m : Nat) -> (Nat) -> Nat => (x : Nat) => x + m;
+        def shift(m : Nat) -> (Nat) -> Nat => (x : Nat) => x + m;
 
-        let apart(a : Nat, b : Nat, g : (Nat) -> Nat, x : Eq(@((Nat) -> Nat))(shift(a), g))
+        def apart(a : Nat, b : Nat, g : (Nat) -> Nat, x : Eq(@((Nat) -> Nat))(shift(a), g))
             -> Eq(@((Nat) -> Nat))(shift(a), g) => x;
 
         /std/print("ok")
@@ -128,9 +128,9 @@ fn two_calls_that_differ_in_a_relevant_argument_stay_apart_wherever_they_sit() {
         r#"
         use /std/{Eq, Nat}
 
-        let halved(m : Nat) -> Nat => match m | 0 => 0 | k + 1 => k end;
+        def halved(m : Nat) -> Nat => match m | 0 => 0 | k + 1 => k end;
 
-        let apart(a : Nat, b : Nat)
+        def apart(a : Nat, b : Nat)
             -> Eq(@(Nat))((() => let z = halved(a); z)(), (() => let z = halved(a); z)()) => Eq/refl();
 
         /std/print("ok")
@@ -154,19 +154,19 @@ fn two_calls_of_a_definition_nothing_unfolds_convert_under_a_guard_on_one_of_the
             r#"
             use /std/{Nat, Eq, Bool}
 
-            let steps(n: Nat, count: Nat) -> Nat =>
+            def steps(n: Nat, count: Nat) -> Nat =>
                 match n <= 1
                 | true => count
                 | false => match n % 2 | 0 => steps(n / 2, count + 1) | _ => steps(3 * n + 1, count + 1) end
                 end;
-            let down(n: Nat, count: Nat) -> Nat => match n | 0 => count | k + 1 => down(k, count + 1) end;
-            let two(b: Bool, e: Eq()(b, false)) -> Nat => 2;
-            let looping(h: (Nat, Nat) -> Bool, n: Nat) -> Nat =>
+            def down(n: Nat, count: Nat) -> Nat => match n | 0 => count | k + 1 => down(k, count + 1) end;
+            def two(b: Bool, e: Eq()(b, false)) -> Nat => 2;
+            def looping(h: (Nat, Nat) -> Bool, n: Nat) -> Nat =>
                 match steps(n, 0)
                 | 0 => match h(steps(n, 0), n) | true => 0 | false => two(h(${call}, n), Eq/refl()) end
                 | _ + 1 => 0
                 end;
-            let ending(h: (Nat, Nat) -> Bool, n: Nat) -> Nat =>
+            def ending(h: (Nat, Nat) -> Bool, n: Nat) -> Nat =>
                 match down(n, 0)
                 | 0 => match h(down(n, 0), n) | true => 0 | false => two(h(down(n + 0, 0), n), Eq/refl()) end
                 | _ + 1 => 0
@@ -243,7 +243,7 @@ fn a_later_argument_is_checked_at_the_type_an_earlier_one_elaborated_to() {
 
         struct Tag(A: Type, a: A): pub Type { n: Nat }
 
-        let read(w: W, x: At(W, w)) -> Nat =>
+        def read(w: W, x: At(W, w)) -> Nat =>
             match x | mk(v) => v.a end;
 
         let w = W { a = 3 };

@@ -18,7 +18,7 @@ fn an_expansion_that_drops_its_binder_is_not_eta() {
         r#"
         use /std/{Eq, Nat}
 
-        let dropped(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(x), g) => Eq/refl();
+        def dropped(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(x), g) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -37,7 +37,7 @@ fn an_expansion_that_swaps_its_components_is_not_eta() {
         r#"
         use /std/{Eq, Nat}
 
-        let swapped(p : {Nat, Nat}) -> Eq()((p.0, p.1), p) => Eq/refl();
+        def swapped(p : {Nat, Nat}) -> Eq()((p.0, p.1), p) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -64,7 +64,7 @@ fn an_expansion_that_drops_its_binder_is_not_eta_in_an_arm() {
         r#"
         use /std/{Eq, Nat, Bool}
 
-        let dropped(b : Bool, g : (Nat) -> Nat)
+        def dropped(b : Bool, g : (Nat) -> Nat)
             -> Eq()(match b | true => (x : Nat) => g(x + 0) | false => g end,
                     match b | true => g | false => g end)
             => Eq/refl();
@@ -86,7 +86,7 @@ fn an_expansion_that_swaps_its_components_is_not_eta_in_an_arm() {
         r#"
         use /std/{Eq, Nat, Bool}
 
-        let swapped(b : Bool, p : {Nat, Nat})
+        def swapped(b : Bool, p : {Nat, Nat})
             -> Eq()(match b | true => (p.0, p.1) | false => p end,
                     match b | true => p | false => p end)
             => Eq/refl();
@@ -119,7 +119,7 @@ fn a_tuple_that_swaps_a_stuck_eliminations_components_is_not_its_eta() {
         r#"
         use /std/{Eq, Nat, Bool}
 
-        let apart(b : Bool, c : Bool, p : {Nat, Nat}, q : {Nat, Nat})
+        def apart(b : Bool, c : Bool, p : {Nat, Nat}, q : {Nat, Nat})
             -> Eq(@({Nat, Nat}))(
                 match b
                 | true => ((match c | true => p | false => q end).0,
@@ -151,7 +151,7 @@ fn a_struct_that_swaps_a_stuck_eliminations_fields_is_not_its_eta() {
 
         struct Record: pub Type { a: Nat, b: Nat }
 
-        let apart(c : Bool, s : Record, r : Record)
+        def apart(c : Bool, s : Record, r : Record)
             -> Eq(@(Record))(
                 Record { a = (match c | true => s | false => r end).a,
                          b = (match c | true => s | false => r end).b },
@@ -203,17 +203,17 @@ fn two_distinct_recursions_do_not_convert() {
     control(
         r#"
         use /std/{Nat, Eq}
-        let f(n : Nat) -> Nat =>
+        def f(n : Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => f(k)
             end;
-        let g(n : Nat) -> Nat =>
+        def g(n : Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => g(k)
             end;
-        let same : Eq()(f, g) = Eq/refl();
+        def same : Eq()(f, g) = Eq/refl();
         /std/print(Nat/to_str(f(3) + g(3)))
         "#,
         b"0",
@@ -235,11 +235,11 @@ fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
 
         struct S: pub Type { @k: Nat, u: {} }
 
-        let F(t: S) -> Prop => Holds(match t.k | 1 => true | _ => false end);
+        def F(t: S) -> Prop => Holds(match t.k | 1 => true | _ => false end);
 
-        let cast(s: S, G: (S) -> Prop, y: G(s)) -> G(S { @k = s.k, u = () }) => y;
+        def cast(s: S, G: (S) -> Prop, y: G(s)) -> G(S { @k = s.k, u = () }) => y;
 
-        let _held: F(S { @k = 1, u = () }) = cast(S { @k = 1, u = () }, F, True/qed());
+        def _held: F(S { @k = 1, u = () }) = cast(S { @k = 1, u = () }, F, True/qed());
 
         /std/print("1")
         "#,
@@ -247,7 +247,7 @@ fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
     )
     .refused(&[
         ("G(S { @k = s.k, u = () })", "G(S { @k = 0, u = () })"),
-        ("let _held: F(S { @k = 1, u = () })", "let _forged: False"),
+        ("def _held: F(S { @k = 1, u = () })", "def _forged: False"),
     ])
     .by_elaborator_in("/cast", |error| matches!(error, Error::TypeMismatch { .. }));
 }
@@ -298,7 +298,7 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
         r#"
         use /std/{Nat}
 
-        let Tup(n: Nat) -> Type =>
+        def Tup(n: Nat) -> Type =>
             match n
             | 0 => {}
             | k + 1 => {Nat, Tup(k)}
@@ -315,7 +315,7 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
         r#"
         use /std/{Nat, List}
 
-        let Wind(n: Nat, X: Type) -> Type =>
+        def Wind(n: Nat, X: Type) -> Type =>
             match n
             | 0 => List(X)
             | k + 1 => Wind(k, X)
@@ -341,7 +341,7 @@ fn a_record_over_a_row_that_goes_on_at_a_nested_successor_is_judged_by_the_rows_
         r#"
         use /std/{Nat}
 
-        let Row(X: Type, n: Nat) -> Type =>
+        def Row(X: Type, n: Nat) -> Type =>
             match n
             | 0 => {}
             | j + 1 => {X, match j | 0 => {} | m + 1 => Row(X, m + 1) end}
@@ -364,7 +364,7 @@ fn a_record_over_a_row_whose_arm_names_nothing_is_judged_by_the_rows_body() {
         r#"
         use /std/{Nat}
 
-        let Row(X: Type, n: Nat) -> Type => {X, match n | 0 => {} | _ => Row(X, n - 1) end};
+        def Row(X: Type, n: Nat) -> Type => {X, match n | 0 => {} | _ => Row(X, n - 1) end};
 
         struct Table(X: Type): Type { n: Nat, cells: Row(X, n) }
 
@@ -383,7 +383,7 @@ fn a_record_over_a_row_at_a_written_number_is_judged_by_what_the_row_comes_to() 
         r#"
         use /std/{Nat}
 
-        let Turn(A: Type, B: Type, n: Nat) -> Type =>
+        def Turn(A: Type, B: Type, n: Nat) -> Type =>
             match n | 0 => A | j + 1 => {Nat, Turn(B, A, j)} end;
 
         struct S(n: Nat): Type { x: Turn(Nat, S(n), 2) }
@@ -409,7 +409,7 @@ fn a_record_a_met_call_applies_or_takes_apart_is_refused_as_not_strictly_positiv
         r#"
         use /std/{Nat}
 
-        let Row(F: (Nat) -> Type, G: (Nat) -> Type, n: Nat) -> Type =>
+        def Row(F: (Nat) -> Type, G: (Nat) -> Type, n: Nat) -> Type =>
             match n
             | 0 => {}
             | j + 1 => {F(j), match j | 0 => {} | m + 1 => Row(G, F, m + 1) end}
@@ -437,7 +437,7 @@ fn a_record_a_met_call_applies_or_takes_apart_is_refused_as_not_strictly_positiv
         | pair(a: Code, b: Code)
         end
 
-        let El(c: Code) -> Type => match c | ty(T) => T | pair(a, b) => {El(a), El(b)} end;
+        def El(c: Code) -> Type => match c | ty(T) => T | pair(a, b) => {El(a), El(b)} end;
 
         struct S: Type { x: El(Code/pair(Code/ty(Nat), Code/ty(Nat))) }
 
@@ -458,7 +458,7 @@ fn a_record_holding_itself_through_a_stuck_match_and_a_recursion_is_refused() {
         r#"
         use /std/{Nat, Option}
 
-        let R(X: Type, k: Nat) -> Type => match k | 0 => Option(X) | _ => {Nat, R(X, k - 1)} end;
+        def R(X: Type, k: Nat) -> Type => match k | 0 => Option(X) | _ => {Nat, R(X, k - 1)} end;
 
         struct S(n: Nat): Type {
             next: match n | 0 => Option(S(n)) | _ => {Nat, R(S(n), n)} end,
@@ -482,7 +482,7 @@ fn a_record_holding_itself_through_a_parameter_a_recursion_hands_on_is_refused()
         r#"
         use /std/{Nat, Option}
 
-        let R(X: Type, k: Nat) -> Type => match k | 0 => Option(X) | j + 1 => {Nat, R(X, j)} end;
+        def R(X: Type, k: Nat) -> Type => match k | 0 => Option(X) | j + 1 => {Nat, R(X, j)} end;
 
         struct S(X: Type, n: Nat): Type { f: R(X, n) }
 
@@ -496,12 +496,12 @@ fn a_record_holding_itself_through_a_parameter_a_recursion_hands_on_is_refused()
         r#"
         use /std/{Nat, Option}
 
-        let Out(Y: Type, k: Nat) -> Type =>
+        def Out(Y: Type, k: Nat) -> Type =>
             match k
             | 0 => Nat
             | j + 1 => In(Y, j, j)
             end;
-        let In(Y: Type, j: Nat, i: Nat) -> Type =>
+        def In(Y: Type, j: Nat, i: Nat) -> Type =>
             match i
             | 0 => Option(Y)
             | h + 1 => {Out(Y, j), In(Y, j, h)}
@@ -540,7 +540,7 @@ fn a_record_holding_itself_through_a_call_another_record_holds_is_refused() {
                 r#"
                 use /std/{Nat, Option}
 
-                let R(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => R(X, j) end;
+                def R(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => R(X, j) end;
 
                 struct ${other}: Type { n: Nat, f: R(B, n) }
 
@@ -568,8 +568,8 @@ fn a_record_holding_one_member_of_a_recursion_is_read_by_that_member() {
         r#"
         use /std/{Nat, Option}
 
-        let R1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => {X, R2(X, j)} end;
-        let R2(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(X, j)) end;
+        def R1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => {X, R2(X, j)} end;
+        def R2(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(X, j)) end;
 
         struct B: Type { n: Nat, g: R2(B, n) }
 
@@ -610,10 +610,10 @@ fn records_that_each_name_every_other_are_judged_together() {
             r#"
             use /std/{Nat, Option}
 
-            let R1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => {X, R2(X, j)} end;
-            let R2(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(X, j)) end;
-            let N1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => N2(X, j, j) end;
-            let N2(X: Type, j: Nat, m: Nat) -> Type =>
+            def R1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => {X, R2(X, j)} end;
+            def R2(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(X, j)) end;
+            def N1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => N2(X, j, j) end;
+            def N2(X: Type, j: Nat, m: Nat) -> Type =>
                 match m | 0 => {} | l + 1 => {X, N1(X, j), N2(X, j, l)} end;
 
             ${accepted}
@@ -641,8 +641,8 @@ fn a_recursions_stuck_call_is_its_expansion_in_an_arm() {
         r#"
         use /std/{Bool, Eq, Nat}
 
-        let f(k : Nat) -> {Nat, Nat} => match k | 0 => (0, 1) | j + 1 => f(j) end;
-        let expansion(c : Bool, n : Nat)
+        def f(k : Nat) -> {Nat, Nat} => match k | 0 => (0, 1) | j + 1 => f(j) end;
+        def expansion(c : Bool, n : Nat)
             -> Eq(@({Nat, Nat}))(
                 match c
                 | true =>
@@ -678,11 +678,11 @@ fn a_recursions_stuck_call_types_the_arms_of_its_elimination() {
         | two(a: Holds(0 < 1), b: Holds(0 < 1))
         end
 
-        let f(t: Pair, k: Nat) -> Pair => match k | 0 => t | j + 1 => f(t, j) end;
-        let last(t: Pair, n: Nat) -> Pair =>
+        def f(t: Pair, k: Nat) -> Pair => match k | 0 => t | j + 1 => f(t, j) end;
+        def last(t: Pair, n: Nat) -> Pair =>
             f(t, n);
 
-        let handed(t: Pair, n: Nat)
+        def handed(t: Pair, n: Nat)
             -> Eq(@({Holds(0 < 1), Nat}))(
                 match last(t, n) | two(a, b) => (a, 1) end,
                 match last(t, n) | two(a, b) => (b, 1) end)
@@ -716,12 +716,12 @@ fn a_stuck_match_past_a_let_types_the_arms_of_its_elimination() {
         | two(a: Holds(0 < 1), b: Holds(0 < 1))
         end
 
-        let f(t: Pair, k: Nat) -> Pair => match k | 0 => t | j + 1 => f(t, j) end;
-        let last(t: Pair, n: Nat) -> Pair =>
+        def f(t: Pair, k: Nat) -> Pair => match k | 0 => t | j + 1 => f(t, j) end;
+        def last(t: Pair, n: Nat) -> Pair =>
             let m = n;
             match m | 0 => t | j + 1 => f(t, j) end;
 
-        let handed(t: Pair, n: Nat)
+        def handed(t: Pair, n: Nat)
             -> Eq(@({Holds(0 < 1), Nat}))(
                 match last(t, n) | two(a, b) => (a, 1) end,
                 match last(t, n) | two(a, b) => (b, 1) end)
@@ -754,7 +754,7 @@ fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
 
         struct S: Type { x: Bool, next: Option(S) }
 
-        let pair(a: P, b: P) -> Bool =>
+        def pair(a: P, b: P) -> Bool =>
             match
             | a.x, a.y, b.x, b.y =>
                 let _: Eq()(a, P { x = true, y = true }) = Eq/refl();
@@ -764,7 +764,7 @@ fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
             | _ => false
             end;
 
-        let list(a: S, b: S) -> Bool =>
+        def list(a: S, b: S) -> Bool =>
             match
             | a.x, b.x, let none() = a.next, let none() = b.next =>
                 let _: Eq()(a, S { x = true, next = Option/none() }) = Eq/refl();
@@ -802,7 +802,7 @@ fn a_chain_through_what_guards_fix_converts_in_an_arm() {
 
         struct P: Type { x: Bool, y: Bool }
 
-        let record(a: {Bool, Bool}, b: {Bool, Bool}, c: Bool) -> Bool =>
+        def record(a: {Bool, Bool}, b: {Bool, Bool}, c: Bool) -> Bool =>
             match
             | a.0, a.1, b.0, b.1 =>
                 let _: Eq()(
@@ -818,7 +818,7 @@ fn a_chain_through_what_guards_fix_converts_in_an_arm() {
             | _ => false
             end;
 
-        let structure(a: P, b: P, c: Bool) -> Bool =>
+        def structure(a: P, b: P, c: Bool) -> Bool =>
             match
             | a.x, a.y, b.x, b.y =>
                 let _: Eq()(
@@ -834,7 +834,7 @@ fn a_chain_through_what_guards_fix_converts_in_an_arm() {
             | _ => false
             end;
 
-        let call(r: (Bool) -> {Bool, Bool}, s: (Bool) -> {Bool, Bool}, c: Bool) -> Bool =>
+        def call(r: (Bool) -> {Bool, Bool}, s: (Bool) -> {Bool, Bool}, c: Bool) -> Bool =>
             match
             | r(true).0, r(true).1, s(true).0, s(true).1 =>
                 let _: Eq()(
@@ -850,7 +850,7 @@ fn a_chain_through_what_guards_fix_converts_in_an_arm() {
             | _ => false
             end;
 
-        let function(
+        def function(
             f: (Holds(0 < 1)) -> Bool,
             g: (Holds(0 < 1)) -> Bool,
             p: Holds(0 < 1),
@@ -902,16 +902,16 @@ fn a_value_at_a_type_only_its_arm_reveals_is_no_unit_there() {
         r#"
         use /std/{Eq, Nat, Option}
 
-        let Sel(A: Type, maybe: Option(Nat)) -> Type =>
+        def Sel(A: Type, maybe: Option(Nat)) -> Type =>
             match maybe | some(_) => A | none() => Nat end;
 
-        let arm(maybe: Option(Nat), x: Sel({}, maybe), u: {})
+        def arm(maybe: Option(Nat), x: Sel({}, maybe), u: {})
             -> Eq(@(Sel({}, maybe)))(
                 match maybe | some(_) => () | none() => 0 end,
                 match maybe | some(_) => u | none() => 0 end)
             => Eq/refl();
 
-        let argument(maybe: Option(Nat), x: Sel({}, maybe), u: {}, g: (Sel({}, maybe)) -> Nat)
+        def argument(maybe: Option(Nat), x: Sel({}, maybe), u: {}, g: (Sel({}, maybe)) -> Nat)
             -> Eq(@Nat)(
                 match maybe | some(_) => g(()) | none() => 0 end,
                 match maybe | some(_) => g(u) | none() => 0 end)
@@ -941,10 +941,10 @@ fn two_calls_apart_in_a_proof_are_one_where_an_arm_reveals_their_type() {
         use /std/{Eq, Nat, Option}
         use /std/Bool/{Holds}
 
-        let Sel(A: Type, maybe: Option(Nat)) -> Type =>
+        def Sel(A: Type, maybe: Option(Nat)) -> Type =>
             match maybe | some(_) => A | none() => Nat end;
 
-        let apart(
+        def apart(
             maybe: Option(Nat),
             p: Holds(0 < 1),
             q: Holds(0 < 1),

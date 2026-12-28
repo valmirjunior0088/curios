@@ -88,9 +88,9 @@ fn a_function_under_a_key_alone_sorts_its_keys_and_states_their_order() {
     let source = r#"
         use /std/{Nat, Int, Bool, Str, List, Map, Hash} use /std/ops/{Ord}
         use /std/Bool/{Holds}
-        let sorted(@K: Type, use Hash/Key(K), keys: List(K)) -> List(K) =>
+        def sorted(@K: Type, use Hash/Key(K), keys: List(K)) -> List(K) =>
             List/sort(keys);
-        let in_order(
+        def in_order(
             @K: Type,
             use Hash/Key(K),
             keys: List(K),

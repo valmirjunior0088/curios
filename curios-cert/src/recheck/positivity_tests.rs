@@ -550,7 +550,7 @@ fn a_head_carrying_a_type_into_an_arm_is_read_at_mixed() {
 /// `/size` takes a `/T` apart and is placed before it, and `/T`'s `node` holds a `/Zero` indexed by `/size(u)`: a datum computed by taking apart a value of the family that holds it.
 const A_DATUM_TAKING_ITS_FAMILY_APART: &str = r#"
 #{rec = /size}
-let /size : (t: #{node = InductType} /T()) -> #NatType =
+def /size : (t: #{node = InductType} /T()) -> #NatType =
     (t: #{node = InductType} /T()) =>
         #{goal = #NatType, cases = {family = /T}}
         match t
@@ -569,7 +569,7 @@ end
 
 /// As [`A_DATUM_TAKING_ITS_FAMILY_APART`], the datum a length: `/kept` answers the list a `/T` holds, and `/T`'s `node` holds a `/Zero` indexed by how long that list is.
 const A_LENGTH_TAKING_ITS_FAMILY_APART: &str = r#"
-let /kept: (t: #{node = InductType} /T()) -> #ListType(#{node = InductType} /T()) =
+def /kept: (t: #{node = InductType} /T()) -> #ListType(#{node = InductType} /T()) =
     (t: #{node = InductType} /T()) =>
         #{goal = #ListType(#{node = InductType} /T()), cases = {family = /T}}
         match t
@@ -628,7 +628,7 @@ induct /Opt(A: Type): pub Type
 end
 
 #{rec = /R}
-let /R: (X: Type, k: #NatType) -> Type =
+def /R: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
         #{goal = Type}
         match k2
@@ -669,7 +669,7 @@ fn a_recursion_handed_the_declarations_parameter_is_read_by_its_unfolding() {
 /// `/D(n)` is `{}` at zero and `(x: /B) -> /D(k)` past it, a recursive definition placed before both families; `/A` holds a `/D(n)` and `/B` holds an `/A`. Each unfolding of `/D` puts `/B` left of an arrow, so `/A` reaches `/B` negatively, and the two, declared apart, reach each other through a definition neither declares.
 const A_DEFINITION_BEFORE_BOTH: &str = r#"
 #{rec = /D}
-let /D : (n: #NatType) -> Type =
+def /D : (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type}
         match n
@@ -711,12 +711,12 @@ induct /F: (n: #NatType) -> Type
 | c(): (0)
 end
 
-let /G: (x: #{node = InductType} /F()(0), A: Type) -> Type =
+def /G: (x: #{node = InductType} /F()(0), A: Type) -> Type =
     (x: #{node = InductType} /F()(0), A: Type) =>
         #{goal = Type, cases = {family = /F}} match x | c() => A end;
 
 #{rec = /loop, inhabitant = () => (u: {}) => /F/c()}
-let /loop: (u: {}) -> #{node = InductType} /F()(0) =
+def /loop: (u: {}) -> #{node = InductType} /F()(0) =
     (u: {}) => /loop(u);
 
 induct /B: Type
@@ -772,7 +772,7 @@ induct /Other(U: Type): pub #{level = 1} Type
 | wrap(m: #{node = InductType} /Mix(U))
 end
 
-let /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
+def /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
     (d2: #{node = InductType} /Other(#NatType)) =>
         #{goal = Type, cases = {family = /Other}}
         match d2
@@ -969,7 +969,7 @@ induct /D(X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)): pub Type
 )
 end
 
-let /pf: #{node = InductType} /TEq()(#{node = InductType} /G(), #{node = InductType} /G()) =
+def /pf: #{node = InductType} /TEq()(#{node = InductType} /G(), #{node = InductType} /G()) =
     /TEq/trefl(@#{node = InductType} /G());
 
 induct /G: pub Type
@@ -1136,7 +1136,7 @@ induct /Void: pub Type
 end
 
 #{rec = /R}
-let /R: (A: Type, B: Type, C: Type, n: #NatType) -> Type =
+def /R: (A: Type, B: Type, C: Type, n: #NatType) -> Type =
     (A: Type, B: Type, C: Type, n: #NatType) =>
         #{goal = Type}
         match n | 0 => A | k + 1 => /R(B, C, ${moved}, k) end;
@@ -1185,7 +1185,7 @@ induct /Void: pub Type
 end
 
 #{rec = /Outer}
-let /Outer: (X: Type, n: #NatType) -> Type =
+def /Outer: (X: Type, n: #NatType) -> Type =
     (X: Type, n: #NatType) =>
         #{goal = Type}
         match n
@@ -1193,7 +1193,7 @@ let /Outer: (X: Type, n: #NatType) -> Type =
         | m + 1 => {#NatType, /Inner(X, m, m)}
         end;
 #{rec = /Outer}
-let /Inner: (X: Type, m: #NatType, k: #NatType) -> Type =
+def /Inner: (X: Type, m: #NatType, k: #NatType) -> Type =
     (X: Type, m: #NatType, k2: #NatType) =>
         #{goal = Type}
         match k2 | 0 => /Outer(X, m) | j + 1 => {#NatType, /Inner(X, m, j)} end;
@@ -1373,7 +1373,7 @@ induct /Void: pub Type
 end
 
 #{rec = /D}
-let /D: (Z: Type, n: #NatType) -> Type =
+def /D: (Z: Type, n: #NatType) -> Type =
     (Z: Type, n: #NatType) =>
         #{goal = Type}
         match n
@@ -1413,11 +1413,11 @@ fn a_definition_before_its_family_naming_it_in_its_own_recursive_calls_argument_
 /// `/Outer(X, n)` hands its parameters to `/Inner`, a recursion that answers `X`, and `/Good` holds an `/Outer` of itself, which the recursion puts under tuples alone.
 const A_DEFINITION_HANDING_ITS_PARAMETER_ON: &str = r#"
 #{rec = /Inner}
-let /Inner: (X: Type, k: #NatType) -> Type =
+def /Inner: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
         #{goal = Type}
         match k2 | 0 => X | j + 1 => {#NatType, /Inner(X, j)} end;
-let /Outer: (X: Type, n: #NatType) -> Type =
+def /Outer: (X: Type, n: #NatType) -> Type =
     (X: Type, n: #NatType) =>
         /Inner(X, n);
 
@@ -1548,7 +1548,7 @@ fn a_family_a_target_names_bare_is_an_occurrence() {
 /// `/S`, whose field is a call of `/Wind` stuck on `/S`'s parameter and handed `/S` itself, where `/Wind` recurs down to `${answer}`.
 const HELD_THROUGH_A_RECURSIVE_FUNCTION: &str = r#"
 #{rec = /Wind, universe_context = {parameter_count = 1}}
-let /Wind: (n: #NatType, X: #{level = u} Type) -> #{level = u} Type =
+def /Wind: (n: #NatType, X: #{level = u} Type) -> #{level = u} Type =
     (n: #NatType, X: #{level = u} Type) =>
         #{goal = #{level = u} Type}
         match n
@@ -1591,7 +1591,7 @@ fn a_record_held_through_a_recursive_function_of_types_is_refused() {
 /// `/S`, whose field is a call of `/Turn` stuck on `/S`'s parameter and handed a list of `/S` second and `/S` itself third, where `/Turn` answers its second argument at nought and hands `${passed}` on to its own call.
 const HELD_THROUGH_A_MEMBERS_OWN_CALL: &str = r#"
 #{rec = /Turn, universe_context = {parameter_count = 1}}
-let /Turn: (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) -> #{level = u} Type =
+def /Turn: (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) -> #{level = u} Type =
     (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) =>
         #{goal = #{level = u} Type}
         match n
@@ -1661,7 +1661,7 @@ fn holding_themselves(records: &str) -> Vec<Global> {
 /// `/S`'s field is a call of `/R`, handed `/S`'s parameter, which answers `${answered}` at nought, naming what it is handed or not, and `/T` hands `/S` itself there.
 const HELD_THROUGH_A_PARAMETER: &str = r#"
 #{rec = /R}
-let /R: (X: Type, k: #NatType) -> Type =
+def /R: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
         #{goal = Type} match k2 | 0 => ${answered} | j + 1 => {#NatType, /R(X, j)} end;
 struct /S(X: Type, n: #NatType): pub Type { f: /R(X, n) }
@@ -1687,7 +1687,7 @@ fn a_record_holding_itself_through_a_parameter_a_recursion_hands_on_is_refused()
 /// `/${other}` and `/B`, one recursion, each holding a call of `/R`, which answers what it is handed at nought: `/B`, and in `/B` itself `${handed}`.
 const HELD_THROUGH_ONE_RECURSION: &str = r#"
 #{rec = /R}
-let /R: (X: Type, k: #NatType) -> Type =
+def /R: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) => #{goal = Type} match k2 | 0 => X | j + 1 => /R(X, j) end;
 #{rec = /${other}}
 struct /${other}: pub Type {
@@ -1741,11 +1741,11 @@ fn a_record_holding_one_member_of_a_recursion_is_read_by_that_member() {
 /// `/R1(X, k)` and `/R2(X, k)`: `/R1` answers `${answered}` past nought, `X` what it is handed, and `/R2` answers `/R1` under a family alone.
 const TWO_MEMBERS: &str = r#"
 #{rec = /R1}
-let /R1: (X: Type, k: #NatType) -> Type =
+def /R1: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
         #{goal = Type} match k2 | 0 => {} | j + 1 => ${answered} end;
 #{rec = /R1}
-let /R2: (X: Type, k3: #NatType) -> Type =
+def /R2: (X: Type, k3: #NatType) -> Type =
     (X: Type, k4: #NatType) =>
         #{goal = Type} match k4 | 0 => {} | j2 + 1 => #{node = InductType} /Opt(/R1(X, j2)) end;
 "#;

@@ -6,18 +6,18 @@ use /std/Map/least/{Among}
 use /std/Bool/{False, Holds}
 
 --- The entry of the greatest key, or `none` of the empty map: the one of the last twig that holds any, at every branch down.
-pub let greatest(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> Option({K, V}) =>
+pub def greatest(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> Option({K, V}) =>
     Node/greatest(m.root);
 
 --- That `found` is an entry whose key is at or above `x` in the keys' order.
-pub let Above(@K: Type, use Hash/Key(K), @V: Type, found: Option({K, V}), x: K) -> Prop =>
+pub def Above(@K: Type, use Hash/Key(K), @V: Type, found: Option({K, V}), x: K) -> Prop =>
     match found
     | none() => False
     | some(entry) => Holds(Ord/le_by((a: K, b: K) => Ord/ord(a, b))(x, entry.0))
     end;
 
 --- The entry `greatest` finds, where it finds one, has a key of `m`.
-pub let among(
+pub def among(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -29,7 +29,7 @@ pub let among(
         Node/greatest_among(m.root));
 
 --- No key of a map is above its greatest: a map that has a key has a greatest entry, whose key is at or above it.
-pub let above(
+pub def above(
     @K: Type,
     use Hash/Key(K),
     @V: Type,

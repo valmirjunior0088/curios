@@ -3,7 +3,7 @@ use /std/Str/{At}
 use /std/Bool/{Holds}
 
 --- The first character at or after `from` that `pred` accepts, and where it is, or `none`: one walk over the bytes from `from`, which stops before it.
-pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), char: Char}) =>
+pub def seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), char: Char}) =>
     let rest = Str/after(s, from);
     let walked =
         Str/leading(
@@ -32,7 +32,7 @@ pub struct Occurrence(@s: Str, from: At(s)): pub Type {
 }
 
 --- A character may begin at the front of bytes that begin with bytes, not empty, at whose front one may.
-let starts_concat(
+def starts_concat(
     a: Bytes,
     r: Bytes,
     some: Holds(0 < Bytes/length(a)),
@@ -44,7 +44,7 @@ let starts_concat(
     end;
 
 --- Where `needle` stands `k` bytes into the text after `from`, before `b`, as an occurrence in `s`: valid text holding a valid needle's bytes holds them where a character begins, and goes on past them as valid text.
-let found_at(
+def found_at(
     s: Str,
     from: At(s),
     needle: Str,
@@ -109,7 +109,7 @@ let found_at(
 
 -- Searched as bytes, one walk over what follows `from`: a valid needle begins with a byte no character continues, so where its bytes stand they stand where a character begins, and valid text that holds them goes on past them as valid text. No character is decoded.
 -- `occurrence` where the walk has come to: `b` is what follows `from` past its first `k` bytes, and `lead` the needle's first byte.
-let occurrence_from(
+def occurrence_from(
     s: Str,
     from: At(s),
     needle: Str,
@@ -154,7 +154,7 @@ let occurrence_from(
     end;
 
 --- The first occurrence of `needle` at or after `from`, or `none`.
-pub let occurrence(
+pub def occurrence(
     s: Str,
     from: At(s),
     needle: Str,
@@ -173,7 +173,7 @@ pub let occurrence(
         @Bytes/drop/none(rest.bytes));
 
 --- The first occurrence of `needle` in `s`: where it starts and the position past it, or `none`. An empty needle occurs at the start.
-pub let first_occurrence(s: Str, needle: Str) -> Option({start: At(s), past: At(s)}) =>
+pub def first_occurrence(s: Str, needle: Str) -> Option({start: At(s), past: At(s)}) =>
     match Bool/holds(0 < Bytes/length(needle.bytes))
     | none() => Option/some((start = At/start(s), past = At/start(s)))
     | some(filled) =>
@@ -184,7 +184,7 @@ pub let first_occurrence(s: Str, needle: Str) -> Option({start: At(s), past: At(
     end;
 
 --- The last position at or before `from` past which `s` holds only characters `pred` accepts: one walk back.
-pub let back_over(s: Str, from: At(s), pred: (Char) -> Bool) -> At(s) =>
+pub def back_over(s: Str, from: At(s), pred: (Char) -> Bool) -> At(s) =>
     At/backward(
         (_) => At(s),
         (at, again) =>

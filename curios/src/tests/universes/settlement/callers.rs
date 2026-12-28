@@ -20,9 +20,9 @@ fn a_body_carried_level_is_minimized_rather_than_generalized() {
         induct Any : pub Type
         | any(@A: Type, a: A)
         end
-        let carrier : Box = Box/wrap(Type);
-        let holder(@A : Type) -> Box => Box/wrap(A);
-        let lifted(S : Type) -> Any => Any/any(S);
+        def carrier : Box = Box/wrap(Type);
+        def holder(@A : Type) -> Box => Box/wrap(A);
+        def lifted(S : Type) -> Any => Any/any(S);
         /std/print("both")
         "#;
 
@@ -61,7 +61,7 @@ fn a_family_takes_no_level_its_instances_cannot_differ_in() {
         pub induct Tree: pub Type | leaf(Str) | node(List(Tree)) end
         pub induct Wrap(A: Type): pub Type | wrap(a: A, rest: List(Wrap(A))) end
         pub struct Kept: pub Type { A: Type }
-        pub let leaves(t: Tree) -> List(Tree) => [t];
+        pub def leaves(t: Tree) -> List(Tree) => [t];
         /std/print("sorted")
         "#;
 
@@ -81,12 +81,12 @@ fn a_field_read_through_a_definition_holds_what_its_value_holds() {
     let source = r#"
         use /std/{Nat, Eq}
         struct Config: Type { t: Type }
-        let small: Config = Config { t = Nat };
-        let large: Config = Config { t = Type };
-        let through_small(x: small.t) -> Nat => 0;
-        let through_large(x: large.t) -> Nat => 0;
-        let one(n: Nat) -> Eq()(n / 256, n / 256) => Eq/refl();
-        let two(n: Nat, m: Nat) -> Eq()(n / 256 + m / 16, n / 256 + m / 16) => Eq/refl();
+        def small: Config = Config { t = Nat };
+        def large: Config = Config { t = Type };
+        def through_small(x: small.t) -> Nat => 0;
+        def through_large(x: large.t) -> Nat => 0;
+        def one(n: Nat) -> Eq()(n / 256, n / 256) => Eq/refl();
+        def two(n: Nat, m: Nat) -> Eq()(n / 256 + m / 16, n / 256 + m / 16) => Eq/refl();
         /std/print("read")
         "#;
 
@@ -113,12 +113,12 @@ fn a_definition_that_forwards_a_field_holds_what_the_field_holds() {
     let source = r#"
         use /std/{Nat}
         struct Config: Type { t: Type }
-        let small: Config = Config { t = Nat };
-        let get(c: Config) -> Type => c.t;
-        let through_get(x: get(small)) -> Nat => 0;
+        def small: Config = Config { t = Nat };
+        def get(c: Config) -> Type => c.t;
+        def through_get(x: get(small)) -> Nat => 0;
         concept Sized(T: Type): Type { Carrier: Type }
         satisfy Sized(Nat) { Carrier = Nat }
-        let named(x: Sized/Carrier(@Nat)) -> Nat => 0;
+        def named(x: Sized/Carrier(@Nat)) -> Nat => 0;
         /std/print("read")
         "#;
 
@@ -178,8 +178,8 @@ fn a_witness_leaves_its_method_levels_to_its_callers() {
         satisfy Mon((A: Type) => Box(A)) {
             ret(@_, a) => Box/box(a),
         }
-        let small: Box(Nat) = Mon/ret(3);
-        let large: Box(Type) = Mon/ret(Nat);
+        def small: Box(Nat) = Mon/ret(3);
+        def large: Box(Type) = Mon/ret(Nat);
         match large | box(_) => /std/print("large") end
         "#;
 
@@ -195,8 +195,8 @@ fn an_occurrence_level_settles_at_its_argument_rather_than_generalizing() {
         | leaf(Nat)
         | node(List(Tree))
         end
-        let pair_of(x: List(Nat)) -> Io({List(Nat), List(Nat)}) => Io/pure((x, x));
-        let keep(@A: Type, x: List(A)) -> List(A) => x;
+        def pair_of(x: List(Nat)) -> Io({List(Nat), List(Nat)}) => Io/pure((x, x));
+        def keep(@A: Type, x: List(A)) -> List(A) => x;
         /std/print("settled")
         "#;
 
@@ -223,15 +223,15 @@ fn an_occurrence_level_settles_at_its_argument_rather_than_generalizing() {
 #[test]
 fn a_declarations_levels_do_not_follow_where_its_witnesses_are_written() {
     let through_bang = (
-        "let rewrap(@A: Type, b: Box(A)) -> Box(A) => let a = b!; Box { value = a };",
+        "def rewrap(@A: Type, b: Box(A)) -> Box(A) => let a = b!; Box { value = a };",
         "satisfy Monad(Box) { pure(@_, a) => Box { value = a }, bind(@_, @_, m, f) => f(m.value) }",
-        "let big: Box(Type) = rewrap(Box { value = Nat });",
+        "def big: Box(Type) = rewrap(Box { value = Nat });",
         "/rewrap",
     );
     let through_a_premise = (
-        "let same(@A: Type, b: Box(A)) -> Bytes => Hash/of(b);",
+        "def same(@A: Type, b: Box(A)) -> Bytes => Hash/of(b);",
         "satisfy (@A: Type) -> Hash(Box(A)) { hash(_) => 0x[], }",
-        "let big: Bytes = same(Box { value = Nat });",
+        "def big: Bytes = same(Box { value = Nat });",
         "/same",
     );
     let program = |first: &str, second: &str, use_: &str| {
@@ -273,18 +273,18 @@ fn a_rec_result_sort_level_is_minimized_like_a_let_s() {
     let source = r#"
         use /std/{Nat, Eq}
         induct N : pub Type | z() | s(N) end
-        let f(n: N) -> Type => N;
-        let g(n: N) -> Type =>
+        def f(n: N) -> Type => N;
+        def g(n: N) -> Type =>
             match n
             | z() => N
             | s(m) => g(m)
             end;
-        let count(n: N) -> Nat =>
+        def count(n: N) -> Nat =>
             match n
             | z() => 0
             | s(m) => count(m) + 1
             end;
-        let count_self(n: N) -> Eq()(count(n), count(n)) =>
+        def count_self(n: N) -> Eq()(count(n), count(n)) =>
             match n
             | z() => Eq/refl()
             | s(m) => Eq/refl()
@@ -317,18 +317,18 @@ fn a_level_a_signature_holds_stays_its_callers_through_a_bound_from_the_body() {
     let source = r#"
         use /std/{Str, List, Result}
         pub struct Value: pub Type { A: Type, read: (Str) -> Result(Str, A) }
-        let all(v: Value, xs: List(Str)) -> Result(Str, List(v.A)) =>
+        def all(v: Value, xs: List(Str)) -> Result(Str, List(v.A)) =>
             let read_with(w: Value, s: Str) -> Result(Str, w.A) =>
                 Result/map_failure(w.read(s), (reason) => Str/concat("bad: ", reason));
             List/traverse(xs, (s) => read_with(v, s));
-        let one(v: Value, xs: List(Str)) -> Result(Str, List(v.A)) =>
+        def one(v: Value, xs: List(Str)) -> Result(Str, List(v.A)) =>
             let read_with(w: Value, s: Str) -> Result(Str, w.A) =>
                 Result/map_failure(w.read(s), (reason) => Str/concat("bad: ", reason));
             match xs
             | [] => Result/success([])
             | [s, .._] => Result/map(read_with(v, s), (a) => [a])
             end;
-        let plain(v: Value, xs: List(Str)) -> Result(Str, List(v.A)) =>
+        def plain(v: Value, xs: List(Str)) -> Result(Str, List(v.A)) =>
             List/traverse(xs, (s) => v.read(s));
         /std/print("settled")
         "#;
@@ -348,11 +348,11 @@ fn a_type_valued_definitions_body_level_is_its_callers() {
             r#"
             use /std/{Str, Nat, List, Result}
             pub struct Value: pub Type { A: Type, read: (Str) -> Result(Str, A) }
-            pub let Holder(v: Value) -> Type => {held: Value, tag: Nat};
-            pub let hold(v: Value) -> Holder(v) => (held = v, tag = 0);
-            pub let Types: Type = List(Type);
-            pub let Tower(n: Nat) -> Type => match n | 0 => Value | k + 1 => {head: Value, rest: Tower(k)} end;
-            pub let top(v: Value) -> Tower(0) => v;
+            pub def Holder(v: Value) -> Type => {held: Value, tag: Nat};
+            pub def hold(v: Value) -> Holder(v) => (held = v, tag = 0);
+            pub def Types: Type = List(Type);
+            pub def Tower(n: Nat) -> Type => match n | 0 => Value | k + 1 => {head: Value, rest: Tower(k)} end;
+            pub def top(v: Value) -> Tower(0) => v;
             ${use_}
             /std/print("held")
             "#,
@@ -375,8 +375,8 @@ fn a_type_valued_definitions_body_level_is_its_callers() {
         );
     }
 
-    let large = r#"let large: Value = Value { A = Type, read = (_) => Result/success(Nat) };
-        pub let held: Holder(large) = hold(large);"#;
+    let large = r#"def large: Value = Value { A = Type, read = (_) => Result/success(Nat) };
+        pub def held: Holder(large) = hold(large);"#;
     assert_eq!(typecheck(&program(large)), Ok(()));
 }
 
@@ -384,34 +384,34 @@ fn a_type_valued_definitions_body_level_is_its_callers() {
 #[test]
 fn a_definition_whose_type_reduces_to_a_sort_answers_a_type() {
     for (declared, held) in [
-        ("pub let Holder: Type = {held: Value, tag: Nat};", "Holder"),
+        ("pub def Holder: Type = {held: Value, tag: Nat};", "Holder"),
         (
-            "pub let Kind: Type = Type;
-            pub let Holder: Kind = {held: Value, tag: Nat};",
+            "pub def Kind: Type = Type;
+            pub def Holder: Kind = {held: Value, tag: Nat};",
             "Holder",
         ),
         (
-            "pub let Family(A: Type) -> Type => (A) -> Type;
-            pub let Holder: Family(Nat) = (_) => {held: Value, tag: Nat};",
+            "pub def Family(A: Type) -> Type => (A) -> Type;
+            pub def Holder: Family(Nat) = (_) => {held: Value, tag: Nat};",
             "Holder(0)",
         ),
         (
-            "pub let Tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => Tower(m) end;
-            pub let Holder: Tower(1) = {held: Value, tag: Nat};",
+            "pub def Tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => Tower(m) end;
+            pub def Holder: Tower(1) = {held: Value, tag: Nat};",
             "Holder",
         ),
         (
-            "pub let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => Holder end;
-            pub let Holder: K(0) = {held: Value, tag: Nat};",
+            "pub def K(n: Nat) -> Type => match n | 0 => Type | m + 1 => Holder end;
+            pub def Holder: K(0) = {held: Value, tag: Nat};",
             "Holder",
         ),
         (
-            "pub let K(n: Nat) -> Type =>
+            "pub def K(n: Nat) -> Type =>
                 match n
                 | 0 => Type
                 | m + 1 => match m == 7 | true => Holder | false => K(m) end
                 end;
-            pub let Holder: K(1) = {held: Value, tag: Nat};",
+            pub def Holder: K(1) = {held: Value, tag: Nat};",
             "Holder",
         ),
     ] {
@@ -419,9 +419,9 @@ fn a_definition_whose_type_reduces_to_a_sort_answers_a_type() {
             r#"
             use /std/{Nat}
             pub struct Value: pub Type { A: Type }
-            pub let large: Value = Value { A = Type };
+            pub def large: Value = Value { A = Type };
             ${declared}
-            pub let held: ${held} = (held = large, tag = 0);
+            pub def held: ${held} = (held = large, tag = 0);
             /std/print("held")
             "#,
             declared,
@@ -434,9 +434,9 @@ fn a_definition_whose_type_reduces_to_a_sort_answers_a_type() {
         let vectors = definition_variances(&fill!(
             r#"
             use /std/{Nat}
-            pub let Kind: Type = Type;
-            pub let Ignoring(A: Type) -> Type => Nat;
-            pub let Dropped(A: Type) -> ${answered} => Ignoring(A);
+            pub def Kind: Type = Type;
+            pub def Ignoring(A: Type) -> Type => Nat;
+            pub def Dropped(A: Type) -> ${answered} => Ignoring(A);
             /std/print("dropped")
             "#,
             answered
@@ -458,12 +458,12 @@ fn a_definition_typed_by_a_name_for_a_function_type_is_applied_as_the_arrow_is()
             r#"
             use /std/{Nat, Eq}
             pub struct At(A: Type, a: A): pub Type { b: A }
-            pub let Family: Type = (Type) -> Type;
-            pub let Reach(n: Nat) -> Type => match n | 0 => (Type) -> Type | _ + 1 => Nat end;
-            pub let id(A: Type) -> Type => A;
-            pub let through(F: (Type) -> Type, T: Type, y: F(At(Type, T)), p: Eq()(T, F(Nat))) -> Nat => 0;
+            pub def Family: Type = (Type) -> Type;
+            pub def Reach(n: Nat) -> Type => match n | 0 => (Type) -> Type | _ + 1 => Nat end;
+            pub def id(A: Type) -> Type => A;
+            pub def through(F: (Type) -> Type, T: Type, y: F(At(Type, T)), p: Eq()(T, F(Nat))) -> Nat => 0;
             ${declared}
-            pub let used: Nat = through(${used}, ${used}(Nat), At { b = Nat }, ${answer});
+            pub def used: Nat = through(${used}, ${used}(Nat), At { b = Nat }, ${answer});
             /std/print("used")
             "#,
             declared,
@@ -473,10 +473,10 @@ fn a_definition_typed_by_a_name_for_a_function_type_is_applied_as_the_arrow_is()
     };
 
     for declared in [
-        "pub let same: (Type) -> Type = (A) => A;",
-        "pub let same: Family = (A) => A;",
-        "pub let same: Reach(0) = (A) => A;",
-        "pub let same: Family = id;",
+        "pub def same: (Type) -> Type = (A) => A;",
+        "pub def same: Family = (A) => A;",
+        "pub def same: Reach(0) = (A) => A;",
+        "pub def same: Family = id;",
     ] {
         assert_eq!(
             typecheck(&program(declared, "same", "Eq/refl()")),
@@ -493,8 +493,8 @@ fn a_definition_typed_by_a_name_for_a_function_type_is_applied_as_the_arrow_is()
     }
 
     // The proof is of the two uses' values, and `Nat` is not what `next` answers of it.
-    let next = "pub let next: Family = (A) => {A, Nat};
-        pub let refused(p: (T: Type, Eq()(T, next(Nat))) -> Nat) -> Nat => p(Nat, Eq/refl());";
+    let next = "pub def next: Family = (A) => {A, Nat};
+        pub def refused(p: (T: Type, Eq()(T, next(Nat))) -> Nat) -> Nat => p(Nat, Eq/refl());";
     let refusal = typecheck(&program(next, "id", "Eq/refl()")).unwrap_err();
     assert!(
         refusal.contains("`Nat` and `{Nat, Nat}` differ"),
@@ -509,10 +509,10 @@ fn a_recursion_and_a_record_typed_by_a_name_hold_no_level_the_arrow_does_not() {
         fill!(
             r#"
             use /std/{Nat}
-            pub let Member: Type = (Nat, Type) -> Nat;
-            pub let Record: Type = (Type) -> {Nat, Nat};
-            pub let down: ${member} = (n, A) => match n | 0 => 0 | k + 1 => down(k, A) end;
-            pub let pair: ${record} = (A) => (0, 1);
+            pub def Member: Type = (Nat, Type) -> Nat;
+            pub def Record: Type = (Type) -> {Nat, Nat};
+            pub def down: ${member} = (n, A) => match n | 0 => 0 | k + 1 => down(k, A) end;
+            pub def pair: ${record} = (A) => (0, 1);
             /std/print("filed")
             "#,
             member,
@@ -542,9 +542,9 @@ fn the_command_line_parser_takes_a_spec_at_any_universe_instance() {
             r#"
             use /std/{Cli, Str, Nat, List, Result, Option, Map}
             use /std/Cli/{Value, Field, reader, option, nat, parse, help}
-            let large: Value = reader(@Type, "T", (_) => Result/success(Nat), (_) => "a type");
-            let spec: List(Field) = [option("t", large, "a type")];
-            let cli: Cli = Cli/of(Cli/leaf("probe", "a probe", spec, Cli/positionals([])), Option/none());
+            def large: Value = reader(@Type, "T", (_) => Result/success(Nat), (_) => "a type");
+            def spec: List(Field) = [option("t", large, "a type")];
+            def cli: Cli = Cli/of(Cli/leaf("probe", "a probe", spec, Cli/positionals([])), Option/none());
             ${body}
             "#,
             body
@@ -556,13 +556,13 @@ fn the_command_line_parser_takes_a_spec_at_any_universe_instance() {
     assert!(printed.contains("--t <T>"), "got: {printed}");
 
     let mixed = program(
-        r#"pub let mixed: List(Field) = [option("n", nat, "a number"), option("t", large, "a type")];
+        r#"pub def mixed: List(Field) = [option("n", nat, "a number"), option("t", large, "a type")];
         /std/print("mixed")"#,
     );
     assert_eq!(typecheck(&mixed), Ok(()));
 
     let parsed = program(
-        r#"pub let parsed: Cli/Reading(Cli/Parsed(cli.command)) = parse(cli, [], Map/empty());
+        r#"pub def parsed: Cli/Reading(Cli/Parsed(cli.command)) = parse(cli, [], Map/empty());
         /std/print("parsed")"#,
     );
     assert_eq!(typecheck(&parsed), Ok(()));
@@ -578,9 +578,9 @@ fn a_weak_equation_decides_no_level_a_signature_holds() {
         | one(v: Value)
         | two(v: Value)
         end
-        let Carrier(k: Kind) -> Type => match k | one(v) => v.A | two(v) => v.A end;
-        let read_hoisted(v: Value, s: Str) -> Result(Str, v.A) => v.read(s);
-        pub let both(k: Kind, s: Str) -> Result(Str, Carrier(k)) =>
+        def Carrier(k: Kind) -> Type => match k | one(v) => v.A | two(v) => v.A end;
+        def read_hoisted(v: Value, s: Str) -> Result(Str, v.A) => v.read(s);
+        pub def both(k: Kind, s: Str) -> Result(Str, Carrier(k)) =>
             match k
             | one(v) => read_hoisted(v, s)
             | two(v) => read_hoisted(v, s)
@@ -592,11 +592,11 @@ fn a_weak_equation_decides_no_level_a_signature_holds() {
 
     let region = r#"
         use /std/{Nat, State}
-        let tick: State(Nat, {}) = State/update((n) => n + 1);
-        pub let counted(@A: Type, a: A) -> State(Nat, A) =>
+        def tick: State(Nat, {}) = State/update((n) => n + 1);
+        pub def counted(@A: Type, a: A) -> State(Nat, A) =>
             let _ = tick!;
             State/pure(a);
-        pub let at_type: State(Nat, Type) = counted(Nat);
+        pub def at_type: State(Nat, Type) = counted(Nat);
         /std/print("region")
         "#;
     assert_eq!(typecheck(region), Ok(()));
@@ -616,17 +616,17 @@ fn a_level_nothing_holds_settles_at_its_least_value() {
         satisfy Source(Io, Nat) {
             pull(n) => Io/pure(n),
         }
-        pub let drained(@M: (Type) -> Type, @S: Type, use Monad(M), use Source(M, S), s: S) -> M(Nat) =>
+        pub def drained(@M: (Type) -> Type, @S: Type, use Monad(M), use Source(M, S), s: S) -> M(Nat) =>
             Source/pull(s);
-        pub let large() -> Io(Type) =>
+        pub def large() -> Io(Type) =>
             let _n = drained(3)!;
             Io/pure(Nat);
-        let parameters_from(j: Nat) -> Option({nums: List(Nat), final: Nat}) =>
+        def parameters_from(j: Nat) -> Option({nums: List(Nat), final: Nat}) =>
             match j
             | 0 => Option/none()
             | m + 1 => parameters_from(m)
             end;
-        pub let parameters(n: Nat) -> Option({nums: List(Nat), final: Nat}) =>
+        pub def parameters(n: Nat) -> Option({nums: List(Nat), final: Nat}) =>
             parameters_from(n);
         /std/print("least")
         "#;
@@ -643,7 +643,7 @@ fn a_level_nothing_holds_settles_at_its_least_value() {
 fn a_declaration_under_a_key_and_an_order_over_one_carrier_is_judged_alike() {
     let source = r#"
         use /std/{Nat, List, Map, Hash} use /std/ops/{Ord}
-        pub let both(@K: Type, use Hash/Key(K), use Ord(K), use Ord/Lawful(K), keys: List(K)) -> List(K) =>
+        pub def both(@K: Type, use Hash/Key(K), use Ord(K), use Ord/Lawful(K), keys: List(K)) -> List(K) =>
             let m: Map(K, Nat) = Map/of_list(List/map(keys, (k: K) => (k, 0)));
             List/sort(Map/keys(m));
         /std/print("both")
@@ -658,9 +658,9 @@ fn a_constructor_in_a_signature_holds_no_level_its_family_does_not() {
     let source = r#"
         use /std/{Nat, Option, Eq}
         induct Any: pub Type | any(A: Type, a: A) end
-        let none(o: (Nat) -> Option(Nat), h: Eq()(o(0), Option/none()), k: Eq()(o(1), Option/none())) -> Nat => 1;
-        let some(o: (Nat) -> Option(Nat), h: Eq()(o(0), Option/some(1)), k: Eq()(o(1), Option/some(2))) -> Nat => 1;
-        let held(a: Any, h: Eq()(a, Any/any(Nat, 1))) -> Nat => 1;
+        def none(o: (Nat) -> Option(Nat), h: Eq()(o(0), Option/none()), k: Eq()(o(1), Option/none())) -> Nat => 1;
+        def some(o: (Nat) -> Option(Nat), h: Eq()(o(0), Option/some(1)), k: Eq()(o(1), Option/some(2))) -> Nat => 1;
+        def held(a: Any, h: Eq()(a, Any/any(Nat, 1))) -> Nat => 1;
         /std/print("")
         "#;
 

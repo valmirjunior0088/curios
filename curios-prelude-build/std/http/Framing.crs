@@ -28,10 +28,10 @@ satisfy Spell(Framing) {
     ..
 }
 
-let present(headers: List(Field), name: Str) -> Bool =>
+def present(headers: List(Field), name: Str) -> Bool =>
     List/any(headers, (f: Field) => Field/Name/is(f.name, name));
 
-let is_chunked(coding: Bytes) -> Bool =>
+def is_chunked(coding: Bytes) -> Bool =>
     match Str/try_of_bytes(coding)
     | success(s) => Str/eql_ignoring_ascii_case(s, "chunked")
     | failure(_) => false
@@ -45,7 +45,7 @@ induct Codings: Type
 | other_last()
 end
 
-let codings(headers: List(Field)) -> Codings =>
+def codings(headers: List(Field)) -> Codings =>
     match present(headers, "Transfer-Encoding")
     | false => Codings/absent()
     | true =>
@@ -60,11 +60,11 @@ let codings(headers: List(Field)) -> Codings =>
     end;
 
 -- The most digits a length is read with past its leading zeros: no body has 10^20 octets, and a digit costs more to read the more stand before it, which RFC 9110 §8.6 asks a recipient to foresee.
-let length_digits: Nat =
+def length_digits: Nat =
     20;
 
 -- The length one member of `Content-Length` states, one of more digits than `length_digits` refused unread.
-let length_of(member: Bytes) -> Result(Refusal, Nat) =>
+def length_of(member: Bytes) -> Result(Refusal, Nat) =>
     let digits =
         match Bytes/find_index(member, (b) => Byte/to_nat(b) != '0')
         | some(first) => Bytes/drop(member, first.number)
@@ -77,7 +77,7 @@ let length_of(member: Bytes) -> Result(Refusal, Nat) =>
     end;
 
 -- The length `Content-Length` states: none where the field is absent, the number where every member of its list is that one number, and a refusal otherwise.
-let stated(headers: List(Field)) -> Result(Refusal, Option(Nat)) =>
+def stated(headers: List(Field)) -> Result(Refusal, Option(Nat)) =>
     match present(headers, "Content-Length")
     | false => Result/success(Option/none())
     | true =>
@@ -93,7 +93,7 @@ let stated(headers: List(Field)) -> Result(Refusal, Option(Nat)) =>
     end;
 
 --- How a request's body is delimited. `Transfer-Encoding` is read ahead of `Content-Length`, and alone where both are there; its codings are `chunked` and nothing else, one that does not end in `chunked` being unframeable and one that has another coding before it not implemented; and in an HTTP/1.0 request it is faulty framing. A request with neither field has no body.
-pub let try_of_request(version: Version, headers: List(Field)) -> Result(Refusal, Framing) =>
+pub def try_of_request(version: Version, headers: List(Field)) -> Result(Refusal, Framing) =>
     match codings(headers)
     | absent() =>
         let length = stated(headers)!;
@@ -114,7 +114,7 @@ pub let try_of_request(version: Version, headers: List(Field)) -> Result(Refusal
     end;
 
 --- How a reply's body is delimited, given the method it answers. A reply to `HEAD` and a 1xx, 204 or 304 reply have no body whatever their fields say. Past those, `Transfer-Encoding` is read as a request's is, any coding but `chunked` being one the client did not say it accepts; then `Content-Length`; and a reply with neither runs to the connection's close.
-pub let try_of_reply(
+pub def try_of_reply(
     method: Method,
     code: Nat,
     version: Version,

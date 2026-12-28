@@ -7,7 +7,7 @@ const SAME: &str =
     "induct /Same: (x: #NatType, y: #NatType) -> pub Prop\n| same(z: #NatType): (z, z)\nend";
 
 /// A `Type`-valued recursion on its fourth argument, whose successor arm calls it at the predecessor where the match on `e : Same(h(a), ${asked})` is its one arm, and at the caller's own argument where it is not: `match (match e | same(z) => true end) | false => n | true => pred end`.
-const ASKED_ARGUMENT: &str = "#{rec = /f, inhabitant = () => (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) => {}}\nlet /f: (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) -> Type = (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /f(h, a, e, #{goal = #NatType} match (#{goal = #BoolType, cases = {family = /Same, stated = ${instance}}} match e | same(z) => true end) | false => n | true => pred end) end;";
+const ASKED_ARGUMENT: &str = "#{rec = /f, inhabitant = () => (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) => {}}\ndef /f: (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) -> Type = (h: (x: #NatType) -> #NatType, a: #NatType, e: ${instance}, n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /f(h, a, e, #{goal = #NatType} match (#{goal = #BoolType, cases = {family = /Same, stated = ${instance}}} match e | same(z) => true end) | false => n | true => pred end) end;";
 
 /// The control every descending fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing.
 #[test]
@@ -35,7 +35,7 @@ fn a_guard_behind_a_definition_establishes_what_its_arm_descends_on() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "let /is_zero: (x: #NatType) -> #BoolType = (x: #NatType) => #NatEql(x, 0);",
+        "def /is_zero: (x: #NatType) -> #BoolType = (x: #NatType) => #NatEql(x, 0);",
     );
 
     let body =
@@ -80,7 +80,7 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
 /// A self-call in the type of a member's own parameter is graded as one in its body is: `t(n, n)` in `m`'s type hands `n` back whole.
 #[test]
 fn a_self_call_in_a_leading_binders_type_does_not_descend() {
-    let group = "#{rec = /t, inhabitant = () => (n: #NatType, m: #NatType) => {}}\nlet /t: (n: #NatType, m: #NatType) -> Type = (n: #NatType, m: ((y: Type) => #NatType)(/t(n, n))) => #NatType;";
+    let group = "#{rec = /t, inhabitant = () => (n: #NatType, m: #NatType) => {}}\ndef /t: (n: #NatType, m: #NatType) -> Type = (n: #NatType, m: ((y: Type) => #NatType)(/t(n, n))) => #NatType;";
 
     assert!(!descends(&mut certifier(), group));
 }
@@ -150,7 +150,7 @@ fn a_member_handed_in_a_later_list_is_a_call_of_unknown_grade() {
 /// A member called across two argument lists makes one call of its two leading lambdas: `t(n)(m)` hands `t` both its parameters back.
 #[test]
 fn a_member_called_across_two_lists_is_one_call_of_both_its_parameters() {
-    let group = "#{rec = /t, inhabitant = () => (n: #NatType) => (m: #NatType) => {}}\nlet /t: (n: #NatType) -> (m: #NatType) -> Type = (n: #NatType) => (m: #NatType) => /t(n)(m);";
+    let group = "#{rec = /t, inhabitant = () => (n: #NatType) => (m: #NatType) => {}}\ndef /t: (n: #NatType) -> (m: #NatType) -> Type = (n: #NatType) => (m: #NatType) => /t(n)(m);";
 
     assert!(!descends(&mut certifier(), group));
 }
@@ -163,7 +163,7 @@ fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
         &mut certifier,
         "induct /Q: (i: #NatType) -> pub Type\n| c(k: #NatType): (k)\nend",
     );
-    let group = "#{rec = /d, inhabitant = () => (t: #NatType, q: #{node = InductType} /Q()(t)) => {}}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match t | 0 => #NatType | pred + 1 => /d(pred, #{node = Variant} /Q/c(pred)) end end;";
+    let group = "#{rec = /d, inhabitant = () => (t: #NatType, q: #{node = InductType} /Q()(t)) => {}}\ndef /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match t | 0 => #NatType | pred + 1 => /d(pred, #{node = Variant} /Q/c(pred)) end end;";
 
     assert!(descends(&mut certifier, group));
 }
@@ -176,13 +176,13 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
         &mut certifier,
         "induct /Q: (i: #NatType) -> pub Type\n| c(k: #NatType): (k)\nend",
     );
-    let group = "#{rec = /d, inhabitant = () => (t: #NatType, q: #{node = InductType} /Q()(t)) => {}}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => /d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))) | true => #NatType end end;";
+    let group = "#{rec = /d, inhabitant = () => (t: #NatType, q: #{node = InductType} /Q()(t)) => {}}\ndef /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => /d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))) | true => #NatType end end;";
 
     assert!(descends(&mut certifier, group));
 }
 
 /// The fixture of the guard above, its `false` arm a type `${built}` states: `/d(t, q)` calls itself inside a type it builds, after an inversion solved `t`.
-const BUILDING: &str = "#{rec = /d, inhabitant = () => (t: #NatType, q: #{node = InductType} /Q()(t)) => {}}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => ${built} | true => #NatType end end;";
+const BUILDING: &str = "#{rec = /d, inhabitant = () => (t: #NatType, q: #{node = InductType} /Q()(t)) => {}}\ndef /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => ${built} | true => #NatType end end;";
 
 /// Whether [`BUILDING`]'s calls descend at `built`, where `/Q` is declared.
 fn building(built: &str) -> bool {
@@ -227,7 +227,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     };
     let group = |call: &str| {
         fill!(
-            "#{rec = /f, inhabitant = () => (x: #{node = StructType} /S()) => {}}\nlet /f: (x: #{node = StructType} /S()) -> Type = (x: #{node = StructType} /S()) => #{goal = Type, cases = {family = /Opt}} match #{field = Struct(/S, 0)} x.0 | none() => #NatType | some(y) => ${call} end;",
+            "#{rec = /f, inhabitant = () => (x: #{node = StructType} /S()) => {}}\ndef /f: (x: #{node = StructType} /S()) -> Type = (x: #{node = StructType} /S()) => #{goal = Type, cases = {family = /Opt}} match #{field = Struct(/S, 0)} x.0 | none() => #NatType | some(y) => ${call} end;",
             call
         )
     };
@@ -271,7 +271,7 @@ fn a_call_is_read_with_no_equation_an_arm_assumes() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "let /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+        "def /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
     );
     let body = "#{goal = Type} match #NatEql(n, 0) | false => #{goal = Type} match #NatSub(n, 1) | 0 => #NatType | pred + 1 => /f(/id(#NatSub(n, 1))) end | true => #NatType end";
 
@@ -285,7 +285,7 @@ fn a_field_read_an_inversion_equated_is_no_descent() {
         let mut certifier = certifier();
         declared(
             &mut certifier,
-            "struct /P: pub Type { x: #NatType }\ninduct /B: (i: #NatType, j: #NatType) -> pub Type\n| b(k: #NatType): (k, k)\nend\nlet /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+            "struct /P: pub Type { x: #NatType }\ninduct /B: (i: #NatType, j: #NatType) -> pub Type\n| b(k: #NatType): (k, k)\nend\ndef /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
         );
 
         certifier
@@ -293,7 +293,7 @@ fn a_field_read_an_inversion_equated_is_no_descent() {
     let read = "#{field = Struct(/P, 0)} p.0";
     let group = |call: &str| {
         fill!(
-            "#{rec = /d, inhabitant = () => (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => {}}\nlet /d: (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) -> Type = (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => #{goal = Type} match #NatEql(n, 0) | false => #{goal = Type, cases = {family = /B}} match w(#NatSub(n, 1)) | b(k) => ${call} end | true => #NatType end;",
+            "#{rec = /d, inhabitant = () => (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => {}}\ndef /d: (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) -> Type = (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => #{goal = Type} match #NatEql(n, 0) | false => #{goal = Type, cases = {family = /B}} match w(#NatSub(n, 1)) | b(k) => ${call} end | true => #NatType end;",
             read,
             call
         )

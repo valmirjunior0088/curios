@@ -12,7 +12,7 @@ use {
 /// The compiler writes each import once, so a second import of `sys.panic` is the program and the runtime disagreeing: the run is refused, saying whose the defect is, and nothing of the program runs.
 #[test]
 fn a_program_that_imports_one_name_twice_is_refused_before_it_runs() {
-    let entrypoint = "use /std/{Io, print}\nlet main() -> Io({}) => let _ = print(\"ran\")!; Io/pure(());\nmain()\n"
+    let entrypoint = "use /std/{Io, print}\ndef main() -> Io({}) => let _ = print(\"ran\")!; Io/pure(());\nmain()\n"
         .parse::<Entrypoint>()
         .expect("the program parses");
     let (mut module, foreigns) = compile_with_prelude(

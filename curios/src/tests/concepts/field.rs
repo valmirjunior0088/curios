@@ -15,11 +15,11 @@ fn a_concept_field_may_carry_a_type() {
             Carrier = Nat,
             pick() => Bool,
         }
-        let alias : Type = Sized/Carrier(@Nat);
-        let v : alias = 3;
-        let picked : Type = Sized/pick(@Nat);
-        let b : picked = true;
-        let entry() -> /std/Io({}) =>
+        def alias : Type = Sized/Carrier(@Nat);
+        def v : alias = 3;
+        def picked : Type = Sized/pick(@Nat);
+        def b : picked = true;
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(v))!;
             match b
             | true => /std/print("t")
@@ -39,9 +39,9 @@ fn a_higher_kinded_type_field_projects_through_an_explicit_dictionary() {
         pub concept Named(M : (Type) -> Type) : pub Type {
             Carrier : Type,
         }
-        let dict : Named(Option) = Named { Carrier = Nat };
-        let alias : Type = Named/Carrier(@Option, use dict);
-        let v : alias = 3;
+        def dict : Named(Option) = Named { Carrier = Nat };
+        def alias : Type = Named/Carrier(@Option, use dict);
+        def v : alias = 3;
         /std/print(Nat/to_str(v))
         "#;
 
@@ -62,9 +62,9 @@ fn two_calls_of_a_method_under_a_stated_precondition_are_one_atom() {
             Ok(a) => Holds(true),
             step(a) => a - 16,
         }
-        let low(n : Nat) -> Nat =>
+        def low(n : Nat) -> Nat =>
             match n < 16 | true => n | false => low(Guarded/step(n)) end;
-        let moved(m : Nat, b : Nat, lows : Holds(low(m) == low(b))) -> True =>
+        def moved(m : Nat, b : Nat, lows : Holds(low(m) == low(b))) -> True =>
             match m < 16
             | true => True/qed()
             | false =>

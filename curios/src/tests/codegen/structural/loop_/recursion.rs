@@ -370,13 +370,13 @@ fn a_map_inserts_leaf_key_is_encoded_through_a_direct_call() {
 fn an_unread_call_through_a_total_definition_is_dropped_with_its_loop() {
     const LOCAL_LOOPS: &str = r#"
         use /std/{Nat, List, Proc}
-        let count(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => count(j, acc + 30011) end;
-        let tally(n: Nat) -> Nat =>
+        def count(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => count(j, acc + 30011) end;
+        def tally(n: Nat) -> Nat =>
             count(n, 0);
-        let spin(k: Nat) -> Nat => match k | 0 => 0 | _ => spin(k + 30013) end;
-        let whirl(n: Nat) -> Nat =>
+        def spin(k: Nat) -> Nat => match k | 0 => 0 | _ => spin(k + 30013) end;
+        def whirl(n: Nat) -> Nat =>
             spin(n);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let unread_total = tally(taint);
             let unread_partial = whirl(taint);
@@ -400,15 +400,15 @@ fn an_unread_call_through_a_total_definition_is_dropped_with_its_loop() {
 fn an_unread_fold_handed_a_pure_stepper_is_dropped() {
     const FOLDS: &str = r#"
         use /std/{Nat, List, Bytes, Proc}
-        let spin(k: Nat) -> Nat => match k | 0 => 0 | _ => spin(k + 30023) end;
-        let tally(bytes: Bytes, arguments: List(Bytes)) -> Nat =>
+        def spin(k: Nat) -> Nat => match k | 0 => 0 | _ => spin(k + 30023) end;
+        def tally(bytes: Bytes, arguments: List(Bytes)) -> Nat =>
             let unread_bytes = Bytes/fold(bytes, 0, (b, acc) => acc + 30017);
             let unread_list = List/fold(arguments, 0, (s, acc) => acc + 30019);
             List/length(arguments);
-        let churn(bytes: Bytes) -> Nat =>
+        def churn(bytes: Bytes) -> Nat =>
             let unread_partial = Bytes/fold(bytes, 0, (b, acc) => spin(acc));
             Bytes/length(bytes);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
             let bytes = Bytes/flatten(arguments);
             /std/print(Nat/to_str(tally(bytes, arguments) + churn(bytes)));
@@ -435,19 +435,19 @@ fn an_unread_fold_handed_a_pure_stepper_is_dropped() {
 fn an_unread_walk_by_a_measure_is_dropped() {
     const WALKS: &str = r#"
         use /std/{Nat, Proc, List, prove}
-        let mixed(r: Nat, m: Nat) -> Nat =>
+        def mixed(r: Nat, m: Nat) -> Nat =>
             (r * 7 + m) % 1009 + (r * 11 + m * m) % 1013 + (r * 13 + m * 5) % 1019
                 + (r * 17 + m * 3) % 1021;
-        let by_measure(n: Nat) -> Nat =>
+        def by_measure(n: Nat) -> Nat =>
             Nat/descend(
                 (m: Nat) => m,
                 (_) => Nat,
                 (m, again) =>
                     match m | 0 => 30011 | k + 1 => mixed(again(k, prove()), m) end,
                 n);
-        let by_name(n: Nat) -> Nat =>
+        def by_name(n: Nat) -> Nat =>
             match n | 0 => 30013 | k + 1 => mixed(by_name(k), n) end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
             let unread_1 = by_measure(n);
             let unread_2 = by_measure(n + 1);
@@ -473,10 +473,10 @@ fn an_unread_walk_by_a_measure_is_dropped() {
 fn an_unread_fold_inlined_into_its_one_caller_is_dropped() {
     const FOLD: &str = r#"
         use /std/{Nat, List, Bytes, Proc}
-        let tally(bytes: Bytes) -> Nat =>
+        def tally(bytes: Bytes) -> Nat =>
             let unread = Bytes/fold(bytes, 0, (b, acc) => acc + 30029);
             Bytes/length(bytes);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let bytes = Bytes/flatten(Proc/args()!);
             /std/print(Nat/to_str(tally(bytes)));
         entry()

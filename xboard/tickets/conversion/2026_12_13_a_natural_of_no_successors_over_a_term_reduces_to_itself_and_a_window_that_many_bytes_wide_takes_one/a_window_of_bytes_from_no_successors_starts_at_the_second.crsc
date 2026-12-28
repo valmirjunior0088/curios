@@ -1,5 +1,5 @@
 -- The one byte of `0x[0, k, ..t]` from a start, read at two spellings of one number: it is `0` from `0` and `k` from no successors over `0`. `/zero` proves the claim at `0`, conversion takes `#Nat(Succ(0, 0))` for the same number, so `/moved` states it there, and `#BytesSlice`'s rule for its start reads any `Succ` as one generator to step past, so the claim `/bad` takes it at is a false one.
-let /Cut: (
+def /Cut: (
     k: #ByteType,
     t: #BytesType,
     n: #NatType,
@@ -21,10 +21,10 @@ let /Cut: (
                 #NatLe(#NatAdd(n, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]))),
                 w));
 
-let /Claim: (v: #BytesType) -> Prop =
+def /Claim: (v: #BytesType) -> Prop =
     (v: #BytesType) => /sys/Bool/Holds(#BytesEql(v, 0x[0]));
 
-let /zero: (
+def /zero: (
     k: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(
@@ -37,7 +37,7 @@ let /zero: (
             #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
     ) => /sys/Bool/True/qed();
 
-let /moved: (
+def /moved: (
     k: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(
@@ -50,7 +50,7 @@ let /moved: (
             #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
     ) => /zero(k, t, @w);
 
-let /bad: (
+def /bad: (
     k: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(

@@ -2,10 +2,10 @@ use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Path, Io, Proc}
 use /std/internal/{Handle, Status, naming}
 use /std/ops/{Monad}
 use /std/Proc/{mod Pipe, asked}
-use /std/Proc/Pipe/{let Pipe}
+use /std/Proc/Pipe/{def Pipe}
 
 --- What this process holds of a child's stream wired as `s`: `Piped`, the end of its pipe, where it was piped, and nothing where the child shares this process's stream or reads the null device.
-pub let End(s: Proc/Stdio, Piped: Type) -> Type =>
+pub def End(s: Proc/Stdio, Piped: Type) -> Type =>
     match s | piped() => Piped | inherit() | null() => {} end;
 
 --- What this process writes a child's standard input through, the end of its pipe, until the scope the child was started in ends.
@@ -37,7 +37,7 @@ satisfy Io/Close(Sink) {
     close(i) => Io/close(i.0),
 }
 
-let finished(i: Sink) -> Io/Try(Io/Error, {}) =>
+def finished(i: Sink) -> Io/Try(Io/Error, {}) =>
     let () = Io/flush(i.0)!;
     Monad/lift(Io/close(i.0));
 
@@ -56,32 +56,32 @@ pub struct Child(input: Proc/Stdio, output: Proc/Stdio, errors: Proc/Stdio): Typ
     unsent: Io/Future(Io/Error),
 }
 
-let stdio_of(s: Proc/Stdio) -> Nat =>
+def stdio_of(s: Proc/Stdio) -> Nat =>
     match s
     | inherit() => /sys/stdio_mode/inherit
     | piped() => /sys/stdio_mode/pipe
     | null() => /sys/stdio_mode/null
     end;
 
-let env_entry(entry: {Bytes, Bytes}) -> Bytes =>
+def env_entry(entry: {Bytes, Bytes}) -> Bytes =>
     0x[..entry.0, '=', ..entry.1];
 
 --- Whether `key` can name an environment variable: something, and no `=`, which would end the name early in the `NAME=VALUE` entry it crosses as.
-let names_a_variable(key: Bytes) -> Bool =>
+def names_a_variable(key: Bytes) -> Bool =>
     match Bytes/is_empty(key)
     | true => false
     | false => Bool/not(Bytes/contains(key, '='))
     end;
 
 --- Nothing, or `unnamed_variable` for an entry whose key names no variable. Asked here, since a key that holds `=` crosses as a shorter name and a longer value.
-let env_checked(env: List({Bytes, Bytes})) -> Result(Io/Error, {}) =>
+def env_checked(env: List({Bytes, Bytes})) -> Result(Io/Error, {}) =>
     match List/all(env, (entry) => names_a_variable(entry.0))
     | true => Result/success(())
     | false => Result/failure(Io/Error/of(Io/Error/unnamed_variable()))
     end;
 
 -- What a stream wired as `s` holds of the handle the host answered for it: the end `over` makes of it where the stream was piped, and nothing where it was not, the answer naming no pipe then.
-let end_of(
+def end_of(
     @Piped: Type,
     s: Proc/Stdio,
     handle: Handle,
@@ -93,11 +93,11 @@ let end_of(
     end;
 
 -- What a program writes the pipe held of a child's input wired as `s` through, where it was piped.
-let written_through(s: Proc/Stdio, held: End(s, Handle)) -> End(s, Sink) =>
+def written_through(s: Proc/Stdio, held: End(s, Handle)) -> End(s, Sink) =>
     match s | piped() => Sink { held } | inherit() | null() => () end;
 
 -- What a program reads the pipe held of a child's stream wired as `s` through, where it was piped.
-let read_through(s: Proc/Stdio, held: End(s, Pipe)) -> End(s, Source) =>
+def read_through(s: Proc/Stdio, held: End(s, Pipe)) -> End(s, Source) =>
     match s | piped() => Source { held } | inherit() | null() => () end;
 
 --- Start a program from its arguments, a working directory or none for this process's, environment entries and a `/sys/stdio_mode` code for each standard stream: `ok` beside the child's handle and a handle for each stream, or the status of the failure.
@@ -109,11 +109,11 @@ foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
     stderr: Handle};
 
 --- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so a child outlives the scope it was started in only where this process may not signal it, which the scope's end does not say and `kill` does. The child arrives with a pipe for each stream `p` piped, in the one call that starts it, and its type says which those are. The disk is asked for its directory and its program first, which this waits for, and one cut meanwhile was never started. Nothing is started where the program could not be handed what `p` holds: `unnamed_variable` for an environment entry whose name is empty or holds `=`, and `zero_byte` for a zero byte in its path, an argument, its directory or an entry.
-pub let spawn(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
+pub def spawn(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     naming(asked(p), started(s, p));
 
 -- `p` started into `s`, as `spawn` says, by steps whose failures name nothing of their own.
-let started(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
+def started(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     let () = env_checked(p.env)!;
     let reply =
         proc_spawn(
@@ -139,7 +139,7 @@ let started(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p
     Io/Try/pure(c);
 
 --- What this process writes the child's standard input through: the pipe's end where it was piped, and nothing where it was not.
-pub let stdin(
+pub def stdin(
     @input: Proc/Stdio,
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
@@ -148,7 +148,7 @@ pub let stdin(
     written_through(input, c.to_stdin);
 
 --- What this process reads the child's standard output through: the pipe's end where it was piped, and nothing where it was not.
-pub let stdout(
+pub def stdout(
     @input: Proc/Stdio,
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
@@ -157,7 +157,7 @@ pub let stdout(
     read_through(output, c.from_stdout);
 
 --- What this process reads the child's standard error through: the pipe's end where it was piped, and nothing where it was not.
-pub let stderr(
+pub def stderr(
     @input: Proc/Stdio,
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
@@ -166,10 +166,10 @@ pub let stderr(
     read_through(errors, c.from_stderr);
 
 -- `act` done with what this process holds of a child's stream wired as `s`, where it was piped.
-let on_end(@Piped: Type, s: Proc/Stdio, held: End(s, Piped), act: (Piped) -> Io({})) -> Io({}) =>
+def on_end(@Piped: Type, s: Proc/Stdio, held: End(s, Piped), act: (Piped) -> Io({})) -> Io({}) =>
     match s | piped() => act(held) | inherit() | null() => Io/pure(()) end;
 
-let close_pipes(
+def close_pipes(
     @input: Proc/Stdio,
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
@@ -183,7 +183,7 @@ let close_pipes(
 foreign proc_kill(Handle) -> Nat;
 
 -- End the child if it still runs, then close its handle and its pipes. A failure to signal it is dropped, a scope's end having nobody to tell: `kill` answers it to a body that asks. The kill is the last use of the handle, and the host reaps the process whether or not anything waits for it.
-let release(
+def release(
     @input: Proc/Stdio,
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
@@ -194,7 +194,7 @@ let release(
     close_pipes(c);
 
 --- End the child if it still runs, and close its pipes: a read of one answers `closed` from then on, whatever a wait held of it. A child that has ended is ended already. One this process may not signal, as a program that took another user's identity is, fails the kill with `permission_denied`, and is left running with its pipes open.
-pub let kill(
+pub def kill(
     @input: Proc/Stdio,
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
@@ -210,7 +210,7 @@ pub let kill(
     Monad/lift(close_pipes(c));
 
 -- How a child ended, by the `code` and the `signal` of the reply that told it, or why the host could not tell, `settled` being how the reply did.
-let exit_told(code: Byte, signal: Nat, settled: Status/Settled) -> Io/Try(Io/Error, Proc/Exit) =>
+def exit_told(code: Byte, signal: Nat, settled: Status/Settled) -> Io/Try(Io/Error, Proc/Exit) =>
     let () = Status/answer(settled)!;
     Io/Try/pure(
         match signal == 0
@@ -222,7 +222,7 @@ let exit_told(code: Byte, signal: Nat, settled: Status/Settled) -> Io/Try(Io/Err
 foreign proc_wait(Handle) -> {status: Nat, code: Byte, signal: Nat};
 
 --- How the child of `h` ended, or why the host could not tell, once its handle is readable: asked again where the host still answers that it runs, since readiness is advisory.
-let exit_of(h: Handle) -> Io(Result(Io/Error, Proc/Exit)) =>
+def exit_of(h: Handle) -> Io(Result(Io/Error, Proc/Exit)) =>
     let () = Handle/wait(h, Handle/Interest/readable)!;
     Handle/retried(
         h,
@@ -232,7 +232,7 @@ let exit_of(h: Handle) -> Io(Result(Io/Error, Proc/Exit)) =>
         (reply, settled) => Io/Try/run(exit_told(reply.code, reply.signal, settled)));
 
 -- What is still held of the writes to a child's input handed on, and the pipe then closed, which is the end its reader reads. A child that stopped reading left the rest unread, which is its own to answer for, and an input the program closed has nothing to hand on; any other failure is left in `failed`.
-let hand_on(h: Handle, failed: Io/Future(Io/Error)) -> Io({}) =>
+def hand_on(h: Handle, failed: Io/Future(Io/Error)) -> Io({}) =>
     let handed = Io/Try/run(Io/flush(h))!;
     let () = Io/close(h)!;
     match handed
@@ -243,7 +243,7 @@ let hand_on(h: Handle, failed: Io/Future(Io/Error)) -> Io({}) =>
     end;
 
 --- How the child ended, waiting until it does. While this process waits for a child that talks to its user, or to write to one, and holds no terminal it took (`Tty/raw`), the keys that interrupt and quit, Ctrl-C and Ctrl-\, are the child's. Where one of them ends the child, by the same signal, this program is asked to end too, before it reads how the child ended; otherwise it goes on. A child talks to its user where it shares this process's standard input, or where its input is piped and it shares the standard output, as a pager does. One kept running beside this program's own work, a server among them, is wired `Stdio/null()` for its input, and the keys stay this program's. A piped input is finished meanwhile: what a write cut where it waited left held is handed on, and the child then reads the end, so one reading to the end of its input is not left waiting on the parent that waits on it. The wait is what ends the input, so what the child is to read is written before it: a write beside the wait may be answered `closed`, though its bytes were taken. What the child has not taken when it ends is dropped, which is no failure of the wait; any other failure to hand the input on is raised once the child has ended. What it writes to a piped output meanwhile is taken and held, so neither is a child left waiting on a pipe nobody reads, and a read of that output, after the wait or beside it, answers it in the order it was written. Memory alone bounds what is held: an output nobody will read is wired `Stdio/null()`.
-pub let wait(
+pub def wait(
     @input: Proc/Stdio,
     @output: Proc/Stdio,
     @errors: Proc/Stdio,

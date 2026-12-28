@@ -1,5 +1,5 @@
 use /std/{Int, Bool}
 
 --- `a` is below `b`: its successor is at most `b`. What `<` and `>` read through `Cmp`, so a strict bound is a loose one with its lesser side's successor.
-pub let lt(a: Int, b: Int) -> Bool =>
+pub def lt(a: Int, b: Int) -> Bool =>
     Int/le(a + +1, b);

@@ -11,8 +11,8 @@ fn prelude_monad_arr_binds() {
     let source = r#"
         use /std/{Nat, Str, List}
         use /std/ops/{Monad}
-        let l : List(Nat) = [1, 2];
-        let doubled : List(Nat) = Monad/bind(l, (x) => [x, x]);
+        def l : List(Nat) = [1, 2];
+        def doubled : List(Nat) = Monad/bind(l, (x) => [x, x]);
         /std/print(Nat/to_str(List/length(doubled)))
         "#;
 
@@ -22,7 +22,7 @@ fn prelude_monad_arr_binds() {
 // Whether an action is embedded is asked of every witness the unit declares: `run` sequences a `Box` action in an `Io` region, which is an embedding where both heads are monads and a mismatch where one is not. The answer is the same with `Monad(Box)` and `Lift(Box, Io)` written after `run` as before it — where it once followed which of them had elaborated, and the first order was refused, `Box(Nat)` against `Io(Nat)`.
 #[test]
 fn an_action_is_embedded_wherever_its_monads_witnesses_are_written() {
-    let run_ = "let run(n: Nat) -> Io(Nat) => let m = boxed(n)!; Io/pure(m);";
+    let run_ = "def run(n: Nat) -> Io(Nat) => let m = boxed(n)!; Io/pure(m);";
     let witnesses = r#"satisfy Monad(Box) { pure(@_, a) => Box { value = a }, bind(@_, @_, m, f) => f(m.value) }
         satisfy Lift(Box, Io) { lift(@_, m) => Io/pure(m.value) }"#;
     let program = |first: &str, second: &str| {
@@ -32,10 +32,10 @@ fn an_action_is_embedded_wherever_its_monads_witnesses_are_written() {
             use /std/ops/{Monad}
             use /std/ops/Monad/{Lift}
             pub struct Box(A: Type): pub Type { value: A }
-            let boxed(n: Nat) -> Box(Nat) => Box { value = n };
+            def boxed(n: Nat) -> Box(Nat) => Box { value = n };
             ${first}
             ${second}
-            let main() -> Io({}) => let n = run(3)!; /std/print(Nat/to_str(n));
+            def main() -> Io({}) => let n = run(3)!; /std/print(Nat/to_str(n));
             main()
             "#,
             first,
@@ -53,7 +53,7 @@ fn monadic_sugar_binds_through_the_concept() {
     let source = r#"
         use /std/{Nat, Str, Option}
         use /std/ops/{Monad}
-        pub let chain(a : Option(Nat), b : Option(Nat)) -> Option(Nat) =>
+        pub def chain(a : Option(Nat), b : Option(Nat)) -> Option(Nat) =>
             let x = a!;
             let y = b!;
             Monad/pure(Nat/add(x, y));
@@ -69,10 +69,10 @@ fn bang_works_in_monad_generic_code() {
     let source = r#"
         use /std/ops/{Monad}
         use /std/{Nat, Str, Option, List}
-        pub let add_both(@M : (Type) -> Type, use Monad(M), a : M(Nat), b : M(Nat)) -> M(Nat) =>
+        pub def add_both(@M : (Type) -> Type, use Monad(M), a : M(Nat), b : M(Nat)) -> M(Nat) =>
             Monad/pure(a! + b!);
-        let o : Option(Nat) = add_both(Option/some(20), Option/some(22));
-        let l : List(Nat) = add_both([1, 2], [10]);
+        def o : Option(Nat) = add_both(Option/some(20), Option/some(22));
+        def l : List(Nat) = add_both([1, 2], [10]);
         /std/print(Str/concat(
             Nat/to_str(Option/unwrap_or(o, 0)),
             Nat/to_str(List/length(l))))
@@ -97,7 +97,7 @@ fn a_bang_sequences_in_a_two_parameter_monad_region() {
                 | wrap(a) => f(a)
                 end,
         }
-        pub let prog() -> Box(Str, Nat) =>
+        pub def prog() -> Box(Str, Nat) =>
             let v = Monad/pure(3)!;
             Monad/pure(Nat/add(v, v));
         let out =
@@ -114,19 +114,19 @@ fn a_bang_sequences_in_a_two_parameter_monad_region() {
 const LARGE_PAYLOAD: &str = r#"
     use /std/{Str, Nat, List, Result}
     use /std/ops/{Monad}
-    pub let walk(x: Result(Str, Type), n: List(Str)) -> Result(Str, Type) =>
+    pub def walk(x: Result(Str, Type), n: List(Str)) -> Result(Str, Type) =>
         match n
         | [] => x
         | [_, .._] =>
             let t = x!;
             Result/success(t)
         end;
-    pub let flat(x: Result(Str, Type)) -> Result(Str, Type) =>
+    pub def flat(x: Result(Str, Type)) -> Result(Str, Type) =>
         let t = x!;
         Result/success(t);
-    pub let spelled(x: Result(Str, Type)) -> Result(Str, Type) =>
+    pub def spelled(x: Result(Str, Type)) -> Result(Str, Type) =>
         Monad/bind(x, (t) => Result/success(t));
-    let tag(r: Result(Str, Type)) -> Str =>
+    def tag(r: Result(Str, Type)) -> Str =>
         match r
         | success(_) => "s"
         | failure(_) => "f"
@@ -153,7 +153,7 @@ fn a_bang_sequences_a_large_payload() {
 fn a_large_payload_binds_without_the_witness() {
     let source = format!(
         r#"{LARGE_PAYLOAD}
-        let direct(x: Result(Str, Type)) -> Result(Str, Type) => Result/bind(x, (t) => Result/success(t));
+        def direct(x: Result(Str, Type)) -> Result(Str, Type) => Result/bind(x, (t) => Result/success(t));
         /std/print(Str/flatten([tag(direct(Result/success(Nat))), tag(direct(Result/failure("refused")))]))
         "#
     );
@@ -262,8 +262,8 @@ impl Region {
             ${declares}
             use /std/{${uses}}
             use /std/ops/{Monad}
-            let small(n: Nat) -> ${small} => ${pure}(n);
-            let large(n: Nat) -> ${large} => ${pure}(Nat);
+            def small(n: Nat) -> ${small} => ${pure}(n);
+            def large(n: Nat) -> ${large} => ${pure}(Nat);
             ${declarations}
             /std/print("bound")
             "#,
@@ -288,13 +288,13 @@ impl Region {
     fn big(&self, spelling: Spelling) -> String {
         let body = self.sequenced(spelling, "small(n)", &format!("{}(Nat)", self.pure));
 
-        self.program(&format!("pub let big(n: Nat) -> {} => {body};", self.large))
+        self.program(&format!("pub def big(n: Nat) -> {} => {body};", self.large))
     }
 
     fn one_declaration(&self, spelling: Spelling) -> String {
         let body = self.sequenced(spelling, "large(n)", &format!("{}(n)", self.pure));
 
-        format!("pub let one(n: Nat) -> {} => {body};", self.small)
+        format!("pub def one(n: Nat) -> {} => {body};", self.small)
     }
 
     // A small region binding a large action.
@@ -307,7 +307,7 @@ impl Region {
         let Region { small, pure, .. } = self;
 
         self.program(&format!(
-            "pub let both(n: Nat) -> {small} => let _ = small(n)!; let _ = large(n)!; {pure}(n);"
+            "pub def both(n: Nat) -> {small} => let _ = small(n)!; let _ = large(n)!; {pure}(n);"
         ))
     }
 
@@ -316,7 +316,7 @@ impl Region {
         let body = self.sequenced(spelling, "large(n)", &format!("{}(Type)", self.pure));
 
         self.program(&format!(
-            "pub let huge(n: Nat) -> {} => {body};",
+            "pub def huge(n: Nat) -> {} => {body};",
             self.large
         ))
     }
@@ -328,7 +328,7 @@ impl Region {
 
         self.program(&format!(
             "{one}
-            pub let pick(b: Bool, n: Nat) -> {small} =>
+            pub def pick(b: Bool, n: Nat) -> {small} =>
                 match b | true => one(n) | false => small(n) end;"
         ))
     }
@@ -414,9 +414,9 @@ fn a_region_binds_actions_at_two_levels() {
 fn a_family_takes_nominal_instances_at_two_payloads() {
     let through = r#"
         use /std/{Str, Nat, Result}
-        let small(n: Nat) -> Result(Str, Nat) => Result/success(n);
-        let through(F: (Type) -> Type, x: F(Nat), y: F(Type)) -> Nat => 0;
-        let probe(n: Nat) -> Nat => through((A) => Result(Str, A), small(n), Result/success(Nat));
+        def small(n: Nat) -> Result(Str, Nat) => Result/success(n);
+        def through(F: (Type) -> Type, x: F(Nat), y: F(Type)) -> Nat => 0;
+        def probe(n: Nat) -> Nat => through((A) => Result(Str, A), small(n), Result/success(Nat));
         /std/print("bound")
         "#;
 
@@ -446,8 +446,8 @@ fn a_transformers_own_bind_takes_a_larger_region_over_a_bare_base_monad() {
             r#"
             ${over}
             use /std/{Str, Nat, Io, Option}
-            let small(n: Nat) -> Over(${base}, Str, Nat) => Over/pure(n);
-            pub let big(n: Nat) -> Over(${base}, Str, Type) => Over/bind(small(n), (_) => Over/pure(Nat));
+            def small(n: Nat) -> Over(${base}, Str, Nat) => Over/pure(n);
+            pub def big(n: Nat) -> Over(${base}, Str, Type) => Over/bind(small(n), (_) => Over/pure(Nat));
             /std/print("bound")
             "#,
             over = OVER,

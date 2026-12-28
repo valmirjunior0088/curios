@@ -9,10 +9,10 @@ fn a_call_matched_beside_a_guard_runs_whether_or_not_the_guard_holds() {
         r#"
     use /std/{Nat, Eq, print}
 
-    let down(n : Nat) -> Nat =>
+    def down(n : Nat) -> Nat =>
         match | 0 < n => down(n - 1) * 0 + 1 | _ => 0 end;
 
-    let counted : Eq()(Nat, Nat) = match down(3) | 0 => Eq/refl() | _ => Eq/refl() end;
+    def counted : Eq()(Nat, Nat) = match down(3) | 0 => Eq/refl() | _ => Eq/refl() end;
 
     print(Nat/to_str(down(3)))
     "#,
@@ -34,11 +34,11 @@ const HANDED: &str = r#"
 
     induct Empty : Type end
 
-    let refute(e : Empty) -> False => match e end;
+    def refute(e : Empty) -> False => match e end;
 
-    let cast(@A : Type, @B : Type, p : Eq()(A, B), a : A) -> B => match p | refl() => a end;
+    def cast(@A : Type, @B : Type, p : Eq()(A, B), a : A) -> B => match p | refl() => a end;
 
-    pub let forged(f : (Nat) -> Empty, n : Nat) -> Str =>
+    pub def forged(f : (Nat) -> Empty, n : Nat) -> Str =>
         match n
         | 0 => "computed first"
         | _ =>
@@ -50,7 +50,7 @@ const HANDED: &str = r#"
     "#;
 
 /// [`HANDED`]'s refutation, which the edits below write another way.
-const REFUTE: &str = "let refute(e : Empty) -> False => match e end;";
+const REFUTE: &str = "def refute(e : Empty) -> False => match e end;";
 
 /// What [`HANDED`]'s `forged` is handed.
 const HANDED_AT: &str = "f : (Nat) -> Empty";
@@ -67,14 +67,14 @@ fn a_proof_may_take_apart_what_a_function_it_was_handed_answers() {
         vec![
             (
                 REFUTE,
-                "let refute(g : (Nat) -> Empty) -> False => match g(0) end;",
+                "def refute(g : (Nat) -> Empty) -> False => match g(0) end;",
             ),
             (COMPUTED, "cast(match refute(f) end, 5)"),
         ],
         vec![
             (
                 REFUTE,
-                "let lemma(e : Empty) -> Eq()(Nat, Str) => match e end;\n\n    struct Kept : Type { n : Nat, ok : Eq()(Nat, Str) }",
+                "def lemma(e : Empty) -> Eq()(Nat, Str) => match e end;\n\n    struct Kept : Type { n : Nat, ok : Eq()(Nat, Str) }",
             ),
             (
                 COMPUTED,
@@ -84,21 +84,21 @@ fn a_proof_may_take_apart_what_a_function_it_was_handed_answers() {
         vec![
             (
                 REFUTE,
-                "let lemma(e : Empty) -> Eq()(Nat, Str) => match e end;\n\n    struct Kept : Type { n : Nat, ok : Eq()(Nat, Str) }\n\n    let use_it(r : Kept) -> Str => cast(r.ok, r.n);",
+                "def lemma(e : Empty) -> Eq()(Nat, Str) => match e end;\n\n    struct Kept : Type { n : Nat, ok : Eq()(Nat, Str) }\n\n    def use_it(r : Kept) -> Str => cast(r.ok, r.n);",
             ),
             (COMPUTED, "use_it(Kept { n = 5, ok = lemma(f(n)) })"),
         ],
         vec![
             (
                 REFUTE,
-                "let refute(@A : Type, g : (Nat) -> A, same : Eq()(A, Empty)) -> False => match cast(same, g(0)) end;",
+                "def refute(@A : Type, g : (Nat) -> A, same : Eq()(A, Empty)) -> False => match cast(same, g(0)) end;",
             ),
             (COMPUTED, "cast(match refute(f, Eq/refl()) end, 5)"),
         ],
         vec![
             (
                 REFUTE,
-                "let refute(@P : Prop, law : (e : Empty) -> P, g : (Nat) -> Empty) -> P => law(g(0));",
+                "def refute(@P : Prop, law : (e : Empty) -> P, g : (Nat) -> Empty) -> P => law(g(0));",
             ),
             (
                 COMPUTED,
@@ -111,7 +111,7 @@ fn a_proof_may_take_apart_what_a_function_it_was_handed_answers() {
     program
         .refused(&[(
             "print(\"computed first\")",
-            "let spin(k : Nat) -> Empty => spin(k);\n\n    print(forged(spin, 1))",
+            "def spin(k : Nat) -> Empty => spin(k);\n\n    print(forged(spin, 1))",
         )])
         .for_no_value("/spin");
 }
@@ -124,11 +124,11 @@ fn a_law_may_be_handed_what_a_handed_function_answers() {
     use /std/{Eq, print}
     use /std/ops/{Add, Number}
 
-    pub let applied(@A : Type, @P : (A) -> Prop, law : (a : A) -> P(a), f : (A) -> A, x : A) -> P(f(x)) => law(f(x));
+    pub def applied(@A : Type, @P : (A) -> Prop, law : (a : A) -> P(a), f : (A) -> A, x : A) -> P(f(x)) => law(f(x));
 
     pub concept Unital(A : Type, use Add(A), use Number(A)) : Prop { add_zero(x : A) -> Eq()(x + 0, x) }
 
-    pub let summed(@A : Type, use Add(A), use Number(A), use Unital(A), x : A, y : A) -> Eq()(x + y + 0, x + y) =>
+    pub def summed(@A : Type, use Add(A), use Number(A), use Unital(A), x : A, y : A) -> Eq()(x + y + 0, x + y) =>
         Unital/add_zero(x + y);
 
     print("cited")
@@ -139,10 +139,10 @@ fn a_law_may_be_handed_what_a_handed_function_answers() {
 
 /// [`HANDED`] made by `edits` into a program whose `forged` refutes a function it is handed, accepted whatever function the program hands; and with `looped` declared, a recursion answering what such a function does, refused at `at` for building no value of what it answers.
 fn refuted_of_any_function_handed(edits: &[(&str, &str)], looped: &str, at: &str) {
-    let declared = fill!("${looped}\n\n    pub let forged(", looped);
+    let declared = fill!("${looped}\n\n    pub def forged(", looped);
     control(HANDED, b"computed first")
         .edited(edits, b"computed first")
-        .refused(&[("pub let forged(", declared.as_str())])
+        .refused(&[("pub def forged(", declared.as_str())])
         .for_no_value(at);
 }
 
@@ -150,7 +150,7 @@ fn refuted_of_any_function_handed(edits: &[(&str, &str)], looped: &str, at: &str
 const NEVER: &str = "struct Never : Type { n : Nat, ok : Holds(n < 0) }";
 
 /// A recursion answering a `Never`, which the program could hand a lemma refuting it.
-const LOOPED_NEVER: &str = "let never(k : Nat) -> Never => never(k);";
+const LOOPED_NEVER: &str = "def never(k : Nat) -> Never => never(k);";
 
 // A proof field projected out of what a function answers may be taken apart: no value builds a `Never`, so no recursion answers one, and the function handed returns.
 #[test]
@@ -161,7 +161,7 @@ fn a_proof_field_of_what_a_parameter_answers_is_taken_apart() {
             (
                 REFUTE,
                 &fill!(
-                    "${never}\n\n    let refute(g : (Nat) -> Never) -> False => g(0).ok;",
+                    "${never}\n\n    def refute(g : (Nat) -> Never) -> False => g(0).ok;",
                     never = NEVER
                 ),
             ),
@@ -179,12 +179,12 @@ fn a_proof_field_of_what_a_call_builds_from_a_parameter_is_taken_apart() {
     for (lemmas, built) in [
         ("", "List/map(xs, g)"),
         (
-            "let mine(xs : List(Nat), g : (Nat) -> Never) -> List(Never) =>\n        match xs | [] => [] | [h, ..t] => [g(h), ..mine(t, g)] end;\n\n    ",
+            "def mine(xs : List(Nat), g : (Nat) -> Never) -> List(Never) =>\n        match xs | [] => [] | [h, ..t] => [g(h), ..mine(t, g)] end;\n\n    ",
             "mine(xs, g)",
         ),
     ] {
         let refute = fill!(
-            "${never}\n\n    ${lemmas}let refute(xs : List(Nat), g : (Nat) -> Never, at : Holds(0 < List/length(${built}))) -> False =>\n        List/get(${built}, 0, @at).ok;",
+            "${never}\n\n    ${lemmas}def refute(xs : List(Nat), g : (Nat) -> Never, at : Holds(0 < List/length(${built}))) -> False =>\n        List/get(${built}, 0, @at).ok;",
             never = NEVER,
             lemmas,
             built
@@ -226,14 +226,14 @@ fn what_is_typed_by_an_unreduced_fold_is_taken_apart() {
         ),
     ] {
         let lemma = fill!(
-            "${declared}let refute(g : (xs : List(Nat)) -> ${answer}) -> False => ${refute};",
+            "${declared}def refute(g : (xs : List(Nat)) -> ${answer}) -> False => ${refute};",
             declared,
             answer,
             refute
         );
         let handed = fill!("f : (xs : List(Nat)) -> ${answer}", answer);
         let looped = fill!(
-            "let handed(xs : List(Nat)) -> ${answer} => handed(xs);",
+            "def handed(xs : List(Nat)) -> ${answer} => handed(xs);",
             answer
         );
         refuted_of_any_function_handed(
@@ -260,7 +260,7 @@ fn a_payload_of_what_a_parameter_answers_is_taken_apart() {
         "let w = g(0);\n        match w | wrap(e) => match e end end",
     ] {
         let refute = fill!(
-            "induct Wrap : Type\n    | wrap(e : Empty)\n    end\n\n    let refute(g : (Nat) -> Wrap) -> False =>\n        ${body};",
+            "induct Wrap : Type\n    | wrap(e : Empty)\n    end\n\n    def refute(g : (Nat) -> Wrap) -> False =>\n        ${body};",
             body
         );
         refuted_of_any_function_handed(
@@ -269,7 +269,7 @@ fn a_payload_of_what_a_parameter_answers_is_taken_apart() {
                 (HANDED_AT, "f : (Nat) -> Wrap"),
                 (COMPUTED, "cast(match refute(f) end, 5)"),
             ],
-            "let wrapped(k : Nat) -> Wrap => wrapped(k);",
+            "def wrapped(k : Nat) -> Wrap => wrapped(k);",
             "/wrapped",
         );
     }
@@ -283,15 +283,15 @@ fn a_case_split_with_every_case_standing_on_a_handed_function_is_accepted() {
     use /std/{Nat, Str, Bool, print}
     use /std/Bool/{Holds}
 
-    let spin(k : Nat) -> Bool => spin(k);
+    def spin(k : Nat) -> Bool => spin(k);
 
-    let either(f : (Nat) -> Bool) -> Holds(true) =>
+    def either(f : (Nat) -> Bool) -> Holds(true) =>
         match f(0)
         | true => /std/Bool/True/qed()
         | false => /std/Bool/True/qed()
         end;
 
-    let kept(f : (Nat) -> Bool) -> Str =>
+    def kept(f : (Nat) -> Bool) -> Str =>
         let _ = either(f);
         "kept";
 
@@ -308,11 +308,11 @@ fn a_lemma_may_be_handed_what_a_function_answers() {
         r#"
     use /std/{Nat, Str, Eq, print}
 
-    let spin(k : Nat) -> Nat => spin(k);
+    def spin(k : Nat) -> Nat => spin(k);
 
-    let same(n : Nat) -> Eq()(n, n) => Eq/refl();
+    def same(n : Nat) -> Eq()(n, n) => Eq/refl();
 
-    let kept(f : (Nat) -> Nat) -> Str =>
+    def kept(f : (Nat) -> Nat) -> Str =>
         let _ = Eq/sym(same(f(0)));
         "kept";
 
@@ -335,7 +335,7 @@ fn a_constructor_of_the_programs_own_family_may_be_handed_what_a_function_answer
     | wrap(e : Empty)
     end
 
-    pub let kept(f : (Nat) -> Empty) -> Str =>
+    pub def kept(f : (Nat) -> Empty) -> Str =>
         let _ = Wrap/wrap(f(0));
         "kept";
 
@@ -355,7 +355,7 @@ fn a_proof_field_of_a_members_own_call_is_taken_apart() {
 
     struct Small : Type { n : Nat, below : Holds(n < 10) }
 
-    let small(k : Nat) -> Small =>
+    def small(k : Nat) -> Small =>
         match k
         | 0 => Small { n = 0, below = prove() }
         | pred + 1 => Small { n = small(pred).n, below = small(pred).below }
@@ -374,12 +374,12 @@ fn a_proof_projected_out_of_a_definition_handed_what_a_function_answers_is_accep
         r#"
     use /std/{Nat, Str, Eq, print}
 
-    let spin(k : Nat) -> Nat => spin(k);
+    def spin(k : Nat) -> Nat => spin(k);
 
-    let packed(@A : Type, a : A, b : A) -> {T : Type, left : T, proof : Eq(@T)(left, left)} =>
+    def packed(@A : Type, a : A, b : A) -> {T : Type, left : T, proof : Eq(@T)(left, left)} =>
         (A, a, Eq/refl());
 
-    let kept(f : (Nat) -> Nat, e : (Nat) -> Nat, n : Nat) -> Str =>
+    def kept(f : (Nat) -> Nat, e : (Nat) -> Nat, n : Nat) -> Str =>
         let _ = packed(f(n), e(n)).proof;
         "kept";
 
@@ -397,13 +397,13 @@ fn a_law_read_out_of_a_recursive_familys_refined_proof_is_typed_where_the_arm_re
     use /std/{Nat, Eq, List, print}
     use /std/Bool/{True}
 
-    let Agrees(l : List(Nat)) -> Prop =>
+    def Agrees(l : List(Nat)) -> Prop =>
         match l
         | [] => True
         | [_, ..r] => {(k : Nat) -> Eq()(k, k), Agrees(r)}
         end;
 
-    let flipped(l : List(Nat), agrees : Agrees(l)) -> True =>
+    def flipped(l : List(Nat), agrees : Agrees(l)) -> True =>
         match l
         | [] => True/qed()
         | [h, .._] =>
@@ -427,15 +427,15 @@ fn a_law_read_out_of_a_record_of_laws_may_be_handed_what_a_function_answers() {
 
     induct Empty : Type end
 
-    let refute(_ : (Nat) -> Empty, e : Empty) -> False => match e end;
+    def refute(_ : (Nat) -> Empty, e : Empty) -> False => match e end;
 
     struct Laws : Prop { absurd : ((Nat) -> Empty, Empty) -> False }
 
-    let laws : Laws = Laws { absurd = refute };
+    def laws : Laws = Laws { absurd = refute };
 
-    let by_field(f : (Nat) -> Empty, e : Empty) -> False => match laws.absurd(f, e) end;
+    def by_field(f : (Nat) -> Empty, e : Empty) -> False => match laws.absurd(f, e) end;
 
-    pub let kept(f : (Nat) -> Empty) -> Str =>
+    pub def kept(f : (Nat) -> Empty) -> Str =>
         let _ = (e : Empty) => by_field(f, e);
         "read as a law";
 
@@ -458,7 +458,7 @@ const WITNESSED: &str = r#"
 
     induct Empty : Type end
 
-    let flip(_ : Empty, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n) => Eq/sym(e);
+    def flip(_ : Empty, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n) => Eq/sym(e);
 
     concept Flipped(A : Type): Prop {
         flipped(held : A, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n),
@@ -468,7 +468,7 @@ const WITNESSED: &str = r#"
         flipped = flip,
     }
 
-    let read(f : (Nat) -> Empty, n : Nat, m : Nat, e : Eq()(n, m)) -> Eq()(0, 0) =>
+    def read(f : (Nat) -> Empty, n : Nat, m : Nat, e : Eq()(n, m)) -> Eq()(0, 0) =>
         let refl() = Flipped/flipped(f(0), e);
         Eq/refl();
 
@@ -480,8 +480,8 @@ const WITNESSED: &str = r#"
 fn a_law_read_out_of_a_witness_may_take_apart_what_a_function_answers() {
     control(WITNESSED, b"read as its lemma").edited(
         &[(
-            "let flip(_ : Empty, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n) => Eq/sym(e);",
-            "let flip(held : Empty, @n : Nat, @m : Nat, _ : Eq()(n, m)) -> Eq()(m, n) => match held end;",
+            "def flip(_ : Empty, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n) => Eq/sym(e);",
+            "def flip(held : Empty, @n : Nat, @m : Nat, _ : Eq()(n, m)) -> Eq()(m, n) => match held end;",
         )],
         b"read as its lemma",
     );
@@ -494,13 +494,13 @@ const CARRIED: &str = r#"
 
     induct Empty : Type end
 
-    let Kind(b : Bool) -> Type => match b | true => Nat | false => Empty end;
+    def Kind(b : Bool) -> Type => match b | true => Nat | false => Empty end;
 
-    let kept(@A : Type, @B : Type, _ : List(A), _ : (A) -> B, @b : Bool, kind : Kind(b)) -> Kind(b) => kind;
+    def kept(@A : Type, @B : Type, _ : List(A), _ : (A) -> B, @b : Bool, kind : Kind(b)) -> Kind(b) => kind;
 
-    let weaken(n : Nat, k : Nat, p : Holds(n <= k)) -> Holds(n <= k + 1) => prove();
+    def weaken(n : Nat, k : Nat, p : Holds(n <= k)) -> Holds(n <= k + 1) => prove();
 
-    let clashing(
+    def clashing(
         @A : Type,
         @B : Type,
         xs : List(A),
@@ -534,13 +534,13 @@ const CARRIED_UNDER_A_LAMBDA: &str = r#"
 
     induct Empty : Type end
 
-    let Kind(b : Bool) -> Type => match b | true => Nat | false => Empty end;
+    def Kind(b : Bool) -> Type => match b | true => Nat | false => Empty end;
 
-    let kept(@A : Type, @B : Type, _ : List(A), _ : (A) -> B, @b : Bool, kind : Kind(b)) -> Kind(b) => kind;
+    def kept(@A : Type, @B : Type, _ : List(A), _ : (A) -> B, @b : Bool, kind : Kind(b)) -> Kind(b) => kind;
 
-    let weaken(n : Nat, k : Nat, p : Holds(n <= k)) -> Holds(n <= k + 1) => prove();
+    def weaken(n : Nat, k : Nat, p : Holds(n <= k)) -> Holds(n <= k + 1) => prove();
 
-    let clashing(
+    def clashing(
         @A : Type,
         @B : Type,
         xs : List(A),

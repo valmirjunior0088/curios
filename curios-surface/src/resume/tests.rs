@@ -72,7 +72,7 @@ fn a_source_of_the_tree_reads_the_same_at_the_margin_of_a_closed_module() {
             continue;
         };
         let within = format!(
-            "mod m {{\n    let first : Nat = 1;\n{}\n}}\n",
+            "mod m {{\n    def first : Nat = 1;\n{}\n}}\n",
             at_the_margin(&text)
         )
         .parse::<Module>()
@@ -159,11 +159,11 @@ fn a_broken_item_may_have_declared_what_its_first_word_does_where_its_name_was_n
 #[test]
 fn a_broken_item_whose_name_was_read_lost_the_members_of_its_namespace_and_nothing_else() {
     for (text, expected) in [
-        ("pub let x : Nat = 1 1;\n", NOTHING),
+        ("pub def x : Nat = 1 1;\n", NOTHING),
         ("pub struct T: pub Type { a: Nat, b: }\n", NOTHING),
         ("test adds => 1 1;\n", NOTHING),
         // A private `let` is an item once it states its type, so the one before it, its value left out, passes over neither.
-        ("let x : Nat =\nlet y : Nat\n", NOTHING),
+        ("def x : Nat =\ndef y : Nat\n", NOTHING),
         (
             "pub induct Tree: pub Type | leaf() | node(Nat end\n",
             MEMBERS,
@@ -186,12 +186,15 @@ fn a_broken_item_whose_name_was_read_lost_the_members_of_its_namespace_and_nothi
 fn a_head_that_may_stand_in_the_text_of_a_broken_item_adds_what_its_word_declares() {
     for (text, expected) in [
         // Past a `;`, a `}` and an `end` on its line.
-        ("let x : Nat = 1 1; let y : Nat = 2;\n", A_NAME),
         (
-            "let x : Nat = 1 1; satisfy Show(One) { show(x) => x }\n",
+            "def x : Nat = 1 1; concept Y(A: Type): Type { a: A }\n",
+            A_NAME,
+        ),
+        (
+            "def x : Nat = 1 1; satisfy Show(One) { show(x) => x }\n",
             A_WITNESS,
         ),
-        ("struct T: Type { a: } let y : Nat = 2;\n", A_NAME),
+        ("struct T: Type { a: } def y : Nat = 2;\n", A_NAME),
         (
             "induct T: Type | a(+) end satisfy Show(One) { show(x) => x }\n",
             Lost {
@@ -200,22 +203,22 @@ fn a_head_that_may_stand_in_the_text_of_a_broken_item_adds_what_its_word_declare
             },
         ),
         // A `mod` written after it, which says that a file is the unit's.
-        ("let x : Nat = 1 mod area\n", ANYTHING),
+        ("def x : Nat = 1 mod area\n", ANYTHING),
         // Within a bracket nothing closes.
-        ("let x : Nat = f(1; let y : Nat = 2;\n", A_NAME),
+        ("def x : Nat = f(1; let y : Nat = 2;\n", A_NAME),
         // Where the reading failed, a `;` left out.
-        ("let x : Nat = 1 let y : Nat = 2;\n", A_NAME),
+        ("def x : Nat = 1 let y : Nat = 2;\n", A_NAME),
         // At the start of a line, where the module's first item shares its own and tells none by its margin.
-        ("mod m { let x : Nat = 1 1;\nlet y : Nat = 2; }\n", A_NAME),
+        ("mod m { def x : Nat = 1 1;\ndef y : Nat = 2; }\n", A_NAME),
         // At the margin, where the reading passes over a `let` that commits to nothing.
-        ("let x : Nat =\nlet y\n", A_NAME),
-        ("  let x : Nat =\nlet y\n  ", A_NAME),
+        ("def x : Nat =\nlet y\n", A_NAME),
+        ("  def x : Nat =\nlet y\n  ", A_NAME),
         // And deeper than the first item, where the word is never a body's.
-        ("let x : Nat = 1 1;\n  pub let y : Nat = 2;\n", A_NAME),
-        ("let x : Nat = 1 1;\n  use /std/{Nat};\n", A_NAME),
+        ("def x : Nat = 1 1;\n  pub def y : Nat = 2;\n", A_NAME),
+        ("def x : Nat = 1 1;\n  use /std/{Nat};\n", A_NAME),
     ] {
         assert_eq!(
-            lost(&format!("{text}let z : Nat = 3;\n")),
+            lost(&format!("{text}def z : Nat = 3;\n")),
             expected,
             "{text}"
         );
@@ -226,10 +229,10 @@ fn a_head_that_may_stand_in_the_text_of_a_broken_item_adds_what_its_word_declare
 #[test]
 fn a_word_that_heads_an_item_where_none_could_begin_adds_nothing() {
     for text in [
-        "let x : Nat = 1 1 + let;\n",
-        "let x : Nat = f(\"; let y : Nat = 2;\") 1;\n",
-        "let x : Nat = 1 1; -- ; let y : Nat = 2;\n",
-        "let x : Nat =\n    let a = 1;\n    let b = 2;\n    a b;\n",
+        "def x : Nat = 1 1 + let;\n",
+        "def x : Nat = f(\"; let y : Nat = 2;\") 1;\n",
+        "def x : Nat = 1 1; -- ; let y : Nat = 2;\n",
+        "def x : Nat =\n    let a = 1;\n    let b = 2;\n    a b;\n",
     ] {
         assert_eq!(lost(text), NOTHING, "{text}");
     }

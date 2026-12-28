@@ -52,7 +52,7 @@ fn a_parse_failure_is_one_error_at_the_offset_the_parser_stopped() {
 
 #[test]
 fn a_refused_type_is_one_error_at_the_term_refused() {
-    let reports = of("let _bad : /std/Nat = true;\n/std/print(\"\")");
+    let reports = of("def _bad : /std/Nat = true;\n/std/print(\"\")");
     let [report] = reports.as_slice() else {
         panic!("one diagnostic, got {reports:?}");
     };
@@ -74,7 +74,7 @@ fn a_refused_type_is_one_error_at_the_term_refused() {
 #[test]
 fn a_refusal_below_the_certifier_is_still_reported() {
     // Two values that name each other with no lambda between them: no forcing order satisfies them, and the erased verifier is what says so.
-    let knotted = of("let _a : /std/Nat = _b;\nlet _b : /std/Nat = _a;\n/std/print(\"\")");
+    let knotted = of("def _a : /std/Nat = _b;\ndef _b : /std/Nat = _a;\n/std/print(\"\")");
     let [report] = knotted.as_slice() else {
         panic!("one diagnostic, got {knotted:?}");
     };
@@ -90,7 +90,7 @@ fn a_refusal_below_the_certifier_is_still_reported() {
 
 #[test]
 fn every_goal_is_its_own_record_at_its_own_occurrence() {
-    let reports = of("let _m : /std/Nat = ?;\nlet _n : /std/Nat = ?;\n/std/print(\"\")");
+    let reports = of("def _m : /std/Nat = ?;\ndef _n : /std/Nat = ?;\n/std/print(\"\")");
     let [first, second] = reports.as_slice() else {
         panic!("two goals, got {reports:?}");
     };
@@ -127,11 +127,11 @@ fn a_lint_is_its_own_record_at_the_word() {
 /// The lowering decides a lint, so a program that lowers reports its lints beside whatever elaboration then said — after it, since the verdict is what a reader acts on first.
 #[test]
 fn lints_are_reported_after_a_goal_and_after_an_error() {
-    let reports = of("use /std/{Bool}\nlet _m : /std/Nat = ?;\n/std/print(\"\")");
+    let reports = of("use /std/{Bool}\ndef _m : /std/Nat = ?;\n/std/print(\"\")");
     let severities = reports.iter().map(|r| r.severity).collect::<Vec<_>>();
     assert_eq!(severities, [Severity::Goal, Severity::Lint]);
 
-    let reports = of("use /std/{Bool}\nlet _m : /std/Nat = true;\n/std/print(\"\")");
+    let reports = of("use /std/{Bool}\ndef _m : /std/Nat = true;\n/std/print(\"\")");
     let severities = reports.iter().map(|r| r.severity).collect::<Vec<_>>();
     assert_eq!(severities, [Severity::Error, Severity::Lint]);
 }
@@ -139,7 +139,7 @@ fn lints_are_reported_after_a_goal_and_after_an_error() {
 /// A binder only a proof the elaborator wrote reads is used: `p` is read by the proof `prove` stands for and `q` by nothing, and that holds beside an error elsewhere as beside none.
 #[test]
 fn a_binder_only_a_proof_the_elaborator_wrote_reads_is_not_reported() {
-    let credited = "use /std/{Nat, prove} use /std/Bool/{Holds}\nlet _f(i: Nat, n: Nat, p: Holds(i < n), q: Holds(i < 3)) -> Holds(i <= n) => prove();\n";
+    let credited = "use /std/{Nat, prove} use /std/Bool/{Holds}\ndef _f(i: Nat, n: Nat, p: Holds(i < n), q: Holds(i < 3)) -> Holds(i <= n) => prove();\n";
     let lints = |source: &str| {
         of(source)
             .into_iter()
@@ -151,7 +151,7 @@ fn a_binder_only_a_proof_the_elaborator_wrote_reads_is_not_reported() {
 
     assert_eq!(lints(&format!("{credited}/std/print(\"\")")), only_q);
     assert_eq!(
-        lints(&format!("{credited}let _m : Nat = true;\n/std/print(\"\")")),
+        lints(&format!("{credited}def _m : Nat = true;\n/std/print(\"\")")),
         only_q
     );
 }
@@ -159,7 +159,7 @@ fn a_binder_only_a_proof_the_elaborator_wrote_reads_is_not_reported() {
 /// A telescope's binder nothing reads is no unused binder, though it is kept where it stands: a family's parameter, a payload's binder and a function type's parameter.
 #[test]
 fn a_telescopes_binder_nothing_reads_is_not_reported() {
-    let telescopes = "induct _Shape(A: Type, Spare: Type): Type\n| dot(size: /std/Nat)\nend\nlet _apply(f: (x: /std/Nat) -> /std/Nat) -> /std/Nat => f(1);\n/std/print(\"\")";
+    let telescopes = "induct _Shape(A: Type, Spare: Type): Type\n| dot(size: /std/Nat)\nend\ndef _apply(f: (x: /std/Nat) -> /std/Nat) -> /std/Nat => f(1);\n/std/print(\"\")";
 
     let reports = of(telescopes);
     assert!(reports.is_empty(), "{reports:?}");
@@ -168,7 +168,7 @@ fn a_telescopes_binder_nothing_reads_is_not_reported() {
 /// A program that does not lower has nothing to read lints off: the error alone.
 #[test]
 fn a_program_that_does_not_lower_reports_the_error_alone() {
-    let reports = of("use /std/{Nope}\nlet x : /std/Nat = 1;\n/std/print(\"\")");
+    let reports = of("use /std/{Nope}\ndef x : /std/Nat = 1;\n/std/print(\"\")");
     let severities = reports.iter().map(|r| r.severity).collect::<Vec<_>>();
     assert_eq!(severities, [Severity::Error]);
 }
@@ -180,7 +180,7 @@ fn a_library_reports_its_own_lints() {
     write(
         &root,
         "b/lib.crs",
-        "use /std/{Nat, Bool}\n\npub let one : Nat = 1;\n",
+        "use /std/{Nat, Bool}\n\npub def one : Nat = 1;\n",
     );
     let diagnostics = diagnostics(
         &Judging::default(),
@@ -210,7 +210,7 @@ fn a_refused_library_reports_its_lints_beside_the_refusal() {
     write(
         &root,
         "b/lib.crs",
-        "use /std/{Nat, Bool}\n\npub let one : Nat = \"a\";\n",
+        "use /std/{Nat, Bool}\n\npub def one : Nat = \"a\";\n",
     );
     let diagnostics = diagnostics(
         &Judging::default(),
@@ -274,7 +274,7 @@ fn a_library_reports_an_ill_typed_test_without_compiling_a_tail() {
 #[test]
 fn every_refusal_in_a_broken_file_is_listed() {
     let reports = of(
-        "let _a : /std/Nat = true;\nlet _b : /std/Nat = _a;\nlet _c : /std/Nat = false;\n/std/print(\"\")",
+        "def _a : /std/Nat = true;\ndef _b : /std/Nat = _a;\ndef _c : /std/Nat = false;\n/std/print(\"\")",
     );
     let [first, second] = reports.as_slice() else {
         panic!("two refusals, got {reports:?}");
@@ -288,7 +288,7 @@ fn every_refusal_in_a_broken_file_is_listed() {
 
 #[test]
 fn a_goal_beside_a_refusal_keeps_its_goal_severity() {
-    let reports = of("let _a : /std/Nat = true;\nlet _m : /std/Nat = ?;\n/std/print(\"\")");
+    let reports = of("def _a : /std/Nat = true;\ndef _m : /std/Nat = ?;\n/std/print(\"\")");
     let [refusal, goal] = reports.as_slice() else {
         panic!("a refusal and a goal, got {reports:?}");
     };
@@ -307,9 +307,9 @@ fn a_withheld_witness_leaves_its_consumers_silent() {
     let reports = of(concat!(
         "use /std/{Nat, Show, Str}\n\n",
         "pub struct Meters: pub Type { Nat }\n\n",
-        "pub let label(m: Meters) -> Str => ;\n\n",
+        "pub def label(m: Meters) -> Str => ;\n\n",
         "satisfy Show(Meters) {\n    show(m) => label(m),\n}\n\n",
-        "pub let render(m: Meters) -> Str => Show/show(m);\n\n",
+        "pub def render(m: Meters) -> Str => Show/show(m);\n\n",
         "/std/print(\"\")\n",
     ));
 
@@ -327,7 +327,7 @@ fn a_withheld_witness_leaves_its_consumers_silent() {
 /// A parse failure inside one declaration is that declaration's record, and the file is read past it: the refusal after it is reported beside it, at its own term.
 #[test]
 fn a_broken_declaration_is_reported_beside_the_declarations_after_it() {
-    let reports = of("let _a : /std/Nat = ;\nlet _c : /std/Nat = true;\n/std/print(\"\")");
+    let reports = of("def _a : /std/Nat = ;\ndef _c : /std/Nat = true;\n/std/print(\"\")");
     let [first, second] = reports.as_slice() else {
         panic!("two records, got {reports:?}");
     };

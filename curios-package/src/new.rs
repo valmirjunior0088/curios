@@ -77,7 +77,7 @@ pub fn scaffold(directory: &Path) -> Result<Vec<PathBuf>, Box<Report>> {
     // The program reads its own library rather than printing a literal, so the two files it starts with demonstrate the one thing a package *is*: a namespace mounted at its declared name. Neither file is named after the package, which is what keeps `use /hello/{message}` from reading `hello` twice for two different things.
     write(
         &library,
-        "use /std/{Str}\n\npub let message: Str =\n    \"Hello, world!\";\n",
+        "use /std/{Str}\n\npub def message: Str =\n    \"Hello, world!\";\n",
     )?;
     write(
         &program,

@@ -9,7 +9,7 @@ fn a_function_returning_test_sequences_assertions_and_io() {
         run_tests_program(
             r#"
         use /std/{Io, Test, print}
-        let check() -> Test({}) =>
+        def check() -> Test({}) =>
             let _ = Test/assert("the first check holds", true)!;
             let _ = print("before|")!;
             let _ = Io/yield()!;
@@ -49,7 +49,7 @@ fn a_try_that_fails_in_a_test_fails_it_with_its_error() {
             r#"
         use /std/{Nat, Str, Io, Test, print}
         use /std/ops/{Monad}
-        let io_error() -> Io/Try(Str, Nat) => Io/Try/raise("io error");
+        def io_error() -> Io/Try(Str, Nat) => Io/Try/raise("io error");
         test first =>
             let _ = io_error()!;
             Monad/lift(print("unreached"));
@@ -78,10 +78,10 @@ fn successful_payloads_flow_through_binding_and_identity_lifting() {
         run_tests_program(
             r#"
         use /std/{Nat, Test}
-        let answer() -> Test(Nat) =>
+        def answer() -> Test(Nat) =>
             let first = Test/pure(20)!;
             Test/pure(first + 1);
-        let check() -> Test({}) =>
+        def check() -> Test({}) =>
             let value = answer()!;
             let _ = Test/equal(value, 21)!;
             Test/assert("the value doubles to forty-two", value * 2 == 42);
@@ -99,8 +99,8 @@ fn a_test_can_inspect_expected_errors_as_data() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Test}
-        let refused() -> Io/Try(Str, Nat) => Io/Try/raise("expected refusal");
-        let check() -> Test({}) =>
+        def refused() -> Io/Try(Str, Nat) => Io/Try/raise("expected refusal");
+        def check() -> Test({}) =>
             let outcome = Io/Try/run(refused())!;
             match outcome
             | success(_) => Test/fail("unexpected success")

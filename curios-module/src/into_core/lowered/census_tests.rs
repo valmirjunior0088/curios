@@ -22,16 +22,16 @@ fn library(name: &str) -> (Temporary, PreparedText) {
         ),
         (
             "n.crs",
-            "use /lib/m/{C}\n\npub let through_use : Type = C/meth(@Type);\n",
+            "use /lib/m/{C}\n\npub def through_use : Type = C/meth(@Type);\n",
         ),
         ("p.crs", "pub use /lib/m/*\n"),
         (
             "q.crs",
-            "use /lib/p/{C}\n\npub let through_reexport : Type = C/meth(@Type);\n",
+            "use /lib/p/{C}\n\npub def through_reexport : Type = C/meth(@Type);\n",
         ),
         (
             "r.crs",
-            "pub let absolute : Type = /lib/m/C/meth(@Type);\n\npub let again : Type = absolute;\n",
+            "pub def absolute : Type = /lib/m/C/meth(@Type);\n\npub def again : Type = absolute;\n",
         ),
     ] {
         fs::write(root.join(path), text).unwrap();

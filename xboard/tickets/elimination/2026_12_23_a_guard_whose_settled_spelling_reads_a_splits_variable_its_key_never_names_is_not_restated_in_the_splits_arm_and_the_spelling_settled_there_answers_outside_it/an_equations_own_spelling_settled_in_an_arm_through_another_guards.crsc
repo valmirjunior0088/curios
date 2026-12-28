@@ -1,5 +1,5 @@
 -- As the program beside it, as a term. The certifier refuses `after`.
-let /F: (c: #BoolType) -> Type =
+def /F: (c: #BoolType) -> Type =
     (c: #BoolType) =>
         #{goal = Type} match c | false => #NatType | true => {} end;
 
@@ -9,14 +9,14 @@ induct /Got(R: #{level = u} Prop): #{level = u} Type
 | none()
 end
 
-let /k: (n: #NatType) -> #BoolType =
+def /k: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         (#{field = Struct(/std/ops/Cmp, 0)} /std/Nat/ord/witness~/std/ops/Cmp(Nat).0)(0, n);
 
-let /same: (b: #BoolType) -> #BoolType =
+def /same: (b: #BoolType) -> #BoolType =
     (b: #BoolType) => b;
 
-let /tri: (k: (#NatType) -> #BoolType, m: (#NatType) -> #BoolType) -> #BoolType =
+def /tri: (k: (#NatType) -> #BoolType, m: (#NatType) -> #BoolType) -> #BoolType =
     (k: (#NatType) -> #BoolType, m: (#NatType) -> #BoolType) =>
         #{goal = #BoolType} match k(0) | false => m(1) | true => m(0) end;
 
@@ -24,12 +24,12 @@ induct /Pack: Type
 | pack(c: #BoolType, h: (/F(c)) -> #NatType, p: /F(c), q: /F(c))
 end
 
-let /Told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> Prop =
+def /Told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> Prop =
     (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) =>
         #{goal = Prop, cases = {family = /Got}}
         match r | got(_e) => /sys/Bool/False | none() => /sys/Bool/True end;
 
-let /test: (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) -> #BoolType =
+def /test: (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) -> #BoolType =
     (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) =>
         #{goal = #BoolType, cases = {family = /Pack}}
         match e
@@ -46,13 +46,13 @@ let /test: (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) -> #Boo
         end;
 
 #{proof = true}
-let /told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> /Told(r) =
+def /told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> /Told(r) =
     (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) =>
         #{goal = /Told(r), cases = {family = /Got}}
         match r | got(e) => e | none() => /sys/Bool/True/qed() end;
 
 #{universe_context = {parameter_count = 1}}
-let /lemma: (
+def /lemma: (
     k: (#NatType) -> #BoolType,
     m: (#NatType) -> #BoolType,
     g: (#NatType) -> #{node = InductType} /Pack(),

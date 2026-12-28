@@ -16,7 +16,7 @@ satisfy Eql(Task) { eql(a, b) => a.rank == b.rank }
 "#;
 
 /// An equation crossed under a dictionary and its laws, whatever the type.
-const CROSSED: &str = "let crossed(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) => prove();";
+const CROSSED: &str = "def crossed(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) => prove();";
 
 /// A type with an equality and no laws answers `==`, and an equation at it is refused naming the laws it wants, with the equality known to hold or with nothing known: its own, those of a container of it, which rest on them, and those of a type variable under a premise on its equality alone. A type with no equality has no laws to name.
 #[test]
@@ -32,7 +32,7 @@ fn an_equality_without_laws_answers_and_proves_no_equation() {
     let refused = |binders: &str, at: &str, fact: &str| {
         error(&fill!(
             r#"${NAMES}
-            let _proved(${binders}a: ${at}, b: ${at}${fact}) -> Eq()(a, b) => prove();
+            def _proved(${binders}a: ${at}, b: ${at}${fact}) -> Eq()(a, b) => prove();
             print("unreachable")
             "#,
             NAMES,
@@ -74,13 +74,13 @@ fn an_equation_is_crossed_by_the_laws_beside_its_dictionary() {
         satisfy Eql(Point) { .. }
         satisfy Eql/Lawful(Point) { .. }
 
-        let copy: Eql(Nat) = Eql { eql(a, b) => a == b };
-        let copied: Eql/Lawful(Nat, use copy) =
+        def copy: Eql(Nat) = Eql { eql(a, b) => a == b };
+        def copied: Eql/Lawful(Nat, use copy) =
             Eql/Lawful { eq(a, b, h) => Eql/Lawful/eq(a, b, h), refl(a) => Eql/Lawful/refl(a) };
 
-        let _own(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => prove();
-        let _asked(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => crossed(a, b, h);
-        let _handed(a: Nat, b: Nat, h: Holds(Eql/eql(@_, use copy, a, b))) -> Eq()(a, b) =>
+        def _own(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => prove();
+        def _asked(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => crossed(a, b, h);
+        def _handed(a: Nat, b: Nat, h: Holds(Eql/eql(@_, use copy, a, b))) -> Eq()(a, b) =>
             crossed(@_, use copy, use copied, a, b, h);
 
         print("ok")
@@ -98,22 +98,22 @@ fn the_laws_of_one_dictionary_prove_nothing_of_another() {
     let wanted = "wanted: `Eql/Lawful(Nat, use loose)`";
     for (declared, expected) in [
         (
-            "let _one: Eq()(0, 1) = crossed(@Nat, use loose, 0, 1, True/qed());",
+            "def _one: Eq()(0, 1) = crossed(@Nat, use loose, 0, 1, True/qed());",
             wanted,
         ),
         (
-            "let _one: Eq()(0, 1) = crossed(@Nat, use loose, use _, 0, 1, True/qed());",
+            "def _one: Eq()(0, 1) = crossed(@Nat, use loose, use _, 0, 1, True/qed());",
             wanted,
         ),
         (
-            "let _laws: Eql/Lawful(Nat, use loose) = Eql/Lawful { eq(a, b, h) => Eq/refl(), refl(a) => True/qed() };",
+            "def _laws: Eql/Lawful(Nat, use loose) = Eql/Lawful { eq(a, b, h) => Eq/refl(), refl(a) => True/qed() };",
             "expected: `Eq(@Nat)(a, b)`",
         ),
     ] {
         let report = error(&fill!(
             r#"${NAMES}
             ${CROSSED}
-            let loose: Eql(Nat) = Eql { eql(a, b) => true };
+            def loose: Eql(Nat) = Eql { eql(a, b) => true };
             ${declared}
             print("unreachable")
             "#,
@@ -136,7 +136,7 @@ fn an_equation_over_refused_laws_leaves_the_report_to_them() {
         let report = error(&fill!(
             r#"${NAMES}
             satisfy Eql/Lawful(Task) { .. }
-            let _proved(a: ${at}, b: ${at}, h: Holds(a == b)) -> Eq()(a, b) => ${proof};
+            def _proved(a: ${at}, b: ${at}, h: Holds(a == b)) -> Eq()(a, b) => ${proof};
             print("unreachable")
             "#,
             NAMES,
@@ -164,14 +164,14 @@ fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
         // `b` is bound ahead of the call and given by a line of its own, so the lambda is read where it stands: one handed a premise over an argument its call may still give waits for that argument.
         fill!(
             r#"${NAMES}
-            let pick(@A: Type, use Eql(A), b: Bool) -> Eql(A) =>
+            def pick(@A: Type, use Eql(A), b: Bool) -> Eql(A) =>
                 match b
                 | true => Eql { eql(x, y) => x == y }
                 | false => Eql { eql(x, y) => false }
                 end;
-            let held(@b: Bool) -> Bool => b;
-            let holding(@A: Type, use Eql(A), b: Bool, body: (use Eql/Lawful(A, use pick(b))) -> Nat) -> Nat => 0;
-            let _row(A: Type, use Eql(A), x: ${at}, y: ${at}, h: Holds(x == y)) -> Nat =>
+            def held(@b: Bool) -> Bool => b;
+            def holding(@A: Type, use Eql(A), b: Bool, body: (use Eql/Lawful(A, use pick(b))) -> Nat) -> Nat => 0;
+            def _row(A: Type, use Eql(A), x: ${at}, y: ${at}, h: Holds(x == y)) -> Nat =>
                 let b = held();
                 ${ahead}
                 let answered = holding(@A, b, (use _) => let _p: Eq()(x, y) = prove(); 1);
@@ -222,8 +222,8 @@ fn laws_found_with_a_bound_undecided_are_waited_for() {
                 refl(a) => Eql/Lawful/refl(a.mark),
             }
 
-            let tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };
-            let _row(
+            def tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };
+            def _row(
                 k: Nat,
                 x: Tag(k),
                 y: Tag(k),
@@ -263,19 +263,19 @@ fn a_goal_on_an_equation_names_the_laws_it_wants() {
     let shown = |value: &str, known: &str| {
         let program = fill!(
             r#"${NAMES}
-            let pick(@A: Type, use Eql(A), b: Bool) -> Eql(A) =>
+            def pick(@A: Type, use Eql(A), b: Bool) -> Eql(A) =>
                 match b
                 | true => Eql { eql(x, y) => x == y }
                 | false => Eql { eql(x, y) => false }
                 end;
-            let holding(
+            def holding(
                 @A: Type,
                 use Eql(A),
                 @b: Bool,
                 body: (use Eql/Lawful(A, use pick(b))) -> Nat,
                 known: Eq()(b, ${value}),
             ) -> Nat => 0;
-            let _row(A: Type, use Eql(A), x: A, y: A, h: Holds(x == y)) -> Nat =>
+            def _row(A: Type, use Eql(A), x: A, y: A, h: Holds(x == y)) -> Nat =>
                 holding(@A, (use _) => let _p: Eq()(x, y) = ?; 1, ${known});
             print("unreachable")
             "#,
@@ -311,7 +311,7 @@ fn an_equation_of_a_carriers_own_equality_is_crossed_under_another_dictionary() 
         use /std/Bool/{Holds}
         use /std/ops/{Eql}
 
-        let _alike(use Eql(Nat), i: Nat, n: Nat, h: Holds(Nat/eql(i, n))) -> Holds(Nat/le(i, n)) =>
+        def _alike(use Eql(Nat), i: Nat, n: Nat, h: Holds(Nat/eql(i, n))) -> Holds(Nat/le(i, n)) =>
             prove();
 
         print("ok")
@@ -331,18 +331,18 @@ fn a_law_being_proved_answers_a_term_equal_to_itself_last() {
             use /std/ops/{Eql}
 
             induct Tree: pub Type | leaf() | node(Tree, Tree) end
-            let same(a: Tree, b: Tree) -> Bool =>
+            def same(a: Tree, b: Tree) -> Bool =>
                 match a
                 | leaf() => match b | leaf() => true | node(_, _) => false end
                 | node(l, r) => match b | leaf() => false | node(s, u) => same(l, s) && same(r, u) end
                 end;
             satisfy Eql(Tree) { eql = same }
-            let reflexive(a: Tree) -> Holds(a == a) =>
+            def reflexive(a: Tree) -> Holds(a == a) =>
                 match a
                 | leaf() => True/qed()
                 | node(l, r) => let p = reflexive(l); let q = reflexive(r); prove()
                 end;
-            let law(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) =>
+            def law(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) =>
                 match a
                 | leaf() => match b | leaf() => Eq/refl() | node(_, _) => match h end end
                 | node(l, r) =>
@@ -388,7 +388,7 @@ fn a_law_of_a_type_of_one_field_is_proved_by_the_fields() {
             satisfy Eql(Odd) { eql(_, _) => false }
             induct Held: pub Type | held(${field}) end
             satisfy Eql(Held) { eql(a, b) => match a | held(x) => match b | held(y) => x == y end end }
-            let itself(x: ${field}) -> Holds(Held/held(x) == Held/held(x)) => prove();
+            def itself(x: ${field}) -> Holds(Held/held(x) == Held/held(x)) => prove();
             ${laws}
             print("ok")
             "#,
@@ -411,7 +411,7 @@ fn a_law_of_a_type_of_one_field_is_proved_by_the_fields() {
                 | link(m) => match b | stop() => false | link(n) => m == n end
                 end,
         }
-        let one(a: Chain, b: Chain, h: Holds(a == b)) -> Eq()(a, b) =>
+        def one(a: Chain, b: Chain, h: Holds(a == b)) -> Eq()(a, b) =>
             match a
             | stop() => match b | stop() => Eq/refl() | link(_) => match h end end
             | link(m) =>

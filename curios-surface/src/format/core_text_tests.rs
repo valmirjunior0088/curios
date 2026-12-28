@@ -35,13 +35,13 @@ induct /Crate(A: Type): pub Type
 end
 struct /Pair(A: Type): pub Type { fst: A, snd: A }
 #{rec = /f}
-let /f : (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(n, 1);
+def /f : (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(n, 1);
 #{rec = /f}
-let /g : #NatType = /f(0);
+def /g : #NatType = /f(0);
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
-let /p : #{level = u} Type = (#{universes = {levels = [u]}} /f)(2);
+def /p : #{level = u} Type = (#{universes = {levels = [u]}} /f)(2);
 test /held => 1;
-let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
+def /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
 /Wit/w(#NatAdd(n, 1), #IoSuspend(T, #List(#HandleType, []), #List(#LatchType, []), cancel, rest), (#BoolType)(x), #{a = (x: T) => x} ((y: T) => y))
 : Prop
 ";
@@ -98,7 +98,7 @@ fn a_comment_keeps_its_place_in_core_text() {
 induct /Box(A: Type): pub Type
 | mk(x: A) -- riding a case
 end
-let /p : Prop = /q; -- riding a definition
+def /p : Prop = /q; -- riding a definition
 -- Before the entry.
 /p
 ";
@@ -111,7 +111,7 @@ induct /Box(A: Type): pub Type
 | mk(x: A) -- riding a case
 end
 
-let /p: Prop =
+def /p: Prop =
     /q; -- riding a definition
 
 -- Before the entry.
@@ -123,7 +123,7 @@ let /p: Prop =
 /// The formatter reads a `.crsc` and checks nothing: a decorator setting a field no node holds is refused by the reader and laid out all the same.
 #[test]
 fn a_file_its_reader_refuses_is_formatted_all_the_same() {
-    let written = "#{surplus = 1} let /x : Type = Type;\n";
+    let written = "#{surplus = 1} def /x : Type = Type;\n";
     let file = written.parse::<CoreFile>().expect("the file parses");
 
     assert!(matches!(
@@ -132,7 +132,7 @@ fn a_file_its_reader_refuses_is_formatted_all_the_same() {
     ));
     assert_eq!(
         core_formatted(written),
-        "#{surplus = 1}\nlet /x: Type =\n    Type;\n"
+        "#{surplus = 1}\ndef /x: Type =\n    Type;\n"
     );
 }
 
@@ -205,7 +205,7 @@ fn every_file_of_core_text_the_tree_holds_is_canonically_formatted() {
 /// A block that ends in a block is two of Core's nodes, and the parentheses around the second are all that tells them from one run of statements, so they are written back.
 #[test]
 fn a_block_that_ends_in_a_block_keeps_its_parentheses() {
-    let once = core_formatted("let /f: #NatType = let x: #NatType = 1; (let y: #NatType = 2; y);");
+    let once = core_formatted("def /f: #NatType = let x: #NatType = 1; (let y: #NatType = 2; y);");
 
     assert!(once.contains("(\n"), "{once}");
     assert_eq!(core_formatted(&once), once);

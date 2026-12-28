@@ -29,11 +29,11 @@ pub struct Build: Type {
 }
 
 --- The empty document: nothing in the table, and no header in scope.
-pub let build_empty: Build =
+pub def build_empty: Build =
     Build { above = [], scope = Map/empty() };
 
 -- The root's entries, the table in scope put back into each table above it in turn.
-let closed(b: Build) -> Map(Str, Node) =>
+def closed(b: Build) -> Map(Str, Node) =>
     List/fold(b.above, b.scope, (open, below) =>
         match open
         | in_table(entries, name, origin) => Map/insert(entries, name, Node/table(origin, below))
@@ -41,7 +41,7 @@ let closed(b: Build) -> Map(Str, Node) =>
         end);
 
 -- The table `entries` are, as the document holds it.
-let document(entries: Map(Str, Node)) -> Map(Str, Toml) =>
+def document(entries: Map(Str, Node)) -> Map(Str, Toml) =>
     Map/map(entries, (node: Node) =>
         match node
         | value(v) => v
@@ -52,11 +52,11 @@ let document(entries: Map(Str, Node)) -> Map(Str, Toml) =>
         end);
 
 --- The document a build has put together so far.
-pub let root(b: Build) -> Map(Str, Toml) =>
+pub def root(b: Build) -> Map(Str, Toml) =>
     document(closed(b));
 
 -- A pair written into `entries` by its dotted path: each key before the last is a table a dotted key made, here or by an earlier pair, or one the path of a header below it implied, which no header has opened, and the last is a key that holds nothing yet.
-let assigned(entries: Map(Str, Node), path: List(Str), v: Toml) -> Result(Rule, Map(Str, Node)) =>
+def assigned(entries: Map(Str, Node), path: List(Str), v: Toml) -> Result(Rule, Map(Str, Node)) =>
     match path
     | [] => Result/failure(Rule/empty_key_path())
     | [name] =>
@@ -78,7 +78,7 @@ let assigned(entries: Map(Str, Node), path: List(Str), v: Toml) -> Result(Rule, 
     end;
 
 -- Why a key path cannot go on through the value `held`: a table written inline is closed, an array written as a value is not one of tables, and anything else is no table.
-let closed_to(held: Toml) -> Rule =>
+def closed_to(held: Toml) -> Rule =>
     match held
     | table(_) => Rule/extends_inline_table()
     | arr(_) => Rule/extends_static_array()
@@ -92,7 +92,7 @@ induct Opens: Type
 end
 
 -- The table the header's last key opens in `entries`, in scope under `above`: a `[table]` header a table no header has opened yet, and a `[[table]]` header a table after the ones its array holds.
-let opened(
+def opened(
     above: List(Above),
     entries: Map(Str, Node),
     name: Str,
@@ -126,7 +126,7 @@ let opened(
     end;
 
 -- A header's path walked from `entries`, under `above`, to the table it opens: each key before the last goes on into a table, made where the key holds nothing, or into the last table of an array of them.
-let headed(
+def headed(
     above: List(Above),
     entries: Map(Str, Node),
     path: List(Str),
@@ -152,29 +152,29 @@ let headed(
     end;
 
 --- A key-value pair written under the header in scope, or the rule its path broke.
-pub let apply_assign(b: Build, path: List(Str), v: Toml) -> Result(Error, Build) =>
+pub def apply_assign(b: Build, path: List(Str), v: Toml) -> Result(Error, Build) =>
     match assigned(b.scope, path, v)
     | success(scope) => Result/success(Build { above = b.above, scope = scope })
     | failure(r) => Result/failure(Error/rule(path, r))
     end;
 
 -- The header of `path` walked from the root of what `b` holds, or the rule it broke.
-let apply(b: Build, path: List(Str), opens: Opens) -> Result(Error, Build) =>
+def apply(b: Build, path: List(Str), opens: Opens) -> Result(Error, Build) =>
     match headed([], closed(b), path, opens)
     | success(scoped) => Result/success(scoped)
     | failure(r) => Result/failure(Error/rule(path, r))
     end;
 
 --- A `[table]` header: the table at its path becomes the scope later pairs are written into, or the rule it broke.
-pub let apply_header(b: Build, path: List(Str)) -> Result(Error, Build) =>
+pub def apply_header(b: Build, path: List(Str)) -> Result(Error, Build) =>
     apply(b, path, Opens/one());
 
 --- A `[[table]]` header: one table is appended to the array at its path and becomes the scope, or the rule it broke.
-pub let apply_aot(b: Build, path: List(Str)) -> Result(Error, Build) =>
+pub def apply_aot(b: Build, path: List(Str)) -> Result(Error, Build) =>
     apply(b, path, Opens/another());
 
 --- An inline table's pairs as a map, each applied in turn, or the first rule one of them broke.
-pub let inline_fold(pairs: List({List(Str), Toml})) -> Result(Error, Map(Str, Toml)) =>
+pub def inline_fold(pairs: List({List(Str), Toml})) -> Result(Error, Map(Str, Toml)) =>
     let start: Result(Error, Build) = Result/success(build_empty);
     let built =
         List/fold(pairs, start, (pair, acc) =>

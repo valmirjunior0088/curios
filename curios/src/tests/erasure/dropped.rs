@@ -7,7 +7,7 @@ fn let_bound_unit_effect_survives_erasure() {
     // `{}` is unit, not a prop, so it is kept — a unit-typed effect must run after erasure. `/std/print` returns `{}`; binding its first call to an unused `let` must not drop the "a" write. Guards that the empty tuple stays runtime content (the `sort_of` empty-tuple-is-`Type` rule).
     let source = r#"
         use /std/{Io}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let first = /std/print("a")!;
             /std/print("b");
         entry()
@@ -20,9 +20,9 @@ fn erased_param_unused_is_accepted() {
     // A type-valued parameter erases (sort-driven), yet at runtime the call still behaves normally — the dropped argument never affects the relevant result.
     let source = r#"
         use /std/{Str, Nat, Io}
-        let f : (T : Type, m : Nat) -> Nat = (T, m) => m;
-        let r : Nat = f(Nat, 3);
-        let entry() -> /std/Io({}) =>
+        def f : (T : Type, m : Nat) -> Nat = (T, m) => m;
+        def r : Nat = f(Nat, 3);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(r))!;
             /std/Io/pure(());
         entry()
@@ -35,10 +35,10 @@ fn erased_param_is_dropped_at_runtime() {
     // Sort-driven erasure drops type/proof binders and their arguments. `g`'s type-valued `n` does not exist at runtime, yet `g` passes it to `h`'s type-valued `m`. This runs ONLY if both the parameter and the argument are dropped — otherwise `h(n)` would reference a variable that erase removed from `g`, a dangling runtime reference.
     let source = r#"
         use /std/{Str, Nat, Io}
-        let h : (m : Type) -> Nat = (m) => 0;
-        let g : (n : Type) -> Nat = (n) => h(n);
-        let r : Nat = g(Nat);
-        let entry() -> /std/Io({}) =>
+        def h : (m : Type) -> Nat = (m) => 0;
+        def g : (n : Type) -> Nat = (n) => h(n);
+        def r : Nat = g(Nat);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(r))!;
             /std/Io/pure(());
         entry()
@@ -52,9 +52,9 @@ fn erased_struct_field_collapses_to_bare_value() {
     let source = r#"
         use /std/{Str, Nat, Io}
         struct Wrap : pub Type { val : Nat, ghost : Type }
-        let make : (n : Type) -> Wrap = (n) => Wrap { val = 5, ghost = n };
-        let r : Nat = make(Nat).val;
-        let entry() -> /std/Io({}) =>
+        def make : (n : Type) -> Wrap = (n) => Wrap { val = 5, ghost = n };
+        def r : Nat = make(Nat).val;
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(r))!;
             /std/Io/pure(());
         entry()
@@ -85,9 +85,9 @@ fn erased_tuple_field_is_a_subset_type() {
     // The anonymous Σ form of the same idea: `(val : Nat, Type)` is a subset type whose type-valued witness is dropped, collapsing to the bare relevant field. Here `make` puts its type-valued `n` in the erasable second field.
     let source = r#"
         use /std/{Str, Nat, Io}
-        let make : (n : Type) -> { val : Nat, Type } = (n) => (5, n);
-        let r : Nat = make(Nat).0;
-        let entry() -> /std/Io({}) =>
+        def make : (n : Type) -> { val : Nat, Type } = (n) => (5, n);
+        def r : Nat = make(Nat).0;
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(r))!;
             /std/Io/pure(());
         entry()
@@ -100,10 +100,10 @@ fn erased_definition_param_is_dropped_at_runtime() {
     // The def-form sugar `let f(n : Type) -> R => body`: `g`'s type-valued `n` is dropped and passed to `h`'s type-valued `m` (runs only if both are dropped).
     let source = r#"
         use /std/{Str, Nat, Io}
-        let h(m : Type) -> Nat => 0;
-        let g(n : Type) -> Nat => h(n);
-        let r : Nat = g(Nat);
-        let entry() -> /std/Io({}) =>
+        def h(m : Type) -> Nat => 0;
+        def g(n : Type) -> Nat => h(n);
+        def r : Nat = g(Nat);
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(r))!;
             /std/Io/pure(());
         entry()
@@ -119,13 +119,13 @@ fn erased_inductive_payload_is_dropped_at_runtime() {
         induct Boxed : Type
         | box(ghost : Type, val : Nat)
         end
-        let make : (n : Type) -> Boxed = (n) => Boxed/box(n, 5);
-        let get : (b : Boxed) -> Nat = (b) =>
+        def make : (n : Type) -> Boxed = (n) => Boxed/box(n, 5);
+        def get : (b : Boxed) -> Nat = (b) =>
             match b
             | box(ghost, val) => val
             end;
-        let r : Nat = get(make(Nat));
-        let entry() -> /std/Io({}) =>
+        def r : Nat = get(make(Nat));
+        def entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(r))!;
             /std/Io/pure(());
         entry()
@@ -138,9 +138,9 @@ fn erased_void_discharges_to_relevant_result() {
     let source = r#"
         use /std/{Io}
         use /std/Bool/{False}
-        let absurd(@A : Type, c : False) -> A => match c end;
-        let direct(@A : Type, c : False) -> A => match c end;
-        let via_absurd(@A : Type, c : False) -> A => absurd(c);
+        def absurd(@A : Type, c : False) -> A => match c end;
+        def direct(@A : Type, c : False) -> A => match c end;
+        def via_absurd(@A : Type, c : False) -> A => absurd(c);
         let proofs = (direct, via_absurd);
         /std/print("ok")
         "#;
@@ -155,7 +155,7 @@ fn erased_indexed_relevant_repro() {
         induct Box : (n : Type) -> Type
         | mk(x : Type) : (x)
         end
-        let f(m : Type, k : Nat) -> Box(m) =>
+        def f(m : Type, k : Nat) -> Box(m) =>
             let go =
                 match k
                 | 0 => (d) => Box/mk(m)
@@ -177,9 +177,9 @@ fn erased_index_in_type_valued_arg() {
         induct Box : (n : Type) -> Type
         | mk(x : Type) : (x)
         end
-        let absurd(@A : Type, c : False) -> A => match c end;
-        let id_void(w : False) -> False => w;
-        let f(m : Type) -> (False) -> Box(m) => (v) => absurd(@Box(m), id_void(v));
+        def absurd(@A : Type, c : False) -> A => match c end;
+        def id_void(w : False) -> False => w;
+        def f(m : Type) -> (False) -> Box(m) => (v) => absurd(@Box(m), id_void(v));
         let g = f;
         /std/print("ok")
         "#;
@@ -196,7 +196,7 @@ fn a_dependent_proof_payload_leaves_its_constructor_a_bare_tag() {
         | theorem(P: Prop, proof: P)
         | other(Nat)
         end
-        let t: Box = Box/theorem(Eq()(1 + 1, 2), Eq/refl());
+        def t: Box = Box/theorem(Eq()(1 + 1, 2), Eq/refl());
         match t
         | theorem(P, p) => /std/print("proved\n")
         | other(n) => /std/print("other\n")
@@ -216,7 +216,7 @@ fn a_kept_field_survives_beside_a_dependent_proof_payload() {
         pub induct Rec: pub Type
         | mixed(n: Nat, @P: Prop, proof: P)
         end
-        let r: Rec = Rec/mixed(7, True/qed());
+        def r: Rec = Rec/mixed(7, True/qed());
         match r | mixed(n, @P, p) => /std/print(Str/concat(Nat/to_str(n), "\n")) end
         "#),
         b"7\n"
@@ -232,8 +232,8 @@ fn a_function_of_only_proofs_is_called_with_nothing() {
         pub induct Box: pub Type
         | tag()
         end
-        let prove(P: Prop, proof: P) -> Box => Box/tag();
-        let b: Box = prove(Eq()(2 * 21, 42), Eq/refl());
+        def prove(P: Prop, proof: P) -> Box => Box/tag();
+        def b: Box = prove(Eq()(2 * 21, 42), Eq/refl());
         match b | tag() => /std/print("called\n") end
         "#),
         b"called\n"
@@ -247,9 +247,9 @@ fn a_proof_valued_function_in_a_kept_slot_erases_and_runs() {
         run(r#"
         use /std/{Nat, Str, prove}
         use /std/Bool/{Holds}
-        let app(P: (Nat) -> Prop, f: (k: Nat) -> P(k), n: Nat) -> P(n) => f(n);
-        let pf(n: Nat) -> Holds(n <= n) => app((k) => Holds(k <= k), (k) => prove(), n);
-        let _proved: Holds(3 <= 3) = pf(3);
+        def app(P: (Nat) -> Prop, f: (k: Nat) -> P(k), n: Nat) -> P(n) => f(n);
+        def pf(n: Nat) -> Holds(n <= n) => app((k) => Holds(k <= k), (k) => prove(), n);
+        def _proved: Holds(3 <= 3) = pf(3);
         /std/print("ok")
         "#),
         b"ok"
@@ -279,14 +279,14 @@ fn a_value_whose_type_an_arms_facts_contradict_is_kept() {
             let source = fill!(
                 r#"
                 use /std/{Nat, Bool}
-                let Sorted(b: Bool) -> Type => match b | true => Type | false => Nat end;
-                let Held(b: Bool) -> Sorted(b) => match b | true => Nat | false => 5 end;
-                let Up(b: Bool) -> Sorted(b) => match b | true => Type | false => 5 end;
-                let Into(b: Bool) -> Type => match b | true => (Nat) -> Type | false => Nat end;
-                let Two(b: Bool) -> Type => match b | true => {Type, Type} | false => Nat end;
-                let Wide(b: Bool) -> Type => match b | true => (Nat) -> Type | false => (Nat, Nat) -> Nat end;
+                def Sorted(b: Bool) -> Type => match b | true => Type | false => Nat end;
+                def Held(b: Bool) -> Sorted(b) => match b | true => Nat | false => 5 end;
+                def Up(b: Bool) -> Sorted(b) => match b | true => Type | false => 5 end;
+                def Into(b: Bool) -> Type => match b | true => (Nat) -> Type | false => Nat end;
+                def Two(b: Bool) -> Type => match b | true => {Type, Type} | false => Nat end;
+                def Wide(b: Bool) -> Type => match b | true => (Nat) -> Type | false => (Nat, Nat) -> Nat end;
                 induct Pack(A: Type): Type | pack(a: A) end
-                let read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n)), F: Into(g(n)), P: Two(g(n)), W: Wide(g(n))) -> Nat =>
+                def read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n)), F: Into(g(n)), P: Two(g(n)), W: Wide(g(n))) -> Nat =>
                     match g(n)
                     | false => 0
                     | true =>
@@ -323,10 +323,10 @@ fn a_proof_an_arms_facts_contradict_into_data_is_read_by_no_run() {
                 r#"
                 use /std/{Nat, Bool}
                 use /std/Bool/{True}
-                let Sorted(b: Bool) -> Type => match b | true => Prop | false => Type end;
-                let Pick(P: Prop, x: Nat) -> Prop => match x | 0 => P | _ + 1 => True end;
+                def Sorted(b: Bool) -> Type => match b | true => Prop | false => Type end;
+                def Pick(P: Prop, x: Nat) -> Prop => match x | 0 => P | _ + 1 => True end;
                 struct Beside(P: Prop): Type { proof: P, at: Nat }
-                let read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n))) -> Nat =>
+                def read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n))) -> Nat =>
                     match g(n)
                     | false => 0
                     | true =>
@@ -368,11 +368,11 @@ fn a_value_whose_type_facts_contradict_through_a_computation_is_kept() {
             let source = fill!(
                 r#"
                 use /std/{Nat, Bool}
-                let once(g: (Nat) -> Bool, x: Nat) -> Nat => match g(x) | true => 0 | false => x + 1 end;
-                let again(g: (Nat) -> Bool, x: Nat) -> Nat => match g(x) | true => 0 | false => x + 1 end;
-                let AtZero(x: Nat) -> Type => match x | 0 => Type | _ + 1 => Nat end;
-                let AtTrue(b: Bool) -> Type => match b | true => Type | false => Nat end;
-                let read(g: (Nat) -> Bool, n: Nat, D: ${sort}) -> Nat =>
+                def once(g: (Nat) -> Bool, x: Nat) -> Nat => match g(x) | true => 0 | false => x + 1 end;
+                def again(g: (Nat) -> Bool, x: Nat) -> Nat => match g(x) | true => 0 | false => x + 1 end;
+                def AtZero(x: Nat) -> Type => match x | 0 => Type | _ + 1 => Nat end;
+                def AtTrue(b: Bool) -> Type => match b | true => Type | false => Nat end;
+                def read(g: (Nat) -> Bool, n: Nat, D: ${sort}) -> Nat =>
                     match ${assumed}
                     | ${case} =>
                         let used(d: D) -> D => match ${asked} | ${inner} => d | _ => d end;

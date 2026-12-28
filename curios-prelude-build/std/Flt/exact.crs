@@ -1,22 +1,22 @@
 use /std/{Flt, Nat, Int, Byte, Bool, Bytes}
 
-let pow2(k: Nat) -> Nat =>
+def pow2(k: Nat) -> Nat =>
     Nat/shl(1, k);
 
 --- `f`'s bit pattern as a natural.
-pub let bits(f: Flt) -> Nat =>
+pub def bits(f: Flt) -> Nat =>
     Bytes/to_nat(Flt/to_le_bytes(f));
 
 --- The float a 64-bit pattern spells, eight bytes least significant first.
-pub let of_bits(n: Nat) -> Flt =>
+pub def of_bits(n: Nat) -> Flt =>
     let at = (i: Nat) => Byte/low(Nat/shr(n, 8 * i));
     Flt/of_le_bytes(0x[at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7)]);
 
-let sign_bit(negative: Bool) -> Nat =>
+def sign_bit(negative: Bool) -> Nat =>
     match negative | true => pow2(63) | false => 0 end;
 
 --- The float a significand under `2^53` and its exponent encode: a subnormal when the hidden bit is clear, which leaves the exponent at the grid; otherwise the biased field, past the largest of which it is the infinity of its sign.
-let encode(negative: Bool, m: Nat, e: Int) -> Flt =>
+def encode(negative: Bool, m: Nat, e: Int) -> Flt =>
     let field = e + +1075;
     match
     | m < pow2(52) => of_bits(sign_bit(negative) + m)
@@ -26,7 +26,7 @@ let encode(negative: Bool, m: Nat, e: Int) -> Flt =>
 
 -- It is `curios_num::Floating`'s `round`, line for line, so the rounding a type reasons about is the one every primitive folds by.
 --- The float `(-1)^negative · (m + ε) · 2^e` rounds to, ties to even, `ε` in `(0, 1)` when `sticky` and zero when not.
-pub let round(negative: Bool, m: Nat, e: Int, sticky: Bool) -> Flt =>
+pub def round(negative: Bool, m: Nat, e: Int, sticky: Bool) -> Flt =>
     let width = Int/of_nat(Nat/bit_length(m));
     let grid = -1074 - e;
     match

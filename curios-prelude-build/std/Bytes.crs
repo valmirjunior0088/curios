@@ -1,50 +1,50 @@
 mod tests
 
-pub use /sys/{let Bytes}
+pub use /sys/{def Bytes}
 
 --- A concatenation's laws: its definition on its first operand, its units, its associativity and its length.
 pub mod concat
-pub use concat/{let concat}
+pub use concat/{def concat}
 
 --- How many a run holds, by recursion on the run.
 pub mod length
-pub use length/{let length}
+pub use length/{def length}
 
 --- Whether two runs hold the same bytes in the same order, by recursion on both, and its reflexivity.
 pub mod eql
-pub use eql/{let eql}
+pub use eql/{def eql}
 
 --- The byte at an index, by recursion on the run and the index.
 pub mod get
-pub use get/{let get}
+pub use get/{def get}
 
 --- A window of a run, by recursion on the run, its start and its count, and its laws.
 pub mod slice
-pub use slice/{let slice}
+pub use slice/{def slice}
 
 --- A fill of one byte, by recursion on its count, and its length.
 pub mod replicate
-pub use replicate/{let replicate}
+pub use replicate/{def replicate}
 
 --- Two runs of one length taken together byte by byte, by recursion on both, and its length.
 pub mod combine
-pub use combine/{let combine}
+pub use combine/{def combine}
 
 --- Everything from an offset on, and its laws: its length, a drop of a drop, a drop past a first operand.
 pub mod drop
-pub use drop/{let drop}
+pub use drop/{def drop}
 
 --- The number a minimal encoding denotes, which is `of_nat`'s inverse, with the bound a run's length puts on it.
 pub mod to_nat
-pub use to_nat/{let to_nat}
+pub use to_nat/{def to_nat}
 
 --- The order of two byte strings, bytewise with a proper prefix first, and its laws.
 pub mod ord
-pub use ord/{let ord}
+pub use ord/{def ord}
 
 --- A run of bytes that carries its length in its type.
 pub mod Sized
-pub use Sized/{let Sized}
+pub use Sized/{def Sized}
 
 use /std/{List, Nat, Byte, Bool, Option, Eq, Str, Show, Spell, Fmt, Hash, prove}
 use /std/internal/low_bytes/{digits, down, down_at_most, halved, halved_walks, start}
@@ -52,25 +52,25 @@ use /std/ops/{Eql}
 use /std/Bool/{True, False, Holds}
 
 --- Whether `b` holds no bytes.
-pub let is_empty(b: Bytes) -> Bool =>
+pub def is_empty(b: Bytes) -> Bool =>
     length(b) == 0;
 
 --- The byte at `i`, or `none` past the end.
-pub let try_get(b: Bytes, i: Nat) -> Option(Byte) =>
+pub def try_get(b: Bytes, i: Nat) -> Option(Byte) =>
     match i < length(b)
     | true => Option/some(get(b, i))
     | false => Option/none()
     end;
 
 -- The encoding a byte at a time, which the laws read: [`of_nat`] is this, however it is written. A direct cons, which is the shape `0x[h, ..t]` builds and the shape `to_nat` folds back, so taking one apart is the eliminator's own seam rather than the window at the far one a big-endian snoc would need.
-let walk(n: Nat) -> Bytes =>
+def walk(n: Nat) -> Bytes =>
     match n == 0
     | true => 0x[]
     | false => 0x[Byte/low(n), ..walk(n / 256)]
     end;
 
 -- [`walk`], which writes what is left of the number again at each byte, and so by halves once it has written `k`. A step asks how many are left to it and never how long the number is, so a short number pays for its own bytes alone.
-let from(n: Nat, k: Nat) -> Bytes =>
+def from(n: Nat, k: Nat) -> Bytes =>
     match n == 0
     | true => 0x[]
     | false =>
@@ -81,11 +81,11 @@ let from(n: Nat, k: Nat) -> Bytes =>
     end;
 
 --- The minimal encoding of `n`, least-significant byte first as the carrier reads: empty for zero, no trailing zero otherwise, so distinct numbers encode distinctly.
-pub let of_nat(n: Nat) -> Bytes =>
+pub def of_nat(n: Nat) -> Bytes =>
     from(n, 8);
 
 -- A number that reaches past its low `w` bytes has them written first, whatever is written of the rest.
-let walked(
+def walked(
     n: Nat,
     w: Nat,
     reaches: Holds(0 < down(n, w)),
@@ -103,7 +103,7 @@ let walked(
     end;
 
 -- However it is written, an encoding is what the walk writes.
-let as_walked(n: Nat, k: Nat) -> Eq()(from(n, k), walk(n)) =>
+def as_walked(n: Nat, k: Nat) -> Eq()(from(n, k), walk(n)) =>
     match n == 0
     | true => Eq/refl()
     | false =>
@@ -121,7 +121,7 @@ let as_walked(n: Nat, k: Nat) -> Eq()(from(n, k), walk(n)) =>
     end;
 
 --- A positive number's encoding is its low byte ahead of the encoding of the rest: `of_nat(n)` is `0x[Byte/low(n), ..of_nat(n / 256)]`.
-pub let of_nat_cons(
+pub def of_nat_cons(
     n: Nat,
     @positive: Holds(0 < n),
 ) -> Eq()(of_nat(n), 0x[Byte/low(n), ..of_nat(n / 256)]) =>
@@ -134,14 +134,14 @@ pub let of_nat_cons(
     end;
 
 -- A cons has no length of zero: the comparison that decides the two lengths refutes the equation.
-let no_cons(k: Byte, p: Bytes, e: Eq()(0, length(0x[k, ..p]))) -> False =>
+def no_cons(k: Byte, p: Bytes, e: Eq()(0, length(0x[k, ..p]))) -> False =>
     Eq/subst((m: Nat) => Holds(0 == m), e, True/qed());
 
 -- By induction on both runs: the tails' numbers are the quotients by `256` and the heads the remainders, each of which the elaborator proves one from the two heads' bounds.
 --- Two runs of one length that denote one number are one run: [`to_nat`] is injective at a fixed width.
 ---
 --- Across lengths it is not, a trailing zero byte adding nothing, which is why [`of_nat`] is the minimal encoding.
-pub let to_nat_inj(
+pub def to_nat_inj(
     a: Bytes,
     b: Bytes,
     same: Eq()(length(a), length(b)),
@@ -172,12 +172,12 @@ pub let to_nat_inj(
     end;
 
 -- The recursion [`walk`] performs terminates, which is what lets injectivity recurse the same way.
-let high_below(n: Nat, positive: Holds(0 < n)) -> Holds(n / 256 < n) =>
+def high_below(n: Nat, positive: Holds(0 < n)) -> Holds(n / 256 < n) =>
     let split = Nat/DivMod/of(n, 256);
     prove();
 
 -- A cons taken apart, or `none` for no bytes: one function of the whole value, which congruence needs, and no half invented for the run that has none.
-let uncons(z: Bytes) -> Option({Byte, Bytes}) =>
+def uncons(z: Bytes) -> Option({Byte, Bytes}) =>
     match z
     | 0x[] => Option/none()
     | 0x[k, ..p] => Option/some((k, p))
@@ -185,7 +185,7 @@ let uncons(z: Bytes) -> Option({Byte, Bytes}) =>
 
 -- Read through the cons taken apart above — what lets an encoding built by consing be taken apart again.
 --- A cons is injective in its head.
-pub let cons_inj_head(
+pub def cons_inj_head(
     @k1: Byte,
     @p1: Bytes,
     @k2: Byte,
@@ -195,7 +195,7 @@ pub let cons_inj_head(
     Eq/cong((halves: {Byte, Bytes}) => halves.0, Option/some_inj(Eq/cong(uncons, e)));
 
 --- A cons is injective in its tail.
-pub let cons_inj_tail(
+pub def cons_inj_tail(
     @k1: Byte,
     @p1: Bytes,
     @k2: Byte,
@@ -205,7 +205,7 @@ pub let cons_inj_tail(
     Eq/cong((halves: {Byte, Bytes}) => halves.1, Option/some_inj(Eq/cong(uncons, e)));
 
 -- `Eql/Lawful`'s law at `Bytes`, by recursion on both runs, since the comparison of two conses is their heads' and their tails', and of a cons and no bytes is `false`.
-let eq_of_eql(a: Bytes, b: Bytes, h: Holds(eql(a, b))) -> Eq()(a, b) =>
+def eq_of_eql(a: Bytes, b: Bytes, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     match a
     | 0x[] =>
         match b
@@ -227,11 +227,11 @@ let eq_of_eql(a: Bytes, b: Bytes, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     end;
 
 -- An empty encoding is no encoding of a positive number: the lengths differ, and a length of zero against a successor is refuted by the comparison that decides it.
-let no_empty(k: Byte, p: Bytes, e: Eq()(0x[], 0x[k, ..p])) -> False =>
+def no_empty(k: Byte, p: Bytes, e: Eq()(0x[], 0x[k, ..p])) -> False =>
     Eq/subst((m) => Holds(0 == m), Eq/cong(length, e), True/qed());
 
 -- An encoding of zero is the encoding of zero alone: any other is a cons, and an empty encoding is none.
-let encodes_zero_alone(d: Nat, e: Eq()(walk(0), walk(d))) -> Eq()(0, d) =>
+def encodes_zero_alone(d: Nat, e: Eq()(walk(0), walk(d))) -> Eq()(0, d) =>
     match d
     | 0 => Eq/refl()
     | dp + 1 =>
@@ -239,7 +239,7 @@ let encodes_zero_alone(d: Nat, e: Eq()(walk(0), walk(d))) -> Eq()(0, d) =>
     end;
 
 -- The high parts of two positive numbers whose encodings are one encode alike: the rests past the first bytes, by the cons's injection of its tail.
-let highs_encode_alike(
+def highs_encode_alike(
     x: Nat,
     y: Nat,
     e: Eq()(walk(x + 1), walk(y + 1)),
@@ -247,7 +247,7 @@ let highs_encode_alike(
     cons_inj_tail(e);
 
 -- The low digits of two positive numbers whose encodings are one agree: the first bytes are one, by the cons's injection of its head, and a byte read back is the digit it was made from.
-let digits_agree(
+def digits_agree(
     x: Nat,
     y: Nat,
     e: Eq()(walk(x + 1), walk(y + 1)),
@@ -255,7 +255,7 @@ let digits_agree(
     Eq/cong(Byte/to_nat, cons_inj_head(e));
 
 -- Two numbers alike in their quotients and their remainders by 256 are one, each being its quotient's multiple and its remainder.
-let rejoined(
+def rejoined(
     x: Nat,
     y: Nat,
     highs: Eq()(x / 256, y / 256),
@@ -266,7 +266,7 @@ let rejoined(
     prove();
 
 -- Course-of-values induction, because the recursion divides rather than decrements. Each step takes the encodings apart at their first bytes: zero against anything is `encodes_zero_alone`'s, and two positive numbers rejoin their high parts, alike by the induction hypothesis, with their low digits.
-let walk_inj(a: Nat, b: Nat, same: Eq()(walk(a), walk(b))) -> Eq()(a, b) =>
+def walk_inj(a: Nat, b: Nat, same: Eq()(walk(a), walk(b))) -> Eq()(a, b) =>
     Nat/descend(
         (m: Nat) => m,
         (m) => (d: Nat, e: Eq()(walk(m), walk(d))) -> Eq()(m, d),
@@ -292,11 +292,11 @@ let walk_inj(a: Nat, b: Nat, same: Eq()(walk(a), walk(b))) -> Eq()(a, b) =>
         same);
 
 --- Distinct numbers encode distinctly.
-pub let of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, b) =>
+pub def of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, b) =>
     walk_inj(a, b, Eq/trans(Eq/sym(as_walked(a, 8)), Eq/trans(same, as_walked(b, 8))));
 
 --- `b` without `prefix` at its front, or `none` when it does not begin with it.
-pub let strip_prefix(b: Bytes, prefix: Bytes) -> Option(Bytes) =>
+pub def strip_prefix(b: Bytes, prefix: Bytes) -> Option(Bytes) =>
     match Bool/holds(length(prefix) <= length(b))
     | some(fits), slice(b, 0, length(prefix), @fits) == prefix =>
         Option/some(drop(b, length(prefix), @fits))
@@ -304,31 +304,31 @@ pub let strip_prefix(b: Bytes, prefix: Bytes) -> Option(Bytes) =>
     end;
 
 --- The conjunction of two runs of one length, byte by byte: as long as each, by `combine/length`.
-pub let and(a: Bytes, b: Bytes, @same: Holds(length(a) == length(b))) -> Bytes =>
+pub def and(a: Bytes, b: Bytes, @same: Holds(length(a) == length(b))) -> Bytes =>
     combine(a, b, Byte/and);
 
 --- The disjunction of two runs of one length, byte by byte: as long as each, by `combine/length`.
-pub let or(a: Bytes, b: Bytes, @same: Holds(length(a) == length(b))) -> Bytes =>
+pub def or(a: Bytes, b: Bytes, @same: Holds(length(a) == length(b))) -> Bytes =>
     combine(a, b, Byte/or);
 
 --- The difference of two runs of one length, byte by byte: as long as each, by `combine/length`.
-pub let xor(a: Bytes, b: Bytes, @same: Holds(length(a) == length(b))) -> Bytes =>
+pub def xor(a: Bytes, b: Bytes, @same: Holds(length(a) == length(b))) -> Bytes =>
     combine(a, b, Byte/xor);
 
 --- Every bit of every byte flipped, and the length it keeps.
 pub mod not
-pub use not/{let not}
+pub use not/{def not}
 
 --- The concatenation, in order.
-pub let flatten(parts: List(Bytes)) -> Bytes =>
+pub def flatten(parts: List(Bytes)) -> Bytes =>
     List/fold(parts, 0x[], (b, acc) => 0x[..acc, ..b]);
 
 --- Left to right with `f(byte, acc)`.
-pub let fold(@A: Type, b: Bytes, init: A, f: (Byte, A) -> A) -> A =>
+pub def fold(@A: Type, b: Bytes, init: A, f: (Byte, A) -> A) -> A =>
     match b | 0x[] => init | 0x[h, ..t] => fold(t, f(h, init), f) end;
 
 --- The place in `b` of the first byte `pred` accepts, or `none`.
-pub let find_index(b: Bytes, pred: (Byte) -> Bool) -> Option(Nat/Below(length(b))) =>
+pub def find_index(b: Bytes, pred: (Byte) -> Bool) -> Option(Nat/Below(length(b))) =>
     Nat/descend(
         (i: Nat) => length(b) - i,
         (_) => Option(Nat/Below(length(b))),
@@ -344,19 +344,19 @@ pub let find_index(b: Bytes, pred: (Byte) -> Bool) -> Option(Nat/Below(length(b)
         0);
 
 --- The place in `b` of the first `x`, or `none`.
-pub let index_of(b: Bytes, x: Byte) -> Option(Nat/Below(length(b))) =>
+pub def index_of(b: Bytes, x: Byte) -> Option(Nat/Below(length(b))) =>
     find_index(b, (y) => y == x);
 
 --- Whether `x` occurs in `b`.
-pub let contains(b: Bytes, x: Byte) -> Bool =>
+pub def contains(b: Bytes, x: Byte) -> Bool =>
     Option/is_some(index_of(b, x));
 
 --- Whether `pred` accepts every byte of `b`; true of the empty run. It recurs on `b` itself, so on a byte followed by more it reduces to that byte's answer and the rest's, which is what a proof about a prepended byte reads.
-pub let all(b: Bytes, pred: (Byte) -> Bool) -> Bool =>
+pub def all(b: Bytes, pred: (Byte) -> Bool) -> Bool =>
     match b | 0x[] => true | 0x[h, ..t] => pred(h) && all(t, pred) end;
 
 --- `parts` with `sep` between each pair.
-pub let join(parts: List(Bytes), sep: Bytes) -> Bytes =>
+pub def join(parts: List(Bytes), sep: Bytes) -> Bytes =>
     List/balanced(
         List/length(parts),
         0x[],
@@ -370,7 +370,7 @@ struct Cutting: Type {
 }
 
 --- The pieces of `b` between each `sep`, in order: one more than the separators it holds.
-pub let split(b: Bytes, sep: Byte) -> List(Bytes) =>
+pub def split(b: Bytes, sep: Byte) -> List(Bytes) =>
     Nat/descend(
         (c: Cutting) => length(c.rest),
         (_) => List(Bytes),

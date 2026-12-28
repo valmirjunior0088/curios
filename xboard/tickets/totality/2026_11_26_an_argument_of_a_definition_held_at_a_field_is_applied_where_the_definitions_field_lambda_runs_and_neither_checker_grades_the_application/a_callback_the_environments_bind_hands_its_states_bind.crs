@@ -10,10 +10,10 @@ struct Env(A: Type): Type {
     State(Nat, A),
 }
 
-let bind(@A: Type, @B: Type, m: Env(A), f: (A) -> Env(B)) -> Env(B) =>
+def bind(@A: Type, @B: Type, m: Env(A), f: (A) -> Env(B)) -> Env(B) =>
     Env { State/bind(m.0, (a) => f(a).0) };
 
-let spin(n: Nat) -> Env(Box) =>
+def spin(n: Nat) -> Env(Box) =>
     bind(Env { State/pure(n) }, (x) => spin(x));
 
 State/run(spin(0).0, 0).1.p

@@ -12,8 +12,8 @@ fn a_recursion_that_does_not_descend_stands_for_nothing_in_what_reads_it() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{True, Holds}
 
-        let b(n: Nat) -> Bool => match n | 0 => true | k + 1 => b(k) end;
-        pub let c: Bool = (() =>
+        def b(n: Nat) -> Bool => match n | 0 => true | k + 1 => b(k) end;
+        pub def c: Bool = (() =>
             let _: Holds(b(1)) = True/qed();
             false)();
 
@@ -35,8 +35,8 @@ fn a_call_of_a_recursion_withheld_is_no_redex_where_it_is_read() {
     let alone = r#"
         use /std/{Nat, print}
 
-        let g(k: Nat) -> Nat => g(k);
-        pub let f(n: Nat) -> Nat => match g(n) | 0 => 0 | _ + 1 => 1 end;
+        def g(k: Nat) -> Nat => g(k);
+        pub def f(n: Nat) -> Nat => match g(n) | 0 => 0 | _ + 1 => 1 end;
 
         print("ok")
         "#;
@@ -45,9 +45,9 @@ fn a_call_of_a_recursion_withheld_is_no_redex_where_it_is_read() {
     let beside_one_known = r#"
         use /std/{Nat, print}
 
-        let h(k: Nat) -> Nat => h(k);
-        let g(k: Nat) -> Nat => h(k);
-        pub let f(n: Nat) -> Nat => match g(n) | 0 => 0 | _ + 1 => 1 end;
+        def h(k: Nat) -> Nat => h(k);
+        def g(k: Nat) -> Nat => h(k);
+        pub def f(n: Nat) -> Nat => match g(n) | 0 => 0 | _ + 1 => 1 end;
 
         print("ok")
         "#;
@@ -61,14 +61,14 @@ fn a_type_listing_itself_is_refused_as_an_evaluation_cycle() {
         r#"
         use /std/{List, Nat, print}
 
-        pub let b: Type = List(Nat);
-        pub let c: b = [];
+        pub def b: Type = List(Nat);
+        pub def c: b = [];
 
         print("")
         "#,
         b"",
     )
-    .refused(&[("let b: Type = List(Nat);", "let b: Type = List(b);")])
+    .refused(&[("def b: Type = List(Nat);", "def b: Type = List(b);")])
     .by_elaborator_in("/b", |error| matches!(error, Error::EvaluationCycle { .. }));
 }
 
@@ -78,9 +78,9 @@ fn two_members_reading_each_other_below_their_arguments_stand() {
     let source = r#"
         use /std/{Nat, Eq, print}
 
-        let f(m: Nat) -> {Nat, Nat} =>
+        def f(m: Nat) -> {Nat, Nat} =>
             (m, match m | 0 => 0 | k + 1 => let _: Eq()(g(k).0, k) = Eq/refl(); g(k).1 end);
-        let g(m: Nat) -> {Nat, Nat} =>
+        def g(m: Nat) -> {Nat, Nat} =>
             (m, match m | 0 => 0 | k + 1 => let _: Eq()(f(k).0, k) = Eq/refl(); f(k).1 end);
 
         print(Nat/to_str(f(3).1 + 42))
@@ -96,7 +96,7 @@ fn a_blocks_function_read_in_an_arm_reads_what_the_arm_bound() {
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
 
-        let f(c: Bool) -> Nat =>
+        def f(c: Bool) -> Nat =>
             let g(i: Nat) -> Nat =>
                 match c | true => 7 | false => i end;
             let m(_u: {}) -> Nat =>
@@ -128,10 +128,10 @@ fn a_call_of_the_group_graded_is_read_as_it_stands() {
         r#"
         use /std/{Nat, print}
 
-        pub let same(n: Nat) -> Nat => n;
-        pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) end;
-        pub let T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
-        pub let x: T(0) = 3;
+        pub def same(n: Nat) -> Nat => n;
+        pub def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) end;
+        pub def T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
+        pub def x: T(0) = 3;
 
         print("ok")
         "#,
@@ -160,9 +160,9 @@ fn a_field_of_a_call_of_the_group_graded_is_read_as_it_stands() {
         use /std/{Nat, print}
 
         struct R: Type { v: Nat }
-        pub let f(n: Nat) -> R => R { v = match n | 0 => 0 | k + 1 => f(k).v end };
-        pub let T(n: Nat) -> Type => match f(n).v | 0 => Nat | _ + 1 => Nat end;
-        pub let x: T(0) = 3;
+        pub def f(n: Nat) -> R => R { v = match n | 0 => 0 | k + 1 => f(k).v end };
+        pub def T(n: Nat) -> Type => match f(n).v | 0 => Nat | _ + 1 => Nat end;
+        pub def x: T(0) = 3;
 
         print("ok")
         "#,
@@ -180,10 +180,10 @@ fn a_recursion_withheld_is_no_size_the_grader_reads() {
         r#"
         use /std/{Nat, print}
 
-        pub let g(j: Nat) -> Nat => match j | 0 => 0 | i + 1 => g(i) end;
-        pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(((x: Nat) => x)(k)) end;
-        pub let T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
-        pub let x: T(0) = 3;
+        pub def g(j: Nat) -> Nat => match j | 0 => 0 | i + 1 => g(i) end;
+        pub def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(((x: Nat) => x)(k)) end;
+        pub def T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
+        pub def x: T(0) = 3;
 
         print("ok")
         "#,
@@ -205,7 +205,7 @@ fn a_recursion_reads_a_let_around_its_call_at_the_type_it_states() {
         fill!(
             r#"
             use /std/{Nat, Eq}
-            let first(p: {n: Nat, Eq()(n, n)}) -> Nat => p.0;
+            def first(p: {n: Nat, Eq()(n, n)}) -> Nat => p.0;
             ${f}
             /std/print(Nat/to_str(f(4)))
             "#,
@@ -215,13 +215,13 @@ fn a_recursion_reads_a_let_around_its_call_at_the_type_it_states() {
 
     assert_eq!(
         run(&program(
-            "let f(m: Nat) -> Nat => let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl()); first(mk(m));"
+            "def f(m: Nat) -> Nat => let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl()); first(mk(m));"
         )),
         b"4"
     );
     assert_eq!(
         run(&program(
-            "let f(i: Nat) -> Nat => let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl()); match i | 0 => 0 | p + 1 => first(mk(p)) + f(p) end;"
+            "def f(i: Nat) -> Nat => let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl()); match i | 0 => 0 | p + 1 => first(mk(p)) + f(p) end;"
         )),
         b"6"
     );

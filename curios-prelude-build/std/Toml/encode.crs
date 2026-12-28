@@ -3,15 +3,15 @@ use /std/time/{rfc3339, iso8601}
 use /std/Toml/scan/{is_bare_char}
 use /std/Bool/{Holds}
 
-let bare_ok(s: Str) -> Bool =>
+def bare_ok(s: Str) -> Bool =>
     Bool/not(Str/is_empty(s)) && Str/fold(s, true, (c, ok) => ok && is_bare_char(c));
 
 -- The code `n`, below 128 and so one byte, as the escape `\u00XX`.
-let short_escape(n: Nat, @ascii: Holds(n < 0x80)) -> Str =>
+def short_escape(n: Nat, @ascii: Holds(n < 0x80)) -> Str =>
     Str/concat("\\u00", Byte/to_hex_str(Byte/of_nat(n)));
 
 --- What a character is written as inside a basic string, when it is not written as itself: the quote, the backslash, the control characters and DEL, which TOML escapes.
-let escaped(c: Char) -> Option(Str) =>
+def escaped(c: Char) -> Option(Str) =>
     let n = Char/to_nat(c);
     match n
     | '"' => Option/some("\\\"")
@@ -29,19 +29,19 @@ let escaped(c: Char) -> Option(Str) =>
         end
     end;
 
-let quote_str(s: Str) -> Str =>
+def quote_str(s: Str) -> Str =>
     Str/flatten(["\"", Str/escape(s, escaped), "\""]);
 
-let spell_key(k: Str) -> Str =>
+def spell_key(k: Str) -> Str =>
     match bare_ok(k) | true => k | false => quote_str(k) end;
 
-let int_str(n: Int) -> Str =>
+def int_str(n: Int) -> Str =>
     match n >= +0
     | true => Nat/to_str(Int/to_nat(n))
     | false => Str/concat("-", Nat/to_str(Int/abs(n)))
     end;
 
-let flt_str(f: Flt) -> Str =>
+def flt_str(f: Flt) -> Str =>
     match Flt/is_finite(f)
     | false =>
         match
@@ -63,7 +63,7 @@ let flt_str(f: Flt) -> Str =>
         end
     end;
 
-let value_str(v: Toml) -> Str =>
+def value_str(v: Toml) -> Str =>
     match v
     | str(s) => quote_str(s)
     | int(n) => int_str(n)
@@ -90,14 +90,14 @@ let value_str(v: Toml) -> Str =>
         end
     end;
 
-let pairs_str(entries: List({Str, Toml})) -> Str =>
+def pairs_str(entries: List({Str, Toml})) -> Str =>
     let start: List(Str) = [];
     let parts =
         List/fold(entries, start, (entry, parts) =>
             [..parts, Fmt/render("% = %")(spell_key(entry.0))(value_str(entry.1))]);
     Str/join(parts, ", ");
 
-let encode_table(prefix: List(Str), m: Map(Str, Toml)) -> Str =>
+def encode_table(prefix: List(Str), m: Map(Str, Toml)) -> Str =>
     let entries = Map/to_list(m);
     let start: List(Str) = [];
     let value_lines =
@@ -121,5 +121,5 @@ let encode_table(prefix: List(Str), m: Map(Str, Toml)) -> Str =>
     Str/concat(Str/flatten(value_lines), Str/flatten(table_blocks));
 
 --- `m` as one deterministic document: the root's plain values first, then its tables. Every table has a spelling, so nothing is refused.
-pub let encode(m: Map(Str, Toml)) -> Str =>
+pub def encode(m: Map(Str, Toml)) -> Str =>
     encode_table([], m);

@@ -32,7 +32,7 @@ fn a_loose_file_is_checked_as_the_text_it_was_selected_by() {
     let root = Temporary::new("wonder", "read-once");
     let file = root.join("bad.crs");
     fs::create_dir_all(&root).unwrap();
-    fs::write(&file, "let x: /std/Nat = \"a\";\n").unwrap();
+    fs::write(&file, "def x: /std/Nat = \"a\";\n").unwrap();
     let nothing = Overlay::default();
     let subject = crate::test_support::file_subject(&file, &root, &nothing);
     fs::write(&file, "").unwrap();

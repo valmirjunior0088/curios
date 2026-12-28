@@ -16,7 +16,7 @@ fn a_field_of_a_payload_tuple_is_below_its_value() {
         | pair({Expr, Expr})
         end
 
-        let size(e: Expr) -> Nat =>
+        def size(e: Expr) -> Nat =>
             match e | lit(n) => n | pair(p) => size(p.0) + size(p.1) end;
 
         /std/print("ok")
@@ -43,9 +43,9 @@ fn a_field_of_a_parameters_structure_is_below_the_parameter() {
         | both(Two(Expr))
         end
 
-        let eval(e: Expr) -> Nat =>
+        def eval(e: Expr) -> Nat =>
             match e | lit(n) => n | both(q) => eval_two(q) end;
-        let eval_two(p: Two(Expr)) -> Nat =>
+        def eval_two(p: Two(Expr)) -> Nat =>
             eval(p.first) + eval(p.second);
 
         /std/print("ok")
@@ -67,7 +67,7 @@ fn a_field_of_a_proof_record_is_below_the_record() {
         | twice(m: Nat, h: {Even(m), Bool/Holds(true)}): (m + 2)
         end
 
-        let ok(@n: Nat, e: Even(n)) -> Bool/Holds(true) =>
+        def ok(@n: Nat, e: Even(n)) -> Bool/Holds(true) =>
             match e | zero() => Bool/True/qed() | twice(m, h) => ok(@m, h.0) end;
 
         /std/print("ok")
@@ -89,9 +89,9 @@ fn a_field_of_a_record_built_around_the_argument_is_no_descent() {
         | pair({Expr, Expr})
         end
 
-        let eval(e: Expr) -> Nat =>
+        def eval(e: Expr) -> Nat =>
             match e | lit(n) => n | pair(p) => eval_both(p) end;
-        let eval_both(b: {Expr, Expr}) -> Nat =>
+        def eval_both(b: {Expr, Expr}) -> Nat =>
             eval(b.0) + eval(b.1);
 
         /std/print("ok")
@@ -113,9 +113,9 @@ fn a_field_of_a_binder_a_summary_bounds_is_below_what_the_binder_is_below() {
         | pair({Expr, Expr})
         end
 
-        let apply(x: {Expr, Expr}, g: ({Expr, Expr}) -> Nat) -> Nat => g(x);
+        def apply(x: {Expr, Expr}, g: ({Expr, Expr}) -> Nat) -> Nat => g(x);
 
-        let size(e: Expr) -> Nat =>
+        def size(e: Expr) -> Nat =>
             match e | lit(n) => n | pair(p) => apply(p, (b) => size(b.0) + size(b.1)) end;
 
         /std/print("ok")
@@ -142,7 +142,7 @@ fn a_chain_of_projections_of_record_literals_is_the_field_it_reaches() {
             both: {Expr, Expr},
         }
 
-        let leaves(e: Expr) -> Nat =>
+        def leaves(e: Expr) -> Nat =>
             match e | lit(n) => n | pair(p) => leaves(Two { first = p.0, both = p }.both.1) + leaves(p.0) end;
 
         /std/print("ok")
@@ -164,10 +164,10 @@ fn a_field_of_the_proposition_matched_is_below_the_proof_it_was_taken_from() {
         | step(h: {Tower, Bool/Holds(true)})
         end
 
-        let climb(t: Tower) -> Bool/Holds(true) =>
+        def climb(t: Tower) -> Bool/Holds(true) =>
             match t | base() => Bool/True/qed() | step(h) => climb(h.0) end;
 
-        let Fine(t: Tower) -> Prop => Eq()(climb(t), climb(t));
+        def Fine(t: Tower) -> Prop => Eq()(climb(t), climb(t));
 
         /std/print("ok")
         "#,
@@ -191,9 +191,9 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
 
         struct S: Type { next: Option(S) }
 
-        let F(x: S) -> Type => match x.next | none() => {} | some(y) => F(y) end;
+        def F(x: S) -> Type => match x.next | none() => {} | some(y) => F(y) end;
 
-        let g(x: S, y: F(x)) -> F(x) => y;
+        def g(x: S, y: F(x)) -> F(x) => y;
 
         /std/print("ok")
         "#,
@@ -205,7 +205,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
 // The parts of a case on an expression stay below what the expression was read off, whichever an arm inside takes apart: `first` and `rest`, of a case on `n.kids`, are below `n` where a match on `rest` follows, so `visit` and `all` descend together, and a type counts by them. The loop has `all` call itself at the whole list it was handed.
 #[test]
 fn a_part_of_a_case_on_a_field_stays_below_the_record_past_a_match_on_the_part() {
-    let counted = "let _two: Eq()(visit(Node { kids = [leaf, leaf] }), 2) = Eq/refl();";
+    let counted = "def _two: Eq()(visit(Node { kids = [leaf, leaf] }), 2) = Eq/refl();";
 
     control(
         r#"
@@ -213,17 +213,17 @@ fn a_part_of_a_case_on_a_field_stays_below_the_record_past_a_match_on_the_part()
 
         struct Node: pub Type { kids: List(Node) }
 
-        let visit(n: Node) -> Nat =>
+        def visit(n: Node) -> Nat =>
             match n.kids
             | [] => 1
             | [first, ..rest] =>
                 match rest | [] => visit(first) | [_, .._] => visit(first) + all(rest) end
             end;
-        let all(kids: List(Node)) -> Nat =>
+        def all(kids: List(Node)) -> Nat =>
             match kids | [] => 0 | [first, ..rest] => all(rest) + visit(first) end;
 
-        let leaf: Node = Node { kids = [] };
-        let _two: Eq()(visit(Node { kids = [leaf, leaf] }), 2) = Eq/refl();
+        def leaf: Node = Node { kids = [] };
+        def _two: Eq()(visit(Node { kids = [leaf, leaf] }), 2) = Eq/refl();
 
         /std/print(Nat/to_str(visit(Node { kids = [leaf, leaf, leaf] })))
         "#,
@@ -246,7 +246,7 @@ fn a_part_of_a_case_on_a_decrease_stays_below_the_parameter_past_a_match_on_it()
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let go(a: Nat, b: Nat) -> True =>
+        def go(a: Nat, b: Nat) -> True =>
             match a - 1
             | 0 => True/qed()
             | k + 1 => match a | 0 => True/qed() | _ + 1 => go(k, b) end
@@ -311,7 +311,7 @@ fn the_librarys_json_encoder_is_reached_by_a_type() {
         r#"
         use /std/{Json, Str, Bool}
 
-        let Short(j: Json) -> /std/Bool/True =>
+        def Short(j: Json) -> /std/Bool/True =>
             match Str/length(Json/encode(j)) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
 
         /std/print("ok")

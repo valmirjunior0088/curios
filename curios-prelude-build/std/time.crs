@@ -2,43 +2,43 @@ mod tests
 
 --- A reading of the monotonic clock, good for measuring alone.
 pub mod Instant
-pub use Instant/{let Instant}
+pub use Instant/{def Instant}
 
 --- A length of time, signed: one count of nanoseconds.
 pub mod Duration
-pub use Duration/{let Duration}
+pub use Duration/{def Duration}
 
 --- A moment that means something: nanoseconds since the Unix epoch, signed, as the wall clock and a file's modification time report it.
 pub mod Timestamp
-pub use Timestamp/{let Timestamp}
+pub use Timestamp/{def Timestamp}
 
 --- A month of the year, in calendar order.
 pub mod Month
-pub use Month/{let Month}
+pub use Month/{def Month}
 
 --- A day of the week, Monday first.
 pub mod Weekday
-pub use Weekday/{let Weekday}
+pub use Weekday/{def Weekday}
 
 --- A calendar date, the bound its fields carry, and the count of days it is one with.
 pub mod Date
-pub use Date/{let Date}
+pub use Date/{def Date}
 
 --- A time of day to the nanosecond, and the bound its fields carry.
 pub mod Time
-pub use Time/{let Time}
+pub use Time/{def Time}
 
 --- A date and a time of day, at no offset.
 pub mod DateTime
-pub use DateTime/{let DateTime}
+pub use DateTime/{def DateTime}
 
 --- An offset from UTC, or that the local one is unknown.
 pub mod Offset
-pub use Offset/{let Offset}
+pub use Offset/{def Offset}
 
 --- A date and time at an offset: a moment that keeps the offset it was written with, and the crossings between the calendar and the timeline.
 pub mod OffsetDateTime
-pub use OffsetDateTime/{let OffsetDateTime}
+pub use OffsetDateTime/{def OffsetDateTime}
 
 --- ISO 8601's extended format: the readers and writers every type's text goes through.
 pub mod iso8601
@@ -49,11 +49,11 @@ pub mod rfc3339
 use /std/{Str, Option, Result, Parse}
 
 -- `p`, and then the end of the input.
-let completely(@A: Type, p: Parse(Str, A)) -> Parse(Str, A) =>
+def completely(@A: Type, p: Parse(Str, A)) -> Parse(Str, A) =>
     let a = p!;
     let () = Parse/eof()!;
     Parse/pure(a);
 
 -- What `p` reads of the whole of `s`, or `none` where it reads less or refuses: what each type's `try_of_str` answers.
-let whole(@A: Type, p: Parse(Str, A), s: Str) -> Option(A) =>
+def whole(@A: Type, p: Parse(Str, A), s: Str) -> Option(A) =>
     Result/to_option(Parse/run(completely(p), s));

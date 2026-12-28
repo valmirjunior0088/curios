@@ -14,7 +14,7 @@ const TOP: u32 = u32::MAX;
 /// `A.{u, v | u + 1 ≤ v} : Type v = Type u`, a universe scheme.
 const SCHEME: &str = r#"
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /A: #{level = v} Type =
+def /A: #{level = v} Type =
     #{level = u} Type;
 "#;
 
@@ -28,7 +28,7 @@ induct /Q: (e: #{node = InductType} /E()) -> pub Type
 end
 
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= 2]}}
-let /f: (x: #NatType) -> #{node = InductType} /E() =
+def /f: (x: #NatType) -> #{node = InductType} /E() =
     (x: #NatType) =>
         #{goal = #{node = InductType} /E()} match x
         | 0 => #{node = Variant} /E/wrap(#{level = u} Type)
@@ -39,14 +39,14 @@ let /f: (x: #NatType) -> #{node = InductType} /E() =
 /// `carrier.{u} : Type (u + 2)`, which is `stated.{u}`, a recursion of one whose body is `Type (u + 1)`, behind a `let`, and `reads : ${declared} = ${value}`, declared at `u ≤ 0`, reading `carrier` at the instance `5`.
 const STORED: &str = r#"
 #{rec = /stated, universe_context = {parameter_count = 1}}
-let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
+def /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
-let /carrier: #{level = u + 2} Type =
+def /carrier: #{level = u + 2} Type =
     let w: #NatType = 0;
     #{universes = {levels = [u]}} /stated;
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /reads: ${declared} =
+def /reads: ${declared} =
     ${value};
 "#;
 
@@ -61,10 +61,10 @@ end
 struct /Record: pub #{level = v} Type { n: #NatType }
 
 #{universe_context = {parameter_count = 2}}
-let /lifted: #{level = v + 1} Type = #{level = v} Type;
+def /lifted: #{level = v + 1} Type = #{level = v} Type;
 
 #{universe_context = {parameter_count = 1}}
-let /held: ${claimed} =
+def /held: ${claimed} =
     ${occurrence};
 "#;
 
@@ -111,12 +111,12 @@ const LEVEL_AT: [(&str, &str, &str); 6] = [
     (
         "a definition's declared type",
         "held",
-        "${context}\nlet /held: #{level = ${level}} Type = #NatType;",
+        "${context}\ndef /held: #{level = ${level}} Type = #NatType;",
     ),
     (
         "a definition's value",
         "held",
-        "${context}\nlet /held: #{level = 2} Type = #{level = ${level}} Type;",
+        "${context}\ndef /held: #{level = 2} Type = #{level = ${level}} Type;",
     ),
     (
         "a family's result sort",
@@ -158,17 +158,17 @@ const FAMILY_AT: &str = r#"
 induct /Levelled: pub #{level = u + 1} Type
 end
 
-let /held: ${claimed} =
+def /held: ${claimed} =
     #{node = InductType, universes = {levels = [${instance}]}} /Levelled();
 "#;
 
 /// `lift.{u} : Type (u + 1) = Type u`, and `held : ${claimed}` its occurrence at the instance `${instance}`.
 const LIFTED_AT: &str = r#"
 #{universe_context = {parameter_count = 1}}
-let /lift: #{level = u + 1} Type =
+def /lift: #{level = u + 1} Type =
     #{level = u} Type;
 
-let /held: ${claimed} =
+def /held: ${claimed} =
     #{universes = {levels = [${instance}]}} /lift;
 "#;
 
@@ -185,7 +185,7 @@ fn reads_mismatched(verdicts: &[Refusal]) -> bool {
 #[test]
 fn an_unsatisfiable_universe_context_is_refused() {
     let verdicts = text_refusals(
-        "#{universe_context = {parameter_count = 1, constraints = [u + 1 <= u]}}\nlet /held: #NatType = 0;",
+        "#{universe_context = {parameter_count = 1, constraints = [u + 1 <= u]}}\ndef /held: #NatType = 0;",
     );
 
     assert!(
@@ -204,7 +204,7 @@ fn an_unsatisfiable_universe_context_is_refused() {
 fn a_constraint_naming_an_undeclared_parameter_is_refused() {
     // `x` is the fourth parameter, of a declaration that declares one.
     let verdicts = text_refusals(
-        "#{universe_context = {parameter_count = 1, constraints = [x <= u]}}\nlet /held: #NatType = 0;",
+        "#{universe_context = {parameter_count = 1, constraints = [x <= u]}}\ndef /held: #NatType = 0;",
     );
 
     assert!(
@@ -273,12 +273,12 @@ fn every_position_a_universe_context_is_assumed_from_refuses_a_loop() {
         (
             "a top-level `rec` group",
             "held",
-            "#{rec = /held, universe_context = {parameter_count = 1${constraints}}}\nlet /held: #NatType = 0;",
+            "#{rec = /held, universe_context = {parameter_count = 1${constraints}}}\ndef /held: #NatType = 0;",
         ),
         (
             "a definition leaving a sort open",
             "held",
-            "#{universe_context = {parameter_count = 1, quality_count = 1${constraints}}}\nlet /held: #NatType = 0;",
+            "#{universe_context = {parameter_count = 1, quality_count = 1${constraints}}}\ndef /held: #NatType = 0;",
         ),
     ];
     let program = |site: &str, constraints: &str| {
@@ -311,7 +311,7 @@ fn a_sort_stating_neither_prop_nor_type_is_refused() {
         ("a quality metavariable", "#{quality = Meta(0)} Sort"),
         ("a quality parameter", "Sort"),
     ] {
-        let verdicts = text_refusals(&fill!("let /held: ${sort} = #NatType;", sort));
+        let verdicts = text_refusals(&fill!("def /held: ${sort} = #NatType;", sort));
 
         assert!(
             refuses(&verdicts, Some("held"), |error| matches!(
@@ -494,7 +494,7 @@ fn a_bare_occurrence_of_a_universe_scheme_is_refused() {
         ),
     ] {
         let verdicts = text_refusals(&fill!(
-            "${SCHEME}\n#{universe_context = {parameter_count = 2}}\nlet /user: #{level = v} Type =\n    ${body};",
+            "${SCHEME}\n#{universe_context = {parameter_count = 2}}\ndef /user: #{level = v} Type =\n    ${body};",
             SCHEME,
             body
         ));
@@ -520,14 +520,14 @@ fn an_occurrence_stating_its_universe_instance_is_still_accepted() {
     );
     assert_eq!(
         text_refusals(&fill!(
-            "${SCHEME}\n#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}\nlet /user: #{level = v} Type =\n    #{universes = {levels = [u, v]}} /A;",
+            "${SCHEME}\n#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}\ndef /user: #{level = v} Type =\n    #{universes = {levels = [u, v]}} /A;",
             SCHEME
         )),
         Vec::new(),
         "an occurrence discharging its scheme's constraint was refused",
     );
     assert_eq!(
-        text_refusals("let /zero: #NatType = 0;\nlet /echo: #NatType = /zero;"),
+        text_refusals("def /zero: #NatType = 0;\ndef /echo: #NatType = /zero;"),
         Vec::new(),
         "a bare occurrence of a monomorphic definition was refused",
     );
@@ -560,7 +560,7 @@ fn a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance() 
     ] {
         let verdicts = text_certified_within(
             &fill!(
-                "${WRAPPED}\nlet /coerce: (x: #NatType, q: ${at_zero}) -> ${at_one} =\n    (x: #NatType, q: ${at_zero}) =>\n        ${body};",
+                "${WRAPPED}\ndef /coerce: (x: #NatType, q: ${at_zero}) -> ${at_one} =\n    (x: #NatType, q: ${at_zero}) =>\n        ${body};",
                 WRAPPED,
                 at_zero,
                 at_one,
@@ -590,7 +590,7 @@ fn a_case_equation_still_refines_the_occurrence_it_scrutinized() {
     assert_eq!(
         text_certified_within(
             &fill!(
-                "${WRAPPED}\nlet /coerce: (x: #NatType, q: ${at_zero}) -> ${at_zero} =\n    (x: #NatType, q: ${at_zero}) =>\n        #{goal = ${at_zero}, cases = {family = /E}} match (#{universes = {levels = [0]}} /f)(x) | wrap(T) => q end;",
+                "${WRAPPED}\ndef /coerce: (x: #NatType, q: ${at_zero}) -> ${at_zero} =\n    (x: #NatType, q: ${at_zero}) =>\n        #{goal = ${at_zero}, cases = {family = /E}} match (#{universes = {levels = [0]}} /f)(x) | wrap(T) => q end;",
                 WRAPPED,
                 at_zero
             ),
@@ -613,14 +613,14 @@ fn a_declared_type_that_is_a_recursions_member_is_read_at_its_instances_levels()
         text_refusals(&fill!(
             r#"
 #{rec = /stated, universe_context = {parameter_count = 1}}
-let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
+def /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
-let /carrier:
+def /carrier:
     #{universes = {levels = [u]}} /stated =
     #{level = u} Type;
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /reads: #{level = ${claimed}} Type =
+def /reads: #{level = ${claimed}} Type =
     #{universes = {levels = [5]}} /carrier;
 "#,
             claimed
@@ -650,11 +650,11 @@ fn an_exported_member_type_is_read_at_the_occurrences_instance() {
         text_refusals(&fill!(
             r#"
 #{rec = /carrier, universe_context = {parameter_count = 1}}
-let /carrier: #{level = u + 1} Type =
+def /carrier: #{level = u + 1} Type =
     #{level = u} Type;
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /reads: #{level = ${claimed}} Type =
+def /reads: #{level = ${claimed}} Type =
     #{universes = {levels = [5]}} /carrier;
 "#,
             claimed
@@ -708,14 +708,14 @@ fn a_published_value_sort_is_the_sort_its_instance_reaches() {
         let rechecked = text_certified(&fill!(
             r#"
 #{rec = /stated, universe_context = {parameter_count = 1}}
-let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
+def /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
-let /carrier: #{level = u + 2} Type =
+def /carrier: #{level = u + 2} Type =
     let w: #NatType = 0;
     #{universes = {levels = [u]}} /stated;
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}, value_sort = #{level = ${said}} Type}
-let /published: #{level = 7} Type =
+def /published: #{level = 7} Type =
     #{universes = {levels = [5]}} /carrier;
 "#,
             said
@@ -745,7 +745,7 @@ fn a_registry_field_type_is_read_at_the_occurrences_instance() {
         text_refusals(&fill!(
             r#"
 #{rec = /stated, universe_context = {parameter_count = 1}}
-let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
+def /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 struct /R: pub #{level = u + 2} Type {
     f:
@@ -753,7 +753,7 @@ struct /R: pub #{level = u + 2} Type {
 }
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /reads: #{level = ${claimed}} Type =
+def /reads: #{level = ${claimed}} Type =
     #{field = Struct(/R, 0)} (#{universes = {levels = [5]}} /R { Type }).0;
 "#,
             claimed
@@ -788,11 +788,11 @@ fn a_group_members_level_names_only_its_items_universe_parameters() {
         text_refusals(&fill!(
             r#"
 #{rec = /held, universe_context = {parameter_count = ${parameters}}}
-let /held: #{level = v + 2} Type =
+def /held: #{level = v + 2} Type =
     #{level = v + 1} Type;
 
 #{universe_context = {parameter_count = 2, constraints = [v <= 0]}}
-let /reads: #{universes = {levels = [${instance}]}} /held =
+def /reads: #{universes = {levels = [${instance}]}} /held =
     ${claimed};
 "#,
             parameters,
@@ -828,7 +828,7 @@ fn a_universe_context_at_the_top_of_the_offset_range_is_decided_rather_than_satu
     let (top, below) = (TOP, TOP - 1);
     let module = |parameters: usize, constraint: &str, type_: &str, value: &str| {
         text_refusals(&fill!(
-            "#{universe_context = {parameter_count = ${parameters}, constraints = [${constraint}]}}\nlet /held: ${declared} =\n    ${value};",
+            "#{universe_context = {parameter_count = ${parameters}, constraints = [${constraint}]}}\ndef /held: ${declared} =\n    ${value};",
             parameters,
             constraint,
             declared = type_,
@@ -880,7 +880,7 @@ fn a_universe_context_at_the_top_of_the_offset_range_is_decided_rather_than_satu
 /// `Type u` and `Type v` are one under `same`'s constraints, `u <= v` and `v <= u`, and `same` files that verdict, over two terms naming no local, for the rest of its declaration; `cast` states the same two levels under no constraint, where they are apart, and its comparison is keyed by the same terms.
 const A_VERDICT_UNDER_ANOTHER_DECLARATIONS_CONSTRAINTS: &str = r#"
 #{universe_context = {parameter_count = 2, constraints = [u <= v, v <= u]}}
-let /same : (
+def /same : (
     f: (
         X:
             #{level = u}
@@ -900,7 +900,7 @@ let /same : (
     ) =>
         f;
 #{universe_context = {parameter_count = 2}}
-let /cast : (
+def /cast : (
     f: (
         X:
             #{level = u}
@@ -946,27 +946,27 @@ fn a_verdict_under_one_declarations_constraints_is_no_answer_under_anothers() {
 /// `Nested@{u}` stores a recursion whose body names another, and `Goal@{u}` one a match's goal names; forced, each is `Type (u + 1)`. Each reader pins its own level at zero, the level a reading under its constraints would hand the recursion, and states `{5}`.
 const RECURSIONS_IN_A_RECURSION_AND_A_GOAL: &str = r#"
 #{rec = /inner, universe_context = {parameter_count = 1}}
-let /inner: #{level = u + 2} Type =
+def /inner: #{level = u + 2} Type =
     #{level = u + 1}
     Type;
 #{rec = /outer, universe_context = {parameter_count = 1}}
-let /outer: #{level = u + 2} Type = #{universes = {levels = [u]}} /inner;
+def /outer: #{level = u + 2} Type = #{universes = {levels = [u]}} /inner;
 #{universe_context = {parameter_count = 1}}
-let /Nested : #{level = u + 2} Type =
+def /Nested : #{level = u + 2} Type =
     #{universes = {levels = [u]}} /outer;
 #{rec = /goal, universe_context = {parameter_count = 1}}
-let /goal: #{level = u + 2} Type =
+def /goal: #{level = u + 2} Type =
     #{level = u + 1}
     Type;
 #{universe_context = {parameter_count = 1}}
-let /Goal : #{level = u + 2} Type =
+def /Goal : #{level = u + 2} Type =
     #{universes = {levels = [u]}} /goal;
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /nestedHonest : #{universes = {levels = [5]}} /Nested = #{level = 5} Type;
+def /nestedHonest : #{universes = {levels = [5]}} /Nested = #{level = 5} Type;
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /nestedLowered : #{universes = {levels = [5]}} /Nested = #{level = 6} Type;
+def /nestedLowered : #{universes = {levels = [5]}} /Nested = #{level = 6} Type;
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /goalHonest : (n: #NatType) -> #{level = 6} Type =
+def /goalHonest : (n: #NatType) -> #{level = 6} Type =
     (n: #NatType) =>
         #{goal = #{universes = {levels = [5]}} /Goal}
         match n
@@ -978,7 +978,7 @@ let /goalHonest : (n: #NatType) -> #{level = 6} Type =
             Type
         end;
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
-let /goalLowered : (n: #NatType) -> #{level = 7} Type =
+def /goalLowered : (n: #NatType) -> #{level = 7} Type =
     (n: #NatType) =>
         #{goal = #{universes = {levels = [5]}} /Goal}
         match n
@@ -1023,7 +1023,7 @@ fn a_recursion_named_by_a_recursion_or_by_a_goal_is_read_at_its_instances_levels
 /// A group of two members, `/a` and `/b`, whose `/b` names its sibling by its declaration at level 0 where the group stands at `u`: the reader keeps an instance of a member at another instance as the global, so `b`'s arm calls `/a.{0}`, a group member called below its declaration's level, which no group binds a universe to state.
 const A_MEMBER_NAMED_AT_ANOTHER_INSTANCE: &str = r#"
 #{rec = /a, universe_context = {parameter_count = 1}}
-let /a: (k: #NatType) -> #{level = u + 1} Type =
+def /a: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
         match k
@@ -1031,7 +1031,7 @@ let /a: (k: #NatType) -> #{level = u + 1} Type =
         | s + 1 => (#{universes = {levels = [u]}} /b)(s)
         end;
 #{rec = /a, universe_context = {parameter_count = 1}}
-let /b: (k: #NatType) -> #{level = u + 1} Type =
+def /b: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
         match k
@@ -1060,7 +1060,7 @@ fn a_member_naming_its_siblings_declaration_at_another_instance_is_refused() {
 /// `held.{u, v | ${constraint}} : Type (u + 1) = Type v`, which asks `v + 1 ≤ u + 1`.
 const A_TYPE_UNDER_A_BOUND_STATED_HIGHER: &str = r#"
 #{universe_context = {parameter_count = 2, constraints = [${constraint}]}}
-let /held: #{level = u + 1} Type =
+def /held: #{level = u + 1} Type =
     #{level = v} Type;
 "#;
 

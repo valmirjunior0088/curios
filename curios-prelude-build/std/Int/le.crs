@@ -5,22 +5,22 @@ use /std/Bool/{True, Holds}
 
 -- `le` is defined on the two forms [`Int/view`] names: widened naturals compare as naturals, every negative is below every widened natural, and two negatives compare as their naturals the other way. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
 --- Two widened naturals: `le(of_nat(a), of_nat(b))` is `a <= b`.
-pub let nonneg_nonneg(a: Nat, b: Nat) -> Eq()(le(Int/of_nat(a), Int/of_nat(b)), a <= b) =>
+pub def nonneg_nonneg(a: Nat, b: Nat) -> Eq()(le(Int/of_nat(a), Int/of_nat(b)), a <= b) =>
     Eq/refl();
 
 --- A widened natural is above a negative: `le(of_nat(a), -1 - of_nat(b))` is `false`.
-pub let nonneg_neg(a: Nat, b: Nat) -> Eq()(le(Int/of_nat(a), -1 - Int/of_nat(b)), false) =>
+pub def nonneg_neg(a: Nat, b: Nat) -> Eq()(le(Int/of_nat(a), -1 - Int/of_nat(b)), false) =>
     Eq/refl();
 
 --- A negative is below a widened natural: `le(-1 - of_nat(a), of_nat(b))` is `true`.
-pub let neg_nonneg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), Int/of_nat(b)), true) =>
+pub def neg_nonneg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), Int/of_nat(b)), true) =>
     Eq/refl();
 
 --- Two negatives: `le(-1 - of_nat(a), -1 - of_nat(b))` is `b <= a`.
-pub let neg_neg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), b <= a) =>
+pub def neg_neg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), b <= a) =>
     Eq/refl();
 
-let of_nats_nonneg(
+def of_nats_nonneg(
     a: Nat,
     c: Nat,
     e: Nat,
@@ -31,7 +31,7 @@ let of_nats_nonneg(
         match c | 0 => Eq/refl() | cp + 1 => of_nats_nonneg(a, cp, ep) end
     end;
 
-let of_nats_neg(
+def of_nats_neg(
     bp: Nat,
     c: Nat,
     e: Nat,
@@ -49,7 +49,7 @@ let of_nats_neg(
     end;
 
 --- Two differences compare as naturals with each subtrahend moved across: `le(a - b, c - e)` is `a + e <= c + b`, over widened naturals.
-pub let of_nats(
+pub def of_nats(
     a: Nat,
     b: Nat,
     c: Nat,
@@ -71,12 +71,12 @@ pub let of_nats(
     end;
 
 --- Every integer is no greater than itself.
-pub let refl(n: Int) -> Holds(n <= n) =>
+pub def refl(n: Int) -> Holds(n <= n) =>
     match Int/view(n) | nonneg(k) | neg(k) => Nat/le/refl(k) end;
 
 -- Stated through `le` by name, as [`antisym`] is: `Ord(Int)`'s laws read it, and an operator here would read that witness. On the forms of the three, where each bound is `Nat`'s of the naturals they hold, or decided.
 --- Transitivity.
-pub let trans(
+pub def trans(
     @a: Int,
     @b: Int,
     @c: Int,
@@ -93,7 +93,7 @@ pub let trans(
     end;
 
 --- Two bounds facing each other pin one value.
-pub let antisym(a: Int, b: Int, p: Holds(le(a, b)), q: Holds(le(b, a))) -> Eq()(a, b) =>
+pub def antisym(a: Int, b: Int, p: Holds(le(a, b)), q: Holds(le(b, a))) -> Eq()(a, b) =>
     match (Int/view(a), Int/view(b))
     | (nonneg(x), nonneg(y)) => Eq/cong(Int/of_nat, Nat/le/antisym(x, y, p, q))
     | (nonneg(_), neg(_)) => match p end

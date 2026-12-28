@@ -14,12 +14,12 @@ use {
 fn a_declaration_new_to_the_unit_is_stored_where_the_order_puts_it() {
     let base = "use /std/{Nat}
 
-pub let beta: Nat = 1;
+pub def beta: Nat = 1;
 
-pub let zeta: Nat = beta + 1;
+pub def zeta: Nat = beta + 1;
 ";
     let edited = fill!(
-        "${base}\npub let alpha: Nat = 0;\n\npub let gamma: Nat = zeta + 1;\n\npub let delta: Nat = 2;\n",
+        "${base}\npub def alpha: Nat = 0;\n\npub def gamma: Nat = zeta + 1;\n\npub def delta: Nat = 2;\n",
         base
     );
     let baseline = unit_of(base);
@@ -33,7 +33,7 @@ pub let zeta: Nat = beta + 1;
 #[test]
 fn a_recompile_over_a_recompile_holds_each_name_where_its_module_does() {
     let edited = BASE.replace("n + n", "n + n + 0");
-    let again = fill!("${edited}\npub let zero: Nat = 0;\n", edited);
+    let again = fill!("${edited}\npub def zero: Nat = 0;\n", edited);
     let baseline = unit_of(BASE);
     let first = recompile_over(&edited, &baseline).unwrap();
 
@@ -55,15 +55,15 @@ fn a_recompile_over_a_recompile_holds_each_name_where_its_module_does() {
 fn inserting_a_polymorphic_item_leaves_the_items_after_it_unchanged() {
     let base = "use /std/{Nat}
 
-pub let apply(@A: Type, f: (A) -> A, a: A) -> A => f(a);
+pub def apply(@A: Type, f: (A) -> A, a: A) -> A => f(a);
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let twice: Nat = apply(double, 2);
+pub def twice: Nat = apply(double, 2);
 ";
     let inserted = base.replace(
-        "pub let apply",
-        "pub let id(@A: Type, a: A) -> A => a;\n\npub let apply",
+        "pub def apply",
+        "pub def id(@A: Type, a: A) -> A => a;\n\npub def apply",
     );
     let baseline = unit_of(base);
 
@@ -94,24 +94,24 @@ fn assert_placed(unit: &Unit) {
 /// Six declarations, a family among them: `b` reads `a`, `d` matches on `T` and reads `b`, and `e` reads `d`.
 const PLACED: &str = "use /std/{Nat}
 
-pub let a: Nat = 1;
+pub def a: Nat = 1;
 
-pub let b: Nat = a + 1;
+pub def b: Nat = a + 1;
 
-pub let c: Nat = 7;
+pub def c: Nat = 7;
 
 pub induct T: pub Type
 | one()
 | two(n: Nat)
 end
 
-pub let d(t: T) -> Nat =>
+pub def d(t: T) -> Nat =>
     match t
     | one() => b
     | two(n) => n
     end;
 
-pub let e: Nat = d(T/one());
+pub def e: Nat = d(T/one());
 ";
 
 /// A chain of recompiles, each over the one before, holds each name where its module does and is stored as the whole compile of its text: a declaration that comes to read a deeper one, one inserted beside one renamed, one that stops reading what it read, which moves the depth of what read it, a constructor added, a declaration taken out, and one that comes to read the declaration inserted.
@@ -120,15 +120,15 @@ fn a_chain_of_recompiles_holds_each_name_where_its_module_does() {
     let edits: [&dyn Fn(&str) -> String; 6] = [
         &|text| text.replace("c: Nat = 7", "c: Nat = b + 7"),
         &|text| {
-            text.replace("pub let b", "pub let a2: Nat = 2;\n\npub let b")
-                .replace("pub let e:", "pub let e2:")
+            text.replace("pub def b", "pub def a2: Nat = 2;\n\npub def b")
+                .replace("pub def e:", "pub def e2:")
         },
         &|text| text.replace("b: Nat = a + 1", "b: Nat = 3"),
         &|text| {
             text.replace("| two(n: Nat)\nend", "| two(n: Nat)\n| three()\nend")
                 .replace("| two(n) => n\n", "| two(n) => n\n    | three() => 3\n")
         },
-        &|text| text.replace("pub let c: Nat = b + 7;\n\n", ""),
+        &|text| text.replace("pub def c: Nat = b + 7;\n\n", ""),
         &|text| text.replace("d(T/one());", "d(T/one()) + a2;"),
     ];
     let mut text = PLACED.to_string();
@@ -149,12 +149,12 @@ fn a_chain_of_recompiles_holds_each_name_where_its_module_does() {
 /// Declarations written one at a time between the same two, each recompiled over the unit before, until no place is left between them and the module's items are placed apart again, each kept item standing where the baseline held another or none: every name is held where its module holds it, the unit is stored as the whole compile of its text, and a program naming a declaration kept through it compiles.
 #[test]
 fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
-    let mut text = "use /std/{Nat}\n\npub let a: Nat = 1;\n\npub let b: Nat = 2;\n".to_string();
+    let mut text = "use /std/{Nat}\n\npub def a: Nat = 1;\n\npub def b: Nat = 2;\n".to_string();
     let mut unit = unit_of(&text);
     for step in (0..24).rev() {
         text = text.replace(
-            "pub let b",
-            &format!("pub let a_{step:02}: Nat = {step};\n\npub let b"),
+            "pub def b",
+            &format!("pub def a_{step:02}: Nat = {step};\n\npub def b"),
         );
 
         let next = recompile_over(&text, &unit).unwrap();
@@ -164,7 +164,7 @@ fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
         unit = next;
     }
     let program = entrypoint_of(
-        "use /std/{Io, Nat}\nuse /lib/{a_23}\n\nlet named: Nat = a_23 + 1;\n\nIo/pure(())",
+        "use /std/{Io, Nat}\nuse /lib/{a_23}\n\ndef named: Nat = a_23 + 1;\n\nIo/pure(())",
     );
 
     let compiled = with_prelude(|prelude| {
@@ -197,8 +197,8 @@ fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
 fn a_kept_declaration_is_placed_where_an_edit_above_moved_it() {
     let baseline = unit_of(BASE);
     let edited = BASE.replace(
-        "pub let double",
-        "pub let first: Nat = 1;\n\npub let double",
+        "pub def double",
+        "pub def first: Nat = 1;\n\npub def double",
     );
 
     let incremental = recompile_over(&edited, &baseline).unwrap();
@@ -249,19 +249,19 @@ fn a_declaration_whose_text_changed_is_elaborated_again_and_placed_in_its_new_te
 fn a_kept_declaration_stored_ahead_of_what_it_read_is_erased_as_the_whole_compile_does() {
     let base = "use /std/{Nat, Bool}
 
-pub let x: Nat = 1;
+pub def x: Nat = 1;
 
-pub let y: Nat = x + 1;
+pub def y: Nat = x + 1;
 
-pub let k: Nat = y + 1;
+pub def k: Nat = y + 1;
 
-pub let Near: Type = Nat;
+pub def Near: Type = Nat;
 
-pub let Far: Type = Near;
+pub def Far: Type = Near;
 
 pub struct Held: pub Type { at: Far, n: Nat }
 
-pub let n_of(h: Held) -> Nat => h.n;
+pub def n_of(h: Held) -> Nat => h.n;
 ";
     let turned = base
         .replace("x: Nat = 1", "x: Nat = k + 1")

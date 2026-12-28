@@ -2,11 +2,11 @@ use /std/{Nat, Byte, Bytes, Eq, prove}
 use /std/Bool/{True, Holds}
 
 -- The number a byte at a time, which the laws read: [`to_nat`] is this, however it is read. One structural recursion, because the least significant byte arrives first and carries a weight the rest's reading already knows. Reading a big-endian run back would need the length before it could weigh its first byte.
-let walk(b: Bytes) -> Nat =>
+def walk(b: Bytes) -> Nat =>
     match b | 0x[] => 0 | 0x[h, ..t] => Byte/to_nat(h) + 256 * walk(t) end;
 
 -- [`walk`], which writes the rest's number again at each byte, and so by halves: a run of more than `8 * pow(2, j)` bytes is their number and the rest's shifted past them, so a number is written again once a level.
-let halved(b: Bytes, k: Nat) -> Nat =>
+def halved(b: Bytes, k: Nat) -> Nat =>
     match k
     | 0 => walk(b)
     | j + 1 =>
@@ -18,14 +18,14 @@ let halved(b: Bytes, k: Nat) -> Nat =>
     end;
 
 --- The number a minimal encoding denotes, which is `of_nat`'s inverse.
-pub let to_nat(b: Bytes) -> Nat =>
+pub def to_nat(b: Bytes) -> Nat =>
     match Bytes/length(b) <= 8
     | true => walk(b)
     | false => halved(b, Nat/log2(Bytes/length(b)) - 2)
     end;
 
 -- A run read in two: its front's number, and the rest's times the power at the front's length.
-let cut(
+def cut(
     b: Bytes,
     w: Nat,
     @fits: Holds(w <= Bytes/length(b)),
@@ -44,7 +44,7 @@ let cut(
     end;
 
 -- [`cut`], with the rest's number shifted past the front.
-let joined(
+def joined(
     b: Bytes,
     w: Nat,
     @fits: Holds(w <= Bytes/length(b)),
@@ -58,7 +58,7 @@ let joined(
         Eq/sym(cut(b, w)));
 
 -- However many levels it is halved by, a run is read as the walk reads it.
-let halved_walks(b: Bytes, k: Nat) -> Eq()(halved(b, k), walk(b)) =>
+def halved_walks(b: Bytes, k: Nat) -> Eq()(halved(b, k), walk(b)) =>
     match k
     | 0 => Eq/refl()
     | j + 1 =>
@@ -76,19 +76,19 @@ let halved_walks(b: Bytes, k: Nat) -> Eq()(halved(b, k), walk(b)) =>
     end;
 
 -- However it is read, a run denotes what the walk answers.
-let as_walked(b: Bytes) -> Eq()(to_nat(b), walk(b)) =>
+def as_walked(b: Bytes) -> Eq()(to_nat(b), walk(b)) =>
     match Bytes/length(b) <= 8
     | true => Eq/refl()
     | false => halved_walks(b, Nat/log2(Bytes/length(b)) - 2)
     end;
 
 --- A byte before a run: `to_nat(0x[h, ..t])` is `Byte/to_nat(h) + 256 * to_nat(t)`.
-pub let cons(h: Byte, t: Bytes) -> Eq()(to_nat(0x[h, ..t]), Byte/to_nat(h) + 256 * to_nat(t)) =>
+pub def cons(h: Byte, t: Bytes) -> Eq()(to_nat(0x[h, ..t]), Byte/to_nat(h) + 256 * to_nat(t)) =>
     Eq/trans(
         as_walked(0x[h, ..t]),
         Eq/cong((n: Nat) => Byte/to_nat(h) + 256 * n, Eq/sym(as_walked(t))));
 
-let walk_below(b: Bytes) -> Holds(walk(b) < Nat/pow(256, Bytes/length(b))) =>
+def walk_below(b: Bytes) -> Holds(walk(b) < Nat/pow(256, Bytes/length(b))) =>
     match b
     | 0x[] => True/qed()
     | 0x[h, ..t] =>
@@ -100,7 +100,7 @@ let walk_below(b: Bytes) -> Holds(walk(b) < Nat/pow(256, Bytes/length(b))) =>
 --- The number a run denotes is below `256` to the run's length.
 ---
 --- What makes [`to_nat`] a bounded reading, so a fixed-width pattern has a fixed range: a float's eight bytes denote a number below `2^64`.
-pub let below(b: Bytes) -> Holds(to_nat(b) < Nat/pow(256, Bytes/length(b))) =>
+pub def below(b: Bytes) -> Holds(to_nat(b) < Nat/pow(256, Bytes/length(b))) =>
     Eq/subst(
         (n: Nat) => Holds(n < Nat/pow(256, Bytes/length(b))),
         Eq/sym(as_walked(b)),

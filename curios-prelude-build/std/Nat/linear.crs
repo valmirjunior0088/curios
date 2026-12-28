@@ -3,7 +3,7 @@ use /std/Bool/{True, Holds}
 
 -- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. With `d` read as `c + (d - c)`, which [`Nat/sub/add_back`] states under `q`, it is [`Nat/le/mul_mono_r`] by `d - c` with `a * c + b * c` added to each side.
 --- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
-pub let le_mul(
+pub def le_mul(
     @a: Nat,
     @b: Nat,
     @c: Nat,
@@ -29,12 +29,12 @@ pub let le_mul(
 
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
 --- Equal naturals are each no greater than the other: `a = b` gives `a <= b`.
-pub let le_of_eq(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Holds(a <= b) =>
+pub def le_of_eq(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Holds(a <= b) =>
     let refl() = e;
     Nat/le/refl(a);
 
 --- A bound that fails holds the other way, strictly: `not(a <= b)` gives `b + 1 <= a`.
-pub let le_of_not(a: Nat, b: Nat, h: Holds(Bool/not(a <= b))) -> Holds(b + 1 <= a) =>
+pub def le_of_not(a: Nat, b: Nat, h: Holds(Bool/not(a <= b))) -> Holds(b + 1 <= a) =>
     match a
     | 0 => match h end
     | ap + 1 =>
@@ -44,7 +44,7 @@ pub let le_of_not(a: Nat, b: Nat, h: Holds(Bool/not(a <= b))) -> Holds(b + 1 <= 
 --- A bound whose two sides differ is strict: `a <= b` and `a == b` failing give `a < b`.
 ---
 --- The case of a disequality its loose bound holds in.
-pub let lt_of_le_ne(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(Bool/not(a == b))) -> Holds(a < b) =>
+pub def lt_of_le_ne(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(Bool/not(a == b))) -> Holds(a < b) =>
     match a
     | 0 =>
         match b
@@ -59,7 +59,7 @@ pub let lt_of_le_ne(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(Bool/not(a == b))
     end;
 
 --- [`lt_of_le_ne`] the other way about: `b <= a` and `a == b` failing give `b < a`.
-pub let lt_of_ge_ne(a: Nat, b: Nat, p: Holds(b <= a), q: Holds(Bool/not(a == b))) -> Holds(b < a) =>
+pub def lt_of_ge_ne(a: Nat, b: Nat, p: Holds(b <= a), q: Holds(Bool/not(a == b))) -> Holds(b < a) =>
     match b
     | 0 =>
         match a
@@ -74,7 +74,7 @@ pub let lt_of_ge_ne(a: Nat, b: Nat, p: Holds(b <= a), q: Holds(Bool/not(a == b))
     end;
 
 --- A strict bound is a loose one: `a < b` gives `a <= b`.
-pub let le_of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
+pub def le_of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
     match a
     | 0 => True/qed()
     | ap + 1 =>
@@ -85,15 +85,15 @@ pub let le_of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
     end;
 
 --- Adding to a natural gives one no less: `a <= k + a`.
-pub let le_add_l(a: Nat, k: Nat) -> Holds(a <= k + a) =>
+pub def le_add_l(a: Nat, k: Nat) -> Holds(a <= k + a) =>
     match a | 0 => True/qed() | ap + 1 => le_add_l(ap, k) end;
 
 --- Adding on the left keeps a bound: `a <= b` gives `n + a <= n + b`.
-pub let le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
+pub def le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
     match n | 0 => p | np + 1 => le_add_mono_l(np, @a, @b, p) end;
 
 --- `a <= b + (a - b)`: adding back what a subtraction took off reaches at least the minuend, whatever `a` and `b` are. It is the half of `a - b <= c` iff `a <= b + c` that needs no hypothesis.
-pub let le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
+pub def le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
     match b
     | 0 => Nat/le/refl(a)
     | bp + 1 =>
@@ -102,7 +102,7 @@ pub let le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
 
 -- The other half of `a - b <= c` iff `a <= b + c`: with [`le_add_sub`], all a truncated difference is bounded by.
 --- `a <= b + c` gives `a - b <= c`: what a subtraction leaves is at most what the subtrahend lacks of a bound on the minuend.
-pub let sub_le(a: Nat, b: Nat, c: Nat, p: Holds(a <= b + c)) -> Holds(a - b <= c) =>
+pub def sub_le(a: Nat, b: Nat, c: Nat, p: Holds(a <= b + c)) -> Holds(a - b <= c) =>
     match b
     | 0 => p
     | bp + 1 =>

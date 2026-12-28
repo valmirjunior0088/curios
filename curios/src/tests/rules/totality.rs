@@ -7,8 +7,8 @@ const BUILT_DIRECT: &str = r#"
     use /std/{Nat}
     use /std/Bool/{True}
     struct Box : pub Type { p : True }
-    let build(n : Nat) -> Box => Box { p = True/qed() };
-    let bad : True = build(0).p;
+    def build(n : Nat) -> Box => Box { p = True/qed() };
+    def bad : True = build(0).p;
     /std/print("ok")
     "#;
 
@@ -17,9 +17,9 @@ const BUILT_THROUGH_WITNESS: &str = r#"
     use /std/Bool/{True}
     struct Box : pub Type { p : True }
     concept Make(A : Type) : pub Type { make(A) -> Box, }
-    let build(n : Nat) -> Box => Box { p = True/qed() };
+    def build(n : Nat) -> Box => Box { p = True/qed() };
     satisfy Make(Nat) { make(n) => build(n), }
-    let bad : True = Make/make(0).p;
+    def bad : True = Make/make(0).p;
     /std/print("ok")
     "#;
 
@@ -27,9 +27,9 @@ const BUILT_HIGHER_ORDER: &str = r#"
     use /std/{Nat}
     use /std/Bool/{True}
     struct Box : pub Type { p : True }
-    let build(n : Nat) -> Box => Box { p = True/qed() };
-    let apply(f : (Nat) -> Box, n : Nat) -> Box => f(n);
-    let bad : True = apply(build, 0).p;
+    def build(n : Nat) -> Box => Box { p = True/qed() };
+    def apply(f : (Nat) -> Box, n : Nat) -> Box => f(n);
+    def bad : True = apply(build, 0).p;
     /std/print("ok")
     "#;
 
@@ -38,9 +38,9 @@ const BUILT_IN_FIELD: &str = r#"
     use /std/Bool/{True}
     struct Box : pub Type { p : True }
     struct Holder : pub Type { run : (Nat) -> Box }
-    let build(n : Nat) -> Box => Box { p = True/qed() };
-    let holder : Holder = Holder { run = build };
-    let bad : True = holder.run(0).p;
+    def build(n : Nat) -> Box => Box { p = True/qed() };
+    def holder : Holder = Holder { run = build };
+    def bad : True = holder.run(0).p;
     /std/print("ok")
     "#;
 
@@ -49,8 +49,8 @@ const BUILT_AT_AN_INFERRED_POSITION: &str = r#"
     use /std/{Nat}
     use /std/Bool/{True}
     struct Box : pub Type { p : True }
-    let build(n : Nat) -> Box => Box { p = True/qed() };
-    let conjured : Nat =
+    def build(n : Nat) -> Box => Box { p = True/qed() };
+    def conjured : Nat =
         match build(0).p | refl() => 7
         end;
     /std/print(Nat/to_str(conjured))
@@ -120,7 +120,7 @@ fn a_type_may_hold_a_loop_its_own_declaration_writes() {
     control(
         r#"
         use /std/{Nat, Option, List}
-        pub let spin(k : Nat) -> Nat => let _v : Option(List/Sized(Nat, k)) = Option/none(); k;
+        pub def spin(k : Nat) -> Nat => let _v : Option(List/Sized(Nat, k)) = Option/none(); k;
         /std/print("ok")
         "#,
         b"ok",
@@ -135,8 +135,8 @@ fn saturating_subtraction_is_not_descent() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        let bogus(n : Nat) -> True => match n | 0 => True/qed() | _ => bogus(n - 1) end;
-        let bad : True = bogus(0);
+        def bogus(n : Nat) -> True => match n | 0 => True/qed() | _ => bogus(n - 1) end;
+        def bad : True = bogus(0);
         /std/print("ok")
         "#,
         b"ok",
@@ -157,8 +157,8 @@ fn permuting_arguments_is_not_descent() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        let bogus(a : Nat, b : Nat) -> True => match a | 0 => True/qed() | k + 1 => bogus(b, k) end;
-        let bad : True = bogus(0, 1);
+        def bogus(a : Nat, b : Nat) -> True => match a | 0 => True/qed() | k + 1 => bogus(b, k) end;
+        def bad : True = bogus(0, 1);
         /std/print("ok")
         "#,
         b"ok",
@@ -181,7 +181,7 @@ fn a_field_applied_off_a_structure_is_not_descent() {
 
         induct S: Prop | mk(next: () -> S) end
 
-        let f(x: S) -> True => match x | mk(next) => f(next()) end;
+        def f(x: S) -> True => match x | mk(next) => f(next()) end;
 
         let bad = f;
 
@@ -192,10 +192,10 @@ fn a_field_applied_off_a_structure_is_not_descent() {
     .loops("/f", &[
         (
             "induct S: Prop | mk(next: () -> S) end",
-            "induct Box(A: Type): Type | box(A) | none() end\n\n        struct S: Type { next: () -> Box(S) }\n\n        let l() -> S => S { next = () => Box/box(l()) };",
+            "induct Box(A: Type): Type | box(A) | none() end\n\n        struct S: Type { next: () -> Box(S) }\n\n        def l() -> S => S { next = () => Box/box(l()) };",
         ),
         ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) | none() => True/qed() end"),
-        ("let bad = f;", "let bad: True = f(l());"),
+        ("let bad = f;", "def bad: True = f(l());"),
     ]);
 }
 
@@ -207,7 +207,7 @@ const DOWN: &str = r#"
         | s(p: () -> N)
         end
 
-        let down(n: N) -> False => match n | s(p) => down(p()) end;
+        def down(n: N) -> False => match n | s(p) => down(p()) end;
 
         let bad = down;
 
@@ -220,7 +220,7 @@ fn a_value_that_is_its_own_child_is_refused_for_having_none() {
     control(DOWN, b"ok")
         .refused(&[(
             "let bad = down;",
-            "let x: N = N/s(() => x);\n\n        let bad: False = down(x);",
+            "def x: N = N/s(() => x);\n\n        def bad: False = down(x);",
         )])
         .for_no_value("/x");
 }
@@ -233,8 +233,8 @@ fn a_walk_through_an_application_of_a_datums_payload_does_not_descend() {
         &[
             ("induct N: Prop", "induct N: Type"),
             (
-                "let down(n: N) -> False",
-                "let down(n: N) -> /std/Bool/True",
+                "def down(n: N) -> False",
+                "def down(n: N) -> /std/Bool/True",
             ),
         ],
     );
@@ -252,7 +252,7 @@ fn a_retained_walk_through_an_application_of_a_datums_payload_does_not_descend()
         | leaf()
         end
 
-        let walk(w: W) -> Nat => match w | node(f) => walk(f) | leaf() => 0 end;
+        def walk(w: W) -> Nat => match w | node(f) => walk(f) | leaf() => 0 end;
 
         let refute = walk;
 
@@ -288,12 +288,12 @@ fn a_recursion_on_a_propositions_case_still_needs_the_arm_it_omits() {
         | cons(v: Wit, inner: Q(v)): (Wit/s(v))
         end
 
-        let drain(v: Wit, q: Q(Wit/s(v))) -> True =>
+        def drain(v: Wit, q: Q(Wit/s(v))) -> True =>
             match q | nil() => True/qed()
             | cons(w, inner) => drain(w, inner)
             end;
 
-        let bad: True = drain(Wit/triv(), Q/nil());
+        def bad: True = drain(Wit/triv(), Q/nil());
 
         /std/print("ok")
         "#,
@@ -324,7 +324,7 @@ const A_RECURSION_AT_AN_INDEX_HOLDING_A_PROOF: &str = r#"
     | step(p: P(${step})): (${step})
     end
 
-    let f(p: P(${step})) -> False =>
+    def f(p: P(${step})) -> False =>
         match p
         | step(q) => f(q)
         end;
@@ -424,7 +424,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
         ),
     ] {
         let mut edits = edits;
-        edits.push(("let _bad = f;", "let _bad: False = f(P/base());"));
+        edits.push(("let _bad = f;", "def _bad: False = f(P/base());"));
         control(
             &fill!(
                 A_RECURSION_AT_AN_INDEX_HOLDING_A_PROOF,
@@ -460,9 +460,9 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
         | mk(v: W): (v)
         end
 
-        let g(i: W, s: S(i)) -> True =>
+        def g(i: W, s: S(i)) -> True =>
             h(i);
-        let h(w: W) -> True =>
+        def h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -482,7 +482,7 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
                 "            match s\n            | mk(v) => h(v)\n            end;\n",
             ),
             ("| up(u) => g(u, S/mk(u))", "| base() => g(w, S/mk(w))"),
-            ("let _bad = h;", "let _bad: True = h(W/base());"),
+            ("let _bad = h;", "def _bad: True = h(W/base());"),
         ],
     );
 }
@@ -502,11 +502,11 @@ fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
         | mk(v: W): (v)
         end
 
-        let g(i: W, s: S(i)) -> True =>
+        def g(i: W, s: S(i)) -> True =>
             match s
             | mk(v) => h(i)
             end;
-        let h(w: W) -> True =>
+        def h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -534,7 +534,7 @@ fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
         | mk(n: Nat): (n)
         end
 
-        let X(n: Nat, p: S(n)) -> Type =>
+        def X(n: Nat, p: S(n)) -> Type =>
             match n
             | 0 => Nat
             | k + 1 => X(k, S/mk(k))
@@ -564,12 +564,12 @@ fn an_accessibility_proof_built_by_self_reference_is_refused() {
         | intro(@x: A, below: (y: A, r: R(y, x)) -> Acc(R)(y)): (x)
         end
 
-        let spin(x: {}, a: Acc((p: {}, q: {}) => True)(x)) -> False =>
+        def spin(x: {}, a: Acc((p: {}, q: {}) => True)(x)) -> False =>
             match a
             | intro(@w, below) => spin(w, below(w, True/qed()))
             end;
 
-        let forever(x: {}) -> Acc((p: {}, q: {}) => False)(x) =>
+        def forever(x: {}) -> Acc((p: {}, q: {}) => False)(x) =>
             Acc/intro((y, r) => match r end);
 
         let _bad = spin;
@@ -585,7 +585,7 @@ fn an_accessibility_proof_built_by_self_reference_is_refused() {
         ),
         (
             "let _bad = spin;",
-            "let _bad: False = spin((), forever(()));",
+            "def _bad: False = spin((), forever(()));",
         ),
     ])
     .for_no_value("/forever");
@@ -601,7 +601,7 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
         induct Pin : (n : Nat) -> pub Type
         | only() : (0)
         end
-        let bad(n : Nat, pin : Pin(n + 1)) -> False =>
+        def bad(n : Nat, pin : Pin(n + 1)) -> False =>
             match pin
             end;
         /std/print("ok")
@@ -610,8 +610,8 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
     )
     .refused(&[
         (
-            "let bad(n : Nat, pin : Pin(n + 1))",
-            "let spin(n : Nat) -> Pin(n) => spin(n);\n        let bad(n : Nat)",
+            "def bad(n : Nat, pin : Pin(n + 1))",
+            "def spin(n : Nat) -> Pin(n) => spin(n);\n        def bad(n : Nat)",
         ),
         ("match pin", "match spin(n + 1)"),
     ])
@@ -633,8 +633,8 @@ fn a_loop_handed_its_caller_is_no_value_of_the_caller() {
 
                 struct Never: Type { n: Nat, ok: Holds(n < 0) }
 
-                let wait(make: (Nat) -> Never, k: Nat) -> Never => ${wait};
-                let down(x: Never, n: Nat) -> Never => wait((m) => down(x, m), n);
+                def wait(make: (Nat) -> Never, k: Nat) -> Never => ${wait};
+                def down(x: Never, n: Nat) -> Never => wait((m) => down(x, m), n);
 
                 /std/print("ok")
                 "#,
@@ -665,9 +665,9 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
         | mk(v: W): (v)
         end
 
-        let g(i: W, s: S(i)) -> True =>
+        def g(i: W, s: S(i)) -> True =>
             h(i);
-        let h(w: W) -> True =>
+        def h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -690,7 +690,7 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
                 "| up(u) => g(u, S/mk(u))",
                 "| base() => g(w, S/mk(w))\n            | up(u) => g(u, S/mk(u))",
             ),
-            ("let _bad = h;", "let _bad: True = h(W/base());"),
+            ("let _bad = h;", "def _bad: True = h(W/base());"),
         ],
     );
 }
@@ -712,7 +712,7 @@ fn a_datum_handed_back_at_the_proof_its_index_is_built_on_does_not_descend() {
         | step(p: P, t: T(p)): (P/s(p))
         end
 
-        let walk(i: P, t: T(i)) -> True =>
+        def walk(i: P, t: T(i)) -> True =>
             match t
             | base(_) => True/qed()
             | step(p, u) => walk(p, u)
@@ -734,7 +734,7 @@ fn splitting_an_applied_lambdas_binder_grades_the_successor_as_no_descent() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        pub let below(n: Nat) -> True =>
+        pub def below(n: Nat) -> True =>
             ((x: Nat) => match x | 0 => True/qed() | k + 1 => below(k) end)(n);
         /std/print("held")
         "#,
@@ -772,7 +772,7 @@ const A_LAW_THROUGH_ITS_OWN_WITNESS: &str = r#"
                 end
             end,
     }
-    let t : Tree = Tree/node(Tree/leaf(), Tree/leaf());
+    def t : Tree = Tree/node(Tree/leaf(), Tree/leaf());
     print(Show/show(Same/same(t, t)))
     "#;
 
@@ -783,13 +783,13 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
         same(A, A) -> Bool,
         sound(a : A, b : A, h : Bool/Holds(same(a, b))) -> Eq()(a, b),
     }
-    let list_same(@A : Type, use Same(A), a : List(A), b : List(A)) -> Bool =>
+    def list_same(@A : Type, use Same(A), a : List(A), b : List(A)) -> Bool =>
         match (a, b)
         | ([], []) => true
         | ([x, ..xs], [y, ..ys]) => Same/same(x, y) && list_same(xs, ys)
         | _ => false
         end;
-    let list_sound(@A : Type, use Same(A), a : List(A), b : List(A), h : Bool/Holds(list_same(a, b))) -> Eq()(a, b) =>
+    def list_sound(@A : Type, use Same(A), a : List(A), b : List(A), h : Bool/Holds(list_same(a, b))) -> Eq()(a, b) =>
         match a
         | [] => match b | [] => Eq/refl() end
         | [x, ..xs] =>
@@ -819,7 +819,7 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
                 end
             end,
     }
-    let r : Rose = Rose/node([Rose/node([])]);
+    def r : Rose = Rose/node([Rose/node([])]);
     print(Show/show(Same/same(r, r)))
     "#;
 
@@ -876,9 +876,9 @@ fn a_call_in_a_type_a_body_writes_is_a_call_of_the_recursion() {
         (
             r#"
             use /std/{Nat}
-            let T(_x: Nat) -> Type => Nat;
-            let a(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => b(m, 0) end;
-            let b(n: Nat, p: T(a(n))) -> Nat => p;
+            def T(_x: Nat) -> Type => Nat;
+            def a(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => b(m, 0) end;
+            def b(n: Nat, p: T(a(n))) -> Nat => p;
             /std/print(Nat/to_str(a(3)))
             "#,
             b"0".as_slice(),
@@ -887,9 +887,9 @@ fn a_call_in_a_type_a_body_writes_is_a_call_of_the_recursion() {
         (
             r#"
             use /std/{Nat}
-            let T(_x: Nat) -> Type => Nat;
-            let a(n: Nat) -> Nat => (w(n)).0(0, 0);
-            let w(n: Nat) -> {(Nat, T(match n | 0 => 0 | m + 1 => a(m) end)) -> Nat, Nat} => ((_, p) => p, n);
+            def T(_x: Nat) -> Type => Nat;
+            def a(n: Nat) -> Nat => (w(n)).0(0, 0);
+            def w(n: Nat) -> {(Nat, T(match n | 0 => 0 | m + 1 => a(m) end)) -> Nat, Nat} => ((_, p) => p, n);
             /std/print("ok")
             "#,
             b"ok".as_slice(),
@@ -907,8 +907,8 @@ fn a_recursion_through_a_lambda_applied_on_the_spot_descends_as_its_argument_doe
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        let f(n: Nat) -> True => ((x: Nat) => match n | 0 => True/qed() | _ + 1 => f(x) end)(n - 1);
-        let _three: True = f(3);
+        def f(n: Nat) -> True => ((x: Nat) => match n | 0 => True/qed() | _ + 1 => f(x) end)(n - 1);
+        def _three: True = f(3);
         /std/print("ok")
         "#,
         b"ok",
@@ -922,7 +922,7 @@ fn a_goal_that_names_a_recursive_result_makes_no_call_of_its_own() {
     control(
         r#"
         use /std/{Nat, Bool, Eq}
-        let f(n: Nat, b: Bool) -> Nat =>
+        def f(n: Nat, b: Bool) -> Nat =>
             match n - 1
             | 0 => 0
             | k + 1 =>
@@ -947,10 +947,10 @@ fn a_member_handed_on_in_a_parameters_type_descends_as_it_is_applied() {
     control(
         r#"
         use /std/{Nat}
-        let T(_x: Nat) -> Type => Nat;
-        let each(g: (Nat) -> Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end;
-        let a(k: Nat) -> Nat => match k | 0 => 0 | m + 1 => b(m, 0) end;
-        let b(n: Nat, p: T(each(a, n))) -> Nat => p;
+        def T(_x: Nat) -> Type => Nat;
+        def each(g: (Nat) -> Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end;
+        def a(k: Nat) -> Nat => match k | 0 => 0 | m + 1 => b(m, 0) end;
+        def b(n: Nat, p: T(each(a, n))) -> Nat => p;
         /std/print(Nat/to_str(a(3)))
         "#,
         b"0",
@@ -974,8 +974,8 @@ fn a_datum_rebuilt_in_another_family_is_no_larger() {
         | link(h: Nat, t: L)
         end
 
-        let odd(xs: L) -> Nat => match xs | nil() => 0 | cons(h, t) => even(M/link(h, t)) end;
-        let even(ys: M) -> Nat => match ys | link(_, t) => odd(t) + 1 end;
+        def odd(xs: L) -> Nat => match xs | nil() => 0 | cons(h, t) => even(M/link(h, t)) end;
+        def even(ys: M) -> Nat => match ys | link(_, t) => odd(t) + 1 end;
 
         /std/print(Nat/to_str(odd(L/cons(7, L/cons(7, L/nil())))))
         "#,
@@ -1025,8 +1025,8 @@ const WALK: &str = r#"
         | c(f: (Nat) -> W)
         end
 
-        let walk(w: W) -> True => match w | c(f) => aux(W/c(f)) end;
-        let aux(h: W) -> True => match h | c(g) => walk(g(0)) end;
+        def walk(w: W) -> True => match w | c(f) => aux(W/c(f)) end;
+        def aux(h: W) -> True => match h | c(g) => walk(g(0)) end;
 
         let _walk = walk;
 
@@ -1081,8 +1081,8 @@ fn a_callback_crosses_from_a_proof_to_no_datum_it_was_built_from() {
         | c(g: (Nat) -> W)
         end
 
-        let each(h: Held, k: (W) -> True) -> True => match h | c(g) => k(g(0)) end;
-        let walk(w: W) -> True => match w | leaf() => True/qed() | node(h) => each(h, (v) => walk(v)) end;
+        def each(h: Held, k: (W) -> True) -> True => match h | c(g) => k(g(0)) end;
+        def walk(w: W) -> True => match w | leaf() => True/qed() | node(h) => each(h, (v) => walk(v)) end;
 
         let _walk = walk;
 
@@ -1109,7 +1109,7 @@ fn a_type_built_after_an_inversion_calls_itself_below_its_parameter() {
         | c(k: Nat): (k)
         end
 
-        let d(t: Nat, q: Q(t)) -> Type =>
+        def d(t: Nat, q: Q(t)) -> Type =>
             match q
             | c(_) =>
                 match t == 0

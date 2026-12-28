@@ -48,7 +48,7 @@ use /std/{Nat}
 --- Twice the input.
 ---
 --- Never overflows, since `Nat` is unbounded.
-pub let double(n: Nat) -> Nat =>
+pub def double(n: Nat) -> Nat =>
     n + n;
 ```
 
@@ -111,7 +111,7 @@ At any other type, a numeral written without a sign is a call of `/std/ops/Numbe
 ```crs
 use /std/ops/{Add, Number}
 
-pub let successor(@A: Type, use Add(A), use Number(A), a: A) -> A =>
+pub def successor(@A: Type, use Add(A), use Number(A), a: A) -> A =>
     a + 1;
 ```
 
@@ -163,7 +163,7 @@ A block string spans lines. It opens with `"""` and a newline, blanks allowed be
 ```crs
 use /std/{Str}
 
-pub let page: Str =
+pub def page: Str =
     """
     <ul>
         <li>one</li>
@@ -194,7 +194,7 @@ A non-empty literal may infer `T` from its elements. An empty one takes its type
 ```crs
 use /std/{List, Nat}
 
-pub let empty: List(Nat) =
+pub def empty: List(Nat) =
     [];
 ```
 
@@ -235,7 +235,7 @@ Only the `0x` and the `[` are glued, and the prefix is the literal's alone: a [h
 ```crs
 use /std/{Eq}
 
-pub let keep(@A: Sort, a: A) -> A =>
+pub def keep(@A: Sort, a: A) -> A =>
     a;
 
 pub induct Maybe(A: Sort): pub Type
@@ -243,7 +243,7 @@ pub induct Maybe(A: Sort): pub Type
 | none()
 end
 
-pub let carry(@A: Type, @x: A, @y: A, P: (A) -> Sort, p: Eq()(x, y), v: P(x)) -> P(y) =>
+pub def carry(@A: Type, @x: A, @y: A, P: (A) -> Sort, p: Eq()(x, y), v: P(x)) -> P(y) =>
     match p | refl() => v end;
 ```
 
@@ -393,7 +393,7 @@ A local `let` binds a value in the term after its `;`.
 ```crs
 use /std/{Nat}
 
-pub let sum: Nat =
+pub def sum: Nat =
     let x = 2;
     let y: Nat = 3;
     x + y;
@@ -404,7 +404,7 @@ A local function is written with its parameters and its result type, as a top-le
 ```crs
 use /std/{Nat}
 
-pub let five: Nat =
+pub def five: Nat =
     let increment(n: Nat) -> Nat => n + 1;
     increment(4);
 ```
@@ -421,7 +421,7 @@ pub struct Point: pub Type {
     y: Nat,
 }
 
-pub let sum(pair: {Nat, Nat}, point: Point) -> Nat =>
+pub def sum(pair: {Nat, Nat}, point: Point) -> Nat =>
     let (a, b) = pair;
     let Point { x, y } = point;
     a + b + x + y;
@@ -441,7 +441,7 @@ pub struct Point: pub Type {
     color: Nat,
 }
 
-pub let total(value: {Nat, {Nat, Nat}}, point: Point) -> Nat =>
+pub def total(value: {Nat, {Nat, Nat}}, point: Point) -> Nat =>
     let (a, (_, b)) = value;
     let Point { loc = (x, y), color } = point;
     a + b + x + y + color;
@@ -464,7 +464,7 @@ A constructor pattern `tag(p, …)` holds its value to that one case, as a match
 ```crs
 use /std/{Eq}
 
-pub let symmetric(@A: Type, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>
+pub def symmetric(@A: Type, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>
     let refl() = p;
     Eq/refl();
 ```
@@ -478,7 +478,7 @@ A pattern that can fail belongs to `match`.
 `?` is a goal, a blank you leave where you would like the compiler's opinion: it infers what it can, reports the scope, the expected type and the candidate fits it found, and fails the compilation. A goal written as a type, `let y: ? = e`, reports the type of `e`.
 
 ```text
-let compose(@A: Type, @B: Type, @C: Type, f: (B) -> C, g: (A) -> B) -> (A) -> C =>
+def compose(@A: Type, @B: Type, @C: Type, f: (B) -> C, g: (A) -> B) -> (A) -> C =>
     ?;
 compose
 ```
@@ -538,7 +538,7 @@ Why: [A bound is stated in a decided proposition and discharged by reduction](de
 ```crs
 use /std/{Nat, Byte, Bytes, Parse}
 
-pub let parser() -> Parse(Bytes, Nat) =>
+pub def parser() -> Parse(Bytes, Nat) =>
     let a = Parse/bytes/byte()!;
     let b = Parse/bytes/byte()!;
     Parse/pure(Byte/to_nat(a) + Byte/to_nat(b));
@@ -559,7 +559,7 @@ Every operation that touches the host — writing to a handle, reading a clock, 
 ```crs
 use /std/{File, Path, Bytes, Io}
 
-pub let contents() -> Io/Try(Io/Error, Bytes) =>
+pub def contents() -> Io/Try(Io/Error, Bytes) =>
     Io/Try/scope((s) =>
         let f = File/open(s, Path/of_str("notes.txt"), File/Mode/read())!;
         let r = Io/Reader/new(f)!;
@@ -575,7 +575,7 @@ use /std/{Bytes, Io}
 use /std/tcp/{Socket}
 use /std/time/{Duration}
 
-pub let answer(c: Socket, message: Bytes) -> Io/Try(Io/Error, {}) =>
+pub def answer(c: Socket, message: Bytes) -> Io/Try(Io/Error, {}) =>
     let () = Io/write(c, message)!;
     let () = Io/finish(c)!;
     let r = Io/Reader/within(c, 65536)!;
@@ -610,7 +610,7 @@ satisfy Monad/Lift(Io, Job) {
     lift(action) => Job { action },
 }
 
-pub let job() -> Job({}) =>
+pub def job() -> Job({}) =>
     let () = print("hello\n")!;
     Monad/pure(());
 ```
@@ -634,7 +634,7 @@ An inductive pattern names a constructor and gives a pattern for each plain payl
 ```crs
 use /std/{Nat, Option}
 
-pub let or_zero(option: Option(Nat)) -> Nat =>
+pub def or_zero(option: Option(Nat)) -> Nat =>
     match option | some(value) => value | none() => 0 end;
 ```
 
@@ -648,10 +648,10 @@ pub induct Vector(T: Type): (length: Nat) -> pub Type
 | cons(@length: Nat, head: T, tail: Vector(T)(length)): (length + 1)
 end
 
-pub let head_or(@n: Nat, vector: Vector(Nat)(n), fallback: Nat) -> Nat =>
+pub def head_or(@n: Nat, vector: Vector(Nat)(n), fallback: Nat) -> Nat =>
     match vector | nil() => fallback | cons(head, _) => head end;
 
-pub let length(@T: Type, @n: Nat, vector: Vector(T)(n)) -> Nat =>
+pub def length(@T: Type, @n: Nat, vector: Vector(T)(n)) -> Nat =>
     match vector | nil() => 0 | cons(@length, _, _) => length + 1 end;
 ```
 
@@ -660,7 +660,7 @@ A pattern nests inside a constructor's, a tuple's or a structure's field and in 
 ```crs
 use /std/{List, Nat, Option}
 
-pub let first_or_zero(value: Option(List(Nat))) -> Nat =>
+pub def first_or_zero(value: Option(List(Nat))) -> Nat =>
     match value
     | some([head, ..tail]) => head + List/length(tail)
     | some([]) => 0
@@ -677,7 +677,7 @@ A tuple written as the scrutinee, `match (left, right)`, is matched column by co
 ```crs
 use /std/{Nat, Option}
 
-pub let sum(left: Option(Nat), right: Option(Nat)) -> Nat =>
+pub def sum(left: Option(Nat), right: Option(Nat)) -> Nat =>
     match (left, right)
     | (some(x), some(y)) => x + y
     | (some(x), none()) => x
@@ -692,7 +692,7 @@ A `Bool` match has a `true` arm and a `false` arm in either order, or one of the
 ```crs
 use /std/{Bool, Str}
 
-pub let answer(condition: Bool) -> Str =>
+pub def answer(condition: Bool) -> Str =>
     match condition | true => "yes" | false => "no" end;
 ```
 
@@ -703,7 +703,7 @@ A `Nat` is taken apart by its literals, its successors and a binder. A literal i
 ```crs
 use /std/{Nat}
 
-pub let induction(P: (Nat) -> Type, base: P(0), step: (k: Nat, P(k)) -> P(k + 1), n: Nat) -> P(n) =>
+pub def induction(P: (Nat) -> Type, base: P(0), step: (k: Nat, P(k)) -> P(k + 1), n: Nat) -> P(n) =>
     match n
     | 0 => base
     | predecessor + 1 => step(predecessor, induction(P, base, step, predecessor))
@@ -715,7 +715,7 @@ Literals and successor arms meet as every pattern does ([Binders beside patterns
 ```crs
 use /std/{Nat, Str}
 
-pub let name(tag: Nat) -> Str =>
+pub def name(tag: Nat) -> Str =>
     match tag | 0 => "first" | 1 => "second" | _ => "otherwise" end;
 ```
 
@@ -728,7 +728,7 @@ An `Int` is dispatched on its keys, each written with its sign, beside an arm th
 ```crs
 use /std/{Int, Str}
 
-pub let classify(i: Int) -> Str =>
+pub def classify(i: Int) -> Str =>
     match i | -1 => "minus one" | +0 => "zero" | _ => "otherwise" end;
 ```
 
@@ -737,7 +737,7 @@ A `Byte` is dispatched on its values, each a numeral from `0` through `255` or a
 ```crs
 use /std/{Byte, Nat}
 
-pub let class(b: Byte) -> Nat =>
+pub def class(b: Byte) -> Nat =>
     match b | 0 => 0 | '\n' => 1 | _ => 2 end;
 ```
 
@@ -748,10 +748,10 @@ A `Char` is dispatched on character literals and a `Str` on string literals, bes
 ```crs
 use /std/{Char, Nat, Str}
 
-pub let spacing(c: Char) -> Nat =>
+pub def spacing(c: Char) -> Nat =>
     match c | ' ' | '\t' => 0 | '\n' => 1 | _ => 2 end;
 
-pub let command(name: Str) -> Nat =>
+pub def command(name: Str) -> Nat =>
     match name | "build" => 0 | "test" => 1 | _ => 2 end;
 ```
 
@@ -766,17 +766,17 @@ A list pattern is a run, written as the [list literal](#list-literals) that buil
 ```crs
 use /std/{List, Nat, Option}
 
-pub let sum(values: List(Nat)) -> Nat =>
+pub def sum(values: List(Nat)) -> Nat =>
     match values | [] => 0 | [head, ..tail] => head + sum(tail) end;
 
-pub let last(values: List(Nat)) -> Option(Nat) =>
+pub def last(values: List(Nat)) -> Option(Nat) =>
     match values
     | [] => Option/none()
     | [only] => Option/some(only)
     | [_, ..rest] => last(rest)
     end;
 
-pub let present(values: List(Option(Nat))) -> List(Nat) =>
+pub def present(values: List(Option(Nat))) -> List(Nat) =>
     match values
     | [] => []
     | [none(), ..rest] => present(rest)
@@ -793,19 +793,19 @@ A `Bytes` pattern is a [run](#list-case-split) under the bracket `0x[`, as the [
 ```crs
 use /std/{Byte, Bytes, Nat}
 
-pub let total(bytes: Bytes) -> Nat =>
+pub def total(bytes: Bytes) -> Nat =>
     match bytes
     | 0x[] => 0
     | 0x[head, ..tail] => Byte/to_nat(head) + total(tail)
     end;
 
-pub let first_or_zero(bytes: Bytes) -> Byte =>
+pub def first_or_zero(bytes: Bytes) -> Byte =>
     match bytes | 0x[] => 0 | 0x[head, .._] => head end;
 
-pub let second_or_zero(bytes: Bytes) -> Nat =>
+pub def second_or_zero(bytes: Bytes) -> Nat =>
     match bytes | 0x[_, second, .._] => Byte/to_nat(second) | _ => 0 end;
 
-pub let escapes(bytes: Bytes) -> Nat =>
+pub def escapes(bytes: Bytes) -> Nat =>
     match bytes
     | 0x[] => 0
     | 0x['%', _, _, ..rest] => 1 + escapes(rest)
@@ -820,7 +820,7 @@ A binder — a name or `_` — may stand wherever a pattern may, beside the patt
 ```crs
 use /std/{Nat, Option}
 
-pub let inner_or(value: Option(Option(Nat))) -> Nat =>
+pub def inner_or(value: Option(Option(Nat))) -> Nat =>
     match value
     | some(some(inner)) => inner
     | some(_) => 0
@@ -843,7 +843,7 @@ An arm may write several patterns before its `=>`, each after a bar of its own, 
 ```crs
 use /std/{Bool, Char}
 
-pub let is_space(c: Char) -> Bool =>
+pub def is_space(c: Char) -> Bool =>
     match Char/to_nat(c)
     | ' ' | '\t' | '\n' | '\r' => true
     | _ => false
@@ -855,7 +855,7 @@ Every alternative binds the same names, and the body reads each as the alternati
 ```crs
 use /std/{Result, Str}
 
-pub let said(r: Result(Str, Str)) -> Str =>
+pub def said(r: Result(Str, Str)) -> Str =>
     match r | success(text) | failure(text) => text end;
 ```
 
@@ -872,7 +872,7 @@ An arm may write guards after its patterns, each after a comma: a `Bool` term, w
 ```crs
 use /std/{Nat, Option}
 
-pub let size(value: Option(Nat)) -> Nat =>
+pub def size(value: Option(Nat)) -> Nat =>
     match value
     | some(n), n > 9 => 2
     | some(n), n != 0, 100 / n > 20 => 1
@@ -893,7 +893,7 @@ A final arm whose pattern takes nothing apart that could fail — most often a b
 ```crs
 use /std/{Nat, Option}
 
-pub let or_zero(option: Option(Nat)) -> Nat =>
+pub def or_zero(option: Option(Nat)) -> Nat =>
     match option | some(value) => value | _ => 0 end;
 ```
 
@@ -906,7 +906,7 @@ A `match` that writes no scrutinee is guards alone: each arm is a list of guards
 ```crs
 use /std/{Bool, Map, Nat, Str}
 
-pub let found(condition: Bool, map: Map(Str, Nat), key: Str) -> Nat =>
+pub def found(condition: Bool, map: Map(Str, Nat), key: Str) -> Nat =>
     match
     | condition => 0
     | let some(value) = Map/try_get(map, key) => value
@@ -932,7 +932,7 @@ Each tail of the final term closes the program: a tail is reached through a loca
 use /std/{Io, File, Path, print}
 use /std/ops/{Monad}
 
-let main() -> Io/Try(Io/Error, {}) =>
+def main() -> Io/Try(Io/Error, {}) =>
     let text = File/read_all_text(Path/of_str("notes.txt"))!;
     Monad/lift(print(text));
 
@@ -950,10 +950,10 @@ A top-level value is computed the first time the program reads it, once, and not
 ```crs
 use /std/{Nat, Option}
 
-pub let zero: Nat =
+pub def zero: Nat =
     0;
 
-pub let map(@A: Type, @B: Type, value: Option(A), f: (A) -> B) -> Option(B) =>
+pub def map(@A: Type, @B: Type, value: Option(A), f: (A) -> B) -> Option(B) =>
     match value
     | some(x) => Option/some(f(x))
     | none() => Option/none()
@@ -972,7 +972,7 @@ use /std/{Nat, Eq, Test}
 test the_answer_holds =>
     Test/assert("twenty-one doubled is forty-two", 21 * 2 == 42);
 
-let _right_identity(n: Nat) -> Eq()(n + 0, n) =>
+def _right_identity(n: Nat) -> Eq()(n + 0, n) =>
     Eq/refl();
 ```
 
@@ -992,7 +992,7 @@ A module declared by its name alone loads its file, `Name.crs`. An inline module
 pub mod Nat
 
 pub mod Internal {
-    pub let value: Nat = 1;
+    pub def value: Nat = 1;
 }
 ```
 
@@ -1014,8 +1014,8 @@ A `use` takes effect where it is written: the items after it see what it imports
 In a group, a bare name imports both a module and a value of that name, where both exist. `mod Name` imports only the module, and `let Name` only the value.
 
 ```text
-pub use List/{let List}
-use Package/{mod Syntax, let parse}
+pub use List/{def List}
+use Package/{mod Syntax, def parse}
 ```
 
 ### Visibility
@@ -1041,10 +1041,10 @@ A declaration is in scope of its own body and of every other's, wherever each is
 ```crs
 use /std/{Bool, Nat}
 
-pub let even(n: Nat) -> Bool =>
+pub def even(n: Nat) -> Bool =>
     match n | 0 => true | p + 1 => odd(p) end;
 
-pub let odd(n: Nat) -> Bool =>
+pub def odd(n: Nat) -> Bool =>
     match n | 0 => false | p + 1 => even(p) end;
 ```
 
@@ -1056,11 +1056,11 @@ A function that loops over what a block holds is a declaration beside the one th
 use /std/{Bool, List, Nat}
 use /std/Bool/{Holds}
 
-pub let count(values: List(Nat), wanted: (Nat) -> Bool) -> Nat =>
+pub def count(values: List(Nat), wanted: (Nat) -> Bool) -> Nat =>
     count_from(values, wanted, List/length(values));
 
 --- How many of the first `left` of `values` are wanted.
-let count_from(
+def count_from(
     values: List(Nat),
     wanted: (Nat) -> Bool,
     left: Nat,
@@ -1375,7 +1375,7 @@ A second dictionary for an unsealed concept at the same key is an ordinary conce
 use /std/{Eq, List, Nat}
 use /std/ops/{Cmp, Ord}
 
-pub let descending(values: List(Nat)) -> List(Nat) =>
+pub def descending(values: List(Nat)) -> List(Nat) =>
     let compared: Cmp(Nat) = Cmp { lt(a, b) => b < a, le(a, b) => b <= a };
     let reverse: Ord(Nat) = Ord { use _, use compared, ord(a, b) => Ord/ord(b, a) };
     let laws: Ord/Lawful(Nat, use reverse) =
@@ -1458,7 +1458,7 @@ A witness parameter is written `use Concept(args)` in a function type or a defin
 ```crs
 use /std/{List, Show, Str}
 
-pub let join(@A: Type, use Show(A), values: List(A)) -> Str =>
+pub def join(@A: Type, use Show(A), values: List(A)) -> Str =>
     List/fold(values, "", (value, result) => Str/concat(result, Show/show(value)));
 ```
 
@@ -1485,7 +1485,7 @@ pub struct Slot(K: Type, use Key(K), V: Type): pub Type {
     value: V,
 }
 
-pub let holds(@K: Type, use Key(K), @V: Type, slot: Slot(K, V), key: K) -> Bool =>
+pub def holds(@K: Type, use Key(K), @V: Type, slot: Slot(K, V), key: K) -> Bool =>
     Key/same(slot.key, key);
 ```
 
@@ -1514,7 +1514,7 @@ satisfy Lawful(Nat) {
     eq(a, b, h) => Eql/Lawful/eq(a, b, h),
 }
 
-pub let one(
+pub def one(
     @A: Type,
     use Same(A),
     use Lawful(A),
@@ -1568,7 +1568,7 @@ Propositional equality, `Eq`, is an ordinary indexed inductive proposition of `/
 ```crs
 use /std/{Eq}
 
-pub let sym(@A: Type, @x: A, @y: A, proof: Eq()(x, y)) -> Eq()(y, x) =>
+pub def sym(@A: Type, @x: A, @y: A, proof: Eq()(x, y)) -> Eq()(y, x) =>
     match proof | refl() => Eq/refl() end;
 ```
 
@@ -1577,7 +1577,7 @@ A match on an equation reads its right side as its left. Where a side is a varia
 ```crs
 use /std/{Eq, Nat}
 
-pub let doubled(
+pub def doubled(
     f: (Nat) -> Nat,
     g: (Nat) -> Nat,
     n: Nat,
@@ -1594,13 +1594,13 @@ Only the expected type moves: a hypothesis about `g(n)` is still about `g(n)` in
 ```crs
 use /std/{Eq, Nat}
 
-pub let twice(n: Nat) -> Nat =>
+pub def twice(n: Nat) -> Nat =>
     n + n;
 
-pub let unfolded: Eq()(twice, (n: Nat) => n + n) =
+pub def unfolded: Eq()(twice, (n: Nat) => n + n) =
     Eq/refl();
 
-pub let agree(f: (Nat) -> Nat, g: (Nat) -> Nat, same: Eq()(f, g), n: Nat) -> Eq()(f(n), g(n)) =>
+pub def agree(f: (Nat) -> Nat, g: (Nat) -> Nat, same: Eq()(f, g), n: Nat) -> Eq()(f(n), g(n)) =>
     Eq/cong((h: (Nat) -> Nat) => h(n), same);
 ```
 
@@ -1611,10 +1611,10 @@ Two numbers are one term where they compute to one. At `Nat`, a sum brings a suc
 ```crs
 use /std/{Eq, List, Nat, prove}
 
-pub let grouped: (x: Nat, y: Nat, z: Nat) -> Eq()(x * (y + z), z * x + y * x) =
+pub def grouped: (x: Nat, y: Nat, z: Nat) -> Eq()(x * (y + z), z * x + y * x) =
     (x, y, z) => prove();
 
-pub let swapped(x: Nat, y: Nat, v: List/Sized(Nat, x + y)) -> List/Sized(Nat, y + x) =>
+pub def swapped(x: Nat, y: Nat, v: List/Sized(Nat, x + y)) -> List/Sized(Nat, y + x) =>
     Eq/subst((n: Nat) => List/Sized(Nat, n), Nat/add/comm(x, y), v);
 ```
 
@@ -1630,7 +1630,7 @@ Where a bound that reduction does not decide follows by linear arithmetic from t
 use /std/{List, Nat}
 use /std/Bool/{Holds}
 
-pub let get(
+pub def get(
     xs: List(Nat),
     i: Nat,
     m: Nat,
@@ -1646,7 +1646,7 @@ pub let get(
 use /std/{Nat}
 use /std/Bool/{Holds}
 
-pub let pick(n: Nat, q: Holds(n < 3)) -> Nat =>
+pub def pick(n: Nat, q: Holds(n < 3)) -> Nat =>
     match n | 0 => 10 | 1 => 11 | 2 => 12 end;
 ```
 
@@ -1656,10 +1656,10 @@ An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `E
 use /std/{Eq, Str, prove}
 use /std/Bool/{Holds}
 
-pub let same(a: Str, b: Str, h: Holds(a == b)) -> Eq()(a, b) =>
+pub def same(a: Str, b: Str, h: Holds(a == b)) -> Eq()(a, b) =>
     prove();
 
-pub let moved(F: (Str) -> Type, a: Str, b: Str, h: Holds(a == b), x: F(a)) -> F(b) =>
+pub def moved(F: (Str) -> Type, a: Str, b: Str, h: Holds(a == b), x: F(a)) -> F(b) =>
     Eq/subst(F, prove(@Eq()(a, b)), x);
 ```
 

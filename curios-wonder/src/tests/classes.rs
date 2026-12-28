@@ -60,12 +60,12 @@ struct Pair(A: Type): Type {
 concept Sized(T: Type): Type {
     size: (value: T) -> /std/Nat,
 }
-let lift(F: (Type) -> Type, apply: (x: /std/Nat) -> /std/Nat, Pair { first = inner }: Pair(/std/Nat)) -> /std/Nat =>
+def lift(F: (Type) -> Type, apply: (x: /std/Nat) -> /std/Nat, Pair { first = inner }: Pair(/std/Nat)) -> /std/Nat =>
     let held = apply(inner);
     held;
-let one: /std/Nat = lift(/std/List, (n) => n, Pair(/std/Nat) { first = 1 });
-let round: Shape(/std/Nat) = Shape/circle(one);
-let flipped: /std/Bool = /std/Bool/not(true);
+def one: /std/Nat = lift(/std/List, (n) => n, Pair(/std/Nat) { first = 1 });
+def round: Shape(/std/Nat) = Shape/circle(one);
+def flipped: /std/Bool = /std/Bool/not(true);
 /std/print("")"#;
 
 /// Each span is classed as what stands there, in the order the file writes them and none overlapping another: a declaration's name by what it is declared as, each segment of a path on its own, a binder by the form that binds it — a type parameter where its stated type ends in a sort, `F: (Type) -> Type` among them, a destructured parameter's leaf a parameter, a `let`'s binder a local — a field's label and a method's name where they are declared and read, the contextual word that opens a concept the keyword; `declaration` where what a span names is declared there, and `default-library` where it lies under `/std` or `/sys`.
@@ -167,7 +167,7 @@ fn a_local_function_is_classed_where_it_is_read() {
     );
 }
 
-const AGAIN: &str = "let twice(n: /std/Nat) -> /std/Nat => n + n;\n/std/print(\"\")";
+const AGAIN: &str = "def twice(n: /std/Nat) -> /std/Nat => n + n;\n/std/print(\"\")";
 
 /// A local read again is classed where it stands, as its first read is: each read of a parameter is a row of its own.
 #[test]
@@ -192,18 +192,18 @@ satisfy Sized(Nat) {
     size(value) => value,
 }
 
-let even(n: Nat) -> Bool =>
+def even(n: Nat) -> Bool =>
     match n
     | 0 => true
     | p + 1 => odd(p)
     end;
-let odd(n: Nat) -> Bool =>
+def odd(n: Nat) -> Bool =>
     match n
     | 0 => false
     | p + 1 => even(p)
     end;
 
-let twice(n: Nat) -> Nat =>
+def twice(n: Nat) -> Nat =>
     let test = n;
     let right(k: Nat) -> Nat => k;
     let left(k: Nat) -> Nat => right(k);

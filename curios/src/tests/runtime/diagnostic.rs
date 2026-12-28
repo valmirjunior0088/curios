@@ -6,8 +6,8 @@ use {crate::test_support::*, curios_common::fill};
 fn uses_source_binder_names() {
     let source = r#"
         use /std/{Nat}
-        let f(n : Nat) -> Nat => n;
-        let bad : Nat = f;
+        def f(n : Nat) -> Nat => n;
+        def bad : Nat = f;
         bad
         "#;
 
@@ -24,8 +24,8 @@ fn uses_source_binder_names() {
 fn disambiguates_shadowed_binders() {
     let source = r#"
         use /std/{Nat}
-        let f(n : Nat) -> ((n : Nat) -> Nat) => (k : Nat) => n;
-        let bad : Nat = f;
+        def f(n : Nat) -> ((n : Nat) -> Nat) => (k : Nat) => n;
+        def bad : Nat = f;
         bad
         "#;
 
@@ -42,7 +42,7 @@ fn disambiguates_shadowed_binders() {
 fn shortens_global_names() {
     let source = r#"
         use /std/{Nat, List}
-        let bad(n : Nat, v : List/Sized(Nat, n)) -> Nat => v;
+        def bad(n : Nat, v : List/Sized(Nat, n)) -> Nat => v;
         bad
         "#;
 
@@ -66,7 +66,7 @@ fn shortens_global_names() {
 fn writes_witness_dispatch_in_index_as_its_operator() {
     let source = r#"
         use /std/{Nat, List}
-        let bad(@n : Nat) -> List/Sized(Nat, n) => List/Sized/cons(0, List/Sized/nil());
+        def bad(@n : Nat) -> List/Sized(Nat, n) => List/Sized/cons(0, List/Sized/nil());
         bad
         "#;
 
@@ -87,7 +87,7 @@ fn writes_witness_dispatch_in_index_as_its_operator() {
 fn spells_index_arithmetic_infix() {
     let source = r#"
         use /std/{Nat, List}
-        let bad(@n : Nat, @m : Nat, v : List/Sized(Nat, n), w : List/Sized(Nat, m)) -> List/Sized(Nat, n) =>
+        def bad(@n : Nat, @m : Nat, v : List/Sized(Nat, n), w : List/Sized(Nat, m)) -> List/Sized(Nat, n) =>
             List/Sized/cons(0, List/Sized/append(v, w));
         bad
         "#;
@@ -104,7 +104,7 @@ fn spells_index_arithmetic_infix() {
 fn parenthesizes_a_sum_operand() {
     let source = r#"
         use /std/{Nat, Eq}
-        let claim(n: Nat, k: Nat) -> Eq()(n - (k + 1), 0) => Eq/refl();
+        def claim(n: Nat, k: Nat) -> Eq()(n - (k + 1), 0) => Eq/refl();
         claim
         "#;
 
@@ -125,10 +125,10 @@ fn keeps_the_name_of_a_stalled_unfolding() {
     let source = r#"
         use /std/{Nat}
         induct Missing: (Nat) -> pub Prop end
-        let double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
-        let Doubled(n: Nat) -> Prop => Missing(double(n + 0));
-        let doubled(n: Nat, @_: Doubled(n)) -> Nat => n;
-        let bad(n: Nat) -> Nat => doubled(n);
+        def double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
+        def Doubled(n: Nat) -> Prop => Missing(double(n + 0));
+        def doubled(n: Nat, @_: Doubled(n)) -> Nat => n;
+        def bad(n: Nat) -> Nat => doubled(n);
         bad
         "#;
 
@@ -145,9 +145,9 @@ fn keeps_the_call_of_a_method_whose_unfolding_stalls() {
     let source = r#"
         use /std/{Nat, Ordering} use /std/ops/{Ord}
         induct Unordered: (Ordering) -> pub Prop end
-        let Ordered(a: Nat, b: Nat) -> Prop => Unordered(Ord/ord(a, b));
-        let ordered(a: Nat, b: Nat, @_: Ordered(a, b)) -> Nat => a;
-        let bad(a: Nat, b: Nat) -> Nat => ordered(a, b);
+        def Ordered(a: Nat, b: Nat) -> Prop => Unordered(Ord/ord(a, b));
+        def ordered(a: Nat, b: Nat, @_: Ordered(a, b)) -> Nat => a;
+        def bad(a: Nat, b: Nat) -> Nat => ordered(a, b);
         bad
         "#;
 
@@ -168,9 +168,9 @@ fn collapses_witness_dispatch_in_an_evaluated_index() {
     let source = r#"
         use /std/{Nat, List}
         induct Unsized: (Type) -> pub Prop end
-        let Sized() -> Prop => Unsized(List/Sized(Nat, 0 + 1));
-        let sized(n: Nat, @_: Sized()) -> Nat => n;
-        let bad(n: Nat) -> Nat => sized(n);
+        def Sized() -> Prop => Unsized(List/Sized(Nat, 0 + 1));
+        def sized(n: Nat, @_: Sized()) -> Nat => n;
+        def bad(n: Nat) -> Nat => sized(n);
         bad
         "#;
 
@@ -198,9 +198,9 @@ fn names_a_family_in_a_report_raised_on_a_reduct() {
             induct Holder(F: (Nat) -> Type): pub Type
             | hold(x: F(0))
             end
-            let Wrap(F: (Nat) -> Type) -> Type => (F(0)) -> Nat;
-            pub let held: Holder(Sized(Nat)) = Holder/hold(Sized/empty());
-            pub let wrapped: Wrap(Sized(Nat)) = (_s) => 0;
+            def Wrap(F: (Nat) -> Type) -> Type => (F(0)) -> Nat;
+            pub def held: Holder(Sized(Nat)) = Holder/hold(Sized/empty());
+            pub def wrapped: Wrap(Sized(Nat)) = (_s) => 0;
             ${declaration}
             /std/print("unreachable")
             "#,
@@ -210,23 +210,23 @@ fn names_a_family_in_a_report_raised_on_a_reduct() {
 
     for (declaration, said) in [
         (
-            "pub let member: Type = { held };",
+            "pub def member: Type = { held };",
             "inferred: `Holder(Sized(Nat))`",
         ),
         (
-            "pub let field: Nat = held.0;",
+            "pub def field: Nat = held.0;",
             "projected from: a term of type `Holder(Sized(Nat))`",
         ),
         (
-            "pub let field: Nat = wrapped.0;",
+            "pub def field: Nat = wrapped.0;",
             "projected from: a term of type `Wrap(Sized(Nat))`, which reduces to `(Sized(Nat)(0)) -> Nat`",
         ),
         (
-            "pub let arm: Nat = match wrapped | x() => 0 end;",
+            "pub def arm: Nat = match wrapped | x() => 0 end;",
             "scrutinee: `Wrap(Sized(Nat))`, which reduces to `(Sized(Nat)(0)) -> Nat`",
         ),
         (
-            "pub let count: Nat = match held | 0 => 0 | _ + 1 => 1 end;",
+            "pub def count: Nat = match held | 0 => 0 | _ + 1 => 1 end;",
             "Holder(Sized(Nat))",
         ),
     ] {

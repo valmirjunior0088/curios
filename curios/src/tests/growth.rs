@@ -56,7 +56,7 @@ fn elaborates_within(source: &str, budget: u64) -> Result<(), String> {
 
 /// `f(n)`, `size` calls of `step` in its body, each at the answer of the one before it, ending in the sum of every answer: each stays live to the end.
 fn kept_calls(size: usize) -> String {
-    let mut body = "let step(n: Nat) -> Nat =>\n    match n | 0 => 1 | m + 1 => (step(m) * 3 + 1) % 1000003 end;\n\nlet f(n: Nat) -> Nat =>\n    let x0 = n;\n".to_string();
+    let mut body = "def step(n: Nat) -> Nat =>\n    match n | 0 => 1 | m + 1 => (step(m) * 3 + 1) % 1000003 end;\n\ndef f(n: Nat) -> Nat =>\n    let x0 = n;\n".to_string();
     for index in 1..=size {
         writeln!(body, "    let x{index} = step(x{});", index - 1).expect("a string takes a line");
     }
@@ -136,7 +136,7 @@ fn a_witness_is_searched_for_as_deep_as_its_type_nests() {
         struct S(A: Type): Type { A }
         satisfy Deep(Z) { depth = 0 }
         satisfy (@A: Type, use Deep(A)) -> Deep(S(A)) { depth = Deep/depth(@A) + 1 }
-        let up(n: Nat) -> Type => match n | 0 => Z | m + 1 => S(up(m)) end;
+        def up(n: Nat) -> Type => match n | 0 => Z | m + 1 => S(up(m)) end;
         print(Nat/to_str(Deep/depth(@up(8192))))
         "#;
 
@@ -218,7 +218,7 @@ fn literal_arms(size: usize) -> String {
         .collect::<String>();
     program(
         &fill!(
-            "use /std/Bool/{Holds}\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match code\n${arms}    | _, Nat/in_range(code, 100, 900) => take(code - 99)\n    | _ => 0\n    end;\n",
+            "use /std/Bool/{Holds}\n\ndef take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\ndef pick(code: Nat) -> Nat =>\n    match code\n${arms}    | _, Nat/in_range(code, 100, 900) => take(code - 99)\n    | _ => 0\n    end;\n",
             arms,
         ),
         "pick(a)",
@@ -289,8 +289,8 @@ fn tower_in_an_open_action(size: usize) -> String {
         r#"
         use /std/{Io, Nat, print}
         use /std/ops/{Monad}
-        let run(@M: (Type) -> Type, @A: Type, body: () -> M(A)) -> M(A) => body();
-        let go() -> Io({}) =>
+        def run(@M: (Type) -> Type, @A: Type, body: () -> M(A)) -> M(A) => body();
+        def go() -> Io({}) =>
             let n = run(() =>
                 let x0 = (1, 1);
                 ${lines}
@@ -322,12 +322,12 @@ fn dispatcher(size: usize) -> String {
     let calls = joined((0..size).map(|index| format!("g{index}(p)")), " + ");
     let called = (0..size)
         .map(|index| {
-            format!("let g{index}(n: Nat) -> Nat => match n | 0 => {index} | p + 1 => f(p) end;\n")
+            format!("def g{index}(n: Nat) -> Nat => match n | 0 => {index} | p + 1 => f(p) end;\n")
         })
         .collect::<String>();
     program(
         &fill!(
-            "let f(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => ${calls} end;\n${called}",
+            "def f(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => ${calls} end;\n${called}",
             calls,
             called
         ),
@@ -386,7 +386,7 @@ fn fields_matched(size: usize) -> String {
         .map(|k| fill!("    let refl() = e${k};\n", k))
         .collect::<String>();
     fill!(
-        "let _one(\n    a: Wide,\n    b: Wide,\n${equations}) -> Eq()(a, b) =>\n${matches}    Eq/refl();\n",
+        "def _one(\n    a: Wide,\n    b: Wide,\n${equations}) -> Eq()(a, b) =>\n${matches}    Eq/refl();\n",
         equations,
         matches
     )
@@ -430,7 +430,7 @@ fn derived_laws_are_checked_in_a_power_of_the_fields() {
 fn lifted_beside_one(size: usize) -> String {
     let lifted = joined((0..size).map(|_| "Monad/lift(r())".to_string()), ", ");
     fill!(
-        "use /std/{Io, List, Nat, Result, Str}\nuse /std/ops/{Monad}\n\nlet r() -> Result(Str, Nat) => Result/success(1);\nlet t() -> Io/Try(Str, Nat) => Io/Try/pure(1);\nlet all(@N: (Type) -> Type, _lifted: List(N(Nat)), _last: N(Nat)) -> Nat => 0;\npub let go() -> Nat => all([${lifted}], t());\n\nIo/pure(())\n",
+        "use /std/{Io, List, Nat, Result, Str}\nuse /std/ops/{Monad}\n\ndef r() -> Result(Str, Nat) => Result/success(1);\ndef t() -> Io/Try(Str, Nat) => Io/Try/pure(1);\ndef all(@N: (Type) -> Type, _lifted: List(N(Nat)), _last: N(Nat)) -> Nat => 0;\npub def go() -> Nat => all([${lifted}], t());\n\nIo/pure(())\n",
         lifted
     )
 }
@@ -457,7 +457,7 @@ fn proofs_held(size: usize, claim: &str) -> String {
         .map(|k| fill!("| c${k}(s: Str, @fits: Holds(${claim}))\n", k, claim))
         .collect::<String>();
     fill!(
-        "use /std/{Bool, Io, Str}\nuse /std/Bool/{Holds}\n\nlet _fits(s: Str) -> Bool => Bool/not(Str/contains(Str/to_lower(s), \"</x\"));\n\ninduct _Fitted: Type\n${constructors}end\n\nIo/pure(())\n",
+        "use /std/{Bool, Io, Str}\nuse /std/Bool/{Holds}\n\ndef _fits(s: Str) -> Bool => Bool/not(Str/contains(Str/to_lower(s), \"</x\"));\n\ninduct _Fitted: Type\n${constructors}end\n\nIo/pure(())\n",
         constructors
     )
 }
@@ -498,7 +498,7 @@ fn range_guards(size: usize) -> String {
         .collect::<String>();
     program(
         &fill!(
-            "let class(code: Nat) -> Nat =>\n    match\n${arms}    | _ => ${size}\n    end;\n",
+            "def class(code: Nat) -> Nat =>\n    match\n${arms}    | _ => ${size}\n    end;\n",
             arms,
             size,
         ),
@@ -517,11 +517,11 @@ fn nested_premise(size: usize, firsts: [&str; 2], lasts: [&str; 2]) -> String {
         r#"
         use /std/{Bool, print}
         use /std/Bool/{Holds}
-        let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
-        let answers(b: Bool) -> Bool => b;
-        let drops(_a: Bool, b: Bool, _d: Bool) -> Bool => answers(b);
-        let lemma(@e: Bool, @f: (Bool) -> Bool, p: Holds(${lemma})) -> Bool => f(e);
-        let used(g: (Bool) -> Bool, c: Bool, d: Bool, p: Holds(${used})) -> Bool => lemma(p);
+        def through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
+        def answers(b: Bool) -> Bool => b;
+        def drops(_a: Bool, b: Bool, _d: Bool) -> Bool => answers(b);
+        def lemma(@e: Bool, @f: (Bool) -> Bool, p: Holds(${lemma})) -> Bool => f(e);
+        def used(g: (Bool) -> Bool, c: Bool, d: Bool, p: Holds(${used})) -> Bool => lemma(p);
         print("ok")
         "#,
         lemma,
@@ -570,12 +570,12 @@ fn nested_premise_of_its_own_implicits(size: usize) -> String {
         r#"
         use /std/{Bool, print}
         use /std/Bool/{Holds}
-        let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
-        let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
-        let answers(b: Bool) -> Bool => b;
-        let drops(_a: Bool, b: Bool, _d: Bool) -> Bool => answers(b);
-        let lemma(@f: (Bool) -> Bool, @e: Bool, ${implicits}p: Holds(${lemma})) -> Bool => f(e);
-        let used(g: (Bool) -> Bool, c: Bool, ${given}p: Holds(${used})) -> Bool => lemma(p);
+        def through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
+        def both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+        def answers(b: Bool) -> Bool => b;
+        def drops(_a: Bool, b: Bool, _d: Bool) -> Bool => answers(b);
+        def lemma(@f: (Bool) -> Bool, @e: Bool, ${implicits}p: Holds(${lemma})) -> Bool => f(e);
+        def used(g: (Bool) -> Bool, c: Bool, ${given}p: Holds(${used})) -> Bool => lemma(p);
         print("ok")
         "#,
         implicits,
@@ -614,9 +614,9 @@ fn nested_pairs(size: usize) -> String {
     fill!(
         r#"
         use /std/{Nat, print}
-        let two(@A: Type, a: A) -> {A, A} => (a, a);
-        let drop(@A: Type, _a: A) -> Nat => 0;
-        let under(n: Nat) -> Nat => drop(${pairs}) + n;
+        def two(@A: Type, a: A) -> {A, A} => (a, a);
+        def drop(@A: Type, _a: A) -> Nat => 0;
+        def under(n: Nat) -> Nat => drop(${pairs}) + n;
         print(Nat/to_str(drop(${pairs}) + under(1)))
         "#,
         pairs,
@@ -645,9 +645,9 @@ fn under_an_endless_guard(lines: &str, answer: &str) -> String {
         r#"
         use /std/{Nat, Bool, List, print}
         use /std/Bool/{Holds}
-        let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-        let need(n: Nat, m: Nat, @_p: Holds(n <= m)) -> Nat => n;
-        let f(x: Nat, y: Nat, _q: Holds(y <= 50)) -> Nat =>
+        def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        def need(n: Nat, m: Nat, @_p: Holds(n <= m)) -> Nat => n;
+        def f(x: Nat, y: Nat, _q: Holds(y <= 50)) -> Nat =>
             match slow(1000000000) + x <= 3
             | true =>
                 ${lines}
@@ -718,7 +718,7 @@ fn a_match_holds_an_arm_s_constant_in_that_arm_alone() {
         );
         program(
             &fill!(
-                "let f(n: Nat) -> Nat => match n ${arms} | _ => 1 end;\n",
+                "def f(n: Nat) -> Nat => match n ${arms} | _ => 1 end;\n",
                 arms
             ),
             "f(a + 9)",
@@ -741,7 +741,7 @@ fn a_literal_past_ten_thousand_elements_is_emitted_inside_the_engines_limits() {
     for elements in [constants, computed] {
         let source = program(
             &fill!(
-                "let f(n: Nat) -> Nat =>\n    let literal: /std/List(Nat) = [${elements}];\n    /std/Option/unwrap_or(/std/List/try_get(literal, n), 7);\n",
+                "def f(n: Nat) -> Nat =>\n    let literal: /std/List(Nat) = [${elements}];\n    /std/Option/unwrap_or(/std/List/try_get(literal, n), 7);\n",
                 elements,
             ),
             "f(a)",
@@ -758,7 +758,7 @@ fn a_top_level_literal_of_computed_elements_past_the_evaluator_s_cap_compiles() 
     let elements = repeated("id(0)", LENGTH, ", ");
     let source = program(
         &fill!(
-            "let id(b: /std/Byte) -> /std/Byte => b;\n\nlet bytes: /std/Bytes = 0x[${elements}];\n",
+            "def id(b: /std/Byte) -> /std/Byte => b;\n\ndef bytes: /std/Bytes = 0x[${elements}];\n",
             elements,
         ),
         "/std/Bytes/length(bytes)",
@@ -772,14 +772,14 @@ fn constants_share_one_data_segment_and_read_back_whole() {
     let source = r#"
 use /std/{Nat, Str}
 
-let natural(n: Nat) -> Nat => match n | 0 => 123456789012345678901234567890 | 1 => 99999999999999999999 | _ => 7 end;
-let integer(n: Nat) -> /std/Int => match n | 0 => -123456789012345678901234567890 | _ => -99999999999999999999 end;
-let bytes(n: Nat) -> /std/Bytes => match n | 0 => 0x[1, 2, 3, 4, 5, 6, 7] | 1 => 0x[9, 8, 7, 6, 5, 4] | _ => 0x[] end;
-let digits(b: /std/Bytes) -> Nat => /std/Bytes/fold(b, 0, (x, s) => s * 10 + /std/Byte/to_nat(x));
-let text(n: Nat) -> Str => match n | 0 => "the first text" | _ => "and then the second" end;
-let line(n: Nat) -> Str => Str/join([Nat/to_str(natural(n)), /std/Int/to_str(integer(n)), Nat/to_str(digits(bytes(n))), text(n)], ", ");
+def natural(n: Nat) -> Nat => match n | 0 => 123456789012345678901234567890 | 1 => 99999999999999999999 | _ => 7 end;
+def integer(n: Nat) -> /std/Int => match n | 0 => -123456789012345678901234567890 | _ => -99999999999999999999 end;
+def bytes(n: Nat) -> /std/Bytes => match n | 0 => 0x[1, 2, 3, 4, 5, 6, 7] | 1 => 0x[9, 8, 7, 6, 5, 4] | _ => 0x[] end;
+def digits(b: /std/Bytes) -> Nat => /std/Bytes/fold(b, 0, (x, s) => s * 10 + /std/Byte/to_nat(x));
+def text(n: Nat) -> Str => match n | 0 => "the first text" | _ => "and then the second" end;
+def line(n: Nat) -> Str => Str/join([Nat/to_str(natural(n)), /std/Int/to_str(integer(n)), Nat/to_str(digits(bytes(n))), text(n)], ", ");
 
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let a = /std/List/length(/std/Proc/args()!);
     /std/print(Str/concat(Str/join([line(a), line(a + 1)], "; "), "\n"));
 
@@ -825,7 +825,7 @@ fn a_struct_past_the_engine_s_fields_spills_into_a_trailing_struct() {
     let last = width - 1;
     let structure = program(
         &fill!(
-            "struct Wide: Type { ${fields} }\n\nlet f(a: Nat) -> Nat =>\n    let w = Wide { ${named} };\n    w.x${last};\n",
+            "struct Wide: Type { ${fields} }\n\ndef f(a: Nat) -> Nat =>\n    let w = Wide { ${named} };\n    w.x${last};\n",
             fields,
             named,
             last,
@@ -838,7 +838,7 @@ fn a_struct_past_the_engine_s_fields_spills_into_a_trailing_struct() {
     let binders = joined((0..width).map(|index| format!("x{index}")), ", ");
     let constructor = program(
         &fill!(
-            "induct Wide: Type\n| make(${payload})\nend\n\nlet f(a: Nat) -> Nat => match Wide/make(${values}) | make(${binders}) => x${last} end;\n",
+            "induct Wide: Type\n| make(${payload})\nend\n\ndef f(a: Nat) -> Nat => match Wide/make(${values}) | make(${binders}) => x${last} end;\n",
             payload,
             values,
             binders,
@@ -851,7 +851,7 @@ fn a_struct_past_the_engine_s_fields_spills_into_a_trailing_struct() {
     let wide = repeated("Nat", width, ", ");
     let tuple = program(
         &fill!(
-            "let pick(n: Nat, t: {${wide}}) -> Nat => match n | 0 => t.${last} | _ => pick(n - 1, t) end;\n\nlet f(a: Nat) -> Nat =>\n    let t = (${values});\n    pick(a, t) + pick(a + 1, t);\n",
+            "def pick(n: Nat, t: {${wide}}) -> Nat => match n | 0 => t.${last} | _ => pick(n - 1, t) end;\n\ndef f(a: Nat) -> Nat =>\n    let t = (${values});\n    pick(a, t) + pick(a + 1, t);\n",
             wide,
             last,
             values,
@@ -871,7 +871,7 @@ fn a_closure_capturing_past_the_engine_s_fields_spills_its_environment() {
     let captured = joined((0..width).map(|index| format!("x{index}")), " + ");
     let source = program(
         &fill!(
-            "use /std/{List}\n\nlet apply(gs: List((Nat) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(n) | [] => n end;\n\nlet f(a: Nat) -> Nat =>\n${lets}    apply([(n: Nat) => n + ${captured}, (n: Nat) => n], a);\n",
+            "use /std/{List}\n\ndef apply(gs: List((Nat) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(n) | [] => n end;\n\ndef f(a: Nat) -> Nat =>\n${lets}    apply([(n: Nat) => n + ${captured}, (n: Nat) => n], a);\n",
             lets,
             captured,
         ),
@@ -889,7 +889,7 @@ fn closures_of_more_arities_than_an_engine_has_tables_for_run() {
             let params = joined((0..arity).map(|index| format!("x{index}: Nat")), ", ");
             let args = repeated("n", arity, ", ");
             fill!(
-                "let call${arity}(gs: /std/List((${arrow}) -> Nat), n: Nat) -> Nat =>\n    match /std/List/try_get(gs, n % 2) | some(g) => g(${args}) | none() => 0 end;\nlet pick${arity}(n: Nat) -> Nat => call${arity}([(${params}) => x0 + 1, (${params}) => x0 + 2], n);\n",
+                "def call${arity}(gs: /std/List((${arrow}) -> Nat), n: Nat) -> Nat =>\n    match /std/List/try_get(gs, n % 2) | some(g) => g(${args}) | none() => 0 end;\ndef pick${arity}(n: Nat) -> Nat => call${arity}([(${params}) => x0 + 1, (${params}) => x0 + 2], n);\n",
                 arity,
                 arrow,
                 params,
@@ -916,7 +916,7 @@ fn a_signature_past_the_engine_s_parameters_or_results_spills_into_a_struct() {
     let arguments = joined((0..width).map(|index| format!("n + {index}")), ", ");
     let parameters = program(
         &fill!(
-            "use /std/{List}\n\nlet apply(gs: List((${arrow}) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(${arguments}) | [] => n end;\n\nlet f(a: Nat) -> Nat => apply([(${typed}) => x0 + x${last}, (${typed}) => x1], a);\n",
+            "use /std/{List}\n\ndef apply(gs: List((${arrow}) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(${arguments}) | [] => n end;\n\ndef f(a: Nat) -> Nat => apply([(${typed}) => x0 + x${last}, (${typed}) => x1], a);\n",
             arrow,
             arguments,
             typed,
@@ -929,7 +929,7 @@ fn a_signature_past_the_engine_s_parameters_or_results_spills_into_a_struct() {
     let elements = joined((0..width).map(|index| format!("a + {index}")), ", ");
     let results = program(
         &fill!(
-            "let g(n: Nat, a: Nat) -> {${arrow}} => match n | 0 => (${elements}) | _ => g(n - 1, a + 1) end;\n\nlet f(a: Nat) -> Nat => g(a, a).${last} + g(a + 1, a).0;\n",
+            "def g(n: Nat, a: Nat) -> {${arrow}} => match n | 0 => (${elements}) | _ => g(n - 1, a + 1) end;\n\ndef f(a: Nat) -> Nat => g(a, a).${last} + g(a + 1, a).0;\n",
             arrow,
             elements,
             last,
@@ -948,7 +948,7 @@ fn a_nest_of_lambdas_applied_in_turn_at_two_calls_compiles_in_its_size() {
         .collect::<String>();
     let applied = format!("g{}", "(a)".repeat(size));
     let source = program(
-        &format!("let g: {}Nat = {lambdas}x0;\n", "(Nat) -> ".repeat(size)),
+        &format!("def g: {}Nat = {lambdas}x0;\n", "(Nat) -> ".repeat(size)),
         &format!("{applied} + {applied}"),
     );
     assert_eq!(compiles(&source), Ok(()));
@@ -1006,7 +1006,7 @@ fn a_nest_of_applied_lambdas_is_checked_in_its_depth() {
         format!("((x: Nat) => x + x)({inner})")
     });
     let source = format!(
-        "use /std/{{Nat}}\n\nlet subject(f: (Nat) -> Nat, n: Nat) -> Nat => {nested};\n\n/std/print(\"read\")\n"
+        "use /std/{{Nat}}\n\ndef subject(f: (Nat) -> Nat, n: Nat) -> Nat => {nested};\n\n/std/print(\"read\")\n"
     );
 
     assert_eq!(compiles(&source), Ok(()));
@@ -1018,8 +1018,8 @@ fn a_literal_holds_each_element_where_it_is_written() {
     assert_eq!(
         run(r#"
             use /std/{List, Nat, Option, Proc, print}
-            let at(xs: List(Nat), i: Nat) -> Nat => Option/unwrap_or(List/try_get(xs, i), 1000);
-            let entry() -> /std/Io({}) =>
+            def at(xs: List(Nat), i: Nat) -> Nat => Option/unwrap_or(List/try_get(xs, i), 1000);
+            def entry() -> /std/Io({}) =>
                 let arguments = Proc/args()!;
                 let k = List/length(arguments);
                 let a = k + 3;
@@ -1041,17 +1041,17 @@ fn a_literal_inside_a_literal_an_arm_or_a_loop_holds_its_own_elements() {
     assert_eq!(
         run(r#"
             use /std/{Byte, Bytes, List, Nat, Option, Proc, print}
-            let at(xs: List(Nat), i: Nat) -> Nat => Option/unwrap_or(List/try_get(xs, i), 1000);
-            let row(rows: List(List(Nat)), i: Nat) -> List(Nat) =>
+            def at(xs: List(Nat), i: Nat) -> Nat => Option/unwrap_or(List/try_get(xs, i), 1000);
+            def row(rows: List(List(Nat)), i: Nat) -> List(Nat) =>
                 Option/unwrap_or(List/try_get(rows, i), []);
-            let byte_at(b: Bytes, i: Nat) -> Nat =>
+            def byte_at(b: Bytes, i: Nat) -> Nat =>
                 match Bytes/try_get(b, i) | some(x) => Byte/to_nat(x) | none() => 1000 end;
-            let turns(n: Nat, k: Nat, rows: List(List(Nat))) -> List(List(Nat)) =>
+            def turns(n: Nat, k: Nat, rows: List(List(Nat))) -> List(List(Nat)) =>
                 match n
                 | 0 => rows
                 | m + 1 => turns(m, k, [..rows, [m * 2 + k, k, m + k]])
                 end;
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let arguments = Proc/args()!;
                 let k = List/length(arguments);
                 let a = k + 3;

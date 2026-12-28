@@ -11,7 +11,7 @@ fn a_private_definition_nothing_reaches_is_reported_at_its_name() {
     assert_eq!(
         lints(
             r#"
-        let helper : Type = Type;
+        def helper : Type = Type;
         Type
     "#
         ),
@@ -26,7 +26,7 @@ fn a_definition_the_entry_tail_reaches_is_used() {
     assert_eq!(
         lints(
             r#"
-        let helper : Type = Type;
+        def helper : Type = Type;
         helper
     "#
         ),
@@ -39,8 +39,8 @@ fn a_definition_a_public_one_reaches_is_used_and_the_public_one_is_a_root() {
     assert_eq!(
         lints(
             r#"
-        let helper : Type = Type;
-        pub let api : Type = helper;
+        def helper : Type = Type;
+        pub def api : Type = helper;
         Type
     "#
         ),
@@ -53,7 +53,7 @@ fn a_definition_only_a_test_reaches_is_used() {
     assert_eq!(
         lints(
             r#"
-        let helper : Type = Type;
+        def helper : Type = Type;
         test it => helper;
         Type
     "#
@@ -126,7 +126,7 @@ fn a_definition_used_only_by_itself_is_dead() {
     assert_eq!(
         lints(
             r#"
-        let go : Type = go;
+        def go : Type = go;
         Type
     "#
         ),
@@ -141,8 +141,8 @@ fn two_dead_definitions_reaching_each_other_are_both_dead() {
     assert_eq!(
         lints(
             r#"
-        let a : Type = b;
-        let b : Type = a;
+        def a : Type = b;
+        def b : Type = a;
         Type
     "#
         ),
@@ -159,10 +159,10 @@ fn a_private_module_nothing_reaches_is_reported_once_at_the_mod() {
         lints(
             r#"
         mod Internal {
-            pub let a : Type = Type;
-            let b : Type = a;
+            pub def a : Type = Type;
+            def b : Type = a;
             mod Deeper {
-                pub let c : Type = Type;
+                pub def c : Type = Type;
             }
         }
         Type
@@ -180,8 +180,8 @@ fn a_private_module_one_declaration_of_which_is_reached_reports_the_others() {
         lints(
             r#"
         mod Internal {
-            pub let a : Type = Type;
-            pub let b : Type = Type;
+            pub def a : Type = Type;
+            pub def b : Type = Type;
         }
         Internal/a
     "#
@@ -199,10 +199,10 @@ fn a_declaration_beside_a_module_of_its_name_is_none_of_the_modules() {
         lints(&fill!(
             r#"
             mod Internal {
-                pub let used : Type = Type;
-                pub let unused : Type = Type;
+                pub def used : Type = Type;
+                pub def unused : Type = Type;
             }
-            let ${beside} : Type = Type;
+            def ${beside} : Type = Type;
             ${tail}
             "#,
             beside,
@@ -238,7 +238,7 @@ fn a_facade_re_export_keeps_the_private_module_it_reaches_into() {
             pub use /Impl/{f}
         }
         mod Impl {
-            pub let f : Type = Type;
+            pub def f : Type = Type;
         }
         Type
     "#
@@ -252,8 +252,8 @@ fn an_underscore_prefixed_declaration_and_a_public_one_are_kept() {
     assert_eq!(
         lints(
             r#"
-        let _scratch : Type = Type;
-        pub let api : Type = Type;
+        def _scratch : Type = Type;
+        pub def api : Type = Type;
         Type
     "#
         ),
@@ -267,8 +267,8 @@ fn what_a_declaration_kept_unused_reads_is_used() {
     assert_eq!(
         lints(
             r#"
-        let helper : Type = Type;
-        let _scratch : Type = helper;
+        def helper : Type = Type;
+        def _scratch : Type = helper;
         Type
     "#
         ),
@@ -283,7 +283,7 @@ fn an_underscore_prefixed_module_keeps_nothing() {
         lints(
             r#"
         mod _Later {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         Type
     "#
@@ -303,8 +303,8 @@ fn a_declaration_the_prover_writes_into_a_proof_is_used() {
         pub mod std {
             pub mod Int {
                 mod linear {
-                    let whole : Type = Type;
-                    let beside : Type = Type;
+                    def whole : Type = Type;
+                    def beside : Type = Type;
                 }
             }
         }
@@ -323,12 +323,12 @@ fn a_declaration_of_a_unit_holding_an_item_that_was_not_read_is_not_told() {
     let unit = |holed: &str| {
         fill!(
             r#"
-        let helper : Type = Type;
+        def helper : Type = Type;
         mod Inner {
-            pub let member : Type = Type;
+            pub def member : Type = Type;
         }
         pub mod Holed {
-            pub let api : Type = ${holed};
+            pub def api : Type = ${holed};
         }
         Type
     "#,
@@ -368,15 +368,15 @@ fn spelling(rows: &str) -> String {
                 pub concept Spell(A : Type) : pub Type {
                     spell(A) -> Type,
                 }
-                let call : Type = Type;
-                let record : Type = Type;
+                def call : Type = Type;
+                def record : Type = Type;
             }
             pub mod Str {
-                pub let Str : Type = Type;
+                pub def Str : Type = Type;
             }
             pub mod Bool {
                 pub mod True {
-                    pub let qed : Type = Type;
+                    pub def qed : Type = Type;
                 }
             }
         }
@@ -435,9 +435,9 @@ fn places(src: &str) -> Vec<(&'static str, usize, String)> {
 fn an_unused_declaration_and_an_unused_module_stand_at_what_was_written() {
     let src = r#"
         mod Internal {
-            pub let a : Type = Type;
+            pub def a : Type = Type;
         }
-        let helper : Type = Type;
+        def helper : Type = Type;
         Type
     "#;
 

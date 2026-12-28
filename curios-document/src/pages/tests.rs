@@ -379,7 +379,7 @@ fn a_page_opens_on_the_declaration_at_its_path_and_lists_each_thing_once() {
     );
     assert!(
         shape.contains(concat!(
-            "<li><a href=\"#area\"><span class=\"kind\">let</span><span class=\"label\">area</span></a>",
+            "<li><a href=\"#area\"><span class=\"kind\">def</span><span class=\"label\">area</span></a>",
             "<span class=\"said\">What area is.</span></li>"
         )),
         "{shape}"
@@ -776,7 +776,7 @@ fn a_line_is_written_past_the_spaces_its_printer_indented_it_by() {
             prose: None,
             children: Vec::new(),
             entries: vec![Entry::Declaration(Declaration {
-                signature: signature("let pair(\n    left: Nat,\n    right: Nat,\n) -> Nat"),
+                signature: signature("def pair(\n    left: Nat,\n    right: Nat,\n) -> Nat"),
                 ..declaration(Kind::Definition, "pair", &["lines", "pair"], &[])
             })],
         }],
@@ -785,7 +785,7 @@ fn a_line_is_written_past_the_spaces_its_printer_indented_it_by() {
 
     // The spaces are the source's, so a signature copied off a page is indented as it is written; a line may fold after any other space, under an indent the stylesheet reads off the line.
     for line in [
-        "<div class=\"line\" style=\"--indent: 0\">let <wbr>pair(</div>",
+        "<div class=\"line\" style=\"--indent: 0\">def <wbr>pair(</div>",
         "<div class=\"line\" style=\"--indent: 4\">    left: <wbr>Nat,</div>",
         "<div class=\"line\" style=\"--indent: 4\">    right: <wbr>Nat,</div>",
         "<div class=\"line\" style=\"--indent: 0\">) <wbr>-&#62; <wbr>Nat</div>",

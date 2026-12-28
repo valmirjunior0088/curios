@@ -14,13 +14,13 @@ fn a_non_injective_index_target_does_not_force_its_binder() {
         use /std/{Nat, Eq}
         use /std/Bool/{False}
 
-        let blur(a : Nat) -> Nat => 0;
+        def blur(a : Nat) -> Nat => 0;
 
         induct Loose : (n : Nat) -> pub Prop
         | mk(a : Nat) : (a)
         end
 
-        let extract(p : Loose(0)) -> Nat =>
+        def extract(p : Loose(0)) -> Nat =>
             match p
             | mk(a) => a
             end;
@@ -35,8 +35,8 @@ fn a_non_injective_index_target_does_not_force_its_binder() {
     )
     .refused(&[
         ("mk(a : Nat) : (a)", "mk(a : Nat) : (blur(a))"),
-        ("let same = Loose/mk(0);", "let same : Eq()(Loose/mk(0), Loose/mk(7)) = Eq/refl();"),
-        ("let boom = extract;", "let boom : False =\n            Eq/subst((n : Nat) => match n | 0 => {} | _ => False end,\n                     Eq/cong(extract, same),\n                     ());"),
+        ("let same = Loose/mk(0);", "def same : Eq()(Loose/mk(0), Loose/mk(7)) = Eq/refl();"),
+        ("let boom = extract;", "def boom : False =\n            Eq/subst((n : Nat) => match n | 0 => {} | _ => False end,\n                     Eq/cong(extract, same),\n                     ());"),
     ])
     .by_elaborator_in("/extract", |error| {
         matches!(error, Error::LargeElimOfProp { .. })
@@ -63,11 +63,11 @@ fn a_proposition_valued_index_cannot_make_an_elimination_vacuous() {
         | only() : (Two/a())
         end
 
-        let coerce = Ind/only;
-
-        let boom(w : Ind(Two/b())) -> False =>
+        def boom(w : Ind(Two/b())) -> False =>
             match w
             end;
+
+        let coerce = Ind/only;
 
         let bad = boom;
 
@@ -79,11 +79,11 @@ fn a_proposition_valued_index_cannot_make_an_elimination_vacuous() {
         ("induct Two : pub Type", "induct Two : pub Prop"),
         (
             "let coerce = Ind/only;",
-            "let coerce(w : Ind(Two/a())) -> Ind(Two/b()) => w;",
+            "def coerce(w : Ind(Two/a())) -> Ind(Two/b()) => w;",
         ),
         (
             "let bad = boom;",
-            "let bad : False = boom(coerce(Ind/only()));",
+            "def bad : False = boom(coerce(Ind/only()));",
         ),
     ])
     .by_elaborator_in(
@@ -109,12 +109,12 @@ fn a_proposition_valued_index_cannot_excuse_an_omitted_arm() {
         | right() : (Two/b())
         end
 
-        let coerce = Ind/right;
-
-        let f(w : Ind(Two/a())) -> Nat =>
+        def f(w : Ind(Two/a())) -> Nat =>
             match w
             | left() => 0
             end;
+
+        let coerce = Ind/right;
 
         /std/print(Nat/to_str(f(Ind/left())))
         "#,
@@ -124,7 +124,7 @@ fn a_proposition_valued_index_cannot_excuse_an_omitted_arm() {
         ("induct Two : pub Type", "induct Two : pub Prop"),
         (
             "let coerce = Ind/right;",
-            "let coerce(w : Ind(Two/b())) -> Ind(Two/a()) => w;",
+            "def coerce(w : Ind(Two/b())) -> Ind(Two/a()) => w;",
         ),
         ("f(Ind/left())", "f(coerce(Ind/right()))"),
     ])
@@ -157,11 +157,11 @@ fn a_nested_proposition_valued_index_cannot_make_an_elimination_vacuous() {
         | only() : (Pair/mk(0, Two/a()))
         end
 
-        let coerce = Ind/only;
-
-        let boom(w : Ind(Pair/mk(0, Two/b()))) -> False =>
+        def boom(w : Ind(Pair/mk(0, Two/b()))) -> False =>
             match w
             end;
+
+        let coerce = Ind/only;
 
         let bad = boom;
 
@@ -173,11 +173,11 @@ fn a_nested_proposition_valued_index_cannot_make_an_elimination_vacuous() {
         ("induct Two : pub Type", "induct Two : pub Prop"),
         (
             "let coerce = Ind/only;",
-            "let coerce(w : Ind(Pair/mk(0, Two/a()))) -> Ind(Pair/mk(0, Two/b())) => w;",
+            "def coerce(w : Ind(Pair/mk(0, Two/a()))) -> Ind(Pair/mk(0, Two/b())) => w;",
         ),
         (
             "let bad = boom;",
-            "let bad : False = boom(coerce(Ind/only()));",
+            "def bad : False = boom(coerce(Ind/only()));",
         ),
     ])
     .by_elaborator_in(
@@ -206,12 +206,12 @@ fn a_nested_proposition_valued_index_cannot_excuse_an_omitted_arm() {
         | right() : (Pair/mk(0, Two/b()))
         end
 
-        let coerce = Ind/right;
-
-        let f(w : Ind(Pair/mk(0, Two/a()))) -> Nat =>
+        def f(w : Ind(Pair/mk(0, Two/a()))) -> Nat =>
             match w
             | left() => 0
             end;
+
+        let coerce = Ind/right;
 
         /std/print(Nat/to_str(f(Ind/left())))
         "#,
@@ -221,7 +221,7 @@ fn a_nested_proposition_valued_index_cannot_excuse_an_omitted_arm() {
         ("induct Two : pub Type", "induct Two : pub Prop"),
         (
             "let coerce = Ind/right;",
-            "let coerce(w : Ind(Pair/mk(0, Two/b()))) -> Ind(Pair/mk(0, Two/a())) => w;",
+            "def coerce(w : Ind(Pair/mk(0, Two/b()))) -> Ind(Pair/mk(0, Two/a())) => w;",
         ),
         ("f(Ind/left())", "f(coerce(Ind/right()))"),
     ])
@@ -267,7 +267,7 @@ fn two_proofs_forced_on_one_binder_do_not_clash() {
         | b()
         end
 
-        let absurd(h : Same()(Two/a(), Two/b())) -> False =>
+        def absurd(h : Same()(Two/a(), Two/b())) -> False =>
             match h end;
 
         let forged = absurd;
@@ -281,7 +281,7 @@ fn two_proofs_forced_on_one_binder_do_not_clash() {
         ("induct Two : pub Type", "induct Two : pub Prop"),
         (
             "let forged = absurd;",
-            "let forged : False = absurd(Same/same());",
+            "def forged : False = absurd(Same/same());",
         ),
     ])
     .by_elaborator_in(
@@ -315,7 +315,7 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
         | apart() : (Two/a(), Two/b())
         end
 
-        let absurd(x : Two, h : Apart(x, x)) -> False =>
+        def absurd(x : Two, h : Apart(x, x)) -> False =>
             match h end;
 
         let forged = absurd;
@@ -328,7 +328,7 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
         ("induct Two : pub Type", "induct Two : pub Prop"),
         (
             "let forged = absurd;",
-            "let forged : False = absurd(Two/a(), Apart/apart());",
+            "def forged : False = absurd(Two/a(), Apart/apart());",
         ),
     ])
     .by_elaborator_in(
@@ -352,7 +352,7 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
         | apart() : (Wrap/wrap(Two/a()), Wrap/wrap(Two/b()))
         end
 
-        let absurd(w : Wrap, h : Apart(w, w)) -> False =>
+        def absurd(w : Wrap, h : Apart(w, w)) -> False =>
             match h end;
 
         let forged = absurd;
@@ -365,7 +365,7 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
         ("induct Two : pub Type", "induct Two : pub Prop"),
         (
             "let forged = absurd;",
-            "let forged : False = absurd(Wrap/wrap(Two/a()), Apart/apart());",
+            "def forged : False = absurd(Wrap/wrap(Two/a()), Apart/apart());",
         ),
     ])
     .by_elaborator_in(
@@ -386,7 +386,7 @@ fn a_variable_of_the_indices_forced_to_one_value_twice_does_not_clash() {
         | mk() : (0, 1)
         end
 
-        let absurd(m : Nat, x : Two(m, m + 2)) -> False =>
+        def absurd(m : Nat, x : Two(m, m + 2)) -> False =>
             match x end;
 
         let forged = absurd;
@@ -399,7 +399,7 @@ fn a_variable_of_the_indices_forced_to_one_value_twice_does_not_clash() {
         ("Two(m, m + 2)", "Two(m, m + 1)"),
         (
             "let forged = absurd;",
-            "let forged : False = absurd(0, Two/mk());",
+            "def forged : False = absurd(0, Two/mk());",
         ),
     ])
     .by_elaborator_in(
@@ -421,7 +421,7 @@ fn an_open_forcing_does_not_clash() {
         | green()
         end
 
-        let absurd(c : Color, h : Eq()(Color/green(), Color/red())) -> False =>
+        def absurd(c : Color, h : Eq()(Color/green(), Color/red())) -> False =>
             match h end;
 
         /std/print("ok")
@@ -443,7 +443,7 @@ fn two_applications_of_one_opaque_function_do_not_clash() {
         use /std/{Eq, Nat}
         use /std/Bool/{False}
 
-        let absurd(f : (Nat) -> Nat, h : Eq()(f(0) + 1, 0)) -> False =>
+        def absurd(f : (Nat) -> Nat, h : Eq()(f(0) + 1, 0)) -> False =>
             match h end;
 
         /std/print("ok")
@@ -465,7 +465,7 @@ fn a_parity_disagreement_is_refuted_by_the_facts_and_no_clash() {
         use /std/{Eq, Nat}
         use /std/Bool/{False}
 
-        let absurd(x : Nat, y : Nat, h : Eq()(x * 2 + 1, y * 2)) -> False =>
+        def absurd(x : Nat, y : Nat, h : Eq()(x * 2 + 1, y * 2)) -> False =>
             match h end;
 
         /std/print("ok")
@@ -487,7 +487,7 @@ fn a_truncated_difference_does_not_clash_with_zero() {
         use /std/{Eq, Nat}
         use /std/Bool/{False}
 
-        let absurd(a : Nat, h : Eq()(a + 1, 0)) -> False =>
+        def absurd(a : Nat, h : Eq()(a + 1, 0)) -> False =>
             match h end;
 
         /std/print("ok")
@@ -509,7 +509,7 @@ fn an_int_successor_does_not_clash_with_zero() {
         use /std/{Eq, Int}
         use /std/Bool/{False}
 
-        let absurd(i : Int, h : Eq()(+1, +0)) -> False =>
+        def absurd(i : Int, h : Eq()(+1, +0)) -> False =>
             match h end;
 
         /std/print("ok")
@@ -531,7 +531,7 @@ fn a_window_that_may_be_empty_does_not_clash_with_the_empty_value() {
         use /std/{Eq, Nat, Bytes}
         use /std/Bool/{False, Holds}
 
-        let absurd(
+        def absurd(
             b : Bytes,
             n : Nat,
             @ok : Holds(0 + n <= Bytes/length(b)),
@@ -561,7 +561,7 @@ fn a_value_extended_at_one_end_does_not_clash_with_one_extended_at_the_other() {
         use /std/{Eq, Bytes}
         use /std/Bool/{False}
 
-        let absurd(b : Bytes, c : Bytes, h : Eq()(0x[0x02, ..b], 0x[0x01, ..c])) -> False =>
+        def absurd(b : Bytes, c : Bytes, h : Eq()(0x[0x02, ..b], 0x[0x01, ..c])) -> False =>
             match h end;
 
         /std/print("ok")
@@ -595,7 +595,7 @@ fn an_unmentioned_payload_binder_is_not_forced() {
         | mk(a : Nat) : (a)
         end
 
-        let extract(p : Tight(7)) -> Nat =>
+        def extract(p : Tight(7)) -> Nat =>
             match p
             | mk(a) => a
             end;
@@ -629,17 +629,17 @@ fn a_singleton_carrying_a_type_does_not_eliminate_into_a_type() {
         | mk(A : Type)
         end
 
-        let unbox(b : Box) -> Type =>
+        def unbox(b : Box) -> Type =>
             match b
             | mk(A) => A
             end;
 
-        let boxes_equal(A : Type) -> Eq()(Box/mk(A), Box/mk(A)) => Eq/refl();
+        def boxes_equal(A : Type) -> Eq()(Box/mk(A), Box/mk(A)) => Eq/refl();
 
-        let types_equal(A : Type) -> Eq()(A, A) =>
+        def types_equal(A : Type) -> Eq()(A, A) =>
             Eq/cong(unbox, boxes_equal(A));
 
-        let kept : Nat =
+        def kept : Nat =
             Eq/subst((t : Type) => t, types_equal(Nat), 0);
 
         /std/print(Nat/to_str(kept))
@@ -657,7 +657,7 @@ fn a_singleton_carrying_a_type_does_not_eliminate_into_a_type() {
             "types_equal(A : Type, B : Type) -> Eq()(A, B)",
         ),
         ("boxes_equal(A))", "boxes_equal(A, B))"),
-        ("let kept : Nat", "let bad : False"),
+        ("def kept : Nat", "def bad : False"),
         ("types_equal(Nat)", "types_equal(Nat, False)"),
         ("Nat/to_str(kept)", "\"FORGED\""),
     ])
@@ -677,7 +677,7 @@ fn an_arm_learns_an_outer_variable_inside_an_index() {
         | one() : (1)
         end
 
-        let zero_below(n : Nat, x : One(n + 1)) -> Eq()(n, 0) =>
+        def zero_below(n : Nat, x : One(n + 1)) -> Eq()(n, 0) =>
             match x | one() => Eq/refl() end;
 
         let _ = zero_below(0, One/one());
@@ -686,7 +686,7 @@ fn an_arm_learns_an_outer_variable_inside_an_index() {
         b"ok",
     )
     .refused(&[
-        ("let zero_below(n : Nat, x : One(n + 1)) -> Eq()(n, 0) =>", "let one_below(n : Nat, x : One(n + 1)) -> Eq()(n, 1) =>"),
+        ("def zero_below(n : Nat, x : One(n + 1)) -> Eq()(n, 0) =>", "def one_below(n : Nat, x : One(n + 1)) -> Eq()(n, 1) =>"),
         ("        let _ = zero_below(0, One/one());\n", ""),
     ])
     .by_elaborator_in(
@@ -706,7 +706,7 @@ fn a_dead_arm_retypes_no_local() {
         | mk() : (0, 1)
         end
 
-        let f(n : Nat, h : Eq()(n, 7), x : Two(n, n + 1)) -> Eq()(n, 7) =>
+        def f(n : Nat, h : Eq()(n, 7), x : Two(n, n + 1)) -> Eq()(n, 7) =>
             match x | mk() => h end;
 
         /std/print("ok")
@@ -733,9 +733,9 @@ fn a_scrutinee_keeps_its_cases_type_under_a_further_arm() {
         | at(f: (Nat) -> Nat, k: Nat): (f(k))
         end
 
-        let takes(@n: Nat, _: V(n)) -> Nat => 0;
+        def takes(@n: Nat, _: V(n)) -> Nat => 0;
 
-        let held(g: (Nat) -> Nat, h: Nat, i: V(g(h))) -> Nat =>
+        def held(g: (Nat) -> Nat, h: Nat, i: V(g(h))) -> Nat =>
             match i
             | at(f, k) =>
                 match h
@@ -762,19 +762,19 @@ fn an_arm_no_value_takes_is_typed_in_the_scope_it_stands_in() {
         use /std/{Bool, Nat, Option}
         use /std/Bool/{True, Holds}
 
-        let At(b: Bool) -> Type => match b | true => Option(Nat) | false => {Nat, Nat} end;
+        def At(b: Bool) -> Type => match b | true => Option(Nat) | false => {Nat, Nat} end;
 
-        let held(x: Option(Nat)) -> Nat => match x | some(n) => n | none() => 0 end;
-        let paired(x: {Nat, Nat}) -> Nat => x.0 + x.1;
-        let pair: {Nat, Nat} = (0, 0);
+        def held(x: Option(Nat)) -> Nat => match x | some(n) => n | none() => 0 end;
+        def paired(x: {Nat, Nat}) -> Nat => x.0 + x.1;
+        def pair: {Nat, Nat} = (0, 0);
 
-        let itself(b: Bool, x: At(b)) -> At(b) =>
+        def itself(b: Bool, x: At(b)) -> At(b) =>
             match b
             | true => ${bound} match ${matched} | true => x | false => x end
             | false => x
             end;
 
-        let stated(b: Bool, x: At(b)) -> At(b) =>
+        def stated(b: Bool, x: At(b)) -> At(b) =>
             match b
             | true =>
                 ${bound}
@@ -783,13 +783,13 @@ fn an_arm_no_value_takes_is_typed_in_the_scope_it_stands_in() {
             | false => x
             end;
 
-        let outside(b: Bool, x: At(b)) -> Nat =>
+        def outside(b: Bool, x: At(b)) -> Nat =>
             match b
             | true => ${bound} match ${matched} | true => 0 | false => held(x) end
             | false => paired(x)
             end;
 
-        let between(b: Bool, x: At(b)) -> Nat =>
+        def between(b: Bool, x: At(b)) -> Nat =>
             match b
             | true =>
                 ${bound}
@@ -798,7 +798,7 @@ fn an_arm_no_value_takes_is_typed_in_the_scope_it_stands_in() {
             | false => paired(x)
             end;
 
-        let proved(b: Bool, p: Holds(b), x: At(b)) -> Nat =>
+        def proved(b: Bool, p: Holds(b), x: At(b)) -> Nat =>
             match p | refl() => ${bound} match ${matched} | false => held(x) | true => 4 end end;
 
         /std/print(Nat/to_str(held(itself(true, Option/some(1))) + between(true, Option/some(3)) + outside(false, (1, 2)) + proved(true, True/qed(), Option/some(9))))
@@ -836,16 +836,16 @@ fn an_arm_over_a_solved_value_is_typed_at_its_case_however_the_goal_names_it() {
         | at(n: Nat): (n)
         end
 
-        let called(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0))), z: Is(o)) -> Is(o) =>
+        def called(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0))), z: Is(o)) -> Is(o) =>
             match e | refl() => match o | none() => z | some(b) => Is/is(some(b)) end end;
 
-        let counted(n: Nat, f: (Nat) -> Nat, e: Eq()(n, f(0) + 1), z: At(n)) -> At(n) =>
+        def counted(n: Nat, f: (Nat) -> Nat, e: Eq()(n, f(0) + 1), z: At(n)) -> At(n) =>
             match e | refl() => match n | 0 => At/at(0) | k + 1 => At/at(k + 1) end end;
 
-        let named(o: Option(Nat), m: Nat, e: Eq()(o, some(m)), z: Is(o)) -> Is(o) =>
+        def named(o: Option(Nat), m: Nat, e: Eq()(o, some(m)), z: Is(o)) -> Is(o) =>
             match e | refl() => match o | none() => z | some(b) => z end end;
 
-        let once(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0))), z: Is(o)) -> Is(o) =>
+        def once(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0))), z: Is(o)) -> Is(o) =>
             match e | refl() => z end;
 
         /std/print("ok")
@@ -875,7 +875,7 @@ fn the_goal_of_an_arm_over_a_solved_value_keeps_the_names_beside_it() {
         | is(a: Option(Nat), b: Option(Nat)): (a, b)
         end
 
-        let shown(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0)))) -> Nat =>
+        def shown(o: Option(Nat), f: (Nat) -> Nat, e: Eq()(o, some(f(0)))) -> Nat =>
             let step: Option(Nat) = some(f(f(f(1))));
             let _r: Is(step, o) = match e | refl() => match o | none() => ? | some(b) => ? end end;
             1;
@@ -899,7 +899,7 @@ fn an_arm_over_a_solved_value_is_typed_at_its_case_where_a_name_holds_a_part_of_
 
         induct Is: (a: May, b: May) -> Type | is(a: May, b: May): (a, b) end
 
-        let parted(o: May, q: May, f: (Nat) -> Nat, e: Eq()(o, som(f(0))), d: (w: Nat) -> Eq()(w, f(0)), z: Is(q, o)) -> Is(q, o) =>
+        def parted(o: May, q: May, f: (Nat) -> Nat, e: Eq()(o, som(f(0))), d: (w: Nat) -> Eq()(w, f(0)), z: Is(q, o)) -> Is(q, o) =>
             match e
             | refl() =>
                 match q
@@ -931,10 +931,10 @@ fn an_arm_another_around_it_rules_out_is_typed_where_its_match_stands() {
                 r#"
         use /std/{Bool, Nat, Option}
 
-        let At(b: Bool) -> Type => match b | true => Option(Nat) | false => {Nat, Nat} end;
-        let pair: {Nat, Nat} = (0, 0);
+        def At(b: Bool) -> Type => match b | true => Option(Nat) | false => {Nat, Nat} end;
+        def pair: {Nat, Nat} = (0, 0);
 
-        let itself(${binders}, x: At(${matched})) -> At(${matched}) =>
+        def itself(${binders}, x: At(${matched})) -> At(${matched}) =>
             match ${matched}
             | true => match ${matched} | true => x | false => x end
             | false => x
@@ -967,12 +967,12 @@ fn an_arm_a_written_constructor_rules_out_is_typed_where_its_match_stands() {
         use /std/{Nat, Option}
         use /std/Option/{some, none}
 
-        let At(o: Option(Nat)) -> Type => match o | some(_) => Option(Nat) | none() => {Nat, Nat} end;
+        def At(o: Option(Nat)) -> Type => match o | some(_) => Option(Nat) | none() => {Nat, Nat} end;
 
-        let held(x: Option(Nat)) -> Nat => match x | some(n) => n | none() => 0 end;
-        let paired(x: {Nat, Nat}) -> Nat => x.0 + x.1;
+        def held(x: Option(Nat)) -> Nat => match x | some(n) => n | none() => 0 end;
+        def paired(x: {Nat, Nat}) -> Nat => x.0 + x.1;
 
-        let read(f: (Nat) -> Nat, x: At(some(f(0)))) -> Nat =>
+        def read(f: (Nat) -> Nat, x: At(some(f(0)))) -> Nat =>
             ${bound}
             match ${matched} | none() => held(x) | some(b) => b end;
 
@@ -997,14 +997,14 @@ fn an_arm_is_typed_alike_whether_or_not_another_is_written() {
 
         induct Three: Type | red() | green() | blue() end
 
-        let Of(t: Three) -> Type => match t | red() => Nat | green() => Bool | blue() => Str end;
-        let pick(_n: Nat) -> Three => Three/red();
-        let text: Str = "";
+        def Of(t: Three) -> Type => match t | red() => Nat | green() => Bool | blue() => Str end;
+        def pick(_n: Nat) -> Three => Three/red();
+        def text: Str = "";
 
-        let every(n: Nat) -> Of(pick(n)) =>
+        def every(n: Nat) -> Of(pick(n)) =>
             match pick(n) | red() => 0 | green() => true | blue() => "" end;
 
-        let left(n: Nat) -> Of(pick(n)) =>
+        def left(n: Nat) -> Of(pick(n)) =>
             match pick(n) | red() => 0 | green() => false end;
 
         /std/print("ok")
@@ -1026,12 +1026,12 @@ fn a_match_by_literals_under_a_successor_types_each_arm_at_its_literal() {
         r#"
         use /std/{Nat, Bool}
 
-        let At(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Bool end;
+        def At(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Bool end;
 
-        let literals(n: Nat, m: Nat, x: At(n)) -> At(n) =>
+        def literals(n: Nat, m: Nat, x: At(n)) -> At(n) =>
             match n | 0 => x | _ + 1 => match n | 0 => m | 5 => x | _ => x end end;
 
-        let cases(n: Nat, m: Nat, x: At(n)) -> At(n) =>
+        def cases(n: Nat, m: Nat, x: At(n)) -> At(n) =>
             match n | 0 => x | _ + 1 => match n | 0 => true | _ + 1 => x end end;
 
         /std/print("ok")
@@ -1056,7 +1056,7 @@ fn a_factor_both_indices_share_forces_no_equation_of_the_others() {
         r#"
         use /std/{Nat, Eq}
 
-        let cancel(x: Nat, a: Nat, b: Nat, p: Eq()(a, b)) -> Eq()(a, b) =>
+        def cancel(x: Nat, a: Nat, b: Nat, p: Eq()(a, b)) -> Eq()(a, b) =>
             match p | refl() => Eq/refl() end;
 
         /std/print(Nat/to_str(0))
@@ -1076,10 +1076,10 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
         r#"
         use /std/{Flt, Eq}
 
-        let cancel(a: Flt, b: Flt, c: Flt, p: Eq()(a, c)) -> Eq()(a, c) =>
+        def cancel(a: Flt, b: Flt, c: Flt, p: Eq()(a, c)) -> Eq()(a, c) =>
             match p | refl() => Eq/refl() end;
 
-        let _forged: Eq()(1.0, 1.0) = cancel(1.0, 1.0e300, 1.0, Eq/refl());
+        def _forged: Eq()(1.0, 1.0) = cancel(1.0, 1.0e300, 1.0, Eq/refl());
 
         /std/print("ok")
         "#,
@@ -1087,7 +1087,7 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     )
     .refused(&[
         ("p: Eq()(a, c))", "p: Eq()(a + b, c + b))"),
-        ("let _forged: Eq()(1.0, 1.0) = cancel(1.0, 1.0e300, 1.0, Eq/refl());", "let _forged: Eq()(1.0, 2.0) = cancel(1.0, 1.0e300, 2.0, Eq/refl());"),
+        ("def _forged: Eq()(1.0, 1.0) = cancel(1.0, 1.0e300, 1.0, Eq/refl());", "def _forged: Eq()(1.0, 2.0) = cancel(1.0, 1.0e300, 2.0, Eq/refl());"),
     ])
     .by_elaborator_in(
         "/cancel",
@@ -1097,10 +1097,10 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
         r#"
         use /std/{Flt, Eq}
 
-        let cancel(a: Flt, b: Flt, c: Flt, p: Eq()(b, c)) -> Eq()(b, c) =>
+        def cancel(a: Flt, b: Flt, c: Flt, p: Eq()(b, c)) -> Eq()(b, c) =>
             match p | refl() => Eq/refl() end;
 
-        let _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 1.0, Eq/refl());
+        def _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 1.0, Eq/refl());
 
         /std/print("ok")
         "#,
@@ -1108,7 +1108,7 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     )
     .refused(&[
         ("p: Eq()(b, c))", "p: Eq()(a * b, a * c))"),
-        ("let _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 1.0, Eq/refl());", "let _forged: Eq()(1.0, 2.0) = cancel(0.0, 1.0, 2.0, Eq/refl());"),
+        ("def _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 1.0, Eq/refl());", "def _forged: Eq()(1.0, 2.0) = cancel(0.0, 1.0, 2.0, Eq/refl());"),
     ])
     .by_elaborator_in(
         "/cancel",

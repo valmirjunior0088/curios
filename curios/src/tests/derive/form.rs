@@ -28,7 +28,7 @@ fn a_derived_body_reaching_a_proof_is_held_to_termination_as_its_written_body_is
         use /std/Bool/{False, Holds}
         induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Hash(Tree) { .. }
-        let _apart(h: Holds(Hash/hash(Tree/leaf(1)) == Hash/hash(Tree/leaf(2)))) -> False => h;
+        def _apart(h: Holds(Hash/hash(Tree/leaf(1)) == Hash/hash(Tree/leaf(2)))) -> False => h;
         /std/print("")
         "#;
     let written = r#"
@@ -41,7 +41,7 @@ fn a_derived_body_reaching_a_proof_is_held_to_termination_as_its_written_body_is
                 | node(l, r) => 0x[..Nat/hash(1), ..Hash/delimited(Hash/hash(l)), ..Hash/hash(r)]
                 end,
         }
-        let _apart(h: Holds(Hash/hash(Tree/leaf(1)) == Hash/hash(Tree/leaf(2)))) -> False => h;
+        def _apart(h: Holds(Hash/hash(Tree/leaf(1)) == Hash/hash(Tree/leaf(2)))) -> False => h;
         /std/print("")
         "#;
 
@@ -202,7 +202,7 @@ fn a_missing_payload_witness_names_the_payload_and_the_premise_to_add() {
 fn a_missing_witness_the_compiler_writes_is_offered() {
     let refused = |goal: &str| {
         error(&format!(
-            "use /std/{{Nat, List, Io}}\nuse /std/ops/{{Eql, Add}}\nstruct Point: Type {{ x: Nat }}\ninduct Held(A: Type): Type | held(A) end\nlet needs(use {goal}) -> Nat => 1;\nlet asked: Nat = needs();\n/std/print(\"\")\n"
+            "use /std/{{Nat, List, Io}}\nuse /std/ops/{{Eql, Add}}\nstruct Point: Type {{ x: Nat }}\ninduct Held(A: Type): Type | held(A) end\ndef needs(use {goal}) -> Nat => 1;\ndef asked: Nat = needs();\n/std/print(\"\")\n"
         ))
     };
     let whole = "derive one with `satisfy Eql(Point) { .. }`";

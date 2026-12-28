@@ -10,7 +10,7 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let pair(n: Nat, f: (Nat) -> True) -> {Nat, (Nat) -> True} =>
+        def pair(n: Nat, f: (Nat) -> True) -> {Nat, (Nat) -> True} =>
             (
                 match n
                 | 0 => 0
@@ -19,7 +19,7 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
                     0
                 end,
                 (m) => app(n, (_) => True/qed()));
-        let app(n: Nat, f: (Nat) -> True) -> True =>
+        def app(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => f(n)
             | k + 1 =>
@@ -27,10 +27,10 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
                 f(n)
             end;
 
-        let h(r: {Nat, (Nat) -> True}, y: Nat) -> True =>
+        def h(r: {Nat, (Nat) -> True}, y: Nat) -> True =>
             r.1(y);
 
-        let spin(n: Nat) -> True =>
+        def spin(n: Nat) -> True =>
             h(pair(n, (c) => spin(c)), n);
 
         /std/print("ok")
@@ -55,13 +55,13 @@ fn a_member_answering_another_members_record_states_what_its_fields_apply() {
         | node(Tree, Tree)
         end
 
-        let outer(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => inner(t, f);
-        let inner(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} =>
+        def outer(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => inner(t, f);
+        def inner(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} =>
             (match t | leaf(n) => n | node(l, r) => let _ = outer(l, f); f(l) + f(r) end, (m) => m);
 
-        let call(r: {Nat, (Nat) -> Nat}, y: Nat) -> Nat => r.1(y);
+        def call(r: {Nat, (Nat) -> Nat}, y: Nat) -> Nat => r.1(y);
 
-        let size(t: Tree) -> Nat => call(outer(t, (c) => size(c)), 0);
+        def size(t: Tree) -> Nat => call(outer(t, (c) => size(c)), 0);
 
         /std/print("ok")
         "#,
@@ -82,12 +82,12 @@ fn a_field_lambda_applying_a_parameters_field_states_it_as_its_own() {
         | node(Tree, Tree)
         end
 
-        let sizes(t: Tree, e: {(Tree) -> Nat}) -> {Nat, (Nat) -> Nat} =>
+        def sizes(t: Tree, e: {(Tree) -> Nat}) -> {Nat, (Nat) -> Nat} =>
             (match t | leaf(n) => n | node(l, r) => e.0(l) + e.0(r) end, (m) => m);
 
-        let call(r: {Nat, (Nat) -> Nat}, y: Nat) -> Nat => r.1(y);
+        def call(r: {Nat, (Nat) -> Nat}, y: Nat) -> Nat => r.1(y);
 
-        let size(t: Tree) -> Nat => call(sizes(t, ((c) => size(c),)), 0);
+        def size(t: Tree) -> Nat => call(sizes(t, ((c) => size(c),)), 0);
 
         /std/print("ok")
         "#,
@@ -108,12 +108,12 @@ fn a_field_lambda_in_a_nested_record_states_what_it_applies_as_its_own() {
         | node(Tree, Tree)
         end
 
-        let sizes(t: Tree, f: (Tree) -> Nat) -> {Nat, {(Nat) -> Nat}} =>
+        def sizes(t: Tree, f: (Tree) -> Nat) -> {Nat, {(Nat) -> Nat}} =>
             (match t | leaf(n) => n | node(l, r) => f(l) + f(r) end, ((m) => m,));
 
-        let call(r: {Nat, {(Nat) -> Nat}}, y: Nat) -> Nat => r.1.0(y);
+        def call(r: {Nat, {(Nat) -> Nat}}, y: Nat) -> Nat => r.1.0(y);
 
-        let size(t: Tree) -> Nat => call(sizes(t, (c) => size(c)), 0);
+        def size(t: Tree) -> Nat => call(sizes(t, (c) => size(c)), 0);
 
         /std/print("ok")
         "#,
@@ -134,12 +134,12 @@ fn a_field_lambdas_summary_closes_over_the_calls_its_group_hands_the_parameter_o
         | node(Tree, Tree)
         end
 
-        let sizes(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => (0, (_) => one(t, f));
-        let one(t: Tree, f: (Tree) -> Nat) -> Nat => two(t, f);
-        let two(t: Tree, f: (Tree) -> Nat) -> Nat =>
+        def sizes(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => (0, (_) => one(t, f));
+        def one(t: Tree, f: (Tree) -> Nat) -> Nat => two(t, f);
+        def two(t: Tree, f: (Tree) -> Nat) -> Nat =>
             match t | leaf(n) => n | node(l, r) => let _ = sizes(l, f); f(l) + f(r) end;
 
-        let size(t: Tree) -> Nat => sizes(t, (c) => size(c)).1(0);
+        def size(t: Tree) -> Nat => sizes(t, (c) => size(c)).1(0);
 
         /std/print("ok")
         "#,
@@ -160,10 +160,10 @@ fn a_field_called_by_its_path_states_what_its_record_applied_where_it_was_answer
             m: (Nat) -> Nat,
         }
 
-        let d(f: (Nat) -> Nat) -> Handlers =>
+        def d(f: (Nat) -> Nat) -> Handlers =>
             Handlers { y = 0, m = (x) => match x | 0 => 0 | n + 1 => f(n) end };
 
-        let g(t: Nat) -> Nat => d(g).m(t);
+        def g(t: Nat) -> Nat => d(g).m(t);
 
         /std/print("ok")
         "#,
@@ -186,10 +186,10 @@ fn a_members_field_handed_where_its_callee_applies_it_is_the_member_at_that_path
 
         struct Outer(A: Type): Type { inner: Inner(A) }
 
-        let all(@T: Type, e: Inner(T), s: List(T)) -> True =>
+        def all(@T: Type, e: Inner(T), s: List(T)) -> True =>
             match s | [] => True/qed() | [x, ..rest] => match e.step(x) | refl() => all(e, rest) end end;
 
-        let w: Outer(Doc) = Outer {
+        def w: Outer(Doc) = Outer {
             inner = Inner { step(d) => match d | leaf() => True/qed() | arr(s) => all(w.inner, s) end },
         };
 
@@ -219,7 +219,7 @@ fn a_premises_field_read_as_a_value_that_holds_no_function_is_no_use() {
 
         satisfy (@T: Type, use Mark(T)) -> Mark(List(T)) { mark = Mark/mark(@T) + 1 }
 
-        let all_big(@T: Type, use Big(T), xs: List(T)) -> True =>
+        def all_big(@T: Type, use Big(T), xs: List(T)) -> True =>
             match xs | [] => True/qed() | [x, ..rest] => match Big/big(x) | refl() => all_big(rest) end end;
 
         satisfy (@T: Type, use Big(T)) -> Big(List(T)) { big = all_big }
@@ -257,7 +257,7 @@ fn a_definition_that_applies_nothing_of_its_parameter_states_so_to_its_callers()
 
         satisfy (@T: Type, use Mark(T)) -> Mark(List(T)) { mark = 1 }
 
-        let all_big(@T: Type, use Big(T), xs: List(T)) -> True =>
+        def all_big(@T: Type, use Big(T), xs: List(T)) -> True =>
             match xs | [] => True/qed() | [x, ..rest] => match Big/big(x) | refl() => all_big(rest) end end;
 
         satisfy (@T: Type, use Big(T)) -> Big(List(T)) { big = all_big }
@@ -285,11 +285,11 @@ fn a_member_handed_where_its_callee_applies_it_nowhere_makes_no_call() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let ignore(f: (Nat) -> True, n: Nat) -> True => True/qed();
+        def ignore(f: (Nat) -> True, n: Nat) -> True => True/qed();
 
-        let go(n: Nat) -> True => match n | 0 => True/qed() | k + 1 => ignore(go, n) end;
+        def go(n: Nat) -> True => match n | 0 => True/qed() | k + 1 => ignore(go, n) end;
 
-        let wrapped(n: Nat) -> True => match n | 0 => True/qed() | k + 1 => ignore((m) => wrapped(m), n) end;
+        def wrapped(n: Nat) -> True => match n | 0 => True/qed() | k + 1 => ignore((m) => wrapped(m), n) end;
 
         let _ = go(3);
         let _ = wrapped(3);
@@ -325,12 +325,12 @@ fn applying(count: usize, reached: &str) -> String {
 
         struct Runner: Type { go: (Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat) -> True }
 
-        let run(e: (Nat, Nat) -> True) -> Runner =>
+        def run(e: (Nat, Nat) -> True) -> Runner =>
             Runner { go(a, b, c, d, f, g, h, i, j) => ${earlier}${last} };
 
-        let drive(r: Runner, n: Nat) -> True => r.go(n, n, n, n, n, n, n, n, n);
+        def drive(r: Runner, n: Nat) -> True => r.go(n, n, n, n, n, n, n, n, n);
 
-        let spin(n: Nat) -> True =>
+        def spin(n: Nat) -> True =>
             match n | 0 => True/qed() | k + 1 => ${reached} end;
 
         let _ = spin(1);

@@ -5,11 +5,11 @@ use /std/Bool/{Holds}
 
 -- `set` recurses on the list and the index, so `head` and `tail` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the list.
 --- An update of the first element: `set([h, ..t], 0, x)` is `[x, ..t]`.
-pub let head(@T: Type, h: T, t: List(T), x: T) -> Eq()(set([h, ..t], 0, x), [x, ..t]) =>
+pub def head(@T: Type, h: T, t: List(T), x: T) -> Eq()(set([h, ..t], 0, x), [x, ..t]) =>
     Eq/refl();
 
 --- An update past the first element: `set([h, ..t], i + 1, x)` is `[h, ..set(t, i, x)]`.
-pub let tail(
+pub def tail(
     @T: Type,
     h: T,
     t: List(T),
@@ -20,7 +20,7 @@ pub let tail(
     Eq/refl();
 
 --- An update keeps the length.
-pub let length(
+pub def length(
     @T: Type,
     l: List(T),
     i: Nat,
@@ -37,7 +37,7 @@ pub let length(
     end;
 
 --- An index within a list is within its update.
-pub let within(
+pub def within(
     @T: Type,
     l: List(T),
     i: Nat,
@@ -50,7 +50,7 @@ pub let within(
     prove();
 
 --- The element at the index an update writes is the one written.
-pub let at(
+pub def at(
     @T: Type,
     l: List(T),
     i: Nat,
@@ -64,7 +64,7 @@ pub let at(
     end;
 
 --- An element at another index than the one an update writes is the one there before.
-pub let other(
+pub def other(
     @T: Type,
     l: List(T),
     i: Nat,
@@ -92,7 +92,7 @@ pub let other(
     end;
 
 --- An update writing back what the list holds at the index leaves the list as it was.
-pub let itself(
+pub def itself(
     @T: Type,
     l: List(T),
     i: Nat,

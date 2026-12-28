@@ -6,28 +6,28 @@ use {super::*, curios_common::fill, curios_native::Compiled};
 pub const LIST_PARTS: &str = r#"
 use /std/{Bool, Io, List, Nat, Option, Proc, Str, print}
 
-let put(l: List(Nat), i: Nat, x: Nat) -> List(Nat) =>
+def put(l: List(Nat), i: Nat, x: Nat) -> List(Nat) =>
     match Bool/holds(i < List/length(l)) | none() => l | some(ok) => List/set(l, i, x, @ok) end;
 
-let at(l: List(Nat), i: Nat) -> Nat =>
+def at(l: List(Nat), i: Nat) -> Nat =>
     match List/try_get(l, i) | some(x) => x | none() => 777 end;
 
-let mixed(h: Nat, x: Nat) -> Nat => (h * 31 + x + 7) % 1000003;
+def mixed(h: Nat, x: Nat) -> Nat => (h * 31 + x + 7) % 1000003;
 
-let total(l: List(Nat), h: Nat) -> Nat => List/fold(l, h, (x, acc) => mixed(acc, x));
+def total(l: List(Nat), h: Nat) -> Nat => List/fold(l, h, (x, acc) => mixed(acc, x));
 
-let cut(l: List(Nat), k: Nat) -> List(Nat) =>
+def cut(l: List(Nat), k: Nat) -> List(Nat) =>
     match Bool/holds(k <= List/length(l)) | none() => l | some(ok) => List/drop(l, k, @ok) end;
 
-let first(l: List(Nat), k: Nat) -> List(Nat) =>
+def first(l: List(Nat), k: Nat) -> List(Nat) =>
     match Bool/holds(k <= List/length(l)) | none() => [] | some(ok) => List/take(l, k, @ok) end;
 
-let seen(pool: List(List(Nat)), a: Nat) -> List(Nat) =>
+def seen(pool: List(List(Nat)), a: Nat) -> List(Nat) =>
     match List/try_get(pool, a) | some(l) => l | none() => [] end;
 
-let row(n: Nat) -> List(Nat) => List/range(0, n);
+def row(n: Nat) -> List(Nat) => List/range(0, n);
 
-let line(numbers: List(Nat)) -> Io({}) =>
+def line(numbers: List(Nat)) -> Io({}) =>
     print(Str/concat(Str/join(List/map(numbers, (x) => Nat/to_str(x)), " "), "\n"));
 "#;
 
@@ -39,7 +39,7 @@ pub fn loop_parts() -> String {
 const LOOP_PARTS: &str = r#"
 ${LIST_PARTS}
 
-let size() -> Io(Nat) =>
+def size() -> Io(Nat) =>
     let given = Proc/args()!;
     let text = match List/try_get(given, 0)
         | some(b) => match Str/try_of_bytes(b) | success(s) => s | failure(_) => "" end
@@ -47,7 +47,7 @@ let size() -> Io(Nat) =>
         end;
     Io/pure(Option/unwrap_or(Nat/try_of_str(text), 0));
 
-let grown(l: List(Nat), n: Nat) -> List(Nat) =>
+def grown(l: List(Nat), n: Nat) -> List(Nat) =>
     match n | 0 => l | k + 1 => grown([..l, 5], k) end;
 "#;
 
@@ -75,10 +75,10 @@ ${parts}
 
 use /std/rand/{shuffle}
 
-let written(l: List(Nat), n: Nat) -> List(Nat) =>
+def written(l: List(Nat), n: Nat) -> List(Nat) =>
     match n | 0 => l | k + 1 => written(put(l, k, k * 3 % 7), k) end;
 
-let stepped(l: List(Nat), n: Nat) -> Io(List(Nat)) =>
+def stepped(l: List(Nat), n: Nat) -> Io(List(Nat)) =>
     match n
     | 0 => Io/pure(l)
     | k + 1 =>
@@ -86,7 +86,7 @@ let stepped(l: List(Nat), n: Nat) -> Io(List(Nat)) =>
         stepped(put(l, k, k * 3 % 7), k)
     end;
 
-let turned(l: List(Nat), n: Nat) -> List(Nat) =>
+def turned(l: List(Nat), n: Nat) -> List(Nat) =>
     match n
     | 0 => l
     | k + 1 =>
@@ -95,7 +95,7 @@ let turned(l: List(Nat), n: Nat) -> List(Nat) =>
         turned(put(put(l, n, below), k, here), k)
     end;
 
-let turned_late(l: List(Nat), n: Nat) -> List(Nat) =>
+def turned_late(l: List(Nat), n: Nat) -> List(Nat) =>
     match n
     | 0 => l
     | k + 1 =>
@@ -103,20 +103,20 @@ let turned_late(l: List(Nat), n: Nat) -> List(Nat) =>
         turned_late(put(once, k / 2, at(l, k)), k)
     end;
 
-let again(l: List(Nat), times: Nat, h: Nat) -> Nat =>
+def again(l: List(Nat), times: Nat, h: Nat) -> Nat =>
     match times | 0 => h | k + 1 => again(l, k, total(l, h)) end;
 
 -- A list that holds nothing something else may hold, so that each of its writes is proved to have it alone.
-let raised(l: List(Nat), n: Nat) -> List(Nat) =>
+def raised(l: List(Nat), n: Nat) -> List(Nat) =>
     match n | 0 => l | k + 1 => raised([..l, 5], k) end;
 
-let overwritten(l: List(Nat), n: Nat) -> List(Nat) =>
+def overwritten(l: List(Nat), n: Nat) -> List(Nat) =>
     match n | 0 => l | k + 1 => overwritten(put(l, k, k * 3 % 7), k) end;
 
-let rounds(l: List(Nat), n: Nat, times: Nat) -> List(Nat) =>
+def rounds(l: List(Nat), n: Nat, times: Nat) -> List(Nat) =>
     match times | 0 => l | k + 1 => rounds(written(l, n), n, k) end;
 
-let looped(which: Nat, asked: Nat, n: Nat) -> Io(Nat) =>
+def looped(which: Nat, asked: Nat, n: Nat) -> Io(Nat) =>
     let l = grown([asked], n);
     match which
     | 0 => Io/pure(total(written(l, n), 0))
@@ -137,7 +137,7 @@ let looped(which: Nat, asked: Nat, n: Nat) -> Io(Nat) =>
         end
     end;
 
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let asked = size()!;
     let h = looped(asked % 10, asked, asked / 10)!;
     line([h]);

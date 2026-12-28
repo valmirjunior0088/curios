@@ -5,15 +5,15 @@ use /std/Bool/{True, False, Holds}
 
 -- `and` takes a case on its first operand being nought, then on its second, and between two that are not it is twice the `and` of their halves and the product of their low bits: these three are its definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
 --- Nought has no bit to keep: `and(0, y)` is `0`.
-pub let zero_l(y: Nat) -> Eq()(and(0, y), 0) =>
+pub def zero_l(y: Nat) -> Eq()(and(0, y), 0) =>
     Eq/refl();
 
 --- Nought keeps no bit of a natural: `and(x, 0)` is `0`.
-pub let zero_r(x: Nat) -> Eq()(and(x, 0), 0) =>
+pub def zero_r(x: Nat) -> Eq()(and(x, 0), 0) =>
     match x == 0 | true => Eq/refl() | false => Eq/refl() end;
 
 --- Between two naturals that are not nought, an `and` is twice the `and` of their halves and the product of their low bits.
-pub let halved(
+pub def halved(
     x: Nat,
     y: Nat,
     p: Holds(0 < x),
@@ -36,7 +36,7 @@ pub let halved(
 
 -- By recursion on the first operand, halved at each step: the halves' `and` is taken in either order, and the product of the two low bits stands in either.
 --- Commutativity: `and(x, y)` is `and(y, x)`.
-pub let comm(x: Nat, y: Nat) -> Eq()(and(x, y), and(y, x)) =>
+pub def comm(x: Nat, y: Nat) -> Eq()(and(x, y), and(y, x)) =>
     let every =
         Nat/descend(
             (m: Nat) => m,
@@ -63,7 +63,7 @@ pub let comm(x: Nat, y: Nat) -> Eq()(and(x, y), and(y, x)) =>
 
 -- By recursion on the second operand, halved at each step: the halves' `and` is at most the second's half, and a product of two bits is at most the second's.
 --- An `and` is at most its second operand.
-pub let at_most_r(x: Nat, y: Nat) -> Holds(and(x, y) <= y) =>
+pub def at_most_r(x: Nat, y: Nat) -> Holds(and(x, y) <= y) =>
     let every =
         Nat/descend(
             (n: Nat) => n,
@@ -92,7 +92,7 @@ pub let at_most_r(x: Nat, y: Nat) -> Holds(and(x, y) <= y) =>
 
 -- [`at_most_r`]'s recursion on the first operand.
 --- An `and` is at most its first operand.
-pub let at_most_l(x: Nat, y: Nat) -> Holds(and(x, y) <= x) =>
+pub def at_most_l(x: Nat, y: Nat) -> Holds(and(x, y) <= x) =>
     let every =
         Nat/descend(
             (m: Nat) => m,
@@ -121,7 +121,7 @@ pub let at_most_l(x: Nat, y: Nat) -> Holds(and(x, y) <= x) =>
 
 -- By recursion on the count: a mask's half is the mask one bit shorter, so the halves' `and` is the half's remainder, and with the low bit put back it meets Euclid's two facts at the doubled power.
 --- The `k` low bits of a natural are its remainder by the power of two at `k`: `and(x, pow(2, k) - 1)` is `x % pow(2, k)`.
-pub let remainder(
+pub def remainder(
     x: Nat,
     k: Nat,
 ) -> Eq()(

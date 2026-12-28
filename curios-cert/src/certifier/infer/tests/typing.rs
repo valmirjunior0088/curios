@@ -180,7 +180,7 @@ fn a_recursive_group_checks_its_bodies_against_its_declared_types() {
     assert_eq!(
         checked(
             &mut certifier(),
-            "#{rec = /countdown}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;"
+            "#{rec = /countdown}\ndef /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;"
         ),
         Ok(true)
     );
@@ -192,7 +192,7 @@ fn a_recursive_body_that_misses_its_declared_type_is_refused() {
     assert!(matches!(
         checked(
             &mut certifier(),
-            "#{rec = /f}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => true;"
+            "#{rec = /f}\ndef /f: (n: #NatType) -> #NatType = (n: #NatType) => true;"
         ),
         Err(Error::Mismatch { .. }),
     ));

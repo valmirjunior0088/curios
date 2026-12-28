@@ -15,7 +15,7 @@ fn recursion_through_a_covariant_intrinsic_is_admitted() {
         | node(kids : List(Tree))
         end
 
-        let branch : Tree = Tree/node([Tree/leaf()]);
+        def branch : Tree = Tree/node([Tree/leaf()]);
 
         match branch
         | leaf() => /std/print("no")
@@ -331,7 +331,7 @@ fn a_declaration_recursing_through_a_type_former_parameter_is_refused() {
         | put(A)
         end
 
-        let boxed : Mu(Box) = Mu/fix(Box/put(7));
+        def boxed : Mu(Box) = Mu/fix(Box/put(7));
 
         match boxed
         | fix(_) => /std/print("applied")
@@ -482,7 +482,7 @@ fn a_negative_occurrence_projected_from_a_record_is_rejected() {
 
         struct Pack : pub Type { T : Prop }
 
-        let pack(X : Type) -> Pack => Pack { T = Sq(X) };
+        def pack(X : Type) -> Pack => Pack { T = Sq(X) };
 
         struct Bad : pub Type { x : pack(Bad).T }
 
@@ -515,7 +515,7 @@ fn a_negative_occurrence_a_derived_witness_selects_is_rejected() {
 
         satisfy Eql(Tag) { .. }
 
-        let Sel(t : Tag, X : Type) -> Prop => match t == Tag/a() | true => (X) -> False | false => True end;
+        def Sel(t : Tag, X : Type) -> Prop => match t == Tag/a() | true => (X) -> False | false => True end;
 
         struct Bad : pub Type { x : Sel(Tag/b(), Bad) }
 
@@ -547,15 +547,15 @@ fn a_function_that_decides_every_type_is_refuted() {
 
         induct Dec(T: SORT): pub Type | yes(T) | no((T) -> False) end
 
-        let said(@T: SORT, d: Dec(T)) -> Bool => match d | yes(_) => true | no(_) => false end;
+        def said(@T: SORT, d: Dec(T)) -> Bool => match d | yes(_) => true | no(_) => false end;
 
         struct F(dec: (T: SORT) -> Dec(T), A: SORT): pub SORT { ok: Eq()(said(dec(A)), false) }
 
         induct Bad(dec: (T: SORT) -> Dec(T)): pub SORT | c(v: F(dec, Bad(dec))) end
 
-        let clash(e: Eq()(true, false)) -> False => match e end;
+        def clash(e: Eq()(true, false)) -> False => match e end;
 
-        let absurd(dec: (T: SORT) -> Dec(T)) -> False =>
+        def absurd(dec: (T: SORT) -> Dec(T)) -> False =>
             match dec(Bad(dec))
             | no(n) => n(Bad/c(F { ok = Eq/refl() }))
             | yes(b) => match b | c(v) => clash(v.ok) end

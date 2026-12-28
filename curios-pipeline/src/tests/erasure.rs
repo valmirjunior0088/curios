@@ -10,7 +10,7 @@ use {
 
 #[test]
 fn repeated_compilation_restores_an_unmutated_anf_prefix() {
-    let source = "let subject : /std/Nat = /std/Nat/add(20, 22);
+    let source = "def subject : /std/Nat = /std/Nat/add(20, 22);
 /std/Io/pure(())";
     let first = compile(source).unwrap();
     let second = compile(source).unwrap();
@@ -24,7 +24,7 @@ fn repeated_compilation_restores_an_unmutated_anf_prefix() {
 #[test]
 fn every_stage_is_observed_once_in_the_order_of_every_rung() {
     let entrypoint = entrypoint_of(
-        "let subject : /std/Nat = /std/Nat/add(20, 22);
+        "def subject : /std/Nat = /std/Nat/add(20, 22);
 /std/Io/pure(())",
     );
     let mut seen = Vec::new();
@@ -44,8 +44,8 @@ fn every_stage_is_observed_once_in_the_order_of_every_rung() {
 fn meta_free_prelude_program_compiles_without_overflow() {
     // A meta-free entrypoint (no holes) compiled over the whole prelude: an N-deep nested term would overflow the stack during construction and in every pass, and the flat `curios_core::Definitions`/`curios_anf::Module` representation lowers it end-to-end to wasm without overflow.
     let source = r#"
-        let id(A : Type, a : A) -> A => a;
-        let subject : /std/Nat = id(/std/Nat, 5);
+        def id(A : Type, a : A) -> A => a;
+        def subject : /std/Nat = id(/std/Nat, 5);
         /std/Io/pure(())
     "#;
 
@@ -57,7 +57,7 @@ fn dead_user_definition_is_still_typechecked() {
     // A user-authored top-level binding the body never references is still type-checked (every item is, before any reachability is considered), so its error is reported. (`write` returns a `Try` over `Io`, which `Bytes` mismatches.)
     let error = typecheck(
         r#"
-        let dead : /std/Bytes = /std/Io/write(/std/Proc/stdout, /std/Str/to_bytes("x"));
+        def dead : /std/Bytes = /std/Io/write(/std/Proc/stdout, /std/Str/to_bytes("x"));
         /std/print("ok")
         "#,
     )
@@ -82,7 +82,7 @@ fn a_program_links_the_library_its_entry_reaches() {
 fn a_program_holds_a_declarations_row_without_its_type_former() {
     let module = erase_to_anf(
         r#"
-        let held : /std/Cli/Alternative(/std/Nat) =
+        def held : /std/Cli/Alternative(/std/Nat) =
             /std/Cli/Alternative { long = "depth", help = "how deep", value = 2 };
         /std/print(/std/Nat/to_str(held.value))
         "#,
@@ -108,7 +108,7 @@ fn a_program_holds_a_declarations_row_without_its_type_former() {
 
 #[test]
 fn arena_erasure_is_deterministic_across_compiles() {
-    let source = "let subject : /std/Nat = /std/Nat/add(20, 22);
+    let source = "def subject : /std/Nat = /std/Nat/add(20, 22);
 /std/Io/pure(())";
     let first = shape(&erase_to_anf(source));
     let second = shape(&erase_to_anf(source));
@@ -119,7 +119,7 @@ fn arena_erasure_is_deterministic_across_compiles() {
 fn arena_erasure_stores_no_captures_for_the_prelude() {
     // Functions carry no capture lists anywhere in what a program links; free values are derived on demand. The analysis on the linked module is the witness that derivation covers every function.
     let module = erase_to_anf(
-        "let subject : /std/Str = /std/Nat/to_str(7);
+        "def subject : /std/Str = /std/Nat/to_str(7);
 /std/Io/pure(())",
     );
     let analysis = Analysis::analyze(&module);
@@ -176,7 +176,7 @@ fn a_method_call_erases_to_the_projection_it_is() {
         satisfy Twice(Nat) {
             twice(n) => n + n,
         }
-        let subject : /std/Nat = Twice/twice(21);
+        def subject : /std/Nat = Twice/twice(21);
         /std/Io/pure(())
     "#;
 
@@ -196,23 +196,23 @@ fn a_method_call_erases_to_the_projection_it_is() {
 /// A unit of two values its erasure gives up on: `counted`, a count down by a definition the certifier judges total, and `climbed`, a count up to a bound by one it does not, reached through `outer`.
 const COUNTS: &str = "use /std/{Nat}
 
-let count(n: Nat, acc: Nat) -> Nat =>
+def count(n: Nat, acc: Nat) -> Nat =>
     match n
     | 0 => acc
     | p + 1 => count(p, acc + 1)
     end;
 
-let up(i: Nat, n: Nat) -> Nat =>
+def up(i: Nat, n: Nat) -> Nat =>
     match i < n
     | true => up(i + 1, n)
     | false => i
     end;
 
-let outer(i: Nat) -> Nat => up(i, 10000000);
+def outer(i: Nat) -> Nat => up(i, 10000000);
 
-pub let counted: Nat = count(10000000, 0);
+pub def counted: Nat = count(10000000, 0);
 
-pub let climbed: Nat = outer(0);
+pub def climbed: Nat = outer(0);
 ";
 
 /// A program links of its scope what it reaches and nothing for its own sake: an entry naming neither of `/lib`'s values links neither, `climbed`, which may not end, no more than `counted`.
@@ -234,8 +234,8 @@ fn calls_of_f(declared: &str, body: &str) -> usize {
         r#"
         use /std/{{Nat, Str, Char, List}}
         {declared}
-        let read(n: Nat) -> Nat => {body};
-        let entry() -> /std/Io({{}}) =>
+        def read(n: Nat) -> Nat => {body};
+        def entry() -> /std/Io({{}}) =>
             let given = List/length(/std/Proc/args()!);
             /std/print(Nat/to_str(read(given)));
         entry()
@@ -261,15 +261,15 @@ fn calls_of_f(declared: &str, body: &str) -> usize {
 /// A scrutinee that computes is computed once, whatever its arms read of it, and so is each value of a tuple written in place: a name for the whole beside a case or under a guard, a field, a string, a guard's own pattern. The first two rows read it once with no `let` of the compiler's.
 #[test]
 fn a_scrutinee_that_computes_is_computed_once_whatever_its_arms_read() {
-    let number = "let f(n: Nat) -> Nat => n + 1;";
-    let pair = "let f(n: Nat) -> {Nat, Nat} => (n, n + 1);";
-    let text = "let f(n: Nat) -> Str => Nat/to_str(n);";
-    let unit = "let f(n: Nat) -> {} => match n | 0 => () | _ => () end;";
-    let character = "let f(n: Nat) -> Char => match n | 0 => 'a' | _ => 'b' end;";
+    let number = "def f(n: Nat) -> Nat => n + 1;";
+    let pair = "def f(n: Nat) -> {Nat, Nat} => (n, n + 1);";
+    let text = "def f(n: Nat) -> Str => Nat/to_str(n);";
+    let unit = "def f(n: Nat) -> {} => match n | 0 => () | _ => () end;";
+    let character = "def f(n: Nat) -> Char => match n | 0 => 'a' | _ => 'b' end;";
     let structure = "struct P: Type { a: Nat, b: Nat }
-        let f(n: Nat) -> P => P { a = n, b = n + 1 };";
+        def f(n: Nat) -> P => P { a = n, b = n + 1 };";
     let wrapped = "induct Wrap: Type | wrap(k: Nat) end
-        let f(n: Nat) -> Wrap => Wrap/wrap(n);";
+        def f(n: Nat) -> Wrap => Wrap/wrap(n);";
 
     for (declared, body) in [
         (number, "match f(n) | 0 => 1 | k + 1 => k end"),
@@ -328,9 +328,9 @@ fn a_scrutinee_that_computes_is_computed_once_whatever_its_arms_read() {
 /// Whether a call runs is told from the match and not from which of its arms are written: a scrutinee that comes to one case is computed once with the other's arm and once without it, whatever the call does on its way and however often the arm names its part.
 #[test]
 fn an_arm_left_out_changes_no_call() {
-    let number = "let f(n: Nat) -> Nat => n + 1;";
-    let answered = "let spin(n: Nat) -> Nat => spin(n);
-        let f(n: Nat) -> /std/Bool => let _ = spin(n); true;";
+    let number = "def f(n: Nat) -> Nat => n + 1;";
+    let answered = "def spin(n: Nat) -> Nat => spin(n);
+        def f(n: Nat) -> /std/Bool => let _ = spin(n); true;";
 
     for (declared, body, other) in [
         (number, "match f(n) | k + 1 => k * k OTHER end", "| 0 => 1"),
@@ -349,8 +349,8 @@ fn a_goal_that_names_a_computed_scrutinee_is_read_at_each_case() {
     let source = r#"
         use /std/{Nat, Eq, prove}
         use /std/Bool/{False, Holds}
-        let f(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => k end;
-        let nought(n: Nat, below: Holds(f(n) < 1)) -> Eq()(f(n), 0) =>
+        def f(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => k end;
+        def nought(n: Nat, below: Holds(f(n) < 1)) -> Eq()(f(n), 0) =>
             match f(n) | 0 => Eq/refl() | m => match prove(@False) end end;
         /std/print("ok")
         "#;
@@ -362,8 +362,8 @@ fn a_goal_that_names_a_computed_scrutinee_is_read_at_each_case() {
 #[test]
 fn an_equations_payload_is_computed_once_whatever_its_arm_reads() {
     let declared = "use /std/{Eq}
-        let f(n: Nat) -> Nat => n * n;
-        let kept(n: Nat) -> Eq()(f(n), f(n)) => Eq/refl();";
+        def f(n: Nat) -> Nat => n * n;
+        def kept(n: Nat) -> Eq()(f(n), f(n)) => Eq/refl();";
 
     for (body, computed) in [
         ("match kept(n) | refl(@z) => z end", 1),

@@ -24,10 +24,10 @@ end
 
 /// `held : Held(Two/b()) = Held/mk()` and `forged : False` its empty elimination, closing with `forged`.
 const FORGED_FROM_HELD: &str = r#"
-let /held: #{node = InductType} /Held()(#{node = Variant} /Two/b()) =
+def /held: #{node = InductType} /Held()(#{node = Variant} /Two/b()) =
     #{node = Variant} /Held/mk();
 
-let /forged: #{node = InductType} /False() =
+def /forged: #{node = InductType} /False() =
     #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 
 /forged
@@ -48,7 +48,7 @@ induct /Held: (t: #{node = InductType} /Two()) -> pub Type
 ${cases}
 end
 
-let /vacuous: (x: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
+def /vacuous: (x: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
     #{node = InductType}
     /False() =
     (x: #{node = InductType} /Held()(#{node = Variant} /Two/b())) =>
@@ -77,7 +77,7 @@ induct /P: (i: #NatType) -> pub Prop
 | mk2(): (0)
 end
 
-let /extract: (p: #{node = InductType} /P()(0)) -> #NatType =
+def /extract: (p: #{node = InductType} /P()(0)) -> #NatType =
     (p: #{node = InductType} /P()(0)) =>
         #{goal = #{goal = ${sort}} match 0 | 0 => #NatType | _ => #NatType end, cases = {family = /P}} match p
         | mk() => 7
@@ -92,7 +92,7 @@ induct /P: (i: #NatType) -> pub Prop
 ${cases}
 end
 
-let /extract: (p: #{node = InductType, universes = {levels = [${level}]}} /P()(0)) -> #NatType =
+def /extract: (p: #{node = InductType, universes = {levels = [${level}]}} /P()(0)) -> #NatType =
     (p: #{node = InductType, universes = {levels = [${level}]}} /P()(0)) =>
         #{goal = #{goal = Type} match 0 | 0 => #NatType | _ => #NatType end, cases = {family = /P, stated = #{node = InductType, universes = {levels = [${level}]}} /P()(0)}} match p
         ${arms}
@@ -111,7 +111,7 @@ end
 
 /// [`PINNED`] and `bad : (p : Pinned(0, 1)) -> False`, its sole-arm elimination through the arm `${arm}`.
 const PINNED_ARM: &str = r#"${PINNED}
-let /bad: (p: #{node = InductType} /Pinned()(0, 1)) -> #{node = InductType} /False() =
+def /bad: (p: #{node = InductType} /Pinned()(0, 1)) -> #{node = InductType} /False() =
     (p: #{node = InductType} /Pinned()(0, 1)) =>
         #{goal = #{node = InductType} /False(), cases = {family = /Pinned, stated = #{node = InductType} /Pinned()(0, 1)}}
         match p | ${arm} => Prop end;
@@ -123,7 +123,7 @@ induct /Fixed: (i: #{level = 7} Type) -> pub #{level = 8} Type
 | mk(): (#{level = 3} Type)
 end
 
-let /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
+def /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
     (V: ${variable}, h: #{node = InductType} /Fixed()(V)) =>
         #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
 "#;
@@ -134,7 +134,7 @@ induct /Fixed: (i: (#NatType) -> #{level = 7} Type) -> pub #{level = 8} Type
 | mk(): ((_: #NatType) => #{level = 3} Type)
 end
 
-let /read: (V: (#NatType) -> ${answer}, h: #{node = InductType} /Fixed()(V)) -> {} =
+def /read: (V: (#NatType) -> ${answer}, h: #{node = InductType} /Fixed()(V)) -> {} =
     (V: (#NatType) -> ${answer}, h: #{node = InductType} /Fixed()(V)) =>
         #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V(0) = #{level = 2} Type; ()) end;
 "#;
@@ -146,11 +146,11 @@ induct /Fixed: (i: #{level = 10} Type) -> pub #{level = 11} Type
 end
 
 #{universe_context = {parameter_count = 1}}
-let /Universe: #{level = u + 2} Type =
+def /Universe: #{level = u + 2} Type =
     #{level = u + 1} Type;
 
 #{universe_context = {parameter_count = 1, constraints = [8 <= u, u <= 8]}}
-let /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
+def /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
     (V: ${variable}, h: #{node = InductType} /Fixed()(V)) =>
         #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
 "#;
@@ -184,7 +184,7 @@ fn a_vacuous_elimination_at_a_relevant_index_is_still_accepted() {
     let sort = "Type";
     let verdicts = text_refusals(&fill!(
         r#"${TWO_HELD}
-let /vacuous: (h: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
+def /vacuous: (h: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
     #{node = InductType}
     /False() =
     (h: #{node = InductType} /Held()(#{node = Variant} /Two/b())) =>
@@ -210,7 +210,7 @@ let /vacuous: (h: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
 fn a_sole_arm_elimination_must_still_rule_out_the_constructors_it_omits() {
     let verdicts = text_refusals(&fill!(
         r#"${PIN}
-let /forged: (p: #{node = InductType} /Pin()(1)) -> #{node = InductType} /False() =
+def /forged: (p: #{node = InductType} /Pin()(1)) -> #{node = InductType} /False() =
     (p: #{node = InductType} /Pin()(1)) =>
         #{goal = #{node = InductType} /False(), cases = {family = /Pin, stated = #{node = InductType} /Pin()(1)}}
         match p | yes() => Prop end;
@@ -236,7 +236,7 @@ let /forged: (p: #{node = InductType} /Pin()(1)) -> #{node = InductType} /False(
 fn a_sole_arm_elimination_whose_omissions_are_ruled_out_is_still_accepted() {
     let verdicts = text_refusals(&fill!(
         r#"${PIN}
-let /cast: (p: #{node = InductType} /Pin()(0), h: #{node = InductType} /Held()) ->
+def /cast: (p: #{node = InductType} /Pin()(0), h: #{node = InductType} /Held()) ->
     #{node = InductType}
     /Held() =
     (p: #{node = InductType} /Pin()(0), h: #{node = InductType} /Held()) =>
@@ -350,7 +350,7 @@ induct /Held: (t: #{node = InductType} /Two()) -> pub Prop
 | mk(): (#{node = Variant} /Two/a())
 end
 
-let /vacuous: (
+def /vacuous: (
     n: #NatType,
     s: #{node = InductType} /Held()(#{node = Variant} /Two/b())) -> #NatType =
     (n: #NatType, s: #{node = InductType} /Held()(#{node = Variant} /Two/b())) =>
@@ -383,27 +383,27 @@ fn no_type_position_admits_a_lying_goal() {
     for (position, text) in [
         (
             "a function type's domain",
-            "let /probe: (b: #BoolType, x: ${lying}) -> {} =\n    (b: #BoolType, x: ${lying}) => ();",
+            "def /probe: (b: #BoolType, x: ${lying}) -> {} =\n    (b: #BoolType, x: ${lying}) => ();",
         ),
         (
             "a function type's codomain",
-            "let /probe: (b: #BoolType) -> ${lying} =\n    (b: #BoolType) => 0;",
+            "def /probe: (b: #BoolType) -> ${lying} =\n    (b: #BoolType) => 0;",
         ),
         (
             "a tuple type's component",
-            "let /probe: (b: #BoolType) -> {y: ${lying}} =\n    (b: #BoolType) => (0,);",
+            "def /probe: (b: #BoolType) -> {y: ${lying}} =\n    (b: #BoolType) => (0,);",
         ),
         (
             "a lambda's domain annotation",
-            "let /probe: {} =\n    ((b: #BoolType, x: ${lying}) => ())(true, 0);",
+            "def /probe: {} =\n    ((b: #BoolType, x: ${lying}) => ())(true, 0);",
         ),
         (
             "a let binding's declared type",
-            "let /probe: (b: #BoolType) -> {} =\n    (b: #BoolType) =>\n        let y: ${lying} = 0;\n        ();",
+            "def /probe: (b: #BoolType) -> {} =\n    (b: #BoolType) =>\n        let y: ${lying} = 0;\n        ();",
         ),
         (
             "a recursive member's declared type",
-            "#{rec = /probe}\nlet /probe: (b: #BoolType) -> ${lying} =\n    (b: #BoolType) => /probe(b);",
+            "#{rec = /probe}\ndef /probe: (b: #BoolType) -> ${lying} =\n    (b: #BoolType) => /probe(b);",
         ),
     ] {
         let verdicts = text_refusals(&fill!(text, lying));
@@ -458,7 +458,7 @@ induct /Ixd(A: #{level = u} Type): (
 | mk(a: A): (#{node = Variant, universes = {levels = [u]}} /Wrap/wrap(@A, a))
 end
 
-let /read: (
+def /read: (
     x:
         #{node = InductType, universes = {levels = [0]}}
         /Ixd(#NatType)(
@@ -493,7 +493,7 @@ let /read: (
 fn a_metavariable_the_match_gate_reads_as_closed_is_still_refused() {
     let verdicts = text_refusals(&fill!(
         r#"${PINNED}
-let /bad: #{node = InductType} /False() =
+def /bad: #{node = InductType} /False() =
     #{goal = #{node = InductType} /False(), cases = {family = /Pinned, stated = #{node = InductType} /Pinned()(0, 1)}}
     match #{id = 0, origin = Hole} ?
     | mk(x) => Prop
@@ -632,7 +632,7 @@ induct /F: (i: #NatType) -> pub Type
 | c(): (0)
 end
 
-let /forged: (d: #{node = InductType} /F()(0)) -> #NatType =
+def /forged: (d: #{node = InductType} /F()(0)) -> #NatType =
     (d: #{node = InductType} /F()(0)) =>
         #{goal = #NatType, cases = {family = /F, stated = #{node = InductType} /F()(0)}}
         match d
@@ -660,7 +660,7 @@ induct /TEq: (a: Type, b: Type) -> pub #{level = 1} Prop
 | trefl(@c: Type): (c, c)
 end
 
-let /read: (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) -> Type =
+def /read: (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) -> Type =
     (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) =>
         #{goal = Type, cases = {family = /TEq${stated}}}
         match h
@@ -701,10 +701,10 @@ induct /Seven: (i: #NatType) -> pub Prop
 | seven(): (7)
 end
 
-let /lemma: #{node = InductType} /Q()(0) =
+def /lemma: #{node = InductType} /Q()(0) =
     #{node = Variant} /Q/q();
 
-let /reads: #{node = InductType} /Seven()(#{goal = #NatType, cases = {family = /Q${stated}}} match ${proof} | q() => 7${default} end) =
+def /reads: #{node = InductType} /Seven()(#{goal = #NatType, cases = {family = /Q${stated}}} match ${proof} | q() => 7${default} end) =
     #{node = Variant} /Seven/seven();
 "#,
             proof,
@@ -743,7 +743,7 @@ induct /Sink(A: Type): pub Type
 end
 
 #{rec = /Shape}
-let /Shape: (f: #{node = InductType} /F()) -> Type =
+def /Shape: (f: #{node = InductType} /F()) -> Type =
     (f: #{node = InductType} /F()) =>
         #{goal = Type, cases = {family = /F}}
         match f
@@ -752,14 +752,14 @@ let /Shape: (f: #{node = InductType} /F()) -> Type =
         end;
 
 #{rec = /inf, inhabitant = () => /F/stop()}
-let /inf: #{node = InductType} /F() =
+def /inf: #{node = InductType} /F() =
     /F/more(/inf);
 
 induct /Trap(f: #{node = InductType} /F()): pub Type
 | mk(x: /Shape(f))
 end
 
-let /delta: (t: #{node = InductType} /Trap(${instance})) ->
+def /delta: (t: #{node = InductType} /Trap(${instance})) ->
     #{node = InductType}
     /std/Bool/False() =
     (t: #{node = InductType} /Trap(${instance})) =>

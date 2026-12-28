@@ -7,17 +7,17 @@ use {
 
 const STATING: &str = r#"
     use /std/{Bytes, Flt, Bool, Nat, Option, List, Proc, Str}
-    let scale(stated_flt : Flt, stated_flag : Bool) -> Flt =>
+    def scale(stated_flt : Flt, stated_flag : Bool) -> Flt =>
         match stated_flag | true => stated_flt * +2.0 | false => stated_flt end;
-    let poly(A : Type, poly_value : A) -> A => poly_value;
-    let Held(b : Bool) -> Type => match b | true => Flt | false => Str end;
-    let held(b : Bool, held_value : Held(b)) -> Held(b) => held_value;
-    let dependent(b : Bool) -> Held(b) =>
+    def poly(A : Type, poly_value : A) -> A => poly_value;
+    def Held(b : Bool) -> Type => match b | true => Flt | false => Str end;
+    def held(b : Bool, held_value : Held(b)) -> Held(b) => held_value;
+    def dependent(b : Bool) -> Held(b) =>
         let dependent_matched : Held(b) = match b | true => +1.0 | false => "x" end;
         dependent_matched;
-    let pick(o : Option(Flt)) -> Flt => match o | some(payload_flt) => payload_flt | none() => +0.0 end;
-    let measure(stated_text : Bytes, stated_list : List(Nat)) -> Nat => Bytes/length(stated_text) + List/length(stated_list);
-    let entry() -> /std/Io({}) =>
+    def pick(o : Option(Flt)) -> Flt => match o | some(payload_flt) => payload_flt | none() => +0.0 end;
+    def measure(stated_text : Bytes, stated_list : List(Nat)) -> Nat => Bytes/length(stated_text) + List/length(stated_list);
+    def entry() -> /std/Io({}) =>
         let counted_nat = List/length(Proc/args()!);
         let matched_flt = match counted_nat % 2 == 0 | true => +1.0 | false => +2.0 end;
         let matched_flag = match List/first(Proc/args()!) | some(_) => true | none() => false end;

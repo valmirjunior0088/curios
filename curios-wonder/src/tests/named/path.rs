@@ -80,17 +80,17 @@ mod helpers {
     use /std/{Nat}
     pub use /std/{Bool}
     pub use /std/Option/{some}
-    pub let twice(n: Nat) -> Nat => n + n;
-    let hidden: Nat = 3;
+    pub def twice(n: Nat) -> Nat => n + n;
+    def hidden: Nat = 3;
     pub induct Colour: pub Type
     | red()
     end
     pub use Colour/*
     pub mod deeper {
-        pub let one: /std/Nat = 1;
+        pub def one: /std/Nat = 1;
     }
     mod kept {
-        pub let zero: /std/Nat = 0;
+        pub def zero: /std/Nat = 0;
     }
 }
 /std/print(\"\")";
@@ -136,7 +136,7 @@ fn a_declaration_of_the_compilers_own_library_is_read_and_left_unplaced() {
         .heading()
         .expect("the declaration's text states it");
     assert!(
-        heading.head.starts_with("pub let print("),
+        heading.head.starts_with("pub def print("),
         "{}",
         heading.head
     );
@@ -147,7 +147,7 @@ fn a_declaration_of_the_compilers_own_library_is_read_and_left_unplaced() {
 #[test]
 fn a_library_is_asked_through_one_of_its_files() {
     const LIBRARY: &str =
-        "use /std/{Nat}\npub let answer: Nat = 42;\npub let again: Nat = answer;\n";
+        "use /std/{Nat}\npub def answer: Nat = 42;\npub def again: Nat = answer;\n";
     let file = Path::new("answers.crs");
     let overlay = Overlay::of([(file.to_path_buf(), LIBRARY.to_string())]);
     let library = RootSource::supplied_module("answers", &Source::held("answers.crs", LIBRARY))
@@ -200,7 +200,7 @@ fn a_library_definition_is_answered_with_its_type_and_text() {
     assert_eq!(
         described.declaration.as_ref().map(Declaration::written),
         Some(
-            "--- The other value.\npub let not(b: Bool) -> Bool =>\n    match b | true => false | false => true end;"
+            "--- The other value.\npub def not(b: Bool) -> Bool =>\n    match b | true => false | false => true end;"
         ),
     );
 }
@@ -284,7 +284,7 @@ fn a_programs_own_private_declaration_is_answered_by_its_own_path() {
 /// A definition is answered with the totality the certifier recorded of it, off the unit that declares it: the program's own, a recursion that descends and one that does not, a type alike, and the library's. A proof is answered with none, nothing running one, and so is a structure, its former being no definition a reader wrote, and a `foreign`, which cannot be partial, as its page states none.
 #[test]
 fn a_definition_is_answered_with_its_totality() {
-    let program = "use /std/{Nat, print}\nforeign ask(Nat) -> Nat;\nlet halve(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match k | 0 => 0 | j + 1 => halve(j) + 1 end end;\nlet spin(n: Nat) -> Nat => spin(n + 1);\nlet Row(n: Nat) -> Type => match n | 0 => {} | k + 1 => {Nat, Row(k)} end;\nlet Loop(n: Nat) -> Type => Loop(n + 1);\nlet named(n: Nat) -> /std/Eq()(spin(n), spin(n)) => /std/Eq/refl();\nprint(\"\")";
+    let program = "use /std/{Nat, print}\nforeign ask(Nat) -> Nat;\ndef halve(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match k | 0 => 0 | j + 1 => halve(j) + 1 end end;\ndef spin(n: Nat) -> Nat => spin(n + 1);\ndef Row(n: Nat) -> Type => match n | 0 => {} | k + 1 => {Nat, Row(k)} end;\ndef Loop(n: Nat) -> Type => Loop(n + 1);\ndef named(n: Nat) -> /std/Eq()(spin(n), spin(n)) => /std/Eq/refl();\nprint(\"\")";
     let totality = |path| described(program, path).expect("in scope").totality;
 
     assert_eq!(totality("/halve"), Some(Totality::Total));
@@ -305,7 +305,7 @@ fn a_definition_is_answered_with_its_totality() {
 /// A definition whose result is a sort says so in the last word of its head, which no fact says again, on a block as on a page, so its totality is its one word; what proves a proposition states nothing either, nothing running it.
 #[test]
 fn a_definition_into_a_sort_states_no_word_its_head_ends_in() {
-    let program = "use /std/{Nat, print}\nuse /std/Bool/{Holds, True}\nlet Small(n: Nat) -> Prop => Holds(n < 3);\nlet Pair(A: Type) -> Type => {A, A};\nlet small_two: Small(2) = True/qed();\nlet either(S: Sort) -> Sort => S;\nprint(\"\")";
+    let program = "use /std/{Nat, print}\nuse /std/Bool/{Holds, True}\ndef Small(n: Nat) -> Prop => Holds(n < 3);\ndef Pair(A: Type) -> Type => {A, A};\ndef small_two: Small(2) = True/qed();\ndef either(S: Sort) -> Sort => S;\nprint(\"\")";
     let words = |path| {
         described(program, path)
             .expect("in scope")
@@ -332,7 +332,7 @@ fn a_path_that_names_nothing_answers_nothing() {
 /// A file one declaration of which is refused answers a dependency's name with what the dependency's check established, its totality, beside the path it is exposed at and the one it is declared at.
 #[test]
 fn a_dependency_named_in_a_refused_file_answers_its_totality() {
-    const PROGRAM: &str = "use /std/{List, Nat, print}\nlet doubled(xs: List(Nat)) -> List(Nat) => List/map(xs, (x) => x + x);\nlet broken: Nat = true;\nprint(\"\")";
+    const PROGRAM: &str = "use /std/{List, Nat, print}\ndef doubled(xs: List(Nat)) -> List(Nat) => List/map(xs, (x) => x + x);\ndef broken: Nat = true;\nprint(\"\")";
     let mapped = at(PROGRAM, "List/map", 0, 5).expect("a name stands there");
     let Stands::Declaration { described, .. } = mapped.stands else {
         panic!("a name stands there");
@@ -437,7 +437,7 @@ fn a_facade_answers_its_declaration_and_its_module() {
             .unwrap_or_else(|| panic!("no entry opens `{opening}`: {:?}", module.entries))
     };
     assert_eq!(module.public, Some(true));
-    assert!(at("pub let insert(") < at("satisfy "));
+    assert!(at("pub def insert(") < at("satisfy "));
     assert!(at("satisfy ") < at("pub mod try_get"));
     assert_eq!(module.modules, 4);
 }
@@ -475,7 +475,7 @@ fn a_module_no_page_shows_is_listed_off_the_lowering() {
     // The library exports nothing at the child's path, its parent being private, so no declaration is answered before the module and its listing opens on the family.
     assert_eq!(node.entries[0], internal.entries[0]);
     assert!(
-        node.entries[1].starts_with("pub let first_in("),
+        node.entries[1].starts_with("pub def first_in("),
         "{:?}",
         node.entries
     );
@@ -506,7 +506,7 @@ fn a_programs_own_module_lists_what_its_body_exposes_in_the_order_it_writes_it()
         [
             "pub use /std/{Bool}",
             "pub use /std/Option/{some}",
-            "pub let twice(n: Nat) -> Nat",
+            "pub def twice(n: Nat) -> Nat",
             "pub induct Colour: pub Type\n| red()\nend",
             "pub use Colour/{red}",
             "pub mod deeper, exposing 1 name",
@@ -521,7 +521,7 @@ fn a_path_names_a_module_only_where_a_mod_line_declares_one() {
 
     assert_eq!(
         (deeper.public, deeper.entries),
-        (Some(true), vec!["pub let one: /std/Nat".to_string()])
+        (Some(true), vec!["pub def one: /std/Nat".to_string()])
     );
     assert_eq!(exposed_in(MODULES, "/helpers/Colour"), None);
     assert_eq!(exposed_in(MODULES, "/helpers/twice"), None);
@@ -531,7 +531,7 @@ fn a_path_names_a_module_only_where_a_mod_line_declares_one() {
 /// A path is answered wherever it names something: a module of functions as the module, a declaration as the declaration, a facade's path as both, a private module and a program's own as modules, and a path nothing stands at as nothing.
 #[test]
 fn a_path_answers_the_declaration_and_the_module_it_names() {
-    const PROGRAM: &str = "mod helpers {\n    pub let one: /std/Nat = 1;\n}\n/std/print(\"\")";
+    const PROGRAM: &str = "mod helpers {\n    pub def one: /std/Nat = 1;\n}\n/std/print(\"\")";
     let named = |path| {
         named_in(PROGRAM, path).map(|named| {
             (
@@ -559,7 +559,7 @@ fn a_path_answers_the_declaration_and_the_module_it_names() {
 /// A loose text written as a module is a unit of its own at the compilation root, and `/` answers the module: read off the lowering, since a loose module documents nothing.
 #[test]
 fn a_loose_modules_own_path_answers_the_module() {
-    let module = named_in("pub let twice(n: /std/Nat) -> /std/Nat => n + n;\n", "/")
+    let module = named_in("pub def twice(n: /std/Nat) -> /std/Nat => n + n;\n", "/")
         .and_then(|named| named.module)
         .expect("the text is a module");
 
@@ -567,7 +567,7 @@ fn a_loose_modules_own_path_answers_the_module() {
         (module.public, module.entries),
         (
             None,
-            vec!["pub let twice(n: /std/Nat) -> /std/Nat".to_string()]
+            vec!["pub def twice(n: /std/Nat) -> /std/Nat".to_string()]
         )
     );
 }
@@ -575,8 +575,8 @@ fn a_loose_modules_own_path_answers_the_module() {
 /// Why a path under a dependency's mount names nothing is read off that dependency's lowering, so it is answered where the dependency is refused and where one compiled after it is, asked of a program and of a library alike. A declaration of a refused dependency answers the refusal, and so does a path no unit mounts, which is the subject's own to answer and stands on every unit of its scope.
 #[test]
 fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
-    const ANSWERS: &str = "pub let answer: /std/Nat = 42;\n";
-    const REFUSED: &str = "pub let answer: /std/Nat = \"x\";\n";
+    const ANSWERS: &str = "pub def answer: /std/Nat = 42;\n";
+    const REFUSED: &str = "pub def answer: /std/Nat = \"x\";\n";
     let library = |mount: &str, text: &str| {
         RootSource::supplied_module(mount, &Source::held(format!("{mount}.crs"), text))
             .expect("the text is written as a module")
@@ -657,12 +657,12 @@ fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
 #[test]
 fn what_an_unread_item_may_hold_is_answered_by_its_report() {
     const UNREAD: &str = "\
-pub let x: /std/Nat = ;
-pub mod m { pub let y: /std/Nat = 2; }
+pub def x: /std/Nat = ;
+pub mod m { pub def y: /std/Nat = 2; }
 pub use /std/Option/{some}
-pub mod some { pub let z: /std/Nat = 3; }
+pub mod some { pub def z: /std/Nat = 3; }
 ";
-    const WHOLE: &str = "pub let y: /std/Nat = 2;\n";
+    const WHOLE: &str = "pub def y: /std/Nat = 2;\n";
     let library = |mount: &str, text: &str| {
         RootSource::supplied_module(mount, &Source::held(format!("{mount}.crs"), text))
             .expect("the text is written as a module")

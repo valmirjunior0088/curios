@@ -27,10 +27,10 @@ fn library(root: &Path) -> RootSource {
 const EVERY_KIND: &str = "use /lib/b/{z}
 
 pub mod inner {
-    pub let w: Type = Type;
+    pub def w: Type = Type;
 }
 
-pub let x: Type = Type;
+pub def x: Type = Type;
 
 pub induct Colour : pub Type | red() | green() end
 
@@ -44,7 +44,7 @@ pub concept Shown(A: Type): pub Type {
 
 test nothing => x;
 
-pub let unread: Type = ;
+pub def unread: Type = ;
 ";
 
 #[test]
@@ -53,7 +53,7 @@ fn a_file_read_as_the_text_a_baseline_read_is_not_parsed() {
         "standing",
         &[
             ("lib.crs", "pub mod a\n"),
-            ("a.crs", "pub let x: Type = Type;\n"),
+            ("a.crs", "pub def x: Type = Type;\n"),
         ],
     );
     let module = Qualifier::from(["lib", "a"]);
@@ -89,7 +89,7 @@ fn a_file_whose_text_changed_is_parsed() {
         "changed",
         &[
             ("lib.crs", "pub mod a\n"),
-            ("a.crs", "pub let x: Type = Type;\n"),
+            ("a.crs", "pub def x: Type = Type;\n"),
         ],
     );
     let module = Qualifier::from(["lib", "a"]);
@@ -98,7 +98,7 @@ fn a_file_whose_text_changed_is_parsed() {
 
     fs::write(
         root.join("a.crs"),
-        "pub let x: Type = Type;\n\npub let y: Type = x;\n",
+        "pub def x: Type = Type;\n\npub def y: Type = x;\n",
     )
     .unwrap();
     let source = library(&root);
@@ -196,11 +196,11 @@ fn a_standing_file_is_parsed_where_a_declaration_of_it_is_lowered_again() {
         ("lib.crs", "pub mod a\npub mod b\npub mod c\npub mod d\n"),
         (
             "a.crs",
-            "pub let y: Type = /lib/b/x;\n\npub let z: Type = Type;\n",
+            "pub def y: Type = /lib/b/x;\n\npub def z: Type = Type;\n",
         ),
         ("b.crs", "pub use /lib/c/{x}\n"),
-        ("c.crs", "pub let x: Type = Type;\n"),
-        ("d.crs", "pub let x: Type = Type;\n"),
+        ("c.crs", "pub def x: Type = Type;\n"),
+        ("d.crs", "pub def x: Type = Type;\n"),
     ];
     let root = written("lowered-again", &files);
     let baseline =
@@ -231,7 +231,7 @@ fn a_standing_file_is_parsed_where_a_declaration_of_it_is_lowered_again() {
 /// The header of a module checked on its own is one of its files: a later lowering that reads the same text does not parse it, and one whose text moved does.
 #[test]
 fn a_root_modules_header_read_as_a_baseline_read_it_is_not_parsed() {
-    let root = written("root-header", &[("alone.crs", "pub let x: Type = Type;\n")]);
+    let root = written("root-header", &[("alone.crs", "pub def x: Type = Type;\n")]);
     let file = root.join("alone.crs");
     let baseline = into_core_unit(
         &UnitSource::mounted(&RootSource::root(&file)),
@@ -253,6 +253,6 @@ fn a_root_modules_header_read_as_a_baseline_read_it_is_not_parsed() {
     };
 
     assert!(!parsed_again(), "a header whose text stands was parsed");
-    fs::write(&file, "pub let y: Type = Type;\n").unwrap();
+    fs::write(&file, "pub def y: Type = Type;\n").unwrap();
     assert!(parsed_again(), "a header whose text moved was not");
 }

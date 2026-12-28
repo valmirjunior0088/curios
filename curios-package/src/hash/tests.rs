@@ -124,7 +124,7 @@ fn one_tree_hashes_one_way() {
     let files = &[
         ("curios.toml", "name = \"json\"\n"),
         ("lib.crs", "pub mod parse"),
-        ("parse/lexer.crs", "pub let token : Type = Type;"),
+        ("parse/lexer.crs", "pub def token : Type = Type;"),
     ];
 
     let left = tree("hash-left", files);
@@ -142,7 +142,7 @@ fn a_tree_under_c1_hashes_to_the_digest_computed_apart() {
     let files = tree(
         "hash-literal",
         &[
-            ("parse/lexer.crs", "pub let token : Type = Type;"),
+            ("parse/lexer.crs", "pub def token : Type = Type;"),
             ("curios.toml", "name = \"json\"\n"),
             ("lib.crs", "pub mod parse"),
         ],
@@ -150,15 +150,15 @@ fn a_tree_under_c1_hashes_to_the_digest_computed_apart() {
 
     assert_eq!(
         TreeHash::of(&files).unwrap().to_string(),
-        "c1:88d41611ef60b083d5447ab26019e270a94e9ddc1157b4a62629ad602dd3002e"
+        "c1:e568866a744998aef14d9a3c930d8be2654cf951eea9ff518a75fb67fd9b8414"
     );
 }
 
 /// A tampered byte is a different tree, which is the whole point of accepting by hash.
 #[test]
 fn a_tampered_byte_is_a_different_hash() {
-    let before = tree("hash-before", &[("lib.crs", "pub let x : Type = Type;")]);
-    let after = tree("hash-after", &[("lib.crs", "pub let x : Type = Typo;")]);
+    let before = tree("hash-before", &[("lib.crs", "pub def x : Type = Type;")]);
+    let after = tree("hash-after", &[("lib.crs", "pub def x : Type = Typo;")]);
 
     assert_ne!(
         TreeHash::of(&before).unwrap(),

@@ -1,10 +1,10 @@
 --- How a child ended: with an exit code, or by a signal.
 pub mod Exit
-pub use Exit/{let Exit}
+pub use Exit/{def Exit}
 
 --- A child this process started: starting it, the pipes to its streams, waiting for it, and ending it.
 pub mod Child
-pub use Child/{let Child}
+pub use Child/{def Child}
 
 -- The pipe a child's output arrives through, and what a wait for the child holds of it.
 mod Pipe
@@ -42,7 +42,7 @@ pub struct Proc: pub Type {
 }
 
 --- `program` with `args`, the UTF-8 bytes of each text, inheriting the working directory, the environment and every stream. A name the system holds that is no text, as one `fs` lists or `Proc/args` answers, is handed on unchanged through the fields: `Proc { ..Proc/of("echo", []), args = names }`.
-pub let of(program: Str, args: List(Str)) -> Proc =>
+pub def of(program: Str, args: List(Str)) -> Proc =>
     Proc {
         program = Path/of_str(program),
         args = List/map(args, Str/to_bytes),
@@ -53,7 +53,7 @@ pub let of(program: Str, args: List(Str)) -> Proc =>
         stderr = Stdio/inherit() };
 
 -- What starting `p` is asked of: its program, in the directory it names.
-let asked(p: Proc) -> Io/Error/Subject =>
+def asked(p: Proc) -> Io/Error/Subject =>
     Io/Error/program(p.program, p.cwd);
 
 --- What a program run to its end left: how it ended, and all it wrote.
@@ -78,12 +78,12 @@ satisfy Spell(Outcome) {
     ..
 }
 
-let fed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
+def fed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
     let () = Io/write(i, input)!;
     Io/finish(i);
 
 -- A child that stops reading before its input is all written leaves the rest unread, which is its own to answer for: the broken pipe is no failure of the run.
-let feed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
+def feed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
     Io/Try/rescue(
         fed(i, input),
         (e) =>
@@ -93,7 +93,7 @@ let feed(i: Child/Sink, input: Bytes) -> Io/Try(Io/Error, {}) =>
             end);
 
 -- The input written while both outputs are read, the first failure among the three answering for them and cancelling the others where they wait. The child is one whose three streams were piped, so each end is there to write or to read.
-let exchange(
+def exchange(
     c: Child(Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
 ) -> Io/Try(Io/Error, Outcome) =>
@@ -105,7 +105,7 @@ let exchange(
     Io/Try/pure(Outcome { exit = exit, stdout = stdout, stderr = stderr });
 
 --- `p` run to its end with `input` written to its standard input, which then ends, and both outputs captured, and how it ended. The input is written while the outputs are read, so neither stalls the other. A child that stops reading before it has read all of `input` leaves the rest unread, which is no failure of the run: how it ended is its own to say. A run cancelled where it waits has written part of the input and read part of the outputs, and its child is killed with its scope.
-pub let run(p: Proc, input: Bytes) -> Io/Try(Io/Error, Outcome) =>
+pub def run(p: Proc, input: Bytes) -> Io/Try(Io/Error, Outcome) =>
     naming(
         asked(p),
         Io/Try/scope((s) =>
@@ -115,7 +115,7 @@ pub let run(p: Proc, input: Bytes) -> Io/Try(Io/Error, Outcome) =>
             exchange(c, input)));
 
 --- `p` run with its streams as wired, and how it ended. The keys that interrupt and quit are the child's meanwhile where it talks to its user, as `Child/wait` says. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
-pub let status(p: Proc) -> Io/Try(Io/Error, Exit) =>
+pub def status(p: Proc) -> Io/Try(Io/Error, Exit) =>
     naming(
         asked(p),
         Io/Try/scope((s) =>
@@ -126,12 +126,12 @@ pub let status(p: Proc) -> Io/Try(Io/Error, Exit) =>
 foreign proc_args() -> {program: Bytes, arguments: List(Bytes)};
 
 --- The arguments this process was started with, each as the bytes it arrived as. The name it was started under is none of them: `program` answers it.
-pub let args() -> Io(List(Bytes)) =>
+pub def args() -> Io(List(Bytes)) =>
     let line = proc_args()!;
     Io/pure(line.arguments);
 
 --- The name this process was started under, as the bytes it arrived as: what a shell wrote ahead of the arguments.
-pub let program() -> Io(Bytes) =>
+pub def program() -> Io(Bytes) =>
     let line = proc_args()!;
     Io/pure(line.program);
 
@@ -139,7 +139,7 @@ pub let program() -> Io(Bytes) =>
 foreign proc_env(Bytes) -> {status: Nat, value: Bytes};
 
 --- The environment variable `name` of this process, or `none` when it is unset, as one no variable can be named always is.
-pub let env(name: Str) -> Io(Option(Bytes)) =>
+pub def env(name: Str) -> Io(Option(Bytes)) =>
     let reply = proc_env(Str/to_bytes(name))!;
     Io/pure(
         match Status/of(reply.status)
@@ -151,7 +151,7 @@ pub let env(name: Str) -> Io(Option(Bytes)) =>
 foreign proc_cwd() -> {status: Nat, path: Bytes};
 
 --- The working directory of this process.
-pub let cwd() -> Io/Try(Io/Error, Path) =>
+pub def cwd() -> Io/Try(Io/Error, Path) =>
     let reply = proc_cwd()!;
     let () = Status/succeeded(reply.status)!;
     Io/Try/pure(Path/of_bytes(reply.path));
@@ -160,7 +160,7 @@ pub let cwd() -> Io/Try(Io/Error, Path) =>
 foreign proc_exit(Byte) -> {};
 
 --- End this process with `code`, a byte because that is the status every host hands its parent whole, once every scope still open has ended. The exit is asked of the run and then waits on nothing; where the program next waits on the host, every branch is cancelled where it waits, the releases of every scope still open run to their end, the latest first, one that has begun going on before them, save one left waiting for nothing but another branch, which is dropped, and the process ends with the first code asked. No handle answers meanwhile, so a busy server's branches, and a copy of a long file, all come to wait. A branch that goes on and asks the host for nothing, one that computes or only yields, holds the exit for as long, and so does a release that waits, or an operation on a file that the system has begun. The description yields whatever the region wanted, so an exiting arm can end a region of any type.
-pub let exit(@A: Type, code: Byte) -> Io(A) =>
+pub def exit(@A: Type, code: Byte) -> Io(A) =>
     let () = proc_exit(code)!;
     Io/never();
 
@@ -175,15 +175,15 @@ pub struct Output: Type {
 }
 
 --- This process's standard input.
-pub let stdin: Input =
+pub def stdin: Input =
     Input { Handle/stdin };
 
 --- This process's standard output.
-pub let stdout: Output =
+pub def stdout: Output =
     Output { Handle/stdout };
 
 --- This process's standard error.
-pub let stderr: Output =
+pub def stderr: Output =
     Output { Handle/stderr };
 
 satisfy Io/Read(Input) {

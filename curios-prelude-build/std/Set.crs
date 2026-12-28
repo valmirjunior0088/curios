@@ -2,11 +2,11 @@ mod tests
 
 --- Whether a key is an element, with the theorems of what each operation leaves there and that two sets alike at every key are one.
 pub mod has
-pub use has/{let has}
+pub use has/{def has}
 
 --- A set's elements, with the theorem that they are in their type's own order.
 pub mod to_list
-pub use to_list/{let to_list}
+pub use to_list/{def to_list}
 
 use /std/{Nat, List, Map, Hash, Eq, Show, Spell, Fmt, prove}
 use /std/ops/{Eql}
@@ -19,39 +19,39 @@ pub struct Set(K: Type, use Hash/Key(K)): Type {
 }
 
 --- The set with no element.
-pub let empty(@K: Type, use Hash/Key(K)) -> Set(K) =>
+pub def empty(@K: Type, use Hash/Key(K)) -> Set(K) =>
     Set { map = Map/empty() };
 
 --- How many elements.
-pub let length(@K: Type, use Hash/Key(K), s: Set(K)) -> Nat =>
+pub def length(@K: Type, use Hash/Key(K), s: Set(K)) -> Nat =>
     Map/length(s.map);
 
 --- `s` with `k`.
-pub let insert(@K: Type, use Hash/Key(K), s: Set(K), k: K) -> Set(K) =>
+pub def insert(@K: Type, use Hash/Key(K), s: Set(K), k: K) -> Set(K) =>
     Set { map = Map/insert(s.map, k, ()) };
 
 --- `s` without `k`; unchanged when absent.
-pub let remove(@K: Type, use Hash/Key(K), s: Set(K), k: K) -> Set(K) =>
+pub def remove(@K: Type, use Hash/Key(K), s: Set(K), k: K) -> Set(K) =>
     Set { map = Map/remove(s.map, k) };
 
 --- Over the elements in their order, with `f(elem, acc)`.
-pub let fold(@K: Type, use Hash/Key(K), @A: Type, s: Set(K), init: A, f: (K, A) -> A) -> A =>
+pub def fold(@K: Type, use Hash/Key(K), @A: Type, s: Set(K), init: A, f: (K, A) -> A) -> A =>
     Map/fold(s.map, init, (k, (), acc) => f(k, acc));
 
 --- The set of the elements of `l`.
-pub let of_list(@K: Type, use Hash/Key(K), l: List(K)) -> Set(K) =>
+pub def of_list(@K: Type, use Hash/Key(K), l: List(K)) -> Set(K) =>
     List/fold(l, empty(), (k, acc) => insert(acc, k));
 
 --- Every element of either.
-pub let union(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
+pub def union(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
     Set { map = Map/union(a.map, b.map) };
 
 --- The elements of both.
-pub let intersection(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
+pub def intersection(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
     Set { map = Map/intersection(a.map, b.map) };
 
 --- The elements of `a` that are no element of `b`.
-pub let difference(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
+pub def difference(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
     Set { map = Map/difference(a.map, b.map) };
 
 --- Two sets are equal where they hold the same elements, which is where their maps are equal.

@@ -14,8 +14,8 @@ fn derived_order_ranks_constructors_then_payloads() {
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
         satisfy Ord(Tree) { .. }
-        let show(t: Tree, u: Tree) -> Str => Str/concat(Show/show(Ord/ord(t, u)), " ");
-        let entry() -> /std/Io({}) =>
+        def show(t: Tree, u: Tree) -> Str => Str/concat(Show/show(Ord/ord(t, u)), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Tree/leaf(1), Tree/node(Tree/leaf(1), Tree/leaf(1))))!;
             let _ = print(show(Tree/node(Tree/leaf(1), Tree/leaf(1)), Tree/leaf(9)))!;
             let _ = print(show(Tree/leaf(1), Tree/leaf(2)))!;
@@ -55,10 +55,10 @@ fn an_answer_past_the_first_difference_is_not_computed() {
         satisfy Cmp(Payloads) { .. }
         satisfy Ord(Payloads) { .. }
 
-        let tower(n: Nat) -> Tree =>
+        def tower(n: Nat) -> Tree =>
             match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
 
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let arguments = Proc/args()!;
             let tall = tower(64 + (List/length(arguments) - List/length(arguments)));
             let fields =
@@ -84,9 +84,9 @@ fn every_order_answers_the_comparison_operators() {
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
         satisfy Ord(Tree) { .. }
-        let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
-        let pair: {Nat, Nat} = (1, 2);
-        let entry() -> /std/Io({}) =>
+        def show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
+        def pair: {Nat, Nat} = (1, 2);
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Tree/leaf(2) < Tree/leaf(2)))!;
             let _ = print(show(Month/march() <= Month/february()))!;
             let _ = print(show(Ordering/gt() > Ordering/eq()))!;
@@ -113,8 +113,8 @@ fn a_struct_and_a_parameterized_family_order_fieldwise() {
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
-        let show(@A: Type, use Ord(A), a: A, b: A) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
-        let entry() -> /std/Io({}) =>
+        def show(@A: Type, use Ord(A), a: A, b: A) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Point { x = 1, y = 2 }, Point { x = 1, y = 3 }))!;
             let _ = print(show(Point { x = 2, y = 0 }, Point { x = 1, y = 9 }))!;
             let _ = print(show(Point { x = 1, y = 2 }, Point { x = 1, y = 2 }))!;
@@ -136,8 +136,8 @@ fn a_parameterized_family_with_a_constructor_of_no_fields_derives_its_order() {
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(T(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
-        let show(a: T(Nat), b: T(Nat)) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
-        let entry() -> /std/Io({}) =>
+        def show(a: T(Nat), b: T(Nat)) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(T/a(), T/b(1)))!;
             let _ = print(show(T/b(2), T/b(1)))!;
             print(show(T/a(), T/a()));
@@ -163,8 +163,8 @@ fn a_family_nested_through_a_witness_over_its_order_alone_derives_its_order() {
         satisfy Eql/Lawful(Forest) { .. }
         satisfy Cmp(Forest) { .. }
         satisfy Ord(Forest) { .. }
-        let show(a: Forest, b: Forest) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
-        let entry() -> /std/Io({}) =>
+        def show(a: Forest, b: Forest) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Forest/none(), Forest/some(Box/boxed(Forest/none()))))!;
             print(show(Forest/some(Box/boxed(Forest/none())), Forest/some(Box/boxed(Forest/none()))));
         entry()
@@ -184,8 +184,8 @@ fn proofs_and_implicit_payloads_take_no_part_in_ordering() {
         satisfy Eql/Lawful(Certified) { .. }
         satisfy Cmp(Certified) { .. }
         satisfy Ord(Certified) { .. }
-        let show(a: Certified, b: Certified) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
-        let entry() -> /std/Io({}) =>
+        def show(a: Certified, b: Certified) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Certified/cert(1, Eq/refl()), Certified/cert(2, Eq/refl())))!;
             print(show(Certified/cert(2, Eq/refl()), Certified/cert(2, Eq/refl())));
         entry()
@@ -219,8 +219,8 @@ fn the_standard_library_derives_order_for_ordering() {
     // `/std/Ordering` carries the one derived `Ord` witness in the prelude, which is what exercises the derivation's scheduler edges: they matter only within a unit, and a program compiled against `/std` is a unit of its own.
     let source = r#"
         use /std/{Str, Ordering, Show, print} use /std/ops/{Ord}
-        let show(a: Ordering, b: Ordering) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
-        let entry() -> /std/Io({}) =>
+        def show(a: Ordering, b: Ordering) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
+        def entry() -> /std/Io({}) =>
             let _ = print(show(Ordering/lt(), Ordering/eq()))!;
             let _ = print(show(Ordering/gt(), Ordering/eq()))!;
             print(show(Ordering/eq(), Ordering/eq()));

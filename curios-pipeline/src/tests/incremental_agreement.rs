@@ -7,7 +7,7 @@ use {super::test_support::*, curios_common::fill, curios_unit::Unit};
 /// A baseline from unrelated text keeps nothing, and the recompile is then a whole compile by another route.
 #[test]
 fn a_baseline_of_another_text_keeps_nothing_and_equals_the_whole_compile() {
-    let baseline = unit_of("use /std/{Nat}\n\npub let other: Nat = 1;\n");
+    let baseline = unit_of("use /std/{Nat}\n\npub def other: Nat = 1;\n");
 
     let incremental = recompile_over(BASE, &baseline).unwrap();
 
@@ -44,8 +44,8 @@ const RE_EXPORTED: &str = "use /std/{Nat}
 
 pub mod held {
     pub struct Pair: pub Type { a: /std/Nat, b: /std/Nat }
-    pub let one: /std/Nat = 1;
-    pub let two: /std/Nat = one;
+    pub def one: /std/Nat = 1;
+    pub def two: /std/Nat = one;
 }
 
 pub mod passing {
@@ -54,11 +54,11 @@ pub mod passing {
 
 pub mod reading {
     use /lib/passing/*
-    pub let first(p: Pair) -> /std/Nat => p.a;
-    pub let sum: /std/Nat = /lib/held/two;
+    pub def first(p: Pair) -> /std/Nat => p.a;
+    pub def sum: /std/Nat = /lib/held/two;
 }
 
-pub let last: Nat = reading/sum;
+pub def last: Nat = reading/sum;
 ";
 
 /// What an edit may have taken with an item the parser could not read is withheld as in a whole compile, whichever module the edit reached and whichever reads it: a name whose declaration was not read, one skipped beside a broken item, a `use` line's and a re-export's, and a name first read in the edit that took its declaration.
@@ -68,13 +68,13 @@ fn a_name_an_edit_may_have_taken_is_withheld_as_in_a_whole_compile() {
 
     for (from, to) in [
         ("struct Pair:", "struct :"),
-        ("let one:", "let :"),
+        ("def one:", "let :"),
         ("= 1;\n   ", "= 1 1;"),
         ("pub use /lib/held/*", "pub use /lib/held/{"),
         ("use /std/{Nat}", "use /std/{Nat"),
         (
-            "let two: /std/Nat = one;\n}",
-            "let : /std/Nat = one;\n}\npub let more: Nat = passing/three;",
+            "def two: /std/Nat = one;\n}",
+            "def : /std/Nat = one;\n}\npub def more: Nat = passing/three;",
         ),
     ] {
         let edited = RE_EXPORTED.replacen(from, to, 1);
@@ -97,11 +97,11 @@ fn a_name_an_edit_may_have_taken_is_withheld_as_in_a_whole_compile() {
 const CREDITED: &str = "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
+pub def below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
 
-pub let idle(i: Nat, q: Holds(i < 3)) -> Nat => i;
+pub def idle(i: Nat, q: Holds(i < 3)) -> Nat => i;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
 
 #[test]
@@ -127,11 +127,11 @@ fn a_binder_a_reused_items_proof_reads_stays_credited_as_in_a_whole_compile() {
 const CREDITED_TWICE: &str = "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let limit: Nat = 7;
+pub def limit: Nat = 7;
 
-pub let below(i: Nat, n: Nat, p: Holds(i < n), spare: Nat) -> Holds(i <= n) => prove();
+pub def below(i: Nat, n: Nat, p: Holds(i < n), spare: Nat) -> Holds(i <= n) => prove();
 
-pub let above(i: Nat, q: Holds(limit < i), spare: Nat) -> Holds(limit <= i) => prove();
+pub def above(i: Nat, q: Holds(limit < i), spare: Nat) -> Holds(limit <= i) => prove();
 ";
 
 /// A unit's binder lints are held alike in its declarations' records whichever pass decided them, and a hypothesis a proof reads is in none.
@@ -168,13 +168,13 @@ fn binder_lints_are_stored_alike_whichever_pass_decided_them() {
 /// A lint on a `use` or a `mod` line stands in a text of its module's namespace: placed over a baseline where the whole compile places it, and with the line gone, gone with it — a recompile keeps no line a lint no longer stands in, so it stores what the whole compile stores.
 #[test]
 fn a_lint_on_a_use_or_a_mod_line_is_placed_as_the_whole_compile_places_it() {
-    const LINES: &str = "use /std/{Nat}\nuse /std/{Bool}\n\nmod Dead {\n    let hidden: /std/Nat = 0;\n}\n\npub let one: Nat = 1;\n";
+    const LINES: &str = "use /std/{Nat}\nuse /std/{Bool}\n\nmod Dead {\n    def hidden: /std/Nat = 0;\n}\n\npub def one: Nat = 1;\n";
     let baseline = unit_of(LINES);
 
     for edited in [
         LINES.replace("= 1;", "= 2;"),
         LINES.replace("use /std/{Bool}\n", ""),
-        LINES.replace("mod Dead {\n    let hidden: /std/Nat = 0;\n}\n\n", ""),
+        LINES.replace("mod Dead {\n    def hidden: /std/Nat = 0;\n}\n\n", ""),
     ] {
         answers_as_the_whole_compile_does(&edited, &baseline);
     }
@@ -235,21 +235,21 @@ fn a_globbed_module_gaining_a_member_is_answered_as_the_whole_compile_answers() 
     let base = "use /std/{Nat}
 
 pub mod a {
-    pub let one: /std/Nat = 1;
+    pub def one: /std/Nat = 1;
 }
 
 pub mod b {
-    pub let two: /std/Nat = 2;
+    pub def two: /std/Nat = 2;
 }
 
 use /lib/b/{two}
 use /lib/a/*
 
-pub let y: Nat = one + two;
+pub def y: Nat = one + two;
 ";
     let edited = base.replace(
-        "    pub let one: /std/Nat = 1;\n",
-        "    pub let one: /std/Nat = 1;\n    pub let two: /std/Nat = 22;\n",
+        "    pub def one: /std/Nat = 1;\n",
+        "    pub def one: /std/Nat = 1;\n    pub def two: /std/Nat = 22;\n",
     );
     let baseline = unit_of(base);
 
@@ -260,24 +260,24 @@ pub let y: Nat = one + two;
 #[test]
 fn a_path_through_an_export_that_moved_is_refused_as_the_whole_compile_refuses_it() {
     let base = "pub mod a {
-    pub let x: /std/Nat = 1;
+    pub def x: /std/Nat = 1;
 }
 
 pub mod b {
     pub use /lib/a/{x}
 
-    pub let w: /std/Nat = 0;
+    pub def w: /std/Nat = 0;
 }
 
 pub mod c {
-    pub let v: /std/Nat = 0;
+    pub def v: /std/Nat = 0;
 }
 
-pub let y: /std/Nat = /lib/b/x;
+pub def y: /std/Nat = /lib/b/x;
 ";
     let edited = base.replace("    pub use /lib/a/{x}\n\n", "").replace(
-        "    pub let v: /std/Nat = 0;\n",
-        "    pub use /lib/a/{x}\n\n    pub let v: /std/Nat = 0;\n",
+        "    pub def v: /std/Nat = 0;\n",
+        "    pub use /lib/a/{x}\n\n    pub def v: /std/Nat = 0;\n",
     );
     let baseline = unit_of(base);
 
@@ -293,13 +293,13 @@ pub let y: /std/Nat = /lib/b/x;
 fn an_edit_closing_a_cycle_no_recursion_holds_is_refused_as_the_whole_compile_refuses_it() {
     let base = "use /std/{Nat}
 
-pub let Alias: Type = Nat;
+pub def Alias: Type = Nat;
 
 pub induct Tree: pub Type | leaf() | node(Alias) end
 
-pub let h: Alias = 1;
+pub def h: Alias = 1;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
     let edited = base.replace("Alias: Type = Nat;", "Alias: Type = Tree;");
     let baseline = unit_of(base);
@@ -351,9 +351,9 @@ pub induct P: pub Type | p(E) end
 
 pub induct Q: pub Type | q(E) end
 
-pub let A: Type = ${read};
+pub def A: Type = ${read};
 
-pub let E: Type = Nat;
+pub def E: Type = Nat;
 ",
             read
         );
@@ -379,12 +379,12 @@ use /std/Bool/{Holds}
 
 pub struct Positive: pub Type { n: Nat, ok: Holds(0 < n) }
 
-pub let Alias: Type = Positive;
+pub def Alias: Type = Positive;
 
-pub let below(a: Nat, @_: Holds(a < 10)) -> Nat => a;
+pub def below(a: Nat, @_: Holds(a < 10)) -> Nat => a;
 ";
     let edited = fill!(
-        "${base}\npub let reader(n: Nat, s: Alias, p: Holds(n < 5)) -> Nat => below(n);\n",
+        "${base}\npub def reader(n: Nat, s: Alias, p: Holds(n < 5)) -> Nat => below(n);\n",
         base
     );
 
@@ -403,12 +403,12 @@ pub concept Size(A: Type): pub Type { size(A) -> Nat }
 
 satisfy Size(Low) { size(p) => p.n + p.m }
 
-pub let span(p: Low) -> Nat => Size/size(p);
+pub def span(p: Low) -> Nat => Size/size(p);
 
-pub let need(k: Nat, n: Nat, @_: Holds(k <= n)) -> Nat => k;
+pub def need(k: Nat, n: Nat, @_: Holds(k <= n)) -> Nat => k;
 ";
     let edited = fill!(
-        "${base}\npub let reader(p: Low) -> Nat => need(p.n, span(p));\n",
+        "${base}\npub def reader(p: Low) -> Nat => need(p.n, span(p));\n",
         base
     );
 
@@ -424,9 +424,9 @@ fn a_refusal_naming_a_kept_structure_answers_as_the_whole_compile_does() {
 
 pub struct Pair: pub Type { n: Nat }
 
-pub let make(n: Nat) -> Pair => Pair { n = n };
+pub def make(n: Nat) -> Pair => Pair { n = n };
 ";
-    let edited = fill!("${base}\npub let wrong(n: Nat) -> Nat => make(n);\n", base);
+    let edited = fill!("${base}\npub def wrong(n: Nat) -> Nat => make(n);\n", base);
     let baseline = unit_of(base);
 
     let refusal = recompile_over(&edited, &baseline)
@@ -443,12 +443,12 @@ fn a_budget_refusal_naming_a_kept_structure_answers_as_the_whole_compile_does() 
 
 pub struct Box(A: Type, use Show(A)): pub Type { value: A }
 
-pub let Slow(n: Nat, A: Type) -> Type => match n | 0 => A | m + 1 => Slow(m, A) end;
+pub def Slow(n: Nat, A: Type) -> Type => match n | 0 => A | m + 1 => Slow(m, A) end;
 
-pub let weigh(n: Nat, _x: Slow(n, Box(Nat))) -> Nat => n;
+pub def weigh(n: Nat, _x: Slow(n, Box(Nat))) -> Nat => n;
 ";
     let edited = fill!(
-        "${base}\npub let wrong: Nat = weigh(100000000000, true);\n",
+        "${base}\npub def wrong: Nat = weigh(100000000000, true);\n",
         base
     );
     let baseline = unit_of(base);
@@ -488,7 +488,7 @@ satisfy Lift(Left, To) { lift(@_, m) => To { value = m.value } }
             added
         )
     };
-    let edited = base("pub let bad(m: From(Nat)) -> To(Nat) => let n = m!; To { value = n };");
+    let edited = base("pub def bad(m: From(Nat)) -> To(Nat) => let n = m!; To { value = n };");
     let baseline = unit_of(&base(""));
 
     let refused = recompile_over(&edited, &baseline)
@@ -514,10 +514,10 @@ satisfy Monad(Outer) {
         Outer { inner = Inner { run = Io/bind(m.inner.run, (a) => f(a).inner.run) } },
 }
 
-pub let make() -> Outer({}) => Outer { inner = Inner { run = Io/pure(()) } };
+pub def make() -> Outer({}) => Outer { inner = Inner { run = Io/pure(()) } };
 ";
     let edited = fill!(
-        "${base}\npub let quiet() -> Io({}) =>\n    let dropped = make();\n    Io/pure(());\n",
+        "${base}\npub def quiet() -> Io({}) =>\n    let dropped = make();\n    Io/pure(());\n",
         base
     );
 
@@ -540,12 +540,12 @@ fn a_binder_only_a_void_attempts_proof_read_is_told_as_the_whole_compile_tells_i
     let base = "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let base: Nat = 5;
+pub def base: Nat = 5;
 
-pub let limit: Nat = base + 2;
+pub def limit: Nat = base + 2;
 ";
     let edited = fill!(
-        "${base}\npub let under(q: Holds(limit <= 9)) -> Holds(limit <= 9) => prove();\n",
+        "${base}\npub def under(q: Holds(limit <= 9)) -> Holds(limit <= 9) => prove();\n",
         base
     );
 
@@ -569,11 +569,11 @@ fn a_declaration_a_need_made_void_files_its_settled_places_once() {
     let base = "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let base: Nat = 5;
+pub def base: Nat = 5;
 
-pub let limit: Nat = base + 2;
+pub def limit: Nat = base + 2;
 ";
-    let edited = fill!("${base}\npub let p: Holds(limit <= 9) = prove();\n", base);
+    let edited = fill!("${base}\npub def p: Holds(limit <= 9) = prove();\n", base);
     let places = |unit: &Unit| {
         unit.traces()
             .declarations()
@@ -602,16 +602,16 @@ pub let limit: Nat = base + 2;
 /// `f` holds an arm the certifier refuses and withdraws, `either(true, e)` being `true` where the row `(_, false)` is copied to the leaf at `false`, and `plain` holds none and matches on the same function. Each names `one`, which only erasure reads the value of.
 const A_WITHDRAWN_ARM: &str = r#"use /std/{Nat, Bool}
 
-let one: Nat = ${one};
-pub let F(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => Nat end;
-pub let either(b: Bool, e: Bool) -> Bool => match b | true => ${kept} | false => e end;
-pub let f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+def one: Nat = ${one};
+pub def F(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => Nat end;
+pub def either(b: Bool, e: Bool) -> Bool => match b | true => ${kept} | false => e end;
+pub def f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
     match (either(b, e), d)
     | (false, true) => one
     | (_, false) => match b | true => x(1) | false => 2 end
     | (true, true) => 3
     end;
-pub let plain(e: Bool) -> Nat => match either(e, true) | true => one | false => 2 end;
+pub def plain(e: Bool) -> Nat => match either(e, true) | true => one | false => 2 end;
 "#;
 
 /// A unit that holds an arm the certifier withdrew is stored as the whole compile stores it, whichever way each item came to be erased: over an edit to `either` that keeps what it means, where `f` is judged again, and over one to `one`, where `f` and `plain` take the baseline's verdict and are erased again.
@@ -636,7 +636,7 @@ pub concept Named(A: Type): pub Type {
     name(A) -> Str,
 }
 
-pub let Key: Type = Nat;
+pub def Key: Type = Nat;
 
 satisfy Named(Key) {
     name(_) => \"key\",
@@ -665,7 +665,7 @@ end
 
 pub struct S: pub Type { x: F }
 
-pub let loop(n: Nat) -> S => loop(n);
+pub def loop(n: Nat) -> S => loop(n);
 ";
 
 /// The value a loop owes is asked for again where what gave it goes. With `base` taken out nothing is a value of `F`, nor of `S`, whose own text stands, so `loop`, whose text stands too, is refused over the baseline as it is from nothing. The control renames `base`, and `loop` is accepted both ways.
@@ -692,10 +692,10 @@ fn a_loop_whose_type_lost_its_value_is_refused_over_a_baseline() {
 const GUARDED: &str = "use /std/{Nat, Eq, Bool}
 use /std/Bool/{Holds}
 
-pub let count(n: Nat) -> Nat => match n | 0 => 3 | k + 1 => count(k + 1) end;
-pub let need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
-pub let failed(b: Bool, e: Eq()(b, false)) -> Nat => 0;
-pub let row: Nat = match count(5) < 9 | true => need(count(5)) | false => 0 end;
+pub def count(n: Nat) -> Nat => match n | 0 => 3 | k + 1 => count(k + 1) end;
+pub def need(n: Nat, @_: Holds(n < 9)) -> Nat => n;
+pub def failed(b: Bool, e: Eq()(b, false)) -> Nat => 0;
+pub def row: Nat = match count(5) < 9 | true => need(count(5)) | false => 0 end;
 ";
 
 /// What an arm knows of a recursion goes with the recursion's verdict, which an edit of its body moves and the reader's text does not show. Where `count` comes to end, its call computes to `3`, and `row` stands on that; where it ceases to, `row` stands on its guard again. A claim the arm of `false` makes is refused once the call computes to a number below `9`, where the baseline had accepted it.
@@ -728,8 +728,8 @@ fn what_an_edit_takes_from_a_kept_declaration_is_refused_as_the_whole_compile_re
 use /std/Bool/{Holds}
 pub struct Port: pub Type { number: Nat, @ok: Holds(number < 10) }
 pub struct Server: pub Type { port: Port }
-pub let ask(n: Nat, @_: Holds(n < 10)) -> Nat => n;
-pub let row(s: Server) -> Nat => let p = s.port.number; ask(p);
+pub def ask(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+pub def row(s: Server) -> Nat => let p = s.port.number; ask(p);
 ",
             "number < 10",
             "number < 20",
@@ -742,9 +742,9 @@ use /std/Bool/{Holds}
 pub mod Box {
     use /std/{Nat}
     pub struct Box: pub Type { limit: (Nat) -> Nat/Below(10) }
-    pub let at(b: Box, n: Nat) -> Nat => b.limit(n).number;
+    pub def at(b: Box, n: Nat) -> Nat => b.limit(n).number;
 }
-pub let row(b: Box/Box, n: Nat) -> Holds(Box/at(b, n) < 10) => prove();
+pub def row(b: Box/Box, n: Nat) -> Holds(Box/at(b, n) < 10) => prove();
 ",
             "Box: pub Type",
             "Box: Type",
@@ -754,8 +754,8 @@ pub let row(b: Box/Box, n: Nat) -> Holds(Box/at(b, n) < 10) => prove();
         (
             "use /std/{Nat, Bool, prove}
 use /std/Bool/{Holds}
-pub let allowed(b: Nat) -> Bool => b == 9600 || b == 115200;
-pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(0 < b) => prove();
+pub def allowed(b: Nat) -> Bool => b == 9600 || b == 115200;
+pub def row(b: Nat, p: Holds(allowed(b))) -> Holds(0 < b) => prove();
 ",
             "b == 9600",
             "b == 0",
@@ -765,9 +765,9 @@ pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(0 < b) => prove();
         (
             "use /std/{Nat, Bool, prove}
 use /std/Bool/{Holds}
-pub let low(b: Nat) -> Bool => b < 3;
-pub let allowed(b: Nat) -> Bool => low(b) || b == 8;
-pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(b < 9) => prove();
+pub def low(b: Nat) -> Bool => b < 3;
+pub def allowed(b: Nat) -> Bool => low(b) || b == 8;
+pub def row(b: Nat, p: Holds(allowed(b))) -> Holds(b < 9) => prove();
 ",
             "b < 3",
             "b < 30",
@@ -776,10 +776,10 @@ pub let row(b: Nat, p: Holds(allowed(b))) -> Holds(b < 9) => prove();
         // What a candidate asked again with no guard in sight computes to.
         (
             "use /std/{Nat, Bytes}
-pub let next(n: Nat) -> Nat => n + 1;
-pub let Slot(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
-pub let sized(@n: Nat, b: Bytes/Sized(n)) -> Nat => n;
-pub let row(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
+pub def next(n: Nat) -> Nat => n + 1;
+pub def Slot(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
+pub def sized(@n: Nat, b: Bytes/Sized(n)) -> Nat => n;
+pub def row(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
     sized(match next(n) | 0 => b | _ + 1 => b end);
 ",
             "=> n + 1;",
@@ -790,8 +790,8 @@ pub let row(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
         (
             "use /std/{Nat, Str, Bool, Option}
 pub induct Kind: pub Type | ask() | tell() end
-pub let Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
-pub let row(k: Kind, x: Reply(k)) -> Option(Str) =>
+pub def Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
+pub def row(k: Kind, x: Reply(k)) -> Option(Str) =>
     Option/some(match k | tell() => Nat/to_str(x) | ask() => x end);
 ",
             "tell() => Nat end",
@@ -800,7 +800,7 @@ pub let row(k: Kind, x: Reply(k)) -> Option(Str) =>
         ),
     ] {
         let baseline = unit_of(base);
-        let beside = recompile_over(&format!("{base}pub let other: Nat = 7;\n"), &baseline)
+        let beside = recompile_over(&format!("{base}pub def other: Nat = 7;\n"), &baseline)
             .expect("an edit beside it compiles");
         assert!(reuses_body(&baseline, &beside, "row"), "{base}");
 
@@ -823,7 +823,7 @@ mod Box {
     pub mod Within {
         use /std/{Nat}
         use /std/Bool/{Holds}
-        pub let need(b: /lib/Box/Box, @_: Holds(b.port.number < 10)) -> Nat => 0;
+        pub def need(b: /lib/Box/Box, @_: Holds(b.port.number < 10)) -> Nat => 0;
     }
 }
 ";
@@ -847,13 +847,13 @@ mod Box {
 /// `shape` recurs through the callback it hands `relay`, so whether it descends is `relay`'s to say, and `Held` reads a field's type through it.
 const SHAPED: &str = "use /std/{Nat}
 
-pub let relay(f: (Nat) -> Type, below: Nat, same: Nat) -> Type => f(${applied});
+pub def relay(f: (Nat) -> Type, below: Nat, same: Nat) -> Type => f(${applied});
 
-pub let shape(n: Nat) -> Type => match n | 0 => Nat | k + 1 => relay((j) => shape(j), k, n) end;
+pub def shape(n: Nat) -> Type => match n | 0 => Nat | k + 1 => relay((j) => shape(j), k, n) end;
 
 pub struct Held: pub Type { first: shape(0), second: Nat }
 
-pub let second(h: Held) -> Nat => h.second;
+pub def second(h: Held) -> Nat => h.second;
 ";
 
 /// A recursion an edit elsewhere shows to end, or no longer does, is read by what erases over it as a whole compile reads it, its own text standing.
@@ -872,9 +872,9 @@ use /std/Bool/{Holds}
 
 pub struct Row: pub Type { kept: Nat, other: Nat }
 
-pub let first(r: Row) -> Nat => r.kept;
+pub def first(r: Row) -> Nat => r.kept;
 
-pub let through(r: Row) -> Nat => first(r) + 1;
+pub def through(r: Row) -> Nat => first(r) + 1;
 ";
 
 /// A structure laid out another way beneath readers whose text stands: a field turned a proof, which leaves the row its one other field, and two fields exchanged.

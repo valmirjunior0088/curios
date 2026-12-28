@@ -26,8 +26,8 @@ fn rejects_cyclic_re_export_with_no_concrete_target() {
 fn rejects_a_duplicate_declaration() {
     let report = run_err_report(
         r#"
-        pub let x : Type = Type;
-        pub let x : Type = Type;
+        pub def x : Type = Type;
+        pub def x : Type = Type;
         Type
     "#,
     );
@@ -133,8 +133,8 @@ fn a_field_with_no_name_stands_alone() {
 fn rejects_a_duplicate_private_declaration_without_calling_it_public() {
     let report = run_err_report(
         r#"
-        let x : Type = Type;
-        let x : Type = Type;
+        def x : Type = Type;
+        def x : Type = Type;
         Type
     "#,
     );

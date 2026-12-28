@@ -2,7 +2,7 @@
 use /std/{Cli, Str, Nat, Bool, Option, List, Map, Test}
 use /std/Cli/{Parsed}
 
-let serve: Cli =
+def serve: Cli =
     Cli/of(
         Cli/leaf(
             "serve",
@@ -16,7 +16,7 @@ let serve: Cli =
             Cli/positionals([Cli/positional("root", Cli/str, "Directory to serve")])),
         Option/some("1.0.0"));
 
-let why(f: Cli/Failure) -> Str =>
+def why(f: Cli/Failure) -> Str =>
     match f
     | unknown_option(t, near) =>
         Str/flatten([
@@ -29,7 +29,7 @@ let why(f: Cli/Failure) -> Str =>
     | _ => "not this command's"
     end;
 
-let read(argv: List(Str)) -> Str =>
+def read(argv: List(Str)) -> Str =>
     match Cli/parse(serve, List/map(argv, Str/to_bytes), Map/empty())
     | parsed(p) =>
         Str/join(

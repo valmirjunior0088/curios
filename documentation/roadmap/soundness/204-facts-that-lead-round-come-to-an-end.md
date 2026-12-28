@@ -13,10 +13,10 @@ Each was shown on 2026-12-28 by `check --budget 1000000`, on `main` at `41313a10
 **Through one run after another.**
 
 ```text
-let r(n: Nat, t: Nat) -> Bool => match n | 0 => t < 3 | m + 1 => r(m, t) end;
-let at(n: Nat, t: Nat) -> {Bool, Nat} => (r(n, t), 0);
-let one(b: Bool) -> Nat => match b | true => 1 | false => 0 end;
-let two(b: Bool) -> Nat => match b | true => 1 | false => 0 end;
+def r(n: Nat, t: Nat) -> Bool => match n | 0 => t < 3 | m + 1 => r(m, t) end;
+def at(n: Nat, t: Nat) -> {Bool, Nat} => (r(n, t), 0);
+def one(b: Bool) -> Nat => match b | true => 1 | false => 0 end;
+def two(b: Bool) -> Nat => match b | true => 1 | false => 0 end;
 ```
 
 Under `a: Eq()(p.0, r(n, 5))` and `c: Eq()(p, at(n, 5))`, `Eq()(one(r(n, 5)), two(r(n, 5)))` by `Eq/refl()` spends the budget, and at five times the budget it takes four times as long. The two facts together say that `r(n, 5)` is `r(n, 5)`, which computing says already. Controls: accepted in a fifth of a second without `a`, with `r(n, 2)` in `a`, and over a parameter `k: (Nat) -> Bool` in place of `r(n, _)`.

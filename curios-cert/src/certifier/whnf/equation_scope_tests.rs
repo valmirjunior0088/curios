@@ -300,7 +300,7 @@ fn settling_a_reduced_spelling_withholds_the_equations_inside_it() {
 }
 
 /// `konst`, the function answering `7` whatever it is handed.
-const KONST: &str = "let /konst: (x: #NatType) -> #NatType = (x: #NatType) => 7;";
+const KONST: &str = "def /konst: (x: #NatType) -> #NatType = (x: #NatType) => 7;";
 
 /// A term that names neither a local nor a loop is never refined, however an equation's reduced spelling settles.
 ///
@@ -522,8 +522,8 @@ fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
     let mut certifier = Certifier::new(20_000);
     declared(
         &mut certifier,
-        "let /over: (x: #NatType) -> #NatType = (x: #NatType) => x;\n\n\
-         let /under: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+        "def /over: (x: #NatType) -> #NatType = (x: #NatType) => x;\n\n\
+         def /under: (x: #NatType) -> #NatType = (x: #NatType) => x;",
     );
     let [f, g, over, back, chained, onward, stuck] = under(
         &mut certifier,
@@ -555,8 +555,8 @@ fn what_a_value_is_read_as_in_an_arm_stays_in_the_arm() {
         let sequence = |certifier: &mut Certifier| {
             declared(
                 certifier,
-                "let /next: (n: #NatType) -> #NatType = (n: #NatType) => #Nat(Succ(1, n));\n\n\
-                 let /after: (n: #NatType) -> #NatType = (n: #NatType) => #Nat(Succ(1, n));",
+                "def /next: (n: #NatType) -> #NatType = (n: #NatType) => #Nat(Succ(1, n));\n\n\
+                 def /after: (n: #NatType) -> #NatType = (n: #NatType) => #Nat(Succ(1, n));",
             );
             declare_circles(certifier);
             let [call, after, value] = under(
@@ -768,7 +768,7 @@ fn a_spelling_is_settled_again_where_a_height_brings_in_the_first_equation_of_a_
         let mut certifier = certifier();
         declared(
             &mut certifier,
-            "let /same: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+            "def /same: (x: #NatType) -> #NatType = (x: #NatType) => x;",
         );
         declare_circles(&mut certifier);
         let [guard, unrelated, at_nought] = under(
@@ -950,7 +950,7 @@ fn a_reduct_that_drops_a_local_is_still_reached() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "let /second: (x: #NatType, y: #NatType) -> #NatType = (x: #NatType, y: #NatType) => y;",
+        "def /second: (x: #NatType, y: #NatType) -> #NatType = (x: #NatType, y: #NatType) => y;",
     );
     let [written, m] = under(
         &mut certifier,

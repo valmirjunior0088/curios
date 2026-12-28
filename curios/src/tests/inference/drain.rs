@@ -7,8 +7,8 @@ use {crate::test_support::*, curios_common::fill};
 fn a_domain_nothing_pins_is_reported_as_its_parameter() {
     let source = r#"
         use /std/{Nat, Str}
-        let use_it(@A : Type, a : A) -> Nat => 0;
-        let z : Nat = use_it((x) => x);
+        def use_it(@A : Type, a : A) -> Nat => 0;
+        def z : Nat = use_it((x) => x);
         /std/print(Nat/to_str(z))
         "#;
     let error = error(source);
@@ -43,10 +43,10 @@ fn a_postponement_reports_the_bound_its_blocker_never_discharged() {
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
         end
 
-        let of_list(@T: Type, l: List(T)) -> {n: Nat, Vec(T)(n)} =>
+        def of_list(@T: Type, l: List(T)) -> {n: Nat, Vec(T)(n)} =>
             match l | [] => (0, Vec/nil()) | [x, ..t] => let (m, v) = of_list(t); (m + 1, Vec/cons(x, v)) end;
 
-        let resize(@T: Type, fill: T, m: Nat, @n: Nat, v: Vec(T)(n)) -> Vec(T)(m) =>
+        def resize(@T: Type, fill: T, m: Nat, @n: Nat, v: Vec(T)(n)) -> Vec(T)(m) =>
             match m
             | 0 => Vec/nil()
             | p + 1 =>
@@ -56,7 +56,7 @@ fn a_postponement_reports_the_bound_its_blocker_never_discharged() {
                 end
             end;
 
-        let cascade(l: List(Nat), k: Nat, w: Nat) -> Vec(Nat)(w) =>
+        def cascade(l: List(Nat), k: Nat, w: Nat) -> Vec(Nat)(w) =>
             let bad(u: List(Nat)) -> List(Nat) => List/slice(u, k, 3);
             let paired = of_list(bad(l));
             resize(0, w, paired.1);
@@ -81,7 +81,7 @@ fn two_holes_held_to_one_another_report_only_the_implicit_left() {
     let report = error(
         r#"
         use /std/{Nat, Eq, Result}
-        pub let probe(f: (Nat) -> Nat, x: Nat) -> Eq()(Result/map(Result/success(x), f), Result/success(f(x))) => Eq/refl();
+        pub def probe(f: (Nat) -> Nat, x: Nat) -> Eq()(Result/map(Result/success(x), f), Result/success(f(x))) => Eq/refl();
         /std/print("ok")
         "#,
     );
@@ -98,7 +98,7 @@ fn a_destructuring_nothing_types_is_refused_at_its_pattern() {
     let report = error(
         r#"
         use /std/{Nat}
-        let g(n: Nat) -> Nat =>
+        def g(n: Nat) -> Nat =>
             let p = ?;
             let (a, b) = p;
             a;
@@ -121,10 +121,10 @@ fn a_value_read_at_a_type_nothing_settled_is_refused_for_its_type() {
             r#"
             use /std/{Nat, Option}
             struct P: Type { x: Nat }
-            let Pair: Type = {Nat, Nat};
-            let Step: Type = (Nat) -> Nat;
-            let read(@S: Type, k: (S) -> Nat) -> Nat => 1;
-            let used() -> Nat => ${call};
+            def Pair: Type = {Nat, Nat};
+            def Step: Type = (Nat) -> Nat;
+            def read(@S: Type, k: (S) -> Nat) -> Nat => 1;
+            def used() -> Nat => ${call};
             /std/print("ok")
             "#,
             call
@@ -171,11 +171,11 @@ fn a_pattern_of_one_type_says_it_where_nothing_else_does() {
             use /std/{Nat, Io, Proc, print}
             struct P: Type { x: Nat }
             struct Kept(A: Type): Type { kept: A }
-            let read(@S: Type, k: (S) -> Nat) -> Nat => 1;
-            let ended() -> Io({}) =>
+            def read(@S: Type, k: (S) -> Nat) -> Nat => 1;
+            def ended() -> Io({}) =>
                 ${scope}
                 print("past");
-            let used() -> Nat => ${call};
+            def used() -> Nat => ${call};
             print("ok")
             "#,
             scope,
@@ -217,8 +217,8 @@ fn a_name_a_pattern_binds_is_told_of_the_value_the_pattern_matches() {
             use /std/{Nat, Option}
             struct P: Type { x: Nat }
             struct Kept(A: Type): Type { kept: A }
-            let read(@S: Type, k: (${taken}) -> Nat) -> Nat => 1;
-            let used() -> Nat => ${call};
+            def read(@S: Type, k: (${taken}) -> Nat) -> Nat => 1;
+            def used() -> Nat => ${call};
             /std/print("ok")
             "#,
             taken,
@@ -261,7 +261,7 @@ fn reflexivity_at_two_lambdas_that_differ_is_a_mismatch() {
     let report = error(
         r#"
         use /std/{Eq, Nat}
-        let differ(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(0), (x : Nat) => g(1)) => Eq/refl();
+        def differ(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(0), (x : Nat) => g(1)) => Eq/refl();
         /std/print("unreachable")
         "#,
     );
@@ -277,7 +277,7 @@ fn a_value_where_an_action_is_taken_is_a_mismatch_at_the_value() {
     let report = error(
         r#"
         use /std/{Nat, Io}
-        let clash(x: Nat) -> Io({}) => Io/bind(x, (n) => Io/pure(()));
+        def clash(x: Nat) -> Io({}) => Io/bind(x, (n) => Io/pure(()));
         /std/print("unreachable")
         "#,
     );
@@ -295,7 +295,7 @@ fn a_value_where_a_list_is_taken_is_a_mismatch_at_the_value() {
     let report = error(
         r#"
         use /std/{Nat, List}
-        let listed(x: Nat) -> Nat => List/length(x);
+        def listed(x: Nat) -> Nat => List/length(x);
         /std/print("unreachable")
         "#,
     );
@@ -316,11 +316,11 @@ fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compa
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
-        let boxed : Boxed()((n : Nat) => n + 7) = Boxed/box((n : Nat) => n + 1);
+        def boxed : Boxed()((n : Nat) => n + 7) = Boxed/box((n : Nat) => n + 1);
         /std/print("unreachable")
         "#,
     );
-    assert!(boxed.contains("let boxed : Boxed()"), "{boxed}");
+    assert!(boxed.contains("def boxed : Boxed()"), "{boxed}");
     assert!(
         boxed.contains("type mismatch")
             && boxed.contains("`(n) => n + 1` and `(n) => n + 7` differ"),
@@ -333,7 +333,7 @@ fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compa
         induct Tagged(@A : Type) : (A) -> Type
         | tag(@z : A) : (z)
         end
-        let relevant : Tagged()([7, 8, 9]) = Tagged/tag(@List(Nat), @[1]);
+        def relevant : Tagged()([7, 8, 9]) = Tagged/tag(@List(Nat), @[1]);
         /std/print("unreachable")
         "#,
     );
@@ -349,7 +349,7 @@ fn a_refusal_at_the_entrys_drain_is_reported_once() {
     let report = error(
         r#"
         use /std/{Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = Proc/exit(1)!;
             /std/print("unreachable");
         entry()
@@ -373,7 +373,7 @@ fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
         induct Tagged(@A : Type) : (A) -> Type
         | tag(@z : A) : (z)
         end
-        let relevant : Tagged()([7]) = Tagged/tag(@_, @[1]);
+        def relevant : Tagged()([7]) = Tagged/tag(@_, @[1]);
         /std/print("unreachable")
         "#,
     );
@@ -382,7 +382,7 @@ fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
     let reflexive = error(
         r#"
         use /std/{Eq, List, Nat}
-        let also(x : Nat, y : Nat) -> Eq()((x, x), (x, x)) => Eq/refl(@_, @(y, y));
+        def also(x : Nat, y : Nat) -> Eq()((x, x), (x, x)) => Eq/refl(@_, @(y, y));
         /std/print("unreachable")
         "#,
     );
@@ -398,7 +398,7 @@ fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
-        let boxed : Boxed()([7]) = Boxed/box([1]);
+        def boxed : Boxed()([7]) = Boxed/box([1]);
         /std/print("unreachable")
         "#,
     );
@@ -410,7 +410,7 @@ fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
-        let boxed : Boxed()((7, 8)) = Boxed/box((1, 2));
+        def boxed : Boxed()((7, 8)) = Boxed/box((1, 2));
         /std/print("unreachable")
         "#,
     );
@@ -426,7 +426,7 @@ fn a_literal_inside_an_argument_is_held_to_the_value_its_calls_type_states() {
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
-        let boxed : Boxed()((7, 8)) =
+        def boxed : Boxed()((7, 8)) =
             Boxed/box(match true | true => (1, 2) | false => (3, 4) end);
         /std/print("unreachable")
         "#,
@@ -442,8 +442,8 @@ fn a_choice_refused_at_the_drain_is_reported_where_it_is_written() {
             r#"
             use /std/{Nat, Bool}
             use /std/Bool/{True}
-            let direct(b: Bool, @x: Type) -> Type => x;
-            let at(n: Nat) -> Nat =>
+            def direct(b: Bool, @x: Type) -> Type => x;
+            def at(n: Nat) -> Nat =>
                 let t() -> Type => let b = true; direct(b);
                 let q: t() = ${value};
                 n;

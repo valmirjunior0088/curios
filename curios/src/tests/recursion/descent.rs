@@ -12,18 +12,18 @@ fn a_descent_through_a_local_definition_is_graded_wherever_the_call_stands() {
         r#"
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
-        let halved(n: Nat) -> Holds(0 <= n) =>
+        def halved(n: Nat) -> Holds(0 <= n) =>
             match n < 2
             | true => True/qed()
             | false => let half = n / 2; let _inner = halved(half); True/qed()
             end;
-        let depth(n: Nat) -> Nat =>
+        def depth(n: Nat) -> Nat =>
             match n < 2
             | true => 0
             | false => let half = n / 2; let below = depth(half); below + 1
             end;
-        let Chosen: Type = match depth(5) | 2 => Nat | _ => Bool end;
-        let chosen: Chosen = 7;
+        def Chosen: Type = match depth(5) | 2 => Nat | _ => Bool end;
+        def chosen: Chosen = 7;
         /std/print(Nat/to_str(chosen + depth(9)))
         "#,
         b"10",
@@ -44,9 +44,9 @@ fn a_proof_splitting_an_applied_lambdas_binder_descends_on_what_it_stands_for() 
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        pub let below(n: Nat) -> True =>
+        pub def below(n: Nat) -> True =>
             ((x: Nat) => match x | 0 => True/qed() | k + 1 => below(k) end)(n);
-        pub let twice(n: Nat) -> True =>
+        pub def twice(n: Nat) -> True =>
             match n
             | 0 => True/qed()
             | k + 1 => ((x: Nat) => match x | 0 => True/qed() | j + 1 => twice(j) end)(k)
@@ -64,12 +64,12 @@ fn a_proof_splitting_an_applied_lambdas_binder_descends_on_what_it_stands_for() 
 fn a_descent_is_read_past_an_arm_on_the_argument_it_is_made_at() {
     let source = r#"
         use /std/{Nat}
-        pub let f(n: Nat) -> Type =>
+        pub def f(n: Nat) -> Type =>
             match n == 0
             | true => Nat
             | false => match n - 1 | 0 => Nat | _ + 1 => f(n - 1) end
             end;
-        let held: f(3) = 7;
+        def held: f(3) = 7;
         /std/print(Nat/to_str(held))
         "#;
 
@@ -83,7 +83,7 @@ fn a_descent_beside_arguments_permuted_without_shrinking_is_held() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        pub let f(n: Nat, a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, g: Nat, h: Nat) -> True =>
+        pub def f(n: Nat, a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, g: Nat, h: Nat) -> True =>
             match n
             | 0 => True/qed()
             | k + 1 => let _: True = f(k, b, c, d, e, g, h, a); f(k, b, a, c, d, e, g, h)
@@ -103,18 +103,18 @@ fn a_descent_beside_arguments_permuted_without_shrinking_is_held() {
 fn a_loop_is_named_by_what_each_call_hands_on() {
     for (written, round, calls) in [
         (
-            "pub let spin(n: Nat) -> Found => spin(n);",
+            "pub def spin(n: Nat) -> Found => spin(n);",
             "`n` comes back at most `n`",
             vec!["`spin` calls `spin` here, `n` at most `n`"],
         ),
         (
-            "pub let swap(a: Nat, b: Nat) -> Found => match a | 0 => known(a) | k + 1 => swap(b, k + 2) end;",
+            "pub def swap(a: Nat, b: Nat) -> Found => match a | 0 => known(a) | k + 1 => swap(b, k + 2) end;",
             "`a` comes back at most `b` and `b` of no known size",
             vec!["`swap` calls `swap` here, `a` at most `b` and `b` of no known size"],
         ),
         // Each call is smaller in one argument and the two composed in neither, so the circuit is both calls.
         (
-            "pub let f(x: Nat, y: Nat) -> Found => match x | 0 => known(x) | p + 1 => match y | 0 => known(y) | q + 1 => let _: Found = f(p, y + 1); f(x + 1, q) end end;",
+            "pub def f(x: Nat, y: Nat) -> Found => match x | 0 => known(x) | p + 1 => match y | 0 => known(y) | q + 1 => let _: Found = f(p, y + 1); f(x + 1, q) end end;",
             "`x` comes back of no known size and `y` of no known size",
             vec![
                 "`f` calls `f` here, `x` smaller than `x` and `y` of no known size",
@@ -127,7 +127,7 @@ fn a_loop_is_named_by_what_each_call_hands_on() {
             use /std/{Nat}
             use /std/Bool/{True, Holds}
             induct Found: Prop | found(n: Nat, big: Holds(7 < n)) end
-            let known(n: Nat, @_: Holds(n == 0)) -> Found => Found/found(8, True/qed());
+            def known(n: Nat, @_: Holds(n == 0)) -> Found => Found/found(8, True/qed());
             ${written}
             /std/print("unreachable")
             "#,
@@ -167,11 +167,11 @@ fn a_call_that_is_an_argument_of_a_type_is_noted_where_it_is_written() {
             induct At: (f: Found) -> Type | at(f: Found): (f) end
             induct Both(f: Found): (g: Found) -> Type | both(g: Found): (g) end
             struct Box(f: Found): Type { n: Nat }
-            let same(f: Found) -> Found => f;
-            pub let loops(n: Nat) -> Found =>
+            def same(f: Found) -> Found => f;
+            pub def loops(n: Nat) -> Found =>
                 let held = (_: ${type_}) => 0;
                 back(n);
-            let back(n: Nat) -> Found => loops(n);
+            def back(n: Nat) -> Found => loops(n);
             /std/print("unreachable")
             "#,
             type_,
@@ -192,9 +192,9 @@ fn a_circuit_through_two_members_starts_at_the_member_refused() {
         use /std/{Nat}
         use /std/Bool/{True, Holds}
         induct Found: Prop | found(n: Nat, big: Holds(7 < n)) end
-        let known: Found = Found/found(8, True/qed());
-        pub let ping(n: Nat, m: Nat) -> Found => pong(m, n);
-        let pong(a: Nat, b: Nat) -> Found =>
+        def known: Found = Found/found(8, True/qed());
+        pub def ping(n: Nat, m: Nat) -> Found => pong(m, n);
+        def pong(a: Nat, b: Nat) -> Found =>
             match a
             | 0 => ping(b, a)
             | _ + 1 => ping(a, b)
@@ -232,9 +232,9 @@ fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
         use /std/{Nat}
         use /std/Bool/{True, Holds}
         induct Found: Prop | found(n: Nat, big: Holds(7 < n)) end
-        let known(n: Nat, @_: Holds(n == 0)) -> Found => Found/found(8, True/qed());
-        pub let down(n: Nat) -> Found => match n | 0 => known(n) | p + 1 => stay(p) end;
-        let stay(n: Nat) -> Found => match n | 0 => down(0) | _ + 1 => stay(n) end;
+        def known(n: Nat, @_: Holds(n == 0)) -> Found => Found/found(8, True/qed());
+        pub def down(n: Nat) -> Found => match n | 0 => known(n) | p + 1 => stay(p) end;
+        def stay(n: Nat) -> Found => match n | 0 => down(0) | _ + 1 => stay(n) end;
         /std/print("unreachable")
         "#,
     );

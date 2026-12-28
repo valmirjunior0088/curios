@@ -13,7 +13,7 @@ fn a_concept_resolves_on_a_tuple_value() {
         satisfy Tag({Nat, Bool}) {
             tag(t) => "pair",
         }
-        let z: {Nat, Bool} = (1, true);
+        def z: {Nat, Bool} = (1, true);
         /std/print(Tag/tag(z))
         "#;
 
@@ -31,7 +31,7 @@ fn a_labeled_goal_does_not_reach_the_positional_witness() {
         satisfy Tag({Nat, Bool}) {
             tag(t) => "pair",
         }
-        let z: {x: Nat, y: Bool} = (x = 1, y = true);
+        def z: {x: Nat, y: Bool} = (x = 1, y = true);
         /std/print(Tag/tag(z))
         "#;
 
@@ -46,7 +46,7 @@ fn a_labeled_goal_of_another_packages_concept_is_told_to_name_a_struct() {
     let report = error(
         r#"
         use /std/{Nat, Bool, print}
-        let z: {x: Nat, y: Nat} = (x = 1, y = 2);
+        def z: {x: Nat, y: Nat} = (x = 1, y = 2);
         print(Bool/to_str(z == z))
         "#,
     );
@@ -66,8 +66,8 @@ fn a_later_declared_tuple_witness_serves_an_earlier_use() {
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
-        let z: {Nat, Bool} = (1, true);
-        let named: Str = Tag/tag(z);
+        def z: {Nat, Bool} = (1, true);
+        def named: Str = Tag/tag(z);
         satisfy Tag({Nat, Bool}) {
             tag(t) => "pair",
         }
@@ -98,7 +98,7 @@ fn the_unit_type_is_a_key() {
 fn a_constructor_whose_body_is_a_tuple_type_is_keyed() {
     let source = r#"
         use /std/{Nat, Str}
-        let Pair(A: Type) -> Type => {Nat, A};
+        def Pair(A: Type) -> Type => {Nat, A};
         pub concept Fun(M: (Type) -> Type): pub Type {
             name() -> Str,
         }

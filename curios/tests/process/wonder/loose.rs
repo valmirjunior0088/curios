@@ -11,7 +11,7 @@ fn a_file_is_placed_in_its_unit() {
     assert!(executable.status.success());
     assert_eq!(stdout(&executable), "", "the executable sees its library");
 
-    write(&root, "util.crs", "pub let word : /std/Str = 1;\n");
+    write(&root, "util.crs", "pub def word : /std/Str = 1;\n");
     let module = curios(&root, &["check", "util.crs"], "");
     assert_eq!(
         module.status.code(),
@@ -27,7 +27,7 @@ fn a_file_is_placed_in_its_unit() {
 #[test]
 fn a_file_no_mod_declares_is_checked_on_its_own() {
     let root = project("undeclared");
-    write(&root, "stray.crs", "pub let w : /std/Str = 1;\n");
+    write(&root, "stray.crs", "pub def w : /std/Str = 1;\n");
 
     let cold = curios(&root, &["check", "stray.crs"], "");
     assert_eq!(cold.status.code(), Some(1));
@@ -62,7 +62,7 @@ fn a_file_no_mod_declares_is_checked_on_its_own() {
 fn a_module_on_standard_input_is_checked_as_a_unit_of_its_own() {
     let root = temporary("stdin-module");
     fs::create_dir_all(&root).unwrap();
-    let module = "pub let w : /std/Str = 1;\n";
+    let module = "pub def w : /std/Str = 1;\n";
 
     let answered = curios(&root, &["check", "-"], module);
     assert_eq!(answered.status.code(), Some(1));
@@ -86,7 +86,7 @@ fn a_module_on_standard_input_is_checked_as_a_unit_of_its_own() {
 fn a_loose_module_is_reprinted_at_a_units_rungs_and_no_other() {
     let root = temporary("loose-rungs");
     fs::create_dir_all(&root).unwrap();
-    let module = "pub let double(n: /std/Nat) -> /std/Nat =>\n    n + n;\n";
+    let module = "pub def double(n: /std/Nat) -> /std/Nat =>\n    n + n;\n";
     write(&root, "double.crs", module);
 
     for (subject, stdin) in [("double.crs", ""), ("-", module)] {
@@ -100,7 +100,7 @@ fn a_loose_module_is_reprinted_at_a_units_rungs_and_no_other() {
             let printed = stdout(&reprinted);
             assert!(reprinted.status.success(), "{subject} at {name}: {printed}");
             assert!(
-                printed.starts_with("let /double: "),
+                printed.starts_with("def /double: "),
                 "{subject} at {name}: {printed}"
             );
         }
@@ -121,7 +121,7 @@ fn a_loose_module_is_reprinted_at_a_units_rungs_and_no_other() {
 fn a_module_holding_an_unread_item_is_reprinted_with_its_report_beside_it() {
     let root = temporary("unread-rungs");
     fs::create_dir_all(&root).unwrap();
-    let module = "pub let lost: /std/Nat = ;\npub let kept: /std/Nat = 2;\n";
+    let module = "pub def lost: /std/Nat = ;\npub def kept: /std/Nat = 2;\n";
     let rung = |name: &str| {
         let ran = curios(&root, &["wonder", "--stage", name, "-"], module);
         let told = String::from_utf8_lossy(&ran.stderr).into_owned();
@@ -130,14 +130,14 @@ fn a_module_holding_an_unread_item_is_reprinted_with_its_report_beside_it() {
     };
 
     let (text, told, code) = rung("text");
-    assert!(text.starts_with("pub let lost: /std/Nat = ;\n"), "{text}");
-    assert!(text.contains("pub let kept: "), "{text}");
+    assert!(text.starts_with("pub def lost: /std/Nat = ;\n"), "{text}");
+    assert!(text.contains("pub def kept: "), "{text}");
     assert_eq!(code, Some(0));
     assert!(told.contains("└─ [error] <stdin>:1:26"), "{told}");
 
     let (core, told, code) = rung("core");
     assert!(
-        core.starts_with("let /kept: ") && !core.contains("lost"),
+        core.starts_with("def /kept: ") && !core.contains("lost"),
         "{core}"
     );
     assert_eq!(code, Some(0));
@@ -158,7 +158,7 @@ fn an_answer_short_of_a_witness_that_was_not_read_says_so() {
             &root,
             "two.crs",
             &format!(
-                "pub struct One: pub Type {{ value: /std/Nat }}\npub struct Two: pub Type {{ value: /std/Nat }}\nsatisfy /std/Show(One) {{ show(x) => \"one\" }}\n{last}\npub let z: /std/Nat = 1;\n"
+                "pub struct One: pub Type {{ value: /std/Nat }}\npub struct Two: pub Type {{ value: /std/Nat }}\nsatisfy /std/Show(One) {{ show(x) => \"one\" }}\n{last}\npub def z: /std/Nat = 1;\n"
             ),
         );
         let ran = curios(&root, question, "");
@@ -194,7 +194,7 @@ fn an_answer_short_of_a_witness_that_was_not_read_says_so() {
         for (last, more) in [
             ("satisfy /std/Show(Two) { show(x) => \"two\" }", 1),
             ("satisfy /std/Show(Two) { show(x) => \"a\" + 1 }", 1),
-            ("pub let lost: /std/Nat = ;", 0),
+            ("pub def lost: /std/Nat = ;", 0),
         ] {
             let (whole, told) = asked(last, question);
             assert_eq!(whole, short + more, "{question:?}: {last}");
@@ -207,7 +207,7 @@ fn an_answer_short_of_a_witness_that_was_not_read_says_so() {
 #[test]
 fn an_entry_of_declarations_alone_is_refused_for_its_term_by_every_reader() {
     let root = project("termless-entry");
-    write(&root, "app.crs", "pub let w : /std/Str = \"a\";\n");
+    write(&root, "app.crs", "pub def w : /std/Str = \"a\";\n");
     let refusal = "a program closes with one term, the description it performs, and this text ends before one";
 
     let checked = curios(&root, &["check", "app.crs"], "");
@@ -229,7 +229,7 @@ fn a_module_file_is_answered_whatever_its_stem() {
     write(
         &root,
         "my-file.crs",
-        "use /std/{Nat, Test}\n\npub let double(n: Nat) -> Nat =>\n    n * 2;\n\ntest holds =>\n    Test/assert(\"it holds\", true);\n",
+        "use /std/{Nat, Test}\n\npub def double(n: Nat) -> Nat =>\n    n * 2;\n\ntest holds =>\n    Test/assert(\"it holds\", true);\n",
     );
 
     let checked = curios(&root, &["check", "my-file.crs"], "");
@@ -259,7 +259,7 @@ fn a_loose_modules_file_modules_are_named_from_the_root() {
     write(
         &root,
         "util.crs",
-        "pub let word: /std/Str =\n    \"beside\";\n",
+        "pub def word: /std/Str =\n    \"beside\";\n",
     );
     let asked = |path: &str| curios(&root, &["wonder", "--name", path, "main.crs"], "");
 
@@ -277,9 +277,9 @@ fn a_question_about_a_place_narrates_how_its_files_check_ended() {
     write(
         &root,
         "broke.crs",
-        "pub let fine : /std/Nat = 1;\n\npub let wrong : /std/Str = 1;\n",
+        "pub def fine : /std/Nat = 1;\n\npub def wrong : /std/Str = 1;\n",
     );
-    write(&root, "clean.crs", "pub let fine : /std/Nat = 1;\n");
+    write(&root, "clean.crs", "pub def fine : /std/Nat = 1;\n");
 
     for question in [
         ["wonder", "--at", "broke.crs:1:9"],

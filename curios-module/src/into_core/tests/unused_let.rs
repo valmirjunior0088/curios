@@ -35,7 +35,7 @@ fn a_binder_in_the_body_an_arm_of_alternatives_shares_is_reported_once() {
     assert_eq!(
         lints(
             r#"
-        let f(o : Bool) -> Bool =>
+        def f(o : Bool) -> Bool =>
             match o
             | true | false =>
                 let unused = o;
@@ -107,7 +107,7 @@ fn a_declaration_holding_a_goal_reports_no_let() {
     assert_eq!(
         lints(
             r#"
-        let f(n : Type) -> Type =>
+        def f(n : Type) -> Type =>
             let _ = Type;
             ?;
         f
@@ -124,7 +124,7 @@ fn an_unread_structure_with_no_field_is_underlined_at_its_head() {
         underlined(
             r#"
         pub struct Key: pub Type {}
-        pub let opened(k: Key) -> Type =>
+        pub def opened(k: Key) -> Type =>
             let Key { } = k;
             Type;
         Type
@@ -141,7 +141,7 @@ fn a_let_holding_its_value_to_a_constructor_is_elaborations_to_tell() {
         lints(
             r#"
         pub induct Pair: pub Type | pair(Type, Type) end
-        pub let first(p: Pair) -> Type =>
+        pub def first(p: Pair) -> Type =>
             let pair(_, _) = p;
             let pair(a, b) = p;
             a;

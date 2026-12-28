@@ -11,7 +11,7 @@ end
 
 struct /S: pub Type { n: #NatType, ok: /std/Bool/False }
 
-let /At: (n: #NatType) -> Type =
+def /At: (n: #NatType) -> Type =
     (n: #NatType) => #NatType;
 
 ${text}
@@ -30,7 +30,7 @@ fn a_loop(answer: &str, stated: &str) -> String {
     fill!(
         r#"
 #{rec = /f${stated}}
-let /f: (k: #NatType) -> ${answer} =
+def /f: (k: #NatType) -> ${answer} =
     (k: #NatType) => /f(k);
 "#,
         answer,
@@ -84,7 +84,7 @@ fn a_recursion_whose_members_each_state_a_value_is_accepted() {
         (
             "a carrier behind a definition",
             fill!(
-                "let /Held: Type = ${carried};\n${f}",
+                "def /Held: Type = ${carried};\n${f}",
                 carried,
                 f = a_loop_stating("/Held", "(c: /Held) => (k: #NatType) => c")
             ),
@@ -93,11 +93,11 @@ fn a_recursion_whose_members_each_state_a_value_is_accepted() {
             "a member before it",
             r#"
 #{rec = /f, inhabitant = () => (k: #NatType) => 0}
-let /f: (k: #NatType) -> #NatType =
+def /f: (k: #NatType) -> #NatType =
     (k: #NatType) => /g(k);
 
 #{rec = /f, inhabitant = () => /f}
-let /g: (k: #NatType) -> #NatType =
+def /g: (k: #NatType) -> #NatType =
     (k: #NatType) => /f(k);
 "#
             .to_string(),
@@ -106,7 +106,7 @@ let /g: (k: #NatType) -> #NatType =
             "a definition before it",
             fill!(
                 r#"
-let /earlier: (k: #NatType) -> #NatType =
+def /earlier: (k: #NatType) -> #NatType =
     (k: #NatType) => 0;
 ${f}"#,
                 f = a_loop_stating("#NatType", "() => /earlier")
@@ -116,7 +116,7 @@ ${f}"#,
             "a type at the level its declaration binds",
             r#"
 #{rec = /f, universe_context = {parameter_count = 1}, inhabitant = () => (k: #NatType) => {}}
-let /f: (k: #NatType) -> #{level = u} Type =
+def /f: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) => (#{universes = {levels = [u]}} /f)(k);
 "#
             .to_string(),
@@ -158,7 +158,7 @@ fn a_recursion_a_member_of_which_states_no_value_is_refused() {
         (
             "a parameter at what it answers, behind a definition",
             fill!(
-                "let /Not: Type = ${EMPTY};\n${f}",
+                "def /Not: Type = ${EMPTY};\n${f}",
                 EMPTY,
                 f = a_loop_stating(EMPTY, "(c: /Not) => (k: #NatType) => c")
             ),
@@ -224,7 +224,7 @@ fn a_recursion_a_member_of_which_states_no_value_is_refused() {
             "its own member, by its declared name at another instance",
             r#"
 #{rec = /f, universe_context = {parameter_count = 1}, inhabitant = () => #{universes = {levels = [0]}} /f}
-let /f: (k: #NatType) -> #{level = u} Type =
+def /f: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) => (#{universes = {levels = [u]}} /f)(k);
 "#
             .to_string(),
@@ -234,11 +234,11 @@ let /f: (k: #NatType) -> #{level = u} Type =
             "a member after it",
             r#"
 #{rec = /f, inhabitant = () => /g}
-let /f: (k: #NatType) -> #NatType =
+def /f: (k: #NatType) -> #NatType =
     (k: #NatType) => /g(k);
 
 #{rec = /f, inhabitant = () => (k: #NatType) => 0}
-let /g: (k: #NatType) -> #NatType =
+def /g: (k: #NatType) -> #NatType =
     (k: #NatType) => /f(k);
 "#
             .to_string(),
@@ -249,11 +249,11 @@ let /g: (k: #NatType) -> #NatType =
             fill!(
                 r#"
 #{rec = /f, inhabitant = () => /g}
-let /f: (k: #NatType) -> ${EMPTY} =
+def /f: (k: #NatType) -> ${EMPTY} =
     (k: #NatType) => /g(k);
 
 #{rec = /f, inhabitant = () => /f}
-let /g: (k: #NatType) -> ${EMPTY} =
+def /g: (k: #NatType) -> ${EMPTY} =
     (k: #NatType) => /f(k);
 "#,
                 EMPTY
@@ -264,7 +264,7 @@ let /g: (k: #NatType) -> ${EMPTY} =
             "a definition after it",
             fill!(
                 r#"${f}
-let /later: (k: #NatType) -> #NatType =
+def /later: (k: #NatType) -> #NatType =
     (k: #NatType) => 0;
 "#,
                 f = a_loop_stating("#NatType", "() => /later")
@@ -280,7 +280,7 @@ let /later: (k: #NatType) -> #NatType =
             "a value at one of its caller's sorts and not at the other",
             r#"
 #{rec = /f, universe_context = {parameter_count = 1, quality_count = 1}, inhabitant = () => (k: #NatType) => {}}
-let /f: (k: #NatType) -> #{level = u} Sort =
+def /f: (k: #NatType) -> #{level = u} Sort =
     (k: #NatType) => (#{universes = {levels = [u], qualities = [Param(0)]}} /f)(k);
 "#
             .to_string(),
@@ -290,7 +290,7 @@ let /f: (k: #NatType) -> #{level = u} Sort =
             "a level its declaration binds nowhere",
             r#"
 #{rec = /f, universe_context = {parameter_count = 1}, inhabitant = () => (k: #NatType) => #{level = v} Type}
-let /f: (k: #NatType) -> #{level = u + 1} Type =
+def /f: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) => (#{universes = {levels = [u]}} /f)(k);
 "#
             .to_string(),
@@ -312,13 +312,13 @@ let /f: (k: #NatType) -> #{level = u + 1} Type =
 fn an_inhabitant_is_typed_again_where_it_or_what_it_names_has_changed() {
     let base = |type_: &str, body: &str| {
         fill!(
-            "let /base: (k: #NatType) -> ${type_} = (k: #NatType) => ${body};",
+            "def /base: (k: #NatType) -> ${type_} = (k: #NatType) => ${body};",
             type_,
             body
         )
     };
     let baseline = versioned(core_text_module(&fill!(
-        "${base}\n${f}\nlet /later: (k: #NatType) -> #NatType = (k: #NatType) => 0;",
+        "${base}\n${f}\ndef /later: (k: #NatType) -> #NatType = (k: #NatType) => 0;",
         base = base("#NatType", "0"),
         f = a_loop_stating("#NatType", "() => /base")
     )));
@@ -338,7 +338,7 @@ fn an_inhabitant_is_typed_again_where_it_or_what_it_names_has_changed() {
         (
             "another name",
             "base",
-            "let /other: (k: #NatType) -> #NatType = (k: #NatType) => 0;".to_string(),
+            "def /other: (k: #NatType) -> #NatType = (k: #NatType) => 0;".to_string(),
             "other",
             Some(&undeclared as Refused<'_>),
         ),
@@ -385,13 +385,13 @@ induct /Eq(A: Type): (x: A, y: A) -> pub Prop
 | refl(z: A): (z, z)
 end
 
-let /Decided: (b: #BoolType) -> Prop =
+def /Decided: (b: #BoolType) -> Prop =
     (b: #BoolType) => #{node = InductType} /Eq(#BoolType)(b, true);
 
-let /proof: /Decided(${decision}) =
+def /proof: /Decided(${decision}) =
     #{node = Variant} /Eq/refl(@#BoolType, true);
 
-let /empty: (h: /Decided(${decision})) -> #NatType =
+def /empty: (h: /Decided(${decision})) -> #NatType =
     (h: /Decided(${decision})) =>
         #{goal = #NatType, cases = {family = /Eq, stated = #{node = InductType} /Eq(#BoolType)(${decision}, true)}} match h end;
 "#,

@@ -7,9 +7,9 @@ fn over_late(source: &str) -> String {
     fill!(
         r#"
         use /std/{Bool, Nat, Bytes, Byte, List, Io, Parse, Proc, print}
-        let spin(k: Nat, acc: Nat) -> Nat =>
+        def spin(k: Nat, acc: Nat) -> Nat =>
             match k | 0 => acc | j + 1 => spin(j, (acc + j) % 7) end;
-        let late(n: Nat) -> Nat => match spin(100000, 0) | 3 => n | _ => 0 end;
+        def late(n: Nat) -> Nat => match spin(100000, 0) | 3 => n | _ => 0 end;
         ${source}
         "#,
         source
@@ -22,12 +22,12 @@ fn a_closure_built_by_a_call_inside_a_knot_reaches_a_later_member() {
     assert_eq!(
         run(&over_late(
             r#"
-        let wrap(k: Nat, f: (Nat) -> Nat) -> (Nat) -> Nat =>
+        def wrap(k: Nat, f: (Nat) -> Nat) -> (Nat) -> Nat =>
             match k | 0 => f | _ => (n) => f(n) end;
-        let first: (Nat) -> Nat =
+        def first: (Nat) -> Nat =
             wrap(late(1), (n) => match n | 0 => 5 | p + 1 => second(p) end);
-        let second: (Nat) -> Nat = wrap(late(1), (n) => helper(n));
-        let helper(n: Nat) -> Nat => first(n);
+        def second: (Nat) -> Nat = wrap(late(1), (n) => helper(n));
+        def helper(n: Nat) -> Nat => first(n);
         print(Nat/to_str(first(3)))
         "#
         )),
@@ -40,15 +40,15 @@ fn a_closure_built_by_a_call_inside_a_knot_reaches_a_later_member() {
 fn an_initializer_calling_a_function_that_reads_another_value_forces_it_first() {
     for (table, size) in [("a", "z"), ("z", "a")] {
         let declared = [
-            fill!("let ${table}: Nat = build(late(1));", table),
-            fill!("let ${size}: Nat = late(1) + 41;", size),
+            fill!("def ${table}: Nat = build(late(1));", table),
+            fill!("def ${size}: Nat = late(1) + 41;", size),
         ];
         for [first, second] in [[&declared[0], &declared[1]], [&declared[1], &declared[0]]] {
             assert_eq!(
                 run(&over_late(&fill!(
                     r#"
                     ${first}
-                    let build(n: Nat) -> Nat => n + ${size};
+                    def build(n: Nat) -> Nat => n + ${size};
                     ${second}
                     print(Nat/to_str(${table}))
                     "#,
@@ -69,9 +69,9 @@ fn a_value_an_arm_not_taken_reads_is_not_computed() {
     let program = |count: &str| {
         over_late(&fill!(
             r#"
-            let h(b: Bool) -> Nat => match b | true => d | false => 7 end;
-            let d: Nat = Nat/shl(1, late(1) * 200000000000);
-            let main() -> Io({}) =>
+            def h(b: Bool) -> Nat => match b | true => d | false => 7 end;
+            def d: Nat = Nat/shl(1, late(1) * 200000000000);
+            def main() -> Io({}) =>
                 print(Nat/to_str(h(List/length(Proc/args()!) == ${count})));
             main()
             "#,
@@ -94,8 +94,8 @@ fn a_stepper_a_fold_applies_inside_an_initializer_forces_what_it_reads() {
         assert_eq!(
             run(&over_late(&fill!(
                 r#"
-                let ${table}: Nat = List/fold([late(1)], 0, (x, acc) => x + acc + ${size});
-                let ${size}: Nat = late(1) + 40;
+                def ${table}: Nat = List/fold([late(1)], 0, (x, acc) => x + acc + ${size});
+                def ${size}: Nat = late(1) + 40;
                 print(Nat/to_str(${table}))
                 "#,
                 table,
@@ -112,13 +112,13 @@ fn a_value_read_through_a_closure_the_verifier_cannot_see_is_forced() {
     assert_eq!(
         run(&over_late(
             r#"
-        let p: Parse(Bytes, Nat) = Parse/map(Parse/bytes/byte(), (b) => Byte/to_nat(b) + size);
-        let n: Nat =
+        def p: Parse(Bytes, Nat) = Parse/map(Parse/bytes/byte(), (b) => Byte/to_nat(b) + size);
+        def n: Nat =
             match Parse/run(p, 0x[0x01])
             | success(v) => v
             | failure(_) => 0
             end;
-        let size: Nat = late(1) + 40;
+        def size: Nat = late(1) + 40;
         print(Nat/to_str(n))
         "#
         )),
@@ -132,7 +132,7 @@ fn a_value_reading_itself_is_refused_before_it_can_trap() {
     let error = error(
         r#"
         use /std/{Nat, Bytes, Parse, print}
-        let p: Parse(Bytes, Nat) = Parse/or(Parse/map(Parse/bytes/byte(), (_) => 1), Parse/map(p, (n) => n));
+        def p: Parse(Bytes, Nat) = Parse/or(Parse/map(Parse/bytes/byte(), (_) => 1), Parse/map(p, (n) => n));
         match Parse/run(p, 0x[0x01])
         | success(v) => print(Nat/to_str(v))
         | failure(_) => print("0")
@@ -185,37 +185,37 @@ fn an_initializer_is_read_through_the_arm_its_constructed_scrutinee_takes() {
 fn a_read_a_transformation_brings_into_view_refuses_no_program_that_runs() {
     for source in [
         r#"
-        let id(f: (Nat) -> Nat) -> (Nat) -> Nat => f;
-        let n: Nat = id((b) => match b | 0 => n | k + 1 => k + 5 end)(late(1));
+        def id(f: (Nat) -> Nat) -> (Nat) -> Nat => f;
+        def n: Nat = id((b) => match b | 0 => n | k + 1 => k + 5 end)(late(1));
         print(Nat/to_str(n))
         "#,
         r#"
-        let deep(d: Nat, h: (Nat) -> Nat) -> (Nat) -> Nat =>
+        def deep(d: Nat, h: (Nat) -> Nat) -> (Nat) -> Nat =>
             match d
             | 0 => h
             | k + 1 =>
                 let g: (Nat) -> Nat = deep(k, h);
                 match g(1) | 0 => h | j + 1 => g end
             end;
-        let n: Nat = deep(late(0), (b) => match b | 0 => n | k + 1 => k + 5 end)(1);
+        def n: Nat = deep(late(0), (b) => match b | 0 => n | k + 1 => k + 5 end)(1);
         print(Nat/to_str(n))
         "#,
         r#"
         induct Way: Type | direct() | other(Way) end
-        let go(way: Way, h: (Nat) -> Nat, x: Nat) -> Nat =>
+        def go(way: Way, h: (Nat) -> Nat, x: Nat) -> Nat =>
             let f: (Nat) -> Nat =
                 match way
                 | direct() => h
                 | other(rest) => let v = go(rest, h, x); (y) => v + y
                 end;
             f(x);
-        let n: Nat = go(Way/direct(), (b) => match b | 0 => 5 | k + 1 => n + k end, late(0));
+        def n: Nat = go(Way/direct(), (b) => match b | 0 => 5 | k + 1 => n + k end, late(0));
         print(Nat/to_str(n))
         "#,
         r#"
-        let keep(g: () -> Nat) -> Nat => 1;
-        let f: (Io({})) -> Nat = match late(0) | 0 => (_) => 4 | _ => (_) => 5 end;
-        let n: Nat = f(print("never")) + keep(() => n);
+        def keep(g: () -> Nat) -> Nat => 1;
+        def f: (Io({})) -> Nat = match late(0) | 0 => (_) => 4 | _ => (_) => 5 end;
+        def n: Nat = f(print("never")) + keep(() => n);
         print(Nat/to_str(n))
         "#,
     ] {
@@ -229,11 +229,11 @@ fn an_initializer_hands_a_description_on_without_performing_it() {
     let source = over_late(
         r#"
         induct Tag: (Io({})) -> Type | tag(d: Io({})): (d) end
-        let after(x: Nat, d: Io({})) -> Io({}) => d;
-        let keep(g: () -> Nat) -> Nat => 1;
-        let ask(@d: Io({}), f: (Io({})) -> Nat, _: (Nat) -> Tag(d)) -> Nat => f(d);
-        let f: (Io({})) -> Nat = match late(0) | 0 => (_) => 4 | _ => (_) => 5 end;
-        let n: Nat = ask(f, (x) => Tag/tag(after(x, print("never")))) + keep(() => n);
+        def after(x: Nat, d: Io({})) -> Io({}) => d;
+        def keep(g: () -> Nat) -> Nat => 1;
+        def ask(@d: Io({}), f: (Io({})) -> Nat, _: (Nat) -> Tag(d)) -> Nat => f(d);
+        def f: (Io({})) -> Nat = match late(0) | 0 => (_) => 4 | _ => (_) => 5 end;
+        def n: Nat = ask(f, (x) => Tag/tag(after(x, print("never")))) + keep(() => n);
         print(Nat/to_str(n))
         "#,
     );
@@ -249,8 +249,8 @@ fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
             "/n",
             r#"
         use /std/{Nat}
-        let id(f: (Nat) -> Nat) -> (Nat) -> Nat => f;
-        let n: Nat = id((b) => b + n)(1);
+        def id(f: (Nat) -> Nat) -> (Nat) -> Nat => f;
+        def n: Nat = id((b) => b + n)(1);
         /std/print(Nat/to_str(n))
         "#,
         ),
@@ -258,8 +258,8 @@ fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
             "/n",
             r#"
         use /std/{Nat}
-        let id(f: () -> Nat) -> () -> Nat => f;
-        let n: Nat = id(() => n)();
+        def id(f: () -> Nat) -> () -> Nat => f;
+        def n: Nat = id(() => n)();
         /std/print(Nat/to_str(n))
         "#,
         ),
@@ -267,8 +267,8 @@ fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
             "/xs",
             r#"
         use /std/{Nat, List}
-        let id(f: () -> List(Nat)) -> () -> List(Nat) => f;
-        let xs: List(Nat) = id(() => [1, ..xs])();
+        def id(f: () -> List(Nat)) -> () -> List(Nat) => f;
+        def xs: List(Nat) = id(() => [1, ..xs])();
         /std/print(Nat/to_str(List/length(xs)))
         "#,
         ),
@@ -276,8 +276,8 @@ fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
             "/p",
             r#"
         use /std/{Nat}
-        let id(f: () -> {Nat, Nat}) -> () -> {Nat, Nat} => f;
-        let p: {Nat, Nat} = id(() => (1, p.0))();
+        def id(f: () -> {Nat, Nat}) -> () -> {Nat, Nat} => f;
+        def p: {Nat, Nat} = id(() => (1, p.0))();
         /std/print(Nat/to_str(p.0))
         "#,
         ),
@@ -285,7 +285,7 @@ fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
             "/n",
             r#"
         use /std/{Nat, Byte, Parse}
-        let n: Nat =
+        def n: Nat =
             match Parse/run(Parse/map(Parse/bytes/byte(), (b) => Byte/to_nat(b) + n), 0x[0x01])
             | success(v) => v
             | failure(_) => 0

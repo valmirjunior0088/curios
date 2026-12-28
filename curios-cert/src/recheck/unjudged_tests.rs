@@ -23,12 +23,12 @@ fn mismatched(verdicts: &[Refusal], name: &str) -> bool {
 
 /// `E : (x: F(0)) -> False`, a match with no arm, stored before `D : Nat = 0` and `induct F : (n: Nat) -> Type | c() : (D)`, and closed with `E(c())`: the case `c` is excused only where its target `D` clashes with `0`, and `c()` stands at `F(D)`, which is `F(0)` once `D` is defined.
 const A_TARGET_NAMING_A_LATER_DEFINITION: &str = r#"
-let /E : (x: #{node = InductType} /F()(0)) -> /std/Bool/False =
+def /E : (x: #{node = InductType} /F()(0)) -> /std/Bool/False =
     (x: #{node = InductType} /F()(0)) =>
         #{goal = /std/Bool/False, cases = {family = /F}}
         match x
         end;
-let /D : #NatType = 0;
+def /D : #NatType = 0;
 induct /F: (n: #NatType) -> pub Type
 | c(): (/D)
 end
@@ -55,7 +55,7 @@ fn a_case_whose_target_names_a_family_stored_after_the_match_finds_no_entry() {
 
 /// `E : (f: (S) -> Nat, a: S, b: S, h: Holds(f(a) == 0)) -> Holds(f(b) == 0) = h`, stored before `struct S : Prop { n: Nat }` and closed with `E((s) => s.0, S { 0 }, S { 1 }, qed)`, a proof of `Holds(1 == 0)`: `E` reads the sort `S` declares and holds any two of its values one by irrelevance, as an argument is compared at the type its function declares, so a fact about a function of one is a fact about that function of the other.
 const IRRELEVANCE_BEFORE_A_PROP_RECORD: &str = r#"
-let /E : (
+def /E : (
     f: (s: #{node = StructType} /S()) -> #NatType,
     a: #{node = StructType} /S(),
     b: #{node = StructType} /S(),
@@ -93,7 +93,7 @@ fn a_prop_record_read_ahead_of_it_finds_no_entry_and_is_refused_for_its_informat
 
 /// `E : (p: P(5)) -> Bool = match p | mk(b) => b end`, the singleton rung taking a proposition apart into data, stored before `induct P : (n: Nat) -> Prop | mk(b: Bool) : (b)`: `mk`'s one payload is its own target, so the match reads it off the index, a `Nat`, where the payload is a `Bool`.
 const A_SINGLETON_READ_BEFORE_ITS_TARGET_IS_TYPED: &str = r#"
-let /E : (p: #{node = InductType} /P()(5)) -> #BoolType =
+def /E : (p: #{node = InductType} /P()(5)) -> #BoolType =
     (p: #{node = InductType} /P()(5)) =>
         #{goal = #BoolType, cases = {family = /P, stated = #{node = InductType} /P()(5)}}
         match p
@@ -116,7 +116,7 @@ fn a_singleton_read_ahead_of_its_family_finds_no_entry() {
 
 /// `E : Holds((match c(2 + 3, qed) | c(n, h) => n end) == 5) = qed`, stored before `induct F : Type | c(n: Nat, h: True) end`, whose closed run takes `F`'s value apart while `F` states no payload a proof, and closed with `E`, a proof of `True`.
 const A_RUN_BEFORE_THE_MARKS_ARE_STATED: &str = r#"
-let /E : /std/Bool/Holds(
+def /E : /std/Bool/Holds(
     #NatEql(
         #{goal = #NatType, cases = {family = /F}}
         match
@@ -140,7 +140,7 @@ const A_RUN_AFTER_THE_MARKS_ARE_STATED: &str = r#"
 induct /F: pub Type
 | c(n: #NatType, h: #{node = InductType} /std/Bool/True())
 end
-let /E : /std/Bool/Holds(
+def /E : /std/Bool/Holds(
     #NatEql(
         #{goal = #NatType, cases = {family = /F}}
         match
@@ -178,7 +178,7 @@ fn a_run_through_a_family_stored_after_it_finds_no_entry() {
 /// `Cast.{u, v} : (x: Box.{v}) -> Box.{u} = (x) => x`, stored before `induct Box.{u} : Type (u + 1) | box(T: Type u) end`, which carries a vector calling its level irrelevant: admitted, `box(Type 0) : Box.{1}` is read back at `Box.{0}`, which then holds `Type 0` among the types of `Type 0`.
 const A_CAST_BEFORE_THE_VECTOR_IS_FILED: &str = r#"
 #{universe_context = {parameter_count = 2}}
-let /Cast : (x: #{node = InductType, universes = {levels = [v]}} /Box()) -> #{node = InductType, universes = {levels = [u]}} /Box() =
+def /Cast : (x: #{node = InductType, universes = {levels = [v]}} /Box()) -> #{node = InductType, universes = {levels = [u]}} /Box() =
     (x: #{node = InductType, universes = {levels = [v]}} /Box()) => x;
 #{universe_context = {parameter_count = 1}, variances = [Irrelevant]}
 induct /Box: pub
@@ -211,7 +211,7 @@ fn a_comparison_ahead_of_a_family_finds_no_entry() {
 
 /// `E : Type 1 = F.{1, 0}`, stored before `induct F.{u, v | u + 1 <= v} : Type v | mk(A: Type u) end`: admitted, `F.{1, 0}` holds a `Type 1` and stands at `Type 0`.
 const AN_INSTANCE_BEFORE_ITS_SCHEME_IS_JUDGED: &str = r#"
-let /E : #{level = 1} Type = #{node = InductType, universes = {levels = [1, 0]}} /F();
+def /E : #{level = 1} Type = #{node = InductType, universes = {levels = [1, 0]}} /F();
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
 induct /F: pub
     #{level = v}
@@ -236,7 +236,7 @@ fn an_instance_of_a_family_stored_after_it_finds_no_entry() {
 /// `rec loop(x: F) : False = match x | c(f) => loop(f(F)(x)) end`, stored before `induct F : Prop | c(f: (A: Prop) -> (a: A) -> A) end`, and closed with `loop(c((A) => (a) => a))`: the size order reads `f(F)(x)`, an application of a payload of a proposition's case, as a child of `x`, and a payload quantifying over the sort `F` stands at may hand `x` back.
 const A_DESCENT_THROUGH_A_LATER_OVERSIZED_PAYLOAD: &str = r#"
 #{rec = /loop}
-let /loop : (x: #{node = InductType} /F()) -> /std/Bool/False =
+def /loop : (x: #{node = InductType} /F()) -> /std/Bool/False =
     (x: #{node = InductType} /F()) =>
         #{goal = /std/Bool/False, cases = {family = /F}}
         match x

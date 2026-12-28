@@ -10,7 +10,7 @@ fn a_signature_member_is_a_type_under_its_mark() {
         "(_ : Nat, Nat) -> Nat",
         "induct Pos : Type | at(_ : Nat, Nat) end u",
         "induct Fin : (_ : Nat, Nat) -> Type | zero() : (1, 2) end u",
-        "let f(n : Nat, _ : Nat, @m : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; f",
+        "def f(n : Nat, _ : Nat, @m : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; f",
         "satisfy (@A : Type, @_ : Holds(0 < 1), use Show(A)) -> Show(List(A)) { show = f } u",
         "induct Pos : Type | at(n : Nat, Nat, @m : Nat, @_ : Holds(0 < n)) end u",
         "struct Slot(K : Type, @V : Type, use Key(K)) : Type { key : K } u",
@@ -54,7 +54,7 @@ fn a_member_nothing_names_holds_no_name() {
 #[test]
 fn a_definitions_member_is_a_premise_or_has_a_binder() {
     let TopItem::Let(definition) =
-        &"let f(n : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; u"
+        &"def f(n : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; u"
             .parse::<Entrypoint>()
             .unwrap()
             .module
@@ -210,7 +210,7 @@ fn a_refused_form_names_its_rule() {
     for (source, rule) in [
         // Where the site declares.
         (
-            "let f(use d : Show(A), x : A) -> Str => x; u",
+            "def f(use d : Show(A), x : A) -> Str => x; u",
             "a `use` member has no binder",
         ),
         (
@@ -218,7 +218,7 @@ fn a_refused_form_names_its_rule() {
             "a `use` member has no binder",
         ),
         (
-            "let f(@A : Type, use _, x : A) -> Str => x; u",
+            "def f(@A : Type, use _, x : A) -> Str => x; u",
             "`use _` holds a place and states no type",
         ),
         (
@@ -238,23 +238,23 @@ fn a_refused_form_names_its_rule() {
             "a `use` member has no binder",
         ),
         (
-            "let f(x) -> Nat => x; u",
+            "def f(x) -> Nat => x; u",
             "a definition names its plain and `@` parameters",
         ),
         (
-            "let f(n : Nat, Nat) -> Nat => n; u",
+            "def f(n : Nat, Nat) -> Nat => n; u",
             "a definition names its plain and `@` parameters",
         ),
         (
-            "let f(@A, x : A) -> A => x; u",
+            "def f(@A, x : A) -> A => x; u",
             "a definition names its plain and `@` parameters",
         ),
         (
-            "let f(n : Nat, @Holds(0 < n)) -> Nat => n; u",
+            "def f(n : Nat, @Holds(0 < n)) -> Nat => n; u",
             "a definition names its plain and `@` parameters",
         ),
         (
-            "let f(@_, n : Nat) -> Nat => n; u",
+            "def f(@_, n : Nat) -> Nat => n; u",
             "a definition names its plain and `@` parameters",
         ),
         (

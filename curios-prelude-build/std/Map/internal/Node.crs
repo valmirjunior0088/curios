@@ -14,7 +14,7 @@ end
 pub use Node/*
 
 --- The encoding of the first key of the first twig that holds any; nothing where none does.
-pub let first_in(@K: Type, use Hash/Key(K), @V: Type, l: List(Node(K, V))) -> Bytes =>
+pub def first_in(@K: Type, use Hash/Key(K), @V: Type, l: List(Node(K, V))) -> Bytes =>
     match l
     | [] => 0x[]
     | [h, ..r] =>
@@ -26,7 +26,7 @@ pub let first_in(@K: Type, use Hash/Key(K), @V: Type, l: List(Node(K, V))) -> By
     end;
 
 --- The encoding of a node's first key, the one of its first twig that holds any; nothing for an empty node.
-pub let first(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V)) -> Bytes =>
+pub def first(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V)) -> Bytes =>
     match t
     | empty() => 0x[]
     | leaf(k, _) => Hash/hash(k)
@@ -34,15 +34,15 @@ pub let first(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V)) -> Bytes =>
     end;
 
 --- Whether a node's own position, where it has one, is past `c`.
-pub let deeper(@K: Type, @V: Type, t: Node(K, V), c: Nat) -> Bool =>
+pub def deeper(@K: Type, @V: Type, t: Node(K, V), c: Nat) -> Bool =>
     match t | branch(at, _) => c < at | _ => true end;
 
 --- Whether a node holds anything.
-pub let filled(@K: Type, @V: Type, t: Node(K, V)) -> Bool =>
+pub def filled(@K: Type, @V: Type, t: Node(K, V)) -> Bool =>
     match t | empty() => false | _ => true end;
 
 --- How many of a list's twigs hold anything.
-pub let count(@K: Type, @V: Type, l: List(Node(K, V))) -> Nat =>
+pub def count(@K: Type, @V: Type, l: List(Node(K, V))) -> Nat =>
     match l
     | [] => 0
     | [h, ..r] => match h | empty() => count(r) | _ => 1 + count(r) end
@@ -63,14 +63,14 @@ pub struct Branched(Held: Prop, many: Bool): pub Prop {
 }
 
 --- A trie is sound where every branch of it is.
-pub let Sound(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V)) -> Prop =>
+pub def Sound(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V)) -> Prop =>
     match t
     | empty() | leaf(_, _) => True
     | branch(at, tw) => Branched(Twigs(tw.list, at, 0, first_in(tw.list)), 1 < count(tw.list))
     end;
 
 --- The twigs of a branch at `at`, the first at the digit `d`, each where it stands under the branch whose first key is `a`.
-pub let Twigs(
+pub def Twigs(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -85,7 +85,7 @@ pub let Twigs(
     end;
 
 --- One twig, at the digit `d`: nothing, or [`Placed`].
-pub let Twig(
+pub def Twig(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -100,14 +100,14 @@ pub let Twig(
     end;
 
 --- The twig at `i`, empty past the end: what `List/get` reads, total, so a proof may name it at any index.
-pub let pick(@K: Type, @V: Type, l: List(Node(K, V)), i: Nat) -> Node(K, V) =>
+pub def pick(@K: Type, @V: Type, l: List(Node(K, V)), i: Nat) -> Node(K, V) =>
     match l
     | [] => Node/empty()
     | [h, ..r] => match i | 0 => h | j + 1 => pick(r, j) end
     end;
 
 --- `List/get` reads what `pick` names.
-pub let picked(
+pub def picked(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -121,7 +121,7 @@ pub let picked(
     end;
 
 --- Twigs placed from the digit `d` on hold the first of them at `d`.
-pub let picked_first(
+pub def picked_first(
     @K: Type,
     @V: Type,
     h: Node(K, V),
@@ -134,7 +134,7 @@ pub let picked_first(
     Eq/cong((n: Nat) => pick([h, ..r], n), Nat/sub/self(i));
 
 --- The value of the key whose encoding is `k` under `t`: a branch's twig at `k`'s digit there holds it where anything does.
-pub let find(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Option(V) =>
+pub def find(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Option(V) =>
     match t
     | empty() => Option/none()
     | leaf(k0, v0) =>
@@ -148,7 +148,7 @@ pub let find(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Op
     end;
 
 --- A leaf finds its value at its own key's encoding.
-pub let leaf_found(
+pub def leaf_found(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -161,18 +161,18 @@ pub let leaf_found(
     end;
 
 --- The keys under a node, its twigs' in order.
-pub let keys(@K: Type, @V: Type, t: Node(K, V)) -> List(K) =>
+pub def keys(@K: Type, @V: Type, t: Node(K, V)) -> List(K) =>
     match t
     | empty() => []
     | leaf(k, _) => [k]
     | branch(_, tw) => keys_in(tw.list)
     end;
 
-pub let keys_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List(K) =>
+pub def keys_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List(K) =>
     match l | [] => [] | [h, ..r] => [..keys(h), ..keys_in(r)] end;
 
 --- A node that forks past a position forks past every one before it.
-pub let deeper_down(
+pub def deeper_down(
     @K: Type,
     @V: Type,
     t: Node(K, V),
@@ -187,7 +187,7 @@ pub let deeper_down(
     end;
 
 --- A key under a sound node agrees with the node's first key at every position the node forks past.
-pub let within(
+pub def within(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -211,7 +211,7 @@ pub let within(
     end;
 
 --- A key under twigs placed under a branch's first key `a` agrees with it below the branch's position, and has the digit of the twig holding it there.
-pub let within_in(
+pub def within_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -255,7 +255,7 @@ pub let within_in(
     end;
 
 --- A key under a sound node is found.
-pub let found(
+pub def found(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -284,7 +284,7 @@ pub let found(
     end;
 
 --- A key under twigs placed from the digit `d` on stands past `d`, and the twig its digit picks finds it.
-pub let found_in(
+pub def found_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -333,7 +333,7 @@ pub let found_in(
     end;
 
 --- A walk by an encoding whose digit at `c` is not the one every key of a sound node has there, `c` a position the node forks past, finds nothing.
-pub let missing(
+pub def missing(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -373,7 +373,7 @@ pub let missing(
     end;
 
 --- No twig placed under a branch whose first key is `a`, `c` before the branch's position, finds an encoding whose digit at `c` is not `a`'s.
-pub let missing_in(
+pub def missing_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -420,7 +420,7 @@ pub let missing_in(
     end;
 
 --- What `pick` reads of a list updated at `i`: what was written at `i`, and what was there everywhere else.
-pub let pick_set(
+pub def pick_set(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -445,11 +445,11 @@ pub let pick_set(
     end;
 
 --- One for a twig that holds anything, none for an empty one.
-pub let present(@K: Type, @V: Type, h: Node(K, V)) -> Nat =>
+pub def present(@K: Type, @V: Type, h: Node(K, V)) -> Nat =>
     match h | empty() => 0 | _ => 1 end;
 
 --- An update at `i` counts what it writes in place of what was there.
-pub let count_set(
+pub def count_set(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -476,7 +476,7 @@ pub let count_set(
     end;
 
 --- The twig at `i` of twigs placed from the digit `d` stands at the digit `d + i`.
-pub let twig_at(
+pub def twig_at(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -497,7 +497,7 @@ pub let twig_at(
     end;
 
 --- Twigs placed from the digit `d`, one updated at `i` with a twig that stands at `d + i`, are placed.
-pub let twigs_set(
+pub def twigs_set(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -521,7 +521,7 @@ pub let twigs_set(
     end;
 
 --- Twigs that hold nothing stand under anything.
-pub let vacant(
+pub def vacant(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -541,7 +541,7 @@ pub let vacant(
     end;
 
 --- A twig placed under one first key below the branch's position is placed under another that agrees with the first there.
-pub let twig_moved(
+pub def twig_moved(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -570,7 +570,7 @@ pub let twig_moved(
     end;
 
 --- Twigs placed under one first key are placed under another that agrees with it below the branch's position.
-pub let moved(
+pub def moved(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -589,7 +589,7 @@ pub let moved(
     end;
 
 --- The first key of twigs that hold anything agrees below the branch's position with the first key they are placed under.
-pub let first_agrees(
+pub def first_agrees(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -612,7 +612,7 @@ pub let first_agrees(
     end;
 
 --- A sound twig is sound, empty or not.
-pub let twig_sound(
+pub def twig_sound(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -628,7 +628,7 @@ pub let twig_sound(
     end;
 
 --- That `n` answers `x` at the encoding `k`, and at every other what `t` answers: what a node that may stand where `t` did says once the key encoding to `k` is set to `x`.
-pub let Answers(
+pub def Answers(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -642,7 +642,7 @@ pub let Answers(
         match k == j | true => x | false => find(t, j) end);
 
 --- A node that answers `x` at `k` finds `x` there, an encoding being equal to itself.
-pub let answered(
+pub def answered(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -671,7 +671,7 @@ pub struct Stands(@K: Type, use Hash/Key(K), @V: Type, n: Node(K, V), t: Node(K,
 }
 
 --- Sixteen empty twigs.
-pub let empties(@K: Type, @V: Type) -> List/Sized(Node(K, V), 16) =>
+pub def empties(@K: Type, @V: Type) -> List/Sized(Node(K, V), 16) =>
     List/Sized {
         list =
             [
@@ -693,7 +693,7 @@ pub let empties(@K: Type, @V: Type) -> List/Sized(Node(K, V), 16) =>
                 Node/empty()] };
 
 --- What `pick` reads of twigs that hold nothing: nothing.
-pub let pick_vacant(
+pub def pick_vacant(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -711,7 +711,7 @@ pub let pick_vacant(
     end;
 
 --- A twig that holds something and states [`Placed`] stands where it is.
-pub let placing(
+pub def placing(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -728,7 +728,7 @@ pub let placing(
     end;
 
 --- A twig holding something is [`Placed`].
-pub let placed_of(
+pub def placed_of(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -745,7 +745,7 @@ pub let placed_of(
     end;
 
 --- A node that may stand where a twig stood stands where the twig did.
-pub let restand(
+pub def restand(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -773,7 +773,7 @@ pub let restand(
             agree(j, under) => Eq/trans(held.agree(j, prove()), old.agree(j, under)) });
 
 --- A sound branch with one twig updated to a node that stands at its digit and holds something may stand where the branch did.
-pub let branch_stands(
+pub def branch_stands(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -830,7 +830,7 @@ pub let branch_stands(
                         Eq/sym(first_agrees(l, at, 0, a, sound.twigs, old_some, j, prove()))) } };
 
 --- A run apart from a second at a position is apart at it from a third that agrees with the second through it.
-pub let rebased(
+pub def rebased(
     k: Bytes,
     f: Bytes,
     a: Bytes,
@@ -841,7 +841,7 @@ pub let rebased(
     turned(a, k, c, reheaded(f, a, k, c, turned(k, f, c, apart), agree));
 
 --- Updating the twig `k`'s digit picks to a node that answers `x` at `k` gives a branch that answers `x` at `k`: an encoding with another digit there finds what it found before, and is not `k`.
-pub let branch_answers(
+pub def branch_answers(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -888,7 +888,7 @@ pub let branch_answers(
         end;
 
 --- A leaf whose key encodes to `k`, its value rewritten to `v`, answers `v` at `k` in its own place.
-pub let leaf_answers(
+pub def leaf_answers(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -903,7 +903,7 @@ pub let leaf_answers(
         match k == j | true | false => Eq/refl() end;
 
 --- A leaf of `key`, whose encoding is `k`, answers its value at `k` in an empty node's place.
-pub let vacant_answers(
+pub def vacant_answers(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -917,7 +917,7 @@ pub let vacant_answers(
         Eq/refl();
 
 --- The twigs of a wedge: `h` at `d`, the leaf of `key` at its encoding's digit at `c`, and nothing elsewhere.
-pub let wedge_vec(
+pub def wedge_vec(
     @K: Type,
     @V: Type,
     c: Nat,
@@ -932,7 +932,7 @@ pub let wedge_vec(
     List/Sized/set(List/Sized/set(empties(), d, h), digit(k, c), Node/leaf(key, v));
 
 --- The leaf of `key`, whose encoding is `k`, wedged in beside `h` at the position `c`, `h` at its first key's digit `d` there.
-pub let wedge(
+pub def wedge(
     @K: Type,
     @V: Type,
     c: Nat,
@@ -968,7 +968,7 @@ pub struct Wedging(
 }
 
 -- The twigs of a wedge, placed under `k`.
-let wedge_twigs(
+def wedge_twigs(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1018,7 +1018,7 @@ let wedge_twigs(
         twig_leaf);
 
 -- A wedge holds two twigs.
-let wedge_count(
+def wedge_count(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1063,7 +1063,7 @@ let wedge_count(
     end;
 
 --- A wedge's first key agrees with the wedged key below the position it was wedged at.
-pub let wedge_first(
+pub def wedge_first(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1084,7 +1084,7 @@ pub let wedge_first(
     first_agrees(wedge_vec(c, d, h, key, k, v).list, c, 0, k, twigs, prove(), j, under);
 
 --- A leaf of `key`, whose encoding is `k`, wedged in beside a sound node it parts from at `c`, the node forking past `c` and at the digit `d` there, is sound.
-pub let wedged(
+pub def wedged(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1115,7 +1115,7 @@ pub let wedged(
         many = two };
 
 --- A leaf for `key`, encoded `k`, wedged beside a sound node it parts from at `c`, the node forking past `c`, answers `key`'s value at `k`: an encoding with the leaf's digit at `c` is not the node's, and one with another digit is not `k`.
-pub let wedge_answers(
+pub def wedge_answers(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1204,7 +1204,7 @@ pub let wedge_answers(
         end;
 
 --- The first key of twigs placed from the digit `d` that hold anything stands past `d`, and the twig its digit picks holds something.
-pub let first_filled(
+pub def first_filled(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1261,7 +1261,7 @@ pub induct Inserted(K: Type, use Hash/Key(K), V: Type, t: Node(K, V), k: Bytes, 
 end
 
 --- The twig a sound branch holds at `k`'s digit, standing at that digit under the branch.
-pub let keyed_twig(
+pub def keyed_twig(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1293,7 +1293,7 @@ pub struct Replacing(
 }
 
 --- A sound branch whose twig at `k`'s digit is updated to a node replacing that twig replaces the branch.
-pub let branch_replacing(
+pub def branch_replacing(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1335,7 +1335,7 @@ pub let branch_replacing(
                 match picked(l, i, @prove()) | refl() => answers end) };
 
 --- A branch whose twig at `i` is updated to the node that twig is is the branch.
-pub let branch_kept(
+pub def branch_kept(
     @K: Type,
     @V: Type,
     at: Nat,
@@ -1352,7 +1352,7 @@ pub let branch_kept(
         List/Sized/eq_of_list(List/Sized/set(tw, i, n), tw, kept));
 
 --- `v` at `k` under a leaf of `k0`: the leaf's value replaced where its key encodes as `k`, and the leaf parted from `k` where the two encodings first differ otherwise.
-let leaf_inserted(
+def leaf_inserted(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1395,7 +1395,7 @@ let leaf_inserted(
     end;
 
 --- `key` at `v` under a sound branch whose twig at `k`'s digit holds nothing: the twig takes the key's leaf where the key agrees with the branch's first key below the branch's position, and the branch parts from the key above it otherwise.
-let vacant_inserted(
+def vacant_inserted(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1466,7 +1466,7 @@ let vacant_inserted(
     end;
 
 --- `key` at `v` under a sound branch whose twig at `k`'s digit parted from the key below the branch's position, coming back as `n2` with the value as `v2`: the key's leaf is wedged in beside the twig there.
-let wedged_inserted(
+def wedged_inserted(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1537,7 +1537,7 @@ let wedged_inserted(
         @True/qed());
 
 --- `v` at `k` under a sound branch whose twig at `k`'s digit parted from the key at or above the branch's position, coming back as `n2` with the value as `v2`: the branch parts from the key there too, and both come back as they were.
-let parted_above(
+def parted_above(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1594,7 +1594,7 @@ let parted_above(
             small_d = small_d });
 
 --- A node that holds nothing is the empty one.
-pub let unfilled(
+pub def unfilled(
     @K: Type,
     @V: Type,
     h: Node(K, V),
@@ -1607,7 +1607,7 @@ pub let unfilled(
 
 -- One descent: a branch reads the twig at `k`'s digit, inserts under it, and updates its twigs at that digit with what comes back, which writes the twigs in place where nothing else holds them. A twig that holds nothing is met before the descent, so the branch's other twigs are looked into only where nothing is written yet: it takes the key's leaf where the key agrees with the branch's first key below the branch's position, and the branch parts from the key above it otherwise; the node and the value come back through the answer where the key's leaf is still to be wedged, so no caller holds either across the call.
 --- `key` under the sound node `t`, which holds something, at `v`, where `k` is `key`'s encoding, computed once by the caller; a leaf's is derived here, where it is compared.
-pub let insert(
+pub def insert(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1725,7 +1725,7 @@ pub let insert(
     end;
 
 --- That nothing is left of `t` once the key encoding to `k` goes: `t` answers nothing at any other encoding.
-pub let Gone(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Prop =>
+pub def Gone(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Prop =>
     (
         j: Bytes,
     ) -> Eq()(
@@ -1744,7 +1744,7 @@ pub induct Removed(K: Type, use Hash/Key(K), V: Type, t: Node(K, V), k: Bytes): 
 end
 
 -- A leaf whose key encodes to `k` is all there was.
-let leaf_gone(
+def leaf_gone(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1758,7 +1758,7 @@ let leaf_gone(
         match k == j | true | false => Eq/refl() end;
 
 -- A leaf whose key does not encode to `k` answers nothing at `k`.
-let leaf_absent(
+def leaf_absent(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1779,7 +1779,7 @@ let leaf_absent(
         end;
 
 --- The first twig that holds anything; nothing where none does.
-pub let lone(@K: Type, @V: Type, l: List(Node(K, V))) -> Node(K, V) =>
+pub def lone(@K: Type, @V: Type, l: List(Node(K, V))) -> Node(K, V) =>
     match l
     | [] => Node/empty()
     | [h, ..r] =>
@@ -1787,7 +1787,7 @@ pub let lone(@K: Type, @V: Type, l: List(Node(K, V))) -> Node(K, V) =>
     end;
 
 --- The first twig that holds anything is the one the first key's digit picks, and holds something.
-pub let lone_at(
+pub def lone_at(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1821,7 +1821,7 @@ pub let lone_at(
     end;
 
 --- Of twigs that hold one thing, every twig but the one that does is empty.
-pub let only_one(
+pub def only_one(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -1872,7 +1872,7 @@ pub let only_one(
     end;
 
 --- A branch whose twigs hold one thing finds what that twig finds.
-pub let collapsed(
+pub def collapsed(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1920,7 +1920,7 @@ pub let collapsed(
     end;
 
 --- The one twig `left` holds of what a branch's twigs `tw` were may stand where the branch did.
-pub let lone_stands(
+pub def lone_stands(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -1951,7 +1951,7 @@ pub let lone_stands(
                 agree(j, within) => placed.agree(j, prove()) } };
 
 -- A count one twig short of one above one, and below two, is one.
-let exactly_one(
+def exactly_one(
     x: Nat,
     p: Nat,
     c: Nat,
@@ -1963,11 +1963,11 @@ let exactly_one(
     prove();
 
 --- A twig is counted once at most.
-pub let present_small(@K: Type, @V: Type, h: Node(K, V)) -> Holds(present(h) <= 1) =>
+pub def present_small(@K: Type, @V: Type, h: Node(K, V)) -> Holds(present(h) <= 1) =>
     match h | empty() | leaf(_, _) | branch(_, _) => True/qed() end;
 
 --- A sound branch one of whose twigs empties, two twigs still holding something, may stand where the branch did.
-pub let branch_emptied(
+pub def branch_emptied(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2007,7 +2007,7 @@ pub let branch_emptied(
                         Eq/sym(first_agrees(l, at, 0, a, sound.twigs, old_some, j, prove()))) } };
 
 --- What is left of a sound branch whose twig at `k`'s digit came back as it was, the key absent from it: the branch as it was, which answers nothing at `k`.
-let absent_removed(
+def absent_removed(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2052,7 +2052,7 @@ let absent_removed(
                     match picked(l, i, @prove()) | refl() => answers end))));
 
 --- What is left of a sound branch whose twig at `k`'s digit held that key alone: the one twig left standing as the branch where one is left, and the branch with that twig emptied otherwise.
-let emptied_removed(
+def emptied_removed(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2109,7 +2109,7 @@ let emptied_removed(
 
 -- One descent, as [`insert`]'s: a branch reads the twig at `k`'s digit, removes under it, and updates its twigs at that digit with what is left. A branch left with one twig that holds anything stands as that twig.
 --- The sound node `t` without the key whose encoding is `k`.
-pub let remove(
+pub def remove(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2147,14 +2147,14 @@ pub let remove(
     end;
 
 --- Over the entries in the order of their keys, with `f(key, value, acc)`: each twig's in turn.
-pub let fold(@K: Type, @V: Type, @A: Type, t: Node(K, V), acc: A, f: (K, V, A) -> A) -> A =>
+pub def fold(@K: Type, @V: Type, @A: Type, t: Node(K, V), acc: A, f: (K, V, A) -> A) -> A =>
     match t
     | empty() => acc
     | leaf(k, v) => f(k, v, acc)
     | branch(_, tw) => fold_in(tw.list, acc, f)
     end;
 
-pub let fold_in(
+pub def fold_in(
     @K: Type,
     @V: Type,
     @A: Type,
@@ -2166,7 +2166,7 @@ pub let fold_in(
 
 -- Keys are compared by their encodings, which `Hash/Key`'s law makes equality, so a map's own dictionary is all that equality of maps asks of its keys. A value is compared where the trie holds it, a leaf's own payload, so a family whose values are maps of itself descends through this as it does through a list's equality.
 --- Whether two nodes are alike: one shape, each leaf's key encoded alike and its value `==`. A trie is a function of its entries, so two sound nodes are alike exactly where they hold the same keys at values that are `==`.
-pub let same(
+pub def same(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2188,7 +2188,7 @@ pub let same(
         end
     end;
 
-pub let same_in(
+pub def same_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2204,7 +2204,7 @@ pub let same_in(
 
 -- By recursion on both nodes: two nodes [`same`] holds alike are at one case, a leaf's keys one by [`Hash/Key/same`] and its values by the values' own law, and a branch's twigs one by one.
 --- Two nodes that are alike are one node.
-pub let eq_of_same(
+pub def eq_of_same(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2249,7 +2249,7 @@ pub let eq_of_same(
         end
     end;
 
-pub let eq_of_same_in(
+pub def eq_of_same_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2276,7 +2276,7 @@ pub let eq_of_same_in(
     end;
 
 --- A node is alike to itself.
-pub let same_refl(
+pub def same_refl(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2296,7 +2296,7 @@ pub let same_refl(
         Bool/and/both(at == at, same_in(t.list, t.list), Eql/Lawful/refl(at), same_refl_in(t.list))
     end;
 
-pub let same_refl_in(
+pub def same_refl_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2310,7 +2310,7 @@ pub let same_refl_in(
     end;
 
 --- `f` on every value, the keys and the branches as they were.
-pub let map(@K: Type, @V: Type, @W: Type, t: Node(K, V), f: (V) -> W) -> Node(K, W) =>
+pub def map(@K: Type, @V: Type, @W: Type, t: Node(K, V), f: (V) -> W) -> Node(K, W) =>
     match t
     | empty() => Node/empty()
     | leaf(k, v) => Node/leaf(k, f(v))
@@ -2320,18 +2320,18 @@ pub let map(@K: Type, @V: Type, @W: Type, t: Node(K, V), f: (V) -> W) -> Node(K,
     end;
 
 --- The keys under a node appended to `acc`, in order: [`keys`] by one walk that builds its answer from the back.
-pub let collect(@K: Type, @V: Type, t: Node(K, V), acc: List(K)) -> List(K) =>
+pub def collect(@K: Type, @V: Type, t: Node(K, V), acc: List(K)) -> List(K) =>
     match t
     | empty() => acc
     | leaf(k, _) => [..acc, k]
     | branch(_, tw) => collect_in(tw.list, acc)
     end;
 
-pub let collect_in(@K: Type, @V: Type, l: List(Node(K, V)), acc: List(K)) -> List(K) =>
+pub def collect_in(@K: Type, @V: Type, l: List(Node(K, V)), acc: List(K)) -> List(K) =>
     match l | [] => acc | [h, ..r] => collect_in(r, collect(h, acc)) end;
 
 --- The walk leaves the node's keys behind what it began with.
-pub let collected(
+pub def collected(
     @K: Type,
     @V: Type,
     t: Node(K, V),
@@ -2343,7 +2343,7 @@ pub let collected(
     | branch(_, tw) => collected_in(tw.list, acc)
     end;
 
-pub let collected_in(
+pub def collected_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2360,18 +2360,18 @@ pub let collected_in(
     end;
 
 --- The entries under a node, in the order of their keys.
-pub let entries(@K: Type, @V: Type, t: Node(K, V)) -> List({K, V}) =>
+pub def entries(@K: Type, @V: Type, t: Node(K, V)) -> List({K, V}) =>
     match t
     | empty() => []
     | leaf(k, v) => [(k, v)]
     | branch(_, tw) => entries_in(tw.list)
     end;
 
-pub let entries_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List({K, V}) =>
+pub def entries_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List({K, V}) =>
     match l | [] => [] | [h, ..r] => [..entries(h), ..entries_in(r)] end;
 
 --- Appending each entry in turn leaves the node's entries behind what the walk began with.
-pub let listed(
+pub def listed(
     @K: Type,
     @V: Type,
     t: Node(K, V),
@@ -2383,7 +2383,7 @@ pub let listed(
     | branch(_, tw) => listed_in(tw.list, acc)
     end;
 
-pub let listed_in(
+pub def listed_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2402,7 +2402,7 @@ pub let listed_in(
     end;
 
 --- Twigs with their values rewritten keep their first key.
-pub let map_first_in(
+pub def map_first_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2421,7 +2421,7 @@ pub let map_first_in(
     end;
 
 --- A node with its values rewritten keeps its first key.
-pub let map_first(
+pub def map_first(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2435,7 +2435,7 @@ pub let map_first(
     end;
 
 -- Rewriting values counts the twigs that hold anything as before.
-let map_count(
+def map_count(
     @K: Type,
     @V: Type,
     @W: Type,
@@ -2452,7 +2452,7 @@ let map_count(
     end;
 
 --- A sound node with its values rewritten is sound.
-pub let mapped(
+pub def mapped(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2475,7 +2475,7 @@ pub let mapped(
     end;
 
 -- `f` is second here as it is in `mapped`: what a recursion between the two does with it is followed only where each hands it on at its own place, and a recursion that goes through `map` is shown to end by that.
-pub let mapped_in(
+pub def mapped_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2513,7 +2513,7 @@ pub let mapped_in(
     end;
 
 --- A node with its values rewritten finds what it found, rewritten.
-pub let mapped_find(
+pub def mapped_find(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2537,7 +2537,7 @@ pub let mapped_find(
     end;
 
 --- A key under a twig standing at the digit `d` has that digit at the branch's position.
-pub let twig_digit(
+pub def twig_digit(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2557,7 +2557,7 @@ pub let twig_digit(
     end;
 
 --- A key under a twig agrees with the branch's first key below the branch's position.
-pub let twig_agree(
+pub def twig_agree(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2582,7 +2582,7 @@ pub let twig_agree(
     end;
 
 --- A key under a twig is before every key under the twigs after it, as `Bytes/ord` reads their encodings: the two are apart at the branch's position, where the first has the lesser digit.
-pub let across(
+pub def across(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2613,7 +2613,7 @@ pub let across(
         prove());
 
 --- The keys under a sound node are in strict order, each before every one after it.
-pub let ascending(
+pub def ascending(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2627,7 +2627,7 @@ pub let ascending(
     end;
 
 --- The keys under placed twigs are in strict order.
-pub let ascending_in(
+pub def ascending_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2655,14 +2655,14 @@ pub let ascending_in(
     end;
 
 --- The entry of the least key, the first twig's that holds any; none of an empty node.
-pub let least(@K: Type, @V: Type, t: Node(K, V)) -> Option({K, V}) =>
+pub def least(@K: Type, @V: Type, t: Node(K, V)) -> Option({K, V}) =>
     match t
     | empty() => Option/none()
     | leaf(k, v) => Option/some((k, v))
     | branch(_, tw) => least_in(tw.list)
     end;
 
-pub let least_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
+pub def least_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
     match l
     | [] => Option/none()
     | [h, ..r] =>
@@ -2670,14 +2670,14 @@ pub let least_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
     end;
 
 --- The entry of the greatest key, the last twig's that holds any; none of an empty node.
-pub let greatest(@K: Type, @V: Type, t: Node(K, V)) -> Option({K, V}) =>
+pub def greatest(@K: Type, @V: Type, t: Node(K, V)) -> Option({K, V}) =>
     match t
     | empty() => Option/none()
     | leaf(k, v) => Option/some((k, v))
     | branch(_, tw) => greatest_in(tw.list)
     end;
 
-pub let greatest_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
+pub def greatest_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
     match l
     | [] => Option/none()
     | [h, ..r] =>
@@ -2688,7 +2688,7 @@ pub let greatest_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =
     end;
 
 --- A node holding a key has a least and a greatest entry.
-pub let held(
+pub def held(
     @K: Type,
     @V: Type,
     t: Node(K, V),
@@ -2701,7 +2701,7 @@ pub let held(
     | branch(_, tw) => held_in(tw.list, x, i)
     end;
 
-pub let held_in(
+pub def held_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2733,7 +2733,7 @@ pub let held_in(
     end;
 
 --- The least entry's key is a key under the node.
-pub let least_among(
+pub def least_among(
     @K: Type,
     @V: Type,
     t: Node(K, V),
@@ -2747,7 +2747,7 @@ end =>
     | branch(_, tw) => least_among_in(tw.list)
     end;
 
-pub let least_among_in(
+pub def least_among_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2769,7 +2769,7 @@ end =>
     end;
 
 --- The greatest entry's key is a key under the node.
-pub let greatest_among(
+pub def greatest_among(
     @K: Type,
     @V: Type,
     t: Node(K, V),
@@ -2783,7 +2783,7 @@ end =>
     | branch(_, tw) => greatest_among_in(tw.list)
     end;
 
-pub let greatest_among_in(
+pub def greatest_among_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2805,7 +2805,7 @@ end =>
     end;
 
 -- A key is at or below itself.
-let le_self(
+def le_self(
     @K: Type,
     use Hash/Key(K),
     k: K,
@@ -2813,7 +2813,7 @@ let le_self(
     Eq/subst((r: Ordering) => Holds(Ordering/is_le(r)), Eq/sym(Ord/refl(k)), True/qed());
 
 -- A key before another by their encodings is at or below it.
-let le_of_before(
+def le_of_before(
     @K: Type,
     use Hash/Key(K),
     x: K,
@@ -2826,7 +2826,7 @@ let le_of_before(
         True/qed());
 
 --- No key under a sound node is below its least entry's.
-pub let least_below(
+pub def least_below(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2850,7 +2850,7 @@ end =>
     | branch(at, tw) => least_below_in(tw.list, at, 0, first_in(tw.list), sound.twigs, x, i)
     end;
 
-pub let least_below_in(
+pub def least_below_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2889,7 +2889,7 @@ end =>
     end;
 
 --- No key under a sound node is above its greatest entry's.
-pub let greatest_above(
+pub def greatest_above(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2913,7 +2913,7 @@ end =>
     | branch(at, tw) => greatest_above_in(tw.list, at, 0, first_in(tw.list), sound.twigs, x, i)
     end;
 
-pub let greatest_above_in(
+pub def greatest_above_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2963,7 +2963,7 @@ end =>
     end;
 
 --- What twigs answer at `k` asked in turn, each's combined by `f` with what came before it, from `r`.
-pub let folded(
+pub def folded(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2976,7 +2976,7 @@ pub let folded(
     match l | [] => r | [h, ..t] => folded(t, k, f, f(find(h, k), r)) end;
 
 --- A twig standing at a digit other than `k`'s at the branch's position finds nothing at `k`.
-pub let twig_miss(
+pub def twig_miss(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3009,7 +3009,7 @@ pub let twig_miss(
     end;
 
 --- Twigs placed past `k`'s digit answer nothing at `k`, so a combination `none` leaves as it was leaves what came before.
-pub let all_miss(
+pub def all_miss(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3038,11 +3038,11 @@ pub let all_miss(
     end;
 
 -- A number at or past another and not it is past it.
-let strictly(a: Nat, b: Nat, le: Holds(a <= b), other: Holds(b != a)) -> Holds(a < b) =>
+def strictly(a: Nat, b: Nat, le: Holds(a <= b), other: Holds(b != a)) -> Holds(a < b) =>
     prove();
 
 --- What placed twigs answer at `k` asked in turn, by a combination that `none` leaves as it was, is what the twig at `k`'s digit answers, combined with what came before them all.
-pub let either_in(
+pub def either_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3095,7 +3095,7 @@ pub let either_in(
     end;
 
 --- The key of an entry is a key.
-pub let entry_key(
+pub def entry_key(
     @K: Type,
     @V: Type,
     t: Node(K, V),
@@ -3114,7 +3114,7 @@ pub let entry_key(
     | branch(_, tw) => entry_key_in(tw.list, e, i)
     end;
 
-pub let entry_key_in(
+pub def entry_key_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -3132,7 +3132,7 @@ pub let entry_key_in(
     end;
 
 --- An entry of a sound node is found at its key, with its value.
-pub let entry_found(
+pub def entry_found(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3158,7 +3158,7 @@ pub let entry_found(
             entry_found_in(tw.list, at, 0, first_in(tw.list), sound.twigs, e, i))
     end;
 
-pub let entry_found_in(
+pub def entry_found_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3195,7 +3195,7 @@ pub let entry_found_in(
     end;
 
 --- An entry of the twig at an index is an entry of the twigs.
-pub let entry_lift(
+pub def entry_lift(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -3213,7 +3213,7 @@ pub let entry_lift(
     end;
 
 --- What a node finds at a key's encoding is an entry of it, at that key.
-pub let found_entry(
+pub def found_entry(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3251,7 +3251,7 @@ pub let found_entry(
     end;
 
 --- A key found under a node is one of its keys.
-pub let found_key(
+pub def found_key(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3265,7 +3265,7 @@ pub let found_key(
     end;
 
 --- A sound node that holds anything holds a key, which `then` is handed.
-pub let node_key(
+pub def node_key(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3283,7 +3283,7 @@ pub let node_key(
     end;
 
 --- Placed twigs some of which hold anything hold a key at or past their first digit, which `then` is handed.
-pub let one_key(
+pub def one_key(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3329,7 +3329,7 @@ pub let one_key(
     end;
 
 --- Placed twigs two of which hold anything hold two keys whose digits at the branch's position differ, which `then` is handed.
-pub let two_keys(
+pub def two_keys(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3408,7 +3408,7 @@ pub let two_keys(
     end;
 
 -- A key a leaf finds is the leaf's own, by its encoding.
-let leaf_code(
+def leaf_code(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3423,7 +3423,7 @@ let leaf_code(
     end;
 
 -- Two keys of a sound node, apart at a position the node forks past, are no keys of one node.
-let not_past(
+def not_past(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3444,7 +3444,7 @@ let not_past(
     prove();
 
 -- A key one node finds, another that finds alike finds.
-let carried_find(
+def carried_find(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3458,7 +3458,7 @@ let carried_find(
     f;
 
 --- A sound node holding something finds no key alike an empty node: each of its keys is found under it, and nothing under the empty one.
-let empty_against(
+def empty_against(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3472,7 +3472,7 @@ let empty_against(
         end);
 
 --- A sound branch finds no keys alike a leaf: it holds two keys whose digits at its position differ, and both would be the leaf's one key.
-let leaf_against(
+def leaf_against(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3515,7 +3515,7 @@ let leaf_against(
             prove());
 
 --- A sound branch finds no keys alike a sound node forking past its position: two of its keys apart there would be keys of that node, which agree there.
-let shallower(
+def shallower(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3564,7 +3564,7 @@ let shallower(
 
 -- A sound branch's position is the first its keys differ at, which the keys alone decide, so two such branches stand at one position, and a key's twig there finds what the branch does; an empty node finds nothing, a leaf one key, and a branch two keys at least.
 --- Two sound nodes that find alike at every key's encoding are one node.
-pub let canonical(
+pub def canonical(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3670,7 +3670,7 @@ pub let canonical(
     end;
 
 --- Two lists of placed twigs of one length, whose twigs at each key's digit find alike at that key, are one list.
-pub let canonical_in(
+pub def canonical_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,

@@ -12,12 +12,12 @@ fn a_goal_mentioning_a_type_param_lowers() {
     // `pick` is polymorphic in `A`, and the `match c` has nothing expected of it. Its goal metavariable is solved to `A` — a binder local to `pick`'s telescope. zonk must realign that solution to the enclosing binders when it splices it back in; otherwise `A` dangles as a free var after the module is re-closed and `erase` rejects it with `unbound variable`. Guards zonk's binder realignment.
     let source = r#"
         use /std/{Bool}
-        let pick(A : Type, a : A, b : A, c : Bool) -> A =>
+        def pick(A : Type, a : A, b : A, c : Bool) -> A =>
             match c
             | false => a
             | true => b
             end;
-        let subject : /std/Nat = pick(/std/Nat, 1, 2, true);
+        def subject : /std/Nat = pick(/std/Nat, 1, 2, true);
         /std/Io/pure(())
     "#;
 
@@ -41,9 +41,9 @@ fn checked_constructor_postpones_a_tuple_under_a_holed_type_arg() {
     let source = r#"
         use /std/{Result}
         use /std/{Nat}
-        let f(a : Nat) -> Result(Nat, { Nat, Nat }) =>
+        def f(a : Nat) -> Result(Nat, { Nat, Nat }) =>
             Result/success((a, a));
-        let r : Result(Nat, { Nat, Nat }) = f(7);
+        def r : Result(Nat, { Nat, Nat }) = f(7);
         /std/Io/pure(())
     "#;
 
@@ -69,7 +69,7 @@ fn match_arm_arity_is_checked_statically() {
     let source = r#"
         use /std/{Result}
         use /std/{Nat, Bytes}
-        let f(r : Result(Nat, Bytes)) -> Nat =>
+        def f(r : Result(Nat, Bytes)) -> Nat =>
             match r
             | success(value, extra) => value
             | failure(_) => 0
@@ -94,7 +94,7 @@ fn non_pub_inductive_constructors_are_usable_in_the_declaring_module() {
         | none()
         | some(Nat)
         end
-        let subject : /std/Nat = match Opt/some(7)
+        def subject : /std/Nat = match Opt/some(7)
         | none() => 0
         | some(n) => n
         end;
@@ -144,12 +144,12 @@ fn new_style_inductive_match_lowers_end_to_end() {
     let source = r#"
         use /std/{Result}
         use /std/{Nat, Bytes}
-        let f(r : Result(Bytes, Nat)) -> Nat =>
+        def f(r : Result(Bytes, Nat)) -> Nat =>
             match r
             | success(value) => value
             | failure(_) => 0
             end;
-        let subject : /std/Nat = f(Result/success(7));
+        def subject : /std/Nat = f(Result/success(7));
         /std/Io/pure(())
     "#;
 
@@ -165,13 +165,13 @@ fn indexed_inductive_declares_constructs_and_matches() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
         end
-        let len(@T : Type, @n : Nat, v : Vec(T)(n)) -> Nat =>
+        def len(@T : Type, @n : Nat, v : Vec(T)(n)) -> Nat =>
             match v
             | nil() => 0
             | cons(@m, x, xs) => Nat/add(len(xs), 1)
             end;
-        let v : Vec(Nat)(2) = Vec/cons(10, Vec/cons(20, Vec/nil()));
-        let subject : /std/Nat = len(v);
+        def v : Vec(Nat)(2) = Vec/cons(10, Vec/cons(20, Vec/nil()));
+        def subject : /std/Nat = len(v);
         /std/Io/pure(())
     "#;
 
@@ -187,8 +187,8 @@ fn indexed_inductive_without_params_and_unnamed_index_lowers() {
         | a() : (0)
         | b() : (7)
         end
-        let t : Tag(7) = Tag/b();
-        let subject : /std/Bytes = match t
+        def t : Tag(7) = Tag/b();
+        def subject : /std/Bytes = match t
         | a() => /std/Str/to_bytes("a")
         | b() => /std/Str/to_bytes("b")
         end;
@@ -207,14 +207,14 @@ fn indexed_inductive_goal_reads_the_index() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
         end
-        let append(@T : Type, @n : Nat, @m : Nat, v : Vec(T)(n), w : Vec(T)(m)) -> Vec(T)(Nat/add(n, m)) =>
+        def append(@T : Type, @n : Nat, @m : Nat, v : Vec(T)(n), w : Vec(T)(m)) -> Vec(T)(Nat/add(n, m)) =>
             match v
             | nil() => w
             | cons(@j, x, xs) => Vec/cons(x, append(xs, w))
             end;
-        let a : Vec(Nat)(2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
-        let b : Vec(Nat)(1) = Vec/cons(3, Vec/nil());
-        let c : Vec(Nat)(3) = append(a, b);
+        def a : Vec(Nat)(2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
+        def b : Vec(Nat)(1) = Vec/cons(3, Vec/nil());
+        def c : Vec(Nat)(3) = append(a, b);
         /std/Io/pure(())
     "#;
 
@@ -236,25 +236,25 @@ fn index_refinement_learns_inside_the_arm() {
         induct Eq(A : Type) : (x : A, y : A) -> Type
         | refl(z : A) : (z, z)
         end
-        let subst(@n : Nat, @m : Nat, p : Eq(Nat)(n, m), v : Vec(Bytes)(n)) -> Vec(Bytes)(m) =>
+        def subst(@n : Nat, @m : Nat, p : Eq(Nat)(n, m), v : Vec(Bytes)(n)) -> Vec(Bytes)(m) =>
             match p
             | refl(z) => v
             end;
-        let sym(@A : Type, @x : A, @y : A, p : Eq(A)(x, y)) -> Eq(A)(y, x) =>
+        def sym(@A : Type, @x : A, @y : A, p : Eq(A)(x, y)) -> Eq(A)(y, x) =>
             match p
             | refl(z) => Eq/refl(z)
             end;
-        let zonly(@T : Type, v : Vec(T)(0)) -> Nat => 9;
-        let f(@T : Type, @n : Nat, v : Vec(T)(n), w : Vec(T)(n)) -> Nat =>
+        def zonly(@T : Type, v : Vec(T)(0)) -> Nat => 9;
+        def f(@T : Type, @n : Nat, v : Vec(T)(n), w : Vec(T)(n)) -> Nat =>
             match v
             | nil() => zonly(w)
             | cons(@j, x, xs) => 1
             end;
-        let a : Vec(Bytes)(0) = Vec/nil();
-        let p : Eq(Nat)(0, 0) = Eq/refl(0);
-        let b : Vec(Bytes)(0) = subst(p, a);
-        let q : Eq(Nat)(3, 3) = sym(Eq/refl(3));
-        let subject : /std/Nat = f(Vec/nil(@Bytes), Vec/nil());
+        def a : Vec(Bytes)(0) = Vec/nil();
+        def p : Eq(Nat)(0, 0) = Eq/refl(0);
+        def b : Vec(Bytes)(0) = subst(p, a);
+        def q : Eq(Nat)(3, 3) = sym(Eq/refl(3));
+        def subject : /std/Nat = f(Vec/nil(@Bytes), Vec/nil());
         /std/Io/pure(())
     "#;
 
@@ -267,10 +267,10 @@ fn empty_inductive_lowers_and_vacuous_match_eliminates_it() {
     let source = r#"
         induct False : Type
         end
-        let absurd(A : Type, v : False) -> A =>
+        def absurd(A : Type, v : False) -> A =>
             match v
             end;
-        let subject : /std/Nat = 5;
+        def subject : /std/Nat = 5;
         /std/Io/pure(())
     "#;
 
@@ -286,17 +286,17 @@ fn inversion_prunes_impossible_arms_and_solves_binders() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
         end
-        let first(@T : Type, @n : Nat, v : Vec(T)(Nat/succ(n))) -> T =>
+        def first(@T : Type, @n : Nat, v : Vec(T)(Nat/succ(n))) -> T =>
             match v
             | cons(@j, x, xs) => x
             end;
-        let rest(@T : Type, @n : Nat, v : Vec(T)(Nat/succ(n))) -> Vec(T)(n) =>
+        def rest(@T : Type, @n : Nat, v : Vec(T)(Nat/succ(n))) -> Vec(T)(n) =>
             match v
             | cons(@j, x, xs) => xs
             end;
-        let v : Vec(Bytes)(2) = Vec/cons(/std/Str/to_bytes("a"), Vec/cons(/std/Str/to_bytes("b"), Vec/nil()));
-        let w : Vec(Bytes)(1) = rest(v);
-        let subject : /std/Bytes = first(w);
+        def v : Vec(Bytes)(2) = Vec/cons(/std/Str/to_bytes("a"), Vec/cons(/std/Str/to_bytes("b"), Vec/nil()));
+        def w : Vec(Bytes)(1) = rest(v);
+        def subject : /std/Bytes = first(w);
         /std/Io/pure(())
     "#;
 
@@ -312,7 +312,7 @@ fn impossible_inductive_arm_lowers_to_unreachable() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
         end
-        let first(@T : Type, @n : Nat, v : Vec(T)(Nat/succ(n))) -> T =>
+        def first(@T : Type, @n : Nat, v : Vec(T)(Nat/succ(n))) -> T =>
             match v
             | cons(@j, x, xs) => x
             end;
@@ -344,7 +344,7 @@ fn omission_requires_a_definite_clash() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
         end
-        let f(@T : Type, @n : Nat, v : Vec(T)(n)) -> Nat =>
+        def f(@T : Type, @n : Nat, v : Vec(T)(n)) -> Nat =>
             match v
             | cons(@j, x, xs) => 1
             end;
@@ -363,7 +363,7 @@ fn omission_requires_a_definite_clash() {
         | same(z : Nat) : (z, z)
         | diff() : (0, 1)
         end
-        let f(a : Nat, b : Nat, q : Foo(a, b)) -> Bytes =>
+        def f(a : Nat, b : Nat, q : Foo(a, b)) -> Bytes =>
             match q
             | diff() => /std/Str/to_bytes("d")
             end;
@@ -382,7 +382,7 @@ fn omission_requires_a_definite_clash() {
         | same(z : Nat) : (z, z)
         | diff() : (0, 1)
         end
-        let f(q : Foo(3, 4)) -> Bytes =>
+        def f(q : Foo(3, 4)) -> Bytes =>
             match q
             | diff() => /std/Str/to_bytes("d")
             end;
@@ -396,11 +396,11 @@ fn omission_requires_a_definite_clash() {
         | same(z : Nat) : (z, z)
         | diff() : (0, 1)
         end
-        let g(q : Foo(5, 5)) -> Bytes =>
+        def g(q : Foo(5, 5)) -> Bytes =>
             match q
             | same(z) => /std/Str/to_bytes("s")
             end;
-        let subject : /std/Bytes = g(Foo/same(5));
+        def subject : /std/Bytes = g(Foo/same(5));
         /std/Io/pure(())
     "#;
     assert!(compile(prunes).is_ok());
@@ -415,7 +415,7 @@ fn indexed_inductive_index_mismatch_is_rejected() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
         end
-        let v : Vec(Nat)(3) = Vec/cons(10, Vec/cons(20, Vec/nil()));
+        def v : Vec(Nat)(3) = Vec/cons(10, Vec/cons(20, Vec/nil()));
         /std/Io/pure(())
     "#;
 
@@ -504,8 +504,8 @@ fn payload_relying_on_implicit_insertion_is_rebuilt() {
         induct Box : Type
         | mk(p : Eq()(0, 0))
         end
-        let b : Box = Box/mk(Eq/refl(0));
-        let subject : /std/Nat = match b
+        def b : Box = Box/mk(Eq/refl(0));
+        def subject : /std/Nat = match b
         | mk(p) => 7
         end;
         /std/Io/pure(())
@@ -522,7 +522,7 @@ fn an_indexed_familys_type_takes_its_parameters_and_then_its_indices() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (m + 1)
         end
-        let t : ? = Vec;
+        def t : ? = Vec;
         /std/Io/pure(())
     "#;
 
@@ -543,8 +543,8 @@ fn an_indexed_family_at_its_parameters_is_a_family_of_its_own() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (m + 1)
         end
-        let family : (Nat) -> Type = Vec(Nat);
-        let v : family(1) = Vec/cons(7, Vec/nil());
+        def family : (Nat) -> Type = Vec(Nat);
+        def v : family(1) = Vec/cons(7, Vec/nil());
         /std/Io/pure(())
     "#;
 
@@ -560,7 +560,7 @@ fn an_indexed_family_applied_in_one_call_is_refused() {
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (m + 1)
         end
-        let v : Vec(Nat, 0) = Vec/nil();
+        def v : Vec(Nat, 0) = Vec/nil();
         /std/Io/pure(())
     "#;
 
@@ -577,15 +577,15 @@ fn a_familys_implicit_parameters_still_take_a_call_of_their_own() {
     // `Eq`'s `@A` is a parameter list of its own ahead of its indices, so a use writes its call — empty, or supplying `@A` — and the indices in the next. One call carrying both is refused.
     let accepted = r#"
         use /std/{Nat, Eq}
-        let a : Eq()(0, 0) = Eq/refl();
-        let b : Eq(@Nat)(0, 0) = Eq/refl();
+        def a : Eq()(0, 0) = Eq/refl();
+        def b : Eq(@Nat)(0, 0) = Eq/refl();
         /std/Io/pure(())
     "#;
     assert!(compile(accepted).is_ok());
 
     let refused = r#"
         use /std/{Nat, Eq}
-        let a : Eq(0, 0) = Eq/refl();
+        def a : Eq(0, 0) = Eq/refl();
         /std/Io/pure(())
     "#;
     let error = compile(refused).unwrap_err();
@@ -658,7 +658,7 @@ pub induct Side: pub Type
 | right()
 end
 
-pub let level(a: Side, b: Side) -> Eq()(
+pub def level(a: Side, b: Side) -> Eq()(
     match a | left() => 0 | right() => 0 end,
     match b | left() => 0 | right() => 0 end,
 ) =>

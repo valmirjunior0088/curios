@@ -3,7 +3,7 @@ use /std/{Cli, Str, Nat, Bool, List, Option, Map, Test}
 use /std/Cli/{Parsed}
 
 -- A command whose flags its caller names, beside a count, an optional option, a `many` and a positional.
-let built(flags: List(Str)) -> Cli/Command =>
+def built(flags: List(Str)) -> Cli/Command =>
     Cli/leaf(
         "app",
         "Read as it runs",
@@ -14,15 +14,15 @@ let built(flags: List(Str)) -> Cli/Command =>
             Cli/many("tag", Cli/str, "")],
         Cli/positionals([Cli/positional("input", Cli/str, "")]));
 
-let shown(@A: Type, o: Option(A), show: (A) -> Str) -> Str =>
+def shown(@A: Type, o: Option(A), show: (A) -> Str) -> Str =>
     match o | some(a) => show(a) | none() => "-" end;
 
 -- A list as one word, `-` where it is empty, as `shown` writes an absent value.
-let listed(texts: List(Str)) -> Str =>
+def listed(texts: List(Str)) -> Str =>
     match texts | [] => "-" | [_, .._] => Str/join(texts, ",") end;
 
 -- What each read answers, a word each, for the line `argv` against `built(flags)`.
-let read(flags: List(Str), argv: List(Str)) -> Str =>
+def read(flags: List(Str), argv: List(Str)) -> Str =>
     match Cli/checked(built(flags), Option/none())
     | success(cli) =>
         match Cli/parse(cli, List/map(argv, Str/to_bytes), Map/empty())

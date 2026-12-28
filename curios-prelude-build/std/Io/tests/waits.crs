@@ -4,16 +4,16 @@ use /std/Io/{Future, Latch}
 use /std/time/{Duration}
 
 -- `gate` filled once what runs beside this has come to wait for it, by a wait that no cut of theirs ends.
-let opened_later(gate: Future({})) -> Io({}) =>
+def opened_later(gate: Future({})) -> Io({}) =>
     let () = Io/sleep(Duration/of_millis(+1))!;
     Future/fill(gate, ());
 
 -- One run more of a release, left where the test reads it.
-let counted(runs: Box(Nat)) -> Io({}) =>
+def counted(runs: Box(Nat)) -> Io({}) =>
     Box/update(runs, (n: Nat) => n + 1);
 
 -- `a` cut once `when` answers, and again while that cut waits, so that a release of `a` which waits is cut twice.
-let cut_twice(a: Io({}), when: Io({})) -> Io({}) =>
+def cut_twice(a: Io({}), when: Io({})) -> Io({}) =>
     let cutting = Future/new(@{})!;
     Io/select([
         Io/select([a, Io/bind(when, (()) => Future/fill(cutting, ()))]),
@@ -358,7 +358,7 @@ test every_join_of_a_scope_answers_once_its_children_have_ended =>
     Test/assert("both joins answered", joined);
 
 -- The value a take found, where it found one.
-let found(@A: Type, taken: Channel/Take(A)) -> Option(A) =>
+def found(@A: Type, taken: Channel/Take(A)) -> Option(A) =>
     match taken | item(a) => Option/some(a) | _ => Option/none() end;
 
 -- One fulfilment answers a selection once, however many of its actions wait on the same future.
@@ -528,7 +528,7 @@ test a_child_a_release_spawns_never_starts_and_has_no_answer =>
         Test/equal(got, Option/some(Option/none()))]);
 
 -- A scope that has ended, and a task of a child it cut short where that waited.
-let ended() -> Io({scope: Io/Scope, task: Io/Task(Nat)}) =>
+def ended() -> Io({scope: Io/Scope, task: Io/Task(Nat)}) =>
     Io/scope((s) =>
         let task = Io/spawn(s, Io/never(@Nat))!;
         let () = Io/yield()!;
@@ -565,7 +565,7 @@ test every_child_of_a_scope_that_has_ended_is_waited_for_at_once =>
     Test/assert("the wait was over before another branch went on", waited);
 
 -- What the join of a child answers that is spawned into the scope left in `given`, from beside it and once its body has come to wait.
-let asked(given: Future(Io/Scope)) -> Io(Option(Nat)) =>
+def asked(given: Future(Io/Scope)) -> Io(Option(Nat)) =>
     let s = Future/wait(given)!;
     let () = Io/sleep(Duration/of_millis(1))!;
     let task = Io/spawn(s, Io/pure(1))!;

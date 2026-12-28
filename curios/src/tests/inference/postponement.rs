@@ -10,13 +10,13 @@ fn parked_constraints_let_nested_constructor_metas_resolve() {
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
-        let sym2(@A : Type, @x : A, @y : A, p : Eq2()(x, y)) -> Eq2()(y, x) =>
+        def sym2(@A : Type, @x : A, @y : A, p : Eq2()(x, y)) -> Eq2()(y, x) =>
             match p
             | refl(@z) => Eq2/refl()
             end;
-        let direct : Eq2()(2, 2) = sym2(Eq2/refl());
-        let chained : Eq2()(3, 3) = sym2(sym2(Eq2/refl()));
-        let entry() -> /std/Io({}) =>
+        def direct : Eq2()(2, 2) = sym2(Eq2/refl());
+        def chained : Eq2()(3, 3) = sym2(sym2(Eq2/refl()));
+        def entry() -> /std/Io({}) =>
             match chained
             | refl(@z) => let _ = /std/print(Nat/to_str(z))!; /std/Io/pure(())
             end;
@@ -31,7 +31,7 @@ fn a_tuple_pattern_in_a_later_parameter_waits_for_the_accumulator() {
     // `fold`'s initial accumulator is a tuple literal parked against `?A`, and the step lambda projects its *second* parameter, whose domain is that same `?A`: the lambda is postponed like one whose first domain is stuck, the call gives the tuple its shape where it completes, ahead of the lambda, and the projection meets a product.
     let source = r#"
         use /std/{Nat, List, Str}
-        let counted: {Nat, Nat} =
+        def counted: {Nat, Nat} =
             List/fold([3, 4, 5], (0, 0), (n, (sum, count)) => (sum + n, count + 1));
         let (sum, count) = counted;
         /std/print(Str/concat(Nat/to_str(sum), Str/concat(" ", Nat/to_str(count))))
@@ -45,7 +45,7 @@ fn a_list_of_tuples_settles_before_the_lambda_that_projects_them() {
     // The literal's tuples park against the element metavariable and nothing would wake them before the lambda's body projects the element, so the lambda waits on its domain as they do, and the call shapes them where it completes, a shape being taken ahead of a lambda's check.
     let source = r#"
         use /std/{Nat, List, Str}
-        let sums: List(Nat) = List/map([(1, 2), (3, 4)], ((a, b)) => a + b);
+        def sums: List(Nat) = List/map([(1, 2), (3, 4)], ((a, b)) => a + b);
         /std/print(Str/join(List/map(sums, Nat/to_str), ", "))
         "#;
 
@@ -60,8 +60,8 @@ fn parked_constraints_still_reject_the_unsolvable() {
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
-        let bad : Eq2()(2, 3) = Eq2/refl();
-        let entry() -> /std/Io({}) =>
+        def bad : Eq2()(2, 3) = Eq2/refl();
+        def entry() -> /std/Io({}) =>
             let _ = /std/print("no")!;
             /std/Io/pure(());
         entry()
@@ -76,10 +76,10 @@ fn parked_constraints_still_reject_the_unsolvable() {
 fn a_lambda_waits_on_a_match_stuck_on_an_operation_of_a_metavariable() {
     let source = r#"
         use /std/{Nat, List}
-        let take(@n: Nat, _: match n + n | 0 => (Nat) -> Nat | _ => Nat end, _: List/Sized(Nat, n)) -> Nat => 0;
-        let bare(@n: Nat, _: match n | 0 => (Nat) -> Nat | _ => Nat end, _: List/Sized(Nat, n)) -> Nat => 0;
-        pub let taken: Nat = take((x) => x, List/Sized/nil());
-        pub let bared: Nat = bare((x) => x, List/Sized/nil());
+        def take(@n: Nat, _: match n + n | 0 => (Nat) -> Nat | _ => Nat end, _: List/Sized(Nat, n)) -> Nat => 0;
+        def bare(@n: Nat, _: match n | 0 => (Nat) -> Nat | _ => Nat end, _: List/Sized(Nat, n)) -> Nat => 0;
+        pub def taken: Nat = take((x) => x, List/Sized/nil());
+        pub def bared: Nat = bare((x) => x, List/Sized/nil());
         /std/print("parked")
         "#;
 
@@ -91,9 +91,9 @@ fn bare_tuple_continuation_tail_infers() {
     // A bare tuple in a monadic continuation's tail, its expected type a metavariable pinned only by the *outer* apply's result unification. The in-apply postponement defers the tuple, the constraint store parks the flex–flex codomain pair across the inner apply, and the outer pin wakes both.
     let source = r#"
         use /std/{Parse, Byte, Nat, Bytes, Io}
-        let pairer : Parse(Bytes, { Byte, Byte }) =
+        def pairer : Parse(Bytes, { Byte, Byte }) =
             Parse/bind(Parse/bytes/byte(), (a) => Parse/pure((a, a)));
-        let with_sugar() -> Parse(Bytes, { Byte, Byte }) =>
+        def with_sugar() -> Parse(Bytes, { Byte, Byte }) =>
             let a = Parse/bytes/byte()!;
             Parse/pure((a, 0));
         match Parse/run(pairer, /std/Str/to_bytes("hi"))
@@ -110,10 +110,10 @@ fn checking_problem_parks_until_an_outer_pin_lands() {
     // The constraint store's own window: the inner apply's output expect parks (provisional success), so the postponed tuple re-check meets a still-unsolved expected type — it parks as a *checking problem* (`ParkedWork::Checking`) behind a placeholder metavariable rather than failing as no tuple type, and the outer annotation's pin wakes it.
     let source = r#"
         use /std/{Nat, List, Io}
-        let mk(@A : Type, a : A) -> List(A) => [a];
-        let use_(@B : Type, l : List(B)) -> List(B) => l;
-        let v : List({ Nat, Nat }) = use_(mk((1, 2)));
-        let entry() -> /std/Io({}) =>
+        def mk(@A : Type, a : A) -> List(A) => [a];
+        def use_(@B : Type, l : List(B)) -> List(B) => l;
+        def v : List({ Nat, Nat }) = use_(mk((1, 2)));
+        def entry() -> /std/Io({}) =>
             match v
             | [] => /std/Io/pure(())
             | [p, ..rest] => let _ = /std/print(Nat/to_str(p.1))!; /std/Io/pure(())
@@ -132,11 +132,11 @@ fn postponed_lambda_projecting_by_label_elaborates() {
         struct Boxed : pub Type {
             value : Nat
         }
-        let cong_value(@s : Boxed, @t : Boxed, p : Eq()(s, t)) -> Eq()(s.value, t.value) =>
+        def cong_value(@s : Boxed, @t : Boxed, p : Eq()(s, t)) -> Eq()(s.value, t.value) =>
             Eq/cong((b : Boxed) => b.value, p);
-        let boxed : Boxed = Boxed { value = 7 };
-        let same : Eq()(boxed, boxed) = Eq/refl();
-        let lifted : Eq()(boxed.value, boxed.value) = cong_value(same);
+        def boxed : Boxed = Boxed { value = 7 };
+        def same : Eq()(boxed, boxed) = Eq/refl();
+        def lifted : Eq()(boxed.value, boxed.value) = cong_value(same);
         /std/print(Nat/to_str(boxed.value))
         "#;
 
@@ -148,8 +148,8 @@ fn postponed_lambda_projecting_by_label_elaborates() {
 fn an_annotated_lambda_settles_a_bare_implicit() {
     let source = r#"
         use /std/{Nat, Str}
-        let use_it(@A : Type, a : A) -> Nat => 0;
-        let z : Nat = use_it((n : Nat) => n + 1);
+        def use_it(@A : Type, a : A) -> Nat => 0;
+        def z : Nat = use_it((n : Nat) => n + 1);
         /std/print(Nat/to_str(z))
         "#;
     assert_eq!(run(source), b"0");
@@ -160,8 +160,8 @@ fn an_annotated_lambda_settles_a_bare_implicit() {
 fn a_lambda_body_pins_its_settled_domain() {
     let source = r#"
         use /std/{Nat, Str}
-        let use_it(@A : Type, a : A) -> Nat => 0;
-        let z : Nat = use_it((n) => n + 1);
+        def use_it(@A : Type, a : A) -> Nat => 0;
+        def z : Nat = use_it((n) => n + 1);
         /std/print(Nat/to_str(z))
         "#;
     assert_eq!(run(source), b"0");
@@ -174,7 +174,7 @@ fn a_typeless_local_let_still_infers_its_body() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let g(x : Nat) -> Nat =>
+        def g(x : Nat) -> Nat =>
             let f = (n : Nat) => n + 1;
             f(x);
 
@@ -191,7 +191,7 @@ fn a_typeless_local_let_still_infers_its_body() {
 fn a_destructuring_reads_the_product_its_heads_tuple_arms_gave() {
     let source = r#"
         use /std/{Str, List, Nat}
-        let joined(raw: List(Str)) -> Str =>
+        def joined(raw: List(Str)) -> Str =>
             let p = match raw | [] => ([], 0) | [_, .._] => ([], 1) end;
             let (xs, n) = p;
             Str/flatten([Nat/to_str(n), "|", Str/join(xs, ",")]);
@@ -206,7 +206,7 @@ fn a_destructuring_reads_the_product_its_heads_tuple_arms_gave() {
 fn a_match_reads_the_carrier_a_destructured_field_has() {
     let source = r#"
         use /std/{Str, List, Nat}
-        let first(raw: List(Str)) -> Str =>
+        def first(raw: List(Str)) -> Str =>
             let p = match raw | [] => ([], 0) | [_, .._] => (["x"], 1) end;
             let (xs, n) = p;
             match xs | [] => Nat/to_str(n) | [s, .._] => s end;
@@ -223,7 +223,7 @@ fn a_match_reads_the_carrier_a_destructured_field_has() {
 fn reflexivity_at_a_lambda_waits_for_the_type_the_drain_settles() {
     let source = r#"
         use /std/{Eq, Nat}
-        let same(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(0), (x : Nat) => g(0)) => Eq/refl();
+        def same(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(0), (x : Nat) => g(0)) => Eq/refl();
         /std/print(Nat/to_str(1))
         "#;
 
@@ -239,13 +239,13 @@ fn a_written_argument_solves_what_its_calls_type_leaves_open() {
         | box(z : A) : (z)
         end
 
-        let tail_of(@T : Type, @h : T, @l : List(T), p : Eq()([h, ..l], [h, ..l])) -> List(T) =>
+        def tail_of(@T : Type, @h : T, @l : List(T), p : Eq()([h, ..l], [h, ..l])) -> List(T) =>
             l;
-        let literal(x : Nat, y : Nat) -> List(Nat) =>
+        def literal(x : Nat, y : Nat) -> List(Nat) =>
             tail_of(Eq/refl(@_, @[y, x]));
 
-        let computed(x : Nat) -> Boxed()([x + 0, 2]) => Boxed/box([x, 1 + 1]);
-        let held(@A : Type, @a : A, b : Boxed()(a)) -> A =>
+        def computed(x : Nat) -> Boxed()([x + 0, 2]) => Boxed/box([x, 1 + 1]);
+        def held(@A : Type, @a : A, b : Boxed()(a)) -> A =>
             match b | box(z) => z end;
 
         /std/print(Str/join([
@@ -282,8 +282,8 @@ fn two_stuck_calls_wait_for_the_witness_one_is_stuck_on() {
     let held = fill!(
         r#"
         ${declarations}
-        let law(@V: Type, use Refl(V), x: Box(V)) -> Holds(Refl/same(x, x)) => Refl/again(x);
-        let _held: Holds(Refl/same(Box { item = 2 }, Box { item = 2 })) = law(Box { item = 2 });
+        def law(@V: Type, use Refl(V), x: Box(V)) -> Holds(Refl/same(x, x)) => Refl/again(x);
+        def _held: Holds(Refl/same(Box { item = 2 }, Box { item = 2 })) = law(Box { item = 2 });
         /std/print("ok")
         "#,
         declarations
@@ -291,7 +291,7 @@ fn two_stuck_calls_wait_for_the_witness_one_is_stuck_on() {
     let apart = fill!(
         r#"
         ${declarations}
-        let law(@V: Type, use Refl(V), x: Box(V), y: Box(V)) -> Holds(Refl/same(x, y)) =>
+        def law(@V: Type, use Refl(V), x: Box(V), y: Box(V)) -> Holds(Refl/same(x, y)) =>
             Refl/again(x);
         /std/print("ok")
         "#,
@@ -319,7 +319,7 @@ fn two_calls_wait_for_the_witnesses_an_argument_is_stuck_on() {
             add_assoc(x, y, z) => Nat/add/assoc(x, y, z),
             add_left_comm(x, y, z) => prove(),
         }
-        let _held(x0: Nat, x1: Nat) -> Eq()(x0 + (x1 + 2), x1 + (x0 + 2)) =>
+        def _held(x0: Nat, x1: Nat) -> Eq()(x0 + (x1 + 2), x1 + (x0 + 2)) =>
             Eq/trans(Sums/add_left_comm(@Nat, x0, x1, 2), Sums/add_assoc(@Nat, x1, x0, 2));
         /std/print("ok")
         "#;
@@ -334,7 +334,7 @@ fn two_calls_wait_for_the_witnesses_an_argument_is_stuck_on() {
             add_assoc(x, y, z) => Nat/add/assoc(x, y, z),
             add_left_comm(x, y, z) => prove(),
         }
-        let _apart(x0: Nat, x1: Nat) -> Eq()(x0 + (x1 + 2), x1 + (x0 + 3)) =>
+        def _apart(x0: Nat, x1: Nat) -> Eq()(x0 + (x1 + 2), x1 + (x0 + 3)) =>
             Eq/trans(Sums/add_left_comm(@Nat, x0, x1, 2), Sums/add_assoc(@Nat, x1, x0, 3));
         /std/print("ok")
         "#;
@@ -353,13 +353,13 @@ fn two_operations_wait_for_the_witness_an_operand_is_stuck_on() {
     let declarations = r#"
         use /std/{Nat, Eq}
         use /std/ops/{Add, Sub}
-        let cancel(@A: Type, use Add(A), use Sub(A), a: A, b: A, e: Eq()(a + (b - a), b)) -> Eq()(a + (b - a), b) =>
+        def cancel(@A: Type, use Add(A), use Sub(A), a: A, b: A, e: Eq()(a + (b - a), b)) -> Eq()(a + (b - a), b) =>
             e;
         "#;
     let held = fill!(
         r#"
         ${declarations}
-        let _held(j: Nat, e: Eq()(4 + (j - 4), j)) -> Eq()(j % 4, (j - 4) % 4) =>
+        def _held(j: Nat, e: Eq()(4 + (j - 4), j)) -> Eq()(j % 4, (j - 4) % 4) =>
             Eq/subst((v: Nat) => Eq()(v % 4, (j - 4) % 4), cancel(4, j, e), Eq/refl());
         /std/print("ok")
         "#,
@@ -368,7 +368,7 @@ fn two_operations_wait_for_the_witness_an_operand_is_stuck_on() {
     let apart = fill!(
         r#"
         ${declarations}
-        let _apart(j: Nat, e: Eq()(4 + (j - 4), j)) -> Eq()(j % 4, (j - 3) % 4) =>
+        def _apart(j: Nat, e: Eq()(4 + (j - 4), j)) -> Eq()(j % 4, (j - 3) % 4) =>
             Eq/subst((v: Nat) => Eq()(v % 4, (j - 3) % 4), cancel(4, j, e), Eq/refl());
         /std/print("ok")
         "#,
@@ -387,9 +387,9 @@ fn a_sum_waits_for_the_argument_an_arm_answers_its_operand_at() {
         fill!(
             r#"
             use /std/{Nat, Eq}
-            let first(f: (Nat) -> Nat, @x: Nat, _sum: Eq()(f(x) + 1, 1), _at: Eq()(x, 3)) -> Nat => x;
-            let last(f: (Nat) -> Nat, @x: Nat, _at: Eq()(x, 3), _sum: Eq()(f(x) + 1, 1)) -> Nat => x;
-            let _armed(f: (Nat) -> Nat) -> Nat => match f(3) ${arms} end;
+            def first(f: (Nat) -> Nat, @x: Nat, _sum: Eq()(f(x) + 1, 1), _at: Eq()(x, 3)) -> Nat => x;
+            def last(f: (Nat) -> Nat, @x: Nat, _at: Eq()(x, 3), _sum: Eq()(f(x) + 1, 1)) -> Nat => x;
+            def _armed(f: (Nat) -> Nat) -> Nat => match f(3) ${arms} end;
             /std/print("ok")
             "#,
             arms
@@ -420,8 +420,8 @@ fn a_proof_of_what_an_arm_says_waits_for_the_argument_it_is_of() {
             r#"
             use /std/{Nat, Eq, Bool, prove}
             induct Item: (Nat) -> Type | item(n: Nat): (n) end
-            let keep(p: (Nat) -> Bool, @n: Nat, ${parameters}) -> Nat => n;
-            let offered(p: (Nat) -> Bool, n: Nat, it: Item(n)) -> Nat =>
+            def keep(p: (Nat) -> Bool, @n: Nat, ${parameters}) -> Nat => n;
+            def offered(p: (Nat) -> Bool, n: Nat, it: Item(n)) -> Nat =>
                 match p(n) | true => keep(p, ${arguments}) | false => 0 end;
             /std/print(Nat/to_str(offered((n) => n < 5, 3, Item/item(3))))
             "#,
@@ -440,8 +440,8 @@ fn an_open_call_waits_in_an_arm_on_a_call_of_the_same_function_alone() {
         fill!(
             r#"
             use /std/{Nat, Eq}
-            let take(f: (Nat) -> ${answer}, @x: Nat, ${parameters}) -> Nat => x;
-            let _used(f: (Nat) -> ${answer}, g: (Nat) -> ${answer}) -> Nat => ${body};
+            def take(f: (Nat) -> ${answer}, @x: Nat, ${parameters}) -> Nat => x;
+            def _used(f: (Nat) -> ${answer}, g: (Nat) -> ${answer}) -> Nat => ${body};
             /std/print("ok")
             "#,
             answer,
@@ -496,11 +496,11 @@ fn a_function_waits_for_the_parts_written_beside_it() {
             "h.read(h.start)",
         ),
         (
-            "let over(@A: Type, p: {A, (A) -> Nat}) -> Nat => p.1(p.0);",
+            "def over(@A: Type, p: {A, (A) -> Nat}) -> Nat => p.1(p.0);",
             "over(((3, 4), (q) => q.1))",
         ),
         (
-            "let over(@A: Type, x: A, p: {(A) -> Nat, Nat}) -> Nat => p.0(x);",
+            "def over(@A: Type, x: A, p: {(A) -> Nat, Nat}) -> Nat => p.0(x);",
             "over((3, 4), ((q) => q.1, 0))",
         ),
         (
@@ -512,7 +512,7 @@ fn a_function_waits_for_the_parts_written_beside_it() {
             "h.read(h.start)",
         ),
         (
-            "let over(@S: Type, start: S, read: (S) -> Nat) -> Nat => read(start);",
+            "def over(@S: Type, start: S, read: (S) -> Nat) -> Nat => read(start);",
             "over((3, 4), (s) => s.1)",
         ),
     ] {
@@ -547,27 +547,27 @@ fn a_function_a_function_answers_waits_for_the_parts_beside_it() {
 
     for (declared, call) in [
         (
-            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "def over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
             "over((3, 4), (k) => (s) => s.1 + k)",
         ),
         (
-            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "def over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
             "over((3, 4), (k) => let j = k; (s) => s.1 + j)",
         ),
         (
-            "let over(@S: Type, read: (Nat) -> (S) -> Nat, start: S) -> Nat => read(1)(start);",
+            "def over(@S: Type, read: (Nat) -> (S) -> Nat, start: S) -> Nat => read(1)(start);",
             "over((k) => (s) => s.1 + k, (3, 4))",
         ),
         (
-            "let over(@S: Type, start: S, read: (Nat) -> (Nat) -> (S) -> Nat) -> Nat => read(1)(0)(start);",
+            "def over(@S: Type, start: S, read: (Nat) -> (Nat) -> (S) -> Nat) -> Nat => read(1)(0)(start);",
             "over((3, 4), (k) => (m) => (s) => s.1 + k + m)",
         ),
         (
-            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "def over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
             "over((3, 4), (k) => match k | 0 => (s) => s.0 | _ + 1 => (s) => s.1 + k end)",
         ),
         (
-            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "def over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
             "over((3, 4), (k) => (s: {Nat, Nat}) => s.1 + k)",
         ),
     ] {
@@ -575,12 +575,12 @@ fn a_function_a_function_answers_waits_for_the_parts_beside_it() {
     }
     for (declared, call, said) in [
         (
-            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "def over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
             "over((3, 4), (k) => (s) => s.2)",
             "s.2",
         ),
         (
-            "let lone(@S: Type, read: (Nat) -> (S) -> Nat) -> Nat => 4;",
+            "def lone(@S: Type, read: (Nat) -> (S) -> Nat) -> Nat => 4;",
             "lone((k) => (s) => s.1)",
             "undetermined type",
         ),
@@ -607,7 +607,7 @@ fn a_function_that_waited_in_a_field_is_refused_for_what_it_says() {
             "undetermined type",
         ),
         (
-            "let low(b: Byte) -> Nat => 4; struct Held(S: Type): Type { start: S, read: (S) -> Nat } let h = Held { start = 3, read = (s) => low(s) };",
+            "def low(b: Byte) -> Nat => 4; struct Held(S: Type): Type { start: S, read: (S) -> Nat } let h = Held { start = 3, read = (s) => low(s) };",
             "type mismatch",
         ),
     ] {
@@ -631,11 +631,11 @@ fn a_case_split_waits_for_what_the_rest_of_its_call_gives() {
         fill!(
             r#"
         use /std/{Nat, Eq}
-        let first(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, _: R(a), w: Q(a, b), _: S(b)) -> Q(a, b) => w;
-        let last(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, _: R(a), _: S(b), w: Q(a, b)) -> Q(a, b) => w;
-        let equation_first(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, n: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Q(g(x), n + n) =>
+        def first(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, _: R(a), w: Q(a, b), _: S(b)) -> Q(a, b) => w;
+        def last(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, _: R(a), _: S(b), w: Q(a, b)) -> Q(a, b) => w;
+        def equation_first(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, n: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Q(g(x), n + n) =>
             first(R, Q, S, r, match h | refl() => b end, match n | 0 => s0 | m + 1 => s1(m) end);
-        let split_first(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, n: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Q(g(x), n + n) =>
+        def split_first(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, n: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Q(g(x), n + n) =>
             last(R, Q, S, r, match n | 0 => s0 | m + 1 => ${step} end, match h | refl() => b end);
         /std/print("ok")
         "#,
@@ -655,10 +655,10 @@ fn a_hidden_argument_left_out_and_written_asks_one_thing_of_a_match() {
         fill!(
             r#"
         use /std/{Nat, Eq}
-        let after(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, _: R(a), w: Q(a, b)) -> Q(a, b) => w;
-        let omitted(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
+        def after(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, _: R(a), w: Q(a, b)) -> Q(a, b) => w;
+        def omitted(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
             after(R, Q, r, match h | refl() => ${left_out} end);
-        let stated(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
+        def stated(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
             after(@g(x), @f(g(x)), R, Q, r, match h | refl() => ${written} end);
         /std/print("ok")
         "#,
@@ -681,8 +681,8 @@ fn a_match_at_an_open_type_waits_for_its_calls_result() {
         fill!(
             r#"
         use /std/{Nat, Eq}
-        let pick(@A: Type, x: A) -> A => x;
-        let picked(T: (Nat) -> Type, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), b: T(k(x))) -> T(g(x)) =>
+        def pick(@A: Type, x: A) -> A => x;
+        def picked(T: (Nat) -> Type, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), b: T(k(x))) -> T(g(x)) =>
             ${body};
         /std/print("ok")
         "#,
@@ -704,8 +704,8 @@ fn a_hidden_argument_only_an_arm_gives_is_the_arms() {
         fill!(
             r#"
         use /std/{Nat, Eq}
-        let after(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, _: R(a), w: Q(a, b)) -> Q(a, b) => w;
-        let alone(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
+        def after(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, _: R(a), w: Q(a, b)) -> Q(a, b) => w;
+        def alone(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
             let found = after(R, Q, r, match h | refl() => ${arm} end);
             found;
         /std/print("ok")
@@ -726,8 +726,8 @@ fn of_two_matches_that_wait_on_one_another_the_first_is_read() {
         fill!(
             r#"
         use /std/{Nat}
-        let both(@a: Nat, @b: Nat, Q: (Nat, Nat) -> Prop, _: Q(a, b), _: Q(b, a)) -> Nat => 0;
-        let turned(Q: (Nat, Nat) -> Prop, x: Nat, y: Nat, n: Nat, p: Q(x, y), q: Q(${second})) -> Nat =>
+        def both(@a: Nat, @b: Nat, Q: (Nat, Nat) -> Prop, _: Q(a, b), _: Q(b, a)) -> Nat => 0;
+        def turned(Q: (Nat, Nat) -> Prop, x: Nat, y: Nat, n: Nat, p: Q(x, y), q: Q(${second})) -> Nat =>
             both(Q, match n | 0 => p | _ => p end, match n | 0 => q | _ => q end);
         /std/print("ok")
         "#,
@@ -747,8 +747,8 @@ fn a_match_woken_and_set_aside_again_keeps_its_place() {
         fill!(
             r#"
         use /std/{Nat, Bool}
-        let three(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, ${parameters}) -> Nat => 0;
-        let told(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, flag: Bool, x: Nat, n: Nat, r: R(x), p: Q(x, n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Nat =>
+        def three(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, ${parameters}) -> Nat => 0;
+        def told(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, flag: Bool, x: Nat, n: Nat, r: R(x), p: Q(x, n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Nat =>
             three(R, Q, S, ${arguments});
         /std/print("ok")
         "#,
@@ -791,17 +791,17 @@ fn a_match_that_waits_is_read_before_its_call_takes_a_choice() {
             same(a, b) => a == b
         }
         pub struct Slot(K: Type, use Key(K)): pub Type { key: K }
-        let never: Key(Nat) = Key { same(a, b) => false };
-        let holds(@K: Type, use Key(K), at: Slot(K), key: K) -> Bool => Key/same(at.key, key);
-        let bare: Slot(Nat, use never) = Slot { key = 2 };
-        let plain: Slot(Nat) = Slot { key = 2 };
-        let through(n: Nat) -> Str =>
+        def never: Key(Nat) = Key { same(a, b) => false };
+        def holds(@K: Type, use Key(K), at: Slot(K), key: K) -> Bool => Key/same(at.key, key);
+        def bare: Slot(Nat, use never) = Slot { key = 2 };
+        def plain: Slot(Nat) = Slot { key = 2 };
+        def through(n: Nat) -> Str =>
             Str/concat(
                 Bool/to_str(holds(match n | 0 => bare | _ => bare end, 2)),
                 Bool/to_str(holds(match n | 0 => plain | _ => plain end, 2))
             );
-        let second(@A: Type, _: List(A), y: A) -> A => y;
-        let chosen(n: Nat, elements: List(${element})) -> Byte =>
+        def second(@A: Type, _: List(A), y: A) -> A => y;
+        def chosen(n: Nat, elements: List(${element})) -> Byte =>
             let found = second(match n | 0 => elements | _ => elements end, 5);
             found;
         /std/print(through(3))
@@ -825,10 +825,10 @@ fn a_match_waits_for_an_argument_whose_sort_is_still_open() {
         induct Kind: pub Type | ask() | tell() end
         struct Request: pub Type { urgent: Bool }
         induct Wide(A: Sort): pub Type | wide(a: A) end
-        let kind(r: Request) -> Kind => match r.urgent | true => Kind/tell() | false => Kind/ask() end;
-        let Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
-        let on_a_call(r: Request, x: Reply(kind(r))) -> ${answered} => ${call}(match kind(r) | ask() => ${ask} | tell() => ${tell} end);
-        let on_a_variable(k: Kind, x: Reply(k)) -> ${answered} => ${call}(match k | tell() => ${tell} | ask() => ${ask} end);
+        def kind(r: Request) -> Kind => match r.urgent | true => Kind/tell() | false => Kind/ask() end;
+        def Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
+        def on_a_call(r: Request, x: Reply(kind(r))) -> ${answered} => ${call}(match kind(r) | ask() => ${ask} | tell() => ${tell} end);
+        def on_a_variable(k: Kind, x: Reply(k)) -> ${answered} => ${call}(match k | tell() => ${tell} | ask() => ${ask} end);
         /std/print("ok")
         "#,
             call,
@@ -861,8 +861,8 @@ fn a_match_waits_for_what_an_operator_or_a_list_leaves_open() {
             r#"
         use /std/{Nat, Str, Bool, Option, List}
         induct Kind: pub Type | ask() | tell() end
-        let Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
-        let first(k: Kind, x: Reply(k)) -> ${answered} => ${before}match k | ask() => x | tell() => ${told} end${after};
+        def Reply(k: Kind) -> Type => match k | ask() => Str | tell() => Nat end;
+        def first(k: Kind, x: Reply(k)) -> ${answered} => ${before}match k | ask() => x | tell() => ${told} end${after};
         /std/print("ok")
         "#,
             answered,
@@ -896,11 +896,11 @@ fn an_argument_left_out_of_a_call_around_a_match_is_checked_at_what_the_matched_
         fill!(
             r#"
         use /std/{Nat, Bytes}
-        let bump(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => bump(n, j) + 1 end;
-        let next(n: Nat) -> Nat => ${next};
-        let Slot(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
-        let sized(@n: Nat, b: Bytes/Sized(n)) -> Nat => n;
-        let f(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
+        def bump(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => bump(n, j) + 1 end;
+        def next(n: Nat) -> Nat => ${next};
+        def Slot(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
+        def sized(@n: Nat, b: Bytes/Sized(n)) -> Nat => n;
+        def f(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
             sized(match next(n) | 0 => b | _ + 1 => b end);
         /std/print("ok")
         "#,
@@ -926,11 +926,11 @@ fn an_argument_left_out_in_an_arm_is_what_the_arm_says_of_its_call() {
         let program = fill!(
             r#"
             use /std/{Nat, Eq}
-            let bump(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => bump(n, j) + 1 end;
-            let one(_k: Nat) -> Nat => 1;
-            let mk(a: Nat) -> Eq()(a, a) => Eq/refl();
-            let open(@a: Nat, body: (k: Nat) -> Eq()(a, a)) -> Nat => a;
-            let f(n: Nat) -> Nat => match bump(n, 1) | 0 => 0 | j + 1 => ${opened} end;
+            def bump(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => bump(n, j) + 1 end;
+            def one(_k: Nat) -> Nat => 1;
+            def mk(a: Nat) -> Eq()(a, a) => Eq/refl();
+            def open(@a: Nat, body: (k: Nat) -> Eq()(a, a)) -> Nat => a;
+            def f(n: Nat) -> Nat => match bump(n, 1) | 0 => 0 | j + 1 => ${opened} end;
             /std/print("ok")
             "#,
             opened
@@ -947,16 +947,16 @@ fn an_argument_solved_inside_a_match_keeps_what_the_match_is_on() {
         fill!(
             r#"
         use /std/{Nat, Eq}
-        let bump(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => bump(n, j) + 1 end;
-        let next(n: Nat) -> Nat => n + 1;
-        let pred(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p end;
-        let drop(j: Nat, n: Nat) -> Nat => match n | 0 => j | p + 1 => p end;
-        let left(a: Nat, _b: Nat) -> Nat => match a | 0 => 0 | p + 1 => p end;
-        let both(a: Nat, b: Nat) -> {Nat, Nat} => (a, b);
-        let mk(a: Nat) -> Eq()(a, a) => Eq/refl();
-        let seen(@a: Nat, p: Eq()(a, a)) -> Nat => a;
-        let kept(@a: Nat, p: Eq()(a, a)) -> Eq()(a, a) => p;
-        let f(g: (Nat) -> Nat, n: Nat) -> Nat => seen(match ${on} | 0 => Eq/refl() | j + 1 => mk(${solved}) end);
+        def bump(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => bump(n, j) + 1 end;
+        def next(n: Nat) -> Nat => n + 1;
+        def pred(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p end;
+        def drop(j: Nat, n: Nat) -> Nat => match n | 0 => j | p + 1 => p end;
+        def left(a: Nat, _b: Nat) -> Nat => match a | 0 => 0 | p + 1 => p end;
+        def both(a: Nat, b: Nat) -> {Nat, Nat} => (a, b);
+        def mk(a: Nat) -> Eq()(a, a) => Eq/refl();
+        def seen(@a: Nat, p: Eq()(a, a)) -> Nat => a;
+        def kept(@a: Nat, p: Eq()(a, a)) -> Eq()(a, a) => p;
+        def f(g: (Nat) -> Nat, n: Nat) -> Nat => seen(match ${on} | 0 => Eq/refl() | j + 1 => mk(${solved}) end);
         /std/print("ok")
         "#,
             on,
@@ -984,7 +984,7 @@ fn an_argument_solved_inside_a_match_keeps_what_the_match_is_on() {
         program("n + 1", "pred(n + 1)").replace(
             "/std/print",
             &fill!(
-                "let claim(n: Nat) -> Eq()(pred(n + 1), ${that}) => kept(match n + 1 | 0 => Eq/refl() | j + 1 => mk(both(pred(n + 1), j).0) end);\n        /std/print",
+                "def claim(n: Nat) -> Eq()(pred(n + 1), ${that}) => kept(match n + 1 | 0 => Eq/refl() | j + 1 => mk(both(pred(n + 1), j).0) end);\n        /std/print",
                 that
             ),
         )
@@ -1001,11 +1001,11 @@ fn an_argument_solved_from_two_calls_is_held_to_the_calls() {
         fill!(
             r#"
         use /std/{Nat, Bool}
-        let drop(j: Nat, n: Nat) -> Nat => match n | 0 => j | p + 1 => p end;
-        let Slot(p: {Nat, Nat}) -> Type => match p.0 | 0 => Nat | _ + 1 => Bool end;
-        let make(p: {Nat, Nat}, s: Slot(p)) -> Slot(p) => s;
-        let take(@p: {Nat, Nat}, _s: Slot(p)) -> Nat => 0;
-        let f(n: Nat) -> Nat =>
+        def drop(j: Nat, n: Nat) -> Nat => match n | 0 => j | p + 1 => p end;
+        def Slot(p: {Nat, Nat}) -> Type => match p.0 | 0 => Nat | _ + 1 => Bool end;
+        def make(p: {Nat, Nat}, s: Slot(p)) -> Slot(p) => s;
+        def take(@p: {Nat, Nat}, _s: Slot(p)) -> Nat => 0;
+        def f(n: Nat) -> Nat =>
             take(${written}match n + 1 | 0 => 0 | j + 1 => make((0, ${second}), 0) end);
         /std/print("ok")
         "#,
@@ -1027,12 +1027,12 @@ fn an_argument_solved_from_two_calls_is_held_to_the_calls() {
         fill!(
             r#"
         use /std/{Nat, Bool}
-        let drop(j: Nat, n: Nat) -> Nat => match n | 0 => j | p + 1 => p end;
-        let left(a: Nat, _b: Nat) -> Nat => match a | 0 => 0 | p + 1 => p end;
-        let Read(p: {Nat, Nat}) -> Type => match p.1 | 0 => Nat | _ + 1 => Bool end;
-        let made(p: {Nat, Nat}) -> Read(p) => match p.1 | 0 => 0 | _ + 1 => true end;
-        let took(@p: {Nat, Nat}, _s: Read(p)) -> Nat => 0;
-        let f(any: (@A: Type, n: Nat) -> A, g: (Nat) -> Nat, n: Nat) -> Nat =>
+        def drop(j: Nat, n: Nat) -> Nat => match n | 0 => j | p + 1 => p end;
+        def left(a: Nat, _b: Nat) -> Nat => match a | 0 => 0 | p + 1 => p end;
+        def Read(p: {Nat, Nat}) -> Type => match p.1 | 0 => Nat | _ + 1 => Bool end;
+        def made(p: {Nat, Nat}) -> Read(p) => match p.1 | 0 => 0 | _ + 1 => true end;
+        def took(@p: {Nat, Nat}, _s: Read(p)) -> Nat => 0;
+        def f(any: (@A: Type, n: Nat) -> A, g: (Nat) -> Nat, n: Nat) -> Nat =>
             took(match ${on} | 0 => any(0) | j + 1 => made((0, ${second})) end);
         /std/print("ok")
         "#,
@@ -1058,10 +1058,10 @@ fn an_implicit_type_solved_inside_a_match_is_no_sort_the_arm_does_not_say_it_is(
         fill!(
             r#"
         use /std/{Nat}
-        let pred(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p end;
-        let Fam(k: Nat) -> Type => match k | 0 => Nat | _ + 1 => ${sort} end;
-        let wrap(@S: Type, x: S) -> S => x;
-        let f(n: Nat, x: Fam(${number})) -> Nat =>
+        def pred(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p end;
+        def Fam(k: Nat) -> Type => match k | 0 => Nat | _ + 1 => ${sort} end;
+        def wrap(@S: Type, x: S) -> S => x;
+        def f(n: Nat, x: Fam(${number})) -> Nat =>
             let _ = wrap(${written}match n + 2 | 0 => x | _ + 1 => x end);
             0;
         /std/print("ok")
@@ -1098,7 +1098,7 @@ fn a_match_in_an_arm_that_decides_a_result_is_read_where_it_stands() {
         | left(p: P)
         | right(q: Q)
         end
-        let decided(P: Prop, Q: Prop, S: ${sort}, n: Nat, s: S, e: Either(P, Q)) -> S =>
+        def decided(P: Prop, Q: Prop, S: ${sort}, n: Nat, s: S, e: Either(P, Q)) -> S =>
             let found =
                 match e
                 | left(_) => match n | 0 => s | _ => s end
@@ -1121,7 +1121,7 @@ fn a_match_in_an_arm_that_decides_a_result_is_read_where_it_stands() {
 fn a_function_waits_beside_a_match_that_waits() {
     for (declarations, body) in [
         (
-            "let over(@A: Type, p: {A, (A) -> Nat}) -> Nat => p.1(p.0);",
+            "def over(@A: Type, p: {A, (A) -> Nat}) -> Nat => p.1(p.0);",
             "over((match b | true => u | false => v end, (q) => q.1))",
         ),
         (
@@ -1129,17 +1129,17 @@ fn a_function_waits_beside_a_match_that_waits() {
             "let h = Held { start = match b | true => u | false => v end, read = (s) => s.1 }; h.read(h.start)",
         ),
         (
-            "let over(@A: Type, x: A, k: ({A, Nat}) -> Nat) -> Nat => k((x, 1));",
+            "def over(@A: Type, x: A, k: ({A, Nat}) -> Nat) -> Nat => k((x, 1));",
             "over(match b | true => u | false => v end, (p) => p.0.1)",
         ),
     ] {
         let source = fill!(
             r#"
             use /std/{Nat, Bool}
-            let u: {Nat, Nat} = (3, 4);
-            let v: {Nat, Nat} = (5, 6);
+            def u: {Nat, Nat} = (3, 4);
+            def v: {Nat, Nat} = (5, 6);
             ${declarations}
-            let told(b: Bool) -> Nat => ${body};
+            def told(b: Bool) -> Nat => ${body};
             /std/print(Nat/to_str(told(true)))
             "#,
             declarations,
@@ -1154,23 +1154,23 @@ fn a_function_waits_beside_a_match_that_waits() {
 fn a_function_open_in_a_part_alone_is_read_before_a_choice() {
     for (declarations, call) in [
         (
-            "let over(@A: Type, j: (A) -> Nat, k: (List(A)) -> Nat) -> Nat => k([]);",
+            "def over(@A: Type, j: (A) -> Nat, k: (List(A)) -> Nat) -> Nat => k([]);",
             "over((a) => a.1, (xs) => pairs(xs))",
         ),
         (
-            "let over(@A: Type, k: (List(A)) -> Nat, j: (A) -> Nat) -> Nat => k([]);",
+            "def over(@A: Type, k: (List(A)) -> Nat, j: (A) -> Nat) -> Nat => k([]);",
             "over((xs) => pairs(xs), (a) => a.1)",
         ),
         (
-            "let over(@A: Type, x: A, k: (List(A)) -> Nat) -> Nat => k([x]);",
+            "def over(@A: Type, x: A, k: (List(A)) -> Nat) -> Nat => k([x]);",
             "over(3, (xs) => bytes(xs))",
         ),
     ] {
         let source = fill!(
             r#"
             use /std/{Nat, Byte, List}
-            let pairs(xs: List({Nat, Nat})) -> Nat => 4;
-            let bytes(xs: List(Byte)) -> Nat => 4;
+            def pairs(xs: List({Nat, Nat})) -> Nat => 4;
+            def bytes(xs: List(Byte)) -> Nat => 4;
             ${declarations}
             /std/print(Nat/to_str(${call}))
             "#,

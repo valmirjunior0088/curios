@@ -1,21 +1,21 @@
 -- `g2` answers 1 at 0, so `f2` is no longer `f1` and `same` is refused. Its record named `f2`, whose own body is as it was, and a read of a member was digested by that body alone, so the verdict on `same` stood. A read of a member is now digested by the recursion it is one of, whole.
 #{rec = /p/f1}
-let /p/f1: (n: #NatType) -> #NatType =
+def /p/f1: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /p/g1(k) end;
 
 #{rec = /p/f1}
-let /p/g1: (n: #NatType) -> #NatType =
+def /p/g1: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /p/f1(k) end;
 
 #{rec = /p/f2}
-let /p/f2: (n: #NatType) -> #NatType =
+def /p/f2: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 0 | k + 1 => /p/g2(k) end;
 
 #{rec = /p/f2}
-let /p/g2: (n: #NatType) -> #NatType =
+def /p/g2: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n | 0 => 1 | k + 1 => /p/f2(k) end;
 
@@ -23,15 +23,15 @@ induct /p/Same: (f: (#NatType) -> #NatType) -> pub Prop
 | mk(): (/p/f1)
 end
 
-let /p/Zero: (m: #NatType) -> Prop =
+def /p/Zero: (m: #NatType) -> Prop =
     (m: #NatType) =>
         #{goal = Prop}
         match m | 0 => /sys/Bool/True | _ + 1 => /sys/Bool/False end;
 
-let /p/same: #{node = InductType} /p/Same()(/p/f2) =
+def /p/same: #{node = InductType} /p/Same()(/p/f2) =
     #{node = Variant} /p/Same/mk();
 
-let /p/cast: (h: (#NatType) -> #NatType, s: #{node = InductType} /p/Same()(h)) -> /p/Zero(h(1)) =
+def /p/cast: (h: (#NatType) -> #NatType, s: #{node = InductType} /p/Same()(h)) -> /p/Zero(h(1)) =
     (h: (#NatType) -> #NatType, s: #{node = InductType} /p/Same()(h)) =>
         #{goal = /p/Zero(h(1)), cases = {family = /p/Same}}
         match s | mk() => /sys/Bool/True/qed() end;

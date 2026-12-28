@@ -20,5 +20,5 @@ satisfy Eql/Lawful(Tile) {
 }
 
 --- A space in the plain style.
-pub let blank: Tile =
+pub def blank: Tile =
     Tile/glyph(Glyph/space, Style/plain);

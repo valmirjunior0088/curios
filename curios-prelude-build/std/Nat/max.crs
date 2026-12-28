@@ -2,46 +2,46 @@ use /std/{Nat, Eq, prove}
 use /std/Bool/{True, Holds}
 
 --- The larger of the two: `b` where `a <= b`, and `a` where it is not.
-pub let max(a: Nat, b: Nat) -> Nat =>
+pub def max(a: Nat, b: Nat) -> Nat =>
     match a <= b | true => b | false => a end;
 
 -- `max` unfolds to its match, which both checkers step where `a <= b` reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. Nothing else of it is decided: what an order of its operands gives is a lemma here.
 --- Any natural is the greater of it and nought: `max(0, k)` is `k`.
-pub let zero_l(k: Nat) -> Eq()(max(0, k), k) =>
+pub def zero_l(k: Nat) -> Eq()(max(0, k), k) =>
     Eq/refl();
 
 --- A successor is the greater of it and nought: `max(n + 1, 0)` is `n + 1`.
-pub let succ_zero(n: Nat) -> Eq()(max(n + 1, 0), n + 1) =>
+pub def succ_zero(n: Nat) -> Eq()(max(n + 1, 0), n + 1) =>
     Eq/refl();
 
 --- One more on each side comes out: `max(n + 1, k + 1)` is `max(n, k) + 1`.
-pub let succ(n: Nat, k: Nat) -> Eq()(max(n + 1, k + 1), max(n, k) + 1) =>
+pub def succ(n: Nat, k: Nat) -> Eq()(max(n + 1, k + 1), max(n, k) + 1) =>
     match n <= k | true => Eq/refl() | false => Eq/refl() end;
 
 --- The greater of two is the second where the first is no greater.
-pub let of_le(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(max(a, b), b) =>
+pub def of_le(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(max(a, b), b) =>
     match a <= b
     | true => Eq/refl()
     | false => match p end
     end;
 
 --- The greater of two is the first where the second is no greater: [`of_le`] with its operands the other way, the two one where both hold.
-pub let of_ge(a: Nat, b: Nat, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
+pub def of_ge(a: Nat, b: Nat, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
     match a <= b
     | true => Eq/sym(Nat/le/antisym(a, b, True/qed(), p))
     | false => Eq/refl()
     end;
 
 --- The greater of two is no less than the first.
-pub let at_least_l(a: Nat, b: Nat) -> Holds(a <= max(a, b)) =>
+pub def at_least_l(a: Nat, b: Nat) -> Holds(a <= max(a, b)) =>
     match a <= b | true => prove() | false => prove() end;
 
 --- The greater of two is no less than the second.
-pub let at_least_r(a: Nat, b: Nat) -> Holds(b <= max(a, b)) =>
+pub def at_least_r(a: Nat, b: Nat) -> Holds(b <= max(a, b)) =>
     match a <= b | true => prove() | false => prove() end;
 
 --- The greater of two is the same whichever is named first: `max(a, b)` is `max(b, a)`.
-pub let symmetric(a: Nat, b: Nat) -> Eq()(max(a, b), max(b, a)) =>
+pub def symmetric(a: Nat, b: Nat) -> Eq()(max(a, b), max(b, a)) =>
     match a <= b
     | true => Eq/sym(of_ge(b, a, True/qed()))
     | false => Eq/sym(of_le(b, a, prove()))

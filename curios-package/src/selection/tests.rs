@@ -604,7 +604,7 @@ fn a_loose_file_is_opened_as_the_text_it_was_selected_by() {
         "read-once",
         &[
             ("program.crs", STDIN),
-            ("module.crs", "let held: /std/Nat = 1;\n"),
+            ("module.crs", "def held: /std/Nat = 1;\n"),
         ],
     );
     let Ok(Selection::Program(program)) = selection(Some("program.crs"), &root) else {
@@ -734,12 +734,12 @@ fn a_file_whose_mod_line_may_not_have_been_read_is_that_units() {
     assert!(placed("placed-unread-text", "pub mdo area\n", ""));
     assert!(!placed(
         "placed-read-line",
-        "pub let one : /std/Nat = 1;\n",
+        "pub def one : /std/Nat = 1;\n",
         ""
     ));
     assert!(!placed(
         "placed-unread-let",
-        "pub let : /std/Nat = 1;\n",
+        "pub def : /std/Nat = 1;\n",
         ""
     ));
     assert!(!placed(
@@ -903,7 +903,7 @@ fn a_named_manifest_places_no_file_outside_its_package() {
 /// **The form.** A text no package declares is selected as what it is written as, read once, here: a module where no term closes its declarations — a unit at the compilation root, a file's and standard input's alike, Curios/Core as much as a program's text — and a program where one does, a file's text read through the overlay an editor holds before the disk. A file's stem is no part of a name, so a module is selected whatever its stem.
 #[test]
 fn a_loose_text_is_selected_as_what_it_is_written_as() {
-    const MODULE: &str = "pub let one : /std/Nat = 1;\n";
+    const MODULE: &str = "pub def one : /std/Nat = 1;\n";
     let root = tree(
         "loose-form",
         &[

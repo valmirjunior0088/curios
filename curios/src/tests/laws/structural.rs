@@ -24,21 +24,21 @@ end
 induct Both: pub Type
 | both(first: Holds(0 < 10), second: Holds(0 < 10))
 end
-let through(n: Nat, e: Zero(n)) -> Nat => match e | zero() => 1 end;
-let into(n: Nat, e: Zero(n)) -> (Nat) -> Nat => match e | zero() => (x: Nat) => x end;
-let pair(n: Nat, e: Zero(n)) -> {Nat, Nat} => match e | zero() => (1, 2) end;
-let forward(h: (Nat) -> Nat) -> (Nat) -> Nat => h;
-let shifted(h: (Nat) -> Nat) -> (Nat) -> Nat => (x: Nat) => h(x + 1);
-let hold(@A: Type, a: A, count: Nat) -> A => match count | 0 => a | pred + 1 => a end;
-let carry(@A: Type, count: Nat, a: A) -> A => match count | 0 => a | pred + 1 => carry(pred, a) end;
-let Sel(A: Type, maybe: Option(Nat)) -> Type => match maybe | some(_) => A | none() => Nat end;
+def through(n: Nat, e: Zero(n)) -> Nat => match e | zero() => 1 end;
+def into(n: Nat, e: Zero(n)) -> (Nat) -> Nat => match e | zero() => (x: Nat) => x end;
+def pair(n: Nat, e: Zero(n)) -> {Nat, Nat} => match e | zero() => (1, 2) end;
+def forward(h: (Nat) -> Nat) -> (Nat) -> Nat => h;
+def shifted(h: (Nat) -> Nat) -> (Nat) -> Nat => (x: Nat) => h(x + 1);
+def hold(@A: Type, a: A, count: Nat) -> A => match count | 0 => a | pred + 1 => a end;
+def carry(@A: Type, count: Nat, a: A) -> A => match count | 0 => a | pred + 1 => carry(pred, a) end;
+def Sel(A: Type, maybe: Option(Nat)) -> Type => match maybe | some(_) => A | none() => Nat end;
 induct Tree(K: Type): pub Type | tip(K) | join(Tree(K), Tree(K)) end
-let size(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => size(l) + size(r) end;
-let measure(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => measure(l) + measure(r) end;
-let weight(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 2 | join(l, r) => weight(l) + weight(r) end;
-let whole(@K: Type, t: Tree(K)) -> Bool => match t | tip(_) => true | join(l, r) => whole(l) && whole(r) end;
-let tally(@A: Sort, _: A, n: Nat) -> Nat => match n | 0 => 0 | pred + 1 => pred end;
-let spent(x: (A: Sort, a: A) -> A, n: Nat) -> Nat => match n | 0 => 0 | pred + 1 => spent(x, pred) end;";
+def size(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => size(l) + size(r) end;
+def measure(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => measure(l) + measure(r) end;
+def weight(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 2 | join(l, r) => weight(l) + weight(r) end;
+def whole(@K: Type, t: Tree(K)) -> Bool => match t | tip(_) => true | join(l, r) => whole(l) && whole(r) end;
+def tally(@A: Sort, _: A, n: Nat) -> Nat => match n | 0 => 0 | pred + 1 => pred end;
+def spent(x: (A: Sort, a: A) -> A, n: Nat) -> Nat => match n | 0 => 0 | pred + 1 => spent(x, pred) end;";
 
 /// The seeds at one type, under the binders they share.
 pub struct Seeds {

@@ -7,11 +7,11 @@ satisfy Program({}) {
     execute(()) => Io/pure(()),
 }
 
-let parens(parts: List(Str)) -> Str =>
+def parens(parts: List(Str)) -> Str =>
     Fmt/render("(%)")(Str/join(parts, ", "));
 
 -- `Ordering/then` with its second answer computed only where the first is `eq`. It is written with an arm for each answer, as that step is, so conversion holds the two one and the step's laws are this one's.
-let then(first: Ordering, rest: ({}) -> Ordering) -> Ordering =>
+def then(first: Ordering, rest: ({}) -> Ordering) -> Ordering =>
     match first
     | lt() => Ordering/lt()
     | eq() => rest(())
@@ -283,11 +283,11 @@ satisfy (
 }
 
 -- Two tuples whose fields are one by one equal are one tuple, for each number of fields: a congruence written over field variables and applied at the projections, where an equation between two projections solves nothing. A law is applied outside it, at the projections: a field is below its record, so a family nested through a tuple descends through the law as it does through the method. `Eql/Lawful`'s law and `Ord`'s both read it, each from its own equations of the fields.
-let same1(@A: Type, x0: A, y0: A, e0: Eq()(x0, y0)) -> Eq()((x0,), (y0,)) =>
+def same1(@A: Type, x0: A, y0: A, e0: Eq()(x0, y0)) -> Eq()((x0,), (y0,)) =>
     let refl() = e0;
     Eq/refl();
 
-let same2(
+def same2(
     @A: Type,
     @B: Type,
     x0: A,
@@ -301,7 +301,7 @@ let same2(
     let refl() = e1;
     Eq/refl();
 
-let same3(
+def same3(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -320,7 +320,7 @@ let same3(
     let refl() = e2;
     Eq/refl();
 
-let same4(
+def same4(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -344,7 +344,7 @@ let same4(
     let refl() = e3;
     Eq/refl();
 
-let same5(
+def same5(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -373,7 +373,7 @@ let same5(
     let refl() = e4;
     Eq/refl();
 
-let same6(
+def same6(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -407,7 +407,7 @@ let same6(
     let refl() = e5;
     Eq/refl();
 
-let same7(
+def same7(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -446,7 +446,7 @@ let same7(
     let refl() = e6;
     Eq/refl();
 
-let same8(
+def same8(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -980,7 +980,7 @@ satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful({A}) {
 }
 
 -- The order of two tuples of each number of fields past one: by the first field, and by the rest where it ties. Each is a function of its own, so its witness states `lt` and `le` over it and the laws read all three by reduction. The laws are the step's ([`Ordering/then`]), a field at a time: `flips` and the chaining `trans` closes on through each field's own, each step's answers written at its call, and the two tuples one where each step's two answers are `eq`.
-let ord2(@A: Type, @B: Type, use Ord(A), use Ord(B), a: {A, B}, b: {A, B}) -> Ordering =>
+def ord2(@A: Type, @B: Type, use Ord(A), use Ord(B), a: {A, B}, b: {A, B}) -> Ordering =>
     then(Ord/ord(a.0, b.0), (()) => Ord/ord(a.1, b.1));
 
 satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Cmp({A, B}) {
@@ -1023,7 +1023,7 @@ satisfy (
     is_le(_, _) => Eq/refl(),
 }
 
-let ord3(
+def ord3(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -1100,7 +1100,7 @@ satisfy (
     is_le(_, _) => Eq/refl(),
 }
 
-let ord4(
+def ord4(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -1229,7 +1229,7 @@ satisfy (
     is_le(_, _) => Eq/refl(),
 }
 
-let ord5(
+def ord5(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -1400,7 +1400,7 @@ satisfy (
     is_le(_, _) => Eq/refl(),
 }
 
-let ord6(
+def ord6(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -1615,7 +1615,7 @@ satisfy (
     is_le(_, _) => Eq/refl(),
 }
 
-let ord7(
+def ord7(
     @A: Type,
     @B: Type,
     @C: Type,
@@ -1879,7 +1879,7 @@ satisfy (
     is_le(_, _) => Eq/refl(),
 }
 
-let ord8(
+def ord8(
     @A: Type,
     @B: Type,
     @C: Type,

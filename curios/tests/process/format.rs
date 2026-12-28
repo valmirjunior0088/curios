@@ -48,14 +48,14 @@ fn curios(root: &Path, arguments: &[&str], stdin: &str) -> Output {
 }
 
 /// A declaration the formatter moves: indented where the canonical form puts it at the margin.
-const UNFORMATTED: &str = "    pub let word: /std/Str = \"formatted\";\n";
+const UNFORMATTED: &str = "    pub def word: /std/Str = \"formatted\";\n";
 
 /// A rewrite that fails leaves the source as it was: in a process that may write files of 1,024 bytes, which stands for a full disk, a longer text is refused, and the source keeps every byte with no staging file left beside it.
 #[test]
 fn a_rewrite_that_fails_leaves_the_source_whole() {
     let root = temporary("limit");
     let source = (0..60)
-        .map(|index| format!("    pub let word_{index}: /std/Str = \"formatted\";\n"))
+        .map(|index| format!("    pub def word_{index}: /std/Str = \"formatted\";\n"))
         .collect::<String>();
     write(&root, "long.crs", &source);
 
@@ -298,7 +298,7 @@ fn a_second_text_no_file_holds_is_refused() {
 }
 
 /// Curios/Core the formatter moves: a definition whose body the canonical form writes on the line of its head.
-const UNFORMATTED_CORE: &str = "let /one : #NatType =\n    1;\n";
+const UNFORMATTED_CORE: &str = "def /one : #NatType =\n    1;\n";
 
 /// `--core` reads standard input as Curios/Core, written onto standard output exactly as the file form rewrites the same text of a `.crsc`; without it the text is read as the program it is not, and beside a file it is refused, the file's name saying what it is written in, with nothing written.
 #[test]
@@ -339,7 +339,7 @@ fn core_formats_standard_input_as_a_crsc_is_formatted() {
 
 /// A declaration the default width keeps on one line and the narrowest breaks.
 const WIDE: &str =
-    "let total: Nat =\n    combine(first_argument, second_argument, third_argument);\n";
+    "def total: Nat =\n    combine(first_argument, second_argument, third_argument);\n";
 
 /// The narrowest width a file may be formatted within, as the flag spells it.
 fn narrowest() -> String {
@@ -485,7 +485,7 @@ fn stripped(text: &str) -> String {
 #[test]
 fn a_painted_report_stripped_of_its_codes_is_the_plain_one() {
     let root = temporary("painted");
-    write(&root, "loose.crs", "let x:/std/Nat=1;\nx\n");
+    write(&root, "loose.crs", "def x:/std/Nat=1;\nx\n");
     write(&root, "broken.crs", "let = ;\n");
     let reported = |color: &[&str]| {
         let arguments = [color, &["format", "--check", "loose.crs", "broken.crs"]].concat();
@@ -515,7 +515,7 @@ fn a_painted_report_stripped_of_its_codes_is_the_plain_one() {
 }
 
 /// A match the default keeps on one line, of two arms.
-const DECIDED: &str = "let f(n: Nat) -> Nat =>\n    match n | 0 => 1 | p + 1 => p end;\n";
+const DECIDED: &str = "def f(n: Nat) -> Nat =>\n    match n | 0 => 1 | p + 1 => p end;\n";
 
 /// `--flat-match-arms` and `--flat-match-width` hold a match on standard input to what they state, and a manifest's `[format]` holds a package's file to the same: a match of more arms than stated, or wider than the span, is broken. A flat match wider than its lines is refused, by the flag on the command line and by the key in the manifest.
 #[test]

@@ -18,11 +18,11 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
         use /std/{Str, Bytes, Show, Io, Proc}
         use /std/tcp/{Socket, Port}
         use /std/ops/{Monad}
-        let exchange(c: Socket) -> Io/Try(Io/Error, Bytes) =>
+        def exchange(c: Socket) -> Io/Try(Io/Error, Bytes) =>
             let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
             let r = Io/Reader/new(c)!;
             Io/Reader/rest(r);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)!; exchange(opened)))!;
             match r
             | success(response) => Io/bind(Io/Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
@@ -43,7 +43,7 @@ fn a_stream_read_sequences_into_a_write() {
     run_text(
         r#"
         use /std/{Io, Proc}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/Try/run(Io/read(Proc/stdin, 1024))!;
             match r
             | success(bytes(bytes, @_)) => Io/bind(Io/Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
@@ -65,16 +65,16 @@ fn a_scope_answers_with_its_body_after_the_child_it_joins() {
         run(r#"
         use /std/{Str, Nat, Option, Show, Io}
         use /std/ops/{Monad}
-        let child() -> Io(Nat) =>
+        def child() -> Io(Nat) =>
             let _ = Io/yield()!;
             let _ = /std/print("child;")!;
             Io/pure(5);
-        let root(s: Io/Scope) -> Io(Option(Nat)) =>
+        def root(s: Io/Scope) -> Io(Option(Nat)) =>
             let f = Io/spawn(s, child())!;
             let _ = /std/print("root;")!;
             let c = Io/Task/join(f)!;
             Monad/pure(Option/map(c, (n) => n + 2));
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = Io/scope(root)!;
             /std/print(Show/show(n));
         entry()
@@ -90,19 +90,19 @@ fn a_scope_inside_a_child_of_another_composes() {
         run(r#"
         use /std/{Str, Nat, Option, Show, Io}
         use /std/ops/{Monad}
-        let leaf() -> Io(Nat) =>
+        def leaf() -> Io(Nat) =>
             let _ = Io/yield()!;
             Io/pure(3);
-        let inner(s: Io/Scope) -> Io(Option(Nat)) =>
+        def inner(s: Io/Scope) -> Io(Option(Nat)) =>
             let f = Io/spawn(s, leaf())!;
             let n = Io/Task/join(f)!;
             Monad/pure(Option/map(n, (n) => n + 1));
-        let outer(s: Io/Scope) -> Io(Option(Option(Nat))) =>
+        def outer(s: Io/Scope) -> Io(Option(Option(Nat))) =>
             let f = Io/spawn(s, Io/scope(inner))!;
             let _ = /std/print("outer;")!;
             let n = Io/Task/join(f)!;
             Monad/pure(Option/map(n, (n) => Option/map(n, (n) => n * 10)));
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = Io/scope(outer)!;
             /std/print(Show/show(n));
         entry()
@@ -117,7 +117,7 @@ fn all_answers_in_the_order_of_its_actions() {
     assert_eq!(
         run(r#"
         use /std/{Str, Nat, Io, List}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let rs = Io/all([
                 Io/bind(/std/print("a;"), (_) => Io/pure(1)),
                 Io/bind(/std/print("b;"), (_) => Io/pure(2))
@@ -138,11 +138,11 @@ fn race_cancels_a_started_loser_and_runs_its_release_before_answering() {
         use /std/{Str, Nat, Io}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let slow() -> Io(Nat) =>
+        def slow() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_secs(60))!;
             let _ = /std/print("slow;")!;
             Io/pure(20);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let v = Io/select([
                 Io/scope((scope) => let _ = Io/defer(scope, /std/print("released;"))!; Monad/lift(slow())),
                 Io/bind(/std/print("fast;"), (_) => Io/pure(10))
@@ -163,8 +163,8 @@ fn constructing_a_read_performs_no_effect() {
     run_text(
         r#"
         use /std/{Str, Io, Proc}
-        let discarded: Io/Try(Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
-        let entry() -> /std/Io({}) =>
+        def discarded: Io/Try(Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
+        def entry() -> /std/Io({}) =>
             let r = Io/Try/run(Io/read(Proc/stdin, 100))!;
             match r
             | success(bytes(bytes, @_)) => Io/bind(Io/Try/run(Io/write(Proc/stdout, bytes)), (_) => Io/pure(()))
@@ -188,16 +188,16 @@ fn a_scope_cancels_a_child_still_waiting_when_its_body_answers() {
         use /std/{Str, Io, Channel}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let child(started: Channel({})) -> Io({}) =>
+        def child(started: Channel({})) -> Io({}) =>
             let _ = Channel/try_push(started, ())!;
             let _ = Io/sleep(Duration/of_secs(1000))!;
             /std/print("child;");
-        let body(s: Io/Scope) -> Io({}) =>
+        def body(s: Io/Scope) -> Io({}) =>
             let started = Channel/new(@{}, 1)!;
             let _ = Io/spawn(s, Io/scope((scope) => let _ = Io/defer(scope, /std/print("released;"))!; Monad/lift(child(started))))!;
             let _ = Channel/take(started)!;
             Monad/lift(/std/print("root;"));
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = Io/scope(body)!;
             /std/print("ended");
         entry()
@@ -217,14 +217,14 @@ fn join_all_holds_the_body_until_every_child_has_ended() {
         use /std/{Str, Int, Io}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let child(seconds: Int, mark: Str) -> Io({}) =>
+        def child(seconds: Int, mark: Str) -> Io({}) =>
             let _ = Io/sleep(Duration/of_secs(seconds))!;
             /std/print(mark);
-        let body(s: Io/Scope) -> Io({}) =>
+        def body(s: Io/Scope) -> Io({}) =>
             let _ = Io/spawn(s, child(5, "late;"))!;
             let _ = Io/spawn(s, child(2, "early;"))!;
             Monad/lift(Io/join_all(s));
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = Io/scope(body)!;
             /std/print("done");
         entry()
@@ -242,7 +242,7 @@ fn a_brackets_release_runs_when_its_body_completes() {
         run(r#"
         use /std/{Str, Io}
         use /std/ops/{Monad}
-        let program: Io({}) =
+        def program: Io({}) =
             Io/scope((scope) => let _ = Io/defer(scope, /std/print("closed;"))!; Monad/lift(/std/print("body;")));
         program
         "#),
@@ -257,7 +257,7 @@ fn a_brackets_release_runs_once() {
         run(r#"
         use /std/{Str, Io}
         use /std/ops/{Monad}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let _ = Io/scope((scope) => let _ = Io/defer(scope, /std/print("closed;"))!; Monad/lift(/std/print("body;")))!;
             /std/print("after;");
         program()
@@ -276,10 +276,10 @@ fn heterogeneous_existential_task_list_through_a_generic_map() {
         | now(A)
         | later(() -> Susp(A))
         end
-        let Box : Type = { A : Type, t : Susp(A) };
-        let boxes : List(Box) =
+        def Box : Type = { A : Type, t : Susp(A) };
+        def boxes : List(Box) =
             [(Nat, Susp/now(7)), ({}, Susp/now(()))];
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let stepped = List/map(boxes, (b : Box) =>
                 let next: Box =
                     match b.t
@@ -303,7 +303,7 @@ fn sleep_waits_until_the_clock_passes_the_deadline() {
         r#"
         use /std/{Str, Io}
         use /std/time/{Duration}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let _ = Io/sleep(Duration/of_secs(5))!;
             /std/print("woke;");
         program()
@@ -322,9 +322,9 @@ fn both_wakes_its_sleepers_in_deadline_order() {
         r#"
         use /std/{Str, Io}
         use /std/time/{Duration}
-        let mark(m: Str) -> Io({}) =>
+        def mark(m: Str) -> Io({}) =>
             /std/print(m);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let _ = Io/both(
                 Io/bind(Io/sleep(Duration/of_secs(6)), (_) => mark("b;")),
                 Io/bind(Io/sleep(Duration/of_secs(3)), (_) => mark("a;")))!;
@@ -345,7 +345,7 @@ fn timeout_answers_some_when_the_body_finishes_first() {
         r#"
         use /std/{Str, Nat, Io}
         use /std/time/{Duration}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/timeout(Duration/of_secs(5), Io/pure(42))!;
             match r
             | some(v) => /std/print(Nat/to_str(v))
@@ -367,7 +367,7 @@ fn timeout_gives_the_answer_of_a_body_that_never_waits_however_late() {
         r#"
         use /std/{Nat, Io, Box}
         use /std/time/{Duration}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let counter = Box/new(@Nat, 41)!;
             let r = Io/timeout(Duration/zero, Box/change(counter, (n: Nat) => (n + 1, n + 1)))!;
             match r
@@ -392,11 +392,11 @@ fn a_timeout_counts_what_its_body_does_before_it_waits() {
                 r#"
                 use /std/{Io, Option, Str}
                 use /std/time/{Duration, Instant}
-                let late() -> Io(Str) =>
+                def late() -> Io(Str) =>
                     let _ = Instant/now()!;
                     let () = Io/sleep(Duration/of_millis(50))!;
                     Io/pure("answered");
-                let program() -> Io({}) =>
+                def program() -> Io({}) =>
                     let came = Io/timeout(Duration/of_${after}, late())!;
                     /std/print(Option/unwrap_or(came, "none"));
                 program()
@@ -419,12 +419,12 @@ fn timeout_cancels_the_body_and_runs_its_release_before_answering_none() {
         use /std/{Str, Nat, Io}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let body() -> Io(Nat) =>
+        def body() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_secs(50))!;
             let _ = /std/print("body;")!;
             Io/pure(0);
-        let released() -> Io({}) => /std/print("released;");
-        let program() -> Io({}) =>
+        def released() -> Io({}) => /std/print("released;");
+        def program() -> Io({}) =>
             let r = Io/timeout(Duration/of_secs(2), Io/scope((scope) => let _ = Io/defer(scope, released())!; Monad/lift(body())))!;
             match r
             | some(v) => /std/print("some")
@@ -447,15 +447,15 @@ fn race_of_two_sleeps_answers_the_earlier_and_cancels_the_later() {
         use /std/{Str, Nat, Io}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let quick() -> Io(Nat) =>
+        def quick() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_secs(2))!;
             let _ = /std/print("quick;")!;
             Io/pure(1);
-        let slow() -> Io(Nat) =>
+        def slow() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_secs(60))!;
             let _ = /std/print("slow;")!;
             Io/pure(2);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let v = Io/select([quick(), Io/scope((scope) => let _ = Io/defer(scope, /std/print("released;"))!; Monad/lift(slow()))])!;
             /std/print(Nat/to_str(v));
         program()
@@ -473,9 +473,9 @@ fn a_selection_over_no_actions_at_the_top_is_a_deadlock() {
     let _ = run_text(
         r#"
         use /std/{Nat, Io}
-        let stuck() -> Io(Nat) =>
+        def stuck() -> Io(Nat) =>
             Io/never(@Nat);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = stuck()!;
             /std/print("finished");
         entry()
@@ -494,12 +494,12 @@ fn a_notification_wakes_its_waiter_and_one_sent_before_anyone_waits_is_kept() {
         use /std/{Str, Io, Channel}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let notifier(s: Channel({})) -> Io({}) =>
+        def notifier(s: Channel({})) -> Io({}) =>
             let _ = Io/sleep(Duration/of_secs(1))!;
             let _ = /std/print("notify ")!;
             let _ = Channel/try_push(s, ())!;
             Io/pure(());
-        let body(scope: Io/Scope) -> Io({}) =>
+        def body(scope: Io/Scope) -> Io({}) =>
             let s = Channel/new(@{}, 1)!;
             let _ = Io/spawn(scope, notifier(s))!;
             let _ = /std/print("wait ")!;
@@ -522,11 +522,11 @@ fn a_selection_keeps_the_value_of_the_take_it_did_not_choose() {
     assert_eq!(
         run(r#"
         use /std/{Str, Nat, Option, Io, Channel}
-        let shown(o: Option(Nat)) -> Str =>
+        def shown(o: Option(Nat)) -> Str =>
             match o | some(n) => Nat/to_str(n) | none() => "none" end;
-        let left(t: Channel/Take(Nat)) -> Str =>
+        def left(t: Channel/Take(Nat)) -> Str =>
             match t | item(n) => Nat/to_str(n) | empty() => "empty" | ended() => "ended" end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let a = Channel/new(@Nat, 4)!;
             let b = Channel/new(@Nat, 4)!;
             let _ = Channel/push(a, 10)!;
@@ -552,13 +552,13 @@ fn a_sender_waits_for_acknowledgement_after_its_message_is_taken() {
         run(r#"
         use /std/{Nat, Option, Io, print, Channel}
         use /std/ops/{Monad}
-        let feeder(s: Channel({Nat, Io/Future({})})) -> Io({}) =>
+        def feeder(s: Channel({Nat, Io/Future({})})) -> Io({}) =>
             let ack = Io/Future/new()!;
             let _ = Channel/push(s, (7, ack))!;
             let _ = print("queued ")!;
             let _ = Io/Future/wait(ack)!;
             print("acknowledged");
-        let body(scope: Io/Scope) -> Io({}) =>
+        def body(scope: Io/Scope) -> Io({}) =>
             let c = Channel/new(@{Nat, Io/Future({})}, 1)!;
             let task = Io/spawn(scope, feeder(c))!;
             let _ = print("receiving ")!;
@@ -584,15 +584,15 @@ fn a_closed_channel_drains_before_it_ends() {
     assert_eq!(
         run(r#"
         use /std/{Str, Nat, Bool, Option, Io, Channel}
-        let shown(o: Option(Nat)) -> Str =>
+        def shown(o: Option(Nat)) -> Str =>
             match o | some(n) => Nat/to_str(n) | none() => "end" end;
-        let said(b: Bool) -> Str =>
+        def said(b: Bool) -> Str =>
             match b | true => "true" | false => "false" end;
-        let pushed(p: Channel/Push) -> Str =>
+        def pushed(p: Channel/Push) -> Str =>
             match p | taken() => "taken" | full() => "full" | closed() => "closed" end;
-        let left(t: Channel/Take(Nat)) -> Str =>
+        def left(t: Channel/Take(Nat)) -> Str =>
             match t | item(n) => Nat/to_str(n) | empty() => "empty" | ended() => "ended" end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let c = Channel/new(@Nat, 2)!;
             let nothing_yet = Channel/try_take(c)!;
             let _ = Channel/push(c, 1)!;

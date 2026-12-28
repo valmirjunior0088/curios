@@ -5,7 +5,7 @@ use /std/Bool/{True}
 
 -- By [`Int/view`]: at a widened natural it is [`Nat/and/remainder`], and at `-1 - of_nat(n)` an `and` with a mask keeps the bits of the mask that `n` has not, which is what `n`'s remainder leaves of it.
 --- The `k` low bits of an integer are its remainder by the power of two at `k`: `and(i, of_nat(pow(2, k) - 1))` is `i % of_nat(pow(2, k))`, at a negative as at a natural, the bits of a negative being its two's complement's.
-pub let remainder(
+pub def remainder(
     i: Int,
     k: Nat,
 ) -> Eq()(

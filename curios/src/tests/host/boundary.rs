@@ -32,7 +32,7 @@ fn written(source: &str, row: HostOp, failure: Failure) -> Vec<u8> {
 }
 
 const OPEN: &str = r#"
-    let entry() -> /std/Io({}) =>
+    def entry() -> /std/Io({}) =>
         let r = /std/Io/Try/run(/std/Io/Try/scope((s) => let _ = /std/File/open(s, /std/Path/of_str("a.txt"), /std/File/Mode/read())!; /std/Io/Try/pure(())))!;
         match r
         | success(_) => /std/print("opened")
@@ -111,7 +111,7 @@ fn a_write_the_host_answers_would_block_is_handed_on_by_a_flush() {
     let code = failing(
         r#"
         use /std/{Io, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let r = Io/Try/run(Io/write(Proc/stdout, 0x[0x41]))!;
             match r | success(_) => Proc/exit(@{}, 0) | failure(_) => Proc/exit(@{}, 7) end;
         entry()
@@ -145,7 +145,7 @@ impl HostFront for Refusing {
 
 /// How the program whose entry is `body` was stopped under [`Refusing`].
 fn stopped(body: &str) -> String {
-    let source = format!("let entry() -> /std/Io({{}}) =>\n{body};\nentry()");
+    let source = format!("def entry() -> /std/Io({{}}) =>\n{body};\nentry()");
 
     compile(&source)
         .expect("the program compiles")
@@ -187,7 +187,7 @@ fn an_io_never_performed_asks_the_host_nothing() {
     let compiled = compile(
         r#"
         use /std/{Io}
-        let unused: Io({}) = /std/print("performed");
+        def unused: Io({}) = /std/print("performed");
         /std/print("done")
         "#,
     )

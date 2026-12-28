@@ -36,7 +36,7 @@ const CONSTRUCTOR_STATED_AT_FALSE: &str = r#"
 induct /T: pub Prop
 | mk()
 end
-let /T/mk : /std/Bool/False =
+def /T/mk : /std/Bool/False =
     #{node = Variant}
     /T/mk();
 /T/mk
@@ -144,9 +144,9 @@ struct /Box(A: Type): pub Type {
     held: A,
 }
 
-let /boxing: (A: Type) -> Type = /Box;
+def /boxing: (A: Type) -> Type = /Box;
 
-let /claimed: Type = /Box;
+def /claimed: Type = /Box;
 "#,
     );
 

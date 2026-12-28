@@ -17,8 +17,8 @@ fn an_operation_does_not_convert_with_its_operands_exchanged() {
                 r#"
         use /std/{Nat, Eq}
 
-        let same(n: Nat) -> Nat => n;
-        let exchanged(a: Nat, b: Nat) -> ${respelled} => Eq/refl();
+        def same(n: Nat) -> Nat => n;
+        def exchanged(a: Nat, b: Nat) -> ${respelled} => Eq/refl();
         /std/print("ok")
         "#,
                 respelled = respelled.as_str()
@@ -40,13 +40,13 @@ fn a_proposition_apart_by_a_law_of_bools_is_refused_as_its_author_wrote_it() {
         r#"
         use /std/{Bool, Eq}
 
-        let stepped(a: Bool, b: Bool) -> Eq()(false && (a || b), false) => Eq/refl();
+        def stepped(a: Bool, b: Bool) -> Eq()(false && (a || b), false) => Eq/refl();
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[
-        ("let stepped(", "let commuted("),
+        ("def stepped(", "def commuted("),
         ("Eq()(false && (a || b), false)", "Eq()(a && b, b && a)"),
     ])
     .by_elaborator_in(
@@ -62,13 +62,13 @@ fn a_conjunction_does_not_convert_with_the_disjunction_of_its_operands() {
         r#"
         use /std/{Bool, Eq}
 
-        let stepped(a: Bool, b: Bool) -> Eq()(true && (a || b), a || b) => Eq/refl();
+        def stepped(a: Bool, b: Bool) -> Eq()(true && (a || b), a || b) => Eq/refl();
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[
-        ("let stepped(", "let confused("),
+        ("def stepped(", "def confused("),
         ("Eq()(true && (a || b), a || b)", "Eq()(a && b, a || b)"),
     ])
     .by_elaborator_in(

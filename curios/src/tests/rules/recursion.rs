@@ -8,47 +8,47 @@ use {super::test_support::*, curios_elab::Error};
 const ALIKE: &str = r#"
 use /std/{Nat, Bool, List, Eq, print}
 
-let f(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => f(j) + 2 end;
-let two(m: Nat) -> Nat => m + 2;
+def f(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => f(j) + 2 end;
+def two(m: Nat) -> Nat => m + 2;
 
-let same(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => same(j) + 2 end;
-let swapped(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => 2 + swapped(j) end;
-let stepped(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => two(stepped(j)) end;
-let bound(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => let r = bound(j); r + 2 end;
-let across(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => f(j) + 2 end;
-let alias(k: Nat) -> Nat => f(k);
+def same(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => same(j) + 2 end;
+def swapped(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => 2 + swapped(j) end;
+def stepped(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => two(stepped(j)) end;
+def bound(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => let r = bound(j); r + 2 end;
+def across(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => f(j) + 2 end;
+def alias(k: Nat) -> Nat => f(k);
 
-pub let is_same(n: Nat) -> Eq()(f(n), same(n)) => Eq/refl();
-pub let is_swapped(n: Nat) -> Eq()(f(n), swapped(n)) => Eq/refl();
-pub let is_stepped(n: Nat) -> Eq()(f(n), stepped(n)) => Eq/refl();
-pub let is_bound(n: Nat) -> Eq()(f(n), bound(n)) => Eq/refl();
-pub let is_across(n: Nat) -> Eq()(f(n), across(n)) => Eq/refl();
-pub let is_alias(n: Nat) -> Eq()(f(n), alias(n)) => Eq/refl();
+pub def is_same(n: Nat) -> Eq()(f(n), same(n)) => Eq/refl();
+pub def is_swapped(n: Nat) -> Eq()(f(n), swapped(n)) => Eq/refl();
+pub def is_stepped(n: Nat) -> Eq()(f(n), stepped(n)) => Eq/refl();
+pub def is_bound(n: Nat) -> Eq()(f(n), bound(n)) => Eq/refl();
+pub def is_across(n: Nat) -> Eq()(f(n), across(n)) => Eq/refl();
+pub def is_alias(n: Nat) -> Eq()(f(n), alias(n)) => Eq/refl();
 
-pub let bare() -> Eq()(f, swapped) => Eq/refl();
-pub let expanded() -> Eq()(f, (k: Nat) => f(k)) => Eq/refl();
-pub let opened(n: Nat) -> Eq()(f(n + 1), f(n) + 2) => Eq/refl();
-pub let arms(n: Nat) -> Eq()(f(n), match n | 0 => 0 | j + 1 => f(j) + 2 end) => Eq/refl();
-pub let computed() -> Eq()(f(20), 40) => Eq/refl();
+pub def bare() -> Eq()(f, swapped) => Eq/refl();
+pub def expanded() -> Eq()(f, (k: Nat) => f(k)) => Eq/refl();
+pub def opened(n: Nat) -> Eq()(f(n + 1), f(n) + 2) => Eq/refl();
+pub def arms(n: Nat) -> Eq()(f(n), match n | 0 => 0 | j + 1 => f(j) + 2 end) => Eq/refl();
+pub def computed() -> Eq()(f(20), 40) => Eq/refl();
 
-let even(k: Nat) -> Bool => match k | 0 => true | j + 1 => odd(j) end;
-let odd(k: Nat) -> Bool => match k | 0 => false | j + 1 => even(j) end;
-let pair(k: Nat) -> Bool => match k | 0 => true | j + 1 => single(j) end;
-let single(k: Nat) -> Bool => match k | 0 => false | j + 1 => pair(j) end;
+def even(k: Nat) -> Bool => match k | 0 => true | j + 1 => odd(j) end;
+def odd(k: Nat) -> Bool => match k | 0 => false | j + 1 => even(j) end;
+def pair(k: Nat) -> Bool => match k | 0 => true | j + 1 => single(j) end;
+def single(k: Nat) -> Bool => match k | 0 => false | j + 1 => pair(j) end;
 
-pub let twins(n: Nat) -> Eq()(even(n), pair(n)) => Eq/refl();
+pub def twins(n: Nat) -> Eq()(even(n), pair(n)) => Eq/refl();
 
-let size(@A: Type, xs: List(A)) -> Nat => match xs | [] => 0 | [_, ..t] => size(t) + 1 end;
-let count(@A: Type, xs: List(A)) -> Nat => match xs | [] => 0 | [_, ..t] => count(t) + 1 end;
+def size(@A: Type, xs: List(A)) -> Nat => match xs | [] => 0 | [_, ..t] => size(t) + 1 end;
+def count(@A: Type, xs: List(A)) -> Nat => match xs | [] => 0 | [_, ..t] => count(t) + 1 end;
 
-pub let sizes(@A: Type, xs: List(A)) -> Eq()(size(xs), count(xs)) => Eq/refl();
-pub let longer(@A: Type, x: A, xs: List(A)) -> Eq()(size([x, ..xs]), size(xs) + 1) => Eq/refl();
+pub def sizes(@A: Type, xs: List(A)) -> Eq()(size(xs), count(xs)) => Eq/refl();
+pub def longer(@A: Type, x: A, xs: List(A)) -> Eq()(size([x, ..xs]), size(xs) + 1) => Eq/refl();
 
-let T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => {Nat, T(k)} end;
-let U(n: Nat) -> Type => match n | 0 => Nat | k + 1 => {Nat, U(k)} end;
+def T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => {Nat, T(k)} end;
+def U(n: Nat) -> Type => match n | 0 => Nat | k + 1 => {Nat, U(k)} end;
 
-pub let types(n: Nat, t: T(n)) -> U(n) => t;
-pub let wider(n: Nat, t: T(n)) -> T(n + 1) => (3, t);
+pub def types(n: Nat, t: T(n)) -> U(n) => t;
+pub def wider(n: Nat, t: T(n)) -> T(n + 1) => (3, t);
 
 print("")
 "#;
@@ -76,14 +76,14 @@ fn two_recursions_are_one_exactly_where_they_open_alike() {
         (
             (
                 body,
-                "carried(7, k);\nlet carried(a: Nat, k: Nat) -> Nat => match k | 0 => 0 | j + 1 => carried(a, j) + 2 end;",
+                "carried(7, k);\ndef carried(a: Nat, k: Nat) -> Nat => match k | 0 => 0 | j + 1 => carried(a, j) + 2 end;",
             ),
             "/is_same",
         ),
         (
             (
                 body,
-                "match k | 0 => 0 | j + 1 => other(j) + 2 end;\nlet other(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => same(j) + 2 end;",
+                "match k | 0 => 0 | j + 1 => other(j) + 2 end;\ndef other(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => same(j) + 2 end;",
             ),
             "/is_same",
         ),
@@ -94,8 +94,8 @@ fn two_recursions_are_one_exactly_where_they_open_alike() {
         (("Eq()(f(20), 40)", "Eq()(f(20), 41)"), "/computed"),
         (
             (
-                "let U(n: Nat) -> Type => match n | 0 => Nat",
-                "let U(n: Nat) -> Type => match n | 0 => Bool",
+                "def U(n: Nat) -> Type => match n | 0 => Nat",
+                "def U(n: Nat) -> Type => match n | 0 => Bool",
             ),
             "/types",
         ),
@@ -113,9 +113,9 @@ fn two_recursions_that_do_not_end_are_two() {
         r#"
         use /std/{Nat, Eq, print}
 
-        let a(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => a(k) end;
-        let b(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => b(k) end;
-        pub let same(n: Nat) -> Eq()(a(n), b(n)) => Eq/refl();
+        def a(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => a(k) end;
+        def b(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => b(k) end;
+        pub def same(n: Nat) -> Eq()(a(n), b(n)) => Eq/refl();
 
         print("")
         "#,

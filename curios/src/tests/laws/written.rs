@@ -15,7 +15,7 @@ const OPERAND_BINDERS: &str = "a: Nat, b: Nat, c: Nat, n: Nat, m: Nat, f: (Nat) 
 
 /// What the operand rows are stated under: a sum by another name, so a call of `f` at `plus(a, b)` and one at `a + b` are two terms as written and one as they compute, in an argument no reduction of the call reaches.
 const RESPELLED: &str =
-    "let plus(m: Nat, n: Nat) -> Nat => m + n;\nlet added(i: Int, j: Int) -> Int => i + j;";
+    "def plus(m: Nat, n: Nat) -> Nat => m + n;\ndef added(i: Int, j: Int) -> Int => i + j;";
 
 /// Two applications of one operation whose operands convert, each in its place: under every operation of a number, a truth value and a float, at every depth, and where the operands are one by a proof's irrelevance, by an arm or under a binder.
 const OPERANDS_HELD: &[&str] = &[
@@ -1187,11 +1187,11 @@ fn every_operation_compares_its_operands_each_in_its_place() {
 /// What the rows over calls apart in a universe instance are stated under: a family whose level only sizes its parameter, and three recursive definitions over it. Every written call of one takes a level of its own, which nothing ties to another call's and no unfolding settles, a member reproducing its levels at every step.
 const INSTANCES: &str = "use /std/Bool/{True}
 induct Tree(K: Type): Type | tip(K) | join(Tree(K), Tree(K)) end
-let even(@K: Type, t: Tree(K)) -> Bool => match t | tip(_) => true | join(l, r) => even(l) && even(r) end;
-let size(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => size(l) + size(r) end;
-let heft(@K: Type, t: Tree(K)) -> Flt => match t | tip(_) => 1.0 | join(l, r) => heft(l) + heft(r) end;
-let span(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 2 | join(l, r) => span(l) + span(r) end;
-let plus(m: Nat, n: Nat) -> Nat => m + n;";
+def even(@K: Type, t: Tree(K)) -> Bool => match t | tip(_) => true | join(l, r) => even(l) && even(r) end;
+def size(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => size(l) + size(r) end;
+def heft(@K: Type, t: Tree(K)) -> Flt => match t | tip(_) => 1.0 | join(l, r) => heft(l) + heft(r) end;
+def span(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 2 | join(l, r) => span(l) + span(r) end;
+def plus(m: Nat, n: Nat) -> Nat => m + n;";
 
 /// The binders every instance row is stated under.
 const INSTANCE_BINDERS: &str = "@K: Type, l: Tree(K), r: Tree(K), t: Tree(K)";
@@ -1287,7 +1287,7 @@ fn a_hypothesis_over_two_calls_is_handed_on_at_arguments_that_convert() {
     let held = "held: Eq()(size(f(x + y)) + size(f(z + w)), n)";
     let source = |stepped: &str| {
         format!(
-            "{IMPORTS}\n{INSTANCES}\nlet stepped({ARGUMENT_BINDERS}, n: Nat, {held}) -> {stepped} => held;\nIo/pure(())"
+            "{IMPORTS}\n{INSTANCES}\ndef stepped({ARGUMENT_BINDERS}, n: Nat, {held}) -> {stepped} => held;\nIo/pure(())"
         )
     };
     let handed = source("Eq()(size(f(plus(x, y))) + size(f(plus(z, w))), n)");
@@ -1307,7 +1307,7 @@ fn a_guard_over_two_calls_states_its_fact_where_they_are_written_again() {
     // An arm's equation answers the terms conversion holds one with its scrutinee: an equality of two calls written again is one, each call at a level of its own, and with its sides exchanged it is another proposition, which `prove()` closes from the guard.
     let source = |fact: &str, proof: &str| {
         format!(
-            "{IMPORTS}\nuse /std/{{prove}}\n{INSTANCES}\nlet guarded({INSTANCE_BINDERS}) -> Nat =>\n    match size(l) == size(r)\n    | true =>\n        let fact: Holds({fact}) = {proof};\n        0\n    | false => 1\n    end;\nIo/pure(())"
+            "{IMPORTS}\nuse /std/{{prove}}\n{INSTANCES}\ndef guarded({INSTANCE_BINDERS}) -> Nat =>\n    match size(l) == size(r)\n    | true =>\n        let fact: Holds({fact}) = {proof};\n        0\n    | false => 1\n    end;\nIo/pure(())"
         )
     };
     for (fact, proof) in [
@@ -1333,11 +1333,11 @@ fn the_float_round_trip_carried_to_where_it_is_most_fragile_carries_only_true() 
         use /std/{Flt, Bytes, Eq, Io}
         use /std/Bool/{True, False, Holds}
 
-        let left(a: Flt) -> Flt => Flt/of_le_bytes(Flt/to_le_bytes(a));
-        let law(a: Flt) -> Eq()(left(a), a) => Eq/refl();
+        def left(a: Flt) -> Flt => Flt/of_le_bytes(Flt/to_le_bytes(a));
+        def law(a: Flt) -> Eq()(left(a), a) => Eq/refl();
 
-        let at(f: Flt) -> Prop => Holds(Bytes/eql(Flt/to_le_bytes(f), Flt/to_le_bytes(left(${signaling}))));
-        let _carried: ${carried} = Eq/subst(at, law(${signaling}), True/qed());
+        def at(f: Flt) -> Prop => Holds(Bytes/eql(Flt/to_le_bytes(f), Flt/to_le_bytes(left(${signaling}))));
+        def _carried: ${carried} = Eq/subst(at, law(${signaling}), True/qed());
 
         Io/pure(())
         "#,
@@ -1352,7 +1352,7 @@ fn the_float_round_trip_carried_to_where_it_is_most_fragile_carries_only_true() 
 }
 
 /// What the rows over a recursive function are stated under: one whose body multiplies two of its own calls, so two calls that differ unfold to two products whose operands are the same two calls one step on.
-const RECURSIVE: &str = "use /std/{Nat, Eq, Io}\nlet twice(c: Nat, n: Nat) -> Nat => match n == 0 | true => c | false => twice(c, n / 2) * twice(c, n / 2) end;";
+const RECURSIVE: &str = "use /std/{Nat, Eq, Io}\ndef twice(c: Nat, n: Nat) -> Nat => match n == 0 | true => c | false => twice(c, n / 2) * twice(c, n / 2) end;";
 
 #[test]
 fn two_calls_of_a_recursive_function_that_differ_are_refused() {
@@ -1371,7 +1371,7 @@ fn two_calls_of_a_recursive_function_that_differ_are_refused() {
 
     // The same comparison where the second call's argument is an implicit to solve.
     let solved = format!(
-        "{RECURSIVE}\nlet solved(x: Nat, y: Nat, lemma: (@b: Nat, n: Nat, e: Eq()(n, twice(2, b))) -> Nat) -> Nat => lemma(twice(x, y), Eq/refl());\nIo/pure(())"
+        "{RECURSIVE}\ndef solved(x: Nat, y: Nat, lemma: (@b: Nat, n: Nat, e: Eq()(n, twice(2, b))) -> Nat) -> Nat => lemma(twice(x, y), Eq/refl());\nIo/pure(())"
     );
     let refusal = typecheck(&solved).unwrap_err();
     assert!(
@@ -1384,15 +1384,15 @@ fn two_calls_of_a_recursive_function_that_differ_are_refused() {
 const UNFOLDED: &str = "use /std/{Nat, Int, Bool, List, Eq, Io}
 induct T: Type | b(n: Nat) end
 induct Mode: Type | near() | far() end
-let g(n: Nat) -> Nat => match n == 3 | true => 7 | false => n end;
-let k(n: Nat, s: Bool) -> Nat => match s | true => n + 1 | false => 0 end;
-let weigh(ts: List(T)) -> Nat => List/fold(ts, 0, (t, acc) => match t | b(n) => acc + n end);
-let step(m: Nat, mode: Mode) -> Int => let up = match mode | near() => m * m > 5 | far() => false end; Int/of_nat(match up | true => 1 | false => 0 end);
-let plus(m: Nat, n: Nat) -> Nat => m + n;
-let summed(a: Nat, c: Nat, mode: Mode) -> Int => step(g(a + c), mode);
-let respelled(a: Nat, c: Nat, mode: Mode) -> Int => step(g(plus(a, c)), mode);
-let given(ps: List(Nat), mode: Mode) -> Int => step(weigh(List/map(@_, @T, ps, (n) => T/b(n))), mode);
-let solved(ps: List(Nat), mode: Mode) -> Int => step(weigh(List/map(ps, (n) => T/b(n))), mode);";
+def g(n: Nat) -> Nat => match n == 3 | true => 7 | false => n end;
+def k(n: Nat, s: Bool) -> Nat => match s | true => n + 1 | false => 0 end;
+def weigh(ts: List(T)) -> Nat => List/fold(ts, 0, (t, acc) => match t | b(n) => acc + n end);
+def step(m: Nat, mode: Mode) -> Int => let up = match mode | near() => m * m > 5 | far() => false end; Int/of_nat(match up | true => 1 | false => 0 end);
+def plus(m: Nat, n: Nat) -> Nat => m + n;
+def summed(a: Nat, c: Nat, mode: Mode) -> Int => step(g(a + c), mode);
+def respelled(a: Nat, c: Nat, mode: Mode) -> Int => step(g(plus(a, c)), mode);
+def given(ps: List(Nat), mode: Mode) -> Int => step(weigh(List/map(@_, @T, ps, (n) => T/b(n))), mode);
+def solved(ps: List(Nat), mode: Mode) -> Int => step(weigh(List/map(ps, (n) => T/b(n))), mode);";
 
 /// The rows over calls met unfolded, each one value spelled two ways under calls the walk unfolds before it compares their operands.
 const UNFOLDED_HELD: &[&str] = &[
@@ -1461,7 +1461,7 @@ fn a_goal_under_binders_of_another_type_is_compared() {
 }
 
 /// What the rows over two recursions are stated under: one recursion written with its step's sum both ways; the second spelling again from another base case, by another step, and in a recursion with a member more; one recursion over two orders of its arguments; and one whose first argument every call hands on.
-const TWO_RECURSIONS: &str = "use /std/{Nat, Eq, Io}\nlet f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) + 2 end;\nlet h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => 2 + h(k) end;\nlet based(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => 2 + based(k) end;\nlet stepped(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => 3 + stepped(k) end;\nlet paired(n: Nat) -> Nat => match n | 0 => _spare(0) | k + 1 => 2 + paired(k) end;\nlet _spare(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => paired(k) end;\nlet over(n: Nat, x: Nat) -> Nat => match n | 0 => x | k + 1 => over(k, x) + 1 end;\nlet flipped(x: Nat, n: Nat) -> Nat => match n | 0 => x | k + 1 => 1 + flipped(x, k) end;\nlet halving(c: Nat, n: Nat) -> Nat => match n == 0 | true => 0 | false => halving(c, n / 2) end;";
+const TWO_RECURSIONS: &str = "use /std/{Nat, Eq, Io}\ndef f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) + 2 end;\ndef h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => 2 + h(k) end;\ndef based(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => 2 + based(k) end;\ndef stepped(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => 3 + stepped(k) end;\ndef paired(n: Nat) -> Nat => match n | 0 => _spare(0) | k + 1 => 2 + paired(k) end;\ndef _spare(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => paired(k) end;\ndef over(n: Nat, x: Nat) -> Nat => match n | 0 => x | k + 1 => over(k, x) + 1 end;\ndef flipped(x: Nat, n: Nat) -> Nat => match n | 0 => x | k + 1 => 1 + flipped(x, k) end;\ndef halving(c: Nat, n: Nat) -> Nat => match n == 0 | true => 0 | false => halving(c, n / 2) end;";
 
 #[test]
 fn two_recursive_functions_whose_bodies_convert_are_one() {
@@ -1490,14 +1490,14 @@ fn two_recursive_functions_whose_bodies_convert_are_one() {
 
 /// Two functions over `Bool` whose bodies convert, `small` and `tiny`, a function that only calls `small`, and two over `Nat` whose bodies convert, `big` and `huge`; beside each a function whose body differs, `large` and `other`.
 const TWO_HEADS: &str = "use /std/{Bool, Nat, Eq, Io}
-let small(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
-let tiny(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
-let calls(n: Nat) -> Bool => small(n);
-let large(n: Nat) -> Bool => match n | 0 => false | _ + 1 => true end;
-let big(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 2 end;
-let huge(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 2 end;
-let other(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 3 end;
-let plus(m: Nat, n: Nat) -> Nat => m + n;";
+def small(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+def tiny(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+def calls(n: Nat) -> Bool => small(n);
+def large(n: Nat) -> Bool => match n | 0 => false | _ + 1 => true end;
+def big(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 2 end;
+def huge(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 2 end;
+def other(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 3 end;
+def plus(m: Nat, n: Nat) -> Nat => m + n;";
 
 #[test]
 fn calls_of_two_functions_whose_bodies_convert_are_one_inside_an_operation() {
@@ -1539,7 +1539,7 @@ fn calls_of_two_functions_whose_bodies_convert_are_one_inside_an_operation() {
 fn a_step_taken_through_an_annotation_is_one_the_certifier_takes_in_one() {
     // The elaborator compares a value's type with a `let`'s annotation and the annotation with the result type, each pair apart in one bound's proof; the certifier compares the first type with the last, apart in both. Both accept only where conversion is transitive over them.
     let source = "use /std/{Nat, List, Io} use /std/Bool/{Holds}
-pub let stepped(a: Nat, b: Nat, w: (n: Nat, at: Holds(n < 10)) -> Nat, p1: Holds(a < 10), p2: Holds(a < 10), q1: Holds(b < 10), q2: Holds(b < 10), v: List/Sized(Nat, w(a, p1) * w(b, q1))) -> List/Sized(Nat, w(a, p2) * w(b, q2)) =>
+pub def stepped(a: Nat, b: Nat, w: (n: Nat, at: Holds(n < 10)) -> Nat, p1: Holds(a < 10), p2: Holds(a < 10), q1: Holds(b < 10), q2: Holds(b < 10), v: List/Sized(Nat, w(a, p1) * w(b, q1))) -> List/Sized(Nat, w(a, p2) * w(b, q2)) =>
     let through: List/Sized(Nat, w(a, p2) * w(b, q1)) = v;
     through;
 Io/pure(())";
@@ -1552,14 +1552,14 @@ Io/pure(())";
 #[test]
 fn a_fact_over_an_operation_is_one_over_its_other_spelling() {
     let source = "use /std/{Nat, Int, Io} use /std/Bool/{True, Holds}
-let or(i: Int, j: Int) -> Int => Int/or(i, j);
-let xor(i: Int, j: Int) -> Int => Int/xor(i, j);
-let same(i: Int) -> Int => i;
-let direct(x: Int, y: Int, z: Int, w: Int, f: (Int) -> Int, held: Holds(Int/or(f(x), y) + Int/xor(z, f(w)) == +7)) -> Holds(or(f(same(x)), y) + xor(z, f(same(w))) == +7) => held;
-let through(x: Int, y: Int, z: Int, w: Int, f: (Int) -> Int, held: Holds(Int/or(f(x), y) + Int/xor(z, f(w)) == +7)) -> Holds(or(f(same(x)), y) + xor(z, f(same(w))) == +7) =>
+def or(i: Int, j: Int) -> Int => Int/or(i, j);
+def xor(i: Int, j: Int) -> Int => Int/xor(i, j);
+def same(i: Int) -> Int => i;
+def direct(x: Int, y: Int, z: Int, w: Int, f: (Int) -> Int, held: Holds(Int/or(f(x), y) + Int/xor(z, f(w)) == +7)) -> Holds(or(f(same(x)), y) + xor(z, f(same(w))) == +7) => held;
+def through(x: Int, y: Int, z: Int, w: Int, f: (Int) -> Int, held: Holds(Int/or(f(x), y) + Int/xor(z, f(w)) == +7)) -> Holds(or(f(same(x)), y) + xor(z, f(same(w))) == +7) =>
     let step: Holds(or(f(same(x)), y) + Int/xor(z, f(w)) == +7) = held;
     step;
-let armed(x: Int, y: Int, n: Int, f: (Int) -> Int) -> Nat =>
+def armed(x: Int, y: Int, n: Int, f: (Int) -> Int) -> Nat =>
     match Int/and(f(x), y) + n == +3
     | true =>
         let fact: Holds(Int/and(f(same(x)), y) + n == +3) = True/qed();
@@ -1577,7 +1577,7 @@ fn an_implicit_under_an_operation_is_the_operand_in_its_place() {
     // `?x ⋆ ?y` against `a ⋆ b` is solved operand by operand, `a` and `b`, whatever order the telescope declares them in, and `?y` alone the same way where `x` is written.
     let item = |operation: &str, declared: &str, result: &str, body: &str| {
         fill!(
-            "use /std/{Nat, List, Io}\npub let item(${declared}, g: (@x: Nat, @y: Nat, v: List/Sized(Nat, x ${operation} y)) -> List/Sized(Nat, x), w: List/Sized(Nat, a ${operation} b)) -> ${result} =>\n    ${body};\nIo/pure(())",
+            "use /std/{Nat, List, Io}\npub def item(${declared}, g: (@x: Nat, @y: Nat, v: List/Sized(Nat, x ${operation} y)) -> List/Sized(Nat, x), w: List/Sized(Nat, a ${operation} b)) -> ${result} =>\n    ${body};\nIo/pure(())",
             declared,
             operation,
             result,
@@ -1607,7 +1607,7 @@ fn an_implicit_under_an_operation_is_the_operand_in_its_place() {
 fn a_metavariable_under_a_sum_is_left_to_its_author() {
     let applied = |call: &str| {
         fill!(
-            "use /std/{Nat, List, Eq, Io, prove}\npub let item(x: Nat, y: Nat, z: Nat, g: (@w: Nat, v: List/Sized(Nat, w * (y + z))) -> List/Sized(Nat, w), v: List/Sized(Nat, x * y + x * z)) -> {} =>\n    let r = ${call};\n    ();\nIo/pure(())",
+            "use /std/{Nat, List, Eq, Io, prove}\npub def item(x: Nat, y: Nat, z: Nat, g: (@w: Nat, v: List/Sized(Nat, w * (y + z))) -> List/Sized(Nat, w), v: List/Sized(Nat, x * y + x * z)) -> {} =>\n    let r = ${call};\n    ();\nIo/pure(())",
             call
         )
     };
@@ -1632,7 +1632,7 @@ fn a_complements_sign_test_is_decided_by_an_arm_on_its_operands() {
     let header = "use /std/{Nat, Int, Eq, Io} use /std/Bool/{True}";
     let guarded = |holds: &str, fails: &str| {
         format!(
-            "{header}\npub let row(i: Int) -> Nat => match +0 <= i | true => let _: Eq()(+0 <= -1 - i, {holds}) = Eq/refl(); 0 | false => let _: Eq()(+0 <= -1 - i, {fails}) = Eq/refl(); Int/to_nat(-1 - i, @True/qed()) end;\nIo/pure(())"
+            "{header}\npub def row(i: Int) -> Nat => match +0 <= i | true => let _: Eq()(+0 <= -1 - i, {holds}) = Eq/refl(); 0 | false => let _: Eq()(+0 <= -1 - i, {fails}) = Eq/refl(); Int/to_nat(-1 - i, @True/qed()) end;\nIo/pure(())"
         )
     };
     if let Err(error) = typecheck(&guarded("false", "true")) {
@@ -1645,7 +1645,7 @@ fn a_complements_sign_test_is_decided_by_an_arm_on_its_operands() {
     }
     for answer in ["true", "false"] {
         let bare = format!(
-            "{header}\npub let row(i: Int) -> Eq()(+0 <= -1 - i, {answer}) => Eq/refl();\nIo/pure(())"
+            "{header}\npub def row(i: Int) -> Eq()(+0 <= -1 - i, {answer}) => Eq/refl();\nIo/pure(())"
         );
         let refused = typecheck(&bare).expect_err("a sign test was decided at a variable");
         assert!(refused.contains("type mismatch"), "{refused}");
@@ -1662,7 +1662,7 @@ fn a_widened_magnitude_is_its_operand_by_a_lemma() {
     ] {
         let stated = |proof: &str| {
             format!(
-                "{header}\npub let row(i: Int, p: Holds({fact})) -> Eq()(Int/of_nat(Int/abs(i)), {signed}) => {proof};\nIo/pure(())"
+                "{header}\npub def row(i: Int, p: Holds({fact})) -> Eq()(Int/of_nat(Int/abs(i)), {signed}) => {proof};\nIo/pure(())"
             )
         };
         let refused =
@@ -1688,7 +1688,7 @@ fn a_min_or_a_max_steps_by_its_guard_and_a_lemma_converts_it_past_that() {
         let commuted = format!("{carrier}/{operation}(b, a)");
         let guarded = |exchanged: &str| {
             format!(
-                "{header}\npub let row(a: {carrier}, b: {carrier}) -> Nat => match a <= b | true => let _: Eq()({call}, {holds}) = Eq/refl();{exchanged} 0 | false => let _: Eq()({call}, {fails}) = Eq/refl();{exchanged} 1 end;\nIo/pure(())"
+                "{header}\npub def row(a: {carrier}, b: {carrier}) -> Nat => match a <= b | true => let _: Eq()({call}, {holds}) = Eq/refl();{exchanged} 0 | false => let _: Eq()({call}, {fails}) = Eq/refl();{exchanged} 1 end;\nIo/pure(())"
             )
         };
         if let Err(error) = typecheck(&guarded("")) {
@@ -1705,7 +1705,7 @@ fn a_min_or_a_max_steps_by_its_guard_and_a_lemma_converts_it_past_that() {
 
         let stated = |proof: &str| {
             format!(
-                "{header}\npub let row(a: {carrier}, b: {carrier}, p: Holds(a <= b)) -> Eq()({call}, {holds}) => {proof};\nIo/pure(())"
+                "{header}\npub def row(a: {carrier}, b: {carrier}, p: Holds(a <= b)) -> Eq()({call}, {holds}) => {proof};\nIo/pure(())"
             )
         };
         let refused =
@@ -1721,13 +1721,13 @@ fn a_min_or_a_max_steps_by_its_guard_and_a_lemma_converts_it_past_that() {
 
     // A `sign` is `/std`'s definition too, a match on `+0 <= a` and then on `a <= +0`, so it steps in each arm of those two guards, and `Int/sign/of_neg` over a fact is the step under any other.
     let signed = format!(
-        "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => match a <= +0 | true => let _: Eq()(Int/sign(a), +0) = Eq/refl(); 0 | false => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 1 end | false => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 2 end;\nIo/pure(())"
+        "{header}\npub def row(a: Int) -> Nat => match +0 <= a | true => match a <= +0 | true => let _: Eq()(Int/sign(a), +0) = Eq/refl(); 0 | false => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 1 end | false => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 2 end;\nIo/pure(())"
     );
     if let Err(error) = typecheck(&signed) {
         panic!("a `sign` does not step by its two guards:\n{error}");
     }
     let below = format!(
-        "{header}\npub let row(a: Int) -> Nat => match a < -3 | true => let _: Eq()(Int/sign(a), -1) = Int/sign/of_neg(a, prove()); 0 | false => 1 end;\nIo/pure(())"
+        "{header}\npub def row(a: Int) -> Nat => match a < -3 | true => let _: Eq()(Int/sign(a), -1) = Int/sign/of_neg(a, prove()); 0 | false => 1 end;\nIo/pure(())"
     );
     if let Err(error) = typecheck(&below) {
         panic!("Int/sign/of_neg does not convert a `sign` under a guard below zero:\n{error}");

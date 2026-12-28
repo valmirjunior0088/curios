@@ -3,11 +3,11 @@ use /std/ops/{Cmp, Ord, Eql}
 use /std/time/{iso8601, whole}
 use /std/Bool/{Holds}
 
-let sound(hour: Nat, minute: Nat, second: Nat, nanosecond: Nat) -> Bool =>
+def sound(hour: Nat, minute: Nat, second: Nat, nanosecond: Nat) -> Bool =>
     hour <= 23 && minute <= 59 && second <= 60 && nanosecond <= 999999999;
 
 --- That the four spell a time of day. A second of `60` is admitted, since RFC 3339 and TOML write a leap second that way; `OffsetDateTime/to_timestamp` counts it as the next minute's first, as POSIX does.
-pub let Valid(hour: Nat, minute: Nat, second: Nat, nanosecond: Nat) -> Prop =>
+pub def Valid(hour: Nat, minute: Nat, second: Nat, nanosecond: Nat) -> Prop =>
     Holds(sound(hour, minute, second, nanosecond));
 
 --- A time of day, to the nanosecond.
@@ -57,7 +57,7 @@ satisfy Spell(Time) {
 }
 
 --- The time, under the evidence that the four spell one.
-pub let of(
+pub def of(
     hour: Nat,
     minute: Nat,
     second: Nat,
@@ -67,14 +67,14 @@ pub let of(
     Time { hour = hour, minute = minute, second = second, nanosecond = nanosecond };
 
 --- The time, decided: `none` where the four spell none.
-pub let try_of(hour: Nat, minute: Nat, second: Nat, nanosecond: Nat) -> Option(Time) =>
+pub def try_of(hour: Nat, minute: Nat, second: Nat, nanosecond: Nat) -> Option(Time) =>
     match Bool/holds(sound(hour, minute, second, nanosecond))
     | some(ok) => Option/some(of(hour, minute, second, nanosecond, @ok))
     | none() => Option/none()
     end;
 
 --- The time of day `seconds` after midnight and `nanosecond` past that second: what a count of seconds reads as on its day. It never names a second of `60`.
-pub let of_secs(
+pub def of_secs(
     seconds: Nat,
     nanosecond: Nat,
     @in_day: Holds(seconds < 86400),
@@ -89,11 +89,11 @@ pub let of_secs(
     Time { hour = hour, minute = minute, second = second, nanosecond = nanosecond, @ok = prove() };
 
 --- The time of day as ISO 8601's extended format writes it: `08:49:37`, and the fraction where there is one, trimmed of trailing zeros.
-pub let to_str(t: Time) -> Str =>
+pub def to_str(t: Time) -> Str =>
     iso8601/write_time(t);
 
 --- The Time ISO 8601's extended format writes as `s`, or `none` for text that writes none.
-pub let try_of_str(s: Str) -> Option(Time) =>
+pub def try_of_str(s: Str) -> Option(Time) =>
     whole(iso8601/time(), s);
 
 satisfy Show(Time) {

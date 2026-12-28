@@ -1,5 +1,5 @@
 -- The tuple carrier's recursion with a list fold as the projected head: its list, holding `/g(n, …)`, is typed before its initial value, a tuple that applies the callback at `n`, which the fold answers.
-let /g: (
+def /g: (
     n: #NatType,
     u: (#NatType) -> #NatType,
 ) -> {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType} =
@@ -22,7 +22,7 @@ let /g: (
                 end);
 
 #{rec = /spin, proof = true}
-let /spin: (n: #NatType) -> /sys/Bool/False =
+def /spin: (n: #NatType) -> /sys/Bool/False =
     (n: #NatType) =>
         #ListFold(
             {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType},

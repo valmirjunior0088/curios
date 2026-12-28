@@ -2,26 +2,26 @@
 use /std/{Str, Nat, Option, Result, Test}
 use /std/http/{Method, Url, Request, Response, Limits, Refusal, Field}
 
-let read(s: Str) -> Result(Refusal, Request) =>
+def read(s: Str) -> Result(Refusal, Request) =>
     Request/try_of_bytes(Limits/server, Url/Scheme/http(), Str/to_bytes(s));
 
 -- What a request that reads is: its method, its URL, and its body as text.
-let seen(s: Str) -> Result(Refusal, {Method, Str, Option(Str)}) =>
+def seen(s: Str) -> Result(Refusal, {Method, Str, Option(Str)}) =>
     Result/map(
         read(s),
         (r) => (r.method, Url/to_str(r.url), Result/to_option(Str/try_of_bytes(r.body))));
 
-let is(s: Str, method: Method, url: Str, body: Str) -> Test({}) =>
+def is(s: Str, method: Method, url: Str, body: Str) -> Test({}) =>
     Test/equal(seen(s), Result/success((method, url, Option/some(body))));
 
 -- The status a server answers `s` with, or `none` where it reads.
-let refused(s: Str) -> Option(Nat) =>
+def refused(s: Str) -> Option(Nat) =>
     match read(s)
     | success(_) => Option/none()
     | failure(why) => Option/some(Response/of_refusal(why).status.code)
     end;
 
-let answers(s: Str, code: Nat) -> Test({}) =>
+def answers(s: Str, code: Nat) -> Test({}) =>
     Test/equal(refused(s), Option/some(code));
 
 -- A request reads by its length, by its chunks, or as bodiless where it states neither, and what follows it is left alone.
@@ -236,7 +236,7 @@ test a_request_past_a_bound_is_refused_by_the_bound =>
                 "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n3;extension=long\r\nabc\r\n0\r\n\r\n"),
             Option/some(400))]);
 
-let addressed(head: Str) -> Result(Refusal, Request/Address) =>
+def addressed(head: Str) -> Result(Refusal, Request/Address) =>
     Result/bind(
         Request/head_of(Str/to_bytes(head)),
         (read) => Request/address_of(Url/Scheme/http(), read));

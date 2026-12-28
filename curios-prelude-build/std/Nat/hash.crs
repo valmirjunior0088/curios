@@ -4,14 +4,14 @@ use /std/ops/{Ord}
 use /std/Bool/{True, False, Holds}
 
 -- How many bytes follow a number's first.
-let rank(n: Nat) -> Nat =>
+def rank(n: Nat) -> Nat =>
     match n < 16 | true => 0 | false => 1 + rank(n / 256) end;
 
 -- What a number's `rank` bytes leave of it: its top four bits.
-let top(n: Nat) -> Nat =>
+def top(n: Nat) -> Nat =>
     match n < 16 | true => n | false => top(n / 256) end;
 
-let top_below(n: Nat) -> Holds(top(n) < 16) =>
+def top_below(n: Nat) -> Holds(top(n) < 16) =>
     Nat/descend(
         (m: Nat) => m,
         (m) => Holds(top(m) < 16),
@@ -25,28 +25,28 @@ let top_below(n: Nat) -> Holds(top(n) < 16) =>
         n);
 
 -- The first byte of a number of rank `l` and top `t`, behind a `0xFF` for every seven of its rank past six.
-let first(l: Nat, t: Nat, @fits: Holds(t < 16)) -> Bytes =>
+def first(l: Nat, t: Nat, @fits: Holds(t < 16)) -> Bytes =>
     match l < 7
     | true => 0x[Byte/of_nat(0x80 + 16 * l + t)]
     | false => 0x[0xFF, ..first(l - 7, t)]
     end;
 
 -- The bytes after a number's first, most significant first.
-let rest(n: Nat) -> Bytes =>
+def rest(n: Nat) -> Bytes =>
     match n < 16
     | true => 0x[]
     | false => 0x[..rest(n / 256), Byte/low(n)]
     end;
 
 -- The encoding in one walk: the rank counted on the way down, the first byte written where the top is left, and the bytes appended on the way back.
-let walk(n: Nat, l: Nat) -> Bytes =>
+def walk(n: Nat, l: Nat) -> Bytes =>
     match n < 16
     | true => first(l, n)
     | false => 0x[..walk(n / 256, l + 1), Byte/low(n)]
     end;
 
 -- [`walk`], which writes what is left of the number again at each byte, and so by halves once it has written eight. A step asks how many are written and never how long the number is, so a short key is compared with small numbers alone.
-let from(n: Nat, l: Nat) -> Bytes =>
+def from(n: Nat, l: Nat) -> Bytes =>
     match n < 16
     | true => first(l, n)
     | false =>
@@ -59,11 +59,11 @@ let from(n: Nat, l: Nat) -> Bytes =>
 --- A natural's encoding, in the order of the numbers: a smaller number's is before a larger one's as `Bytes/ord` reads them, and no number's begins another's.
 ---
 --- The first byte is `0x80 + 16 * rank + top`, where `rank` is how many bytes follow it, below seven, and `top` the number those bytes leave, below sixteen; then the `rank` bytes, most significant first. A rank of seven or more writes a `0xFF` for every seven and then the same. So a number below 16 is one byte, below 4 096 two and below `2^20` three.
-pub let hash(n: Nat) -> Bytes =>
+pub def hash(n: Nat) -> Bytes =>
     from(n, 0);
 
 -- A number that reaches past its low `w` bytes has them written last, whatever is written of the rest.
-let walked(
+def walked(
     n: Nat,
     l: Nat,
     w: Nat,
@@ -88,7 +88,7 @@ let walked(
     end;
 
 -- However it is written, an encoding is what the walk writes.
-let as_walked(n: Nat, l: Nat) -> Eq()(from(n, l), walk(n, l)) =>
+def as_walked(n: Nat, l: Nat) -> Eq()(from(n, l), walk(n, l)) =>
     Nat/descend(
         (m: Nat) => m,
         (m) => (l: Nat) -> Eq()(from(m, l), walk(m, l)),
@@ -108,7 +108,7 @@ let as_walked(n: Nat, l: Nat) -> Eq()(from(n, l), walk(n, l)) =>
         l);
 
 -- The walk from a count writes the first byte of that count past the number's rank, and then the number's bytes.
-let walk_count(
+def walk_count(
     n: Nat,
     l: Nat,
 ) -> Eq()(walk(n, l), 0x[..first(l + rank(n), top(n), @top_below(n)), ..rest(n)]) =>
@@ -135,11 +135,11 @@ let walk_count(
         l);
 
 -- An encoding is its first byte and then its bytes.
-let encoded(n: Nat) -> Eq()(hash(n), 0x[..first(rank(n), top(n), @top_below(n)), ..rest(n)]) =>
+def encoded(n: Nat) -> Eq()(hash(n), 0x[..first(rank(n), top(n), @top_below(n)), ..rest(n)]) =>
     Eq/trans(as_walked(n, 0), walk_count(n, 0));
 
 -- A smaller number has no more bytes.
-let rank_mono(a: Nat, b: Nat, le: Holds(a <= b)) -> Holds(rank(a) <= rank(b)) =>
+def rank_mono(a: Nat, b: Nat, le: Holds(a <= b)) -> Holds(rank(a) <= rank(b)) =>
     Nat/descend(
         (m: Nat) => m,
         (m) => (b: Nat, le: Holds(m <= b)) -> Holds(rank(m) <= rank(b)),
@@ -160,7 +160,7 @@ let rank_mono(a: Nat, b: Nat, le: Holds(a <= b)) -> Holds(rank(a) <= rank(b)) =>
         le);
 
 -- Of two numbers of one rank, the smaller has no greater a top.
-let top_mono(
+def top_mono(
     a: Nat,
     b: Nat,
     le: Holds(a <= b),
@@ -196,7 +196,7 @@ let top_mono(
         ranks);
 
 -- A first byte of a lower rank is below one of a higher, whatever follows each.
-let first_ranks(
+def first_ranks(
     la: Nat,
     ta: Nat,
     lb: Nat,
@@ -242,7 +242,7 @@ let first_ranks(
         under);
 
 -- Of two first bytes of one rank, the one of the lower top is below the other, whatever follows each.
-let first_tops(
+def first_tops(
     la: Nat,
     ta: Nat,
     lb: Nat,
@@ -287,7 +287,7 @@ let first_tops(
         ranks);
 
 -- Two first bytes of one rank and one top are one, so what follows them decides.
-let first_same(
+def first_same(
     la: Nat,
     ta: Nat,
     lb: Nat,
@@ -345,7 +345,7 @@ let first_same(
         ranks);
 
 -- Of two numbers of one rank and one top, the smaller's bytes are below the larger's.
-let tails(
+def tails(
     a: Nat,
     b: Nat,
     under: Holds(a < b),
@@ -407,12 +407,12 @@ let tails(
         tops);
 
 -- Two numbers each at most the other are equal, as the decision an arithmetic fact is read from.
-let level(x: Nat, y: Nat, le: Holds(x <= y), ge: Holds(y <= x)) -> Holds(x == y) =>
+def level(x: Nat, y: Nat, le: Holds(x <= y), ge: Holds(y <= x)) -> Holds(x == y) =>
     let refl() = Nat/le/antisym(x, y, le, ge);
     prove();
 
 -- An encoding read as its first byte and then its bytes, on both sides of a comparison.
-let split(
+def split(
     a: Nat,
     b: Nat,
     parted: Holds(
@@ -430,7 +430,7 @@ let split(
             parted));
 
 --- `a < b` gives `a`'s encoding below `b`'s at a byte: by their first bytes where the ranks or the tops differ, and by the bytes after them where both agree.
-pub let of_lt(a: Nat, b: Nat, under: Holds(a < b)) -> Holds(Bytes/ord/below(hash(a), hash(b))) =>
+pub def of_lt(a: Nat, b: Nat, under: Holds(a < b)) -> Holds(Bytes/ord/below(hash(a), hash(b))) =>
     let top_a: Holds(top(a) < 16) = top_below(a);
     let top_b: Holds(top(b) < 16) = top_below(b);
     let ranks: Holds(rank(a) <= rank(b)) = rank_mono(a, b, prove());
@@ -461,7 +461,7 @@ pub let of_lt(a: Nat, b: Nat, under: Holds(a < b)) -> Holds(Bytes/ord/below(hash
         end);
 
 --- The order of two numbers is the order of their encodings.
-pub let mono(a: Nat, b: Nat) -> Eq()(Nat/ord(a, b), Bytes/ord(hash(a), hash(b))) =>
+pub def mono(a: Nat, b: Nat) -> Eq()(Nat/ord(a, b), Bytes/ord(hash(a), hash(b))) =>
     match
     | a < b => Eq/sym(Bytes/ord/below/lt(hash(a), hash(b), of_lt(a, b, True/qed())))
     | b < a =>
@@ -479,7 +479,7 @@ pub let mono(a: Nat, b: Nat) -> Eq()(Nat/ord(a, b), Bytes/ord(hash(a), hash(b)))
     end;
 
 --- An encoding leads with a byte in the upper half: the one byte `0x7F` is below every encoding, which is what leaves the lower half to the complements an integer below zero is written as.
-pub let leads(n: Nat) -> Holds(Bytes/ord/below(0x[0x7F], hash(n))) =>
+pub def leads(n: Nat) -> Holds(Bytes/ord/below(0x[0x7F], hash(n))) =>
     let fits: Holds(top(n) < 16) = top_below(n);
     Eq/subst(
         (z: Bytes) => Holds(Bytes/ord/below(0x[0x7F], z)),

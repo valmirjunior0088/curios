@@ -13,7 +13,7 @@ fn missing_witness_is_an_error() {
         satisfy Show(Nat) {
             show(n) => Nat/to_str(n)
         }
-        let b : Bool = true;
+        def b : Bool = true;
         /std/print(Show/show(b))
         "#;
 
@@ -66,7 +66,7 @@ fn an_argument_of_a_field_s_function_is_told_as_the_function_called_here() {
     let source = r#"
         use /std/{Nat, Str}
         struct Step: Type { run: (n: Nat) -> Str }
-        let go(step: Step) -> Str => step.run("x");
+        def go(step: Step) -> Str => step.run("x");
         /std/print("unreachable")
         "#;
 
@@ -85,8 +85,8 @@ fn a_missing_witness_names_a_declaration_passed_as_a_value() {
         pub struct Region: Type { size: Nat }
         pub concept Opened(s: Region): Type { }
         pub struct At(s: Region, A: Type): Type { value: A }
-        pub let open(@s: Region, use Opened(s), n: Nat) -> At(s, Nat) => At { value = n };
-        pub let run(f: (Nat) -> At(Region { size = 0 }, Nat)) -> Nat => f(0).value;
+        pub def open(@s: Region, use Opened(s), n: Nat) -> At(s, Nat) => At { value = n };
+        pub def run(f: (Nat) -> At(Region { size = 0 }, Nat)) -> Nat => f(0).value;
         let _ = run(open);
         /std/print("unreachable")
         "#;
@@ -105,8 +105,8 @@ fn a_missing_witness_names_a_declaration_passed_as_a_value() {
 fn a_missing_witness_names_the_argument_its_premise_is_about() {
     let source = r#"
         use /std/{Nat, Bool, Show, Str}
-        let f(@A : Type, use Show(A), a : A) -> Str => Show/show(a);
-        let s : Str = f((x = 1, y = true));
+        def f(@A : Type, use Show(A), a : A) -> Str => Show/show(a);
+        def s : Str = f((x = 1, y = true));
         /std/print("unreachable")
         "#;
 
@@ -125,8 +125,8 @@ fn a_later_premise_is_named_by_its_own_position() {
         use /std/ops/{Eql}
         induct T : pub Type | t() end
         satisfy Show(T) { show(x) => "t", }
-        let g(@A : Type, use Show(A), use Eql(A)) -> Str => "g";
-        let s : Str = g(@T);
+        def g(@A : Type, use Show(A), use Eql(A)) -> Str => "g";
+        def s : Str = g(@T);
         /std/print("unreachable")
         "#;
 
@@ -144,7 +144,7 @@ fn a_missing_witness_over_a_nominal_type_spells_its_name() {
         r#"
         use /std/{Str, Spell}
         induct Opaque: pub Type | o() end
-        let spelled: Str = Spell/spell(Opaque/o());
+        def spelled: Str = Spell/spell(Opaque/o());
         /std/print(spelled)
         "#,
     );
@@ -158,7 +158,7 @@ fn a_missing_premise_names_the_witness_that_needed_it() {
         r#"
         use /std/{Nat, Str, Show, List}
         struct Foo: Type { Nat }
-        let s: Str = Show/show([Foo { 1 }]);
+        def s: Str = Show/show([Foo { 1 }]);
         /std/print("unreachable")
         "#,
     );

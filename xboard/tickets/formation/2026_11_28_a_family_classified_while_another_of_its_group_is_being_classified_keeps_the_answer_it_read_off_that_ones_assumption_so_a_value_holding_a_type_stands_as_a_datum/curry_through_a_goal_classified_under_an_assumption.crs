@@ -19,13 +19,13 @@ induct Phant(x: Mix(Nat)): Type
 | mk()
 end
 
-let Pick(k: Nat, T: Type) -> Other(Nat) =>
+def Pick(k: Nat, T: Type) -> Other(Nat) =>
     match k
     | 0 => Other/wrap(Mix/ty(T))
     | _ => Other/wrap(Mix/base(1))
     end;
 
-let Sel(d: Other(Nat)) -> Type =>
+def Sel(d: Other(Nat)) -> Type =>
     match d
     | wrap(m) =>
         match m | ty(t) => (t) -> E | base(x) => {} | hold(o) => {} end
@@ -39,12 +39,12 @@ induct Bad: Type
 | c(w: W(Bad, 0))
 end
 
-let notBad(b: Bad) -> E =>
+def notBad(b: Bad) -> E =>
     match b
     | c(w) => match w | mk(a, f) => f(b) end
     end;
 
-let absurd(e: E) -> False =>
+def absurd(e: E) -> False =>
     match e end;
 
 absurd(notBad(Bad/c(W/mk(Phant/mk(), notBad))))

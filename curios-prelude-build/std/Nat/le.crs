@@ -5,23 +5,23 @@ use /std/Bool/{True, Holds}
 
 -- `<=` peels a successor from both operands, matching on the first, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
 --- Nought is at most any natural: `0 <= k` is `true`.
-pub let zero_l(k: Nat) -> Eq()(0 <= k, true) =>
+pub def zero_l(k: Nat) -> Eq()(0 <= k, true) =>
     Eq/refl();
 
 --- A successor is above nought: `n + 1 <= 0` is `false`.
-pub let succ_zero(n: Nat) -> Eq()(n + 1 <= 0, false) =>
+pub def succ_zero(n: Nat) -> Eq()(n + 1 <= 0, false) =>
     Eq/refl();
 
 --- One more on each side cancels: `n + 1 <= k + 1` is `n <= k`.
-pub let succ(n: Nat, k: Nat) -> Eq()(n + 1 <= k + 1, n <= k) =>
+pub def succ(n: Nat, k: Nat) -> Eq()(n + 1 <= k + 1, n <= k) =>
     Eq/refl();
 
 --- Every natural is no greater than itself.
-pub let refl(n: Nat) -> Holds(n <= n) =>
+pub def refl(n: Nat) -> Holds(n <= n) =>
     match n | 0 => True/qed() | np + 1 => refl(np) end;
 
 --- Transitivity.
-pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> Holds(a <= c) =>
+pub def trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> Holds(a <= c) =>
     match a
     | 0 => True/qed()
     | ap + 1 =>
@@ -36,7 +36,7 @@ pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> 
     end;
 
 --- A decided range check as its two bounds: `in_range(c, lo, hi)` gives `lo <= c` and `c <= hi`.
-pub let of_in_range(
+pub def of_in_range(
     c: Nat,
     lo: Nat,
     hi: Nat,
@@ -48,7 +48,7 @@ pub let of_in_range(
     end;
 
 --- Two bounds facing a value as the range check they make: `of_in_range` read backwards.
-pub let to_in_range(
+pub def to_in_range(
     c: Nat,
     lo: Nat,
     hi: Nat,
@@ -61,7 +61,7 @@ pub let to_in_range(
     end;
 
 --- Two bounds facing each other pin one value.
-pub let antisym(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(b <= a)) -> Eq()(a, b) =>
+pub def antisym(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(b <= a)) -> Eq()(a, b) =>
     match a
     | 0 =>
         match b
@@ -76,7 +76,7 @@ pub let antisym(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(b <= a)) -> Eq()(a, b
     end;
 
 --- Multiplying on the right keeps a bound: `a <= b` gives `a * k <= b * k`.
-pub let mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
+pub def mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
     match a
     | 0 => True/qed()
     | ap + 1 =>

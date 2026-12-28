@@ -2,7 +2,7 @@
 use /std/{Str, Option, Path, Show, Io, Test}
 use /std/tcp/{Port}
 
-let shown(subject: Io/Error/Subject) -> Str =>
+def shown(subject: Io/Error/Subject) -> Str =>
     Show/show(Io/Error/about(Io/Error/not_found(), subject));
 
 -- What was asked of stands before why, each kind as a user writes it, and a failure that names nothing is why alone.

@@ -7,7 +7,7 @@
 **A type may not say of its own children what a container may say of them.** With an author's own function, `total` adding up a number each child carries:
 
 ```crs
-let total(@T: Type, l: List({m: Nat, kid: T})) -> Nat =>
+def total(@T: Type, l: List({m: Nat, kid: T})) -> Nat =>
     match l | [] => 0 | [k, ..rest] => total(@T, rest) + k.m end;
 
 induct Tree: pub Type
@@ -30,7 +30,7 @@ So it is with a list's length and with an author's own count, stated by `Eq()` o
 **A family indexed so has no way out.** A tree that carries its size in its type is refused directly, and through a container over `X` as well:
 
 ```crs
-let total(@X: (Nat) -> Type, l: List({m: Nat, kid: X(m)})) -> Nat =>
+def total(@X: (Nat) -> Type, l: List({m: Nat, kid: X(m)})) -> Nat =>
     match l | [] => 0 | [k, ..rest] => total(@X, rest) + k.m end;
 
 induct Rose: (n: Nat) -> pub Type

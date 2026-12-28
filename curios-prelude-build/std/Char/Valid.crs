@@ -1,6 +1,6 @@
 --- Whether every code of a range is a scalar value, and that a narrower range's are.
 pub mod scalars
-pub use scalars/{let scalars}
+pub use scalars/{def scalars}
 
 use /std/{Nat, Byte, Bool, Option, prove}
 use /std/Bool/{True, Holds}
@@ -8,18 +8,18 @@ use /std/Bool/{True, Holds}
 --- That `code` is a Unicode scalar value, which is what `Char` carries: a code point up to `U+10FFFF` outside the surrogate range, the range of the one code.
 ---
 --- Decided, so a literal or a guard already taken discharges it by reduction.
-pub let Valid(code: Nat) -> Prop =>
+pub def Valid(code: Nat) -> Prop =>
     Holds(scalars(code, code));
 
 --- A code below the surrogates is a scalar value.
-pub let below_surrogates(code: Nat, p: Holds(code < 0xD800)) -> Valid(code) =>
+pub def below_surrogates(code: Nat, p: Holds(code < 0xD800)) -> Valid(code) =>
     match code < 0xD800
     | true => True/qed()
     | false => match p end
     end;
 
 --- A code past the surrogates and at most `U+10FFFF` is a scalar value.
-pub let above_surrogates(
+pub def above_surrogates(
     code: Nat,
     low: Holds(0xE000 <= code),
     high: Holds(code <= 0x10FFFF),
@@ -31,16 +31,16 @@ pub let above_surrogates(
     end;
 
 --- A byte's number is a scalar value.
-pub let of_byte(b: Byte) -> Valid(Byte/to_nat(b)) =>
+pub def of_byte(b: Byte) -> Valid(Byte/to_nat(b)) =>
     let in_byte = Byte/below(b);
     below_surrogates(Byte/to_nat(b), prove());
 
 --- A scalar value is at most `U+10FFFF`.
-pub let at_most(code: Nat, valid: Valid(code)) -> Holds(code <= 0x10FFFF) =>
+pub def at_most(code: Nat, valid: Valid(code)) -> Holds(code <= 0x10FFFF) =>
     prove();
 
 --- A scalar value below the end of the surrogates is below their start.
-pub let below_surrogates_of(
+pub def below_surrogates_of(
     code: Nat,
     valid: Valid(code),
     below_end: Holds(code < 0xE000),
@@ -48,5 +48,5 @@ pub let below_surrogates_of(
     prove();
 
 --- The evidence that `code` is a Unicode scalar value, or `none`.
-pub let try(code: Nat) -> Option(Valid(code)) =>
+pub def try(code: Nat) -> Option(Valid(code)) =>
     Bool/holds(scalars(code, code));

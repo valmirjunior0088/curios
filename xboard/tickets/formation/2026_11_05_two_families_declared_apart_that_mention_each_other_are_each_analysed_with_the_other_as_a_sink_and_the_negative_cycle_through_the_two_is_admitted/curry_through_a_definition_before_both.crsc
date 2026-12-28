@@ -2,7 +2,7 @@
 induct /E: pub Type
 end
 
-let /G: Type =
+def /G: Type =
     (x: #{node = InductType} /B()) -> #{node = InductType} /E();
 
 induct /A: pub Type

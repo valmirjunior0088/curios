@@ -14,7 +14,7 @@ fn a_hypothesis_only_a_proof_in_the_result_type_reads_is_used() {
         "use /std/{Nat, Eq}
 use /std/Bool/{Holds}
 
-pub let halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
+pub def halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
 ",
     );
 
@@ -28,7 +28,7 @@ fn a_proof_crossing_an_equality_reads_its_hypothesis_and_no_binder_beside_it() {
         "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let alike(i: Nat, n: Nat, p: Holds(i == n), spare: Nat) -> Holds(i <= n) => prove();
+pub def alike(i: Nat, n: Nat, p: Holds(i == n), spare: Nat) -> Holds(i <= n) => prove();
 ",
     );
 
@@ -44,9 +44,9 @@ fn a_kept_declarations_proof_reads_its_hypothesis_beside_a_refusal() {
     let accepted = "use /std/{Nat, Eq}
 use /std/Bool/{Holds}
 
-let _halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
+def _halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
 
-let _other(n: Nat) -> Nat => n;
+def _other(n: Nat) -> Nat => n;
 
 /std/print(\"x\")
 ";
@@ -76,9 +76,9 @@ fn a_declaration_that_does_not_stand_is_told_of_no_binder() {
     let source = "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-let lemma(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) < f(x + 1)) => 3;
+def lemma(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) < f(x + 1)) => 3;
 
-let _user(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) <= f(x + 1)) =>
+def _user(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) <= f(x + 1)) =>
     let step = lemma(f, up, x);
     prove();
 
@@ -106,7 +106,7 @@ let _user(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Ho
 fn a_closing_term_that_does_not_stand_is_told_of_no_binder() {
     let stands = "use /std/{Io, Nat, print}
 
-let drop(@A: Type, n: Nat) -> Nat => n;
+def drop(@A: Type, n: Nat) -> Nat => n;
 
 let unrun = print(\"never\\n\");
 print(Nat/to_str(drop(@Nat, 0)))
@@ -125,7 +125,7 @@ print(Nat/to_str(drop(@Nat, 0)))
         (
             stands.replace("drop(@Nat, 0)", "drop(0)").replace(
                 "\nlet unrun",
-                "\nlet _open(n: Nat) -> Nat => ?;\n\nlet unrun",
+                "\ndef _open(n: Nat) -> Nat => ?;\n\nlet unrun",
             ),
             vec![],
         ),
@@ -151,9 +151,9 @@ print(Nat/to_str(drop(@Nat, 0)))
 fn a_refused_program_words_its_declarations_sites_by_what_they_bind() {
     let source = "use /std/{Nat}
 
-let _one(_: {}) -> Nat => 1;
+def _one(_: {}) -> Nat => 1;
 
-let _bad: Nat = \"s\";
+def _bad: Nat = \"s\";
 
 /std/print(\"x\")
 ";
@@ -181,10 +181,10 @@ fn a_proof_in_a_recursion_members_type_credits_that_member() {
         "use /std/{Nat, Eq}
 use /std/Bool/{Holds}
 
-pub let first(n: Nat, idle: Nat) -> Nat =>
+pub def first(n: Nat, idle: Nat) -> Nat =>
     let _ = second;
     n;
-pub let second(n: Nat, ok: Holds(0 < n)) -> {Nat, Eq()(10 / n, 10 / n)} => (first(n, n), Eq/refl());
+pub def second(n: Nat, ok: Holds(0 < n)) -> {Nat, Eq()(10 / n, 10 / n)} => (first(n, n), Eq/refl());
 ",
     );
 
@@ -201,9 +201,9 @@ fn a_declaration_holding_anothers_type_is_credited_nothing_by_it() {
         "use /std/{Nat, Eq}
 use /std/Bool/{Holds}
 
-pub let lemma(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
+pub def lemma(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
 
-pub let holder(m: Nat, idle: Nat) -> Nat =>
+pub def holder(m: Nat, idle: Nat) -> Nat =>
     let _ = lemma;
     m;
 ",
@@ -223,13 +223,13 @@ fn a_wildcard_a_proof_reads_is_asked_for_a_name() {
             "use /std/{Bytes, Nat, prove}
 use /std/Bool/{Holds}
 
-pub let bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t))) =>
+pub def bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t))) =>
     let ${fact} = Bytes/to_nat/below(t);
     prove();
 
-pub let halved(n: Nat, k: Nat, @${below}: Holds(0 < k)) -> Nat => n / k;
+pub def halved(n: Nat, k: Nat, @${below}: Holds(0 < k)) -> Nat => n / k;
 
-pub let slot(n: Nat, @_: Holds(0 < n)) -> Nat => 1;
+pub def slot(n: Nat, @_: Holds(0 < n)) -> Nat => 1;
 ",
             fact,
             below
@@ -264,9 +264,9 @@ pub induct Box(n: Nat): pub Type
 | box(below: Holds(n < 10))
 end
 
-let needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+def needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
 
-pub let opened(n: Nat, b: Box(n), fact: (n: Nat) -> Holds(n < 10)) -> Nat =>
+pub def opened(n: Nat, b: Box(n), fact: (n: Nat) -> Holds(n < 10)) -> Nat =>
     match b
     | box(${arms}
     end;
@@ -299,9 +299,9 @@ pub induct Small(n: Nat): pub Type
 | no()
 end
 
-let needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+def needs(n: Nat, @_: Holds(n < 10)) -> Nat => n;
 
-pub let pick(n: Nat, s: Small(n)) -> Nat =>
+pub def pick(n: Nat, s: Small(n)) -> Nat =>
     match (n, s)
     ${arms}
     | _ => 0
@@ -335,15 +335,15 @@ fn a_used_wildcard_shows_the_call_whose_proof_reads_it() {
         "use /std/{Nat, Byte, prove}
 use /std/Bool/{Holds}
 
-pub let digit(n: Nat) -> Byte =>
+pub def digit(n: Nat) -> Byte =>
     let _ = Nat/DivMod/of(n, 256);
     Byte/of_nat(n % 256);
 
-pub let twice(n: Nat) -> {Byte, Byte} =>
+pub def twice(n: Nat) -> {Byte, Byte} =>
     let _ = Nat/DivMod/of(n, 256);
     (Byte/of_nat(n % 256), Byte/of_nat(n % 256));
 
-pub let stated(n: Nat, @_: Holds(3 < n)) -> Holds(1 < n) => prove();
+pub def stated(n: Nat, @_: Holds(3 < n)) -> Holds(1 < n) => prove();
 ",
     );
     let anchors = unit
@@ -387,7 +387,7 @@ fn a_used_wildcard_shows_the_match_whose_left_out_case_it_rules_out() {
             "use /std/{Nat}
 use /std/Bool/{Holds}
 
-pub let first(n: Nat, @_: Holds(0 < n)) -> Nat =>
+pub def first(n: Nat, @_: Holds(0 < n)) -> Nat =>
     match n
     ${zero}
     | p + 1 => p
@@ -429,18 +429,18 @@ pub induct Node: pub Type
 | branch(Nat, Nat)
 end
 
-pub let doubled(n: Node, f: (Node) -> Nat, positive: (m: Node) -> Holds(0 < f(m))) -> Holds(1 < 2 * f(n)) =>
+pub def doubled(n: Node, f: (Node) -> Nat, positive: (m: Node) -> Holds(0 < f(m))) -> Holds(1 < 2 * f(n)) =>
     match n
     | leaf(_, _) | branch(_, _) =>
         let above = positive(n);
         prove()
     end;
 
-pub let digit(n: Nat) -> Byte =>
+pub def digit(n: Nat) -> Byte =>
     let _ = Nat/DivMod/of(n, 256);
     Byte/of_nat(n % 256);
 
-pub let share(n: Nat, weight: Nat) -> Nat =>
+pub def share(n: Nat, weight: Nat) -> Nat =>
     match Bool/holds(0 < weight)
     | none() => 0
     | some(_) => n / weight
@@ -463,7 +463,7 @@ fn a_pattern_s_name_for_a_proof_is_used_by_the_proof_that_reads_it() {
             "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let kept(f: (Nat) -> {value: Nat, below: Holds(value < 3)}, n: Nat) -> {value: Nat, below: Holds(value < 3)} =>
+pub def kept(f: (Nat) -> {value: Nat, below: Holds(value < 3)}, n: Nat) -> {value: Nat, below: Holds(value < 3)} =>
     ${matched}
     | (k, p) => (value = k, below = prove())
     end;
@@ -485,7 +485,7 @@ fn an_action_bound_and_never_run_is_reported() {
     let unit = unit_of(
         "use /std/{Io, print}
 
-pub let greet() -> Io({}) =>
+pub def greet() -> Io({}) =>
     let _ = print(\"never printed\\n\");
     print(\"ran\\n\");
 ",
@@ -536,7 +536,7 @@ fn an_action_bound_where_no_bang_stands_is_told_so() {
         (": /std/Io({}) =", "/std/print(\"b\")", stranded),
     ] {
         let unit = unit_of(&fill!(
-            "pub let kept${declared}
+            "pub def kept${declared}
     let said = /std/print(\"a\");
     ${tail};
 ",
@@ -581,7 +581,7 @@ pub concept Carries(M: (Type) -> Type): pub Type {
     named: Str,
 }
 
-pub let kept(@M: (Type) -> Type, ${premises}, m: M(Nat)) -> M(Nat) =>
+pub def kept(@M: (Type) -> Type, ${premises}, m: M(Nat)) -> M(Nat) =>
     let said = ${bound};
     m;
 ",
@@ -606,7 +606,7 @@ fn an_action_of_a_variable_at_two_arguments_is_told_of_the_bang() {
         "use /std/{Nat, Str}
 use /std/ops/{Monad}
 
-pub let kept(@M: (Type, Type) -> Type, use Monad((A: Type) => M(Str, A)), m: M(Str, Nat)) -> M(Str, Nat) =>
+pub def kept(@M: (Type, Type) -> Type, use Monad((A: Type) => M(Str, A)), m: M(Str, Nat)) -> M(Str, Nat) =>
     let said = m;
     m;
 ",
@@ -627,7 +627,7 @@ fn a_value_at_a_variable_no_premise_calls_a_monad_is_no_action() {
         let unit = unit_of(&fill!(
             "use /std/{Nat}
 ${imported}
-pub let kept(@F: (Type) -> Type, ${premise}x: F(Nat)) -> F(Nat) =>
+pub def kept(@F: (Type) -> Type, ${premise}x: F(Nat)) -> F(Nat) =>
     let said = x;
     x;
 ",
@@ -661,7 +661,7 @@ fn an_action_taken_out_of_a_value_is_not_its_lets_to_run() {
         let unit = unit_of(&fill!(
             "use /std/{Io, print}
 
-pub let greet() -> Io({}) =>
+pub def greet() -> Io({}) =>
     let ${bound};
     print(\"ran\\n\");
 ",
@@ -682,7 +682,7 @@ fn a_test_bound_and_never_run_is_reported() {
     let unit = unit_of(
         "use /std/{Test}
 
-pub let dropped() -> Test({}) =>
+pub def dropped() -> Test({}) =>
     let failed = Test/assert(\"it fails\", false);
     Test/pure(());
 ",
@@ -702,7 +702,7 @@ fn a_fallible_action_bound_and_never_run_is_an_action() {
     let unit = unit_of(
         "use /std/{Io, File, Path, print}
 
-pub let greet() -> Io({}) =>
+pub def greet() -> Io({}) =>
     let read = File/read_all_text(Path/of_str(\"notes.txt\"));
     print(\"ran\\n\");
 ",
@@ -738,9 +738,9 @@ satisfy Monad(Job) {
 
 pub struct Job(A: Type): pub Type { run: Io(A) }
 
-pub let job() -> Job({}) => Job { run = print(\"never printed\\n\") };
+pub def job() -> Job({}) => Job { run = print(\"never printed\\n\") };
 
-pub let kept() -> Io({}) =>
+pub def kept() -> Io({}) =>
     let said = job();
     print(\"ran\\n\");
 
@@ -766,7 +766,7 @@ pub struct Steps(A: Type): pub Type {
     value: A,
 }
 
-pub let run() -> Steps(Nat) =>
+pub def run() -> Steps(Nat) =>
     let skipped = Steps { value = 1 };
     Steps { value = 2 };
 
@@ -791,7 +791,7 @@ fn a_value_bound_and_never_read_is_deleted() {
     let unit = unit_of(
         "use /std/{Nat}
 
-pub let count() -> Nat =>
+pub def count() -> Nat =>
     let unread = [1, 2, 3];
     3;
 ",
@@ -811,7 +811,7 @@ fn a_binder_of_unit_nothing_reads_is_told_to_write_unit() {
     let unit = unit_of(
         "use /std/{Nat}
 
-pub let one(done: {}) -> Nat => 1;
+pub def one(done: {}) -> Nat => 1;
 ",
     );
 
@@ -827,20 +827,20 @@ fn a_wildcard_of_unit_is_told_to_write_unit_wherever_it_stands() {
     let unit = unit_of(
         "use /std/{Io, Nat, Result, Str, print}
 
-pub let run() -> Io({}) =>
+pub def run() -> Io({}) =>
     let _ = print(\"one\\n\")!;
     let (line, _) = (\"two\\n\", ());
     Io/bind(print(line), (_) => print(\"three\\n\"));
 
-pub let one(_: {}) -> Nat => 1;
+pub def one(_: {}) -> Nat => 1;
 
-pub let succeeded(r: Result(Str, {})) -> Nat =>
+pub def succeeded(r: Result(Str, {})) -> Nat =>
     match r
     | success(_) => 1
     | failure(_) => 0
     end;
 
-pub let first(p: {Nat, {}}) -> Nat =>
+pub def first(p: {Nat, {}}) -> Nat =>
     match p
     | (k, _) => k
     end;
@@ -866,17 +866,17 @@ fn a_wildcard_of_anything_else_is_never_reported() {
     let unit = unit_of(
         "use /std/{Nat, Option}
 
-pub let second(p: {Nat, Nat}) -> Nat =>
+pub def second(p: {Nat, Nat}) -> Nat =>
     let (_, b) = p;
     b;
 
-pub let fallback(o: Option(Nat)) -> Nat =>
+pub def fallback(o: Option(Nat)) -> Nat =>
     match o
     | some(_) => 1
     | none() => 0
     end;
 
-pub let whole(u: {}) -> Nat =>
+pub def whole(u: {}) -> Nat =>
     match u
     | _ => 1
     end;
@@ -891,19 +891,19 @@ pub let whole(u: {}) -> Nat =>
 fn a_default_renaming_its_head_is_reported_and_one_naming_a_value_is_not() {
     let source = "use /std/{Nat}
 
-let _renamed(n: Nat) -> Nat =>
+def _renamed(n: Nat) -> Nat =>
     match n
     | 0 => 1
     | m => m
     end;
 
-let _named(n: Nat) -> Nat =>
+def _named(n: Nat) -> Nat =>
     match n + 1
     | 0 => 1
     | m => m
     end;
 
-let _lone(n: Nat) -> Nat =>
+def _lone(n: Nat) -> Nat =>
     match n
     | m => m
     end;
@@ -938,7 +938,7 @@ fn a_let_that_settles_a_type_outside_it_gives_up_its_name_alone() {
         lints_of(&unit_of(&fill!(
             "use /std/{Nat, List}
 
-pub let f(n: Nat) -> Nat =>
+pub def f(n: Nat) -> Nat =>
     let ${empty} = [];
     let ${bound} = xs;
     n + List/length(xs);
@@ -965,13 +965,13 @@ fn a_let_that_makes_two_written_sorts_one_is_kept() {
     let unit = unit_of(
         "use /std/{Nat}
 
-let joined(@T: Type, _: T, _: T) -> Nat => 0;
+def joined(@T: Type, _: T, _: T) -> Nat => 0;
 
-pub let pair(A: Sort, B: Sort, x: A, y: B) -> {left: A, right: B} =>
+pub def pair(A: Sort, B: Sort, x: A, y: B) -> {left: A, right: B} =>
     let _ = joined(A, B);
     (left = x, right = y);
 
-pub let alone(A: Sort, x: A) -> A =>
+pub def alone(A: Sort, x: A) -> A =>
     let _ = joined(A, A);
     x;
 ",
@@ -986,21 +986,21 @@ fn a_let_that_only_reads_an_open_type_is_deleted() {
     let unit = unit_of(
         "use /std/{Nat, List}
 
-let alike(@T: Type, _: T, _: T) -> Nat => 0;
+def alike(@T: Type, _: T, _: T) -> Nat => 0;
 
 pub induct Slot(A: Type): pub Type
 | empty()
 end
 
-let seen(@T: Type, _: Slot(T)) -> Nat => 0;
+def seen(@T: Type, _: Slot(T)) -> Nat => 0;
 
-pub let f(n: Nat) -> Slot(Nat) =>
+pub def f(n: Nat) -> Slot(Nat) =>
     let held = Slot/empty();
     let count = seen(held);
     let kept: Slot(Nat) = held;
     kept;
 
-pub let g(n: Nat) -> Nat =>
+pub def g(n: Nat) -> Nat =>
     let xs = [];
     let ws = [];
     let _ = alike(xs, ws);
@@ -1020,7 +1020,7 @@ fn a_chain_of_dead_lets_is_told_from_its_end() {
             &unit_of(&fill!(
                 "use /std/{Nat}
 
-pub let f(n: Nat) -> Nat =>
+pub def f(n: Nat) -> Nat =>
     let a = n + 1;
     ${second}
     n;
@@ -1041,7 +1041,7 @@ fn a_let_around_one_that_settles_a_type_of_its_own_is_deleted() {
     let unit = unit_of(
         "use /std/{Nat, List}
 
-pub let f(n: Nat) -> Nat =>
+pub def f(n: Nat) -> Nat =>
     let count =
         match n
         | 0 => 0
@@ -1069,12 +1069,12 @@ fn a_lone_arm_is_reported_past_an_equation_a_case_restated_unchanged() {
         "use /std/{Nat, Bool}
 use /std/Bool/{Holds}
 
-let told(b: Bool, @ok: Holds(b)) -> Nat => match b | true => 1 | false => 0 end;
+def told(b: Bool, @ok: Holds(b)) -> Nat => match b | true => 1 | false => 0 end;
 
-pub let under(n: Nat, m: Nat, @ok: Holds(0 < m)) -> Nat =>
+pub def under(n: Nat, m: Nat, @ok: Holds(0 < m)) -> Nat =>
     match n < 5 | true => match m | _ + 1 => told(n < 5) end | false => 0 end;
 
-pub let outer(a: Nat, b: Nat, m: Nat, @lt: Holds(a < b)) -> Nat =>
+pub def outer(a: Nat, b: Nat, m: Nat, @lt: Holds(a < b)) -> Nat =>
     match a < b | true => match m | 0 => 0 | k + 1 => k end end;
 ",
     );
@@ -1092,15 +1092,15 @@ fn a_lone_arm_whose_case_changed_what_its_body_reads_is_kept() {
         "use /std/{Nat, Bool, Eq, Option}
 use /std/Bool/{Holds}
 
-let told(b: Bool, @ok: Holds(b)) -> Nat => match b | true => 1 | false => 0 end;
-let three(o: Option(Nat)) -> Bool => match o | some(v) => v == 3 | none() => false end;
-let P(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => {Nat, Nat} end;
-let pair(n: Nat) -> P(n) => match n | 0 => 0 | _ + 1 => (1, 2) end;
+def told(b: Bool, @ok: Holds(b)) -> Nat => match b | true => 1 | false => 0 end;
+def three(o: Option(Nat)) -> Bool => match o | some(v) => v == 3 | none() => false end;
+def P(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => {Nat, Nat} end;
+def pair(n: Nat) -> P(n) => match n | 0 => 0 | _ + 1 => (1, 2) end;
 
-pub let valued(g: (Nat) -> Option(Nat), n: Nat, k: (x: Nat) -> Eq()(x, 3)) -> Nat =>
+pub def valued(g: (Nat) -> Option(Nat), n: Nat, k: (x: Nat) -> Eq()(x, 3)) -> Nat =>
     match g(n) | some(x) => match k(x) | refl() => told(three(g(n))) end | none() => 0 end;
 
-pub let ahead(
+pub def ahead(
     g: (Nat) -> Option(Nat),
     n: Nat,
     m: Nat,
@@ -1112,15 +1112,15 @@ pub let ahead(
     | none() => 0
     end;
 
-pub let compared(n: Nat, m: Nat, k: (x: Nat) -> Eq()(x, 3)) -> Nat =>
+pub def compared(n: Nat, m: Nat, k: (x: Nat) -> Eq()(x, 3)) -> Nat =>
     match n < m | true => match k(m) | refl() => told(n < 3) end | false => 0 end;
 
-pub let early(m: Nat, @ok: Holds(0 < m)) -> Nat =>
+pub def early(m: Nat, @ok: Holds(0 < m)) -> Nat =>
     match (m, pair(m)) | (_ + 1, (_, _)) => pair(m).0 end;
 
-pub let W(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Nat end;
+pub def W(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Nat end;
 
-pub let settled(
+pub def settled(
     f: (Bool) -> Bool,
     g: (Nat) -> Option(Nat),
     n: Nat,
@@ -1139,9 +1139,9 @@ pub let settled(
 pub induct Three: (Nat) -> Type | it(): (3) end
 pub struct Vec(n: Nat): pub Type { at: Nat }
 pub concept Named(A: Type): pub Type { name: Nat }
-let named(A: Type, use Named(A)) -> Nat => 1;
+def named(A: Type, use Named(A)) -> Nat => 1;
 
-pub let premised(m: Nat, k: Three(m), use Named(Vec(m))) -> Nat =>
+pub def premised(m: Nat, k: Three(m), use Named(Vec(m))) -> Nat =>
     match k | it() => named(Vec(3)) end;
 ",
     );
@@ -1159,9 +1159,9 @@ fn a_lone_arm_whose_head_settles_a_type_outside_it_is_kept() {
 
 pub induct Done: pub Type | done() end
 
-pub let seen(_: List(Nat)) -> Done => Done/done();
+pub def seen(_: List(Nat)) -> Done => Done/done();
 
-pub let f(n: Nat) -> Nat =>
+pub def f(n: Nat) -> Nat =>
     let ${empty} = [];
     match seen(xs)
     | done() => n + List/length(xs)
@@ -1196,7 +1196,7 @@ fn an_unread_field_written_by_its_label_is_left_out() {
 
 pub struct Point: pub Type { x: Nat, y: Nat }
 
-pub let first(p: Point) -> Nat => ${body};
+pub def first(p: Point) -> Nat => ${body};
 ",
                 body
             ));
@@ -1224,7 +1224,7 @@ fn a_renaming_read_where_its_head_is_hidden_is_not_told() {
         let unit = unit_of(&fill!(
             "use /std/{Nat}
 
-pub let f(n: Nat) -> Nat =>
+pub def f(n: Nat) -> Nat =>
     match n
     | 0 => 0
     | ${arm}
@@ -1257,18 +1257,18 @@ mod shown {
 
     satisfy Spell(Colour) { spell(_) => \"red\", }
 
-    let spare(n: Nat) -> Nat => n;
+    def spare(n: Nat) -> Nat => n;
 }
 ",
         "mod names {
     pub use /std/{Nat}
 
-    let spare: Nat = 1;
+    def spare: Nat = 1;
 }
 
 use names/{Nat}
 
-pub let one(n: Nat) -> Nat => n;
+pub def one(n: Nat) -> Nat => n;
 ",
     ] {
         assert!(
@@ -1291,10 +1291,10 @@ fn a_private_module_told_whole_is_offered_pub_only_where_it_hands_something_out(
         |way: &str| format!("unused-declaration: unused module\n  `old` is never used\n  {way}");
 
     for (body, way) in [
-        ("    pub let one: Nat = 1;", "delete it or make it `pub`"),
-        ("    let one: Nat = 1;", "delete it"),
+        ("    pub def one: Nat = 1;", "delete it or make it `pub`"),
+        ("    def one: Nat = 1;", "delete it"),
         (
-            "    mod parts {\n        pub use /std/{Nat}\n        pub let one: Nat = 1;\n    }\n    let two: Nat = parts/one;",
+            "    mod parts {\n        pub use /std/{Nat}\n        pub def one: Nat = 1;\n    }\n    def two: Nat = parts/one;",
             "delete it",
         ),
     ] {
@@ -1309,7 +1309,7 @@ fn a_private_module_told_whole_is_offered_pub_only_where_it_hands_something_out(
 fn a_default_named_as_a_constructor_is_refused_at_its_binder() {
     let source = "use /std/{Nat, Option}
 
-let pick(o: Option(Nat)) -> Nat =>
+def pick(o: Option(Nat)) -> Nat =>
     match o | some(x) => x | none => 0 end;
 
 /std/print(\"x\")
@@ -1331,7 +1331,7 @@ fn a_match_whose_one_arm_reads_nothing_its_case_states_is_reported_at_its_head()
     let source = "use /std/{Nat}
 use /std/Bool/{Holds}
 
-pub let capped(n: Nat, ok: Holds(n <= 10)) -> Nat =>
+pub def capped(n: Nat, ok: Holds(n <= 10)) -> Nat =>
     match n > 20
     | false => n
     end;
@@ -1376,12 +1376,12 @@ fn a_lone_arm_whose_body_rests_on_its_case_or_reads_its_binder_is_kept() {
         "use /std/{Nat, Eq}
 use /std/Bool/{Holds}
 
-pub let less(a: Nat, b: Nat, ok: Holds(a < b)) -> Eq()(a < b, true) =>
+pub def less(a: Nat, b: Nat, ok: Holds(a < b)) -> Eq()(a < b, true) =>
     match a < b
     | true => Eq/refl()
     end;
 
-pub let pred(n: Nat, ok: Holds(0 < n)) -> Nat =>
+pub def pred(n: Nat, ok: Holds(0 < n)) -> Nat =>
     match n
     | m + 1 => m
     end;
@@ -1398,12 +1398,12 @@ fn a_lone_arm_whose_body_solves_a_hole_is_reported_where_nothing_rests_on_its_ca
         "use /std/{Nat, Eq, Option}
 use /std/Bool/{Holds}
 
-pub let solved(n: Nat, ok: Holds(0 < n)) -> Option(Nat) =>
+pub def solved(n: Nat, ok: Holds(0 < n)) -> Option(Nat) =>
     match n
     | _ + 1 => Option/some(1)
     end;
 
-pub let rests(a: Nat, b: Nat, ok: Holds(a < b)) -> Option(Eq()(a < b, true)) =>
+pub def rests(a: Nat, b: Nat, ok: Holds(a < b)) -> Option(Eq()(a < b, true)) =>
     match a < b
     | true => Option/some(Eq/refl())
     end;
@@ -1425,13 +1425,13 @@ fn a_lone_arm_typed_at_a_goal_that_names_its_scrutinee_is_kept() {
         "use /std/{Nat, Bool, List, Eq}
 use /std/Bool/{Holds}
 
-pub let nat(m: Nat, long: Eq()(0, m)) -> Eq()(0, m) =>
+pub def nat(m: Nat, long: Eq()(0, m)) -> Eq()(0, m) =>
     match m | 0 => Eq/refl() end;
 
-pub let bool(b: Bool, holds: Holds(b)) -> Eq()(b, true) =>
+pub def bool(b: Bool, holds: Holds(b)) -> Eq()(b, true) =>
     match b | true => Eq/refl() end;
 
-pub let list(A: Type, l: List(A), long: Eq()(0, List/length(l))) -> Eq()([], l) =>
+pub def list(A: Type, l: List(A), long: Eq()(0, List/length(l))) -> Eq()([], l) =>
     match l | [] => Eq/refl() end;
 ",
     );
@@ -1445,14 +1445,14 @@ fn a_lone_arm_typed_at_the_goal_its_equation_moved_is_kept() {
     let unit = unit_of(
         "use /std/{Nat, Eq}
 
-pub let moved(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
+pub def moved(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
     match e | refl() => d end;
 
-pub let after(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
+pub def after(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
     let refl() = e;
     d;
 
-pub let idle(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(n)) -> F(n) =>
+pub def idle(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(n)) -> F(n) =>
     match e | refl() => d end;
 ",
     );
@@ -1471,7 +1471,7 @@ fn a_lone_arm_on_an_idle_equation_is_reported_before_a_call_of_the_function() {
     let unit = unit_of(
         "use /std/{Nat, Eq}
 
-pub let down(n: Nat, e: Eq()(n, n)) -> Nat =>
+pub def down(n: Nat, e: Eq()(n, n)) -> Nat =>
     match n
     | 0 => 0
     | k + 1 => match e | refl() => down(k, Eq/refl()) end
@@ -1488,16 +1488,16 @@ fn a_lone_arm_on_an_equation_of_a_term_with_itself_is_reported() {
     let unit = unit_of(
         "use /std/{Nat, Bool, Eq}
 
-pub let same(f: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), f(n + 0)), d: F(f(n))) -> F(f(n + 0)) =>
+pub def same(f: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), f(n + 0)), d: F(f(n))) -> F(f(n + 0)) =>
     match e | refl() => d end;
 
-pub let inside(a: Nat, b: Nat, F: (Bool) -> Type, e: Eq()(true, a < b), d: F(true), other: F(false)) -> F(a < b) =>
+pub def inside(a: Nat, b: Nat, F: (Bool) -> Type, e: Eq()(true, a < b), d: F(true), other: F(false)) -> F(a < b) =>
     match a < b
     | true => match e | refl() => d end
     | false => other
     end;
 
-pub let apart(a: Nat, b: Nat, F: (Bool) -> Type, e: Eq()(true, a < b), d: F(true)) -> F(a < b) =>
+pub def apart(a: Nat, b: Nat, F: (Bool) -> Type, e: Eq()(true, a < b), d: F(true)) -> F(a < b) =>
     match e | refl() => d end;
 ",
     );
@@ -1535,7 +1535,7 @@ pub induct One: pub Type
 | one(Nat)
 end
 
-pub let f(n: Nat, t: {Nat, Nat}, p: Point, u: {}, o: One, e: Eq()(n, n)) -> Nat =>
+pub def f(n: Nat, t: {Nat, Nat}, p: Point, u: {}, o: One, e: Eq()(n, n)) -> Nat =>
     let ${pattern} = ${value};
     n;
 ",
@@ -1565,11 +1565,11 @@ pub induct Held: pub Type
 | held(Nat)
 end
 
-pub let same(F: (Nat) -> Type, n: Nat, e: Eq()(n, n), d: F(n)) -> F(n) =>
+pub def same(F: (Nat) -> Type, n: Nat, e: Eq()(n, n), d: F(n)) -> F(n) =>
     let refl() = e;
     d;
 
-pub let opened(h: Held, n: Nat) -> Nat =>
+pub def opened(h: Held, n: Nat) -> Nat =>
     let held(kept) = h;
     n;
 
@@ -1609,15 +1609,15 @@ pub induct Done: pub Type
 | done()
 end
 
-pub let beside(p: {Nat, Done}) -> Nat =>
+pub def beside(p: {Nat, Done}) -> Nat =>
     let (a, done()) = p;
     a;
 
-pub let runs(step: Io(Done)) -> Io({}) =>
+pub def runs(step: Io(Done)) -> Io({}) =>
     let done() = step!;
     print(\"end\");
 
-pub let parameter: (Done) -> Nat = (done()) => 1;
+pub def parameter: (Done) -> Nat = (done()) => 1;
 ",
     );
 
@@ -1635,7 +1635,7 @@ fn a_let_of_an_equation_is_kept_beneath_a_match_that_types_the_same_local() {
             let source = fill!(
                 "use /std/{Nat, Bool, Eq}
 
-pub let moved(F: (Nat, Bool) -> Type, a: Nat, b: Nat, h: Bool, e: Eq()(a, b), d: ${held}) -> ${wanted} =>
+pub def moved(F: (Nat, Bool) -> Type, a: Nat, b: Nat, h: Bool, e: Eq()(a, b), d: ${held}) -> ${wanted} =>
     ${body};
 ",
                 held, wanted, body
@@ -1657,14 +1657,14 @@ fn a_case_whose_value_settles_a_type_above_it_is_kept() {
         format!(
             "use /std/{{Nat, List, Eq}}
 
-let seen(l: List(Nat)) -> Eq()(List/length(l), List/length(l)) => Eq/refl();
+def seen(l: List(Nat)) -> Eq()(List/length(l), List/length(l)) => Eq/refl();
 
-pub let bound(n: Nat) -> Nat =>
+pub def bound(n: Nat) -> Nat =>
     {list}
     let refl() = seen(xs);
     n + List/length(xs);
 
-pub let matched(n: Nat) -> Nat =>
+pub def matched(n: Nat) -> Nat =>
     {list}
     match seen(xs) | refl() => n + List/length(xs) end;
 "
@@ -1694,12 +1694,12 @@ pub induct Done: pub Type
 | done()
 end
 
-let step() -> Io(Done) => Io/pure(Done/done());
+def step() -> Io(Done) => Io/pure(Done/done());
 
-pub let runs() -> Io({}) =>
+pub def runs() -> Io({}) =>
     match step()! | done() => print(\"end\") end;
 
-pub let idle(d: Done) -> Io({}) =>
+pub def idle(d: Done) -> Io({}) =>
     match d | done() => print(\"end\") end;
 ",
     );
@@ -1719,13 +1719,13 @@ fn a_lone_arm_whose_body_calls_its_own_recursion_is_kept() {
         "use /std/{Nat}
 use /std/Bool/{Holds}
 
-pub let drain(n: Nat, @ok: Holds(0 < n)) -> Nat =>
+pub def drain(n: Nat, @ok: Holds(0 < n)) -> Nat =>
     match n | _ + 1 => rest(n - 1) end;
 
-pub let rest(n: Nat) -> Nat =>
+pub def rest(n: Nat) -> Nat =>
     match 0 < n | true => drain(n) | false => 0 end;
 
-pub let idle(n: Nat, @ok: Holds(0 < n)) -> Nat =>
+pub def idle(n: Nat, @ok: Holds(0 < n)) -> Nat =>
     match n | _ + 1 => n - 1 end;
 ",
     );
@@ -1745,7 +1745,7 @@ fn a_lone_arm_reported_reports_none_of_its_binders() {
         "use /std/{Nat}
 use /std/Bool/{Holds}
 
-pub let one(n: Nat, ok: Holds(0 < n)) -> Nat =>
+pub def one(n: Nat, ok: Holds(0 < n)) -> Nat =>
     match n
     | m + 1 => 1
     end;

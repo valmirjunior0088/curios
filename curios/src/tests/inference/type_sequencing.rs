@@ -10,7 +10,7 @@ fn a_function_computing_a_type_may_be_written_inside_its_annotation() {
         "let chosen() -> Option(Type) => Monad/bind(Option/some(Nat), (T) => Option/some(T)); Option/unwrap_or(chosen(), Nat)",
     ] {
         let source = fill!(
-            "use /std/{Nat, Option}\nuse /std/ops/{Monad}\nlet x: (() => ${body})() = 7;\n/std/print(Nat/to_str(x))",
+            "use /std/{Nat, Option}\nuse /std/ops/{Monad}\ndef x: (() => ${body})() = 7;\n/std/print(Nat/to_str(x))",
             body
         );
         assert_eq!(run(&source), b"7", "{body}");
@@ -20,7 +20,7 @@ fn a_function_computing_a_type_may_be_written_inside_its_annotation() {
 #[test]
 fn a_bang_in_an_annotation_keeps_the_annotations_expected_type() {
     let error = typecheck(
-        "use /std/{Nat, Io, Option}\nlet main() -> Io({}) => let x: Option/some(Nat)! = 7; Io/pure(()); main()",
+        "use /std/{Nat, Io, Option}\ndef main() -> Io({}) => let x: Option/some(Nat)! = 7; Io/pure(()); main()",
     )
     .expect_err("an annotation keeps its type expectation");
     assert!(
@@ -35,7 +35,7 @@ fn an_io_description_of_a_type_is_no_type() {
     let error = typecheck(
         r#"
         use /std/{Nat, Io}
-        let x: (() =>
+        def x: (() =>
             let chosen() -> Io(Type) =>
                 let T = Io/pure(Nat)!;
                 Io/pure(T);
@@ -57,10 +57,10 @@ fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
     let error = typecheck(
         r#"
         use /std/{Nat, Option}
-        let chosen(n: Nat) -> Option(Type) =>
+        def chosen(n: Nat) -> Option(Type) =>
             let T = Option/some(Nat)!;
             chosen(n);
-        let dependent(n: Nat, x: Option/unwrap_or(chosen(n), Nat)) -> Nat => 0;
+        def dependent(n: Nat, x: Option/unwrap_or(chosen(n), Nat)) -> Nat => 0;
         /std/print(Nat/to_str(dependent(0, 5)))
         "#,
     )
@@ -78,22 +78,22 @@ fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
 fn a_type_read_for_a_shape_names_what_nothing_unfolds() {
     for (declaration, refusal, other) in [
         (
-            "let read(x: ${at}) -> Nat => match x | 0 => 1 | _ => 2 end;",
+            "def read(x: ${at}) -> Nat => match x | 0 => 1 | _ => 2 end;",
             "no literal pattern",
             "Str",
         ),
         (
-            "let read(x: ${at}) -> Nat => match x | (_, _) => 1 end;",
+            "def read(x: ${at}) -> Nat => match x | (_, _) => 1 end;",
             "pattern mismatch",
             "Str",
         ),
         (
-            "let moved(x: ${at}) -> Pair => Pair { ..x, fst = 1 };",
+            "def moved(x: ${at}) -> Pair => Pair { ..x, fst = 1 };",
             "base of a `Pair` literal",
             "Str",
         ),
         (
-            "let sequenced() -> ${at} => let a = Option/some(1)!; a;",
+            "def sequenced() -> ${at} => let a = Option/some(1)!; a;",
             "not a monad",
             "Str",
         ),
@@ -103,7 +103,7 @@ fn a_type_read_for_a_shape_names_what_nothing_unfolds() {
             "Str",
         ),
         (
-            "let asked(use ${at}) -> Nat => 1;",
+            "def asked(use ${at}) -> Nat => 1;",
             "the type of a `use` parameter",
             "Str",
         ),
@@ -123,7 +123,7 @@ fn a_type_read_for_a_shape_names_what_nothing_unfolds() {
             let report = error(&fill!(
                 r#"
                 use /std/{Nat, Option, Show, Str}
-                let chosen(n: Nat) -> Option(Type) =>
+                def chosen(n: Nat) -> Option(Type) =>
                     let T = Option/some(Nat)!;
                     chosen(n);
                 struct Pair: pub Type { fst: Nat, snd: Nat }

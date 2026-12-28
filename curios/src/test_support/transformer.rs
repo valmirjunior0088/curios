@@ -8,17 +8,17 @@ pub const OVER: &str = r#"
         pub struct Over(M: (Type) -> Type, E: Type, A: Type): pub Type {
             M(Result(E, A)),
         }
-        pub let pure(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), a: A) -> Over(M, E, A) =>
+        pub def pure(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), a: A) -> Over(M, E, A) =>
             Over { Monad/pure(Result/success(a)) };
-        pub let raise(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), e: E) -> Over(M, E, A) =>
+        pub def raise(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), e: E) -> Over(M, E, A) =>
             Over { Monad/pure(Result/failure(e)) };
-        pub let bind(@M: (Type) -> Type, @E: Type, @A: Type, @B: Type, use Monad(M), m: Over(M, E, A), f: (A) -> Over(M, E, B)) -> Over(M, E, B) =>
+        pub def bind(@M: (Type) -> Type, @E: Type, @A: Type, @B: Type, use Monad(M), m: Over(M, E, A), f: (A) -> Over(M, E, B)) -> Over(M, E, B) =>
             Over {
                 Monad/bind(m.0, (r: Result(E, A)) =>
                     match r | success(a) => f(a).0 | failure(e) => Monad/pure(Result/failure(e)) end) };
-        pub let run(@M: (Type) -> Type, @E: Type, @A: Type, m: Over(M, E, A)) -> M(Result(E, A)) =>
+        pub def run(@M: (Type) -> Type, @E: Type, @A: Type, m: Over(M, E, A)) -> M(Result(E, A)) =>
             m.0;
-        pub let rescue(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), m: Over(M, E, A), handler: (E) -> Over(M, E, A)) -> Over(M, E, A) =>
+        pub def rescue(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), m: Over(M, E, A), handler: (E) -> Over(M, E, A)) -> Over(M, E, A) =>
             Over {
                 Monad/bind(m.0, (r: Result(E, A)) =>
                     match r | success(_) => Monad/pure(r) | failure(e) => handler(e).0 end) };
@@ -36,5 +36,5 @@ pub const OVER: &str = r#"
             lift(@_, m) => Over { Monad/lift(m.0) },
         }
     }
-    use Over/{let Over}
+    use Over/{def Over}
 "#;

@@ -26,16 +26,16 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
             run(_, g, m) => g(m),
         }
 
-        let h(n : Nat, f : (Nat) -> True) -> True =>
+        def h(n : Nat, f : (Nat) -> True) -> True =>
             match n
             | 0 => True/qed()
             | k + 1 => match k | 0 => h(k, f) | j + 1 => f(j) end
             end;
 
-        let go(f : (Nat) -> True, x : Nat, d : Nat) -> True =>
+        def go(f : (Nat) -> True, x : Nat, d : Nat) -> True =>
             match d | 0 => f(x) | e + 1 => go(f, x, e) end;
 
-        let spin(n : Nat) -> True => h(n, (c) => spin(c));
+        def spin(n : Nat) -> True => h(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -63,13 +63,13 @@ fn a_callback_sequenced_with_a_bang_is_graded_where_the_bind_applies_it() {
         r#"
         use /std/{Nat, Option, Bool}
 
-        let h(n: Nat, f: (Nat) -> Option(Bool)) -> Option(Bool) =>
+        def h(n: Nat, f: (Nat) -> Option(Bool)) -> Option(Bool) =>
             match n
             | 0 => Option/some(true)
             | k + 1 => match k | 0 => h(k, f) | j + 1 => let b = f(j)!; Option/some(b) end
             end;
 
-        let spin(n: Nat) -> Option(Bool) => h(n, (c) => spin(c));
+        def spin(n: Nat) -> Option(Bool) => h(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -92,16 +92,16 @@ fn a_callback_eta_expanded_into_another_definitions_callback_is_graded_through_b
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let at(m: Nat, g: (Nat) -> True) -> True =>
+        def at(m: Nat, g: (Nat) -> True) -> True =>
             match m | 0 => g(m) | i + 1 => match i | 0 => at(i, g) | _ + 1 => g(m) end end;
 
-        let h(n: Nat, f: (Nat) -> True) -> True =>
+        def h(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => True/qed()
             | k + 1 => match k | 0 => h(k, f) | j + 1 => at(j, (x) => f(x)) end
             end;
 
-        let spin(n: Nat) -> True => h(n, (c) => spin(c));
+        def spin(n: Nat) -> True => h(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -118,15 +118,15 @@ fn an_implicit_callback_handed_to_another_definition_is_graded_as_unrelated() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let at(@g: (Nat) -> True, m: Nat) -> True => g(m);
+        def at(@g: (Nat) -> True, m: Nat) -> True => g(m);
 
-        let h(n: Nat, @f: (Nat) -> True) -> True =>
+        def h(n: Nat, @f: (Nat) -> True) -> True =>
             match n
             | 0 => True/qed()
             | k + 1 => match k | 0 => h(k, @f) | j + 1 => f(j) end
             end;
 
-        let spin(n: Nat) -> True => h(n, @(c) => spin(c));
+        def spin(n: Nat) -> True => h(n, @(c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -143,13 +143,13 @@ fn a_callback_handed_to_a_member_at_another_place_is_graded_as_unrelated() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let h(n: Nat, f: (Nat) -> True, g: (Nat) -> True) -> True =>
+        def h(n: Nat, f: (Nat) -> True, g: (Nat) -> True) -> True =>
             match n
             | 0 => g(n + 1)
             | k + 1 => let _ = f(k); h(k, f, g)
             end;
 
-        let spin(n: Nat) -> True => h(n, (c) => spin(c), (c) => True/qed());
+        def spin(n: Nat) -> True => h(n, (c) => spin(c), (c) => True/qed());
 
         /std/print("ok")
         "#,
@@ -166,18 +166,18 @@ fn a_callback_a_member_answers_is_graded_as_unrelated() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let h(n: Nat, f: (Nat) -> True) -> True =>
+        def h(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => give(n, f)(n + 1)
             | k + 1 => match k | 0 => h(k, f) | j + 1 => f(j) end
             end;
-        let give(m: Nat, g: (Nat) -> True) -> (Nat) -> True =>
+        def give(m: Nat, g: (Nat) -> True) -> (Nat) -> True =>
             match m
             | 0 => (_) => True/qed()
             | i + 1 => (_) => h(i, g)
             end;
 
-        let spin(n: Nat) -> True => h(n, (c) => spin(c));
+        def spin(n: Nat) -> True => h(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -194,13 +194,13 @@ fn a_closure_handed_in_its_callbacks_own_place_is_counted_where_it_is_written() 
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let h(n: Nat, f: (Nat) -> True) -> True =>
+        def h(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => True/qed()
             | k + 1 => let _ = f(k); h(k, f)
             end;
 
-        let spin(n: Nat) -> True => h(n, (c) => spin(c));
+        def spin(n: Nat) -> True => h(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -218,19 +218,19 @@ fn a_callback_handed_to_a_member_at_a_place_its_leading_lambdas_bind_is_graded_w
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let hide(n: Nat, f: (Nat) -> True) -> True =>
+        def hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => wrap(n)(f)
             | k + 1 => f(k)
             end;
-        let wrap(m: Nat) -> ((Nat) -> True) -> True =>
+        def wrap(m: Nat) -> ((Nat) -> True) -> True =>
             (g) =>
                 match m
                 | 0 => True/qed()
                 | k + 1 => hide(k, g)
                 end;
 
-        let spin(n: Nat) -> True => hide(n, (c) => spin(c));
+        def spin(n: Nat) -> True => hide(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -247,18 +247,18 @@ fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unr
         use /std/{Nat}
         use /std/Bool/{True, Holds}
 
-        let hide(@A: Type, n: Nat, @_: Holds(0 == 0), f: (Nat) -> True) -> True =>
+        def hide(@A: Type, n: Nat, @_: Holds(0 == 0), f: (Nat) -> True) -> True =>
             match n
             | 0 => wrap(@A, n)((_) => True/qed())
             | k + 1 => f(k)
             end;
-        let wrap(@B: Type, m: Nat, @_: Holds(0 == 0)) -> ((Nat) -> True) -> True =>
+        def wrap(@B: Type, m: Nat, @_: Holds(0 == 0)) -> ((Nat) -> True) -> True =>
             match m
             | 0 => (g) => g(0)
             | k + 1 => (g) => hide(@B, k, g)
             end;
 
-        let spin(n: Nat) -> True => hide(@Nat, n, (c) => spin(c));
+        def spin(n: Nat) -> True => hide(@Nat, n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -278,20 +278,20 @@ fn a_callback_handed_past_a_members_parameters_through_a_let_is_graded_as_unrela
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let hide(n: Nat, f: (Nat) -> True) -> True =>
+        def hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 =>
                 let w = wrap(n);
                 w((_) => True/qed())
             | k + 1 => f(k)
             end;
-        let wrap(m: Nat) -> ((Nat) -> True) -> True =>
+        def wrap(m: Nat) -> ((Nat) -> True) -> True =>
             match m
             | 0 => (g) => g(0)
             | k + 1 => (g) => hide(k, g)
             end;
 
-        let spin(n: Nat) -> True => hide(n, (c) => spin(c));
+        def spin(n: Nat) -> True => hide(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -308,21 +308,21 @@ fn a_member_applied_in_part_relates_its_unfilled_places_to_nothing() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let at(h: (Nat) -> True, x: Nat) -> True => h(x);
+        def at(h: (Nat) -> True, x: Nat) -> True => h(x);
 
-        let hide(n: Nat, f: (Nat) -> True) -> True =>
+        def hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => True/qed()
             | k + 1 => wrap(k)(f)(k)
             end;
-        let wrap(m: Nat) -> ((Nat) -> True) -> (Nat) -> True =>
+        def wrap(m: Nat) -> ((Nat) -> True) -> (Nat) -> True =>
             (g) => (z) =>
                 match m
                 | 0 => g(z)
                 | j + 1 => hide(j, g)
                 end;
 
-        let spin(n: Nat) -> True => hide(n, (c) => spin(c));
+        def spin(n: Nat) -> True => hide(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -347,18 +347,18 @@ fn a_callback_handed_to_a_witness_method_is_graded_as_unrelated() {
             relay(m, g) => g(m),
         }
 
-        let hide(n: Nat, f: (Nat) -> True) -> True =>
+        def hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => wrap(n, f)
             | k + 1 => f(k)
             end;
-        let wrap(m: Nat, g: (Nat) -> True) -> True =>
+        def wrap(m: Nat, g: (Nat) -> True) -> True =>
             match m
             | 0 => Relay/relay(m, (_) => True/qed())
             | k + 1 => hide(k, g)
             end;
 
-        let spin(n: Nat) -> True => hide(n, (c) => spin(c));
+        def spin(n: Nat) -> True => hide(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -378,18 +378,18 @@ fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let hide(@_: Type, n: Nat, f: (Nat) -> True) -> True =>
+        def hide(@_: Type, n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => wrap(@Nat, n, f, 0)
             | k + 1 => f(k)
             end;
-        let wrap(@_: Type, m: Nat, g: (Nat) -> True, z: Nat) -> True =>
+        def wrap(@_: Type, m: Nat, g: (Nat) -> True, z: Nat) -> True =>
             match m
             | 0 => True/qed()
             | k + 1 => hide(@Nat, k, g)
             end;
 
-        let spin(n: Nat) -> True => hide(@Nat, n, (c) => spin(c));
+        def spin(n: Nat) -> True => hide(@Nat, n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -399,7 +399,7 @@ fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
     aligned.loops(
         "/spin",
         &[
-            ("let wrap(@_: Type, m: Nat,", "let wrap(m: Nat,"),
+            ("def wrap(@_: Type, m: Nat,", "def wrap(m: Nat,"),
             ("wrap(@Nat, n, f, 0)", "wrap(n, f, 0)"),
             ("| 0 => True/qed()", "| 0 => g(z)"),
         ],
@@ -418,10 +418,10 @@ fn a_callback_handed_to_a_definition_of_no_group_is_graded_where_it_applies_it()
         | node(Option(Tree))
         end
 
-        let apply_some(m: Option(Tree), f: (Tree) -> Nat) -> Nat =>
+        def apply_some(m: Option(Tree), f: (Tree) -> Nat) -> Nat =>
             match m | some(a) => f(a) | none() => 0 end;
 
-        let depth(t: Tree) -> Nat =>
+        def depth(t: Tree) -> Nat =>
             match t | leaf(n) => n | node(o) => apply_some(o, (c) => depth(c)) end;
 
         /std/print("ok")
@@ -445,7 +445,7 @@ fn a_member_handed_to_a_list_map_is_called_below_the_list() {
         | rose(Nat, List(Rose))
         end
 
-        let total(t: Rose) -> Nat =>
+        def total(t: Rose) -> Nat =>
             match t | rose(n, cs) => n + List/length(List/map(cs, total)) end;
 
         /std/print("ok")
@@ -466,7 +466,7 @@ fn a_lambda_handed_to_a_list_fold_binds_its_element_below_the_list() {
         | rose(Nat, List(Rose))
         end
 
-        let total(t: Rose) -> Nat =>
+        def total(t: Rose) -> Nat =>
             match t | rose(n, cs) => List/fold(cs, n, (c, acc) => acc + total(c)) end;
 
         /std/print("ok")
@@ -483,12 +483,12 @@ fn a_callback_handed_at_two_places_is_applied_wherever_either_is() {
         r#"
         use /std/{Nat, Bool}
 
-        let both(m: Nat, g1: (Nat) -> Bool, g2: (Nat) -> Bool) -> Bool =>
+        def both(m: Nat, g1: (Nat) -> Bool, g2: (Nat) -> Bool) -> Bool =>
             match m | 0 => false | k + 1 => g1(k) || g2(m) end;
 
-        let twice(n: Nat, f: (Nat) -> Bool) -> Bool => both(n, f, (z) => false);
+        def twice(n: Nat, f: (Nat) -> Bool) -> Bool => both(n, f, (z) => false);
 
-        let deep(n: Nat) -> Bool => twice(n, (c) => deep(c));
+        def deep(n: Nat) -> Bool => twice(n, (c) => deep(c));
 
         /std/print("ok")
         "#,
@@ -504,11 +504,11 @@ fn a_callback_typed_by_an_alias_is_summarized_as_a_function_typed_one() {
         r#"
         use /std/{Nat, Bool}
 
-        let Fn: Type = (Nat) -> Bool;
+        def Fn: Type = (Nat) -> Bool;
 
-        let at(m: Nat, g: Fn) -> Bool => match m | 0 => false | k + 1 => g(k) end;
+        def at(m: Nat, g: Fn) -> Bool => match m | 0 => false | k + 1 => g(k) end;
 
-        let aliased(n: Nat) -> Bool => at(n, (c) => aliased(c));
+        def aliased(n: Nat) -> Bool => at(n, (c) => aliased(c));
 
         /std/print("ok")
         "#,
@@ -528,7 +528,7 @@ fn a_lambda_handed_to_a_list_fold_binds_its_accumulator_below_nothing() {
         | rose(Nat, List(Rose))
         end
 
-        let total(t: Rose) -> Rose =>
+        def total(t: Rose) -> Rose =>
             match t | rose(n, cs) => List/fold(cs, t, (c, acc) => total(c)) end;
 
         /std/print("ok")
@@ -552,17 +552,17 @@ fn a_member_recurring_through_a_callback_is_graded_against_its_own_parameters() 
         | node(label: Nat, children: List(Rose))
         end
 
-        let go(children: List(Rose), u: Rose) -> Bool =>
+        def go(children: List(Rose), u: Rose) -> Bool =>
             match u | node(l, cs) => l == 0 || List/any(cs, (c) => go(children, c)) end;
-        let has_zero(t: Rose) -> Bool =>
+        def has_zero(t: Rose) -> Bool =>
             match t
             | node(label, children) =>
                 label == 0 || go(children, t)
             end;
 
-        let walk(u: Rose) -> Bool =>
+        def walk(u: Rose) -> Bool =>
             match u | node(l, cs) => l == 0 || List/any(cs, walk) end;
-        let bare(t: Rose) -> Bool =>
+        def bare(t: Rose) -> Bool =>
             match t
             | node(label, children) =>
                 label == 0 || walk(t)
@@ -593,10 +593,10 @@ fn a_callback_applied_through_an_applied_lambda_or_a_match_publishes_nothing() {
         r#"
         use /std/{Nat, Bool}
 
-        let h(n: Nat, f: (Nat) -> Bool) -> Bool =>
+        def h(n: Nat, f: (Nat) -> Bool) -> Bool =>
             match n | 0 => false | k + 1 => f(k) end;
 
-        let spin(n: Nat) -> Bool => h(n, (c) => spin(c));
+        def spin(n: Nat) -> Bool => h(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -619,10 +619,10 @@ fn a_type_handed_to_an_iteration_is_graded_where_the_iteration_applies_it() {
 
         induct Empty: Type end
 
-        let iterate(f: (Nat) -> Type, n: Nat, seed: Nat) -> Type =>
+        def iterate(f: (Nat) -> Type, n: Nat, seed: Nat) -> Type =>
             match n | 0 => (f(seed)) -> Empty | m + 1 => iterate(f, m, seed) end;
 
-        let higher(n: Nat) -> Type =>
+        def higher(n: Nat) -> Type =>
             match n | 0 => Nat | m + 1 => iterate(higher, 1, m) end;
 
         /std/print("ok")
@@ -644,10 +644,10 @@ fn a_type_applied_past_a_step_of_its_callee_is_graded_at_what_the_step_put_there
 
         induct Empty: Type end
 
-        let relay(outer: (Nat) -> Type, seed: Nat, p: Nat, m: Nat) -> Type =>
+        def relay(outer: (Nat) -> Type, seed: Nat, p: Nat, m: Nat) -> Type =>
             match m | 0 => (outer(p)) -> Empty | j + 1 => relay(outer, seed, p, j) end;
 
-        let carried(n: Nat) -> Type =>
+        def carried(n: Nat) -> Type =>
             match n | 0 => Nat | k + 1 => relay(carried, n, k, k) end;
 
         /std/print("ok")
@@ -667,14 +667,14 @@ fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() 
         use /std/{Nat}
         use /std/Bool/{True, Holds}
 
-        pub let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
+        pub def count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
 
-        pub let f(g: (Nat) -> Nat, n: Nat) -> Nat =>
+        pub def f(g: (Nat) -> Nat, n: Nat) -> Nat =>
             match 0 < n + count(2000) | true => g(n - 1) | false => 0 end;
 
-        pub let walk(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => f(walk, n) end;
+        pub def walk(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => f(walk, n) end;
 
-        pub let lemma: Holds(walk(1) == 0) = True/qed();
+        pub def lemma: Holds(walk(1) == 0) = True/qed();
 
         /std/print("counted")
         "#;
@@ -692,11 +692,11 @@ fn a_callback_handed_to_a_definition_through_a_let_is_graded_where_it_applies_it
         fill!(
             r#"
             use /std/{Nat, Eq}
-            let apply(g: (Nat) -> Nat, x: Nat) -> Nat => g(x);
-            let go(i: Nat) -> Nat =>
+            def apply(g: (Nat) -> Nat, x: Nat) -> Nat => g(x);
+            def go(i: Nat) -> Nat =>
                 let via: ((Nat) -> Nat, Nat) -> Nat = apply;
                 match i | 0 => 0 | p + 1 => ${callee}(go, ${at}) end;
-            let f(n: Nat) -> Nat =>
+            def f(n: Nat) -> Nat =>
                 let _: Eq()(go(2), 0) = Eq/refl();
                 go(n);
             /std/print(Nat/to_str(f(3)))

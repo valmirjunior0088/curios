@@ -393,7 +393,7 @@ fn proves(proofs: &[(String, String)]) -> Result<(), String> {
         .enumerate()
         .map(|(index, (binders, proved))| {
             fill!(
-                "let fact_${index}(${binders}) -> ${proved};\n",
+                "def fact_${index}(${binders}) -> ${proved};\n",
                 index,
                 binders,
                 proved
@@ -454,10 +454,10 @@ satisfy Show(Chosen(true)) {
     show(_) => "chosen",
 }
 
-let taken(_: Chosen(true)) -> Nat =>
+def taken(_: Chosen(true)) -> Nat =>
     1;
 
-let least(@A: Type, use Cmp(A), a: A, b: A) -> A =>
+def least(@A: Type, use Cmp(A), a: A, b: A) -> A =>
     match a <= b | true => a | false => b end;
 "#;
 
@@ -502,7 +502,7 @@ fn a_reader_of_a_comparison_takes_a_fact_of_the_order_in_a_written_match_alone()
             let (answer, body) = reader.split_once(" => ").expect("a type and a body");
             let item = |body: &str| {
                 typecheck(&fill!(
-                    "${IMPORTS}\n${READERS}\nlet read(${binders}) -> ${answer} => ${body};\nIo/pure(())",
+                    "${IMPORTS}\n${READERS}\ndef read(${binders}) -> ${answer} => ${body};\nIo/pure(())",
                     IMPORTS,
                     READERS,
                     binders,

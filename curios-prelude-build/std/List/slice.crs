@@ -5,7 +5,7 @@ use /std/Bool/{Holds}
 
 -- `slice` recurses on the list, its start and its count together, so `none`, `cons` and `skip` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the list.
 --- A window of nothing: `slice(l, s, 0)` is `[]`.
-pub let none(
+pub def none(
     @T: Type,
     l: List(T),
     s: Nat,
@@ -14,7 +14,7 @@ pub let none(
     Eq/refl();
 
 --- A window opening at the first element: `slice([h, ..t], 0, n + 1)` is `[h, ..slice(t, 0, n)]`.
-pub let cons(
+pub def cons(
     @T: Type,
     h: T,
     t: List(T),
@@ -24,7 +24,7 @@ pub let cons(
     Eq/refl();
 
 --- A window opening past the first element: `slice([h, ..t], s + 1, n)` is `slice(t, s, n)`.
-pub let skip(
+pub def skip(
     @T: Type,
     h: T,
     t: List(T),
@@ -35,7 +35,7 @@ pub let skip(
     Eq/refl();
 
 --- A window is as long as it is asked to be: `length(slice(l, s, n))` is `n`.
-pub let length(
+pub def length(
     @T: Type,
     l: List(T),
     s: Nat,
@@ -56,7 +56,7 @@ pub let length(
     end;
 
 --- The window of a whole list is the list: `slice(l, 0, length(l))` is `l`.
-pub let whole(@T: Type, l: List(T)) -> Eq()(slice(l, 0, List/length(l)), l) =>
+pub def whole(@T: Type, l: List(T)) -> Eq()(slice(l, 0, List/length(l)), l) =>
     match l
     | [] => Eq/refl()
     | [h, ..t] => Eq/cong((r: List(T)) => [h, ..r], whole(t))

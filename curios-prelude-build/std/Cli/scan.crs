@@ -34,7 +34,7 @@ pub struct Raw: pub Type {
 }
 
 -- Every name the option `f` at `i` answers to, with how each reads.
-let claims_of(f: Field, i: Nat) -> List({Str, Claim}) =>
+def claims_of(f: Field, i: Nat) -> List({Str, Claim}) =>
     let names = [f.long, ..f.aliases];
     let short =
         match f.short
@@ -56,7 +56,7 @@ let claims_of(f: Field, i: Nat) -> List({Str, Claim}) =>
         List/map(alternatives, (a) => (Str/concat("--", a.long), Claim/alternative(i, a.long)))
     end;
 
-let claims(fields: List(Field), version: Option(Str)) -> Map(Str, Claim) =>
+def claims(fields: List(Field), version: Option(Str)) -> Map(Str, Claim) =>
     Map/of_list([
         ("--help", Claim/help()),
         ("-h", Claim/help()),
@@ -67,13 +67,13 @@ let claims(fields: List(Field), version: Option(Str)) -> Map(Str, Claim) =>
         ..List/concat_map(List/indexed(fields), (entry) => claims_of(entry.1, entry.0))]);
 
 -- `s` recorded against the option at `i`.
-let seen(raw: Raw, i: Nat, s: Seen) -> Raw =>
+def seen(raw: Raw, i: Nat, s: Seen) -> Raw =>
     Raw {
         ..raw,
         seen = Map/update(raw.seen, i, (old) => Option/some([s, ..Option/unwrap_or(old, [])])) };
 
 -- The line refused by `failure`, unless it already was: the first refusal is the one reported, and help asked later still answers.
-let refuse(raw: Raw, failure: Failure) -> Raw =>
+def refuse(raw: Raw, failure: Failure) -> Raw =>
     Raw {
         ..raw,
         failure =
@@ -82,7 +82,7 @@ let refuse(raw: Raw, failure: Failure) -> Raw =>
             | none() => Option/some(failure)
             end };
 
-let flagged(raw: Raw, claim: Claim) -> Raw =>
+def flagged(raw: Raw, claim: Claim) -> Raw =>
     match claim
     | help() => Raw { ..raw, help = true }
     | version() => Raw { ..raw, version = true }
@@ -93,7 +93,7 @@ let flagged(raw: Raw, claim: Claim) -> Raw =>
     end;
 
 -- A name read off the line with what it claims: a value-taking option takes the value glued to it, or the next token whatever it looks like.
-let take(
+def take(
     raw: Raw,
     claim: Claim,
     spelled: Str,
@@ -128,7 +128,7 @@ struct Short: Type {
 }
 
 -- The short names `lookup` holds.
-let shorts(lookup: Map(Str, Claim)) -> List(Short) =>
+def shorts(lookup: Map(Str, Claim)) -> List(Short) =>
     List/concat_map(
         Map/to_list(lookup),
         (entry: {Str, Claim}) =>
@@ -139,7 +139,7 @@ let shorts(lookup: Map(Str, Claim)) -> List(Short) =>
             end);
 
 -- The first of `names` whose character `body` begins with, beside what follows it.
-let leading(names: List(Short), body: Bytes) -> Option({Short, Bytes}) =>
+def leading(names: List(Short), body: Bytes) -> Option({Short, Bytes}) =>
     match names
     | [] => Option/none()
     | [name, ..others] =>
@@ -150,7 +150,7 @@ let leading(names: List(Short), body: Bytes) -> Option({Short, Bytes}) =>
     end;
 
 -- The short names glued in `body`, each read off its front by the bytes of its character: a switch read and the rest read on, and a name taking a value taking what follows it. A byte no name begins is refused as the token `whole` and stepped over, so a name after it, help's among them, is still read.
-let cluster(
+def cluster(
     names: List(Short),
     raw: Raw,
     body: Bytes,
@@ -183,13 +183,13 @@ let cluster(
     end;
 
 -- A token read as a value rather than a cluster: a dash and a digit, as a negative number is, which no short name can be.
-let numeric(token: Bytes) -> Bool =>
+def numeric(token: Bytes) -> Bool =>
     match (Bytes/try_get(token, 0), Bytes/try_get(token, 1))
     | (some(dash), some(digit)) => dash == '-' && Nat/in_range(Byte/to_nat(digit), 0x30, 0x39)
     | _ => false
     end;
 
-let step(
+def step(
     lookup: Map(Str, Claim),
     raw: Raw,
     literal: Bool,
@@ -253,7 +253,7 @@ let step(
     end;
 
 --- `tokens` read against `fields` and the built-ins. A group stops at its first positional, the word that names its command, and hands it and what follows to the command.
-pub let line(fields: List(Field), version: Option(Str), tokens: List(Bytes), group: Bool) -> Raw =>
+pub def line(fields: List(Field), version: Option(Str), tokens: List(Bytes), group: Bool) -> Raw =>
     step(
         claims(fields, version),
         Raw {
@@ -275,7 +275,7 @@ struct Row: Type {
 }
 
 -- The cells after `left` of the row one character `c` longer, over `above`, the cells of the row before from the same place on: `diagonal` is the cell before `above`'s first, and `left` the cell before the first answered. Answered beside the last cell written, `left` where none is.
-let advance(
+def advance(
     above: List({Char, Nat}),
     c: Char,
     diagonal: Nat,
@@ -293,7 +293,7 @@ let advance(
     end;
 
 -- How many single-character edits turn `a` into `b`: each row the distances of a longer prefix of `a` to every prefix of `b`, the first the empty prefix's, as far from each prefix of `b` as that prefix is long.
-let distance(a: Str, b: Str) -> Nat =>
+def distance(a: Str, b: Str) -> Nat =>
     let bs = Str/to_list(b);
     let first =
         Row {
@@ -310,7 +310,7 @@ let distance(a: Str, b: Str) -> Nat =>
     reached.last;
 
 --- The name of `known` nearest to `word`, where one is within two edits and closer than the word is long.
-pub let closest(word: Str, known: List(Str)) -> Option(Str) =>
+pub def closest(word: Str, known: List(Str)) -> Option(Str) =>
     let near =
         List/fold(
             known,

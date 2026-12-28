@@ -46,8 +46,8 @@ fn a_path_admits_no_whitespace_and_division_requires_it() {
 fn parse_module_roundtrip() {
     let m = r#"
         use Bar/{x}
-        pub let x : Type = Type;
-        let f : Type = Type;
+        pub def x : Type = Type;
+        def f : Type = Type;
     "#
     .parse::<Module>()
     .unwrap();
@@ -64,7 +64,7 @@ fn parse_module_roundtrip() {
 fn parse_nested_module() {
     let m = r#"
         mod Inner {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
     "#
     .parse::<Module>()
@@ -95,8 +95,8 @@ fn parse_entrypoint_roundtrip() {
     let entrypoint = r#"
         use Foo/{x}
         use Bar/{x}
-        pub let f : Type = Type;
-        let x : Type = Type;
+        pub def f : Type = Type;
+        def x : Type = Type;
         f
     "#
     .parse::<Entrypoint>()
@@ -192,7 +192,7 @@ fn use_brace_group() {
 #[test]
 fn use_brace_group_kinds() {
     assert_eq!(
-        "use /std/{mod Bin, let Nat, List}"
+        "use /std/{mod Bin, def Nat, List}"
             .parse::<Module>()
             .unwrap()
             .items,
@@ -271,7 +271,7 @@ fn use_entries_are_struct_literal_only() {
 #[test]
 fn a_malformed_item_is_reported_by_the_head_it_names() {
     for (source, expected) in [
-        ("pub let a : /std/Nat -> 1;", "expected: `=`"),
+        ("pub def a : /std/Nat -> 1;", "expected: `=`"),
         ("satisfy => /std/Equal { }", "expected: an identifier"),
         // The `use` arm names the token its group begins with, where the path ends.
         ("use /std/Nat, /std/Bool;", "expected: `/`"),
@@ -302,7 +302,7 @@ fn a_head_that_names_no_item_lists_the_heads_that_do() {
 #[test]
 fn what_begins_no_term_past_a_programs_items_is_told_as_a_missing_term() {
     for token in [")", ";", "end", "_"] {
-        let report = format!("let a : /std/Nat = 1;\n{token}\n")
+        let report = format!("def a : /std/Nat = 1;\n{token}\n")
             .parse::<Entrypoint>()
             .unwrap_err()
             .format();
@@ -316,7 +316,7 @@ fn what_begins_no_term_past_a_programs_items_is_told_as_a_missing_term() {
 /// A trailing token that begins no item at all still reports as end of input: the item parser and the end-of-input expectation fail at one offset, and the tie keeps the latter.
 #[test]
 fn a_trailing_token_still_reports_end_of_input() {
-    let report = "pub let a : /std/Nat = 1;\n%%%\n"
+    let report = "pub def a : /std/Nat = 1;\n%%%\n"
         .parse::<Module>()
         .unwrap_err()
         .format();
@@ -330,7 +330,7 @@ fn a_contextual_head_still_begins_a_program_tail() {
         "test(1)",
         "satisfy(1)",
         "concept(1)",
-        "let test : Type = Type;\ntest",
+        "def test : Type = Type;\ntest",
     ] {
         assert!(
             source.parse::<Entrypoint>().is_ok(),
@@ -356,7 +356,7 @@ fn a_top_level_let_without_a_type_falls_through_to_the_tail() {
 #[test]
 fn a_malformed_pub_item_is_reported_in_a_program_too() {
     for (source, expected) in [
-        ("pub let a : /std/Nat = 1 +;\n()", "expected: a term"),
+        ("pub def a : /std/Nat = 1 +;\n()", "expected: a term"),
         (
             "pub satisfy /std/Equal(/std/Nat) { }\n()",
             "a witness is never `pub`",
@@ -384,7 +384,7 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
     for head in [
         "mod Foo {\n}",
         "use /std/{Nat}",
-        "pub let y : /std/Nat = 2;",
+        "pub def y : /std/Nat = 2;",
         "induct Shape : Type | none() end",
         "struct P : Type { /std/Nat }",
         "foreign f() -> /std/Nat;",
@@ -410,15 +410,15 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
 fn a_keyword_expected_at_punctuation_names_both() {
     for (source, expected) in [
         (
-            "let f : Type =\n    match n\n    | 0 => 1\n    | p + 1 => p;\n()",
+            "def f : Type =\n    match n\n    | 0 => 1\n    | p + 1 => p;\n()",
             "obtained: `;`\n│  expected: the keyword `end`",
         ),
         (
-            "let f : Type =\n    match n\n    | 0 => 1\n    | p + 1 => p\n\n/std/print(1)",
+            "def f : Type =\n    match n\n    | 0 => 1\n    | p + 1 => p\n\n/std/print(1)",
             "obtained: `/`\n│  expected: the keyword `end`",
         ),
         (
-            "let f : Type =\n    match n\n    | 0 => 1\n    | p + 1 => p\n",
+            "def f : Type =\n    match n\n    | 0 => 1\n    | p + 1 => p\n",
             "obtained: the end of the file\n│  expected: the keyword `end`",
         ),
     ] {
@@ -432,7 +432,7 @@ fn a_keyword_expected_at_punctuation_names_both() {
 /// `end` is habitually written line-final, so reading the word *and* its trailing whitespace before failing put the caret on the next line — the innocent declaration below, or the blank line past the end of the file.
 #[test]
 fn a_misspelled_keyword_is_reported_against_the_word() {
-    let source = "pub let f : /std/Nat =\n    match n\n    | 0 => 0\n    | p + 1 => p\n    ends\n\npub let g : /std/Nat = 1;\n";
+    let source = "pub def f : /std/Nat =\n    match n\n    | 0 => 0\n    | p + 1 => p\n    ends\n\npub def g : /std/Nat = 1;\n";
     let error = source.parse::<Module>().unwrap_err();
     let report = error.format();
     assert!(report.contains("obtained: `ends`"), "{report}");
@@ -446,7 +446,7 @@ fn a_misspelled_keyword_is_reported_against_the_word() {
 /// A `use` selector is spanned over its word, and the declaration over `use` through its group — the two things a report about an import can underline.
 #[test]
 fn a_use_selector_spans_its_word_and_the_declaration_spans_through_its_group() {
-    let module = "use /std/{ Nat , mod Bool, let List }\n\nuse /std/Nat/*\n"
+    let module = "use /std/{ Nat , mod Bool, def List }\n\nuse /std/Nat/*\n"
         .parse::<Module>()
         .unwrap();
     let [TopItem::Use(named), TopItem::Use(glob)] = module.items.as_slice() else {
@@ -464,7 +464,7 @@ fn a_use_selector_spans_its_word_and_the_declaration_spans_through_its_group() {
     let text = |span: &Span| span.source.text()[span.start..span.end].to_string();
     assert_eq!(
         text(named.span.as_ref().unwrap()),
-        "use /std/{ Nat , mod Bool, let List }"
+        "use /std/{ Nat , mod Bool, def List }"
     );
     assert_eq!(text(glob.span.as_ref().unwrap()), "use /std/Nat/*");
 }

@@ -1,14 +1,14 @@
 use /std/{Nat, Str}
 
 --- `run` past the zeros that open it: empty where it is zeros alone.
-pub let past_zeros(run: Str) -> Str =>
+pub def past_zeros(run: Str) -> Str =>
     match Str/find_index(run, (c) => c != '0')
     | some(at) => Str/after(run, at)
     | none() => ""
     end;
 
 --- The digits of `run` that decide what it rounds to, where no value a rounding turns on has more than `kept` significant ones, and how many places were dropped: the first `kept` past the zeros that open it, then `1` where a later one is not zero and `0` where each is, which lies on the side of every such value that `run` does. A run no longer than that is answered as it is.
-pub let deciding(run: Str, kept: Nat) -> {digits: Str, dropped: Nat} =>
+pub def deciding(run: Str, kept: Nat) -> {digits: Str, dropped: Nat} =>
     let opened = past_zeros(run);
     match Str/At/try_of_offset(opened, kept)
     | some(at), kept < Str/length(opened) =>
@@ -20,9 +20,9 @@ pub let deciding(run: Str, kept: Nat) -> {digits: Str, dropped: Nat} =>
     end;
 
 --- The significant digits of the widest midpoint between two floats, (2⁵⁴ − 1) × 5¹⁰⁷⁵ × 10⁻¹⁰⁷⁵: no decimal value a rounding turns on has more.
-pub let decimal_kept: Nat =
+pub def decimal_kept: Nat =
     768;
 
 --- The same of hexadecimal digits: a midpoint holds 54 bits, fourteen digits' worth, and fills fifteen where its first digit is `1`.
-pub let hex_kept: Nat =
+pub def hex_kept: Nat =
     15;

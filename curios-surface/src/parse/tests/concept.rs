@@ -105,7 +105,7 @@ fn a_witness_body_refuses_a_superclass_fill_by_name() {
         "{report}"
     );
 
-    "let o : Ordered(Nat) = Ordered { use eql_nat, cmp(a, b) => f(a, b) }; u"
+    "def o : Ordered(Nat) = Ordered { use eql_nat, cmp(a, b) => f(a, b) }; u"
         .parse::<Entrypoint>()
         .expect("a concept literal keeps its fill");
 }
@@ -156,7 +156,7 @@ fn parse_witness_item() {
 fn use_parameter_forms() {
     // Two anonymous `use` Π-binders, alongside `@` and plain binders.
     let TopItem::Let(definition) =
-        &"pub let f(@A : Type, use Show(A), use Equal(A), x : A) -> A => x; u"
+        &"pub def f(@A : Type, use Show(A), use Equal(A), x : A) -> A => x; u"
             .parse::<Entrypoint>()
             .unwrap()
             .module

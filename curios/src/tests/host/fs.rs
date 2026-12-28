@@ -18,13 +18,13 @@ fn program(body: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Show, Io, Path, File, fs, Proc}
-        let show_unit(r: Result(Io/Error, {})) -> Str =>
+        def show_unit(r: Result(Io/Error, {})) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
-        let text(b: Bytes) -> Str =>
+        def text(b: Bytes) -> Str =>
             Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let program() -> Io/Try(Io/Error, Str) =>
+        def program() -> Io/Try(Io/Error, Str) =>
             ${body};
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             match Io/Try/run(program())!
             | failure(e) => /std/print(Show/show(e))
             | success(s) => /std/print(s)
@@ -305,10 +305,10 @@ fn what_waits_beside_an_operation_on_a_path_runs_meanwhile() {
         let source = fill!(
             r#"
             use /std/{Io, Path, File, fs, print}
-            let operation() -> Io({}) =>
+            def operation() -> Io({}) =>
                 let done = Io/Try/run(${operation})!;
                 print(match done | success(_) => "done" | failure(_) => "failed" end);
-            let program() -> Io({}) =>
+            def program() -> Io({}) =>
                 let _ = Io/both(operation(), print("beside, "))!;
                 Io/pure(());
             program()

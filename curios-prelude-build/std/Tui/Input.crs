@@ -1,10 +1,10 @@
 --- The bytes a terminal sends, read as the inputs and the replies they encode.
 mod decode
-pub use decode/{let decode, let resume, let flush, let Decoded}
+pub use decode/{def decode, def resume, def flush, def Decoded}
 
 --- A paste as a program is told it, piece by piece, and those pieces put together.
 pub mod Paste
-pub use Paste/{let Paste}
+pub use Paste/{def Paste}
 
 use /std/{Bool, Spell, Tty}
 use /std/ops/{Eql}

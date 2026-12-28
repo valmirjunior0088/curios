@@ -44,23 +44,23 @@ const WALKS: &str = r#"
     pub struct Ops: pub Type {
         f: (Nat) -> Nat,
     }
-    let through_field(ops: Ops, l: List(Nat)) -> Nat =>
+    def through_field(ops: Ops, l: List(Nat)) -> Nat =>
         match l
         | [] => 0
         | [h, ..r] => match h | 0 => through_field(ops, r) | _ => ops.f(h) end
         end;
-    let through_param(f: (Nat) -> Nat, l: List(Nat)) -> Nat =>
+    def through_param(f: (Nat) -> Nat, l: List(Nat)) -> Nat =>
         match l
         | [] => 0
         | [h, ..r] => match h | 0 => through_param(f, r) | _ => f(h) end
         end;
-    let dead_field(ops: Ops, l: List(Nat), n: Nat) -> Nat =>
+    def dead_field(ops: Ops, l: List(Nat), n: Nat) -> Nat =>
         let a = through_field(ops, l);
         n + 1;
-    let dead_param(f: (Nat) -> Nat, l: List(Nat), n: Nat) -> Nat =>
+    def dead_param(f: (Nat) -> Nat, l: List(Nat), n: Nat) -> Nat =>
         let a = through_param(f, l);
         n + 2;
-    let entry() -> /std/Io({}) =>
+    def entry() -> /std/Io({}) =>
         let arguments = Proc/args()!;
         let n = List/length(arguments);
         let l = [n, 0, n + 1];
@@ -89,17 +89,17 @@ fn a_total_walk_its_own_step_calls_back_leaves_no_loop() {
                 mix: (Nat) -> Nat,
                 tag: Nat,
             }
-            let walk(ops: Ops, n: Nat, acc: Nat) -> Nat =>
+            def walk(ops: Ops, n: Nat, acc: Nat) -> Nat =>
                 match n
                 | 0 => acc
                 | k + 1 =>
                     let step(a: Nat) -> Nat => walk(ops, k, a);
                     step(ops.mix(acc))
                 end;
-            let walked(n: Nat) -> Nat =>
+            def walked(n: Nat) -> Nat =>
                 let a = walk(Ops { mix = (x) => x + 1, tag = 0 }, n, 0);
                 ${answer} + 1;
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let arguments = Proc/args()!;
                 Fmt/print("%\n")(walked(List/length(arguments)));
             entry()
@@ -117,12 +117,12 @@ fn a_total_walk_whose_partial_step_cycles_through_a_total_loop_stays() {
     let module = optimized(
         r#"
         use /std/{Nat, Proc, List}
-        let folded(k: (Nat) -> Nat, m: Nat, acc: Nat) -> Nat => match m | 0 => acc | p + 1 => folded(k, p, k(acc)) end;
-        let f(k: (Nat) -> Nat, n: Nat) -> Nat =>
+        def folded(k: (Nat) -> Nat, m: Nat, acc: Nat) -> Nat => match m | 0 => acc | p + 1 => folded(k, p, k(acc)) end;
+        def f(k: (Nat) -> Nat, n: Nat) -> Nat =>
             folded(k, n, 1);
-        let h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) + 1 end;
-        let g(n: Nat) -> Nat => match h(n) == 0 | true => 0 | false => g(n + 1) end;
-        let entry() -> /std/Io({}) =>
+        def h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) + 1 end;
+        def g(n: Nat) -> Nat => match h(n) == 0 | true => 0 | false => g(n + 1) end;
+        def entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
             let _ = f(g, List/length(arguments) + 3);
             /std/print("done");
@@ -138,8 +138,8 @@ fn a_walk_not_shown_to_end_stays() {
     let module = optimized(
         r#"
         use /std/{Nat, List, Proc}
-        let settle(n: Nat) -> Nat => match n | 0 => 0 | 1 => 1 | _ => settle(match n % 2 | 0 => n / 2 | _ => 3 * n + 1 end) end;
-        let entry() -> /std/Io({}) =>
+        def settle(n: Nat) -> Nat => match n | 0 => 0 | 1 => 1 | _ => settle(match n % 2 | 0 => n / 2 | _ => 3 * n + 1 end) end;
+        def entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
             let a = settle(List/length(arguments) + 7);
             /std/print("done");

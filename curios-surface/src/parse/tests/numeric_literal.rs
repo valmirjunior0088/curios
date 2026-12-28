@@ -205,12 +205,12 @@ fn a_sign_that_touches_no_magnitude_is_told_what_a_sign_leads() {
     let minus = "expected a numeral past zero, `inf.0` or `nan.0` after the `-`";
     let plus = "expected a numeral, `inf.0` or `nan.0` after the `+`";
     for (source, leads) in [
-        ("let x : Int = - ;\nx", minus),
-        ("let x : Int = -y;\nx", minus),
-        ("let x : Int = -0;\nx", minus),
-        ("let x : Int = -0x00;\nx", minus),
-        ("let x : Int = -0b0;\nx", minus),
-        ("let x : Int = +;\nx", plus),
+        ("def x : Int = - ;\nx", minus),
+        ("def x : Int = -y;\nx", minus),
+        ("def x : Int = -0;\nx", minus),
+        ("def x : Int = -0x00;\nx", minus),
+        ("def x : Int = -0b0;\nx", minus),
+        ("def x : Int = +;\nx", plus),
     ] {
         let error = source.parse::<Entrypoint>().unwrap_err();
         let report = error.format();

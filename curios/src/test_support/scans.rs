@@ -14,7 +14,7 @@ pub fn guard_chain(size: usize) -> String {
         .collect::<String>();
     program(
         &fill!(
-            "use /std/Bool/{Holds}\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match\n${arms}    | _ => 0\n    end;\n",
+            "use /std/Bool/{Holds}\n\ndef take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\ndef pick(code: Nat) -> Nat =>\n    match\n${arms}    | _ => 0\n    end;\n",
             arms,
         ),
         "pick(a)",
@@ -36,7 +36,7 @@ pub fn fields_checked_in_turn(fields: usize) -> String {
         .join(" + ");
     let ends = " end".repeat(2 * fields);
     fill!(
-        "use /std/{Bool, Io, Nat, Option}\nuse /std/Bool/{Holds}\n\nlet need(p: (Nat) -> Bool, x: Nat, @_: Holds(p(x))) -> Nat => x;\n\nlet fine(p: (Nat) -> Bool, x: Nat) -> Bool => p(x);\n\nstruct Row: pub Type { ${row} }\n\nlet take(p: (Nat) -> Bool, h: (Nat) -> Option(Nat), r: Row) -> Nat =>\n${arms}    ${used}${ends};\n\nIo/pure(())\n",
+        "use /std/{Bool, Io, Nat, Option}\nuse /std/Bool/{Holds}\n\ndef need(p: (Nat) -> Bool, x: Nat, @_: Holds(p(x))) -> Nat => x;\n\ndef fine(p: (Nat) -> Bool, x: Nat) -> Bool => p(x);\n\nstruct Row: pub Type { ${row} }\n\ndef take(p: (Nat) -> Bool, h: (Nat) -> Option(Nat), r: Row) -> Nat =>\n${arms}    ${used}${ends};\n\nIo/pure(())\n",
         row,
         arms,
         used,

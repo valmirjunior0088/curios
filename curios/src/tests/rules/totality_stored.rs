@@ -22,18 +22,18 @@ fn pair(stored: &str) -> String {
 
         struct Order: Type { less: Less, ord: (Nat) -> Nat }
 
-        let coded(b: Bool) -> Nat => match b | true => 0 | false => 1 end;
+        def coded(b: Bool) -> Nat => match b | true => 0 | false => 1 end;
 
-        let apply(l: Less, n: Nat) -> Bool => l.lt(n);
+        def apply(l: Less, n: Nat) -> Bool => l.lt(n);
 
-        let run(o: Order, n: Nat) -> Bool => o.less.lt(n);
+        def run(o: Order, n: Nat) -> Bool => o.less.lt(n);
 
-        let hand_on(o: Order, n: Nat) -> Bool => apply(o.less, n);
+        def hand_on(o: Order, n: Nat) -> Bool => apply(o.less, n);
 
-        let less: Less = Less { lt = (n) => order.ord(n) == 0 };
-        let order: Order = Order { less = ${stored}, ord = (n) => n };
+        def less: Less = Less { lt = (n) => order.ord(n) == 0 };
+        def order: Order = Order { less = ${stored}, ord = (n) => n };
 
-        let read(n: Nat) -> Eq()(less.lt(n), order.ord(n) == 0) => Eq/refl();
+        def read(n: Nat) -> Eq()(less.lt(n), order.ord(n) == 0) => Eq/refl();
 
         /std/print("ok")
         "#,
@@ -42,7 +42,7 @@ fn pair(stored: &str) -> String {
 }
 
 /// The equation [`pair`] states of its group.
-const READ: &str = "let read(n: Nat) -> Eq()(less.lt(n), order.ord(n) == 0) => Eq/refl();";
+const READ: &str = "def read(n: Nat) -> Eq()(less.lt(n), order.ord(n) == 0) => Eq/refl();";
 
 // Naming a member at a field calls nothing of it but its leading lambdas, so a record and the member read off it are no loop, whether the field names the member or writes it out by eta. Each loop has `less.lt` reach itself through `order`: the field applied, the field named and handed on, bound by a `let`, read off a binder `order` is applied to, `order` handed to a function that applies the field or hands it on, and `order`'s other field running what `order` stores.
 #[test]
@@ -79,18 +79,18 @@ fn a_stored_member_is_read_through_each_record_that_holds_it() {
 
         struct Key: Type { order: Order, tag: Nat }
 
-        let run(o: Order, n: Nat) -> Bool => o.less.lt(n);
+        def run(o: Order, n: Nat) -> Bool => o.less.lt(n);
 
-        let less: Less = Less { lt = (n) => key.order.ord(n) == get(n).ord(0) };
-        let order: Order = Order { less = less, ord = (n) => n };
-        let get(_: Nat) -> Order => Order { less = Less { lt = (n) => less.lt(n) }, ord = (n) => n };
-        let key: Key = Key { order = order, tag = 0 };
+        def less: Less = Less { lt = (n) => key.order.ord(n) == get(n).ord(0) };
+        def order: Order = Order { less = less, ord = (n) => n };
+        def get(_: Nat) -> Order => Order { less = Less { lt = (n) => less.lt(n) }, ord = (n) => n };
+        def key: Key = Key { order = order, tag = 0 };
 
-        let read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();
+        def read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();
 
         /std/print("ok")
         "#,
-        "let read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();",
+        "def read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();",
         &[
             (
                 "/less",
@@ -122,15 +122,15 @@ fn a_member_stored_applied_is_handed_its_holders_parameters() {
 
         struct Order: Type { less: Less, ord: (Nat) -> Nat }
 
-        let less(k: Nat) -> Less =>
+        def less(k: Nat) -> Less =>
             Less { lt = (n) => match k | 0 => order(k).ord(n) == 0 | j + 1 => order(j).less.lt(n) end };
-        let order(k: Nat) -> Order => Order { less = less(k), ord = (n) => n };
+        def order(k: Nat) -> Order => Order { less = less(k), ord = (n) => n };
 
-        let read(n: Nat) -> Eq()(less(2).lt(n), n == 0) => Eq/refl();
+        def read(n: Nat) -> Eq()(less(2).lt(n), n == 0) => Eq/refl();
 
         /std/print("ok")
         "#,
-        "let read(n: Nat) -> Eq()(less(2).lt(n), n == 0) => Eq/refl();",
+        "def read(n: Nat) -> Eq()(less(2).lt(n), n == 0) => Eq/refl();",
         &[
             ("/less", "order(j).less.lt(n)", "order(k).less.lt(n)"),
             ("/less", "order(j).less.lt(n)", "order(j + 1).less.lt(n)"),
@@ -150,14 +150,14 @@ fn answering_a_record_calls_the_leading_lambdas_of_what_it_stores() {
 
         struct Holder: Type { fun: Fun, tag: Nat }
 
-        let fun(k: Nat) -> Fun => Fun { go = (n) => holder(k).tag + n, size = k + 1 };
-        let holder(k: Nat) -> Holder => Holder { fun = fun(k), tag = k };
+        def fun(k: Nat) -> Fun => Fun { go = (n) => holder(k).tag + n, size = k + 1 };
+        def holder(k: Nat) -> Holder => Holder { fun = fun(k), tag = k };
 
-        let read(k: Nat) -> Eq()(holder(k).fun.size, k + 1) => Eq/refl();
+        def read(k: Nat) -> Eq()(holder(k).fun.size, k + 1) => Eq/refl();
 
         /std/print("ok")
         "#,
-        "let read(k: Nat) -> Eq()(holder(k).fun.size, k + 1) => Eq/refl();",
+        "def read(k: Nat) -> Eq()(holder(k).fun.size, k + 1) => Eq/refl();",
         &[("/fun", "size = k + 1 }", "size = holder(k).tag + 1 }")],
     );
 }
@@ -173,14 +173,14 @@ fn fields_that_name_each_others_members_are_terms_their_records_run() {
 
         struct Holder: Type { fun: Fun, tag: Nat }
 
-        let fun(k: Nat) -> Fun => Fun { go = (n) => holder(k).tag + n, size = k };
-        let holder(k: Nat) -> Holder => Holder { fun = fun(k), tag = k };
+        def fun(k: Nat) -> Fun => Fun { go = (n) => holder(k).tag + n, size = k };
+        def holder(k: Nat) -> Holder => Holder { fun = fun(k), tag = k };
 
-        let read(k: Nat) -> Eq()(holder(k).fun.size, k) => Eq/refl();
+        def read(k: Nat) -> Eq()(holder(k).fun.size, k) => Eq/refl();
 
         /std/print("ok")
         "#,
-        "let read(k: Nat) -> Eq()(holder(k).fun.size, k) => Eq/refl();",
+        "def read(k: Nat) -> Eq()(holder(k).fun.size, k) => Eq/refl();",
         &[("/fun", "size = k }", "size = holder(k).tag }")],
     );
 }
@@ -198,17 +198,17 @@ fn a_field_of_a_member_is_stored_as_the_parts_under_it() {
 
         struct Key: Type { less: Less, tag: Nat }
 
-        let less: Less = Less { lt = order.base };
-        let order: Order = Order { less = Less { lt = (n) => less.lt(n) }, base = (n) => n == 0 };
+        def less: Less = Less { lt = order.base };
+        def order: Order = Order { less = Less { lt = (n) => less.lt(n) }, base = (n) => n == 0 };
 
-        let key: Key = Key { less = held.less, tag = 0 };
-        let held: Order = Order { less = Less { lt = (n) => key.tag == n }, base = (n) => n == 0 };
+        def key: Key = Key { less = held.less, tag = 0 };
+        def held: Order = Order { less = Less { lt = (n) => key.tag == n }, base = (n) => n == 0 };
 
-        let read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();
+        def read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();
 
         /std/print("ok")
         "#,
-        "let read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();",
+        "def read(n: Nat) -> Eq()(less.lt(n), n == 0) => Eq/refl();",
         &[
             ("/less", "lt = order.base }", "lt = order.less.lt }"),
             ("/key", "key.tag == n }", "key.less.lt(n) }"),
@@ -234,8 +234,8 @@ fn wide(fields: usize) -> String {
 
         struct Order: Type { big: Big, ord: (Nat) -> Nat }
 
-        let big: Big = Big { ${written} };
-        let order: Order = Order { big = big, ord = (n) => n };
+        def big: Big = Big { ${written} };
+        def order: Order = Order { big = big, ord = (n) => n };
 
         /std/print("ok")
         "#,
@@ -272,16 +272,16 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
 
         struct Fun: Type { go: (Nat) -> Nat, size: Nat }
 
-        let fun: Fun = Fun { go = ${stored}, size = 3 };
-        let go(n: Nat) -> Nat => match n | 0 => fun.size | p + 1 => fun.go(p) end;
+        def fun: Fun = Fun { go = ${stored}, size = 3 };
+        def go(n: Nat) -> Nat => match n | 0 => fun.size | p + 1 => fun.go(p) end;
 
-        let read: Eq()(go(2), 3) = Eq/refl();
+        def read: Eq()(go(2), 3) = Eq/refl();
 
         /std/print("ok")
         "#,
                 stored,
             ),
-            "let read: Eq()(go(2), 3) = Eq/refl();",
+            "def read: Eq()(go(2), 3) = Eq/refl();",
             &[
                 ("/go", "fun.go(p) end", "fun.go(n) end"),
                 ("/go", "fun.go(p) end", "fun.go(p + 1) end"),
@@ -297,16 +297,16 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
 
         struct Thunk: Type { go: () -> Nat, size: Nat }
 
-        let thunk: Thunk = Thunk { go = ${stored}, size = 3 };
-        let go() -> Nat => thunk.size;
+        def thunk: Thunk = Thunk { go = ${stored}, size = 3 };
+        def go() -> Nat => thunk.size;
 
-        let read: Eq()(go(), 3) = Eq/refl();
+        def read: Eq()(go(), 3) = Eq/refl();
 
         /std/print("ok")
         "#,
                 stored,
             ),
-            "let read: Eq()(go(), 3) = Eq/refl();",
+            "def read: Eq()(go(), 3) = Eq/refl();",
             &[("/go", "=> thunk.size;", "=> thunk.go();")],
         );
     }
@@ -319,17 +319,17 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
 
         struct Fun: Type { go: (Nat) -> Nat, size: Nat }
 
-        let fun(k: Nat) -> Fun => Fun { go = ${stored}, size = k };
-        let go(k: Nat) -> (Nat) -> Nat =>
+        def fun(k: Nat) -> Fun => Fun { go = ${stored}, size = k };
+        def go(k: Nat) -> (Nat) -> Nat =>
             (n) => match n | 0 => fun(k).size | p + 1 => fun(k).go(p) end;
 
-        let read(k: Nat) -> Eq()(go(k)(2), k) => Eq/refl();
+        def read(k: Nat) -> Eq()(go(k)(2), k) => Eq/refl();
 
         /std/print("ok")
         "#,
                 stored,
             ),
-            "let read(k: Nat) -> Eq()(go(k)(2), k) => Eq/refl();",
+            "def read(k: Nat) -> Eq()(go(k)(2), k) => Eq/refl();",
             &[
                 ("/go", "fun(k).go(p) end", "fun(k).go(n) end"),
                 ("/go", "fun(k).go(p) end", "fun(k).go(p + 1) end"),
@@ -349,14 +349,14 @@ fn what_a_stored_function_answers_escapes() {
 
         struct Make: Type { go: (Nat) -> Less, size: Nat }
 
-        let make: Make = Make { go = go, size = 3 };
-        let go(n: Nat) -> Less => Less { lt = (m) => make.size + n == m };
+        def make: Make = Make { go = go, size = 3 };
+        def go(n: Nat) -> Less => Less { lt = (m) => make.size + n == m };
 
-        let read(n: Nat, m: Nat) -> Eq()(make.go(n).lt(m), 3 + n == m) => Eq/refl();
+        def read(n: Nat, m: Nat) -> Eq()(make.go(n).lt(m), 3 + n == m) => Eq/refl();
 
         /std/print("ok")
         "#,
-        "let read(n: Nat, m: Nat) -> Eq()(make.go(n).lt(m), 3 + n == m) => Eq/refl();",
+        "def read(n: Nat, m: Nat) -> Eq()(make.go(n).lt(m), 3 + n == m) => Eq/refl();",
         &[("/go", "make.size + n == m }", "make.go(n).lt(m) }")],
     );
 }

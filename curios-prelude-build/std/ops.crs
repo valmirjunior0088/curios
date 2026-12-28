@@ -1,20 +1,20 @@
 --- An order, over an `Eql` and a `Cmp`: what sorting and ordered collections ask for, the three-way answer it gives, the laws that make it total, and the laws a theorem may ask of a comparator, each named once.
 pub mod Ord
-pub use Ord/{let Ord}
+pub use Ord/{def Ord}
 
 --- Equality as a decision, which `==` dispatches through, and the laws that hold one to `Eq`.
 pub mod Eql
-pub use Eql/{let Eql}
+pub use Eql/{def Eql}
 
 --- Sequencing: the concept postfix `!` is a call to, in the monad of its region.
 ---
 --- A region's monad is read from the region's type, never from an action sequenced in it. An action of another monad reaches the region through `Monad/Lift`.
 pub mod Monad
-pub use Monad/{let Monad}
+pub use Monad/{def Monad}
 
 --- Polymorphic numerals: a numeral written at a type parameter, and the carriers it may be.
 pub mod Number
-pub use Number/{let Number}
+pub use Number/{def Number}
 
 use /std/{Bool}
 

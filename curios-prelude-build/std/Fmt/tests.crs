@@ -95,8 +95,8 @@ satisfy Spell(Listed) {
 }
 
 -- A container hands its element's witness nothing but its own elements, so a witness that goes on through each is shown to end and a type computes the text: neither equation holds by `Eq/refl` of a function that stays folded.
-let _a_held_value_is_shown_as_a_type_reads_it: Eq()(Show/show(Held/bare(7)), "7") =
+def _a_held_value_is_shown_as_a_type_reads_it: Eq()(Show/show(Held/bare(7)), "7") =
     Eq/refl();
 
-let _a_listed_value_is_spelled_as_a_type_reads_it: Eq()(Spell/spell(Listed/bare(7)), "7") =
+def _a_listed_value_is_spelled_as_a_type_reads_it: Eq()(Spell/spell(Listed/bare(7)), "7") =
     Eq/refl();

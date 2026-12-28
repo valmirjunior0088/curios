@@ -75,23 +75,23 @@ test sort_is_stable_and_sort_by_takes_a_comparator =>
             [(2, "b"), (2, "a"), (1, "x"), (1, "y")])]);
 
 -- Every predicate and search is a case split on `[head, ..tail]` with a call on the tail, which the totality analysis grades as a decrease — so `find` and `any` compute in a type. Stated as proofs: the claim is in the type and the certifier discharges it where the unit is checked, which is a stronger statement than a run of them would be.
-let _find_computes_in_a_type: Eq()(List/find([1, 2, 3], (x: Nat) => x > 1), Option/some(2)) =
+def _find_computes_in_a_type: Eq()(List/find([1, 2, 3], (x: Nat) => x > 1), Option/some(2)) =
     Eq/refl();
 
-let _any_computes_in_a_type: Eq()(List/any([1, 2, 3], (x: Nat) => Nat/is_even(x)), true) =
+def _any_computes_in_a_type: Eq()(List/any([1, 2, 3], (x: Nat) => Nat/is_even(x)), true) =
     Eq/refl();
 
 -- Membership and permutation are propositions a proof builds by naming the place or the exchange, and each is stated here of closed lists as a reader would write it, every implicit left to the lists.
-let _the_second_of_three_is_a_member: Member()(2, [1, 2, 3]) =
+def _the_second_of_three_is_a_member: Member()(2, [1, 2, 3]) =
     Member/there(Member/here());
 
-let _a_swap_is_a_permutation: Permutation()([2, 1, 3], [1, 2, 3]) =
+def _a_swap_is_a_permutation: Permutation()([2, 1, 3], [1, 2, 3]) =
     Permutation/swap();
 
-let a_rotation_is_a_permutation: Permutation()([1, 2, 3], [3, 1, 2]) =
+def a_rotation_is_a_permutation: Permutation()([1, 2, 3], [3, 1, 2]) =
     Permutation/trans(Permutation/skip(Permutation/swap()), Permutation/swap());
 
-let _a_member_is_carried_across_a_permutation: Member()(1, [3, 1, 2]) =
+def _a_member_is_carried_across_a_permutation: Member()(1, [3, 1, 2]) =
     Permutation/member(a_rotation_is_a_permutation, Member/here());
 
 -- `ordered` decides a relation at each adjacent pair, and a comparator is read as one: by `Ord/le_by` alone, and by `Ord/then` with a second relation among what the comparator ties.
@@ -116,7 +116,7 @@ test ordered_decides_each_adjacent_pair =>
             Bool/not(List/ordered(tied, Ord/then(by_number, Ord/le_by(by_text)))))]);
 
 -- A list in order at adjacent pairs is in order at every pair, where the relation carries across a middle element: stated over any relation and its law.
-let _adjacent_order_reaches_every_pair(
+def _adjacent_order_reaches_every_pair(
     @T: Type,
     le: (T, T) -> Bool,
     carries: Ord/Trans(le),
@@ -126,16 +126,16 @@ let _adjacent_order_reaches_every_pair(
     Pairwise/of_ordered(le, carries, l, given);
 
 -- `acc`, then `each` of the `left` numbers from `i`.
-let counted_from(each: (Nat) -> Nat, i: Nat, left: Nat, acc: List(Nat)) -> List(Nat) =>
+def counted_from(each: (Nat) -> Nat, i: Nat, left: Nat, acc: List(Nat)) -> List(Nat) =>
     match left
     | 0 => acc
     | fewer + 1 => counted_from(each, i + 1, fewer, [..acc, each(i)])
     end;
 
-let counted(n: Nat, each: (Nat) -> Nat) -> List(Nat) =>
+def counted(n: Nat, each: (Nat) -> Nat) -> List(Nat) =>
     counted_from(each, 0, n, []);
 
-let whole_and_in_order(l: List(Nat)) -> Test({}) =>
+def whole_and_in_order(l: List(Nat)) -> Test({}) =>
     let sorted = List/sort(l);
     Test/all([
         Test/equal(List/length(sorted), List/length(l)),
@@ -149,22 +149,22 @@ test sort_answers_at_a_hundred_thousand_elements_in_any_order =>
         whole_and_in_order(counted(100000, (i) => (i * 7919 + 13) % 100003))]);
 
 -- The sort descends on its lists' structure alone, so a closed sort computes in a type and its order is decided there.
-let _a_closed_sort_computes: Eq()(List/sort_by([3, 1, 2, 1], Nat/ord), [1, 1, 2, 3]) =
+def _a_closed_sort_computes: Eq()(List/sort_by([3, 1, 2, 1], Nat/ord), [1, 1, 2, 3]) =
     Eq/refl();
 
-let _a_closed_sort_is_in_order: Holds(
+def _a_closed_sort_is_in_order: Holds(
     List/ordered(List/sort_by([3, 1, 2, 1], Nat/ord), Ord/le_by(Nat/ord))) =
     True/qed();
 
 -- The theorem's two statements, each over any comparator: the answer is the input rearranged, under no law, and it is in order under the comparator's flip.
-let _a_sort_rearranges_under_any_comparator(
+def _a_sort_rearranges_under_any_comparator(
     @T: Type,
     ord: (T, T) -> Ordering,
     l: List(T),
 ) -> Permutation()(l, List/sort_by(l, ord)) =>
     List/sort_by/permuted(l, ord);
 
-let _a_sort_is_in_order_under_the_flip(
+def _a_sort_is_in_order_under_the_flip(
     @T: Type,
     ord: (T, T) -> Ordering,
     flips: Ord/Flips(ord),
@@ -173,7 +173,7 @@ let _a_sort_is_in_order_under_the_flip(
     List/sort_by/sorted(ord, flips, l);
 
 -- What stable buys: a list sorted by one comparator and then by another is in order by the second, and by the first among what the second ties.
-let _two_sorts_order_by_both_keys(
+def _two_sorts_order_by_both_keys(
     @T: Type,
     later: (T, T) -> Ordering,
     earlier: (T, T) -> Ordering,
@@ -198,17 +198,17 @@ let _two_sorts_order_by_both_keys(
             List/sort_by/sorted(earlier, earlier_flips, l)));
 
 -- The theorem read at the orders the examples above sort by: a list of naturals and a list of texts, each by its type's own order.
-let _naturals_sort_in_order(
+def _naturals_sort_in_order(
     l: List(Nat),
 ) -> Holds(List/ordered(List/sort(l), Ord/le_by((a: Nat, b: Nat) => Ord/ord(a, b)))) =>
     List/sort/sorted(l);
 
-let _texts_sort_in_order(
+def _texts_sort_in_order(
     l: List(Str),
 ) -> Holds(List/ordered(List/sort(l), Ord/le_by((a: Str, b: Str) => Ord/ord(a, b)))) =>
     List/sort/sorted(l);
 
-let _a_sort_of_texts_rearranges(l: List(Str)) -> Permutation()(l, List/sort(l)) =>
+def _a_sort_of_texts_rearranges(l: List(Str)) -> Permutation()(l, List/sort(l)) =>
     List/sort/permuted(l);
 
 -- An update writes one element and keeps the rest, and the list it was made from still reads as it did.
@@ -221,7 +221,7 @@ test set_writes_one_element_and_keeps_the_rest =>
         Test/equal(l, [3, 1, 4, 1, 5])]);
 
 -- `List/concat` is what a spread builds, as a function a program can hand on.
-let _list_concat_is_the_spread(
+def _list_concat_is_the_spread(
     @T: Type,
     a: List(T),
     b: List(T),

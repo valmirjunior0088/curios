@@ -11,7 +11,7 @@ fn single_let_binding() {
     assert_eq!(
         lowered(
             r#"
-            let x : Type = Type;
+            def x : Type = Type;
             x
         "#
         ),
@@ -28,7 +28,7 @@ fn nested_module_binding_reference() {
         lowered(
             r#"
             mod Foo {
-                pub let f : Type = Type;
+                pub def f : Type = Type;
             }
             Foo/f
         "#
@@ -46,7 +46,7 @@ fn module_named_after_type_resolves_by_qualified_path() {
         lowered(
             r#"
             mod Nat {
-                pub let double : Type = Type;
+                pub def double : Type = Type;
             }
             Nat/double
         "#
@@ -65,7 +65,7 @@ fn use_shorthand_resolves_qualifier() {
             r#"
             mod Foo {
                 pub mod Bar {
-                    pub let f : Type = Type;
+                    pub def f : Type = Type;
                 }
             }
             use Foo/{Bar}
@@ -83,9 +83,9 @@ fn use_shorthand_resolves_qualifier() {
 fn allows_pub_on_root_items() {
     run(r#"
         pub mod Foo {
-            pub let f : Type = Type;
+            pub def f : Type = Type;
         }
-        pub let g : Type = Type;
+        pub def g : Type = Type;
         Type
     "#);
 }
@@ -101,7 +101,7 @@ fn a_local_binding_that_writes_its_own_name_is_refused_where_it_stands() {
         ("let (a, b): Type = (a, b); a", "a"),
         ("(y: Type) => let x: Type = f(x)!; x", "x"),
         ("(x: Type) => let x: Type = x; x", "x"),
-        ("let f: Type = Type; let g = f; let f = f; g", "f"),
+        ("def f: Type = Type; let g = f; let f = f; g", "f"),
     ] {
         let report = run_err(source);
         assert!(
@@ -121,7 +121,7 @@ fn a_local_binding_that_writes_its_own_name_is_told_what_was_there_to_mean() {
     for (source, name, another, function) in [
         ("(x: Type) => let x: Type = x; x", "x", true, false),
         (
-            "let f: Type = Type; let g = f; let f = f; g",
+            "def f: Type = Type; let g = f; let f = f; g",
             "f",
             true,
             false,
@@ -165,7 +165,7 @@ fn a_local_binding_that_writes_its_own_name_is_told_what_was_there_to_mean() {
 #[test]
 fn a_nominal_head_that_resolves_to_a_local_names_no_structure() {
     let shadowing = r#"
-        let f(Box : Type, v : Box) -> Type =>
+        def f(Box : Type, v : Box) -> Type =>
             let Box { it } = v;
             Type;
         f
@@ -173,7 +173,7 @@ fn a_nominal_head_that_resolves_to_a_local_names_no_structure() {
     let declared = r#"
         struct Box(A : Type) : Type { it : A }
 
-        let f(Box : Type, v : Box) -> Type =>
+        def f(Box : Type, v : Box) -> Type =>
             let Box { it } = v;
             Type;
         f
@@ -240,8 +240,8 @@ fn nothing_names_a_test() {
 fn a_test_takes_its_name_among_its_modules_declarations() {
     // A test's path is its report line and what a filter selects, so its name is as unique as a binding's, whichever of the two is written first.
     for source in [
-        "test t => Type;\nlet t: Type = Type;\n()",
-        "let t: Type = Type;\ntest t => Type;\n()",
+        "test t => Type;\ndef t: Type = Type;\n()",
+        "def t: Type = Type;\ntest t => Type;\n()",
         "test t => Type;\ntest t => Type;\n()",
     ] {
         let report = run_err(source);

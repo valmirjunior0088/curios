@@ -15,30 +15,30 @@ use {
 const IMPORTS: &str = "use /std/{Nat, Int, Bool, List, Eq, Io, prove} use /std/Bool/{Holds, True}";
 
 /// A sum and a mask by name, each one with what it unfolds to and another term where nothing unfolds it. Three recursive definitions over a list of any element type. Every written call of one takes a universe level of its own, so one call written twice is two spellings apart in an instance, which no unfolding settles. A predicate, a wrapper of it and an alias of `Nat` give the respellings of an argument no implicit takes part in; a family indexed by a truth value is the index a respelling is put at, and a pair of naturals the projection one is spelled through; a proof stuck on a binder, a struct and a family each bounding a field, and a division's bound give the proofs one is spelled through; a structure over a natural, and a structure, a family and an indexed family over a proof, give the types one is spelled in; a match on a call's result, that call behind a definition and a match in another's arm give the guards that meet a second match's scrutinee only where one of the two is unfolded; and a guard whose spelling is a case of another's gives two equations an arm's solution restates together.
-const DEFINITIONS: &str = "let plus(x: Nat, y: Nat) -> Nat => x + y;
-let added(x: Int, y: Int) -> Int => x + y;
-let masked(x: Int, y: Int) -> Int => Int/and(x, y);
-let count(@T: Type, l: List(T)) -> Nat => match l | [] => 0 | [_, ..t] => count(t) + 1 end;
-let whole(@T: Type, l: List(T)) -> Bool => match l | [] => true | [_, ..t] => whole(t) end;
-let all(@T: Type, l: List(T), p: (T) -> Bool) -> Bool => match l | [] => true | [h, ..t] => match p(h) | true => all(t, p) | false => false end end;
-let small(n: Nat) -> Bool => n < 10;
-let tiny(n: Nat) -> Bool => small(n);
-let Naturals: Type = Nat;
+const DEFINITIONS: &str = "def plus(x: Nat, y: Nat) -> Nat => x + y;
+def added(x: Int, y: Int) -> Int => x + y;
+def masked(x: Int, y: Int) -> Int => Int/and(x, y);
+def count(@T: Type, l: List(T)) -> Nat => match l | [] => 0 | [_, ..t] => count(t) + 1 end;
+def whole(@T: Type, l: List(T)) -> Bool => match l | [] => true | [_, ..t] => whole(t) end;
+def all(@T: Type, l: List(T), p: (T) -> Bool) -> Bool => match l | [] => true | [h, ..t] => match p(h) | true => all(t, p) | false => false end end;
+def small(n: Nat) -> Bool => n < 10;
+def tiny(n: Nat) -> Bool => small(n);
+def Naturals: Type = Nat;
 induct Tag: (Bool) -> Type | yes(): (true) end
 struct Pair: Type { left: Nat, right: Nat }
-let lemma(a: Nat, c: Nat, p: Holds(a < 10)) -> Holds(a < 10) => match c | 0 => p | _ => p end;
-let nonzero(b: Nat, c: Nat, p: Nat/NonZero(b)) -> Nat/NonZero(b) => match c | 0 => p | _ => p end;
+def lemma(a: Nat, c: Nat, p: Holds(a < 10)) -> Holds(a < 10) => match c | 0 => p | _ => p end;
+def nonzero(b: Nat, c: Nat, p: Nat/NonZero(b)) -> Nat/NonZero(b) => match c | 0 => p | _ => p end;
 struct Bounded: Type { n: Nat, at: Holds(n < 10) }
 induct Checked: Type | checked(n: Nat, at: Holds(n < 10)) end
 struct Box(n: Nat): Type { at: Nat }
 struct Within(n: Nat, at: Holds(n < 10)): Type { k: Nat }
 induct Pinned(n: Nat, at: Holds(n < 10)): Type | pinned() end
 induct Proven: (n: Nat, at: Holds(n < 10)) -> Type end
-let pick(e: (Nat) -> Bool, k: (Nat) -> Bool, c: Nat) -> Bool => match e(c) | true => k(0) | false => k(1) end;
-let test(e: (Nat) -> Bool, c: Nat) -> Bool => e(c);
-let chain(e: (Nat) -> Bool, r: (Nat) -> Bool, k: (Nat) -> Bool, c: Nat) -> Bool => match e(c) | true => match r(c) | true => k(0) | false => k(1) end | false => k(2) end;
-let first(e: (Nat) -> Bool, x: Nat, c: Nat) -> Bool => e(x + c);
-let second(e: (Nat) -> Bool, r: (Nat) -> Bool, x: Nat, c: Nat) -> Bool => match first(e, x, c) | true => r(c) | false => false end;";
+def pick(e: (Nat) -> Bool, k: (Nat) -> Bool, c: Nat) -> Bool => match e(c) | true => k(0) | false => k(1) end;
+def test(e: (Nat) -> Bool, c: Nat) -> Bool => e(c);
+def chain(e: (Nat) -> Bool, r: (Nat) -> Bool, k: (Nat) -> Bool, c: Nat) -> Bool => match e(c) | true => match r(c) | true => k(0) | false => k(1) end | false => k(2) end;
+def first(e: (Nat) -> Bool, x: Nat, c: Nat) -> Bool => e(x + c);
+def second(e: (Nat) -> Bool, r: (Nat) -> Bool, x: Nat, c: Nat) -> Bool => match first(e, x, c) | true => r(c) | false => false end;";
 
 /// One binder of a telescope the sweep reorders: its name, its type, and the binders its type names.
 struct Binder<'a> {
@@ -1149,7 +1149,7 @@ fn program(binders: &str, cells: &[&Cell]) -> String {
         .enumerate()
         .map(|(index, cell)| {
             format!(
-                "let cell{index}({binders}) -> {} => {};",
+                "def cell{index}({binders}) -> {} => {};",
                 cell.result, cell.body
             )
         })
@@ -1271,7 +1271,7 @@ fn a_comparison_guards_dual_is_proved_only_at_a_total_order() {
             r#"
             use /std/{${imports}, Io, prove}
             use /std/Bool/{True, Holds}
-            let cell(${binders}) -> {} =>
+            def cell(${binders}) -> {} =>
                 match ${less} | true => () | false => let _: Holds(${dual}) = ${proof}; () end;
             Io/pure(())
             "#,
@@ -1322,9 +1322,9 @@ fn a_guard_reading_an_expression_through_its_binders_types_is_settled_again_unde
         fill!(
             "use /std/{Nat, Bool, Eq, Io}
 use /std/Bool/{Holds, True}
-let F(b: Bool) -> Type => match b | true => {} | false => Nat end;
-let same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
-let cell(c: Nat, d: Nat, e: (Nat) -> Bool, k: (Nat) -> Bool, h: (F(e(c))) -> Nat, p: F(e(c)), q: F(e(c)), at: Eq()(h(p), h(q))) -> {} =>
+def F(b: Bool) -> Type => match b | true => {} | false => Nat end;
+def same(@x: Nat, @y: Nat, e: Eq()(x, y)) -> Bool => match e | refl() => true end;
+def cell(c: Nat, d: Nat, e: (Nat) -> Bool, k: (Nat) -> Bool, h: (F(e(c))) -> Nat, p: F(e(c)), q: F(e(c)), at: Eq()(h(p), h(q))) -> {} =>
     match (match same(at) | true => k(0) | false => k(1) end)
     | true => match ${inner} | true => let _: Holds(k(0)) = True/qed(); () | false => () end
     | false => ()
@@ -1345,9 +1345,9 @@ Io/pure(())",
 /// The definitions the index tests read: a predicate written two ways and a family indexed below a constructor.
 const INDEXED: &str = r#"
 use /std/{Nat, Bool, List, Option, Io}
-let all(@T: Type, l: List(T), p: (T) -> Bool) -> Bool => match l | [] => true | [h, ..t] => match p(h) | true => all(t, p) | false => false end end;
-let small(n: Nat) -> Bool => n < 10;
-let tiny(n: Nat) -> Bool => small(n);
+def all(@T: Type, l: List(T), p: (T) -> Bool) -> Bool => match l | [] => true | [h, ..t] => match p(h) | true => all(t, p) | false => false end end;
+def small(n: Nat) -> Bool => n < 10;
+def tiny(n: Nat) -> Bool => small(n);
 induct Nested: (Option(Bool)) -> Type | yes(): (Option/some(true)) end
 "#;
 
@@ -1355,7 +1355,7 @@ induct Nested: (Option(Bool)) -> Type | yes(): (Option/some(true)) end
 #[test]
 fn an_index_below_a_constructor_is_read_as_the_guards_case() {
     let program = fill!(
-        "${definitions}let cell(xs: List(Nat), x: Nested(Option/some(all(xs, tiny)))) -> {} =>
+        "${definitions}def cell(xs: List(Nat), x: Nested(Option/some(all(xs, tiny)))) -> {} =>
     match all(xs, small) | true => () | false => match x end end;
 Io/pure(())",
         definitions = INDEXED,
@@ -1367,7 +1367,7 @@ Io/pure(())",
 #[test]
 fn an_index_the_guard_does_not_equal_leaves_its_case_possible() {
     let program = fill!(
-        "${definitions}let cell(xs: List(Nat), ys: List(Nat), x: Nested(Option/some(all(ys, small)))) -> {} =>
+        "${definitions}def cell(xs: List(Nat), ys: List(Nat), x: Nested(Option/some(all(ys, small)))) -> {} =>
     match all(xs, small) | true => () | false => match x end end;
 Io/pure(())",
         definitions = INDEXED,

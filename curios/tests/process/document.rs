@@ -45,13 +45,13 @@ fn project(name: &str) -> Temporary {
             "use /std/{Nat}\n\n",
             "--- Points.\npub mod geometry\n\n",
             "--- A shape.\npub induct Shape: pub Type\n| circle(Nat)\nend\n\n",
-            "pub let area(s: Shape) -> Nat =>\n    match s | circle(r) => r * r end;\n",
+            "pub def area(s: Shape) -> Nat =>\n    match s | circle(r) => r * r end;\n",
         ),
     );
     write(
         &root,
         "geometry.crs",
-        "use /std/{Nat}\nuse /shapes/{Shape}\n\npub let unit: Shape =\n    Shape/circle(1);\n",
+        "use /std/{Nat}\nuse /shapes/{Shape}\n\npub def unit: Shape =\n    Shape/circle(1);\n",
     );
 
     root

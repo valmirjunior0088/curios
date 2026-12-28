@@ -12,7 +12,7 @@ struct SOther(U: Type): Type {
     m: SMix(U),
 }
 
-let Ex(d: SOther(Nat)) -> Type =>
+def Ex(d: SOther(Nat)) -> Type =>
     d.m.t;
 
 induct G(a: SMix(Nat), d: SOther(Nat)): Type
@@ -30,7 +30,7 @@ induct Bad: Type
 | c(w: W(Bad))
 end
 
-let notBad(b: Bad) -> False =>
+def notBad(b: Bad) -> False =>
     match b
     | c(w) =>
         match w

@@ -142,7 +142,7 @@ fn representation_pub_is_declaration_local() {
     "pub concept C : pub Type {} c"
         .parse::<Entrypoint>()
         .expect("a concept takes a representation sort");
-    let report = "let x : pub Type = Type; x"
+    let report = "def x : pub Type = Type; x"
         .parse::<Entrypoint>()
         .unwrap_err()
         .format();
@@ -328,7 +328,7 @@ fn function_field_sugar_round_trips() {
     for source in [
         "struct Api : pub Type { version : Nat, ping(x : Nat) -> Nat } u",
         "concept Ordered(A : Type) : Type { use Equal(A), cmp(A, A) -> Ordering } u",
-        "let o : Ordered(Nat) = Ordered { use eql_nat, cmp(a, b) => f(a, b) }; u",
+        "def o : Ordered(Nat) = Ordered { use eql_nat, cmp(a, b) => f(a, b) }; u",
         "satisfy Ordered(Nat) { cmp(a, b) => f(a, b) } u",
     ] {
         let entrypoint = source.parse::<Entrypoint>().unwrap();

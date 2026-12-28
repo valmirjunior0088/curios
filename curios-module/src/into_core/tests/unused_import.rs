@@ -8,8 +8,8 @@ fn a_selector_nothing_resolved_through_is_reported_at_its_word() {
         lints(
             r#"
         pub mod Foo {
-            pub let x : Type = Type;
-            pub let y : Type = Type;
+            pub def x : Type = Type;
+            pub def y : Type = Type;
         }
         use /Foo/{x, y}
         x
@@ -25,7 +25,7 @@ fn a_glob_nothing_resolved_through_is_reported_as_its_path() {
         lints(
             r#"
         pub mod Foo {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         use /Foo/*
         Type
@@ -41,8 +41,8 @@ fn a_glob_one_reference_resolved_through_is_used() {
         lints(
             r#"
         pub mod Foo {
-            pub let x : Type = Type;
-            pub let y : Type = Type;
+            pub def x : Type = Type;
+            pub def y : Type = Type;
         }
         use /Foo/*
         x
@@ -59,7 +59,7 @@ fn an_import_a_local_shadows_before_any_use_is_unused() {
         lints(
             r#"
         pub mod Foo {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         use /Foo/{x}
         let x = Type;
@@ -76,7 +76,7 @@ fn a_re_export_is_its_own_use() {
         lints(
             r#"
         pub mod Foo {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         pub use /Foo/{x}
         Type
@@ -95,21 +95,21 @@ fn an_import_of_nothing_but_what_is_dead_is_reported_beside_it() {
 
     for (reads, told) in [
         (
-            "use /Inner/{x} let spare : Type = x;",
+            "use /Inner/{x} def spare : Type = x;",
             vec![
                 "unused-import: unused import\n  `x` is never used\n  delete it",
                 spare,
             ],
         ),
         (
-            "use /Inner/{x, y} let spare : Type = x;",
+            "use /Inner/{x, y} def spare : Type = x;",
             vec![
                 "unused-import: unused imports\n  `x` and `y` are never used\n  delete them",
                 spare,
             ],
         ),
         (
-            "use /Inner/* let spare : Type = x;",
+            "use /Inner/* def spare : Type = x;",
             vec![
                 "unused-import: unused import\n  `/Inner/*` is never used\n  delete it",
                 spare,
@@ -124,8 +124,8 @@ fn an_import_of_nothing_but_what_is_dead_is_reported_beside_it() {
             lints(&fill!(
                 r#"
         mod Inner {
-            pub let x : Type = Type;
-            pub let y : Type = Type;
+            pub def x : Type = Type;
+            pub def y : Type = Type;
         }
         ${reads}
         Type
@@ -145,9 +145,9 @@ fn an_import_that_names_something_live_beside_what_is_dead_is_used() {
         lints(
             r#"
         mod Outer {
-            pub let Same : Type = Type;
+            pub def Same : Type = Type;
             pub mod Same {
-                pub let z : Type = Type;
+                pub def z : Type = Type;
             }
         }
         use /Outer/{Same}
@@ -167,7 +167,7 @@ fn a_module_selector_a_qualified_path_walks_through_is_used() {
             r#"
         pub mod Foo {
             pub mod Bar {
-                pub let z : Type = Type;
+                pub def z : Type = Type;
             }
         }
         use /Foo/{Bar}
@@ -185,7 +185,7 @@ fn a_module_selector_a_later_use_walks_through_is_used() {
             r#"
         pub mod Foo {
             pub mod Bar {
-                pub let z : Type = Type;
+                pub def z : Type = Type;
             }
         }
         use /Foo/{Bar}
@@ -204,10 +204,10 @@ fn an_import_used_only_in_a_type_annotation_is_used() {
         lints(
             r#"
         pub mod Foo {
-            pub let T : Type = Type;
+            pub def T : Type = Type;
         }
         use /Foo/{T}
-        let f(x : T) -> Type => x;
+        def f(x : T) -> Type => x;
         f
     "#
         ),
@@ -221,8 +221,8 @@ fn lints_read_in_source_order() {
         lints(
             r#"
         pub mod Foo {
-            pub let a : Type = Type;
-            pub let b : Type = Type;
+            pub def a : Type = Type;
+            pub def b : Type = Type;
         }
         use /Foo/{b}
         use /Foo/{a}
@@ -243,9 +243,9 @@ fn one_declarations_unused_selectors_are_one_lint() {
         lints(
             r#"
         pub mod Foo {
-            pub let a : Type = Type;
-            pub let b : Type = Type;
-            pub let c : Type = Type;
+            pub def a : Type = Type;
+            pub def b : Type = Type;
+            pub def c : Type = Type;
         }
         use /Foo/{a, b, c}
         b
@@ -263,15 +263,15 @@ fn an_import_beside_an_item_that_was_not_read_is_not_told() {
             1,
             r#"
         pub mod Foo {
-            pub let x : Type = Type;
+            pub def x : Type = Type;
         }
         pub mod Bar {
-            pub let z : Type = Type;
+            pub def z : Type = Type;
         }
         pub mod Holed {
             use /Foo/{x}
             use /Bar/*
-            pub let y : Type = x x;
+            pub def y : Type = x x;
         }
         pub mod Whole {
             use /Foo/{x}
@@ -293,8 +293,8 @@ fn a_glob_of_a_module_that_may_hold_a_name_nothing_says_is_not_told() {
                 &fill!(
                     r#"
         pub mod Foo {
-            pub let : Type = Type;
-            pub let x : Type = Type;
+            pub def : Type = Type;
+            pub def x : Type = Type;
         }
         pub mod Bar {
             pub use /Foo/*

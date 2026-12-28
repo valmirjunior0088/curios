@@ -32,7 +32,7 @@ fn a_package_mounts_its_declared_name_over_its_manifest_directory() {
         &[
             ("lib.crs", "pub mod parse"),
             ("parse.crs", "pub mod lexer"),
-            ("parse/lexer.crs", "pub let token : Type = Type;"),
+            ("parse/lexer.crs", "pub def token : Type = Type;"),
         ],
     );
 
@@ -78,7 +78,7 @@ fn an_unparsable_library_header_is_mounted_for_discovery_to_refuse() {
             env!("CARGO_PKG_VERSION"),
             "\"\nname = \"json\"\n"
         ),
-        &[("lib.crs", "pub let x : = ;")],
+        &[("lib.crs", "pub def x : = ;")],
     );
 
     let (_, source) = package_at(&directory).expect("the layout is not what is wrong");
@@ -117,7 +117,7 @@ fn a_program_beside_the_manifest_reads_its_modules_beside_it() {
             ("lib.crs", "pub mod parse"),
             ("parse.crs", ""),
             ("exe.crs", "mod util\n/std/print(util/greeting)\n"),
-            ("util.crs", "pub let greeting: /std/Str = \"hello\\n\";"),
+            ("util.crs", "pub def greeting: /std/Str = \"hello\\n\";"),
         ],
     );
 
@@ -223,7 +223,7 @@ fn an_unparseable_header_still_leaves_the_executables_checked() {
             env!("CARGO_PKG_VERSION"),
             "\"\nname = \"json\"\n\n[executables]\nfoo = { path = \"exe.crs\" }\n"
         ),
-        &[("lib.crs", "pub let ="), ("exe.crs", "")],
+        &[("lib.crs", "pub def ="), ("exe.crs", "")],
     );
 
     let refusal = package_at(&directory)

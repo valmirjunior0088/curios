@@ -9,7 +9,7 @@ induct /T: pub Prop
 end
 
 #{rec = /h}
-let /h: (n: #NatType, f: (#NatType) -> #{node = InductType} /T()) -> #{node = InductType} /T() =
+def /h: (n: #NatType, f: (#NatType) -> #{node = InductType} /T()) -> #{node = InductType} /T() =
     (n: #NatType, f: (#NatType) -> #{node = InductType} /T()) =>
         #{goal = #{node = InductType} /T()}
         match n
@@ -20,7 +20,7 @@ let /h: (n: #NatType, f: (#NatType) -> #{node = InductType} /T()) -> #{node = In
         end;
 
 #{rec = /spin, inhabitant = () => (n: #NatType) => #{node = Variant} /T/t()}
-let /spin: (n: #NatType) -> #{node = InductType} /T() =
+def /spin: (n: #NatType) -> #{node = InductType} /T() =
     (n: #NatType) => /h(n, (c: #NatType) => /spin(c));
 "#;
 
@@ -42,29 +42,29 @@ fn a_callback_applied_through_an_alias_at_a_value_not_below_is_not_graded_below(
 
 /// `/hide` and `/relay` are one group, `/relay`'s type taking a callback at the place `/hide`'s `f` stands while its body is `${relay}`, a definition outside the group named or applied in part, which binds no parameter. `/hide` hands `/relay` `${callback}` where `n` is `0` and applies `f` to `k`, below `n`, otherwise, and `/spin` recurses through the callback it hands `/hide`.
 const A_CALLBACK_HANDED_TO_A_MEMBER_WHOSE_BODY_BINDS_NONE: &str = r#"
-let /apply: (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+def /apply: (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
     #{node = InductType}
     /std/Bool/True() =
     (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) => g(0);
-let /pick: (z: #NatType) ->
+def /pick: (z: #NatType) ->
     (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
         #{node = InductType}
         /std/Bool/True() =
     (z: #NatType) => (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) => g(z);
 #{rec = /hide}
-let /hide: (n: #NatType, f: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+def /hide: (n: #NatType, f: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
     #{node = InductType}
     /std/Bool/True() =
     (n: #NatType, f: (#NatType) -> #{node = InductType} /std/Bool/True()) =>
         #{goal = #{node = InductType} /std/Bool/True()}
         match n | 0 => /relay(n, ${callback}) | k + 1 => f(k) end;
 #{rec = /hide}
-let /relay: (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+def /relay: (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
     #{node = InductType}
     /std/Bool/True() =
     ${relay};
 #{rec = /spin, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
-let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
+def /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
     (n: #NatType) => /hide(n, (c: #NatType) => /spin(c));
 "#;
 
@@ -101,12 +101,12 @@ fn a_callback_handed_to_a_member_whose_body_binds_no_parameter_is_graded_as_unre
 
 /// `/loop`'s type opens one list and answers `/Next`, a definition whose value is a second list, while its body binds both by leading lambdas, and calls `${call}` where `n` is a successor.
 const A_SECOND_LIST_THAT_IS_A_DEFINITIONS_VALUE: &str = r#"
-let /Next: Prop =
+def /Next: Prop =
     (f: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
         #{node = InductType}
         /std/Bool/True();
 #{rec = /loop, inhabitant = () => (n: #NatType) => (f: (#NatType) -> #{node = InductType} /std/Bool/True()) => #{node = Variant} /std/Bool/True/qed()}
-let /loop: (n: #NatType) -> /Next =
+def /loop: (n: #NatType) -> /Next =
     (n: #NatType) => (f: (#NatType) -> #{node = InductType} /std/Bool/True()) =>
         #{goal = #{node = InductType} /std/Bool/True()}
         match n | 0 => f(0) | k + 1 => ${call} end;
@@ -141,7 +141,7 @@ induct /Never: pub Type
 end
 
 #{rec = /each}
-let /each: (
+def /each: (
     n: #NatType,
     t: #{node = InductType} /Never(),
     r: #{node = InductType} /Never(),
@@ -160,7 +160,7 @@ let /each: (
         end;
 
 #{rec = /split}
-let /split: (
+def /split: (
     n: #NatType,
     t: #{node = InductType} /Never(),
     r: #{node = InductType} /Never(),
@@ -181,7 +181,7 @@ let /split: (
         end;
 
 #{rec = /spin}
-let /spin: (t: #{node = InductType} /Never()) -> /std/Bool/False =
+def /spin: (t: #{node = InductType} /Never()) -> /std/Bool/False =
     (t: #{node = InductType} /Never()) => ${spin};
 /std/Bool/True/qed()
 "#;
@@ -232,7 +232,7 @@ fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
 
 /// `/g`'s leading lambdas answer a record whose field lambda applies its own `f` below `n`, and `/spin` is `${spin}`, which hands a callback to a field a projection reads.
 const A_PROJECTION_BESIDE_A_SUMMARIZED_CALL: &str = r#"
-let /g: (n: #NatType, u: (#NatType) -> #NatType) -> {
+def /g: (n: #NatType, u: (#NatType) -> #NatType) -> {
     #NatType,
     ((#NatType) -> #{node = InductType} /std/Bool/True()) -> #{node = InductType} /std/Bool/True()} =
     (n: #NatType, u: (#NatType) -> #NatType) =>
@@ -243,7 +243,7 @@ let /g: (n: #NatType, u: (#NatType) -> #NatType) -> {
                 match n | 0 => #{node = Variant} /std/Bool/True/qed() | k + 1 => f(k) end);
 
 #{rec = /spin, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
-let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
+def /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
     (n: #NatType) => ${spin};
 "#;
 
@@ -282,7 +282,7 @@ fn a_projections_steps_reach_no_application_typed_inside_its_head() {
 /// `/spin`, a recursion handing back both its arguments, whose type takes them at once and whose body binds them by `${lambdas}`.
 const A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES: &str = r#"
 #{rec = /spin, inhabitant = () => (n: #NatType, m: #NatType) => 0}
-let /spin: (n: #NatType, m: #NatType) -> #NatType =
+def /spin: (n: #NatType, m: #NatType) -> #NatType =
     ${lambdas} => /spin(n, m);
 "#;
 
@@ -323,14 +323,14 @@ struct /Outer: Type {
     a: #{node = StructType} /Inner(),
 }
 
-let /hold: (g: (#NatType) -> #{node = StructType} /Outer()) -> #{node = StructType} /Inner() =
+def /hold: (g: (#NatType) -> #{node = StructType} /Outer()) -> #{node = StructType} /Inner() =
     (g: (#NatType) -> #{node = StructType} /Outer()) =>
         /Inner {
             (k: #NatType) =>
                 (#{field = Struct(/Inner, 0)} (#{field = Struct(/Outer, 0)} g(k).0).0)(k) };
 
 #{rec = /m}
-let /m: (n: #NatType) -> #{node = StructType} /Outer() =
+def /m: (n: #NatType) -> #{node = StructType} /Outer() =
     (n: #NatType) => /Outer { /hold(${handed}) };
 
 (#{field = Struct(/Inner, 0)} (#{field = Struct(/Outer, 0)} /m(0).0).0)(0)
@@ -359,14 +359,14 @@ struct /Runner: pub Type {
     go: (#NatType) -> #BoolType,
 }
 
-let /make: (f: (x: #NatType) -> #BoolType) -> (u: #NatType) -> /Runner =
+def /make: (f: (x: #NatType) -> #BoolType) -> (u: #NatType) -> /Runner =
     (f: (x: #NatType) -> #BoolType) => (u: #NatType) => /Runner { (x: #NatType) => f(x) };
 
-let /outer: (g: (u: #NatType) -> /Runner) -> #BoolType =
+def /outer: (g: (u: #NatType) -> /Runner) -> #BoolType =
     (g: (u: #NatType) -> /Runner) => (#{field = Struct(/Runner, 0)} g(0).0)(5);
 
 #{rec = /spin, inhabitant = () => (n: #NatType) => false}
-let /spin: (n: #NatType) -> #BoolType =
+def /spin: (n: #NatType) -> #BoolType =
     (n: #NatType) => ${used};
 "#;
 
@@ -390,11 +390,11 @@ struct /Two: pub Type {
     g: (#NatType) -> #BoolType,
 }
 
-let /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
+def /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
     (h: (u: #NatType) -> #BoolType) => h(0);
 
 #{rec = /m, inhabitant = () => (${parameters}) => /Two { (u: #NatType) => false, (u: #NatType) => false }}
-let /m: (${parameters}) -> /Two =
+def /m: (${parameters}) -> /Two =
     (${parameters}) =>
         /Two {
             (u: #NatType) => (#{field = Struct(/Two, 1)} x.1)(u),
@@ -420,11 +420,11 @@ struct /One: pub Type {
     f: (#NatType) -> #BoolType,
 }
 
-let /at: (h: (#NatType) -> #BoolType, v: #NatType) -> #BoolType =
+def /at: (h: (#NatType) -> #BoolType, v: #NatType) -> #BoolType =
     (h: (#NatType) -> #BoolType, v: #NatType) => h(v);
 
 #{rec = /m, inhabitant = () => (c: #BoolType) => /One { (u: #NatType) => false }}
-let /m: (c: #BoolType) -> /One =
+def /m: (c: #BoolType) -> /One =
     (c: #BoolType) =>
         /One {
             (u: #NatType) =>
@@ -455,7 +455,7 @@ induct /Empty: pub Type
 end
 
 #{rec = /iterate}
-let /iterate: (f: (#NatType) -> Type, n: #NatType, seed: #NatType) -> Type =
+def /iterate: (f: (#NatType) -> Type, n: #NatType, seed: #NatType) -> Type =
     (f: (#NatType) -> Type, n: #NatType, seed: #NatType) =>
         #{goal = Type}
         match n
@@ -464,7 +464,7 @@ let /iterate: (f: (#NatType) -> Type, n: #NatType, seed: #NatType) -> Type =
         end;
 
 #{rec = /higher, inhabitant = () => (n: #NatType) => {}}
-let /higher: (n: #NatType) -> Type =
+def /higher: (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type}
         match n | 0 => #NatType | m + 1 => /iterate(/higher, 1, ${handed}) end;
@@ -476,7 +476,7 @@ induct /Empty: pub Type
 end
 
 #{rec = /relay}
-let /relay: (outer: (#NatType) -> Type, seed: #NatType, p: #NatType, m: #NatType) -> Type =
+def /relay: (outer: (#NatType) -> Type, seed: #NatType, p: #NatType, m: #NatType) -> Type =
     (outer: (#NatType) -> Type, seed: #NatType, p: #NatType, m: #NatType) =>
         #{goal = Type}
         match m
@@ -485,7 +485,7 @@ let /relay: (outer: (#NatType) -> Type, seed: #NatType, p: #NatType, m: #NatType
         end;
 
 #{rec = /carried, inhabitant = () => (n: #NatType) => {}}
-let /carried: (n: #NatType) -> Type =
+def /carried: (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type}
         match n | 0 => #NatType | k + 1 => /relay(/carried, n, k, k) end;

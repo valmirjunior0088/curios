@@ -34,7 +34,7 @@ fn char_literals_round_trip_unicode_and_supported_escapes() {
 #[test]
 fn a_run_between_single_quotes_is_refused_with_the_double_quoted_form() {
     for (source, column) in [
-        ("let s : Str = 'hello';\ns", 15),
+        ("def s : Str = 'hello';\ns", 15),
         ("match 97 | 'ab' => 0 | _ => 1 end", 12),
     ] {
         let error = source.parse::<Entrypoint>().unwrap_err();

@@ -19,13 +19,13 @@ const EXCHANGE: &str = r#"
     use /std/{Str, Bytes, Show, Io, Proc}
     use /std/tcp/{Socket, Port}
     use /std/ops/{Monad}
-    let exchange(c: Socket) -> Io/Try(Io/Error, Bytes) =>
+    def exchange(c: Socket) -> Io/Try(Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
         let reply = Io/Reader/rest(r)!;
         let () = Io/finish(c)!;
         Io/Try/pure(reply);
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let r = Io/Try/run(Io/Try/scope((s) => let opened = Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)!; exchange(opened)))!;
         match r
         | success(response) => Io/bind(Io/Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
@@ -111,7 +111,7 @@ fn timed(stagger: &str) -> String {
         use /std/{Nat, Int, Show, Io, Proc, print}
         use /std/tcp/{Socket, Port}
         use /std/time/{Duration, Instant}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let began = Instant/now()!;
             let read =
                 Io/Try/run(
@@ -368,7 +368,7 @@ fn read_one_chunk(open: &str) -> String {
         r#"
         use /std/{Str, Bytes, Show, Io, Proc}
         use /std/tcp/{Socket, Port}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/Try/run(Io/Try/scope((scope) =>
                 let s = ${open}!;
                 let c = Io/read(s, 64)!;
@@ -418,7 +418,7 @@ fn echo_server(listener: &str, prefix: &str) -> String {
         use /std/{Str, Bytes, Show, Io}
         use /std/tcp/{Listener, Socket, Port}
         use /std/ops/{Monad}
-        let handler(c: Socket) -> Io({}) =>
+        def handler(c: Socket) -> Io({}) =>
             let r = Io/Try/run(Io/read(c, 64))!;
             match r
             | success(bytes(bytes, @_)) =>
@@ -426,7 +426,7 @@ fn echo_server(listener: &str, prefix: &str) -> String {
                 Monad/pure(())
             | _ => Monad/pure(())
             end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let why = ${listener}!;
             /std/print(Show/show(why));
         program()
@@ -471,18 +471,18 @@ fn serve_holds_as_many_connections_as_it_states() {
             r#"
             use /std/{Nat, Box, Io}
             use /std/tcp/{Listener, Socket, Port}
-            let passes(k: Nat) -> Io({}) =>
+            def passes(k: Nat) -> Io({}) =>
                 match k
                 | 0 => Io/pure(())
                 | j + 1 => Io/bind(Io/yield(), (()) => passes(j))
                 end;
-            let handler(open: Box(Nat), most: Box(Nat)) -> (Socket) -> Io({}) =>
+            def handler(open: Box(Nat), most: Box(Nat)) -> (Socket) -> Io({}) =>
                 (_) =>
                     let now = Box/change(open, (n) => (n + 1, n + 1))!;
                     let () = Box/update(most, (m) => Nat/max(m, now))!;
                     let () = passes(20)!;
                     Box/update(open, (n) => n - 1);
-            let program() -> Io({}) =>
+            def program() -> Io({}) =>
                 let open = Box/new(0)!;
                 let most = Box/new(0)!;
                 let _ = Listener/serve("0.0.0.0", Port/of(8080), ${connections}, handler(open, most))!;
@@ -529,13 +529,13 @@ fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
     let source = r#"
         use /std/{Str, Show, Io}
         use /std/tcp/{Listener, Socket, Port}
-        let handler(c: Socket) -> Io({}) =>
+        def handler(c: Socket) -> Io({}) =>
             let () = Io/yield()!;
             let () = Io/yield()!;
             let () = Io/yield()!;
             let _ = Io/Try/run(Io/write(c, Str/to_bytes("served")))!;
             Io/pure(());
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let why = Listener/serve("0.0.0.0", Port/of(8080), 8, handler)!;
             /std/print(Show/show(why));
         program()
@@ -595,7 +595,7 @@ fn a_handler_writes_to_a_file_open_around_its_server() {
         use /std/{File, Path, Str, Io}
         use /std/tcp/{Listener, Port}
         use /std/ops/{Monad}
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
                 let _ = Listener/serve("0.0.0.0", Port/of(8080), 8, (_) =>
@@ -648,7 +648,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
         use /std/{Str, Bytes, Result, Show, Io}
         use /std/tcp/{Listener, Socket, Port}
         use /std/ops/{Monad}
-        let session() -> Io/Try(Io/Error, {}) =>
+        def session() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let l = Listener/listen(s, "0.0.0.0", Port/of(8080))!;
                 let c = Listener/accept(s, l)!;
@@ -659,7 +659,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
                     | _ => Io/Try/pure(())
                     end;
                 reply);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let r = Io/Try/run(session())!;
             match r
             | success(_) => Io/pure(())
@@ -676,7 +676,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
 /// `http/perform` against `example.com:80`, the status, content type and body printed, or the failure's arm.
 const HTTP_GET: &str = r#"
     use /std/{Str, Nat, Option, Result, http, Io}
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let r = Io/Try/run(http/perform(http/Request/get(http/Url/of_str("http://example.com/"))))!;
         match r
         | success(response) =>
@@ -718,7 +718,7 @@ fn http_perform_parses_a_scripted_response() {
 fn an_embedder_ends_the_program_through_a_row_that_does_not_return() {
     let source = r#"
         foreign abort(Byte) -> Never;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = abort(@{}, 7)!;
             let _ = /std/print("unreachable")!;
             /std/Io/pure(());
@@ -746,7 +746,7 @@ fn foreign_declaration_runs_through_supplied_bindings() {
     // `double` has no host meaning at all — it's purely an embedder-supplied function, wired up via the store `compile_entrypoint` hands back and exercised end to end through `run_wasm`, not the compiler's own `sys` implementations.
     let source = r#"
         foreign double(Nat) -> Nat;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             let _ = /std/print("unreachable")!;
             /std/Io/pure(());
@@ -774,7 +774,7 @@ fn foreign_declaration_runs_through_supplied_bindings() {
 fn a_foreign_byte_crosses_as_its_word_in_both_directions() {
     let source = r#"
         foreign flip(Byte) -> Byte;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let top = flip(0)!;
             let bottom = flip(255)!;
             let _ = /std/Proc/exit(@{}, match /std/Byte/to_nat(bottom) == 0 | true => top | false => 1 end)!;
@@ -806,7 +806,7 @@ fn a_foreign_byte_crosses_as_its_word_in_both_directions() {
 fn a_foreign_flt_crosses_raw_in_both_directions() {
     let source = r#"
         foreign halve(Flt) -> Flt;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let halved = halve(/std/Flt/of_nat(84))!;
             let matched = /std/Flt/eql(halved, /std/Flt/of_nat(42));
             let _ = /std/Proc/exit(@{}, match matched | true => 7 | false => 1 end)!;
@@ -836,7 +836,7 @@ fn a_foreign_flt_crosses_raw_in_both_directions() {
 fn a_foreign_flt_may_stand_before_another_result() {
     let source = r#"
         foreign probe(Nat) -> {value: Flt, status: Nat};
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let answered = probe(3)!;
             let matched = /std/Flt/eql(answered.value, /std/Flt/of_nat(6));
             let _ = /std/Proc/exit(@{}, match matched | true => /std/Byte/low(answered.status) | false => 1 end)!;
@@ -868,7 +868,7 @@ fn a_foreign_record_may_answer_references_in_any_slot() {
     let source = r#"
         use /std/{Bytes, List, Nat, Str}
         foreign split(Bytes) -> {head: Bytes, count: Nat, rest: List(Bytes)};
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let r = split(0x[1, 2, 3])!;
             /std/print(Str/flatten([
                 Nat/to_str(Bytes/to_nat(r.head)), " ",
@@ -911,7 +911,7 @@ fn a_list_of_scalars_crosses_flat_in_both_directions() {
         foreign nats(List(Nat)) -> List(Nat);
         foreign ints(List(Int)) -> List(Int);
         foreign flags(List(Bool)) -> List(Bool);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let n = nats([1, 6000000000000000000])!;
             let i = ints([-5, +7, -3000000000])!;
             let f = flags([true, false])!;
@@ -951,7 +951,7 @@ fn an_option_crosses_both_ways() {
         use /std/{Bool, Bytes, Option, Str, Io}
         foreign succ(Option(Nat)) -> Option(Nat);
         foreign shout(Option(Bytes)) -> {seen: Bool, text: Option(Bytes)};
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let a = succ(Option/some(41))!;
             let b = succ(Option/none())!;
             let c = shout(Option/some(Str/to_bytes("hi")))!;
@@ -995,7 +995,7 @@ fn an_option_of_a_handle_crosses_both_ways() {
         use /std/{Bool, Option, Io}
         foreign made(Nat) -> Option(Handle);
         foreign pass(Option(Handle)) -> Option(Handle);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let absent = made(0)!;
             let input = made(1)!;
             let held = made(2)!;
@@ -1047,7 +1047,7 @@ fn a_list_element_past_the_wire_is_refused() {
     let source = r#"
         use /std/{Nat, Bytes, Option, Io}
         foreign nats(List(Nat)) -> List(Nat);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let v = /std/Proc/env("CURIOS_UNSET_LIST")!;
             let _ = nats([1, Nat/shl(1, 70) + Bytes/length(Option/unwrap_or(v, 0x[]))])!;
             /std/Io/pure(());

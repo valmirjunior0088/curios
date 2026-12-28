@@ -21,17 +21,17 @@ use {
 const PROGRAM: &str = "use /std/{Nat, List, Proc, Fmt, Io, prove}
 use /std/Bool/{Holds}
 
-let count() -> Io(Nat) =>
+def count() -> Io(Nat) =>
     let arguments = Proc/args()!;
     Io/pure(List/length(arguments));
 
-let grown(start: List(Nat), n: Nat) -> List(Nat) =>
+def grown(start: List(Nat), n: Nat) -> List(Nat) =>
     match n
     | 0 => start
     | k + 1 => grown([..start, 5], k)
     end;
 
-let written(l: List(Nat), i: Nat, @within: Holds(i <= List/length(l))) -> List(Nat) =>
+def written(l: List(Nat), i: Nat, @within: Holds(i <= List/length(l))) -> List(Nat) =>
     match i
     | 0 => l
     | k + 1 =>
@@ -39,7 +39,7 @@ let written(l: List(Nat), i: Nat, @within: Holds(i <= List/length(l))) -> List(N
         written(List/set(l, k, 1), k, @prove())
     end;
 
-let stepped(l: List(Nat), i: Nat, @within: Holds(i <= List/length(l))) -> Io(List(Nat)) =>
+def stepped(l: List(Nat), i: Nat, @within: Holds(i <= List/length(l))) -> Io(List(Nat)) =>
     match i
     | 0 => Io/pure(l)
     | k + 1 =>
@@ -48,7 +48,7 @@ let stepped(l: List(Nat), i: Nat, @within: Holds(i <= List/length(l))) -> Io(Lis
         stepped(List/set(l, k, 1), k, @prove())
     end;
 
-let execute() -> Io({}) =>
+def execute() -> Io({}) =>
     let n = count()!;
     let l = ${list};
     let w = ${written};
@@ -119,7 +119,7 @@ ${parts}
 
 use /std/{Box}
 
-let kept(l: List(Nat), n: Nat, held: List(List(Nat))) -> List(List(Nat)) =>
+def kept(l: List(Nat), n: Nat, held: List(List(Nat))) -> List(List(Nat)) =>
     match n
     | 0 => held
     | k + 1 =>
@@ -128,7 +128,7 @@ let kept(l: List(Nat), n: Nat, held: List(List(Nat))) -> List(List(Nat)) =>
     end;
 
 -- Every ninety-ninth write is made from the version before the last.
-let returned(before: List(Nat), l: List(Nat), n: Nat, held: List(List(Nat))) -> List(List(Nat)) =>
+def returned(before: List(Nat), l: List(Nat), n: Nat, held: List(List(Nat))) -> List(List(Nat)) =>
     match n
     | 0 => held
     | k + 1 =>
@@ -142,19 +142,19 @@ let returned(before: List(Nat), l: List(Nat), n: Nat, held: List(List(Nat))) -> 
         end
     end;
 
-let two(l: List(Nat), h: Nat) -> Nat => mixed(mixed(h, at(l, 0)), at(l, 50));
+def two(l: List(Nat), h: Nat) -> Nat => mixed(mixed(h, at(l, 0)), at(l, 50));
 
-let oldest_first(held: List(List(Nat)), read: (List(Nat), Nat) -> Nat) -> Nat =>
+def oldest_first(held: List(List(Nat)), read: (List(Nat), Nat) -> Nat) -> Nat =>
     List/fold(held, 0, (l, acc) => read(l, acc));
 
-let newest_first(held: List(List(Nat)), n: Nat, read: (List(Nat), Nat) -> Nat, h: Nat) -> Nat =>
+def newest_first(held: List(List(Nat)), n: Nat, read: (List(Nat), Nat) -> Nat, h: Nat) -> Nat =>
     match n | 0 => h | k + 1 => newest_first(held, k, read, read(seen(held, k), h)) end;
 
-let ten(l: List(Nat), n: Nat, k: Nat) -> List(Nat) =>
+def ten(l: List(Nat), n: Nat, k: Nat) -> List(Nat) =>
     match n | 0 => l | j + 1 => ten(put(l, j, j + k % 7), j, k) end;
 
 -- Each round writes ten elements and reads whole the list it made, or the one it was made from. A window of a list seals it: with `ahead` one is kept of the list about to be read, and otherwise of one as long that nothing writes.
-let read_whole(older: Bool, ahead: Bool, l: List(Nat), flat: List(Nat), window: Box(List(Nat)), times: Nat, h: Nat) -> Io(Nat) =>
+def read_whole(older: Bool, ahead: Bool, l: List(Nat), flat: List(Nat), window: Box(List(Nat)), times: Nat, h: Nat) -> Io(Nat) =>
     match times
     | 0 => Io/pure(h)
     | k + 1 =>
@@ -164,7 +164,7 @@ let read_whole(older: Bool, ahead: Bool, l: List(Nat), flat: List(Nat), window: 
         read_whole(older, ahead, made, flat, window, k, total(asked, h))
     end;
 
-let whole(older: Bool, ahead: Bool, asked: Nat, n: Nat) -> Io(Nat) =>
+def whole(older: Bool, ahead: Bool, asked: Nat, n: Nat) -> Io(Nat) =>
     match n
     | 0 => Io/pure(0)
     | k + 1 =>
@@ -175,7 +175,7 @@ let whole(older: Bool, ahead: Bool, asked: Nat, n: Nat) -> Io(Nat) =>
         Io/pure(mixed(h, List/length(last)))
     end;
 
-let looped(which: Nat, asked: Nat, n: Nat) -> Io(Nat) =>
+def looped(which: Nat, asked: Nat, n: Nat) -> Io(Nat) =>
     let l = grown([asked], 99);
     match which
     | 0 => Io/pure(List/length(kept(l, n, [])))
@@ -189,7 +189,7 @@ let looped(which: Nat, asked: Nat, n: Nat) -> Io(Nat) =>
     | _ => whole(true, true, asked, n)
     end;
 
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let asked = size()!;
     let h = looped(asked % 10, asked, asked / 10)!;
     line([h]);

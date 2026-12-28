@@ -14,38 +14,38 @@ const MARKER: &str = "-- MARK";
 ///
 /// Unbound names are deliberate — formatting is syntax-only, so these need to parse and nothing more.
 const POSITIONS: [&str; 12] = [
-    "use /std/{Bool, Str, Option}\n\npub let of_str(s: Str) -> Option(Bool) =>\n    match\n    | s == \"true\" => Option/some(true)\n    | _ => Option/none()\n    end;\n",
-    "use /std/{Nat}\n\n--- Doubles.\npub let double(n: Nat) -> Nat =>\n    n + n;\n\n--- Nothing.\nlet zero: Nat =\n    0;\n\n--- One more.\nlet one: Nat =\n    1;\n",
+    "use /std/{Bool, Str, Option}\n\npub def of_str(s: Str) -> Option(Bool) =>\n    match\n    | s == \"true\" => Option/some(true)\n    | _ => Option/none()\n    end;\n",
+    "use /std/{Nat}\n\n--- Doubles.\npub def double(n: Nat) -> Nat =>\n    n + n;\n\n--- Nothing.\ndef zero: Nat =\n    0;\n\n--- One more.\ndef one: Nat =\n    1;\n",
     "--- Shapes.\npub induct Shape: pub Type\n--- Round.\n| circle(Nat)\n| square(Nat)\nend\n\n--- A point.\nstruct Point: pub Type {\n    --- Across.\n    x: Nat,\n    y: Nat,\n}\n",
-    "use /std/{Bool, Str}\n\npub let to_str(b: Bool) -> Str =>\n    let x: Str = \"y\";\n    match b | true => x | false => \"false\" end;\n",
+    "use /std/{Bool, Str}\n\npub def to_str(b: Bool) -> Str =>\n    let x: Str = \"y\";\n    match b | true => x | false => \"false\" end;\n",
     "pub induct Ordering: pub Type\n| lt()\n| eq()\n| gt()\nend\n",
     "use /std/{Equal, Ordering}\n\npub concept Ordered(A: Type): pub Type {\n    use Equal(A),\n    cmp(A, A) -> Ordering,\n}\n",
     "use /std/{Equal, Bool}\n\nsatisfy Equal(Bool) {\n    eql = eql,\n    neq = xor,\n}\n",
     concat!(
         "use /std/{Io, Nat}\n",
         "\n",
-        "let pair: Shape =\n",
+        "def pair: Shape =\n",
         "    (\n",
         "        first_field_name = some_long_function_name(argument_one, argument_two),\n",
         "        second_field_name = another_long_function_name(argument_three, argument_four));\n",
         "\n",
-        "let listed: Shape =\n",
+        "def listed: Shape =\n",
         "    [\n",
         "        some_long_function_name(argument_one, argument_two),\n",
         "        another_long_function_name(argument_three, argument_four),\n",
         "        third_one(argument_five)];\n",
         "\n",
-        "let Record: Type =\n",
+        "def Record: Type =\n",
         "    {\n",
         "        first_field_name: Some/Long/Type/Name(argument_one, argument_two),\n",
         "        second_field_name: Another/Long/Type/Name(argument_three, argument_four)};\n",
         "\n",
-        "let point: Point =\n",
+        "def point: Point =\n",
         "    Point {\n",
         "        first_field_name = some_long_function_name(argument_one, argument_two),\n",
         "        second_field_name = another_long_function_name(argument_three, argument_four) };\n",
         "\n",
-        "let run(queue: Queue, resumed: Job) -> Io(Queue) =>\n",
+        "def run(queue: Queue, resumed: Job) -> Io(Queue) =>\n",
         "    let widened = (queue + resumed) * some_long_function_name(argument_one, argument_two);\n",
         "    Io/pure(\n",
         "        enqueue(\n",
@@ -58,14 +58,14 @@ const POSITIONS: [&str; 12] = [
         "pub mod Inner {\n",
         "    use /std/{Nat}\n",
         "\n",
-        "    pub let one: Nat =\n",
+        "    pub def one: Nat =\n",
         "        1;\n",
         "\n",
-        "    pub let two: Nat =\n",
+        "    pub def two: Nat =\n",
         "        2;\n",
         "}\n",
         "\n",
-        "pub let fold(\n",
+        "pub def fold(\n",
         "    first_parameter_name: Some/Long/Type/Name(Nat),\n",
         "    second_parameter_name: Another/Long/Type/Name(Nat),\n",
         "    step: (Nat, Nat) -> Nat,\n",
@@ -87,9 +87,9 @@ const POSITIONS: [&str; 12] = [
         "\n",
         "concept Marker(A: Type): Type {}\n",
     ),
-    "let packed: Bytes =\n    0x[\n        1, 2,\n        ..build(first_long_argument, second_long_argument, third_long_argument, fourth_long_argument),\n        3, 4,\n        ..tail];\n",
-    "let applied: Output =\n    match a\n    | true => (_) => True/qed()\n    | false => (h) => h\n    end\n    (\n        @A,\n        use witness,\n        argument)\n    (next)\n    .field\n    !;\n",
-    "let applied: Output =\n    match\n    | a => (_) => first_long_function_name()\n    | _ => (h) => second_long_function_name(h)\n    end\n    (\n        @A,\n        use witness,\n        argument)\n    (next)\n    .field\n    !;\n",
+    "def packed: Bytes =\n    0x[\n        1, 2,\n        ..build(first_long_argument, second_long_argument, third_long_argument, fourth_long_argument),\n        3, 4,\n        ..tail];\n",
+    "def applied: Output =\n    match a\n    | true => (_) => True/qed()\n    | false => (h) => h\n    end\n    (\n        @A,\n        use witness,\n        argument)\n    (next)\n    .field\n    !;\n",
+    "def applied: Output =\n    match\n    | a => (_) => first_long_function_name()\n    | _ => (h) => second_long_function_name(h)\n    end\n    (\n        @A,\n        use witness,\n        argument)\n    (next)\n    .field\n    !;\n",
 ];
 
 /// What `text` holds ahead of its marker, blanks and commas dropped: the tokens a comment written there stands after. A comma is dropped because a list's last one is the printer's to write or leave out.
@@ -236,15 +236,15 @@ fn a_comment_keeps_its_place_in_core_text_from_every_position() {
 
 /// A line that ends in an opener the tree records, behind another opener: of a lambda or a tuple type's function in a call, a list and a tuple type, of a list in a tuple, and of a lambda behind the parenthesis the grammar asks for around what a call, a projection and an operator begin with, alone, in a call, and one inside another. A canonical file breaks after few of these, so each is written broken.
 const OPENINGS: [&str; 9] = [
-    "let opened: Shape =\n    f((\n        x: Nat) => x);\n",
-    "let opened: Shape =\n    [(\n        x: Nat) => x];\n",
-    "let opened: Type =\n    {(\n        Nat) -> Nat, Nat};\n",
-    "let opened: Shape =\n    ([\n        first], second);\n",
-    "let opened: Shape =\n    ((\n        x: Nat) => x)(second);\n",
-    "let opened: Shape =\n    ((\n        x: Nat) => x)(second)(third);\n",
-    "let opened: Shape =\n    ((\n        x: Nat) => x).field;\n",
-    "let opened: Shape =\n    f(((\n        x: Nat) => x)(second));\n",
-    "let opened: Shape =\n    (((\n        x: Nat) => x)(second) + third) * fourth;\n",
+    "def opened: Shape =\n    f((\n        x: Nat) => x);\n",
+    "def opened: Shape =\n    [(\n        x: Nat) => x];\n",
+    "def opened: Type =\n    {(\n        Nat) -> Nat, Nat};\n",
+    "def opened: Shape =\n    ([\n        first], second);\n",
+    "def opened: Shape =\n    ((\n        x: Nat) => x)(second);\n",
+    "def opened: Shape =\n    ((\n        x: Nat) => x)(second)(third);\n",
+    "def opened: Shape =\n    ((\n        x: Nat) => x).field;\n",
+    "def opened: Shape =\n    f(((\n        x: Nat) => x)(second));\n",
+    "def opened: Shape =\n    (((\n        x: Nat) => x)(second) + third) * fourth;\n",
 ];
 
 /// A comment written after the last of the openers a line ends in stays after it, riding the line or on the next, whatever parentheses stand before it: it belongs to what that opener opens.
@@ -277,8 +277,8 @@ fn a_comment_after_a_parenthesis_that_only_groups_goes_ahead_of_the_term() {
         ("first + second", "!"),
         ("1", ".0"),
     ] {
-        let written = format!("let opened: Shape =\n    ( -- why\n        {held}){after};\n");
-        let placed = format!("let opened: Shape =\n    -- why\n    ({held}){after};\n");
+        let written = format!("def opened: Shape =\n    ( -- why\n        {held}){after};\n");
+        let placed = format!("def opened: Shape =\n    -- why\n    ({held}){after};\n");
 
         assert_eq!(formatted(&written), placed);
         assert_eq!(formatted(&placed), placed);
@@ -291,7 +291,7 @@ const STRIDE: usize = 251;
 /// Whether `line` opens a top-level item as a canonical source writes one: a head word at column zero.
 fn opens_item(line: &str) -> bool {
     [
-        "use ", "mod ", "let ", "pub ", "induct ", "struct ", "concept ", "satisfy ", "foreign ",
+        "use ", "mod ", "def ", "pub ", "induct ", "struct ", "concept ", "satisfy ", "foreign ",
         "test ",
     ]
     .iter()
@@ -397,14 +397,14 @@ fn a_comment_keeps_its_place_in_the_sources_of_the_tree_at_every_width() {
 /// A comment written under an arm's arrow, on a line of its own, stays there: between `=>` and the body it leads.
 #[test]
 fn a_comment_under_an_arms_arrow_stays_under_it() {
-    let source = "let f(n: /std/Nat) -> /std/Nat =>\n    match n\n    | 0 => 1\n    | p + 1 =>\n        -- what the successor case does\n        p\n    end;\n\nf(1)\n";
+    let source = "def f(n: /std/Nat) -> /std/Nat =>\n    match n\n    | 0 => 1\n    | p + 1 =>\n        -- what the successor case does\n        p\n    end;\n\nf(1)\n";
     assert_eq!(formatted(source), source);
 }
 
 /// A comment riding an arm's arrow stays on the arm it was written on, and the body it pushed down goes one level in.
 #[test]
 fn a_comment_riding_an_arms_arrow_stays_on_its_arm() {
-    let source = "let f(o: /std/Option(/std/Nat)) -> /std/Nat =>\n    match o\n    | some(x) => -- the value\n        x\n    | none() => -- nothing\n        0\n    end;\n\nf(o)\n";
+    let source = "def f(o: /std/Option(/std/Nat)) -> /std/Nat =>\n    match o\n    | some(x) => -- the value\n        x\n    | none() => -- nothing\n        0\n    end;\n\nf(o)\n";
     assert_eq!(formatted(source), source);
 }
 
@@ -428,7 +428,7 @@ fn a_comment_in_or_after_a_witness_block_with_no_entry_stays_with_it() {
 #[test]
 fn a_comment_riding_an_opener_and_one_leading_the_first_member_keep_their_lines() {
     let source = concat!(
-        "let build: Shape =\n",
+        "def build: Shape =\n",
         "    some_long_function_name( -- opener\n",
         "        -- leads the first\n",
         "        argument_one,\n",
@@ -441,13 +441,13 @@ fn a_comment_riding_an_opener_and_one_leading_the_first_member_keep_their_lines(
 #[test]
 fn a_comment_riding_a_records_last_field_follows_the_closer() {
     let canonical = concat!(
-        "let point: Point =\n",
+        "def point: Point =\n",
         "    Point {\n",
         "        first = some_long_function_name(argument_one, argument_two), -- rides the first\n",
         "        second = another_long_function_name(argument_three, argument_four) }; -- rides the last\n",
     );
     let written = concat!(
-        "let point: Point =\n",
+        "def point: Point =\n",
         "    Point {\n",
         "        first = some_long_function_name(argument_one, argument_two), -- rides the first\n",
         "        second = another_long_function_name(argument_three, argument_four), -- rides the last\n",
@@ -467,9 +467,9 @@ fn a_comment_before_a_closer_stays_at_its_members_column() {
         "}\n",
         "\n",
         "pub mod Inner {\n",
-        "    pub let one: Nat =\n",
+        "    pub def one: Nat =\n",
         "        1;\n",
-        "    -- pub let two: Nat = 2;\n",
+        "    -- pub def two: Nat = 2;\n",
         "}\n",
         "\n",
         "struct Point: pub Type {\n",
@@ -486,7 +486,7 @@ fn a_comment_before_a_closer_stays_at_its_members_column() {
         "    -- after the dots\n",
         "}\n",
         "\n",
-        "let fold(\n",
+        "def fold(\n",
         "    first: Nat,\n",
         "    -- second: Nat,\n",
         ") -> Nat =>\n",
@@ -494,65 +494,65 @@ fn a_comment_before_a_closer_stays_at_its_members_column() {
         "    -- before the terminator\n",
         ";\n",
         "\n",
-        "let pair: Shape =\n",
+        "def pair: Shape =\n",
         "    (\n",
         "        first,\n",
         "        second\n",
         "        -- third,\n",
         "    );\n",
         "\n",
-        "let listed: Shape =\n",
+        "def listed: Shape =\n",
         "    [first, second\n",
         "        -- third,\n",
         "    ];\n",
         "\n",
-        "let packed: Bytes =\n",
+        "def packed: Bytes =\n",
         "    0x[\n",
         "        1, 2\n",
         "        -- 3,\n",
         "    ];\n",
         "\n",
-        "let Record: Type =\n",
+        "def Record: Type =\n",
         "    {\n",
         "        first: Nat\n",
         "        -- second: Nat,\n",
         "    };\n",
         "\n",
-        "let point: Point =\n",
+        "def point: Point =\n",
         "    Point {\n",
         "        first = 1\n",
         "        -- second = 2,\n",
         "    };\n",
         "\n",
-        "let called: Shape =\n",
+        "def called: Shape =\n",
         "    some_function(\n",
         "        first,\n",
         "        second\n",
         "        -- third,\n",
         "    );\n",
         "\n",
-        "let hugged: Shape =\n",
+        "def hugged: Shape =\n",
         "    List/map(names, (name) => name\n",
         "        -- the body's last word\n",
         "    );\n",
         "\n",
-        "let grouped: Nat =\n",
+        "def grouped: Nat =\n",
         "    (first + second\n",
         "        -- + third\n",
         "    )\n",
         "        * fourth;\n",
         "\n",
-        "let single: Shape =\n",
+        "def single: Shape =\n",
         "    (first,\n",
         "        -- nothing more\n",
         "    );\n",
         "\n",
-        "let empty: Shape =\n",
+        "def empty: Shape =\n",
         "    some_function(\n",
         "        -- no arguments yet\n",
         "    );\n",
         "\n",
-        "let matched(o: Option(Nat)) -> Nat =>\n",
+        "def matched(o: Option(Nat)) -> Nat =>\n",
         "    match o\n",
         "    | some(x) => x\n",
         "    | none() => 0\n",
@@ -566,11 +566,11 @@ fn a_comment_before_a_closer_stays_at_its_members_column() {
 #[test]
 fn a_comment_beside_what_the_printer_respells_or_leaves_out_keeps_its_line() {
     let written = concat!(
-        "let grouped: Nat =\n",
+        "def grouped: Nat =\n",
         "    ((first + second)) -- after the redundant pair\n",
         "        * third;\n",
         "\n",
-        "let dispatched(c: Nat) -> Nat =>\n",
+        "def dispatched(c: Nat) -> Nat =>\n",
         "    match c\n",
         "    | 0x3e => -- after a numeral\n",
         "        1\n",
@@ -582,11 +582,11 @@ fn a_comment_beside_what_the_printer_respells_or_leaves_out_keeps_its_line() {
         "    | _ => 0\n",
         "    end;\n",
         "\n",
-        "let tuple: Shape =\n",
+        "def tuple: Shape =\n",
         "    ((first), -- after a parenthesized member\n",
         "     (second));\n",
         "\n",
-        "let listed: Shape =\n",
+        "def listed: Shape =\n",
         "    [\n",
         "        first,\n",
         "        (second)\n",
@@ -594,11 +594,11 @@ fn a_comment_beside_what_the_printer_respells_or_leaves_out_keeps_its_line() {
         "    ];\n",
     );
     let canonical = concat!(
-        "let grouped: Nat =\n",
+        "def grouped: Nat =\n",
         "    (first + second) -- after the redundant pair\n",
         "        * third;\n",
         "\n",
-        "let dispatched(c: Nat) -> Nat =>\n",
+        "def dispatched(c: Nat) -> Nat =>\n",
         "    match c\n",
         "    | 0x3E => -- after a numeral\n",
         "        1\n",
@@ -610,12 +610,12 @@ fn a_comment_beside_what_the_printer_respells_or_leaves_out_keeps_its_line() {
         "    | _ => 0\n",
         "    end;\n",
         "\n",
-        "let tuple: Shape =\n",
+        "def tuple: Shape =\n",
         "    (\n",
         "        first, -- after a parenthesized member\n",
         "        second);\n",
         "\n",
-        "let listed: Shape =\n",
+        "def listed: Shape =\n",
         "    [first, second\n",
         "        -- before the closer, behind a parenthesis\n",
         "    ];\n",

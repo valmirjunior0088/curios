@@ -5,7 +5,7 @@ use {super::test_support::*, crate::*, curios_common::fill};
 /// `g(x, y, z)`, which steps to `g(y, 0, z - 1)` until `z` is zero.
 const STEPPING: &str = r#"
 #{rec = /g}
-let /g : (_x: #NatType, y: #NatType, z: #NatType) -> #NatType =
+def /g : (_x: #NatType, y: #NatType, z: #NatType) -> #NatType =
     (_x: #NatType, y: #NatType, z: #NatType) =>
         #{goal = #NatType}
         match #NatEql(z, 0)
@@ -25,7 +25,7 @@ fn a_verdict_reached_by_unfolding_a_pair_does_not_answer_inside_that_pairs_unfol
         core_text_module(&fill!(
             r#"${PROPOSITIONS}${STEPPING}
 #{proof = true}
-let /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) -> /std/Bool/Holds(${outer}) =
+def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) -> /std/Bool/Holds(${outer}) =
     (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) =>
         ${body};
 "#,

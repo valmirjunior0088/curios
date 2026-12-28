@@ -239,24 +239,24 @@ pub fn grown(growth: Growth, size: usize) -> String {
         Growth::Statements => {
             let statements = "    let _ = /std/print(\"x\")!;\n".repeat(size);
             fill!(
-                "let entry() -> /std/Io({}) =>\n${statements}    /std/print(\"\\n\");\n\nentry()\n",
+                "def entry() -> /std/Io({}) =>\n${statements}    /std/print(\"\\n\");\n\nentry()\n",
                 statements,
             )
         }
         Growth::Definitions => {
-            let mut definitions = "let c0: Nat = 0;\n".to_string();
+            let mut definitions = "def c0: Nat = 0;\n".to_string();
             for index in 1..size {
-                writeln!(definitions, "let c{index}: Nat = c{} + 1;", index - 1)
+                writeln!(definitions, "def c{index}: Nat = c{} + 1;", index - 1)
                     .expect("a string takes a line");
             }
             program(&definitions, &format!("c{last} + a"))
         }
         Growth::Functions => {
-            let mut definitions = "let g0(x: Nat) -> Nat => x;\n".to_string();
+            let mut definitions = "def g0(x: Nat) -> Nat => x;\n".to_string();
             for index in 1..size {
                 writeln!(
                     definitions,
-                    "let g{index}(x: Nat) -> Nat => g{}(x) + 1;",
+                    "def g{index}(x: Nat) -> Nat => g{}(x) + 1;",
                     index - 1
                 )
                 .expect("a string takes a line");
@@ -265,14 +265,14 @@ pub fn grown(growth: Growth, size: usize) -> String {
         }
         Growth::Strings => {
             let definitions = (0..size)
-                .map(|index| format!("let s{index}: Str = \"s{index}\";\n"))
+                .map(|index| format!("def s{index}: Str = \"s{index}\";\n"))
                 .collect::<String>();
             program(&definitions, &format!("Str/length(s{last}) + a"))
         }
         Growth::List => {
             let elements = joined((0..size).map(|index| index.to_string()), ", ");
             program(
-                &format!("let xs: /std/List(Nat) = [{elements}];\n"),
+                &format!("def xs: /std/List(Nat) = [{elements}];\n"),
                 "/std/List/length(xs) + a",
             )
         }
@@ -285,7 +285,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 ", ",
             );
             program(
-                &format!("let f(a: Nat) -> /std/List(Nat) => [{elements}];\n"),
+                &format!("def f(a: Nat) -> /std/List(Nat) => [{elements}];\n"),
                 "/std/List/length(f(a))",
             )
         }
@@ -294,17 +294,17 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 .map(|index| format!("    | {index} => {}\n", index + 1))
                 .collect::<String>();
             program(
-                &format!("let f(k: Nat) -> Nat =>\n    match k\n{arms}    | _ => 0\n    end;\n"),
+                &format!("def f(k: Nat) -> Nat =>\n    match k\n{arms}    | _ => 0\n    end;\n"),
                 "f(a)",
             )
         }
         Growth::Parameters => program(
-            &format!("let f({}) -> Nat => x0 + x{last};\n", parameters(size)),
+            &format!("def f({}) -> Nat => x0 + x{last};\n", parameters(size)),
             &format!("f({})", repeated("a", size, ", ")),
         ),
         Growth::ParametersSummed => program(
             &format!(
-                "let f({}) -> Nat => {};\n",
+                "def f({}) -> Nat => {};\n",
                 parameters(size),
                 joined((0..size).map(|index| format!("x{index}")), " + ")
             ),
@@ -314,14 +314,14 @@ pub fn grown(growth: Growth, size: usize) -> String {
             let sum = joined((0..size).map(|index| format!("x{index}")), " + ");
             program(
                 &format!(
-                    "let _claim({}) -> /std/Eq()({sum}, {sum}) => /std/Eq/refl();\n",
+                    "def _claim({}) -> /std/Eq()({sum}, {sum}) => /std/Eq/refl();\n",
                     parameters(size)
                 ),
                 "a",
             )
         }
         Growth::LetsSummed => {
-            let mut body = "let f(n: Nat) -> Nat =>\n".to_string();
+            let mut body = "def f(n: Nat) -> Nat =>\n".to_string();
             for index in 0..size {
                 writeln!(body, "    let x{index} = n + {index};").expect("a string takes a line");
             }
@@ -335,7 +335,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         }
         Growth::Tuple => program(
             &format!(
-                "let f(a: Nat) -> Nat =>\n    let t = ({});\n    a;\n",
+                "def f(a: Nat) -> Nat =>\n    let t = ({});\n    a;\n",
                 repeated("a", size, ", ")
             ),
             "f(a)",
@@ -345,7 +345,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
             let values = joined((0..size).map(|index| format!("f{index} = a")), ", ");
             program(
                 &fill!(
-                    "struct S: Type { ${fields} }\n\nlet f(a: Nat) -> Nat =>\n    let s = S { ${values} };\n    s.f${last};\n",
+                    "struct S: Type { ${fields} }\n\ndef f(a: Nat) -> Nat =>\n    let s = S { ${values} };\n    s.f${last};\n",
                     fields,
                     values,
                     last,
@@ -356,7 +356,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         Growth::StructReaders => {
             let fields = joined((0..size).map(|index| format!("f{index}: Nat")), ", ");
             let readers = (0..size)
-                .map(|index| format!("let g{index}(s: S) -> Nat => s.f{last};\n"))
+                .map(|index| format!("def g{index}(s: S) -> Nat => s.f{last};\n"))
                 .collect::<String>();
             program(
                 &fill!(
@@ -376,7 +376,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 .collect::<String>();
             program(
                 &format!(
-                    "induct K: Type\n{constructors}end\n\nlet f(k: K) -> Nat =>\n    match k\n{arms}    end;\n"
+                    "induct K: Type\n{constructors}end\n\ndef f(k: K) -> Nat =>\n    match k\n{arms}    end;\n"
                 ),
                 &format!("f(K/k{last}()) + a"),
             )
@@ -386,7 +386,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 .map(|index| format!("| k{index}()\n"))
                 .collect::<String>();
             let values = (0..size)
-                .map(|index| format!("let v{index}: K = K/k{index}();\n"))
+                .map(|index| format!("def v{index}: K = K/k{index}();\n"))
                 .collect::<String>();
             program(
                 &format!("induct K: Type\n{constructors}end\n\n{values}"),
@@ -400,7 +400,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
             let matches = (0..size)
                 .map(|index| {
                     format!(
-                        "let g{index}(k: K) -> Nat => match k | k{last}() => {index} | _ => 0 end;\n"
+                        "def g{index}(k: K) -> Nat => match k | k{last}() => {index} | _ => 0 end;\n"
                     )
                 })
                 .collect::<String>();
@@ -416,7 +416,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
             let proofs = (0..size)
                 .map(|index| {
                     format!(
-                        "let e{index}: /std/Eq()(W/k{last}(Nat/add({index}, 1)), W/k{last}({index} + 1)) = /std/Eq/refl();\n"
+                        "def e{index}: /std/Eq()(W/k{last}(Nat/add({index}, 1)), W/k{last}({index} + 1)) = /std/Eq/refl();\n"
                     )
                 })
                 .collect::<String>();
@@ -427,11 +427,11 @@ pub fn grown(growth: Growth, size: usize) -> String {
         }
         Growth::AliasReaders => {
             let readers = (0..size)
-                .map(|index| format!("let f{index}(x: T) -> Nat => x.0;\n"))
+                .map(|index| format!("def f{index}(x: T) -> Nat => x.0;\n"))
                 .collect::<String>();
             program(
                 &format!(
-                    "let T: Type = {{{}}};\n{readers}",
+                    "def T: Type = {{{}}};\n{readers}",
                     repeated("Nat", size, ", ")
                 ),
                 "a",
@@ -439,11 +439,11 @@ pub fn grown(growth: Growth, size: usize) -> String {
         }
         Growth::ArrowAliasReaders => {
             let readers = (0..size)
-                .map(|index| format!("let g{index}(_f: F) -> Nat => {index};\n"))
+                .map(|index| format!("def g{index}(_f: F) -> Nat => {index};\n"))
                 .collect::<String>();
             program(
                 &format!(
-                    "let F: Type = ({}) -> Nat;\n{readers}",
+                    "def F: Type = ({}) -> Nat;\n{readers}",
                     repeated("Nat", size, ", ")
                 ),
                 "a",
@@ -466,7 +466,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
             )
         }
         Growth::Calls => program(
-            "let f(n: Nat) -> Nat => n;\n",
+            "def f(n: Nat) -> Nat => n;\n",
             &format!("{}a{}", "f(".repeat(size), ")".repeat(size)),
         ),
         Growth::Parentheses => program("", &format!("{}a{}", "(".repeat(size), ")".repeat(size))),
@@ -479,14 +479,14 @@ pub fn grown(growth: Growth, size: usize) -> String {
             let term = (0..size).fold("a".to_string(), |inner, index| {
                 format!("match a | 0 => {index} | _ => {inner} end")
             });
-            program(&format!("let f(a: Nat) -> Nat => {term};\n"), "f(a)")
+            program(&format!("def f(a: Nat) -> Nat => {term};\n"), "f(a)")
         }
         Growth::Loops => {
             let mut definitions = String::new();
             for index in 0..size {
                 writeln!(
                     definitions,
-                    "let loop{index}(n: Nat, acc: Nat) -> Nat => match n | 0 => acc | p + 1 => loop{index}(p, acc + {}) end;",
+                    "def loop{index}(n: Nat, acc: Nat) -> Nat => match n | 0 => acc | p + 1 => loop{index}(p, acc + {}) end;",
                     index + 1
                 )
                 .expect("a string takes a line");
@@ -496,7 +496,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         }
         Growth::ChainedMatches => {
             let mut body =
-                "let f(a: Nat) -> Nat =>\n    let o0: /std/Option(Nat) = /std/Option/some(a);\n"
+                "def f(a: Nat) -> Nat =>\n    let o0: /std/Option(Nat) = /std/Option/some(a);\n"
                     .to_string();
             for index in 1..size {
                 writeln!(
@@ -515,7 +515,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 .map(|index| format!("(x{index}) => "))
                 .collect::<String>();
             program(
-                &format!("let g: {}Nat = {lambdas}x0;\n", "(Nat) -> ".repeat(size)),
+                &format!("def g: {}Nat = {lambdas}x0;\n", "(Nat) -> ".repeat(size)),
                 &format!("g{}", "(a)".repeat(size)),
             )
         }
@@ -523,7 +523,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
             let type_ = (0..size).fold("Nat".to_string(), |inner, _| format!("/std/List({inner})"));
             program(
                 &format!(
-                    "let f(a: Nat) -> {type_} => {}a{};\n",
+                    "def f(a: Nat) -> {type_} => {}a{};\n",
                     "[".repeat(size),
                     "]".repeat(size)
                 ),
@@ -538,30 +538,30 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 };
                 format!("(() => let x{index} = {value}; {tail})()")
             });
-            program(&format!("let f(a: Nat) -> Nat => {term};\n"), "f(a)")
+            program(&format!("def f(a: Nat) -> Nat => {term};\n"), "f(a)")
         }
         Growth::Arrow => program(
-            &format!("let T: Type = {}Nat;\n", "(Nat) -> ".repeat(size)),
+            &format!("def T: Type = {}Nat;\n", "(Nat) -> ".repeat(size)),
             "a",
         ),
         Growth::ArrowDomains => program(
             &format!(
-                "pub let T: Type = {};\n",
+                "pub def T: Type = {};\n",
                 nest(size, "Nat", |inner, _| format!("({inner}) -> Nat"))
             ),
             "a",
         ),
         Growth::TupleTypes => program(
-            &format!("pub let g(t: {}) -> Nat => t.1;\n", tuple_type(size)),
+            &format!("pub def g(t: {}) -> Nat => t.1;\n", tuple_type(size)),
             "a",
         ),
         Growth::RecursiveTupleTypes => program(
-            &format!("pub let g(t: {}) -> Nat => g(t);\n", tuple_type(size)),
+            &format!("pub def g(t: {}) -> Nat => g(t);\n", tuple_type(size)),
             "a",
         ),
         Growth::TupleTypeSignatures => program(
             &format!(
-                "pub let T: Type = {};\n",
+                "pub def T: Type = {};\n",
                 nest(size, "Nat", |inner, _| fill!(
                     "{m(x: ${inner}) -> Nat}",
                     inner
@@ -571,7 +571,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::Tuples => program(
             &format!(
-                "let f(a: Nat) -> Nat =>\n    let t: {} = {};\n    t.1;\n",
+                "def f(a: Nat) -> Nat =>\n    let t: {} = {};\n    t.1;\n",
                 tuple_type(size),
                 tuple_value(size, "a")
             ),
@@ -579,7 +579,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::Projections => program(
             &format!(
-                "let f(a: Nat) -> Nat =>\n    let t: {} = {};\n    t{};\n",
+                "def f(a: Nat) -> Nat =>\n    let t: {} = {};\n    t{};\n",
                 tuple_type(size),
                 tuple_value(size, "a"),
                 ".0".repeat(size)
@@ -588,7 +588,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::StructLiterals => program(
             &fill!(
-                "pub struct Box(A: Type): pub Type { value: A }\n\nlet f(a: Nat) -> Nat =>\n    let b: ${type_} = ${value};\n    b${reads};\n",
+                "pub struct Box(A: Type): pub Type { value: A }\n\ndef f(a: Nat) -> Nat =>\n    let b: ${type_} = ${value};\n    b${reads};\n",
                 type_ = nest(size, "Nat", |inner, _| format!("Box({inner})")),
                 value = nest(size, "a", |inner, _| fill!(
                     "Box { value = ${inner} }",
@@ -600,7 +600,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::Spreads => program(
             &fill!(
-                "pub struct Box: pub Type { value: Nat }\n\nlet f(a: Nat) -> Nat =>\n    let b = ${value};\n    b.value;\n",
+                "pub struct Box: pub Type { value: Nat }\n\ndef f(a: Nat) -> Nat =>\n    let b = ${value};\n    b.value;\n",
                 value = nest(size, "Box { value = a }", |inner, _| fill!(
                     "Box { ..${inner} }",
                     inner
@@ -610,21 +610,21 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::ListSpreads => program(
             &format!(
-                "let f(a: Nat) -> /std/List(Nat) => {};\n",
+                "def f(a: Nat) -> /std/List(Nat) => {};\n",
                 nest(size, "[a]", |inner, _| format!("[..{inner}]"))
             ),
             "/std/List/length(f(a))",
         ),
         Growth::BytesSpreads => program(
             &format!(
-                "let f(_: Nat) -> /std/Bytes => {};\n",
+                "def f(_: Nat) -> /std/Bytes => {};\n",
                 nest(size, "0x[]", |inner, _| format!("0x[..{inner}]"))
             ),
             "/std/Bytes/length(f(a))",
         ),
         Growth::ByteAtoms => program(
             &format!(
-                "let id(b: /std/Byte) -> /std/Byte => b;\n\nlet f(_: Nat) -> /std/Bytes => 0x[{}0{}];\n",
+                "def id(b: /std/Byte) -> /std/Byte => b;\n\ndef f(_: Nat) -> /std/Bytes => 0x[{}0{}];\n",
                 "id(".repeat(size),
                 ")".repeat(size)
             ),
@@ -632,14 +632,14 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::Annotations => program(
             &format!(
-                "let f(a: Nat) -> Nat => ((x: {}) => x)(a);\n",
+                "def f(a: Nat) -> Nat => ((x: {}) => x)(a);\n",
                 nest(size, "Nat", |inner, _| format!("((_: {inner}) => Nat)(0)"))
             ),
             "f(a)",
         ),
         Growth::MatchHeads => program(
             &format!(
-                "let f(a: Nat) -> Nat => {};\n",
+                "def f(a: Nat) -> Nat => {};\n",
                 nest(size, "a", |inner, index| format!(
                     "match {inner} | 0 => {index} | _ => 1 end"
                 ))
@@ -648,7 +648,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::Guards => program(
             &format!(
-                "let f(a: Nat) -> Nat => match a | _, {} => 1 | _ => 0 end;\n",
+                "def f(a: Nat) -> Nat => match a | _, {} => 1 | _ => 0 end;\n",
                 nest(size, "true", |inner, _| format!(
                     "(match a | _, {inner} => true | _ => false end)"
                 ))
@@ -657,7 +657,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::BindGuards => program(
             &format!(
-                "let f(a: Nat) -> Nat => {};\n",
+                "def f(a: Nat) -> Nat => {};\n",
                 nest(size, "a", |inner, index| format!(
                     "match a | _, let some(x{index}) = /std/Option/some({inner}) => x{index} | _ => 0 end"
                 ))
@@ -666,7 +666,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::HeadlessMatches => program(
             &format!(
-                "let f(a: Nat) -> Nat => {};\n",
+                "def f(a: Nat) -> Nat => {};\n",
                 nest(size, "a", |inner, index| match index % 2 {
                     0 => format!("match | a == {index} => {inner} | _ => 0 end"),
                     _ => format!("match | a == {index} => 0 | _ => {inner} end"),
@@ -676,7 +676,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::LetValues => program(
             &format!(
-                "let f(a: Nat) -> Nat => {};\n",
+                "def f(a: Nat) -> Nat => {};\n",
                 nest(size, "a", |inner, index| format!(
                     "(() => let x{index} = {inner}; x{index})()"
                 ))
@@ -685,7 +685,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::LocalFunctions => program(
             &format!(
-                "let f(a: Nat) -> Nat =>\n    {};\n",
+                "def f(a: Nat) -> Nat =>\n    {};\n",
                 nest(size, "a", |inner, index| format!(
                     "let g{index}(_: Nat) -> Nat => {inner}; g{index}(a)"
                 ))
@@ -694,7 +694,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::Bangs => program(
             &format!(
-                "pub let g(a: Nat) -> /std/Io(Nat) => {}{};\n",
+                "pub def g(a: Nat) -> /std/Io(Nat) => {}{};\n",
                 nest(size, "/std/Io/pure(a)", |inner, _| format!(
                     "/std/Io/pure({inner})"
                 )),
@@ -704,7 +704,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::TuplePatterns => program(
             &format!(
-                "pub let g(t: {}) -> Nat =>\n    let {} = t;\n    x;\n",
+                "pub def g(t: {}) -> Nat =>\n    let {} = t;\n    x;\n",
                 tuple_type(size),
                 nest(size, "x", |inner, _| format!("({inner}, _)"))
             ),
@@ -712,7 +712,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::StructPatterns => program(
             &fill!(
-                "pub struct Box(A: Type): pub Type { value: A }\n\npub let g(${pattern}: ${type_}) -> Nat => x;\n",
+                "pub struct Box(A: Type): pub Type { value: A }\n\npub def g(${pattern}: ${type_}) -> Nat => x;\n",
                 pattern = nest(size, "x", |inner, _| fill!(
                     "Box { value = ${inner} }",
                     inner
@@ -723,7 +723,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::VariantPatterns => program(
             &format!(
-                "pub induct Wrap(A: Type): pub Type\n| wrap(A)\nend\n\npub let g(w: {}) -> Nat =>\n    let {} = w;\n    x;\n",
+                "pub induct Wrap(A: Type): pub Type\n| wrap(A)\nend\n\npub def g(w: {}) -> Nat =>\n    let {} = w;\n    x;\n",
                 nest(size, "Nat", |inner, _| format!("Wrap({inner})")),
                 nest(size, "x", |inner, _| format!("wrap({inner})"))
             ),
@@ -731,7 +731,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::TupleMatchPatterns => program(
             &format!(
-                "pub let g(t: {}) -> Nat =>\n    match t | {} => x end;\n",
+                "pub def g(t: {}) -> Nat =>\n    match t | {} => x end;\n",
                 tuple_type(size),
                 nest(size, "x", |inner, _| format!("({inner}, _)"))
             ),
@@ -739,7 +739,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::StructMatchPatterns => program(
             &fill!(
-                "pub struct Box(A: Type): pub Type { value: A }\n\npub let g(b: ${type_}) -> Nat =>\n    match b | ${pattern} => x end;\n",
+                "pub struct Box(A: Type): pub Type { value: A }\n\npub def g(b: ${type_}) -> Nat =>\n    match b | ${pattern} => x end;\n",
                 type_ = nest(size, "Nat", |inner, _| format!("Box({inner})")),
                 pattern = nest(size, "x", |inner, _| fill!(
                     "Box { value = ${inner} }",
@@ -750,7 +750,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::VariantMatchPatterns => program(
             &format!(
-                "pub let g(a: Nat, o: {}) -> Nat =>\n    match a | _, let {} = o => 1 | _ => 0 end;\n",
+                "pub def g(a: Nat, o: {}) -> Nat =>\n    match a | _, let {} = o => 1 | _ => 0 end;\n",
                 nest(size, "Nat", |inner, _| format!("/std/Option({inner})")),
                 nest(size, "0", |inner, _| format!("some({inner})"))
             ),
@@ -758,7 +758,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::ListMatchPatterns => program(
             &format!(
-                "pub let g(t: {}) -> Nat =>\n    match t | {} => 1 | _ => 0 end;\n",
+                "pub def g(t: {}) -> Nat =>\n    match t | {} => 1 | _ => 0 end;\n",
                 nest(size, "Nat", |inner, _| format!("/std/List({inner})")),
                 nest(size, "0", |inner, _| format!("[{inner}]"))
             ),
@@ -767,7 +767,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         Growth::Modules => program(
             &format!(
                 "{}\n",
-                nest(size, "pub let v: /std/Nat = 1;", |inner, index| fill!(
+                nest(size, "pub def v: /std/Nat = 1;", |inner, index| fill!(
                     "pub mod m${index} { ${inner} }",
                     index,
                     inner,
@@ -785,14 +785,14 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::Tests => program(
             &format!(
-                "pub let id(b: /std/Bool) -> /std/Bool => b;\n\ntest deep => /std/Test/assert(\"holds\", {}true{});\n",
+                "pub def id(b: /std/Bool) -> /std/Bool => b;\n\ntest deep => /std/Test/assert(\"holds\", {}true{});\n",
                 "id(".repeat(size),
                 ")".repeat(size)
             ),
             "a",
         ),
         Growth::StringLiteral => program(
-            &format!("let s: Str = \"{}\";\n", "ab".repeat(size / 2)),
+            &format!("def s: Str = \"{}\";\n", "ab".repeat(size / 2)),
             "Str/length(s) + a",
         ),
         Growth::WitnessChain => {
@@ -805,7 +805,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
             }
             writeln!(
                 definitions,
-                "let shown(@A: Type, use Spell(A), t: T{size}(A)) -> Str => Spell/spell(t);\npub let same(@A: Type, use Spell(A), t: T{size}(A)) -> Eq()(shown(t), Spell/spell(t)) =>\n    Eq/refl();"
+                "def shown(@A: Type, use Spell(A), t: T{size}(A)) -> Str => Spell/spell(t);\npub def same(@A: Type, use Spell(A), t: T{size}(A)) -> Eq()(shown(t), Spell/spell(t)) =>\n    Eq/refl();"
             )
             .expect("a string takes a line");
             program(
@@ -822,13 +822,13 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 };
                 writeln!(
                     definitions,
-                    "let f{link}(@A: Type, s: (A) -> Str, t: T{link}(A)) -> Str =>\n    match t\n    | leaf(a) => Spell/call(\"leaf\", [{inner}])\n    | node(l, r) => Spell/call(\"node\", [f{link}(s, l), f{link}(s, r)])\n    end;"
+                    "def f{link}(@A: Type, s: (A) -> Str, t: T{link}(A)) -> Str =>\n    match t\n    | leaf(a) => Spell/call(\"leaf\", [{inner}])\n    | node(l, r) => Spell/call(\"node\", [f{link}(s, l), f{link}(s, r)])\n    end;"
                 )
                 .expect("a string takes a line");
             }
             writeln!(
                 definitions,
-                "let shown(@A: Type, s: (A) -> Str, t: T{size}(A)) -> Str => f{size}(s, t);\npub let same(@A: Type, s: (A) -> Str, t: T{size}(A)) -> Eq()(shown(s, t), f{size}(s, t)) =>\n    Eq/refl();"
+                "def shown(@A: Type, s: (A) -> Str, t: T{size}(A)) -> Str => f{size}(s, t);\npub def same(@A: Type, s: (A) -> Str, t: T{size}(A)) -> Eq()(shown(s, t), f{size}(s, t)) =>\n    Eq/refl();"
             )
             .expect("a string takes a line");
             program(
@@ -881,7 +881,7 @@ fn tuple_value(size: usize, leaf: &str) -> String {
 /// A whole program: `definitions`, then an entry printing `result` over `a`, the argument count.
 pub fn program(definitions: &str, result: &str) -> String {
     fill!(
-        "use /std/{Nat, Str}\n\n${definitions}\nlet entry() -> /std/Io({}) =>\n    let a = /std/List/length(/std/Proc/args()!);\n    /std/print(Str/concat(Nat/to_str(${result}), \"\\n\"));\n\nentry()\n",
+        "use /std/{Nat, Str}\n\n${definitions}\ndef entry() -> /std/Io({}) =>\n    let a = /std/List/length(/std/Proc/args()!);\n    /std/print(Str/concat(Nat/to_str(${result}), \"\\n\"));\n\nentry()\n",
         definitions,
         result,
     )
@@ -889,7 +889,7 @@ pub fn program(definitions: &str, result: &str) -> String {
 
 /// `f(n)`, a chain of `size` `let`s in its body, each `line` of the one before.
 fn chain(size: usize, line: impl Fn(&str) -> String) -> String {
-    let mut body = "let f(n: Nat) -> Nat =>\n    let x0 = n;\n".to_string();
+    let mut body = "def f(n: Nat) -> Nat =>\n    let x0 = n;\n".to_string();
     for index in 1..=size {
         writeln!(
             body,

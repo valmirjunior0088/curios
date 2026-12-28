@@ -92,9 +92,9 @@ fn input(unit: &Unit, name: &str) -> Digest {
     declaration_input([lowered_digest(lowered, declaration).expect("a lowered item archives")])
 }
 
-const FIRST: &str = "use /std/{Nat}\n\npub let base: Nat = 1;\n\npub let next: Nat = base;\n";
+const FIRST: &str = "use /std/{Nat}\n\npub def base: Nat = 1;\n\npub def next: Nat = base;\n";
 
-const EDITED: &str = "use /std/{Nat}\n\npub let base: Nat = 2;\n\npub let next: Nat = base;\n";
+const EDITED: &str = "use /std/{Nat}\n\npub def base: Nat = 2;\n\npub def next: Nat = base;\n";
 
 /// A type put back as it was beside another edit is taken from the cabinet with its entry registered, an inductive's, a structure's and a concept's alike: the declaration differs from the baseline's, so it is not kept, and nothing elaborates it.
 #[test]
@@ -115,7 +115,7 @@ fn a_type_put_back_beside_another_edit_is_taken_from_the_cabinet() {
     ] {
         let source = |declaration: &str, value: &str| {
             fill!(
-                "use /std/{Nat}\n\n${declaration}\n\npub let base: Nat = ${value};\n",
+                "use /std/{Nat}\n\n${declaration}\n\npub def base: Nat = ${value};\n",
                 declaration,
                 value
             )
@@ -147,7 +147,7 @@ fn what_names_a_type_taken_from_the_cabinet_is_judged_over_its_names() {
                 used
             )
         };
-        let other = "pub let base: Nat = 1;";
+        let other = "pub def base: Nat = 1;";
         let first = unit_of(&source(declared, &used("1")));
         let mut cabinet = Filings::default();
         cabinet.file(&first);
@@ -164,7 +164,7 @@ fn what_names_a_type_taken_from_the_cabinet_is_judged_over_its_names() {
         "pub induct T: pub Type | a() | c(Nat) end",
         |value| {
             fill!(
-                "pub let up(t: T) -> T => match t | a() => T/b(${value}) | b(n) => T/b(n + 1) end;",
+                "pub def up(t: T) -> T => match t | a() => T/b(${value}) | b(n) => T/b(n + 1) end;",
                 value
             )
         },
@@ -174,7 +174,7 @@ fn what_names_a_type_taken_from_the_cabinet_is_judged_over_its_names() {
         "pub struct T: pub Type { a: Nat, c: Nat }",
         |value| {
             fill!(
-                "pub let up(t: T) -> T => T{ a = t.b, b = ${value} };",
+                "pub def up(t: T) -> T => T{ a = t.b, b = ${value} };",
                 value
             )
         },
@@ -184,7 +184,7 @@ fn what_names_a_type_taken_from_the_cabinet_is_judged_over_its_names() {
         "pub induct T(A: Type): pub Type | c(A) end",
         |value| {
             fill!(
-                "pub let of(F: (Type) -> Type) -> Type => F(Nat);\npub let up(t: of(T)) -> Nat => match t | a(n) => n + ${value} end;",
+                "pub def of(F: (Type) -> Type) -> Type => F(Nat);\npub def up(t: of(T)) -> Nat => match t | a(n) => n + ${value} end;",
                 value
             )
         },
@@ -227,9 +227,9 @@ fn a_recursion_put_back_is_taken_from_the_cabinet() {
         fill!(
             "use /std/{Nat, Bool}
 
-pub let odd(n: Nat) -> Bool => match n | 0 => false | p + 1 => even(p) end;
+pub def odd(n: Nat) -> Bool => match n | 0 => false | p + 1 => even(p) end;
 
-pub let even(n: Nat) -> Bool => match n | 0 => ${base} | p + 1 => odd(p) end;
+pub def even(n: Nat) -> Bool => match n | 0 => ${base} | p + 1 => odd(p) end;
 ",
             base
         )
@@ -253,7 +253,7 @@ pub let even(n: Nat) -> Bool => match n | 0 => ${base} | p + 1 => odd(p) end;
 const PROVED: &str = "use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
-pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
+pub def below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
 ";
 
 /// A declaration a recompile takes from a cabinet keeps what its proofs read: the record the cabinet held carries its binder lints as they were decided, so no lint tells of `p`, as none does in a whole compile, with nothing elaborated.
@@ -283,13 +283,13 @@ fn a_declaration_taken_from_the_cabinet_keeps_what_its_proofs_read() {
 }
 
 const ALIASED: &str =
-    "use /std/{Int, Nat}\n\npub let Number: Type = Nat;\n\npub let one: Number = 1;\n";
+    "use /std/{Int, Nat}\n\npub def Number: Type = Nat;\n\npub def one: Number = 1;\n";
 
 const RESPELLED: &str =
-    "use /std/{Int, Nat}\n\npub let Number: Type = Nat;\n\npub let one: Number = 0 + 1;\n";
+    "use /std/{Int, Nat}\n\npub def Number: Type = Nat;\n\npub def one: Number = 0 + 1;\n";
 
 const RETYPED: &str =
-    "use /std/{Int, Nat}\n\npub let Number: Type = Int;\n\npub let one: Number = 1;\n";
+    "use /std/{Int, Nat}\n\npub def Number: Type = Int;\n\npub def one: Number = 1;\n";
 
 /// A candidate whose reads moved is passed over: the declaration is lowered as it was first, so the cabinet holds a candidate of it, but what it read of the alias is another body now, so it is elaborated, as a whole compile elaborates it.
 #[test]
@@ -320,7 +320,7 @@ pub struct Item: pub Type {
     name: Str,
 }
 
-pub let items(s: Str) -> List(Item) =>
+pub def items(s: Str) -> List(Item) =>
     [Item { name = s }];
 
 pub struct Row: pub Type {
@@ -328,7 +328,7 @@ pub struct Row: pub Type {
     aliases: List(Item),
 }
 
-pub let longs(r: Row, s: Str) -> Row =>
+pub def longs(r: Row, s: Str) -> Row =>
     Row { ..r, aliases = [..r.aliases, ..items(s)] };
 ";
 
@@ -353,7 +353,7 @@ fn a_binder_renamed_over_a_filed_baseline_is_stored_as_its_whole_compile() {
 fn a_definition_taken_from_the_cabinet_publishes_the_kept_structure_it_names() {
     let source = |fst: &str, read: &str| {
         fill!(
-            "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub let made: Pair = Pair { fst = ${fst}, snd = 2 };\n\npub let read: Nat = ${read};\n",
+            "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub def made: Pair = Pair { fst = ${fst}, snd = 2 };\n\npub def read: Nat = ${read};\n",
             fst,
             read
         )
@@ -376,7 +376,7 @@ fn a_definition_taken_from_the_cabinet_publishes_the_kept_structure_it_names() {
 fn a_candidate_that_read_a_member_that_changed_places_is_passed_over() {
     let source = |zero: &str, other: &str| {
         fill!(
-            "use /std/{Nat, Bool}\n\npub let ${zero}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => ${other}(k) end;\n\npub let ${other}(n: Nat) -> Type => match n | 0 => Bool | k + 1 => ${zero}(k) end;\n\npub let same(a: T(0), b: T(0)) -> Bool => a == b;\n",
+            "use /std/{Nat, Bool}\n\npub def ${zero}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => ${other}(k) end;\n\npub def ${other}(n: Nat) -> Type => match n | 0 => Bool | k + 1 => ${zero}(k) end;\n\npub def same(a: T(0), b: T(0)) -> Bool => a == b;\n",
             zero,
             other
         )
@@ -402,7 +402,7 @@ fn a_candidate_that_read_a_member_that_changed_places_is_passed_over() {
 fn a_proof_over_a_member_that_changed_places_is_refused_as_a_whole_compile_refuses_it() {
     let source = |holds: &str, fails: &str| {
         fill!(
-            "use /std/{Nat, Bool, Eq}\n\npub let ${holds}(n: Nat) -> Bool => match n | 0 => true | k + 1 => ${fails}(k) end;\n\npub let ${fails}(n: Nat) -> Bool => match n | 0 => false | k + 1 => ${holds}(k) end;\n\npub let proved: Eq()(even(0), true) = Eq/refl();\n",
+            "use /std/{Nat, Bool, Eq}\n\npub def ${holds}(n: Nat) -> Bool => match n | 0 => true | k + 1 => ${fails}(k) end;\n\npub def ${fails}(n: Nat) -> Bool => match n | 0 => false | k + 1 => ${holds}(k) end;\n\npub def proved: Eq()(even(0), true) = Eq/refl();\n",
             holds,
             fails
         )

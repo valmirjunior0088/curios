@@ -5,11 +5,11 @@ use /std/Bool/{Holds}
 
 -- `get` recurses on the list and the index together, so `head` and `tail` are its definition: both checkers take each as a step, and the build certifying them holds both to it.
 --- The first element: `get([h, ..t], 0)` is `h`.
-pub let head(@T: Type, h: T, t: List(T)) -> Eq()(get([h, ..t], 0), h) =>
+pub def head(@T: Type, h: T, t: List(T)) -> Eq()(get([h, ..t], 0), h) =>
     Eq/refl();
 
 --- An element past the first: `get([h, ..t], i + 1)` is `get(t, i)`.
-pub let tail(
+pub def tail(
     @T: Type,
     h: T,
     t: List(T),
@@ -19,7 +19,7 @@ pub let tail(
     Eq/refl();
 
 --- An element of the first of two lists is the concatenation's at its index.
-pub let left(
+pub def left(
     @T: Type,
     a: List(T),
     b: List(T),
@@ -37,7 +37,7 @@ pub let left(
     end;
 
 --- An element of the second of two lists is the concatenation's past the first's length.
-pub let right(
+pub def right(
     @T: Type,
     a: List(T),
     b: List(T),

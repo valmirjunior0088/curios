@@ -12,26 +12,26 @@ use {
 #[test]
 fn a_program_normalizes_to_the_canonical_shape() {
     // Top-level `=` always breaks; exactly one blank line between items; the tail closes the file.
-    let source = "use /std/{Nat}\nlet double(n : Nat) -> Nat => n + n;\n\n\n\ndouble(21)\n";
+    let source = "use /std/{Nat}\ndef double(n : Nat) -> Nat => n + n;\n\n\n\ndouble(21)\n";
     assert_eq!(
         formatted(source),
-        "use /std/{Nat}\n\nlet double(n: Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n"
+        "use /std/{Nat}\n\ndef double(n: Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n"
     );
 }
 
 #[test]
 fn a_module_file_without_a_tail_formats() {
-    let source = "use /std/{Nat}\nlet one : Nat = 1;";
+    let source = "use /std/{Nat}\ndef one : Nat = 1;";
     assert_eq!(
         formatted(source),
-        "use /std/{Nat}\n\nlet one: Nat =\n    1;\n"
+        "use /std/{Nat}\n\ndef one: Nat =\n    1;\n"
     );
 }
 
 /// A byte-order mark at a file's head is no part of the program and a carriage return is a blank, so the formatter writes neither: `format --check` reports a file that leads with a mark as it reports one whose lines end in a carriage return.
 #[test]
 fn a_leading_byte_order_mark_is_not_written_back() {
-    let source = "use /std/{Nat}\n\nlet one: Nat =\n    1;\n";
+    let source = "use /std/{Nat}\n\ndef one: Nat =\n    1;\n";
 
     assert_eq!(formatted(&format!("\u{FEFF}{source}")), source);
     assert_eq!(formatted(&source.replace('\n', "\r\n")), source);
@@ -72,33 +72,33 @@ fn foreign_declarations_are_canonical_as_written() {
 
 #[test]
 fn formatting_is_idempotent() {
-    let source = "use /std/{Nat}\n\nlet double(n : Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n";
+    let source = "use /std/{Nat}\n\ndef double(n : Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n";
     let once = formatted(source);
     assert_eq!(formatted(&once), once);
 }
 
 #[test]
 fn a_use_keeps_the_separation_it_was_written_with() {
-    let source = "use /std/{Nat}\n\n\nuse /std/{Bool}\nuse /std/{Str}\nlet a : Nat = 1;\na\n";
+    let source = "use /std/{Nat}\n\n\nuse /std/{Bool}\nuse /std/{Str}\ndef a : Nat = 1;\na\n";
     assert_eq!(
         formatted(source),
-        "use /std/{Nat}\n\nuse /std/{Bool}\nuse /std/{Str}\n\nlet a: Nat =\n    1;\n\na\n"
+        "use /std/{Nat}\n\nuse /std/{Bool}\nuse /std/{Str}\n\ndef a: Nat =\n    1;\n\na\n"
     );
 }
 
 /// A facade's lines stack under its `mod`, and the imports written apart after the last facade stay apart from it.
 #[test]
 fn imports_written_apart_from_a_facade_stay_apart() {
-    let source = "mod a\npub use a/{let a}\n\nmod b\n\nuse /std/{Nat}\nuse /std/{Bool}\n\nlet n: Nat =\n    1;\n\nn\n";
+    let source = "mod a\npub use a/{def a}\n\nmod b\n\nuse /std/{Nat}\nuse /std/{Bool}\n\ndef n: Nat =\n    1;\n\nn\n";
     assert_eq!(formatted(source), source);
 }
 
 #[test]
 fn blank_lines_normalize_to_exactly_one_between_items() {
-    let source = "let a : /std/Nat = 1;\nlet b : /std/Nat = 2;\n\n\n\nlet c : /std/Nat = 3;\na\n";
+    let source = "def a : /std/Nat = 1;\ndef b : /std/Nat = 2;\n\n\n\ndef c : /std/Nat = 3;\na\n";
     let output = formatted(source);
-    assert!(output.contains(";\n\nlet b"), "unexpected output: {output}");
-    assert!(output.contains(";\n\nlet c"), "unexpected output: {output}");
+    assert!(output.contains(";\n\ndef b"), "unexpected output: {output}");
+    assert!(output.contains(";\n\ndef c"), "unexpected output: {output}");
     assert!(!output.contains("\n\n\n"), "unexpected output: {output}");
 }
 
@@ -171,14 +171,14 @@ fn an_inline_module_keeps_the_blank_lines_between_its_items() {
         "pub mod Inner {\n",
         "    use /std/{Nat}\n",
         "\n",
-        "    pub let one: Nat =\n",
+        "    pub def one: Nat =\n",
         "        1;\n",
         "\n",
-        "    pub let two: Nat =\n",
+        "    pub def two: Nat =\n",
         "        2;\n",
         "}\n",
         "\n",
-        "pub use Inner/{let one}\n",
+        "pub use Inner/{def one}\n",
     );
 
     assert_eq!(formatted(source), source);
@@ -206,26 +206,26 @@ fn every_source_in_the_tree_formats_without_refusal() {
 /// A block string literal is laid out by the formatter: its lines and its closer at the opener's column where the opener begins its line, as under a `let`, wherever the author left them, and the value unchanged because the closer's column is what a reader strips.
 #[test]
 fn a_block_string_literal_takes_the_canonical_indentation() {
-    let source = "use /std/{Str}\n\nlet page: Str =\n    \"\"\"\n          <p>\n            x\n          </p>\n          \"\"\";\n\npage\n";
+    let source = "use /std/{Str}\n\ndef page: Str =\n    \"\"\"\n          <p>\n            x\n          </p>\n          \"\"\";\n\npage\n";
     assert_eq!(
         formatted(source),
-        "use /std/{Str}\n\nlet page: Str =\n    \"\"\"\n    <p>\n      x\n    </p>\n    \"\"\";\n\npage\n"
+        "use /std/{Str}\n\ndef page: Str =\n    \"\"\"\n    <p>\n      x\n    </p>\n    \"\"\";\n\npage\n"
     );
 }
 
 /// A literal keeps the spelling it was written in, where any other spelling of its value reads back alike: a decimal its sign and exponent, a character's and a string's escapes — an escape is often written because its character is hard to see or to type — and a block's lines theirs. A character no reader sees, typed raw, is the one spelling the formatter changes, to its escape.
 #[test]
 fn a_literal_keeps_the_spelling_it_was_written_in() {
-    let source = "use /std/{Flt, Char, Str}\n\nlet half: Flt =\n    0.5;\n\nlet big: Flt =\n    1.0e9;\n\nlet small: Flt =\n    -2.5e-3;\n\nlet signed: Flt =\n    +4.0;\n\nlet accent: Char =\n    '\\u{301}';\n\nlet letters: Str =\n    \"\\u{41}\\t\\u{200B}\";\n\nlet kind(c: Char) -> Str =>\n    match c | '\\u{41}' => \"a\" | _ => \"b\" end;\n\nhalf\n";
+    let source = "use /std/{Flt, Char, Str}\n\ndef half: Flt =\n    0.5;\n\ndef big: Flt =\n    1.0e9;\n\ndef small: Flt =\n    -2.5e-3;\n\ndef signed: Flt =\n    +4.0;\n\ndef accent: Char =\n    '\\u{301}';\n\ndef letters: Str =\n    \"\\u{41}\\t\\u{200B}\";\n\ndef kind(c: Char) -> Str =>\n    match c | '\\u{41}' => \"a\" | _ => \"b\" end;\n\nhalf\n";
     assert_eq!(formatted(source), source);
 
     assert_eq!(
-        formatted("let hidden: Str =\n    \"a\u{200B}b\tc\";\n\nhidden\n"),
-        "let hidden: Str =\n    \"a\\u{200B}b\\tc\";\n\nhidden\n"
+        formatted("def hidden: Str =\n    \"a\u{200B}b\tc\";\n\nhidden\n"),
+        "def hidden: Str =\n    \"a\\u{200B}b\\tc\";\n\nhidden\n"
     );
 
     // A character of private use is an icon where its author's font draws one, so it stays as written.
-    let icon = "let icon: Str =\n    \"\u{E0A0}\";\n\nicon\n";
+    let icon = "def icon: Str =\n    \"\u{E0A0}\";\n\nicon\n";
     assert_eq!(formatted(icon), icon);
 }
 

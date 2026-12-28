@@ -1,2 +1,2 @@
-pub use /sys/Bool/{let True}
+pub use /sys/Bool/{def True}
 pub use /sys/Bool/True/{qed}

@@ -4,68 +4,68 @@ use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, Spell, Toml, Map
 use /std/Bool/{True}
 
 -- Three NaNs no literal spells: the signaling one of the least payload, the signaling one of payload 18, and the quiet one of payload 5.
-let signaling: Flt =
+def signaling: Flt =
     Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F]);
 
-let signaling_18: Flt =
+def signaling_18: Flt =
     Flt/of_le_bytes(0x[0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F]);
 
-let quiet_5: Flt =
+def quiet_5: Flt =
     Flt/of_le_bytes(0x[0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x7F]);
 
 -- What a type can already compute: the shortest decimal, the total order, and the special spellings read back.
-let _renders_in_a_type: Eq()(Flt/to_str(+0.1), "+0.1") =
+def _renders_in_a_type: Eq()(Flt/to_str(+0.1), "+0.1") =
     Eq/refl();
 
-let _renders_a_large_value_in_a_type: Eq()(
+def _renders_a_large_value_in_a_type: Eq()(
     Flt/to_str(
         +1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0),
     Flt/to_str(
         +1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0)) =
     Eq/refl();
 
-let _orders_the_zeros_in_a_type: Eq()(Flt/ord(-0.0, +0.0), Ordering/lt()) =
+def _orders_the_zeros_in_a_type: Eq()(Flt/ord(-0.0, +0.0), Ordering/lt()) =
     Eq/refl();
 
-let _orders_nan_after_infinity_in_a_type: Eq()(Flt/ord(+nan.0, +inf.0), Ordering/gt()) =
+def _orders_nan_after_infinity_in_a_type: Eq()(Flt/ord(+nan.0, +inf.0), Ordering/gt()) =
     Eq/refl();
 
-let _reads_infinity_in_a_type: Eq()(Flt/try_of_str("-Infinity"), Option/some(-inf.0)) =
+def _reads_infinity_in_a_type: Eq()(Flt/try_of_str("-Infinity"), Option/some(-inf.0)) =
     Eq/refl();
 
 -- Each operation rounds its exact result as `try_of_hex_str` rounds that result written out in hex: `0.1 + 0.2` is `0x4CCCCCCCCCCCCEp-56`, `0.1 · 0.1` is `0x28F5C28F5C28F70A3D70A3D70A4p-112`, the square of the tenth's significand, and `(1/3) · 3` is `0x3FFFFFFFFFFFFFp-54`.
-let _sum_rounds_its_exact_value: Eq()(
+def _sum_rounds_its_exact_value: Eq()(
     Option/some(Flt/add(+0.1, +0.2)),
     Flt/try_of_hex_str("0x4CCCCCCCCCCCCEp-56")) =
     Eq/refl();
 
-let _product_rounds_its_exact_value: Eq()(
+def _product_rounds_its_exact_value: Eq()(
     Option/some(Flt/mul(+0.1, +0.1)),
     Flt/try_of_hex_str("0x28F5C28F5C28F70A3D70A3D70A4p-112")) =
     Eq/refl();
 
-let _third_times_three_rounds_its_exact_value: Eq()(
+def _third_times_three_rounds_its_exact_value: Eq()(
     Option/some(Flt/mul(+1.0 / +3.0, +3.0)),
     Flt/try_of_hex_str("0x3FFFFFFFFFFFFFp-54")) =
     Eq/refl();
 
 -- A tie goes to the even neighbor, but in `round`, which takes it away from zero.
-let _a_half_goes_to_the_even_number: Eq()(Flt/nearest(+2.5), +2.0) =
+def _a_half_goes_to_the_even_number: Eq()(Flt/nearest(+2.5), +2.0) =
     Eq/refl();
 
-let _round_takes_a_half_away_from_zero: Eq()(Flt/round(+2.5), +3.0) =
+def _round_takes_a_half_away_from_zero: Eq()(Flt/round(+2.5), +3.0) =
     Eq/refl();
 
-let _half_the_least_subnormal_is_zero: Eq()(Flt/try_of_hex_str("0x1p-1075"), Option/some(+0.0)) =
+def _half_the_least_subnormal_is_zero: Eq()(Flt/try_of_hex_str("0x1p-1075"), Option/some(+0.0)) =
     Eq/refl();
 
-let _past_the_largest_is_infinity: Eq()(Flt/try_of_hex_str("0x1p+1024"), Option/some(+inf.0)) =
+def _past_the_largest_is_infinity: Eq()(Flt/try_of_hex_str("0x1p+1024"), Option/some(+inf.0)) =
     Eq/refl();
 
-let spelled(values: List(Flt)) -> List(Str) =>
+def spelled(values: List(Flt)) -> List(Str) =>
     List/map(values, Flt/to_str);
 
-let read(text: Str) -> Str =>
+def read(text: Str) -> Str =>
     match Flt/try_of_str(text)
     | some(value) => Flt/to_str(value)
     | none() => "none"
@@ -92,35 +92,35 @@ test ord_is_the_ieee_total_order =>
             Ordering/eq()]);
 
 -- `ord` falls back on the order `Nat/ord` reads through `total_key`, and a type computes both: where the comparisons decide nothing, and where they decide, the two answer alike.
-let _ord_is_the_keys_order_at_the_zeros: Eq()(
+def _ord_is_the_keys_order_at_the_zeros: Eq()(
     Flt/ord(-0.0, +0.0),
     Nat/ord(Flt/total_key(-0.0), Flt/total_key(+0.0))) =
     Eq/refl();
 
-let _ord_is_the_keys_order_at_the_infinities: Eq()(
+def _ord_is_the_keys_order_at_the_infinities: Eq()(
     Flt/ord(+inf.0, -inf.0),
     Nat/ord(Flt/total_key(+inf.0), Flt/total_key(-inf.0))) =
     Eq/refl();
 
-let _ord_is_the_keys_order_at_two_nans: Eq()(
+def _ord_is_the_keys_order_at_two_nans: Eq()(
     Flt/ord(-nan.0, +nan.0),
     Nat/ord(Flt/total_key(-nan.0), Flt/total_key(+nan.0))) =
     Eq/refl();
 
-let _ord_is_the_keys_order_at_a_nan_and_an_infinity: Eq()(
+def _ord_is_the_keys_order_at_a_nan_and_an_infinity: Eq()(
     Flt/ord(+nan.0, +inf.0),
     Nat/ord(Flt/total_key(+nan.0), Flt/total_key(+inf.0))) =
     Eq/refl();
 
 -- A float is its key, and its bytes: either tells every pattern apart.
-let _two_floats_of_one_key_are_one(
+def _two_floats_of_one_key_are_one(
     a: Flt,
     b: Flt,
     e: Eq()(Flt/total_key(a), Flt/total_key(b)),
 ) -> Eq()(a, b) =>
     Flt/total_key_inj(a, b, e);
 
-let _two_floats_of_one_encoding_are_one(
+def _two_floats_of_one_encoding_are_one(
     a: Flt,
     b: Flt,
     e: Eq()(Flt/to_le_bytes(a), Flt/to_le_bytes(b)),
@@ -253,13 +253,13 @@ test a_nan_spells_its_pattern_and_toml_keeps_its_sign =>
         Test/equal(Toml/encode(Map/insert(Map/empty(), "v", Toml/flt(-nan.0))), "v = -nan\n")]);
 
 -- Every class reads back from what `to_str` writes, bit for bit — the NaNs with their signs, kinds and payloads — and from what `to_hex_str` writes.
-let _a_nan_spells_its_kind_in_a_type: Eq()(Flt/to_str(signaling_18), "+snan(0x12)") =
+def _a_nan_spells_its_kind_in_a_type: Eq()(Flt/to_str(signaling_18), "+snan(0x12)") =
     Eq/refl();
 
-let _hex_spells_three_in_a_type: Eq()(Flt/to_hex_str(+3.0), "+0x1.8p+1") =
+def _hex_spells_three_in_a_type: Eq()(Flt/to_hex_str(+3.0), "+0x1.8p+1") =
     Eq/refl();
 
-let reads_back(f: Flt) -> Bool =>
+def reads_back(f: Flt) -> Bool =>
     let decimal =
         match Flt/try_of_str(Flt/to_str(f))
         | some(g) => Flt/to_le_bytes(g) == Flt/to_le_bytes(f)

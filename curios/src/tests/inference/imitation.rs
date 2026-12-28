@@ -12,11 +12,11 @@ fn program(body: &str) -> String {
         use /std/ops/{Monad}
         struct Two(A: Type, B: Type): pub Type { a: A, b: B }
         struct Holder(M: (Type) -> Type): pub Type { n: Nat }
-        let h: Holder((X: Type) => Two(X, Bool)) = Holder { n = 7 };
-        let x: Two(Nat, Bool) = Two { a = 1, b = true };
-        let y: Two(Nat, Nat) = Two { a = 1, b = 2 };
-        let z: Two(Bool, Bool) = Two { a = true, b = true };
-        let and(s: Str, t: Str) -> Str => Str/concat(s, Str/concat(" ", t));
+        def h: Holder((X: Type) => Two(X, Bool)) = Holder { n = 7 };
+        def x: Two(Nat, Bool) = Two { a = 1, b = true };
+        def y: Two(Nat, Nat) = Two { a = 1, b = 2 };
+        def z: Two(Bool, Bool) = Two { a = true, b = true };
+        def and(s: Str, t: Str) -> Str => Str/concat(s, Str/concat(" ", t));
         ${body}
         "#,
         body
@@ -28,12 +28,12 @@ fn program(body: &str) -> String {
 fn a_function_an_argument_states_is_not_taken_from_an_imitation() {
     let source = program(
         r#"
-        let first(@M: (Type) -> Type, @A: Type, x: M(A), w: Holder(M)) -> Nat => w.n;
-        let second(@M: (Type) -> Type, @A: Type, w: Holder(M), x: M(A)) -> Nat => w.n;
-        let before(@M: (Type) -> Type, p: Two(M(Nat), Holder(M))) -> Nat => p.b.n;
-        let after(@M: (Type) -> Type, p: Two(Holder(M), M(Nat))) -> Nat => p.a.n;
-        let one: (Two(Two(Nat, Bool), Holder((X: Type) => Two(X, Bool)))) -> Nat = before;
-        let other: (Two(Holder((X: Type) => Two(X, Bool)), Two(Nat, Bool))) -> Nat = after;
+        def first(@M: (Type) -> Type, @A: Type, x: M(A), w: Holder(M)) -> Nat => w.n;
+        def second(@M: (Type) -> Type, @A: Type, w: Holder(M), x: M(A)) -> Nat => w.n;
+        def before(@M: (Type) -> Type, p: Two(M(Nat), Holder(M))) -> Nat => p.b.n;
+        def after(@M: (Type) -> Type, p: Two(Holder(M), M(Nat))) -> Nat => p.a.n;
+        def one: (Two(Two(Nat, Bool), Holder((X: Type) => Two(X, Bool)))) -> Nat = before;
+        def other: (Two(Holder((X: Type) => Two(X, Bool)), Two(Nat, Bool))) -> Nat = after;
         print(Str/join([
             Nat/to_str(first(x, h)),
             Nat/to_str(second(h, x)),
@@ -51,7 +51,7 @@ fn a_function_an_argument_states_is_not_taken_from_an_imitation() {
 fn a_function_only_an_imitation_gives_is_taken_where_the_call_completes() {
     let source = program(
         r#"
-        let lone(@M: (Type) -> Type, @A: Type, x: M(A), f: (M(A)) -> M(Bool)) -> M(Bool) => f(x);
+        def lone(@M: (Type) -> Type, @A: Type, x: M(A), f: (M(A)) -> M(Bool)) -> M(Bool) => f(x);
         let r = lone(x, (p) => Two { a = p.a + 1, b = p.b });
         print(Nat/to_str(r.a))
         "#,
@@ -65,9 +65,9 @@ fn a_function_only_an_imitation_gives_is_taken_where_the_call_completes() {
 fn an_empty_call_is_imitated_where_its_item_completes() {
     let source = program(
         r#"
-        let five(@M: (Type) -> Type, use Monad(M)) -> M(Nat) => Monad/pure(5);
-        let declared: Option(Nat) = five();
-        let inside(n: Nat) -> Nat =>
+        def five(@M: (Type) -> Type, use Monad(M)) -> M(Nat) => Monad/pure(5);
+        def declared: Option(Nat) = five();
+        def inside(n: Nat) -> Nat =>
             let local: Option(Nat) = five();
             Option/unwrap_or(local, n);
         print(and(Nat/to_str(Option/unwrap_or(declared, 0)), Nat/to_str(inside(0))))
@@ -83,14 +83,14 @@ fn an_imitation_is_kept_where_its_arguments_still_wait() {
     let source = program(
         r#"
         struct Fn(S: Type, T: Type): pub Type { run: (S) -> T }
-        let same(@S: Type) -> Fn(S, S) => Fn { run = (s) => s };
+        def same(@S: Type) -> Fn(S, S) => Fn { run = (s) => s };
         concept Starts(M: (Type) -> Type): pub Type {
             start(@A: Type, M(A)) -> Nat,
         }
         satisfy Starts((T: Type) => Fn(Nat, T)) {
             start(f) => 3,
         }
-        let keep(@M: (Type) -> Type, @A: Type, f: M(A)) -> M(A) => f;
+        def keep(@M: (Type) -> Type, @A: Type, f: M(A)) -> M(A) => f;
         let kept = keep(same());
         print(and(Nat/to_str(Starts/start(same())), Nat/to_str(kept.run(4))))
         "#,
@@ -104,7 +104,7 @@ fn an_imitation_is_kept_where_its_arguments_still_wait() {
 fn two_imitations_that_give_an_implicit_one_function_agree() {
     let source = program(
         r#"
-        let both(@M: (Type) -> Type, @A: Type, @B: Type, x: M(A), y: M(B)) -> Nat => 3;
+        def both(@M: (Type) -> Type, @A: Type, @B: Type, x: M(A), y: M(B)) -> Nat => 3;
         print(Str/join([
             Nat/to_str(both(x, y)),
             Nat/to_str(both(y, x)),
@@ -122,7 +122,7 @@ fn two_imitations_that_give_an_implicit_two_functions_refuse_the_call() {
     for (arguments, one, another) in [("x, z", "Nat", "Bool"), ("z, x", "Bool", "Nat")] {
         let report = error(&program(&format!(
             r#"
-            let both(@M: (Type) -> Type, @A: Type, @B: Type, x: M(A), y: M(B)) -> Nat => 3;
+            def both(@M: (Type) -> Type, @A: Type, @B: Type, x: M(A), y: M(B)) -> Nat => 3;
             print(Nat/to_str(both({arguments})))
             "#
         )));
@@ -152,8 +152,8 @@ fn families(body: &str) -> String {
             pure(a) => Fwd { a },
             bind(m, next) => Fwd { next(m.0).0 },
         }
-        let back() -> Back(Nat, Bool) => Back { 1 };
-        let fwd() -> Fwd(Bool, Nat) => Fwd { 1 };
+        def back() -> Back(Nat, Bool) => Back { 1 };
+        def fwd() -> Fwd(Bool, Nat) => Fwd { 1 };
         ${body}
         "#,
         body
@@ -169,10 +169,10 @@ fn a_function_the_awaited_witness_states_is_taken_wherever_the_value_stands() {
     for (family, action) in FAMILIES {
         let source = families(&fill!(
             r#"
-            let before(@M: (Type) -> Type, use Monad(M), m: M(Nat)) -> M(Nat) => m;
-            let after(@M: (Type) -> Type, m: M(Nat), use Monad(M)) -> M(Nat) => m;
-            let lone() -> ${family} => Monad/pure(1);
-            let region() -> ${family} =>
+            def before(@M: (Type) -> Type, use Monad(M), m: M(Nat)) -> M(Nat) => m;
+            def after(@M: (Type) -> Type, m: M(Nat), use Monad(M)) -> M(Nat) => m;
+            def lone() -> ${family} => Monad/pure(1);
+            def region() -> ${family} =>
                 let one = before(${action})!;
                 let two = after(${action})!;
                 let three = lone()!;
@@ -193,7 +193,7 @@ fn a_function_no_goal_asks_about_is_guessed_at_the_last_argument() {
     let source = |action: &str| {
         families(&fill!(
             r#"
-            let plain(@M: (Type) -> Type, m: M(Nat)) -> Nat => 1;
+            def plain(@M: (Type) -> Type, m: M(Nat)) -> Nat => 1;
             print(Nat/to_str(plain(${action})))
             "#,
             action
@@ -220,8 +220,8 @@ fn a_concept_over_two_functions_states_both_at_the_types_they_are_given() {
             satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Back(A, S), (A: Type) => Fwd(T, A)) {
                 name = 3
             }
-            let ones() -> List(Nat) => [1];
-            let over(
+            def ones() -> List(Nat) => [1];
+            def over(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
                 @A: Type,
@@ -230,7 +230,7 @@ fn a_concept_over_two_functions_states_both_at_the_types_they_are_given() {
                 f: F(A),
                 g: G(B),
             ) -> Nat => 5;
-            let first(
+            def first(
                 @F: (Type) -> Type,
                 @G: (Type, Type) -> Type,
                 @A: Type,
@@ -238,7 +238,7 @@ fn a_concept_over_two_functions_states_both_at_the_types_they_are_given() {
                 f: F(A),
                 g: G(Bool, Nat),
             ) -> Nat => 5;
-            let second(
+            def second(
                 @F: (Type) -> Type,
                 @G: (Type, Type) -> Type,
                 @A: Type,
@@ -265,9 +265,9 @@ fn a_concept_over_two_functions_states_both_at_the_types_they_are_given() {
 
     let under = source(
         r#"
-        let under(use Hom((S: Type) => Back(Nat, S), (A: Type) => Fwd(Bool, A))) -> Nat =>
+        def under(use Hom((S: Type) => Back(Nat, S), (A: Type) => Fwd(Bool, A))) -> Nat =>
             over(back(), ones());
-        let beneath(
+        def beneath(
             @H: (Type, Type) -> Type,
             use Hom((S: Type) => Back(Nat, S), (X: Type) => H(Bool, X)),
         ) -> Nat => first(back(), fwd()) + second(fwd(), back());
@@ -285,7 +285,7 @@ fn two_awaited_witnesses_that_state_two_functions_name_none() {
             r#"
             concept Tag(F: (Type) -> Type): pub Type { tag: Nat }
             satisfy (@A: Type) -> Tag((S: Type) => Back(A, S)) { tag = 0 }
-            let count(@M: (Type) -> Type, @A: Type, ${premises}, m: M(A)) -> Nat => 5;
+            def count(@M: (Type) -> Type, @A: Type, ${premises}, m: M(A)) -> Nat => 5;
             print(Nat/to_str(count(back())))
             "#,
             premises
@@ -309,8 +309,8 @@ fn a_witness_may_state_its_value_twice_or_inside_an_argument() {
                 pure(a) => Both { a },
                 bind(m, next) => Both { next(m.0).0 },
             }
-            let start() -> ${region} => Both { 1 };
-            let step() -> ${region} =>
+            def start() -> ${region} => Both { 1 };
+            def step() -> ${region} =>
                 let n = start()!;
                 Both { n + 1 };
             print(Nat/to_str(step().0))
@@ -329,8 +329,8 @@ fn a_witness_may_state_its_value_twice_or_inside_an_argument() {
             pure(a) => Log { ([], a) },
             bind(m, next) => Log { ([], next(m.0.1).0.1) },
         }
-        let start() -> Log({List(Bool), Nat}) => Log { ([true], 4) };
-        let step() -> Log({List(Bool), Nat}) =>
+        def start() -> Log({List(Bool), Nat}) => Log { ([true], 4) };
+        def step() -> Log({List(Bool), Nat}) =>
             let n = start()!;
             Monad/pure(n + 1);
         print(Nat/to_str(step().0.1))
@@ -348,7 +348,7 @@ fn a_premise_states_the_function_of_a_family_that_is_a_parameter() {
     ] {
         let source = families(&fill!(
             r#"
-            let within(
+            def within(
                 @F: (Type, Type) -> Type,
                 use Monad((A: Type) => ${premise}),
                 m: ${region},
@@ -376,10 +376,10 @@ fn a_function_a_witness_states_is_taken_where_a_variable_of_the_scope_stands_bes
     ] {
         let declared = families(&fill!(
             r#"
-            let lone(@S: Type) -> ${at} => Monad/pure(1);
-            let within(@F: (Type) -> Type, @A: Type, m: F(A), use Monad(F)) -> F(A) => m;
-            let by(@S: Type, m: ${at}) -> ${at} => within(m);
-            let got: ${family} = by(lone());
+            def lone(@S: Type) -> ${at} => Monad/pure(1);
+            def within(@F: (Type) -> Type, @A: Type, m: F(A), use Monad(F)) -> F(A) => m;
+            def by(@S: Type, m: ${at}) -> ${at} => within(m);
+            def got: ${family} = by(lone());
             print(Nat/to_str(got.0))
             "#,
             at,
@@ -391,7 +391,7 @@ fn a_function_a_witness_states_is_taken_where_a_variable_of_the_scope_stands_bes
     let premise = |body: &str| {
         families(&fill!(
             r#"
-            let one(
+            def one(
                 @F: (Type, Type) -> Type,
                 @S: Type,
                 use Monad((A: Type) => F(S, A)),
@@ -423,9 +423,9 @@ fn an_argument_states_the_function_past_a_premise_over_another_family() {
     ] {
         let source = families(&fill!(
             r#"
-            let before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
-            let after(@F: (Type, Type) -> Type, _m: F(Bool, Nat), use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
-            let by(
+            def before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
+            def after(@F: (Type, Type) -> Type, _m: F(Bool, Nat), use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
+            def by(
                 @G: (Type, Type) -> Type,
                 b: Bool,
                 m: Fwd(Bool, Nat),
@@ -449,12 +449,12 @@ fn a_goal_over_a_family_open_beneath_its_binder_waits_for_the_argument_that_give
     ] {
         let source = families(&fill!(
             r#"
-            let before(
+            def before(
                 @F: (Type, Type) -> Type,
                 use Monad((A: Type) => ${premise}),
                 m: ${region},
             ) -> ${region} => m;
-            let after(
+            def after(
                 @F: (Type, Type) -> Type,
                 m: ${region},
                 use Monad((A: Type) => ${premise}),
@@ -475,7 +475,7 @@ fn a_goal_over_a_family_open_beneath_its_binder_waits_for_the_argument_that_give
 fn a_goal_over_a_family_nothing_gives_is_told_the_argument() {
     let report = error(&families(
         r#"
-        let inner(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
+        def inner(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
         print(Nat/to_str(inner()))
         "#,
     ));
@@ -495,8 +495,8 @@ fn a_goal_over_a_function_written_through_its_binder_is_one_over_the_function() 
     for function in ["F", "(X: Type) => F(X)"] {
         let source = families(&fill!(
             r#"
-            let within(@F: (Type) -> Type, @A: Type, _m: F(A), use Monad(${function})) -> Nat => 1;
-            let by(@S: Type, use Monad((X: Type) => Back(X, S)), v: Back(Nat, S)) -> Nat => within(v);
+            def within(@F: (Type) -> Type, @A: Type, _m: F(A), use Monad(${function})) -> Nat => 1;
+            def by(@S: Type, use Monad((X: Type) => Back(X, S)), v: Back(Nat, S)) -> Nat => within(v);
             print(Nat/to_str(by(back())))
             "#,
             function
@@ -516,8 +516,8 @@ fn a_function_beside_a_family_nothing_gives_is_guessed_at_last() {
             satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Fwd(S, A), (A: Type) => Fwd(T, A)) {
                 name = 1
             }
-            let one(n: Nat) -> Fwd(Bool, Nat) => Fwd { n };
-            let mapped(
+            def one(n: Nat) -> Fwd(Bool, Nat) => Fwd { n };
+            def mapped(
                 @F: (Type) -> Type,
                 @G: (Type, Type) -> Type,
                 @A: Type,
@@ -525,7 +525,7 @@ fn a_function_beside_a_family_nothing_gives_is_guessed_at_last() {
                 f: F(A),
                 k: (F(A)) -> G(Bool, A),
             ) -> Nat => 5;
-            let lone(
+            def lone(
                 @F: (Type) -> Type,
                 @G: (Type, Type) -> Type,
                 @A: Type,
@@ -577,7 +577,7 @@ fn a_function_waits_neither_for_itself_nor_for_one_that_waits_for_it() {
             witness,
             &fill!(
                 r#"
-                let flat(
+                def flat(
                     @F: (Type) -> Type,
                     @A: Type,
                     use Hom((X: Type) => F(F(X)), F),
@@ -594,7 +594,7 @@ fn a_function_waits_neither_for_itself_nor_for_one_that_waits_for_it() {
     let both = source(
         "(@S: Type, @T: Type) -> Hom((A: Type) => Fwd(S, A), (A: Type) => Fwd(T, List(A)))",
         r#"
-        let both(
+        def both(
             @F: (Type) -> Type,
             @G: (Type) -> Type,
             @A: Type,
@@ -617,7 +617,7 @@ fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
         families(&fill!(
             r#"
             concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
-            let ahead(
+            def ahead(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
                 @A: Type,
@@ -627,7 +627,7 @@ fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
                 f: F(A),
                 g: G(B),
             ) -> F(A) => f;
-            let behind(
+            def behind(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
                 @A: Type,
@@ -660,7 +660,7 @@ fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
 
         let premised = source(&fill!(
             r#"
-            let under(
+            def under(
                 use Hom((A: Type) => Fwd(Bool, A), (A: Type) => Back(List(A), Bool)),
                 use Hom((A: Type) => Back(A, Bool), (A: Type) => Fwd(Bool, List(A))),
                 use Hom((A: Type) => Fwd(A, Nat), (A: Type) => List(List(A))),
@@ -688,7 +688,7 @@ fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
             families(&fill!(
                 r#"
                 concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
-                let ahead(
+                def ahead(
                     @F: (Type) -> Type,
                     @G: (Type) -> Type,
                     @A: Type,
@@ -697,7 +697,7 @@ fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
                     f: F(A),
                     g: G(B),
                 ) -> F(A) => f;
-                let behind(
+                def behind(
                     @F: (Type) -> Type,
                     @G: (Type) -> Type,
                     @A: Type,
@@ -706,7 +706,7 @@ fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
                     g: G(B),
                     f: F(A),
                 ) -> F(A) => f;
-                let read_ahead(
+                def read_ahead(
                     @F: (Type) -> Type,
                     @G: (Type) -> Type,
                     @A: Type,
@@ -716,7 +716,7 @@ fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
                     g: G(B),
                     k: (F(A)) -> Nat,
                 ) -> Nat => k(f);
-                let read_behind(
+                def read_behind(
                     @F: (Type) -> Type,
                     @G: (Type) -> Type,
                     @A: Type,
@@ -726,7 +726,7 @@ fn a_premise_is_held_to_what_each_function_of_its_goal_is_given() {
                     f: F(A),
                     k: (F(A)) -> Nat,
                 ) -> Nat => k(f);
-                let under(${premises}) -> Nat =>
+                def under(${premises}) -> Nat =>
                     let first = ahead(back(), fwd()).0;
                     let second = behind(fwd(), back()).0;
                     let third = read_ahead(back(), fwd(), (p) => p.0);
@@ -762,7 +762,7 @@ fn a_premise_gives_the_function_a_variables_application_waits_for() {
         families(&fill!(
             r#"
             concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
-            let kept(
+            def kept(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
                 @A: Type,
@@ -771,7 +771,7 @@ fn a_premise_gives_the_function_a_variables_application_waits_for() {
                 f: F(A),
                 g: G(B),
             ) -> F(A) => f;
-            let under(@H: (Type, Type) -> Type, ${premises}, h: H(Bool, Nat)) -> Nat =>
+            def under(@H: (Type, Type) -> Type, ${premises}, h: H(Bool, Nat)) -> Nat =>
                 kept(back(), h).0;
             print("ok")
             "#,
@@ -793,7 +793,7 @@ fn a_premise_gives_the_function_a_type_with_an_index_last_waits_for() {
             r#"
             struct Row(A: Type, n: Nat): pub Type { A }
             concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
-            let kept(
+            def kept(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
                 @A: Type,
@@ -802,7 +802,7 @@ fn a_premise_gives_the_function_a_type_with_an_index_last_waits_for() {
                 f: F(A),
                 g: G(B),
             ) -> F(A) => f;
-            let under(
+            def under(
                 use Hom((A: Type) => Back(A, Bool), (X: Type) => /std/Option(Row(X, 3))),
                 f: Back(Nat, Bool),
                 g: ${given},
@@ -828,8 +828,8 @@ fn a_function_is_guessed_at_only_once_nothing_else_is_given() {
             satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Back(A, S), (A: Type) => Fwd(T, List(A))) {
                 name = 1
             }
-            let held() -> /std/Option(Fwd(Bool, Nat)) => /std/Option/some(fwd());
-            let ahead(
+            def held() -> /std/Option(Fwd(Bool, Nat)) => /std/Option/some(fwd());
+            def ahead(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
                 @H: (Type) -> Type,
@@ -840,7 +840,7 @@ fn a_function_is_guessed_at_only_once_nothing_else_is_given() {
                 g: H(G(B)),
                 k: (F(A)) -> Nat,
             ) -> Nat => k(f);
-            let behind(
+            def behind(
                 @F: (Type) -> Type,
                 @G: (Type) -> Type,
                 @H: (Type) -> Type,
@@ -872,13 +872,13 @@ fn a_premise_answers_a_goal_that_names_its_function_twice() {
         families(&fill!(
             r#"
             concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
-            let flat(
+            def flat(
                 @F: (Type) -> Type,
                 @A: Type,
                 use Hom(F, (X: Type) => F(List(X))),
                 m: F(A),
             ) -> Nat => 5;
-            let under(use Hom((A: Type) => Back(A, Bool), (A: Type) => ${second})) -> Nat =>
+            def under(use Hom((A: Type) => Back(A, Bool), (A: Type) => ${second})) -> Nat =>
                 flat(back());
             print("ok")
             "#,
@@ -896,7 +896,7 @@ fn a_premise_answers_a_goal_that_names_its_function_twice() {
 fn a_premise_that_does_not_fit_the_region_is_passed_over() {
     let declared = families(
         r#"
-        let swapped(
+        def swapped(
             use Monad((A: Type) => Fwd(A, Bool)),
             m: Fwd(Nat, List(Nat)),
         ) -> Fwd(Nat, List(Nat)) =>
@@ -910,7 +910,7 @@ fn a_premise_that_does_not_fit_the_region_is_passed_over() {
     let over = |premises: &str| {
         families(&fill!(
             r#"
-            let both(
+            def both(
                 @F: (Type, Type) -> Type,
                 ${premises},
                 m: F(Nat, List(Nat)),
@@ -936,7 +936,7 @@ fn the_nearer_of_two_premises_that_fit_says_which_argument_is_the_value() {
     let source = |farther: &str, nearer: &str, value: &str| {
         families(&fill!(
             r#"
-            let near(
+            def near(
                 @F: (Type, Type) -> Type,
                 use Monad((A: Type) => ${farther}),
                 use Monad((A: Type) => ${nearer}),
@@ -969,8 +969,8 @@ fn a_method_at_a_family_that_is_a_parameter_takes_the_premises_function() {
     let source = |premise: &str, region: &str, family: &str, made: &str| {
         families(&fill!(
             r#"
-            let made(@F: (Type, Type) -> Type${premise}) -> ${region} => Monad/pure(1);
-            let one() -> ${made} => made(@(A: Type, B: Type) => ${family}(A, B));
+            def made(@F: (Type, Type) -> Type${premise}) -> ${region} => Monad/pure(1);
+            def one() -> ${made} => made(@(A: Type, B: Type) => ${family}(A, B));
             print(Nat/to_str(one().0))
             "#,
             premise,

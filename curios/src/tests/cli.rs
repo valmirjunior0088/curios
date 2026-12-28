@@ -13,7 +13,7 @@ fn against(body: &str) -> String {
         use /std/{Cli, Bool, Option, Io, print}
         use /std/Cli/{Parsed}
 
-        let deps: Cli =
+        def deps: Cli =
             Cli/of(
                 Cli/group(
                     "deps",
@@ -33,7 +33,7 @@ fn against(body: &str) -> String {
 #[test]
 fn a_misspelled_name_is_refused_rather_than_answered() {
     let refused = against(
-        r#"pub let read(p: Parsed(deps.command)) -> Io({}) =>
+        r#"pub def read(p: Parsed(deps.command)) -> Io({}) =>
             Parsed/dispatch(p, [Parsed/on("add", (a) => let _port = Parsed/get(a, "prot"); Io/pure(()))]);"#,
     );
 
@@ -50,7 +50,7 @@ fn a_misspelled_name_is_refused_rather_than_answered() {
 #[test]
 fn a_misspelled_command_is_refused_rather_than_answered() {
     let refused = against(
-        r#"pub let read(p: Parsed(deps.command)) -> Io({}) =>
+        r#"pub def read(p: Parsed(deps.command)) -> Io({}) =>
             Parsed/dispatch(p, [Parsed/on("ad", (_) => Io/pure(())), Parsed/on("add", (_) => Io/pure(()))]);"#,
     );
 
@@ -67,7 +67,7 @@ fn a_misspelled_command_is_refused_rather_than_answered() {
 #[test]
 fn a_dispatch_that_leaves_a_command_out_is_refused_naming_it() {
     let refused =
-        against(r#"pub let read(p: Parsed(deps.command)) -> Io({}) => Parsed/dispatch(p, []);"#);
+        against(r#"pub def read(p: Parsed(deps.command)) -> Io({}) => Parsed/dispatch(p, []);"#);
 
     assert!(
         refused.contains("Parsed/Covered(")
@@ -83,7 +83,7 @@ fn a_duplicate_name_is_refused_where_it_is_written_by_its_problem() {
         r#"
         use /std/{Cli, Option, print}
 
-        let twice: Cli =
+        def twice: Cli =
             Cli/of(
                 Cli/leaf(
                     "serve",
@@ -110,7 +110,7 @@ fn a_default_its_reader_cannot_show_is_refused_where_it_is_written() {
         r#"
         use /std/{Cli, Option, print}
 
-        let unshown: Cli =
+        def unshown: Cli =
             Cli/of(
                 Cli/leaf(
                     "serve",
@@ -137,7 +137,7 @@ fn a_problem_beneath_a_group_refuses_the_group_where_it_is_written() {
         r#"
         use /std/{Cli, Option, print}
 
-        let deps: Cli =
+        def deps: Cli =
             Cli/of(
                 Cli/group(
                     "deps",
@@ -167,7 +167,7 @@ fn a_command_line_changed_into_one_with_problems_is_refused() {
         r#"
         use /std/{Cli, Option, print}
 
-        let serve: Cli = Cli { command = Cli/leaf("serve", "Serve", [], Cli/positionals([])), version = Option/none() };
+        def serve: Cli = Cli { command = Cli/leaf("serve", "Serve", [], Cli/positionals([])), version = Option/none() };
 
         Cli/main(serve, (_) => print("ran"))
         "#,
@@ -178,8 +178,8 @@ fn a_command_line_changed_into_one_with_problems_is_refused() {
         r#"
         use /std/{Cli, Option, print}
 
-        let serve: Cli = Cli { command = Cli/leaf("serve", "Serve", [], Cli/positionals([])), version = Option/none() };
-        let changed: Cli = Cli { ..serve, command = Cli/leaf("serve", "Serve", [Cli/flag("help", "Mine")], Cli/positionals([])) };
+        def serve: Cli = Cli { command = Cli/leaf("serve", "Serve", [], Cli/positionals([])), version = Option/none() };
+        def changed: Cli = Cli { ..serve, command = Cli/leaf("serve", "Serve", [Cli/flag("help", "Mine")], Cli/positionals([])) };
 
         Cli/main(changed, (_) => print("unreachable"))
         "#,
@@ -194,7 +194,7 @@ fn serve() -> Compiled {
         use /std/{Cli, Nat, Str, Option, print}
         use /std/Cli/{Parsed}
 
-        let serve: Cli =
+        def serve: Cli =
             Cli/of(
                 Cli/leaf(
                     "serve",
@@ -327,7 +327,7 @@ fn deps() -> Compiled {
         use /std/{Cli, Str, Option, Io, print}
         use /std/Cli/{Parsed}
 
-        let deps: Cli =
+        def deps: Cli =
             Cli/of(
                 Cli/group(
                     "deps",

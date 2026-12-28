@@ -12,7 +12,7 @@ fn a_call_through_a_parameter_bound_function_does_not_descend() {
         r#"
         use /std/{Nat}
 
-        let loop(P : Prop, n : Nat, again : (m : Nat) -> Nat, base : P) -> P =>
+        def loop(P : Prop, n : Nat, again : (m : Nat) -> Nat, base : P) -> P =>
             match n
             | 0 => base
             | k + 1 => loop(P, k, again, base)
@@ -34,7 +34,7 @@ fn the_library_recursion_on_a_bound_serves_a_proof() {
     let source = r#"
         use /std/{Nat, Str, Char, List, prove}
         use /std/Bool/{Holds}
-        let two_more(n: Nat) -> Holds(n < n + 2) =>
+        def two_more(n: Nat) -> Holds(n < n + 2) =>
             Nat/descend((k: Nat) => k, (k) => Holds(k < k + 2), (k, _) => prove(), n);
         /std/print(Str/of_char(List/get(@Char, ['a', 'b', 'c'], 1, @two_more(1))))
         "#;
@@ -46,10 +46,10 @@ fn the_library_recursion_on_a_bound_serves_a_proof() {
 fn the_library_recursion_on_a_bound_computes_at_a_dependent_family() {
     let source = r#"
         use /std/{Nat, Eq}
-        let Shape(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
-        let pick(n: Nat) -> Shape(n) =>
+        def Shape(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
+        def pick(n: Nat) -> Shape(n) =>
             Nat/descend((k: Nat) => k, Shape, (k, _) => match k | 0 => () | kp + 1 => kp end, n);
-        let _computed: Eq()(pick(5), 4) = Eq/refl();
+        def _computed: Eq()(pick(5), 4) = Eq/refl();
         /std/print(Nat/to_str(pick(5)))
         "#;
     assert_eq!(run(source), b"4");
@@ -67,7 +67,7 @@ fn a_hand_written_convoy_keeps_its_descent_visible() {
         | more(c: Byte, st: Scan, t: Bytes, rest: Utf8(step(c, st), t)): (st, 0x[c, ..t])
         end
 
-        let dv(s: Scan, @b: Bytes, d: Utf8(s, b)) -> Eq()(0, 0) =>
+        def dv(s: Scan, @b: Bytes, d: Utf8(s, b)) -> Eq()(0, 0) =>
             match d
             | stop() => Eq/refl()
             | more(c, st, t, rest) => ((r: Utf8(step(c, st), t)) => dv(step(c, st), r))(rest)
@@ -90,7 +90,7 @@ fn a_let_alias_keeps_its_descent_visible() {
         | more(c: Byte, st: Scan, t: Bytes, rest: Utf8(step(c, st), t)): (st, 0x[c, ..t])
         end
 
-        let dv(s: Scan, @b: Bytes, d: Utf8(s, b)) -> Eq()(0, 0) =>
+        def dv(s: Scan, @b: Bytes, d: Utf8(s, b)) -> Eq()(0, 0) =>
             match d
             | stop() => Eq/refl()
             | more(c, st, t, rest) => let r = rest; dv(step(c, st), r)
@@ -113,7 +113,7 @@ fn a_proof_over_a_dependent_hypothesis_descends() {
         | more(c: Byte, st: Scan, t: Bytes, rest: Utf8(step(c, st), t)): (st, 0x[c, ..t])
         end
 
-        let dv(s : Scan, @b : Bytes, d : Utf8(s, b)) -> Eq()(0, 0) =>
+        def dv(s : Scan, @b : Bytes, d : Utf8(s, b)) -> Eq()(0, 0) =>
             match s
             | lead() => match d | stop() => Eq/refl() | more(c, _, t, rest) => dv(step(c, Scan/lead()), rest) end
             | cont(_, _, _) => match d | more(c, _, _, rest) => dv(step(c, s), rest) end
@@ -133,9 +133,9 @@ fn a_member_named_only_in_its_own_goal_is_a_call_its_group_must_descend_on() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        pub let Const(_: True) -> Prop => True;
+        pub def Const(_: True) -> Prop => True;
 
-        pub let g(n: Nat) -> True =>
+        pub def g(n: Nat) -> True =>
             let held: Const(True/qed()) =
                 match n
                 | 0 => True/qed()
@@ -161,7 +161,7 @@ fn a_call_handing_back_a_lambdas_binder_does_not_descend() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        pub let again(n: Nat) -> True =>
+        pub def again(n: Nat) -> True =>
             ((x: Nat) =>
                 match x
                 | 0 => True/qed()
@@ -184,7 +184,7 @@ fn a_call_in_a_callback_descends_where_its_callee_applies_it_below() {
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
-        let has_zero(t : Rose) -> Bool =>
+        def has_zero(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || List/any(children, (c) => has_zero(c))
             end;
@@ -210,12 +210,12 @@ fn a_callback_its_callee_hands_on_is_graded_where_the_callee_applies_it() {
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
-        let any_kept(l : List(Rose), pred : (Rose) -> Bool) -> Bool =>
+        def any_kept(l : List(Rose), pred : (Rose) -> Bool) -> Bool =>
             match l
             | [] => false
             | [h, ..t] => pred(h) || List/any(t, pred)
             end;
-        let has_zero(t : Rose) -> Bool =>
+        def has_zero(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 0 || any_kept(children, (c) => has_zero(c))
             end;
@@ -237,18 +237,18 @@ fn a_callback_handed_past_a_members_parameters_is_graded_as_unrelated() {
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let hide(n: Nat, f: (Nat) -> True) -> True =>
+        def hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => wrap(n)((_) => True/qed())
             | k + 1 => f(k)
             end;
-        let wrap(m: Nat) -> ((Nat) -> True) -> True =>
+        def wrap(m: Nat) -> ((Nat) -> True) -> True =>
             match m
             | 0 => (g) => g(0)
             | k + 1 => (g) => hide(k, g)
             end;
 
-        let spin(n: Nat) -> True => hide(n, (c) => spin(c));
+        def spin(n: Nat) -> True => hide(n, (c) => spin(c));
 
         /std/print("ok")
         "#,
@@ -268,18 +268,18 @@ fn a_recursion_through_a_std_callback_is_graded_alike_by_both_checkers() {
         | node(label : Nat, children : List(Rose))
         end
 
-        let via_find(t : Rose) -> Bool =>
+        def via_find(t : Rose) -> Bool =>
             match t
             | node(label, children) =>
                 label == 0 || match List/find(children, (c) => via_find(c)) | some(_) => true | none() => false end
             end;
 
-        let via_take_while(t : Rose) -> Nat =>
+        def via_take_while(t : Rose) -> Nat =>
             match t
             | node(label, children) => label + List/length(List/take_while(children, (c) => via_take_while(c) == 0))
             end;
 
-        let via_traverse(t : Rose) -> Option(Nat) =>
+        def via_traverse(t : Rose) -> Option(Nat) =>
             match t
             | node(label, children) =>
                 match List/traverse(children, (c) => via_traverse(c))
@@ -320,10 +320,10 @@ fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_fo
         r#"
         use /std/{Nat, Bool}
 
-        let chained(n : Nat) -> Bool =>
+        def chained(n : Nat) -> Bool =>
             ((x : Nat) => match x | 0 => false | 5 => true | _ => chained(x - 1) end)(n);
 
-        let guarded(n : Nat) -> Bool =>
+        def guarded(n : Nat) -> Bool =>
             ((x : Nat) => match x == 0 | true => false | false => guarded(x - 1) end)(n);
 
         /std/print("ok")
@@ -355,22 +355,22 @@ fn a_let_over_a_variable_an_inversion_solves_is_graded_as_the_variable() {
         | c(k : Nat) : (k)
         end
 
-        let inlined(t : Nat, q : Q(t)) -> Bool =>
+        def inlined(t : Nat, q : Q(t)) -> Bool =>
             match q
             | c(k) => step(t)
             end;
-        let step(m : Nat) -> Bool =>
+        def step(m : Nat) -> Bool =>
             match m
             | 0 => false
             | j + 1 => inlined(j, Q/c(j))
             end;
 
-        let bound(t : Nat, q : Q(t)) -> Bool =>
+        def bound(t : Nat, q : Q(t)) -> Bool =>
             let u = t;
             match q
             | c(k) => hop(u)
             end;
-        let hop(m : Nat) -> Bool =>
+        def hop(m : Nat) -> Bool =>
             match m
             | 0 => false
             | j + 1 => bound(j, Q/c(j))
@@ -399,19 +399,19 @@ fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
         | s(p: U)
         end
 
-        let same(n : Nat) -> Nat => n;
+        def same(n : Nat) -> Nat => n;
 
-        let same_u(u : U) -> U => u;
+        def same_u(u : U) -> U => u;
 
-        let redex(n : Nat) -> Bool => match ((x : Nat) => x)(n) | 0 => false | k + 1 => redex(k) end;
+        def redex(n : Nat) -> Bool => match ((x : Nat) => x)(n) | 0 => false | k + 1 => redex(k) end;
 
-        let through(n : Nat) -> Bool => match same(n) | 0 => false | k + 1 => through(k) end;
+        def through(n : Nat) -> Bool => match same(n) | 0 => false | k + 1 => through(k) end;
 
-        let bound(n : Nat) -> Bool =>
+        def bound(n : Nat) -> Bool =>
             let here = (x : Nat) => x;
             match here(n) | 0 => false | k + 1 => bound(k) end;
 
-        let nominal(u : U) -> Bool => match same_u(u) | z() => false | s(p) => nominal(p) end;
+        def nominal(u : U) -> Bool => match same_u(u) | z() => false | s(p) => nominal(p) end;
 
         /std/print("ok")
         "#,
@@ -437,20 +437,20 @@ fn a_written_count_costs_the_reading_of_a_size_nothing() {
 
             struct Ball: Type { height: Int, speed: Int }
 
-            let fall(b: Ball) -> Ball =>
+            def fall(b: Ball) -> Ball =>
                 match b.height + b.speed < +0
                 | true => Ball { height = +0, speed = +0 - b.speed * +9 / +10 }
                 | false => Ball { height = b.height + b.speed, speed = b.speed - +1 }
                 end;
 
-            let after(steps: Nat, b: Ball) -> Ball =>
+            def after(steps: Nat, b: Ball) -> Ball =>
                 match steps | 0 => b | k + 1 => after(k, fall(b)) end;
 
-            let also: (Nat, Ball) -> Ball = after;
+            def also: (Nat, Ball) -> Ball = after;
 
-            let through(step: (Nat, Ball) -> Ball, steps: Nat, b: Ball) -> Ball => step(steps, b);
+            def through(step: (Nat, Ball) -> Ball, steps: Nat, b: Ball) -> Ball => step(steps, b);
 
-            let play(b: Ball) -> Io({}) =>
+            def play(b: Ball) -> Io({}) =>
                 let () = print(Int/to_str(b.height))!;
                 play(${goes_on});
 
@@ -467,10 +467,10 @@ fn a_written_count_costs_the_reading_of_a_size_nothing() {
             r#"
             use /std/{Nat, List, Option, Io, print}
 
-            let next(cells: List(Nat), i: Nat) -> Nat =>
+            def next(cells: List(Nat), i: Nat) -> Nat =>
                 match List/try_get(cells, i) | some(cell) => cell + 1 | none() => 0 end;
 
-            let live(cells: List(Nat)) -> Io({}) =>
+            def live(cells: List(Nat)) -> Io({}) =>
                 let () = print("x")!;
                 live(List/map(List/range(0, ${count}), (i) => next(cells, i)));
 
@@ -502,9 +502,9 @@ fn a_recursion_an_argument_calls_is_not_run_to_learn_its_size() {
         r#"
         use /std/{Nat}
 
-        let down(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => down(n - 1, j) end;
+        def down(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => down(n - 1, j) end;
 
-        let g(n: Nat) -> Nat => match n | 0 => 7 | _ => g(n - 2) end;
+        def g(n: Nat) -> Nat => match n | 0 => 7 | _ => g(n - 2) end;
 
         /std/print(Nat/to_str(g(5)))
         "#,
@@ -521,9 +521,9 @@ fn a_recursion_a_guard_calls_is_run_to_rule_zero_out() {
         r#"
         use /std/{Nat, Bool}
 
-        let even(n: Nat) -> Bool => match n | 0 => true | k + 1 => Bool/not(even(k)) end;
+        def even(n: Nat) -> Bool => match n | 0 => true | k + 1 => Bool/not(even(k)) end;
 
-        let h(n: Nat) -> Nat => match even(n) | true => 0 | false => h(n - 1) end;
+        def h(n: Nat) -> Nat => match even(n) | true => 0 | false => h(n - 1) end;
 
         /std/print(Nat/to_str(h(3)))
         "#,
@@ -550,12 +550,12 @@ fn over_sixteen_fields(recursion: &str, begun: &str) -> String {
 
         struct S: Type { ${fields} }
 
-        let step(s: S) -> S => S { ${stepped} };
-        let four(s: S) -> S => step(step(step(step(s))));
-        let sixteen(s: S) -> S => four(four(four(four(s))));
-        let far(s: S) -> S => sixteen(sixteen(sixteen(sixteen(s))));
+        def step(s: S) -> S => S { ${stepped} };
+        def four(s: S) -> S => step(step(step(step(s))));
+        def sixteen(s: S) -> S => four(four(four(four(s))));
+        def far(s: S) -> S => sixteen(sixteen(sixteen(sixteen(s))));
 
-        let start: S = S { ${started} };
+        def start: S = S { ${started} };
 
         ${recursion}
 
@@ -576,11 +576,11 @@ fn over_sixteen_fields(recursion: &str, begun: &str) -> String {
 #[test]
 fn a_state_is_worked_out_once_for_all_its_fields() {
     let whole = declaration_cost(&over_sixteen_fields(
-        "let turning(s: S) -> Io({}) => let () = print(\"x\")!; turning(far(s));",
+        "def turning(s: S) -> Io({}) => let () = print(\"x\")!; turning(far(s));",
         "turning(start)",
     ));
     let one = declaration_cost(&over_sixteen_fields(
-        "let turning(s: S, _x: Nat) -> Io({}) => let () = print(\"x\")!; turning(s, far(s).f0);",
+        "def turning(s: S, _x: Nat) -> Io({}) => let () = print(\"x\")!; turning(s, far(s).f0);",
         "turning(start, 0)",
     ));
 
@@ -604,7 +604,7 @@ fn a_state_every_arm_hands_on_is_worked_out_once() {
             .join(" ");
         let (elaborator, certifier) = declaration_cost(&over_sixteen_fields(
             &format!(
-                "let turning(s: S, op: Nat) -> Nat => let next = far(s); match op {arms} | _ => next.f0 end;"
+                "def turning(s: S, op: Nat) -> Nat => let next = far(s); match op {arms} | _ => next.f0 end;"
             ),
             "print(Nat/to_str(turning(start, 99)))",
         ));
@@ -632,7 +632,7 @@ fn a_closed_argument_over_a_long_list_is_read_within_the_budget() {
         r#"
         use /std/{Nat, List}
 
-        let go(k: Nat, seen: Nat) -> Nat =>
+        def go(k: Nat, seen: Nat) -> Nat =>
             match k
             | 0 => seen
             | j + 1 => go(j, List/fold([${items}], 0, (item, held) => (held * 31 + item) % 1000003))

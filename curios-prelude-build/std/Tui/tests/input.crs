@@ -2,19 +2,19 @@
 use /std/{Nat, Bytes, Bool, List, Option, Test, Tty}
 use /std/Tui/{Key, Input, Reply, Mode}
 
-let inputs(b: Bytes) -> List(Input) =>
+def inputs(b: Bytes) -> List(Input) =>
     Input/decode(b).inputs;
 
-let k(code: Key/Code) -> Input =>
+def k(code: Key/Code) -> Input =>
     Input/key(Key/plain(code));
 
-let begun: Input =
+def begun: Input =
     Input/paste(Input/Paste/begun());
 
-let ended: Input =
+def ended: Input =
     Input/paste(Input/Paste/ended());
 
-let piece(b: Bytes) -> Input =>
+def piece(b: Bytes) -> Input =>
     Input/paste(Input/Paste/piece(b));
 
 test a_printable_byte_is_its_character =>
@@ -149,7 +149,7 @@ test an_open_paste_holds_only_what_may_be_its_end =>
         told(0x[0x1B], [], 0x[0x1B])]);
 
 -- `inputs` with the pieces of a paste that stand together put into one: what a paste comes to however it was cut.
-let whole(inputs: List(Input)) -> List(Input) =>
+def whole(inputs: List(Input)) -> List(Input) =>
     match inputs
     | [paste(piece(a)), paste(piece(b)), ..more] => whole([piece(0x[..a, ..b]), ..more])
     | [one, ..more] => [one, ..whole(more)]
@@ -157,7 +157,7 @@ let whole(inputs: List(Input)) -> List(Input) =>
     end;
 
 -- What `bytes` decode to one at a time, each after what the decode before it left.
-let fed(bytes: Bytes, held: Bytes, pasting: Bool) -> List(Input) =>
+def fed(bytes: Bytes, held: Bytes, pasting: Bool) -> List(Input) =>
     match bytes
     | 0x[] => []
     | 0x[byte, ..more] =>
@@ -182,7 +182,7 @@ test a_paste_read_a_byte_at_a_time_is_the_same_paste =>
             k(Key/Code/char('q'))]);
 
 -- `gathered` with `held` what has come of the paste open there, none where none is.
-let gathered_from(inputs: List(Input), held: Option(Bytes)) -> List(Bytes) =>
+def gathered_from(inputs: List(Input), held: Option(Bytes)) -> List(Bytes) =>
     match inputs
     | [] => []
     | [paste(told), ..more] =>
@@ -195,7 +195,7 @@ let gathered_from(inputs: List(Input), held: Option(Bytes)) -> List(Bytes) =>
     end;
 
 -- What a program wanting whole pastes is given over `inputs`, each paste as its bytes.
-let gathered(inputs: List(Input)) -> List(Bytes) =>
+def gathered(inputs: List(Input)) -> List(Bytes) =>
     gathered_from(inputs, Option/none());
 
 -- A paste is its pieces in their order, an empty one a paste as well; one cut, and a piece or an end with no beginning before it, are none, and leave nothing to the paste after them.
@@ -264,7 +264,7 @@ test a_cut_character_holds_no_byte_that_is_not_its_own =>
         read(0x[0xF0, 0x9F], [], 0x[0xF0, 0x9F])]);
 
 -- What a cut leaves is read again with the next chunk, so an input read in any two pieces decodes as it does whole, a paste's text in the pieces the cut makes of it.
-let cut_anywhere(b: Bytes) -> Test({}) =>
+def cut_anywhere(b: Bytes) -> Test({}) =>
     let uncut = Input/decode(b);
     Test/all(
         List/map(
@@ -316,7 +316,7 @@ test flush_reads_what_may_have_begun_a_sequence_as_a_key =>
             [k(Key/Code/escape()), k(Key/Code/char('[')), k(Key/Code/char('1'))])]);
 
 -- `rest` is a suffix of the input: nothing is invented and nothing before the cut is kept. An open claim rather than a test, because the certifier does not settle it — the declaration below states it over the inputs whose branches it is worth stating over.
-let rest_is_a_suffix(b: Bytes) -> Test({}) =>
+def rest_is_a_suffix(b: Bytes) -> Test({}) =>
     let read = Input/decode(b);
     let cut = Bytes/length(b) - Bytes/length(read.rest);
     match Bool/holds(cut <= Bytes/length(b))

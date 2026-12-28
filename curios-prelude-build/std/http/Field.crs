@@ -1,10 +1,10 @@
 --- A field's name: a token.
 pub mod Name
-pub use Name/{let Name}
+pub use Name/{def Name}
 
 --- A field's value: octets, none of them a control octet but the tab.
 pub mod Value
-pub use Value/{let Value}
+pub use Value/{def Value}
 
 use /std/{Str, Bytes, Byte, Nat, Bool, List, Option, Spell}
 use /std/ops/{Eql}
@@ -32,7 +32,7 @@ satisfy Spell(Field) {
 }
 
 --- The field the literals `name`, lowercase, and `value` spell.
-pub let of(
+pub def of(
     name: Str,
     value: Str,
     @token: Holds(Name/is_name(name)),
@@ -41,17 +41,17 @@ pub let of(
     Field { name = Name { text = name }, value = Value/of_str(value) };
 
 --- The field `name` and `value` make, or `none` where the name is no token or an octet of the value may not stand in one.
-pub let read(name: Str, value: Bytes) -> Option(Field) =>
+pub def read(name: Str, value: Bytes) -> Option(Field) =>
     let n = Name/try_of_str(name)!;
     let v = Value/try_of_bytes(value)!;
     Option/some(Field { name = n, value = v });
 
 --- The value of the first of `fields` named `name`, compared without case, or `none`.
-pub let find(fields: List(Field), name: Str) -> Option(Value) =>
+pub def find(fields: List(Field), name: Str) -> Option(Value) =>
     Option/map(List/find(fields, (f: Field) => Name/is(f.name, name)), (f: Field) => f.value);
 
 -- `pieces` at `at`: the piece being read begins at `from`, inside a quoted string where `quoted`, past a backslash there where `escaped`, and `found` holds the pieces before it, last first.
-let pieces_from(
+def pieces_from(
     b: Bytes,
     from: Nat,
     at: Nat,
@@ -75,11 +75,11 @@ let pieces_from(
     end;
 
 -- The pieces of a list between its commas, a comma inside a quoted string being its member's (RFC 9110 §5.6.4).
-let pieces(b: Bytes) -> List(Bytes) =>
+def pieces(b: Bytes) -> List(Bytes) =>
     pieces_from(b, 0, 0, false, false, []);
 
 --- The members of the lists the `fields` named `name` hold, every line's in order, as RFC 9110 §5.2 joins the lines of one name: each without the whitespace around it, the empty ones left out as §5.6.1 has a recipient do, and a comma inside a quoted string left to its member.
-pub let members(fields: List(Field), name: Str) -> List(Bytes) =>
+pub def members(fields: List(Field), name: Str) -> List(Bytes) =>
     List/filter(
         List/flatten(
             List/map(
@@ -88,13 +88,13 @@ pub let members(fields: List(Field), name: Str) -> List(Bytes) =>
         (member) => Bytes/length(member) != 0);
 
 --- The field as its line on the wire: the name, a colon and a space, the value, and the line's end.
-pub let line(f: Field) -> Bytes =>
+pub def line(f: Field) -> Bytes =>
     line_of(f.name, f.value.bytes);
 
 --- The line of a field named `name` whose value is the octets `value`: what [`line`] writes of a field, and what a renderer writes of a field it owns, whose value it computes.
-pub let line_of(name: Name, value: Bytes) -> Bytes =>
+pub def line_of(name: Name, value: Bytes) -> Bytes =>
     0x[..Str/to_bytes(name.text), ':', ' ', ..value, '\r', '\n'];
 
 --- The lines of the `fields` whose name `owned` does not claim, in order: what a renderer writes of a caller's fields beside the ones it writes itself.
-pub let lines(fields: List(Field), owned: (Name) -> Bool) -> Bytes =>
+pub def lines(fields: List(Field), owned: (Name) -> Bool) -> Bytes =>
     Bytes/flatten(List/map(List/filter(fields, (f: Field) => Bool/not(owned(f.name))), line));

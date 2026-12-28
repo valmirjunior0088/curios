@@ -11,10 +11,10 @@ fn reads(tail: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Option, Result, Show, Io, print, Proc}
-        let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let line(found: Option(Bytes)) -> Str =>
+        def text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
+        def line(found: Option(Bytes)) -> Str =>
             match found | some(b) => text(b) | none() => "<end>" end;
-        let reads(input: Io/Reader(Proc/Input)) -> Io/Try(Io/Error, Str) =>
+        def reads(input: Io/Reader(Proc/Input)) -> Io/Try(Io/Error, Str) =>
             let a = Io/Reader/line(input)!;
             let b = Io/Reader/line(input)!;
             let c = Io/Reader/until(input, ',')!;
@@ -26,9 +26,9 @@ fn reads(tail: &str) -> String {
                 Str/join(
                     [line(a), line(b), text(c.bytes), text(d.bytes), line(e), text(f), line(g)],
                     "|"));
-        let said(outcome: Result(Io/Error, Str)) -> Io({}) =>
+        def said(outcome: Result(Io/Error, Str)) -> Io({}) =>
             match outcome | success(read) => print(read) | failure(why) => print(Show/show(why)) end;
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             ${tail};
         main()
         "#,
@@ -42,7 +42,7 @@ const WIRE: &str = r#"
     use /std/time/{Duration}
     use /std/ops/{Monad}
     struct Wire: Type { Channel(Bytes) }
-    let next(w: Wire) -> Io/Try(Io/Error, Io/Chunk) =>
+    def next(w: Wire) -> Io/Try(Io/Error, Io/Chunk) =>
         let got = Channel/take(w.0)!;
         match got
         | none() => Io/Try/pure(Io/Chunk/ended())
@@ -55,8 +55,8 @@ const WIRE: &str = r#"
     satisfy Io/Read(Wire) {
         read(w, n) => next(w),
     }
-    let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
-    let line(read: Result(Io/Error, Option(Bytes))) -> Str =>
+    def text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
+    def line(read: Result(Io/Error, Option(Bytes))) -> Str =>
         match read
         | success(some(b)) => text(b)
         | success(none()) => "<end>"
@@ -67,7 +67,7 @@ const WIRE: &str = r#"
 /// A stream of a program's own that fails where the program says: a read of it takes the next of what was sent on its channel, bytes or a failure, and it ends once the channel is finished.
 const BROKEN: &str = r#"
     struct Broken: Type { Channel(Result(Io/Error, Bytes)) }
-    let after(b: Broken) -> Io/Try(Io/Error, Io/Chunk) =>
+    def after(b: Broken) -> Io/Try(Io/Error, Io/Chunk) =>
         let got = Channel/take(b.0)!;
         match got
         | none() => Io/Try/pure(Io/Chunk/ended())
@@ -129,7 +129,7 @@ fn the_named_reads_answer_alike_over_every_cut_of_their_input() {
 fn a_line_a_deadline_abandons_is_read_whole_by_the_next_read() {
     let source = fill!(
         r#"${WIRE}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let sent = Channel/new(@Bytes, 4)!;
             let input = Io/Reader/new(Wire { sent })!;
             let _ = Channel/try_push(sent, Str/to_bytes("ab"))!;
@@ -157,7 +157,7 @@ fn a_line_a_deadline_abandons_is_read_whole_by_the_next_read() {
 fn a_line_read_past_its_deadline_without_waiting_is_answered() {
     let source = fill!(
         r#"${WIRE}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let sent = Channel/new(@Bytes, 4)!;
             let input = Io/Reader/new(Wire { sent })!;
             let _ = Channel/try_push(sent, Str/to_bytes("ab\ncd\n"))!;
@@ -182,8 +182,8 @@ fn a_line_read_past_its_deadline_without_waiting_is_answered() {
 fn a_refusal_past_the_bound_leaves_the_bytes_held() {
     let source = r#"
         use /std/{Str, Bytes, Option, Result, Show, Io, print, Proc}
-        let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let entry() -> /std/Io({}) =>
+        def text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
+        def entry() -> /std/Io({}) =>
             let input = Io/Reader/within(Proc/stdin, 4)!;
             let refused = Io/Try/run(Io/Reader/line(input))!;
             let _ = print(match refused | success(_) => "read" | failure(why) => Show/show(why) end)!;
@@ -215,10 +215,10 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
     ] {
         let source = fill!(
             r#"${WIRE}
-            let reading(input: Io/Reader(Wire)) -> Io({}) =>
+            def reading(input: Io/Reader(Wire)) -> Io({}) =>
                 let read = Io/Try/run(Io/Reader/line(input))!;
                 print(Str/flatten(["<", line(read), ">"]));
-            let both_read(s: Io/Scope) -> Io({}) =>
+            def both_read(s: Io/Scope) -> Io({}) =>
                 let sent = Channel/new(@Bytes, 4)!;
                 let input = Io/Reader/new(Wire { sent })!;
                 let _ = Channel/try_push(sent, Str/to_bytes("${before}"))!;
@@ -256,18 +256,18 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
 fn bytes_left_by_a_piece_wake_a_branch_waiting_on_the_reader() {
     let source = fill!(
         r#"${WIRE}
-        let led((): {}, held: Bytes) -> Io/Reader/Step(held, {}, {}, Bytes) =>
+        def led((): {}, held: Bytes) -> Io/Reader/Step(held, {}, {}, Bytes) =>
             match held
             | 0x['b', .._] => Io/Reader/Step/took(0x['b'], 1)
             | _ => Io/Reader/Step/more(())
             end;
-        let reading(input: Io/Reader(Wire)) -> Io({}) =>
+        def reading(input: Io/Reader(Wire)) -> Io({}) =>
             let read = Io/Try/run(Io/Reader/take(input, led, ()))!;
             print(match read | success(found) => text(found) | failure(_) => "unread" end);
-        let one_cut(input: Io/Reader(Wire)) -> Io({}) =>
+        def one_cut(input: Io/Reader(Wire)) -> Io({}) =>
             let _ = Io/Try/run(Io/Reader/exactly(input, 1))!;
             Io/pure(());
-        let both_read(s: Io/Scope) -> Io({}) =>
+        def both_read(s: Io/Scope) -> Io({}) =>
             let sent = Channel/new(@Bytes, 4)!;
             let input = Io/Reader/new(Wire { sent })!;
             let _ = Channel/try_push(sent, Str/to_bytes("ab"))!;
@@ -296,13 +296,13 @@ fn a_line_is_read_as_text_or_refused_where_it_is_none() {
     run_text(
         r#"
         use /std/{Str, Option, Result, Show, Io, print, Proc}
-        let said(read: Result(Io/Error, Option(Str))) -> Str =>
+        def said(read: Result(Io/Error, Option(Str))) -> Str =>
             match read
             | success(some(text)) => text
             | success(none()) => "<end>"
             | failure(why) => Show/show(why)
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let input = Io/Reader/new(Proc/stdin)!;
             let a = Io/Try/run(Io/Reader/line_text(input))!;
             let b = Io/Try/run(Io/Reader/line_text(input))!;
@@ -345,12 +345,12 @@ fn a_failure_reaches_every_branch_on_a_reader() {
         let source = fill!(
             r#"${WIRE}
             ${BROKEN}
-            let named(read: Result(Io/Error, Option(Bytes))) -> Str =>
+            def named(read: Result(Io/Error, Option(Bytes))) -> Str =>
                 match read | success(none()) => "end" | _ => line(read) end;
-            let reading(input: Io/Reader(Broken)) -> Io({}) =>
+            def reading(input: Io/Reader(Broken)) -> Io({}) =>
                 let read = Io/Try/run(Io/Reader/line(input))!;
                 print(Str/flatten(["<", named(read), ">"]));
-            let program() -> Io({}) =>
+            def program() -> Io({}) =>
                 let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
                 let input = Io/Reader/new(Broken { sent })!;
                 let feed() -> Io({}) =>
@@ -390,12 +390,12 @@ fn a_branch_woken_by_a_failure_answers_it_and_asks_its_piece_nothing() {
         let source = fill!(
             r#"${WIRE}
             ${BROKEN}
-            let arrived(come: Bool, held: Bytes) -> Io/Reader/Step(held, Bool, {}, Bytes) =>
+            def arrived(come: Bool, held: Bytes) -> Io/Reader/Step(held, Bool, {}, Bytes) =>
                 match come
                 | false => Io/Reader/Step/more(true)
                 | true => Io/Reader/Step/took(held, Bytes/length(held))
                 end;
-            let reading(input: Io/Reader(Broken)) -> Io({}) =>
+            def reading(input: Io/Reader(Broken)) -> Io({}) =>
                 let read = Io/Try/run(Io/Reader/take(input, arrived, false))!;
                 print(
                     match read
@@ -404,7 +404,7 @@ fn a_branch_woken_by_a_failure_answers_it_and_asks_its_piece_nothing() {
                     | failure(failed(_, _)) => "<failed>"
                     | failure(refused(_)) => "<refused>"
                     end);
-            let program() -> Io({}) =>
+            def program() -> Io({}) =>
                 let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
                 let input = Io/Reader/new(Broken { sent })!;
                 let feed() -> Io({}) =>
@@ -437,7 +437,7 @@ fn a_failure_is_answered_by_every_later_read() {
         let source = fill!(
             r#"${WIRE}
             ${BROKEN}
-            let program() -> Io({}) =>
+            def program() -> Io({}) =>
                 let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
                 let input = Io/Reader/new(Broken { sent })!;
                 let _ = Channel/try_push(sent, Result/success(Str/to_bytes("par")))!;
@@ -467,7 +467,7 @@ fn a_stream_is_read_on_after_a_failure_through_another_reader() {
     let source = fill!(
         r#"${WIRE}
         ${BROKEN}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
             let stream = Broken { sent };
             let input = Io/Reader/new(stream)!;

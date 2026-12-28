@@ -157,7 +157,7 @@ fn a_report_is_a_block_closed_by_its_own_place() {
 /// A declaration's block closes on its place and shows none of its code, which follows the block whole; its ways out stand above the close as every report's do.
 #[test]
 fn a_declarations_block_closes_on_its_place_with_no_pane() {
-    let source = Source::held("lib.crs", "pub let a = 1;\n");
+    let source = Source::held("lib.crs", "pub def a = 1;\n");
     let label = Span::new(source, 8, 9);
 
     let report = Report::at(label, "/lib/a")
@@ -186,7 +186,7 @@ fn a_listings_block_hangs_each_entry_on_its_trunk() {
     .trying("curios wonder --name /lib/shapes/area");
     let entries = [
         "pub induct Shape: pub Type\n| circle(Nat)\nend".to_string(),
-        "pub let area(shape: Shape) -> Nat".to_string(),
+        "pub def area(shape: Shape) -> Nat".to_string(),
     ];
 
     assert_eq!(
@@ -197,7 +197,7 @@ fn a_listings_block_hangs_each_entry_on_its_trunk() {
             "├─ pub induct Shape: pub Type\n",
             "│  | circle(Nat)\n",
             "│  end\n",
-            "├─ pub let area(shape: Shape) -> Nat\n",
+            "├─ pub def area(shape: Shape) -> Nat\n",
             "├─ try; curios wonder --name /lib/shapes/area\n",
             "└─ [module] /lib/shapes",
         )
@@ -207,7 +207,7 @@ fn a_listings_block_hangs_each_entry_on_its_trunk() {
 /// A block whose entries show what it is about quotes no code at its own place, and the same block with none quotes it.
 #[test]
 fn a_block_quotes_its_place_only_where_no_entry_shows_it() {
-    let text = "let point: {along: Nat};\n";
+    let text = "def point: {along: Nat};\n";
     let at = text.find("along").unwrap();
     let place = Span::new(Source::held("lib.crs", text), at, at + 5);
     let report = Report::about(About::Place(place), Said::line("along")).stating("a field");
@@ -230,7 +230,7 @@ fn a_block_quotes_its_place_only_where_no_entry_shows_it() {
             "along\n",
             "│  a field\n",
             "│\n",
-            "│  1 │ let point: {along: Nat};\n",
+            "│  1 │ def point: {along: Nat};\n",
             "│    │             ^^^^^\n",
             "│\n",
             "└─ [field] lib.crs:1:13",

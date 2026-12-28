@@ -1,39 +1,39 @@
-pub use /sys/{let Bool}
+pub use /sys/{def Bool}
 pub use /sys/Bool/{False, Holds}
 
 --- The proposition that always holds, with its proof.
 pub mod True
-pub use True/{let True}
+pub use True/{def True}
 
 --- Conjunction, with what a proof of one holds of its halves.
 pub mod and
-pub use and/{let and}
+pub use and/{def and}
 
 --- Disjunction, with what makes one hold.
 pub mod or
-pub use or/{let or}
+pub use or/{def or}
 
 --- Exclusive disjunction, which `!=` is at `Bool`.
 pub mod xor
-pub use xor/{let xor}
+pub use xor/{def xor}
 
 --- Whether two decisions are one.
 pub mod eql
-pub use eql/{let eql}
+pub use eql/{def eql}
 
 use /std/{Str, Option, Eq, Show, Spell, Ordering, Hash}
 use /std/ops/{Cmp, Ord, Eql, Or, And}
 
 --- The other value.
-pub let not(b: Bool) -> Bool =>
+pub def not(b: Bool) -> Bool =>
     match b | true => false | false => true end;
 
 --- `true` or `false`, as written.
-pub let to_str(b: Bool) -> Str =>
+pub def to_str(b: Bool) -> Str =>
     match b | true => "true" | false => "false" end;
 
 --- The value `to_str` writes, or `none` for any other text.
-pub let try_of_str(s: Str) -> Option(Bool) =>
+pub def try_of_str(s: Str) -> Option(Bool) =>
     match s
     | "true" => Option/some(true)
     | "false" => Option/some(false)
@@ -41,11 +41,11 @@ pub let try_of_str(s: Str) -> Option(Bool) =>
     end;
 
 --- The procedure that decides `Holds(b)`: `some` of the proof where `b` holds, `none` where it does not. What every procedure deciding a bound answers, `Int/non_neg` and `Date/try_of`'s among them.
-pub let holds(b: Bool) -> Option(Holds(b)) =>
+pub def holds(b: Bool) -> Option(Holds(b)) =>
     match b | true => Option/some(True/qed()) | false => Option/none() end;
 
 -- By cases on both, `eql` reducing at each.
-let eq_of_eql(a: Bool, b: Bool, h: Holds(eql(a, b))) -> Eq()(a, b) =>
+def eq_of_eql(a: Bool, b: Bool, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     match a
     | true =>
         match b
@@ -85,7 +85,7 @@ satisfy Spell(Bool) {
 }
 
 --- `false` below `true`.
-pub let ord(a: Bool, b: Bool) -> Ordering =>
+pub def ord(a: Bool, b: Bool) -> Ordering =>
     match (a, b)
     | (false, false) | (true, true) => Ordering/eq()
     | (false, true) => Ordering/lt()

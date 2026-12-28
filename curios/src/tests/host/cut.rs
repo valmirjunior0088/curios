@@ -21,14 +21,14 @@ fn raced(imports: &str, action: &str) -> String {
         r#"
         use /std/{Nat, List, Io, Proc, print}
         ${imports}
-        let action() -> Io/Try(Io/Error, {}) =>
+        def action() -> Io/Try(Io/Error, {}) =>
             ${action};
-        let cutter(k: Nat) -> Io({}) =>
+        def cutter(k: Nat) -> Io({}) =>
             match k
             | 0 => Io/pure(())
             | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
             end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let arguments = Proc/args()!;
             let ended =
                 Io/select([
@@ -106,16 +106,16 @@ fn leaves_nothing(making: &str) {
     let source = fill!(
         r#"
         use /std/{Nat, List, Io, Proc, Path, File, Result, fs, print}
-        let cutter(k: Nat) -> Io({}) =>
+        def cutter(k: Nat) -> Io({}) =>
             match k
             | 0 => Io/pure(())
             | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
             end;
-        let making() -> Io/Try(Io/Error, {}) =>
+        def making() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let _ = ${making}!;
                 Io/Try/pure(()));
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let arguments = Proc/args()!;
             let () =
                 Io/select([
@@ -164,15 +164,15 @@ fn a_read_of_a_file_that_is_cut_takes_nothing() {
         use /std/{Nat, List, Bytes, Io, Proc, Path, File}
         use /std/Bool/{Holds}
         use /std/ops/{Monad}
-        let cutter(k: Nat) -> Io({}) =>
+        def cutter(k: Nat) -> Io({}) =>
             match k
             | 0 => Io/pure(())
             | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
             end;
-        let next(f: File/Source, n: Nat, @positive: Holds(0 < n)) -> Io(Bytes) =>
+        def next(f: File/Source, n: Nat, @positive: Holds(0 < n)) -> Io(Bytes) =>
             let read = Io/Try/run(Io/read(f, n, @positive))!;
             Io/pure(match read | success(bytes(b)) => b | _ => 0x[] end);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let arguments = Proc/args()!;
             let _ =
                 Io/Try/run(Io/Try/scope((s) =>
@@ -281,13 +281,13 @@ fn a_connect_that_is_cut_keeps_nothing_in_a_scope_that_goes_on() {
         use /std/{Io}
         use /std/tcp/{Socket, Port}
         use /std/time/{Duration}
-        let connecting(s: Io/Scope) -> Io/Try(Io/Error, Socket) =>
+        def connecting(s: Io/Scope) -> Io/Try(Io/Error, Socket) =>
             Socket/connect(s, "example.com", Port/of(80), Duration/zero);
-        let twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
+        def twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
             let _ = Io/timeout(Duration/of_millis(5), Io/Try/run(connecting(s)))!;
             let c = connecting(s)!;
             Io/write(c, 0x[0x61]);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             Io/bind(Io/Try/run(Io/Try/scope((s) => twice(s))), (_) => Io/pure(()));
         program()
         "#,
@@ -334,13 +334,13 @@ fn a_timeout_closes_every_address_under_way() {
         use /std/{Str, Io}
         use /std/tcp/{Socket, Port}
         use /std/time/{Duration}
-        let connecting(s: Io/Scope, host: Str) -> Io/Try(Io/Error, Socket) =>
+        def connecting(s: Io/Scope, host: Str) -> Io/Try(Io/Error, Socket) =>
             Socket/connect(s, host, Port/of(80), Duration/of_millis(250));
-        let twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
+        def twice(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
             let _ = Io/timeout(Duration/of_millis(300), Io/Try/run(connecting(s, "silent.example")))!;
             let c = connecting(s, "example.com")!;
             Io/write(c, 0x[0x61]);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             Io/bind(Io/Try/run(Io/Try/scope((s) => twice(s))), (_) => Io/pure(()));
         program()
         "#,
@@ -369,18 +369,18 @@ fn a_timeout_closes_every_address_under_way() {
 const CONNECTION_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
     use /std/tcp/{Socket, Port}
-    let ending(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
+    def ending(s: Io/Scope) -> Io/Try(Io/Error, {}) =>
         let c = Socket/connect(s, "example.com", Port/of(80), /std/time/Duration/zero)!;
         let () = Io/write(c, 0x[0x61])!;
         Io/finish(c);
-    let connected() -> Io({}) =>
+    def connected() -> Io({}) =>
         Io/bind(Io/Try/run(Io/Try/scope((s) => ending(s))), (_) => Io/pure(()));
-    let cutter(k: Nat) -> Io({}) =>
+    def cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
         | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
         end;
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let arguments = Proc/args()!;
         let () = Io/select([connected(), cutter(List/length(arguments))])!;
         /std/print("cut");
@@ -464,18 +464,18 @@ const SERVER_CUT: &str = r#"
     use /std/tcp/{Listener, Socket, Port}
     use /std/time/{Duration}
     use /std/ops/{Monad}
-    let handler(c: Socket) -> Io({}) =>
+    def handler(c: Socket) -> Io({}) =>
         Monad/lift(Io/sleep(Duration/of_secs(3600)));
-    let served() -> Io({}) =>
+    def served() -> Io({}) =>
         Io/bind(
             Listener/serve("0.0.0.0", Port/of(8080), 8, handler),
             (_) => Io/pure(()));
-    let cutter(k: Nat) -> Io({}) =>
+    def cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
         | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
         end;
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let arguments = Proc/args()!;
         let () = Io/select([served(), cutter(List/length(arguments))])!;
         /std/print("cut");
@@ -576,12 +576,12 @@ fn a_child_cut_before_it_starts_is_never_started() {
 const WAIT_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc, print}
     use /std/ops/{Monad}
-    let cutter(k: Nat) -> Io({}) =>
+    def cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
         | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
         end;
-    let program(passes: Nat) -> Io/Try(Io/Error, {}) =>
+    def program(passes: Nat) -> Io/Try(Io/Error, {}) =>
         Io/Try/scope((s) =>
             let c = Proc/Child/spawn(s, Proc { ..Proc/of("greet", []), stdout = Proc/Stdio/piped() })!;
             let waits() -> Io({}) =>
@@ -591,7 +591,7 @@ const WAIT_CUT: &str = r#"
             let output = Io/Reader/new(Proc/Child/stdout(c))!;
             let read = Io/Reader/rest(output)!;
             Io/write(Proc/stdout, read));
-    let main() -> Io({}) =>
+    def main() -> Io({}) =>
         let arguments = Proc/args()!;
         let ended = Io/Try/run(program(List/length(arguments)))!;
         match ended | success(()) => Io/pure(()) | failure(e) => print(/std/Show/show(e)) end;
@@ -633,12 +633,12 @@ fn an_accept_lets_what_waits_beside_it_run() {
         use /std/{Io, print}
         use /std/tcp/{Listener, Port}
         use /std/ops/{Monad}
-        let three(s: Io/Scope, l: Listener) -> Io/Try(Io/Error, {}) =>
+        def three(s: Io/Scope, l: Listener) -> Io/Try(Io/Error, {}) =>
             let _ = Listener/accept(s, l)!;
             let _ = Listener/accept(s, l)!;
             let _ = Listener/accept(s, l)!;
             Io/Try/pure(());
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let l = Listener/listen(s, "0.0.0.0", Port/of(8080))!;
                 let first =

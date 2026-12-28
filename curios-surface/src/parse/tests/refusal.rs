@@ -10,11 +10,11 @@ fn refusal(source: &str) -> String {
 fn two_terms_on_one_line_are_refused_as_standing_side_by_side() {
     for source in [
         // In a `let`'s body, in an argument and in an arm's body; a word another language reserves is the next test's.
-        "let three : Nat = add 1 2;\nthree",
+        "def three : Nat = add 1 2;\nthree",
         "f(add 1 2)",
         "match b | true => add 1 2 | false => 0 end",
         // Glued, as another language indexes.
-        "let first(xs : List(Nat)) -> Nat => xs[0];\nfirst([1])",
+        "def first(xs : List(Nat)) -> Nat => xs[0];\nfirst([1])",
     ] {
         let report = refusal(source);
         assert!(
@@ -26,7 +26,7 @@ fn two_terms_on_one_line_are_refused_as_standing_side_by_side() {
 
 #[test]
 fn the_refusal_of_two_terms_stands_at_the_second() {
-    let error = "let three : Nat = add 1 2;\nthree"
+    let error = "def three : Nat = add 1 2;\nthree"
         .parse::<Entrypoint>()
         .unwrap_err();
 
@@ -50,7 +50,7 @@ fn what_rightly_follows_a_term_is_not_a_second_term() {
         }
     }
 
-    let later = refusal("let a : Nat = 1\nlet b : Nat = 2;\nb");
+    let later = refusal("def a : Nat = 1\ndef b : Nat = 2;\nb");
     assert!(later.contains("expected: `;`"), "{later}");
 }
 
@@ -67,12 +67,12 @@ fn a_form_missing_its_part_is_refused_by_naming_the_part() {
             "a concept states its sort before its fields",
         ),
         (
-            "let double(n : Nat) = n + n;\ndouble(1)",
+            "def double(n : Nat) = n + n;\ndouble(1)",
             "a definition with parameters states its result",
         ),
         // Its parameters are a definition's until an arrow says otherwise, so one a lambda refuses is not refused before it.
         (
-            "let sorted(@K : Type, use Ord(K), keys : List(K))",
+            "def sorted(@K : Type, use Ord(K), keys : List(K))",
             "a definition with parameters states its result",
         ),
         // Written in parentheses, a parameter that is no pattern is refused as what it is, where it stands.
@@ -117,32 +117,32 @@ fn a_match_on_a_structure_literal_is_still_a_match() {
 fn a_missed_literal_names_the_token_in_its_place() {
     for (source, at, expected) in [
         (
-            "let x : Nat = (1 end;\nx",
+            "def x : Nat = (1 end;\nx",
             "end",
             "obtained: `end`\n│  expected: `)`",
         ),
         (
-            "let x : Nat = (1 ]] y;\nx",
+            "def x : Nat = (1 ]] y;\nx",
             "]",
             "obtained: `]`\n│  expected: `)`",
         ),
         (
-            "let x : Nat = (1 => 2);\nx",
+            "def x : Nat = (1 => 2);\nx",
             "=>",
             "obtained: `=>`\n│  expected: `)`",
         ),
         (
-            "let x : List(Nat) = [1, 2);\nx",
+            "def x : List(Nat) = [1, 2);\nx",
             ")",
             "obtained: `)`\n│  expected: `]`",
         ),
         (
-            "let x : List(Nat) = [1, 2 end;\nx",
+            "def x : List(Nat) = [1, 2 end;\nx",
             "end",
             "obtained: `end`\n│  expected: `]`",
         ),
         (
-            "let x : Nat = (1",
+            "def x : Nat = (1",
             "",
             "obtained: the end of the file\n│  expected: `)`",
         ),
@@ -159,11 +159,11 @@ fn a_missed_literal_names_the_token_in_its_place() {
 fn an_equals_past_a_term_is_refused_where_it_stands() {
     for (source, at) in [
         (
-            "let same(a: Nat, b: Nat) -> Bool => a = b;\nsame(1, 2)",
+            "def same(a: Nat, b: Nat) -> Bool => a = b;\nsame(1, 2)",
             (1, 39),
         ),
         (
-            "let f() -> Nat =>\n    let same = 1 = 2;\n    0;\nf()",
+            "def f() -> Nat =>\n    let same = 1 = 2;\n    0;\nf()",
             (2, 18),
         ),
         ("match n = 0 | true => 1 | false => 2 end", (1, 9)),
@@ -187,7 +187,7 @@ fn an_equals_past_a_term_is_refused_where_it_stands() {
 /// A lambda leaves a `=` past its body to whoever reads the lambda: the bind's own where it is an annotation, and an argument's where it is one, which is told how arguments are written, as one given under its parameter's name is.
 #[test]
 fn a_lambda_leaves_an_equals_past_it_to_its_reader() {
-    let annotated = "let f: (n: Nat) => Nat = (n) => n;\nf(1)";
+    let annotated = "def f: (n: Nat) => Nat = (n) => n;\nf(1)";
     assert!(annotated.parse::<Entrypoint>().is_ok());
 
     for (source, at) in [
@@ -214,7 +214,7 @@ fn a_lambda_leaves_an_equals_past_it_to_its_reader() {
 /// A `match` with no `end` is refused where the `end` was wanted, and the report shows the `match` left open and how each is closed: of two with one `end` written, the outer, since the `end` is read as the inner's.
 #[test]
 fn a_match_left_open_shows_where_it_was_opened() {
-    let source = "let f(a: Nat, b: Nat) -> Nat =>\n    match a\n    | 0 => match b | 0 => 1 | _ => 2\n    | _ => 3\n    end;\nf(0, 0)";
+    let source = "def f(a: Nat, b: Nat) -> Nat =>\n    match a\n    | 0 => match b | 0 => 1 | _ => 2\n    | _ => 3\n    end;\nf(0, 0)";
     let error = source.parse::<Entrypoint>().unwrap_err();
     let report = error.format();
 
@@ -240,12 +240,12 @@ fn a_match_left_open_shows_where_it_was_opened() {
 fn a_missing_semicolon_is_refused_where_it_is_written() {
     for (source, at, item) in [
         (
-            "pub let a: Nat = 1\n\n-- next\npub let b: Nat = 2;\nb",
+            "pub def a: Nat = 1\n\n-- next\npub def b: Nat = 2;\nb",
             (1, 19),
-            "a `let`",
+            "a `def`",
         ),
         (
-            "test t => Test/assert(true)\n\n-- next\nlet b: Nat = 2;\nb",
+            "test t => Test/assert(true)\n\n-- next\ndef b: Nat = 2;\nb",
             (1, 28),
             "a `test`",
         ),
@@ -255,7 +255,7 @@ fn a_missing_semicolon_is_refused_where_it_is_written() {
             "a `foreign` declaration",
         ),
         (
-            "let f(n: Nat) -> Nat =>\n    let m = n + 1\n\n    -- next\n    m;\nf(1)",
+            "def f(n: Nat) -> Nat =>\n    let m = n + 1\n\n    -- next\n    m;\nf(1)",
             (2, 18),
             "a `let`",
         ),
@@ -274,7 +274,7 @@ fn a_missing_semicolon_is_refused_where_it_is_written() {
         );
     }
 
-    "pub let a: Nat = 1\n-- the end\n;\na"
+    "pub def a: Nat = 1\n-- the end\n;\na"
         .parse::<Entrypoint>()
         .unwrap();
 }
@@ -282,7 +282,7 @@ fn a_missing_semicolon_is_refused_where_it_is_written() {
 /// A text whose declarations close it is refused at its end for the term a program closes with, rather than as a term the end of the input stood in place of, and says where declarations alone belong; a broken declaration standing last is still refused as itself.
 #[test]
 fn a_text_of_declarations_alone_is_refused_for_the_term_a_program_closes_with() {
-    for (source, place) in [("pub let w : /std/Str = \"a\";\n", (2, 1)), ("", (1, 1))] {
+    for (source, place) in [("pub def w : /std/Str = \"a\";\n", (2, 1)), ("", (1, 1))] {
         let error = source.parse::<Entrypoint>().unwrap_err();
         let report = error.format();
         assert!(
@@ -302,7 +302,7 @@ fn a_text_of_declarations_alone_is_refused_for_the_term_a_program_closes_with() 
     }
 
     // Read as a compilation reads a program, recovering past the broken declaration.
-    let broken = Entrypoint::parse(&Source::inline("pub let w : /std/Str = ;\n"))
+    let broken = Entrypoint::parse(&Source::inline("pub def w : /std/Str = ;\n"))
         .unwrap_err()
         .first()
         .format();
@@ -362,7 +362,7 @@ fn a_refusal_stands_at_the_word_it_is_about() {
         assert!(error.format().contains(words), "{}", error.format());
     }
 
-    let source = "let f: #NatType = 1;\n";
+    let source = "def f: #NatType = 1;\n";
     let error = source.parse::<CoreFile>().unwrap_err();
     assert_eq!(underlined(&error), "f", "{source}\n{}", error.format());
     assert!(
@@ -378,7 +378,7 @@ fn a_refusal_stands_at_the_word_it_is_about() {
 #[test]
 fn a_family_refused_at_a_case_is_kept_under_its_name() {
     let module = Module::parse(&Source::inline(
-        "induct V: (n: Nat) -> Type\n| a()\nend\nlet x: V(0) = V/a();\n",
+        "induct V: (n: Nat) -> Type\n| a()\nend\ndef x: V(0) = V/a();\n",
     ))
     .expect("a module recovers past an item");
 

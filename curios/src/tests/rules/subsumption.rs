@@ -13,12 +13,12 @@ fn a_function_types_codomain_is_cumulative() {
         use /std/{Bool, print}
         use /std/Bool/{Holds}
 
-        let both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Bool => true;
-        let is(b: Bool) -> Prop => Holds(b);
-        let over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
+        def both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Bool => true;
+        def is(b: Bool) -> Prop => Holds(b);
+        def over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
 
-        let small_first: Bool = both(is, over_types);
-        let large_first: Bool = both(over_types, is);
+        def small_first: Bool = both(is, over_types);
+        def large_first: Bool = both(over_types, is);
 
         let _ = small_first && large_first;
         print("ok")
@@ -31,10 +31,10 @@ fn a_function_types_codomain_is_cumulative() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{True, Holds}
 
-        let apply(motive: (Bool) -> Type, b: Bool) -> Type =>
+        def apply(motive: (Bool) -> Type, b: Bool) -> Type =>
             motive(b);
 
-        let witnessed: apply((b: Bool) => Nat, true) =
+        def witnessed: apply((b: Bool) => Nat, true) =
             3;
 
         let _ = witnessed;
@@ -58,19 +58,19 @@ fn a_function_types_domain_is_invariant() {
         use /std/{Nat, print}
         use /std/Bool/{Holds}
 
-        let takes(motive: (Prop) -> Type) -> Type =>
+        def takes(motive: (Prop) -> Type) -> Type =>
             motive(Holds(true));
 
-        let given(t: Prop) -> Type =>
+        def given(t: Prop) -> Type =>
             Nat;
 
-        let _bad: Type = takes(given);
+        def _bad: Type = takes(given);
         print("")
         "#,
         b"",
     )
     .refused(&[
-        ("let given(t: Prop) -> Type =>\n            Nat;", "let given(t: Type) -> Type =>\n            t;"),
+        ("def given(t: Prop) -> Type =>\n            Nat;", "def given(t: Type) -> Type =>\n            t;"),
     ])
     .by_elaborator_in("/_bad", |error| {
         matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "(t: Type) -> Type" && pinned(expected) == "(Prop) -> Type")
@@ -80,18 +80,18 @@ fn a_function_types_domain_is_invariant() {
         r#"
         use /std/{Bool, print}
 
-        let takes(motive: (Type) -> Type) -> Type =>
+        def takes(motive: (Type) -> Type) -> Type =>
             motive(Type);
 
-        let given(p: Type) -> Type =>
+        def given(p: Type) -> Type =>
             Bool;
 
-        let _bad: Type = takes(given);
+        def _bad: Type = takes(given);
         print("")
         "#,
         b"",
     )
-    .refused(&[("let given(p: Type)", "let given(p: Prop)")])
+    .refused(&[("def given(p: Type)", "def given(p: Prop)")])
     .by_elaborator_in("/_bad", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
@@ -102,9 +102,9 @@ fn the_head_rules_still_decide_a_bare_sort() {
         use /std/{Nat, print}
         use /std/Bool/{Holds}
 
-        let holds: Prop =
+        def holds: Prop =
             Holds(true);
-        let number: Type =
+        def number: Type =
             Nat;
 
         let _ = holds;
@@ -119,7 +119,7 @@ fn the_head_rules_still_decide_a_bare_sort() {
         use /std/{print}
         use /std/Bool/{Holds}
 
-        let holds: Prop =
+        def holds: Prop =
             Holds(true);
 
         let _ = holds;
@@ -128,7 +128,7 @@ fn the_head_rules_still_decide_a_bare_sort() {
         b"",
     )
     .refused(&[
-        ("let holds: Prop =", "let holds: Type ="),
+        ("def holds: Prop =", "def holds: Type ="),
     ])
     .by_elaborator_in("/holds", |error| {
         matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "Prop" && pinned(expected) == "Type")
@@ -142,14 +142,14 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
         use /std/{Bool, Nat, print}
         use /std/Bool/{Holds}
 
-        let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
-        let H(b: Bool) -> Type => match b | true => (Nat) -> Type | false => Nat end;
+        def S(b: Bool) -> Type => match b | true => Type | false => Nat end;
+        def H(b: Bool) -> Type => match b | true => (Nat) -> Type | false => Nat end;
         "#;
 
     let admitted = r#"
-        let small(_: Nat) -> Type => Bool;
-        let sort(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: S(k(0)) = Bool; 0 | false => 0 end;
-        let family(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: H(k(0)) = small; 0 | false => 0 end;
+        def small(_: Nat) -> Type => Bool;
+        def sort(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: S(k(0)) = Bool; 0 | false => 0 end;
+        def family(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: H(k(0)) = small; 0 | false => 0 end;
 
         let _ = sort((_) => true) + family((_) => true);
         print("ok")
@@ -159,7 +159,7 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
     for (at, declared, edits, inferred_as, expected_as, parted_as) in [
         (
             "/_sort",
-            "let _sort(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: S(k(0)) = Bool; 0 | false => 0 end;",
+            "def _sort(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: S(k(0)) = Bool; 0 | false => 0 end;",
             [("= Bool; 0", "= Holds(true); 0")],
             "Prop",
             "/S(k(0))",
@@ -167,9 +167,9 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
         ),
         (
             "/_family",
-            "let is(_: Nat) -> Type => Bool;
-            let _family(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: H(k(0)) = is; 0 | false => 0 end;",
-            [("let is(_: Nat) -> Type => Bool;", "let is(_: Nat) -> Prop => Holds(true);")],
+            "def is(_: Nat) -> Type => Bool;
+            def _family(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: H(k(0)) = is; 0 | false => 0 end;",
+            [("def is(_: Nat) -> Type => Bool;", "def is(_: Nat) -> Prop => Holds(true);")],
             "(Nat) -> Prop",
             "/H(k(0))",
             ["Prop", "Type"],
@@ -202,14 +202,14 @@ fn a_codomain_is_cumulative_past_a_rung_that_waits() {
         use /std/{Bool, Nat, Eq, print}
         use /std/Bool/{Holds}
 
-        let is(b: Bool) -> Prop => Holds(b);
-        let over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
-        let dom(c: Bool) -> Type => match c | true => Bool | false => Nat end;
-        let app(@c: Bool, @S: Type, f: (dom(c)) -> S, g: (dom(c)) -> S, w: Eq()(c, true)) -> Nat => 0;
+        def is(b: Bool) -> Prop => Holds(b);
+        def over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
+        def dom(c: Bool) -> Type => match c | true => Bool | false => Nat end;
+        def app(@c: Bool, @S: Type, f: (dom(c)) -> S, g: (dom(c)) -> S, w: Eq()(c, true)) -> Nat => 0;
 
-        let large_first: Nat = app(over_types, is, Eq/refl());
-        let small_first: Nat = app(is, over_types, Eq/refl());
-        let written: Nat = app(@true, over_types, is, Eq/refl());
+        def large_first: Nat = app(over_types, is, Eq/refl());
+        def small_first: Nat = app(is, over_types, Eq/refl());
+        def written: Nat = app(@true, over_types, is, Eq/refl());
 
         let _ = large_first + small_first + written;
         print("ok")
@@ -225,12 +225,12 @@ fn a_rung_waits_on_a_family_its_sibling_solves() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{Holds}
 
-        let is(b: Bool) -> Prop => Holds(b);
-        let over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
-        let app(@F: (Nat) -> Type, @S: Type, f: (F(0)) -> S, h: (F(0)) -> S, g: (n: Nat) -> F(n)) -> Nat => 0;
+        def is(b: Bool) -> Prop => Holds(b);
+        def over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
+        def app(@F: (Nat) -> Type, @S: Type, f: (F(0)) -> S, h: (F(0)) -> S, g: (n: Nat) -> F(n)) -> Nat => 0;
 
-        let large_first: Nat = app(over_types, is, (n) => true);
-        let small_first: Nat = app(is, over_types, (n) => true);
+        def large_first: Nat = app(over_types, is, (n) => true);
+        def small_first: Nat = app(is, over_types, (n) => true);
 
         let _ = large_first + small_first;
         print("ok")
@@ -245,12 +245,12 @@ fn a_pair_that_is_no_sort_and_no_function_type_is_the_equation_it_was() {
     let source = r#"
         use /std/{Bool, Nat, print}
 
-        let Handler(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => (Bool) -> Bool end;
-        let make(@c: Bool, h: Handler(c)) -> Nat => 0;
-        let given: Handler(true) = (n) => n;
+        def Handler(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => (Bool) -> Bool end;
+        def make(@c: Bool, h: Handler(c)) -> Nat => 0;
+        def given: Handler(true) = (n) => n;
 
-        let tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => tower(m) end;
-        let held: tower(2) = Nat;
+        def tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => tower(m) end;
+        def held: tower(2) = Nat;
 
         let _ = make(given);
         let _ = held;
@@ -266,12 +266,12 @@ fn a_type_at_a_universe_a_recursive_call_comes_to_is_a_type() {
     let source = r#"
         use /std/{List, Nat}
 
-        let tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => tower(m) end;
+        def tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => tower(m) end;
 
-        let one(A: tower(1), x: A) -> List(A) => [x];
+        def one(A: tower(1), x: A) -> List(A) => [x];
 
-        let held: tower(2) = Nat;
-        let f(x: held) -> Nat => x;
+        def held: tower(2) = Nat;
+        def f(x: held) -> Nat => x;
 
         /std/print(Nat/to_str(f(3)))
         "#;
@@ -285,10 +285,10 @@ fn a_member_whose_type_is_a_siblings_call_to_a_universe_is_a_type() {
     let source = r#"
         use /std/{Nat}
 
-        let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => D end;
-        let D: K(0) = {held: Nat, tag: Nat};
+        def K(n: Nat) -> Type => match n | 0 => Type | m + 1 => D end;
+        def D: K(0) = {held: Nat, tag: Nat};
 
-        let held: D = (held = 3, tag = 0);
+        def held: D = (held = 3, tag = 0);
 
         /std/print(Nat/to_str(held.held))
         "#;
@@ -302,12 +302,12 @@ fn a_sort_left_to_an_implicit_is_held_by_no_argument() {
     let source = r#"
         use /std/{Bool, Nat, List, print}
 
-        let both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
-        let fam(b: Bool) -> Type => Nat;
-        let fam1(b: Bool) -> Type => Type;
+        def both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
+        def fam(b: Bool) -> Type => Nat;
+        def fam1(b: Bool) -> Type => Type;
 
-        let high_first: Nat = both(fam1, fam);
-        let low_first: Nat = both(fam, fam1);
+        def high_first: Nat = both(fam1, fam);
+        def low_first: Nat = both(fam, fam1);
 
         let listed_high_first = [Type, Nat];
         let listed_low_first = [Nat, Type];
@@ -332,13 +332,13 @@ fn a_declaration_keeps_no_argument_order_in_its_scheme() {
     let source = r#"
         use /std/{Bool, Nat, Eq, print}
 
-        let both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
-        let fam1(b: Bool) -> Type => Type;
-        let fam2(b: Bool) -> Type => {K: Type, same: Eq()(K, Type)};
+        def both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
+        def fam1(b: Bool) -> Type => Type;
+        def fam2(b: Bool) -> Type => {K: Type, same: Eq()(K, Type)};
 
-        let family_last(f: (Bool) -> Type) -> Nat => both(fam1, f);
-        let family_first(f: (Bool) -> Type) -> Nat => both(f, fam1);
-        let written(f: (Bool) -> Type) -> Nat => both(@Type, fam1, f);
+        def family_last(f: (Bool) -> Type) -> Nat => both(fam1, f);
+        def family_first(f: (Bool) -> Type) -> Nat => both(f, fam1);
+        def written(f: (Bool) -> Type) -> Nat => both(@Type, fam1, f);
 
         let _ = family_last(fam2) + family_first(fam2) + written(fam2);
         print("ok")
@@ -356,121 +356,121 @@ fn a_proposition_and_a_type_under_one_implicit_are_refused_in_either_order() {
 
         struct Twin(S: Type): pub Type { a: S, b: S }
         struct Pack: pub Type { @S: Type, a: S, b: S }
-        let both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
-        let pick(@S: Type, x: S, y: S) -> Option(S) => Option/some(x);
-        let id(@A: Type, a: A) -> A => a;
-        let is(b: Bool) -> Prop => Holds(b);
-        let fam(b: Bool) -> Type => Nat;
+        def both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
+        def pick(@S: Type, x: S, y: S) -> Option(S) => Option/some(x);
+        def id(@A: Type, a: A) -> A => a;
+        def is(b: Bool) -> Prop => Holds(b);
+        def fam(b: Bool) -> Type => Nat;
         "#;
 
     for (sound, edit, at, inferred_as, expected_as) in [
         (
-            ": Nat = both(fam, fam)",
+            "def _mixed: Nat = both(fam, fam)",
             ("both(fam, fam)", "both(is, fam)"),
             "/_mixed",
             "(b: Bool) -> Type",
             "(Bool) -> Prop",
         ),
         (
-            ": Nat = both(fam, fam)",
+            "def _mixed: Nat = both(fam, fam)",
             ("both(fam, fam)", "both(fam, is)"),
             "/_mixed",
             "(b: Bool) -> Prop",
             "(Bool) -> Type",
         ),
         (
-            ": Prop = Eq()(Holds(true), Holds(false))",
+            "def _mixed: Prop = Eq()(Holds(true), Holds(false))",
             ("Eq()(Holds(true), Holds(false))", "Eq()(Holds(true), Nat)"),
             "/_mixed",
             "Type",
             "Prop",
         ),
         (
-            ": Prop = Eq()(Holds(false), Holds(true))",
+            "def _mixed: Prop = Eq()(Holds(false), Holds(true))",
             ("Eq()(Holds(false), Holds(true))", "Eq()(Nat, Holds(true))"),
             "/_mixed",
             "Prop",
             "Type",
         ),
         (
-            " = [Holds(true), Holds(false)]",
+            "let _mixed = [Holds(true), Holds(false)]",
             ("[Holds(true), Holds(false)]", "[Holds(true), Nat]"),
             "entry",
             "Type",
             "Prop",
         ),
         (
-            " = [Holds(false), Holds(true)]",
+            "let _mixed = [Holds(false), Holds(true)]",
             ("[Holds(false), Holds(true)]", "[Nat, Holds(true)]"),
             "entry",
             "Prop",
             "Type",
         ),
         (
-            ": Option(Type) = Option/some(Nat)",
+            "def _mixed: Option(Type) = Option/some(Nat)",
             ("Option/some(Nat)", "Option/some(Holds(true))"),
             "/_mixed",
             "/sys/Option(Prop)",
             "/sys/Option(Type)",
         ),
         (
-            "(b: Bool) -> Nat => let arm = match b | true => Nat | false => Bool end; 0",
+            "def _mixed(b: Bool) -> Nat => let arm = match b | true => Nat | false => Bool end; 0",
             ("| false => Bool end", "| false => Holds(b) end"),
             "/_mixed",
             "Type",
             "Prop",
         ),
         (
-            "(b: Bool) -> Nat => let arm = match b | true => Bool | false => Nat end; 0",
+            "def _mixed(b: Bool) -> Nat => let arm = match b | true => Bool | false => Nat end; 0",
             ("match b | true => Bool", "match b | true => Holds(b)"),
             "/_mixed",
             "Prop",
             "Type",
         ),
         (
-            " = Twin { a = Bool, b = Nat }",
+            "let _mixed = Twin { a = Bool, b = Nat }",
             ("a = Bool, b = Nat", "a = Holds(true), b = Nat"),
             "entry",
             "Type",
             "Prop",
         ),
         (
-            " = Twin { a = Nat, b = Bool }",
+            "let _mixed = Twin { a = Nat, b = Bool }",
             ("a = Nat, b = Bool", "a = Nat, b = Holds(true)"),
             "entry",
             "Prop",
             "Type",
         ),
         (
-            " = Pack { a = Bool, b = Nat }",
+            "let _mixed = Pack { a = Bool, b = Nat }",
             ("Pack { a = Bool", "Pack { a = Holds(true)"),
             "entry",
             "Type",
             "Prop",
         ),
         (
-            " = [id(Bool), Nat]",
+            "let _mixed = [id(Bool), Nat]",
             ("[id(Bool), Nat]", "[id(Holds(true)), Nat]"),
             "entry",
             "Type",
             "Prop",
         ),
         (
-            " = [Nat, id(Bool)]",
+            "let _mixed = [Nat, id(Bool)]",
             ("[Nat, id(Bool)]", "[Nat, id(Holds(true))]"),
             "entry",
             "Prop",
             "Type",
         ),
         (
-            ": Option(Prop) = pick(Holds(true), Holds(false))",
+            "def _mixed: Option(Prop) = pick(Holds(true), Holds(false))",
             ("pick(Holds(true), Holds(false))", "pick(Holds(true), Nat)"),
             "/_mixed",
             "Type",
             "Prop",
         ),
     ] {
-        control(&format!("{declarations}\nlet _mixed{sound};\nprint(\"\")"), b"").refused(&[edit]).by_elaborator_in(at, |error| {
+        control(&format!("{declarations}\n{sound};\nprint(\"\")"), b"").refused(&[edit]).by_elaborator_in(at, |error| {
             matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == inferred_as && pinned(expected) == expected_as)
         });
     }
@@ -484,12 +484,12 @@ fn propositions_under_one_implicit_make_it_a_sort_of_propositions() {
         use /std/Bool/{Holds}
 
         struct Twin(S: Type): pub Type { a: S, b: S }
-        let pick(@S: Type, x: S, y: S) -> S => x;
-        let id(@A: Type, a: A) -> A => a;
-        let through(@S: Type, x: S, k: (S) -> Nat) -> Nat => k(x);
+        def pick(@S: Type, x: S, y: S) -> S => x;
+        def id(@A: Type, a: A) -> A => a;
+        def through(@S: Type, x: S, k: (S) -> Nat) -> Nat => k(x);
 
-        let both_props: Prop = pick(Holds(true), Holds(false));
-        let passed: Prop = id(Holds(true));
+        def both_props: Prop = pick(Holds(true), Holds(false));
+        def passed: Prop = id(Holds(true));
         let inferred = pick(Holds(true), Holds(false));
         let held: Prop = inferred;
         let twin_of_props: Twin(Prop) = Twin { a = Holds(true), b = Holds(false) };
@@ -512,8 +512,8 @@ fn a_sort_and_a_value_under_one_implicit_are_refused() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{Holds}
 
-        let same(@S: Type, x: S, y: S) -> Nat => 0;
-        let _bad: Nat = same(Holds(true), Holds(false));
+        def same(@S: Type, x: S, y: S) -> Nat => 0;
+        def _bad: Nat = same(Holds(true), Holds(false));
         print("")
         "#,
         b"",
@@ -534,7 +534,7 @@ fn a_type_that_is_a_proposition_in_one_case_is_at_no_sort_left_to_a_caller() {
         | b()
         end
 
-        let F(c: Bool) -> Type => match c | true => Bool | false => Nat end;
+        def F(c: Bool) -> Type => match c | true => Bool | false => Nat end;
 
         /std/print("")
         "#,
@@ -557,16 +557,16 @@ fn a_type_whose_sort_its_argument_computes_is_a_proposition_only_where_the_argum
         use /std/{Nat, Bool, Eq, print}
         use /std/Bool/{True}
 
-        let S(c: Bool) -> Type => match c | true => Prop | false => Type end;
-        let F(c: Bool) -> S(c) => match c | true => True | false => Nat end;
+        def S(c: Bool) -> Type => match c | true => Prop | false => Type end;
+        def F(c: Bool) -> S(c) => match c | true => True | false => Nat end;
 
-        let one(x: F(true), y: F(true)) -> Eq()(x, y) => Eq/refl();
+        def one(x: F(true), y: F(true)) -> Eq()(x, y) => Eq/refl();
         print("ok")
         "#,
         b"ok",
     )
     .refused(&[
-        ("let one(x: F(true), y: F(true))", "let two(x: F(false), y: F(false))"),
+        ("def one(x: F(true), y: F(true))", "def two(x: F(false), y: F(false))"),
     ])
     .by_elaborator_in("/two", |error| {
         matches!(error, Error::TypeMismatch { inferred, expected, parted: Some(parted), .. } if pinned(inferred) == "/sys/Eq(/F(false))(x, x)" && pinned(expected) == "/sys/Eq(/F(false))(x, y)" && parted.pair.each_ref().map(pinned) == ["x", "y"])
@@ -577,10 +577,10 @@ fn a_type_whose_sort_its_argument_computes_is_a_proposition_only_where_the_argum
         use /std/{Nat, Bool, print}
         use /std/Bool/{True}
 
-        let S(c: Bool) -> Type => match c | true => Prop | false => Type end;
-        let F(c: Bool) -> S(c) => match c | true => True | false => Nat end;
+        def S(c: Bool) -> Type => match c | true => Prop | false => Type end;
+        def F(c: Bool) -> S(c) => match c | true => True | false => Nat end;
 
-        let either(c: Bool, x: S(c)) -> Bool => c;
+        def either(c: Bool, x: S(c)) -> Bool => c;
         print("")
         "#,
         b"",
@@ -603,7 +603,7 @@ fn a_proposition_is_not_matched_into_a_sort_left_to_a_caller() {
         | b()
         end
 
-        let pick(@A: Prop, t: Two, x: A, y: A) -> A => match t | a() => x | b() => y end;
+        def pick(@A: Prop, t: Two, x: A, y: A) -> A => match t | a() => x | b() => y end;
 
         /std/print("")
         "#,
@@ -651,7 +651,7 @@ fn a_proposition_holds_no_field_at_a_sort_left_to_its_caller() {
 fn two_values_of_a_sort_left_to_a_caller_are_not_one() {
     control(
         r#"
-        let same(@A: Prop, x: A, y: A, G: (A) -> Prop, g: G(x)) -> G(y) => g;
+        def same(@A: Prop, x: A, y: A, G: (A) -> Prop, g: G(x)) -> G(y) => g;
 
         /std/print("")
         "#,
@@ -673,12 +673,12 @@ fn two_instances_of_a_family_apart_in_a_sort_are_two_types() {
         | mk(g: (A: Sort, x: A, y: A) -> Eq()(x, y))
         end
 
-        let v: Ph = Ph/mk((A: Prop, x: A, y: A) => Eq/refl());
+        def v: Ph = Ph/mk((A: Prop, x: A, y: A) => Eq/refl());
 
-        let apply(p: Ph) -> Eq()(True/qed(), True/qed()) =>
+        def apply(p: Ph) -> Eq()(True/qed(), True/qed()) =>
             match p | mk(g) => g(True, True/qed(), True/qed()) end;
 
-        let leak: Eq()(True/qed(), True/qed()) = apply(v);
+        def leak: Eq()(True/qed(), True/qed()) = apply(v);
 
         /std/print("")
         "#,
@@ -688,7 +688,7 @@ fn two_instances_of_a_family_apart_in_a_sort_are_two_types() {
         ("        use /std/Bool/{True}\n", ""),
         ("-> Eq()(True/qed(), True/qed()) =>", "-> Eq()(false, true) =>"),
         ("g(True, True/qed(), True/qed())", "g(Bool, false, true)"),
-        ("let leak: Eq()(True/qed(), True/qed()) = apply(v);", "let leak: Bool/False = apply(v);"),
+        ("def leak: Eq()(True/qed(), True/qed()) = apply(v);", "def leak: Bool/False = apply(v);"),
     ])
     .by_elaborator_in("/leak", |error| {
         matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned_with_instances(inferred) == "/Ph.{Prop; ?u}" && pinned_with_instances(expected) == "/Ph.{Type; ?u}")
@@ -707,7 +707,7 @@ fn a_proposition_is_no_parameter_a_type_is_wanted_at() {
         | hold(a: A)
         end
 
-        pub let held: Type = Holder(Bool);
+        pub def held: Type = Holder(Bool);
 
         /std/print("ok")
         "#,
@@ -727,9 +727,9 @@ fn a_struct_at_a_sort_left_to_a_caller_has_one_inhabitant_only_at_prop() {
 
         struct Box(A: Sort): pub Type { a: A }
 
-        let generic(@A: Prop, x: Box(A), y: Box(A), G: (Box(A)) -> Prop, g: G(x)) -> G(y) => g;
+        def generic(@A: Prop, x: Box(A), y: Box(A), G: (Box(A)) -> Prop, g: G(x)) -> G(y) => g;
 
-        let _held: Holds(true) = generic(Box { a = True/qed() }, Box { a = True/qed() }, (z: Box(Holds(true))) => Holds(true), True/qed());
+        def _held: Holds(true) = generic(Box { a = True/qed() }, Box { a = True/qed() }, (z: Box(Holds(true))) => Holds(true), True/qed());
 
         /std/print("1")
         "#,
@@ -737,7 +737,7 @@ fn a_struct_at_a_sort_left_to_a_caller_has_one_inhabitant_only_at_prop() {
     )
     .refused(&[
         ("@A: Prop", "@A: Sort"),
-        ("let _held: Holds(true) = generic(Box { a = True/qed() }, Box { a = True/qed() }, (z: Box(Holds(true))) => Holds(true), True/qed());", "let _forged: False = generic(Box { a = true }, Box { a = false }, (z: Box(Bool)) => Holds(z.a), True/qed());"),
+        ("def _held: Holds(true) = generic(Box { a = True/qed() }, Box { a = True/qed() }, (z: Box(Holds(true))) => Holds(true), True/qed());", "def _forged: False = generic(Box { a = true }, Box { a = false }, (z: Box(Bool)) => Holds(z.a), True/qed());"),
     ])
     .by_elaborator_in("/generic", |error| matches!(error, Error::TypeMismatch { .. }));
 }

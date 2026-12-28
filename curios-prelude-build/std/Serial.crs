@@ -1,6 +1,6 @@
 --- The speed a port is opened at.
 pub mod Baud
-pub use Baud/{let Baud}
+pub use Baud/{def Baud}
 
 use /std/{Nat, Bool, List, Path, Io}
 use /std/internal/{Handle, Status, naming, uncut}
@@ -60,7 +60,7 @@ pub struct Config: pub Type {
 }
 
 --- `baud` with the frame nearly every device speaks: 8 data bits, no parity, 1 stop bit, and no flow control. The speed has no default, since only the device knows it.
-pub let config(baud: Baud) -> Config =>
+pub def config(baud: Baud) -> Config =>
     Config {
         baud = baud,
         data_bits = DataBits/eight(),
@@ -68,20 +68,20 @@ pub let config(baud: Baud) -> Config =>
         stop_bits = StopBits/one(),
         flow = Flow/none() };
 
-let of_data_bits(bits: DataBits) -> Nat =>
+def of_data_bits(bits: DataBits) -> Nat =>
     match bits | seven() => 7 | eight() => 8 end;
 
-let of_stop_bits(bits: StopBits) -> Nat =>
+def of_stop_bits(bits: StopBits) -> Nat =>
     match bits | one() => 1 | two() => 2 end;
 
-let of_parity(parity: Parity) -> Nat =>
+def of_parity(parity: Parity) -> Nat =>
     match parity
     | none() => /sys/serial_parity/none
     | even() => /sys/serial_parity/even
     | odd() => /sys/serial_parity/odd
     end;
 
-let of_flow(flow: Flow) -> Nat =>
+def of_flow(flow: Flow) -> Nat =>
     match flow
     | none() => /sys/serial_flow/none
     | hardware() => /sys/serial_flow/hardware
@@ -91,7 +91,7 @@ let of_flow(flow: Flow) -> Nat =>
 foreign serial_open(Bytes, Nat, Nat, Nat, Nat, Nat) -> {status: Nat, handle: Handle};
 
 -- The port at `path` opened at `c`'s speed and frame, and its close deferred to `s`.
-let opened(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
+def opened(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
     let reply =
         serial_open(
             Path/to_bytes(path),
@@ -107,7 +107,7 @@ let opened(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
 --- The port at `path`, opened raw into `s` at `c`'s speed and frame, or `speed_not_taken` or `frame_not_taken` where the device is seen to take another: some drivers report whatever they were told, and there the port opens. A device divides its clock into the speed, so the one it runs at may stand beside `c`'s, by a fiftieth at most: 115,384 for 115,200. `s` closes it when it ends, discarding what it has not sent, so a body whose writes must leave flushes the port before it answers. An open that has begun is waited for where it is cut, so a port is never open and nobody's. Nothing holds it exclusively, so whether another open of the same device is refused is the device's to say, and one that another program holds exclusively is refused, `in_use`. A path that names something else, a plain file or the null device, is refused as `no_terminal`: a serial device is a terminal to the system. A character that fails its parity check arrives as it was received, and a break as a zero byte.
 ---
 --- The system raises DTR as a port opens whatever the program wants, so a board that resets on DTR resets here; `discard_input` once it has booted drops the banner it printed.
-pub let open(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
+pub def open(s: Io/Scope, path: Path, c: Config) -> Io/Try(Io/Error, Serial) =>
     uncut(opened(s, path, c));
 
 --- Close `s` before its scope ends, as the scope does when it ends. What it accepted and has not sent is discarded, so the close never waits on the wire: `flush` it first to send it.
@@ -134,27 +134,27 @@ satisfy Io/Write(Serial) {
 --- Drive this port by one of `/sys/serial_op`'s codes, at this level: `ok`, or the status of the failure.
 foreign serial_control(Handle, Nat, Bool) -> Nat;
 
-let control(s: Serial, op: Nat, on: Bool) -> Io/Try(Io/Error, {}) =>
+def control(s: Serial, op: Nat, on: Bool) -> Io/Try(Io/Error, {}) =>
     let status = serial_control(s.handle, op, on)!;
     Status/succeeded(status);
 
 --- The Data Terminal Ready line at `on`. Lowering and raising it is how most boards are reset.
-pub let set_dtr(s: Serial, on: Bool) -> Io/Try(Io/Error, {}) =>
+pub def set_dtr(s: Serial, on: Bool) -> Io/Try(Io/Error, {}) =>
     control(s, /sys/serial_op/dtr, on);
 
 --- The Request To Send line at `on`. Beside DTR, it drives the reset and boot pins a board wires to the pair.
-pub let set_rts(s: Serial, on: Bool) -> Io/Try(Io/Error, {}) =>
+pub def set_rts(s: Serial, on: Bool) -> Io/Try(Io/Error, {}) =>
     control(s, /sys/serial_op/rts, on);
 
 --- Drop what the device sent and the program has not read.
-pub let discard_input(s: Serial) -> Io/Try(Io/Error, {}) =>
+pub def discard_input(s: Serial) -> Io/Try(Io/Error, {}) =>
     control(s, /sys/serial_op/discard_input, false);
 
 --- The serial devices the system has: `ok` beside their paths, or the status of the failure.
 foreign serial_list() -> {status: Nat, paths: List(Bytes)};
 
 --- The serial devices the host has, each by a path `open` takes, in byte order, and none where it has none. On Linux a device is named by its entry of `/dev/serial/by-id` where the system keeps one that can be read — a name that carries its vendor, product and serial number, and outlives the order devices were plugged in — and by its node otherwise, as an onboard port is `/dev/ttyS0`; on macOS by its callout device, `/dev/cu.` and its name.
-pub let list() -> Io/Try(Io/Error, List(Path)) =>
+pub def list() -> Io/Try(Io/Error, List(Path)) =>
     let reply = serial_list()!;
     let () = Status/succeeded(reply.status)!;
     Io/Try/pure(List/map(reply.paths, Path/of_bytes));

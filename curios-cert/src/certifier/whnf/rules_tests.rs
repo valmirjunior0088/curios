@@ -8,7 +8,7 @@ use {
 };
 
 /// `f`, a definition of `3` generalized over one universe parameter.
-const POLYMORPHIC: &str = "#{universe_context = {parameter_count = 1}}\nlet /f: #NatType = 3;";
+const POLYMORPHIC: &str = "#{universe_context = {parameter_count = 1}}\ndef /f: #NatType = 3;";
 
 #[test]
 fn beta_opens_a_function_over_its_arguments() {
@@ -23,7 +23,7 @@ fn beta_opens_a_function_over_its_arguments() {
 #[test]
 fn delta_unfolds_a_monomorphic_definition() {
     let mut certifier = certifier();
-    declared(&mut certifier, "let /f: #NatType = 3;");
+    declared(&mut certifier, "def /f: #NatType = 3;");
 
     assert_eq!(certifier.reduce(term("/f")), Ok(term("3")));
 }
@@ -72,7 +72,7 @@ fn zeta_substitutes_let_bindings_left_to_right() {
 #[test]
 fn intrinsics_fold_through_the_reducer_seam() {
     let mut certifier = certifier();
-    declared(&mut certifier, "let /x: #NatType = 2;");
+    declared(&mut certifier, "def /x: #NatType = 2;");
 
     assert_eq!(certifier.reduce(term("#NatAdd(/x, 2)")), Ok(term("4")));
 }
@@ -210,7 +210,7 @@ fn eta_contracts_to_the_instance_the_occurrence_states() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{universe_context = {parameter_count = 1}}\nlet /f: #NatType = #{level = u} Type;",
+        "#{universe_context = {parameter_count = 1}}\ndef /f: #NatType = #{level = u} Type;",
     );
     let at = |level: u32| fill!("(#{universes = {levels = [${level}]}} /f)", level);
 
@@ -256,7 +256,7 @@ fn a_recursive_application_stays_folded_until_forced() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{rec = /countdown}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;",
+        "#{rec = /countdown}\ndef /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;",
     );
 
     for call in ["/countdown(x)", "/countdown(3)"] {
@@ -276,7 +276,7 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{rec = /f}\nlet /f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /f(pred)(x) end;",
+        "#{rec = /f}\ndef /f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /f(pred)(x) end;",
     );
     let [y, applied] = under(&mut certifier, "y: #NatType", "y, /f(2)(y)");
 

@@ -26,7 +26,7 @@ fn restored(read: impl FnOnce()) -> usize {
 // An editor asks for the classes of a whole document after every check, and a type the compiler provides holds no text of its own, so a class that read the library's documentation would restore it at every mention of `Nat`. The hover that shows the same type does, which is the control.
 #[test]
 fn a_documents_classes_restore_no_documentation_and_the_answer_shown_at_one_place_does() {
-    const LIBRARY: &str = "pub let one: /std/Nat =\n    1;\n";
+    const LIBRARY: &str = "pub def one: /std/Nat =\n    1;\n";
     let root = Temporary::new("instrumented", "classes");
     fs::create_dir_all(&root).expect("the package's directory is made");
     fs::write(

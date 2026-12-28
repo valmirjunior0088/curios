@@ -14,12 +14,12 @@ use {
 fn a_parameter_read_only_to_build_its_own_next_value_is_dead() {
     let source = r#"
         use /std/{Nat, Bytes, Proc}
-        let count(b: Bytes, k: Nat, @seen: Bytes) -> Nat =>
+        def count(b: Bytes, k: Nat, @seen: Bytes) -> Nat =>
             match b
             | 0x[] => k
             | 0x[h, ..t] => count(t, k + 1, @0x[..seen, h])
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let bytes = Proc/program()!;
             /std/print(Nat/to_str(count(bytes, 0, @0x[])));
         entry()
@@ -78,13 +78,13 @@ fn recursive_arguments_keep_their_positions_and_effects() {
     answers(
         r#"
         use /std/{Nat, List, Proc, Io}
-        let walk(n: Nat, a: Nat, unused: Nat, b: Nat) -> Nat =>
+        def walk(n: Nat, a: Nat, unused: Nat, b: Nat) -> Nat =>
             match n
             | 0 => a * 1000 + b
             | k + 1 => walk(k, b + 2, unused, a + 1)
             end;
-        let after(_: {}, x: Nat) -> Nat => x;
-        let entry() -> Io({}) =>
+        def after(_: {}, x: Nat) -> Nat => x;
+        def entry() -> Io({}) =>
             let n = List/length(Proc/args()!);
             let _ = /std/print("before:")!;
             let first = walk(n, n + 3, after(/std/print("argument:")!, n + 100), n + 5);
@@ -107,12 +107,12 @@ fn a_nested_capture_survives_cleanup_and_suspension() {
     answers(
         r#"
         use /std/{Nat, List, Proc, Io}
-        let capture(n: Nat, unused: Nat, a: Nat, b: Nat) -> (Nat) -> Nat =>
+        def capture(n: Nat, unused: Nat, a: Nat, b: Nat) -> (Nat) -> Nat =>
             match n
             | 0 => (x) => a * 10 + b + x
             | k + 1 => (x) => capture(k, unused, b + 2, a + 1)(x) + 1
             end;
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let n = List/length(Proc/args()!);
             let f = capture(n, n + 100, n + 3, n + 5);
             let _ = /std/print("before:")!;
@@ -136,17 +136,17 @@ fn work_that_nothing_reads_goes_with_the_value_it_read() {
     answers(
         r#"
         use /std/{Nat, List, Io, Proc, print}
-        let skip(n: Nat, unread: Nat) -> Nat =>
+        def skip(n: Nat, unread: Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
             end;
-        let work(n: Nat, pair: {Nat, Nat}) -> Nat =>
+        def work(n: Nat, pair: {Nat, Nat}) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => skip(k, pair.1) + work(k, pair)
             end;
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let n = List/length(Proc/args()!) + 5;
             let held = List/fold([skip, Nat/add], 0, (f: (Nat, Nat) -> Nat, total: Nat) => total + f(n, n));
             print(Nat/to_str(work(n, (n, n + 1)) + held));
@@ -157,18 +157,18 @@ fn work_that_nothing_reads_goes_with_the_value_it_read() {
     answers(
         r#"
         use /std/{Nat, List, Io, Proc, print}
-        let skip(n: Nat, unread: List(Nat)) -> Nat =>
+        def skip(n: Nat, unread: List(Nat)) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
             end;
-        let sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
-        let work(n: Nat, items: List(Nat)) -> Nat =>
+        def sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
+        def work(n: Nat, items: List(Nat)) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => skip(k, [0, ..items]) + work(k, items)
             end;
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let n = List/length(Proc/args()!) + 5;
             let held = List/fold([skip, sized], 0, (f: (Nat, List(Nat)) -> Nat, total: Nat) => total + f(n, [n]));
             print(Nat/to_str(work(n, [n]) + held));
@@ -179,23 +179,23 @@ fn work_that_nothing_reads_goes_with_the_value_it_read() {
     answers(
         r#"
         use /std/{Nat, List, Io, Proc, print}
-        let skip(n: Nat, unread: List(Nat)) -> Nat =>
+        def skip(n: Nat, unread: List(Nat)) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
             end;
-        let sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
-        let rows(n: Nat) -> List(Nat) =>
+        def sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
+        def rows(n: Nat) -> List(Nat) =>
             match n
             | 0 => []
             | k + 1 => [..rows(k), k]
             end;
-        let work(n: Nat) -> Nat =>
+        def work(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => skip(k, [0, ..rows(k)]) + work(k)
             end;
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let n = List/length(Proc/args()!) + 5;
             let held = List/fold([skip, sized], 0, (f: (Nat, List(Nat)) -> Nat, total: Nat) => total + f(n, [n]));
             print(Nat/to_str(work(n) + held));
@@ -206,18 +206,18 @@ fn work_that_nothing_reads_goes_with_the_value_it_read() {
     answers(
         r#"
         use /std/{Nat, List, Io, Proc, print}
-        let skip(n: Nat, unread: List(Nat)) -> Nat =>
+        def skip(n: Nat, unread: List(Nat)) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => match k % 3 | 0 => skip(k, [0, ..unread]) + 1 | _ + 1 => skip(k, [0, ..unread]) * 2 % 1000003 end
             end;
-        let sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
-        let work(n: Nat, items: List(Nat)) -> Nat =>
+        def sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
+        def work(n: Nat, items: List(Nat)) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => skip(k, items) + work(k, items)
             end;
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let n = List/length(Proc/args()!) + 5;
             let held = List/fold([skip, sized], 0, (f: (Nat, List(Nat)) -> Nat, total: Nat) => total + f(n, [n]));
             print(Nat/to_str(work(n, [n]) + held));
@@ -240,14 +240,14 @@ fn work_that_names_a_field_no_caller_reads_goes_where_the_result_is_narrowed() {
             c: Nat,
         }
 
-        let skip(n: Nat, unread: Nat) -> Nat =>
+        def skip(n: Nat, unread: Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
             end;
-        let plus(n: Nat, m: Nat) -> Nat => n + m;
-        let apply(f: (Nat, Nat) -> Nat, n: Nat, m: Nat) -> Nat => f(n, m);
-        let held(n: Nat) -> Held =>
+        def plus(n: Nat, m: Nat) -> Nat => n + m;
+        def apply(f: (Nat, Nat) -> Nat, n: Nat, m: Nat) -> Nat => f(n, m);
+        def held(n: Nat) -> Held =>
             match n
             | 0 => Held { a = 1, b = 2, c = 3 }
             | k + 1 =>
@@ -255,14 +255,14 @@ fn work_that_names_a_field_no_caller_reads_goes_where_the_result_is_narrowed() {
                 let s = held(k);
                 Held { a = (r.a + s.b) % 1000, b = r.b + 1, c = k }
             end;
-        let work(n: Nat) -> Nat =>
+        def work(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | k + 1 =>
                 let r = held(k);
                 apply(skip, k, r.c + 1) + r.a + r.b + work(k)
             end;
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let n = List/length(Proc/args()!) + 5;
             print(Nat/to_str(work(n) + apply(plus, n, n)));
         main()
@@ -277,11 +277,11 @@ fn a_filler_is_read_only_in_an_arm_no_run_takes() {
     let read_wider = r#"
         use /std/{Nat, List, Bool, Io, Proc, print}
 
-        let Held(b: Bool) -> Type => match b | true => {Nat, Nat} | false => {Nat, Nat, List(Nat)} end;
+        def Held(b: Bool) -> Type => match b | true => {Nat, Nat} | false => {Nat, Nat, List(Nat)} end;
 
-        let keep(b: Bool, n: Nat) -> Bool => b;
+        def keep(b: Bool, n: Nat) -> Bool => b;
 
-        let weigh(b: Bool, held: Held(b), n: Nat) -> Nat =>
+        def weigh(b: Bool, held: Held(b), n: Nat) -> Nat =>
             match keep(true, n)
             | true =>
                 match b
@@ -291,13 +291,13 @@ fn a_filler_is_read_only_in_an_arm_no_run_takes() {
             | false => n * n % 7 + n * 3 % 11 + n * 5 % 13 + n * 7 % 17 + n * 9 % 19 + n * 11 % 23 + n * 13 % 29 + n * 15 % 31
             end;
 
-        let step(b: Bool, n: Nat) -> Nat =>
+        def step(b: Bool, n: Nat) -> Nat =>
             match b
             | true => weigh(b, (n, 1), n)
             | false => weigh(b, (n, 2, [n, n]), n)
             end;
 
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let n = List/length(Proc/args()!) + 5;
             match keep(true, n)
             | true => print(Nat/to_str(step(n % 2 == 1, n) + step(n % 3 == 0, n)))
@@ -319,11 +319,11 @@ fn a_filler_is_read_only_in_an_arm_no_run_takes() {
         r#"
         use /std/{Nat, List, Bool, Io, Proc, print}
 
-        let Held(b: Bool) -> Type => match b | true => {Nat, Nat} | false => {Nat, Nat, List(Nat)} end;
+        def Held(b: Bool) -> Type => match b | true => {Nat, Nat} | false => {Nat, Nat, List(Nat)} end;
 
-        let keep(b: Bool, n: Nat) -> Bool => b;
+        def keep(b: Bool, n: Nat) -> Bool => b;
 
-        let read(n: Nat, b: Bool, held: Held(b)) -> Nat =>
+        def read(n: Nat, b: Bool, held: Held(b)) -> Nat =>
             match n
             | 0 =>
                 match b
@@ -333,21 +333,21 @@ fn a_filler_is_read_only_in_an_arm_no_run_takes() {
             | k + 1 => match k % 3 | 0 => read(k, b, held) + 1 | _ + 1 => read(k, b, held) * 2 % 1000003 end
             end;
 
-        let other(n: Nat, b: Bool, held: Held(b)) -> Nat => n;
+        def other(n: Nat, b: Bool, held: Held(b)) -> Nat => n;
 
-        let weigh(b: Bool, held: Held(b), n: Nat) -> Nat =>
+        def weigh(b: Bool, held: Held(b), n: Nat) -> Nat =>
             match keep(true, n)
             | true => read(n, b, held)
             | false => n * n % 7 + n * 3 % 11 + n * 5 % 13 + n * 7 % 17 + n * 9 % 19 + n * 11 % 23 + n * 13 % 29 + n * 15 % 31
             end;
 
-        let step(b: Bool, n: Nat) -> Nat =>
+        def step(b: Bool, n: Nat) -> Nat =>
             match b
             | true => weigh(b, (n, 1), n)
             | false => weigh(b, (n, 2, [n, n]), n)
             end;
 
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let n = List/length(Proc/args()!) + 5;
             let held = List/fold([read, other], 0, (f: (n: Nat, b: Bool, held: Held(b)) -> Nat, total: Nat) => total + f(n, true, (n, 1)));
             match keep(true, n)

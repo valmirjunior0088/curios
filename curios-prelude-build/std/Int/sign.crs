@@ -3,14 +3,14 @@ use /std/Bool/{True, Holds}
 
 -- `sign` is its cases, a match on a comparison with zero from each side, so both checkers step it where those reduce, an arm's equation included. Each is a `<=`, which computes on either form of an integer, where `a < +0` is `a + 1 <= +0` and asks it of a sum. Each law below is by [`Int/view`], in whose arms both reduce.
 --- `-1`, `+0` or `+1` by the sign of `a`.
-pub let sign(a: Int) -> Int =>
+pub def sign(a: Int) -> Int =>
     match +0 <= a
     | true => match a <= +0 | true => +0 | false => +1 end
     | false => -1
     end;
 
 --- A positive integer's sign is `+1`.
-pub let of_pos(a: Int, p: Holds(+0 < a)) -> Eq()(sign(a), +1) =>
+pub def of_pos(a: Int, p: Holds(+0 < a)) -> Eq()(sign(a), +1) =>
     match Int/view(a)
     | nonneg(0) => match p end
     | nonneg(_ + 1) => Eq/refl()
@@ -18,26 +18,26 @@ pub let of_pos(a: Int, p: Holds(+0 < a)) -> Eq()(sign(a), +1) =>
     end;
 
 --- A negative integer's sign is `-1`.
-pub let of_neg(a: Int, p: Holds(a < +0)) -> Eq()(sign(a), -1) =>
+pub def of_neg(a: Int, p: Holds(a < +0)) -> Eq()(sign(a), -1) =>
     match Int/view(a)
     | nonneg(_) => match p end
     | neg(_) => Eq/refl()
     end;
 
 --- A sign is no less than `-1`.
-pub let at_least(a: Int) -> Holds(-1 <= sign(a)) =>
+pub def at_least(a: Int) -> Holds(-1 <= sign(a)) =>
     match Int/view(a)
     | nonneg(0) | nonneg(_ + 1) | neg(_) => True/qed()
     end;
 
 --- A sign is no greater than `+1`.
-pub let at_most(a: Int) -> Holds(sign(a) <= +1) =>
+pub def at_most(a: Int) -> Holds(sign(a) <= +1) =>
     match Int/view(a)
     | nonneg(0) | nonneg(_ + 1) | neg(_) => True/qed()
     end;
 
 --- An integer no greater than zero has a sign no greater than zero.
-pub let of_not_pos(a: Int, p: Holds(a <= +0)) -> Holds(sign(a) <= +0) =>
+pub def of_not_pos(a: Int, p: Holds(a <= +0)) -> Holds(sign(a) <= +0) =>
     match Int/view(a)
     | nonneg(0) => True/qed()
     | nonneg(_ + 1) => match p end
@@ -45,7 +45,7 @@ pub let of_not_pos(a: Int, p: Holds(a <= +0)) -> Holds(sign(a) <= +0) =>
     end;
 
 --- An integer no less than zero has a sign no less than zero.
-pub let of_not_neg(a: Int, p: Holds(+0 <= a)) -> Holds(+0 <= sign(a)) =>
+pub def of_not_neg(a: Int, p: Holds(+0 <= a)) -> Holds(+0 <= sign(a)) =>
     match Int/view(a)
     | nonneg(0) | nonneg(_ + 1) => True/qed()
     | neg(_) => match p end
@@ -53,7 +53,7 @@ pub let of_not_neg(a: Int, p: Holds(+0 <= a)) -> Holds(+0 <= sign(a)) =>
 
 -- Through `*`'s equation on each pair of forms, the product is a widened natural or its negation, whose comparisons with zero reduce.
 --- A product's sign is the product of its factors' signs.
-pub let of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
+pub def of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
     match (Int/view(a), Int/view(b))
     | (nonneg(0), _) => Eq/trans(Eq/cong(sign, Int/mul/zero_l(b)), Eq/sym(Int/mul/zero_l(sign(b))))
     | (nonneg(_ + 1), nonneg(0)) | (neg(_), nonneg(0)) => Eq/refl()
@@ -64,14 +64,14 @@ pub let of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
     end;
 
 --- A sign is its own sign.
-pub let of_sign(a: Int) -> Eq()(sign(sign(a)), sign(a)) =>
+pub def of_sign(a: Int) -> Eq()(sign(sign(a)), sign(a)) =>
     match Int/view(a)
     | nonneg(m) => match m | 0 | _ + 1 => Eq/refl() end
     | neg(_) => Eq/refl()
     end;
 
 --- An integer is its sign times its magnitude.
-pub let times_abs(a: Int) -> Eq()(a, sign(a) * Int/of_nat(Int/abs(a))) =>
+pub def times_abs(a: Int) -> Eq()(a, sign(a) * Int/of_nat(Int/abs(a))) =>
     match Int/view(a)
     | nonneg(0) => Eq/refl()
     | nonneg(m + 1) => Eq/cong(Int/of_nat, Eq/sym(Nat/mul/one_l(m + 1)))

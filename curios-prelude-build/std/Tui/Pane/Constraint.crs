@@ -16,7 +16,7 @@ end
 pub use Constraint/*
 
 -- What `c` claims before anything is shared out.
-let claimed(avail: Nat, c: Constraint) -> Nat =>
+def claimed(avail: Nat, c: Constraint) -> Nat =>
     match c
     | length(n) | min(n) => n
     | percent(p) => avail * p / 100
@@ -24,11 +24,11 @@ let claimed(avail: Nat, c: Constraint) -> Nat =>
     end;
 
 -- The weight `c` takes a share of what is left by.
-let weight(c: Constraint) -> Nat =>
+def weight(c: Constraint) -> Nat =>
     match c | min(_) => 1 | fill(k) => k | _ => 0 end;
 
 -- The shares of `cs`, one a part, settled from the last part back, so the first weighted one met is the last, which takes `shortfall`: beside whether a weighted part stands among them.
-let settled(
+def settled(
     cs: List(Constraint),
     share: (Constraint) -> Nat,
     shortfall: Nat,
@@ -44,7 +44,7 @@ let settled(
     end;
 
 --- `avail` shared among `cs` in one deterministic pass, a share for each: lengths, floors and percentages claim first, the rest is shared among the floors and the fills by weight, and the rounding's shortfall goes to the last of those. Claims that overrun the axis are answered as written, and the view cuts them where it ends.
-pub let distribute(cs: List(Constraint), avail: Nat) -> List/Sized(Nat, List/length(cs)) =>
+pub def distribute(cs: List(Constraint), avail: Nat) -> List/Sized(Nat, List/length(cs)) =>
     let total(ns: List(Nat)) -> Nat => List/fold(ns, 0, (n, sum) => n + sum);
     let fixed = total(List/map(cs, (c) => claimed(avail, c)));
     let weights = total(List/map(cs, weight));

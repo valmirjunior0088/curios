@@ -4,18 +4,18 @@ use /std/ops/{Monad}
 use /std/time/{Date, Time, DateTime, OffsetDateTime}
 
 --- The member `key` of `members`, where it is a string.
-let member(members: List({Str, Json}), key: Str) -> Option(Str) =>
+def member(members: List({Str, Json}), key: Str) -> Option(Str) =>
     match List/find(members, (m: {Str, Json}) => m.0 == key)
     | some((_, str(text))) => Option/some(text)
     | _ => Option/none()
     end;
 
 --- Whether the floats `a` and `b` are one value as toml-test compares them: a NaN of either sign is a NaN, and any other float is compared as IEEE compares it.
-let same_float(a: Flt, b: Flt) -> Bool =>
+def same_float(a: Flt, b: Flt) -> Bool =>
     Flt/is_nan(a) && Flt/is_nan(b) || Flt/le(a, b) && Flt/le(b, a);
 
 --- Whether the scalar `value` is what toml-test's tag `kind` and text `text` state, the text read by `/std`'s own reader of its kind rather than by the decoder under test.
-let scalar(value: Toml, kind: Str, text: Str) -> Bool =>
+def scalar(value: Toml, kind: Str, text: Str) -> Bool =>
     match value
     | str(s) => kind == "string" && s == text
     | int(i) =>
@@ -35,7 +35,7 @@ let scalar(value: Toml, kind: Str, text: Str) -> Bool =>
     end;
 
 --- Whether `value` is what the tagged JSON `expected` states: a table an object of its keys, an array an array of its elements in order, and a scalar the object toml-test tags it with, its `type` and its `value`.
-let agree(value: Toml, expected: Json) -> Bool =>
+def agree(value: Toml, expected: Json) -> Bool =>
     match (value, expected)
     | (table(entries), obj(members)) =>
         let pairs = Map/to_list(entries);
@@ -59,7 +59,7 @@ let agree(value: Toml, expected: Json) -> Bool =>
     end;
 
 --- The file at `name` under `root`, as text where it is text.
-let text(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
+def text(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
     let bytes =
         Io/Try/map_failure(
             File/read_all(Path/join(root, Path/of_str(name))),
@@ -67,7 +67,7 @@ let text(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
     Io/Try/pure(Result/to_option(Str/try_of_bytes(bytes)));
 
 --- What is wrong with the case `name` under `root`, or nothing.
-let judged(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
+def judged(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
     let source = text(root, name)!;
     let decoded = Option/bind(source, (s: Str) => Result/to_option(Toml/decode(s)));
     match (Str/starts_with(name, "invalid/"), decoded)
@@ -91,7 +91,7 @@ let judged(root: Path, name: Str) -> Io/Try(Str, Option(Str)) =>
         end
     end;
 
-let execute() -> Io/Try(Str, {}) =>
+def execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let given =
         Option/to_result(List/first(arguments), "the corpus's directory is the one argument")!;

@@ -7,7 +7,7 @@ use {super::test_support::*, curios_common::fill};
 /// The claim that `left` is `right` over `binders`, by reflexivity.
 fn claimed(binders: &str, left: &str, right: &str) -> String {
     fill!(
-        "let claim(${binders}) -> Eq()(${left}, ${right}) => Eq/refl();",
+        "def claim(${binders}) -> Eq()(${left}, ${right}) => Eq/refl();",
         binders,
         left,
         right,
@@ -55,7 +55,7 @@ induct Chain: pub Type
 end
 concept Rank(A: Type): Type { rank(A, A) -> Bool }
 concept Walk(A: Type): Type { walk(A, Nat) -> Nat }
-let pick(n: Nat, value: Bool) -> Bool =>
+def pick(n: Nat, value: Bool) -> Bool =>
     match n | 0 => value | p + 1 => pick(p, value) end;
 "#;
 
@@ -172,10 +172,10 @@ satisfy Lawful(Expr) {
         end,
 }
 
-let moved(F: (Expr) -> Type, a: Expr, b: Expr, h: Holds(Same/same(a, b)), x: F(a)) -> F(b) =>
+def moved(F: (Expr) -> Type, a: Expr, b: Expr, h: Holds(Same/same(a, b)), x: F(a)) -> F(b) =>
     Eq/subst(F, Lawful/eq(a, b, h), x);
 
-let one: Expr = Expr/neg(Expr/lit(1));
+def one: Expr = Expr/neg(Expr/lit(1));
 /std/print(Nat/to_str(moved((_) => Nat, one, one, /std/Bool/True/qed(), 7)))
 "#,
         own,

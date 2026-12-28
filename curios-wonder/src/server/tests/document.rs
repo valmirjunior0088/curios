@@ -64,7 +64,7 @@ fn decoded(program: &str, buffer: &str) -> Vec<(u32, u32, u32, String, Vec<Strin
 
 /// A program whose second line holds a character past the Basic Multilingual Plane before a name: two units of UTF-16, one scalar and four bytes.
 const TOKENED: &str =
-    "let one: /std/Str = \"𝄞\";\nlet two: {/std/Str, /std/Str} = (\"𝄞\", one);\n/std/print(two.0)";
+    "def one: /std/Str = \"𝄞\";\ndef two: {/std/Str, /std/Str} = (\"𝄞\", one);\n/std/print(two.0)";
 
 /// What a buffer declares is outlined from the declarations that stand in it, each where it now stands.
 #[test]
@@ -132,9 +132,9 @@ satisfy Painted(Colour) {
 #[test]
 fn a_written_definition_is_outlined_by_the_type_it_states() {
     const DEFINED: &str = "\
-let one: /std/Nat = 1;
-let same(n: /std/Nat) -> /std/Nat => n;
-let Count: Type = /std/Nat;
+def one: /std/Nat = 1;
+def same(n: /std/Nat) -> /std/Nat => n;
+def Count: Type = /std/Nat;
 
 /std/print(\"\")
 ";
@@ -153,7 +153,7 @@ let Count: Type = /std/Nat;
 /// A selection grows from the innermost term holding a position through each term around it to its declaration, and a position between two declarations is held by none.
 #[test]
 fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
-    let program = "pub let double(x: Nat) -> Nat => x + x * 2;\n\n/std/print(\"ok\")\n";
+    let program = "pub def double(x: Nat) -> Nat => x + x * 2;\n\n/std/print(\"ok\")\n";
     let checked = checked_program(program);
     let mut grown = Vec::new();
     let mut selection = selected(
@@ -172,7 +172,7 @@ fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
             "2",
             "x * 2",
             "x + x * 2",
-            "pub let double(x: Nat) -> Nat => x + x * 2;"
+            "pub def double(x: Nat) -> Nat => x + x * 2;"
         ]
     );
     assert_eq!(
@@ -190,12 +190,12 @@ fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
 fn a_selection_inside_many_terms_keeps_the_innermost_and_the_declaration() {
     let depth = SELECTIONS * 2;
     let declaration = format!(
-        "let deep: /std/Nat = {}0{};",
+        "def deep: /std/Nat = {}0{};",
         "next(".repeat(depth),
         ")".repeat(depth)
     );
     let program =
-        format!("let next(n: /std/Nat) -> /std/Nat => n;\n{declaration}\n/std/print(\"\")\n");
+        format!("def next(n: /std/Nat) -> /std/Nat => n;\n{declaration}\n/std/print(\"\")\n");
     let innermost = program.find("(0)").expect("the program writes it") + 1;
 
     let answered = selected(
@@ -227,7 +227,7 @@ fn a_selection_inside_many_terms_keeps_the_innermost_and_the_declaration() {
 /// A declaration written over several lines folds from its first line to its last, and one written on one line does not.
 #[test]
 fn a_declaration_over_several_lines_folds_and_one_on_a_line_does_not() {
-    let program = "pub let one(x: Nat) -> Nat => x;\n\npub let two(x: Nat) -> Nat =>\n    x + x;\n\n/std/print(\"ok\")\n";
+    let program = "pub def one(x: Nat) -> Nat => x;\n\npub def two(x: Nat) -> Nat =>\n    x + x;\n\n/std/print(\"ok\")\n";
     let folds = folded(&Source::inline(program), &checked_program(program))
         .into_iter()
         .map(|fold| (fold.start_line, fold.end_line))
@@ -239,7 +239,7 @@ fn a_declaration_over_several_lines_folds_and_one_on_a_line_does_not() {
 /// A segment of a path that reaches a module the program declares links to where its `mod` line names it, and the mount a `use` line starts from links nowhere.
 #[test]
 fn a_path_through_a_module_links_to_where_its_mod_line_names_it() {
-    let program = "use /std/{Nat}\n\nmod Shapes {\n    use /std/{Nat}\n\n    pub let side() -> Nat => 3;\n}\n\n/std/print(Nat/to_str(Shapes/side()))\n";
+    let program = "use /std/{Nat}\n\nmod Shapes {\n    use /std/{Nat}\n\n    pub def side() -> Nat => 3;\n}\n\n/std/print(Nat/to_str(Shapes/side()))\n";
     let checked = checked_program(program);
     let links = linked(&Source::inline(program), &checked)
         .into_iter()
@@ -257,7 +257,7 @@ fn a_path_through_a_module_links_to_where_its_mod_line_names_it() {
 /// A `let`'s binder and a lambda's parameter written as a name with no type are hinted with the type they were opened at, after the name, and a `let` and a parameter that state theirs, or a match arm's binder, whose form takes none, are not.
 #[test]
 fn a_binder_that_states_no_type_where_it_could_is_hinted_with_its_type() {
-    let program = "use /std/{Nat, List, Option}\n\npub let total(n: Nat, o: Option(Nat)) -> Nat =>\n    let sum = n + 1;\n    let stated: Nat = sum;\n    let held = match o | some(v) => v | none() => 0 end;\n    List/fold([1, 2], stated + held, (x, acc: Nat) => x + acc);\n\n/std/print(\"ok\")\n";
+    let program = "use /std/{Nat, List, Option}\n\npub def total(n: Nat, o: Option(Nat)) -> Nat =>\n    let sum = n + 1;\n    let stated: Nat = sum;\n    let held = match o | some(v) => v | none() => 0 end;\n    List/fold([1, 2], stated + held, (x, acc: Nat) => x + acc);\n\n/std/print(\"ok\")\n";
     let whole = Range {
         start: Position::new(0, 0),
         end: position_of(&Source::inline(program), program.len()),

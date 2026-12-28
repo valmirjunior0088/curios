@@ -1,24 +1,24 @@
 --- How a part claims its share of an axis, and the pass that shares one out.
 pub mod Constraint
-pub use Constraint/{let Constraint}
+pub use Constraint/{def Constraint}
 
 --- A pane in a box.
 pub mod border
-pub use border/{let border}
+pub use border/{def border}
 
 --- A run of readings as a line.
 pub mod wave
-pub use wave/{let wave}
+pub use wave/{def wave}
 
 use /std/{Nat, Str, List}
 use /std/Tui/{Style, Line, View}
 
 --- A view at whatever size it is given: what a program shows its model as, what a layout shares an axis among, and what a drawing that fills its room is.
-pub let Pane: Type =
+pub def Pane: Type =
     (w: Nat, h: Nat) -> View/Sized(w, h);
 
 --- `parts` stacked down an axis of `h` rows, each at the height its constraint claims as `Constraint/distribute` shares it, the whole fitted to the size asked for.
-pub let rows(parts: List({Constraint, Pane})) -> Pane =>
+pub def rows(parts: List({Constraint, Pane})) -> Pane =>
     (w, h) =>
         let constraints = List/map(parts, (part) => part.0);
         let counted = List/map/length(parts, (part: {Constraint, Pane}) => part.0);
@@ -33,7 +33,7 @@ pub let rows(parts: List({Constraint, Pane})) -> Pane =>
         View/fit(stacked, w, h);
 
 --- `parts` set side by side along an axis of `w` columns, each at the width its constraint claims as `Constraint/distribute` shares it, the whole fitted to the size asked for.
-pub let cols(parts: List({Constraint, Pane})) -> Pane =>
+pub def cols(parts: List({Constraint, Pane})) -> Pane =>
     (w, h) =>
         let constraints = List/map(parts, (part) => part.0);
         let counted = List/map/length(parts, (part: {Constraint, Pane}) => part.0);
@@ -48,7 +48,7 @@ pub let cols(parts: List({Constraint, Pane})) -> Pane =>
         View/fit(set, w, h);
 
 -- `lines` one above another, as many as fit `h`, and the whole fitted to `w` by `h`.
-let stack(style: Style, lines: List(Line), w: Nat, h: Nat) -> View/Sized(w, h) =>
+def stack(style: Style, lines: List(Line), w: Nat, h: Nat) -> View/Sized(w, h) =>
     let fitting =
         match h <= List/length(lines)
         | true => List/take(lines, h)
@@ -62,7 +62,7 @@ let stack(style: Style, lines: List(Line), w: Nat, h: Nat) -> View/Sized(w, h) =
     View/fit(stacked, w, h);
 
 --- `s` in `style`, broken at its line breaks, each line wrapped at spaces to the width it is given, and as many lines as fit its height shown.
-pub let paragraph(style: Style, s: Str) -> Pane =>
+pub def paragraph(style: Style, s: Str) -> Pane =>
     (w, h) =>
         stack(
             style,
@@ -71,5 +71,5 @@ pub let paragraph(style: Style, s: Str) -> Pane =>
             h);
 
 --- A window onto `inner`: the part of it from column `x` and row `y` on, at the size it is given, blank past its edge.
-pub let window(inner: View, x: Nat, y: Nat) -> Pane =>
+pub def window(inner: View, x: Nat, y: Nat) -> Pane =>
     (w, h) => View/fit(View/crop(inner, x, y), w, h);

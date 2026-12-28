@@ -1,6 +1,6 @@
 --- A column and a row of a view, where the terminal's cursor is asked for.
 pub mod Point
-pub use Point/{let Point}
+pub use Point/{def Point}
 
 use /std/{Nat, Str, Option}
 use /std/Tui/{Style, Glyph, Line}
@@ -30,7 +30,7 @@ end
 pub use View/*
 
 --- How many columns `v` takes.
-pub let width(v: View) -> Nat =>
+pub def width(v: View) -> Nat =>
     match v
     | filled(_, _, w, _) => w
     | line(_, l) => Line/width(l)
@@ -43,7 +43,7 @@ pub let width(v: View) -> Nat =>
     end;
 
 --- How many rows `v` takes.
-pub let height(v: View) -> Nat =>
+pub def height(v: View) -> Nat =>
     match v
     | filled(_, _, _, h) => h
     | line(_, _) => 1
@@ -56,11 +56,11 @@ pub let height(v: View) -> Nat =>
     end;
 
 --- `w` by `h` of blanks.
-pub let blank(w: Nat, h: Nat) -> View =>
+pub def blank(w: Nat, h: Nat) -> View =>
     View/filled(Glyph/space, Style/plain, w, h);
 
 --- `s` as one line in `style`, every character it holds shown, as `Line/of` shows it.
-pub let text(style: Style, s: Str) -> View =>
+pub def text(style: Style, s: Str) -> View =>
     View/line(style, Line/of(s));
 
 --- A view of exactly `w` by `h`, built by `fit`: what a pane answers for the room it is given. It holds the view it fits, which is shown cropped or padded to that size.
@@ -69,34 +69,34 @@ pub struct Sized(w: Nat, h: Nat): Type {
 }
 
 --- `v` at `w` by `h`, cropped where it overflows and padded with blanks where it falls short.
-pub let fit(v: View, w: Nat, h: Nat) -> Sized(w, h) =>
+pub def fit(v: View, w: Nat, h: Nat) -> Sized(w, h) =>
     Sized(w, h) { content = v };
 
 --- What `s` shows: the view it fits, at its size.
-pub let shown(@w: Nat, @h: Nat, s: Sized(w, h)) -> View =>
+pub def shown(@w: Nat, @h: Nat, s: Sized(w, h)) -> View =>
     View/sized(s.content, w, h);
 
 --- The view `s` fits, as it was handed to `fit`: what a frame of `w` by `h` is drawn from.
-pub let content(@w: Nat, @h: Nat, s: Sized(w, h)) -> View =>
+pub def content(@w: Nat, @h: Nat, s: Sized(w, h)) -> View =>
     s.content;
 
 -- `p`, moved by `dx` and `dy`.
-let shifted(p: Point, dx: Nat, dy: Nat) -> Point =>
+def shifted(p: Point, dx: Nat, dy: Nat) -> Point =>
     Point { x = p.x + dx, y = p.y + dy };
 
 -- `at` where it stands inside `w` by `h`, and `none` past either edge.
-let within(at: Option(Point), w: Nat, h: Nat) -> Option(Point) =>
+def within(at: Option(Point), w: Nat, h: Nat) -> Option(Point) =>
     match at
     | some(p), p.x < w && p.y < h => at
     | _ => Option/none()
     end;
 
 -- The first of the two that holds a value.
-let either(@A: Type, first: Option(A), second: Option(A)) -> Option(A) =>
+def either(@A: Type, first: Option(A), second: Option(A)) -> Option(A) =>
     match first | some(_) => first | none() => second end;
 
 --- Where `v` asks for the terminal's cursor, or `none`. A request belongs to the view it is made over; an overlay's wins over its base's, and of two views beside or above each other, the later one's is taken. One past the edge of a `sized` view, or of the base an overlay is clipped to, is cut away with what is drawn there.
-pub let cursor(v: View) -> Option(Point) =>
+pub def cursor(v: View) -> Option(Point) =>
     match v
     | filled(_, _, _, _) | line(_, _) => Option/none()
     | beside(left, right) =>

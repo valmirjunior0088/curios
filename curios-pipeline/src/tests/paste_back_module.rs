@@ -10,11 +10,11 @@ fn a_nested_modules_goal_is_spelled_by_what_that_module_imports() {
     // `use` binds to the end of the module it is written in and a nested module starts with nothing, so the root's `Nat` import does not reach `Inner`, and a root declaration is reached from there by its absolute path.
     let source = r#"
         use /std/{Nat}
-        pub let double(n: Nat) -> Nat => n + n;
+        pub def double(n: Nat) -> Nat => n + n;
         pub mod Inner {
-            pub let t: ? = /double;
+            pub def t: ? = /double;
         }
-        pub let u: ? = double;
+        pub def u: ? = double;
         /std/print("")
     "#;
 
@@ -29,7 +29,7 @@ fn a_nested_modules_goal_reaches_a_root_declaration_by_its_absolute_path() {
         | red()
         end
         pub mod Paint {
-            pub let t: ? = /Colour/red();
+            pub def t: ? = /Colour/red();
         }
         /std/print("")
     "#;
@@ -44,7 +44,7 @@ fn a_module_reaches_its_own_declarations_by_their_labels() {
             pub induct Shape: pub Type
             | dot()
             end
-            pub let t: ? = Shape/dot();
+            pub def t: ? = Shape/dot();
         }
         /std/print("")
     "#;
@@ -58,12 +58,12 @@ fn an_answer_naming_another_modules_own_declaration_is_declined() {
     let source = r#"
         mod Inner {
             use /std/{Nat}
-            let hidden(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => hidden(k) end;
-            pub let shown(n: Nat) -> Nat => hidden(n) + 1;
+            def hidden(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => hidden(k) end;
+            pub def shown(n: Nat) -> Nat => hidden(n) + 1;
         }
         use /std/{Nat, Eq}
-        let below(@m: Nat, _e: Eq()(m + 1, m + 1)) -> Nat => m;
-        pub let t(n: Nat) -> Nat => below(@?, Eq/refl(@Nat, @/Inner/shown(n)));
+        def below(@m: Nat, _e: Eq()(m + 1, m + 1)) -> Nat => m;
+        pub def t(n: Nat) -> Nat => below(@?, Eq/refl(@Nat, @/Inner/shown(n)));
         /std/print("")
     "#;
 
@@ -75,7 +75,7 @@ fn a_goal_under_a_local_that_hides_an_import_is_spelled_past_it() {
     // `@Nat` binds a parameter over the import, so `Nat` written in the body is the local: the goal's type reads back as the declaration only by its absolute path.
     let source = r#"
         use /std/{Nat}
-        pub let f: (@n: Nat, x: Nat) -> Nat = (@Nat, x) => let y: ? = x; y;
+        pub def f: (@n: Nat, x: Nat) -> Nat = (@Nat, x) => let y: ? = x; y;
         /std/print("")
     "#;
 
@@ -122,7 +122,7 @@ fn standard_declarations() -> Vec<Qualifier> {
 fn sweep(header: &str, spell: impl Fn(&Qualifier) -> String, tail: &str) -> String {
     let mut source = format!("{header}\n");
     for (index, path) in standard_declarations().iter().enumerate() {
-        writeln!(source, "pub let t{index}: ? = {};", spell(path)).unwrap();
+        writeln!(source, "pub def t{index}: ? = {};", spell(path)).unwrap();
     }
     source.push_str(tail);
     source

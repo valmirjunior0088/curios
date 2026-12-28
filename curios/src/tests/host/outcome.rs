@@ -21,16 +21,16 @@ const DENIED: u8 = 3;
 const PRELUDE: &str = "
 use /std/{Byte, Io, Result, File, Path, fs, Tty, Serial, Proc, tcp}
 use /std/ops/{Monad}
-let code(e: Io/Error) -> Byte => match e.why | permission_denied() => 3 | not_found() => 2 | _ => 1 end;
-let verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) => 0 | failure(e) => code(e) end;
+def code(e: Io/Error) -> Byte => match e.why | permission_denied() => 3 | not_found() => 2 | _ => 1 end;
+def verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) => 0 | failure(e) => code(e) end;
 ";
 
 /// Run `subject`, a `Try` with no value inside a scope `s`, against `host`, and the code it exits with.
 fn exit_code(subject: &str, host: impl HostOps + Send + Sync + 'static) -> u8 {
     let tail = "
-let subject() -> Io/Try(Io/Error, {}) =>
+def subject() -> Io/Try(Io/Error, {}) =>
     Io/Try/scope((s) => SUBJECT);
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     let r = Io/Try/run(subject())!;
     Proc/exit(@{}, verdict(r));
 main()
@@ -244,8 +244,8 @@ fn a_walk_stopped_at_an_entry_is_told_of_that_entry() {
             let source = fill!(
                 r#"
                 use /std/{Io, Path, Show, fs, print}
-                let asked() -> Io/Try(Io/Error, {}) => ${asked};
-                let main() -> Io({}) =>
+                def asked() -> Io/Try(Io/Error, {}) => ${asked};
+                def main() -> Io({}) =>
                     let r = Io/Try/run(asked())!;
                     match r | success(_) => print("done") | failure(e) => print(Show/show(e)) end;
                 main()
@@ -342,7 +342,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
 fn a_server_names_its_address_but_where_its_certificate_is_refused() {
     let source = r#"
         use /std/{Io, Show, print, tcp}
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let ended = tcp/Listener/serve_tls("h", tcp/Port/of(80), 0x[], 0x[], 8, (_) => Io/pure(()))!;
             print(Show/show(ended));
         main()"#;
@@ -599,12 +599,12 @@ fn an_empty_variable_is_set_and_an_absent_one_is_not() {
     let compiled = compile(
         r#"
         use /std/{Option, Bytes, Str, print}
-        let said(v: Option(Bytes)) -> Str =>
+        def said(v: Option(Bytes)) -> Str =>
             match v
             | some(b) => match Bytes/is_empty(b) | true => "empty" | false => "set" end
             | none() => "unset"
             end;
-        let main() -> /std/Io({}) =>
+        def main() -> /std/Io({}) =>
         let a = /std/Proc/env("EMPTY")!;
         let b = /std/Proc/env("NOPE")!;
         print(Str/flatten([said(a), " ", said(b)]));
@@ -627,7 +627,7 @@ fn a_bytes_payload_arrives_whole() {
     let compiled = compile(
         r#"
         use /std/{Io, Path, Proc}
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
         let r = Io/Try/run(Proc/cwd())!;
         match r | success(p) => Io/bind(Io/Try/run(Io/write(Proc/stdout, Path/to_bytes(p))), (_) => Io/pure(())) | failure(_) => Io/pure(()) end;
         main()
@@ -663,7 +663,7 @@ fn ended(program: &Compiled, row: HostOp, honest: usize, failure: Failure) -> (u
 
 /// A program whose entry is `body`.
 fn entered(body: &str) -> Compiled {
-    compile(&format!("let entry() -> /std/Io({{}}) => {body};\nentry()"))
+    compile(&format!("def entry() -> /std/Io({{}}) => {body};\nentry()"))
         .expect("the program compiles")
 }
 
@@ -741,7 +741,7 @@ fn furnished() -> (MockHost, MockIo) {
 fn told(program: &str) -> String {
     let source = fill!(
         r#"use /std/{File, Io, Path, Proc, Serial, Show, Tty, print, tcp}
-        let program() -> Io/Try(Io/Error, {}) =>
+        def program() -> Io/Try(Io/Error, {}) =>
             ${program};
         Io/bind(Io/Try/run(program()), (ended) =>
             print(match ended | success(()) => "answered" | failure(why) => Show/show(why) end))"#,

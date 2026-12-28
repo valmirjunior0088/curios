@@ -6,7 +6,7 @@ use /std/Bool/{True, Holds}
 -- `a` and `b` merged behind `acc`, an element of `a` first where `ord` ties the two heads.
 --
 -- A tail call that appends to what it has built and never reads it: a run is built whole before the next merge reads it, so a merge costs its length, and its depth is constant. Each call peels one list and keeps the other, which totality grades.
-let merge(@T: Type, ord: (T, T) -> Ordering, a: List(T), b: List(T), acc: List(T)) -> List(T) =>
+def merge(@T: Type, ord: (T, T) -> Ordering, a: List(T), b: List(T), acc: List(T)) -> List(T) =>
     match (a, b)
     | ([], _) => [..acc, ..b]
     | ([_, .._], []) => [..acc, ..a]
@@ -18,7 +18,7 @@ let merge(@T: Type, ord: (T, T) -> Ordering, a: List(T), b: List(T), acc: List(T
     end;
 
 -- A run pushed onto the stack of runs, the newest on top. A level holds one run or none, as a binary counter holds a digit: a run that meets one of its own level merges with it, the older on the left, and carries to the next.
-let push(
+def push(
     @T: Type,
     ord: (T, T) -> Ordering,
     stack: List(Option(List(T))),
@@ -31,7 +31,7 @@ let push(
     end;
 
 -- Every run left on the stack merged into `newer`, each older run on the left.
-let flush(
+def flush(
     @T: Type,
     ord: (T, T) -> Ordering,
     stack: List(Option(List(T))),
@@ -44,7 +44,7 @@ let flush(
     end;
 
 -- Each element of `rest` pushed as a run of one, and the stack flushed at the end.
-let drive(
+def drive(
     @T: Type,
     ord: (T, T) -> Ordering,
     stack: List(Option(List(T))),
@@ -58,15 +58,15 @@ let drive(
 --- `l` sorted by `ord`, stably: elements `ord` ties keep the order they came in.
 ---
 --- A merge sort over a stack of runs: `n log n` comparisons, and a recursion depth logarithmic in the input. Its answer is a permutation of `l` whatever `ord` is (`permuted`), and in order where `ord` satisfies `Ord/Flips` (`ordered`, `sorted`).
-pub let sort_by(@T: Type, l: List(T), ord: (T, T) -> Ordering) -> List(T) =>
+pub def sort_by(@T: Type, l: List(T), ord: (T, T) -> Ordering) -> List(T) =>
     drive(ord, [], l);
 
 -- What a level of the stack holds.
-let held(@T: Type, top: Option(List(T))) -> List(T) =>
+def held(@T: Type, top: Option(List(T))) -> List(T) =>
     match top | none() => [] | some(run) => run end;
 
 -- The stack's runs end to end, the oldest first. A level holding none adds nothing, by its own case rather than as an empty run after the rest, which would stand behind them.
-let flat(@T: Type, stack: List(Option(List(T)))) -> List(T) =>
+def flat(@T: Type, stack: List(Option(List(T)))) -> List(T) =>
     match stack
     | [] => []
     | [none(), ..rest] => flat(rest)
@@ -74,7 +74,7 @@ let flat(@T: Type, stack: List(Option(List(T)))) -> List(T) =>
     end;
 
 -- A merge permutes what it was given.
-let merge_permutes(
+def merge_permutes(
     @T: Type,
     ord: (T, T) -> Ordering,
     a: List(T),
@@ -101,7 +101,7 @@ let merge_permutes(
     end;
 
 -- A merge behind `acc` is `acc` followed by the merge behind nothing, which is how every other fact reads it.
-let merge_accumulates(
+def merge_accumulates(
     @T: Type,
     ord: (T, T) -> Ordering,
     a: List(T),
@@ -130,7 +130,7 @@ let merge_accumulates(
     end;
 
 -- An element that leads both runs leads their merge.
-let merge_leads(
+def merge_leads(
     @T: Type,
     ord: (T, T) -> Ordering,
     le: (T, T) -> Bool,
@@ -155,13 +155,13 @@ let merge_leads(
     end;
 
 -- Every element of `a` stands in `second` to every element of `b`.
-let Across(@T: Type, second: (T, T) -> Bool, a: List(T), b: List(T)) -> Prop =>
+def Across(@T: Type, second: (T, T) -> Bool, a: List(T), b: List(T)) -> Prop =>
     (x: T, y: T, Member()(x, a), Member()(y, b)) -> Holds(second(x, y));
 
 -- Two runs in order by `ord` and then `second`, the first across from the second, merge into one in that order.
 --
 -- Where `ord` puts the second run's head first, the flip puts it below the first run's; where it ties the two heads, the first run's goes first and `second` holds between them, the runs standing across.
-let merge_ordered(
+def merge_ordered(
     @T: Type,
     ord: (T, T) -> Ordering,
     flips: Ord/Flips(ord),
@@ -248,7 +248,7 @@ let merge_ordered(
     end;
 
 -- What lies across from two runs lies across from their merge, a merge holding no element its runs did not.
-let across_merged(
+def across_merged(
     @T: Type,
     ord: (T, T) -> Ordering,
     second: (T, T) -> Bool,
@@ -266,7 +266,7 @@ let across_merged(
             (ib) => over_b(u, v, iu, ib));
 
 -- A push keeps the stack's elements: its runs end to end are the old ones and the new run, rearranged.
-let push_permutes(
+def push_permutes(
     @T: Type,
     ord: (T, T) -> Ordering,
     stack: List(Option(List(T))),
@@ -284,7 +284,7 @@ let push_permutes(
     end;
 
 -- A flush keeps them too.
-let flush_permutes(
+def flush_permutes(
     @T: Type,
     ord: (T, T) -> Ordering,
     stack: List(Option(List(T))),
@@ -302,7 +302,7 @@ let flush_permutes(
     end;
 
 -- The stack's runs and the input left are, at every step, the answer rearranged.
-let drive_permutes(
+def drive_permutes(
     @T: Type,
     ord: (T, T) -> Ordering,
     stack: List(Option(List(T))),
@@ -319,7 +319,7 @@ let drive_permutes(
     end;
 
 --- The sort's answer is its input rearranged, whatever `ord` is.
-pub let permuted(
+pub def permuted(
     @T: Type,
     l: List(T),
     ord: (T, T) -> Ordering,
@@ -327,7 +327,7 @@ pub let permuted(
     drive_permutes(ord, [], l);
 
 -- Whether every run the stack holds is in order.
-let runs_ordered(@T: Type, le: (T, T) -> Bool, stack: List(Option(List(T)))) -> Bool =>
+def runs_ordered(@T: Type, le: (T, T) -> Bool, stack: List(Option(List(T)))) -> Bool =>
     match stack
     | [] => true
     | [top, ..rest] =>
@@ -337,7 +337,7 @@ let runs_ordered(@T: Type, le: (T, T) -> Bool, stack: List(Option(List(T)))) -> 
         end
     end;
 
-let runs_cons(
+def runs_cons(
     @T: Type,
     le: (T, T) -> Bool,
     top: Option(List(T)),
@@ -350,7 +350,7 @@ let runs_cons(
     | false => match first end
     end;
 
-let runs_head(
+def runs_head(
     @T: Type,
     le: (T, T) -> Bool,
     top: Option(List(T)),
@@ -362,7 +362,7 @@ let runs_head(
     | false => match whole end
     end;
 
-let runs_tail(
+def runs_tail(
     @T: Type,
     le: (T, T) -> Bool,
     top: Option(List(T)),
@@ -384,7 +384,7 @@ induct Layered(@T: Type, second: (T, T) -> Bool): (List(Option(List(T)))) -> Pro
     below: Layered(second)(rest)): ([top, ..rest])
 end
 
-let layered_over(
+def layered_over(
     @T: Type,
     @second: (T, T) -> Bool,
     @top: Option(List(T)),
@@ -394,7 +394,7 @@ let layered_over(
     let level(over, _) = layered;
     over;
 
-let layered_below(
+def layered_below(
     @T: Type,
     @second: (T, T) -> Bool,
     @top: Option(List(T)),
@@ -404,7 +404,7 @@ let layered_below(
     match layered | level(_, below) => below end;
 
 -- A push keeps the stack layered, under a run the stack lies across from.
-let push_layered(
+def push_layered(
     @T: Type,
     ord: (T, T) -> Ordering,
     second: (T, T) -> Bool,
@@ -442,7 +442,7 @@ let push_layered(
     end;
 
 -- A push keeps every run in order, under a run in order that the stack lies across from.
-let push_ordered(
+def push_ordered(
     @T: Type,
     ord: (T, T) -> Ordering,
     flips: Ord/Flips(ord),
@@ -494,7 +494,7 @@ let push_ordered(
     end;
 
 -- A flush of a stack whose runs are in order and layered, into a run in order it lies across from, is in order.
-let flush_ordered(
+def flush_ordered(
     @T: Type,
     ord: (T, T) -> Ordering,
     flips: Ord/Flips(ord),
@@ -549,7 +549,7 @@ let flush_ordered(
     end;
 
 -- The whole drive, from a stack in order and layered that lies across from an input pairwise in `second`.
-let drive_ordered(
+def drive_ordered(
     @T: Type,
     ord: (T, T) -> Ordering,
     flips: Ord/Flips(ord),
@@ -598,7 +598,7 @@ let drive_ordered(
 --- Over a list in order by `second` at every pair, the sort's answer is in order by `ord` and then by `second`, at adjacent elements, under `ord`'s flip.
 ---
 --- The one theorem about the sort's order. With a `second` that always holds, it says the answer is in order: that is `sorted`. With `second` an earlier sort's order, it says two sorts in a row order by both keys, the later first. And it is what stability means: among the elements `ord` ties, the answer keeps whatever order `second` names of the input.
-pub let ordered(
+pub def ordered(
     @T: Type,
     ord: (T, T) -> Ordering,
     flips: Ord/Flips(ord),
@@ -611,7 +611,7 @@ pub let ordered(
     drive_ordered(ord, flips, second, [], l, True/qed(), Layered/bottom(), nothing, given);
 
 --- The sort's answer is in order by `ord`, under `ord`'s flip.
-pub let sorted(
+pub def sorted(
     @T: Type,
     ord: (T, T) -> Ordering,
     flips: Ord/Flips(ord),

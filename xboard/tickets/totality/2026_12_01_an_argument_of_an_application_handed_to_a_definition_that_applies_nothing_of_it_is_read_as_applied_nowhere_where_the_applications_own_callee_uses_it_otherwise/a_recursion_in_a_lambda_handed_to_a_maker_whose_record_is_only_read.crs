@@ -6,22 +6,22 @@ struct Held: Type {
     value: Bool,
 }
 
-let keep(g: (Nat) -> Bool) -> (Nat) -> Bool =>
+def keep(g: (Nat) -> Bool) -> (Nat) -> Bool =>
     g;
 
-let make(_: Nat, f: (Nat) -> Bool) -> Held =>
+def make(_: Nat, f: (Nat) -> Bool) -> Held =>
     Held { value = keep(f)(0) };
 
-let read(e: Held) -> Bool =>
+def read(e: Held) -> Bool =>
     e.value;
 
-let loops(c: Bool) -> Bool =>
+def loops(c: Bool) -> Bool =>
     match c
     | false => true
     | true => xor(read(make(0, (_) => loops(c))), true)
     end;
 
-let case(
+def case(
     c: Bool,
     h: Holds(c),
     x: (Bool) -> Bool,
@@ -31,16 +31,16 @@ let case(
     | true => Eq/refl()
     end;
 
-let step(c: Bool, h: Holds(c)) -> Eq()(loops(c), xor(loops(c), true)) =>
+def step(c: Bool, h: Holds(c)) -> Eq()(loops(c), xor(loops(c), true)) =>
     case(c, h, (y) => xor(read(make(0, (_) => loops(y))), true));
 
-let no(b: Bool, e: Eq()(b, xor(b, true))) -> False =>
+def no(b: Bool, e: Eq()(b, xor(b, true))) -> False =>
     match b
     | false => match e end
     | true => match e end
     end;
 
-let absurd(c: Bool, h: Holds(c)) -> False =>
+def absurd(c: Bool, h: Holds(c)) -> False =>
     no(loops(c), step(c, h));
 
 absurd(true, True/qed())

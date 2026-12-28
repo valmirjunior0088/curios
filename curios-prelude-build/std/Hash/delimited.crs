@@ -5,7 +5,7 @@ use /std/Bool/{True, Holds}
 --- `b` with each zero byte written `0x00 0xFF` and closed by `0x00 0x01`: a run that parts at a byte from any other run so written, in the order of the runs themselves.
 ---
 --- What a derived encoding writes for every part but the last, so a part's encoding orders as the part does whatever follows it, and a text that begins a longer one encodes below it. CockroachDB's ordered keys close a byte string this way, and FoundationDB's tuple layer escapes a zero in one the same way.
-pub let delimited(b: Bytes) -> Bytes =>
+pub def delimited(b: Bytes) -> Bytes =>
     match b
     | 0x[] => 0x[0x0, 0x1]
     | 0x[0, ..t] => 0x[0x0, 0xFF, ..delimited(t)]
@@ -13,7 +13,7 @@ pub let delimited(b: Bytes) -> Bytes =>
     end;
 
 -- A recursion over both runs. A run that begins the other parts from it at the close's second byte, `0x01` below a byte that follows or a zero's `0xFF`, and two runs that part at a byte still do once each byte is written, a zero's `0x00` being below every other byte.
-let apart(
+def apart(
     x: Bytes,
     y: Bytes,
     under: Eq()(Bytes/ord(x, y), Ordering/lt()),
@@ -56,7 +56,7 @@ let apart(
 
 -- Where the runs part, their delimited forms part at a byte, which holds whatever follows each; where they are one run, so are their delimited forms, and what follows decides.
 --- Two delimited runs, each with anything after it, order as the runs do, and then as what follows them.
-pub let ord(
+pub def ord(
     x: Bytes,
     y: Bytes,
     s: Bytes,

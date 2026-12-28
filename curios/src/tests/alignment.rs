@@ -4,9 +4,9 @@ use {crate::test_support::*, curios_common::fill};
 
 const TWO: &str = r#"
     use /std/{Nat, Bool, Str, Show, print}
-    let first: Show(Nat) = Show { show(n) => "a" };
-    let other: Show(Bool) = Show { show(b) => "b" };
-    let two(@A: Type, use Show(A), @B: Type, use Show(B), a: A, b: B) -> Str =>
+    def first: Show(Nat) = Show { show(n) => "a" };
+    def other: Show(Bool) = Show { show(b) => "b" };
+    def two(@A: Type, use Show(A), @B: Type, use Show(B), a: A, b: B) -> Str =>
         Str/concat(Show/show(a), Show/show(b));
 "#;
 
@@ -65,11 +65,11 @@ fn a_plain_argument_is_never_a_placeholder() {
 fn a_held_place_is_read_where_a_mark_opens_one_alone() {
     for (source, wanted) in [
         (
-            "use /std/{Nat, print}\nlet one: _ = 1;\nprint(\"x\")\n",
+            "use /std/{Nat, print}\ndef one: _ = 1;\nprint(\"x\")\n",
             "expected: a term",
         ),
         (
-            "use /std/{Nat, print}\nlet f: Type = (@_, x: Nat) -> Nat;\nprint(\"x\")\n",
+            "use /std/{Nat, print}\ndef f: Type = (@_, x: Nat) -> Nat;\nprint(\"x\")\n",
             "expected: `=>`",
         ),
     ] {
@@ -86,9 +86,9 @@ fn a_held_place_is_read_where_a_mark_opens_one_alone() {
 fn a_lambdas_hidden_binders_are_written_from_the_first_of_their_run() {
     let accepted = r#"
         use /std/{Nat, Str, Show, print}
-        let plain: (@A: Type, use Show(A), A) -> Str = (x) => Show/show(x);
-        let first: (@A: Type, use Show(A), A) -> Str = (@T, x) => Show/show(x);
-        let both: (@A: Type, use Show(A), A) -> Str = (@T, use _, x) => Show/show(x);
+        def plain: (@A: Type, use Show(A), A) -> Str = (x) => Show/show(x);
+        def first: (@A: Type, use Show(A), A) -> Str = (@T, x) => Show/show(x);
+        def both: (@A: Type, use Show(A), A) -> Str = (@T, use _, x) => Show/show(x);
         print(Str/concat(plain(1), Str/concat(first(2), both(3))))
         "#;
     assert_eq!(run(accepted), b"123");
@@ -96,7 +96,7 @@ fn a_lambdas_hidden_binders_are_written_from_the_first_of_their_run() {
     let refused = error(
         r#"
         use /std/{Nat, Str, Show, print}
-        let skips: (@A: Type, use Show(A), A) -> Str = (use _, x) => Show/show(x);
+        def skips: (@A: Type, use Show(A), A) -> Str = (use _, x) => Show/show(x);
         print(skips(1))
         "#,
     );
@@ -113,9 +113,9 @@ const BOTH: &str = r#"
     concept Both(A: Type): pub Type { use E(A), use F(A), both: Nat }
     satisfy E(Nat) { e = 1 }
     satisfy F(Nat) { f = 2 }
-    let e9: E(Nat) = E { e = 9 };
-    let f9: F(Nat) = F { f = 9 };
-    let edges(use Both(Nat)) -> Nat => E/e(@Nat) * 10 + F/f(@Nat);
+    def e9: E(Nat) = E { e = 9 };
+    def f9: F(Nat) = F { f = 9 };
+    def edges(use Both(Nat)) -> Nat => E/e(@Nat) * 10 + F/f(@Nat);
 "#;
 
 // A concept literal's entries follow its declaration: the superclass edges before a field are written from the first, an edge left out or written `use _` is resolved, and `use _` is how the second is written alone.
@@ -128,13 +128,13 @@ fn a_concept_literals_edges_are_written_from_the_first() {
         ("Both { use _, use f9, both = 0 }", "19"),
     ] {
         let source = format!(
-            "{BOTH}        let b: Both(Nat) = {literal};\n        print(Nat/to_str(edges(use b)))\n"
+            "{BOTH}        def b: Both(Nat) = {literal};\n        print(Nat/to_str(edges(use b)))\n"
         );
         assert_eq!(run(&source), printed.as_bytes(), "{literal}");
     }
 
     let late = error(&fill!(
-        "${BOTH}        let b: Both(Nat) = Both { both = 0, use e9 };\n        print(\"no\")\n",
+        "${BOTH}        def b: Both(Nat) = Both { both = 0, use e9 };\n        print(\"no\")\n",
         BOTH
     ));
     assert!(
@@ -153,7 +153,7 @@ fn after_a_spread_an_edge_is_copied_unless_written() {
         ("Both { ..base, use E { e = 4 } }", "49"),
     ] {
         let source = fill!(
-            "${BOTH}        let base: Both(Nat) = Both { use e9, use f9, both = 0 };\n        let b: Both(Nat) = ${literal};\n        print(Nat/to_str(edges(use b)))\n",
+            "${BOTH}        def base: Both(Nat) = Both { use e9, use f9, both = 0 };\n        def b: Both(Nat) = ${literal};\n        print(Nat/to_str(edges(use b)))\n",
             BOTH,
             literal
         );
@@ -165,11 +165,11 @@ fn after_a_spread_an_edge_is_copied_unless_written() {
 #[test]
 fn a_plain_argument_does_not_spill_past_a_hidden_only_list() {
     assert_eq!(
-        run("use /std/{Nat, Eq, print}\nlet p: Eq()(1, 1) = Eq/refl();\nprint(\"ok\")\n"),
+        run("use /std/{Nat, Eq, print}\ndef p: Eq()(1, 1) = Eq/refl();\nprint(\"ok\")\n"),
         b"ok"
     );
 
-    let spilled = error("use /std/{Nat, Eq, print}\nlet p: Eq(0, 1) = Eq/refl();\nprint(\"no\")\n");
+    let spilled = error("use /std/{Nat, Eq, print}\ndef p: Eq(0, 1) = Eq/refl();\nprint(\"no\")\n");
     assert!(
         spilled.contains("written: 2\n│  `Eq` takes 0 arguments")
             && spilled.contains("a call fills one parameter list"),
@@ -184,9 +184,9 @@ fn arguments_past_a_list_say_where_what_the_call_answers_was_not_computed() {
         let source = fill!(
             r#"
             use /std/{Nat, print}
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let Answer(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | _ + 1 => Nat end;
-            let f(g: (Nat) -> Answer(slow(${rounds}))) -> Nat => g(1, 2);
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def Answer(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | _ + 1 => Nat end;
+            def f(g: (Nat) -> Answer(slow(${rounds}))) -> Nat => g(1, 2);
             print("no")
             "#,
             rounds

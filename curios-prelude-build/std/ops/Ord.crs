@@ -41,31 +41,31 @@ pub concept Lawful(A: Type, use Ord(A)): pub Prop {
 }
 
 --- The first answer that is not `eq`, or `eq` where they all agree.
-pub let lexicographic(pieces: List(Ordering)) -> Ordering =>
+pub def lexicographic(pieces: List(Ordering)) -> Ordering =>
     List/fold(pieces, Ordering/eq(), (piece, acc) => Ordering/then(acc, piece));
 
 --- The law that `ord` answers the flipped answer with its operands swapped: `gt` one way exactly where `lt` the other, and `eq` both ways or neither.
 ---
 --- `Ord/Lawful` carries it of an order's `ord` ([`Lawful/flips`]); a theorem over a comparator it is handed takes it as a hypothesis.
-pub let Flips(@T: Type, ord: (T, T) -> Ordering) -> Prop =>
+pub def Flips(@T: Type, ord: (T, T) -> Ordering) -> Prop =>
     (a: T, b: T) -> Eq()(ord(b, a), Ordering/flip(ord(a, b)));
 
 --- The law that `le` carries across a middle element.
-pub let Trans(@T: Type, le: (T, T) -> Bool) -> Prop =>
+pub def Trans(@T: Type, le: (T, T) -> Bool) -> Prop =>
     (a: T, b: T, c: T, Holds(le(a, b)), Holds(le(b, c))) -> Holds(le(a, c));
 
 --- `ord` as a relation: what it does not answer `gt` at.
-pub let le_by(@T: Type, ord: (T, T) -> Ordering) -> (T, T) -> Bool =>
+pub def le_by(@T: Type, ord: (T, T) -> Ordering) -> (T, T) -> Bool =>
     (a, b) => Ordering/is_le(ord(a, b));
 
 --- `ord` as a strict relation: what it answers `lt` at.
-pub let lt_by(@T: Type, ord: (T, T) -> Ordering) -> (T, T) -> Bool =>
+pub def lt_by(@T: Type, ord: (T, T) -> Ordering) -> (T, T) -> Bool =>
     (a, b) => Ordering/is_lt(ord(a, b));
 
 --- `ord`, and `second` among what `ord` ties: the relation that holds where `ord` answers `lt`, and where it answers `eq` and `second` holds.
 ---
 --- At a `second` that always holds it is `le_by(ord)`. It is the order two sorts in a row leave a list in, the later sort's comparator first.
-pub let then(@T: Type, ord: (T, T) -> Ordering, second: (T, T) -> Bool) -> (T, T) -> Bool =>
+pub def then(@T: Type, ord: (T, T) -> Ordering, second: (T, T) -> Bool) -> (T, T) -> Bool =>
     (a, b) =>
         match ord(a, b)
         | lt() => true
@@ -75,7 +75,7 @@ pub let then(@T: Type, ord: (T, T) -> Ordering, second: (T, T) -> Bool) -> (T, T
 
 -- By cases on the three answers. Two that tie are one value, so the third answer is the other's; two that are `lt` leave the third `lt`, since `eq` there would make the second the first's flip, and `gt` is what [`Lawful/trans`] rules out. It takes the three values and nothing else: a law that recurses through its witness hands this the witness, and the witness's laws are applied here at parameters alone.
 --- The answers of one order at `p` and `q`, at `q` and `r`, and at `p` and `r` chain ([`Ordering/chains`]).
-pub let chains(
+pub def chains(
     @T: Type,
     use Ord(T),
     use Lawful(T),
@@ -107,7 +107,7 @@ pub let chains(
 
 -- Of the three answers `eq` alone is its own flip.
 --- A value is `eq` to itself in its order.
-pub let refl(@T: Type, use Ord(T), use Lawful(T), a: T) -> Eq()(ord(a, a), Ordering/eq()) =>
+pub def refl(@T: Type, use Ord(T), use Lawful(T), a: T) -> Eq()(ord(a, a), Ordering/eq()) =>
     match ord(a, a)
     | lt() => match Lawful/flips(a, a) end
     | eq() => Eq/refl()
@@ -115,7 +115,7 @@ pub let refl(@T: Type, use Ord(T), use Lawful(T), a: T) -> Eq()(ord(a, a), Order
     end;
 
 --- `ord` answers `eq` at two values that are one.
-pub let of_eq(
+pub def of_eq(
     @T: Type,
     use Ord(T),
     use Lawful(T),
@@ -127,7 +127,7 @@ pub let of_eq(
     refl(a);
 
 --- `ord` answers `lt` where the first is below the second.
-pub let of_lt(
+pub def of_lt(
     @T: Type,
     use Ord(T),
     use Lawful(T),
@@ -142,7 +142,7 @@ pub let of_lt(
     end;
 
 --- `ord` answers `gt` where the second is below the first.
-pub let of_gt(
+pub def of_gt(
     @T: Type,
     use Ord(T),
     use Lawful(T),
@@ -153,7 +153,7 @@ pub let of_gt(
     Eq/trans(Lawful/flips(b, a), Eq/cong(Ordering/flip, of_lt(b, a, p)));
 
 --- The first is below the second where `ord` answers `lt`.
-pub let below(
+pub def below(
     @T: Type,
     use Ord(T),
     use Lawful(T),
@@ -165,7 +165,7 @@ pub let below(
     True/qed();
 
 --- The second is below the first where `ord` answers `gt`.
-pub let above(
+pub def above(
     @T: Type,
     use Ord(T),
     use Lawful(T),

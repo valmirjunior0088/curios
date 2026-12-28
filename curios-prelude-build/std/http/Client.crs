@@ -24,14 +24,14 @@ pub struct Client: pub Type {
 }
 
 --- Whether `next` still goes over `https` where `sent` did: all that `default` asks of a redirect. Over `http` nothing shows who answers, and what is sent can be read on its way, the content of a request that keeps it included.
-pub let keeps_tls(sent: Request, next: Request) -> Bool =>
+pub def keeps_tls(sent: Request, next: Request) -> Bool =>
     match (Url/scheme(sent.url), Url/scheme(next.url))
     | (https(), http()) => false
     | _ => true
     end;
 
 --- Thirty seconds, a quarter of a second for each address, as RFC 8305 recommends (§8), three redirects, none of them from `https` to `http`, and `Limits/client`'s bounds.
-pub let default: Client =
+pub def default: Client =
     Client {
         timeout = Duration/of_secs(30),
         stagger = Duration/of_millis(250),
@@ -40,7 +40,7 @@ pub let default: Client =
         limits = Limits/client };
 
 -- The reply to a request of `method`, read through `r` as its framing delimits it: every 1xx reply ahead of the final one is passed over (RFC 9110 §15.2), and the reading stops where the final reply's framing ends.
-let reply(limits: Limits, method: Method, r: Io/Reader(Socket)) -> Io(Result(Error, Response)) =>
+def reply(limits: Limits, method: Method, r: Io/Reader(Socket)) -> Io(Result(Error, Response)) =>
     let first =
         Io/Try/run(
             Io/Reader/take(
@@ -88,7 +88,7 @@ let reply(limits: Limits, method: Method, r: Io/Reader(Socket)) -> Io(Result(Err
     end;
 
 -- The host of `u` as a connection names it: an IPv6 address without the brackets a URL writes it in, or a name; none where the name still holds an escape, which no resolver reads and a lookup would take for the name's own letters.
-let peer(u: Url) -> Option(Str) =>
+def peer(u: Url) -> Option(Str) =>
     match Option/bind(Str/strip_prefix(Url/host(u), "["), (rest) => Str/strip_suffix(rest, "]"))
     | some(address) => Option/some(address)
     | none() =>
@@ -99,7 +99,7 @@ let peer(u: Url) -> Option(Str) =>
     end;
 
 -- One exchange over a connection of its own. The request is written beside the reading of its reply, since a peer may answer as it reads and read no more until its answer is taken (RFC 9112 §9.5). A reply in hand ends a write still under way, and is the answer where the write failed too: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is. A request written whole is ended once its reply is read, so the peer reads the end of a message and no cut: tried once and not waited for, since the reply is in hand and a peer that reads no more would hold it until the timeout.
-let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
+def exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
     let u = request.url;
     let named =
         match peer(u)
@@ -137,11 +137,11 @@ let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
     | success(answered) => Io/Try/attempt(Io/pure(answered))
     end;
 
-let is_redirect(code: Nat) -> Bool =>
+def is_redirect(code: Nat) -> Bool =>
     code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
 
 --- Where a redirect points: its `Location`, resolved against the URL the request went to; none where the reply is no redirect, names no `Location`, or names one that is no URL the client reads, the reply then being the answer. What a program that follows by hand asks of each reply, before `redirected`.
-pub let redirect_of(request: Request, response: Response) -> Option(Url) =>
+pub def redirect_of(request: Request, response: Response) -> Option(Url) =>
     match is_redirect(response.status.code)
     | false => Option/none()
     | true =>
@@ -154,17 +154,17 @@ pub let redirect_of(request: Request, response: Response) -> Option(Url) =>
     end;
 
 -- Whether `a` and `b` are one origin: RFC 6454's scheme, host and port.
-let same_origin(a: Url, b: Url) -> Bool =>
+def same_origin(a: Url, b: Url) -> Bool =>
     Url/scheme(a) == Url/scheme(b) && Url/host(a) == Url/host(b) && Url/port(a) == Url/port(b);
 
 -- Whether `f` speaks for the user to the origin it was written for, which another origin is not to be handed.
-let credential(f: Field) -> Bool =>
+def credential(f: Field) -> Bool =>
     List/any(
         ["Authorization", "Proxy-Authorization", "Cookie"],
         (name) => Field/Name/is(f.name, name));
 
 -- Whether `f` goes with the request's content: what describes it, as RFC 9110 §15.4 lists the fields, with the part of it a request states it holds (§14.5), the two digests that replaced `Digest` (RFC 9530), and the expectation a request without content may not state (RFC 9110 §10.1.1).
-let describes_content(f: Field) -> Bool =>
+def describes_content(f: Field) -> Bool =>
     List/any(
         ["Content-Encoding", "Content-Language", "Content-Location", "Content-Type",
             "Content-Length", "Content-Range", "Content-Digest", "Repr-Digest", "Digest",
@@ -172,7 +172,7 @@ let describes_content(f: Field) -> Bool =>
         (name) => Field/Name/is(f.name, name));
 
 --- The request a redirect with status `code` to `target` asks for, as RFC 9110 §15.4 has a user agent rebuild it: a `303` is a `GET` without content, a `HEAD` staying a `HEAD`, as is a `301` or a `302` answering a `POST`; a `307` and a `308` keep the method and the content. The fields that describe content go where it goes, and where `target` is another origin than the request's, a change of scheme included, the request's credentials (`Authorization`, `Proxy-Authorization`, `Cookie`) are not handed on; every other field is, a key under a name of the program's own among them. A program that follows by hand has `target` of `redirect_of`.
-pub let redirected(request: Request, code: Nat, target: Url) -> Request =>
+pub def redirected(request: Request, code: Nat, target: Url) -> Request =>
     let to_get =
         code == 303 && request.method != Method/head()
             || (code == 301 || code == 302) && request.method == Method/post();
@@ -186,7 +186,7 @@ pub let redirected(request: Request, code: Nat, target: Url) -> Request =>
     end;
 
 -- The reply to `request`, each redirect `c.follow` admits taken on to the request it asks for while `left` allows. One it does not admit is the reply, whatever is left, and so is one to an address the client cannot read; one past the limit is an error. Each request is made of the one before it, so what one hop held back no later hop sends.
-let pursue(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
+def pursue(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
     let response = exchange(c, request)!;
     match redirect_of(request, response)
     | none() => Io/Try/pure(response)
@@ -203,7 +203,7 @@ let pursue(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
     end;
 
 --- One exchange: connect by the scheme, send the request whole and read the reply beside it, as its framing delimits it and no further, and follow each redirect `c.follow` says yes to, up to `c.redirects` of them — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
-pub let perform(c: Client, request: Request) -> Io/Try(Error, Response) =>
+pub def perform(c: Client, request: Request) -> Io/Try(Error, Response) =>
     let outcome = Io/timeout(c.timeout, Io/Try/run(pursue(c, request, c.redirects)))!;
     match outcome
     | none() => Io/Try/raise(Error/timeout())

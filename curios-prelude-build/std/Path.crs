@@ -9,36 +9,36 @@ pub struct Path: Type {
 }
 
 --- The path these bytes name.
-pub let of_bytes(b: Bytes) -> Path =>
+pub def of_bytes(b: Bytes) -> Path =>
     Path { b };
 
 --- The path this text names.
-pub let of_str(s: Str) -> Path =>
+pub def of_str(s: Str) -> Path =>
     Path { Str/to_bytes(s) };
 
 --- The bytes the path is, as the host holds them.
-pub let to_bytes(p: Path) -> Bytes =>
+pub def to_bytes(p: Path) -> Bytes =>
     p.0;
 
 --- The path as text, or where it stops being UTF-8, as `Str/try_of_bytes` answers.
-pub let try_to_str(p: Path) -> Result(Nat, Str) =>
+pub def try_to_str(p: Path) -> Result(Nat, Str) =>
     Str/try_of_bytes(p.0);
 
 --- Whether the path has no bytes.
-pub let is_empty(p: Path) -> Bool =>
+pub def is_empty(p: Path) -> Bool =>
     Bytes/is_empty(p.0);
 
-let separator: Byte =
+def separator: Byte =
     '/';
 
-let ends_with_separator(b: Bytes) -> Bool =>
+def ends_with_separator(b: Bytes) -> Bool =>
     match Bytes/try_get(b, Bytes/length(b) - 1)
     | some(last) => last == separator
     | none() => false
     end;
 
 --- `b` without the separators it ends in: empty where it holds nothing else.
-let trimmed(b: Bytes) -> Bytes =>
+def trimmed(b: Bytes) -> Bytes =>
     let (kept, _): {Bytes, Bytes} =
         Bytes/fold(
             b,
@@ -51,7 +51,7 @@ let trimmed(b: Bytes) -> Bytes =>
     kept;
 
 --- The components before the last, and the last, which every path has: the separators a path ends in are passed over, and it is empty where the path holds nothing else.
-let components(b: Bytes) -> {before: List(Bytes), last: Bytes} =>
+def components(b: Bytes) -> {before: List(Bytes), last: Bytes} =>
     let (done, current): {List(Bytes), Bytes} =
         Bytes/fold(
             trimmed(b),
@@ -64,7 +64,7 @@ let components(b: Bytes) -> {before: List(Bytes), last: Bytes} =>
     (before = done, last = current);
 
 --- `a/b`, with one separator between them whatever `a` ends in; an empty side is the other side.
-pub let join(a: Path, b: Path) -> Path =>
+pub def join(a: Path, b: Path) -> Path =>
     match
     | is_empty(a) => b
     | is_empty(b) => a
@@ -73,11 +73,11 @@ pub let join(a: Path, b: Path) -> Path =>
     end;
 
 --- The last component, past any separator the path ends in: `b` of `a/b/`, and empty for `/`.
-pub let name(p: Path) -> Path =>
+pub def name(p: Path) -> Path =>
     Path { components(p.0).last };
 
 --- Everything before the last component: `none` for a bare name and for `/`, and `/` for a child of the root.
-pub let parent(p: Path) -> Option(Path) =>
+pub def parent(p: Path) -> Option(Path) =>
     let before = components(p.0).before;
     match before
     | [] => Option/none()
@@ -92,7 +92,7 @@ pub let parent(p: Path) -> Option(Path) =>
     end;
 
 --- What follows the last `.` of the name, unless that `.` is its first byte: `.bashrc` has none and `archive.tar.gz` has `gz`. `..` has none either, being the directory above and no file's name.
-pub let extension(p: Path) -> Option(Path) =>
+pub def extension(p: Path) -> Option(Path) =>
     let dot: Byte = '.';
     match name(p).0
     | 0x[] => Option/none()

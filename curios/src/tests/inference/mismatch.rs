@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 fn handed(held: &str, given: &str, due: &str) -> String {
     fill!(
         r#"
-        let handed(held: ${held}) -> ${due} => ${given};
+        def handed(held: ${held}) -> ${due} => ${given};
         /std/print("ok")
         "#,
         held,
@@ -161,8 +161,8 @@ fn a_mismatch_computes_no_value_it_is_about() {
             r#"
         use /std/{Nat, Str}
         use /std/http/{Status, Url}
-        let address: Str = "http://h/";
-        let handed(held: Nat, text: Str) -> ${due} => ${value};
+        def address: Str = "http://h/";
+        def handed(held: Nat, text: Str) -> ${due} => ${value};
         /std/print("ok")
         "#,
             due,
@@ -219,7 +219,7 @@ fn a_type_written_of_a_parameter_is_told_of_no_way_across() {
         fill!(
             r#"
         use /std/{Nat, Str, List}
-        let mapped(list: List(${due})) -> List(Nat) => List/map(list, ${function});
+        def mapped(list: List(${due})) -> List(Nat) => List/map(list, ${function});
         /std/print("ok")
         "#,
             due,
@@ -252,15 +252,15 @@ fn a_type_written_of_a_parameter_is_told_of_no_way_across() {
 fn a_function_is_named_by_the_import_its_reader_wrote() {
     let report = error(
         r#"use /std/{Nat, Str}
-let double(n: Nat) -> Nat => n * 2;
-let label: Str = double(21);
+def double(n: Nat) -> Nat => n * 2;
+def label: Str = double(21);
 /std/print(label)
 "#,
     );
 
     assert!(
         report.contains(
-            "type mismatch\n│  inferred: `Nat`\n│  expected: `Str`\n│  `Nat/to_str` makes it a `Str`\n│\n│  3 │ let label: Str = double(21);\n"
+            "type mismatch\n│  inferred: `Nat`\n│  expected: `Str`\n│  `Nat/to_str` makes it a `Str`\n│\n│  3 │ def label: Str = double(21);\n"
         ),
         "{report}"
     );
@@ -274,24 +274,24 @@ fn tried(scope: &str, answer: &str, body: &str) -> String {
         use /std/Bool/{True, False}
         induct Way: pub Type | number() | text() end
         struct State: Type { way: Way }
-        let Held(way: Way) -> Type => match way | number() => Nat | text() => Str end;
-        let Picked(flag: Bool) -> Type =>
+        def Held(way: Way) -> Type => match way | number() => Nat | text() => Str end;
+        def Picked(flag: Bool) -> Type =>
             Held(match flag | true => Way/number() | false => Way/text() end);
-        let way_of(n: Nat) -> Way => match n | 0 => Way/number() | _ => Way/text() end;
-        let Fine(way: Way) -> Prop => match way | number() => True | text() => False end;
-        let Many(n: Nat) -> Type => match n | 0 => Nat | k + 1 => Many(k) end;
-        let Never(no: False) -> Type => match no end;
-        let Named(s: Str) -> Type => match s | "a" => Nat | _ => Str end;
-        let Lettered(c: Char) -> Type => match c | 'a' => Nat | _ => Str end;
+        def way_of(n: Nat) -> Way => match n | 0 => Way/number() | _ => Way/text() end;
+        def Fine(way: Way) -> Prop => match way | number() => True | text() => False end;
+        def Many(n: Nat) -> Type => match n | 0 => Nat | k + 1 => Many(k) end;
+        def Never(no: False) -> Type => match no end;
+        def Named(s: Str) -> Type => match s | "a" => Nat | _ => Str end;
+        def Lettered(c: Char) -> Type => match c | 'a' => Nat | _ => Str end;
         mod Door {
             use /std/{Bool, Nat, Str}
             pub induct Door: Type | open() | shut() end
-            pub let Held(door: Door) -> Type => match door | open() => Nat | shut() => Str end;
-            let Told(passes: Bool) -> Type => match passes | true => Nat | false => Str end;
-            pub let Passed(door: Door) -> Type =>
+            pub def Held(door: Door) -> Type => match door | open() => Nat | shut() => Str end;
+            def Told(passes: Bool) -> Type => match passes | true => Nat | false => Str end;
+            pub def Passed(door: Door) -> Type =>
                 Told(match door | open() => true | shut() => false end);
         }
-        let tried(${scope}) -> ${answer} => ${body};
+        def tried(${scope}) -> ${answer} => ${body};
         /std/print("ok")
         "#,
         scope,

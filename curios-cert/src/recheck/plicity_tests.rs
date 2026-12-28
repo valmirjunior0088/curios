@@ -13,16 +13,16 @@ induct /Held: pub Type
 | mk(${mark}n: #NatType)
 end
 
-let /value: #{node = InductType} /Held() =
+def /value: #{node = InductType} /Held() =
     #{node = Variant} /Held/mk(${payload});
 "#;
 
 /// `f : (a : Nat) -> Type`, and `held : f(${mark}3) = 3`, its argument under the mark `${mark}` states.
 const MARKED_ARGUMENT: &str = r#"
-let /f: (a: #NatType) -> Type =
+def /f: (a: #NatType) -> Type =
     (a: #NatType) => #NatType;
 
-let /held: /f(${mark}3) =
+def /held: /f(${mark}3) =
     3;
 "#;
 
@@ -32,19 +32,19 @@ struct /S(A: Type): pub Type {
     f: A,
 }
 
-let /held: ${declared} =
+def /held: ${declared} =
     /S(#NatType) { 3 };
 "#;
 
 /// `g : (@n : Nat) -> Nat`, a function forwarding across a mark, `(@n) => ((x) => x)(n)`, and the same function put at `(${mark}n : Nat) -> Nat` by its name, `by_name`, and as the literal itself, `by_literal`.
 const FORWARDING: &str = r#"
-let /g: (@n: #NatType) -> #NatType =
+def /g: (@n: #NatType) -> #NatType =
     (@n: #NatType) => ((x: #NatType) => x)(n);
 
-let /by_name: (${mark}n: #NatType) -> #NatType =
+def /by_name: (${mark}n: #NatType) -> #NatType =
     /g;
 
-let /by_literal: (${mark}n: #NatType) -> #NatType =
+def /by_literal: (${mark}n: #NatType) -> #NatType =
     (@n: #NatType) => ((x: #NatType) => x)(n);
 "#;
 

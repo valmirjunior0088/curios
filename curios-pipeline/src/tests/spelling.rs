@@ -98,7 +98,7 @@ fn held(reader: &Reader, under: Option<&Qualifier>) -> Counted {
         };
 
         // The reader's spellings, taken where one declaration stands under its imports: every later one is written under the same.
-        let probe = "let probe: Type = Type;\n";
+        let probe = "def probe: Type = Type;\n";
         let spellings = lower(probe).names.spellings(&text);
         let island = reader.island();
         let owner = reader.declared("probe");
@@ -131,7 +131,7 @@ fn held(reader: &Reader, under: Option<&Qualifier>) -> Counted {
         let mut declarations = String::from(probe);
         let mut shorter = Vec::new();
         for (index, (global, spelling)) in spelled.iter().enumerate() {
-            writeln!(declarations, "let p{index}: Type = {spelling};").unwrap();
+            writeln!(declarations, "def p{index}: Type = {spelling};").unwrap();
 
             let segments = spelling.trim_start_matches('/').split('/').count();
             let candidates = paths(global)
@@ -145,7 +145,7 @@ fn held(reader: &Reader, under: Option<&Qualifier>) -> Counted {
                 .collect::<BTreeSet<_>>();
             for (place, candidate) in candidates.into_iter().enumerate() {
                 let label = format!("c{index}_{place}");
-                writeln!(declarations, "let {label}: Type = {candidate};").unwrap();
+                writeln!(declarations, "def {label}: Type = {candidate};").unwrap();
                 shorter.push((label, candidate, *global));
             }
         }
@@ -233,7 +233,7 @@ fn library_modules() -> BTreeSet<String> {
 fn a_re_export_of_the_readers_own_module_is_spelled_bare_only_below_its_use() {
     with_prelude(|prelude| {
         let text = Predecessors::over(prelude).text();
-        let source = "mod M {\n    pub mod Inner {\n        pub let x: Type = Type;\n    }\n    let above: Type = Type;\n    pub use Inner/{x}\n    let below: Type = Type;\n}\n/std/print(\"\")\n";
+        let source = "mod M {\n    pub mod Inner {\n        pub def x: Type = Type;\n    }\n    def above: Type = Type;\n    pub use Inner/{x}\n    def below: Type = Type;\n}\n/std/print(\"\")\n";
         let lowered =
             into_core_with_prelude(&entrypoint_of(source), &RootSource::none(), &text, &SYNTAX)
                 .unwrap_or_else(|error| panic!("the program lowers: {}", error.format()));
@@ -288,7 +288,7 @@ fn intrinsics_unreached_from_the_root() -> Vec<String> {
 
         let text = Predecessors::over(prelude).text();
         let reader = Reader::at_the_root("");
-        let source = reader.program("let probe: Type = Type;\n");
+        let source = reader.program("def probe: Type = Type;\n");
         let lowered =
             into_core_with_prelude(&entrypoint_of(&source), &RootSource::none(), &text, &SYNTAX)
                 .unwrap_or_else(|error| panic!("the reader's program lowers: {}", error.format()));

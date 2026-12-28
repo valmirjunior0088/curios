@@ -33,7 +33,7 @@ fn a_call_is_recorded_in_every_body_that_states_it() {
 
     assert!(!descends(
         &mut certifier,
-        "#{rec = /a, inhabitant = () => #{node = InductType} /True()}\nlet /a: Prop = /b;\n#{rec = /a, inhabitant = () => #{node = InductType} /True()}\nlet /b: Prop = /b;"
+        "#{rec = /a, inhabitant = () => #{node = InductType} /True()}\ndef /a: Prop = /b;\n#{rec = /a, inhabitant = () => #{node = InductType} /True()}\ndef /b: Prop = /b;"
     ));
 }
 
@@ -72,7 +72,7 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
 fn an_arm_no_reduction_takes_records_no_call() {
     let closed = |argument: &str| {
         let rec = written(&fill!(
-            "#{rec = /f}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(/f(n), 0(0)) end;",
+            "#{rec = /f}\ndef /f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(/f(n), 0(0)) end;",
             argument
         ));
         let group = rec.group();
@@ -113,7 +113,7 @@ fn a_call_in_a_carriers_element_type_is_recorded() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "let /id: (l: #ListType(#NatType)) -> #ListType(#NatType) = (l: #ListType(#NatType)) => l;",
+        "def /id: (l: #ListType(#NatType)) -> #ListType(#NatType) = (l: #ListType(#NatType)) => l;",
     );
 
     let body = "#{goal = Type, cases = {carrier = {elem = ((x: Type) => #NatType)(/f(n))}}} match /id(#List(#NatType, [])) | [] => #NatType | [h, ..t] => #NatType end";
@@ -139,7 +139,7 @@ fn a_call_in_a_proof_argument_is_recorded() {
     declared(
         &mut certifier,
         &fill!(
-            "${TRUE}\nlet /keep: (b: Type, p: #{node = InductType} /True()) -> Type = (b: Type, p: #{node = InductType} /True()) => b;",
+            "${TRUE}\ndef /keep: (b: Type, p: #{node = InductType} /True()) -> Type = (b: Type, p: #{node = InductType} /True()) => b;",
             TRUE
         ),
     );
@@ -162,7 +162,7 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
 fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
     let closed = |marked: bool| {
         let rec = written(
-            "#{rec = /less}\nlet /less: {(#NatType) -> #NatType} = ((n: #NatType) => /order.1(n),);\n#{rec = /less}\nlet /order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (/less, (n: #NatType) => n);",
+            "#{rec = /less}\ndef /less: {(#NatType) -> #NatType} = ((n: #NatType) => /order.1(n),);\n#{rec = /less}\ndef /order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (/less, (n: #NatType) => n);",
         );
         let group = rec.group();
         let mut certifier = certifier();

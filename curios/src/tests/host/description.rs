@@ -6,20 +6,20 @@ use crate::test_support::*;
 const CALLS: &str = r#"
     use /std/{Nat, Eq, Io}
     foreign ask(Nat) -> Nat;
-    let id(n: Nat) -> Nat => n;
-    let one(n: Nat) -> Io(Nat) => ask(n);
-    let two(n: Nat) -> Io(Nat) => ask(n);
-    let through(n: Nat) -> Io(Nat) => ask(id(n));
+    def id(n: Nat) -> Nat => n;
+    def one(n: Nat) -> Io(Nat) => ask(n);
+    def two(n: Nat) -> Io(Nat) => ask(n);
+    def through(n: Nat) -> Io(Nat) => ask(id(n));
 "#;
 
 /// Two definitions that unfold to one host call are one, as posed, applied and under a binder, and so is one whose operand converts with the other's: the certifier held two calls one only where nothing had unfolded either side.
 #[test]
 fn two_calls_of_one_row_over_operands_that_convert_are_one() {
     for claim in [
-        "let same: Eq()(one, two) = Eq/refl();",
-        "let same(n: Nat) -> Eq()(one(n), two(n)) => Eq/refl();",
-        "let same: Eq()((n: Nat) => ask(n), (n: Nat) => ask(n)) = Eq/refl();",
-        "let same: Eq()(one, through) = Eq/refl();",
+        "def same: Eq()(one, two) = Eq/refl();",
+        "def same(n: Nat) -> Eq()(one(n), two(n)) => Eq/refl();",
+        "def same: Eq()((n: Nat) => ask(n), (n: Nat) => ask(n)) = Eq/refl();",
+        "def same: Eq()(one, through) = Eq/refl();",
     ] {
         let source = format!("{CALLS}\n{claim}\n/std/print(\"ok\")");
         assert_eq!(typecheck(&source), Ok(()), "{claim}");

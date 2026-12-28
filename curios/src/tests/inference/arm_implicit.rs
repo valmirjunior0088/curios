@@ -15,13 +15,13 @@ fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
         end
 
-        let of_list(@T: Type, l: List(T)) -> {n: Nat, Vec(T)(n)} =>
+        def of_list(@T: Type, l: List(T)) -> {n: Nat, Vec(T)(n)} =>
             match l | [] => (0, Vec/nil()) | [x, ..t] => let (m, v) = of_list(t); (m + 1, Vec/cons(x, v)) end;
 
-        let to_list(@T: Type, @n: Nat, v: Vec(T)(n)) -> List(T) =>
+        def to_list(@T: Type, @n: Nat, v: Vec(T)(n)) -> List(T) =>
             match v | nil() => [] | cons(@_, x, xs) => [x, ..to_list(xs)] end;
 
-        let resize(w: Nat, @w0: Nat, v: Vec(Char)(w0)) -> Vec(Char)(w) =>
+        def resize(w: Nat, @w0: Nat, v: Vec(Char)(w0)) -> Vec(Char)(w) =>
             match w
             | 0 => Vec/nil()
             | p + 1 =>
@@ -31,17 +31,17 @@ fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm
                 end
             end;
 
-        let codes_from(b: Bytes, acc: List(Char)) -> List(Char) =>
+        def codes_from(b: Bytes, acc: List(Char)) -> List(Char) =>
             match b
             | 0x[] => acc
             | 0x[_, ..t] =>
                 let code = Byte/to_nat(Bytes/get(b, 0, @True/qed()));
                 codes_from(t, [..acc, Option/unwrap_or(Char/try_of_nat(code), '?')])
             end;
-        let codes(s: Str) -> List(Char) =>
+        def codes(s: Str) -> List(Char) =>
             codes_from(Str/to_bytes(s), []);
 
-        let padded(s: Str, w: Nat) -> Vec(Char)(w) =>
+        def padded(s: Str, w: Nat) -> Vec(Char)(w) =>
             let t = of_list(codes(s));
             resize(w, t.1);
 
@@ -62,19 +62,19 @@ fn an_implicit_solves_in_an_arm_that_specializes_the_hypothesis_it_names() {
         | leaf() | node(a: Shape, b: Shape)
         end
 
-        let Sizes(s: Shape) -> Type =>
+        def Sizes(s: Shape) -> Type =>
             match s | leaf() => Nat | node(a, b) => {Sizes(a), Sizes(b)} end;
 
-        let Total(s: Shape, z: Sizes(s)) -> Nat =>
+        def Total(s: Shape, z: Sizes(s)) -> Nat =>
             match s | leaf() => z | node(a, b) => Total(a, z.0) + Total(b, z.1) end;
 
-        let build(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
+        def build(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
             match s
             | leaf() => List/Sized/replicate(z, 0)
             | node(a, b) => List/Sized/append(build(a, z.0), build(b, z.1))
             end;
 
-        let tree: Shape = Shape/node(Shape/leaf(), Shape/node(Shape/leaf(), Shape/leaf()));
+        def tree: Shape = Shape/node(Shape/leaf(), Shape/node(Shape/leaf(), Shape/leaf()));
 
         /std/print(Nat/to_str(List/length(build(tree, (2, (3, 4))).list)))
         "#),
@@ -90,19 +90,19 @@ const SIZES: &str = r#"
     | leaf() | node(a: Shape, b: Shape)
     end
 
-    let Sizes(s: Shape) -> Type =>
+    def Sizes(s: Shape) -> Type =>
         match s | leaf() => Nat | node(a, b) => {Sizes(a), Sizes(b)} end;
 
-    let Total(s: Shape, z: Sizes(s)) -> Nat =>
+    def Total(s: Shape, z: Sizes(s)) -> Nat =>
         match s | leaf() => z | node(a, b) => Total(a, z.0) + Total(b, z.1) end;
 
-    let build(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
+    def build(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
         match s
         | leaf() => List/Sized/replicate(z, 0)
         | node(a, b) => List/Sized/append(build(a, z.0), build(b, z.1))
         end;
 
-    let tree: Shape = Shape/node(Shape/leaf(), Shape/node(Shape/leaf(), Shape/leaf()));
+    def tree: Shape = Shape/node(Shape/leaf(), Shape/node(Shape/leaf(), Shape/leaf()));
     "#;
 
 // The arm above learning its shape from inside an index. `w(a, b)` targets `node(node(a, b), leaf())` against the actual `node(s, leaf())`, so the case solves the outer `s := node(a, b)` — a variable that is neither the scrutinee nor an index. Both checkers re-type by the case's whole solution through `curios_analysis::retyped`, so `z : Sizes(s)` is not left for the metavariable to read.
@@ -114,11 +114,11 @@ fn an_implicit_solves_in_an_arm_that_learns_the_hypothesis_from_inside_an_index(
         | w(a : Shape, b : Shape) : (Shape/node(Shape/node(a, b), Shape/leaf()))
         end
 
-        let built(s : Shape, z : Sizes(s), x : W(Shape/node(s, Shape/leaf()))) -> List/Sized(Nat, Total(s, z)) =>
+        def built(s : Shape, z : Sizes(s), x : W(Shape/node(s, Shape/leaf()))) -> List/Sized(Nat, Total(s, z)) =>
             match x | w(a, b) => List/Sized/append(build(a, z.0), build(b, z.1)) end;
 
-        let pair: Shape = Shape/node(Shape/leaf(), Shape/leaf());
-        let x : W(Shape/node(pair, Shape/leaf())) = W/w(Shape/leaf(), Shape/leaf());
+        def pair: Shape = Shape/node(Shape/leaf(), Shape/leaf());
+        def x : W(Shape/node(pair, Shape/leaf())) = W/w(Shape/leaf(), Shape/leaf());
         /std/print(Nat/to_str(List/length(built(pair, (2, 3), x).list)))
         "#
     );
@@ -149,7 +149,7 @@ fn an_implicit_solves_in_an_arm_over_a_let_bound_scrutinee() {
     ] {
         let source = format!(
             r#"{SIZES}
-            let built(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
+            def built(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
                 {arms};
 
             /std/print(Nat/to_str(List/length(built(tree, (2, (3, 4))).list)))
@@ -172,15 +172,15 @@ fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
         | bad()
         end
 
-        let step(h: Nat, s: S) -> S =>
+        def step(h: Nat, s: S) -> S =>
             let n = h + 1;
             match s | bad() => S/bad() | ok() => match | Bool/not(n < 10) => S/bad() | _ => S/ok() end end;
-        let run_from(s: S, l: List(Nat)) -> S => match l | [] => s | [h, ..t] => run_from(step(h, s), t) end;
-        let fine(s: S) -> Bool => match s | ok() => true | bad() => false end;
-        let from_bad(@l: List(Nat), v: Holds(fine(run_from(S/bad(), l)))) -> False =>
+        def run_from(s: S, l: List(Nat)) -> S => match l | [] => s | [h, ..t] => run_from(step(h, s), t) end;
+        def fine(s: S) -> Bool => match s | ok() => true | bad() => false end;
+        def from_bad(@l: List(Nat), v: Holds(fine(run_from(S/bad(), l)))) -> False =>
             match l | [] => match v end | [_, ..t] => from_bad(@t, v) end;
 
-        let total_from(s: S, l: List(Nat), acc: Nat, v: Holds(fine(run_from(s, l)))) -> Nat =>
+        def total_from(s: S, l: List(Nat), acc: Nat, v: Holds(fine(run_from(s, l)))) -> Nat =>
             match l
             | [] => acc
             | [h, ..t] =>
@@ -193,14 +193,14 @@ fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
                     end
                 end
             end;
-        let total(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> Nat =>
+        def total(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> Nat =>
             total_from(S/ok(), l, 0, v);
 
-        let counted(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> {w: Nat, v: List/Sized(Nat, w)} =>
+        def counted(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> {w: Nat, v: List/Sized(Nat, w)} =>
             let n = total(l, v);
             (w = n, v = List/Sized/replicate(n, 0));
-        let width(@w: Nat, _v: List/Sized(Nat, w)) -> Nat => w;
-        let use_it(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> Nat => width(counted(l, v).v);
+        def width(@w: Nat, _v: List/Sized(Nat, w)) -> Nat => w;
+        def use_it(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> Nat => width(counted(l, v).v);
 
         /std/print(Nat/to_str(use_it([1, 2, 3], True/qed())))
         "#),
@@ -216,7 +216,7 @@ fn an_implicit_born_in_an_arm_is_solved_under_the_arms_guard() {
         use /std/Bool/{True}
         use /std/ops/{Eql}
 
-        let probe(b: Bytes, k: Nat, f: Byte, P: (Byte) -> Type, lead: P(f), fallback: Nat, consume: (x: Byte, P(x)) -> Nat) -> Nat =>
+        def probe(b: Bytes, k: Nat, f: Byte, P: (Byte) -> Type, lead: P(f), fallback: Nat, consume: (x: Byte, P(x)) -> Nat) -> Nat =>
             match k < Bytes/length(b)
             | true =>
                 match Bytes/get(b, k) == f
@@ -245,15 +245,15 @@ fn an_implicit_born_outside_an_arm_is_solved_without_its_guard() {
         | mk(b: Bool): (b)
         end
 
-        let pick(@b: Bool, _: W(b)) -> Bool => b;
+        def pick(@b: Bool, _: W(b)) -> Bool => b;
 
-        let stuck(k: Nat, n: Nat) -> Bool =>
+        def stuck(k: Nat, n: Nat) -> Bool =>
             pick(match k < n | true => W/mk(k < n) | false => W/mk(k < n) end);
 
-        let unstuck(c: Bool) -> Bool =>
+        def unstuck(c: Bool) -> Bool =>
             pick(match c | true => W/mk(c) | false => W/mk(c) end);
 
-        let spelled(b: Bool) -> Str => match b | true => "t" | false => "f" end;
+        def spelled(b: Bool) -> Str => match b | true => "t" | false => "f" end;
 
         print(Str/flatten([spelled(stuck(1, 2)), spelled(stuck(2, 1)), spelled(unstuck(true))]))
         "#);
@@ -267,7 +267,7 @@ fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_
     let output = run(r#"
         use /std/{Str, Bytes, Option, Result, Show, Io}
 
-        let program(r: Result(Io/Error, Bytes)) -> Io/Try(Io/Error, Str) =>
+        def program(r: Result(Io/Error, Bytes)) -> Io/Try(Io/Error, Str) =>
             let read =
                 match r
                 | success(v) => Io/pure(Result/success(v))
@@ -277,7 +277,7 @@ fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_
             let bytes = out!;
             Io/Try/pure(Result/unwrap_or(Str/try_of_bytes(bytes), "?"));
 
-        let main() -> Io({}) =>
+        def main() -> Io({}) =>
             let r = Io/Try/run(program(Result/success(Str/to_bytes("read"))))!;
             match r
             | failure(e) => /std/print(Show/show(e))
@@ -295,7 +295,7 @@ fn an_elided_element_type_is_restricted_like_an_implicit_to_type_the_match() {
     let output = run(r#"
         use /std/{Str, List, print}
 
-        let first(raw: List(Str)) -> Str =>
+        def first(raw: List(Str)) -> Str =>
             let xs = match raw | [] => [] | [_, .._] => [] end;
             match xs | [] => "none" | [s, .._] => s end;
 
@@ -316,7 +316,7 @@ fn an_arm_answers_a_type_over_a_variable_it_solved() {
             induct Box: (U) -> Type | box(v: U): (v) end
             induct Held: Type | held(v: U) end
             struct At(u: U): pub Type { x: Nat }
-            let at(u: U) -> At(u) => At { x = 7 };
+            def at(u: U) -> At(u) => At { x = 7 };
             ${body}
             "#,
             body
@@ -326,7 +326,7 @@ fn an_arm_answers_a_type_over_a_variable_it_solved() {
     for named in ["w", "u"] {
         let source = program(&fill!(
             r#"
-            let f(w: U, u: U, e: Eq()(w, u)) -> Nat =>
+            def f(w: U, u: U, e: Eq()(w, u)) -> Nat =>
                 let r = match e | refl() => at(${named}) end;
                 let back: At(${named}) = r;
                 back.x;
@@ -338,7 +338,7 @@ fn an_arm_answers_a_type_over_a_variable_it_solved() {
     }
     let solved = program(
         r#"
-        let g(u: U, b: Box(u)) -> Nat => let r = match b | box(_) => at(u) end; r.x;
+        def g(u: U, b: Box(u)) -> Nat => let r = match b | box(_) => at(u) end; r.x;
         print(Nat/to_str(g(U/leaf(), Box/box(U/leaf()))))
         "#,
     );
@@ -346,7 +346,7 @@ fn an_arm_answers_a_type_over_a_variable_it_solved() {
     // Two arms, the inner solving what the outer solved the variable to.
     let nested = program(
         r#"
-        let f(w: U, u: U, v: U, e: Eq()(w, u), d: Eq()(u, v)) -> Nat =>
+        def f(w: U, u: U, v: U, e: Eq()(w, u), d: Eq()(u, v)) -> Nat =>
             let r = match e | refl() => match d | refl() => at(w) end end;
             let back: At(w) = r;
             back.x;
@@ -357,7 +357,7 @@ fn an_arm_answers_a_type_over_a_variable_it_solved() {
 
     let refused = error(&program(
         r#"
-        let h(s: Held) -> Nat => let r = match s | held(v) => at(v) end; r.x;
+        def h(s: Held) -> Nat => let r = match s | held(v) => at(v) end; r.x;
         print(Nat/to_str(h(Held/held(U/leaf()))))
         "#,
     ));

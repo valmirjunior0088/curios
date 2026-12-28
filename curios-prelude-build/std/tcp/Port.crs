@@ -51,11 +51,11 @@ satisfy Spell(Port) {
 }
 
 --- The port `number`, under the evidence that it is one: a literal's is discharged where it is written, and a computed one's from the facts in scope.
-pub let of(number: Nat, @below: Holds(number < Nat/pow(2, 16))) -> Port =>
+pub def of(number: Nat, @below: Holds(number < Nat/pow(2, 16))) -> Port =>
     Port { number, @below };
 
 --- The port `number`, or `none` where it is past the last.
-pub let try_of(number: Nat) -> Option(Port) =>
+pub def try_of(number: Nat) -> Option(Port) =>
     match number < Nat/pow(2, 16)
     | true => Option/some(of(number))
     | false => Option/none()

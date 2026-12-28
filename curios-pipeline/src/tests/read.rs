@@ -64,7 +64,7 @@ fn line_of(anchors: &Anchors, name: &str) -> Option<usize> {
 /// Each declaration a text writes is anchored where its name is written, and the term it closes with where that term is: what a report about the module is placed by.
 #[test]
 fn a_text_is_anchored_where_it_writes_each_declaration() {
-    let read = reading("let /lib/one : #NatType = 1;\n\nlet /lib/two : #NatType = 2;\n/lib/two\n")
+    let read = reading("def /lib/one : #NatType = 1;\n\ndef /lib/two : #NatType = 2;\n/lib/two\n")
         .expect("the text reads");
 
     assert_eq!(line_of(&read.anchors, "lib/one"), Some(1));
@@ -129,7 +129,7 @@ fn a_texts_foreign_is_called_as_what_its_type_is() {
 /// A declaration the certifier refuses is reported where the text writes its name, as a lowered unit's refusal is placed where its lowering wrote it.
 #[test]
 fn a_refusal_of_a_unit_read_from_core_text_stands_at_the_declaration_it_refuses() {
-    let read = read("let /lib/one : #NatType = 1;\nlet /lib/bad : #NatType = #BoolType;\n");
+    let read = read("def /lib/one : #NatType = 1;\ndef /lib/bad : #NatType = #BoolType;\n");
     let Err(refused) = compiled_read(&read, None) else {
         panic!("the certifier refuses a type standing where a number does");
     };
@@ -148,7 +148,7 @@ fn a_refusal_of_a_unit_read_from_core_text_stands_at_the_declaration_it_refuses(
 
 #[test]
 fn a_unit_read_from_core_text_holds_no_lowering_and_restores_as_it_was_stored() {
-    let unit = compiled("let /lib/one : #NatType = 1;\n", None).expect("the unit is made");
+    let unit = compiled("def /lib/one : #NatType = 1;\n", None).expect("the unit is made");
     let mounts = |unit: &Unit| {
         unit.mounts()
             .iter()
@@ -172,7 +172,7 @@ fn a_unit_read_from_core_text_holds_no_lowering_and_restores_as_it_was_stored() 
 
 #[test]
 fn a_unit_read_from_core_text_is_refused_by_the_certifiers_own_verdict() {
-    let Err(refused) = compiled("let /lib/bad : #NatType = #BoolType;\n", None) else {
+    let Err(refused) = compiled("def /lib/bad : #NatType = #BoolType;\n", None) else {
         panic!("the certifier refuses a type standing where a number does");
     };
 
@@ -185,7 +185,7 @@ fn a_unit_read_from_core_text_is_refused_by_the_certifiers_own_verdict() {
 /// The certifier decides over a baseline what it adopts, so a text read again over its earlier reading is the unit a whole compile of it is.
 #[test]
 fn a_unit_read_over_its_earlier_reading_is_the_unit_read_whole() {
-    let text = "let /lib/one : #NatType = 1;\nlet /lib/two : #NatType = 2;\n";
+    let text = "def /lib/one : #NatType = 1;\ndef /lib/two : #NatType = 2;\n";
     let first = compiled(text, None).expect("the unit is made");
     let earlier = Earlier {
         unit: first.clone(),
@@ -201,7 +201,7 @@ fn a_unit_read_over_its_earlier_reading_is_the_unit_read_whole() {
 }
 
 /// `/lib/T` is `Bool`, written with a decorator stating that its value is a proposition, and `/lib/H` a predicate over it.
-const FORGED: &str = "#{value_sort = Prop}\nlet /lib/T : Type = #BoolType;\nlet /lib/H : (x: /lib/T) -> Prop = (x: /lib/T) => /sys/Bool/Holds(x);\n";
+const FORGED: &str = "#{value_sort = Prop}\ndef /lib/T : Type = #BoolType;\ndef /lib/H : (x: /lib/T) -> Prop = (x: /lib/T) => /sys/Bool/Holds(x);\n";
 
 /// A term at `/lib/H(false)` built from one at `/lib/H(true)`: it stands at `Holds(false)`, which is `False`, wherever `true` and `false` are one at `/lib/T`, as irrelevance makes them where `/lib/T` is a proposition by its publication.
 const CROSSED: &str = "((h: /lib/H(false)) => h)(((k: /lib/H(true)) => k)(/sys/Bool/True/qed()))\n";
@@ -254,7 +254,7 @@ fn a_value_sort_a_unit_arrives_with_is_not_what_a_unit_after_it_reads() {
 // `/lib/T`'s terms are its baseline's, so the walk over the baseline does not judge it again and hands it back with what the baseline's walk stated of it, `Type`, whatever its decorator says now; a unit after it reads that, and the two calls of `/lib/H` stay apart.
 #[test]
 fn a_value_sort_an_item_its_baseline_holds_arrives_with_is_the_baselines() {
-    let first = compiled("let /lib/T : Type = #BoolType;\n", None).expect("the unit is made");
+    let first = compiled("def /lib/T : Type = #BoolType;\n", None).expect("the unit is made");
     let earlier = Earlier {
         unit: restored(&first),
         after: After::Scope,

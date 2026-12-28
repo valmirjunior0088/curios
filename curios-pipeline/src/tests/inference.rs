@@ -20,9 +20,9 @@ fn two_holes_held_to_one_type_report_the_implicit_a_reader_can_write() {
     let source = r#"
         use /std/{Nat, Option, Io}
 
-        let same(@A: Type, a: A, b: A) -> {} => ();
+        def same(@A: Type, a: A, b: A) -> {} => ();
 
-        let stuck: {} = same(Option/none(), Option/none());
+        def stuck: {} = same(Option/none(), Option/none());
 
         Io/pure(())
     "#;
@@ -63,9 +63,9 @@ fn a_candidate_over_a_lambdas_binder_commits_and_leaves_the_implicit_to_its_own_
     let source = r#"
         use /std/{Nat, Option, Io}
 
-        let f(@A: Type, a: A) -> {} => ();
+        def f(@A: Type, a: A) -> {} => ();
 
-        let stuck: {} = f((n: Nat) => Option/none());
+        def stuck: {} = f((n: Nat) => Option/none());
 
         Io/pure(())
     "#;
@@ -91,7 +91,7 @@ fn a_conversion_parked_under_refinements_notes_the_dependence() {
         | mk(@code: Nat, proof: Holds(code < 0xD800)): (code)
         end
 
-        let f(code: Nat) -> {} =>
+        def f(code: Nat) -> {} =>
             match code < 0xD800
             | true =>
                 let s = Below/mk(True/qed());
@@ -120,9 +120,9 @@ fn a_metavariable_blocked_match_comparison_parks_until_the_index_lands() {
         use /std/{Nat, Byte, Bytes, Io}
         use /std/Bool/{True, Holds}
 
-        let proof_first(@b: Bytes, nz: Holds(0 < Bytes/length(b)), w: Valid(b)) -> {} => ();
+        def proof_first(@b: Bytes, nz: Holds(0 < Bytes/length(b)), w: Valid(b)) -> {} => ();
 
-        let call(h: Byte, t: Bytes, valid: Valid(0x[h, ..t])) -> {} =>
+        def call(h: Byte, t: Bytes, valid: Valid(0x[h, ..t])) -> {} =>
             proof_first(True/qed(), valid);
 
         Io/pure(())
@@ -137,13 +137,13 @@ fn a_packed_literal_decomposes_against_its_folded_spine() {
         use /std/{Byte, Bytes, Eq, Io}
         use /std/Bool/{True, False, Holds}
 
-        let head_of(x: Bytes) -> Byte =>
+        def head_of(x: Bytes) -> Byte =>
             match x | 0x[] => 0 | 0x[h, .._] => h end;
 
-        let heads_agree(@s: Bytes, @t: Bytes, p: Eq()(s, t)) -> Eq()(head_of(s), head_of(t)) =>
+        def heads_agree(@s: Bytes, @t: Bytes, p: Eq()(s, t)) -> Eq()(head_of(s), head_of(t)) =>
             match p | refl(@z) => Eq/refl() end;
 
-        let cons_inj_head(
+        def cons_inj_head(
             @h1: Byte,
             @t1: Bytes,
             @h2: Byte,
@@ -152,13 +152,13 @@ fn a_packed_literal_decomposes_against_its_folded_spine() {
         ) -> Eq()(h1, h2) =>
             heads_agree(p);
 
-        let raw(x: Bytes) -> Bytes =>
+        def raw(x: Bytes) -> Bytes =>
             match x
             | 0x[] => 0x[1]
             | 0x[h, ..t] => match h == 1 | true => 0x[0, ..raw(t)] | false => 0x[1, ..t] end
             end;
 
-        let probe(zt: Bytes, p: Eq()(raw(0x[]), raw(0x[1, ..zt]))) -> False =>
+        def probe(zt: Bytes, p: Eq()(raw(0x[]), raw(0x[1, ..zt]))) -> False =>
             Eq/subst((m: Byte) => Holds(m == 1), cons_inj_head(p), True/qed());
 
         Io/pure(())
@@ -172,7 +172,7 @@ fn a_dependent_result_action_auto_lifts_through_bang() {
     let source = r#"
         use /std/{Nat, Option, Io}
 
-        let program() -> Io/Try(Io/Error, Nat) =>
+        def program() -> Io/Try(Io/Error, Nat) =>
             let f = Io/Future/new()!;
             let () = Io/Future/fill(f, 7)!;
             let n = Option/unwrap_or(Io/Future/poll(f)!, 0);
@@ -189,7 +189,7 @@ fn a_list_element_lambda_body_solves_against_the_element_metavariable() {
     let source = r#"
         use /std/{Option, Io}
 
-        let probe(@A: Type, body: Io(A)) -> Io(Option(A)) =>
+        def probe(@A: Type, body: Io(A)) -> Io(Option(A)) =>
             Io/select([Io/bind(body, (a) => Io/pure(Option/some(a)))]);
 
         /std/Io/pure(())
@@ -202,7 +202,7 @@ fn a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade() {
     // `f`'s value type is pinned only by the later `Io/Future/fill`, and the chain back to the `Io/Future/new` type argument runs through solved metavariables whose spines carry the continuation binder. `solve` must materialize committed solutions before its scope analysis, or the ground candidate is refused for a name that only rides a solved spine.
     let source = r#"
         use /std/{Option, Io, Nat}
-        let probe() -> Io({}) =>
+        def probe() -> Io({}) =>
             let f = Io/Future/new()!;
             let () = Io/Future/fill(f, Option/some(1))!;
             Io/pure(());
@@ -216,8 +216,8 @@ fn a_conversion_held_up_by_a_goal_and_an_implicit_still_reports_postponement() {
     // A conversion that written goals *alone* hold up is reported as the goals' own (`goal::a_hole_where_a_congruences_function_belongs_reports_as_a_goal_with_its_obligation`). Here the goal, applied to a product `d`'s implicit is a factor of, meets a product `g`'s implicit is a factor of: neither side is read without the other, so the survivor watches the goal and both implicits, reporting as a postponement naming each by what it is: never by an id, which is elaboration state the reader cannot decode. The sides show every solved metavariable beside the open ones — `?(k * ?)`, not `?(?)` — because display materializes tolerantly.
     let source = r#"
         use /std/{Nat, Eq}
-        let g(@n : Nat, h : Eq()(n * 2, 7)) -> {} => ();
-        let stuck(k : Nat, d : (@m : Nat) -> Eq()(k * m, 7)) -> {} => g(Eq/cong(?, d()));
+        def g(@n : Nat, h : Eq()(n * 2, 7)) -> {} => ();
+        def stuck(k : Nat, d : (@m : Nat) -> Eq()(k * m, 7)) -> {} => g(Eq/cong(?, d()));
         /std/Io/pure(())
     "#;
 
@@ -251,9 +251,9 @@ fn lambda_argument_postpones_until_a_sibling_pins_its_domain() {
     let source = r#"
         use /std/{List}
         use /std/{Nat}
-        let with(@A : Type, @B : Type, f : (A) -> B, xs : List(A)) -> List(B) =>
+        def with(@A : Type, @B : Type, f : (A) -> B, xs : List(A)) -> List(B) =>
             List/map(xs, f);
-        let first(xs : List({ Nat, Nat })) -> List(Nat) =>
+        def first(xs : List({ Nat, Nat })) -> List(Nat) =>
             with((pair) => pair.0, xs);
         /std/Io/pure(())
     "#;
@@ -267,10 +267,10 @@ fn empty_array_postpones_until_a_sibling_pins_its_element_type() {
     let source = r#"
         use /std/{List}
         use /std/{Nat}
-        let cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
-        let pick(@A : Type, fallback : A, combine : (A, A) -> A) -> A =>
+        def cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
+        def pick(@A : Type, fallback : A, combine : (A, A) -> A) -> A =>
             combine(fallback, fallback);
-        let go : List(Nat) =
+        def go : List(Nat) =
             pick([], cat);
         /std/Io/pure(())
     "#;
@@ -280,7 +280,7 @@ fn empty_array_postpones_until_a_sibling_pins_its_element_type() {
     // With no sibling to ground the element type and no result type to pin it, the postponed `[]` re-checks against a bare metavar and is rejected — graceful degradation, no new acceptance.
     let unpinned = r#"
         use /std/{List}
-        let id(@A : Type, x : A) -> A => x;
+        def id(@A : Type, x : A) -> A => x;
         let bad = id([]);
         /std/Io/pure(())
     "#;
@@ -298,7 +298,7 @@ fn continuation_postpones_until_the_result_type_pins_its_codomain() {
     let source = r#"
         use /std/{Bytes, Parse}
         use /std/{Byte}
-        let pair() -> Parse(Bytes, { Byte, Byte }) =>
+        def pair() -> Parse(Bytes, { Byte, Byte }) =>
             let x = Parse/bytes/byte()!;
             Parse/pure((x, x));
         /std/Io/pure(())
@@ -328,7 +328,7 @@ fn closure_returning_a_bare_projection_lowers() {
     let source = r#"
         use /std/{List}
         use /std/{Nat}
-        let mapped : List(Nat) = List/map(@{ Nat, Nat }, @Nat, [], (pair) => pair.0);
+        def mapped : List(Nat) = List/map(@{ Nat, Nat }, @Nat, [], (pair) => pair.0);
         /std/print(/std/Nat/to_str(List/length(mapped)))
     "#;
 
@@ -339,7 +339,7 @@ fn closure_returning_a_bare_projection_lowers() {
 fn typeless_let_infers_a_literal_body() {
     // A local `let` with no type annotation infers the body's type (`Nat` here) and lowers end-to-end.
     let source = r#"
-        let subject : /std/Nat = let n = 5;
+        def subject : /std/Nat = let n = 5;
         n;
         /std/Io/pure(())
     "#;
@@ -352,7 +352,7 @@ fn typeless_let_binds_an_annotated_closure() {
     // The composite feature: a typeless local `let` binds an annotated closure. The closure's type is synthesized from its annotation (Infer-mode `elaborate_func`), the let's type is inferred from it, and `f(5)` checks and lowers all the way to wasm.
     let source = r#"
         use /std/{Nat}
-        let subject : /std/Nat = let f = (x : Nat) => x;
+        def subject : /std/Nat = let f = (x : Nat) => x;
         f(5);
         /std/Io/pure(())
     "#;
@@ -365,8 +365,8 @@ fn closure_annotation_must_match_the_expected_domain() {
     // In checking position the param annotation is verified against the expected function type's domain — a wrong annotation is a type mismatch.
     let source = r#"
         use /std/{Nat, Bool}
-        let f : (Nat) -> Nat = (x : Bool) => x;
-        let subject : /std/Nat = f(5);
+        def f : (Nat) -> Nat = (x : Bool) => x;
+        def subject : /std/Nat = f(5);
         /std/Io/pure(())
     "#;
 
@@ -407,10 +407,10 @@ fn a_function_where_a_type_stands_is_told_the_arrow_of_a_type() {
     let arrow = "unexpected function\n│  expected: `Type`\n│  `=>` makes a function, and a type stands here\n│  a function's type is written with `->`, `(A) -> B`";
 
     for item in [
-        "let g(f: (Nat) ${arrow} Nat) -> Nat => f(1);",
-        "let f: (n: Nat) ${arrow} Nat = (n) => n;",
+        "def g(f: (Nat) ${arrow} Nat) -> Nat => f(1);",
+        "def f: (n: Nat) ${arrow} Nat = (n) => n;",
         "struct Step: pub Type { run: (Nat) ${arrow} Nat }",
-        "let fs: List((Nat) ${arrow} Nat) = [];",
+        "def fs: List((Nat) ${arrow} Nat) = [];",
     ] {
         let report = compile(&program(&item.replace("${arrow}", "=>"))).unwrap_err();
         assert!(report.contains(arrow), "{item}: {report}");
@@ -419,7 +419,7 @@ fn a_function_where_a_type_stands_is_told_the_arrow_of_a_type() {
         assert!(written.is_ok(), "{item}: {written:?}");
     }
 
-    let value = compile(&program("let n: Nat = (x) => x;")).unwrap_err();
+    let value = compile(&program("def n: Nat = (x) => x;")).unwrap_err();
     assert!(
         value.contains("unexpected function") && !value.contains("`->`"),
         "{value}"
@@ -456,14 +456,14 @@ fn a_family_applied_to_its_binder_is_solved_by_abstraction() {
     let source = r#"
         use /std/{Bool, Nat, Option, Io}
 
-        let fam_of(@G: (Nat) -> Type, g: (n: Nat) -> G(n)) -> Nat => 0;
-        let fam(b: Bool) -> Type => Nat;
-        let app(@F: (Nat) -> Type, f: (F(0)) -> Type, g: (n: Nat) -> F(n)) -> Nat => 0;
+        def fam_of(@G: (Nat) -> Type, g: (n: Nat) -> G(n)) -> Nat => 0;
+        def fam(b: Bool) -> Type => Nat;
+        def app(@F: (Nat) -> Type, f: (F(0)) -> Type, g: (n: Nat) -> F(n)) -> Nat => 0;
 
-        let a: Nat = fam_of((n) => Nat);
-        let b: Nat = fam_of((n) => n);
-        let c: Nat = fam_of((n) => Option/some(3));
-        let d: Nat = app(fam, (n) => true);
+        def a: Nat = fam_of((n) => Nat);
+        def b: Nat = fam_of((n) => n);
+        def c: Nat = fam_of((n) => Option/some(3));
+        def d: Nat = app(fam, (n) => true);
 
         Io/pure(())
     "#;
@@ -476,12 +476,12 @@ fn a_hole_nothing_solved_is_refused_where_its_term_is_written() {
     // A literal's element type and an omitted implicit are holes minted for a written term, and the report that nothing solved one stands at that term, in a declaration and in a program's tail alike. Placed by the occurrence the report's walk happens to meet, it stood at the declaration's label, a line its reader did not get wrong, and in a tail, which no declaration labels, at no place at all.
     for (source, line, term) in [
         (
-            "use /std/{Nat, Io}\nlet count: Nat =\n    let empty = [];\n    1;\nIo/pure(())\n",
+            "use /std/{Nat, Io}\ndef count: Nat =\n    let empty = [];\n    1;\nIo/pure(())\n",
             "let empty = [];",
             "[]",
         ),
         (
-            "use /std/{Nat, Option, Io}\nlet count: Nat =\n    let nothing = Option/none();\n    1;\nIo/pure(())\n",
+            "use /std/{Nat, Option, Io}\ndef count: Nat =\n    let nothing = Option/none();\n    1;\nIo/pure(())\n",
             "let nothing = Option/none();",
             "Option/none()",
         ),

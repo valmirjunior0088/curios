@@ -13,48 +13,48 @@ fn every_printed_value_is_the_one_its_proof_states() {
         use /std/Bool/{Holds}
 
         -- `refl(@z) : (z, z)` pins its payload twice; the payload is the index.
-        let z_of(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Nat => match e | refl(@z) => z + 1 end;
+        def z_of(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Nat => match e | refl(@z) => z + 1 end;
 
         -- Targets that swap their binders: each payload is read from its own position.
         induct Swap: (Nat, Nat) -> pub Prop
         | mk(@x: Nat, @y: Nat): (y, x)
         end
-        let digits(@a: Nat, @b: Nat, s: Swap(a, b)) -> Nat => match s | mk(@x, @y) => x * 10 + y end;
+        def digits(@a: Nat, @b: Nat, s: Swap(a, b)) -> Nat => match s | mk(@x, @y) => x * 10 + y end;
 
         -- A payload pinned by a later index alone is read from the position that pins it.
         induct Later: (Nat, Nat) -> pub Prop
         | mk(@z: Nat): (z + 1, z)
         end
-        let tens(@a: Nat, @b: Nat, l: Later(a, b)) -> Nat => match l | mk(@z) => z * 10 end;
+        def tens(@a: Nat, @b: Nat, l: Later(a, b)) -> Nat => match l | mk(@z) => z * 10 end;
 
         -- A pinned payload that is a tuple, one that is a function, and one stated by an index a product's step computes.
-        let pair(@t: {Nat, Nat}, e: Eq()(t, (3, 4))) -> Nat => match e | refl(@z) => z.0 * 100 + z.1 end;
-        let apply(@f: (Nat) -> Nat, @g: (Nat) -> Nat, e: Eq()(f, g)) -> Nat => match e | refl(@h) => h(5) end;
-        let both(@x: Nat, @y: Nat, e: Eq()(x * 2, y + y)) -> Nat => match e | refl(@z) => z + 1 end;
+        def pair(@t: {Nat, Nat}, e: Eq()(t, (3, 4))) -> Nat => match e | refl(@z) => z.0 * 100 + z.1 end;
+        def apply(@f: (Nat) -> Nat, @g: (Nat) -> Nat, e: Eq()(f, g)) -> Nat => match e | refl(@h) => h(5) end;
+        def both(@x: Nat, @y: Nat, e: Eq()(x * 2, y + y)) -> Nat => match e | refl(@z) => z + 1 end;
 
         -- A type and a proof parameter, erased beside the data they do not affect.
-        let pick(T: Type, p: Eq()(1, 1), n: Nat) -> Nat => n + 1;
+        def pick(T: Type, p: Eq()(1, 1), n: Nat) -> Nat => n + 1;
 
         -- An erased field beside a kept one.
         struct Bounded: pub Type { n: Nat, ok: Holds(n < 100) }
 
         -- A proof-valued callee, applied and dropped.
-        let lemma(n: Nat) -> Holds(n <= n) => le/refl(n);
-        let keep(n: Nat, _p: Holds(n <= n)) -> Nat => n + 1;
+        def lemma(n: Nat) -> Holds(n <= n) => le/refl(n);
+        def keep(n: Nat, _p: Holds(n <= n)) -> Nat => n + 1;
 
-        let _refl_payload: Eq()(z_of(Eq/refl(@Nat, @41)), 42) = Eq/refl();
-        let _swapped_payloads: Eq()(digits(Swap/mk(@2, @1)), 21) = Eq/refl();
-        let _later_payload: Eq()(tens(Later/mk(@4)), 40) = Eq/refl();
-        let _tuple_payload: Eq()(pair(@(3, 4), Eq/refl()), 304) = Eq/refl();
-        let _function_payload: Eq()(apply(@(n: Nat) => n + 1, @(m: Nat) => m + 1, Eq/refl()), 6) = Eq/refl();
-        let _computed_index: Eq()(both(@6, @6, Eq/refl()), 13) = Eq/refl();
-        let _erased_parameters: Eq()(pick(Nat, Eq/refl(), 41), 42) = Eq/refl();
-        let _erased_field: Eq()(Bounded { n = 41, ok = /std/Bool/True/qed() }.n + 1, 42) = Eq/refl();
-        let _proof_valued_callee: Eq()(keep(41, lemma(41)), 42) = Eq/refl();
+        def _refl_payload: Eq()(z_of(Eq/refl(@Nat, @41)), 42) = Eq/refl();
+        def _swapped_payloads: Eq()(digits(Swap/mk(@2, @1)), 21) = Eq/refl();
+        def _later_payload: Eq()(tens(Later/mk(@4)), 40) = Eq/refl();
+        def _tuple_payload: Eq()(pair(@(3, 4), Eq/refl()), 304) = Eq/refl();
+        def _function_payload: Eq()(apply(@(n: Nat) => n + 1, @(m: Nat) => m + 1, Eq/refl()), 6) = Eq/refl();
+        def _computed_index: Eq()(both(@6, @6, Eq/refl()), 13) = Eq/refl();
+        def _erased_parameters: Eq()(pick(Nat, Eq/refl(), 41), 42) = Eq/refl();
+        def _erased_field: Eq()(Bounded { n = 41, ok = /std/Bool/True/qed() }.n + 1, 42) = Eq/refl();
+        def _proof_valued_callee: Eq()(keep(41, lemma(41)), 42) = Eq/refl();
 
-        let show(n: Nat) -> Io({}) => print(Str/concat(Nat/to_str(n), "\n"));
+        def show(n: Nat) -> Io({}) => print(Str/concat(Nat/to_str(n), "\n"));
 
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let _ = show(z_of(Eq/refl(@Nat, @41)))!;
             let _ = show(digits(Swap/mk(@2, @1)))!;
             let _ = show(tens(Later/mk(@4)))!;
@@ -78,15 +78,15 @@ fn every_printed_value_is_the_one_its_proof_states() {
 fn an_index_reads_a_binder_no_arm_names() {
     let source = r#"
         use /std/{Eq, Nat, Fmt}
-        let same(n: Nat) -> Nat => n;
-        let itself(n: Nat) -> Eq()(n, n) => Eq/refl();
-        let peeled(n: Nat, m: Nat, p: Eq()(n, m)) -> Nat =>
+        def same(n: Nat) -> Nat => n;
+        def itself(n: Nat) -> Eq()(n, n) => Eq/refl();
+        def peeled(n: Nat, m: Nat, p: Eq()(n, m)) -> Nat =>
             match n | 0 => 0 | _ + 1 => match p | refl(@z) => z end end;
-        let along(n: Nat, m: Nat, j: Nat, p: Eq()(n, m), q: Eq()(n, j)) -> Nat =>
+        def along(n: Nat, m: Nat, j: Nat, p: Eq()(n, m), q: Eq()(n, j)) -> Nat =>
             match p | refl() => match q | refl(@w) => w end end;
-        let through(n: Nat, m: Nat, j: Nat, p: Eq()(same(n), m), q: Eq()(n, j)) -> Nat =>
+        def through(n: Nat, m: Nat, j: Nat, p: Eq()(same(n), m), q: Eq()(n, j)) -> Nat =>
             match p | refl() => match q | refl(@w) => w end end;
-        let applied(n: Nat) -> Nat =>
+        def applied(n: Nat) -> Nat =>
             match n | 0 => 0 | _ + 1 => match itself(n) | refl() => 7 end end;
         Fmt/print("% % % %\n")(peeled(3, 3, Eq/refl()))(along(4, 4, 4, Eq/refl(), Eq/refl()))(through(5, 5, 5, Eq/refl(), Eq/refl()))(applied(3))
         "#;
@@ -107,7 +107,7 @@ fn the_body_of_a_function_answering_a_proof_is_not_read() {
         induct Kept: pub Prop
         | kept(n: Nat)
         end
-        let f(n: Nat, m: Nat, e: Eq()(n, m), p: In(m, 4)) -> Nat =>
+        def f(n: Nat, m: Nat, e: Eq()(n, m), p: In(m, 4)) -> Nat =>
             match e
             | refl() =>
                 let note(k: Nat) -> Kept =>
@@ -135,9 +135,9 @@ fn a_payload_only_a_proof_names_is_computed_by_nothing() {
         fill!(
             r#"
         use /std/{Nat, Eq}
-        let spin(n: Nat) -> Nat => spin(n);
-        let same(g: (Nat) -> Nat, x: Nat) -> Eq()(g(x), g(x)) => Eq/refl();
-        let f(g: (Nat) -> Nat) -> Nat =>
+        def spin(n: Nat) -> Nat => spin(n);
+        def same(g: (Nat) -> Nat, x: Nat) -> Eq()(g(x), g(x)) => Eq/refl();
+        def f(g: (Nat) -> Nat) -> Nat =>
             match same(g, 3) | refl(@z) => let _p: Eq()(z, z) = Eq/refl(); ${answer} end;
         /std/print(Nat/to_str(f(${handed})))
         "#,

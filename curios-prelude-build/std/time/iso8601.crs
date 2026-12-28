@@ -1,22 +1,22 @@
 use /std/{Nat, Int, Char, Str, Parse}
 use /std/time/{Date, Time, DateTime, Month, Offset, OffsetDateTime, Duration}
 
-let expect(want: Char, what: Str) -> Parse(Str, {}) =>
+def expect(want: Char, what: Str) -> Parse(Str, {}) =>
     Parse/label(Parse/map(Parse/str/expect(want), (_) => ()), what);
 
 -- `n` in `width` digits at least, zeros ahead.
-let padded(n: Nat, width: Nat) -> Str =>
+def padded(n: Nat, width: Nat) -> Str =>
     Str/pad_start(Nat/to_str(n), width, '0');
 
 -- `m`, written in `width` digits, without its trailing zeros: what is left, and in how many digits.
-let trimmed(m: Nat, width: Nat) -> {Nat, Nat} =>
+def trimmed(m: Nat, width: Nat) -> {Nat, Nat} =>
     match width
     | w + 2, m % 10 == 0 => trimmed(m / 10, w + 1)
     | _ => (m, width)
     end;
 
 -- `n` nanoseconds as the fraction after a second's point: its nine digits with the trailing zeros dropped, or nothing at all for none.
-let fraction(n: Nat) -> Str =>
+def fraction(n: Nat) -> Str =>
     match n == 0
     | true => ""
     | false =>
@@ -25,7 +25,7 @@ let fraction(n: Nat) -> Str =>
     end;
 
 -- The nanoseconds a fraction's digits name: nine at most are read and the rest dropped, as a clock to the nanosecond reads them.
-let fraction_digits(taken: Nat, acc: Nat) -> Parse(Str, Nat) =>
+def fraction_digits(taken: Nat, acc: Nat) -> Parse(Str, Nat) =>
     let next = Parse/str/peek()!;
     match next
     | some(c), Char/is_ascii_digit(c) =>
@@ -38,7 +38,7 @@ let fraction_digits(taken: Nat, acc: Nat) -> Parse(Str, Nat) =>
     end;
 
 -- A fraction: a point and one digit at least, or nothing for none.
-let fraction_part() -> Parse(Str, Nat) =>
+def fraction_part() -> Parse(Str, Nat) =>
     let point = Parse/optional(Parse/str/expect('.'))!;
     match point
     | some(_) =>
@@ -48,7 +48,7 @@ let fraction_part() -> Parse(Str, Nat) =>
     end;
 
 --- A year as the extended format writes one: four digits from 0000 to 9999, and past them a sign and the digits it takes, `+10000` and `-0001`.
-pub let write_year(year: Int) -> Str =>
+pub def write_year(year: Int) -> Str =>
     match +0 <= year && year <= 9999
     | true => padded(Int/abs(year), 4)
     | false =>
@@ -57,7 +57,7 @@ pub let write_year(year: Int) -> Str =>
     end;
 
 --- A year: four digits, or a sign and four digits at least.
-pub let year() -> Parse(Str, Int) =>
+pub def year() -> Parse(Str, Int) =>
     let sign = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     match sign
     | none() =>
@@ -77,16 +77,16 @@ pub let year() -> Parse(Str, Int) =>
     end;
 
 --- `2024-02-29`: the year, the month and the day.
-pub let write_date(d: Date) -> Str =>
+pub def write_date(d: Date) -> Str =>
     Str/flatten([write_year(d.year), "-", padded(Month/to_nat(d.month), 2), "-", padded(d.day, 2)]);
 
 --- A date after its year: a `-`, past which the reader is committed to a date, then the month and the day, and the date they spell or a refusal.
-pub let date_after(year: Int) -> Parse(Str, Date) =>
+pub def date_after(year: Int) -> Parse(Str, Date) =>
     let () = expect('-', "malformed date-time")!;
     Parse/commit(month_and_day(year));
 
 -- A date after its year and the `-` that follows it: the month and the day, and the date they spell or a refusal. Read once the `-` has said a date is what follows, so a refusal here is the date's.
-let month_and_day(year: Int) -> Parse(Str, Date) =>
+def month_and_day(year: Int) -> Parse(Str, Date) =>
     let m = Parse/str/digits(2)!;
     let () = expect('-', "malformed date-time")!;
     let d = Parse/str/digits(2)!;
@@ -100,12 +100,12 @@ let month_and_day(year: Int) -> Parse(Str, Date) =>
     end;
 
 --- A date: the year, then the month and the day after a `-` each.
-pub let date() -> Parse(Str, Date) =>
+pub def date() -> Parse(Str, Date) =>
     let y = year()!;
     date_after(y);
 
 --- `08:49:37.5`: the hour, the minute and the second, and the fraction where there is one, as RFC 3339 writes a time too.
-pub let write_time(t: Time) -> Str =>
+pub def write_time(t: Time) -> Str =>
     Str/flatten([
         padded(t.hour, 2),
         ":",
@@ -115,13 +115,13 @@ pub let write_time(t: Time) -> Str =>
         fraction(t.nanosecond)]);
 
 --- A time of day, the reader committed to one past the `:` after its hour; a second of 60 is a leap second, and a fraction past nine digits is read to the nanosecond, as RFC 3339 reads a time too.
-pub let time() -> Parse(Str, Time) =>
+pub def time() -> Parse(Str, Time) =>
     let h = Parse/str/digits(2)!;
     let () = expect(':', "malformed date-time")!;
     Parse/commit(time_after(h));
 
 -- A time of day after its hour and the `:` that follows it, read once the `:` has said a time is what follows.
-let time_after(h: Nat) -> Parse(Str, Time) =>
+def time_after(h: Nat) -> Parse(Str, Time) =>
     let m = Parse/str/digits(2)!;
     let () = expect(':', "malformed date-time")!;
     let s = Parse/str/digits(2)!;
@@ -132,7 +132,7 @@ let time_after(h: Nat) -> Parse(Str, Time) =>
     end;
 
 --- `Z`, `+05:30` or, past ISO 8601 as java.time writes it, `+05:30:15`: the unknown local offset, and the hours and minutes east of UTC with the seconds where there are some.
-pub let write_offset(o: Offset) -> Str =>
+pub def write_offset(o: Offset) -> Str =>
     match o
     | unknown() => "Z"
     | known(seconds) =>
@@ -147,14 +147,14 @@ pub let write_offset(o: Offset) -> Str =>
     end;
 
 -- The offset `seconds` east of UTC, or the refusal of one a day or more off.
-let known_offset(seconds: Int) -> Parse(Str, Offset) =>
+def known_offset(seconds: Int) -> Parse(Str, Offset) =>
     match Offset/try_of_secs(seconds)
     | some(o) => Parse/pure(o)
     | none() => Parse/fail("invalid offset")
     end;
 
 -- The offset a sign, hours, minutes and seconds spell; `-00:00` is UTC with the local offset unknown (RFC 3339 §4.3), which RFC 9557 writes `Z`.
-let offset_of(sign: Char, h: Nat, m: Nat, s: Nat) -> Parse(Str, Offset) =>
+def offset_of(sign: Char, h: Nat, m: Nat, s: Nat) -> Parse(Str, Offset) =>
     match h <= 23 && m <= 59 && s <= 59
     | true =>
         let seconds = Int/of_nat(h * 3600 + m * 60 + s);
@@ -167,7 +167,7 @@ let offset_of(sign: Char, h: Nat, m: Nat, s: Nat) -> Parse(Str, Offset) =>
     end;
 
 -- An offset after its sign: hours and minutes, and the seconds where there are some.
-let offset_after(sign: Char) -> Parse(Str, Offset) =>
+def offset_after(sign: Char) -> Parse(Str, Offset) =>
     let h = Parse/str/digits(2)!;
     let () = expect(':', "malformed date-time")!;
     let m = Parse/str/digits(2)!;
@@ -180,7 +180,7 @@ let offset_after(sign: Char) -> Parse(Str, Offset) =>
     end;
 
 --- An offset: `Z` or `z`, or a sign and hours and minutes.
-pub let offset() -> Parse(Str, Offset) =>
+pub def offset() -> Parse(Str, Offset) =>
     let zulu = Parse/optional(Parse/str/char_if((c) => c == 'Z' || c == 'z'))!;
     match zulu
     | some(_) => Parse/pure(Offset/unknown())
@@ -190,28 +190,28 @@ pub let offset() -> Parse(Str, Offset) =>
     end;
 
 --- `2024-02-29T08:49:37`.
-pub let write_date_time(dt: DateTime) -> Str =>
+pub def write_date_time(dt: DateTime) -> Str =>
     Str/flatten([write_date(dt.date), "T", write_time(dt.time)]);
 
 --- A date and a time, `T` between them, or the lowercase `t` or a space RFC 3339 §5.6 admits.
-pub let date_time() -> Parse(Str, DateTime) =>
+pub def date_time() -> Parse(Str, DateTime) =>
     let d = date()!;
     let _ = Parse/label(Parse/str/char_if((c) => c == 'T' || c == 't' || c == ' '), "expected T")!;
     let t = time()!;
     Parse/pure(DateTime { date = d, time = t });
 
 --- `2024-02-29T08:49:37+05:30`.
-pub let write_offset_date_time(odt: OffsetDateTime) -> Str =>
+pub def write_offset_date_time(odt: OffsetDateTime) -> Str =>
     Str/concat(write_date_time(odt.date_time), write_offset(odt.offset));
 
 --- A date and a time at an offset.
-pub let offset_date_time() -> Parse(Str, OffsetDateTime) =>
+pub def offset_date_time() -> Parse(Str, OffsetDateTime) =>
     let dt = date_time()!;
     let o = offset()!;
     Parse/pure(OffsetDateTime { date_time = dt, offset = o });
 
 --- `PT1H30M`, `PT1.5S`, `-PT1.5S`, `PT0S`: a duration in hours, minutes and seconds, the parts that are zero left out.
-pub let write_duration(d: Duration) -> Str =>
+pub def write_duration(d: Duration) -> Str =>
     let n = Duration/to_nanos(d);
     let sign = match n < +0 | true => "-" | false => "" end;
     let mag = Int/abs(n);
@@ -236,11 +236,11 @@ pub let write_duration(d: Duration) -> Str =>
     end;
 
 -- The nanoseconds so many hours, minutes, seconds and nanoseconds make.
-let total(hours: Nat, minutes: Nat, seconds: Nat, nanos: Nat) -> Parse(Str, Int) =>
+def total(hours: Nat, minutes: Nat, seconds: Nat, nanos: Nat) -> Parse(Str, Int) =>
     Parse/pure(Int/of_nat(((hours * 60 + minutes) * 60 + seconds) * 1000000000 + nanos));
 
 -- A duration's parts after its `PT`: hours, minutes and seconds, each optional and in that order, `last` the one read last, one at least.
-let duration_parts(hours: Nat, minutes: Nat, last: Nat) -> Parse(Str, Int) =>
+def duration_parts(hours: Nat, minutes: Nat, last: Nat) -> Parse(Str, Int) =>
     let run = Parse/str/take_while(Char/is_ascii_digit)!;
     match Nat/try_of_str(run)
     | some(read) =>
@@ -264,7 +264,7 @@ let duration_parts(hours: Nat, minutes: Nat, last: Nat) -> Parse(Str, Int) =>
     end;
 
 --- A duration: an optional `-`, then `PT` and its parts.
-pub let duration() -> Parse(Str, Duration) =>
+pub def duration() -> Parse(Str, Duration) =>
     let minus = Parse/optional(Parse/str/expect('-'))!;
     let () = expect('P', "expected P")!;
     let () = expect('T', "expected T")!;

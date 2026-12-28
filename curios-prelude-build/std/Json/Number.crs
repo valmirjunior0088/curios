@@ -1,5 +1,5 @@
 mod parse
-pub use parse/{let parse}
+pub use parse/{def parse}
 
 use /std/{Int, Nat, Flt, Bool, Char, Str, Option, Spell, prove}
 use /std/ops/{Eql}
@@ -7,7 +7,7 @@ use /std/Bool/{True, Holds}
 use /std/internal/digits/{deciding, decimal_kept}
 
 --- Whether `digits`, scaled by `10^exponent` and below zero where `negative`, are written the one way `Number` holds a number: digits that neither open nor close with a zero, or none at all, with no sign and exponent zero.
-pub let canonical(negative: Bool, digits: Str, exponent: Int) -> Bool =>
+pub def canonical(negative: Bool, digits: Str, exponent: Int) -> Bool =>
     match Str/is_empty(digits)
     | true => Bool/not(negative) && exponent == +0
     | false => Bool/not(Str/starts_with(digits, "0")) && Bool/not(Str/ends_with(digits, "0"))
@@ -38,7 +38,7 @@ satisfy Spell(Number) {
 }
 
 -- The number `run` spells, a run of decimal digits, scaled by `10^exponent` and below zero where `negative`: a zero that opens the run is dropped, and one that closes it moved into the exponent. Private, since nothing here holds `run` to be digits: whoever calls it hands a run it read or wrote as such.
-let of_digits(negative: Bool, run: Str, exponent: Int) -> Number =>
+def of_digits(negative: Bool, run: Str, exponent: Int) -> Number =>
     match Str/strip_prefix(run, "0")
     | some(rest) => of_digits(negative, rest, exponent)
     | none() =>
@@ -59,27 +59,27 @@ let of_digits(negative: Bool, run: Str, exponent: Int) -> Number =>
     end;
 
 --- Whether `n` is below zero.
-pub let negative(n: Number) -> Bool =>
+pub def negative(n: Number) -> Bool =>
     n.negative;
 
 --- The digits of `n`, from the first that is no zero to the last that is none: none at all of zero.
-pub let digits(n: Number) -> Str =>
+pub def digits(n: Number) -> Str =>
     n.digits;
 
 --- The power of ten the digits of `n` are scaled by.
-pub let exponent(n: Number) -> Int =>
+pub def exponent(n: Number) -> Int =>
     n.exponent;
 
 --- `mantissa · 10^exponent`, the mantissa's trailing zeros moved into the exponent.
-pub let of(mantissa: Int, exponent: Int) -> Number =>
+pub def of(mantissa: Int, exponent: Int) -> Number =>
     of_digits(mantissa < +0, Nat/to_str(Int/abs(mantissa)), exponent);
 
 --- `i` as a number.
-pub let of_int(i: Int) -> Number =>
+pub def of_int(i: Int) -> Number =>
     of(i, +0);
 
 --- The number of the shortest decimal that reads back as `f`, the one `Flt/try_to_decimal` answers, `-0.0` being zero; `none` for an infinity or a NaN, which no number is.
-pub let try_of_flt(f: Flt) -> Option(Number) =>
+pub def try_of_flt(f: Flt) -> Option(Number) =>
     match Flt/try_to_decimal(f)
     | none() => Option/none()
     | some(decimal) =>
@@ -87,11 +87,11 @@ pub let try_of_flt(f: Flt) -> Option(Number) =>
     end;
 
 -- What a run of digits spells as one integer.
-let magnitude(digits: Str) -> Nat =>
+def magnitude(digits: Str) -> Nat =>
     Str/fold(digits, 0, (c, value) => value * 10 + (Char/to_nat(c) - '0'));
 
 --- The float nearest `n`, correctly rounded as `Flt/of_decimal` rounds: an infinity past binary64's range and a zero of its sign below it.
-pub let to_flt(n: Number) -> Flt =>
+pub def to_flt(n: Number) -> Flt =>
     let read = deciding(n.digits, decimal_kept);
     Flt/of_decimal(
         Flt/Decimal {
@@ -100,7 +100,7 @@ pub let to_flt(n: Number) -> Flt =>
             exponent = n.exponent + Int/of_nat(read.dropped) });
 
 --- `n` as an integer: `none` where it has a fraction, and where it would have more than 4,300 digits, the bound Python 3.11 puts on converting a decimal to an integer (CVE-2020-10735), since `1e1000000000` is small to hold and enormous to multiply out.
-pub let try_to_int(n: Number) -> Option(Int) =>
+pub def try_to_int(n: Number) -> Option(Int) =>
     match n.exponent >= +0
     | false => Option/none()
     | true =>

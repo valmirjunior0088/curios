@@ -23,5 +23,5 @@ satisfy Spell(Version) {
 }
 
 --- Whether the version is HTTP/1.1 or a later minor: what a sender must state before a recipient reads its `Transfer-Encoding`, answers its `Expect`, or holds it to a `Host`.
-pub let is_1_1(v: Version) -> Bool =>
+pub def is_1_1(v: Version) -> Bool =>
     1 <= v.minor;

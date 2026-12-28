@@ -3,7 +3,7 @@ use /std/Io/{Error}
 use /std/Io/Reader/{Step}
 
 -- The place in `b` of the first `byte` at or after `i`, or `none`.
-let index_from(b: Bytes, byte: Byte, i: Nat) -> Option(Nat/Below(Bytes/length(b))) =>
+def index_from(b: Bytes, byte: Byte, i: Nat) -> Option(Nat/Below(Bytes/length(b))) =>
     match Bool/holds(i < Bytes/length(b))
     | none() => Option/none()
     | some(inside) =>
@@ -14,7 +14,7 @@ let index_from(b: Bytes, byte: Byte, i: Nat) -> Option(Nat/Below(Bytes/length(b)
     end;
 
 -- `b` without the carriage return it ends with, where it ends with one.
-let without_return(b: Bytes) -> Bytes =>
+def without_return(b: Bytes) -> Bytes =>
     match Bool/holds(0 < Bytes/length(b))
     | none() => b
     | some(nonempty) =>
@@ -26,7 +26,7 @@ let without_return(b: Bytes) -> Bytes =>
     end;
 
 --- The bytes before the first `delimiter`, which is read with them. The state is how far the bytes held have been searched. A piece of more than `limit` bytes is refused, wherever its delimiter stands.
-pub let until(
+pub def until(
     limit: Nat,
     delimiter: Byte,
     searched: Nat,
@@ -46,7 +46,7 @@ pub let until(
     end;
 
 --- A line: the bytes before the first newline, without a carriage return that ends them. The newline is read with them. The state is how far the bytes held have been searched. A line of more than `limit` bytes is refused.
-pub let line(limit: Nat, searched: Nat, held: Bytes) -> Step(held, Nat, Error, Bytes) =>
+pub def line(limit: Nat, searched: Nat, held: Bytes) -> Step(held, Nat, Error, Bytes) =>
     match until(limit, '\n', searched, held)
     | took(found, used, @within) => Step/took(without_return(found), used, @within)
     | more(next) => Step/more(next)
@@ -54,7 +54,7 @@ pub let line(limit: Nat, searched: Nat, held: Bytes) -> Step(held, Nat, Error, B
     end;
 
 --- `n` bytes, once there are that many. A count past `limit` is refused before any of it is read.
-pub let exactly(limit: Nat, n: Nat, held: Bytes) -> Step(held, {}, Error, Bytes) =>
+pub def exactly(limit: Nat, n: Nat, held: Bytes) -> Step(held, {}, Error, Bytes) =>
     match
     | n > limit => Step/refused(Error/of(Error/too_long()))
     | n <= Bytes/length(held) => Step/took(Bytes/slice(held, 0, n), n)
@@ -62,7 +62,7 @@ pub let exactly(limit: Nat, n: Nat, held: Bytes) -> Step(held, {}, Error, Bytes)
     end;
 
 --- Everything a stream yields: never taken, only its stream's end saying there is no more. More than `limit` bytes are refused.
-pub let rest(limit: Nat, held: Bytes) -> Step(held, {}, Error, Bytes) =>
+pub def rest(limit: Nat, held: Bytes) -> Step(held, {}, Error, Bytes) =>
     match Bytes/length(held) <= limit
     | true => Step/more(())
     | false => Step/refused(Error/of(Error/too_long()))

@@ -3,16 +3,16 @@ use /std/{Nat, Bool, Io, Test, Program, Channel}
 use /std/ops/{Monad}
 
 -- A description that yields nothing and leaves `n` where a take finds it.
-let leave(c: Channel(Nat), n: Nat) -> Io({}) =>
+def leave(c: Channel(Nat), n: Nat) -> Io({}) =>
     let _ = Channel/try_push(c, n)!;
     Io/pure(());
 
 -- The same description, as one that may fail and does not.
-let leave_or_fail(c: Channel(Nat), n: Nat) -> Io/Try(Io/Error, {}) =>
+def leave_or_fail(c: Channel(Nat), n: Nat) -> Io/Try(Io/Error, {}) =>
     Monad/lift(leave(c, n));
 
 -- Whether the next take is `n`.
-let left(c: Channel(Nat), n: Nat) -> Io(Bool) =>
+def left(c: Channel(Nat), n: Nat) -> Io(Bool) =>
     let taken = Channel/try_take(c)!;
     Io/pure(match taken | item(m) => m == n | _ => false end);
 

@@ -1,7 +1,7 @@
 -- `False` from one slice read at two spellings of one count. `/Cut(h, t, n)` is the first `n` bytes of a text that holds `h` and then `t`.
 -- `/zero` proves that the first `0` bytes are none. Conversion holds `0` and `#Nat(Succ(0, 0))`, no successors over `0`, to be one number, so `/moved` states the same of `/Cut(h, t, #Nat(Succ(0, 0)))`. There the slice was reduced at a count the reduction left as it was written, a `Succ`, and the slice's rule reads any `Succ` as one generator to take: it answers `h` and what follows, whose length is not 0, so the proposition `/moved` proves is `Holds(false)`, which `/bad` takes it at.
 -- `Nat`'s own document states that a floor of zero collapses to its tail (`curios-core/src/nat.rs`), and the arm of reduction that rebuilds a successor did not (`curios-core/src/reduce/intrinsic.rs`). Refused once it does: the slice is empty at either spelling, and `/bad` is a `Mismatch`.
-let /Cut: (
+def /Cut: (
     h: #ByteType,
     t: #BytesType,
     n: #NatType,
@@ -22,10 +22,10 @@ let /Cut: (
                 #NatLe(#NatAdd(0, n), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t]))),
                 w));
 
-let /Empty: (b: #BytesType) -> Prop =
+def /Empty: (b: #BytesType) -> Prop =
     (b: #BytesType) => /sys/Bool/Holds(#NatEql(#BytesLen(b), 0));
 
-let /zero: (
+def /zero: (
     h: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(#NatLe(#NatAdd(0, 0), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
@@ -37,7 +37,7 @@ let /zero: (
             #NatLe(#NatAdd(0, 0), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
     ) => /sys/Bool/True/qed();
 
-let /moved: (
+def /moved: (
     h: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(#NatLe(#NatAdd(0, 0), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
@@ -49,7 +49,7 @@ let /moved: (
             #NatLe(#NatAdd(0, 0), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
     ) => /zero(h, t, @w);
 
-let /bad: (
+def /bad: (
     h: #ByteType,
     t: #BytesType,
     @w: /sys/Bool/Holds(#NatLe(#NatAdd(0, 0), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),

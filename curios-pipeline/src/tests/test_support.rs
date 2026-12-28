@@ -687,11 +687,11 @@ pub fn carried_variances(unit: &Unit, family: &str) -> Vec<Variance> {
 /// Three items: `twice` reaches `double`, and `unrelated` reaches neither.
 pub const BASE: &str = "use /std/{Nat}
 
-pub let double(n: Nat) -> Nat => n + n;
+pub def double(n: Nat) -> Nat => n + n;
 
-pub let twice: Nat = double(2);
+pub def twice: Nat = double(2);
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
 
 /// Where the terms of the definition `unit` calls `name` were written, as `unit`'s own text places them: each position's line with the text it covers, in order and once each.
@@ -750,15 +750,15 @@ pub fn placed(unit: &Unit, name: &str) -> Vec<(usize, String)> {
 /// `f` names `spin` in an arm no reduction takes, a `false` arm under the literal `true`, which the certifier does not type: what it mentions there is in the totality it is classified at, and no read of `spin` is recorded.
 pub const UNTAKEN: &str = "use /std/{Nat}
 
-pub let spin(n: Nat) -> Nat => spin(n);
+pub def spin(n: Nat) -> Nat => spin(n);
 
-pub let f: Nat =
+pub def f: Nat =
     match true
     | true => 1
     | false => spin(0)
     end;
 
-pub let unrelated: Nat = 7;
+pub def unrelated: Nat = 7;
 ";
 
 /// Compile `source`, whose every `?` a goal report determines, write each goal's reported solution over the goal's own span, and compile the result. An error names the program as rewritten, so a failure shows the spelling that did not read back.
@@ -846,36 +846,36 @@ pub induct Scan: pub Type
 | cont(rem: Nat)
 end
 
-pub let step(s: Scan) -> Scan =>
+pub def step(s: Scan) -> Scan =>
     match s
     | lead() => Scan/lead()
     | bad() => Scan/bad()
     | cont(_) => Scan/bad()
     end;
 
-pub let scan_from(s: Scan, n: Nat) -> Scan =>
+pub def scan_from(s: Scan, n: Nat) -> Scan =>
     match n
     | 0 => s
     | m + 1 => scan_from(step(s), m)
     end;
 
-pub let at_lead(s: Scan) -> Bool =>
+pub def at_lead(s: Scan) -> Bool =>
     match s
     | lead() => true
     | _ => false
     end;
 
-pub let from(s: Scan, n: Nat) -> Prop => Holds(at_lead(scan_from(s, n)));
+pub def from(s: Scan, n: Nat) -> Prop => Holds(at_lead(scan_from(s, n)));
 
-pub let from_bad(@n: Nat, w: from(Scan/bad(), n)) -> False =>
+pub def from_bad(@n: Nat, w: from(Scan/bad(), n)) -> False =>
     match n
     | 0 => match w end
     | m + 1 => from_bad(@m, w)
     end;
 
-pub let interrupted(r: Nat) -> Eq()(step(Scan/cont(r)), Scan/bad()) => Eq/refl();
+pub def interrupted(r: Nat) -> Eq()(step(Scan/cont(r)), Scan/bad()) => Eq/refl();
 
-pub let stuck(r: Nat, n: Nat, d: from(step(Scan/cont(r)), n)) -> False =>
+pub def stuck(r: Nat, n: Nat, d: from(step(Scan/cont(r)), n)) -> False =>
     from_bad(@n, Eq/subst((sc: Scan) => from(sc, n), interrupted(r), d));
 ";
 

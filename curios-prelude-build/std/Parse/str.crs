@@ -19,19 +19,19 @@ satisfy Input(Str) {
 }
 
 --- The string a text parser's input is, read back out of a position in it.
-let text(@input: Bytes, at: Pos(Str, input)) -> Str =>
+def text(@input: Bytes, at: Pos(Str, input)) -> Str =>
     Str { bytes = input, @valid = at.holds.valid };
 
 --- Where a text parser stands, as a position of that string.
-let position(@input: Bytes, at: Pos(Str, input)) -> Str/At(text(at)) =>
+def position(@input: Bytes, at: Pos(Str, input)) -> Str/At(text(at)) =>
     Str/At { offset = at.offset, @within = at.holds.within, @boundary = at.holds.boundary };
 
 --- A position of the string, as one a text parser may stand at.
-let back(@input: Bytes, at: Pos(Str, input), p: Str/At(text(at))) -> Pos(Str, input) =>
+def back(@input: Bytes, at: Pos(Str, input), p: Str/At(text(at))) -> Pos(Str, input) =>
     At { offset = p.offset, holds = Boundary { @valid = at.holds.valid } };
 
 --- The next character; declines at the end of the input.
-pub let char() -> Parse(Str, Char) =>
+pub def char() -> Parse(Str, Char) =>
     Of {
         run(_, at) =>
             match Str/At/try_next(text(at), position(at))
@@ -40,7 +40,7 @@ pub let char() -> Parse(Str, Char) =>
             end };
 
 -- The next character when `pred` accepts it, and otherwise `message`, at the character refused rather than past it, so `or` weighs it against a sibling that stopped there too.
-let char_where(pred: (Char) -> Bool, message: Str) -> Parse(Str, Char) =>
+def char_where(pred: (Char) -> Bool, message: Str) -> Parse(Str, Char) =>
     Of {
         run(_, at) =>
             match Str/At/try_next(text(at), position(at))
@@ -53,15 +53,15 @@ let char_where(pred: (Char) -> Bool, message: Str) -> Parse(Str, Char) =>
             end };
 
 --- The next character when `pred` accepts it; declines otherwise, consuming nothing.
-pub let char_if(pred: (Char) -> Bool) -> Parse(Str, Char) =>
+pub def char_if(pred: (Char) -> Bool) -> Parse(Str, Char) =>
     char_where(pred, "unexpected character");
 
 --- The character `expected`; declines on any other.
-pub let expect(expected: Char) -> Parse(Str, Char) =>
+pub def expect(expected: Char) -> Parse(Str, Char) =>
     char_where((c) => c == expected, Fmt/render("expected '%'")(expected));
 
 --- The characters of `lit`, exactly; declines on anything else.
-pub let literal(lit: Str) -> Parse(Str, {}) =>
+pub def literal(lit: Str) -> Parse(Str, {}) =>
     let message = Fmt/render("expected \"%\"")(lit);
     Of {
         run(_, at) =>
@@ -71,7 +71,7 @@ pub let literal(lit: Str) -> Parse(Str, {}) =>
             end };
 
 --- The longest run of characters `pred` accepts, possibly empty, as the piece of the input it is.
-pub let take_while(pred: (Char) -> Bool) -> Parse(Str, Str) =>
+pub def take_while(pred: (Char) -> Bool) -> Parse(Str, Str) =>
     Of {
         run(_, at) =>
             let taken = Str/span(text(at), position(at), pred);
@@ -80,7 +80,7 @@ pub let take_while(pred: (Char) -> Bool) -> Parse(Str, Str) =>
                 Str/between(text(at), position(at), taken.past, @taken.reach))) };
 
 --- Everything before the next occurrence of `lit`, or to the end of the input where it does not occur, as the piece of the input it is. `lit` itself is left unconsumed.
-pub let until(lit: Str) -> Parse(Str, Str) =>
+pub def until(lit: Str) -> Parse(Str, Str) =>
     Of {
         run(_, at) =>
             let rest = Str/after(text(at), position(at));
@@ -93,7 +93,7 @@ pub let until(lit: Str) -> Parse(Str, Str) =>
             end };
 
 --- The next character without consuming it, or `none` at the end of the input.
-pub let peek() -> Parse(Str, Option(Char)) =>
+pub def peek() -> Parse(Str, Option(Char)) =>
     Of {
         run(_, at) =>
             Result/success((
@@ -101,7 +101,7 @@ pub let peek() -> Parse(Str, Option(Char)) =>
                 Option/map(Str/At/try_next(text(at), position(at)), (n) => n.char))) };
 
 --- Everything from the current position to the end of the input.
-pub let rest() -> Parse(Str, Str) =>
+pub def rest() -> Parse(Str, Str) =>
     Of {
         run(_, at) =>
             Result/success((
@@ -109,13 +109,13 @@ pub let rest() -> Parse(Str, Str) =>
                 Str/after(text(at), position(at)))) };
 
 --- The next character as the decimal digit it writes; declines on any other, consuming nothing.
-pub let digit() -> Parse(Str, Nat) =>
+pub def digit() -> Parse(Str, Nat) =>
     Parse/label(
         Parse/map(char_if(Char/is_ascii_digit), (c) => Char/to_nat(c) - '0'),
         "expected digit");
 
 -- `count` more digits of `base`, each read by `one`, onto those read so far: `whole`, then `part`, the ones read since the last full step, with `scale` the power of `base` that makes room for them. A step is full where that reaches `full`, so the whole number is multiplied once a step and not once a digit.
-let digits_in(
+def digits_in(
     base: Nat,
     full: Nat,
     one: Parse(Str, Nat),
@@ -137,11 +137,11 @@ let digits_in(
     end;
 
 --- Exactly `count` decimal digits, as the number they write.
-pub let digits(count: Nat) -> Parse(Str, Nat) =>
+pub def digits(count: Nat) -> Parse(Str, Nat) =>
     digits_in(10, 1000000000, digit(), count, 0, 0, 1);
 
 --- The next character as the hexadecimal digit it writes, in either case; declines on any other, consuming nothing.
-pub let hex_digit() -> Parse(Str, Nat) =>
+pub def hex_digit() -> Parse(Str, Nat) =>
     let next = peek()!;
     match Option/bind(next, Char/try_to_hex_digit)
     | some(digit) =>
@@ -151,5 +151,5 @@ pub let hex_digit() -> Parse(Str, Nat) =>
     end;
 
 --- Exactly `count` hexadecimal digits, in either case, as the number they write.
-pub let hex_digits(count: Nat) -> Parse(Str, Nat) =>
+pub def hex_digits(count: Nat) -> Parse(Str, Nat) =>
     digits_in(0x10, 0x10000000, hex_digit(), count, 0, 0, 1);

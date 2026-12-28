@@ -182,13 +182,13 @@ test a_host_is_a_name_or_an_address_in_brackets =>
         Test/equal(Url/host(Url/of_str("http://[::1]:8080/")), "[::1]")]);
 
 -- An address is read in a type as a name is.
-let _reads_an_address_in_a_type: Eq()(
+def _reads_an_address_in_a_type: Eq()(
     Result/is_success(Url/try_of_str("http://[::ffff:10.0.0.1]/")),
     true) =
     Eq/refl();
 
 -- A name that ends in a number is held to an address in a type as well, so a literal of one out of range is refused where it is written.
-let _refuses_a_number_past_an_address_in_a_type: Eq()(
+def _refuses_a_number_past_an_address_in_a_type: Eq()(
     Result/is_failure(Url/try_of_str("http://4294967296/")),
     true) =
     Eq/refl();
@@ -220,14 +220,14 @@ test components_encode_and_decode =>
         Test/equal(Url/query_pairs(Url/of_str("http://h/?a=%C3&b=2")), Option/none())]);
 
 -- The decoding walk recurses on the bytes it reads, so it is total and a type may run it: what it answers is a proof the certifier discharges, an escape cut short among them.
-let _decodes_in_a_type: Eq()(Url/decode("a%20b+c%C3%A9"), Option/some("a b+cé")) =
+def _decodes_in_a_type: Eq()(Url/decode("a%20b+c%C3%A9"), Option/some("a b+cé")) =
     Eq/refl();
 
-let _refuses_a_short_escape_in_a_type: Eq()(Url/decode("a%2"), Option/none()) =
+def _refuses_a_short_escape_in_a_type: Eq()(Url/decode("a%2"), Option/none()) =
     Eq/refl();
 
 -- A literal is read in its type, so a path's alphabet is one both checkers decide: a brace is refused there as at run time.
-let _refuses_a_brace_in_a_type: Eq()(Result/is_failure(Url/try_of_str("http://h/a{b}")), true) =
+def _refuses_a_brace_in_a_type: Eq()(Result/is_failure(Url/try_of_str("http://h/a{b}")), true) =
     Eq/refl();
 
 -- RFC 3986 §5.4's examples, normal and abnormal, resolved against its base as that section answers them, and three references that name their host, as §5.2.2 reads one; `g:h` and `http:g` name no scheme or no host a `Url` holds and are refused, and a URL with no path is written with `/`, as a `Url` holds one.

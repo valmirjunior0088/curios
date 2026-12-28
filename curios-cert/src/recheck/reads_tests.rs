@@ -9,19 +9,19 @@ use {
 
 /// `alias : Type = Nat`, `three : alias = 3`, `identity : (Nat) -> Nat = (x) => x`, `five : Nat = identity(5)`, and `four : Nat = 4`.
 const READING: &str = r#"
-let /alias: Type =
+def /alias: Type =
     #NatType;
 
-let /three: /alias =
+def /three: /alias =
     3;
 
-let /identity: (x: #NatType) -> #NatType =
+def /identity: (x: #NatType) -> #NatType =
     (x: #NatType) => x;
 
-let /five: #NatType =
+def /five: #NatType =
     /identity(5);
 
-let /four: #NatType =
+def /four: #NatType =
     4;
 "#;
 
@@ -77,7 +77,7 @@ fn a_definition_judged_over_a_baseline_holds_what_its_judgment_read() {
 
 /// `alias : Type = Nat`, and `Counted : (n : alias) -> Type | one : Counted(3)`, whose one index target is checked against `alias`.
 const COUNTING: &str = r#"
-let /alias: Type =
+def /alias: Type =
     #NatType;
 
 induct /Counted: (n: /alias) -> pub Type

@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 fn literal_prints_its_bytes() {
     let source = r#"
         use /std/{Str}
-        let s : Str = "hello";
+        def s : Str = "hello";
         /std/print(s)
         "#;
 
@@ -20,7 +20,7 @@ fn long_str_literal_compiles_on_the_default_test_stack() {
     let source = fill!(
         r#"
         use /std/{Str}
-        let s : Str = "${literal}";
+        def s : Str = "${literal}";
         /std/print(s)
         "#,
         literal
@@ -35,10 +35,10 @@ fn a_string_literal_spells_as_itself_in_a_report() {
         use /std/{Str}
         use /std/Bool/{True, False}
 
-        let Named(name: Str) -> Prop =>
+        def Named(name: Str) -> Prop =>
             match Str/eql(name, "body") | true => True | false => False end;
 
-        let evidence: Named("body") = ?;
+        def evidence: Named("body") = ?;
 
         /std/print("unreachable\n")
         "#;
@@ -55,7 +55,7 @@ fn a_long_literal_is_elided_in_a_report() {
     let source = fill!(
         r#"
         use /std/{Str, Eq}
-        let same: Eq()("${literal}", "x") = Eq/refl();
+        def same: Eq()("${literal}", "x") = Eq/refl();
         /std/print("unreachable")
         "#,
         literal

@@ -234,9 +234,9 @@ fn refused_alike(source: &str, baseline: Option<&Unit>, expected: &str) {
 const UNIT: &str = r#"
     use /std/{Nat, Str, Show, Eq, List}
 
-    pub let measured: Nat = Measured/measure(Shape/box(2, 3)) + Measured/measure(pair);
+    pub def measured: Nat = Measured/measure(Shape/box(2, 3)) + Measured/measure(pair);
 
-    pub let shown: Str = Show/show(Shape/dot());
+    pub def shown: Str = Show/show(Shape/dot());
 
     satisfy Measured(Pair) {
         measure(pair) => pair.first + pair.second,
@@ -254,20 +254,20 @@ const UNIT: &str = r#"
         measure(A) -> Nat,
     }
 
-    pub let pair: Pair = Pair { first = twice, second = area(Shape/box(2, 3)) };
+    pub def pair: Pair = Pair { first = twice, second = area(Shape/box(2, 3)) };
 
-    pub let area(shape: Shape) -> Nat =>
+    pub def area(shape: Shape) -> Nat =>
         match shape | dot() => 0 | box(w, h) => w * h end;
 
-    pub let twice: Nat = double(2);
+    pub def twice: Nat = double(2);
 
-    pub let same(n: Nat) -> Eq()(double(n), n + n) => Eq/refl();
+    pub def same(n: Nat) -> Eq()(double(n), n + n) => Eq/refl();
 
-    pub let double(n: Nat) -> Nat => n + n;
+    pub def double(n: Nat) -> Nat => n + n;
 
-    pub let unread(n: Nat) -> Nat => 1;
+    pub def unread(n: Nat) -> Nat => 1;
 
-    pub let total(xs: List(Nat)) -> Nat =>
+    pub def total(xs: List(Nat)) -> Nat =>
         match xs | [] => 0 | [x, ..rest] => x + total(rest) end;
 
     pub induct Shape: pub Type
@@ -292,10 +292,10 @@ fn a_refusal_of_the_elaborator_is_reported_alike() {
         r#"
         use /std/{Nat, Str}
 
-        pub let after: Nat = wrong + 1;
-        pub let wrong: Nat = "text";
-        pub let sound: Nat = 2;
-        pub let also: Str = sound;
+        pub def after: Nat = wrong + 1;
+        pub def wrong: Nat = "text";
+        pub def sound: Nat = 2;
+        pub def also: Str = sound;
         "#,
         None,
         "Str",
@@ -310,7 +310,7 @@ fn a_helper_finishes_what_reads_a_record_of_many_fields() {
         .collect::<String>();
     let readers = (0..8)
         .map(|reader| {
-            format!("pub let read{reader}(wide: Wide) -> Nat => wide.f{reader} + {reader};\n")
+            format!("pub def read{reader}(wide: Wide) -> Nat => wide.f{reader} + {reader};\n")
         })
         .collect::<String>();
     let source =
@@ -326,10 +326,10 @@ fn a_refusal_of_the_certifier_is_reported_alike() {
         r#"
         use /std/{Nat}
 
-        pub let after: Nat = f(2);
+        pub def after: Nat = f(2);
         pub induct Empty: pub Type end
-        pub let spin(k: Nat) -> Empty => spin(k);
-        pub let f(n: Nat) -> Nat => n;
+        pub def spin(k: Nat) -> Empty => spin(k);
+        pub def f(n: Nat) -> Nat => n;
         "#,
         None,
         "no value of what it answers",
@@ -342,13 +342,13 @@ fn a_refusal_of_erasure_is_reported_alike() {
         r#"
         use /std/{Nat}
 
-        pub let sound: Nat = 2;
+        pub def sound: Nat = 2;
         pub struct P: pub Prop {
             n: Nat,
         }
-        pub let twice(n: Nat) -> Nat => n + n;
-        pub let four: Nat = twice(sound);
-        pub let eight: Nat = twice(four);
+        pub def twice(n: Nat) -> Nat => n + n;
+        pub def four: Nat = twice(sound);
+        pub def eight: Nat = twice(four);
         "#,
         None,
         "Nat",
@@ -362,10 +362,10 @@ fn a_goal_is_reported_alike() {
         r#"
         use /std/{Nat}
 
-        pub let further: Nat = reads + twice(4);
-        pub let reads: Nat = open(2) + twice(3);
-        pub let open(n: Nat) -> Nat => ?;
-        pub let twice(n: Nat) -> Nat => n + n;
+        pub def further: Nat = reads + twice(4);
+        pub def reads: Nat = open(2) + twice(3);
+        pub def open(n: Nat) -> Nat => ?;
+        pub def twice(n: Nat) -> Nat => n + n;
         "#,
         None,
         "twice",
@@ -379,17 +379,17 @@ fn a_refused_cycle_is_reported_alike() {
         r#"
         use /std/{Nat}
 
-        pub let sound: Nat = 2;
+        pub def sound: Nat = 2;
         pub struct Key: pub Type {}
         pub concept Holding(K: Type): pub Type {
             holding: Type,
         }
-        pub let Forest: Type = Holding/holding(@Key);
+        pub def Forest: Type = Holding/holding(@Key);
         pub struct Tree: pub Type { held: Forest }
         satisfy Holding(Key) {
             holding = Tree,
         }
-        pub let after: Nat = sound + 1;
+        pub def after: Nat = sound + 1;
         "#,
         None,
         "Forest",
@@ -403,21 +403,21 @@ fn a_recursion_is_stored_alike() {
         r#"
         use /std/{Nat, Bool, Str, Show, List}
 
-        pub let parity: Bool = even(4);
-        pub let odd(n: Nat) -> Bool => match n | 0 => false | m + 1 => even(m) end;
-        pub let even(n: Nat) -> Bool => match n | 0 => true | m + 1 => odd(m) end;
+        pub def parity: Bool = even(4);
+        pub def odd(n: Nat) -> Bool => match n | 0 => false | m + 1 => even(m) end;
+        pub def even(n: Nat) -> Bool => match n | 0 => true | m + 1 => odd(m) end;
 
-        pub let text: Str = Show/show(Rose/node(1, []));
+        pub def text: Str = Show/show(Rose/node(1, []));
         satisfy Show(Rose) {
             show(rose) => match rose | node(_, below) => all(below) end,
         }
-        pub let all(roses: List(Rose)) -> Str =>
+        pub def all(roses: List(Rose)) -> Str =>
             match roses | [] => "." | [rose, ..rest] => Str/concat(Show/show(rose), all(rest)) end;
         pub induct Rose: pub Type
         | node(Nat, List(Rose))
         end
 
-        pub let size(tree: Tree) -> Nat => match tree | leaf() => 1 | grown(_) => 2 end;
+        pub def size(tree: Tree) -> Nat => match tree | leaf() => 1 | grown(_) => 2 end;
         pub induct Tree: pub Type
         | leaf()
         | grown(Forest)
@@ -427,7 +427,7 @@ fn a_recursion_is_stored_alike() {
         | planted(Tree, Forest)
         end
 
-        pub let filler: Nat = size(Tree/leaf()) + 3;
+        pub def filler: Nat = size(Tree/leaf()) + 3;
         "#,
         None,
     );
@@ -452,7 +452,7 @@ fn a_second_witness_at_a_key_is_refused_alike() {
         satisfy Measured(Mine) {
             measure(m) => m.n + 1,
         }
-        pub let read: Nat = Measured/measure(Mine { n = 1 });
+        pub def read: Nat = Measured/measure(Mine { n = 1 });
         "#,
         None,
         "Measured",
@@ -465,11 +465,11 @@ fn the_second_witness_at_a_key_is_refused_though_a_helper_could_make_it_first() 
     let ready_late = r#"
         use /std/{Nat}
 
-        pub let f0: Nat = 0;
-        pub let f1: Nat = f0 + 1;
-        pub let f2: Nat = f1 + 1;
-        pub let f3: Nat = f2 + 1;
-        pub let read: Nat = Measured/measure(Mine { n = 1 }) + late;
+        pub def f0: Nat = 0;
+        pub def f1: Nat = f0 + 1;
+        pub def f2: Nat = f1 + 1;
+        pub def f3: Nat = f2 + 1;
+        pub def read: Nat = Measured/measure(Mine { n = 1 }) + late;
         pub struct Mine: pub Type {
             n: Nat,
         }
@@ -482,18 +482,18 @@ fn the_second_witness_at_a_key_is_refused_though_a_helper_could_make_it_first() 
         satisfy Measured(Mine) {
             measure(m) => m.n,
         }
-        pub let late: Nat = 5;
-        pub let c1: Nat = 1;
-        pub let c2: Nat = c1 + 1;
-        pub let c3: Nat = c2 + 1;
+        pub def late: Nat = 5;
+        pub def c1: Nat = 1;
+        pub def c2: Nat = c1 + 1;
+        pub def c3: Nat = c2 + 1;
         "#;
     // The first is of one recursion with the reader, which a helper that held the second would finish without it.
     let recursive = r#"
         use /std/{Nat}
 
-        pub let f0: Nat = 0;
-        pub let f1: Nat = f0 + 1;
-        pub let f2: Nat = f1 + 1;
+        pub def f0: Nat = 0;
+        pub def f1: Nat = f0 + 1;
+        pub def f2: Nat = f1 + 1;
         pub struct Mine: pub Type {
             n: Nat,
         }
@@ -506,7 +506,7 @@ fn the_second_witness_at_a_key_is_refused_though_a_helper_could_make_it_first() 
         satisfy Measured(Mine) {
             measure(m) => m.n,
         }
-        pub let read(m: Mine) -> Nat =>
+        pub def read(m: Mine) -> Nat =>
             match m.n | 0 => 0 | k + 1 => Measured/measure(Mine { n = k }) end;
         "#;
     for source in [ready_late, recursive] {
@@ -549,20 +549,20 @@ fn a_unit_of_other_declarations_is_stored_alike_over_a_baseline() {
     let paired = |odd: &str, last: &str| {
         format!(
             "use /std/{{Nat, Bool}}\n\n\
-            pub let base: Nat = 3;\n\
-            pub let even(n: Nat) -> Bool => match n | 0 => true | m + 1 => odd(m) end;\n\
-            pub let odd(n: Nat) -> Bool => {odd};\n\
-            pub let first: Bool = even(base);\n\
-            pub let second: Bool = odd(base);\n\
-            pub let third: Bool = Bool/and(first, second);\n\
+            pub def base: Nat = 3;\n\
+            pub def even(n: Nat) -> Bool => match n | 0 => true | m + 1 => odd(m) end;\n\
+            pub def odd(n: Nat) -> Bool => {odd};\n\
+            pub def first: Bool = even(base);\n\
+            pub def second: Bool = odd(base);\n\
+            pub def third: Bool = Bool/and(first, second);\n\
             {last}\n"
         )
     };
     let tied = "match n | 0 => false | m + 1 => even(m) end";
-    let baseline = alone(&paired(tied, "pub let gone: Nat = base;"), None).expect("it compiles");
+    let baseline = alone(&paired(tied, "pub def gone: Nat = base;"), None).expect("it compiles");
 
     stored_alike(
-        &paired("n % 2 == 1", "pub let gained: Bool = Bool/not(third);"),
+        &paired("n % 2 == 1", "pub def gained: Bool = Bool/not(third);"),
         Some(&baseline),
     );
 }
@@ -574,8 +574,8 @@ fn a_refusal_is_reported_alike_over_a_baseline() {
         double,
         area,
         (
-            "pub let twice: Nat = double(2);",
-            "pub let twice: Nat = \"text\";",
+            "pub def twice: Nat = double(2);",
+            "pub def twice: Nat = \"text\";",
         ),
     ]);
     refused_alike(&edited, Some(&baseline), "Str");
@@ -587,7 +587,7 @@ fn a_goal_is_reported_alike_over_a_baseline() {
     let (edited, baseline) = edited(&[
         double,
         area,
-        ("pub let twice: Nat = double(2);", "pub let twice: Nat = ?;"),
+        ("pub def twice: Nat = double(2);", "pub def twice: Nat = ?;"),
     ]);
     refused_alike(&edited, Some(&baseline), "twice");
 }

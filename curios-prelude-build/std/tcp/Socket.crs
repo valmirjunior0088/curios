@@ -26,7 +26,7 @@ satisfy Io/Close(Socket) {
 --- Create a socket for the family of this address: `ok` beside its handle, or the status of the failure.
 foreign socket_open(Bytes) -> {status: Nat, handle: Handle};
 
-let opened(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
+def opened(addr: Bytes) -> Io/Try(Io/Error, Handle) =>
     let reply = socket_open(addr)!;
     let () = Status/succeeded(reply.status)!;
     Io/Try/pure(reply.handle);
@@ -38,7 +38,7 @@ foreign socket_connect(Handle, Bytes) -> Nat;
 foreign socket_finish_connect(Handle) -> Nat;
 
 --- The connect under way on `h` ended, once a watch of it for writing is ready, and waited on again while it is still under way.
-let settle(h: Handle) -> Io/Try(Io/Error, {}) =>
+def settle(h: Handle) -> Io/Try(Io/Error, {}) =>
     let () = Handle/wait(h, Handle/Interest/writable)!;
     let (_, settled) =
         Handle/retried(
@@ -50,7 +50,7 @@ let settle(h: Handle) -> Io/Try(Io/Error, {}) =>
     Status/answer(settled);
 
 --- `h` connected to `addr`: at once, or once the connect the host started has settled.
-let connected(h: Handle, addr: Bytes) -> Io/Try(Io/Error, {}) =>
+def connected(h: Handle, addr: Bytes) -> Io/Try(Io/Error, {}) =>
     let status = socket_connect(h, addr)!;
     match Status/of(status)
     | blocked() => settle(h)
@@ -60,7 +60,7 @@ let connected(h: Handle, addr: Bytes) -> Io/Try(Io/Error, {}) =>
 --- Upgrade this socket to a TLS client stream for this server name: `ok`, or the status of the failure.
 foreign tls_start(Handle, Bytes) -> Nat;
 
-let upgrade(h: Handle, host: Str, tls: Bool) -> Io/Try(Io/Error, {}) =>
+def upgrade(h: Handle, host: Str, tls: Bool) -> Io/Try(Io/Error, {}) =>
     match tls
     | true =>
         let status = tls_start(h, Str/to_bytes(host))!;
@@ -69,7 +69,7 @@ let upgrade(h: Handle, host: Str, tls: Bool) -> Io/Try(Io/Error, {}) =>
     end;
 
 -- A connection to `addr`, opened into `s`. It is made in a scope of its own, which lets go of the socket unless the connection was made: a connect that fails and one that is cut where it waits then both leave `s` holding nothing.
-let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Io/Try(Io/Error, Socket) =>
+def connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Io/Try(Io/Error, Socket) =>
     let h = opened(addr)!;
     let closing = owned(s, h)!;
     let made = Box/new(false)!;
@@ -86,7 +86,7 @@ let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Io/Try(Io/Er
     Io/Try/pure(Socket { handle = h, closing = closing });
 
 -- A connection to the first to take one of the addresses a name resolved to: `addr`, and then those of `rest`. The next is begun once `addr` has had `stagger` to itself or has failed, whichever comes first, and is tried beside it, so an address that never answers holds back no other. The first connection made cuts the others where they wait, and each lets go of its socket. Where none takes one, the failure of the first is the answer: the system lists an address this machine cannot reach after those it can, so the last to fail says the least of the peer. The last address is tried alone, so a name of one address starts no branch and no timer.
-let connect_each(
+def connect_each(
     s: Io/Scope,
     host: Str,
     addr: Bytes,
@@ -118,7 +118,7 @@ let connect_each(
     end;
 
 -- A connection to `host` at `port`, under TLS or in the clear, whose failure names them.
-let connecting(
+def connecting(
     s: Io/Scope,
     host: Str,
     port: Port,
@@ -132,7 +132,7 @@ let connecting(
             (found) => connect_each(s, host, found.first, found.rest, tls, stagger)));
 
 --- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each, IPv6 and IPv4 in turn from the one the system puts first, so a network that drops one of the two holds the other back by one `stagger`. Each is begun `stagger` after the one before it, whichever of the two that was, or at once where that one fails, and tried beside those still under way: the first connection made is the answer, the others are closed, and where none is made the failure is the first address's. RFC 8305 recommends 250 ms, and 10 at the least; `Duration/zero` tries every address at once. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, by `Io/finish`, and `Socket`'s own `Io/Finish` says what else a peer that may still send needs: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
-pub let connect(
+pub def connect(
     s: Io/Scope,
     host: Str,
     port: Port,
@@ -141,7 +141,7 @@ pub let connect(
     connecting(s, host, port, false, stagger);
 
 --- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one. The handshake is made by the first read, write or finish, so a certificate that is refused is that call's failure and not this one's.
-pub let connect_tls(
+pub def connect_tls(
     s: Io/Scope,
     host: Str,
     port: Port,

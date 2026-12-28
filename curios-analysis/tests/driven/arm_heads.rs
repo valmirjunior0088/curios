@@ -16,22 +16,22 @@ end
 induct /Bottom: Prop
 end
 
-let /Holds : (b: #BoolType) -> Prop =
+def /Holds : (b: #BoolType) -> Prop =
     (b: #BoolType) => #{goal = Prop} match b | false => #{node = InductType} /Bottom() | true => #{node = InductType} /Top() end;
 
-let /Pick : (b: #BoolType) -> Prop =
+def /Pick : (b: #BoolType) -> Prop =
     (b: #BoolType) => #{goal = Prop} match b | false => #{node = InductType} /Top() | true => (k: #NatType) -> #{node = InductType} /Top() end;
 
-let /Pair : (b: #BoolType) -> Type =
+def /Pair : (b: #BoolType) -> Type =
     (b: #BoolType) => #{goal = Type} match b | false => #{node = InductType} /Top() | true => {#NatType, #NatType} end;
 
-let /Id : (P: Prop) -> Prop = (P: Prop) => P;
+def /Id : (P: Prop) -> Prop = (P: Prop) => P;
 
 #{rec = /walk}
-let /walk : (n: #NatType) -> #BoolType =
+def /walk : (n: #NatType) -> #BoolType =
     (n: #NatType) => #{goal = #BoolType} match n | 0 => true | k + 1 => /walk(k) end;
 
-let /far : #BoolType = /walk(200000);
+def /far : #BoolType = /walk(200000);
 "#;
 
 fn over_declarations() -> Certifier<'static> {

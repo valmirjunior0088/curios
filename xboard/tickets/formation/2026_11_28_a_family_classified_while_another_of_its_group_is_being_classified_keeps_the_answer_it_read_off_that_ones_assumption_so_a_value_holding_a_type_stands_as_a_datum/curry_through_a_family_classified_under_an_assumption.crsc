@@ -14,7 +14,7 @@ induct /Other(U: Type): pub #{level = 1} Type
 | wrap(m: #{node = InductType} /Mix(U))
 end
 
-let /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
+def /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
     (d2: #{node = InductType} /Other(#NatType)) =>
         #{goal = Type, cases = {family = /Other}}
         match d2

@@ -3,7 +3,7 @@ use /std/http/{Field, Status, Version, Refusal, read, octets}
 use /std/Bool/{Holds}
 
 -- The lines of `head` from `from`, after those `found` holds, last first.
-let lines_from(
+def lines_from(
     head: Bytes,
     from: Nat,
     found: List(Bytes),
@@ -16,18 +16,18 @@ let lines_from(
     end;
 
 --- The lines of a head's bytes, in order, their line ends left out: the start line first.
-pub let lines(head: Bytes) -> List(Bytes) =>
+pub def lines(head: Bytes) -> List(Bytes) =>
     lines_from(head, 0, []);
 
 -- The digit `byte` is, or `none`.
-let digit(byte: Byte) -> Option(Nat) =>
+def digit(byte: Byte) -> Option(Nat) =>
     match octets/is_digit(byte)
     | true => Option/some(Byte/to_nat(byte) - '0')
     | false => Option/none()
     end;
 
 --- The version `b` spells, `HTTP/` then a digit, a dot and a digit (RFC 9112 §2.3): malformed where it spells none, and not supported where its major number is not 1.
-pub let version(b: Bytes) -> Result(Refusal, Version) =>
+pub def version(b: Bytes) -> Result(Refusal, Version) =>
     match b
     | 0x['H', 'T', 'T', 'P', '/', m, '.', n]
     , let some(major) = digit(m)
@@ -52,7 +52,7 @@ pub struct RequestLine: pub Type {
 }
 
 --- The parts of the request line `line` is. One with fewer or more spaces is malformed, since a target holds none.
-pub let request_line(line: Bytes) -> Result(Refusal, RequestLine) =>
+pub def request_line(line: Bytes) -> Result(Refusal, RequestLine) =>
     let unspelled: Result(Refusal, RequestLine) =
         Result/failure(Refusal/malformed("a request line is a method, a target and a version"));
     match Bytes/split(line, ' ')
@@ -66,7 +66,7 @@ pub let request_line(line: Bytes) -> Result(Refusal, RequestLine) =>
     end;
 
 --- A status line's parts: the version, the code and the reason phrase (RFC 9112 §4). The code is three digits between two spaces, and the phrase is every octet after the second, none of them a control octet but the tab.
-pub let status_line(line: Bytes) -> Result(Refusal, {Version, Status}) =>
+pub def status_line(line: Bytes) -> Result(Refusal, {Version, Status}) =>
     let unspelled: Result(Refusal, {Version, Status}) =
         Result/failure(
             Refusal/malformed(
@@ -89,7 +89,7 @@ pub let status_line(line: Bytes) -> Result(Refusal, {Version, Status}) =>
     end;
 
 -- One field line: a name, a colon, and a value trimmed of the optional whitespace around it. No whitespace stands before the colon, since the name it would end is no token.
-let field(line: Bytes) -> Result(Refusal, Field) =>
+def field(line: Bytes) -> Result(Refusal, Field) =>
     match Bytes/index_of(line, ':')
     | none() => Result/failure(Refusal/malformed("a field line is a name, a colon and a value"))
     | some(colon) =>
@@ -105,11 +105,11 @@ let field(line: Bytes) -> Result(Refusal, Field) =>
     end;
 
 -- Whether `line` begins with a space or a tab: a fold of the line before it, or nothing a head may hold.
-let indented(line: Bytes) -> Bool =>
+def indented(line: Bytes) -> Bool =>
     match line | 0x[byte, .._] => octets/is_ows(byte) | 0x[] => false end;
 
 -- The fields the lines left hold, after `last`, the field line in hand, and those `found` holds, last first. A fold is joined onto the line in hand before any of it is read, since a value may begin past one: a fold and the whitespace around it are one space (RFC 9112 §5.2).
-let fields_from(
+def fields_from(
     folding: Bool,
     rest: List(Bytes),
     last: Bytes,
@@ -131,7 +131,7 @@ let fields_from(
     end;
 
 --- The fields `lines` hold, in order. A line that begins with whitespace is refused, or, where `folding`, read as a space and the rest of the line before it, which a head's first field line has none of.
-pub let fields(lines: List(Bytes), folding: Bool) -> Result(Refusal, List(Field)) =>
+pub def fields(lines: List(Bytes), folding: Bool) -> Result(Refusal, List(Field)) =>
     match lines
     | [] => Result/success([])
     | [line, ..more] =>

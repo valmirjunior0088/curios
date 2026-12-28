@@ -1,92 +1,92 @@
 mod tests
 
-pub use /sys/{let List}
+pub use /sys/{def List}
 
 --- A concatenation's laws: its definition on its first operand, its units, its associativity and its length.
 pub mod concat
-pub use concat/{let concat}
+pub use concat/{def concat}
 
 --- How many a list holds, by recursion on the list.
 pub mod length
-pub use length/{let length}
+pub use length/{def length}
 
 --- The element at an index, by recursion on the list and the index, and its laws.
 pub mod get
-pub use get/{let get}
+pub use get/{def get}
 
 --- A window of a list, by recursion on the list, its start and its count, and its laws.
 pub mod slice
-pub use slice/{let slice}
+pub use slice/{def slice}
 
 --- Each element through a function, by recursion on the list, and its laws.
 pub mod map
-pub use map/{let map}
+pub use map/{def map}
 
 --- A left fold, by recursion on the list, and its laws.
 pub mod fold
-pub use fold/{let fold}
+pub use fold/{def fold}
 
 --- A list with one element replaced, with its laws: the length kept, the element written read back, every other read as before.
 pub mod set
-pub use set/{let set}
+pub use set/{def set}
 
 --- That a value is an element of a list, as a proposition, with its laws.
 pub mod Member
-pub use Member/{let Member}
+pub use Member/{def Member}
 
 --- That one list is another rearranged, with its laws.
 pub mod Permutation
-pub use Permutation/{let Permutation}
+pub use Permutation/{def Permutation}
 
 --- Whether each element of a list stands in a relation to the one after it, with what builds that at a cons and what a cons gives back.
 pub mod ordered
-pub use ordered/{let ordered}
+pub use ordered/{def ordered}
 
 --- Whether every element of a list satisfies a predicate, with what builds that at a cons.
 pub mod all
-pub use all/{let all}
+pub use all/{def all}
 
 --- That each element of a list stands in a relation to every one after it.
 pub mod Pairwise
-pub use Pairwise/{let Pairwise}
+pub use Pairwise/{def Pairwise}
 
 --- A stable sort by a comparator, with its theorem: the answer is the input rearranged, and in order under the comparator's flip.
 pub mod sort_by
-pub use sort_by/{let sort_by}
+pub use sort_by/{def sort_by}
 
 --- A stable sort by a type's own order, and `sort_by`'s theorem read at it.
 pub mod sort
-pub use sort/{let sort}
+pub use sort/{def sort}
 
 --- The order of two lists, lexicographic with a proper prefix first, and its laws.
 pub mod ord
-pub use ord/{let ord}
+pub use ord/{def ord}
 
 --- A list that carries its length in its type.
 pub mod Sized
-pub use Sized/{let Sized}
+pub use Sized/{def Sized}
 
 use /std/{Nat, Bool, Bytes, Option, Str, Eq, Show, Spell, Fmt, Hash, prove}
 use /std/ops/{Eql, Monad}
 use /std/Bool/{True, False, Holds}
 
 --- The element at `i`, or `none` past the end.
-pub let try_get(@T: Type, a: List(T), i: Nat) -> Option(T) =>
+pub def try_get(@T: Type, a: List(T), i: Nat) -> Option(T) =>
     match i < length(a)
     | true => Option/some(get(a, i))
     | false => Option/none()
     end;
 
 --- Everything from `k` on, under the evidence that `k` is within the length.
-pub let drop(@T: Type, a: List(T), k: Nat, @ok: Holds(k <= length(a))) -> List(T) =>
+pub def drop(@T: Type, a: List(T), k: Nat, @ok: Holds(k <= length(a))) -> List(T) =>
     slice(@T, a, k, length(a) - k);
 
 --- The concatenation, in order.
-pub let flatten(@T: Type, parts: List(List(T))) -> List(T) =>
+pub def flatten(@T: Type, parts: List(List(T))) -> List(T) =>
     fold(parts, [], (a, acc) => [..acc, ..a]);
 
 --- The first element `pred` accepts, or `none`.
-pub let find(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(T) =>
+pub def find(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(T) =>
     match l
     | [] => Option/none()
     | [h, ..t] =>
@@ -94,7 +94,7 @@ pub let find(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(T) =>
     end;
 
 --- The place in `l` of the first element `pred` accepts, or `none`.
-pub let find_index(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(Nat/Below(length(l))) =>
+pub def find_index(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(Nat/Below(length(l))) =>
     Nat/descend(
         (i: Nat) => length(l) - i,
         (_) => Option(Nat/Below(length(l))),
@@ -110,26 +110,26 @@ pub let find_index(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(Nat/Below(
         0);
 
 --- Whether `pred` accepts some element.
-pub let any(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
+pub def any(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
     match l
     | [] => false
     | [h, ..t] => match pred(h) | true => true | false => any(t, pred) end
     end;
 
 --- Whether an element is `==` to `x`.
-pub let contains(@T: Type, use Eql(T), l: List(T), x: T) -> Bool =>
+pub def contains(@T: Type, use Eql(T), l: List(T), x: T) -> Bool =>
     any(l, (y) => y == x);
 
 --- The place in `l` of the first element `==` to `x`, or `none`.
-pub let index_of(@T: Type, use Eql(T), l: List(T), x: T) -> Option(Nat/Below(length(l))) =>
+pub def index_of(@T: Type, use Eql(T), l: List(T), x: T) -> Option(Nat/Below(length(l))) =>
     find_index(l, (y) => y == x);
 
 --- The first element, or `none` of an empty list.
-pub let first(@T: Type, l: List(T)) -> Option(T) =>
+pub def first(@T: Type, l: List(T)) -> Option(T) =>
     match l | [] => Option/none() | [h, .._] => Option/some(h) end;
 
 --- The last element, or `none` of an empty list.
-pub let last(@T: Type, l: List(T)) -> Option(T) =>
+pub def last(@T: Type, l: List(T)) -> Option(T) =>
     match l
     | [] => Option/none()
     | [h] => Option/some(h)
@@ -137,25 +137,25 @@ pub let last(@T: Type, l: List(T)) -> Option(T) =>
     end;
 
 --- The longest prefix `pred` accepts.
-pub let take_while(@T: Type, l: List(T), pred: (T) -> Bool) -> List(T) =>
+pub def take_while(@T: Type, l: List(T), pred: (T) -> Bool) -> List(T) =>
     match l
     | [h, ..t], pred(h) => [h, ..take_while(t, pred)]
     | _ => []
     end;
 
 --- Everything after the longest prefix `pred` accepts.
-pub let drop_while(@T: Type, l: List(T), pred: (T) -> Bool) -> List(T) =>
+pub def drop_while(@T: Type, l: List(T), pred: (T) -> Bool) -> List(T) =>
     match l
     | [h, ..t], pred(h) => drop_while(t, pred)
     | _ => l
     end;
 
 --- The first `n` elements, under the evidence that there are as many.
-pub let take(@T: Type, l: List(T), n: Nat, @ok: Holds(n <= length(l))) -> List(T) =>
+pub def take(@T: Type, l: List(T), n: Nat, @ok: Holds(n <= length(l))) -> List(T) =>
     slice(@T, l, 0, n);
 
 --- Pairs, position by position, of two lists of one length.
-pub let zip(
+pub def zip(
     @A: Type,
     @B: Type,
     a: List(A),
@@ -168,32 +168,32 @@ pub let zip(
     | ([], [_, .._]) | ([_, .._], []) => match prove(@False) end
     end;
 
-let indexed_from(@T: Type, rest: List(T), i: Nat) -> List({Nat, T}) =>
+def indexed_from(@T: Type, rest: List(T), i: Nat) -> List({Nat, T}) =>
     match rest
     | [] => []
     | [h, ..t] => [(i, h), ..indexed_from(t, i + 1)]
     end;
 
 --- Each element beside its position, counted from zero.
-pub let indexed(@T: Type, l: List(T)) -> List({Nat, T}) =>
+pub def indexed(@T: Type, l: List(T)) -> List({Nat, T}) =>
     indexed_from(l, 0);
 
 --- The elements in reverse order.
-pub let reverse(@T: Type, l: List(T)) -> List(T) =>
+pub def reverse(@T: Type, l: List(T)) -> List(T) =>
     fold(l, [], (x, acc) => [x, ..acc]);
 
 --- The elements `pred` accepts.
-pub let filter(@T: Type, l: List(T), pred: (T) -> Bool) -> List(T) =>
+pub def filter(@T: Type, l: List(T), pred: (T) -> Bool) -> List(T) =>
     fold(l, [], (x, acc) =>
         match pred(x) | true => [..acc, x] | false => acc end);
 
 --- `f` on every element, keeping the values it answers.
-pub let filter_map(@T: Type, @B: Type, l: List(T), f: (T) -> Option(B)) -> List(B) =>
+pub def filter_map(@T: Type, @B: Type, l: List(T), f: (T) -> Option(B)) -> List(B) =>
     fold(l, [], (x, acc) =>
         match f(x) | some(y) => [..acc, y] | none() => acc end);
 
 --- The elements `pred` accepts, and the rest.
-pub let partition(@T: Type, l: List(T), pred: (T) -> Bool) -> {List(T), List(T)} =>
+pub def partition(@T: Type, l: List(T), pred: (T) -> Bool) -> {List(T), List(T)} =>
     let empty: {List(T), List(T)} = ([], []);
     fold(l, empty, (x, (yes, no)) =>
         match pred(x)
@@ -202,34 +202,34 @@ pub let partition(@T: Type, l: List(T), pred: (T) -> Bool) -> {List(T), List(T)}
         end);
 
 --- The firsts and the seconds.
-pub let unzip(@A: Type, @B: Type, l: List({A, B})) -> {List(A), List(B)} =>
+pub def unzip(@A: Type, @B: Type, l: List({A, B})) -> {List(A), List(B)} =>
     let empty: {List(A), List(B)} = ([], []);
     fold(l, empty, ((x, y), (xs, ys)) => ([..xs, x], [..ys, y]));
 
-let range_from(k: Nat, i: Nat) -> List(Nat) =>
+def range_from(k: Nat, i: Nat) -> List(Nat) =>
     match k | 0 => [] | kp + 1 => [i, ..range_from(kp, i + 1)] end;
 
 --- `lo` up to and excluding `hi`; empty when `hi` is not above `lo`.
-pub let range(lo: Nat, hi: Nat) -> List(Nat) =>
+pub def range(lo: Nat, hi: Nat) -> List(Nat) =>
     range_from(hi - lo, lo);
 
 --- `n` copies of `x`.
-pub let replicate(@T: Type, n: Nat, x: T) -> List(T) =>
+pub def replicate(@T: Type, n: Nat, x: T) -> List(T) =>
     match n | 0 => [] | k + 1 => [x, ..replicate(k, x)] end;
 
 --- `f` on every element, the results concatenated.
-pub let concat_map(@T: Type, @B: Type, l: List(T), f: (T) -> List(B)) -> List(B) =>
+pub def concat_map(@T: Type, @B: Type, l: List(T), f: (T) -> List(B)) -> List(B) =>
     fold(l, [], (x, acc) => [..acc, ..f(x)]);
 
 --- `sep` between each pair of elements.
-pub let intersperse(@T: Type, l: List(T), sep: T) -> List(T) =>
+pub def intersperse(@T: Type, l: List(T), sep: T) -> List(T) =>
     match l
     | [] => []
     | [h, ..t] => [h, ..fold(t, [], (x, acc) => [..acc, sep, x])]
     end;
 
 --- `f` on every element in order under the monad, the results collected.
-pub let traverse(
+pub def traverse(
     @M: (Type) -> Type,
     @T: Type,
     @B: Type,
@@ -246,7 +246,7 @@ pub let traverse(
     end;
 
 --- `f` on every element in order under the monad, for its effect.
-pub let each(@M: (Type) -> Type, @T: Type, use Monad(M), l: List(T), f: (T) -> M({})) -> M({}) =>
+pub def each(@M: (Type) -> Type, @T: Type, use Monad(M), l: List(T), f: (T) -> M({})) -> M({}) =>
     match l
     | [] => Monad/pure(())
     | [h, ..t] =>
@@ -255,7 +255,7 @@ pub let each(@M: (Type) -> Type, @T: Type, use Monad(M), l: List(T), f: (T) -> M
     end;
 
 -- The `count` singles from `lo` combined. A span of two or more is its two halves, each half its length rounded down, around the single between them where the halves leave one over. So every call is on a quotient by two, a descent the termination check reads, which is what lets [`balanced`] compute in a type with no count beside it. A span stays within `n`, since its halves and the single between them lie inside it.
-let span(
+def span(
     @A: Type,
     n: Nat,
     empty: A,
@@ -286,7 +286,7 @@ let span(
     end;
 
 --- `n` singles combined as a balanced tree, so `combine` nests to a depth logarithmic in `n` rather than `n`. Each single is asked for at its place, a number below `n`, so a caller indexing `n` elements needs no default.
-pub let balanced(
+pub def balanced(
     @A: Type,
     n: Nat,
     empty: A,
@@ -296,7 +296,7 @@ pub let balanced(
     span(n, empty, single, combine, 0, n);
 
 --- Whether the two are as long as each other and each element is `==` to the other's at its place.
-pub let eql(@A: Type, use Eql(A), a: List(A), b: List(A)) -> Bool =>
+pub def eql(@A: Type, use Eql(A), a: List(A), b: List(A)) -> Bool =>
     match (a, b)
     | ([], []) => true
     | ([x, ..xs], [y, ..ys]) => x == y && eql(xs, ys)
@@ -304,7 +304,7 @@ pub let eql(@A: Type, use Eql(A), a: List(A), b: List(A)) -> Bool =>
     end;
 
 -- By recursion on both lists: two conses `eql` holds equal have one head, by the elements' own law, and one tail.
-let eq_of_eql(
+def eq_of_eql(
     @A: Type,
     use Eql(A),
     use Eql/Lawful(A),
@@ -329,7 +329,7 @@ let eq_of_eql(
     end;
 
 -- By recursion: each element is equal to itself by its own law.
-let eql_refl(@A: Type, use Eql(A), use Eql/Lawful(A), a: List(A)) -> Holds(eql(a, a)) =>
+def eql_refl(@A: Type, use Eql(A), use Eql/Lawful(A), a: List(A)) -> Holds(eql(a, a)) =>
     match a
     | [] => True/qed()
     | [x, ..xs] => Bool/and/both(x == x, eql(xs, xs), Eql/Lawful/refl(x), eql_refl(xs))
@@ -358,7 +358,7 @@ satisfy Monad(List) {
 }
 
 -- A recursion over the list, so a cons encodes as its head's run before its tail's encoding, which a key's law reads.
-let hash(@A: Type, use Hash(A), values: List(A)) -> Bytes =>
+def hash(@A: Type, use Hash(A), values: List(A)) -> Bytes =>
     match values
     | [] => 0x[]
     | [x, ..xs] => 0x[..Hash/delimited(Hash/hash(x)), ..hash(xs)]

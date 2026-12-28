@@ -13,7 +13,7 @@ fn a_non_productive_recursion_exhausts_the_budget() {
 
     declared(
         &mut certifier,
-        "#{rec = /loop}\nlet /loop: (n: #NatType) -> #NatType = (n: #NatType) => /loop(n);",
+        "#{rec = /loop}\ndef /loop: (n: #NatType) -> #NatType = (n: #NatType) => /loop(n);",
     );
 
     assert!(

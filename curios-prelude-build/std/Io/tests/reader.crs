@@ -23,7 +23,7 @@ satisfy Spell(Fed) {
 }
 
 -- A reader that holds `held`, asks `piece`, and takes one more of `segments` each time it is told more is wanted.
-let fed(
+def fed(
     @St: Type,
     @R: Type,
     piece: (state: St, held: Bytes) -> Reader/Step(held, St, R, Bytes),
@@ -42,20 +42,20 @@ let fed(
         end
     end;
 
-let front(b: Bytes, k: Nat) -> Bytes =>
+def front(b: Bytes, k: Nat) -> Bytes =>
     match Bool/holds(k <= Bytes/length(b))
     | some(within) => Bytes/slice(b, 0, k, @within)
     | none() => b
     end;
 
-let past(b: Bytes, k: Nat) -> Bytes =>
+def past(b: Bytes, k: Nat) -> Bytes =>
     match Bool/holds(k <= Bytes/length(b))
     | some(within) => Bytes/drop(b, k, @within)
     | none() => 0x[]
     end;
 
 -- Whether `piece` reads `wire` as `expected` however `wire` is cut in two.
-let alike_at_every_cut(
+def alike_at_every_cut(
     @St: Type,
     @R: Type,
     piece: (state: St, held: Bytes) -> Reader/Step(held, St, R, Bytes),
@@ -68,7 +68,7 @@ let alike_at_every_cut(
         (k) => fed(piece, start, 0x[], [front(wire, k), past(wire, k)]) == expected);
 
 -- Whether `piece` still wants more at every place short of `whole` that `wire` may stop.
-let wanting_at_every_stop(
+def wanting_at_every_stop(
     @St: Type,
     @R: Type,
     piece: (state: St, held: Bytes) -> Reader/Step(held, St, R, Bytes),
@@ -80,19 +80,19 @@ let wanting_at_every_stop(
         List/range(0, whole),
         (k) => fed(piece, start, 0x[], [front(wire, k)]) == Fed/wanting());
 
-let line(limit: Nat) -> (searched: Nat, held: Bytes) -> Reader/Step(held, Nat, Io/Error, Bytes) =>
+def line(limit: Nat) -> (searched: Nat, held: Bytes) -> Reader/Step(held, Nat, Io/Error, Bytes) =>
     (searched, held) => Reader/piece/line(limit, searched, held);
 
-let field(limit: Nat) -> (searched: Nat, held: Bytes) -> Reader/Step(held, Nat, Io/Error, Bytes) =>
+def field(limit: Nat) -> (searched: Nat, held: Bytes) -> Reader/Step(held, Nat, Io/Error, Bytes) =>
     (searched, held) => Reader/piece/until(limit, ',', searched, held);
 
-let counted(
+def counted(
     limit: Nat,
     n: Nat,
 ) -> (state: {}, held: Bytes) -> Reader/Step(held, {}, Io/Error, Bytes) =>
     ((), held) => Reader/piece/exactly(limit, n, held);
 
-let left(limit: Nat) -> (state: {}, held: Bytes) -> Reader/Step(held, {}, Io/Error, Bytes) =>
+def left(limit: Nat) -> (state: {}, held: Bytes) -> Reader/Step(held, {}, Io/Error, Bytes) =>
     ((), held) => Reader/piece/rest(limit, held);
 
 -- A line is the bytes before its newline, a carriage return that ends them going with it, and what follows is left for the next read, wherever the bytes are cut — between the carriage return and the newline too; short of its newline it wants more.

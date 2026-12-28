@@ -29,5 +29,5 @@ satisfy Spell(IndicConjunctBreak) {
 }
 
 --- `c`'s class.
-pub let of(c: Char) -> IndicConjunctBreak =>
+pub def of(c: Char) -> IndicConjunctBreak =>
     ClusterBreak/of(c).conjunct;

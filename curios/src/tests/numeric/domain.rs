@@ -16,90 +16,90 @@ const HEADER: &str = "use /std/{Nat, Int, Flt, Bool, Byte, Bytes, List, Io, Chan
 const EDGES: &[Edge] = &[
     Edge {
         operation: "Nat/div",
-        inside: "let edge: Nat = Nat/div(1, 1);",
-        outside: "let edge: Nat = Nat/div(1, 0);",
+        inside: "def edge: Nat = Nat/div(1, 1);",
+        outside: "def edge: Nat = Nat/div(1, 0);",
     },
     Edge {
         operation: "Nat/rem",
-        inside: "let edge: Nat = Nat/rem(1, 1);",
-        outside: "let edge: Nat = Nat/rem(1, 0);",
+        inside: "def edge: Nat = Nat/rem(1, 1);",
+        outside: "def edge: Nat = Nat/rem(1, 0);",
     },
     Edge {
         operation: "Int/div",
-        inside: "let edge: Int = Int/div(+1, -1);",
-        outside: "let edge: Int = Int/div(+1, +0);",
+        inside: "def edge: Int = Int/div(+1, -1);",
+        outside: "def edge: Int = Int/div(+1, +0);",
     },
     Edge {
         operation: "Int/rem",
-        inside: "let edge: Nat = Int/rem(+1, -1);",
-        outside: "let edge: Nat = Int/rem(+1, +0);",
+        inside: "def edge: Nat = Int/rem(+1, -1);",
+        outside: "def edge: Nat = Int/rem(+1, +0);",
     },
     Edge {
         operation: "Byte/of_nat",
-        inside: "let edge: Byte = Byte/of_nat(255);",
-        outside: "let edge: Byte = Byte/of_nat(256);",
+        inside: "def edge: Byte = Byte/of_nat(255);",
+        outside: "def edge: Byte = Byte/of_nat(256);",
     },
     Edge {
         operation: "Int/to_nat",
-        inside: "let edge: Nat = Int/to_nat(+0);",
-        outside: "let edge: Nat = Int/to_nat(-1);",
+        inside: "def edge: Nat = Int/to_nat(+0);",
+        outside: "def edge: Nat = Int/to_nat(-1);",
     },
     // Negative zero is zero, so the first value below the domain is the first below it in order; the infinity is its other edge.
     Edge {
         operation: "Flt/to_nat",
-        inside: "let edge: Nat = Flt/to_nat(-0.0);",
-        outside: "let edge: Nat = Flt/to_nat(-1.0);",
+        inside: "def edge: Nat = Flt/to_nat(-0.0);",
+        outside: "def edge: Nat = Flt/to_nat(-1.0);",
     },
     Edge {
         operation: "Flt/to_nat",
-        inside: "let edge: Nat = Flt/to_nat(1.0);",
-        outside: "let edge: Nat = Flt/to_nat(+inf.0);",
+        inside: "def edge: Nat = Flt/to_nat(1.0);",
+        outside: "def edge: Nat = Flt/to_nat(+inf.0);",
     },
     Edge {
         operation: "Flt/to_int",
-        inside: "let edge: Int = Flt/to_int(-1.0);",
-        outside: "let edge: Int = Flt/to_int(-inf.0);",
+        inside: "def edge: Int = Flt/to_int(-1.0);",
+        outside: "def edge: Int = Flt/to_int(-inf.0);",
     },
     Edge {
         operation: "Flt/to_int",
-        inside: "let edge: Int = Flt/to_int(1.0);",
-        outside: "let edge: Int = Flt/to_int(+nan.0);",
+        inside: "def edge: Int = Flt/to_int(1.0);",
+        outside: "def edge: Int = Flt/to_int(+nan.0);",
     },
     Edge {
         operation: "Flt/of_le_bytes",
-        inside: "let edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0]);",
-        outside: "let edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0]);",
+        inside: "def edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0]);",
+        outside: "def edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0]);",
     },
     Edge {
         operation: "Flt/of_le_bytes",
-        inside: "let edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0]);",
-        outside: "let edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0, 0]);",
+        inside: "def edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0]);",
+        outside: "def edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0, 0]);",
     },
     Edge {
         operation: "Bytes/get",
-        inside: "let edge: Byte = Bytes/get(0x[7], 0);",
-        outside: "let edge: Byte = Bytes/get(0x[7], 1);",
+        inside: "def edge: Byte = Bytes/get(0x[7], 0);",
+        outside: "def edge: Byte = Bytes/get(0x[7], 1);",
     },
     Edge {
         operation: "List/get",
-        inside: "let edge: Nat = List/get([7], 0);",
-        outside: "let edge: Nat = List/get([7], 1);",
+        inside: "def edge: Nat = List/get([7], 0);",
+        outside: "def edge: Nat = List/get([7], 1);",
     },
     Edge {
         operation: "List/set",
-        inside: "let edge: List(Nat) = List/set([7], 0, 1);",
-        outside: "let edge: List(Nat) = List/set([7], 1, 1);",
+        inside: "def edge: List(Nat) = List/set([7], 0, 1);",
+        outside: "def edge: List(Nat) = List/set([7], 1, 1);",
     },
     // A window may end at the end, and may be empty there: the bound is on where it ends.
     Edge {
         operation: "Bytes/slice",
-        inside: "let edge: Bytes = Bytes/slice(0x[7], 1, 0);",
-        outside: "let edge: Bytes = Bytes/slice(0x[7], 1, 1);",
+        inside: "def edge: Bytes = Bytes/slice(0x[7], 1, 0);",
+        outside: "def edge: Bytes = Bytes/slice(0x[7], 1, 1);",
     },
     Edge {
         operation: "List/slice",
-        inside: "let edge: List(Nat) = List/slice([7], 1, 0);",
-        outside: "let edge: List(Nat) = List/slice([7], 1, 1);",
+        inside: "def edge: List(Nat) = List/slice([7], 1, 0);",
+        outside: "def edge: List(Nat) = List/slice([7], 1, 1);",
     },
 ];
 
@@ -115,7 +115,7 @@ fn every_bounded_operation_compiles_at_the_edge_of_its_domain() {
         .enumerate()
         .map(|(row, edge)| {
             edge.inside
-                .replacen("let edge:", &format!("let edge_{row}:"), 1)
+                .replacen("def edge:", &format!("def edge_{row}:"), 1)
         })
         .collect::<Vec<_>>()
         .join("\n");
@@ -151,7 +151,7 @@ fn every_bounded_operation_is_refused_one_past_the_edge_of_its_domain() {
 fn a_channel_of_no_capacity_is_refused_and_one_of_capacity_one_compiles() {
     let program = |capacity: u32| {
         fill!(
-            "${HEADER}\nlet edge: Io(Channel(Nat)) = Channel/new(@Nat, ${capacity});\n/std/print(\"\")",
+            "${HEADER}\ndef edge: Io(Channel(Nat)) = Channel/new(@Nat, ${capacity});\n/std/print(\"\")",
             HEADER,
             capacity
         )
@@ -171,7 +171,7 @@ fn a_channel_of_no_capacity_is_refused_and_one_of_capacity_one_compiles() {
 fn the_bound_a_byte_hands_back_is_below_256_and_no_tighter() {
     let program = |bound: &str, proof: &str| {
         fill!(
-            "${HEADER}\nuse /std/Bool/{Holds, True}\nlet edge(b: Byte) -> Holds(Byte/to_nat(b) < ${bound}) => ${proof};\n/std/print(\"\")",
+            "${HEADER}\nuse /std/Bool/{Holds, True}\ndef edge(b: Byte) -> Holds(Byte/to_nat(b) < ${bound}) => ${proof};\n/std/print(\"\")",
             HEADER,
             bound,
             proof
@@ -190,7 +190,7 @@ fn a_call_past_its_edge_under_a_hypothesis_stating_the_impossible_compiles() {
     let source = r#"
         use /std/{Nat, Byte}
         use /std/Bool/{Holds, False}
-        pub let absurd(h: Holds(300 < 256)) -> False => Byte/below(Byte/of_nat(300));
+        pub def absurd(h: Holds(300 < 256)) -> False => Byte/below(Byte/of_nat(300));
         /std/print("held")
         "#;
 

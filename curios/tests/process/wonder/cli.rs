@@ -36,11 +36,11 @@ concept Named(T: Type): pub Type {
 }
 
 --- Never returns.
-let spin(n: Nat) -> Nat =>
+def spin(n: Nat) -> Nat =>
     spin(n);
 
 --- One is one.
-let one_is_one: Eq()(1, 1) =
+def one_is_one: Eq()(1, 1) =
     Eq/refl();
 
 struct Dot: pub Type {
@@ -50,7 +50,7 @@ struct Dot: pub Type {
 satisfy /std/Spell(Dot) { .. }
 
 --- A pair of sizes.
-let Sizes: Type =
+def Sizes: Type =
     { low: Nat, high: Nat };
 
 /std/print(\"\")
@@ -94,7 +94,7 @@ fn a_goal_is_reported_on_stdout_with_exit_two() {
     let answered = curios(
         &root,
         &["check", "-"],
-        "let _m : /std/Nat = ?;\n/std/print(\"\")\n",
+        "def _m : /std/Nat = ?;\n/std/print(\"\")\n",
     );
 
     assert_eq!(
@@ -151,7 +151,7 @@ fn a_place_answers_the_name_written_there() {
     write(
         &root,
         "util.crs",
-        "--- The word a run prints.\npub let word : /std/Str = \"placed\";\n",
+        "--- The word a run prints.\npub def word : /std/Str = \"placed\";\n",
     );
 
     let answered = curios(&root, &["wonder", "--at", "app.crs:1:22"], "");
@@ -168,7 +168,7 @@ fn a_place_answers_the_name_written_there() {
             "/app/util/word\n",
             "│  total\n",
             "├─ --- The word a run prints.\n",
-            "│  pub let word: /std/Str\n",
+            "│  pub def word: /std/Str\n",
             "└─ [declaration] util.crs:2:9\n",
         )
     );
@@ -197,7 +197,7 @@ fn a_place_answers_a_field_within_its_structure() {
     write(
         &root,
         "app.crs",
-        "use /std/{Nat}\n\nstruct Point: pub Type {\n    --- How far along.\n    along: Nat,\n    up: Nat,\n}\n\nlet read(held: Point) -> Nat =>\n    held.along;\n\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\nstruct Point: pub Type {\n    --- How far along.\n    along: Nat,\n    up: Nat,\n}\n\ndef read(held: Point) -> Nat =>\n    held.along;\n\n/std/print(\"\")\n",
     );
 
     for (place, type_) in [("app.crs:5:5", ""), ("app.crs:10:10", "│  type: `Nat`\n")] {
@@ -233,7 +233,7 @@ fn a_place_in_a_program_answers_alike_asked_again() {
     write(
         &root,
         "app.crs",
-        "use /std/{Nat}\n\nlet twice(n: Nat) -> Nat =>\n    n + n;\n\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\ndef twice(n: Nat) -> Nat =>\n    n + n;\n\n/std/print(\"\")\n",
     );
 
     for asked in ["first", "again"] {
@@ -251,7 +251,7 @@ fn a_place_in_a_program_answers_alike_asked_again() {
                 "│  local\n",
                 "│  type: `Nat`\n",
                 "│\n",
-                "│  3 │ let twice(n: Nat) -> Nat =>\n",
+                "│  3 │ def twice(n: Nat) -> Nat =>\n",
                 "│    │           ^\n",
                 "│\n",
                 "└─ [local] app.crs:3:11\n",
@@ -291,7 +291,7 @@ fn a_place_in_the_standard_librarys_package_answers() {
     let text = fs::read_to_string(root.join("Bool.crs")).unwrap();
     let line = 1 + text
         .lines()
-        .position(|line| line.starts_with("pub let not("))
+        .position(|line| line.starts_with("pub def not("))
         .expect("the library declares `not`");
 
     let answered = curios(
@@ -327,7 +327,7 @@ fn a_refusals_place_is_asked_as_it_was_printed() {
     write(
         &root,
         "a/b.crs",
-        "use /std/{Nat, Str}\n\npub let count: Nat = 1;\n\npub let shown: Str = count;\n",
+        "use /std/{Nat, Str}\n\npub def count: Nat = 1;\n\npub def shown: Str = count;\n",
     );
 
     let checked = stdout(&curios(&root, &["check"], ""));
@@ -473,7 +473,7 @@ fn a_derived_witness_is_answered_with_its_body_at_core_elab() {
     let (_, part) = staged
         .split_once("\n\n")
         .expect("a blank line parts the block from the part");
-    assert!(part.contains(&format!("let {DERIVED_NAME}:")), "{part}");
+    assert!(part.contains(&format!("def {DERIVED_NAME}:")), "{part}");
     assert!(part.contains("/std/Spell/record("), "{part}");
 }
 
@@ -556,12 +556,12 @@ fn a_module_is_answered_by_a_block_whether_or_not_a_page_shows_it() {
     write(
         &root,
         "kept.crs",
-        "pub let word: /std/Str =\n    \"kept\";\nlet hidden: /std/Str =\n    \"\";\npub mod deeper\n",
+        "pub def word: /std/Str =\n    \"kept\";\ndef hidden: /std/Str =\n    \"\";\npub mod deeper\n",
     );
     write(
         &root,
         "kept/deeper.crs",
-        "pub let one: /std/Nat =\n    1;\n",
+        "pub def one: /std/Nat =\n    1;\n",
     );
 
     let shown = curios(&root, &["wonder", "--name", "/app/util", "app.crs"], "");
@@ -575,7 +575,7 @@ fn a_module_is_answered_by_a_block_whether_or_not_a_page_shows_it() {
         concat!(
             "/app/util\n",
             "│  public module, exposing 1 name\n",
-            "├─ pub let word: /std/Str\n",
+            "├─ pub def word: /std/Str\n",
             "└─ [module] lib.crs:1:9\n",
         )
     );
@@ -591,7 +591,7 @@ fn a_module_is_answered_by_a_block_whether_or_not_a_page_shows_it() {
         concat!(
             "/app/kept\n",
             "│  private module, exposing 1 name and 1 module\n",
-            "├─ pub let word: /std/Str\n",
+            "├─ pub def word: /std/Str\n",
             "├─ pub mod deeper, exposing 1 name\n",
             "└─ [module] lib.crs:2:5\n",
         )
@@ -603,11 +603,11 @@ fn a_module_is_answered_by_a_block_whether_or_not_a_page_shows_it() {
 fn a_private_module_answers_where_its_library_does_not_check() {
     let root = project("exports-unchecked");
     write(&root, "lib.crs", "pub mod util\nmod kept\n");
-    write(&root, "util.crs", "pub let word: /std/Str =\n    true;\n");
+    write(&root, "util.crs", "pub def word: /std/Str =\n    true;\n");
     write(
         &root,
         "kept.crs",
-        "pub let word: /std/Str =\n    \"kept\";\n",
+        "pub def word: /std/Str =\n    \"kept\";\n",
     );
 
     let kept = curios(&root, &["wonder", "--name", "/app/kept", "app.crs"], "");
@@ -621,7 +621,7 @@ fn a_private_module_answers_where_its_library_does_not_check() {
         concat!(
             "/app/kept\n",
             "│  private module, exposing 1 name\n",
-            "├─ pub let word: /std/Str\n",
+            "├─ pub def word: /std/Str\n",
             "└─ [module] lib.crs:2:5\n",
         )
     );
@@ -639,12 +639,12 @@ fn a_path_naming_a_module_answers_the_module_beside_its_declaration() {
     write(
         &root,
         "lib.crs",
-        "pub mod util\npub mod word\npub use word/{let word}\n",
+        "pub mod util\npub mod word\npub use word/{def word}\n",
     );
     write(
         &root,
         "word.crs",
-        "pub let word: /std/Str =\n    \"w\";\npub let other: /std/Str =\n    \"o\";\n",
+        "pub def word: /std/Str =\n    \"w\";\npub def other: /std/Str =\n    \"o\";\n",
     );
 
     let module = curios(&root, &["wonder", "--name", "/app/util", "app.crs"], "");
@@ -658,7 +658,7 @@ fn a_path_naming_a_module_answers_the_module_beside_its_declaration() {
         concat!(
             "/app/util\n",
             "│  public module, exposing 1 name\n",
-            "├─ pub let word: /std/Str\n",
+            "├─ pub def word: /std/Str\n",
             "└─ [module] lib.crs:1:9\n",
         )
     );
@@ -675,12 +675,12 @@ fn a_path_naming_a_module_answers_the_module_beside_its_declaration() {
             "/app/word\n",
             "│  total\n",
             "│  declared at `/app/word/word`\n",
-            "├─ pub let word: /std/Str\n",
+            "├─ pub def word: /std/Str\n",
             "└─ [declaration] word.crs:1:9\n",
             "\n",
             "/app/word\n",
             "│  public module, exposing 1 more name\n",
-            "├─ pub let other: /std/Str\n",
+            "├─ pub def other: /std/Str\n",
             "└─ [module] lib.crs:2:9\n",
         )
     );
@@ -744,7 +744,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
             "/spin\n",
             "│  unfounded\n",
             "├─ --- Never returns.\n",
-            "│  let spin(n: Nat) -> Nat\n",
+            "│  def spin(n: Nat) -> Nat\n",
             "└─ [declaration] facts.crs:24:5\n",
         )
     );
@@ -753,7 +753,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
         concat!(
             "/one_is_one\n",
             "├─ --- One is one.\n",
-            "│  let one_is_one: Eq()(1, 1)\n",
+            "│  def one_is_one: Eq()(1, 1)\n",
             "└─ [declaration] facts.crs:28:5\n",
         )
     );
@@ -764,7 +764,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
             "/Sizes\n",
             "│  total\n",
             "├─ --- A pair of sizes.\n",
-            "│  let Sizes: Type\n",
+            "│  def Sizes: Type\n",
             "└─ [declaration] facts.crs:38:5\n",
         )
     );
@@ -859,7 +859,7 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
             "/std/Nat/add\n",
             "│  intrinsic\n",
             "├─ --- Their sum.\n",
-            "│  pub let add(a: Nat, b: Nat) -> Nat\n",
+            "│  pub def add(a: Nat, b: Nat) -> Nat\n",
             "└─ [declaration] /std/Nat/add\n",
             "\n",
             "/std/Nat/add\n",
@@ -880,14 +880,14 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
     let placed = stdout(&curios(
         &root,
         &["wonder", "--at", "<stdin>:1:13"],
-        "let n: /std/Nat = 1;\n/std/print(\"\")\n",
+        "def n: /std/Nat = 1;\n/std/print(\"\")\n",
     ));
     assert!(
         placed.starts_with("/std/Nat\n│  intrinsic\n│  witnesses: "),
         "{placed}"
     );
     assert!(
-        placed.contains("│  pub let Nat: Type\n├─ try; curios wonder --name /std/Nat --witnesses -\n└─ [declaration] /std/Nat\n"),
+        placed.contains("│  pub def Nat: Type\n├─ try; curios wonder --name /std/Nat --witnesses -\n└─ [declaration] /std/Nat\n"),
         "{placed}"
     );
 
@@ -895,7 +895,7 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
     let mentioned = stdout(&curios(
         &root,
         &["wonder", "--at", "<stdin>:1:39"],
-        "let kept(code: /std/Nat, p: /std/Char/Valid(code)) -> /std/Char/Valid(code) => p;\n/std/print(\"\")\n",
+        "def kept(code: /std/Nat, p: /std/Char/Valid(code)) -> /std/Char/Valid(code) => p;\n/std/print(\"\")\n",
     ));
     assert!(
         mentioned
@@ -996,7 +996,7 @@ fn a_program_that_does_not_check_answers_where_a_name_is_declared() {
     let answered = curios(
         &root,
         &["wonder", "--at", "<stdin>:2:21"],
-        "let one: /std/Nat = true;\nlet two: /std/Nat = one;\n/std/print(\"\")\n",
+        "def one: /std/Nat = true;\ndef two: /std/Nat = one;\n/std/print(\"\")\n",
     );
 
     assert!(
@@ -1008,7 +1008,7 @@ fn a_program_that_does_not_check_answers_where_a_name_is_declared() {
         stdout(&answered),
         concat!(
             "/one\n",
-            "├─ let one: /std/Nat\n",
+            "├─ def one: /std/Nat\n",
             "└─ [declaration] <stdin>:1:5\n",
         )
     );
@@ -1023,7 +1023,7 @@ fn an_unreached_stage_leaves_stdout_empty() {
     let refused = curios(
         &root,
         &["wonder", "--stage", "wasm", "-"],
-        "let m : /std/Nat = true;\n/std/print(\"\")\n",
+        "def m : /std/Nat = true;\n/std/print(\"\")\n",
     );
 
     assert_eq!(refused.status.code(), Some(1));
@@ -1036,7 +1036,7 @@ fn an_unreached_stage_leaves_stdout_empty() {
 fn a_question_stopped_by_goals_alone_exits_two() {
     let root = temporary("goals");
     fs::create_dir_all(&root).unwrap();
-    let program = "let _n : /std/Nat = ?;\n/std/print(\"\")\n";
+    let program = "def _n : /std/Nat = ?;\n/std/print(\"\")\n";
 
     for query in [
         &["wonder", "--stage", "wasm", "-"][..],
@@ -1098,7 +1098,7 @@ fn a_library_checked_with_its_tests_is_narrated_as_that() {
 fn a_footprint_is_the_block_then_a_row_of_five_fields_a_function() {
     let root = temporary("footprint");
     fs::create_dir_all(&root).unwrap();
-    let program = "let helper(x : /std/Nat) -> /std/Nat => x + 1;\n/std/print(\"hello\\n\")\n";
+    let program = "def helper(x : /std/Nat) -> /std/Nat => x + 1;\n/std/print(\"hello\\n\")\n";
 
     let answered = curios(
         &root,
@@ -1133,16 +1133,16 @@ fn a_footprint_ends_with_a_line_for_each_write_in_place_that_was_refused() {
 
 induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
 
-let build(d: Nat, v: Nat) -> Tree =>
+def build(d: Nat, v: Nat) -> Tree =>
     match d | 0 => Tree/leaf(v) | e + 1 => Tree/node(build(e, v * 2), build(e, v + 1)) end;
 
-let bump(t: Tree) -> Tree =>
+def bump(t: Tree) -> Tree =>
     match t | leaf(a) => Tree/leaf(a + 1) | node(l, r) => Tree/node(bump(l), bump(r)) end;
 
-let sum(t: Tree) -> Nat =>
+def sum(t: Tree) -> Nat =>
     match t | leaf(a) => a | node(l, r) => sum(l) + 2 * sum(r) end;
 
-let execute() -> Io/Try(Str, {}) =>
+def execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let t = build(List/length(arguments), 1);
     let () = Fmt/print(\"% %\\n\")(sum(bump(t)))(${after})!;
@@ -1206,7 +1206,7 @@ execute()
 fn a_stage_beside_a_name_is_the_block_then_the_declarations_part() {
     let root = temporary("named-stage");
     fs::create_dir_all(&root).unwrap();
-    let program = "let helper(x : /std/Nat) -> /std/Nat => x + 1;\n\nlet other(x : /std/Nat) -> /std/Nat => x;\n\n/std/print(\"hello\\n\")\n";
+    let program = "def helper(x : /std/Nat) -> /std/Nat => x + 1;\n\ndef other(x : /std/Nat) -> /std/Nat => x;\n\n/std/print(\"hello\\n\")\n";
 
     let answered = curios(
         &root,
@@ -1227,7 +1227,7 @@ fn a_stage_beside_a_name_is_the_block_then_the_declarations_part() {
         block, "/helper\n│  total\n└─ [declaration] <stdin>:1:5",
         "{stdout}"
     );
-    assert_eq!(part, "let helper(x: /std/Nat) -> /std/Nat =>\n    x + 1;\n");
+    assert_eq!(part, "def helper(x: /std/Nat) -> /std/Nat =>\n    x + 1;\n");
 }
 
 /// A place's answer at a bare name a `use` line brought into scope states that line as it is written, an entry closed by where the line writes what brought the name, each name by its own line; an answer at a name the file declares, or at the line itself, states none.
@@ -1237,7 +1237,7 @@ fn a_bare_name_is_answered_with_the_line_that_brought_it() {
     write(
         &root,
         "brought.crs",
-        "use /std/{Nat}\nuse /std/{Bool, print}\n\npub let same(n: Nat) -> Bool =>\n    n == n;\n\npub let twice(n: Nat) -> Bool =>\n    same(n);\n\nprint(\"\")\n",
+        "use /std/{Nat}\nuse /std/{Bool, print}\n\npub def same(n: Nat) -> Bool =>\n    n == n;\n\npub def twice(n: Nat) -> Bool =>\n    same(n);\n\nprint(\"\")\n",
     );
     let at = |place: &str| stdout(&curios(&root, &["wonder", "--at", place], ""));
 
@@ -1265,7 +1265,7 @@ fn a_bare_name_is_answered_with_the_line_that_brought_it() {
 }
 
 /// A module on standard input: a type, and a module of one name.
-const LOOSE: &str = "pub struct Box: pub Type {\n    held: /std/Nat,\n}\n\npub mod Owner {\n    pub let one: /std/Nat =\n        1;\n}\n";
+const LOOSE: &str = "pub struct Box: pub Type {\n    held: /std/Nat,\n}\n\npub mod Owner {\n    pub def one: /std/Nat =\n        1;\n}\n";
 
 /// A declaration and a module of a text checked on its own are named by the path they are written at, from the root.
 #[test]

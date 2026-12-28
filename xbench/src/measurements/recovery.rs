@@ -11,18 +11,18 @@ type Shape = fn(usize) -> String;
 
 const SHAPES: [(&str, Shape); 16] = [
     ("whole", |size| {
-        pieces(size, |n| format!("pub let a{n}: /std/Nat = 1;\n"))
+        pieces(size, |n| format!("pub def a{n}: /std/Nat = 1;\n"))
     }),
     ("bracket_left_open", |size| {
-        pieces(size, |n| format!("pub let a{n}: /std/Nat = (1;\n"))
+        pieces(size, |n| format!("pub def a{n}: /std/Nat = (1;\n"))
     }),
     ("body_left_out", |size| {
-        pieces(size, |n| format!("let a{n}: /std/Nat =\n"))
+        pieces(size, |n| format!("def a{n}: /std/Nat =\n"))
     }),
     ("locals_at_the_margin", |size| {
         let locals = pieces(size, |n| format!("let a{n} = {n};\n"));
 
-        format!("pub let x: /std/Nat =\n{locals}a0 + ;\n")
+        format!("pub def x: /std/Nat =\n{locals}a0 + ;\n")
     }),
     ("documentation_skipped", |size| {
         let lines = pieces(size, |n| format!("--- Line {n}.\n"));
@@ -31,22 +31,22 @@ const SHAPES: [(&str, Shape); 16] = [
     }),
     ("modules_closed", |size| {
         pieces(size, |n| {
-            format!("mod m{n} {{\n    pub let x: /std/Nat = 1;\n}}\n\n")
+            format!("mod m{n} {{\n    pub def x: /std/Nat = 1;\n}}\n\n")
         })
     }),
     ("modules_closed_unformatted", |size| {
         pieces(size, |n| {
-            format!("mod m{n} {{\n    pub let x: /std/Nat = 1;\npub let y: /std/Nat = 2;\n}}\n\n")
+            format!("mod m{n} {{\n    pub def x: /std/Nat = 1;\npub def y: /std/Nat = 2;\n}}\n\n")
         })
     }),
     ("modules_whose_item_takes_the_brace", |size| {
         pieces(size, |n| {
-            format!("mod m{n} {{\n    pub let x: {{ a: /std/Nat\n}}\n\n")
+            format!("mod m{n} {{\n    pub def x: {{ a: /std/Nat\n}}\n\n")
         })
     }),
     ("modules_left_open", |size| {
         pieces(size, |n| {
-            format!("mod m{n} {{\n    pub let x: /std/Nat = 1;\n\n")
+            format!("mod m{n} {{\n    pub def x: /std/Nat = 1;\n\n")
         })
     }),
     ("modules_left_open_and_empty", |size| {
@@ -55,20 +55,20 @@ const SHAPES: [(&str, Shape); 16] = [
     ("modules_left_open_between_blocks", |size| {
         pieces(size, |n| {
             format!(
-                "mod m{n} {{\n    pub let x: /std/Nat = 1;\n\npub struct S{n}: pub Type {{\n    a: /std/Nat,\n}}\n\n"
+                "mod m{n} {{\n    pub def x: /std/Nat = 1;\n\npub struct S{n}: pub Type {{\n    a: /std/Nat,\n}}\n\n"
             )
         })
     }),
     ("modules_nested_around_a_broken_item", |size| {
         let (opened, closed) = ("mod m {\n".repeat(size), "}\n".repeat(size));
 
-        format!("{opened}pub let x: /std/Nat = ;\n{closed}")
+        format!("{opened}pub def x: /std/Nat = ;\n{closed}")
     }),
     ("modules_nested_each_before_a_malformed_comment", |size| {
         "mod m {\n".repeat(size) + &"}\n--x\n".repeat(size)
     }),
     ("one_module_its_items_at_the_margin", |size| {
-        one_module(&pieces(size, |n| format!("pub let a{n}: /std/Nat = 1;\n")))
+        one_module(&pieces(size, |n| format!("pub def a{n}: /std/Nat = 1;\n")))
     }),
     ("one_module_its_blocks_at_the_margin", |size| {
         one_module(&pieces(size, |n| {
@@ -78,7 +78,7 @@ const SHAPES: [(&str, Shape); 16] = [
     ("one_module_on_one_line", |size| {
         format!(
             "mod m {{ {}}}\n",
-            pieces(size, |n| format!("pub let a{n}: /std/Nat = 1; "))
+            pieces(size, |n| format!("pub def a{n}: /std/Nat = 1; "))
         )
     }),
 ];
@@ -89,7 +89,7 @@ fn pieces(size: usize, piece: fn(usize) -> String) -> String {
 
 /// A closed module whose first item is indented and whose `others` are as they come.
 fn one_module(others: &str) -> String {
-    format!("mod m {{\n    pub let x: /std/Nat = 1;\n{others}}}\n")
+    format!("mod m {{\n    pub def x: /std/Nat = 1;\n{others}}}\n")
 }
 
 /// Each shape read as a module at four sizes, each double the last: what the parse allocated and in how many allocations, beside `whole`, the control that holds nothing broken. A reading that goes over a text once doubles with it. Both repeat from run to run, where a time moves with the machine; a walk that allocates nothing is in neither, since nothing counts what the parser reads.

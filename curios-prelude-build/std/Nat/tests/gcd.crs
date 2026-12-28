@@ -2,19 +2,19 @@
 use /std/{Nat, Eq, Option, Test}
 use /std/Nat/{Divides, Gcd, Coprime}
 
-let _a_type_computes_a_greatest_common_divisor: Eq()(Nat/gcd(1071, 462), 21) =
+def _a_type_computes_a_greatest_common_divisor: Eq()(Nat/gcd(1071, 462), 21) =
     Eq/refl();
 
-let _a_zero_on_the_right_leaves_the_other_operand(a: Nat) -> Eq()(Nat/gcd(a, 0), a) =>
+def _a_zero_on_the_right_leaves_the_other_operand(a: Nat) -> Eq()(Nat/gcd(a, 0), a) =>
     Eq/refl();
 
-let _a_zero_on_the_left_leaves_the_other_operand(b: Nat) -> Eq()(Nat/gcd(0, b), b) =>
+def _a_zero_on_the_left_leaves_the_other_operand(b: Nat) -> Eq()(Nat/gcd(0, b), b) =>
     Gcd/symmetric(0, b);
 
-let _zero_and_zero_share_zero: Eq()(Nat/gcd(0, 0), 0) =
+def _zero_and_zero_share_zero: Eq()(Nat/gcd(0, 0), 0) =
     Eq/refl();
 
-let one_is_the_answer_against_a_one(a: Nat) -> Eq()(1, Nat/gcd(a, 1)) =>
+def one_is_the_answer_against_a_one(a: Nat) -> Eq()(1, Nat/gcd(a, 1)) =>
     Gcd/unique(
         Gcd(a, 1) {
             value = 1,
@@ -22,13 +22,13 @@ let one_is_the_answer_against_a_one(a: Nat) -> Eq()(1, Nat/gcd(a, 1)) =>
             right = Divides/refl(1),
             greatest(_, _, q) => q });
 
-let _a_one_on_the_right_is_the_answer(a: Nat) -> Eq()(Nat/gcd(a, 1), 1) =>
+def _a_one_on_the_right_is_the_answer(a: Nat) -> Eq()(Nat/gcd(a, 1), 1) =>
     Eq/sym(one_is_the_answer_against_a_one(a));
 
-let _a_one_on_the_left_is_the_answer(b: Nat) -> Eq()(Nat/gcd(1, b), 1) =>
+def _a_one_on_the_left_is_the_answer(b: Nat) -> Eq()(Nat/gcd(1, b), 1) =>
     Eq/trans(Gcd/symmetric(1, b), Eq/sym(one_is_the_answer_against_a_one(b)));
 
-let _a_number_is_its_own_greatest_common_divisor(a: Nat) -> Eq()(a, Nat/gcd(a, a)) =>
+def _a_number_is_its_own_greatest_common_divisor(a: Nat) -> Eq()(a, Nat/gcd(a, a)) =>
     Gcd/unique(
         Gcd(a, a) {
             value = a,
@@ -36,23 +36,23 @@ let _a_number_is_its_own_greatest_common_divisor(a: Nat) -> Eq()(a, Nat/gcd(a, a
             right = Divides/refl(a),
             greatest(_, p, _) => p });
 
-let _the_operands_swap(a: Nat, b: Nat) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a)) =>
+def _the_operands_swap(a: Nat, b: Nat) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a)) =>
     Gcd/symmetric(a, b);
 
-let _a_step_of_euclid_s_algorithm_keeps_it(
+def _a_step_of_euclid_s_algorithm_keeps_it(
     a: Nat,
     b: Nat,
     @ok: Nat/NonZero(b),
 ) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a % b)) =>
     Gcd/euclid(a, b);
 
-let _a_common_factor_stays_a_factor(
+def _a_common_factor_stays_a_factor(
     a: Nat,
     b: Nat,
 ) -> Eq()(Nat/gcd(a * 6, b * 6), Nat/gcd(a, b) * 6) =>
     Gcd/scaled(a, b, 6);
 
-let _it_divides_both_and_every_common_divisor_divides_it(
+def _it_divides_both_and_every_common_divisor_divides_it(
     a: Nat,
     b: Nat,
     d: Nat,
@@ -67,23 +67,23 @@ let _it_divides_both_and_every_common_divisor_divides_it(
         right = Gcd/of(a, b).right,
         greatest = Gcd/of(a, b).greatest(d, p, q));
 
-let nine_and_twenty_eight_are_coprime: Coprime(9, 28) =
+def nine_and_twenty_eight_are_coprime: Coprime(9, 28) =
     Eq/refl();
 
-let _a_common_divisor_of_coprime_numbers_is_one(
+def _a_common_divisor_of_coprime_numbers_is_one(
     d: Nat,
     p: Divides(d, 9),
     q: Divides(d, 28),
 ) -> Eq()(d, 1) =>
     Coprime/common(nine_and_twenty_eight_are_coprime, d, p, q);
 
-let quotients_by_the_greatest_common_divisor_are_coprime: Coprime(2, 3) =
+def quotients_by_the_greatest_common_divisor_are_coprime: Coprime(2, 3) =
     Coprime/quotients(12, 18);
 
-let _euclid_s_lemma_cancels_a_coprime_factor: Divides(9, 18) =
+def _euclid_s_lemma_cancels_a_coprime_factor: Divides(9, 18) =
     Coprime/cancel(18, nine_and_twenty_eight_are_coprime, Divides/intro(56, Eq/refl()));
 
-let _a_reduced_fraction_is_the_only_one_with_its_cross_products(
+def _a_reduced_fraction_is_the_only_one_with_its_cross_products(
     a: Nat,
     b: Nat,
     p: Coprime(a, b),

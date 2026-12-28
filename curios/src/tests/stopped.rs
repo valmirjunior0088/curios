@@ -27,7 +27,7 @@ fn untold(source: &str, line: &str) {
 /// A mismatch met inside a recursion that is not shown to end is a mismatch, told of the member its comparison stopped at and of each call of the circuit: at a side's head, and past the comparison a proof's proposition makes of it, whichever member is written first.
 #[test]
 fn a_mismatch_inside_a_recursion_is_told_of_the_member_it_stopped_at() {
-    let g = "let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end;";
+    let g = "def g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end;";
     for (use_, parted) in [
         ("need(g(0), True/qed())", "`true` and `g(0) == 0` differ"),
         (
@@ -36,7 +36,7 @@ fn a_mismatch_inside_a_recursion_is_told_of_the_member_it_stopped_at() {
         ),
     ] {
         let h = fill!(
-            "let h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => ${use_} end;",
+            "def h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => ${use_} end;",
             use_
         );
         for (first, second) in [(g, h.as_str()), (h.as_str(), g)] {
@@ -45,7 +45,7 @@ fn a_mismatch_inside_a_recursion_is_told_of_the_member_it_stopped_at() {
                     r#"
                     use /std/{Nat, Eq}
                     use /std/Bool/{True, Holds}
-                    let need(n: Nat, p: Holds(n == 0)) -> Nat => n;
+                    def need(n: Nat, p: Holds(n == 0)) -> Nat => n;
                     ${first}
                     ${second}
                     /std/print("unreachable")
@@ -75,12 +75,12 @@ fn a_loop_nothing_waited_on_is_not_told() {
             use /std/{Nat, Str, Io}
             induct Vect: (n: Nat) -> Type | nil(): (0) end
             induct Other: (n: Nat) -> Type | other(): (0) end
-            let Of(_: Nat, A: Type) -> Type => A;
-            let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
+            def Of(_: Nat, A: Type) -> Type => A;
+            def g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
             pub concept Held(S: Type): pub Type { On(Type) -> Type, run(S) -> Io(Nat) }
-            let spin(n: Nat) -> Io(Nat) => spin(n);
+            def spin(n: Nat) -> Io(Nat) => spin(n);
             satisfy Held(Nat) { On(A) => A, run(n) => spin(n) }
-            let taken(v: ${given}) -> ${due} => v;
+            def taken(v: ${given}) -> ${due} => v;
             /std/print("unreachable")
             "#,
             given,
@@ -112,8 +112,8 @@ fn a_goal_is_told_of_past_the_operation_that_waits_on_it() {
         fill!(
             r#"
             use /std/{Nat, Eq}
-            let held(n: Nat) -> Nat => ${body};
-            let taken(a: Nat) -> Eq()(${side}, ${other}) => Eq/refl();
+            def held(n: Nat) -> Nat => ${body};
+            def taken(a: Nat) -> Eq()(${side}, ${other}) => Eq/refl();
             /std/print("unreachable")
             "#,
             body,
@@ -142,11 +142,11 @@ fn a_call_stuck_on_a_match_is_read_to_what_the_match_waits_on() {
         fill!(
             r#"
             use /std/{Nat, Str}
-            let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
-            let T(n: Nat) -> Type => match g(n) | 0 => Nat | _ + 1 => Str end;
-            let U(n: Nat) -> Type => T(n);
-            let S(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Str end;
-            let taken(n: Nat, x: ${type_}) -> Nat => x;
+            def g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
+            def T(n: Nat) -> Type => match g(n) | 0 => Nat | _ + 1 => Str end;
+            def U(n: Nat) -> Type => T(n);
+            def S(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Str end;
+            def taken(n: Nat, x: ${type_}) -> Nat => x;
             /std/print("unreachable")
             "#,
             type_,
@@ -171,9 +171,9 @@ fn needing(declared: &str) -> String {
         r#"
         use /std/{Nat, List, prove}
         use /std/Bool/{Holds}
-        let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
-        let past(n: Nat) -> Nat => g(n) + 1;
-        let need(n: Nat, @_: Holds(n < 3)) -> Nat => n;
+        def g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k + 1) end;
+        def past(n: Nat) -> Nat => g(n) + 1;
+        def need(n: Nat, @_: Holds(n < 3)) -> Nat => n;
         ${declared}
         /std/print("ran")
         "#,
@@ -186,19 +186,19 @@ fn needing(declared: &str) -> String {
 fn a_bound_is_told_of_the_recursion_it_waits_on_and_of_no_value() {
     for (declared, named) in [
         (
-            "let used() -> Nat => need(g(0));",
+            "def used() -> Nat => need(g(0));",
             "`g` is not shown to end, so nothing unfolds it",
         ),
         (
-            "let used() -> Holds(g(0) < 3) => prove();",
+            "def used() -> Holds(g(0) < 3) => prove();",
             "`g` is not shown to end, so nothing unfolds it",
         ),
         (
-            "let used() -> Nat => need(past(0));",
+            "def used() -> Nat => need(past(0));",
             "`past` reaches `g`, which is not shown to end, so nothing unfolds it",
         ),
         (
-            "let used() -> Nat => let k = g(0); need(k);",
+            "def used() -> Nat => let k = g(0); need(k);",
             "`g` is not shown to end, so nothing unfolds it",
         ),
     ] {
@@ -213,8 +213,8 @@ fn a_bound_is_told_of_the_recursion_it_waits_on_and_of_no_value() {
 /// Inside the recursion's own declaration, where a member stands under a local, its call is no variable a program gives any value: the bound is told of the member and of the calls that go round it, whichever member is written first.
 #[test]
 fn a_bound_inside_a_recursion_is_told_of_the_member_it_waits_on() {
-    let g = "let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end;";
-    let h = "let h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], g(0)) end;";
+    let g = "def g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end;";
+    let h = "def h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], g(0)) end;";
     for (first, second) in [(g, h), (h, g)] {
         let source = fill!(
             r#"
@@ -244,14 +244,14 @@ fn a_bound_inside_a_recursion_is_told_of_the_member_it_waits_on() {
 #[test]
 fn a_bound_over_a_variable_keeps_the_values_it_fails_at() {
     told(
-        &needing("let used(x: Nat) -> Nat => need(x + g(0));"),
+        &needing("def used(x: Nat) -> Nat => need(x + g(0));"),
         &[
             "the search finds it failing at",
             "`g` is not shown to end, so nothing unfolds it",
         ],
     );
     untold(
-        &needing("let used(x: Nat) -> Nat => need(x);"),
+        &needing("def used(x: Nat) -> Nat => need(x);"),
         "it fails at `x = 3`",
     );
 }
@@ -260,10 +260,10 @@ fn a_bound_over_a_variable_keeps_the_values_it_fails_at() {
 #[test]
 fn a_guard_on_a_recursion_not_shown_to_end_decides_the_bound() {
     for guarded in [
-        "let used() -> Nat => match g(0) < 3 | true => need(g(0)) | false => 0 end;",
-        "let used() -> Nat => let k = g(0); match k < 3 | true => need(k) | false => 0 end;",
+        "def used() -> Nat => match g(0) < 3 | true => need(g(0)) | false => 0 end;",
+        "def used() -> Nat => let k = g(0); match k < 3 | true => need(k) | false => 0 end;",
         r#"
-        let used(x: Nat) -> Nat =>
+        def used(x: Nat) -> Nat =>
             match x
             | 0 => match g(x) < 3 | true => need(g(x)) | false => 0 end
             | _ + 1 => 0
@@ -274,8 +274,8 @@ fn a_guard_on_a_recursion_not_shown_to_end_decides_the_bound() {
     }
 
     for (unguarded, decision) in [
-        ("let used(x: Nat) -> Nat => need(x);", "x < 3"),
-        ("let used() -> Nat => need(g(0));", "g(0) < 3"),
+        ("def used(x: Nat) -> Nat => need(x);", "x < 3"),
+        ("def used() -> Nat => need(g(0));", "g(0) < 3"),
     ] {
         let report = error(&needing(unguarded));
         assert!(
@@ -289,7 +289,7 @@ fn a_guard_on_a_recursion_not_shown_to_end_decides_the_bound() {
 #[test]
 fn a_bound_is_told_of_the_goal_it_waits_on() {
     let report = error(&needing(
-        "let held(n: Nat) -> Nat => ?;\nlet used(a: Nat) -> Nat => need(held(a));",
+        "def held(n: Nat) -> Nat => ?;\ndef used(a: Nat) -> Nat => need(held(a));",
     ));
 
     assert!(
@@ -302,13 +302,13 @@ fn a_bound_is_told_of_the_goal_it_waits_on() {
 /// A guard on a definition a goal is written in decides the bound in its arm, so the goal is all the report holds; with no guard the bound is refused beside it.
 #[test]
 fn a_guard_on_a_definition_a_goal_is_written_in_decides_the_bound() {
-    let held = "let held: Nat = ?;";
+    let held = "def held: Nat = ?;";
     let guarded = error(&needing(&fill!(
-        "${held}\nlet used() -> Nat => match held < 3 | true => need(held) | false => 0 end;",
+        "${held}\ndef used() -> Nat => match held < 3 | true => need(held) | false => 0 end;",
         held
     )));
     let unguarded = error(&needing(&fill!(
-        "${held}\nlet used() -> Nat => need(held);",
+        "${held}\ndef used() -> Nat => need(held);",
         held
     )));
 
@@ -328,7 +328,7 @@ fn a_missing_arm_is_told_of_the_recursion_its_index_waits_on() {
             | nil(): (0)
             | cons(n: Nat, Nat, Vect(n)): (n + 1)
             end
-            let used(n: Nat, v: Vect(${index})) -> Nat => match v | nil() => 0 end;
+            def used(n: Nat, v: Vect(${index})) -> Nat => match v | nil() => 0 end;
             "#,
             index,
         ))
@@ -353,8 +353,8 @@ fn a_missing_witness_is_told_of_the_recursion_its_type_waits_on() {
         fill!(
             r#"
             use /std/{Nat, Bool}
-            let T(n: Nat) -> Type => T(n);
-            let used(x: ${type_}) -> Bool => x == x;
+            def T(n: Nat) -> Type => T(n);
+            def used(x: ${type_}) -> Bool => x == x;
             /std/print("unreachable")
             "#,
             type_,
@@ -376,10 +376,10 @@ fn a_missing_witness_is_told_of_the_recursion_its_type_waits_on() {
 fn a_later_declaration_is_told_why_a_recursion_is_not_shown_to_end() {
     for (declared, headed) in [
         (
-            "let used() -> /std/Eq()(g(0), 0) => /std/Eq/refl();",
+            "def used() -> /std/Eq()(g(0), 0) => /std/Eq/refl();",
             "type mismatch",
         ),
-        ("let used() -> Nat => need(past(0));", "undischarged bound"),
+        ("def used() -> Nat => need(past(0));", "undischarged bound"),
     ] {
         told(
             &needing(declared),
@@ -399,13 +399,13 @@ fn a_recursion_with_too_many_call_paths_is_noted_where_it_is_declared() {
     told(
         &needing(
             r#"
-            let turned(a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, f: Nat, h: Nat) -> Nat =>
+            def turned(a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, f: Nat, h: Nat) -> Nat =>
                 match (a, b, c, d, e, f, h)
                 | (a + 1, b + 1, c + 1, d + 1, e + 1, f + 1, h + 1) =>
                     turned(b, c, d, e, f, h, a) + turned(b, a, c, d, e, f, h)
                 | _ => 0
                 end;
-            let used() -> Holds(turned(1, 1, 1, 1, 1, 1, 1) < 3) => prove();
+            def used() -> Holds(turned(1, 1, 1, 1, 1, 1, 1) < 3) => prove();
             "#,
         ),
         &[
@@ -422,8 +422,8 @@ fn a_call_both_sides_add_alike_is_not_told_of() {
     let program = |this: &str, that: &str| {
         needing(&fill!(
             r#"
-            let h(n: Nat) -> List(Nat) => match n | 0 => [] | k + 1 => h(k + 1) end;
-            let used(a: Nat, b: Nat) -> /std/Eq()(${this}, ${that}) => /std/Eq/refl();
+            def h(n: Nat) -> List(Nat) => match n | 0 => [] | k + 1 => h(k + 1) end;
+            def used(a: Nat, b: Nat) -> /std/Eq()(${this}, ${that}) => /std/Eq/refl();
             "#,
             this,
             that,
@@ -475,7 +475,7 @@ fn a_pair_a_law_makes_one_is_told_of_no_recursion() {
         let program = |type_: &str, proof: &str| {
             needing(&fill!(
                 r#"
-                let used(a: Nat, b: Nat, x: List/Sized(Nat, ${this})) -> ${type_} => ${proof};
+                def used(a: Nat, b: Nat, x: List/Sized(Nat, ${this})) -> ${type_} => ${proof};
                 "#,
                 this,
                 type_,
@@ -508,7 +508,7 @@ fn a_missing_arm_keeps_the_values_that_reach_it() {
         untold(
             &needing(&fill!(
                 r#"
-                let used(x: Nat) -> Nat =>
+                def used(x: Nat) -> Nat =>
                     match (${value} < 9, ${value} < 5) | (true, true) => 1 | (false, _) => 0 end;
                 "#,
                 value,
@@ -521,7 +521,7 @@ fn a_missing_arm_keeps_the_values_that_reach_it() {
 /// A goal at a bound is told of the recursion its refusal waits on, and of the calls that go round it, as the bound left out there is; one over a variable, of the value it fails at.
 #[test]
 fn a_goal_at_a_bound_is_told_of_the_recursion_it_waits_on() {
-    let source = needing("let used() -> Holds(g(0) < 3) => ?;");
+    let source = needing("def used() -> Holds(g(0) < 3) => ?;");
     told(
         &source,
         &[
@@ -532,7 +532,7 @@ fn a_goal_at_a_bound_is_told_of_the_recursion_it_waits_on() {
     );
     assert!(!error(&source).contains("failing at"));
     untold(
-        &needing("let used(x: Nat) -> Holds(x < 3) => ?;"),
+        &needing("def used(x: Nat) -> Holds(x < 3) => ?;"),
         "it fails at `x = 3`",
     );
 }

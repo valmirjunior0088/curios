@@ -9,7 +9,7 @@ induct Bad: Prop
 | c(f: (A: Prop) -> (A) -> A)
 end
 
-let bad(b: Bad) -> False =>
+def bad(b: Bad) -> False =>
     match b | c(f) => bad(f(Bad)(b)) end;
 
 bad(Bad/c((A) => (x) => x))
@@ -26,7 +26,7 @@ induct /Q: (i: #{node = InductType} /Wit()) -> pub Prop
 end
 
 #{rec = /f}
-let /f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
+def /f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
     (w02: #{node = InductType} /Wit(), q2: #{node = InductType} /Q()(w02)) =>
         #{goal = /sys/Bool/False, cases = {family = /Q}} match q2 | c(v) => /f(v, q2) end;
 /f(#{node = Variant} /Wit/base(), #{node = Variant} /Q/c(#{node = Variant} /Wit/base()))
@@ -120,5 +120,5 @@ fn a_subject_that_does_not_read_is_put_to_no_checker() {
     assert!(refusal.contains("`/std` has no `Nope`"), "{refusal}");
     let refusal = core_text("let").unwrap_err().to_string();
     assert!(refusal.contains("syntax error"), "{refusal}");
-    assert!(matches!(core_text("let /m/x : #NatType = 0;\n"), Ok(None)));
+    assert!(matches!(core_text("def /m/x : #NatType = 0;\n"), Ok(None)));
 }

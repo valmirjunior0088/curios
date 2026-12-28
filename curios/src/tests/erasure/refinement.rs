@@ -7,9 +7,9 @@ use {crate::test_support::*, curios_common::fill};
 fn a_nat_case_split_is_erased_under_its_successor() {
     let source = r#"
         use /std/{Nat}
-        let Step(n: Nat) -> Type =>
+        def Step(n: Nat) -> Type =>
             match n | 0 => Nat | k + 1 => (Nat) -> Nat end;
-        let f(x: Nat, g: Step(x), m: Nat) -> Nat =>
+        def f(x: Nat, g: Step(x), m: Nat) -> Nat =>
             match x | 0 => m | xp + 1 => g(m) + xp end;
         /std/print(Nat/to_str(f(5, (k) => k + 5, 4)))
         "#;
@@ -21,10 +21,10 @@ fn a_nat_case_split_is_erased_under_its_successor() {
 fn a_nat_case_split_over_an_expression_is_erased_under_its_successor() {
     let source = r#"
         use /std/{Nat}
-        let Step(n: Nat) -> Type =>
+        def Step(n: Nat) -> Type =>
             match n | 0 => Nat | k + 1 => (Nat) -> Nat end;
-        let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) + 1 end;
-        let f(x: Nat, g: Step(count(x)), m: Nat) -> Nat =>
+        def count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) + 1 end;
+        def f(x: Nat, g: Step(count(x)), m: Nat) -> Nat =>
             match count(x) | 0 => m | xp + 1 => g(m) + xp end;
         /std/print(Nat/to_str(f(5, (k) => k + 5, 4)))
         "#;
@@ -36,9 +36,9 @@ fn a_nat_case_split_over_an_expression_is_erased_under_its_successor() {
 fn a_list_case_split_is_erased_under_its_cons() {
     let source = r#"
         use /std/{Nat, List}
-        let Shape(l: List(Nat)) -> Type =>
+        def Shape(l: List(Nat)) -> Type =>
             match l | [] => Nat | [_, ..t] => (Nat) -> Nat end;
-        let f(l: List(Nat), g: Shape(l)) -> Nat =>
+        def f(l: List(Nat), g: Shape(l)) -> Nat =>
             match l | [] => 0 | [_, ..t] => g(List/length(t)) end;
         /std/print(Nat/to_str(f([1, 2, 3], (k) => k + 1)))
         "#;
@@ -50,9 +50,9 @@ fn a_list_case_split_is_erased_under_its_cons() {
 fn a_bytes_case_split_is_erased_under_its_cons() {
     let source = r#"
         use /std/{Nat, Bytes}
-        let Shape(b: Bytes) -> Type =>
+        def Shape(b: Bytes) -> Type =>
             match b | 0x[] => Nat | 0x[_, ..t] => (Nat) -> Nat end;
-        let f(b: Bytes, g: Shape(b)) -> Nat =>
+        def f(b: Bytes, g: Shape(b)) -> Nat =>
             match b | 0x[] => 0 | 0x[_, ..t] => g(Bytes/length(t)) end;
         /std/print(Nat/to_str(f(0x[1, 2, 3], (k) => k + 1)))
         "#;
@@ -76,8 +76,8 @@ fn a_dispatchs_last_arm_is_erased_past_its_keys() {
             let source = fill!(
                 r#"
                 use /std/{Nat, Int, Byte, Option}
-                let At(n: ${carrier}) -> Type => match n | ${key} => Nat | _ => ${shape} end;
-                let f(n: ${carrier}, x: At(n)) -> Nat => match n | ${key} => 0 | _ => ${taken} end;
+                def At(n: ${carrier}) -> Type => match n | ${key} => Nat | _ => ${shape} end;
+                def f(n: ${carrier}, x: At(n)) -> Nat => match n | ${key} => 0 | _ => ${taken} end;
                 /std/print(Nat/to_str(f(${other}, ${value})))
                 "#,
                 carrier,
@@ -106,9 +106,9 @@ fn an_arm_no_value_takes_is_erased_as_one_nothing_reaches() {
                 r#"
                 use /std/{Bool, Nat, List, Option}
                 induct Side: pub Type | left() | right() end
-                let At(b: ${carrier}) -> Type => match b | ${one} => Option(Nat) | ${other} => {Nat, Nat} end;
-                let gone(n: Nat) -> Nat => n;
-                let f(b: ${carrier}, x: At(b)) -> Nat => ${body};
+                def At(b: ${carrier}) -> Type => match b | ${one} => Option(Nat) | ${other} => {Nat, Nat} end;
+                def gone(n: Nat) -> Nat => n;
+                def f(b: ${carrier}, x: At(b)) -> Nat => ${body};
                 /std/print(Nat/to_str(f(${value}, Option/some(3))))
                 "#,
                 carrier,
@@ -147,9 +147,9 @@ fn an_arm_no_value_takes_is_erased_as_one_nothing_reaches() {
 /// `F(either(b, e))` is a function type where `either` is `true` and `Nat` where it is not. A row `(_, false)` is copied to the leaf where `either(b, e)` is `false`, and there its arm `b = true` is one no value reaches: `either(true, e)` is `true`, so `x` is a `Nat` in it and `x(1)` is no call. The certifier refuses that arm and withdraws the refusal.
 const A_WITHDRAWN_ARM: &str = r#"
 use /std/{Nat, Bool}
-let F(c: Bool) -> Type =>
+def F(c: Bool) -> Type =>
     match c | true => (Nat) -> Nat | false => Nat end;
-let either(b: Bool, e: Bool) -> Bool =>
+def either(b: Bool, e: Bool) -> Bool =>
     match b | true => true | false => e end;
 "#;
 
@@ -158,7 +158,7 @@ let either(b: Bool, e: Bool) -> Bool =>
 fn an_arm_the_certifier_withdrew_is_not_erased() {
     for rest in [
         r#"
-        let f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+        def f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
             match (either(b, e), d)
             | (false, true) => 0
             | (_, false) => match b | true => x(1) | false => 2 end
@@ -167,7 +167,7 @@ fn an_arm_the_certifier_withdrew_is_not_erased() {
         /std/print(Nat/to_str(f(true, true, false, (k) => k + 5)))
         "#,
         r#"
-        let run(g: (b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat) -> Nat =>
+        def run(g: (b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat) -> Nat =>
             g(true, true, false, (k) => k + 5);
         /std/print(Nat/to_str(run((b, e, d, x) =>
             match (either(b, e), d)
@@ -190,9 +190,9 @@ fn a_payload_whose_type_has_no_sort_where_no_run_comes_is_erased() {
             r#"
             use /std/{Nat, Bool}
             induct Pack(T: Type): Type | pack(T) end
-            let Sorted(b: Bool) -> Type => match b | true => Type | false => Nat end;
-            let take(@A: Type, a: A) -> Nat => 1;
-            let read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n))) -> Nat =>
+            def Sorted(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            def take(@A: Type, a: A) -> Nat => 1;
+            def read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n))) -> Nat =>
                 match g(n)
                 | true =>
                     let used(mk: (Nat) -> Pack(D)) -> Nat =>
@@ -221,7 +221,7 @@ fn a_live_match_beside_a_withdrawn_arm_of_a_group_is_erased() {
     ] {
         let source = fill!(
             r#"${A_WITHDRAWN_ARM}
-            let f(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+            def f(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
                 match n
                 | 0 =>
                     match (either(b, e), d)
@@ -235,7 +235,7 @@ fn a_live_match_beside_a_withdrawn_arm_of_a_group_is_erased() {
                     end
                 | m + 1 => g(m, b, e, d, x)
                 end;
-            let g(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+            def g(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
                 match n | 0 => 9 | m + 1 => f(m, b, e, d, x) end;
             /std/print(Nat/to_str(${call}))
             "#,

@@ -39,7 +39,7 @@ test get_on_a_literal_some_discharges_its_bound =>
     Test/equal(Option/get(Option/some(3)), 3);
 
 -- `some` is injective: a claim about every pair of values, so it is stated in a type and discharged on every build.
-let _two_equal_options_hold_one_value(
+def _two_equal_options_hold_one_value(
     a: Nat,
     b: Nat,
     same: Eq()(Option/some(a), Option/some(b)),

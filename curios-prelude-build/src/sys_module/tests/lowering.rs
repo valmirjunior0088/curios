@@ -68,13 +68,13 @@ fn a_use_that_selects_the_closed_root_is_refused_as_a_path_into_it_is() {
         }
     }
 
-    for line in ["use /{sys}", "use /{let sys}", "pub use /{sys}"] {
+    for line in ["use /{sys}", "use /{def sys}", "pub use /{sys}"] {
         lower_with_prelude(&format!(
-            "pub let sys : Type = Type;\nmod own {{\n    {line}\n    pub let mine : Type = sys;\n}}\nType"
+            "pub def sys : Type = Type;\nmod own {{\n    {line}\n    pub def mine : Type = sys;\n}}\nType"
         ))
         .unwrap_or_else(|error| panic!("{line}: {error}"));
     }
-    lower_with_prelude("mod own {\n    use /{std}\n    pub let mine : Type = std/Nat;\n}\nType")
+    lower_with_prelude("mod own {\n    use /{std}\n    pub def mine : Type = std/Nat;\n}\nType")
         .unwrap();
 }
 
@@ -84,7 +84,7 @@ fn a_glob_of_the_root_brings_in_no_unit() {
     for line in ["use /*", "pub use /*"] {
         let own = |body: &str| {
             format!(
-                "pub let mine : Type = Type;\npub mod own {{\n    {line}\n    pub let read : Type = {body};\n}}\nType"
+                "pub def mine : Type = Type;\npub mod own {{\n    {line}\n    pub def read : Type = {body};\n}}\nType"
             )
         };
 
@@ -124,7 +124,7 @@ fn does_not_offer_a_closed_root_as_a_way_out_of_an_unresolved_name() {
 // **A reach into the closed root is refused as a name that does not resolve, and offered what any is.** The root is the step that failed; what the reader reached for under it is found by its name among the paths the unit may write, in the namespace it was sought in. Nothing pairs `/sys/Nat` with a path that exports the same declaration: `/std/Nat` is offered because it carries a `Nat`.
 #[test]
 fn a_name_under_the_closed_root_is_offered_the_paths_that_carry_it() {
-    let error = lower_with_prelude("let n: /sys/Nat = Type; Type").unwrap_err();
+    let error = lower_with_prelude("def n: /sys/Nat = Type; Type").unwrap_err();
     assert!(
         error.contains(
             "`sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat}`"
@@ -133,7 +133,7 @@ fn a_name_under_the_closed_root_is_offered_the_paths_that_carry_it() {
     );
 
     // A step further in is a module the path walks through, and is offered as one.
-    let error = lower_with_prelude("let n: Type = /sys/Nat/add; Type").unwrap_err();
+    let error = lower_with_prelude("def n: Type = /sys/Nat/add; Type").unwrap_err();
     assert!(
         error.contains(
             "`sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat}`"
@@ -145,7 +145,7 @@ fn a_name_under_the_closed_root_is_offered_the_paths_that_carry_it() {
 // **A report never offers a path through a module the reader cannot see.** The fixture's `/std` holds `Handle` only in a private module, so a reach for it under the closed root is told the root is internal and offered nothing: `/std/Hidden/Handle` would be a way out the next compile refuses.
 #[test]
 fn does_not_offer_a_path_through_a_private_module() {
-    let error = lower_with_prelude("let h: /sys/Handle = Type; Type").unwrap_err();
+    let error = lower_with_prelude("def h: /sys/Handle = Type; Type").unwrap_err();
     assert!(
         error.contains("`sys` is internal to the standard library") && !error.contains("Hidden"),
         "unexpected error: {error}"
@@ -167,7 +167,7 @@ fn allows_a_closed_root_declaration_through_its_std_facade() {
 // **The desugaring never spells the concept it reaches.** An operator lowers to a projection of a witness of an identity the registry holds, so a program writes one with nothing of `/std/ops` in scope, and this fixture's `/std` holds no such module.
 #[test]
 fn allows_an_operator_whose_concept_nothing_in_scope_declares() {
-    assert!(lower_with_prelude("use /std/{Nat} let n: Nat = 1 + 1; Type").is_ok());
+    assert!(lower_with_prelude("use /std/{Nat} def n: Nat = 1 + 1; Type").is_ok());
 }
 
 // The same intrinsic reached through its `/std` wrapper resolves: `std` is privileged to reference `sys`, and re-exports it.
@@ -180,14 +180,14 @@ fn allows_sys_reference_through_std_wrapper() {
 #[test]
 fn rejects_user_pub_mod_std_colliding_with_prelude_std() {
     let error =
-        lower_with_prelude("pub mod std {\n    pub let x : Type = Type;\n}\nType").unwrap_err();
+        lower_with_prelude("pub mod std {\n    pub def x : Type = Type;\n}\nType").unwrap_err();
     assert!(error.contains("std"), "unexpected error: {error}");
 }
 
 // The private case is the one a pub-only guard would miss: `ModuleInfo::insert_child`'s collision check is unconditional, so a private redeclaration of a reserved name errors rather than silently overwriting the prelude's `std` registration.
 #[test]
 fn rejects_user_private_mod_std_colliding_with_prelude_std() {
-    let error = lower_with_prelude("mod std {\n    let x : Type = Type;\n}\nType").unwrap_err();
+    let error = lower_with_prelude("mod std {\n    def x : Type = Type;\n}\nType").unwrap_err();
     assert!(error.contains("std"), "unexpected error: {error}");
 }
 

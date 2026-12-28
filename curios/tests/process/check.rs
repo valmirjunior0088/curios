@@ -200,7 +200,7 @@ fn a_clean_file_no_mod_declares_lints_clean_on_its_own() {
         ),
     );
     write(&root, "lib.crs", "");
-    write(&root, "stray.crs", "pub let word : /std/Str = \"clean\";\n");
+    write(&root, "stray.crs", "pub def word : /std/Str = \"clean\";\n");
 
     let checked = curios(&root, &["check", "stray.crs"], "");
     let text = stdout(&checked);
@@ -296,14 +296,14 @@ fn goals_alone_exit_two_and_a_lint_beside_one_exits_one() {
     let goals = curios(
         &root,
         &["check", "-"],
-        "pub let m : /std/Nat = ?;\n/std/print(\"\")\n",
+        "pub def m : /std/Nat = ?;\n/std/print(\"\")\n",
     );
     assert_eq!(goals.status.code(), Some(2), "{}", stdout(&goals));
 
     let both = curios(
         &root,
         &["check", "-"],
-        "let m : /std/Nat = ?;\n/std/print(\"\")\n",
+        "def m : /std/Nat = ?;\n/std/print(\"\")\n",
     );
     assert_eq!(both.status.code(), Some(1));
     let text = stdout(&both);
@@ -364,7 +364,7 @@ fn an_unused_dependency_is_reported_for_the_package_entire() {
             "\"\nname = \"shape\"\n"
         ),
     );
-    write(&root, "shape/lib.crs", "pub let sides : /std/Nat = 4;\n");
+    write(&root, "shape/lib.crs", "pub def sides : /std/Nat = 4;\n");
     write(
         &root,
         "json/curios.toml",
@@ -374,7 +374,7 @@ fn an_unused_dependency_is_reported_for_the_package_entire() {
             "\"\nname = \"json\"\n"
         ),
     );
-    write(&root, "json/lib.crs", "pub let depth : /std/Nat = 1;\n");
+    write(&root, "json/lib.crs", "pub def depth : /std/Nat = 1;\n");
     write(
         &root,
         "app/curios.toml",
@@ -387,7 +387,7 @@ fn an_unused_dependency_is_reported_for_the_package_entire() {
     write(
         &root,
         "app/lib.crs",
-        "pub let count : /std/Nat = /shape/sides;\n",
+        "pub def count : /std/Nat = /shape/sides;\n",
     );
     write(&root, "app/exe.crs", "/std/print(\"\")\n");
     let app = root.join("app");
@@ -434,7 +434,7 @@ fn a_dependency_only_a_closing_term_names_is_used() {
             "\"\nname = \"dep\"\n"
         ),
     );
-    write(&root, "dep/lib.crs", "pub let answer : /std/Nat = 42;\n");
+    write(&root, "dep/lib.crs", "pub def answer : /std/Nat = 42;\n");
     write(
         &root,
         "app/curios.toml",
@@ -472,7 +472,7 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
     write(
         &root,
         "json/lib.crs",
-        "pub mod m {\n    pub let x : /std/Nat = 1;\n}\n",
+        "pub mod m {\n    pub def x : /std/Nat = 1;\n}\n",
     );
     write(
         &root,
@@ -496,7 +496,7 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
     write(
         &root,
         "app/lib.crs",
-        "use /shape/m/{x}\n\npub let count : /std/Nat = x;\n",
+        "use /shape/m/{x}\n\npub def count : /std/Nat = x;\n",
     );
     write(&root, "app/exe.crs", "/std/print(\"\")\n");
     let app = root.join("app");
@@ -523,7 +523,7 @@ fn a_dependency_of_a_package_that_was_not_read_whole_is_not_told() {
             "\"\nname = \"dep\"\n"
         ),
     );
-    write(&root, "dep/lib.crs", "pub let answer : /std/Nat = 42;\n");
+    write(&root, "dep/lib.crs", "pub def answer : /std/Nat = 42;\n");
     write(
         &root,
         "app/curios.toml",
@@ -544,22 +544,22 @@ fn a_dependency_of_a_package_that_was_not_read_whole_is_not_told() {
     };
 
     assert!(!told(
-        "pub let a : /std/Nat = /dep/answer 1;\n",
+        "pub def a : /std/Nat = /dep/answer 1;\n",
         "/std/print(\"\")\n",
         "syntax error"
     ));
     assert!(!told(
-        "pub let a : /std/Nat = /dep/answer;\npub let a : /std/Nat = 1;\n",
+        "pub def a : /std/Nat = /dep/answer;\npub def a : /std/Nat = 1;\n",
         "/std/print(\"\")\n",
         "duplicate declaration"
     ));
     assert!(!told(
-        "pub let a : /std/Nat = 1;\n",
+        "pub def a : /std/Nat = 1;\n",
         "/std/print(/std/Show/show(/dep/answer)\n",
         "syntax error"
     ));
     assert!(told(
-        "pub let a : /std/Nat = 1;\n",
+        "pub def a : /std/Nat = 1;\n",
         "/std/print(\"\")\n",
         "unused dependency"
     ));
@@ -578,7 +578,7 @@ fn a_file_whose_mod_line_was_not_read_is_checked_as_its_librarys() {
             "\"\nname = \"dep\"\n"
         ),
     );
-    write(&root, "dep/lib.crs", "pub let answer : /std/Nat = 42;\n");
+    write(&root, "dep/lib.crs", "pub def answer : /std/Nat = 42;\n");
     write(
         &root,
         "app/curios.toml",
@@ -592,7 +592,7 @@ fn a_file_whose_mod_line_was_not_read_is_checked_as_its_librarys() {
     write(
         &root,
         "app/area.crs",
-        "pub let a : /std/Nat = /dep/answer;\n",
+        "pub def a : /std/Nat = /dep/answer;\n",
     );
 
     let checked = curios(&root.join("app"), &["check", "area.crs"], "");
@@ -605,10 +605,10 @@ fn a_file_whose_mod_line_was_not_read_is_checked_as_its_librarys() {
 /// A module whose file stands where it would be read from, and which nothing declares, is told of the file and of the line that declares it: in the library that would hold it, and to a program that reads the library, where the line is `pub`. With the line written the package checks. With no such file, and where a program reaches for a file its library declares, nothing is said of one, nor of the file a library or a program begins at.
 #[test]
 fn a_module_file_nothing_declares_is_told_with_the_line_that_would() {
-    let double = Some("pub let double(n: /std/Nat) -> /std/Nat => n + n;\n");
+    let double = Some("pub def double(n: /std/Nat) -> /std/Nat => n + n;\n");
     let here = "`util.crs` is there, and no `mod` line in this module declares it";
     let there = "`util.crs` is there, and no `mod` line in `/app` declares it";
-    let reading = "use util/{double}\npub let four: /std/Nat = double(2);\n";
+    let reading = "use util/{double}\npub def four: /std/Nat = double(2);\n";
     let program = "use /app/util/{double}\n/std/print(/std/Nat/to_str(double(2)))\n";
     let beside = "use util/{double}\n/std/print(/std/Nat/to_str(double(2)))\n";
     let plain = "/std/print(\"\")\n";
@@ -633,7 +633,7 @@ fn a_module_file_nothing_declares_is_told_with_the_line_that_would() {
         (
             "root",
             None,
-            "pub let double(n: /std/Nat) -> /std/Nat => n + n;\n",
+            "pub def double(n: /std/Nat) -> /std/Nat => n + n;\n",
             "use lib/{double}\n/std/print(/std/Nat/to_str(double(2)))\n",
             None,
         ),
@@ -690,7 +690,7 @@ fn checking(name: &str) -> Temporary {
             "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
         ),
     );
-    write(&root, "lib.crs", "pub let word : /std/Str = \"clean\";\n");
+    write(&root, "lib.crs", "pub def word : /std/Str = \"clean\";\n");
     write(&root, "app.crs", "/std/print(/app/word)\n");
 
     root
@@ -799,7 +799,7 @@ fn a_compiler_whose_own_file_is_gone_says_what_it_skipped_and_why() {
 /// A package's library is mounted below the root, where the declarations of a program and of a loose module stand. A path written from the root that names nothing, where the same path under the unit's own mount names a declaration, is told where that declaration stands, as a name that is not in scope is; one that names nothing under the mount either is refused with no such line; and the same text as a module or a program of its own, whose declarations stand at the root, is checked.
 #[test]
 fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stands() {
-    const MODULE: &str = "pub mod Owner {\n    pub let secret: /std/Nat = 3;\n\n    pub mod Worker {\n        use /{${named}}\n\n        pub let read: /std/Nat = Owner/secret;\n    }\n}\n";
+    const MODULE: &str = "pub mod Owner {\n    pub def secret: /std/Nat = 3;\n\n    pub mod Worker {\n        use /{${named}}\n\n        pub def read: /std/Nat = Owner/secret;\n    }\n}\n";
     let root = temporary("mount");
     write(
         &root,
@@ -849,7 +849,7 @@ fn a_loose_modules_namespace_collides_with_a_mounted_prefix() {
         (
             "mod std",
             9,
-            "pub mod std {\n    pub let x: Type = Type;\n}\n",
+            "pub mod std {\n    pub def x: Type = Type;\n}\n",
         ),
         ("induct std", 12, "pub induct std: Type\n| a()\nend\n"),
         (
@@ -871,8 +871,8 @@ fn a_loose_modules_namespace_collides_with_a_mounted_prefix() {
     }
 
     for text in [
-        "pub mod other {\n    pub let x: Type = Type;\n}\n",
-        "pub let std: Type = Type;\n",
+        "pub mod other {\n    pub def x: Type = Type;\n}\n",
+        "pub def std: Type = Type;\n",
     ] {
         let accepted = curios(&root, &["check", "-"], text);
         assert!(accepted.status.success(), "{}", stdout(&accepted));
@@ -883,7 +883,7 @@ fn a_loose_modules_namespace_collides_with_a_mounted_prefix() {
 #[test]
 fn a_loose_modules_root_may_name_a_private_declaration_in_a_public_signature() {
     const EXPOSING: &str =
-        "struct Hidden: Type {\n    n: /std/Nat,\n}\n\npub let f(h: Hidden) -> Hidden =>\n    h;\n";
+        "struct Hidden: Type {\n    n: /std/Nat,\n}\n\npub def f(h: Hidden) -> Hidden =>\n    h;\n";
     let root = temporary("loose-exposure");
     fs::create_dir_all(&root).unwrap();
 
@@ -909,7 +909,7 @@ fn a_loose_module_reports_each_broken_item() {
     let checked = curios(
         &root,
         &["check", "-"],
-        "use /std/{Nat}\nlet a: Nat = (1 +;\npub let b: Nat = 2;\nlet c: Nat = );\npub let d: Nat = 4;\n",
+        "use /std/{Nat}\ndef a: Nat = (1 +;\npub def b: Nat = 2;\ndef c: Nat = );\npub def d: Nat = 4;\n",
     );
     assert_eq!(checked.status.code(), Some(1));
     let text = stdout(&checked);
@@ -934,7 +934,7 @@ fn a_program_that_lost_its_final_term_is_refused_with_each_broken_item() {
     let checked = curios(
         &root,
         &["check", "-"],
-        "use /std/{Nat}\nlet a: Nat = (1 +;\nlet b: Nat = 2;\nlet c: Nat = );\n/std/print(Nat/to_str(b))\n",
+        "use /std/{Nat}\ndef a: Nat = (1 +;\ndef b: Nat = 2;\ndef c: Nat = );\n/std/print(Nat/to_str(b))\n",
     );
     assert_eq!(checked.status.code(), Some(1));
     let text = stdout(&checked);
@@ -989,7 +989,7 @@ fn a_project_whose_products_are_a_link_leaves_what_it_leads_to() {
                 "\"\nname = \"app\"\n"
             ),
         );
-        write(&home, "app/lib.crs", "pub let one : /std/Nat = 1;\n");
+        write(&home, "app/lib.crs", "pub def one : /std/Nat = 1;\n");
         let app = home.join("app");
         let link = app.join(place);
         fs::create_dir_all(link.parent().unwrap()).unwrap();
@@ -1018,7 +1018,7 @@ fn a_project_whose_products_are_a_link_leaves_what_it_leads_to() {
 #[test]
 fn a_text_given_once_is_the_text_that_is_read() {
     let root = temporary("given-once");
-    let refused = "let x: /std/Nat = \"a\";\n";
+    let refused = "def x: /std/Nat = \"a\";\n";
     write(&root, "refused.crs", refused);
     for (subject, held) in [("refused.crs", ""), ("/dev/stdin", refused)] {
         let checked = curios(&root, &["check", subject], held);
@@ -1035,7 +1035,7 @@ fn a_text_given_once_is_the_text_that_is_read() {
         assert_eq!(stdout(&ran), "read", "{subject}");
     }
 
-    let loose = "pub let   x : /std/Nat = 1;\n";
+    let loose = "pub def   x : /std/Nat = 1;\n";
     let formatted = curios(&root, &["format", "/dev/stdin"], loose);
     assert_eq!(formatted.status.code(), Some(0), "{formatted:?}");
     assert_eq!(

@@ -152,7 +152,7 @@ end
 pub use Subject/*
 
 -- `p` as a failure names it: an empty path has no characters to show, so it is said to be one.
-let named(p: Path) -> Str =>
+def named(p: Path) -> Str =>
     match Path/to_bytes(p)
     | 0x[] => "an empty path"
     | _ => Show/show(p)
@@ -181,11 +181,11 @@ pub struct Error: pub Type {
 }
 
 --- The failure `why`, of an operation that was handed nothing to name.
-pub let of(why: Reason) -> Error =>
+pub def of(why: Reason) -> Error =>
     Error { why = why, subject = Option/none() };
 
 --- The failure `why`, of an operation asked of `subject`. A failure holds one subject, so `about(e.why, subject)` names `e` anew and never twice.
-pub let about(why: Reason, subject: Subject) -> Error =>
+pub def about(why: Reason, subject: Subject) -> Error =>
     Error { why = why, subject = Option/some(subject) };
 
 --- What was asked of, a colon and why; why alone where nothing is named.

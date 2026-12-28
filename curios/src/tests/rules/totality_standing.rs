@@ -9,11 +9,11 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
         r#"
         use /std/{Nat, Bool}
 
-        let f(n: Nat) -> Bool =>
+        def f(n: Nat) -> Bool =>
             let u = n;
             ((x: Nat) => match x | 0 => false | k + 1 => f(k) end)(u);
 
-        let g(n: Nat) -> Bool =>
+        def g(n: Nat) -> Bool =>
             let u = n;
             ((x: Nat) => match x | 0 => false | _ => g(x - 1) end)(u);
 
@@ -32,7 +32,7 @@ fn zero_ruled_out_of_a_binder_standing_for_a_successor_is_ruled_out_of_no_parame
         r#"
         use /std/{Nat, Bool}
 
-        let f(n : Nat) -> Bool =>
+        def f(n : Nat) -> Bool =>
             ((x : Nat) => match x | 0 => false | _ => f(n - 1) end)(n);
 
         /std/print("ok")
@@ -49,7 +49,7 @@ fn what_an_arm_establishes_of_an_applied_lambdas_binder_leaves_with_the_arm() {
         r#"
         use /std/{Nat, Bool}
 
-        let g(n : Nat) -> Bool =>
+        def g(n : Nat) -> Bool =>
             ((x : Nat) =>
                 let b : Bool = match x | 0 => false | _ => g(n - 1) end;
                 match b | true => false | false => false end)(n);
@@ -69,7 +69,7 @@ fn what_an_arm_establishes_of_an_applied_lambdas_binder_leaves_with_the_arm() {
         r#"
         use /std/{Nat, Bool}
 
-        let h(n : Nat) -> Bool =>
+        def h(n : Nat) -> Bool =>
             ((x : Nat) =>
                 let b : Bool = match x | 0 => false | k + 1 => h(n - 1) end;
                 match b | true => false | false => false end)(n);
@@ -98,7 +98,7 @@ fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
         | c(k: Nat): (k)
         end
 
-        let direct(t: Nat, q: Q(t)) -> Bool =>
+        def direct(t: Nat, q: Q(t)) -> Bool =>
             match q
             | c(k) =>
                 match t
@@ -131,7 +131,7 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
         | c(k: Nat): (k)
         end
 
-        let guarded(t: Nat, q: Q(t)) -> Bool =>
+        def guarded(t: Nat, q: Q(t)) -> Bool =>
             match q
             | c(k) =>
                 match t == 0
@@ -165,7 +165,7 @@ fn a_binder_an_arm_types_again_goes_on_standing_for_its_argument() {
         | node(n: Nat, below: Tree(n)): (n + 1)
         end
 
-        let size(n: Nat, t: Tree(n)) -> Nat =>
+        def size(n: Nat, t: Tree(n)) -> Nat =>
             ((x: Tree(n)) =>
                 match t
                 | leaf() => 0

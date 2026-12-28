@@ -26,9 +26,9 @@ satisfy Spell(Limits) {
 }
 
 --- What a server reads of a request: a request line within 8 KiB, which RFC 9112 §3 asks every server to support, a head within 64 KiB, content within 4 MiB, and a size line within 4 KiB.
-pub let server: Limits =
+pub def server: Limits =
     Limits { line = 8192, head = 65536, content = 4194304, chunk_line = 4096 };
 
 --- What a client reads of a reply: a server's bounds, with content within 64 MiB.
-pub let client: Limits =
+pub def client: Limits =
     Limits { line = 8192, head = 65536, content = 67108864, chunk_line = 4096 };

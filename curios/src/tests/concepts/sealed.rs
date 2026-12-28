@@ -41,7 +41,7 @@ fn concept_rejects_foreign_dictionary_literal() {
             }
         }
         use Guard/{Tag}
-        let forged : Tag(Nat) = Tag { tag(n) => "forged" };
+        def forged : Tag(Nat) = Tag { tag(n) => "forged" };
         /std/print("no")
         "#;
 
@@ -63,7 +63,7 @@ fn concept_resolves_and_projects_cross_module() {
             }
         }
         use Guard/{Tag}
-        let describe(@A : Type, use Tag(A), x : A) -> Str => Tag/tag(x);
+        def describe(@A : Type, use Tag(A), x : A) -> Str => Tag/tag(x);
         /std/print(describe(42))
         "#;
 
@@ -92,7 +92,7 @@ fn concept_superclass_resolves_cross_module() {
             }
         }
         use Guard/{Eq2, Ord2}
-        let same(@A : Type, use Ord2(A), x : A) -> Bool => Eq2/eq2(x, x);
+        def same(@A : Type, use Ord2(A), x : A) -> Bool => Eq2/eq2(x, x);
         /std/print(Bool/to_str(same(7)))
         "#;
 
@@ -114,7 +114,7 @@ fn prop_concept_certifies() {
             }
         }
         use Guard/{Certified}
-        let ignore(p : Eq()(2, 2), n : Nat) -> Nat => n;
+        def ignore(p : Eq()(2, 2), n : Nat) -> Nat => n;
         /std/print(Nat/to_str(ignore(Certified/proof(2), 3)))
         "#;
 

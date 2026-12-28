@@ -6,11 +6,11 @@ use /std/Bool/{Holds}
 --- `l` sorted by `T`'s order, stably.
 ---
 --- `sort_by` at `Ord/ord`, with `sort_by`'s theorems read at it beneath.
-pub let sort(@T: Type, use Ord(T), use Ord/Lawful(T), l: List(T)) -> List(T) =>
+pub def sort(@T: Type, use Ord(T), use Ord/Lawful(T), l: List(T)) -> List(T) =>
     sort_by(l, (a, b) => Ord/ord(a, b));
 
 --- The sort's answer is its input rearranged.
-pub let permuted(
+pub def permuted(
     @T: Type,
     use Ord(T),
     use Ord/Lawful(T),
@@ -19,7 +19,7 @@ pub let permuted(
     sort_by/permuted(l, (a, b) => Ord/ord(a, b));
 
 --- Over a list in order by `second` at every pair, the sort's answer is in order by `T`'s order and then by `second`.
-pub let ordered(
+pub def ordered(
     @T: Type,
     use Ord(T),
     use Ord/Lawful(T),
@@ -30,7 +30,7 @@ pub let ordered(
     sort_by/ordered((a, b) => Ord/ord(a, b), (a, b) => Ord/Lawful/flips(a, b), second, l, given);
 
 --- The sort's answer is in order.
-pub let sorted(
+pub def sorted(
     @T: Type,
     use Ord(T),
     use Ord/Lawful(T),

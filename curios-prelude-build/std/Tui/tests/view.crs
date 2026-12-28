@@ -2,10 +2,10 @@
 use /std/{Nat, Str, Option, Test}
 use /std/Tui/{Style, Frame, View}
 
-let shown(v: View) -> Str =>
+def shown(v: View) -> Str =>
     Str/join(Frame/to_lines(Frame/of(View/fit(v, View/width(v), View/height(v)))), "/");
 
-let row(s: Str, w: Nat) -> View =>
+def row(s: Str, w: Nat) -> View =>
     View/sized(View/text(Style/plain, s), w, 1);
 
 -- `beside` joins at the sum of its widths and `above` at the sum of its heights.

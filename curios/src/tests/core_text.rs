@@ -21,7 +21,7 @@ fn a_foreign_is_written_as_what_its_call_takes_and_answers() {
         printed.contains("foreign /host_echo(#BytesType) -> #BytesType;"),
         "{printed}"
     );
-    assert!(!printed.contains("let /host_echo"), "{printed}");
+    assert!(!printed.contains("def /host_echo"), "{printed}");
 }
 
 /// A test is written as its declaration states it, its value under its name, the thunk and the type its form makes left to it.

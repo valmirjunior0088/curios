@@ -3,15 +3,15 @@ induct /b/Same: (f: (#NatType) -> #NatType) -> pub Prop
 | mk(): (/a/f1)
 end
 
-let /b/Zero: (m: #NatType) -> Prop =
+def /b/Zero: (m: #NatType) -> Prop =
     (m: #NatType) =>
         #{goal = Prop}
         match m | 0 => /sys/Bool/True | _ + 1 => /sys/Bool/False end;
 
-let /b/same: #{node = InductType} /b/Same()(/a/f2) =
+def /b/same: #{node = InductType} /b/Same()(/a/f2) =
     #{node = Variant} /b/Same/mk();
 
-let /b/cast: (h: (#NatType) -> #NatType, s: #{node = InductType} /b/Same()(h)) -> /b/Zero(h(1)) =
+def /b/cast: (h: (#NatType) -> #NatType, s: #{node = InductType} /b/Same()(h)) -> /b/Zero(h(1)) =
     (h: (#NatType) -> #NatType, s: #{node = InductType} /b/Same()(h)) =>
         #{goal = /b/Zero(h(1)), cases = {family = /b/Same}}
         match s | mk() => /sys/Bool/True/qed() end;

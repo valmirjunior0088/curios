@@ -2,81 +2,81 @@ mod tests
 
 --- A terminal colour, in the four forms a terminal understands.
 pub mod Color
-pub use Color/{let Color}
+pub use Color/{def Color}
 
 --- How a tile is painted: two colours and six attributes.
 pub mod Style
-pub use Style/{let Style}
+pub use Style/{def Style}
 
 --- One grapheme cluster as a terminal draws it, printable by proof, in one column or two.
 pub mod Glyph
-pub use Glyph/{let Glyph}
+pub use Glyph/{def Glyph}
 
 --- A row of glyphs: text as a terminal draws it, and the truncation and wrapping measured over it.
 pub mod Line
-pub use Line/{let Line}
+pub use Line/{def Line}
 
 --- One column of a row of the screen: a glyph in its style, or the second column of a wide one.
 pub mod Tile
-pub use Tile/{let Tile}
+pub use Tile/{def Tile}
 
 --- What a view is drawn as: its rows of tiles, with its size in its type.
 pub mod Frame
-pub use Frame/{let Frame}
+pub use Frame/{def Frame}
 
 --- What a terminal is to show, the algebra that composes one, and where it asks for the cursor.
 pub mod View
-pub use View/{let View}
+pub use View/{def View}
 
 --- A view of whatever size it is given: the layouts that share an axis among panes, and the drawings that fill their room.
 pub mod Pane
-pub use Pane/{let Pane}
+pub use Pane/{def Pane}
 
 --- A key as a program sees it: a code and the modifiers held with it.
 pub mod Key
-pub use Key/{let Key}
+pub use Key/{def Key}
 
 --- A terminal mode a session sets, by the number a terminal knows it by.
 pub mod Mode
-pub use Mode/{let Mode}
+pub use Mode/{def Mode}
 
 --- What a terminal sends its program, and the decoder that reads it from the terminal's bytes.
 pub mod Input
-pub use Input/{let Input}
+pub use Input/{def Input}
 
 --- What a terminal answers of itself, read from its input beside what it sends its program.
 pub mod Reply
-pub use Reply/{let Reply}
+pub use Reply/{def Reply}
 
 --- What reaches a program's `update`.
 pub mod Event
-pub use Event/{let Event}
+pub use Event/{def Event}
 
 mod ansi
 
 --- Two frames of one size into the bytes that carry the terminal from the first to the second.
 mod render
-pub use render/{let render}
+pub use render/{def render}
 
 --- The terminal taken and given back, and what a program with a loop of its own writes it over.
 pub mod Session
-pub use Session/{let Session}
+pub use Session/{def Session}
 
 --- Items of any type, one of them selected, and the rows they are shown from.
 pub mod Listing
-pub use Listing/{let Listing}
+pub use Listing/{def Listing}
 
 --- A single line of text being edited.
 pub mod Field
-pub use Field/{let Field}
+pub use Field/{def Field}
 
 --- Which of a program's parts holds the keys.
 pub mod Focus
-pub use Focus/{let Focus}
+pub use Focus/{def Focus}
 
 --- What an `update` asks the loop to do beside the new model.
 pub mod Directive
-pub use Directive/{let Directive}
+pub use Directive/{def Directive}
 
 use /std/{Bool, List, Option, Result, Io, Channel}
 use /std/time/{Duration, Instant}
@@ -103,10 +103,10 @@ pub struct Asked(E: Type): pub Type {
     quit: Bool,
 }
 
-let nothing(@E: Type) -> Asked(E) =>
+def nothing(@E: Type) -> Asked(E) =>
     Asked { work = [], released = [], redraw = false, quit = false };
 
-let asked(@E: Type, d: Directive(E)) -> Asked(E) =>
+def asked(@E: Type, d: Directive(E)) -> Asked(E) =>
     match d
     | none() => nothing()
     | perform(a) => Asked { ..nothing(), work = [a] }
@@ -116,14 +116,14 @@ let asked(@E: Type, d: Directive(E)) -> Asked(E) =>
     | quit() => Asked { ..nothing(), quit = true }
     end;
 
-let all(@E: Type, ds: List(Directive(E))) -> Asked(E) =>
+def all(@E: Type, ds: List(Directive(E))) -> Asked(E) =>
     match ds
     | [] => nothing()
     | [d, ..more] => then(asked(d), all(more))
     end;
 
 -- What `a` asks for, and `b` after it.
-let then(@E: Type, a: Asked(E), b: Asked(E)) -> Asked(E) =>
+def then(@E: Type, a: Asked(E), b: Asked(E)) -> Asked(E) =>
     Asked {
         work = [..a.work, ..b.work],
         released = [..a.released, ..b.released],
@@ -131,7 +131,7 @@ let then(@E: Type, a: Asked(E), b: Asked(E)) -> Asked(E) =>
         quit = a.quit || b.quit };
 
 --- The program's fold without a terminal, for tests: `events` go through `update` from the initial model until the first `quit`. It answers the last model and everything asked for on the way, none of it run, as `update` answers a model and a directive.
-pub let drive(@M: Type, @E: Type, app: Tui(M, E), events: List(Event(E))) -> {M, Asked(E)} =>
+pub def drive(@M: Type, @E: Type, app: Tui(M, E), events: List(Event(E))) -> {M, Asked(E)} =>
     let (first, d) = app.init;
     List/fold(
         events,
@@ -152,13 +152,13 @@ induct Wake(E: Type): Type
 end
 
 --- Run the program until it quits, answering its last model. It runs in a scope of its own. One task races a read of the terminal, the answers of the work the program's directives asked for and, where the terminal does not report its size, a deadline for asking it that passes every tenth of a second, whatever else wakes the loop meanwhile, and is served before what arrived as it passed; what wakes it is folded through `update`, with every answer already waiting, and the screen drawn once. Work runs beside the loop, and a quit waits for the work its own update asked for and cancels the rest where it waits. A read of the terminal that fails ends the run with its error, and so do a query of its size and a draw. The end of the terminal's input ends the reading alone, and the program runs on until it quits.
-pub let main(@M: Type, @E: Type, app: Tui(M, E)) -> Io/Try(Io/Error, M) =>
+pub def main(@M: Type, @E: Type, app: Tui(M, E)) -> Io/Try(Io/Error, M) =>
     Io/Try/scope((children) =>
         let s = Session/open(children)!;
         running(children, app, s));
 
 --- `a` run beside the loop in `children`, and a second child handing its answer to the loop through `answers`: a quit waits on the first, never on the queue the second may wait on.
-let performed(@E: Type, children: Io/Scope, answers: Channel(E), a: Io(E)) -> Io(Io/Task(E)) =>
+def performed(@E: Type, children: Io/Scope, answers: Channel(E), a: Io(E)) -> Io(Io/Task(E)) =>
     let task = Io/spawn(children, a)!;
     let handed() -> Io({}) =>
         let got = Io/Task/join(task)!;
@@ -173,7 +173,7 @@ let performed(@E: Type, children: Io/Scope, answers: Channel(E), a: Io(E)) -> Io
 
 -- The loop runs these itself, so their answers never wait on the loop's own queue: a push there waits while it is full, and only the loop takes from it.
 --- Each of `rs` run with the terminal of `s` given back, in order, answering what each answered.
-let released(@E: Type, s: Session, rs: List(Io(E))) -> Io/Try(Io/Error, List(E)) =>
+def released(@E: Type, s: Session, rs: List(Io(E))) -> Io/Try(Io/Error, List(E)) =>
     match rs
     | [] => Io/Try/pure([])
     | [r, ..more] =>
@@ -183,7 +183,7 @@ let released(@E: Type, s: Session, rs: List(Io(E))) -> Io/Try(Io/Error, List(E))
     end;
 
 --- What `a` asks for done: its work started in `children`, what it runs with the terminal of `s` given back run now, and the screen forgotten where it asks for a whole frame. Answers the work it started, and what the work it ran now answered, in its order.
-let issue(
+def issue(
     children: Io/Scope,
     @E: Type,
     s: Session,
@@ -200,7 +200,7 @@ let issue(
     Io/Try/pure((tasks = tasks.list, answered = answered));
 
 --- `events` through `app`'s `update` from `m`, a size the terminal of `s` reported kept as it passes, and each answer of the work an update ran with the terminal given back after the events before it; stopping at the first quit. Answers the model, and the work the update that quit asked for, or `none` where none did.
-let fold(
+def fold(
     children: Io/Scope,
     @M: Type,
     @E: Type,
@@ -231,7 +231,7 @@ let fold(
     end;
 
 --- `acc` and every answer already waiting in `answers`, so a burst draws once.
-let waiting(@E: Type, answers: Channel(E), acc: List(Event(E))) -> Io(List(Event(E))) =>
+def waiting(@E: Type, answers: Channel(E), acc: List(Event(E))) -> Io(List(Event(E))) =>
     let more = Channel/try_take(answers)!;
     match more
     | item(e) => waiting(answers, [..acc, Event/custom(e)])
@@ -239,12 +239,12 @@ let waiting(@E: Type, answers: Channel(E), acc: List(Event(E))) -> Io(List(Event
     end;
 
 --- `app`'s view of `m`, drawn on the terminal of `s` at its size.
-let draw(@M: Type, @E: Type, app: Tui(M, E), s: Session, m: M) -> Io/Try(Io/Error, {}) =>
+def draw(@M: Type, @E: Type, app: Tui(M, E), s: Session, m: M) -> Io/Try(Io/Error, {}) =>
     let size = Session/size(s)!;
     Session/draw(s, app.view(m)(size.w, size.h));
 
 --- `m`, once each of `tasks` has answered.
-let quitting(@M: Type, @E: Type, m: M, tasks: List(Io/Task(E))) -> Io/Try(Io/Error, M) =>
+def quitting(@M: Type, @E: Type, m: M, tasks: List(Io/Task(E))) -> Io/Try(Io/Error, M) =>
     match tasks
     | [] => Io/Try/pure(m)
     | [t, ..more] =>
@@ -253,7 +253,7 @@ let quitting(@M: Type, @E: Type, m: M, tasks: List(Io/Task(E))) -> Io/Try(Io/Err
     end;
 
 --- The next deadline for asking the terminal of `s` its size, a tenth of a second off, where the terminal does not report it: a child of `children`, so a wake the loop has meanwhile cancels the loop's wait on it and not the sleep, and it passes when it is due whatever wakes the loop before it.
-let deadline(children: Io/Scope, s: Session) -> Io(Option(Io/Task({}))) =>
+def deadline(children: Io/Scope, s: Session) -> Io(Option(Io/Task({}))) =>
     match Session/reports_size(s)
     | true => Io/pure(Option/none())
     | false =>
@@ -264,7 +264,7 @@ let deadline(children: Io/Scope, s: Session) -> Io(Option(Io/Task({}))) =>
     end;
 
 -- `app` run on from the model `m` once `events` are in it: drawn and stepped, or quit where its directives ask to.
-let after(
+def after(
     children: Io/Scope,
     @M: Type,
     @E: Type,
@@ -286,7 +286,7 @@ let after(
     end;
 
 -- `app` waiting, with `m` drawn, for input, an answer of the work it asked for or a deadline: `reading` says whether the terminal still has input, and `due` is the deadline for asking it its size, where it does not report one.
-let step(
+def step(
     children: Io/Scope,
     @M: Type,
     @E: Type,
@@ -340,7 +340,7 @@ let step(
     end;
 
 -- The loop of `app` over the session `s`, with the work its directives ask for spawned into `children`.
-let running(
+def running(
     children: Io/Scope,
     @M: Type,
     @E: Type,

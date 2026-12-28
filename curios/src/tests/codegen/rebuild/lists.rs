@@ -20,7 +20,7 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a closure",
         definitions: r#"
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let xs = pick(n, [n, n + 1], [n + 2, n]);
             let zs = pick(n, [n + 2, n], [n, n]);
             let f = pick(n, () => first(xs), () => n);
@@ -35,7 +35,7 @@ const UPDATES: [Held; 11] = [
         by: "a row",
         definitions: r#"
         struct Hold: Type { a: List(Nat), b: Nat }
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let xs = pick(n, [n, n + 1], [n + 2, n]);
             let zs = pick(n, [n + 2, n], [n, n]);
             let h = pick(n, Hold { a = xs, b = n }, Hold { a = [n, n], b = n + 1 });
@@ -50,7 +50,7 @@ const UPDATES: [Held; 11] = [
         by: "a row under a second name",
         definitions: r#"
         struct Hold: Type { a: List(Nat), b: Nat }
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let xs = pick(n, [n, n + 1], [n + 2, n]);
             let zs = pick(n, [n + 2, n], [n, n]);
             let h = pick(n, Hold { a = xs, b = n }, Hold { a = [n, n], b = n + 1 });
@@ -68,7 +68,7 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "another list",
         definitions: r#"
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let xs = pick(n, [n, n + 1], [n + 2, n]);
             let zs = pick(n, [n + 2, n], [n, n]);
             let rows = pick(n, [xs, [n, n]], [[n, n], [n, n]]);
@@ -82,7 +82,7 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a list folded afterwards",
         definitions: r#"
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let rows = pick(n, [[n, n + 1], [n + 2, n]], [[n, n], [n, n]]);
             let i = n - 2;
             let j = n % 2;
@@ -99,12 +99,12 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a second parameter of the loop that updates it",
         definitions: r#"
-        let go(k: Nat, xs: List(Nat), seen: List(Nat)) -> Nat =>
+        def go(k: Nat, xs: List(Nat), seen: List(Nat)) -> Nat =>
             match k
             | 0 => let ys = raise(xs); first(seen) * 1000 + first(ys)
             | j + 1 => go(j, xs, xs)
             end;
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let xs = pick(n, [n, n + 1], [n + 2, n]);
             let zs = pick(n, [n + 2, n], [n, n]);
             go(n, xs, zs);
@@ -116,9 +116,9 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a list read again at an index equal at run time",
         definitions: r#"
-        let zero(xs: List(Nat)) -> Nat =>
+        def zero(xs: List(Nat)) -> Nat =>
             match 0 < List/length(xs) | false => 2 | true => match List/get(xs, 0) | 0 => 1 | _ => 5 end end;
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let rows = pick(n, [[n - 2, n + 1], [n + 2, n]], [[n, n], [n, n]]);
             let i = n - 2;
             let j = n % 2;
@@ -147,7 +147,7 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a loop's parameter, as the last round's element",
         definitions: r#"
-        let go(n: Nat, rows: List(List(Nat)), k: Nat, i: Nat, p: List(Nat)) -> Nat =>
+        def go(n: Nat, rows: List(List(Nat)), k: Nat, i: Nat, p: List(Nat)) -> Nat =>
             match i < List/length(rows)
             | false => 0
             | true =>
@@ -157,7 +157,7 @@ const UPDATES: [Held; 11] = [
                 | m + 1 => go(n, rows, m, i * 2, e)
                 end
             end;
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let rows = pick(n, [[n, n + 1], [n + 2, n]], [[n, n], [n, n]]);
             go(n, rows, n, 0, [n, n]);
         "#,
@@ -168,7 +168,7 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a loop's parameter, past an update of the list around it",
         definitions: r#"
-        let go(n: Nat, rows: List(List(Nat)), k: Nat, i: Nat, p: List(Nat)) -> Nat =>
+        def go(n: Nat, rows: List(List(Nat)), k: Nat, i: Nat, p: List(Nat)) -> Nat =>
             match i < List/length(rows)
             | false => 0
             | true =>
@@ -183,7 +183,7 @@ const UPDATES: [Held; 11] = [
                 | m + 1 => go(n, rows, m, i + 1, e)
                 end
             end;
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let rows = pick(n, [[n, n], [n + 1, n], [n + 2, n]], [[n, n], [n, n], [n, n]]);
             go(n, rows, n, 0, [n, n]);
         "#,
@@ -194,7 +194,7 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a read of it past a second update",
         definitions: r#"
-        let probe(n: Nat) -> Nat =>
+        def probe(n: Nat) -> Nat =>
             let xs = pick(n, [n, n + 1], [n + 2, n]);
             let ys = raise(xs);
             let zs = raise(ys);
@@ -207,12 +207,12 @@ const UPDATES: [Held; 11] = [
     Held {
         by: "a structure an accessor reads",
         definitions: r#"
-        let zero(xs: List(Nat)) -> Nat =>
+        def zero(xs: List(Nat)) -> Nat =>
             match 0 < List/length(xs) | false => 2 | true => match List/get(xs, 0) | 0 => 1 | _ => 5 end end;
         struct Four: Type { c0: List(Nat), c1: List(Nat), c2: List(Nat), c3: List(Nat) }
-        let four(n: Nat, a: List(Nat)) -> Four => Four { c0 = a, c1 = [n + 1, n], c2 = [n + 2, n], c3 = [n + 3, n] };
-        let item(w: Four, k: Nat) -> List(Nat) => match k | 0 => w.c0 | 1 => w.c1 | 2 => w.c2 | _ => w.c3 end;
-        let probe(n: Nat) -> Nat =>
+        def four(n: Nat, a: List(Nat)) -> Four => Four { c0 = a, c1 = [n + 1, n], c2 = [n + 2, n], c3 = [n + 3, n] };
+        def item(w: Four, k: Nat) -> List(Nat) => match k | 0 => w.c0 | 1 => w.c1 | 2 => w.c2 | _ => w.c3 end;
+        def probe(n: Nat) -> Nat =>
             let xs = pick(n, [n - 2, n + 1], [n + 2, n]);
             let w = pick(n, four(n, xs), four(n + 1, [n, n]));
             let c = raise(item(w, n - 2));

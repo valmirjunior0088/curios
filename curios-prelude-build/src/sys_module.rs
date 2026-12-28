@@ -130,7 +130,7 @@ fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
 fn known_of_holds() -> TopItem {
     let module: Module = r#"
         --- What is so of `true` is so of `b`, where `b` holds: the bound an operation of the language asks for, from the claim a declaration states: the value carried along the equation the claim is.
-        pub let known_of_holds(b: Bool, h: Holds(b)) -> (family: (Bool) -> Prop, value: family(true)) -> family(b) =>
+        pub def known_of_holds(b: Bool, h: Holds(b)) -> (family: (Bool) -> Prop, value: family(true)) -> family(b) =>
             (_, value) =>
                 let refl() = h;
                 value;

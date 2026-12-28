@@ -5,10 +5,10 @@ use {crate::test_support::*, curios_common::fill};
 /// Definitions that call one another are one recursion, wherever each is written and whatever stands between them: `far` is reached through `near`, which is of the recursion, and `beside` calls it from outside.
 #[test]
 fn definitions_that_need_one_another_are_one_recursion_in_any_order() {
-    let near = "let near(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => far(p) + 1 end;";
-    let far = "let far(n: Nat) -> Nat => match n | 0 => 10 | p + 1 => back(p) + 1 end;";
-    let back = "let back(n: Nat) -> Nat => match n | 0 => 20 | p + 1 => near(p) + 1 end;";
-    let beside = "let beside: Nat = near(4);";
+    let near = "def near(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => far(p) + 1 end;";
+    let far = "def far(n: Nat) -> Nat => match n | 0 => 10 | p + 1 => back(p) + 1 end;";
+    let back = "def back(n: Nat) -> Nat => match n | 0 => 20 | p + 1 => near(p) + 1 end;";
+    let beside = "def beside: Nat = near(4);";
 
     for order in [
         [near, far, back, beside],
@@ -33,12 +33,12 @@ fn definitions_that_need_one_another_are_one_recursion_in_any_order() {
 fn what_two_members_leave_to_be_inferred_is_inferred_apart() {
     let source = r#"
         use /std/{Nat, Bool, List}
-        let f(n: Nat) -> Nat =>
+        def f(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | p + 1 => let xs = []; let ys: List(Nat) = xs; List/length(List/map([true], (b) => g(p) + List/length(ys)))
             end;
-        let g(n: Nat) -> Nat =>
+        def g(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | p + 1 => let xs = []; let ys: List(Bool) = xs; List/length(List/map([1], (k) => k + f(p) + List/length(ys)))
@@ -59,13 +59,13 @@ fn a_member_of_a_recursion_reads_what_is_private_to_its_own_module() {
                 use /std/{Nat}
                 use /m/{g}
                 pub struct Secret: Type { n: Nat }
-                pub let make(n: Nat) -> Secret => Secret { n = n };
-                pub let f(n: Nat) -> Nat => match n | 0 => make(7).n | p + 1 => g(p) end;
+                pub def make(n: Nat) -> Secret => Secret { n = n };
+                pub def f(n: Nat) -> Nat => match n | 0 => make(7).n | p + 1 => g(p) end;
             }
             mod m {
                 use /std/{Nat}
                 use /${own}/{f, make}
-                pub let g(n: Nat) -> Nat => match n | 0 => ${reads} | p + 1 => f(p) end;
+                pub def g(n: Nat) -> Nat => match n | 0 => ${reads} | p + 1 => f(p) end;
             }
             /std/print(/std/Nat/to_str(/${own}/f(2)))
             "#,
@@ -96,12 +96,12 @@ fn a_member_of_a_recursion_reads_what_is_private_to_its_own_module() {
 fn a_type_and_a_definition_that_need_one_another_are_refused_by_name() {
     let through_a_family = r#"
         induct Tree : pub Type | leaf() | node(Forest) end
-        let Forest : Type = Tree;
+        def Forest : Type = Tree;
         /std/print("unreachable")
         "#;
     let through_a_record = r#"
         struct Tree : pub Type { held: Forest }
-        let Forest : Type = Tree;
+        def Forest : Type = Tree;
         /std/print("unreachable")
         "#;
 
@@ -124,8 +124,8 @@ fn a_type_and_a_definition_that_need_one_another_are_refused_by_name() {
 #[test]
 fn a_cycle_names_the_declarations_it_passes_through_whatever_their_order() {
     let family = "induct A: pub Type | mk(F(0)) end";
-    let through = "let F(n: /std/Nat) -> Type => match n | 0 => /std/Nat | _ => {A, G(0)} end;";
-    let beside = "let G(n: /std/Nat) -> Type => F(n);";
+    let through = "def F(n: /std/Nat) -> Type => match n | 0 => /std/Nat | _ => {A, G(0)} end;";
+    let beside = "def G(n: /std/Nat) -> Type => F(n);";
 
     for order in [
         [family, through, beside],
@@ -153,7 +153,7 @@ fn two_types_of_a_recursion_that_need_one_another_are_refused() {
             r#"
             use /std/{Nat}
             induct Is: (Nat) -> Type | is(n: Nat): (n) end
-            let get(@k: Nat, x: Is(k)) -> Nat => match x | is(n) => n end;
+            def get(@k: Nat, x: Is(k)) -> Nat => match x | is(n) => n end;
             ${first}
             ${second}
             /std/print("ok")
@@ -162,9 +162,9 @@ fn two_types_of_a_recursion_that_need_one_another_are_refused() {
             second
         )
     };
-    let of_five = "let a(u: {}) -> Is(5) => a(u);";
-    let of_the_other = "let a(u: {}) -> Is(get(b(())) + 1) => a(u);";
-    let beside = "let b(u: {}) -> Is(get(a(()))) => b(u);";
+    let of_five = "def a(u: {}) -> Is(5) => a(u);";
+    let of_the_other = "def a(u: {}) -> Is(get(b(())) + 1) => a(u);";
+    let beside = "def b(u: {}) -> Is(get(a(()))) => b(u);";
 
     for order in [[of_five, beside], [beside, of_five]] {
         assert_eq!(run(&program(order)), b"ok");
@@ -186,10 +186,10 @@ fn a_type_that_leads_to_a_cycle_of_types_is_not_the_one_refused() {
             r#"
             use /std/{Nat}
             induct Is: (Nat) -> Type | is(n: Nat): (n) end
-            let get(@k: Nat, x: Is(k)) -> Nat => match x | is(n) => n end;
-            let ${leading}(u: {}) -> Is(get(c(()))) => ${leading}(u);
-            let c(u: {}) -> Is(get(d(())) + 1) => let _w = ${leading}(u); c(u);
-            let d(u: {}) -> Is(get(c(()))) => d(u);
+            def get(@k: Nat, x: Is(k)) -> Nat => match x | is(n) => n end;
+            def ${leading}(u: {}) -> Is(get(c(()))) => ${leading}(u);
+            def c(u: {}) -> Is(get(d(())) + 1) => let _w = ${leading}(u); c(u);
+            def d(u: {}) -> Is(get(c(()))) => d(u);
             /std/print("")
             "#,
             leading
@@ -211,7 +211,7 @@ fn a_type_needs_no_witness_that_needs_its_declaration() {
             use /std/{Nat, Eq}
             struct Key: Type {}
             concept Gives(T: Type): Type { give: (Nat) -> Nat }
-            let ${name}(n: Nat, p: Eq()(${held}, ${held})) -> Nat =>
+            def ${name}(n: Nat, p: Eq()(${held}, ${held})) -> Nat =>
                 match n | 0 => 1 | m + 1 => Gives/give(@Key, m) end;
             satisfy Gives(Key) { give(n) => match n | 0 => 7 | m + 1 => ${name}(m, Eq/refl()) end }
             /std/print(Nat/to_str(${name}(4, Eq/refl())))
@@ -239,8 +239,8 @@ fn declarations_that_do_not_need_one_another_are_apart() {
         (
             r#"
             use /std/{Nat}
-            let alone(n: Nat) -> Nat => n;
-            let generic(A: Type, n: Nat) -> Nat => alone(n);
+            def alone(n: Nat) -> Nat => n;
+            def generic(A: Type, n: Nat) -> Nat => alone(n);
             /std/print(Nat/to_str(generic(Nat, 1)))
             "#,
             b"1",
@@ -285,7 +285,7 @@ fn a_value_that_reads_itself_is_refused_at_the_erase_boundary_read_or_not() {
         let source = fill!(
             r#"
             use /std/{Nat}
-            let xs : Nat = xs + 1;
+            def xs : Nat = xs + 1;
             ${tail}
             "#,
             tail
@@ -311,25 +311,25 @@ fn a_value_that_reads_itself_is_refused_at_the_erase_boundary_read_or_not() {
 #[test]
 fn a_type_or_a_proof_that_evaluates_itself_is_refused_by_elaboration() {
     for (declared, words, place) in [
-        ("let T: Type = T;", "`T` evaluates itself", "3:27"),
+        ("def T: Type = T;", "`T` evaluates itself", "3:27"),
         (
-            "let Tree: Type = {Nat, List(Tree)};",
+            "def Tree: Type = {Nat, List(Tree)};",
             "`Tree` evaluates itself",
             "3:41",
         ),
         (
-            "let Bad: Prop = (Bad) -> Holds(0 < 0);",
+            "def Bad: Prop = (Bad) -> Holds(0 < 0);",
             "`Bad` evaluates itself",
             "3:30",
         ),
-        ("let b: True = b;", "`b` evaluates itself", "3:27"),
+        ("def b: True = b;", "`b` evaluates itself", "3:27"),
         (
-            "let T: Type = U; let U: Type = T;",
+            "def T: Type = U; def U: Type = T;",
             "`T` and `U` evaluate each other",
             "3:27",
         ),
         (
-            "let b: True = c; let c: True = d; let d: True = b;",
+            "def b: True = c; def c: True = d; def d: True = b;",
             "`b`, `c` and `d` evaluate each other",
             "3:27",
         ),
@@ -353,9 +353,9 @@ fn a_type_or_a_proof_that_evaluates_itself_is_refused_by_elaboration() {
     }
 
     for declared in [
-        "pub let T: Type = U; pub let U: Type = Nat;",
-        "pub let b: True = c; pub let c: True = True/qed();",
-        "pub let T(n: Nat) -> Type => match n | 0 => Nat | m + 1 => T(m) end;",
+        "pub def T: Type = U; pub def U: Type = Nat;",
+        "pub def b: True = c; pub def c: True = True/qed();",
+        "pub def T(n: Nat) -> Type => match n | 0 => Nat | m + 1 => T(m) end;",
     ] {
         assert_eq!(
             run(&fill!(
@@ -380,7 +380,7 @@ fn a_type_named_only_by_what_is_filled_in_is_refused_with_the_way_out() {
         fill!(
             r#"
             use /std/{Nat, List}
-            let hold(@A: Type, _x: A) -> Type => Nat;
+            def hold(@A: Type, _x: A) -> Type => Nat;
             ${declared}
             /std/print("held")
             "#,
@@ -389,9 +389,9 @@ fn a_type_named_only_by_what_is_filled_in_is_refused_with_the_way_out() {
     };
 
     for declared in [
-        "let T: Type = hold(val); let val(a: T) -> T => val(a);",
-        "let T: Type = let _f = (x: T) => x; Nat;",
-        "let T: Type = hold(val); let U: Type = T; let val(a: U) -> U => val(a);",
+        "def T: Type = hold(val); def val(a: T) -> T => val(a);",
+        "def T: Type = let _f = (x: T) => x; Nat;",
+        "def T: Type = hold(val); def U: Type = T; def val(a: U) -> U => val(a);",
     ] {
         let report = error(&program(declared));
         assert!(
@@ -403,9 +403,9 @@ fn a_type_named_only_by_what_is_filled_in_is_refused_with_the_way_out() {
         );
     }
     for declared in [
-        "let T: Type = T;",
-        "let T: Type = hold(@List(T), []);",
-        "let T: Type = {hold(val), T}; let val(a: T) -> T => val(a);",
+        "def T: Type = T;",
+        "def T: Type = hold(@List(T), []);",
+        "def T: Type = {hold(val), T}; def val(a: T) -> T => val(a);",
     ] {
         let report = error(&program(declared));
         assert!(
@@ -415,8 +415,8 @@ fn a_type_named_only_by_what_is_filled_in_is_refused_with_the_way_out() {
     }
 
     for parameter in [
-        "let T(_n: Nat) -> Type => hold(val); let val(a: T(0)) -> T(0) => val(a);",
-        "let T(_n: Nat) -> Type => hold(val); let U: Type = T(0); let val(a: U) -> U => val(a);",
+        "def T(_n: Nat) -> Type => hold(val); def val(a: T(0)) -> T(0) => val(a);",
+        "def T(_n: Nat) -> Type => hold(val); def U: Type = T(0); def val(a: U) -> U => val(a);",
     ] {
         assert_eq!(run(&program(parameter)), b"held", "`{parameter}`");
     }
@@ -432,8 +432,8 @@ fn a_value_read_through_either_call_of_one_function_is_refused() {
         let source = fill!(
             r#"
             use /std/{Nat}
-            let apply(f: () -> Nat) -> Nat => f();
-            let n: Nat = ${value};
+            def apply(f: () -> Nat) -> Nat => f();
+            def n: Nat = ${value};
             /std/print(Nat/to_str(n))
             "#,
             value

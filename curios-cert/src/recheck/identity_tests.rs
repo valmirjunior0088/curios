@@ -42,7 +42,7 @@ fn a_definition_mentioning_a_free_local_is_refused() {
     for index in COLLIDING {
         let verdicts = text_refusals(&fill!(
             r#"
-let /held: (x: #NatType) -> #NatType =
+def /held: (x: #NatType) -> #NatType =
     (x: #NatType) => #{binding = Free(${index})} stray;
 "#,
             index
@@ -79,7 +79,7 @@ fn a_stated_value_sort_is_read_by_nothing() {
         ("the wrong sort", "Prop"),
     ] {
         let rechecked = text_certified(&fill!(
-            "#{value_sort = ${stated}}\nlet /held: Type = #NatType;",
+            "#{value_sort = ${stated}}\ndef /held: Type = #NatType;",
             stated
         ));
         assert_eq!(rechecked.refusals(), Vec::new(), "{said}");
@@ -116,12 +116,12 @@ fn an_entry_mentioning_a_free_local_is_refused() {
 #[test]
 fn a_definition_position_holding_a_loose_bound_variable_is_refused() {
     for (position, text) in [
-        ("a body", "let /held: #NatType = #{binding = Bound(0)} _;"),
-        ("a type", "let /held: #{binding = Bound(0)} _ = #NatType;"),
+        ("a body", "def /held: #NatType = #{binding = Bound(0)} _;"),
+        ("a type", "def /held: #{binding = Bound(0)} _ = #NatType;"),
         // `let x : Nat = 0; <index 1>`: the block binds one binder and its tail reaches past it, which is why the tail's own arity is no answer to this.
         (
             "a body past a binder",
-            "let /held: #NatType =\n    let x: #NatType = 0;\n    #{binding = Bound(0)} _;",
+            "def /held: #NatType =\n    let x: #NatType = 0;\n    #{binding = Bound(0)} _;",
         ),
     ] {
         let verdicts = text_refusals(text);

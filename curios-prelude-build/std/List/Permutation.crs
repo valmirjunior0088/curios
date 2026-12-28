@@ -23,19 +23,19 @@ end
 pub use Permutation/*
 
 --- Every list is a rearrangement of itself.
-pub let refl(@T: Type, l: List(T)) -> Permutation()(l, l) =>
+pub def refl(@T: Type, l: List(T)) -> Permutation()(l, l) =>
     match l
     | [] => Permutation/nil()
     | [_, ..t] => Permutation/skip(refl(t))
     end;
 
 --- Equal lists are rearrangements of each other.
-pub let of_eq(@T: Type, @l: List(T), @m: List(T), e: Eq()(l, m)) -> Permutation()(l, m) =>
+pub def of_eq(@T: Type, @l: List(T), @m: List(T), e: Eq()(l, m)) -> Permutation()(l, m) =>
     let refl() = e;
     refl(l);
 
 --- A permutation read the other way.
-pub let sym(@T: Type, @l: List(T), @m: List(T), p: Permutation()(l, m)) -> Permutation()(m, l) =>
+pub def sym(@T: Type, @l: List(T), @m: List(T), p: Permutation()(l, m)) -> Permutation()(m, l) =>
     match p
     | nil() => Permutation/nil()
     | skip(rest) => Permutation/skip(sym(rest))
@@ -44,7 +44,7 @@ pub let sym(@T: Type, @l: List(T), @m: List(T), p: Permutation()(l, m)) -> Permu
     end;
 
 --- A permutation behind a shared prefix.
-pub let prefixed(
+pub def prefixed(
     @T: Type,
     prefix: List(T),
     @l: List(T),
@@ -57,7 +57,7 @@ pub let prefixed(
     end;
 
 --- A permutation ahead of a shared suffix.
-pub let suffixed(
+pub def suffixed(
     @T: Type,
     suffix: List(T),
     @l: List(T),
@@ -72,7 +72,7 @@ pub let suffixed(
     end;
 
 --- An element behind a run, moved to its front.
-pub let fronted(
+pub def fronted(
     @T: Type,
     y: T,
     run: List(T),
@@ -84,7 +84,7 @@ pub let fronted(
     end;
 
 --- A member of a list is a member of its permutation.
-pub let member(
+pub def member(
     @T: Type,
     @z: T,
     @l: List(T),

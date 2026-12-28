@@ -31,7 +31,7 @@ fn distinct_constructors_stay_distinct() {
         )
         .enumerate()
         .map(|(index, (binders, equation))| {
-            format!("let absurd{index}({binders}, p: {equation}) -> Nat => match p end;")
+            format!("def absurd{index}({binders}, p: {equation}) -> Nat => match p end;")
         })
         .collect::<Vec<_>>();
     let source = format!("{IMPORTS}\n{}\nIo/pure(())", items.join("\n"));
@@ -45,7 +45,7 @@ fn distinct_constructors_stay_distinct() {
     }
 
     let control = format!(
-        "{IMPORTS}\nlet unrefuted(x: Nat, p: Eq()(x, 1)) -> Nat => match p end;\nIo/pure(())"
+        "{IMPORTS}\ndef unrefuted(x: Nat, p: Eq()(x, 1)) -> Nat => match p end;\nIo/pure(())"
     );
     let refusal = typecheck(&control).expect_err("an equation that may hold still demands its arm");
     assert!(refusal.contains("no arm matches `refl()`"), "{refusal}");

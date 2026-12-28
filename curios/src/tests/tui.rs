@@ -15,7 +15,7 @@ fn a_palette_index_past_the_sixteen_is_refused() {
     let source = r#"
         use /std/{Tui}
         use /std/Tui/{Color}
-        let picked: Color = Color/ansi(16);
+        def picked: Color = Color/ansi(16);
         /std/print("unreachable")
         "#;
 
@@ -49,7 +49,7 @@ fn a_session_switches_the_terminal_and_restores_it_in_reverse() {
         r#"
         use /std/{Str, Io, Show, Tui}
         use /std/Tui/{Session}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let outcome = Io/Try/run(Io/Try/scope((scope) => let s = Session/open(scope)!; Io/Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
@@ -83,7 +83,7 @@ fn a_session_sets_up_what_the_terminal_confirmed() {
         r#"
         use /std/{Str, Io, Show, Tui}
         use /std/Tui/{Session}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let outcome = Io/Try/run(Io/Try/scope((scope) => let s = Session/open(scope)!; Io/Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
@@ -111,7 +111,7 @@ fn a_session_without_a_terminal_is_refused_before_anything_is_written() {
         r#"
         use /std/{Str, Io, Show, Tui}
         use /std/Tui/{Session}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let outcome = Io/Try/run(Io/Try/scope((scope) => let s = Session/open(scope)!; Io/Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
@@ -179,7 +179,7 @@ const READING_PROGRAM: &str = r#"
     use /std/{Str, List, Io, print}
     use /std/ops/{Monad}
     use /std/Tui/{Session, Input}
-    let told(event: Input) -> Str =>
+    def told(event: Input) -> Str =>
         match event
         | paste(told) =>
             match told
@@ -192,7 +192,7 @@ const READING_PROGRAM: &str = r#"
         | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
         | _ => "other"
         end;
-    let reads(s: Session) -> Io/Try(Io/Error, {}) =>
+    def reads(s: Session) -> Io/Try(Io/Error, {}) =>
         let read = Session/read(s)!;
         match read
         | none() => Monad/lift(print(" closed"))
@@ -200,7 +200,7 @@ const READING_PROGRAM: &str = r#"
             let _ = print(Str/concat(" ", Str/join(List/map(events, told), ",")))!;
             reads(s)
         end;
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let _ = Io/Try/run(Io/Try/scope((scope) =>
             let s = Session/open(scope)!;
             let _ = print("reads")!;
@@ -286,7 +286,7 @@ fn a_release_drops_what_no_read_has_decoded() {
         use /std/{Str, List, Io, print}
         use /std/ops/{Monad}
         use /std/Tui/{Session, Input}
-        let told(event: Input) -> Str =>
+        def told(event: Input) -> Str =>
             match event
             | paste(begun()) => "begun"
             | paste(piece(_)) => "piece"
@@ -295,7 +295,7 @@ fn a_release_drops_what_no_read_has_decoded() {
             | key(_) => "key"
             | _ => "other"
             end;
-        let reads(s: Session) -> Io/Try(Io/Error, {}) =>
+        def reads(s: Session) -> Io/Try(Io/Error, {}) =>
             let read = Session/read(s)!;
             match read
             | none() => Monad/lift(print("{closed}"))
@@ -304,7 +304,7 @@ fn a_release_drops_what_no_read_has_decoded() {
                 let () = Session/release(s, Io/pure(()))!;
                 reads(s)
             end;
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let _ = Io/Try/run(Io/Try/scope((scope) =>
                 let s = Session/open(scope)!;
                 reads(s)))!;
@@ -389,7 +389,7 @@ const DROPPING_PROGRAM: &str = r#"
     use /std/ops/{Monad}
     use /std/time/{Duration}
     use /std/Tui/{Session, Input}
-    let told(event: Input) -> Str =>
+    def told(event: Input) -> Str =>
         match event
         | paste(told) =>
             match told
@@ -401,7 +401,7 @@ const DROPPING_PROGRAM: &str = r#"
         | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
         | _ => "other"
         end;
-    let reads(s: Session) -> Io/Try(Io/Error, {}) =>
+    def reads(s: Session) -> Io/Try(Io/Error, {}) =>
         let next = Io/timeout(Duration/of_millis(16), Io/Try/run(Session/read(s)))!;
         match next
         | none() =>
@@ -414,7 +414,7 @@ const DROPPING_PROGRAM: &str = r#"
             let _ = print(Str/concat(" ", Str/join(List/map(events, told), ",")))!;
             reads(s)
         end;
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let _ = Io/Try/run(Io/Try/scope((scope) =>
             let s = Session/open(scope)!;
             let _ = print("reads")!;
@@ -503,7 +503,7 @@ fn a_session_remembers_what_it_drew_and_the_size_it_was_told() {
         r#"
         use /std/{Nat, Io, print}
         use /std/Tui/{Session, View}
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let outcome = Io/Try/run(Io/Try/scope((scope) =>
                 let s = Session/open(scope)!;
                 let _ = Session/draw(s, View/fit(View/blank(4, 2), 4, 2))!;
@@ -540,7 +540,7 @@ fn resize_events_update_the_drawing_session_before_rendering() {
         r#"
         use /std/{Nat, Tui, Io, print}
         use /std/Tui/{View, Directive}
-        let app: Tui(Nat, Nat) = Tui {
+        def app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(resize(size)) => match size.w == 8
@@ -551,7 +551,7 @@ fn resize_events_update_the_drawing_session_before_rendering() {
                 end,
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
@@ -569,12 +569,12 @@ fn resize_events_update_the_drawing_session_before_rendering() {
 const IDLE_PROGRAM: &str = r#"
     use /std/{Nat, Show, Tui, Io, print}
     use /std/Tui/{View, Directive}
-    let app: Tui(Nat, Nat) = Tui {
+    def app: Tui(Nat, Nat) = Tui {
         init = (0, Directive/none()),
         update(model, event) => (model, Directive/none()),
         view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
     };
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let result = Io/Try/run(Tui/main(app))!;
         print(match result | success(_) => "quit" | failure(e) => Show/show(e) end);
     program()
@@ -632,10 +632,10 @@ fn a_program_outlives_the_end_of_its_input() {
         use /std/{Nat, Tui, Io, print}
         use /std/time/{Duration}
         use /std/Tui/{View, Directive}
-        let later() -> Io(Nat) =>
+        def later() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_millis(300))!;
             Io/pure(7);
-        let app: Tui(Nat, Nat) = Tui {
+        def app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/perform(later())),
             update(model, event) => match event
                 | custom(n) => (n, Directive/quit())
@@ -643,7 +643,7 @@ fn a_program_outlives_the_end_of_its_input() {
                 end,
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
@@ -667,10 +667,10 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
         r#"
         use /std/{Nat, Tui, Io, print}
         use /std/Tui/{View, Directive}
-        let save() -> Io(Nat) =>
+        def save() -> Io(Nat) =>
             let _ = print("saved")!;
             Io/pure(1);
-        let app: Tui(Nat, Nat) = Tui {
+        def app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(key(_)) => (model, Directive/batch([Directive/perform(save()), Directive/quit()]))
@@ -678,7 +678,7 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
                 end,
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(_) => "/quit" | failure(_) => "/failed" end);
         program()
@@ -700,7 +700,7 @@ fn a_directive_s_work_writes_to_a_file_open_around_the_loop() {
         use /std/{File, Path, Str, Nat, Tui, Io}
         use /std/Tui/{View, Directive}
         use /std/ops/{Monad}
-        let program() -> Io/Try(Io/Error, Nat) =>
+        def program() -> Io/Try(Io/Error, Nat) =>
             Io/Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
                 let save() -> Io(Nat) =>
@@ -751,10 +751,10 @@ fn a_release_gives_the_terminal_back_around_its_action() {
         r#"
         use /std/{Nat, Tui, Io, print}
         use /std/Tui/{View, Directive}
-        let outside() -> Io(Nat) =>
+        def outside() -> Io(Nat) =>
             let _ = print("outside")!;
             Io/pure(5);
-        let app: Tui(Nat, Nat) = Tui {
+        def app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(key(k)) => match k.code
@@ -769,7 +769,7 @@ fn a_release_gives_the_terminal_back_around_its_action() {
                 end,
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
@@ -805,13 +805,13 @@ fn a_release_cut_where_its_action_waits_takes_the_terminal_again() {
         use /std/{Io, Show, print}
         use /std/time/{Duration}
         use /std/Tui/{Session, Style, View}
-        let session(scope: Io/Scope) -> Io/Try(Io/Error, {}) =>
+        def session(scope: Io/Scope) -> Io/Try(Io/Error, {}) =>
             let s = Session/open(scope)!;
             let view = View/fit(View/text(Style/plain, "ab"), 4, 2);
             let () = Session/draw(s, view)!;
             let _ = Io/timeout(Duration/of_secs(1), Io/Try/run(Session/release(s, ${action})))!;
             Session/draw(s, view);
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             match Io/Try/run(Io/Try/scope(session))!
             | success(()) => Io/pure(())
             | failure(e) => print(Show/show(e))
@@ -846,8 +846,8 @@ fn every_answer_of_three_hundred_released_actions_reaches_update_in_order() {
         r#"
         use /std/{Nat, List, Tui, Io, print}
         use /std/Tui/{View, Directive}
-        let count: Nat = 300;
-        let app: Tui(Nat, Nat) = Tui {
+        def count: Nat = 300;
+        def app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/batch(List/map(List/range(0, count), (i) => Directive/release(Io/pure(i))))),
             update(model, event) => match event
                 | custom(n) => match n == model
@@ -858,7 +858,7 @@ fn every_answer_of_three_hundred_released_actions_reaches_update_in_order() {
                 end,
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
@@ -884,7 +884,7 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
         r#"
         use /std/{Nat, Tui, Io, print}
         use /std/Tui/{View, Directive}
-        let app: Tui(Nat, Nat) = Tui {
+        def app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(resize(size)) => (size.w, Directive/quit())
@@ -892,7 +892,7 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
                 end,
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
-        let program() -> Io({}) =>
+        def program() -> Io({}) =>
             let result = Io/Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
@@ -926,16 +926,16 @@ const PICKER_PROGRAM: &str = r#"
         focus: Focus(Part),
     }
 
-    let fruit: List(Str) = ["apple", "banana", "blueberry", "cherry"];
+    def fruit: List(Str) = ["apple", "banana", "blueberry", "cherry"];
 
-    let matching(f: Field) -> Listing(Str) =>
+    def matching(f: Field) -> Listing(Str) =>
         Listing/of(List/filter(fruit, (s: Str) => Str/starts_with(s, f.text)));
 
-    let save(chosen: Option(Str)) -> Io(Nat) =>
+    def save(chosen: Option(Str)) -> Io(Nat) =>
         let _ = print(Str/concat("saved ", Option/unwrap_or(chosen, "nothing")))!;
         Io/pure(0);
 
-    let reacted(m: Model, k: Key) -> {Model, Directive(Nat)} =>
+    def reacted(m: Model, k: Key) -> {Model, Directive(Nat)} =>
         match
         | k.code == Key/Code/tab() => (Model { ..m, focus = Focus/handle(m.focus, k) }, Directive/none())
         | k.ctrl && k.code == Key/Code/char('s') =>
@@ -946,9 +946,9 @@ const PICKER_PROGRAM: &str = r#"
         | _ => (Model { ..m, listing = Listing/handle(m.listing, k, 3) }, Directive/none())
         end;
 
-    let marked: Style = Style { ..Style/plain, reverse = true };
+    def marked: Style = Style { ..Style/plain, reverse = true };
 
-    let app: Tui(Model, Nat) =
+    def app: Tui(Model, Nat) =
         Tui {
             init = (
                 Model { field = Field/empty, listing = matching(Field/empty), focus = Focus/of(Part/filter(), [Part/items()]) },
@@ -964,7 +964,7 @@ const PICKER_PROGRAM: &str = r#"
                     (Pane/Constraint/fill(1), Pane/border(Style/plain, "fruit", Listing/view(model.listing, (s: Str) => s, Style/plain, marked)))]),
         };
 
-    let program() -> Io({}) =>
+    def program() -> Io({}) =>
         let result = Io/Try/run(Tui/main(app))!;
         print(match result | success(m) => Str/concat(" with ", m.field.text) | failure(_) => " failed" end);
     program()

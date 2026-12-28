@@ -6,7 +6,7 @@ struct Runner: Type {
     go: (Nat, Nat, Nat, Nat, Nat, Nat) -> False,
 }
 
-let run(e: (Nat, Nat, Nat, Nat, Nat) -> False) -> Runner =>
+def run(e: (Nat, Nat, Nat, Nat, Nat) -> False) -> Runner =>
     Runner {
         go(n, a, b, c, d, f) =>
             match n
@@ -18,10 +18,10 @@ let run(e: (Nat, Nat, Nat, Nat, Nat) -> False) -> Runner =>
                 end
             end };
 
-let drive(r: Runner, n: Nat) -> False =>
+def drive(r: Runner, n: Nat) -> False =>
     r.go(n, n, n, n, n, n);
 
-let spin(n: Nat) -> False =>
+def spin(n: Nat) -> False =>
     drive(run((x, _, _, _, _) => spin(x)), n);
 
 spin(0)

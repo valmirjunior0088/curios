@@ -7,21 +7,21 @@ use /std/Bool/{True, Holds}
 --- A magnitude widened back is the integer it was taken of, where that is zero or above.
 ---
 --- Conversion takes no step of it past the two forms, so in an arm of a match on `+0 <= a` as under a hypothesis of it a proof takes this lemma.
-pub let of_non_neg(a: Int, p: Int/NonNeg(a)) -> Eq()(Int/of_nat(abs(a)), a) =>
+pub def of_non_neg(a: Int, p: Int/NonNeg(a)) -> Eq()(Int/of_nat(abs(a)), a) =>
     match Int/view(a)
     | nonneg(_) => Eq/refl()
     | neg(_) => match p end
     end;
 
 --- A magnitude widened back is the negation of the integer it was taken of, where that is below zero.
-pub let of_neg(a: Int, p: Holds(a < +0)) -> Eq()(Int/of_nat(abs(a)), +0 - a) =>
+pub def of_neg(a: Int, p: Holds(a < +0)) -> Eq()(Int/of_nat(abs(a)), +0 - a) =>
     match Int/view(a)
     | nonneg(_) => match p end
     | neg(_) => Eq/refl()
     end;
 
 --- The magnitude of an integer that is not zero is above zero.
-pub let positive(a: Int, p: Int/NonZero(a)) -> Holds(0 < abs(a)) =>
+pub def positive(a: Int, p: Int/NonZero(a)) -> Holds(0 < abs(a)) =>
     match Int/view(a)
     | nonneg(n) =>
         match n
@@ -32,12 +32,12 @@ pub let positive(a: Int, p: Int/NonZero(a)) -> Holds(0 < abs(a)) =>
     end;
 
 --- The magnitude of a negated natural is the natural: `abs(+0 - of_nat(n))` is `n`.
-pub let of_negated(n: Nat) -> Eq()(abs(+0 - Int/of_nat(n)), n) =>
+pub def of_negated(n: Nat) -> Eq()(abs(+0 - Int/of_nat(n)), n) =>
     match n | 0 | _ + 1 => Eq/refl() end;
 
 -- By [`Int/view`] of each operand, whose product is a widened natural or the negation of one.
 --- The magnitude of a product is the product of the magnitudes.
-pub let of_mul(a: Int, b: Int) -> Eq()(abs(a * b), abs(a) * abs(b)) =>
+pub def of_mul(a: Int, b: Int) -> Eq()(abs(a * b), abs(a) * abs(b)) =>
     match (Int/view(a), Int/view(b))
     | (nonneg(_), nonneg(_)) | (neg(_), neg(_)) => Eq/refl()
     | (nonneg(m), neg(n)) => of_negated(m * (n + 1))

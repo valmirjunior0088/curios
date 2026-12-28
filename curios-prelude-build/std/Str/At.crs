@@ -7,7 +7,7 @@ use /std/Bool/{True, Holds}
 --- Whether a character may begin at the front of `rest`: it is empty, or its first byte continues none.
 ---
 --- One byte decides it, which keeps a position cheap to check. One byte suffices because UTF-8 self-synchronizes: valid text cut where a character may begin is valid on both sides, as `Str/Valid/before` and `Str/Valid/after` prove.
-pub let starts(rest: Bytes) -> Bool =>
+pub def starts(rest: Bytes) -> Bool =>
     match rest
     | 0x[] => true
     | 0x[h, .._] => Bool/not(utf8/continues(h))
@@ -24,7 +24,7 @@ pub struct At(s: Str): pub Type {
 }
 
 --- The start of `s`.
-pub let start(s: Str) -> At(s) =>
+pub def start(s: Str) -> At(s) =>
     At {
         offset = 0,
         @boundary =
@@ -33,14 +33,14 @@ pub let start(s: Str) -> At(s) =>
             end };
 
 --- The end of `s`, past its last character.
-pub let finish(s: Str) -> At(s) =>
+pub def finish(s: Str) -> At(s) =>
     At {
         offset = Bytes/length(s.bytes),
         @boundary =
             match Eq/sym(Bytes/drop/all(s.bytes)) | refl() => True/qed() end };
 
 --- The position `k` bytes into `s`, where `k` is known to lie within it and a character to begin there. Both discharge by reduction at a literal.
-pub let of_offset(
+pub def of_offset(
     s: Str,
     k: Nat,
     @within: Holds(k <= Bytes/length(s.bytes)),
@@ -49,18 +49,18 @@ pub let of_offset(
     At { offset = k };
 
 --- The position `k` bytes into `s`, or `none` when `k` is past the end or inside a character. Decided by the one byte at `k`.
-pub let try_of_offset(s: Str, k: Nat) -> Option(At(s)) =>
+pub def try_of_offset(s: Str, k: Nat) -> Option(At(s)) =>
     match Bool/holds(k <= Bytes/length(s.bytes))
     | some(within), starts(Bytes/drop(s.bytes, k, @within)) => Option/some(At { offset = k })
     | _ => Option/none()
     end;
 
 --- The byte offset of `at`.
-pub let to_offset(@s: Str, at: At(s)) -> Nat =>
+pub def to_offset(@s: Str, at: At(s)) -> Nat =>
     at.offset;
 
 --- A position in the text after `at` as the position in `s` it is.
-pub let of_after(s: Str, at: At(s), p: At(Str/after(s, at))) -> At(s) =>
+pub def of_after(s: Str, at: At(s), p: At(Str/after(s, at))) -> At(s) =>
     let left = Bytes/drop/length(s.bytes, at.offset, @at.within);
     let within: Holds(at.offset + p.offset <= Bytes/length(s.bytes)) = prove();
     At {
@@ -73,7 +73,7 @@ pub let of_after(s: Str, at: At(s), p: At(Str/after(s, at))) -> At(s) =>
 
 -- The boundary is `p`'s own once the offset is read back: the text after `at`, dropped by `p.offset - at.offset`, is `s` dropped by `at.offset + (p.offset - at.offset)`, as a drop of a drop is, which is `p.offset` because `at` comes first.
 --- A position at or after `at` as the position in the text after `at` it is: [`of_after`] read backwards.
-pub let to_after(
+pub def to_after(
     s: Str,
     at: At(s),
     p: At(s),
@@ -89,7 +89,7 @@ pub let to_after(
             end };
 
 --- How many bytes continuing a character open `rest`.
-let run(rest: Bytes) -> Nat =>
+def run(rest: Bytes) -> Nat =>
     match rest
     | 0x[h, ..t], utf8/continues(h) => run(t) + 1
     | _ => 0
@@ -97,7 +97,7 @@ let run(rest: Bytes) -> Nat =>
 
 -- Not grouped with `run_starts`: a group's signatures elaborate together, and `run_starts` would read this bound before its comparison is settled.
 --- The continuing bytes that open `rest` lie within it.
-let run_within(rest: Bytes) -> Holds(run(rest) <= Bytes/length(rest)) =>
+def run_within(rest: Bytes) -> Holds(run(rest) <= Bytes/length(rest)) =>
     match rest
     | 0x[] => True/qed()
     | 0x[h, ..t] =>
@@ -108,7 +108,7 @@ let run_within(rest: Bytes) -> Holds(run(rest) <= Bytes/length(rest)) =>
     end;
 
 --- Past the continuing bytes that open `rest`, a character may begin.
-let run_starts(rest: Bytes) -> Holds(starts(Bytes/drop(rest, run(rest), @run_within(rest)))) =>
+def run_starts(rest: Bytes) -> Holds(starts(Bytes/drop(rest, run(rest), @run_within(rest)))) =>
     match rest
     | 0x[] => True/qed()
     | 0x[h, ..t] =>
@@ -119,7 +119,7 @@ let run_starts(rest: Bytes) -> Holds(starts(Bytes/drop(rest, run(rest), @run_wit
     end;
 
 --- The position past the first character of `rest`, its lead and the bytes continuing it, and the proof that it lies past. The character is not decoded: the one-byte rule is all a step needs.
-let hop(
+def hop(
     rest: Str,
     some: Holds(0 < Bytes/length(rest.bytes)),
 ) -> {past: At(rest), progress: Holds(0 < past.offset)} =>
@@ -132,14 +132,14 @@ let hop(
     end;
 
 --- The first character of valid bytes that hold one.
-let lead(@b: Bytes, v: Str/Valid(b), some: Holds(0 < Bytes/length(b))) -> Char =>
+def lead(@b: Bytes, v: Str/Valid(b), some: Holds(0 < Bytes/length(b))) -> Char =>
     match b
     | 0x[] => match some end
     | 0x[c, ..t] => Str/Valid/decode_head(c, @t, v)
     end;
 
 --- The position past the character at `at`, found without decoding it, and the proof that it lies past — what a walk forward recurs with, through [`forward`].
-pub let skip(
+pub def skip(
     s: Str,
     at: At(s),
     @here: Holds(at.offset < Bytes/length(s.bytes)),
@@ -169,7 +169,7 @@ pub struct Prev(@s: Str, at: At(s)): pub Type {
 }
 
 --- The character at `at` and the position past it.
-pub let next(s: Str, at: At(s), @here: Holds(at.offset < Bytes/length(s.bytes))) -> Next(at) =>
+pub def next(s: Str, at: At(s), @here: Holds(at.offset < Bytes/length(s.bytes))) -> Next(at) =>
     let left = Bytes/drop/length(s.bytes, at.offset, @at.within);
     let stepped = skip(s, at, @here);
     Next {
@@ -178,14 +178,14 @@ pub let next(s: Str, at: At(s), @here: Holds(at.offset < Bytes/length(s.bytes)))
         @progress = stepped.progress };
 
 --- The character at `at` and the position past it, or `none` at the end of `s`.
-pub let try_next(s: Str, at: At(s)) -> Option(Next(at)) =>
+pub def try_next(s: Str, at: At(s)) -> Option(Next(at)) =>
     match at.offset < Bytes/length(s.bytes)
     | true => Option/some(next(s, at))
     | false => Option/none()
     end;
 
 --- The last position of `s` at or before offset `k`, which a byte that does not continue a character marks within three bytes of valid text.
-let floor(
+def floor(
     s: Str,
     k: Nat,
     within: Holds(k <= Bytes/length(s.bytes)),
@@ -202,7 +202,7 @@ let floor(
     end;
 
 --- The character before `at` and the position before it.
-pub let prev(s: Str, at: At(s), @here: Holds(0 < at.offset)) -> Prev(at) =>
+pub def prev(s: Str, at: At(s), @here: Holds(0 < at.offset)) -> Prev(at) =>
     match at.offset
     | 0 => match here end
     | j + 1 =>
@@ -215,14 +215,14 @@ pub let prev(s: Str, at: At(s), @here: Holds(0 < at.offset)) -> Prev(at) =>
     end;
 
 --- The character before `at` and the position before it, or `none` at the start of `s`.
-pub let try_prev(s: Str, at: At(s)) -> Option(Prev(at)) =>
+pub def try_prev(s: Str, at: At(s)) -> Option(Prev(at)) =>
     match 0 < at.offset
     | true => Option/some(prev(s, at))
     | false => Option/none()
     end;
 
 --- The position past the extended grapheme cluster that begins at `at`, with the proof that it is past. A cluster is what a reader sees as one character, and may be several characters of `s`: a letter and its marks, an emoji sequence, a flag. Boundaries follow UAX #29, over the Unicode Character Database the toolchain pins.
-pub let next_grapheme(
+pub def next_grapheme(
     s: Str,
     at: At(s),
     @here: Holds(at.offset < Bytes/length(s.bytes)),
@@ -255,7 +255,7 @@ pub let next_grapheme(
         grapheme/opening(opening));
 
 --- The position past the extended grapheme cluster that begins at `at` and the proof that it lies past, or `none` at the end of `s`.
-pub let try_next_grapheme(
+pub def try_next_grapheme(
     s: Str,
     at: At(s),
 ) -> Option({past: At(s), progress: Holds(at.offset < past.offset)}) =>
@@ -265,7 +265,7 @@ pub let try_next_grapheme(
     end;
 
 --- The position where the extended grapheme cluster before `at` begins, with the proof that it is before, or `none` at the start of `s`. A boundary depends on the text before it, so the clusters are walked from the start of `s`: the cost grows with `at`'s offset.
-pub let try_prev_grapheme(
+pub def try_prev_grapheme(
     s: Str,
     at: At(s),
 ) -> Option({before: At(s), progress: Holds(before.offset < at.offset)}) =>
@@ -286,7 +286,7 @@ pub let try_prev_grapheme(
 --- A total walk forward through the positions of `s`. `step` computes `P(at)` and may continue at any later position, given the proof that it is later, which [`next`] and [`skip`] return. The walk needs no recursion of its own, so it also reduces inside a type.
 ---
 --- Use it when the walk must stop at every position, as grapheme breaking does. A walk that only stops where a predicate fails is cheaper as [`Str/span`], which reads bytes and builds one position at the end.
-pub let forward(
+pub def forward(
     @s: Str,
     P: (At(s)) -> Type,
     step: (at: At(s), again: (p: At(s), progress: Holds(at.offset < p.offset)) -> P(p)) -> P(at),
@@ -299,7 +299,7 @@ pub let forward(
         at);
 
 --- Recursion back through the positions of `s`: `step` may recur at any position before `at`, with the proof that it lies before, which is what [`prev`] answers. [`forward`] read the other way, the offset itself the measure that descends.
-pub let backward(
+pub def backward(
     @s: Str,
     P: (At(s)) -> Type,
     step: (at: At(s), again: (p: At(s), progress: Holds(p.offset < at.offset)) -> P(p)) -> P(at),
@@ -308,7 +308,7 @@ pub let backward(
     Nat/descend((p: At(s)) => p.offset, P, step, at);
 
 --- An offset within `a` is within `a` followed by `rest`, a concatenation being as long as both.
-let within_left(
+def within_left(
     a: Bytes,
     rest: Bytes,
     k: Nat,
@@ -318,7 +318,7 @@ let within_left(
     prove();
 
 --- A position in `a` stays one with `rest` appended, when a character may begin at the front of `rest`.
-let starts_before(
+def starts_before(
     @a: Bytes,
     rest: Bytes,
     k: Nat,
@@ -342,7 +342,7 @@ let starts_before(
     end;
 
 --- A position in `s` as the position it is in `s` followed by `t`.
-pub let of_left(s: Str, t: Str, at: At(s)) -> At(Str/concat(s, t)) =>
+pub def of_left(s: Str, t: Str, at: At(s)) -> At(Str/concat(s, t)) =>
     At {
         offset = at.offset,
         @within = within_left(s.bytes, t.bytes, at.offset, at.within),
@@ -356,7 +356,7 @@ pub let of_left(s: Str, t: Str, at: At(s)) -> At(Str/concat(s, t)) =>
                 Str/Valid/begins(t.valid)) };
 
 --- A position in `t` as the position it is in `s` followed by `t`.
-pub let of_right(s: Str, t: Str, at: At(t)) -> At(Str/concat(s, t)) =>
+pub def of_right(s: Str, t: Str, at: At(t)) -> At(Str/concat(s, t)) =>
     At {
         offset = Bytes/length(s.bytes) + at.offset,
         @within = Bytes/drop/fits(s.bytes, t.bytes, at.offset, @at.within),
@@ -366,7 +366,7 @@ pub let of_right(s: Str, t: Str, at: At(t)) -> At(Str/concat(s, t)) =>
             end };
 
 -- Two positions of one offset are one, their bound and their boundary being proofs. `Eql/Lawful`'s law and `Ord`'s both read it, each from its own equation of the offsets.
-let eq_of_offset(@s: Str, a: At(s), b: At(s), offset: Eq()(a.offset, b.offset)) -> Eq()(a, b) =>
+def eq_of_offset(@s: Str, a: At(s), b: At(s), offset: Eq()(a.offset, b.offset)) -> Eq()(a, b) =>
     let refl() = offset;
     Eq/refl();
 

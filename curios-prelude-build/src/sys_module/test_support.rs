@@ -9,13 +9,13 @@ use {
 /// The `/std` of [`prelude_fixture`].
 const FIXTURE_STD: &str = r#"
     pub mod Str {
-        pub let Valid : Type = Type;
+        pub def Valid : Type = Type;
     }
     pub mod Nat {
-        pub let Nat : Type = Type;
-        pub let add : Type = Type;
+        pub def Nat : Type = Type;
+        pub def add : Type = Type;
     }
-    pub use Nat/{let Nat}
+    pub use Nat/{def Nat}
     pub mod Bool {
         pub use /sys/Bool/{True}
     }

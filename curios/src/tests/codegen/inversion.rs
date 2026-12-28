@@ -14,9 +14,9 @@ const PROGRAM: &str = r#"
     use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt, Bytes, Flt}
     use /std/Tui/{Style, Frame, View}
     use /std/http/{Url, Field}
-    let power_of_ten(n: Nat) -> Flt =>
+    def power_of_ten(n: Nat) -> Flt =>
         match n | 0 => +1.0 | k + 1 => power_of_ten(k) * +10.0 end;
-    let execute() -> Io/Try(Str, {}) =>
+    def execute() -> Io/Try(Str, {}) =>
         let arguments = Proc/args()!;
         let bytes = Option/to_result(List/first(arguments), "no input")!;
         let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
@@ -123,10 +123,10 @@ fn a_recursion_a_conjunction_closes_runs_no_level_past_the_one_that_decides() {
         let (anf, _) = optimized(&fill!(
             r#"
             use /std/{Nat, List, Bool, Io, Proc, print}
-            let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
-            let turned(a: Bool, b: Bool) -> Bool => match a | true => Bool/not(b) | false => Bool/not(b) end;
-            let held(n: Nat, a: Nat) -> Bool => match n | 0 => true | m + 1 => ${closed} end;
-            let program() -> Io({}) =>
+            def both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+            def turned(a: Bool, b: Bool) -> Bool => match a | true => Bool/not(b) | false => Bool/not(b) end;
+            def held(n: Nat, a: Nat) -> Bool => match n | 0 => true | m + 1 => ${closed} end;
+            def program() -> Io({}) =>
                 let arguments = Proc/args()!;
                 print(Bool/to_str(held(List/length(arguments), 7)));
             program()
@@ -156,7 +156,7 @@ fn a_recursion_copied_for_a_literal_constructor_is_a_loop() {
             | plain(by: Nat)
             | loud(by: Nat)
             end
-            let fold(s: Style, n: Nat) -> Nat =>
+            def fold(s: Style, n: Nat) -> Nat =>
                 match n
                 | 0 => 1
                 | p + 1 =>
@@ -166,7 +166,7 @@ fn a_recursion_copied_for_a_literal_constructor_is_a_loop() {
                     | loud(by) => (r * by + 2) % 1000
                     end
                 end;
-            let program() -> Io({}) =>
+            def program() -> Io({}) =>
                 let arguments = Proc/args()!;
                 let count = List/length(arguments);
                 print(Nat/to_str(fold(${style}, count)));
@@ -195,7 +195,7 @@ fn a_recursion_copied_for_one_constructor_answers_another_by_the_original() {
                 | plain(by: Nat)
                 | loud(by: Nat)
                 end
-                let fold(s: Style, n: Nat) -> Nat =>
+                def fold(s: Style, n: Nat) -> Nat =>
                     match n
                     | 0 => 1
                     | p + 1 =>
@@ -205,7 +205,7 @@ fn a_recursion_copied_for_one_constructor_answers_another_by_the_original() {
                         | loud(by) => (r * by + 2) % 1000
                         end
                     end;
-                let program() -> Io({}) =>
+                def program() -> Io({}) =>
                     let arguments = Proc/args()!;
                     print(Nat/to_str(fold(Style/plain(3), List/length(arguments))));
                 program()

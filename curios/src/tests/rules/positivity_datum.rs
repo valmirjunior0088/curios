@@ -57,7 +57,7 @@ fn a_family_counts_its_own_children() {
         r#"
         use /std/{Nat, List}
 
-        let count(@T: Type, l: List(T)) -> Nat =>
+        def count(@T: Type, l: List(T)) -> Nat =>
             match l | [] => 0 | [_, ..t] => count(t) + 1 end;
 
         induct Tree: pub Type
@@ -121,10 +121,10 @@ fn a_type_is_computed_from_how_many_children_a_structure_has() {
                 r#"
         use /std/{{Nat, List, Bool}}
 
-        let More(n: Nat) -> Type =>
+        def More(n: Nat) -> Type =>
             match n | 0 => {{}} | k + 1 => List/Sized(Nat, k) end;
 
-        let Rest(b: Bool, T: Type) -> Type =>
+        def Rest(b: Bool, T: Type) -> Type =>
             match b | true => {{}} | false => T end;
 
         struct Shelf: pub Type {{ kids: List(Shelf), more: {more} }}
@@ -205,7 +205,7 @@ fn the_list_a_length_is_asked_of_is_read_whole() {
 fn a_count_the_walk_does_not_meet_as_a_length_is_refused() {
     for (declared, name, edit) in [
         (
-            "let Tup(n: Nat) -> Type => match n | 0 => {} | k + 1 => {Nat, Tup(k)} end;\n\nstruct Shelf: pub Type { kids: List(Shelf), more: Tup(3) }",
+            "def Tup(n: Nat) -> Type => match n | 0 => {} | k + 1 => {Nat, Tup(k)} end;\n\nstruct Shelf: pub Type { kids: List(Shelf), more: Tup(3) }",
             "/Shelf",
             ("Tup(3)", "Tup(List/length(kids))"),
         ),
@@ -215,7 +215,7 @@ fn a_count_the_walk_does_not_meet_as_a_length_is_refused() {
             ("P(3)", "P(List/length(kids))"),
         ),
         (
-            "let some(@T: Type, b: Bool, x: T) -> List(T) => match b | true => [x] | false => [] end;\n\ninduct Held: pub Type\n| tip()\n| c(b: Bool, x: Held, w: List/Sized(Nat, List/length(some(b, 1))))\nend",
+            "def some(@T: Type, b: Bool, x: T) -> List(T) => match b | true => [x] | false => [] end;\n\ninduct Held: pub Type\n| tip()\n| c(b: Bool, x: Held, w: List/Sized(Nat, List/length(some(b, 1))))\nend",
             "/Held",
             ("some(b, 1)", "some(b, x)"),
         ),
@@ -252,7 +252,7 @@ fn a_proposition_a_stuck_match_computes_over_a_list_is_read_past_its_element() {
         r#"
         use /std/{Nat, List, Option, Bool}
 
-        let Good(@V: Type, r: Option(List(V))) -> Prop =>
+        def Good(@V: Type, r: Option(List(V))) -> Prop =>
             match r | none() => Bool/True | some(l) => Bool/Holds(List/length(l) < 9) end;
 
         struct M(V: Type): pub Type { root: Option(List(V)), @ok: Good(root) }
@@ -298,7 +298,7 @@ fn a_parameter_answering_a_type_is_read_past_in_a_datum() {
         r#"
         use /std/{Nat, Eq}
 
-        pub let Measure(@G: (Nat) -> Type, k: Nat) -> Nat =>
+        pub def Measure(@G: (Nat) -> Type, k: Nat) -> Nat =>
             match k | 0 => 0 | m + 1 => Measure(@G, m) end;
 
         pub struct Fam(F: (Nat) -> Type, n: Nat): pub Type { k: Nat, @ok: Eq()(Measure(@F, k), n) }
@@ -356,7 +356,7 @@ fn a_value_a_proof_casts_to_a_variable_it_equates_with_a_sort_carries_the_type_p
         pub induct E: pub Type
         end
 
-        pub let down(@B: Type, q: Eq()(B, Type), x: B) -> Type =>
+        pub def down(@B: Type, q: Eq()(B, Type), x: B) -> Type =>
             Eq/subst((X: Type) => X, q, x);
 
         pub induct G(B: Type, q: Eq()(B, Type), x: B): pub Type
@@ -388,7 +388,7 @@ fn a_proof_datum_equating_a_variable_with_a_sort_leaves_the_value_it_casts_read(
         | is(): (Type)
         end
 
-        pub let castT(@A: Type, p: IsType(A), x: A) -> Type =>
+        pub def castT(@A: Type, p: IsType(A), x: A) -> Type =>
             match p | is() => x end;
 
         pub induct G(A: Type, p: IsType(A), x: A): pub Type
@@ -415,7 +415,7 @@ fn a_parameter_answering_a_type_read_past_in_a_datum_is_read_where_else_it_stand
         pub induct E: pub Type
         end
 
-        pub let Measure(@G: (Nat) -> Type, k: Nat) -> Nat =>
+        pub def Measure(@G: (Nat) -> Type, k: Nat) -> Nat =>
             match k | 0 => 0 | m + 1 => Measure(@G, m) end;
 
         pub induct G(H: (Nat) -> Type, n: Nat): pub Type
@@ -445,7 +445,7 @@ fn a_family_leaving_its_sort_to_its_caller_is_no_datum_at_a_sort() {
         | none()
         end
 
-        let Unwrap(d: Maybe(Type)) -> Type =>
+        def Unwrap(d: Maybe(Type)) -> Type =>
             match d | some(x) => x | none() => {} end;
 
         induct G(d: Maybe(Type)): pub Type

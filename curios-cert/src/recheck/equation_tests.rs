@@ -4,10 +4,10 @@ use {super::test_support::*, crate::*, curios_common::fill};
 
 /// `G(x) <= 2` names `x`, and the `3` arm of `match x` restates it as `G(3) <= 2`, which names no local and is not recorded: the arm, where `x` is `3` and the guard says `G(3) <= 2` is `true`, is one no reduction takes, since `G(3) <= 2` is `false`. Inside it `Holds(G(3) <= 2)` is asked of `qed`.
 const A_RESTATEMENT_NAMING_NO_LOCAL: &str = r#"
-let /G : (n: #NatType) -> #NatType =
+def /G : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         n;
-let /w : {
+def /w : {
     f: (x: #NatType) -> #BoolType,
     p: /std/Bool/Holds(#NatLe(/G(3), 2))
 } =
@@ -129,7 +129,7 @@ impl Split {
             r#"
             ${PROPOSITIONS}
             ${declared}
-            let /probe : ${binders} -> #{node = InductType} /std/Bool/True() =
+            def /probe : ${binders} -> #{node = InductType} /std/Bool/True() =
                 ${binders} => ${opens}${claimed}${closes};
             /std/Bool/True/qed()
             "#,
@@ -196,7 +196,7 @@ fn a_conversions_answer_through_a_restated_guard_answers_nothing_after_the_split
 #[test]
 fn a_guard_through_a_definition_answers_nothing_after_the_split() {
     Split {
-        declared: "let /G: (u: (e: #NatType) -> #NatType, i: #NatType) -> #NatType = (u: (e: #NatType) -> #NatType, i: #NatType) => #{goal = #NatType} match i | 0 => u(0) | j + 1 => j end;",
+        declared: "def /G: (u: (e: #NatType) -> #NatType, i: #NatType) -> #NatType = (u: (e: #NatType) -> #NatType, i: #NatType) => #{goal = #NatType} match i | 0 => u(0) | j + 1 => j end;",
         guard: "#{goal = #BoolType} match #NatEql(/G((e: #NatType) => h(q, p), 0), 0) | false => k(1) | true => k(0) end",
         ..ON_C
     }
@@ -281,7 +281,7 @@ fn an_arms_own_equation_restated_at_its_index_solution_answers_nothing_after_the
 
 /// The `false` arm of `match g(e)` records `g(e) = false`, under which `h : Holds(g(e))` is `False` and is taken apart by an empty match, and `k` forces `g(e)` as a comparison's operand, the reduction a refused arm is withdrawn by, so the arm reduces `g(e)` to `false` through its equation at both demands. The `true` arm hands `True/qed()` on at `False`.
 const A_REFUSED_ARM_BESIDE_ITS_SIBLINGS_EQUATION: &str = r#"
-let /w : (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))) -> /std/Bool/False =
+def /w : (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))) -> /std/Bool/False =
     (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))) =>
         #{goal = /std/Bool/False} match g(e)
         | false =>
@@ -316,10 +316,10 @@ fn a_refused_arm_is_not_withdrawn_by_its_siblings_equation() {
 
 /// `G(x) < 5` names `x`, and the `0` arm of `match x` restates it as `G(0) < 5`, which names no local and is not recorded; in that arm a `let` holds an applied lambda, a bracket the arm opens and closes, and past it `Holds(m - m == 0)` is typed for `m` a match on the proof `h` that states no instance.
 const A_RESTATEMENT_PAST_A_BRACKET_OF_ITS_ARM: &str = r#"
-let /G : (n: #NatType) -> #NatType =
+def /G : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         n;
-let /f : (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) -> #BoolType =
+def /f : (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) -> #BoolType =
     (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) =>
         #{goal = #BoolType} match #NatLe(#NatAdd(/G(x), 1), 5)
         | false =>
@@ -365,14 +365,14 @@ fn a_restatement_stands_aside_past_the_brackets_its_arm_closes() {
 
 /// The false arm of a `Flt` comparison, typed at its mirror: `/f`'s false arm stands at `/M(false, x, y)`, `Holds(y <= x)`, under the case equation `x < y = false`, and the term the module closes with stands at `/M(#FltLt(+nan.0, 0.0), +nan.0, 0.0)`, which is `Holds(0.0 <= +nan.0)`, `False`.
 const A_FLOAT_COMPARISONS_FALSE_ARM_AT_ITS_MIRROR: &str = r#"
-let /M : (b: #BoolType, x: #FltType, y: #FltType) -> Prop =
+def /M : (b: #BoolType, x: #FltType, y: #FltType) -> Prop =
     (b: #BoolType, x: #FltType, y: #FltType) =>
         #{goal = Prop}
         match b
         | false => /std/Bool/Holds(#FltLe(y, x))
         | true => #{node = InductType} /std/Bool/True()
         end;
-let /f : (x: #FltType, y: #FltType) -> /M(#FltLt(x, y), x, y) =
+def /f : (x: #FltType, y: #FltType) -> /M(#FltLt(x, y), x, y) =
     (x: #FltType, y: #FltType) =>
         #{goal = /M(#FltLt(x, y), x, y)} match #FltLt(x, y)
         | false => /std/Bool/True/qed()
@@ -401,7 +401,7 @@ fn a_float_comparisons_mirror_is_not_read_under_its_false_arm() {
 
 /// `/f`'s goal `/M(i == -1, i == +2)` reduces only where both tests are decided: in each arm of an integer's dispatch, whose scrutinee is its key there, and in the catch-all, where each key's test failed. `qed` checks in all three, so `/f` is admitted, and the term the module closes with is refused at `False` alone.
 const AN_INTEGERS_DISPATCH_UNDER_ITS_KEYS: &str = r#"
-let /M : (a: #BoolType, b: #BoolType) -> Prop =
+def /M : (a: #BoolType, b: #BoolType) -> Prop =
     (a: #BoolType, b: #BoolType) =>
         #{goal = Prop}
         match a
@@ -413,7 +413,7 @@ let /M : (a: #BoolType, b: #BoolType) -> Prop =
             end
         | true => #{node = InductType} /std/Bool/True()
         end;
-let /f : (i: #IntType) -> /M(#IntEql(i, -1), #IntEql(i, +2)) =
+def /f : (i: #IntType) -> /M(#IntEql(i, -1), #IntEql(i, +2)) =
     (i: #IntType) =>
         #{goal = /M(#IntEql(i, -1), #IntEql(i, +2))} match i
         | -1 => /std/Bool/True/qed()
@@ -425,13 +425,13 @@ let /f : (i: #IntType) -> /M(#IntEql(i, -1), #IntEql(i, +2)) =
 
 /// `/pick(b)` is a dispatch on `b` keyed at `0`, stuck where `b` is no literal. In the catch-all of `/past`'s dispatch on `b` the key's test is `false`, so `/pick(b)` takes its own catch-all and `Holds(/pick(b) == 2)` is asked of `qed`; under `/at`'s guard `b == 0` the test is `true`, so it takes the key's arm and `Holds(/pick(b) == 1)` is. Both are admitted, and the term the module closes with is refused at `False` alone.
 const A_DISPATCH_UNDER_ITS_KEYS_TESTS: &str = r#"
-let /pick : (b: #ByteType) -> #NatType =
+def /pick : (b: #ByteType) -> #NatType =
     (b: #ByteType) =>
         #{goal = #NatType} match b
         | #Byte(0) => 1
         | _ => 2
         end;
-let /past : (b: #ByteType) -> #BoolType =
+def /past : (b: #ByteType) -> #BoolType =
     (b: #ByteType) =>
         #{goal = #BoolType} match b
         | #Byte(0) => false
@@ -439,7 +439,7 @@ let /past : (b: #ByteType) -> #BoolType =
             ((k: /std/Bool/Holds(#NatEql(/pick(b), 2))) =>
                 true)(/std/Bool/True/qed())
         end;
-let /at : (b: #ByteType) -> #BoolType =
+def /at : (b: #ByteType) -> #BoolType =
     (b: #ByteType) =>
         #{goal = #BoolType} match #NatEql(#ByteToNat(b), 0)
         | false => false
@@ -484,7 +484,7 @@ induct /Tag: (n: #NatType) -> pub Type
 | zero(): (0)
 | succ(m: #NatType): (#NatAdd(m, 1))
 end
-let /F : (n: #NatType) -> Type =
+def /F : (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type} match n
         | 0 => (x: #NatType, p: #{node = InductType} /std/Bool/True()) -> #BoolType
@@ -534,7 +534,7 @@ fn typed_by_a_variable(body: &str) -> Vec<Refusal> {
         r#"
         ${PROPOSITIONS}
         ${TYPED_BY_A_VARIABLE}
-        let /probe : (n: #NatType, m: #NatType, u: (x: #NatType) -> #BoolType, t: (x: #NatType) -> #{node = InductType} /Tag()(n), c: #NatType) -> #NatType =
+        def /probe : (n: #NatType, m: #NatType, u: (x: #NatType) -> #BoolType, t: (x: #NatType) -> #{node = InductType} /Tag()(n), c: #NatType) -> #NatType =
             (n: #NatType, m: #NatType, u: (x: #NatType) -> #BoolType, t: (x: #NatType) -> #{node = InductType} /Tag()(n), c: #NatType) =>
                 ${body};
         /std/Bool/True/qed()

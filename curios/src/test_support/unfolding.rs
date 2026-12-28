@@ -20,9 +20,9 @@ pub enum Inner {
 pub fn grammar(rules: usize, inner: Inner) -> String {
     let mut source = String::from(
         "use /std/{Str, Nat, Byte, Bytes, Bool, List, Option, Result, Parse, Io}\n\n\
-         let ws: Parse(Bytes, Bytes) = Parse/bytes/take_while((b) => b == 0x20);\n\
-         let dig: Parse(Bytes, Bytes) = Parse/bytes/take_while((b) => 0x30 <= Byte/to_nat(b));\n\
-         let eq: Parse(Bytes, Bytes) = Parse/map(Parse/bytes/literal(\"=\"), (_) => Str/to_bytes(\"=\"));\n\n",
+         def ws: Parse(Bytes, Bytes) = Parse/bytes/take_while((b) => b == 0x20);\n\
+         def dig: Parse(Bytes, Bytes) = Parse/bytes/take_while((b) => 0x30 <= Byte/to_nat(b));\n\
+         def eq: Parse(Bytes, Bytes) = Parse/map(Parse/bytes/literal(\"=\"), (_) => Str/to_bytes(\"=\"));\n\n",
     );
 
     for rule in 0..rules {
@@ -46,17 +46,17 @@ pub fn grammar(rules: usize, inner: Inner) -> String {
             Inner::Hoisted => {
                 let _ = writeln!(
                     source,
-                    "let m{rule}: Parse(Bytes, List(Bytes)) = Parse/many0({previous});"
+                    "def m{rule}: Parse(Bytes, List(Bytes)) = Parse/many0({previous});"
                 );
                 let _ = writeln!(
                     source,
-                    "let s{rule}: Parse(Bytes, List(Bytes)) = Parse/sep_by0({previous}, eq);"
+                    "def s{rule}: Parse(Bytes, List(Bytes)) = Parse/sep_by0({previous}, eq);"
                 );
                 (Some(format!("m{rule}")), Some(format!("s{rule}")))
             }
         };
 
-        let _ = writeln!(source, "let r{rule}: Parse(Bytes, Bytes) =");
+        let _ = writeln!(source, "def r{rule}: Parse(Bytes, Bytes) =");
         let mut bindings = vec![("x0", previous.clone()), ("x1", older), ("x2", previous)];
         if let (Some(many), Some(separated)) = (many, separated) {
             bindings.extend([("m", many), ("s", separated)]);
@@ -68,13 +68,13 @@ pub fn grammar(rules: usize, inner: Inner) -> String {
         let _ = writeln!(source, "    Parse/pure(x0){};", ")".repeat(bindings.len()));
     }
 
-    let _ = writeln!(source, "\nlet top: Parse(Bytes, Bytes) = r{};\n", rules - 1);
+    let _ = writeln!(source, "\ndef top: Parse(Bytes, Bytes) = r{};\n", rules - 1);
     source.push_str(ENTRY);
     source
 }
 
 /// The entry every grammar shares: a runtime-tainted input, so nothing folds the parse away.
-pub const ENTRY: &str = r#"let entry() -> /std/Io({}) =>
+pub const ENTRY: &str = r#"def entry() -> /std/Io({}) =>
 let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
 let input = /std/Result/unwrap_or(/std/Io/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
 match input
@@ -140,18 +140,18 @@ pub enum Consumed {
 /// The declaration that consumes a web named `top{suffix}`, which is the only thing that differs between the arms of both measurements below.
 pub fn consumer(suffix: &str, consumed: Consumed) -> String {
     match consumed {
-        Consumed::Applied => format!("let probe{suffix}(n: Nat) -> Bool => top{suffix}(n);\n\n"),
+        Consumed::Applied => format!("def probe{suffix}(n: Nat) -> Bool => top{suffix}(n);\n\n"),
         Consumed::Scrutinized => format!(
-            "let probe{suffix}(n: Nat) -> Str =>\n    match top{suffix}(n) | true => \"y\" | false => \"n\" end;\n\n"
+            "def probe{suffix}(n: Nat) -> Str =>\n    match top{suffix}(n) | true => \"y\" | false => \"n\" end;\n\n"
         ),
         Consumed::ScrutinizedClosed => format!(
-            "let probe{suffix}(n: Nat) -> Str =>\n    match top{suffix}(7) | true => \"y\" | false => \"n\" end;\n\n"
+            "def probe{suffix}(n: Nat) -> Str =>\n    match top{suffix}(7) | true => \"y\" | false => \"n\" end;\n\n"
         ),
         Consumed::Proved => format!(
-            "let probe{suffix}(n: Nat, e: Eq()(top{suffix}(n), true)) -> Str =>\n    match e | refl(@z) => \"y\" end;\n\n"
+            "def probe{suffix}(n: Nat, e: Eq()(top{suffix}(n), true)) -> Str =>\n    match e | refl(@z) => \"y\" end;\n\n"
         ),
         Consumed::Compared => format!(
-            "let probe{suffix}(n: Nat, m: Nat, k: Nat) -> Str =>
+            "def probe{suffix}(n: Nat, m: Nat, k: Nat) -> Str =>
     match top{suffix}(n)
     | true =>
         let _: Eq()(top{suffix}(m) || top{suffix}(k), top{suffix}(m) || top{suffix}(k)) = Eq/refl();
@@ -169,11 +169,11 @@ pub fn consumer(suffix: &str, consumed: Consumed) -> String {
 pub fn predicates(rules: usize, consumed: Consumed, twice: bool) -> String {
     let mut source = String::from(
         "use /std/{Str, Nat, Bool, Eq}\n\n\
-         let Pred: Type = (x: Nat) -> Bool;\n\
-         let both(p: Pred, q: Pred) -> Pred => (x) => p(x) && q(x);\n\
-         let anyof(p: Pred, q: Pred) -> Pred => (x) => p(x) || q(x);\n\
-         let base: Pred = (x) => x % 2 == 0;\n\
-         let other: Pred = (x) => x % 3 == 0;\n\n",
+         def Pred: Type = (x: Nat) -> Bool;\n\
+         def both(p: Pred, q: Pred) -> Pred => (x) => p(x) && q(x);\n\
+         def anyof(p: Pred, q: Pred) -> Pred => (x) => p(x) || q(x);\n\
+         def base: Pred = (x) => x % 2 == 0;\n\
+         def other: Pred = (x) => x % 3 == 0;\n\n",
     );
 
     for rule in 0..rules {
@@ -193,11 +193,11 @@ pub fn predicates(rules: usize, consumed: Consumed, twice: bool) -> String {
         };
         let _ = writeln!(
             source,
-            "let r{rule}: Pred = both({previous}, anyof({older}, {second}));"
+            "def r{rule}: Pred = both({previous}, anyof({older}, {second}));"
         );
     }
 
-    let _ = writeln!(source, "\nlet top: Pred = r{};\n", rules - 1);
+    let _ = writeln!(source, "\ndef top: Pred = r{};\n", rules - 1);
 
     source.push_str(&consumer("", consumed));
 
@@ -223,7 +223,7 @@ pub fn compile_only(source: &str) -> Result<(), String> {
 pub fn numerics(rules: usize) -> String {
     let mut source = numeric_web(rules, "use /std/{Str, Nat, Eq}\n\n");
     source.push_str(
-        "let probe(n: Nat, e: Eq()(top(n), 0)) -> Str =>\n    match e | refl(@z) => \"y\" end;\n\n",
+        "def probe(n: Nat, e: Eq()(top(n), 0)) -> Str =>\n    match e | refl(@z) => \"y\" end;\n\n",
     );
     source.push_str(TAIL);
     source
@@ -233,11 +233,11 @@ pub fn numerics(rules: usize) -> String {
 pub fn numeric_web(rules: usize, imports: &str) -> String {
     let mut source = String::from(imports);
     source.push_str(
-        "let Fn: Type = (x: Nat) -> Nat;\n\
-         let both(p: Fn, q: Fn) -> Fn => (x) => p(x) + q(x);\n\
-         let anyof(p: Fn, q: Fn) -> Fn => (x) => p(x) * q(x);\n\
-         let base: Fn = (x) => x % 2;\n\
-         let other: Fn = (x) => x % 3;\n\n",
+        "def Fn: Type = (x: Nat) -> Nat;\n\
+         def both(p: Fn, q: Fn) -> Fn => (x) => p(x) + q(x);\n\
+         def anyof(p: Fn, q: Fn) -> Fn => (x) => p(x) * q(x);\n\
+         def base: Fn = (x) => x % 2;\n\
+         def other: Fn = (x) => x % 3;\n\n",
     );
 
     for rule in 0..rules {
@@ -253,10 +253,10 @@ pub fn numeric_web(rules: usize, imports: &str) -> String {
         };
         let _ = writeln!(
             source,
-            "let r{rule}: Fn = both({previous}, anyof({older}, {previous}));"
+            "def r{rule}: Fn = both({previous}, anyof({older}, {previous}));"
         );
     }
 
-    let _ = writeln!(source, "\nlet top: Fn = r{};\n", rules - 1);
+    let _ = writeln!(source, "\ndef top: Fn = r{};\n", rules - 1);
     source
 }

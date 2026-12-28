@@ -298,10 +298,10 @@ fn a_reassociated_product_agrees_with_the_written_one() {
     let program = |combine: &str| {
         fill!(
             "use /std/{Nat, Bool, Fmt, List, Proc}\n\
-             let k(n: Nat) -> Nat => match n == 1 | true => 0 | false => 65536 end;\n\
-             let prod(n: Nat) -> Nat =>\n\
+             def k(n: Nat) -> Nat => match n == 1 | true => 0 | false => 65536 end;\n\
+             def prod(n: Nat) -> Nat =>\n\
              match n | 0 => 1 | p + 1 => ${combine} end;\n\
-             let main() -> /std/Io({}) => Fmt/print(\"%\")(Nat/to_str(prod(List/length(/std/Proc/args()!))));\nmain()\n",
+             def main() -> /std/Io({}) => Fmt/print(\"%\")(Nat/to_str(prod(List/length(/std/Proc/args()!))));\nmain()\n",
             combine
         )
     };
@@ -422,9 +422,9 @@ fn a_literal_divisor_sees_through_a_symbolic_dividend() {
         run(r#"
         use /std/{Nat, Eq}
         use /std/Nat/{DivMod}
-        let quotient : (x : Nat) -> Eq()((x + 700) / 256, (x + 188) / 256 + 2) = (x) => Eq/refl();
-        let remainder : (x : Nat) -> Eq()((x + 700) % 256, (x + 188) % 256) = (x) => Eq/refl();
-        let split(x : Nat, y : Nat) -> {
+        def quotient : (x : Nat) -> Eq()((x + 700) / 256, (x + 188) / 256 + 2) = (x) => Eq/refl();
+        def remainder : (x : Nat) -> Eq()((x + 700) % 256, (x + 188) % 256) = (x) => Eq/refl();
+        def split(x : Nat, y : Nat) -> {
             quotient: Eq()(x, (x * 256 + y % 256) / 256),
             remainder: Eq()(y % 256, (x * 256 + y % 256) % 256)} =>
             DivMod/unique(x * 256 + y % 256, 256, x, y % 256, Eq/refl(), DivMod/of(y, 256).bounded);
@@ -451,7 +451,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
     run_text(
         r#"
         use /std/{Byte, Bytes, Nat, Str, Option, Io, Proc}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let bytes = match Io/Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
                 | success(ended()) => 0x[]
@@ -474,7 +474,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
         typecheck_within(
             DEFAULT_BUDGET,
             &fill!(
-                "use /std/{Byte}\nlet b: Byte = Byte/of_nat(${n});\n/std/print(\"\")",
+                "use /std/{Byte}\ndef b: Byte = Byte/of_nat(${n});\n/std/print(\"\")",
                 n
             ),
         )
@@ -491,7 +491,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
 fn bytes_of_nat_is_minimal_least_significant_first() {
     let output = run(r#"
         use /std/{Bytes, Byte, Nat, Str, List}
-        let probe(n: Nat) -> Str =>
+        def probe(n: Nat) -> Str =>
             let b = Bytes/of_nat(n);
             Str/concat(
                 Nat/to_str(Bytes/length(b)),
@@ -511,7 +511,7 @@ fn the_two_zeros_stay_distinct_terms_while_comparing_equal() {
     assert_eq!(
         run(r#"
         use /std/{Flt, Str, Eq, Bool}
-        let compares_equal: Eq()(Flt/eql(+0.0, -0.0), true) = Eq/refl();
+        def compares_equal: Eq()(Flt/eql(+0.0, -0.0), true) = Eq/refl();
         /std/print(Str/concat(Flt/to_str(+0.0), Flt/to_str(-0.0)))
         "#),
         b"+0-0"
@@ -520,7 +520,7 @@ fn the_two_zeros_stay_distinct_terms_while_comparing_equal() {
     let refusal = typecheck(
         r#"
         use /std/{Flt, Eq}
-        let same: Eq()(+0.0, -0.0) = Eq/refl();
+        def same: Eq()(+0.0, -0.0) = Eq/refl();
         /std/print("")
         "#,
     )

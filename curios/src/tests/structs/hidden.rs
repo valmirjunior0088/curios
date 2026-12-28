@@ -9,8 +9,8 @@ fn a_hidden_field_is_filled_where_the_value_is_built_and_a_fact_where_it_is_read
         use /std/{Nat, Str, print}
         use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
-        let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
-        let below(p: Positive) -> Nat => halve(p.n);
+        def halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
+        def below(p: Positive) -> Nat => halve(p.n);
         print(Nat/to_str(below(Positive { n = 4 })))
         "#;
 
@@ -27,11 +27,11 @@ fn a_hidden_field_is_inferred_or_written_under_its_mark() {
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
         end
         struct Sized: pub Type { @len: Nat, items: Vec(Nat)(len) }
-        let two: Vec(Nat)(2) = Vec/cons(7, Vec/cons(8, Vec/nil()));
-        let a: Sized = Sized { items = two };
-        let b: Sized = Sized { @len = 2, items = two };
-        let len: Nat = 2;
-        let c: Sized = Sized { @len, items = two };
+        def two: Vec(Nat)(2) = Vec/cons(7, Vec/cons(8, Vec/nil()));
+        def a: Sized = Sized { items = two };
+        def b: Sized = Sized { @len = 2, items = two };
+        def len: Nat = 2;
+        def c: Sized = Sized { @len, items = two };
         print(Nat/to_str(a.len + b.len + c.len))
         "#;
 
@@ -48,8 +48,8 @@ fn a_hidden_field_takes_no_position_where_the_value_is_read() {
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
         end
         struct Sized: pub Type { @len: Nat, items: Vec(Nat)(len) }
-        let count(@n: Nat, v: Vec(Nat)(n)) -> Nat => n;
-        let read(s: Sized) -> Nat =>
+        def count(@n: Nat, v: Vec(Nat)(n)) -> Nat => n;
+        def read(s: Sized) -> Nat =>
             let Sized { items } = s;
             let Sized { @len = n, items = again } = s;
             let Sized { @len = m } = s;
@@ -68,10 +68,10 @@ fn a_pattern_writes_a_hidden_field_under_its_mark() {
         use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         struct Sized: pub Type { @len: Nat, items: Nat }
-        let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
-        let proved(p: Positive) -> Nat => let Positive { n, @positive = ok } = p; halve(n, @ok);
-        let lambda: (Sized) -> Nat = (Sized { @len = l, items }) => l + items;
-        let arm(s: Sized) -> Nat => match s | Sized { @len = l, items } => l * items end;
+        def halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
+        def proved(p: Positive) -> Nat => let Positive { n, @positive = ok } = p; halve(n, @ok);
+        def lambda: (Sized) -> Nat = (Sized { @len = l, items }) => l + items;
+        def arm(s: Sized) -> Nat => match s | Sized { @len = l, items } => l * items end;
         print(Nat/to_str(proved(Positive { n = 8 }) * 100 + lambda(Sized { @len = 2, items = 3 }) * 10 + arm(Sized { @len = 2, items = 3 })))
         "#;
 
@@ -83,7 +83,7 @@ fn refused_pattern(pattern: &str) -> String {
     error(&fill!(
         "use /std/{Nat, Str, print}
         struct Sized: pub Type { @len: Nat, items: Nat }
-        let read(s: Sized) -> Nat => let ${pattern} = s; 0;
+        def read(s: Sized) -> Nat => let ${pattern} = s; 0;
         print(Nat/to_str(read(Sized { items = 1 })))",
         pattern,
     ))
@@ -121,7 +121,7 @@ fn a_hidden_field_nothing_fills_is_refused_at_the_literal() {
         use /std/{Nat, Str, print}
         use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
-        let first(m: Nat) -> Nat => Positive { n = m }.n;
+        def first(m: Nat) -> Nat => Positive { n = m }.n;
         print(Nat/to_str(first(1)))
         "#;
 
@@ -149,7 +149,7 @@ fn a_hidden_fields_entry_is_held_to_its_mark_its_order_and_its_name() {
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
         end
         struct Sized: pub Type { @len: Nat, items: Vec(Nat)(len) }
-        let two: Vec(Nat)(2) = Vec/cons(7, Vec/cons(8, Vec/nil()));
+        def two: Vec(Nat)(2) = Vec/cons(7, Vec/cons(8, Vec/nil()));
         "#;
     let refused = |literal: &str| error(&format!("{prelude}\nprint(Nat/to_str({literal}.len))"));
 
@@ -175,10 +175,10 @@ fn a_spread_fills_a_hidden_field_anew() {
         use /std/{Nat, Str, print}
         use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @ok: Holds(0 < n) }
-        let p: Positive = Positive { n = 4 };
-        let q: Positive = Positive { ..p, n = 9 };
-        let keep(p: Positive) -> Positive => Positive { ..p };
-        let same(p: Positive) -> Positive => Positive { ..p, @ok = p.ok };
+        def p: Positive = Positive { n = 4 };
+        def q: Positive = Positive { ..p, n = 9 };
+        def keep(p: Positive) -> Positive => Positive { ..p };
+        def same(p: Positive) -> Positive => Positive { ..p, @ok = p.ok };
         print(Nat/to_str(q.n + keep(p).n + same(p).n))
         "#;
 
@@ -192,7 +192,7 @@ fn a_spread_does_not_carry_a_bound_its_override_breaks() {
         use /std/{Nat, Str, print}
         use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @ok: Holds(0 < n) }
-        let p: Positive = Positive { n = 4 };
+        def p: Positive = Positive { n = 4 };
         print(Nat/to_str(Positive { ..p, n = 0 }.n))
         "#;
 
@@ -212,7 +212,7 @@ fn a_proof_among_the_parameters_is_found_where_a_field_says_what_it_is_about() {
             use /std/{Nat, List, print}
             use /std/Bool/{Holds}
             struct Ranged(n: Nat, ${mark}ok: Holds(n < 10)): pub Type { v: List/Sized(Nat, n) }
-            let xs: List/Sized(Nat, 3) = List/Sized/of([1, 2, 3]);
+            def xs: List/Sized(Nat, 3) = List/Sized/of([1, 2, 3]);
             let long = List/Sized/of([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
             let guarded(n: Nat, v: List/Sized(Nat, n)) -> Nat =>
                 match n < 10 | true => let r = Ranged { v }; List/length(r.v.list) | false => 0 end;
@@ -281,7 +281,7 @@ fn a_hidden_field_between_two_plain_ones_moves_neither_position() {
         use /std/{Nat, Str, print}
         use /std/Bool/{Holds}
         struct Mid: pub Type { a: Nat, @ok: Holds(0 < a), b: Nat }
-        let m: Mid = Mid { a = 1, b = 20 };
+        def m: Mid = Mid { a = 1, b = 20 };
         let Mid { a = first, b = second } = m;
         print(Nat/to_str((m.0 + first) * 100 + m.1 + second))
         "#;

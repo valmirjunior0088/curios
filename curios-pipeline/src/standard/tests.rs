@@ -90,7 +90,7 @@ fn no_public_declaration_of_the_library_is_the_procedures_alone() {
 
         let text = Predecessors::over(prelude).text();
         let reader = into_core_with_prelude(
-            &entrypoint_of("let probe: Type = Type;\n/std/print(\"\")\n"),
+            &entrypoint_of("def probe: Type = Type;\n/std/print(\"\")\n"),
             &RootSource::none(),
             &text,
             &SYNTAX,
@@ -202,7 +202,7 @@ fn refused_with(edits: impl IntoIterator<Item = (PathBuf, String)>) -> String {
 /// A mismatch beside a character whose type is still open is told whether or not `Char` is in hand: it shows the type the character would take, and `?` where `Char` was refused, which is told once beside it.
 #[test]
 fn a_mismatch_beside_an_open_character_is_told_where_char_is_refused() {
-    let probe = "\nlet keep(@A: Type, x: A, y: {A, /std/Nat}) -> /std/Nat =>\n    0;\n\nlet probe: /std/Nat =\n    keep('a', true);\n";
+    let probe = "\ndef keep(@A: Type, x: A, y: {A, /std/Nat}) -> /std/Nat =>\n    0;\n\ndef probe: /std/Nat =\n    keep('a', true);\n";
 
     let whole = refused_with([appended("Box.crs", probe)]);
     assert!(
@@ -264,31 +264,31 @@ fn what_is_read_by_no_written_name_is_told_once_where_it_is_refused() {
 #[test]
 fn a_refused_lemma_silences_the_bound_that_asked_for_it_and_no_other() {
     let lemma =
-        "pub let abs_at_least_negated(a: Int) -> Holds(+0 - a <= Int/of_nat(Int/abs(a))) =>";
+        "pub def abs_at_least_negated(a: Int) -> Holds(+0 - a <= Int/of_nat(Int/abs(a))) =>";
     let refused = || {
         replaced(
             "Int/linear.crs",
             lemma,
-            "pub let abs_at_least_negated(a: Int) -> Missing =>",
+            "pub def abs_at_least_negated(a: Int) -> Missing =>",
         )
     };
-    let elsewhere = || appended("Box.crs", "\nlet _mistaken: Missing =\n    0;\n");
+    let elsewhere = || appended("Box.crs", "\ndef _mistaken: Missing =\n    0;\n");
     let unmatched = || {
         appended(
             "Option.crs",
-            "\nlet _unmatched(o: /std/Option(/std/Bool)) -> /std/Bool =>\n    match o | some(a) => a end;\n",
+            "\ndef _unmatched(o: /std/Option(/std/Bool)) -> /std/Bool =>\n    match o | some(a) => a end;\n",
         )
     };
     let unbounded = || {
         appended(
             "Byte.crs",
-            "\nlet _unbounded(a: /std/Nat) -> /std/Byte =>\n    of_nat(a);\n",
+            "\ndef _unbounded(a: /std/Nat) -> /std/Byte =>\n    of_nat(a);\n",
         )
     };
     let magnitude = || {
         appended(
             "Byte.crs",
-            "\nlet _magnitude(a: /std/Int) -> /std/Bool/Holds(+0 - a <= /std/Int/of_nat(/std/Int/abs(a))) =>\n    /std/prove();\n",
+            "\ndef _magnitude(a: /std/Int) -> /std/Bool/Holds(+0 - a <= /std/Int/of_nat(/std/Int/abs(a))) =>\n    /std/prove();\n",
         )
     };
 
@@ -321,7 +321,7 @@ fn a_refused_lemma_silences_the_bound_that_asked_for_it_and_no_other() {
 fn an_operator_of_no_witness_is_told_in_the_library() {
     let report = refused_with([appended(
         "Byte.crs",
-        "\nlet _no_sum(a: /std/Bool) -> /std/Bool =>\n    a + a;\n",
+        "\ndef _no_sum(a: /std/Bool) -> /std/Bool =>\n    a + a;\n",
     )]);
 
     assert!(
@@ -361,7 +361,7 @@ fn supplied(prefix: &str) -> RootSource {
     modules.insert_root(
         prefix,
         RootKind::Ordinary,
-        "pub let a : /std/Nat = 1;".parse().unwrap(),
+        "pub def a : /std/Nat = 1;".parse().unwrap(),
     );
 
     modules
@@ -390,7 +390,7 @@ fn a_package_named_otherwise_takes_no_roots_place() {
 fn a_package_named_sys_collides_with_the_compilers_own_root() {
     assert!(stood_in_for(&root_prefixes(), Some(&supplied("sys"))).is_none());
 
-    let error = compile_with_units(&[("sys", "pub let a : /std/Nat = 1;")], "0")
+    let error = compile_with_units(&[("sys", "pub def a : /std/Nat = 1;")], "0")
         .expect_err("the compiler's own root is in scope");
 
     assert!(error.contains("sys"), "unexpected error: {error}");
@@ -407,8 +407,8 @@ fn only_the_first_unit_can_take_a_roots_place() {
 
     let error = compile_with_units(
         &[
-            ("other", "pub let a : /std/Nat = 1;"),
-            ("std", "pub let b : /std/Nat = 2;"),
+            ("other", "pub def a : /std/Nat = 1;"),
+            ("std", "pub def b : /std/Nat = 2;"),
         ],
         "0",
     )

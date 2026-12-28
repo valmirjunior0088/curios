@@ -14,7 +14,7 @@ induct /F(A: Type): (i: #NatType) -> pub Type
 | mk(): (0)
 end
 
-let /held: Type =
+def /held: Type =
     #{node = InductType} /F${occurrence};
 "#;
 
@@ -32,7 +32,7 @@ end
 /// [`ONE_PARAMETER`]'s declarations and `held`, a record literal of `S` at `${record}`.
 fn record_held(record: &str) -> String {
     fill!(
-        "${ONE_PARAMETER}\nlet /held: #{node = StructType} /S(#NatType) =\n    ${record};",
+        "${ONE_PARAMETER}\ndef /held: #{node = StructType} /S(#NatType) =\n    ${record};",
         ONE_PARAMETER,
         record
     )
@@ -41,7 +41,7 @@ fn record_held(record: &str) -> String {
 /// [`ONE_PARAMETER`]'s declarations and `held`, a value of `F`'s case at `${variant}`.
 fn variant_held(variant: &str) -> String {
     fill!(
-        "${ONE_PARAMETER}\nlet /held: #{node = InductType} /F(#NatType) =\n    #{node = Variant} /F/mk${variant};",
+        "${ONE_PARAMETER}\ndef /held: #{node = InductType} /F(#NatType) =\n    #{node = Variant} /F/mk${variant};",
         ONE_PARAMETER,
         variant
     )
@@ -209,10 +209,10 @@ fn a_nominal_value_types_its_parameters() {
 fn a_count_a_term_carries_is_refused_rather_than_indexed_with() {
     let verdicts = text_refusals(
         r#"
-let /f: (a: #NatType, b: #NatType) -> Type =
+def /f: (a: #NatType, b: #NatType) -> Type =
     (a: #NatType, b: #NatType) => #NatType;
 
-let /held: /f(3) =
+def /held: /f(3) =
     3;
 "#,
     );
@@ -229,10 +229,10 @@ fn a_saturated_application_in_a_type_position_is_accepted() {
     // `f(3, 4)` reduces to `Nat`, so `held : f(3, 4) = 3` is an ordinary well-typed item.
     let verdicts = text_refusals(
         r#"
-let /f: (a: #NatType, b: #NatType) -> Type =
+def /f: (a: #NatType, b: #NatType) -> Type =
     (a: #NatType, b: #NatType) => #NatType;
 
-let /held: /f(3, 4) =
+def /held: /f(3, 4) =
     3;
 "#,
     );
@@ -279,8 +279,8 @@ fn a_binder_set_is_not_opened_at_a_count_the_term_supplied() {
             "a recursive application short of its binders",
             r#"
 #{rec = /f}
-let /f: (a: #NatType, b: #NatType) -> Type = (a2: #NatType, b2: #NatType) => #NatType;
-let /held: /f(3) =
+def /f: (a: #NatType, b: #NatType) -> Type = (a2: #NatType, b2: #NatType) => #NatType;
+def /held: /f(3) =
     3;
 "#
             .to_string(),
@@ -334,19 +334,19 @@ induct /Held: (n: #NatType) -> pub Type
 | yes(): (0)
 end
 
-let /forged: #{node = InductType} /Eq(#{node = InductType} /True())(0, 1) =
+def /forged: #{node = InductType} /Eq(#{node = InductType} /True())(0, 1) =
     #{node = Variant} /Eq/refl(@#{node = InductType} /True(), #{node = Variant} /True/qed());
 
-let /cast: (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1) =
+def /cast: (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1) =
     #{goal = (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1), cases = {family = /Eq}}
     match /forged
     | refl(z) => (w2: #{node = InductType} /Held()(z)) => w2
     end;
 
-let /held: #{node = InductType} /Held()(1) =
+def /held: #{node = InductType} /Held()(1) =
     /cast(#{node = Variant} /Held/yes());
 
-let /boom: #{node = InductType} /False() =
+def /boom: #{node = InductType} /False() =
     #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 "#,
         EQUALITY
@@ -367,7 +367,7 @@ induct /Held: (n: #NatType) -> pub Type
 | yes(): (0)
 end
 
-let /held: #{node = InductType} /Held()(0) =
+def /held: #{node = InductType} /Held()(0) =
     #{node = Variant} /Held/yes();
 "#,
     );
@@ -385,7 +385,7 @@ fn a_bogus_occurrence_behind_a_tuple_field_is_refused() {
     // v : {Eq(True, 0, 1)} = (refl(True, qed()))
     let verdicts = text_refusals(&fill!(
         r#"${EQUALITY}
-let /v: {b: #{node = InductType} /Eq(#{node = InductType} /True())(0, 1)} =
+def /v: {b: #{node = InductType} /Eq(#{node = InductType} /True())(0, 1)} =
     (#{node = Variant} /Eq/refl(@#{node = InductType} /True(), #{node = Variant} /True/qed()),);
 "#,
         EQUALITY
@@ -439,11 +439,11 @@ induct /Held: (n: #NatType) -> pub Type
 | yes(): (0)
 end
 
-let /idl: (l: #ListType(#{node = InductType} /Eq(#{node = InductType} /True())(#{node = Variant} /True/qed(), #{node = Variant} /True/qed()))) ->
+def /idl: (l: #ListType(#{node = InductType} /Eq(#{node = InductType} /True())(#{node = Variant} /True/qed(), #{node = Variant} /True/qed()))) ->
     #ListType(#{node = InductType} /Eq(#{node = InductType} /True())(#{node = Variant} /True/qed(), #{node = Variant} /True/qed())) =
     (l: #ListType(#{node = InductType} /Eq(#{node = InductType} /True())(#{node = Variant} /True/qed(), #{node = Variant} /True/qed()))) => l;
 
-let /cast: (v: #NatType, w: #NatType) -> (u: #{node = InductType} /Held()(v)) -> #{node = InductType} /Held()(w) =
+def /cast: (v: #NatType, w: #NatType) -> (u: #{node = InductType} /Held()(v)) -> #{node = InductType} /Held()(w) =
     (v: #NatType, w: #NatType) =>
         #{
             goal = (u: #{node = InductType} /Held()(v)) -> #{node = InductType} /Held()(w),
@@ -457,10 +457,10 @@ let /cast: (v: #NatType, w: #NatType) -> (u: #{node = InductType} /Held()(v)) ->
             end
         end;
 
-let /held: #{node = InductType} /Held()(1) =
+def /held: #{node = InductType} /Held()(1) =
     /cast(0, 1)(#{node = Variant} /Held/yes());
 
-let /boom: #{node = InductType} /False() =
+def /boom: #{node = InductType} /False() =
     #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 "#,
         EQUALITY

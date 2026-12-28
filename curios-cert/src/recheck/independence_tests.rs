@@ -14,10 +14,10 @@ fn a_declaration_admitted_on_a_refused_declarations_definition_leaves_the_module
 induct /Absurd: pub Prop
 end
 
-let /lie: #{node = InductType} /Absurd() =
+def /lie: #{node = InductType} /Absurd() =
     ();
 
-let /truth: #{node = InductType} /Absurd() =
+def /truth: #{node = InductType} /Absurd() =
     /lie;
 
 /truth

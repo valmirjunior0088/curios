@@ -16,11 +16,11 @@ fn over_shapes(body: &str) -> String {
         | fork(Shape, Shape)
         end
         struct On(s: Shape): pub Type { it: Nat }
-        let seed: On(Shape/tip()) = On { it = 1 };
-        let twice(@s: Shape, x: On(s)) -> On(Shape/fork(s, s)) => On { it = x.it };
-        let weigh(s: Shape) -> Nat =>
+        def seed: On(Shape/tip()) = On { it = 1 };
+        def twice(@s: Shape, x: On(s)) -> On(Shape/fork(s, s)) => On { it = x.it };
+        def weigh(s: Shape) -> Nat =>
             match s | tip() => 1 | fork(l, r) => weigh(l) + weigh(r) end;
-        let weight(@s: Shape, x: On(s)) -> Nat => weigh(s);
+        def weight(@s: Shape, x: On(s)) -> Nat => weigh(s);
         ${body}
         "#,
         body = body
@@ -63,7 +63,7 @@ fn forks(source: &str) -> usize {
 fn a_value_the_elaborator_shares_is_bound_once() {
     let source = over_shapes(
         r#"
-        let go() -> Nat =>
+        def go() -> Nat =>
             let x1 = twice(seed);
             let x2 = twice(x1);
             let x3 = twice(x2);
@@ -82,7 +82,7 @@ fn a_value_the_elaborator_shares_is_bound_once() {
 fn a_hidden_argument_of_a_lambda_applied_where_it_stands_is_bound_once() {
     let source = over_shapes(
         r#"
-        let go() -> Nat =>
+        def go() -> Nat =>
             let x1 = twice(seed);
             let x2 = twice(x1);
             let x3 = twice(x2);
@@ -103,8 +103,8 @@ fn a_payload_an_index_states_is_bound_once() {
         induct Is: (Shape) -> pub Prop
         | is(@s: Shape): (s)
         end
-        let step(@s: Shape, p: Is(s)) -> Is(Shape/fork(s, s)) => Is/is(@Shape/fork(s, s));
-        let go() -> Nat =>
+        def step(@s: Shape, p: Is(s)) -> Is(Shape/fork(s, s)) => Is/is(@Shape/fork(s, s));
+        def go() -> Nat =>
             let p1 = step(Is/is(@Shape/tip()));
             let p2 = step(p1);
             let p3 = step(p2);
@@ -140,8 +140,8 @@ fn a_dictionary_the_elaborator_shares_is_built_once() {
             satisfy (@A: Type, @B: Type, use Size(A), use Size(B)) -> Size(Pair(A, B)) {
                 size(p) => Size/size(p.x) + Size/size(p.y)
             }
-            let sized(@A: Type, use Size(A), a: A) -> Nat => Size/size(a);
-            let go() -> Nat =>
+            def sized(@A: Type, use Size(A), a: A) -> Nat => Size/size(a);
+            def go() -> Nat =>
                 ${lines}
                 sized(x${levels});
             print(Nat/to_str(go()))
@@ -160,7 +160,7 @@ fn a_dictionary_the_elaborator_shares_is_built_once() {
 fn two_values_written_apart_stay_two() {
     let source = over_shapes(
         r#"
-        let beside(a: Shape, b: Shape) -> Nat => weigh(a) + weigh(b);
+        def beside(a: Shape, b: Shape) -> Nat => weigh(a) + weigh(b);
         print(Nat/to_str(beside(
             Shape/fork(Shape/tip(), Shape/tip()),
             Shape/fork(Shape/tip(), Shape/tip()))))
@@ -176,7 +176,7 @@ fn two_values_written_apart_stay_two() {
 fn a_value_bound_in_an_arm_is_bound_again_in_the_next() {
     let source = over_shapes(
         r#"
-        let go(n: Nat) -> Nat =>
+        def go(n: Nat) -> Nat =>
             match n
             | 0 => weight(twice(seed))
             | _ => weight(twice(twice(seed)))
@@ -194,7 +194,7 @@ fn a_value_bound_in_an_arm_is_bound_again_in_the_next() {
 fn a_value_bound_around_a_function_is_bound_again_in_its_body() {
     let source = over_shapes(
         r#"
-        let go() -> Nat =>
+        def go() -> Nat =>
             let outside = weight(twice(seed));
             let inside = (k: Nat) => weight(twice(seed)) + k;
             inside(outside);

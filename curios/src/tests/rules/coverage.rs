@@ -15,7 +15,7 @@ fn an_elimination_must_enumerate_its_constructors() {
         r#"
         use /std/{Nat, Option}
 
-        let f(o : Option(Nat)) -> Nat =>
+        def f(o : Option(Nat)) -> Nat =>
             match o
             | some(x) => x
             | none() => 0
@@ -40,7 +40,7 @@ fn a_truncated_difference_against_zero_is_no_clash() {
         use /std/{Nat, Eq}
         use /std/Bool/{False}
 
-        let absurd(x: Nat, y: Nat, p: Eq()(x + 1, 0)) -> False => match p end;
+        def absurd(x: Nat, y: Nat, p: Eq()(x + 1, 0)) -> False => match p end;
 
         /std/print(Nat/to_str(0))
         "#,
@@ -61,7 +61,7 @@ fn a_concatenation_of_chunks_against_the_empty_list_is_no_clash() {
         use /std/{Nat, Eq, List}
         use /std/Bool/{False}
 
-        let absurd(xs: List(Nat), p: Eq()([1, ..xs], [])) -> False => match p end;
+        def absurd(xs: List(Nat), p: Eq()([1, ..xs], [])) -> False => match p end;
 
         /std/print(Nat/to_str(0))
         "#,
@@ -86,9 +86,9 @@ fn an_arm_absent_where_a_sum_may_meet_its_target_is_refused() {
         | succ(k: Nat): (k + 1)
         end
 
-        pub let only_zero(j: Nat, v: Ix(j + j)) -> Nat => match v | zero() => 0 | succ(k) => 1 end;
-        pub let only_succ(j: Nat, v: Ix(j + j)) -> Nat => match v | zero() => 2 | succ(k) => k end;
-        pub let excused(j: Nat, v: Ix(j + 1)) -> Nat => match v | succ(k) => k end;
+        pub def only_zero(j: Nat, v: Ix(j + j)) -> Nat => match v | zero() => 0 | succ(k) => 1 end;
+        pub def only_succ(j: Nat, v: Ix(j + j)) -> Nat => match v | zero() => 2 | succ(k) => k end;
+        pub def excused(j: Nat, v: Ix(j + 1)) -> Nat => match v | succ(k) => k end;
 
         /std/print(Nat/to_str(only_succ(1, Ix/succ(1))))
         "#,
@@ -125,11 +125,11 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
         | e(): (0x[])
         end
 
-        pub let sum(a: Nat, b: Nat, v: Ix(0)) -> False => match v end;
-        pub let product(a: Nat, b: Nat, v: Ix(a * 0)) -> False => match v end;
-        pub let difference(a: Nat, b: Nat, v: Ix(0 - (b + 1))) -> False => match v end;
-        pub let power(a: Nat, b: Nat, v: Iz(pow(a, b + 1) + 1)) -> False => match v end;
-        pub let window(
+        pub def sum(a: Nat, b: Nat, v: Ix(0)) -> False => match v end;
+        pub def product(a: Nat, b: Nat, v: Ix(a * 0)) -> False => match v end;
+        pub def difference(a: Nat, b: Nat, v: Ix(0 - (b + 1))) -> False => match v end;
+        pub def power(a: Nat, b: Nat, v: Iz(pow(a, b + 1) + 1)) -> False => match v end;
+        pub def window(
             xs: Bytes,
             s: Nat,
             l: Nat,
@@ -137,8 +137,8 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
             v: By(0x[1, ..Bytes/slice(xs, s, l)]),
         ) -> False =>
             match v end;
-        pub let chunks(xs: Bytes, ys: Bytes, v: By(0x[1, ..xs])) -> False => match v end;
-        pub let fill(n: Nat, c: Byte, v: By(Bytes/replicate(n + 1, c))) -> False => match v end;
+        pub def chunks(xs: Bytes, ys: Bytes, v: By(0x[1, ..xs])) -> False => match v end;
+        pub def fill(n: Nat, c: Byte, v: By(Bytes/replicate(n + 1, c))) -> False => match v end;
 
         let forged = sum;
 
@@ -156,7 +156,7 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
         ("Bytes/replicate(n + 1, c)", "Bytes/replicate(n, c)"),
         (
             "let forged = sum;",
-            "let forged: False = sum(1, 0, Ix/succ(0));",
+            "def forged: False = sum(1, 0, Ix/succ(0));",
         ),
     ]);
 
@@ -192,10 +192,10 @@ fn an_arm_absent_where_a_carriers_index_clashes_with_its_target_is_excused() {
             | e(): (0x[])
             end
 
-            pub let successor(a: Nat, v: Iz(a + 1)) -> False => match v end;
-            pub let leading(xs: Bytes, v: By(0x[1, ..xs])) -> False => match v end;
-            pub let single(xs: Bytes, c: Byte, v: By(0x[c, ..xs])) -> False => match v end;
-            pub let filled(n: Nat, c: Byte, v: By(Bytes/replicate(n + 1, c))) -> False => match v end;
+            pub def successor(a: Nat, v: Iz(a + 1)) -> False => match v end;
+            pub def leading(xs: Bytes, v: By(0x[1, ..xs])) -> False => match v end;
+            pub def single(xs: Bytes, c: Byte, v: By(0x[c, ..xs])) -> False => match v end;
+            pub def filled(n: Nat, c: Byte, v: By(Bytes/replicate(n + 1, c))) -> False => match v end;
 
             /std/print("ok")
             "#),
@@ -220,8 +220,8 @@ fn two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash() {
         | mk(): ([Pr/a()])
         end
 
-        pub let absurd(v: Ix([Pr/b()])) -> False => match v end;
-        pub let apart(v: Ix([])) -> False => match v end;
+        pub def absurd(v: Ix([Pr/b()])) -> False => match v end;
+        pub def apart(v: Ix([])) -> False => match v end;
 
         let forged = absurd;
 
@@ -233,7 +233,7 @@ fn two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash() {
         ("induct Pr: Type", "induct Pr: Prop"),
         (
             "let forged = absurd;",
-            "let forged: False = absurd(Ix/mk());",
+            "def forged: False = absurd(Ix/mk());",
         ),
     ])
     .by_elaborator_in(
@@ -250,9 +250,9 @@ fn two_list_literals_apart_in_an_element_or_in_length_clash() {
             use /std/{Nat, Eq}
             use /std/Bool/{False}
 
-            pub let element(e: Eq()([0], [1])) -> False => match e end;
-            pub let length(e: Eq()([0], [1, 2])) -> False => match e end;
-            pub let beside(x: Nat, e: Eq()([0, x], [1, x])) -> False => match e end;
+            pub def element(e: Eq()([0], [1])) -> False => match e end;
+            pub def length(e: Eq()([0], [1, 2])) -> False => match e end;
+            pub def beside(x: Nat, e: Eq()([0, x], [1, x])) -> False => match e end;
 
             /std/print("ok")
             "#),
@@ -293,14 +293,14 @@ fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
         | dup(l: Bytes): (l, l)
         end
 
-        pub let swapped(v: Ix([Pr/b(), Pr/a()])) -> False => match v end;
-        pub let mixed(v: Mx([(Pr/b(), 0)])) -> False => match v end;
-        pub let open(x: Nat, v: Ln([x])) -> False => match v end;
-        pub let spread(x: Nat, xs: List(Nat), v: Ln([x, ..xs])) -> False => match v end;
-        pub let window(xs: List(Nat), s: Nat, @p: Holds(s + 1 <= List/length(xs)), v: Ln([0, ..List/slice(xs, s, 1)])) -> False =>
+        pub def swapped(v: Ix([Pr/b(), Pr/a()])) -> False => match v end;
+        pub def mixed(v: Mx([(Pr/b(), 0)])) -> False => match v end;
+        pub def open(x: Nat, v: Ln([x])) -> False => match v end;
+        pub def spread(x: Nat, xs: List(Nat), v: Ln([x, ..xs])) -> False => match v end;
+        pub def window(xs: List(Nat), s: Nat, @p: Holds(s + 1 <= List/length(xs)), v: Ln([0, ..List/slice(xs, s, 1)])) -> False =>
             match v end;
-        pub let twice(v: D([Pr/a()], [Pr/b()])) -> False => match v end;
-        pub let bytes(c: Byte, v: E(0x[c, c], 0x[1])) -> False => match v end;
+        pub def twice(v: D([Pr/a()], [Pr/b()])) -> False => match v end;
+        pub def bytes(c: Byte, v: E(0x[c, c], 0x[1])) -> False => match v end;
 
         let forged = swapped;
 
@@ -313,7 +313,7 @@ fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
         ("| one(): ([])", "| one(): ([0])"),
         ("Ln([0, ..List/slice(xs, s, 1)])", "Ln(List/slice(xs, s, 1))"),
         ("E(0x[c, c], 0x[1])", "E(0x[c], 0x[1])"),
-        ("let forged = swapped;", "let forged: False = swapped(Ix/mk());"),
+        ("let forged = swapped;", "def forged: False = swapped(Ix/mk());"),
     ]);
 
     for at in [
@@ -333,7 +333,7 @@ fn a_successor_no_arm_writes_is_refused() {
         r#"
         use /std/{Nat}
 
-        let f(n: Nat) -> Nat =>
+        def f(n: Nat) -> Nat =>
             match n
             | 0 => 0
             | m + 1 => m
@@ -357,7 +357,7 @@ fn a_string_dispatch_is_covered_only_by_a_final_arm() {
         r#"
         use /std/{Nat, Str}
 
-        let f(s: Str) -> Nat =>
+        def f(s: Str) -> Nat =>
             match s
             | "" => 0
             | _ => 1
@@ -381,7 +381,7 @@ fn a_character_and_its_code_point_are_one_case() {
         r#"
         use /std/{List, Nat, Str}
 
-        let f(n: Nat) -> Nat =>
+        def f(n: Nat) -> Nat =>
             match n
             | 'a' => 1
             | 98 => 2
@@ -405,31 +405,31 @@ fn a_default_named_as_a_constructor_is_refused() {
         r#"
         use /std/{List, Nat, Option, Str}
 
-        let f(o: Option(Nat)) -> Nat =>
+        def f(o: Option(Nat)) -> Nat =>
             match o
             | some(x) => x
             | none() => 0
             end;
 
-        let g(o: Option(Nat)) -> Nat =>
+        def g(o: Option(Nat)) -> Nat =>
             match o
             | some(x) => x + 1
             | other => 7
             end;
 
-        let h(n: Nat) -> Nat =>
+        def h(n: Nat) -> Nat =>
             match n + 1
             | 1 => 0
             | m => m * 2
             end;
 
-        let k(n: Nat) -> Nat =>
+        def k(n: Nat) -> Nat =>
             match n
             | 0 => 5
             | none => none + 1
             end;
 
-        let both(o: Option(Nat), n: Nat) -> Nat =>
+        def both(o: Option(Nat), n: Nat) -> Nat =>
             match (o, n)
             | (some(x), _) => x
             | none => none.1
@@ -456,7 +456,7 @@ fn a_run_the_facts_refute_is_left_unwritten() {
         r#"
         use /std/{Nat, List}
 
-        let sum(r: List/Sized(Nat, 3)) -> Nat =>
+        def sum(r: List/Sized(Nat, 3)) -> Nat =>
             match r.list | [a, b, c] => a + b + c end;
 
         /std/print(Nat/to_str(sum(List/Sized/of([1, 2, 3]))))
@@ -478,7 +478,7 @@ fn a_dispatch_whose_other_values_the_facts_refute_needs_no_binder() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let pick(n: Nat, @q: Holds(n < 3)) -> Nat =>
+        def pick(n: Nat, @q: Holds(n < 3)) -> Nat =>
             match n
             | 0 => 10
             | 1 => 11
@@ -504,7 +504,7 @@ fn a_constructor_the_facts_refute_is_left_unwritten() {
         use /std/{Nat, Option}
         use /std/Bool/{Holds}
 
-        let unwrap(o: Option(Nat), @q: Holds(Option/is_some(o))) -> Nat =>
+        def unwrap(o: Option(Nat), @q: Holds(Option/is_some(o))) -> Nat =>
             match o | some(x) => x end;
 
         /std/print(Nat/to_str(unwrap(Option/some(7))))
@@ -527,25 +527,25 @@ fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
 
         struct Point: Type { x: Nat }
 
-        let never(g: (Nat) -> Nat, n: Nat, h: Eq()(g(n), g(n) + 1)) -> False =>
+        def never(g: (Nat) -> Nat, n: Nat, h: Eq()(g(n), g(n) + 1)) -> False =>
             match h end;
 
-        let apart(g: (Nat) -> Nat, n: Nat, h: Eq()(g(n) + 2, g(n))) -> False =>
+        def apart(g: (Nat) -> Nat, n: Nat, h: Eq()(g(n) + 2, g(n))) -> False =>
             match h end;
 
-        let read(p: Point, h: Eq()(p.x, p.x + 1)) -> False =>
+        def read(p: Point, h: Eq()(p.x, p.x + 1)) -> False =>
             match h end;
 
-        let inner(g: (Nat) -> Nat, m: Nat, o: Option(Eq()(g(m) + 3, g(m)))) -> Nat =>
+        def inner(g: (Nat) -> Nat, m: Nat, o: Option(Eq()(g(m) + 3, g(m)))) -> Nat =>
             match o | none() => 0 | some(e) => match e end end;
 
-        let aliased(g: (Nat) -> Nat, m: Nat, h: Eq()(g(m), g(m) + 4)) -> False =>
+        def aliased(g: (Nat) -> Nat, m: Nat, h: Eq()(g(m), g(m) + 4)) -> False =>
             let c = h;
             match c end;
 
         struct Tag(n: Nat): Type { mark: Nat }
-        let tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };
-        let late(x: Nat, g: (Nat) -> Nat, bounded: (@n: Nat, tag: Tag(n)) -> {at: Nat, ok: Holds(x <= n)}, e: Eq()(g(x), g(x) + 5)) -> Nat =>
+        def tagged(@n: Nat) -> Tag(n) => Tag { mark = 0 };
+        def late(x: Nat, g: (Nat) -> Nat, bounded: (@n: Nat, tag: Tag(n)) -> {at: Nat, ok: Holds(x <= n)}, e: Eq()(g(x), g(x) + 5)) -> Nat =>
             let tag = tagged();
             let h = bounded(tag);
             let answered: Nat = match e end;
@@ -570,7 +570,7 @@ fn a_truth_value_the_facts_refute_is_left_unwritten() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let clamp(n: Nat, @q: Holds(n <= 10)) -> Nat =>
+        def clamp(n: Nat, @q: Holds(n <= 10)) -> Nat =>
             match n > 20
             | false => n
             end;
@@ -594,7 +594,7 @@ fn a_successor_the_facts_refute_is_left_unwritten() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let only(n: Nat, @q: Holds(n == 0)) -> Nat =>
+        def only(n: Nat, @q: Holds(n == 0)) -> Nat =>
             match n
             | 0 => 7
             end;
@@ -618,7 +618,7 @@ fn a_guard_the_facts_decide_needs_no_arm_after_it() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let small(n: Nat, @q: Holds(n < 3)) -> Nat =>
+        def small(n: Nat, @q: Holds(n < 3)) -> Nat =>
             match n
             | k, k < 5 => k
             end;
@@ -640,10 +640,10 @@ fn a_case_a_guard_around_it_decided_is_left_unwritten() {
         r#"
         use /std/{Nat, print}
 
-        let below(n: Nat) -> Nat =>
+        def below(n: Nat) -> Nat =>
             match 1 < n | true => 0 | false => match 1 < n | false => n end end;
 
-        let above(n: Nat) -> Nat =>
+        def above(n: Nat) -> Nat =>
             match 1 < n | true => match 1 < n | true => 10 / n end | false => 0 end;
 
         print(Nat/to_str(below(1) + above(5)))
@@ -686,25 +686,25 @@ fn a_case_a_guard_over_its_variable_rules_out_is_left_unwritten() {
         | past(n: Nat): (n + 1)
         end
 
-        let rest(xs: List(Nat)) -> Nat =>
+        def rest(xs: List(Nat)) -> Nat =>
             match 0 < List/length(xs) | false => 0 | true => match xs | [_, ..t] => List/length(t) end end;
 
-        let before(n: Nat) -> Nat =>
+        def before(n: Nat) -> Nat =>
             match 0 < n | false => 0 | true => match n | k + 1 => k end end;
 
-        let tagged(n: Nat, t: Tag(n)) -> Nat =>
+        def tagged(n: Nat, t: Tag(n)) -> Nat =>
             match 0 < n | false => 0 | true => match t | past(k) => k end end;
 
-        let after(n: Nat, m: Nat) -> Nat =>
+        def after(n: Nat, m: Nat) -> Nat =>
             match 0 < n + m
             | false => 0
             | true => match m | 0 => match n | k + 1 => k end | _ + 1 => 7 end
             end;
 
-        let paired(n: Nat) -> Nat =>
+        def paired(n: Nat) -> Nat =>
             match (0 < n, n) | (false, _) => 0 | (true, k + 1) => k end;
 
-        let headless(n: Nat) -> Nat =>
+        def headless(n: Nat) -> Nat =>
             match | 0 < n => match n | k + 1 => k end | _ => 0 end;
 
         print(
@@ -748,26 +748,26 @@ fn a_case_a_guard_rules_out_is_left_unwritten_whatever_else_the_guard_names() {
         r#"
         use /std/{Nat, Bool, List, Option, print}
 
-        let rest(@A: Type, xs: List(A)) -> Nat =>
+        def rest(@A: Type, xs: List(A)) -> Nat =>
             match 0 < List/length(xs) | false => 0 | true => match xs | [_, ..t] => List/length(t) end end;
 
-        let held(@A: Type, o: Option(A), f: (A) -> Nat) -> Nat =>
+        def held(@A: Type, o: Option(A), f: (A) -> Nat) -> Nat =>
             match Option/is_some(o) | false => 0 | true => match o | some(x) => f(x) end end;
 
-        let none_of(o: Option(Nat)) -> Nat =>
+        def none_of(o: Option(Nat)) -> Nat =>
             match Option/is_none(o) | false => 0 | true => match o | none() => 100 end end;
 
-        let any_of(@A: Type, xs: List(A), pred: (A) -> Bool) -> Nat =>
+        def any_of(@A: Type, xs: List(A), pred: (A) -> Bool) -> Nat =>
             match List/any(xs, pred) | false => 0 | true => match xs | [_, ..t] => 1000 + List/length(t) end end;
 
-        let sized(@A: Type, xs: List(A)) -> Nat =>
+        def sized(@A: Type, xs: List(A)) -> Nat =>
             let size = List/length(xs);
             match 0 < size | false => 0 | true => match xs | [_, ..t] => 10000 + List/length(t) end end;
 
-        let field(p: {Option(Nat), Nat}) -> Nat =>
+        def field(p: {Option(Nat), Nat}) -> Nat =>
             match Option/is_some(p.0) | false => 0 | true => match p.0 | some(x) => x end end;
 
-        let named(n: Nat) -> Nat =>
+        def named(n: Nat) -> Nat =>
             let some = 0 < n;
             match some | false => 0 | true => match n | k + 1 => k end end;
 
@@ -817,21 +817,21 @@ fn a_guard_is_asked_of_each_case_that_may_move_it_and_of_no_other() {
         r#"
         use /std/{Nat, List, Option, print}
 
-        let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
 
-        let through(p: {Option(Nat), Nat}) -> Nat =>
+        def through(p: {Option(Nat), Nat}) -> Nat =>
             match p.0
             | none() => 0
             | some(x) => match 0 < Option/unwrap_or(p.0, 0) | false => 0 | true => match x | k + 1 => k end end
             end;
 
-        let outside(@A: Type, xs: List(A), o: Option(Nat)) -> Nat =>
+        def outside(@A: Type, xs: List(A), o: Option(Nat)) -> Nat =>
             match 0 < List/length(xs)
             | false => 0
             | true => match (xs, o) | ([], some(_)) => 0 | ([_, .._], some(n)) => n | ([_, .._], none()) => 10 end
             end;
 
-        let beside(n: Nat) -> Nat =>
+        def beside(n: Nat) -> Nat =>
             match 0 < n
             | false => 0
             | true => match slow(20000 - n) | 0 => match n | k + 1 => k end | _ + 1 => 0 end
@@ -869,13 +869,13 @@ fn a_guard_long_to_compute_rules_its_case_out_within_the_budget() {
 
             induct Msg: pub Type | ask() | tell() end
 
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let urgent(x: Msg) -> Bool =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def urgent(x: Msg) -> Bool =>
                 match x
                 | ask() => match slow(${rounds}) | 0 => false | _ + 1 => true end
                 | tell() => true
                 end;
-            let f(x: Msg) -> Nat =>
+            def f(x: Msg) -> Nat =>
                 match urgent(x) | true => match x | tell() => 1 end | false => 0 end;
 
             print(Nat/to_str(f(Msg/tell())))
@@ -917,18 +917,18 @@ fn a_guard_that_never_ends_keeps_none_over_other_names_from_closing_a_case() {
 
             induct Msg: pub Type | ask() | tell() end
 
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let endless(n: Nat) -> Bool =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def endless(n: Nat) -> Bool =>
                 match n
                 | 0 => match slow(100000000) | 0 => true | _ + 1 => false end
                 | _ + 1 => true
                 end;
-            let urgent(x: Msg) -> Bool =>
+            def urgent(x: Msg) -> Bool =>
                 match x
                 | ask() => match slow(20000) | 0 => ${at_ask} | _ + 1 => true end
                 | tell() => true
                 end;
-            let outside(x: Msg, n: Nat) -> Nat =>
+            def outside(x: Msg, n: Nat) -> Nat =>
                 match endless(n)
                 | true =>
                     match urgent(x)
@@ -937,7 +937,7 @@ fn a_guard_that_never_ends_keeps_none_over_other_names_from_closing_a_case() {
                     end
                 | false => 0
                 end;
-            let inside(x: Msg, n: Nat) -> Nat =>
+            def inside(x: Msg, n: Nat) -> Nat =>
                 match urgent(x)
                 | true =>
                     match endless(n)
@@ -972,8 +972,8 @@ fn a_local_two_arms_know_the_case_of_leaves_the_others_unwritten() {
         r#"
         use /std/{Nat, Eq, print}
 
-        let h(y: Nat) -> Nat => match y | 0 => 0 | k + 1 => h(k) + 1 end;
-        let f(x: Nat, y: Nat, e: Eq()(x, h(y))) -> Nat =>
+        def h(y: Nat) -> Nat => match y | 0 => 0 | k + 1 => h(k) + 1 end;
+        def f(x: Nat, y: Nat, e: Eq()(x, h(y))) -> Nat =>
             match e
             | refl() => match h(y) | 0 => match x | 0 => 1 end | _ + 1 => 2 end
             end;
@@ -999,10 +999,10 @@ fn a_guard_is_named_once_and_only_where_a_case_may_move_it() {
 
             induct Msg: pub Type | ask() | tell() end
 
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let counted(x: Msg) -> Nat => match x | ask() => slow(100000000) | tell() => 0 end;
-            let endless(x: Msg) -> Bool => match counted(x) | 0 => true | _ + 1 => false end;
-            let f(x: Msg, m: Msg) -> Nat =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def counted(x: Msg) -> Nat => match x | ask() => slow(100000000) | tell() => 0 end;
+            def endless(x: Msg) -> Bool => match counted(x) | 0 => true | _ + 1 => false end;
+            def f(x: Msg, m: Msg) -> Nat =>
                 match ${outside}
                 | true => ${inside}
                 | false => 0
@@ -1060,19 +1060,19 @@ fn a_guard_that_never_ends_keeps_none_over_the_matched_local_from_closing_its_ca
 
             induct Msg: pub Type | ask() | tell() end
 
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let endless(x: Msg${binder}) -> Bool =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def endless(x: Msg${binder}) -> Bool =>
                 match x
                 | ask() => match slow(${rounds}) | 0 => true | _ + 1 => false end
                 | tell() => true
                 end;
-            let urgent(x: Msg) -> Bool => match x | ask() => ${at_ask} | tell() => true end;
-            let outside(x: Msg, n: Nat) -> Nat =>
+            def urgent(x: Msg) -> Bool => match x | ask() => ${at_ask} | tell() => true end;
+            def outside(x: Msg, n: Nat) -> Nat =>
                 match endless(x${argument})
                 | true => match urgent(x) | true => match x | tell() => 1 end | false => 0 end
                 | false => 0
                 end;
-            let inside(x: Msg, n: Nat) -> Nat =>
+            def inside(x: Msg, n: Nat) -> Nat =>
                 match urgent(x)
                 | true => match endless(x${argument}) | true => match x | tell() => 1 end | false => 0 end
                 | false => 0
@@ -1120,14 +1120,14 @@ fn a_guard_closes_its_case_beside_a_slow_one_in_one_match_and_in_two() {
 
             induct Msg: pub Type | ask() | tell() end
 
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let endless(x: Msg) -> Bool =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def endless(x: Msg) -> Bool =>
                 match x
                 | ask() => match slow(100000000) | 0 => true | _ + 1 => false end
                 | tell() => true
                 end;
-            let urgent(x: Msg) -> Bool => match x | ask() => false | tell() => true end;
-            let f(x: Msg) -> Nat =>
+            def urgent(x: Msg) -> Bool => match x | ask() => false | tell() => true end;
+            def f(x: Msg) -> Nat =>
                 match urgent(x)
                 | true => ${inner}
                 | false => 0
@@ -1158,13 +1158,13 @@ fn a_guard_a_thousand_steps_long_closes_its_case_within_a_small_budget() {
 
             induct B: pub Type | b0() | b1() end
 
-            let idle(k: Nat, n: Nat) -> Bool => match k | 0 => true | j + 1 => idle(j, n) end;
-            let first(b: B, n: Nat) -> Bool =>
+            def idle(k: Nat, n: Nat) -> Bool => match k | 0 => true | j + 1 => idle(j, n) end;
+            def first(b: B, n: Nat) -> Bool =>
                 match idle(1000, n)
                 | true => match b | b0() => true | b1() => false end
                 | false => false
                 end;
-            let f(b: B, n: Nat) -> Nat =>
+            def f(b: B, n: Nat) -> Nat =>
                 match first(b, n)
                 | true => match b | b0() => 0 ${rest} end
                 | false => 2
@@ -1189,8 +1189,8 @@ fn a_guard_that_holds_a_proof_of_another_guard_closes_its_case() {
 
         induct Msg: pub Type | ask() | tell() end
 
-        let picked(x: Msg, n: Nat) -> Bool => match x | ask() => false | tell() => n < 9 end;
-        let f(x: Msg, xs: List(Nat), i: Nat) -> Nat =>
+        def picked(x: Msg, n: Nat) -> Bool => match x | ask() => false | tell() => n < 9 end;
+        def f(x: Msg, xs: List(Nat), i: Nat) -> Nat =>
             match i < List/length(xs)
             | false => 0
             | true => match picked(x, List/get(xs, i)) | true => match x | tell() => 1 end | false => 0 end
@@ -1212,14 +1212,14 @@ fn a_case_a_guard_may_rule_out_is_counted_beside_a_missing_one_and_not_named() {
 
             induct Msg: pub Type | ask() | poll() | tell() end
 
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let urgent(x: Msg) -> Bool =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def urgent(x: Msg) -> Bool =>
                 match x
                 | ask() => true
                 | poll() => match slow(${rounds}) | 0 => false | _ + 1 => true end
                 | tell() => true
                 end;
-            let f(x: Msg) -> Nat =>
+            def f(x: Msg) -> Nat =>
                 match urgent(x) | true => match x | tell() => 1 end | false => 0 end;
 
             print(Nat/to_str(f(Msg/tell())))
@@ -1249,7 +1249,7 @@ fn a_row_whose_condition_holds_already_leaves_nothing_to_take() {
         r#"
         use /std/{Nat, print}
 
-        let above(n: Nat) -> Nat =>
+        def above(n: Nat) -> Nat =>
             match 1 < n | true => match n | m, 1 < m => m end | false => 0 end;
 
         print(Nat/to_str(above(5)))
@@ -1269,41 +1269,41 @@ fn an_arm_a_value_computes_past_is_left_unwritten() {
         r#"
         use /std/{Nat, Bool, Option, Eq, print}
 
-        let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+        def wrap(n: Nat) -> Option(Nat) => Option/some(n);
 
-        let nothing(_: Nat) -> Option(Nat) => Option/none();
+        def nothing(_: Nat) -> Option(Nat) => Option/none();
 
-        let six(_: Nat) -> Nat => 6;
+        def six(_: Nat) -> Nat => 6;
 
-        let even(n: Nat) -> Bool => match n | 0 => true | 1 => false | p + 2 => even(p) end;
+        def even(n: Nat) -> Bool => match n | 0 => true | 1 => false | p + 2 => even(p) end;
 
-        let check(n: Nat) -> Bool => match n | 0 => false | k + 1 => k < 9 end;
+        def check(n: Nat) -> Bool => match n | 0 => false | k + 1 => k < 9 end;
 
-        let refuted(n: Nat) -> Nat => match 2 <= 1 | false => n end;
+        def refuted(n: Nat) -> Nat => match 2 <= 1 | false => n end;
 
-        let named(n: Nat) -> Nat => let x = 3; match x < 5 | true => n end;
+        def named(n: Nat) -> Nat => let x = 3; match x < 5 | true => n end;
 
-        let solved(n: Nat) -> Nat => match n | 0 => match n < 5 | true => 1 end | _ => 2 end;
+        def solved(n: Nat) -> Nat => match n | 0 => match n < 5 | true => 1 end | _ => 2 end;
 
-        let around(n: Nat) -> Nat =>
+        def around(n: Nat) -> Nat =>
             match check(n)
             | true => match n | 0 => 0 | k + 1 => match k < 9 | true => k end end
             | false => 0
             end;
 
-        let run(n: Nat) -> Nat => match even(4) | true => n end;
+        def run(n: Nat) -> Nat => match even(4) | true => n end;
 
-        let number(n: Nat) -> Nat => match 1 + 1 | k + 1 => n + k end;
+        def number(n: Nat) -> Nat => match 1 + 1 | k + 1 => n + k end;
 
-        let literal(n: Nat) -> Nat => match six(n) | 6 => n end;
+        def literal(n: Nat) -> Nat => match six(n) | 6 => n end;
 
-        let called(n: Nat) -> Nat => match wrap(n) | some(y) => let _: Eq()(y, n) = Eq/refl(); y end;
+        def called(n: Nat) -> Nat => match wrap(n) | some(y) => let _: Eq()(y, n) = Eq/refl(); y end;
 
-        let held(n: Nat) -> Nat => match wrap(six(n)) | some(y) => y end;
+        def held(n: Nat) -> Nat => match wrap(six(n)) | some(y) => y end;
 
-        let empty(n: Nat) -> Nat => match nothing(n) | none() => n end;
+        def empty(n: Nat) -> Nat => match nothing(n) | none() => n end;
 
-        let guarded(n: Nat) -> Nat => match n | m, 1 < 2 => m end;
+        def guarded(n: Nat) -> Nat => match n | m, 1 < 2 => m end;
 
         print(Nat/to_str(
             refuted(1) + named(10) + solved(0) + around(3) + run(100) + number(1000)
@@ -1347,13 +1347,13 @@ fn an_arm_left_out_chooses_no_implicit() {
         r#"
         use /std/{Nat, Bool, print}
 
-        let pick(@b: Bool, _n: Nat) -> Bool => b;
+        def pick(@b: Bool, _n: Nat) -> Bool => b;
 
-        let pass(@_b: Bool, _n: Nat) -> Bool => true;
+        def pass(@_b: Bool, _n: Nat) -> Bool => true;
 
-        let picked(n: Nat) -> Nat => match pick(@true, n) | true => n end;
+        def picked(n: Nat) -> Nat => match pick(@true, n) | true => n end;
 
-        let passed(n: Nat) -> Nat => match pass(@false, n) | true => n end;
+        def passed(n: Nat) -> Nat => match pass(@false, n) | true => n end;
 
         print(Nat/to_str(picked(3) + passed(4)))
         "#,
@@ -1390,7 +1390,7 @@ fn a_computed_case_taken_wrongly_is_refused_by_the_certifier() {
     let written = core_elab(
         r#"
         use /std/{Nat, print}
-        let holds(n: Nat) -> Nat => match 1 < 2 | true => n end;
+        def holds(n: Nat) -> Nat => match 1 < 2 | true => n end;
         print(Nat/to_str(holds(1)))
         "#,
     );
@@ -1417,8 +1417,8 @@ fn a_missing_arm_over_what_a_call_computes_names_the_let_that_stands_for_the_mat
         fill!(
             r#"
             use /std/{Nat, Option, print}
-            let half(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
-            let taken(n: Nat) -> Nat => ${body};
+            def half(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+            def taken(n: Nat) -> Nat => ${body};
             print(Nat/to_str(taken(3)))
             "#,
             body
@@ -1452,19 +1452,19 @@ fn a_known_case_is_left_unwritten_beside_other_columns() {
         r#"
         use /std/{Nat, print}
 
-        let ahead(n: Nat, m: Nat) -> Nat =>
+        def ahead(n: Nat, m: Nat) -> Nat =>
             match 1 < n
             | true => match (1 < n, m) | (true, 0) => 1 | (true, k + 1) => k end
             | false => 0
             end;
 
-        let after(n: Nat, m: Nat) -> Nat =>
+        def after(n: Nat, m: Nat) -> Nat =>
             match 1 < n
             | true => match (m, 1 < n) | (0, true) => 1 | (k, true) => k end
             | false => 0
             end;
 
-        let several(n: Nat, m: Nat, j: Nat) -> Nat =>
+        def several(n: Nat, m: Nat, j: Nat) -> Nat =>
             match 1 < n
             | true => match (m, j) | (0, 0) => 1 | (k, _), 1 < n => k end
             | false => 0
@@ -1502,60 +1502,60 @@ fn an_arm_a_value_is_known_not_at_is_left_unwritten() {
 
         struct Reader: Type { read: (Nat) -> Option(Nat) }
 
-        let payload(o: Option(Nat)) -> Nat =>
+        def payload(o: Option(Nat)) -> Nat =>
             match o | some(x) => match o | some(y) => let _: Eq()(x, y) = Eq/refl(); y end | none() => 0 end;
 
-        let nothing(o: Option(Nat)) -> Nat =>
+        def nothing(o: Option(Nat)) -> Nat =>
             match o | some(x) => x | none() => match o | none() => 1 end end;
 
-        let one_of_three(t: Three) -> Nat =>
+        def one_of_three(t: Three) -> Nat =>
             match t | green() => match t | green() => 7 end | _ => 0 end;
 
-        let successor(n: Nat) -> Nat =>
+        def successor(n: Nat) -> Nat =>
             match n | 0 => 0 | k + 1 => match n | j + 1 => let _: Eq()(j, k) = Eq/refl(); j end end;
 
-        let zero(n: Nat) -> Nat => match n | 0 => match n | 0 => 1 end | k + 1 => k end;
+        def zero(n: Nat) -> Nat => match n | 0 => match n | 0 => 1 end | k + 1 => k end;
 
-        let literal(n: Nat) -> Nat => match n | 3 => match n | 3 => 10 end | _ => 0 end;
+        def literal(n: Nat) -> Nat => match n | 3 => match n | 3 => 10 end | _ => 0 end;
 
-        let element(xs: List(Nat)) -> Nat =>
+        def element(xs: List(Nat)) -> Nat =>
             match xs | [] => 0 | [x, ..r] => match xs | [y, ..s] => let _: Eq()(r, s) = Eq/refl(); y end end;
 
-        let empty(xs: List(Nat)) -> Nat => match xs | [] => match xs | [] => 1 end | [x, .._] => x end;
+        def empty(xs: List(Nat)) -> Nat => match xs | [] => match xs | [] => 1 end | [x, .._] => x end;
 
-        let byte(b: Bytes) -> Nat =>
+        def byte(b: Bytes) -> Nat =>
             match b | 0x[] => 0 | 0x[_, .._] => match b | 0x[y, .._] => Byte/to_nat(y) end end;
 
-        let call(g: (Nat) -> Option(Nat)) -> Nat =>
+        def call(g: (Nat) -> Option(Nat)) -> Nat =>
             match g(1) | some(_) => let some(y) = g(1); y | none() => 0 end;
 
-        let operator(x: Nat, y: Nat) -> Nat =>
+        def operator(x: Nat, y: Nat) -> Nat =>
             match x + y | 0 => 0 | u + 1 => match x + y | w + 1 => let _: Eq()(w, u) = Eq/refl(); w end end;
 
-        let held(r: Reader) -> Nat =>
+        def held(r: Reader) -> Nat =>
             match r.read(1) | some(_) => let some(y) = r.read(1); y | none() => 0 end;
 
-        let field(p: {Option(Nat), Nat}) -> Nat =>
+        def field(p: {Option(Nat), Nat}) -> Nat =>
             match p.0 | some(_) => let some(y) = p.0; y | none() => 0 end;
 
-        let named(o: Option(Nat)) -> Nat =>
+        def named(o: Option(Nat)) -> Nat =>
             match o | some(_) => let q = o; let some(y) = q; y | none() => 0 end;
 
-        let solved(o: Option(Nat), e: Eq()(Option/some(3), o)) -> Nat =>
+        def solved(o: Option(Nat), e: Eq()(Option/some(3), o)) -> Nat =>
             let refl() = e;
             let some(y) = o;
             y;
 
-        let inside(o: Option(Option(Nat))) -> Nat =>
+        def inside(o: Option(Option(Nat))) -> Nat =>
             match o | some(some(_)) => let some(some(y)) = o; y | _ => 0 end;
 
-        let written(n: Nat) -> Nat => match Option/some(n) | some(y) => y end;
+        def written(n: Nat) -> Nat => match Option/some(n) | some(y) => y end;
 
-        let bound(n: Nat) -> Nat => let o = Option/some(n); let some(y) = o; y;
+        def bound(n: Nat) -> Nat => let o = Option/some(n); let some(y) = o; y;
 
-        let alone(n: Nat) -> Nat => match [n] | [x, .._] => x end;
+        def alone(n: Nat) -> Nat => match [n] | [x, .._] => x end;
 
-        let of_nothing(o: Option(Option(Nat)), e: Eq()(Option/some(Option/none()), o)) -> Nat =>
+        def of_nothing(o: Option(Option(Nat)), e: Eq()(Option/some(Option/none()), o)) -> Nat =>
             let refl() = e;
             let some(p) = o;
             match p | none() => 1 end;
@@ -1672,10 +1672,10 @@ fn a_case_a_catch_all_or_an_equation_leaves_out_is_still_written() {
 
         induct Three: Type | red() | green() | blue(n: Nat) end
 
-        let past(t: Three) -> Nat =>
+        def past(t: Three) -> Nat =>
             match t | red() => 0 | _ => match t | red() => 9 | green() => 1 | blue(n) => n end end;
 
-        let fact(o: Option(Nat), _: Eq()(o, Option/some(3))) -> Nat =>
+        def fact(o: Option(Nat), _: Eq()(o, Option/some(3))) -> Nat =>
             match o | some(y) => y | none() => 9 end;
 
         print(Nat/to_str(past(Three/blue(4)) + fact(Option/some(3), Eq/refl())))

@@ -2,7 +2,7 @@
 use /std/{Nat}
 use /std/Bool/{False}
 
-let pair(n: Nat, e: {(Nat) -> False}) -> {Nat, (Nat) -> False} =>
+def pair(n: Nat, e: {(Nat) -> False}) -> {Nat, (Nat) -> False} =>
     (
         match n
         | 0 => 0
@@ -10,7 +10,7 @@ let pair(n: Nat, e: {(Nat) -> False}) -> {Nat, (Nat) -> False} =>
         end,
         (m) => app(n, e));
 
-let app(n: Nat, e: {(Nat) -> False}) -> False =>
+def app(n: Nat, e: {(Nat) -> False}) -> False =>
     match n
     | 0 => e.0(n)
     | k + 1 =>
@@ -18,10 +18,10 @@ let app(n: Nat, e: {(Nat) -> False}) -> False =>
         e.0(n)
     end;
 
-let h(r: {Nat, (Nat) -> False}, y: Nat) -> False =>
+def h(r: {Nat, (Nat) -> False}, y: Nat) -> False =>
     r.1(y);
 
-let spin(n: Nat) -> False =>
+def spin(n: Nat) -> False =>
     h(pair(n, ((c) => spin(c),)), n);
 
 spin(0)

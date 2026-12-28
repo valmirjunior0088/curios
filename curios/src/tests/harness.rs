@@ -20,7 +20,7 @@ fn the_description_schedules_every_rung() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Test}
-        let double(n: Nat) -> Nat => n * 2;
+        def double(n: Nat) -> Nat => n * 2;
         test a_bool => Test/assert("one and one are two", 1 + 1 == 2);
         test doubling => Test/equal(double(21), 42);
         test a_failing_equal => Test/equal(double(2), 5);
@@ -44,10 +44,10 @@ fn try_runs_a_fallible_action_and_fails_with_the_error_shown() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Path, fs, Test}
-        let exists() -> Io/Try(Io/Error, Test({})) =>
+        def exists() -> Io/Try(Io/Error, Test({})) =>
             let here = fs/exists(Path/of_str("data"))!;
             Io/Try/pure(Test/assert("the file is absent", here == false));
-        let missing() -> Io/Try(Io/Error, Test({})) =>
+        def missing() -> Io/Try(Io/Error, Test({})) =>
             let m = fs/stat(Path/of_str("nope"))!;
             Io/Try/pure(Test/assert("the stat answered", true));
         test an_absent_file => Test/try(exists);
@@ -128,7 +128,7 @@ fn a_conjunction_takes_the_weakest_rung_and_reports_every_failure() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Test}
-        let counter() -> Test({}) =>
+        def counter() -> Test({}) =>
             let _ = /std/print("performed\n")!;
             Test/assert("the counter ran", true);
         test passing => Test/all([Test/equal(1, 1), Test/equal(2, 2)]);
@@ -166,11 +166,11 @@ fn a_declared_test_applied_to_a_table_is_one_test() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, List, Io, Test}
-        let add_commutes(n: Nat, m: Nat) -> Test({}) =>
+        def add_commutes(n: Nat, m: Nat) -> Test({}) =>
             Test/assert("addition commutes", n + m == m + n);
-        let small(n: Nat) -> Test({}) =>
+        def small(n: Nat) -> Test({}) =>
             Test/assert("the case is small", n < 3);
-        let cases: List({Nat, Nat}) = [(1, 2), (3, 4)];
+        def cases: List({Nat, Nat}) = [(1, 2), (3, 4)];
         test table =>
             Test/all(List/map(cases, ((a, b)) => add_commutes(a, b)));
         test failing_table =>
@@ -188,7 +188,7 @@ fn a_description_is_matched_only_by_its_own_module() {
     let report = error(
         r#"
         use /std/{Io, Test}
-        let t: Test({}) = Test/assert("it holds", true);
+        def t: Test({}) = Test/assert("it holds", true);
         match t | Test { _ } => /std/print("leaked\n") end
         "#,
     );
@@ -203,9 +203,9 @@ fn numerals_and_booleans_spell_as_their_literals() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Int, Bool, Str, Io, Spell, print}
-        let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
-        let i: Int = 3;
-        let entry() -> /std/Io({}) =>
+        def line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
+        def i: Int = 3;
+        def entry() -> /std/Io({}) =>
             let _ = line(Spell/spell(42))!;
             let _ = line(Spell/spell(-7))!;
             let _ = line(Spell/spell(i))!;
@@ -225,8 +225,8 @@ fn floats_and_their_non_finite_values_spell_as_literals() {
     assert_eq!(
         run(r#"
         use /std/{Flt, Str, Io, Spell, print}
-        let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
-        let entry() -> /std/Io({}) =>
+        def line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
+        def entry() -> /std/Io({}) =>
             let _ = line(Spell/spell(2.5))!;
             let _ = line(Spell/spell(-2.5))!;
             let _ = line(Spell/spell(100.0))!;
@@ -251,8 +251,8 @@ fn text_spells_quoted_and_escaped() {
     assert_eq!(
         run(r#"
         use /std/{Char, Str, Io, Spell, print}
-        let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
-        let entry() -> /std/Io({}) =>
+        def line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
+        def entry() -> /std/Io({}) =>
             let _ = line(Spell/spell('c'))!;
             let _ = line(Spell/spell('\n'))!;
             let _ = line(Spell/spell("a\"b\n"))!;
@@ -268,8 +268,8 @@ fn sequences_spell_as_their_bracketed_literals() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Str, Bytes, List, Io, Spell, print}
-        let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
-        let entry() -> /std/Io({}) =>
+        def line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
+        def entry() -> /std/Io({}) =>
             let _ = line(Spell/spell(0x[72, 255]))!;
             let _ = line(Spell/spell([1, 2, 3]))!;
             Io/pure(());
@@ -285,8 +285,8 @@ fn structural_values_spell_as_type_qualified_constructor_paths() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Str, Option, Result, Ordering, Io, Spell, print}
-        let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
-        let entry() -> /std/Io({}) =>
+        def line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
+        def entry() -> /std/Io({}) =>
             let _ = line(Spell/spell(Option/some(3)))!;
             let _ = line(Spell/spell(Option/none(@Nat)))!;
             let _ = line(Spell/spell(Result/failure(@Str, @Nat, "why")))!;
@@ -593,12 +593,12 @@ fn a_program_declares_a_module_of_its_own_named_test() {
         run_tests_program(
             r#"
         use /std/{Bytes, Io, List, Test}
-        pub let run(tests: List(() -> Test({}))) -> ((Bytes) -> Io({})) -> Io({}) =>
+        pub def run(tests: List(() -> Test({}))) -> ((Bytes) -> Io({})) -> Io({}) =>
             (_) => Io/pure(());
         mod test {
             use /std/{Io, Nat, Test}
-            pub let main() -> Io({}) => Io/pure(());
-            pub let report(n: Nat) -> Nat => n + 1;
+            pub def main() -> Io({}) => Io/pure(());
+            pub def report(n: Nat) -> Nat => n + 1;
             test holds => Test/equal(report(1), 2);
             test fails => Test/equal(report(1), 3);
         }

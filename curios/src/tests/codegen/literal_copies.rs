@@ -8,8 +8,8 @@ fn walked(declarations: &str, other: &str, made: &str, read: &str) -> String {
         r#"
         use /std/{Bool, List, Nat, Option, Proc}
         ${declarations}
-        let At(b: Bool) -> Type => match b | true => Option(Nat) | false => ${other} end;
-        let walk(n: Nat, b: Bool, x: At(b)) -> Nat =>
+        def At(b: Bool) -> Type => match b | true => Option(Nat) | false => ${other} end;
+        def walk(n: Nat, b: Bool, x: At(b)) -> Nat =>
             match n
             | 0 => match b | true => match x | none() => 0 | some(k) => k end | false => ${read} end
             | m + 1 => match b
@@ -17,7 +17,7 @@ fn walked(declarations: &str, other: &str, made: &str, read: &str) -> String {
                 | false => walk(m, true, Option/some(${read}))
                 end
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             /std/print(Nat/to_str(walk(List/length(args), true, Option/some(2))));
         entry()
@@ -60,7 +60,7 @@ fn an_arm_whose_type_variable_another_constructor_solves_is_ended() {
     let source = r#"
         use /std/{List, Nat, Option, Proc}
         induct Ty: (Type) -> Type | pair(): ({Nat, Nat}) | opt(): (Option(Nat)) end
-        let walk(n: Nat, @A: Type, x: A, t: Ty(A)) -> Nat =>
+        def walk(n: Nat, @A: Type, x: A, t: Ty(A)) -> Nat =>
             match n
             | 0 => match t | pair() => x.0 + x.1 | opt() => match x | none() => 0 | some(k) => k end end
             | m + 1 => match t
@@ -68,7 +68,7 @@ fn an_arm_whose_type_variable_another_constructor_solves_is_ended() {
                 | opt() => walk(m, match x | none() => (0, 0) | some(k) => (k, k) end, Ty/pair())
                 end
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             /std/print(Nat/to_str(walk(List/length(args), Option/some(2), Ty/opt())));
         entry()
@@ -81,8 +81,8 @@ fn an_arm_whose_type_variable_another_constructor_solves_is_ended() {
 fn a_tuple_inside_the_literal_matched_as_a_variant_ends_its_arm() {
     let source = r#"
         use /std/{Bool, List, Nat, Option, Proc}
-        let At(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Option(Nat) end;
-        let walk(n: Nat, b: Bool, x: Option(At(b))) -> Nat =>
+        def At(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Option(Nat) end;
+        def walk(n: Nat, b: Bool, x: Option(At(b))) -> Nat =>
             match x
             | none() => 0
             | some(y) => match n
@@ -93,7 +93,7 @@ fn a_tuple_inside_the_literal_matched_as_a_variant_ends_its_arm() {
                     end
                 end
             end;
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let args = Proc/args()!;
             /std/print(Nat/to_str(walk(List/length(args), true, Option/some((1, 2)))));
         entry()
@@ -107,8 +107,8 @@ const ANOTHER_STRUCTURE: &str = r#"
     use /std/{Bool, List, Nat, Option, Proc}
     struct P: Type { p: Nat, q: Nat }
     struct R: Type { a: Nat, c: Nat }
-    let At(b: Bool) -> Type => match b | true => P | false => R end;
-    let walk(n: Nat, b: Bool, x: Option(At(b))) -> Nat =>
+    def At(b: Bool) -> Type => match b | true => P | false => R end;
+    def walk(n: Nat, b: Bool, x: Option(At(b))) -> Nat =>
         match n
         | 0 => 0
         | m + 1 => match x
@@ -119,7 +119,7 @@ const ANOTHER_STRUCTURE: &str = r#"
                 end
             end
         end;
-    let entry() -> /std/Io({}) =>
+    def entry() -> /std/Io({}) =>
         let args = Proc/args()!;
         /std/print(Nat/to_str(walk(List/length(args), true, Option/some(P{ p = 2, q = 5 }))));
     entry()
@@ -129,8 +129,8 @@ const ANOTHER_STRUCTURE: &str = r#"
 const ANOTHER_FAMILY: &str = r#"
     use /std/{Bool, List, Nat, Option, Proc}
     induct Two: Type | one(n: Nat) | two(n: Nat) end
-    let At(b: Bool) -> Type => match b | true => Option(Nat) | false => Two end;
-    let walk(n: Nat, b: Bool, x: At(b)) -> Nat =>
+    def At(b: Bool) -> Type => match b | true => Option(Nat) | false => Two end;
+    def walk(n: Nat, b: Bool, x: At(b)) -> Nat =>
         match n
         | 0 => 0
         | m + 1 => match b
@@ -138,7 +138,7 @@ const ANOTHER_FAMILY: &str = r#"
             | false => walk(m, true, Option/some(match x | one(k) => k | _ => 7 end))
             end
         end;
-    let entry() -> /std/Io({}) =>
+    def entry() -> /std/Io({}) =>
         let args = Proc/args()!;
         /std/print(Nat/to_str(walk(List/length(args), true, Option/some(2))));
     entry()

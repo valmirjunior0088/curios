@@ -20,11 +20,11 @@ use {
 
 const ECHO: &str = r#"
 use /std/{List, Str, Nat, Bytes}
-let render(b: Bytes) -> Str => match Str/try_of_bytes(b)
+def render(b: Bytes) -> Str => match Str/try_of_bytes(b)
     | success(s) => s
     | failure(_) => Str/concat("bytes:", Nat/to_str(Bytes/to_nat(b)))
     end;
-let entry() -> /std/Io({}) =>
+def entry() -> /std/Io({}) =>
     let args = /std/Proc/args()!;
     /std/print(Str/join(List/map(args, render), "|"));
 entry()
@@ -173,7 +173,7 @@ fn single(root: &Path, program: &str) {
 
 const FINISHED: &str = r#"
 use /std/{Str, Io, Proc}
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let _ = Io/Try/run(Io/write(Proc/stdout, Str/to_bytes("before\n")))!;
     let _ = Io/Try/run(Io/finish(Proc/stdout))!;
     let input = Io/Reader/new(Proc/stdin)!;
@@ -212,7 +212,7 @@ fn finishing_standard_output_gives_its_reader_the_end_while_the_program_runs() {
 
 const PRINTED_AFTER: &str = r#"
 use /std/{Io, Proc, print}
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let _ = Io/Try/run(Io/finish(Proc/stdout))!;
     print("after");
 entry()
@@ -241,8 +241,8 @@ fn a_print_after_standard_output_is_finished_ends_the_program_saying_why() {
 const CUT_LAST: &str = r#"
 use /std/{Nat, Bytes, Str, Io, Proc}
 use /std/time/{Duration}
-let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
-let entry() -> Io({}) =>
+def grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
+def entry() -> Io({}) =>
     let timed = Io/timeout(Duration/of_millis(10), Io/Try/run(Io/write(Proc/stdout, grown(0x[0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67], 17))))!;
     let said = match timed | none() => "cut\n" | some(_) => "all\n" end;
     let _ = Io/Try/run(Io/write(Proc/stderr, Str/to_bytes(said)))!;
@@ -336,9 +336,9 @@ fn signalled(
 const HELD: &str = r#"
 use /std/{Io, print}
 use /std/time/{Duration}
-let release() -> Io({}) =>
+def release() -> Io({}) =>
     Io/bind(print("releasing|"), (_) => Io/bind(Io/sleep(Duration/of_millis(HELD)), (_) => print("released|")));
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let () = Io/scope((s) =>
         let _ = Io/defer(s, release())!;
         let () = print("ready|")!;
@@ -402,13 +402,13 @@ fn on_a_terminal(test: &str, root: &Path) -> (fs::File, fs::File, Child) {
 const WAITS: &str = r#"
 use /std/{Nat, Io, Tui, print}
 use /std/Tui/{View, Directive}
-let app: Tui(Nat, Nat) =
+def app: Tui(Nat, Nat) =
     Tui {
         init = (0, Directive/none()),
         update(model, _) => (model, Directive/none()),
         view(_) => (w, h) => View/fit(View/blank(w, h), w, h),
     };
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let _ = Io/Try/run(Tui/main(app))!;
     print("over");
 entry()
@@ -418,11 +418,11 @@ entry()
 const COMPUTES: &str = r#"
 use /std/{Nat, Io, print}
 use /std/Tui/{Session}
-let spin(n: Nat) -> Nat => match n % 7 | 9 => n | _ => spin(n + 1) end;
-let endless() -> Io({}) =>
+def spin(n: Nat) -> Nat => match n % 7 | 9 => n | _ => spin(n + 1) end;
+def endless() -> Io({}) =>
     let n = Io/pure(0)!;
     match spin(n) | 0 => Io/pure(()) | _ => print("over") end;
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let _ = Io/Try/run(Io/Try/scope((s) =>
         let _ = Io/defer(s, endless())!;
         let _ = Session/open(s)!;
@@ -536,29 +536,29 @@ const RUNS_A_CHILD: &str = r#"
 use /std/{Nat, Bytes, Io, Proc, Tty, print}
 use /std/Proc/{Child}
 use /std/time/{Duration}
-let child: Proc = Proc/of("sh", ["-c", "CHILD"]);
-let waited() -> Io({}) => Io/bind(Io/Try/run(Proc/status(child)), (_) => Io/pure(()));
-let beside() -> Io({}) =>
+def child: Proc = Proc/of("sh", ["-c", "CHILD"]);
+def waited() -> Io({}) => Io/bind(Io/Try/run(Proc/status(child)), (_) => Io/pure(()));
+def beside() -> Io({}) =>
     let _ = Io/Try/run(Io/Try/scope((s) =>
         let _ = Child/spawn(s, child)!;
         let () = Io/sleep(Duration/of_secs(60))!;
         Io/Try/pure(())))!;
     Io/pure(());
-let spun(n: Nat, at: Nat) -> Nat => match n | 0 => at | k + 1 => spun(k, (at * 31 + 7) % 1000003) end;
-let working(n: Nat, at: Nat) -> Io({}) =>
+def spun(n: Nat, at: Nat) -> Nat => match n | 0 => at | k + 1 => spun(k, (at * 31 + 7) % 1000003) end;
+def working(n: Nat, at: Nat) -> Io({}) =>
     let next = spun(n, at);
     let () = match next | 1000003 => print("never|") | _ => Io/pure(()) end!;
     let () = Io/sleep(Duration/of_millis(1))!;
     working(n, next);
-let busy() -> Io({}) => Io/select([waited(), working(3000000, 1)]);
-let taken() -> Io({}) =>
+def busy() -> Io({}) => Io/select([waited(), working(3000000, 1)]);
+def taken() -> Io({}) =>
     let _ = Io/Try/run(Io/Try/scope((s) =>
         let t = Tty/open(s)!;
         let () = Tty/raw(s, t, 0x[])!;
         let () = waited()!;
         Io/Try/pure(())))!;
     Io/pure(());
-let fed() -> Io({}) =>
+def fed() -> Io({}) =>
     let _ = Io/Try/run(Io/Try/scope((s) =>
         let c = Child/spawn(s, Proc { ..child, stdin = Proc/Stdio/piped() })!;
         let () = Io/write(Child/stdin(c), Bytes/replicate(1000000, 0x41))!;
@@ -566,18 +566,18 @@ let fed() -> Io({}) =>
         let _ = Child/wait(c)!;
         Io/Try/pure(())))!;
     Io/pure(());
-let captured() -> Io({}) =>
+def captured() -> Io({}) =>
     let _ = Io/Try/run(Io/Try/scope((s) =>
         let c = Child/spawn(s, Proc { ..child, stdout = Proc/Stdio/piped() })!;
         let _ = Io/read(Child/stdout(c), 4096)!;
         let () = print("whole|")!;
         Io/Try/pure(())))!;
     Io/pure(());
-let wired(stdin: Proc/Stdio, stdout: Proc/Stdio) -> Io({}) =>
+def wired(stdin: Proc/Stdio, stdout: Proc/Stdio) -> Io({}) =>
     Io/bind(Io/Try/run(Proc/status(Proc { ..child, stdin = stdin, stdout = stdout })), (_) => Io/pure(()));
-let served() -> Io({}) => wired(Proc/Stdio/null(), Proc/Stdio/inherit());
-let helped() -> Io({}) => wired(Proc/Stdio/piped(), Proc/Stdio/piped());
-let entry() -> Io({}) =>
+def served() -> Io({}) => wired(Proc/Stdio/null(), Proc/Stdio/inherit());
+def helped() -> Io({}) => wired(Proc/Stdio/piped(), Proc/Stdio/piped());
+def entry() -> Io({}) =>
     let () = Io/scope((s) =>
         let _ = Io/defer(s, print("released|"))!;
         let () = RUNS()!;
@@ -755,20 +755,20 @@ fn a_signal_that_asks_a_program_to_end_runs_its_releases_first() {
 /// A program that does what `BEFORE` is replaced by and then computes for some seconds without waiting, each computation told as it ends: `scoped` runs a body in a scope whose release writes, and `computing` has a scope release by computing and then by writing, so that a signal sent at `ready|` finds the computation ahead of it whether or not the program is done waiting for that print.
 const COMPUTING: &str = r#"
 use /std/{Io, Nat, print}
-let count(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => count(k, (sum * 7 + k) % 1000003) end;
-let computed(n: Nat) -> Io({}) =>
+def count(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => count(k, (sum * 7 + k) % 1000003) end;
+def computed(n: Nat) -> Io({}) =>
     let from = Io/pure(n)!;
     match count(from, 1) < 1000003 | true => print("computed|") | false => print("past|") end;
-let scoped(body: Io({})) -> Io({}) =>
+def scoped(body: Io({})) -> Io({}) =>
     Io/scope((s) =>
         let _ = Io/defer(s, print("released|"))!;
         body);
-let computing(n: Nat) -> Io({}) =>
+def computing(n: Nat) -> Io({}) =>
     Io/scope((s) =>
         let _ = Io/defer(s, print("released|"))!;
         let _ = Io/defer(s, computed(n))!;
         print("ready|"));
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let () = BEFORE!;
     computed(4000000000);
 entry()
@@ -799,13 +799,13 @@ fn a_signal_ends_a_program_that_computes_with_nothing_to_release() {
 /// A program one of whose branches prints a million letters, more than its reader takes at once, while the other computes for some seconds without waiting, in the one scope with something to release: its release is what `RELEASE` is replaced by, which waits for nothing.
 const PRINTING_BESIDE: &str = r#"
 use /std/{Io, Nat, Str, print}
-let count(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => count(k, (sum * 7 + k) % 1000003) end;
-let computing() -> Io({}) =>
+def count(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => count(k, (sum * 7 + k) % 1000003) end;
+def computing() -> Io({}) =>
     Io/scope((s) =>
         let _ = Io/defer(s, RELEASE)!;
         let () = Io/yield()!;
         match count(400000000, 1) < 1000003 | true => Io/pure(()) | false => print("past|") end);
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let _ = Io/both(computing(), print(Str/repeat("x", 1000000)))!;
     print("after|");
 entry()
@@ -1009,8 +1009,8 @@ fn a_cut_write_whose_reader_goes_ends_a_returning_program_with_141() {
 
 const FAILED_WRITE: &str = r#"
 use /std/{Show, Str, Result, Io, Proc}
-let said(r: Result(Io/Error, {})) -> Str => match r | success(()) => "ok" | failure(e) => Show/show(e) end;
-let entry() -> Io({}) =>
+def said(r: Result(Io/Error, {})) -> Str => match r | success(()) => "ok" | failure(e) => Show/show(e) end;
+def entry() -> Io({}) =>
     let written = Io/Try/run(Io/write(Proc/stdout, 0x[0x61]))!;
     let flushed = Io/Try/run(Io/flush(Proc/stdout))!;
     let _ = Io/Try/run(Io/write(Proc/stderr, Str/to_bytes(Str/flatten([said(written), " ", said(flushed), "\n"]))))!;
@@ -1020,12 +1020,12 @@ entry()
 
 const CAPTURED: &str = r#"
 use /std/{Io, Proc, Result, Show, Str, Nat, Bytes}
-let told(r: Result(Io/Error, Proc/Outcome)) -> Str =>
+def told(r: Result(Io/Error, Proc/Outcome)) -> Str =>
     match r
     | success(ran) => Str/flatten([Nat/to_str(Bytes/length(ran.stdout)), " ", Show/show(ran.exit)])
     | failure(e) => Show/show(e)
     end;
-let entry() -> Io({}) =>
+def entry() -> Io({}) =>
     let r = Io/Try/run(Proc/run(Proc/of("/bin/echo", ["hello"]), 0x[]))!;
     /std/print(told(r));
 entry()
@@ -1088,14 +1088,14 @@ fn a_write_to_standard_output_that_fails_is_answered_once() {
 /// What makes a temporary file, a temporary directory and a plain file, and has `ls` say who may do what with each.
 const TEMPORARIES: &str = r#"
 use /std/{File, Io, Path, Proc, Show, fs, print}
-let program() -> Io/Try(Io/Error, {}) =>
+def program() -> Io/Try(Io/Error, {}) =>
     Io/Try/scope((s) =>
         let t = File/temp(s, "file-")!;
         let d = fs/temp_dir(s, "directory-")!;
         let () = File/write_all(Path/of_str("plain"), 0x[])!;
         let _ = Proc/status(Proc/of("/bin/ls", ["-ld", Show/show(t.path), Show/show(d), "plain"]))!;
         Io/Try/pure(()));
-let main() -> Io({}) =>
+def main() -> Io({}) =>
     match Io/Try/run(program())!
     | success(()) => Io/pure(())
     | failure(e) => print(Show/show(e))

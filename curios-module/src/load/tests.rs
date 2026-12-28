@@ -35,7 +35,7 @@ fn supplied_text_resolves_no_file_backed_modules() {
 fn supplied_text_keeps_inline_modules() {
     let (entrypoint, _, _) = supply_entrypoint(Source::named(
         SourceName::stdin(),
-        "mod util {\n    pub let greeting: Str = \"hi\";\n}\n\nutil/greeting",
+        "mod util {\n    pub def greeting: Str = \"hi\";\n}\n\nutil/greeting",
     ))
     .expect("it parses");
 

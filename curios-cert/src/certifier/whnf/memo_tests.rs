@@ -11,7 +11,7 @@ use {
 #[test]
 fn a_memoized_unfold_answers_the_same_across_scopes() {
     let mut certifier = certifier();
-    declared(&mut certifier, "let /two: #NatType = #NatAdd(1, 1);");
+    declared(&mut certifier, "def /two: #NatType = #NatAdd(1, 1);");
 
     let inside = certifier.scoped(|certifier| {
         let (_, two) = opened(certifier, "(x: #NatType) => /two");
@@ -32,7 +32,7 @@ fn a_remembered_reduct_is_served_only_to_the_spelling_it_carries_to() {
     let define = |certifier: &mut Certifier| {
         declared(
             certifier,
-            "#{universe_context = {parameter_count = 1}}\nlet /f: #NatType = #{level = u} Type;",
+            "#{universe_context = {parameter_count = 1}}\ndef /f: #NatType = #{level = u} Type;",
         );
     };
     let bare = || term("/f");
@@ -65,7 +65,7 @@ fn a_redefinition_is_refused() {
     let mut certifier = certifier();
     let name = Global::Authored(Qualifier::from(["n"]));
 
-    declared(&mut certifier, "let /n: #NatType = 1;");
+    declared(&mut certifier, "def /n: #NatType = 1;");
     assert_eq!(
         certifier.reduce_forced(term("/n")).expect("reduces"),
         term("1"),
@@ -120,7 +120,7 @@ fn restoring_the_budget_forgets_the_term_keyed_memos() {
 #[test]
 fn what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it() {
     let occurrence = term("/chain");
-    let definition = fill!("let /chain: #NatType = ${body};", body = added("0", 64));
+    let definition = fill!("def /chain: #NatType = ${body};", body = added("0", 64));
     let defining = || {
         let mut certifier = certifier();
         declared(&mut certifier, &definition);
@@ -191,7 +191,7 @@ fn spent_classifying(certifier: &mut Certifier, type_: &Term) -> u64 {
 fn restoring_the_budget_forgets_a_remembered_sort() {
     for type_ in [term("((x: Type) => x)(#NatType)"), term("/alias")] {
         let mut certifier = certifier();
-        declared(&mut certifier, "let /alias: Type = #NatType;");
+        declared(&mut certifier, "def /alias: Type = #NatType;");
 
         let first = spent_classifying(&mut certifier, &type_);
         let second = spent_classifying(&mut certifier, &type_);
@@ -229,7 +229,7 @@ fn restoring_the_budget_forgets_a_remembered_type_and_a_remembered_check() {
     for judge in [inferring, checking] {
         for term in [&closed, &scoped] {
             let mut certifier = certifier();
-            declared(&mut certifier, "let /alias: Type = #NatType;");
+            declared(&mut certifier, "def /alias: Type = #NatType;");
 
             let first = spent_judging(&mut certifier, judge, term);
             let second = spent_judging(&mut certifier, judge, term);

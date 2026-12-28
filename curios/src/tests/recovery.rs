@@ -15,16 +15,16 @@ fn two_independent_refusals_report_both() {
         r#"
         use /std/{Nat}
 
-        let _a : Nat = true;
-        let _b : Nat = 1;
-        let _c : Nat = false;
+        def _a : Nat = true;
+        def _b : Nat = 1;
+        def _c : Nat = false;
 
         /std/print("unreachable")
         "#,
     );
 
-    assert!(report.contains("let _a : Nat = true;"), "{report}");
-    assert!(report.contains("let _c : Nat = false;"), "{report}");
+    assert!(report.contains("def _a : Nat = true;"), "{report}");
+    assert!(report.contains("def _c : Nat = false;"), "{report}");
     assert!(!report.contains("_b"), "{report}");
 }
 
@@ -34,14 +34,14 @@ fn a_dependent_of_a_refused_declaration_reports_nothing_of_its_own() {
         r#"
         use /std/{Nat}
 
-        let _a : Nat = true;
-        let _b : Nat = _a + 1;
+        def _a : Nat = true;
+        def _b : Nat = _a + 1;
 
         /std/print("unreachable")
         "#,
     );
 
-    assert!(report.contains("let _a : Nat = true;"), "{report}");
+    assert!(report.contains("def _a : Nat = true;"), "{report}");
     assert!(!report.contains("_b"), "{report}");
 }
 
@@ -54,8 +54,8 @@ fn a_dependent_through_a_struct_pattern_reports_nothing_of_its_own() {
 
         struct Bad : Type { fst : Nat, snd : Missing }
         struct Good : Type { one : Nat }
-        let good : Good = Good { one = 1 };
-        let _read : Nat = match good | Bad { fst, snd } => fst end;
+        def good : Good = Good { one = 1 };
+        def _read : Nat = match good | Bad { fst, snd } => fst end;
 
         /std/print("unreachable")
         "#,
@@ -76,7 +76,7 @@ fn a_dependent_through_a_constructed_type_reports_nothing_of_its_own() {
         | boxed(value : true)
         end
 
-        let _open(b : Box) -> Nat =>
+        def _open(b : Box) -> Nat =>
             match b
             | boxed(v) => v
             end;
@@ -104,7 +104,7 @@ fn a_user_of_a_refused_witness_reports_nothing_of_its_own() {
             show(c) => 1,
         }
 
-        let _shown : Str = Show/show(Color/red());
+        def _shown : Str = Show/show(Color/red());
 
         /std/print("unreachable")
         "#,
@@ -133,10 +133,10 @@ fn a_call_a_refused_witness_would_have_read_reports_nothing_of_its_own() {
                     pure(a) => ${former} { a },
                     bind(m, next) => ${bind},
                 }
-                let tick() -> ${of} => ${former} { 1 };
-                let first(@M: (Type) -> Type, use Monad(M), _m: M(Nat)) -> Nat => 1;
-                let _called: Nat = first(tick());
-                let _banged() -> ${of} => let n = tick()!; ${former} { n + 1 };
+                def tick() -> ${of} => ${former} { 1 };
+                def first(@M: (Type) -> Type, use Monad(M), _m: M(Nat)) -> Nat => 1;
+                def _called: Nat = first(tick());
+                def _banged() -> ${of} => let n = tick()!; ${former} { n + 1 };
                 print("ok")
                 "#,
                 family,
@@ -160,7 +160,7 @@ fn a_call_a_refused_witness_would_have_read_reports_nothing_of_its_own() {
 /// A refused witness says nothing of a sound one still to come at its key: what is written between them waits for the sound one, and is told its own mismatch as it is below both.
 #[test]
 fn a_user_between_a_refused_witness_and_a_sound_one_is_judged() {
-    let user = "let _user: Nat = let _shown: Str = Show/show(One { value = 1 }); true;";
+    let user = "def _user: Nat = let _shown: Str = Show/show(One { value = 1 }); true;";
     let sound = "satisfy Show(One) { show(x) => \"one\" }";
 
     for (second, third) in [(sound, user), (user, sound)] {
@@ -181,7 +181,7 @@ fn a_user_between_a_refused_witness_and_a_sound_one_is_judged() {
         ));
 
         assert!(report.contains("show(x) => 3"), "{report}");
-        assert!(report.contains("let _user"), "{report}");
+        assert!(report.contains("def _user"), "{report}");
     }
 }
 
@@ -195,7 +195,7 @@ fn a_user_between_two_refused_witnesses_reports_nothing_of_its_own() {
         struct One: pub Type { value: Nat }
 
         satisfy Show(One) { show(x) => 3 }
-        let _user: Nat = let _shown: Str = Show/show(One { value = 1 }); true;
+        def _user: Nat = let _shown: Str = Show/show(One { value = 1 }); true;
         satisfy Show(One) { show(x) => 4 }
 
         /std/print("unreachable")
@@ -219,7 +219,7 @@ fn a_witness_that_reads_its_user_beside_a_refused_one_is_one_recursion_with_it()
             struct One: pub Type { value: Nat }
 
             ${refused}
-            let spelled(o: One) -> Str => Show/show(o);
+            def spelled(o: One) -> Str => Show/show(o);
             satisfy Show(One) { show(x) => spelled(x) }
 
             /std/print("reached")
@@ -250,7 +250,7 @@ fn a_witness_refused_before_it_registered_leaves_its_user_reporting_no_witness()
             show(c) => "",
         }
 
-        let _shown : Str = Show/show(Color/red());
+        def _shown : Str = Show/show(Color/red());
 
         /std/print("unreachable")
         "#,
@@ -267,7 +267,7 @@ fn a_test_of_a_refused_declaration_is_left_out_of_the_synthesized_tail() {
         r#"
         use /std/{Nat, Test}
 
-        let _a : Nat = true;
+        def _a : Nat = true;
 
         test uses_a =>
             Test/equal(_a, 1);
@@ -276,7 +276,7 @@ fn a_test_of_a_refused_declaration_is_left_out_of_the_synthesized_tail() {
         "#,
     );
 
-    assert!(report.contains("let _a : Nat = true;"), "{report}");
+    assert!(report.contains("def _a : Nat = true;"), "{report}");
     assert!(!report.contains("uses_a"), "{report}");
 }
 
@@ -321,7 +321,7 @@ fn a_units_tests_run_from_the_tail_of_the_program_compiled_after_it() {
 #[test]
 fn a_dependent_of_a_broken_declaration_reports_nothing_of_its_own() {
     let report = supplied_error(
-        "use /std/{Nat}\n\nlet _a : Nat = ;\nlet _b : Nat = _a;\n\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\ndef _a : Nat = ;\ndef _b : Nat = _a;\n\n/std/print(\"\")\n",
     );
 
     assert!(report.contains("expected: a term"), "{report}");
@@ -354,11 +354,11 @@ ${rest}
         ))
     };
 
-    let declared = below("let g(n: Nat) -> Nat => n;");
+    let declared = below("def g(n: Nat) -> Nat => n;");
     assert!(declared.contains("expected: a term"), "{declared}");
     assert!(!declared.contains("duplicate declaration"), "{declared}");
 
-    let absent = below("let _t: Nat = g;");
+    let absent = below("def _t: Nat = g;");
     assert!(absent.contains("expected: a term"), "{absent}");
     assert!(absent.contains("`g` is not in scope"), "{absent}");
 }
@@ -366,13 +366,13 @@ ${rest}
 #[test]
 fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
     let report = supplied_error(
-        "use /std/{Nat}\n\nlet _a : Nat = ;\nlet _c : Nat = true;\n\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\ndef _a : Nat = ;\ndef _c : Nat = true;\n\n/std/print(\"\")\n",
     );
 
     assert!(report.contains("expected: a term"), "{report}");
-    assert!(report.contains("let _c : Nat = true;"), "{report}");
+    assert!(report.contains("def _c : Nat = true;"), "{report}");
     assert!(
-        report.find("expected: a term") < report.find("let _c : Nat = true;"),
+        report.find("expected: a term") < report.find("def _c : Nat = true;"),
         "the parse failure first: {report}"
     );
 }
@@ -381,7 +381,7 @@ fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
 #[test]
 fn a_declaration_after_a_body_left_out_is_in_scope() {
     let report = supplied_error(
-        "use /std/{Nat}\n\nlet _a : Nat =\npub let b : Nat = 2;\n\n/std/print(Nat/to_str(b))\n",
+        "use /std/{Nat}\n\ndef _a : Nat =\npub def b : Nat = 2;\n\n/std/print(Nat/to_str(b))\n",
     );
 
     assert!(
@@ -412,7 +412,7 @@ fn a_broken_declaration_of_an_inline_module_costs_it_alone() {
             ),
         ] {
             let report = supplied_error(&format!(
-                "{opened}\n    pub let one: /std/Nat = ;\n    pub let two: /std/Nat = 2;\n{closed}\n{using}\nlet _a: /std/Nat = {broken};\nlet _b: /std/Nat = {sound};\n\n/std/print(\"\")\n"
+                "{opened}\n    pub def one: /std/Nat = ;\n    pub def two: /std/Nat = 2;\n{closed}\n{using}\ndef _a: /std/Nat = {broken};\ndef _b: /std/Nat = {sound};\n\n/std/print(\"\")\n"
             ));
 
             assert!(report.contains("<stdin>:2:"), "{report}");
@@ -424,7 +424,7 @@ fn a_broken_declaration_of_an_inline_module_costs_it_alone() {
 #[test]
 fn a_name_an_inline_module_does_not_hold_is_refused_beside_its_broken_declaration() {
     let report = supplied_error(
-        "mod inner {\n    pub let one: /std/Nat = ;\n}\nlet _a: /std/Nat = /inner/absent;\n\n/std/print(\"\")\n",
+        "mod inner {\n    pub def one: /std/Nat = ;\n}\ndef _a: /std/Nat = /inner/absent;\n\n/std/print(\"\")\n",
     );
 
     assert!(report.contains("expected: a term"), "{report}");
@@ -436,15 +436,15 @@ fn a_name_an_inline_module_does_not_hold_is_refused_beside_its_broken_declaratio
 fn a_broken_declaration_is_reported_beside_a_refusal_of_the_lowering() {
     for (source, refusal) in [
         (
-            "let _a: /std/Nat = ;\nuse /nope/{a}\n\n/std/print(\"\")\n",
+            "def _a: /std/Nat = ;\nuse /nope/{a}\n\n/std/print(\"\")\n",
             "`/nope` names no module",
         ),
         (
-            "let _a: /std/Nat = ;\nlet _d: /std/Nat = 1;\nlet _d: /std/Nat = 2;\n\n/std/print(\"\")\n",
+            "def _a: /std/Nat = ;\ndef _d: /std/Nat = 1;\ndef _d: /std/Nat = 2;\n\n/std/print(\"\")\n",
             "duplicate declaration",
         ),
         (
-            "mod inner { let _a: /std/Nat = ; }\nuse /nope/{a}\n\n/std/print(\"\")\n",
+            "mod inner { def _a: /std/Nat = ; }\nuse /nope/{a}\n\n/std/print(\"\")\n",
             "`/nope` names no module",
         ),
     ] {
@@ -464,7 +464,7 @@ fn a_broken_declaration_is_reported_beside_a_refusal_of_the_lowering() {
 fn a_program_that_lost_its_final_term_is_refused_by_each_broken_declaration() {
     let Err(refused) = supply_entrypoint(Source::named(
         SourceName::stdin(),
-        "use /std/{Nat}\n\nlet _a : Nat = (1 +;\nlet _b : Nat = 2;\nlet _c : Nat = );\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\ndef _a : Nat = (1 +;\ndef _b : Nat = 2;\ndef _c : Nat = );\n/std/print(\"\")\n",
     ))
     .map_err(|unread| CompileError::Failure(unread.reports())) else {
         panic!("the final term was taken");

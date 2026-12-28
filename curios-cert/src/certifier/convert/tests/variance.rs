@@ -132,7 +132,7 @@ fn a_definition_applied_at_two_instances_converts_by_unfolding() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{universe_context = {parameter_count = 1}}\nlet /Alias: (A: #{level = u} Type) -> #{level = u} Type = (A: #{level = u} Type) => A;",
+        "#{universe_context = {parameter_count = 1}}\ndef /Alias: (A: #{level = u} Type) -> #{level = u} Type = (A: #{level = u} Type) => A;",
     );
     let at = |level: u32| {
         term(&fill!(
@@ -240,9 +240,9 @@ fn a_lambdas_body_is_read_by_the_vector_filed_for_its_family() {
 /// `pair.{u}: {Type u, Nat} = (Nat, 3)` and `held.{u}: {Type (u + 1)} = (Type u,)`.
 const FIELDS: &str = r#"
 #{universe_context = {parameter_count = 1}}
-let /pair: {first: #{level = u} Type, second: #NatType} = (#NatType, 3);
+def /pair: {first: #{level = u} Type, second: #NatType} = (#NatType, 3);
 #{universe_context = {parameter_count = 1}}
-let /held: {first: #{level = u + 1} Type} = (#{level = u} Type,);
+def /held: {first: #{level = u + 1} Type} = (#{level = u} Type,);
 "#;
 
 // `pair.{u}: {Type u, Nat} = (Nat, 3)` and `held.{u}: {Type (u + 1)} = (Type u,)`, each projected at two instances: the certifier forces a projection to its field before it compares heads, so a field whose value drops the level is one term at both, and one whose value holds it is two. The elaborator's twin of this proposition shares the name.

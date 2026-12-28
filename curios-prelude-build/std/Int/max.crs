@@ -2,12 +2,12 @@ use /std/{Nat, Int, Eq, prove}
 use /std/Bool/{True, Holds}
 
 --- The larger of the two: `b` where `a <= b`, and `a` where it is not.
-pub let max(a: Int, b: Int) -> Int =>
+pub def max(a: Int, b: Int) -> Int =>
     match a <= b | true => b | false => a end;
 
 -- `max` unfolds to its match, which both checkers step where `a <= b` reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. Nothing else of it is decided: what an order of its operands gives is a lemma here. On the two forms [`Int/view`] names, the comparison reduces between a widened natural and a negative, so those two equations are steps; between two of one form it is a comparison of naturals, so those two are proved by cases.
 --- Two widened naturals: `max(of_nat(a), of_nat(b))` is `of_nat(Nat/max(a, b))`.
-pub let nonneg_nonneg(
+pub def nonneg_nonneg(
     a: Nat,
     b: Nat,
 ) -> Eq()(max(Int/of_nat(a), Int/of_nat(b)), Int/of_nat(Nat/max(a, b))) =>
@@ -25,15 +25,15 @@ pub let nonneg_nonneg(
     end;
 
 --- A widened natural and a negative: `max(of_nat(a), -1 - of_nat(b))` is `of_nat(a)`.
-pub let nonneg_neg(a: Nat, b: Nat) -> Eq()(max(Int/of_nat(a), -1 - Int/of_nat(b)), Int/of_nat(a)) =>
+pub def nonneg_neg(a: Nat, b: Nat) -> Eq()(max(Int/of_nat(a), -1 - Int/of_nat(b)), Int/of_nat(a)) =>
     Eq/refl();
 
 --- A negative and a widened natural: `max(-1 - of_nat(a), of_nat(b))` is `of_nat(b)`.
-pub let neg_nonneg(a: Nat, b: Nat) -> Eq()(max(-1 - Int/of_nat(a), Int/of_nat(b)), Int/of_nat(b)) =>
+pub def neg_nonneg(a: Nat, b: Nat) -> Eq()(max(-1 - Int/of_nat(a), Int/of_nat(b)), Int/of_nat(b)) =>
     Eq/refl();
 
 --- Two negatives: `max(-1 - of_nat(a), -1 - of_nat(b))` is `-1 - of_nat(Nat/min(a, b))`.
-pub let neg_neg(
+pub def neg_neg(
     a: Nat,
     b: Nat,
 ) -> Eq()(max(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), -1 - Int/of_nat(Nat/min(a, b))) =>
@@ -53,29 +53,29 @@ pub let neg_neg(
     end;
 
 --- The greater of two is the second where the first is no greater.
-pub let of_le(a: Int, b: Int, p: Holds(a <= b)) -> Eq()(max(a, b), b) =>
+pub def of_le(a: Int, b: Int, p: Holds(a <= b)) -> Eq()(max(a, b), b) =>
     match a <= b
     | true => Eq/refl()
     | false => match p end
     end;
 
 --- The greater of two is the first where the second is no greater: [`of_le`] with its operands the other way, the two one where both hold.
-pub let of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
+pub def of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
     match a <= b
     | true => Eq/sym(Int/le/antisym(a, b, True/qed(), p))
     | false => Eq/refl()
     end;
 
 --- The greater of two is no less than the first.
-pub let at_least_l(a: Int, b: Int) -> Holds(a <= max(a, b)) =>
+pub def at_least_l(a: Int, b: Int) -> Holds(a <= max(a, b)) =>
     match a <= b | true => prove() | false => prove() end;
 
 --- The greater of two is no less than the second.
-pub let at_least_r(a: Int, b: Int) -> Holds(b <= max(a, b)) =>
+pub def at_least_r(a: Int, b: Int) -> Holds(b <= max(a, b)) =>
     match a <= b | true => prove() | false => prove() end;
 
 --- The greater of two is the same whichever is named first: `max(a, b)` is `max(b, a)`.
-pub let symmetric(a: Int, b: Int) -> Eq()(max(a, b), max(b, a)) =>
+pub def symmetric(a: Int, b: Int) -> Eq()(max(a, b), max(b, a)) =>
     match a <= b
     | true => Eq/sym(of_ge(b, a, True/qed()))
     | false => Eq/sym(of_le(b, a, prove()))

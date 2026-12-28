@@ -3,11 +3,11 @@ use /std/{Uuid, Str, Byte, Bytes, Nat, Option, Bool, Test, Spell, prove}
 use /std/Uuid/{versioned, at_time}
 
 -- The text `u` writes, or `none` for no UUID.
-let spelled(u: Option(Uuid)) -> Str =>
+def spelled(u: Option(Uuid)) -> Str =>
     match u | some(id) => Uuid/to_str(id) | none() => "none" end;
 
 -- The high bits of `u`'s byte at `at` above the lowest `low` of them: its version at byte 6 above four, its variant at byte 8 above six.
-let bits(u: Uuid, at: Nat, low: Nat) -> Option(Nat) =>
+def bits(u: Uuid, at: Nat, low: Nat) -> Option(Nat) =>
     let positive = Nat/pow/positive(2, low, prove());
     Option/map(Bytes/try_get(Uuid/to_bytes(u), at), (b) => Byte/to_nat(b) / Nat/pow(2, low));
 

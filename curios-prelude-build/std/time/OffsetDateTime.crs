@@ -32,7 +32,7 @@ satisfy Spell(OffsetDateTime) {
 }
 
 -- A function of its own, so the witness states `lt` and `le` over it and the laws read all three by reduction.
-let ord(a: OffsetDateTime, b: OffsetDateTime) -> Ordering =>
+def ord(a: OffsetDateTime, b: OffsetDateTime) -> Ordering =>
     Ord/lexicographic([
         Ord/ord(to_timestamp(a), to_timestamp(b)),
         Ord/ord(a.date_time, b.date_time),
@@ -131,7 +131,7 @@ satisfy Hash/Key(OffsetDateTime) {
 }
 
 --- The moment the date-time names at its offset: its seconds counted as POSIX counts a date and a time, less how far ahead of UTC the offset is, so a second of `60` counts as the next minute's first.
-pub let to_timestamp(odt: OffsetDateTime) -> Timestamp =>
+pub def to_timestamp(odt: OffsetDateTime) -> Timestamp =>
     let date = odt.date_time.date;
     let time = odt.date_time.time;
     let seconds =
@@ -140,7 +140,7 @@ pub let to_timestamp(odt: OffsetDateTime) -> Timestamp =>
     Timestamp/of_unix_nanos(seconds * 1000000000 + Int/of_nat(time.nanosecond));
 
 --- The moment `t` as the calendar and the clock name it at `o`. It never answers a second of `60`.
-pub let of_timestamp(t: Timestamp, o: Offset) -> OffsetDateTime =>
+pub def of_timestamp(t: Timestamp, o: Offset) -> OffsetDateTime =>
     let nanos = Timestamp/to_unix_nanos(t) + Offset/ahead(o) * 1000000000;
     let seconds = nanos / 1000000000;
     let split_day = Int/DivMod/of(seconds, 86400);
@@ -153,11 +153,11 @@ pub let of_timestamp(t: Timestamp, o: Offset) -> OffsetDateTime =>
         offset = o };
 
 --- The moment as ISO 8601's extended format writes it, at the offset it holds: `2024-02-29T08:49:37+05:30`.
-pub let to_str(odt: OffsetDateTime) -> Str =>
+pub def to_str(odt: OffsetDateTime) -> Str =>
     iso8601/write_offset_date_time(odt);
 
 --- The OffsetDateTime ISO 8601's extended format writes as `s`, or `none` for text that writes none.
-pub let try_of_str(s: Str) -> Option(OffsetDateTime) =>
+pub def try_of_str(s: Str) -> Option(OffsetDateTime) =>
     whole(iso8601/offset_date_time(), s);
 
 satisfy Show(OffsetDateTime) {

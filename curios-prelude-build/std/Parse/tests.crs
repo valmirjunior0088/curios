@@ -1,10 +1,10 @@
 -- Parsing through `Parse`: a text parser reads characters and pieces of its input by position, a refusal says the byte offset it stopped at, and of two refusals open to an alternative the one that reached further is reported.
 use /std/{Parse, Str, Char, List, Result, Test, Byte, Bytes, Nat}
 
-let shown(@A: Type, r: Result(Parse/Error, A), f: (A) -> Str) -> Str =>
+def shown(@A: Type, r: Result(Parse/Error, A), f: (A) -> Str) -> Str =>
     match r | success(a) => f(a) | failure(e) => Parse/Error/to_str(e) end;
 
-let pair() -> Parse(Str, {Str, Str}) =>
+def pair() -> Parse(Str, {Str, Str}) =>
     let word = Parse/str/take_while((c) => c != ' ')!;
     let _ = Parse/str/expect(' ')!;
     let () = Parse/str/literal("wö")!;
@@ -24,12 +24,12 @@ test a_text_refusal_is_at_a_byte_offset =>
         shown(Parse/run(pair(), "héllo world"), ((w, r)) => Str/flatten([w, "|", r])),
         "expected \"wö\" at byte 7");
 
-let two() -> Parse(Str, {Char, Char}) =>
+def two() -> Parse(Str, {Char, Char}) =>
     let a = Parse/str/char()!;
     let b = Parse/str/char()!;
     Parse/pure((a, b));
 
-let peeked() -> Parse(Str, Str) =>
+def peeked() -> Parse(Str, Str) =>
     let first = Parse/str/peek()!;
     let taken = Parse/str/char()!;
     Parse/pure(
@@ -67,18 +67,18 @@ test a_bytes_literal_is_read_byte_by_byte =>
             shown(Parse/run(Parse/bytes/literal("ab"), 0x['a']), (()) => "ok"),
             "expected \"ab\" at byte 0")]);
 
-let digit() -> Parse(Str, Char) =>
+def digit() -> Parse(Str, Char) =>
     Parse/label(Parse/str/char_if(Char/is_ascii_digit), "expected a digit");
 
-let comma() -> Parse(Str, {}) =>
+def comma() -> Parse(Str, {}) =>
     Parse/str/literal(",");
 
-let whole(list: Parse(Str, List(Char))) -> Parse(Str, Str) =>
+def whole(list: Parse(Str, List(Char))) -> Parse(Str, Str) =>
     let items = list!;
     let () = Parse/eof()!;
     Parse/pure(Str/of_list(items));
 
-let read(list: Parse(Str, List(Char)), input: Str) -> Str =>
+def read(list: Parse(Str, List(Char)), input: Str) -> Str =>
     shown(Parse/run(whole(list), input), (s) => Str/flatten(["[", s, "]"]));
 
 -- A separator owes the element after it, so a dangling one is refused at the element it lacks rather than handed back for whatever follows to trip on. A `_trailing` list lets a last separator close it, and a `sep_by1` owes its first element too.
@@ -139,7 +139,7 @@ test a_refused_byte_is_refused_where_it_stands =>
         shown(Parse/run(Parse/bytes/byte_if((b) => Byte/to_nat(b) == '1'), 0x['x']), (_) => "ok"),
         "unexpected byte at byte 0");
 
-let cut(lit: Str) -> Parse(Str, {Str, Str}) =>
+def cut(lit: Str) -> Parse(Str, {Str, Str}) =>
     let before = Parse/str/until(lit)!;
     let rest = Parse/str/rest()!;
     Parse/pure((before, rest));
@@ -158,7 +158,7 @@ test until_reads_the_piece_before_a_literal =>
             " / "),
         "é → ü|-->𝄞 / no end -- > here| / |→x / |");
 
-let one_byte() -> Parse(Bytes, Byte) =>
+def one_byte() -> Parse(Bytes, Byte) =>
     let b = Parse/bytes/byte()!;
     let () = Parse/eof()!;
     Parse/pure(b);

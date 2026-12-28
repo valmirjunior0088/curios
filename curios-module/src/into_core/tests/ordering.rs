@@ -10,10 +10,10 @@ use {
 fn items_leave_the_lowering_as_they_are_written() {
     let definitions = lowered_definitions(
         r#"
-        let f : T = /B/g;
-        let T : Type = Type;
+        def f : T = /B/g;
+        def T : Type = Type;
         pub mod B {
-            pub let g : Type = Type;
+            pub def g : Type = Type;
         }
         f
         "#,
@@ -35,7 +35,7 @@ fn a_definition_that_names_itself_lowers_to_a_group_of_one() {
     assert_eq!(
         closed_group(
             r#"
-            let f : (n : Type) -> Type = (n) => f(n);
+            def f : (n : Type) -> Type = (n) => f(n);
             Type
             "#
         ),
@@ -48,8 +48,8 @@ fn a_definition_that_names_itself_lowers_to_a_group_of_one() {
 fn declarations_that_need_one_another_are_items_of_their_own() {
     let definitions = lowered_definitions(
         r#"
-        pub let f : Type = g;
-        let g : Type = f;
+        pub def f : Type = g;
+        def g : Type = f;
         Type
         "#,
     );
@@ -74,13 +74,13 @@ fn an_entry_reads_its_modules_beside_it_and_a_module_from_its_stem_directory() {
         r#"
             pub mod C
             use /B/{x}
-            pub let y : Type = C/z;
+            pub def y : Type = C/z;
         "#,
     );
-    write_module(&base, "A/C.crs", "pub let z : Type = Type;");
-    write_module(&base, "B.crs", "pub let x : Type = Type;");
+    write_module(&base, "A/C.crs", "pub def z : Type = Type;");
+    write_module(&base, "B.crs", "pub def x : Type = Type;");
     // What a stem directory of the entry's would hold, which nothing may resolve to.
-    write_module(&base, "main/A.crs", "pub let wrong : Type = Type;");
+    write_module(&base, "main/A.crs", "pub def wrong : Type = Type;");
 
     write_module(&base, "main.crs", "pub mod A\npub mod B\nA/y\n");
     let (entrypoint, loader, _) = open_entrypoint(&base.join("main.crs"), None).unwrap();
@@ -109,7 +109,7 @@ fn file_backed_module_missing_from_loader_is_module_not_found() {
 /// The whole resolver contract is a qualifier in and a module out, and nothing above it may assume a filesystem: `curios-js` supplies every body inline and compiles with none at all, and a package fetched from anywhere arrives as bytes somebody else placed. So the two bases are written here against one another rather than each against itself — one of them being wrong is the interesting failure, not either of them being broken.
 #[test]
 fn a_supplied_source_and_a_directory_resolve_alike() {
-    const ROOT: &str = "pub let x : Type = Type;";
+    const ROOT: &str = "pub def x : Type = Type;";
 
     let mut supplied = RootSource::supplied();
     supplied.insert_root("pkg", RootKind::Ordinary, ROOT.parse().unwrap());

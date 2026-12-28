@@ -16,7 +16,7 @@ fn no_items_simple_tail() {
 #[test]
 fn written_types_get_distinct_levels_and_lexical_roles() {
     let (program, _, _) = into_core(
-        &"let id(@A : Type, x : A) -> A => x; Type"
+        &"def id(@A : Type, x : A) -> A => x; Type"
             .parse::<Entrypoint>()
             .unwrap(),
         &RootSource::none(),
@@ -56,7 +56,7 @@ fn written_types_get_distinct_levels_and_lexical_roles() {
 #[test]
 fn each_written_sort_is_one_quality_of_its_declaration() {
     let (program, _, _) = into_core(
-        &"let first(@A : Sort, x : A) -> A => x; let both(@A : Sort, @B : Sort, x : A, y : B) -> A => x; Type"
+        &"def first(@A : Sort, x : A) -> A => x; def both(@A : Sort, @B : Sort, x : A, y : B) -> A => x; Type"
             .parse::<Entrypoint>()
             .unwrap(),
         &RootSource::none(),
@@ -102,11 +102,11 @@ fn each_written_sort_is_one_quality_of_its_declaration() {
 #[test]
 fn a_sort_outside_a_signature_is_refused_with_where_it_stands() {
     for (site, source) in [
-        ("a body", "let n : Type = Sort; Type"),
+        ("a body", "def n : Type = Sort; Type"),
         ("a body", "Sort"),
         (
             "a local definition",
-            "let outer(n : Type) -> Type => let inner(@A : Sort, a : A) -> A => a; n; Type",
+            "def outer(n : Type) -> Type => let inner(@A : Sort, a : A) -> A => a; n; Type",
         ),
     ] {
         let refusal = into_core(
@@ -147,11 +147,11 @@ fn a_declaration_lowers_the_same_whatever_is_written_before_it() {
         // The item holds its holes and sorts by their keys, with the role each sort was written under.
         (item, minted.of(&name).binders)
     };
-    let id = "let id(@A : Type, x : A) -> A => x;";
+    let id = "def id(@A : Type, x : A) -> A => x;";
 
     let alone = lowered(&format!("{id} Type"));
     let after = lowered(&format!(
-        "let first(@A : Type, @B : Type, x : A, y : B) -> A => x; {id} Type"
+        "def first(@A : Type, @B : Type, x : A, y : B) -> A => x; {id} Type"
     ));
 
     assert_eq!(alone, after);

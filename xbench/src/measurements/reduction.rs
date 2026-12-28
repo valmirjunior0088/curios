@@ -21,9 +21,9 @@ fn bytes_opaque(n: usize) -> String {
     fill!(
         r#"
         use /std/{Bytes, Nat, Str}
-        let go(i : Nat, acc : Bytes) -> Bytes =>
+        def go(i : Nat, acc : Bytes) -> Bytes =>
             match i | 0 => acc | k + 1 => go(k, 0x[..acc, ..Str/to_bytes("0123456789")]) end;
-        let head_of(b : Bytes) -> Bytes =>
+        def head_of(b : Bytes) -> Bytes =>
             match 10 <= Bytes/length(b) | true => Bytes/slice(b, 0, 10) | false => 0x[] end;
         let built = go(${n}, 0x[]);
         let head = head_of(built);
@@ -38,7 +38,7 @@ fn bytes_fixed(n: usize) -> String {
     fill!(
         r#"
         use /std/{Bytes, Nat, Str}
-        let go(i : Nat, acc : Bytes) -> Bytes =>
+        def go(i : Nat, acc : Bytes) -> Bytes =>
             match i | 0 => acc | k + 1 => go(k, Str/to_bytes("0123456789")) end;
         let built = go(${n}, 0x[]);
         let head = Bytes/slice(built, 0, 10);
@@ -53,9 +53,9 @@ fn list_opaque(n: usize) -> String {
     fill!(
         r#"
         use /std/{List, Nat, Str}
-        let go(i : Nat, acc : List(Nat)) -> List(Nat) =>
+        def go(i : Nat, acc : List(Nat)) -> List(Nat) =>
             match i | 0 => acc | k + 1 => go(k, [..acc, ..[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]) end;
-        let head_of(a : List(Nat)) -> List(Nat) =>
+        def head_of(a : List(Nat)) -> List(Nat) =>
             match 10 <= List/length(a) | true => List/slice(a, 0, 10) | false => [] end;
         let built = go(${n}, []);
         let head = head_of(built);
@@ -70,7 +70,7 @@ fn list_fixed(n: usize) -> String {
     fill!(
         r#"
         use /std/{List, Nat, Str}
-        let go(i : Nat, acc : List(Nat)) -> List(Nat) =>
+        def go(i : Nat, acc : List(Nat)) -> List(Nat) =>
             match i | 0 => acc | k + 1 => go(k, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) end;
         let built = go(${n}, []);
         let head = List/slice(built, 0, 10);
@@ -259,7 +259,7 @@ fn bytes_literal(n: usize) -> String {
     fill!(
         r#"
         use /std/{Bytes, Nat}
-        let b : Bytes = 0x[${entries}];
+        def b : Bytes = 0x[${entries}];
         /std/print(Nat/to_str(Bytes/length(b)))
         "#,
         entries
@@ -361,7 +361,7 @@ fn primitive_claim(carrier: &str, parser: &str, input: &str, left: usize) -> Str
         _ => ("Parse/bytes/rest()", "Bytes/length(tail)"),
     };
     fill!(
-        "use /std/{Str, Bytes, Byte, Char, Nat, Parse, Result, Option, Eq}\n\nlet left(r: Result(Parse/Error, Nat)) -> Option(Nat) =>\n    match r\n    | success(n) => Option/some(n)\n    | failure(_) => Option/none()\n    end;\n\nlet times(@I: Type, use Parse/Input(I), @A: Type, n: Nat, p: Parse(I, A)) -> Parse(I, {}) =>\n    match n\n    | 0 => Parse/pure(())\n    | k + 1 =>\n        let _ = p!;\n        times(k, p)\n    end;\n\nlet reader() -> Parse(${carrier}, Nat) =>\n    let _ = ${parser}!;\n    let tail = ${rest}!;\n    Parse/pure(${length});\n\nlet read: Result(Parse/Error, Nat) = Parse/run(reader(), ${input});\n\nlet _claim: Eq()(left(read), Option/some(${left})) = Eq/refl();\n\n/std/print(\"ok\")\n",
+        "use /std/{Str, Bytes, Byte, Char, Nat, Parse, Result, Option, Eq}\n\ndef left(r: Result(Parse/Error, Nat)) -> Option(Nat) =>\n    match r\n    | success(n) => Option/some(n)\n    | failure(_) => Option/none()\n    end;\n\ndef times(@I: Type, use Parse/Input(I), @A: Type, n: Nat, p: Parse(I, A)) -> Parse(I, {}) =>\n    match n\n    | 0 => Parse/pure(())\n    | k + 1 =>\n        let _ = p!;\n        times(k, p)\n    end;\n\ndef reader() -> Parse(${carrier}, Nat) =>\n    let _ = ${parser}!;\n    let tail = ${rest}!;\n    Parse/pure(${length});\n\ndef read: Result(Parse/Error, Nat) = Parse/run(reader(), ${input});\n\ndef _claim: Eq()(left(read), Option/some(${left})) = Eq/refl();\n\n/std/print(\"ok\")\n",
         carrier,
         parser,
         rest,
@@ -484,7 +484,7 @@ pub fn type_level_claim_measurements() {
             label,
             None,
             &fill!(
-                "use /std/{Str, Option, Eq, Nat, Flt, List}\n\nlet _claim: Eq()(${left}, ${right}) = Eq/refl();\n\n/std/print(\"ok\")\n",
+                "use /std/{Str, Option, Eq, Nat, Flt, List}\n\ndef _claim: Eq()(${left}, ${right}) = Eq/refl();\n\n/std/print(\"ok\")\n",
                 left,
                 right
             ),

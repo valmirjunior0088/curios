@@ -145,8 +145,8 @@ fn trailing_comma_accepted_in_top_level_comma_lists() {
         ),
         // Top-level function-definition sugar.
         (
-            "pub let f(x : Nat,) -> Nat => x;",
-            "pub let f(x : Nat) -> Nat => x;",
+            "pub def f(x : Nat,) -> Nat => x;",
+            "pub def f(x : Nat) -> Nat => x;",
         ),
     ] {
         assert_eq!(
@@ -175,7 +175,7 @@ fn lone_comma_is_not_an_empty_list() {
 #[test]
 fn comments_are_captured_as_a_parse_product() {
     // Leading, interior, and trailing comments all record, in offset order, each spanning `--` through end of line.
-    let source = "-- leading\nlet x : Nat = ( -- interior\n    5\n); -- trailing\n";
+    let source = "-- leading\ndef x : Nat = ( -- interior\n    5\n); -- trailing\n";
     assert_eq!(
         comments_of(source),
         ["-- leading", "-- interior", "-- trailing"]
@@ -184,14 +184,14 @@ fn comments_are_captured_as_a_parse_product() {
 
 #[test]
 fn a_comment_free_parse_yields_no_comments() {
-    assert_eq!(comments_of("let x : Nat = 5;"), Vec::<String>::new());
+    assert_eq!(comments_of("def x : Nat = 5;"), Vec::<String>::new());
 }
 
 #[test]
 fn a_literal_containing_dashes_records_nothing() {
     // `--` inside a string literal is content, not a comment: the whitespace parser never runs inside a literal's interior.
     assert_eq!(
-        comments_of(r#"let s : Str = "a -- b";"#),
+        comments_of(r#"def s : Str = "a -- b";"#),
         Vec::<String>::new()
     );
 }
@@ -200,7 +200,7 @@ fn a_literal_containing_dashes_records_nothing() {
 fn backtracked_positions_record_a_comment_once() {
     // A parenthesized position is probed by several alternatives (dependent function type, plain parens, lambda); offset keying keeps the comment recorded once however many probes consume it.
     assert_eq!(
-        comments_of("let x : Nat = ( -- probed\n    5\n);"),
+        comments_of("def x : Nat = ( -- probed\n    5\n);"),
         ["-- probed"]
     );
 }
@@ -208,7 +208,7 @@ fn backtracked_positions_record_a_comment_once() {
 #[test]
 fn a_programs_final_term_keeps_its_comments_with_its_items() {
     assert_eq!(
-        comments_of("let x : Nat = 5; -- item\nx -- tail\n"),
+        comments_of("def x : Nat = 5; -- item\nx -- tail\n"),
         ["-- item", "-- tail"]
     );
 }
@@ -216,13 +216,13 @@ fn a_programs_final_term_keeps_its_comments_with_its_items() {
 /// A parse refused after a comment hands back nothing, and the next parse keeps its own comments alone.
 #[test]
 fn a_refused_parse_leaves_no_comment_for_the_next() {
-    let report = "-- before\nlet".parse::<Module>().unwrap_err().format();
+    let report = "-- before\ndef".parse::<Module>().unwrap_err().format();
     assert!(
         report.contains("obtained: the end of the file\n│  expected: an identifier"),
         "{report}"
     );
 
-    assert_eq!(comments_of("let x : Nat = 5;"), Vec::<String>::new());
+    assert_eq!(comments_of("def x : Nat = 5;"), Vec::<String>::new());
 }
 
 /// A literal mismatch quotes the token found, not as many characters as the literal is long: `=` where `=>` belongs is `'='`, not `'= '`.
@@ -239,10 +239,10 @@ fn a_literal_mismatch_quotes_the_token_alone() {
 /// A plain comment opens with `-- `, or is a bare `--` ending its line; `--` glued to a word is refused rather than read as a comment.
 #[test]
 fn a_comment_opens_with_a_space_or_ends_its_line() {
-    assert_eq!(comments_of("-- spaced\nlet x : Nat = 5;"), ["-- spaced"]);
-    assert_eq!(comments_of("--\nlet x : Nat = 5;"), ["--"]);
+    assert_eq!(comments_of("-- spaced\ndef x : Nat = 5;"), ["-- spaced"]);
+    assert_eq!(comments_of("--\ndef x : Nat = 5;"), ["--"]);
 
-    let error = "--glued\nlet x : Nat = 5;"
+    let error = "--glued\ndef x : Nat = 5;"
         .parse::<Module>()
         .unwrap_err()
         .format();

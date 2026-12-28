@@ -2,11 +2,11 @@ use /std/{Nat, prove}
 use /std/Bool/{False, Holds}
 
 -- Nothing lies below a measure that a bound of zero holds.
-let none_below(m: Nat, k: Nat, below: Holds(m < k), within: Holds(k <= 0)) -> False =>
+def none_below(m: Nat, k: Nat, below: Holds(m < k), within: Holds(k <= 0)) -> False =>
     prove();
 
 -- `descend` with its bound beside it: the fuel `k`, which the state's measure is within.
-let descend_within(
+def descend_within(
     @S: Type,
     measure: (S) -> Nat,
     P: (S) -> Sort,
@@ -24,7 +24,7 @@ let descend_within(
 --- Recursion on a measure: `step` handles `s` and may recurse at any state whose measure is smaller, given the proof. With `P` a family of propositions it is induction on the measure.
 ---
 --- It is total as written and reduces inside types. The step never sees the bound; the proof that a state's measure is smaller is usually written by the elaborator from the facts in scope. With the identity measure it is course-of-values recursion on `Nat`.
-pub let descend(
+pub def descend(
     @S: Type,
     measure: (S) -> Nat,
     P: (S) -> Sort,

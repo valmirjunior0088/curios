@@ -34,7 +34,7 @@ fn a_type_compares_without_an_order() {
                 lt(a, b) => a.rank < b.rank,
                 le(a, b) => a.rank <= b.rank,
             }
-            let all(a: Task, b: Task) -> Str =>
+            def all(a: Task, b: Task) -> Str =>
                 Str/join([
                     Bool/to_str(a < b),
                     Bool/to_str(a <= b),
@@ -107,8 +107,8 @@ fn an_order_without_laws_compares_and_sorts_by_but_neither_sorts_nor_keys() {
 fn lists_options_and_results_order_through_ord() {
     let source = r#"
         use /std/{Str, Nat, List, Option, Result, Ordering, Show, Bool} use /std/ops/{Ord}
-        let none: Option(Nat) = Option/none();
-        let bad: Result(Str, Nat) = Result/failure("e");
+        def none: Option(Nat) = Option/none();
+        def bad: Result(Str, Nat) = Result/failure("e");
         /std/print(Str/join([
             Show/show(Ord/ord([1, 2], [1, 3])),
             Show/show(Ord/ord([1, 2], [1, 2])),
@@ -131,9 +131,9 @@ fn lists_options_and_results_order_through_ord() {
 fn maps_compare_and_show_by_their_entries() {
     let source = r#"
         use /std/{Str, Nat, Map, Show, Bool}
-        let a: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 2)]);
-        let b: Map(Str, Nat) = Map/of_list([("y", 2), ("x", 1)]);
-        let c: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 3)]);
+        def a: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 2)]);
+        def b: Map(Str, Nat) = Map/of_list([("y", 2), ("x", 1)]);
+        def c: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 3)]);
         /std/print(Str/join([Bool/to_str(a == b), Bool/to_str(a == c), Bool/to_str(a != c), Show/show(a)], " "))
         "#;
 

@@ -42,9 +42,9 @@ fn a_concept_over_a_dictionary_states_what_holds_of_it() {
                 end,
             refl(a) => match a | some(x) => Lawful/refl(x) | none() => True/qed() end
         }
-        let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+        def crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
             Lawful/eq(a, b, h);
-        let moved(
+        def moved(
             a: Option(Option(Nat)),
             b: Option(Option(Nat)),
             h: Holds(Same/same(a, b)),
@@ -52,7 +52,7 @@ fn a_concept_over_a_dictionary_states_what_holds_of_it() {
             x: F(a),
         ) -> F(b) =>
             Eq/subst(F, crossed(a, b, h), x);
-        let deep: Option(Option(Nat)) = Option/some(Option/some(1));
+        def deep: Option(Option(Nat)) = Option/some(Option/some(1));
         print(Nat/to_str(moved(deep, deep, Lawful/refl(deep), (_) => Nat, 7)))
         "#;
 
@@ -92,7 +92,7 @@ fn the_laws_of_a_concept_take_the_laws_beneath_it_at_its_own_dictionary() {
         satisfy LawfulOrder(Nat) {
             tie(a, b, h, k) => prove()
         }
-        let tied(
+        def tied(
             @A: Type,
             use Order(A),
             use LawfulOrder(A),
@@ -102,7 +102,7 @@ fn the_laws_of_a_concept_take_the_laws_beneath_it_at_its_own_dictionary() {
             k: Holds(Order/below(b, a)),
         ) -> Eq()(a, b) =>
             Lawful/eq(a, b, LawfulOrder/tie(a, b, h, k));
-        let moved(a: Nat, b: Nat, h: Holds(a <= b), k: Holds(b <= a), F: (Nat) -> Type, x: F(a)) -> F(b) =>
+        def moved(a: Nat, b: Nat, h: Holds(a <= b), k: Holds(b <= a), F: (Nat) -> Type, x: F(a)) -> F(b) =>
             Eq/subst(F, tied(a, b, h, k), x);
         print(Nat/to_str(moved(3, 3, True/qed(), True/qed(), (_) => Nat, 7)))
         "#;
@@ -137,7 +137,7 @@ fn the_laws_beneath_are_found_at_a_pair_through_the_slot_its_order_holds() {
             satisfy (@A: Type, @B: Type, use Order(A), use OrderLaws(A), use Order(B), use OrderLaws(B)) -> OrderLaws(Pair(A, B)) {
                 tie(_) => Eq/refl(),
             }
-            let _itself(
+            def _itself(
                 @A: Type,
                 @B: Type,
                 use Order(A),
@@ -208,9 +208,9 @@ fn a_concept_holds_a_dictionary_and_its_laws_as_superclasses() {
         satisfy Keyed(Nat) {
             code(a) => Bytes/of_nat(a)
         }
-        let tied(@A: Type, use Keyed(A), a: A, b: A, h: Holds(Order/below(a, b)), k: Holds(Order/below(b, a))) -> Eq()(a, b) =>
+        def tied(@A: Type, use Keyed(A), a: A, b: A, h: Holds(Order/below(a, b)), k: Holds(Order/below(b, a))) -> Eq()(a, b) =>
             Lawful/eq(a, b, LawfulOrder/tie(a, b, h, k));
-        let moved(a: Nat, b: Nat, h: Holds(a <= b), k: Holds(b <= a), F: (Nat) -> Type, x: F(a)) -> F(b) =>
+        def moved(a: Nat, b: Nat, h: Holds(a <= b), k: Holds(b <= a), F: (Nat) -> Type, x: F(a)) -> F(b) =>
             Eq/subst(F, tied(a, b, h, k), x);
         print(Nat/to_str(moved(3, 3, True/qed(), True/qed(), (_) => Nat, 7)))
         "#;
@@ -240,7 +240,7 @@ fn the_laws_of_an_embedding_take_each_monads_laws() {
             use LawfulMon(N),
             keeps_pure(@A: Type, a: A) -> Eq()(Embed/lift(@M, @N, Mon/pure(@M, a)), Mon/pure(@N, a))
         }
-        let lifted(@M: (Type) -> Type, @N: (Type) -> Type, use Embed(M, N), use LawfulEmbed(M, N), @A: Type, m: M(A))
+        def lifted(@M: (Type) -> Type, @N: (Type) -> Type, use Embed(M, N), use LawfulEmbed(M, N), @A: Type, m: M(A))
             -> Eq()(Embed/lift(@M, @N, Mon/bind(m, (a: A) => Mon/pure(@M, a))), Embed/lift(@M, @N, m)) =>
             Eq/cong((x: M(A)) => Embed/lift(@M, @N, x), LawfulMon/r_id(@M, m));
         print("ok")
@@ -268,8 +268,8 @@ fn a_law_does_not_cross_to_another_dictionary() {
         satisfy Lawful(Nat) {
             eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
-        let always: Same(Nat) = Same { same(a, b) => true };
-        let forged: Eq()(0, 1) = Lawful/eq(@Nat, use always, 0, 1, True/qed());
+        def always: Same(Nat) = Same { same(a, b) => true };
+        def forged: Eq()(0, 1) = Lawful/eq(@Nat, use always, 0, 1, True/qed());
         print("no")
         "#;
 
@@ -289,10 +289,10 @@ fn a_law_does_not_cross_to_another_dictionary() {
         satisfy Lawful(Nat) {
             eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
-        let always: Same(Nat) = Same { same(a, b) => true };
-        let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+        def always: Same(Nat) = Same { same(a, b) => true };
+        def crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
             Lawful/eq(a, b, h);
-        let forged: Eq()(0, 1) = crossed(@Nat, use always, 0, 1, True/qed());
+        def forged: Eq()(0, 1) = crossed(@Nat, use always, 0, 1, True/qed());
         print("no")
         "#;
 
@@ -330,11 +330,11 @@ fn a_hand_written_dictionary_takes_its_laws_as_a_value() {
         satisfy Lawful(Nat) {
             eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
-        let exact: Same(Nat) = Same { same(a, b) => a == b };
-        let exact_laws: Lawful(Nat, use exact) = Lawful { eq(a, b, h) => Eql/Lawful/eq(a, b, h) };
-        let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+        def exact: Same(Nat) = Same { same(a, b) => a == b };
+        def exact_laws: Lawful(Nat, use exact) = Lawful { eq(a, b, h) => Eql/Lawful/eq(a, b, h) };
+        def crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
             Lawful/eq(a, b, h);
-        let moved(a: Nat, b: Nat, h: Holds(a == b), F: (Nat) -> Type, x: F(a)) -> F(b) =>
+        def moved(a: Nat, b: Nat, h: Holds(a == b), F: (Nat) -> Type, x: F(a)) -> F(b) =>
             Eq/subst(F, crossed(@Nat, use exact, use exact_laws, a, b, h), x);
         print(Nat/to_str(moved(3, 3, True/qed(), (_) => Nat, 7)))
         "#;
@@ -380,7 +380,7 @@ fn a_witness_over_a_dictionary_is_one_at_its_key_and_writes_none() {
         satisfy Same(Nat) {
             same(a, b) => a == b
         }
-        let always: Same(Nat) = Same { same(a, b) => true };
+        def always: Same(Nat) = Same { same(a, b) => true };
         satisfy Lawful(Nat, use always) {
             eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
@@ -421,7 +421,7 @@ fn the_laws_alone_name_no_dictionary() {
         satisfy Lawful(Nat) {
             eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
-        let alone(@A: Type, use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+        def alone(@A: Type, use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
             Lawful/eq(a, b, h);
         print("no")
         "#;
@@ -470,8 +470,8 @@ fn the_laws_of_a_recursive_type_recurse_through_their_own_key() {
                         Reflexive/refl(r))
                 end
         }
-        let checked(t: Tree, @same: Holds(Same/same(t, t))) -> Nat => 7;
-        let held(t: Tree) -> Nat => checked(t, @Reflexive/refl(t));
+        def checked(t: Tree, @same: Holds(Same/same(t, t))) -> Nat => 7;
+        def held(t: Tree) -> Nat => checked(t, @Reflexive/refl(t));
         print(Nat/to_str(held(Tree/node(Tree/leaf(1), Tree/leaf(2)))))
         "#;
 
@@ -598,7 +598,7 @@ fn a_missing_witness_is_explained_past_a_dictionary() {
         satisfy Named({Nat, Nat}) {
             name(a) => a.0
         }
-        let point: {x: Nat, y: Nat} = (x = 1, y = 2);
+        def point: {x: Nat, y: Nat} = (x = 1, y = 2);
         print(Nat/to_str(Named/name(point)))
         "#;
     let open = r#"
@@ -615,7 +615,7 @@ fn a_missing_witness_is_explained_past_a_dictionary() {
         satisfy Into(Nat, Bool) {
             into(n) => n == 0
         }
-        pub let discard(@A: Type, x: A) -> Nat => 0;
+        pub def discard(@A: Type, x: A) -> Nat => 0;
         print(Nat/to_str(discard(Into/into(1))))
         "#;
 
@@ -673,9 +673,9 @@ fn laws_at_prop_are_a_superclass_are_bundled_and_leave_nothing_at_run_time() {
             satisfy Keyed(Nat) {
                 code(n) => n + 1
             }
-            let picked(@A: Type, use Keyed(A), a: A, b: A) -> Nat =>
+            def picked(@A: Type, use Keyed(A), a: A, b: A) -> Nat =>
                 match Order/below(a, b) | true => Keyed/code(a) | false => Keyed/code(b) end;
-            let entry() -> /std/Io({}) =>
+            def entry() -> /std/Io({}) =>
                 let n: Nat = List/length(Proc/args()!);
                 print(Nat/to_str(picked(n, n + 1)));
             entry()
@@ -768,8 +768,8 @@ fn a_type_asked_again_reads_each_occurrence_of_a_name_by_itself() {
             use /std/{Nat, Int, Bool, Eq, print}
             use /std/ops/{Eql}
             use /std/Bool/{Holds}
-            let same(@A: Sort, _a: A, _b: A) -> Type => Nat;
-            let f(
+            def same(@A: Sort, _a: A, _b: A) -> Type => Nat;
+            def f(
                 @A: Type,
                 a: A,
                 b: A,
@@ -799,9 +799,9 @@ fn a_later_premise_that_was_not_reached_is_said_to_be_left_out() {
             use /std/{Nat, Eq, print}
             use /std/ops/{Eql}
             use /std/Bool/{Holds}
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let Dear(n: Nat, _p: Eq()(slow(n), 0)) -> Type => Nat;
-            let f(@A: Type, a: A, b: A, h: Holds(a == b), d: Dear(${rounds}, Eq/refl()), use Eql(A)) -> Nat => 0;
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def Dear(n: Nat, _p: Eq()(slow(n), 0)) -> Type => Nat;
+            def f(@A: Type, a: A, b: A, h: Holds(a == b), d: Dear(${rounds}, Eq/refl()), use Eql(A)) -> Nat => 0;
             print("ok")
             "#,
             rounds
@@ -839,9 +839,9 @@ fn a_type_asked_again_resolves_each_witness_in_the_scope_it_stands_in() {
             use /std/ops/{Eql}
             use /std/Bool/{Holds}
             struct Foo: pub Type { it: Nat }
-            let a: Foo = Foo { it = 1 };
-            let b: Foo = Foo { it = 2 };
-            let f(h: {${held}}, use Eql(Foo)) -> Nat => 0;
+            def a: Foo = Foo { it = 1 };
+            def b: Foo = Foo { it = 2 };
+            def f(h: {${held}}, use Eql(Foo)) -> Nat => 0;
             print("ok")
             "#,
             held
@@ -874,11 +874,11 @@ fn a_type_that_needs_a_later_premise_is_told_where_it_stands() {
 
     for (declared, premise) in [
         (
-            "let f(@A: Type, use Law(A), use Same(A), a: A) -> Bool => Same/same(a, a);",
+            "def f(@A: Type, use Law(A), use Same(A), a: A) -> Bool => Same/same(a, a);",
             "Same(A)",
         ),
         (
-            "let f(@A: Type, use Law(A), n: Nat, use Order(A), a: A) -> Bool => Same/same(a, a);",
+            "def f(@A: Type, use Law(A), n: Nat, use Order(A), a: A) -> Bool => Same/same(a, a);",
             "Order(A)",
         ),
         (
@@ -895,14 +895,14 @@ fn a_type_that_needs_a_later_premise_is_told_where_it_stands() {
     }
 
     for declared in [
-        "let f(@A: Type, use Same(A), use Law(A), a: A) -> Bool => Same/same(a, a);",
+        "def f(@A: Type, use Same(A), use Law(A), a: A) -> Bool => Same/same(a, a);",
         "pub concept Both(A: Type): pub Type { use Same(A), use Law(A) }",
     ] {
         assert_eq!(run(&program(declared)), b"ok");
     }
 
     let unanswered = error(&program(
-        "let f(@A: Type, @B: Type, use Law(A), use Same(B), a: A) -> Nat => 0;",
+        "def f(@A: Type, @B: Type, use Law(A), use Same(B), a: A) -> Nat => 0;",
     ));
     assert!(unanswered.contains("no witness"), "got: {unanswered}");
 }

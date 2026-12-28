@@ -3,7 +3,7 @@ use /std/ops/{Cmp, Ord}
 use /std/Bool/{True, Holds}
 
 --- Lexicographic, a proper prefix first.
-pub let ord(@T: Type, use Ord(T), a: List(T), b: List(T)) -> Ordering =>
+pub def ord(@T: Type, use Ord(T), a: List(T), b: List(T)) -> Ordering =>
     match (a, b)
     | ([], []) => Ordering/eq()
     | ([], [_, .._]) => Ordering/lt()
@@ -18,7 +18,7 @@ pub let ord(@T: Type, use Ord(T), a: List(T), b: List(T)) -> Ordering =>
 
 -- A recursion over both lists. At two conses `ord` is a step ([`Ordering/then`]): the heads' answer, and the tails' where they tie, so each law below is the step's, the heads' part by the elements' own law and the tails' by the recursion.
 --- `ord` answers the flipped answer with its operands swapped.
-let flips(
+def flips(
     @T: Type,
     use Ord(T),
     use Ord/Lawful(T),
@@ -36,7 +36,7 @@ let flips(
 
 -- An empty list and a list that is not settle what is asked wherever they meet, a `gt` or an `lt` that [`Ordering/chains`] reads, past an answer of two conses left open before it by [`Bool/or`]'s lemmas, and two empty lists leave the third's answer chaining with itself. A case of the third list is taken where the first is empty and the second is not: the third empty, the second answer is `gt`, and otherwise the third answer is `lt`, the step of the first two.
 --- The answers of `ord` at `a` and `b`, at `b` and `c`, and at `a` and `c` chain ([`Ordering/chains`]).
-let chains(
+def chains(
     @T: Type,
     use Ord(T),
     use Ord/Lawful(T),
@@ -77,7 +77,7 @@ let chains(
     end;
 
 --- `ord` as a relation carries across a middle list.
-let trans(
+def trans(
     @T: Type,
     use Ord(T),
     use Ord/Lawful(T),
@@ -90,7 +90,7 @@ let trans(
     Ordering/chains/le(ord(a, b), ord(b, c), ord(a, c), chains(a, b, c), below, above);
 
 --- `ord(a, b)` is `eq` only where `a` is `b`: the order agrees with equality.
-let eq(
+def eq(
     @T: Type,
     use Ord(T),
     use Ord/Lawful(T),
@@ -132,7 +132,7 @@ satisfy (@T: Type, use Ord(T), use Ord/Lawful(T)) -> Ord/Lawful(List(T)) {
 }
 
 -- The empty list's encoding, nothing, before one beginning with a delimited run, which begins with a byte whatever it delimits.
-let empty_first(
+def empty_first(
     x: Bytes,
     rest: Bytes,
 ) -> Eq()(Bytes/ord(0x[], 0x[..Hash/delimited(x), ..rest]), Ordering/lt()) =>
@@ -143,7 +143,7 @@ let empty_first(
     end;
 
 -- The same two the other way round.
-let empty_last(
+def empty_last(
     x: Bytes,
     rest: Bytes,
 ) -> Eq()(Bytes/ord(0x[..Hash/delimited(x), ..rest], 0x[]), Ordering/gt()) =>
@@ -154,7 +154,7 @@ let empty_last(
     end;
 
 -- A recursion over both lists. At two conses the order is a step and the encodings are two delimited runs with the tails' after them, which `Hash/delimited/ord` orders as the runs and then the tails: the heads' law, and the tails' by the recursion.
-let mono(
+def mono(
     @T: Type,
     use Hash/Key(T),
     a: List(T),

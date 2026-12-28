@@ -22,7 +22,7 @@ satisfy Spell(Error) {
 }
 
 --- The refusal as a line: the message, then where.
-pub let to_str(e: Error) -> Str =>
+pub def to_str(e: Error) -> Str =>
     Fmt/render("% at byte %")(e.message)(e.offset);
 
 --- Shown as `to_str` spells it.

@@ -41,11 +41,11 @@ fn project(name: &str) -> Temporary {
             "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
         ),
     );
-    write(&root, "lib.crs", "pub let word : /std/Str = \"reused\";\n");
+    write(&root, "lib.crs", "pub def word : /std/Str = \"reused\";\n");
     write(
         &root,
         "app.crs",
-        "let main() -> /std/Io({}) => let _ = /std/print(/app/word)!;\n/std/Proc/exit(7);\nmain()\n",
+        "def main() -> /std/Io({}) => let _ = /std/print(/app/word)!;\n/std/Proc/exit(7);\nmain()\n",
     );
 
     root
@@ -253,7 +253,7 @@ fn declarations_the_cabinet_did_not_take_are_said_at_the_programs_own_step() {
     write(
         &root,
         "app.crs",
-        "let word: /std/Str = \"one\";\n\n/std/print(word)\n",
+        "def word: /std/Str = \"one\";\n\n/std/print(word)\n",
     );
     assert_eq!(curios(&root, &["run"]).stdout, b"one");
 
@@ -266,7 +266,7 @@ fn declarations_the_cabinet_did_not_take_are_said_at_the_programs_own_step() {
     write(
         &root,
         "app.crs",
-        "let word: /std/Str = \"two\";\n\n/std/print(word)\n",
+        "def word: /std/Str = \"two\";\n\n/std/print(word)\n",
     );
 
     let again = curios(&root, &["run"]);
@@ -401,7 +401,7 @@ fn code(index: &str) -> String {
 /// `app`'s library: `f` matches on `dep`'s `Code(X)` and adds to `x`, which checks while `big` fixes the index at `/std/Nat` and is refused once it fixes it at `/std/Bool`, which adds to nothing. A test beside it, so a test run has one to run.
 const ON_CODE: &str = "use /dep/{Code}
 
-pub let f(X: Type, c: Code(X), x: X) -> X =>
+pub def f(X: Type, c: Code(X), x: X) -> X =>
     match c
     | big() => x + 0
     end;
@@ -492,11 +492,11 @@ fn layered(name: &str, entry: &str) -> (Temporary, Temporary, Temporary) {
             "\"\nname = \"a\"\n"
         ),
     );
-    write(&a, "lib.crs", "pub let word : /std/Str = \"from a\";\n");
+    write(&a, "lib.crs", "pub def word : /std/Str = \"from a\";\n");
 
     let b = temporary(&format!("{name}-b"));
     write(&b, "curios.toml", &app_manifest("b", &[("a", &a)]));
-    write(&b, "lib.crs", "pub let side : /std/Str = /a/word;\n");
+    write(&b, "lib.crs", "pub def side : /std/Str = /a/word;\n");
 
     let root = temporary(name);
     write(&root, "app.crs", entry);
@@ -526,7 +526,7 @@ fn app_manifest(name: &str, dependencies: &[(&str, &Path)]) -> String {
 fn a_test_run_names_only_what_the_executable_declares() {
     let (root, _a, b) = layered(
         "tested-undeclared",
-        "let shown : /std/Str = /a/word;\n\ntest shown_is_named => /std/Test/assert(\"it holds\", true);\n\n/std/print(shown)\n",
+        "def shown : /std/Str = /a/word;\n\ntest shown_is_named => /std/Test/assert(\"it holds\", true);\n\n/std/print(shown)\n",
     );
     write(&root, "curios.toml", &app_manifest("app", &[("b", &b)]));
 
@@ -647,7 +647,7 @@ fn tested(name: &str, executables: &[&str]) -> Temporary {
     write(
         &root,
         "lib.crs",
-        "pub let word : /std/Str = \"kept\";\n\ntest holds => /std/Test/assert(\"it holds\", true);\n",
+        "pub def word : /std/Str = \"kept\";\n\ntest holds => /std/Test/assert(\"it holds\", true);\n",
     );
     for executable in executables {
         write(

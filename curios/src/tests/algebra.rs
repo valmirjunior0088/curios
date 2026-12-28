@@ -8,12 +8,12 @@ fn a_step_holds_at_an_instance_that_opens_more_of_them() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Int, Eq}
-        let step(x: Nat, y: Nat) -> Eq()((x + 1) * y, y + x * y) => Eq/refl();
-        let at_sums(a: Nat, b: Nat) -> Eq()((a + 3) * (b + 1), b + (b + (b + a * (b + 1))) + 3) => step(a + 2, b + 1);
-        let shared(x: Nat, y: Nat) -> Eq()(x + 1 - (y + 1), x - y) => Eq/refl();
-        let at_a_literal(a: Nat) -> Eq()(a + 5 - 3, a + 2) => shared(a + 4, 2);
-        let widened(x: Nat, y: Nat) -> Eq()(Int/of_nat(x) + Int/of_nat(y), Int/of_nat(x + y)) => Eq/refl();
-        let at_a_sum(a: Nat, b: Nat) -> Eq()(Int/of_nat(a + b + 1) + +2, Int/of_nat(a + b + 3)) => widened(a + b + 1, 2);
+        def step(x: Nat, y: Nat) -> Eq()((x + 1) * y, y + x * y) => Eq/refl();
+        def at_sums(a: Nat, b: Nat) -> Eq()((a + 3) * (b + 1), b + (b + (b + a * (b + 1))) + 3) => step(a + 2, b + 1);
+        def shared(x: Nat, y: Nat) -> Eq()(x + 1 - (y + 1), x - y) => Eq/refl();
+        def at_a_literal(a: Nat) -> Eq()(a + 5 - 3, a + 2) => shared(a + 4, 2);
+        def widened(x: Nat, y: Nat) -> Eq()(Int/of_nat(x) + Int/of_nat(y), Int/of_nat(x + y)) => Eq/refl();
+        def at_a_sum(a: Nat, b: Nat) -> Eq()(Int/of_nat(a + b + 1) + +2, Int/of_nat(a + b + 3)) => widened(a + b + 1, 2);
         /std/print("ok")
         "#),
         b"ok"
@@ -26,7 +26,7 @@ fn a_metavariable_is_solved_through_the_cancellation() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Eq}
-        let pred(@n: Nat, p: Eq()(n + 1, 3)) -> Nat => n;
+        def pred(@n: Nat, p: Eq()(n + 1, 3)) -> Nat => n;
         /std/print(Nat/to_str(pred(Eq/refl())))
         "#),
         b"2"
@@ -39,7 +39,7 @@ fn a_metavariable_is_solved_through_the_packed_literal_view() {
     assert_eq!(
         run(r#"
         use /std/{Byte, Bytes, Eq, Nat}
-        let head(@h: Byte, p: Eq()(0x[7], 0x[h])) -> Byte => h;
+        def head(@h: Byte, p: Eq()(0x[7], 0x[h])) -> Byte => h;
         /std/print(Nat/to_str(Byte/to_nat(head(Eq/refl()))))
         "#),
         b"7"
@@ -52,7 +52,7 @@ fn a_metavariable_is_solved_as_the_rest_of_a_split_packed_literal() {
     assert_eq!(
         run(r#"
         use /std/{Byte, Bytes, Eq, Nat}
-        let tail(@h: Byte, @t: Bytes, p: Eq()(0x[1, 2, 3], 0x[h, ..t])) -> Bytes => t;
+        def tail(@h: Byte, @t: Bytes, p: Eq()(0x[1, 2, 3], 0x[h, ..t])) -> Bytes => t;
         /std/print(Nat/to_str(Bytes/length(tail(Eq/refl()))))
         "#),
         b"2"
@@ -65,7 +65,7 @@ fn a_scrutinee_is_read_under_an_arms_equation() {
     assert_eq!(
         run(r#"
         use /std/{Bool, Eq, Nat}
-        let in_arm(x: Nat, y: Nat, c: Bool) -> Nat =>
+        def in_arm(x: Nat, y: Nat, c: Bool) -> Nat =>
             match x < y
             | true =>
                 let e: Eq()(match (x < y) || c | true => 1 | false => 2 end, 1) = Eq/refl();

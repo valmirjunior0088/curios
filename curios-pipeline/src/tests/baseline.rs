@@ -10,7 +10,7 @@ use {
     std::{cell::Cell, io},
 };
 
-const BASE: &str = "use /std/{Nat}\n\npub let answer: Nat = 42;\n";
+const BASE: &str = "use /std/{Nat}\n\npub def answer: Nat = 42;\n";
 
 /// A cache that hits with `hit`, answers a miss with `baseline` or else with whatever it was offered, and records what it is handed.
 struct Stub {
@@ -190,9 +190,9 @@ fn an_offered_baseline_is_taken_by_a_cache_and_by_nothing_else() {
 /// A program of two declarations and a final term that reads both.
 const PROGRAM: &str = "use /std/{Nat}
 
-let double(n: Nat) -> Nat => n + n;
+def double(n: Nat) -> Nat => n + n;
 
-let seven: Nat = 7;
+def seven: Nat = 7;
 
 /std/print(/std/Nat/to_str(double(seven)))
 ";
@@ -271,13 +271,13 @@ fn a_program_whose_unit_a_cache_hands_back_is_the_program_compiled_whole() {
 }
 
 /// A program's declarations, closed with a term that checks.
-const CLOSED: &str = "let id(@A: Type, a: A) -> A => a;
+const CLOSED: &str = "def id(@A: Type, a: A) -> A => a;
 
 /std/print(id(@/std/Str, \"\"))
 ";
 
 /// The same declarations, closed with a term that does not: `id(@Nat, 1)` printed where a `Str` is wanted.
-const CLOSED_BY_A_REFUSAL: &str = "let id(@A: Type, a: A) -> A => a;
+const CLOSED_BY_A_REFUSAL: &str = "def id(@A: Type, a: A) -> A => a;
 
 /std/print(id(@/std/Nat, 1))
 ";
@@ -338,7 +338,7 @@ fn a_program_whose_unit_a_cache_hands_back_is_judged_at_the_term_that_closes_it(
 fn a_refused_declaration_is_reported_beside_what_the_final_term_says() {
     let source = "use /std/{Nat}
 
-let wrong: Nat = \"a\";
+def wrong: Nat = \"a\";
 
 /std/print(7)
 ";
@@ -379,9 +379,9 @@ fn an_entrys_refusal_naming_a_kept_structure_is_the_whole_compiles() {
 
 struct Box(A: Type, use Show(A)): pub Type { value: A }
 
-let make(n: Nat) -> Box(Nat) => Box { value = n };
+def make(n: Nat) -> Box(Nat) => Box { value = n };
 
-let take(_n: Nat) -> Io({}) => Io/pure(());
+def take(_n: Nat) -> Io({}) => Io/pure(());
 
 Io/pure(())
 ";
@@ -399,7 +399,7 @@ Io/pure(())
 
 const CLOSED_BY_A_VALUE: &str = "use /std/{Io, Nat}
 
-let take(_f: (Nat) -> Nat) -> Io({}) => Io/pure(());
+def take(_f: (Nat) -> Nat) -> Io({}) => Io/pure(());
 
 Io/pure(())
 ";
@@ -475,11 +475,11 @@ fn taken_under(source: &str, cache: Option<&dyn Cache>, budget: u64) -> Result<(
 fn an_edited_closing_term_is_attempted_once_for_the_kept_declarations_it_names() {
     let base = "use /std/{Io, Nat}
 
-let first(n: Nat) -> Nat => n;
-let second(n: Nat) -> Nat => first(n);
-let third(n: Nat) -> Nat => second(n);
-let at_zero(n: Nat, _p: /std/Eq()(n, 0)) -> Nat => n;
-let take(_n: Nat) -> Io({}) => Io/pure(());
+def first(n: Nat) -> Nat => n;
+def second(n: Nat) -> Nat => first(n);
+def third(n: Nat) -> Nat => second(n);
+def at_zero(n: Nat, _p: /std/Eq()(n, 0)) -> Nat => n;
+def take(_n: Nat) -> Io({}) => Io/pure(());
 
 Io/pure(())
 ";
@@ -501,26 +501,26 @@ Io/pure(())
 /// A closing term attempted again for each kept declaration it reads through a body spends a budget of its own each time, as a declaration does: costly work written ahead of those reads is taken over a cache under twice what the whole compile takes it under, as the same work written after them is.
 #[test]
 fn an_edited_closing_term_is_taken_over_a_cache_under_the_budget_the_whole_compile_takes() {
-    let mut base = String::from("use /std/{Io, Nat}\n\nlet W1(A: Type) -> Type => A;\n");
+    let mut base = String::from("use /std/{Io, Nat}\n\ndef W1(A: Type) -> Type => A;\n");
     for index in 2..=12 {
         let below = index - 1;
         base.push_str(&fill!(
-            "let W${index}(A: Type) -> Type => W${below}(W${below}(A));\n",
+            "def W${index}(A: Type) -> Type => W${below}(W${below}(A));\n",
             index,
             below
         ));
     }
     let mut nested = String::from("n");
     for index in 1..=24 {
-        base.push_str(&fill!("let a${index}(n: Nat) -> Nat => n;\n", index));
+        base.push_str(&fill!("def a${index}(n: Nat) -> Nat => n;\n", index));
         nested = fill!("a${index}(${nested})", index, nested);
     }
-    base.push_str(&fill!("let through(n: Nat) -> Nat => ${nested};\n", nested));
+    base.push_str(&fill!("def through(n: Nat) -> Nat => ${nested};\n", nested));
     base.push_str(
-        "let at_zero(n: Nat, _p: /std/Eq()(n, 0)) -> Nat => n;
-let id(@A: Type, a: A) -> A => a;
-let plus(a: Nat, _b: Nat) -> Nat => a;
-let take(_n: Nat) -> Io({}) => Io/pure(());
+        "def at_zero(n: Nat, _p: /std/Eq()(n, 0)) -> Nat => n;
+def id(@A: Type, a: A) -> A => a;
+def plus(a: Nat, _b: Nat) -> Nat => a;
+def take(_n: Nat) -> Io({}) => Io/pure(());
 
 Io/pure(())
 ",

@@ -12,9 +12,9 @@ use {
 /// A sum of what `Set/has` answers of two sets a key was put into, its operands exchanged by `prove()`: the prover asks conversion of each two of the sums' atoms whether they are one, so it opens calls of `Set`'s recursive groups that differ, each at levels its own mention chose, again and again.
 const EXCHANGED: &str = "use /std/{Bool, Eq, Hash, Io, Nat, Set, prove}
 
-let one(held: Bool) -> Nat => match held | true => 1 | false => 0 end;
+def one(held: Bool) -> Nat => match held | true => 1 | false => 0 end;
 
-let _counted(
+def _counted(
     @K: Type,
     use Hash/Key(K),
     a: Set(K),

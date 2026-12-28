@@ -34,7 +34,7 @@ fn a_literal_mentioned_in_several_types_is_folded_once() {
         let types = vec![format!("Eq()(Str/length(\"{literal}\"), 300)"); uses].join(", ");
         let proofs = vec!["Eq/refl()"; uses].join(", ");
         fill!(
-            "use /std/{Str, Eq, Nat}\n\nlet q: {${types}} = (${proofs},);\n\n/std/print(\"ok\")\n",
+            "use /std/{Str, Eq, Nat}\n\ndef q: {${types}} = (${proofs},);\n\n/std/print(\"ok\")\n",
             types,
             proofs
         )
@@ -68,13 +68,13 @@ fn spine_naming_a_local(levels: usize, missing: usize) -> String {
         | empty()
         | cell(x: Nat, rest: Cells)
         end
-        let Imp(xs: Cells, goal: Prop) -> Prop =>
+        def Imp(xs: Cells, goal: Prop) -> Prop =>
             match xs
             | empty() => goal
             | cell(_, rest) => (h: Holds(true)) -> Imp(rest, goal)
             end;
-        let Whole() -> Prop => (xs: Cells, g: Prop) -> Imp(xs, g);
-        let spine(whole: Whole(), x: Nat) -> Holds(x == x) => whole(${cells}, Holds(x == x))${proofs};
+        def Whole() -> Prop => (xs: Cells, g: Prop) -> Imp(xs, g);
+        def spine(whole: Whole(), x: Nat) -> Holds(x == x) => whole(${cells}, Holds(x == x))${proofs};
         print("ok")
         "#,
         cells,
@@ -154,12 +154,12 @@ fn literal_counted(length: usize, claimed: usize) -> String {
         r#"
         use /std/{Nat, List, print}
         use /std/Bool/{Holds, True}
-        let count(xs: List(Nat)) -> Nat =>
+        def count(xs: List(Nat)) -> Nat =>
             match xs
             | [] => 0
             | [_, ..rest] => count(rest) + 1
             end;
-        let counted: Holds(count([${items}]) == ${claimed}) = True/qed();
+        def counted: Holds(count([${items}]) == ${claimed}) = True/qed();
         print("ok")
         "#,
         items,
@@ -197,7 +197,7 @@ fn a_list_literal_is_taken_apart_in_looks_that_grow_with_it() {
 fn a_list_literal_with_an_item_to_reduce_is_reduced() {
     let claim = |claim: &str| {
         fill!(
-            "use /std/{Nat, List, print}\nuse /std/Bool/{Holds, True}\n\nlet claimed: Holds(${claim}) = True/qed();\n\nprint(\"ok\")\n",
+            "use /std/{Nat, List, print}\nuse /std/Bool/{Holds, True}\n\ndef claimed: Holds(${claim}) = True/qed();\n\nprint(\"ok\")\n",
             claim
         )
     };
@@ -255,7 +255,7 @@ fn bounded(facts: Facts, count: usize, stronger: u32) -> String {
         r#"
         use /std/{Int, print, prove}
         use /std/Bool/{Holds}
-        let bound(${binders}) -> Holds(${goal}) => prove();
+        def bound(${binders}) -> Holds(${goal}) => prove();
         print("ok")
         "#,
         binders,
@@ -302,10 +302,10 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
         claim("0123456789".repeat(30)),
         claim("abcdefghij".repeat(30)),
     );
-    let neighbour = format!("let _a: {first} = Eq/refl();\n\n");
+    let neighbour = format!("def _a: {first} = Eq/refl();\n\n");
     let program = |neighbours: &str| {
         fill!(
-            "use /std/{Str, Eq}\n\n${neighbours}let _b: {${first}, ${second}} = (Eq/refl(), Eq/refl(),);\n\n/std/print(\"ok\")\n",
+            "use /std/{Str, Eq}\n\n${neighbours}def _b: {${first}, ${second}} = (Eq/refl(), Eq/refl(),);\n\n/std/print(\"ok\")\n",
             neighbours,
             first,
             second
@@ -440,7 +440,7 @@ fn ascii_refinement(n: usize) -> String {
     fill!(
         r#"
         use /std/{Bytes, Byte, Nat, Bool, Eq}
-        let all_ascii(b : Bytes) -> Bool =>
+        def all_ascii(b : Bytes) -> Bool =>
             match b
             | 0x[] => true
             | 0x[h, ..t] =>
@@ -449,7 +449,7 @@ fn ascii_refinement(n: usize) -> String {
                 | false => false
                 end
             end;
-        let ok : Eq()(all_ascii(0x[${entries}]), true) = Eq/refl();
+        def ok : Eq()(all_ascii(0x[${entries}]), true) = Eq/refl();
         /std/print("ok")
         "#,
         entries
@@ -485,9 +485,9 @@ fn an_oversized_construction_is_refused_before_it_is_allocated() {
         fill!(
             r#"
             use /std/{Nat, Bytes, Str}
-            let big : Nat = Nat/shl(1, ${amount});
-            let b : Bytes = Str/to_bytes("0123456789");
-            let rest : Bytes = Bytes/drop(b, big);
+            def big : Nat = Nat/shl(1, ${amount});
+            def b : Bytes = Str/to_bytes("0123456789");
+            def rest : Bytes = Bytes/drop(b, big);
             /std/print("ok")
             "#,
             amount
@@ -534,7 +534,7 @@ fn paired_fold(width: usize, paired: bool) -> String {
         true => fill!(
             r#"
             use /std/{Nat, Byte, Bytes, Eq}
-            let go(x: Bytes, c: Byte) -> {Bytes, Byte} =>
+            def go(x: Bytes, c: Byte) -> {Bytes, Byte} =>
                 match x
                 | 0x[] => (0x[], c)
                 | 0x[h, ..t] =>
@@ -551,12 +551,12 @@ fn paired_fold(width: usize, paired: bool) -> String {
         false => fill!(
             r#"
             use /std/{Nat, Byte, Bytes, Eq}
-            let go(x: Bytes, c: Byte) -> Bytes =>
+            def go(x: Bytes, c: Byte) -> Bytes =>
                 match x
                 | 0x[] => 0x[]
                 | 0x[h, ..t] => 0x[Byte/xor(h, c), ..go(t, Byte/xor(h, c))]
                 end;
-            let _counted: Eq()(Bytes/length(go(Bytes/slice(0x[${ones}], 0, ${width}), 0)), ${width}) = Eq/refl();
+            def _counted: Eq()(Bytes/length(go(Bytes/slice(0x[${ones}], 0, ${width}), 0)), ${width}) = Eq/refl();
             /std/print("")
             "#,
             ones,
@@ -612,7 +612,7 @@ fn a_packed_fold_costs_linearly_in_its_length() {
     let program = |bytes: usize| {
         let literal = "0123456789".repeat(bytes / 10);
         fill!(
-            "use /std/{Str, Bytes, Nat, Eq}\n\nlet counted: Eq()(Bytes/fold(Str/to_bytes(\"${literal}\"), 0, (_, n) => n + 1), ${bytes}) = Eq/refl();\n\n/std/print(\"ok\")\n",
+            "use /std/{Str, Bytes, Nat, Eq}\n\ndef counted: Eq()(Bytes/fold(Str/to_bytes(\"${literal}\"), 0, (_, n) => n + 1), ${bytes}) = Eq/refl();\n\n/std/print(\"ok\")\n",
             literal,
             bytes
         )
@@ -636,7 +636,7 @@ fn a_bytes_walk_is_run_once_however_many_follow_it() {
         let literal = "ab,".repeat(tokens);
         let total = 2 * tokens;
         fill!(
-            "use /std/{Parse, Result, Eq, Byte, Bytes, Str, Nat}\n\nlet token() -> Parse(Bytes, Nat) =>\n    let run = Parse/bytes/take_while((b) => Byte/to_nat(b) != ',')!;\n    let _ = Parse/bytes/expect(',')!;\n    Parse/pure(Bytes/length(run));\n\nlet tokens(count: Nat, acc: Nat) -> Parse(Bytes, Nat) =>\n    match count\n    | 0 => Parse/pure(acc)\n    | k + 1 =>\n        let n = token()!;\n        tokens(k, acc + n)\n    end;\n\nlet walked: Eq()(Parse/run(tokens(${tokens}, 0), Str/to_bytes(\"${literal}\")), Result/success(${total})) = Eq/refl();\n\n/std/print(\"ok\")\n",
+            "use /std/{Parse, Result, Eq, Byte, Bytes, Str, Nat}\n\ndef token() -> Parse(Bytes, Nat) =>\n    let run = Parse/bytes/take_while((b) => Byte/to_nat(b) != ',')!;\n    let _ = Parse/bytes/expect(',')!;\n    Parse/pure(Bytes/length(run));\n\ndef tokens(count: Nat, acc: Nat) -> Parse(Bytes, Nat) =>\n    match count\n    | 0 => Parse/pure(acc)\n    | k + 1 =>\n        let n = token()!;\n        tokens(k, acc + n)\n    end;\n\ndef walked: Eq()(Parse/run(tokens(${tokens}, 0), Str/to_bytes(\"${literal}\")), Result/success(${total})) = Eq/refl();\n\n/std/print(\"ok\")\n",
             tokens,
             literal,
             total
@@ -664,7 +664,7 @@ fn parse_claim(letters: usize, claim: impl FnOnce(&str) -> String) -> String {
     ));
 
     fill!(
-        "use /std/{Str, Parse, Result, Bool, Eq}\nuse /std/Bool/{Holds, True}\n\nlet ok(r: Result(Parse/Error, {})) -> Bool =>\n    match r\n    | success(_) => true\n    | failure(_) => false\n    end;\n\n${claim}\n\n/std/print(\"ok\")\n",
+        "use /std/{Str, Parse, Result, Bool, Eq}\nuse /std/Bool/{Holds, True}\n\ndef ok(r: Result(Parse/Error, {})) -> Bool =>\n    match r\n    | success(_) => true\n    | failure(_) => false\n    end;\n\n${claim}\n\n/std/print(\"ok\")\n",
         claim
     )
 }
@@ -673,7 +673,7 @@ fn parse_claim(letters: usize, claim: impl FnOnce(&str) -> String) -> String {
 fn over_read(prove: &str) -> impl FnOnce(&str) -> String {
     move |parse| {
         fill!(
-            "let read: Result(Parse/Error, {}) = ${parse};\n\n${prove}",
+            "def read: Result(Parse/Error, {}) = ${parse};\n\n${prove}",
             parse,
             prove
         )
@@ -687,11 +687,11 @@ fn over_read(prove: &str) -> impl FnOnce(&str) -> String {
 fn a_claim_over_a_solved_metavariable_costs_what_the_claim_written_out_costs() {
     let cost = |letters: usize| {
         let (inline, ..) = declaration_cost(&parse_claim(letters, |parse| {
-            format!("let _claim: Holds(ok({parse})) = True/qed();")
+            format!("def _claim: Holds(ok({parse})) = True/qed();")
         }));
         let (named, ..) = declaration_cost(&parse_claim(
             letters,
-            over_read("let _claim: Holds(ok(read)) = True/qed();"),
+            over_read("def _claim: Holds(ok(read)) = True/qed();"),
         ));
 
         (letters, inline.units(), named.units())
@@ -733,10 +733,10 @@ fn an_equation_costs_what_its_decision_costs() {
         ]
     };
 
-    let decided = grown(|parse, _| format!("let _claim: Holds(ok({parse})) = True/qed();"));
-    let equated = grown(|parse, _| format!("let _claim: Eq()(ok({parse}), true) = Eq/refl();"));
+    let decided = grown(|parse, _| format!("def _claim: Holds(ok({parse})) = True/qed();"));
+    let equated = grown(|parse, _| format!("def _claim: Eq()(ok({parse}), true) = Eq/refl();"));
     let twice =
-        grown(|parse, other| format!("let _claim: Eq()(ok({parse}), ok({other})) = Eq/refl();"));
+        grown(|parse, other| format!("def _claim: Eq()(ok({parse}), ok({other})) = Eq/refl();"));
 
     for (at, checker) in ["elaborator", "certifier"].into_iter().enumerate() {
         let (decided, equated, twice) = (decided[at], equated[at], twice[at]);
@@ -754,7 +754,7 @@ fn an_equation_costs_what_its_decision_costs() {
 /// A published item's binders state whether they bind a proof, each asked at its declared type under the binders before it: a function's proof does, and its type parameter, its number and a value at the type parameter do not; of two `let`s, the equation does and the sum does not.
 #[test]
 fn a_published_binder_states_whether_it_binds_a_proof() {
-    let source = "use /std/{Nat, Eq}\nuse /std/Bool/{Holds}\n\nlet through(A: Type, n: Nat, h: Holds(0 <= n), x: A) -> Nat =>\n    let twice = n + n;\n    let same: Eq()(n, n) = Eq/refl();\n    twice;\n\n/std/print(\"ok\")\n";
+    let source = "use /std/{Nat, Eq}\nuse /std/Bool/{Holds}\n\ndef through(A: Type, n: Nat, h: Holds(0 <= n), x: A) -> Nat =>\n    let twice = n + n;\n    let same: Eq()(n, n) = Eq/refl();\n    twice;\n\n/std/print(\"ok\")\n";
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     let program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .expect("the program elaborates within the default budget")
@@ -792,7 +792,7 @@ fn a_published_binder_states_whether_it_binds_a_proof() {
 /// `checked` is no recursive member's call: it eliminates the lemma, so taking it to a weak-head value runs the lemma's induction, `steps` deep, where a recursive call alone would stay folded.
 fn proof_argument_claim(steps: usize, proof: &str) -> String {
     fill!(
-        "use /std/{Nat, Eq}\n\nlet lemma(n: Nat) -> Eq()(n, n) =>\n    match n\n    | 0 => Eq/refl()\n    | k + 1 => match lemma(k) | refl() => Eq/refl() end\n    end;\n\nlet checked(n: Nat) -> Eq()(n, n) =>\n    match lemma(n) | refl() => Eq/refl() end;\n\nlet through(n: Nat, h: Eq()(n, n)) -> Nat => n;\n\nlet _claim: Eq()(through(${steps}, ${proof}), ${steps}) = Eq/refl();\n\n/std/print(\"ok\")\n",
+        "use /std/{Nat, Eq}\n\ndef lemma(n: Nat) -> Eq()(n, n) =>\n    match n\n    | 0 => Eq/refl()\n    | k + 1 => match lemma(k) | refl() => Eq/refl() end\n    end;\n\ndef checked(n: Nat) -> Eq()(n, n) =>\n    match lemma(n) | refl() => Eq/refl() end;\n\ndef through(n: Nat, h: Eq()(n, n)) -> Nat => n;\n\ndef _claim: Eq()(through(${steps}, ${proof}), ${steps}) = Eq/refl();\n\n/std/print(\"ok\")\n",
         steps,
         proof
     )
@@ -830,7 +830,7 @@ fn url_literal(characters: usize) -> String {
     assert_eq!(literal.len(), characters);
 
     fill!(
-        "use /std/http/{Url}\n\nlet home: Url =\n    Url/of_str(\"${literal}\");\n\n/std/print(Url/to_str(home))\n",
+        "use /std/http/{Url}\n\ndef home: Url =\n    Url/of_str(\"${literal}\");\n\n/std/print(Url/to_str(home))\n",
         literal
     )
 }
@@ -868,8 +868,8 @@ fn a_recursion_through_an_intrinsics_operand_runs_at_constant_native_depth() {
             use /std/{Nat}
             use /std/Bool/{True, Holds}
 
-            pub let sum(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => sum(k) + 1 end;
-            pub let x: Holds(sum(20000) == 20000) = True/qed();
+            pub def sum(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => sum(k) + 1 end;
+            pub def x: Holds(sum(20000) == 20000) = True/qed();
 
             /std/print("ok")
             "#),
@@ -883,11 +883,11 @@ fn lemmas_then(tail: &str) -> String {
         r#"
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
-        let small(k: Nat) -> Bool => Nat/all_below(k, (i) => i < k);
-        let lemma_a: Holds(small(2000)) = True/qed();
-        let lemma_b: Holds(small(2001)) = True/qed();
-        let lemma_c: Holds(small(2002)) = True/qed();
-        let needs(k: Nat, _proof: Holds(small(k)), i: Nat) -> Nat => i;
+        def small(k: Nat) -> Bool => Nat/all_below(k, (i) => i < k);
+        def lemma_a: Holds(small(2000)) = True/qed();
+        def lemma_b: Holds(small(2001)) = True/qed();
+        def lemma_c: Holds(small(2002)) = True/qed();
+        def needs(k: Nat, _proof: Holds(small(k)), i: Nat) -> Nat => i;
         ${tail}
         /std/print("ok")
         "#,
@@ -905,7 +905,7 @@ fn a_declaration_that_passes_decided_lemmas_on_decides_none_of_them() {
     typecheck_within(
         BUDGET,
         &lemmas_then(
-            "pub let user(i: Nat) -> Nat => needs(2000, lemma_a, needs(2001, lemma_b, needs(2002, lemma_c, i)));",
+            "pub def user(i: Nat) -> Nat => needs(2000, lemma_a, needs(2001, lemma_b, needs(2002, lemma_c, i)));",
         ),
     )
     .expect("three lemmas passed on are decided by none of the calls");
@@ -913,7 +913,7 @@ fn a_declaration_that_passes_decided_lemmas_on_decides_none_of_them() {
     let refusal = typecheck_within(
         BUDGET,
         &lemmas_then(
-            "pub let all: {Holds(small(2000)), Holds(small(2001)), Holds(small(2002))} = (True/qed(), True/qed(), True/qed());",
+            "pub def all: {Holds(small(2000)), Holds(small(2001)), Holds(small(2002))} = (True/qed(), True/qed(), True/qed());",
         ),
     )
     .expect_err("three walks decided in one declaration do not fit");
@@ -934,8 +934,8 @@ fn a_declaration_that_takes_a_decided_proof_runs_none_of_its_walk() {
             r#"
             use /std/{Nat, Bool}
             use /std/Bool/{True, Holds}
-            let small(k: Nat) -> Bool => Nat/all_below(k, (i) => i < k);
-            let needs(k: Nat, _proof: Holds(small(k)), i: Nat) -> Nat => i;
+            def small(k: Nat) -> Bool => Nat/all_below(k, (i) => i < k);
+            def needs(k: Nat, _proof: Holds(small(k)), i: Nat) -> Nat => i;
             ${tail}
             /std/print("ok")
             "#,
@@ -946,14 +946,14 @@ fn a_declaration_that_takes_a_decided_proof_runs_none_of_its_walk() {
     typecheck_within(
         BUDGET,
         &program(
-            "pub let user(proof: Holds(small(12000)), i: Nat) -> Nat => needs(12000, proof, i);",
+            "pub def user(proof: Holds(small(12000)), i: Nat) -> Nat => needs(12000, proof, i);",
         ),
     )
     .expect("a proof taken and passed on is decided nowhere");
 
     let refusal = typecheck_within(
         BUDGET,
-        &program("pub let lemma: Holds(small(12000)) = True/qed();"),
+        &program("pub def lemma: Holds(small(12000)) = True/qed();"),
     )
     .expect_err("the walk does not fit the budget");
     assert!(
@@ -971,9 +971,9 @@ fn a_type_computed_deep_is_refused_by_the_elaborator_as_the_certifier_refuses_it
         fill!(
             r#"
             use /std/{Nat, List}
-            let nest(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(nest(k)) end;
-            let T: Type = nest(${depth});
-            let f(x: T) -> T => x;
+            def nest(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(nest(k)) end;
+            def T: Type = nest(${depth});
+            def f(x: T) -> T => x;
             /std/print("ok")
             "#,
             depth

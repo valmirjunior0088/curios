@@ -87,26 +87,26 @@ pub struct Reader(S: Type): Type {
 }
 
 --- A reader over `stream` whose named reads refuse a piece past `limit` bytes.
-pub let within(@S: Type, stream: S, limit: Nat) -> Io(Reader(S)) =>
+pub def within(@S: Type, stream: S, limit: Nat) -> Io(Reader(S)) =>
     let ahead =
         Box/new(Held { cuts = 0, bytes = 0x[], failed = Option/none(), waiting = Option/none() })!;
     Io/pure(Reader { stream = stream, limit = limit, ahead = ahead });
 
 --- A reader over `stream` whose named reads refuse a piece past 1 MiB.
-pub let new(@S: Type, stream: S) -> Io(Reader(S)) =>
+pub def new(@S: Type, stream: S) -> Io(Reader(S)) =>
     within(stream, 1048576);
 
 --- The bytes `r` holds, left where they are.
-pub let held(@S: Type, r: Reader(S)) -> Io(Bytes) =>
+pub def held(@S: Type, r: Reader(S)) -> Io(Bytes) =>
     Box/change(r.ahead, (now: Held) => (now, now.bytes));
 
 --- Everything `r` holds, taken as one piece.
-pub let drained(@S: Type, r: Reader(S)) -> Io(Bytes) =>
+pub def drained(@S: Type, r: Reader(S)) -> Io(Bytes) =>
     Box/change(r.ahead, (now: Held) =>
         (Held { ..now, cuts = now.cuts + 1, bytes = 0x[] }, now.bytes));
 
 -- What `f` answers beside what it leaves `r` holding, and every branch waiting on `r` woken where that is another count of bytes than there was, for each to ask its piece of them, or a failure where there was none, for each to answer it. A change that leaves neither wakes nothing: there is nothing to look at.
-let changed(@S: Type, @A: Type, r: Reader(S), f: (Held) -> {Held, A}) -> Io(A) =>
+def changed(@S: Type, @A: Type, r: Reader(S), f: (Held) -> {Held, A}) -> Io(A) =>
     let (answer, waiting) =
         Box/change(r.ahead, (now: Held) =>
             let (left, made) = f(now);
@@ -125,7 +125,7 @@ let changed(@S: Type, @A: Type, r: Reader(S), f: (Held) -> {Held, A}) -> Io(A) =
     Io/pure(answer);
 
 -- The latch a branch waits on beside `r`'s stream: the one there, or a fresh one left there, made before the change that leaves it, since a change cannot make one, and only where none is there.
-let waited(@S: Type, r: Reader(S)) -> Io(Latch) =>
+def waited(@S: Type, r: Reader(S)) -> Io(Latch) =>
     let there = Box/get(r.ahead)!;
     match there.waiting
     | some(latch) => Io/pure(latch)
@@ -146,24 +146,24 @@ induct Looked(St: Type, R: Type, A: Type): Type
 end
 
 -- Whether `now` holds other bytes than the `held` a piece was asked of at `cuts`: what another reader cut or took in meanwhile, which the piece has not been asked of.
-let touched(now: Held, cuts: Nat, held: Nat) -> Bool =>
+def touched(now: Held, cuts: Nat, held: Nat) -> Bool =>
     Bool/not(now.cuts == cuts && Bytes/length(now.bytes) == held);
 
 -- `e` kept as the failure `r`'s stream met, where none is kept already, and what `r` keeps after it.
-let failing(@S: Type, r: Reader(S), e: Error) -> Io(Held) =>
+def failing(@S: Type, r: Reader(S), e: Error) -> Io(Held) =>
     changed(r, (then: Held) =>
         let kept = Held { ..then, failed = Option/or(then.failed, Option/some(e)) };
         (kept, kept));
 
 -- How a piece that stands at `next` went unread where its stream has no more to give: by the failure its reader keeps, or, where it keeps none, by the end.
-let stopped(@St: Type, @R: Type, next: St, failed: Option(Error)) -> Stop(St, R) =>
+def stopped(@St: Type, @R: Type, next: St, failed: Option(Error)) -> Stop(St, R) =>
     match failed
     | some(e) => Stop/failed(next, e)
     | none() => Stop/ended(next)
     end;
 
 -- `piece` asked of what `now` holds, from `from` where no other reader has cut since `seen` and from `state` where one has: what came of it, beside what the reader keeps after it.
-let looked(
+def looked(
     @St: Type,
     @R: Type,
     @A: Type,
@@ -188,7 +188,7 @@ let looked(
     end;
 
 -- `take` where the search has come to: `from` is where the last look left it and `seen` the count of pieces cut then.
-let take_from(
+def take_from(
     @S: Type,
     @St: Type,
     @R: Type,
@@ -241,7 +241,7 @@ let take_from(
 --- No byte leaves `r` but with the piece it is part of, so a read abandoned while it waits has lost nothing. Bytes another branch leaves in `r` meanwhile, read from the stream or left by a piece it cut, end the wait, and `piece` is asked of them. A piece another branch cut is seen by its count, and the search starts over from `state`.
 ---
 --- A stream that fails ends this read and every later one the bytes held cannot answer: the reader keeps the failure and does not read the stream again.
-pub let take(
+pub def take(
     @S: Type,
     @St: Type,
     @R: Type,
@@ -254,7 +254,7 @@ pub let take(
     take_from(r, piece, state, state, 0);
 
 -- A named read's answer where its piece went unread: the refusal or the failure raised, and `at_end` of what `r` held where its stream ended.
-let settled(
+def settled(
     @S: Type,
     @St: Type,
     @A: Type,
@@ -277,7 +277,7 @@ let settled(
     end;
 
 --- One line without its line ending — a newline, or a carriage return and a newline. Where the stream ends, what is held is the last line, and `none` where nothing is. A line past `r`'s bound is `too_long`, and its bytes stay held.
-pub let line(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Option(Bytes)) =>
+pub def line(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Option(Bytes)) =>
     let got =
         Try/outcome(
             take(r, (searched: Nat, bytes: Bytes) => piece/line(r.limit, searched, bytes), 0))!;
@@ -294,7 +294,7 @@ pub let line(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Option(Bytes)
     Monad/lift(ending);
 
 --- One line as text: `line`, its bytes read as UTF-8. A line that is not text is `not_text` with the length of its longest prefix that is, and is taken as the bytes it was.
-pub let line_text(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Option(Str)) =>
+pub def line_text(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Option(Str)) =>
     let found = line(r)!;
     match found
     | none() => Try/pure(Option/none())
@@ -306,7 +306,7 @@ pub let line_text(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Option(S
     end;
 
 --- The bytes before the first `delimiter`, which is taken and dropped, and whether it was met: where the stream ends first, what is held and `false`. Bytes past `r`'s bound with no delimiter among them are `too_long`, and stay held.
-pub let until(
+pub def until(
     @S: Type,
     use Io/Read(S),
     r: Reader(S),
@@ -327,7 +327,7 @@ pub let until(
     Monad/lift(ending);
 
 --- `n` bytes, and whether there were that many: where the stream ends short of them, what arrived and `false`. A count past `r`'s bound is `too_long` before any of it is read.
-pub let exactly(
+pub def exactly(
     @S: Type,
     use Io/Read(S),
     r: Reader(S),
@@ -343,7 +343,7 @@ pub let exactly(
     Monad/lift(ending);
 
 --- Everything up to the end of the stream, the bytes held first. More than `r`'s bound is `too_long`, and stays held.
-pub let rest(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Bytes) =>
+pub def rest(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Bytes) =>
     let got = Try/outcome(take(r, ((): {}, bytes: Bytes) => piece/rest(r.limit, bytes), ()))!;
     let ending = settled(r, got, (found: Bytes) => found, (last: Bytes) => last)!;
     Monad/lift(ending);

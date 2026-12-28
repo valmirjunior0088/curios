@@ -9,18 +9,18 @@ use {crate::test_support::*, curios_common::fill};
 fn a_try_region_over_io_sequences_io_actions_and_results() {
     let source = r#"
         use /std/{Nat, Str, Result, Io, print}
-        pub let step(n: Nat) -> Io/Try(Str, Nat) =>
+        pub def step(n: Nat) -> Io/Try(Str, Nat) =>
             let _ = print("s")!;
             let m = Result/success(n + 1)!;
             match m == 3
             | true => Io/Try/raise("three")
             | false => Io/Try/pure(m)
             end;
-        pub let twice() -> Io/Try(Str, Nat) =>
+        pub def twice() -> Io/Try(Str, Nat) =>
             let a = step(1)!;
             let b = step(a)!;
             Io/Try/pure(b);
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let outcome = Io/Try/run(Io/Try/rescue(twice(), (e) => Io/Try/pure(Str/length(e))))!;
             match outcome
             | success(n) => print(Nat/to_str(n))
@@ -38,16 +38,16 @@ fn a_try_region_over_io_sequences_io_actions_and_results() {
 fn a_try_region_over_io_takes_every_declared_edge() {
     let source = r#"
         use /std/{Nat, Str, Result, Io, print}
-        pub let sync(n: Nat) -> Io/Try(Str, Nat) =>
+        pub def sync(n: Nat) -> Io/Try(Str, Nat) =>
             let _ = print("i")!;
             Io/Try/pure(n * 2);
-        pub let body() -> Io/Try(Str, Nat) =>
+        pub def body() -> Io/Try(Str, Nat) =>
             let a = sync(2)!;
             let _ = print("a")!;
             let b = Result/success(a + 1)!;
             let _ = Result/raise(@Str, @{}, "stop")!;
             Io/Try/pure(b);
-        pub let program() -> Io({}) =>
+        pub def program() -> Io({}) =>
             let outcome = Io/Try/run(body())!;
             match outcome
             | success(n) => print(Nat/to_str(n))
@@ -71,9 +71,9 @@ fn running_a_try_lifts_by_the_base_its_argument_was_declared_over() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
@@ -82,14 +82,14 @@ fn running_a_try_lifts_by_the_base_its_argument_was_declared_over() {
         satisfy Lift(Io, Job) {
             lift(action) => Job { action },
         }
-        pub let step() -> Over(Io, Str, Nat) =>
+        pub def step() -> Over(Io, Str, Nat) =>
             let _ = print("s")!;
             Over/pure(4);
-        pub let wrapped() -> Over(Job, Str, Nat) =>
+        pub def wrapped() -> Over(Job, Str, Nat) =>
             let outcome = Over/run(step())!;
             let n = outcome!;
             Over/pure(n + 1);
-        pub let program() -> Io({}) =>
+        pub def program() -> Io({}) =>
             let r = Over/run(wrapped()).0!;
             match r
             | success(n) => print(Nat/to_str(n))
@@ -115,9 +115,9 @@ fn a_try_action_lifts_by_the_base_its_context_argument_was_declared_over() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
@@ -126,14 +126,14 @@ fn a_try_action_lifts_by_the_base_its_context_argument_was_declared_over() {
         satisfy Lift(Io, Job) {
             lift(action) => Job { action },
         }
-        pub let step() -> Over(Io, Str, Nat) =>
+        pub def step() -> Over(Io, Str, Nat) =>
             let _ = print("s")!;
             Over/raise("e");
-        pub let rescued() -> Over(Job, Str, {}) =>
+        pub def rescued() -> Over(Job, Str, {}) =>
             let n = Over/rescue(step(), (e) => Over/pure(4))!;
             let _ = print(Nat/to_str(n))!;
             Over/pure(());
-        pub let program() -> Io({}) =>
+        pub def program() -> Io({}) =>
             let r = Over/run(rescued()).0!;
             match r
             | success(_) => print("!")
@@ -156,15 +156,15 @@ fn an_action_with_no_edge_is_reported_at_its_own_bang() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
             bind = jbind,
         }
-        let job() -> Job({}) =>
+        def job() -> Job({}) =>
             let _ = jpure(())!;
             let acts = (print("b"), 1);
             let _ = acts.0!;
@@ -202,12 +202,12 @@ fn an_action_of_any_form_lifts_by_its_type() {
             pub struct Holder: pub Type {
                 Io(Nat),
             }
-            pub let three() -> Io(Nat) =>
+            pub def three() -> Io(Nat) =>
                 Io/pure(3);
-            pub let projected(h: Holder) -> Job(Nat) =>
+            pub def projected(h: Holder) -> Job(Nat) =>
                 let n = h.0!;
                 Monad/pure(n);
-            pub let matched(b: Bool) -> Job(Nat) =>
+            pub def matched(b: Bool) -> Job(Nat) =>
                 let n = match b | true => three() | false => Io/pure(4) end!;
                 Monad/pure(n);
             Io/bind(projected(Holder { Io/pure(1) }).0, (a) =>
@@ -241,17 +241,17 @@ fn a_base_an_argument_fixes_is_read_off_the_actions_type() {
             pub struct Wrap2(M: (Type) -> Type, X: Type): pub Type {
                 Nat,
             }
-            pub let act(@M: (Type) -> Type, use Monad(M), w: Wrap(M)) -> Over(M, Str, Nat) =>
+            pub def act(@M: (Type) -> Type, use Monad(M), w: Wrap(M)) -> Over(M, Str, Nat) =>
                 Over/pure(w.0);
-            pub let act2(@M: (Type) -> Type, use Monad(M), w: Wrap2(M, Nat)) -> Over(M, Str, Nat) =>
+            pub def act2(@M: (Type) -> Type, use Monad(M), w: Wrap2(M, Nat)) -> Over(M, Str, Nat) =>
                 Over/pure(w.0);
-            pub let last_position(w: Wrap(Io)) -> Over(Job, Str, Nat) =>
+            pub def last_position(w: Wrap(Io)) -> Over(Job, Str, Nat) =>
                 let n = act(w)!;
                 Over/pure(n);
-            pub let context_position(w: Wrap2(Io, Nat)) -> Over(Job, Str, Nat) =>
+            pub def context_position(w: Wrap2(Io, Nat)) -> Over(Job, Str, Nat) =>
                 let n = act2(w)!;
                 Over/pure(n);
-            let shown(r: Result(Str, Nat)) -> Str =>
+            def shown(r: Result(Str, Nat)) -> Str =>
                 match r | success(n) => Nat/to_str(n) | failure(e) => e end;
             Io/bind(Over/run(last_position(Wrap { 1 })).0, (a) =>
                 Io/bind(Over/run(context_position(Wrap2 { 2 })).0, (b) => print(Str/concat(shown(a), shown(b)))))
@@ -270,13 +270,13 @@ fn an_action_of_a_rigid_monad_lifts_through_its_premise() {
         r#"
         use /std/{Nat, Str, Io}
         use /std/ops/{Monad}
-        pub let bare(@M: (Type) -> Type, @N: (Type) -> Type, use Monad(M), use Monad(N), use Monad/Lift(M, N), a: M(Nat)) -> N(Nat) =>
+        pub def bare(@M: (Type) -> Type, @N: (Type) -> Type, use Monad(M), use Monad(N), use Monad/Lift(M, N), a: M(Nat)) -> N(Nat) =>
             let n = a!;
             Monad/pure(n + 1);
-        pub let carried(@M: (Type) -> Type, @N: (Type) -> Type, use Monad(M), use Monad(N), use Monad/Lift(M, N), a: Over(M, Str, Nat)) -> Over(N, Str, Nat) =>
+        pub def carried(@M: (Type) -> Type, @N: (Type) -> Type, use Monad(M), use Monad(N), use Monad/Lift(M, N), a: Over(M, Str, Nat)) -> Over(N, Str, Nat) =>
             let n = a!;
             Over/pure(n + 1);
-        pub let generic(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M)) -> M(Nat) =>
+        pub def generic(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M)) -> M(Nat) =>
             let n = Io/pure(3)!;
             Monad/pure(n);
         ()
@@ -296,7 +296,7 @@ fn an_action_whose_monad_is_a_premise_lifts_through_another() {
         use /std/{Nat, Io}
         use /std/ops/{Monad}
         pub struct Box(A: Type): pub Type { A }
-        pub let opened(use Monad(Box)${edge}, held: Box(Nat)) -> Io(Nat) =>
+        pub def opened(use Monad(Box)${edge}, held: Box(Nat)) -> Io(Nat) =>
             let n = held!;
             Io/pure(n);
         ()
@@ -321,7 +321,7 @@ fn a_missing_edge_of_a_variable_is_told_as_the_premise_to_take() {
             r#"
         use /std/{Nat, Io}
         use /std/ops/{Monad}
-        pub let entry(${bound}, a: ${action}) -> ${region}(Nat) =>
+        pub def entry(${bound}, a: ${action}) -> ${region}(Nat) =>
             let n = a!;
             Monad/pure(n);
         ()
@@ -380,7 +380,7 @@ fn a_missing_edge_of_a_variable_is_told_as_the_premise_to_take() {
         use /std/{Nat, Io}
         use /std/ops/{Monad}
         pub struct Crate(A: Type): pub Type { A }
-        pub let entry(held: Crate(Nat)) -> Io(Nat) => Monad/lift(held);
+        pub def entry(held: Crate(Nat)) -> Io(Nat) => Monad/lift(held);
         ()
         "#,
     )
@@ -401,7 +401,7 @@ fn a_variable_of_two_arguments_no_premise_names_is_told_the_premise_to_take() {
             r#"
             use /std/{Nat, Str, Io, Parse}
             use /std/ops/{Monad}
-            pub let entry(@F: (Type, Type) -> Type${premise}, a: F(Nat, Nat)) -> ${region} =>
+            pub def entry(@F: (Type, Type) -> Type${premise}, a: F(Nat, Nat)) -> ${region} =>
                 let n = a!;
                 Monad/pure(n);
             ()
@@ -445,7 +445,7 @@ fn an_action_lifts_where_an_argument_of_its_monad_differs() {
             bind(on, next) => On { Io/bind(on.0, (a) => next(a).0) },
         }
         ${edge}
-        pub let act(t: Tag) -> On(t, Nat) =>
+        pub def act(t: Tag) -> On(t, Nat) =>
             On { Io/pure(3) };
         ${region}
         print("ok")
@@ -456,10 +456,10 @@ fn an_action_lifts_where_an_argument_of_its_monad_differs() {
     };
     let edge = "satisfy (@s: Tag, @t: Tag) -> Monad/Lift((A: Type) => On(s, A), (A: Type) => On(t, A)) { lift(on) => On { on.0 } }";
     let constructors =
-        "pub let region() -> On(Tag/red(), Nat) => let n = act(Tag/blue())!; Monad/pure(n);";
+        "pub def region() -> On(Tag/red(), Nat) => let n = act(Tag/blue())!; Monad/pure(n);";
     let variables =
-        "pub let region(s: Tag, t: Tag) -> On(t, Nat) => let n = act(s)!; Monad/pure(n);";
-    let one = "pub let region() -> On(Tag/red(), Nat) => let n = act(Tag/red())!; Monad/pure(n);";
+        "pub def region(s: Tag, t: Tag) -> On(t, Nat) => let n = act(s)!; Monad/pure(n);";
+    let one = "pub def region() -> On(Tag/red(), Nat) => let n = act(Tag/red())!; Monad/pure(n);";
 
     for region in [constructors, variables] {
         assert_eq!(typecheck(&program(edge, region)), Ok(()), "{region}");
@@ -482,9 +482,9 @@ fn an_io_action_lifts_into_a_region_with_a_declared_edge() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
@@ -493,7 +493,7 @@ fn an_io_action_lifts_into_a_region_with_a_declared_edge() {
         satisfy Lift(Io, Job) {
             lift(action) => Job { action },
         }
-        pub let job() -> Job({}) =>
+        pub def job() -> Job({}) =>
             let _ = print("a")!;
             let _ = jpure(())!;
             let _ = print("b")!;
@@ -514,9 +514,9 @@ fn an_io_tail_is_embedded_by_the_lift_written_at_it() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
@@ -525,13 +525,13 @@ fn an_io_tail_is_embedded_by_the_lift_written_at_it() {
         satisfy Lift(Io, Job) {
             lift(action) => Job { action },
         }
-        pub let job(flag: Bool) -> Job({}) =>
+        pub def job(flag: Bool) -> Job({}) =>
             let _ = jpure(())!;
             match flag
             | true => Monad/lift(print("t"))
             | false => Monad/lift(print("f"))
             end;
-        pub let plain: Job({}) =
+        pub def plain: Job({}) =
             Monad/lift(print("p"));
         Io/bind(job(true).0, (_) => plain.0)
         "#;
@@ -544,7 +544,7 @@ fn an_io_tail_is_embedded_by_the_lift_written_at_it() {
 fn a_format_print_lifts_into_a_try_region() {
     let source = r#"
         use /std/{Str, Io, Fmt}
-        let first() -> Io/Try(Str, {}) =>
+        def first() -> Io/Try(Str, {}) =>
             let _ = Fmt/print("a %\n")(1)!;
             let _ = Fmt/print("b %\n")(2)!;
             Io/Try/pure(());
@@ -563,15 +563,15 @@ fn a_written_lift_with_no_edge_reports_the_lift_witness() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
             bind = jbind,
         }
-        pub let job: Job({}) =
+        pub def job: Job({}) =
             Monad/lift(Io/yield());
         job.0
         "#;
@@ -595,9 +595,9 @@ fn an_explicit_lift_spells_the_same_embedding() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
@@ -606,7 +606,7 @@ fn an_explicit_lift_spells_the_same_embedding() {
         satisfy Lift(Io, Job) {
             lift(action) => Job { action },
         }
-        pub let job() -> Job({}) =>
+        pub def job() -> Job({}) =>
             let _ = lift(print("x"))!;
             jpure(());
         job().0
@@ -624,15 +624,15 @@ fn a_missing_edge_reports_the_lift_witness() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
             bind = jbind,
         }
-        pub let job() -> Job({}) =>
+        pub def job() -> Job({}) =>
             let _ = Io/yield()!;
             jpure(());
         job().0
@@ -652,7 +652,7 @@ fn a_missing_edge_reports_the_lift_witness() {
 fn a_missing_edge_between_aliased_monads_reports_them_as_written() {
     let source = r#"
         use /std/{Byte, Str, Parse}
-        pub let mixed() -> Parse(Str, Byte) =>
+        pub def mixed() -> Parse(Str, Byte) =>
             let b = Parse/bytes/byte()!;
             Parse/pure(b);
         /std/Io/pure(())
@@ -675,7 +675,7 @@ fn a_missing_edge_in_a_region_over_a_type_parameter_is_reported_as_written() {
     let source = r#"
         use /std/{Byte, Parse}
         use /std/Parse/{Input}
-        pub let mixed(@T: Type, use Input(T)) -> Parse(T, Byte) =>
+        pub def mixed(@T: Type, use Input(T)) -> Parse(T, Byte) =>
             let b = Parse/bytes/byte()!;
             Parse/pure(b);
         /std/Io/pure(())
@@ -703,9 +703,9 @@ fn a_missing_composite_reports_the_declared_chain() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
@@ -717,9 +717,9 @@ fn a_missing_composite_reports_the_declared_chain() {
         pub struct Sched(A: Type): pub Type {
             Job(A),
         }
-        pub let spure(@A: Type, a: A) -> Sched(A) =>
+        pub def spure(@A: Type, a: A) -> Sched(A) =>
             Sched { jpure(a) };
-        pub let sbind(@A: Type, @B: Type, m: Sched(A), f: (A) -> Sched(B)) -> Sched(B) =>
+        pub def sbind(@A: Type, @B: Type, m: Sched(A), f: (A) -> Sched(B)) -> Sched(B) =>
             Sched { jbind(m.0, (a) => f(a).0) };
         satisfy Monad(Sched) {
             pure = spure,
@@ -728,7 +728,7 @@ fn a_missing_composite_reports_the_declared_chain() {
         satisfy Lift(Job, Sched) {
             lift(action) => Sched { action },
         }
-        pub let prog() -> Sched({}) =>
+        pub def prog() -> Sched({}) =>
             let _ = print("io into sched")!;
             spure(());
         prog().0.0
@@ -748,9 +748,9 @@ fn an_edge_that_does_not_fit_is_told_by_its_declared_type() {
     let error = typecheck(
         r#"
         use /std/{Nat, Str, Result, Io}
-        let parsed() -> Result(Str, Nat) =>
+        def parsed() -> Result(Str, Nat) =>
             Result/failure("no");
-        let read() -> Io/Try(Io/Error, Nat) =>
+        def read() -> Io/Try(Io/Error, Nat) =>
             let n = parsed()!;
             Io/Try/pure(n);
         let _ = Io/Try/run(read())!;
@@ -775,7 +775,7 @@ fn an_edge_that_waits_for_what_nothing_settles_is_told_so() {
     let error = typecheck(
         r#"
         use /std/{Nat, Io, Test}
-        let counted() -> Test({}) =>
+        def counted() -> Test({}) =>
             let n = Io/Try/scope((_) => Io/Try/pure(1))!;
             Test/equal(n, 1);
         Io/pure(())
@@ -798,7 +798,7 @@ fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_inste
     let error = typecheck(
         r#"
         use /std/{Result, Io, File, Path, print}
-        let entry() -> /std/Io({}) =>
+        def entry() -> /std/Io({}) =>
             let text = File/read_all(Path/of_str("notes.txt"))!;
             print("read");
         entry()
@@ -844,7 +844,7 @@ fn what_runs_a_try_is_offered_only_where_its_region_takes_an_io() {
                 satisfy Monad/Lift(Io, Job) {
                     lift(action) => Job { action },
                 }
-                let entry(t: Io/Try(Str, Nat)) -> ${region} => let _ = ${action}!; ${answer};
+                def entry(t: Io/Try(Str, Nat)) -> ${region} => let _ = ${action}!; ${answer};
                 Io/pure(())
                 "#,
                 region = region,
@@ -888,8 +888,8 @@ fn what_takes_an_action_to_its_region_is_found_by_its_type() {
                 pure(a) => Job { Io/pure(a) },
                 bind(job, next) => Job { Io/bind(job.0, (a) => next(a).0) },
             }
-            let taken(job: Job(Nat)) -> Option(Nat) => Option/some(0);
-            let entry(${signature} => let _ = ${action}!; ${answer};
+            def taken(job: Job(Nat)) -> Option(Nat) => Option/some(0);
+            def entry(${signature} => let _ = ${action}!; ${answer};
             Io/pure(())
             "#,
             signature = signature,
@@ -951,7 +951,7 @@ fn an_embedding_written_out_is_told_what_takes_any_action_of_its_monad() {
         r#"
         use /std/{Nat, Str, Result, Io}
         use /std/ops/{Monad}
-        let entry(t: Io/Try(Str, Nat)) -> Io(Nat) => Monad/lift(t);
+        def entry(t: Io/Try(Str, Nat)) -> Io(Nat) => Monad/lift(t);
         Io/pure(())
         "#,
     )
@@ -972,7 +972,7 @@ fn an_action_of_its_regions_own_family_is_told_the_argument_they_part_in() {
         fill!(
             r#"
             use /std/{Nat, Str, Result, Io}
-            let entry(t: ${family}(Nat, {})) -> ${family}(Str, {}) => let _ = ${action}!; ${family}/${pure}(());
+            def entry(t: ${family}(Nat, {})) -> ${family}(Str, {}) => let _ = ${action}!; ${family}/${pure}(());
             Io/pure(())
             "#,
             family = family,
@@ -1016,15 +1016,15 @@ fn a_missing_edge_nothing_stands_in_for_names_no_function() {
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
-        pub let jpure(@A: Type, a: A) -> Job(A) =>
+        pub def jpure(@A: Type, a: A) -> Job(A) =>
             Job { Io/pure(a) };
-        pub let jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
+        pub def jbind(@A: Type, @B: Type, m: Job(A), f: (A) -> Job(B)) -> Job(B) =>
             Job { Io/bind(m.0, (a) => f(a).0) };
         satisfy Monad(Job) {
             pure = jpure,
             bind = jbind,
         }
-        pub let job() -> Job({}) =>
+        pub def job() -> Job({}) =>
             let _ = Io/yield()!;
             jpure(());
         job().0
@@ -1057,9 +1057,9 @@ fn an_action_of_another_monad_where_no_bang_runs_it_is_refused() {
             satisfy Monad/Lift(Io, Job) {
                 lift(action) => Job { action },
             }
-            pub let three() -> Io(Nat) =>
+            pub def three() -> Io(Nat) =>
                 Io/pure(3);
-            pub let takes(j: Job(Nat)) -> Job(Nat) =>
+            pub def takes(j: Job(Nat)) -> Job(Nat) =>
                 j;
             ${body}
             ()
@@ -1069,10 +1069,10 @@ fn an_action_of_another_monad_where_no_bang_runs_it_is_refused() {
     };
 
     for body in [
-        "pub let tail() -> Job(Nat) => three();",
-        "pub let argument() -> Job(Nat) => takes(three());",
-        "pub let annotated() -> Job(Nat) => let j: Job(Nat) = three(); j;",
-        "pub let listed() -> List(Job(Nat)) => [three()];",
+        "pub def tail() -> Job(Nat) => three();",
+        "pub def argument() -> Job(Nat) => takes(three());",
+        "pub def annotated() -> Job(Nat) => let j: Job(Nat) = three(); j;",
+        "pub def listed() -> List(Job(Nat)) => [three()];",
     ] {
         let error = typecheck(&source(body)).expect_err("an action no `!` runs is no lift");
         assert!(
@@ -1101,24 +1101,24 @@ fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
 
     for (body, told) in [
         (
-            "let entry(t: Test({})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
+            "def entry(t: Test({})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
             "`Test/run` makes it an `Io(List(Test/Failure))`",
         ),
-        ("let entry(t: Test({})) -> Io/Try(Str, {}) => t;", types),
+        ("def entry(t: Test({})) -> Io/Try(Str, {}) => t;", types),
         (
-            "let entry(t: Io/Try(Nat, {})) -> Io/Try(Str, {}) => t;",
+            "def entry(t: Io/Try(Nat, {})) -> Io/Try(Str, {}) => t;",
             types,
         ),
         (
-            "let entry(r: Result(Nat, {})) -> Result(Str, {}) => r;",
+            "def entry(r: Result(Nat, {})) -> Result(Str, {}) => r;",
             types,
         ),
-        ("let entry(xs: List(Nat)) -> Option(Nat) => xs;", types),
+        ("def entry(xs: List(Nat)) -> Option(Nat) => xs;", types),
         (
-            "let entry(t: Io/Try(Nat, {})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
+            "def entry(t: Io/Try(Nat, {})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
             run,
         ),
-        ("let entry(t: Io/Try(Nat, {})) -> Io({}) => t;", run),
+        ("def entry(t: Io/Try(Nat, {})) -> Io({}) => t;", run),
     ] {
         let error = typecheck(&declared(body)).expect_err("no edge carries the one to the other");
         assert!(error.contains(told), "{body}: {error}");
@@ -1126,7 +1126,7 @@ fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
     }
 
     typecheck(&declared(
-        "let entry(t: Io/Try(Nat, {})) -> Io({}) => let _ = Io/select([Io/Try/run(t)])!; Io/pure(());",
+        "def entry(t: Io/Try(Nat, {})) -> Io({}) => let _ = Io/select([Io/Try/run(t)])!; Io/pure(());",
     ))
     .expect("what the report names is what a program writes");
 }
@@ -1154,17 +1154,17 @@ fn a_mismatch_advises_a_lift_where_an_edge_may_stand() {
     };
 
     for (signature, stands) in [
-        ("let entry(a: Io({})) -> Test({})", true),
-        ("let entry(a: Io/Try(Str, {})) -> Test({})", true),
+        ("def entry(a: Io({})) -> Test({})", true),
+        ("def entry(a: Io/Try(Str, {})) -> Test({})", true),
         (
-            "let entry(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M), a: Io(Nat)) -> M(Nat)",
+            "def entry(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M), a: Io(Nat)) -> M(Nat)",
             true,
         ),
         (
-            "let entry(use Monad/Lift(Io, /std/Option), a: Io(Nat)) -> /std/Option(Nat)",
+            "def entry(use Monad/Lift(Io, /std/Option), a: Io(Nat)) -> /std/Option(Nat)",
             true,
         ),
-        ("let entry(a: Io(Nat)) -> Job(Nat)", false),
+        ("def entry(a: Io(Nat)) -> Job(Nat)", false),
     ] {
         let error = typecheck(&declared(&format!("{signature} => a;")))
             .expect_err("an action no `!` runs is no lift");
@@ -1193,7 +1193,7 @@ fn a_family_over_values_is_told_as_no_monad() {
     for family in ["Type", "Prop"] {
         let error = typecheck(&fill!(
             "use /std/{Nat, Io}
-            pub let moved(P: (Nat) -> ${family}, f: (Nat) -> Nat, g: (Nat) -> Nat, held: P(f(0))) -> P(g(0)) => held;
+            pub def moved(P: (Nat) -> ${family}, f: (Nat) -> Nat, g: (Nat) -> Nat, held: P(f(0))) -> P(g(0)) => held;
             Io/pure(())",
             family
         ))
@@ -1210,28 +1210,28 @@ fn an_action_that_names_no_monad_is_one_of_the_monad_it_is_embedded_into() {
         r#"
         use /std/{Nat, Str, Io, Option, Result, print}
         use /std/ops/{Monad}
-        pub let in_io() -> Io(Nat) =>
+        pub def in_io() -> Io(Nat) =>
             Monad/lift(Monad/pure(1));
-        pub let in_an_over() -> Over(Io, Str, Nat) =>
+        pub def in_an_over() -> Over(Io, Str, Nat) =>
             Monad/lift(Monad/pure(2));
-        pub let raised() -> Over(Io, Str, Nat) =>
+        pub def raised() -> Over(Io, Str, Nat) =>
             Monad/lift(Over/raise("three"));
-        let run(@A: Type, @N: (Type) -> Type, use Monad/Lift(N, Io), action: N(A)) -> Io(A) =>
+        def run(@A: Type, @N: (Type) -> Type, use Monad/Lift(N, Io), action: N(A)) -> Io(A) =>
             Monad/lift(action);
-        pub let in_a_scope() -> Io(Nat) =>
+        pub def in_a_scope() -> Io(Nat) =>
             Io/scope((s) =>
                 let one = Io/spawn(s, run(Monad/pure(4)))!;
                 let another = Io/spawn(s, run(Monad/pure(5)))!;
                 let four = Io/Task/join(one)!;
                 let five = Io/Task/join(another)!;
                 Monad/pure(Option/unwrap_or(four, 0) + Option/unwrap_or(five, 0)));
-        let answered(run: Io(Result(Str, Nat))) -> Io(Nat) =>
+        def answered(run: Io(Result(Str, Nat))) -> Io(Nat) =>
             let outcome = run!;
             match outcome
             | success(n) => Io/pure(n)
             | failure(e) => Io/pure(Str/length(e) + 10)
             end;
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let a = in_io()!;
             let b = answered(Over/run(in_an_over()))!;
             let c = answered(Over/run(raised()))!;
@@ -1270,21 +1270,21 @@ fn a_monad_named_anywhere_in_the_declaration_is_the_one_an_embedding_takes() {
         satisfy Named(On) {
             named(_) => On { Io/pure("On ") },
         }
-        pub let through(@N: (Type) -> Type, @A: Type, use Monad/Lift(N, Io), action: N(A)) -> {N(A), Io(A)} =>
+        pub def through(@N: (Type) -> Type, @A: Type, use Monad/Lift(N, Io), action: N(A)) -> {N(A), Io(A)} =>
             (action, Monad/lift(action));
-        pub let sequenced() -> Io(Str) =>
+        pub def sequenced() -> Io(Str) =>
             let name = Named/named(0)!;
             Monad/pure(name);
-        pub let unnamed() -> Io(Str) =>
+        pub def unnamed() -> Io(Str) =>
             through(Named/named(0)).1;
-        pub let written() -> Io(Str) =>
+        pub def written() -> Io(Str) =>
             through(@On, Named/named(0)).1;
-        pub let used_later() -> Io(Str) =>
+        pub def used_later() -> Io(Str) =>
             let both = through(Named/named(0));
             let kept: On(Str) = both.0;
             let _ = kept.0!;
             both.1;
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let a = sequenced()!;
             let b = unnamed()!;
             let c = written()!;
@@ -1302,9 +1302,9 @@ fn a_region_whose_monad_nothing_says_is_one_of_the_monad_it_is_embedded_into() {
     let source = r#"
         use /std/{Nat, Io, print}
         use /std/ops/{Monad}
-        pub let served(@N: (Type) -> Type, use Monad/Lift(N, Io), handler: (Nat) -> N(Nat)) -> Io(Nat) =>
+        pub def served(@N: (Type) -> Type, use Monad/Lift(N, Io), handler: (Nat) -> N(Nat)) -> Io(Nat) =>
             Monad/lift(handler(1));
-        let entry() -> Io({}) =>
+        def entry() -> Io({}) =>
             let n = served((k) =>
                 let _ = print("in ")!;
                 Monad/pure(k))!;
@@ -1337,9 +1337,9 @@ fn an_action_that_goes_into_two_embeddings_is_refused_whichever_is_written_first
             satisfy Monad/Lift(On, On) {
                 lift(on) => on,
             }
-            pub let within(@M: (Type) -> Type, @A: Type, use Monad(M), action: M(A)) -> Over(M, Str, A) =>
+            pub def within(@M: (Type) -> Type, @A: Type, use Monad(M), action: M(A)) -> Over(M, Str, A) =>
                 Over { Monad/bind(action, (a) => Monad/pure(Result/success(a))) };
-            pub let twice() -> Io(Nat) =>
+            pub def twice() -> Io(Nat) =>
                 ${bound} = Monad/pure(1);
                 ${first};
                 ${second};
@@ -1399,9 +1399,9 @@ fn a_use_inside_a_region_still_to_be_read_counts_as_one_outside_it() {
             satisfy Monad/Lift(On, Io) {
                 lift(on) => on.0,
             }
-            pub let served(@N: (Type) -> Type, use Monad/Lift(N, On), handler: (Nat) -> N(Nat)) -> On(Nat) =>
+            pub def served(@N: (Type) -> Type, use Monad/Lift(N, On), handler: (Nat) -> N(Nat)) -> On(Nat) =>
                 Monad/lift(handler(1));
-            pub let both() -> Io(Nat) =>
+            pub def both() -> Io(Nat) =>
                 ${bound} = Monad/pure(1);
                 ${first};
                 ${second};
@@ -1446,7 +1446,7 @@ fn an_action_that_names_no_monad_is_refused_where_its_target_has_no_embedding_in
             satisfy Monad/Lift(Io, Job) {
                 lift(action) => Job { action },
             }
-            pub let job() -> Job(Nat) =>
+            pub def job() -> Job(Nat) =>
                 Monad/lift(${action});
             Io/pure(())
             "#,
@@ -1477,9 +1477,9 @@ fn an_action_whose_value_comes_first_lifts_by_its_own_monad() {
             bind(m, next) => Back { next(m.0).0 },
         }
         ${edge}
-        let tick() -> Back(Nat, Nat) => Back { 1 };
-        let written() -> Io(Nat) => Monad/lift(tick());
-        let entry() -> Io({}) =>
+        def tick() -> Back(Nat, Nat) => Back { 1 };
+        def written() -> Io(Nat) => Monad/lift(tick());
+        def entry() -> Io({}) =>
             let one = tick()!;
             let two = written()!;
             print(Nat/to_str(one + two));
@@ -1531,7 +1531,7 @@ fn a_missing_edge_spells_its_monad_as_a_program_writes_it() {
                 pure(a) => ${former} { a },
                 bind(m, next) => ${former} { next(m.0).0 },
             }
-            let tick() -> ${former}(${of}) => ${former} { 1 };
+            def tick() -> ${former}(${of}) => ${former} { 1 };
             ${tail}
             "#,
                 former,
@@ -1543,7 +1543,7 @@ fn a_missing_edge_spells_its_monad_as_a_program_writes_it() {
         };
 
         let refused = typecheck(&program(
-            "let entry() -> Io({}) => let n = tick()!; print(Nat/to_str(n)); entry()",
+            "def entry() -> Io({}) => let n = tick()!; print(Nat/to_str(n)); entry()",
         ))
         .expect_err("no edge carries the action");
         assert!(
@@ -1554,7 +1554,7 @@ fn a_missing_edge_spells_its_monad_as_a_program_writes_it() {
             "{former}: {refused}"
         );
 
-        let pasted = format!("let pasted: (Type) -> Type = {monad}; print(\"ok\")");
+        let pasted = format!("def pasted: (Type) -> Type = {monad}; print(\"ok\")");
         assert_eq!(typecheck(&program(&pasted)), Ok(()), "{monad}");
     }
 }
@@ -1565,9 +1565,9 @@ fn a_monad_spelled_through_an_alias_pastes_back() {
     let source = r#"
         use /std/{Str, Parse}
         use /std/Parse/{Input}
-        let text: (Type) -> Type = (A) => Parse(Str, A);
-        let bytes: (Type) -> Type = (A) => Parse(/std/Bytes, A);
-        let any(@T: Type, use Input(T)) -> (Type) -> Type => (A) => Parse(T, A);
+        def text: (Type) -> Type = (A) => Parse(Str, A);
+        def bytes: (Type) -> Type = (A) => Parse(/std/Bytes, A);
+        def any(@T: Type, use Input(T)) -> (Type) -> Type => (A) => Parse(T, A);
         /std/Io/pure(())
         "#;
 

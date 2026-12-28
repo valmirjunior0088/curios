@@ -13,22 +13,22 @@ induct Tree${i}: Type
 | leaf(Nat, Nat)
 | node(Nat, Tree${i}, List(Nat), Tree${i})
 end
-let build${i}(d: Nat, v: Nat) -> Tree${i} =>
+def build${i}(d: Nat, v: Nat) -> Tree${i} =>
     match d
     | 0 => Tree${i}/leaf(v, v)
     | e + 1 => Tree${i}/node(v, build${i}(e, v * 2), [v, v + 1], build${i}(e, v * 2 + 1))
     end;
-let first${i}(xs: List(Nat)) -> Nat =>
+def first${i}(xs: List(Nat)) -> Nat =>
     match 0 < List/length(xs) | true => List/get(xs, 0) | false => 0 end;
-let raise${i}(xs: List(Nat)) -> List(Nat) =>
+def raise${i}(xs: List(Nat)) -> List(Nat) =>
     match 0 < List/length(xs) | true => List/set(xs, 0, List/get(xs, 0) + 10) | false => xs end;
-let sum${i}(t: Tree${i}) -> Nat =>
+def sum${i}(t: Tree${i}) -> Nat =>
     match t | leaf(a, _) => a | node(a, l, xs, r) => a + sum${i}(l) + first${i}(xs) + sum${i}(r) end;
 "#;
 
 /// A write of the nodes and the lists down the left of a tree to a depth. It hands back what it does not reach, and so owns its tree whatever else is handed that tree: a writer that only took its tree apart would borrow one a search was handed first, and write nothing.
 const DIG: &str = r#"
-let dig${i}(d: Nat, t: Tree${i}) -> Tree${i} =>
+def dig${i}(d: Nat, t: Tree${i}) -> Tree${i} =>
     match d
     | 0 => t
     | e + 1 =>
@@ -41,21 +41,21 @@ let dig${i}(d: Nat, t: Tree${i}) -> Tree${i} =>
 
 /// Two loops that hand back what they are handed, one of two things and one alone.
 const PICK: &str = r#"
-let pick${i}(@T: Type, n: Nat, a: T, b: T) -> T =>
+def pick${i}(@T: Type, n: Nat, a: T, b: T) -> T =>
     match n | 0 => a | m + 1 => pick${i}(m, b, a) end;
 "#;
 const HOLD: &str = r#"
-let hold${i}(@T: Type, k: Nat, a: T) -> T => match k | 0 => a | m + 1 => hold${i}(m, a) end;
+def hold${i}(@T: Type, k: Nat, a: T) -> T => match k | 0 => a | m + 1 => hold${i}(m, a) end;
 "#;
 
 /// A search that stops on a tree, and one that stops on a list.
 const SEARCHES: &str = r#"
-let seek${i}(k: Nat, t: Tree${i}) -> Tree${i} =>
+def seek${i}(k: Nat, t: Tree${i}) -> Tree${i} =>
     match k
     | 0 => t
     | m + 1 => match t | leaf(_, _) => t | node(_, l, _, _) => seek${i}(m, l) end
     end;
-let find${i}(k: Nat, t: Tree${i}) -> List(Nat) =>
+def find${i}(k: Nat, t: Tree${i}) -> List(Nat) =>
     match t
     | leaf(a, _) => [a]
     | node(_, l, xs, _) => match k | 0 => xs | m + 1 => find${i}(m, l) end
@@ -319,7 +319,7 @@ fn probe(
     let (definition, call) = match reader {
         Reader::Probe | Reader::Apart => (
             fill!(
-                "let probe${i}(n: Nat, t: Tree${i}) -> Nat =>\n            ${body};\n",
+                "def probe${i}(n: Nat, t: Tree${i}) -> Nat =>\n            ${body};\n",
                 i,
                 body
             ),
@@ -327,7 +327,7 @@ fn probe(
         ),
         Reader::Round => (
             fill!(
-                r#"let probe${i}(n: Nat, q: Nat, t: Tree${i}, h: List(Nat), acc: Nat) -> Nat =>
+                r#"def probe${i}(n: Nat, q: Nat, t: Tree${i}, h: List(Nat), acc: Nat) -> Nat =>
             match q
             | 0 => ${stop}
             | k + 1 =>
@@ -395,7 +395,7 @@ fn over_a_list(type_: &str, start: &str, kept: &str, read: &str) -> String {
         &fill!(
             r#"
             ${PARTS}
-            let go(k: Nat, i: Nat, p: ${type_}, n: Nat, xs: List(Tree)) -> Nat =>
+            def go(k: Nat, i: Nat, p: ${type_}, n: Nat, xs: List(Tree)) -> Nat =>
                 match i < List/length(xs)
                 | false => 0
                 | true =>
@@ -411,7 +411,7 @@ fn over_a_list(type_: &str, start: &str, kept: &str, read: &str) -> String {
                     | j + 1 => go(j, i + 1, ${kept}, n, xs)
                     end
                 end;
-            let probe(n: Nat) -> Nat =>
+            def probe(n: Nat) -> Nat =>
                 go(n, 0, ${start}, n, [build(n, 1), build(n, 2), build(n, 3)]);
             "#,
             PARTS,
@@ -465,7 +465,7 @@ fn a_grandchild_handed_on_beside_the_child_is_as_it_was_after_the_child_is_writt
             &fill!(
                 r#"
                 ${PARTS}
-                let go(k: Nat, t: Tree, g: Tree) -> Nat =>
+                def go(k: Nat, t: Tree, g: Tree) -> Nat =>
                     match k
                     | 0 => let next = bump(t); sum(g) * 1000 + sum(next)
                     | j + 1 =>
@@ -474,7 +474,7 @@ fn a_grandchild_handed_on_beside_the_child_is_as_it_was_after_the_child_is_writt
                         | node(_, l, _, r) => go(j, l, ${onward})
                         end
                     end;
-                let probe(n: Nat) -> Nat => go(n - 1, build(n, 1), build(n, 9));
+                def probe(n: Nat) -> Nat => go(n - 1, build(n, 1), build(n, 9));
                 "#,
                 PARTS,
                 onward
@@ -498,7 +498,7 @@ fn assert_left_as_it_was(definitions: &str, result: &str, answer: &str) -> Modul
         &fill!(
             r#"
             ${PARTS}
-            let down(d: Nat, t: Tree) -> Nat =>
+            def down(d: Nat, t: Tree) -> Nat =>
                 match d
                 | 0 => 0
                 | e + 1 =>
@@ -530,7 +530,7 @@ fn a_new_root_over_a_tree_is_not_built_in_the_trees_child() {
     let grow = |kept: &str| {
         fill!(
             r#"
-            let grow(n: Nat, t: Tree, u: Tree, s: Tree) -> Tree =>
+            def grow(n: Nat, t: Tree, u: Tree, s: Tree) -> Tree =>
                 match t
                 | leaf(_, _) => t
                 | node(_, l, _, _) =>
@@ -558,7 +558,7 @@ fn a_tree_read_whole_is_as_it_was_after_a_value_is_built_past_its_child() {
     let probe = |read: &str| {
         fill!(
             r#"
-            let probe(n: Nat, t: Tree) -> Nat =>
+            def probe(n: Nat, t: Tree) -> Nat =>
                 match t
                 | leaf(_, _) => 0
                 | node(_, _, _, r) =>
@@ -583,7 +583,7 @@ fn a_child_named_no_more_is_not_written_once_its_tree_is_stored() {
     let probe = |stored: &str| {
         fill!(
             r#"
-            let probe(n: Nat, t: Tree) -> Nat =>
+            def probe(n: Nat, t: Tree) -> Nat =>
                 match t
                 | leaf(a, _) => a
                 | node(_, l, _, _) =>
@@ -613,7 +613,7 @@ fn a_child_named_no_more_is_not_written_once_its_tree_is_stored() {
 #[test]
 fn an_element_named_no_more_is_not_written_while_another_index_names_it() {
     let probe = r#"
-        let probe(n: Nat, i: Nat, j: Nat, ts: List(Tree)) -> Nat =>
+        def probe(n: Nat, i: Nat, j: Nat, ts: List(Tree)) -> Nat =>
             match i < List/length(ts)
             | false => 0
             | true =>

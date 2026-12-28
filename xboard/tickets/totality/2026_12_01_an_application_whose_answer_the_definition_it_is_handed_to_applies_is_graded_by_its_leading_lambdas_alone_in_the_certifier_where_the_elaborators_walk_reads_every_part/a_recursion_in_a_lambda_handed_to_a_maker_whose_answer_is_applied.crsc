@@ -1,5 +1,5 @@
 -- `/loops(true)` is the negation of itself: it calls itself inside a lambda handed to `/make`, whose field lambda `go` runs it. `/make` answers a function, and `/outer` applies that answer before it calls `go`, so nothing states which parts of `/make` the application reaches. The certifier then keeps what `/make`'s leading lambdas alone apply of the lambda, which is nothing, and checks its body with no call recorded, where the elaborator's walk reads the application as any term, every part counted. `/case`, `/step` and `/no` are the proof of `False` that follows from a `/loops` taken for total.
-let /not: (b: #BoolType) -> #BoolType =
+def /not: (b: #BoolType) -> #BoolType =
     (b: #BoolType) =>
         #{goal = #BoolType} match b | false => true | true => false end;
 
@@ -7,14 +7,14 @@ struct /Runner: pub Type {
     go: (#NatType) -> #BoolType,
 }
 
-let /make: (f: (x: #NatType) -> #BoolType) -> (u: #NatType) -> /Runner =
+def /make: (f: (x: #NatType) -> #BoolType) -> (u: #NatType) -> /Runner =
     (f: (x: #NatType) -> #BoolType) => (u: #NatType) => /Runner { (x: #NatType) => f(x) };
 
-let /outer: (g: (u: #NatType) -> /Runner) -> #BoolType =
+def /outer: (g: (u: #NatType) -> /Runner) -> #BoolType =
     (g: (u: #NatType) -> /Runner) => (#{field = Struct(/Runner, 0)} g(0).0)(5);
 
 #{rec = /loops, inhabitant = () => (c: #BoolType) => true}
-let /loops: (c: #BoolType) -> #BoolType =
+def /loops: (c: #BoolType) -> #BoolType =
     (c: #BoolType) =>
         #{goal = #BoolType}
         match c
@@ -22,7 +22,7 @@ let /loops: (c: #BoolType) -> #BoolType =
         | true => /not(/outer(/make((x: #NatType) => /loops(c))))
         end;
 
-let /case: (
+def /case: (
     c: #BoolType,
     h: /sys/Bool/Holds(c),
     X: (y: #BoolType) -> #BoolType,
@@ -50,7 +50,7 @@ let /case: (
             (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(@#BoolType, @X(true))
         end;
 
-let /step: (
+def /step: (
     c: #BoolType,
     h: /sys/Bool/Holds(c),
 ) ->
@@ -59,7 +59,7 @@ let /step: (
     (c: #BoolType, h: /sys/Bool/Holds(c)) =>
         /case(c, h, (y: #BoolType) => /not(/outer(/make((x: #NatType) => /loops(y)))));
 
-let /no: (
+def /no: (
     b: #BoolType,
     e:
         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
@@ -79,7 +79,7 @@ let /no: (
             #{goal = /sys/Bool/False, cases = {family = /sys/Eq}} match e end
         end;
 
-let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
+def /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
     (c: #BoolType, h: /sys/Bool/Holds(c)) => /no(/loops(c), /step(c, h));
 
 /absurd(true, /sys/Bool/True/qed())

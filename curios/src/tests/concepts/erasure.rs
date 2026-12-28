@@ -13,7 +13,7 @@ fn prop_concept_resolves_and_erases() {
         satisfy Refl(Nat) {
             proof(x) => Eq/refl()
         }
-        let ignore_proof(p : Eq()(2, 2), n : Nat) -> Nat => n;
+        def ignore_proof(p : Eq()(2, 2), n : Nat) -> Nat => n;
         /std/print(Nat/to_str(ignore_proof(Refl/proof(2), 3)))
         "#;
 
@@ -31,9 +31,9 @@ fn prop_method_in_top_level_binding_collapses() {
         satisfy Refl(Nat) {
             proof(x) => Eq/refl()
         }
-        let probe(@A : Type, x : A, use Refl(A)) -> Eq()(x, x) => Refl/proof(x);
-        let direct : Eq()(2, 2) = Refl/proof(2);
-        let routed : Eq()(3, 3) = probe(3);
+        def probe(@A : Type, x : A, use Refl(A)) -> Eq()(x, x) => Refl/proof(x);
+        def direct : Eq()(2, 2) = Refl/proof(2);
+        def routed : Eq()(3, 3) = probe(3);
         /std/print("ok")
         "#;
 
@@ -51,7 +51,7 @@ fn type_concept_prop_method_binding_collapses() {
         satisfy Refl(Nat) {
             proof(x) => Eq/refl()
         }
-        let evidence : Eq()(2, 2) = Refl/proof(2);
+        def evidence : Eq()(2, 2) = Refl/proof(2);
         /std/print("ok")
         "#;
 
@@ -69,7 +69,7 @@ fn prop_laws_concept_resolves() {
         satisfy ShowLaws(Nat) {
             stable(use _, x) => Eq/refl()
         }
-        let take(q : Eq()(Show/show(7), Show/show(7)), n : Nat) -> Nat => n;
+        def take(q : Eq()(Show/show(7), Show/show(7)), n : Nat) -> Nat => n;
         /std/print(Nat/to_str(take(ShowLaws/stable(7), 42)))
         "#;
 
@@ -89,7 +89,7 @@ fn a_witness_must_prove_its_concepts_law() {
             op(x) => x,
             law(x) => Eq/refl(),
         }
-        let n : Nat = 42;
+        def n : Nat = 42;
         /std/print(Nat/to_str(Idem/op(n)))
         "#;
 
@@ -109,7 +109,7 @@ fn a_witness_violating_its_concepts_law_is_rejected() {
             op(x) => x + 1,
             law(x) => Eq/refl(),
         }
-        let n : Nat = 1;
+        def n : Nat = 1;
         /std/print(Nat/to_str(Idem/op(n)))
         "#;
 

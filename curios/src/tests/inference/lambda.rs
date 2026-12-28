@@ -9,12 +9,12 @@ fn program(body: &str) -> String {
     fill!(
         r#"
         use /std/{Nat, Int, Byte, Bool, List, Str, Show, print}
-        let id(@A: Type, a: A) -> A => a;
-        let first(@A: Type, x: A, pin: A) -> A => x;
-        let second(@A: Type, pin: A, x: A) -> A => x;
-        let b: Byte = 7;
-        let c: Bool = true;
-        let and(s: Str, t: Str) -> Str => Str/concat(s, Str/concat(" ", t));
+        def id(@A: Type, a: A) -> A => a;
+        def first(@A: Type, x: A, pin: A) -> A => x;
+        def second(@A: Type, pin: A, x: A) -> A => x;
+        def b: Byte = 7;
+        def c: Bool = true;
+        def and(s: Str, t: Str) -> Str => Str/concat(s, Str/concat(" ", t));
         ${body}
         "#,
         body
@@ -69,10 +69,10 @@ fn a_numeral_in_a_lambdas_body_takes_the_type_a_lambda_beside_it_gives() {
 fn a_literal_beside_an_annotated_lambda_takes_the_type_it_states() {
     let source = program(
         r#"
-        let i: Int = -2;
-        let on(@A: Type, body: (A) -> Bool, x: A) -> Bool => body(x);
-        let over(@A: Type, body: (@X: Type, A) -> Bool, x: A) -> Bool => body(@Nat, x);
-        let from(@A: Type, body: (A) -> Int, x: A) -> Int => body(x);
+        def i: Int = -2;
+        def on(@A: Type, body: (A) -> Bool, x: A) -> Bool => body(x);
+        def over(@A: Type, body: (@X: Type, A) -> Bool, x: A) -> Bool => body(@Nat, x);
+        def from(@A: Type, body: (A) -> Int, x: A) -> Int => body(x);
         let total = List/fold([i, i], 0, (x: Int, acc: Int) => x + acc);
         let same = on((n: Int) => n == n, 2);
         let too = over((n: Int) => n == n, 2);
@@ -96,14 +96,14 @@ fn a_body_reads_an_annotated_parameter_whose_expected_type_is_open() {
         satisfy Runs(Nat) { On(A) => Io/Try(Str, A) }
         concept Other(K: Type): Type { of: Type }
         satisfy Other(Nat) { of = List((@k: Nat, Nat) -> Nat) }
-        let whole(@M: (Type) -> Type, @A: Type, m: M(A), f: (M(A)) -> Nat) -> Nat => f(m);
-        let field(@A: Type, use Named(A), f: (Named/of(@A)) -> Nat, x: A) -> Nat => 0;
-        let run(@S: Type, use Runs(S), @A: Type, s: S, x: A, f: (A) -> Runs/On(@S, Nat)) -> Nat => 0;
-        let hidden(@A: Type, use Other(A), @B: Type, link: Eq()(Other/of(@A), List(B)), f: B, x: A) -> Nat => 0;
+        def whole(@M: (Type) -> Type, @A: Type, m: M(A), f: (M(A)) -> Nat) -> Nat => f(m);
+        def field(@A: Type, use Named(A), f: (Named/of(@A)) -> Nat, x: A) -> Nat => 0;
+        def run(@S: Type, use Runs(S), @A: Type, s: S, x: A, f: (A) -> Runs/On(@S, Nat)) -> Nat => 0;
+        def hidden(@A: Type, use Other(A), @B: Type, link: Eq()(Other/of(@A), List(B)), f: B, x: A) -> Nat => 0;
         induct Flag: (Bool) -> Type | flag(b: Bool): (b) end
-        let Pick(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Str end;
-        let beneath(@b: Bool, f: (Option(Pick(b))) -> Nat, at: Flag(b)) -> Nat => 0;
-        let two: Option(Nat) = Option/some(2);
+        def Pick(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Str end;
+        def beneath(@b: Bool, f: (Option(Pick(b))) -> Nat, at: Flag(b)) -> Nat => 0;
+        def two: Option(Nat) = Option/some(2);
         print(Nat/to_str(
             whole(two, (o: Option(Nat)) => match o | some(n) => n | none() => 0 end)
                 + field((o: Option(Nat)) => match o | some(n) => n | none() => 0 end, 2)
@@ -122,11 +122,11 @@ fn an_unannotated_parameter_waits_past_the_hidden_ones_before_it() {
         use /std/{Nat, Int, Bool, Str, Show, print}
         concept Key(K: Type): Type { same(K, K) -> Bool }
         satisfy Key(Int) { same(a, b) => a == b }
-        let i: Int = -2;
-        let shown(@T: Type, body: (use Show(T), T) -> Str, x: T) -> Str => "read";
-        let given(@T: Type, body: (use Key(T), T) -> Bool, x: T) -> Bool => true;
-        let plain(@T: Type, body: (T) -> Bool, x: T) -> Bool => body(x);
-        let pair: {Nat, Nat} = (2, 3);
+        def i: Int = -2;
+        def shown(@T: Type, body: (use Show(T), T) -> Str, x: T) -> Str => "read";
+        def given(@T: Type, body: (use Key(T), T) -> Bool, x: T) -> Bool => true;
+        def plain(@T: Type, body: (T) -> Bool, x: T) -> Bool => body(x);
+        def pair: {Nat, Nat} = (2, 3);
         "#;
 
     assert_eq!(
@@ -160,7 +160,7 @@ fn a_lambda_under_nested_calls_is_typed_by_the_lambda_beside_the_outermost() {
 fn a_choice_in_a_settled_lambdas_body_takes_the_type_a_lambda_beside_it_gives() {
     let source = program(
         r#"
-        let head(xs: List(Byte)) -> Byte => match xs | [] => b | [h, ..t] => h end;
+        def head(xs: List(Byte)) -> Byte => match xs | [] => b | [h, ..t] => h end;
         let numeral = and(
             Show/show(first((x: Byte) => 0, (y: Byte) => b)(b)),
             Show/show(second((y: Byte) => b, (x: Byte) => 0)(b)));
@@ -192,7 +192,7 @@ fn a_settled_lambdas_codomain_may_name_its_parameter() {
     let source = program(
         r#"
         induct Tagged: (Nat) -> Type | tag(n: Nat): (n) end
-        let untag(@n: Nat, t: Tagged(n)) -> Nat => n;
+        def untag(@n: Nat, t: Tagged(n)) -> Nat => n;
         let dep = id((n: Nat) => Tagged/tag(n));
         let pair = first((n: Nat) => Tagged/tag(n), (m: Nat) => Tagged/tag(m));
         print(and(Nat/to_str(untag(dep(3))), Nat/to_str(untag(pair(4)))))
@@ -362,8 +362,8 @@ fn a_domain_nothing_ever_gives_is_reported_at_its_parameter() {
 fn a_binder_an_implicit_argument_would_carry_out_of_its_lambda_is_out_of_scope() {
     let report = error(&program(
         r#"
-        let apply(@A: Type, _: (X: Type, x: X) -> A) -> Type => A;
-        let escaping: Type = apply((Y, x) => x);
+        def apply(@A: Type, _: (X: Type, x: X) -> A) -> Type => A;
+        def escaping: Type = apply((Y, x) => x);
         print("unreachable")
         "#,
     ));
@@ -388,9 +388,9 @@ fn a_binder_carried_out_through_a_generic_pure_is_out_of_scope_as_through_any_ot
             struct Tagged(n: Nat): pub Type {
                 Nat,
             }
-            let tagged(n: Nat) -> Io(Tagged(n)) => Io/pure(Tagged { n });
-            let with(@A: Type, body: (n: Nat) -> Io(A)) -> Io(A) => body(1);
-            let main() -> Io({}) =>
+            def tagged(n: Nat) -> Io(Tagged(n)) => Io/pure(Tagged { n });
+            def with(@A: Type, body: (n: Nat) -> Io(A)) -> Io(A) => body(1);
+            def main() -> Io({}) =>
                 let kept = with((n) =>
                     let t = tagged(n)!;
                     ${pure}(t))!;

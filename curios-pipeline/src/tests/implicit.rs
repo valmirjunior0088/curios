@@ -11,8 +11,8 @@ fn arguments_can_all_be_supplied_explicitly() {
         | some(A)
         | none()
         end
-        let id(@T : Type, x : T) -> T => x;
-        let subject : /std/Nat = match Opt/some(@Nat, id(@Nat, 1))
+        def id(@T : Type, x : T) -> T => x;
+        def subject : /std/Nat = match Opt/some(@Nat, id(@Nat, 1))
         | some(value) => value
         | none() => 0
         end;
@@ -31,7 +31,7 @@ fn argument_is_inserted_and_inferred() {
         | some(A)
         | none()
         end
-        let subject : /std/Nat = match Opt/some(1)
+        def subject : /std/Nat = match Opt/some(1)
         | some(value) => value
         | none() => 0
         end;
@@ -46,8 +46,8 @@ fn interleaved_implicit_with_partial_override() {
     // `T` is overridden positionally with `@`, `U` (interleaved after an explicit binder) is inferred from `y`.
     let source = r#"
         use /std/{Nat, Bytes}
-        let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
-        let subject : /std/Nat = /std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
+        def second(@T : Type, x : T, @U : Type, y : U) -> U => y;
+        def subject : /std/Nat = /std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
         /std/Io/pure(())
     "#;
 
@@ -59,14 +59,14 @@ fn a_hidden_argument_is_written_before_the_plain_one_it_precedes() {
     // One walk matches written arguments to slots: an `@`-argument is written in its run, before the plain argument that run precedes, so one written after the plain arguments has no slot left to fill.
     let at_first = r#"
         use /std/{Nat, Bytes}
-        let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
-        let subject : /std/Nat = /std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
+        def second(@T : Type, x : T, @U : Type, y : U) -> U => y;
+        def subject : /std/Nat = /std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
         /std/Io/pure(())
     "#;
     let at_last = r#"
         use /std/{Nat, Bytes}
-        let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
-        let subject : /std/Nat = /std/Bytes/length(second(1, /std/Str/to_bytes("abc"), @Nat));
+        def second(@T : Type, x : T, @U : Type, y : U) -> U => y;
+        def subject : /std/Nat = /std/Bytes/length(second(1, /std/Str/to_bytes("abc"), @Nat));
         /std/Io/pure(())
     "#;
 
@@ -89,9 +89,9 @@ fn trailing_implicit_is_pinned_by_the_expected_type() {
         | some(A)
         | none()
         end
-        let nothing(n : Nat, @T : Type) -> Opt(T) => Opt/none(@T);
-        let r : Opt(Nat) = nothing(0);
-        let subject : /std/Nat = match r
+        def nothing(n : Nat, @T : Type) -> Opt(T) => Opt/none(@T);
+        def r : Opt(Nat) = nothing(0);
+        def subject : /std/Nat = match r
         | some(value) => value
         | none() => 9
         end;
@@ -110,7 +110,7 @@ fn an_all_implicit_parameter_list_takes_a_call_of_its_own() {
         induct Id(A : Type) : Type
         | wrap(A)
         end
-        let bind : (@A : Type, @B : Type) -> (Id(A), (A) -> Id(B)) -> Id(B) =
+        def bind : (@A : Type, @B : Type) -> (Id(A), (A) -> Id(B)) -> Id(B) =
             (@A, @B) => (m, f) =>
                 match m
                 | wrap(x) => f(x)
@@ -119,7 +119,7 @@ fn an_all_implicit_parameter_list_takes_a_call_of_its_own() {
             pure(@A, x) => Id/wrap(x),
             bind(@A, @B, m, f) => bind(@A, @B)(m, f)
         }
-        let subject : /std/Nat = let direct = bind()(Id/wrap(1), (x) => Id/wrap(Nat/succ(x)));
+        def subject : /std/Nat = let direct = bind()(Id/wrap(1), (x) => Id/wrap(Nat/succ(x)));
         -- The lambda body is its own region root: the `!` sequences inside
         -- it instead of hoisting into the entrypoint tail (which returns a
         -- bare `Nat`, not an `Id`). The annotation is what names the region's
@@ -147,8 +147,8 @@ fn plain_arguments_do_not_pass_through_an_all_implicit_parameter_list() {
     // A call fills one parameter list: the hidden list's call takes no plain argument, so the pair meant for the next list arrives one call too early.
     let source = r#"
         use /std/{Nat}
-        let pair : (@A : Type) -> (A, A) -> Nat = (@A) => (a, b) => 0;
-        let subject : /std/Nat = pair(1, 2);
+        def pair : (@A : Type) -> (A, A) -> Nat = (@A) => (a, b) => 0;
+        def subject : /std/Nat = pair(1, 2);
         /std/Io/pure(())
     "#;
 
@@ -165,8 +165,8 @@ fn uninferred_implicit_names_the_binder_and_function() {
     // Nothing mentions `T` outside the binder itself, so unification can never pin it; the report must name the hole, not a bare metavar id.
     let source = r#"
         use /std/{Nat}
-        let cast(x : Nat, @T : Type) -> Nat => x;
-        let subject : /std/Nat = cast(5);
+        def cast(x : Nat, @T : Type) -> Nat => x;
+        def subject : /std/Nat = cast(5);
         /std/Io/pure(())
     "#;
 
@@ -187,7 +187,7 @@ fn uninferred_implicit_names_the_binder_and_function() {
 fn surplus_implicit_arguments_are_rejected() {
     let source = r#"
         use /std/{Nat}
-        let id(@T : Type, x : T) -> T => x;
+        def id(@T : Type, x : T) -> T => x;
         id(@Nat, @Nat, 1)
     "#;
 
@@ -250,10 +250,10 @@ fn bare_polymorphic_function_inserts_implicits_in_value_position() {
     let source = r#"
         use /std/{List}
         use /std/{Nat}
-        let cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
-        let pairwise(f : (List(Nat), List(Nat)) -> List(Nat), a : List(Nat)) -> List(Nat) =>
+        def cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
+        def pairwise(f : (List(Nat), List(Nat)) -> List(Nat), a : List(Nat)) -> List(Nat) =>
             f(a, a);
-        let result : List(Nat) = pairwise(cat, [1]);
+        def result : List(Nat) = pairwise(cat, [1]);
         /std/print(/std/Nat/to_str(List/length(result)))
     "#;
 
@@ -266,9 +266,9 @@ fn polymorphic_value_assignment_keeps_its_implicit() {
     let source = r#"
         use /std/{List}
         use /std/{Nat}
-        let cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
-        let g : (@T : Type, List(T), List(T)) -> List(T) = cat;
-        let result : List(Nat) = g(@Nat, [1], [2]);
+        def cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
+        def g : (@T : Type, List(T), List(T)) -> List(T) = cat;
+        def result : List(Nat) = g(@Nat, [1], [2]);
         /std/print(/std/Nat/to_str(List/length(result)))
     "#;
 

@@ -22,7 +22,7 @@ fn a_metavariable_does_not_survive_into_an_induct_telescope() {
         r#"
         use /std/{Nat}
 
-        let drop(@A : Type, n : Nat) -> Nat => n;
+        def drop(@A : Type, n : Nat) -> Nat => n;
 
         induct Bad : pub Type
         | c(x : /std/Eq()(drop(@Nat, 0), 0))
@@ -44,7 +44,7 @@ fn a_metavariable_does_not_survive_into_a_struct_field() {
         r#"
         use /std/{Nat}
 
-        let drop(@A : Type, n : Nat) -> Nat => n;
+        def drop(@A : Type, n : Nat) -> Nat => n;
 
         struct Bad : pub Type {
             x : /std/Eq()(drop(@Nat, 0), 0)
@@ -66,9 +66,9 @@ fn a_metavariable_does_not_survive_a_definitions_type() {
         r#"
         use /std/{Nat}
 
-        let drop(@A : Type, n : Nat) -> Nat => n;
+        def drop(@A : Type, n : Nat) -> Nat => n;
 
-        let f(x : /std/Eq()(drop(@Nat, 0), 0)) -> Nat => 0;
+        def f(x : /std/Eq()(drop(@Nat, 0), 0)) -> Nat => 0;
 
         /std/Io/pure(())
         "#,
@@ -86,7 +86,7 @@ fn a_metavariable_does_not_survive_the_entrypoint_body() {
         r#"
         use /std/{Nat}
 
-        let drop(@A : Type, n : Nat) -> Nat => n;
+        def drop(@A : Type, n : Nat) -> Nat => n;
 
         /std/print(Nat/to_str(drop(@Nat, 0)))
         "#,
@@ -114,10 +114,10 @@ fn an_implicit_at_a_function_type_a_recursive_call_comes_to_is_solved() {
     let source = r#"
         use /std/{Eq, Nat}
 
-        let Op(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | m + 1 => Op(m) end;
+        def Op(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | m + 1 => Op(m) end;
 
-        let at(@g: Op(1), e: (n: Nat) -> Eq()(g(n), n + 1)) -> Nat => g(0);
-        let step(n: Nat) -> Eq()(n + 1, n + 1) => Eq/refl();
+        def at(@g: Op(1), e: (n: Nat) -> Eq()(g(n), n + 1)) -> Nat => g(0);
+        def step(n: Nat) -> Eq()(n + 1, n + 1) => Eq/refl();
 
         /std/print(Nat/to_str(at(step)))
         "#;

@@ -120,7 +120,7 @@ fn a_package_runs_its_sole_executable() {
             ),
             (
                 "lib.crs",
-                "pub let greeting : /std/Str = \"from the library\";\n",
+                "pub def greeting : /std/Str = \"from the library\";\n",
             ),
             ("hello.crs", "/std/print(/hello/greeting)\n"),
         ],
@@ -149,7 +149,7 @@ fn a_librarys_modules_read_from_the_manifests_directory() {
             ("parse.crs", "pub mod lexer\n"),
             (
                 "parse/lexer.crs",
-                "pub let token : /std/Str = \"nested\";\n",
+                "pub def token : /std/Str = \"nested\";\n",
             ),
             ("app.crs", "/std/print(/app/parse/lexer/token)\n"),
         ],
@@ -175,14 +175,14 @@ fn a_member_reaches_another_member_through_its_umbrella() {
                 ),
             ),
             ("base/curios.toml", "name = \"base\"\n"),
-            ("base/lib.crs", "pub let answer : /std/Nat = 42;\n"),
+            ("base/lib.crs", "pub def answer : /std/Nat = 42;\n"),
             (
                 "app/curios.toml",
                 "name = \"app\"\n\n[dependencies]\nbase = { member = true }\n\n[executables]\napp = {}\n",
             ),
             (
                 "app/lib.crs",
-                "pub let doubled : /std/Nat = /std/Nat/add(/base/answer, /base/answer);\n",
+                "pub def doubled : /std/Nat = /std/Nat/add(/base/answer, /base/answer);\n",
             ),
             ("app/app.crs", "/std/print(/std/Nat/to_str(/app/doubled))\n"),
         ],
@@ -206,7 +206,7 @@ fn a_package_with_no_library_still_runs_its_program() {
                 ),
             ),
             ("base/curios.toml", "name = \"base\"\n"),
-            ("base/lib.crs", "pub let word : /std/Str = \"tool\";\n"),
+            ("base/lib.crs", "pub def word : /std/Str = \"tool\";\n"),
             (
                 "tool/curios.toml",
                 "name = \"tool\"\n\n[dependencies]\nbase = { member = true }\n\n[executables]\ntool = {}\n",
@@ -232,7 +232,7 @@ fn a_file_no_unit_declares_compiles_loose_inside_a_package() {
                     "\"\nname = \"hello\"\n\n[executables]\nhello = {}\n"
                 ),
             ),
-            ("lib.crs", "pub let greeting : /std/Str = \"library\";\n"),
+            ("lib.crs", "pub def greeting : /std/Str = \"library\";\n"),
             ("hello.crs", "/std/print(/hello/greeting)\n"),
             ("scratch.crs", "/std/print(\"standalone\")\n"),
         ],
@@ -268,32 +268,32 @@ fn a_dependencys_facade_is_walked_through_and_its_dependency_is_not_named() {
 
     for (library, reached) in [
         (
-            "use /mid/Shape/{dot}\npub let shown: /mid/Shape = dot();",
+            "use /mid/Shape/{dot}\npub def shown: /mid/Shape = dot();",
             true,
         ),
         (
-            "pub use /mid/Shape/{dot}\npub let shown: /mid/Shape = dot();",
+            "pub use /mid/Shape/{dot}\npub def shown: /mid/Shape = dot();",
             true,
         ),
         (
-            "pub use /mid/Shape/*\npub let shown: /mid/Shape = dot();",
+            "pub use /mid/Shape/*\npub def shown: /mid/Shape = dot();",
             true,
         ),
-        ("pub let shown: /mid/Shape = /leaf/Shape/dot();", false),
+        ("pub def shown: /mid/Shape = /leaf/Shape/dot();", false),
         (
-            "use /leaf/{Shape}\npub let shown: Shape = Shape/dot();",
+            "use /leaf/{Shape}\npub def shown: Shape = Shape/dot();",
             false,
         ),
         (
-            "use /{leaf}\npub let shown: /mid/Shape = leaf/Shape/dot();",
+            "use /{leaf}\npub def shown: /mid/Shape = leaf/Shape/dot();",
             false,
         ),
         (
-            "pub use /{leaf}\npub let shown: /mid/Shape = leaf/Shape/dot();",
+            "pub use /{leaf}\npub def shown: /mid/Shape = leaf/Shape/dot();",
             false,
         ),
         (
-            "mod own {\n    use /{leaf}\n    pub let shown: /mid/Shape = leaf/Shape/dot();\n}\npub let shown: /mid/Shape = own/shown;",
+            "mod own {\n    use /{leaf}\n    pub def shown: /mid/Shape = leaf/Shape/dot();\n}\npub def shown: /mid/Shape = own/shown;",
             false,
         ),
     ] {
@@ -369,7 +369,7 @@ fn another_unit_is_reached_by_its_slash_alone_at_the_top_level_too() {
         ("use dep/{said}\n/std/print(said())", Err("dep")),
         ("use std/*\nprint(\"x\")", Err("std")),
         (
-            "mod own {\n    use /*\n    pub let one: /std/Str = dep/said();\n}\n/std/print(own/one)",
+            "mod own {\n    use /*\n    pub def one: /std/Str = dep/said();\n}\n/std/print(own/one)",
             Err("dep"),
         ),
     ] {
@@ -377,10 +377,10 @@ fn another_unit_is_reached_by_its_slash_alone_at_the_top_level_too() {
             "slash_alone",
             &[
                 ("curios.toml", &app),
-                ("lib.crs", "pub let said() -> /std/Str => \"app\";\n"),
+                ("lib.crs", "pub def said() -> /std/Str => \"app\";\n"),
                 ("exe.crs", written),
                 ("dep/curios.toml", &dep),
-                ("dep/lib.crs", "pub let said() -> /std/Str => \"dep\";\n"),
+                ("dep/lib.crs", "pub def said() -> /std/Str => \"dep\";\n"),
             ],
         );
 
@@ -502,7 +502,7 @@ fn a_package_may_not_witness_anothers_concept_at_anothers_type() {
 
     let owned = package(
         "e2e-orphan-control",
-        "use /base/{Tag}\n\npub induct Mine: pub Type\n| mk()\nend\n\nsatisfy Tag(Mine) {\n    tag(_) => 7,\n}\n\npub let seven: /std/Nat = Tag/tag(Mine/mk());\n",
+        "use /base/{Tag}\n\npub induct Mine: pub Type\n| mk()\nend\n\nsatisfy Tag(Mine) {\n    tag(_) => 7,\n}\n\npub def seven: /std/Nat = Tag/tag(Mine/mk());\n",
         "/std/print(/std/Nat/to_str(/app/seven))\n",
     );
     assert_eq!(run(&owned.join("app"), None), b"7");
@@ -525,7 +525,7 @@ fn a_stored_verdict_produces_the_program_a_fresh_one_does() {
                 ),
             ),
             ("base/curios.toml", "name = \"base\"\n"),
-            ("base/lib.crs", "pub let answer : /std/Nat = 42;\n"),
+            ("base/lib.crs", "pub def answer : /std/Nat = 42;\n"),
             (
                 "app/curios.toml",
                 "name = \"app\"\n\n[dependencies]\nbase = { member = true }\n\n[executables]\napp = {}\n",
@@ -546,7 +546,7 @@ fn a_stored_verdict_produces_the_program_a_fresh_one_does() {
     // Keyed on content: an edited dependency is a different unit, whatever is in the cabinet.
     fs::write(
         root.join("base/lib.crs"),
-        "pub let answer : /std/Nat = 7;\n",
+        "pub def answer : /std/Nat = 7;\n",
     )
     .unwrap();
     assert_eq!(
@@ -557,7 +557,7 @@ fn a_stored_verdict_produces_the_program_a_fresh_one_does() {
     // And restoring the content restores the verdict — the run this whole half exists for.
     fs::write(
         root.join("base/lib.crs"),
-        "pub let answer : /std/Nat = 42;\n",
+        "pub def answer : /std/Nat = 42;\n",
     )
     .unwrap();
     assert_eq!(
@@ -583,7 +583,7 @@ fn a_library_test_declaration_rides_through_the_cabinet() {
             ("base/curios.toml", "name = \"base\"\n"),
             (
                 "base/lib.crs",
-                "use /std/{Nat, Test}\npub let answer: Nat = 42;\ntest answer_holds =>\n    Test/assert(\"the answer is forty-two\", answer == 42);\n",
+                "use /std/{Nat, Test}\npub def answer: Nat = 42;\ntest answer_holds =>\n    Test/assert(\"the answer is forty-two\", answer == 42);\n",
             ),
             (
                 "app/curios.toml",
@@ -620,16 +620,16 @@ fn siblings(name: &str) -> Temporary {
                 ),
             ),
             ("alpha/curios.toml", "name = \"alpha\"\n"),
-            ("alpha/lib.crs", "pub let one : /std/Nat = 1;\n"),
+            ("alpha/lib.crs", "pub def one : /std/Nat = 1;\n"),
             ("beta/curios.toml", "name = \"beta\"\n"),
-            ("beta/lib.crs", "pub let two : /std/Nat = 2;\n"),
+            ("beta/lib.crs", "pub def two : /std/Nat = 2;\n"),
             (
                 "app/curios.toml",
                 "name = \"app\"\n\n[dependencies]\nalpha = { member = true }\nbeta = { member = true }\n\n[executables]\napp = {}\n",
             ),
             (
                 "app/lib.crs",
-                "pub let sum : /std/Nat = /std/Nat/add(/alpha/one, /beta/two);\n",
+                "pub def sum : /std/Nat = /std/Nat/add(/alpha/one, /beta/two);\n",
             ),
             ("app/app.crs", "/std/print(/std/Nat/to_str(/app/sum))\n"),
         ],
@@ -652,7 +652,7 @@ fn an_edit_to_one_package_leaves_a_sibling_it_cannot_read_reused() {
         ["reused /alpha", "reused /beta", "reused /app"]
     );
 
-    fs::write(root.join("alpha/lib.crs"), "pub let one : /std/Nat = 3;\n").unwrap();
+    fs::write(root.join("alpha/lib.crs"), "pub def one : /std/Nat = 3;\n").unwrap();
     assert_eq!(
         folded(&app, None, &filed()),
         ["recompiling /alpha", "reused /beta", "recompiling /app"],
@@ -676,9 +676,9 @@ fn a_unit_reached_after_different_others_is_filed_once() {
                 ),
             ),
             ("alpha/curios.toml", "name = \"alpha\"\n"),
-            ("alpha/lib.crs", "pub let one : /std/Nat = 1;\n"),
+            ("alpha/lib.crs", "pub def one : /std/Nat = 1;\n"),
             ("beta/curios.toml", "name = \"beta\"\n"),
-            ("beta/lib.crs", "pub let two : /std/Nat = 2;\n"),
+            ("beta/lib.crs", "pub def two : /std/Nat = 2;\n"),
             (
                 "left/curios.toml",
                 "name = \"left\"\n\n[dependencies]\nalpha = { member = true }\nbeta = { member = true }\n\n[executables]\nleft = {}\n",

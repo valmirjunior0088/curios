@@ -7,12 +7,12 @@ use {crate::test_support::*, curios_common::fill};
 fn a_bool_is_taken_apart_by_its_numerals() {
     let source = r#"
         use /std/{Bool, Eq, List, Nat, Str}
-        let bit(b: Bool) -> Nat => match b | 0 => 0 | 1 => 1 end;
-        let mixed(b: Bool) -> Nat => match b | 0 => 10 | true => 11 end;
-        let both(b: Bool, c: Bool) -> Nat => match (b, c) | (0, 0) => 1 | (_, 1) => 2 | (1, 0) => 3 end;
-        let T(c: Bool) -> Type => match c | true => Nat | false => Str end;
-        let pick(b: Bool, c: Bool) -> T(c) => match (b, c) | (0, 0) => "zero" | (_, 1) => 7 | (1, 0) => "one" end;
-        let known(b: Bool) -> Eq()(b, Bool/not(Bool/not(b))) => match b | 0 => Eq/refl() | 1 => Eq/refl() end;
+        def bit(b: Bool) -> Nat => match b | 0 => 0 | 1 => 1 end;
+        def mixed(b: Bool) -> Nat => match b | 0 => 10 | true => 11 end;
+        def both(b: Bool, c: Bool) -> Nat => match (b, c) | (0, 0) => 1 | (_, 1) => 2 | (1, 0) => 3 end;
+        def T(c: Bool) -> Type => match c | true => Nat | false => Str end;
+        def pick(b: Bool, c: Bool) -> T(c) => match (b, c) | (0, 0) => "zero" | (_, 1) => 7 | (1, 0) => "one" end;
+        def known(b: Bool) -> Eq()(b, Bool/not(Bool/not(b))) => match b | 0 => Eq/refl() | 1 => Eq/refl() end;
         let () = /std/print(Str/join(List/map([bit(false), bit(true), mixed(false), mixed(true), both(false, false), both(false, true), both(true, true), both(true, false)], Nat/to_str), " "))!;
         /std/print(Str/join(["", pick(false, false), Nat/to_str(pick(false, true)), pick(true, false)], " "))
         "#;
@@ -25,27 +25,27 @@ fn a_bool_is_taken_apart_by_its_numerals() {
 fn a_numeral_pattern_is_refused_where_its_column_has_no_value_it_spells() {
     for (declaration, refusal) in [
         (
-            "let f(n: Nat) -> Nat => match n | +1 => 1 | _ => 0 end;",
+            "def f(n: Nat) -> Nat => match n | +1 => 1 | _ => 0 end;",
             "`+1` takes an `Int` apart by its value",
         ),
         (
-            "let f(b: Byte) -> Nat => match b | -1 => 1 | _ => 0 end;",
+            "def f(b: Byte) -> Nat => match b | -1 => 1 | _ => 0 end;",
             "`-1` takes an `Int` apart by its value",
         ),
         (
-            "let f(b: Bool) -> Nat => match b | +1 => 1 | _ => 0 end;",
+            "def f(b: Bool) -> Nat => match b | +1 => 1 | _ => 0 end;",
             "`+1` takes an `Int` apart by its value",
         ),
         (
-            "let f(b: Bool) -> Nat => match b | 0 => 0 | 2 => 1 | _ => 2 end;",
+            "def f(b: Bool) -> Nat => match b | 0 => 0 | 2 => 1 | _ => 2 end;",
             "`2` is no `Bool`",
         ),
         (
-            "let f(b: Bool) -> Nat => match b | 'a' => 1 | _ => 0 end;",
+            "def f(b: Bool) -> Nat => match b | 'a' => 1 | _ => 0 end;",
             "takes a `Nat`, a `Byte` or a `Char` apart",
         ),
         (
-            "let f(b: Bool) -> Nat => match b | 0 => 0 | p + 1 => 1 end;",
+            "def f(b: Bool) -> Nat => match b | 0 => 0 | p + 1 => 1 end;",
             "`p + 1` takes a `Nat` apart by its predecessor",
         ),
     ] {
@@ -69,11 +69,11 @@ fn a_numeral_pattern_is_refused_where_its_column_has_no_value_it_spells() {
 fn an_int_is_taken_apart_by_its_signed_keys() {
     let source = r#"
         use /std/{Eq, Int, List, Nat, Str}
-        let name(i: Int) -> Str => match i | -1 => "minus one" | +0 => "zero" | +2 => "two" | _ => "other" end;
-        let at(i: Int, @same: Eq()(i, -1)) -> Nat => 1;
-        let known(i: Int) -> Nat => match i | -1 => at(i, @Eq/refl()) | _ => 0 end;
-        let need(i: Int, @ok: Int/NonZero(i)) -> Nat => Int/abs(i);
-        let past(i: Int) -> Nat => match i | +0 => 0 | _ => need(i) end;
+        def name(i: Int) -> Str => match i | -1 => "minus one" | +0 => "zero" | +2 => "two" | _ => "other" end;
+        def at(i: Int, @same: Eq()(i, -1)) -> Nat => 1;
+        def known(i: Int) -> Nat => match i | -1 => at(i, @Eq/refl()) | _ => 0 end;
+        def need(i: Int, @ok: Int/NonZero(i)) -> Nat => Int/abs(i);
+        def past(i: Int) -> Nat => match i | +0 => 0 | _ => need(i) end;
         let () = /std/print(Str/join(List/map([-1, +0, +2, +7], name), " "))!;
         /std/print(Str/join(["", Nat/to_str(known(-1)), Nat/to_str(known(+3)), Nat/to_str(past(-5))], " "))
         "#;
@@ -86,27 +86,27 @@ fn an_int_is_taken_apart_by_its_signed_keys() {
 fn an_int_column_refuses_what_no_signed_key_spells() {
     for (declaration, refusal) in [
         (
-            "let f(i: Int) -> Nat => match i | 1 => 1 | _ => 0 end;",
+            "def f(i: Int) -> Nat => match i | 1 => 1 | _ => 0 end;",
             "write `+1`",
         ),
         (
-            "let f(i: Int) -> Nat => match i | 'a' => 1 | _ => 0 end;",
+            "def f(i: Int) -> Nat => match i | 'a' => 1 | _ => 0 end;",
             "write `+97`",
         ),
         (
-            "let f(i: Int) -> Nat => match i | p + 1 => 1 | _ => 0 end;",
+            "def f(i: Int) -> Nat => match i | p + 1 => 1 | _ => 0 end;",
             "`p + 1` takes a `Nat` apart by its predecessor",
         ),
         (
-            "let f(i: Int) -> Nat => match i | -1 => 1 | +3 => 2 | +3 => 3 | _ => 0 end;",
+            "def f(i: Int) -> Nat => match i | -1 => 1 | +3 => 2 | +3 => 3 | _ => 0 end;",
             "unreachable arm",
         ),
         (
-            "let f(i: Int) -> Nat => match i | -1 => 1 | +1 => 2 end;",
+            "def f(i: Int) -> Nat => match i | -1 => 1 | +1 => 2 end;",
             "no arm matches `+0`",
         ),
         (
-            "let f(i: Int) -> Nat => match i | +0 => 1 | +1 => 2 end;",
+            "def f(i: Int) -> Nat => match i | +0 => 1 | +1 => 2 end;",
             "no arm matches `-1`",
         ),
     ] {
@@ -130,7 +130,7 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
 fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
     for (declaration, told, never) in [
         (
-            "let f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_) => told(n < 4) | none() => 0 end;",
+            "def f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_) => told(n < 4) | none() => 0 end;",
             &[
                 "`o` is none of `Option/some(3)`",
                 "it fails at `n = 4`, `o = Option/some(0)`",
@@ -138,22 +138,22 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             "?⁰",
         ),
         (
-            "let f(n: Nat, _: Nat, @_: Holds(0 < n)) -> Nat => match n | _ + 1 => told(n < 4) end;",
+            "def f(n: Nat, _: Nat, @_: Holds(0 < n)) -> Nat => match n | _ + 1 => told(n < 4) end;",
             &["a hypothesis: `0 < n`", "it fails at `n = 4`"],
             "?⁰",
         ),
         (
-            "let f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_ + 1) => told(n < 4) | _ => 0 end;",
+            "def f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_ + 1) => told(n < 4) | _ => 0 end;",
             &["`o` is none of `Option/some(3)`", "`o = Option/some(1)`"],
             "?⁰",
         ),
         (
-            "let f(o: Option(Nat), n: Nat) -> Nat => match o | some(m) => match m | 3 => 0 | _ + 1 => told(n < 4) | 0 => 0 end | none() => 0 end;",
+            "def f(o: Option(Nat), n: Nat) -> Nat => match o | some(m) => match m | 3 => 0 | _ + 1 => told(n < 4) | 0 => 0 end | none() => 0 end;",
             &["is none of `", "it fails at `n = 4`"],
             "?⁰",
         ),
         (
-            "let f(o: Option(Char), n: Nat) -> Nat => match o | some('a') => 0 | some(_) => told(n < 4) | none() => 0 end;",
+            "def f(o: Option(Char), n: Nat) -> Nat => match o | some('a') => 0 | some(_) => told(n < 4) | none() => 0 end;",
             &[
                 "`o` is none of `Option/some('a')`",
                 r"`o = Option/some('\u{0}')`",
@@ -161,22 +161,22 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             "?⁰",
         ),
         (
-            "let f(t: Two, n: Nat, @_: Holds(sum(t) < 9)) -> Nat => match t | two(_, _) => told(n < 4) end;",
+            "def f(t: Two, n: Nat, @_: Holds(sum(t) < 9)) -> Nat => match t | two(_, _) => told(n < 4) end;",
             &["a hypothesis: `sum(t) < 9`", "`t = Two/two(0, 0)`"],
             "?⁰",
         ),
         (
-            "let f(t: Two, n: Nat, @_: Holds(sum(t) < 9)) -> Nat => match t | two(_, y) => told(n + y < 4) end;",
+            "def f(t: Two, n: Nat, @_: Holds(sum(t) < 9)) -> Nat => match t | two(_, y) => told(n + y < 4) end;",
             &["`t = Two/two(0, y)`"],
             "?⁰",
         ),
         (
-            "let f(t: Two, n: Nat) -> Nat => match t | two(3, _) => 0 | two(_, _) => told(n < 4) end;",
+            "def f(t: Two, n: Nat) -> Nat => match t | two(3, _) => 0 | two(_, _) => told(n < 4) end;",
             &["`t` is none of `Two/two(3, ", "`t = Two/two(0, "],
             "an arm not taken",
         ),
         (
-            "let f(p: Packed, n: Nat, @_: Holds(whole(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
+            "def f(p: Packed, n: Nat, @_: Holds(whole(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
             &[
                 "a hypothesis: `whole(p) < 9`",
                 "`p = Packed/pack(@?⁰, 0, 0)`",
@@ -184,12 +184,12 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             "`?⁰ = ",
         ),
         (
-            "let f(p: Packed, n: Nat, @_: Holds(first(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
+            "def f(p: Packed, n: Nat, @_: Holds(first(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
             &["a hypothesis: `first(p) < 9`", "`first(p) = 0`"],
             "?⁰",
         ),
         (
-            "let f(k: Nat, n: Nat, @_: Holds(0 < n)) -> Nat => match n | 0 => 0 | _ + 1 => let n = 9; told(k + n < 14) end;",
+            "def f(k: Nat, n: Nat, @_: Holds(0 < n)) -> Nat => match n | 0 => 0 | _ + 1 => let n = 9; told(k + n < 14) end;",
             &["a hypothesis: `0 < ?⁰ + 1`"],
             "`0 < n`",
         ),
@@ -204,10 +204,10 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             induct Packed: Type
             | pack(@size: Nat, one: Nat, two: Nat)
             end
-            let sum(t: Two) -> Nat => match t | two(a, b) => a + b end;
-            let whole(p: Packed) -> Nat => match p | pack(a, b) => a + b end;
-            let first(p: Packed) -> Nat => match p | pack(a, _) => a end;
-            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            def sum(t: Two) -> Nat => match t | two(a, b) => a + b end;
+            def whole(p: Packed) -> Nat => match p | pack(a, b) => a + b end;
+            def first(p: Packed) -> Nat => match p | pack(a, _) => a end;
+            def told(b: Bool, @_: Holds(b)) -> Nat => 1;
             ${declaration}
             /std/print("ok")
             "#,
@@ -225,54 +225,54 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
 fn a_missing_arm_names_the_literals_its_value_is_none_of() {
     for (declaration, told) in [
         (
-            "let f(k: Char) -> Nat => match k | 'b' => 1 | 'a' => 2 end;",
+            "def f(k: Char) -> Nat => match k | 'b' => 1 | 'a' => 2 end;",
             &[
                 r"`k` is none of `'b'`, `'a'`",
                 r"they all hold at `k = '\u{0}'`",
             ][..],
         ),
         (
-            "let f(k: Char) -> Nat => match k | 'b' => 1 | 'a' => 2 | _ => match k | 'd' => 3 | 'c' => 4 end end;",
+            "def f(k: Char) -> Nat => match k | 'b' => 1 | 'a' => 2 | _ => match k | 'd' => 3 | 'c' => 4 end end;",
             &["`k` is none of `'b'`, `'a'`, `'d'`, `'c'`"],
         ),
         (
-            "let f(n: Nat) -> Nat => match n | 0x10 => 1 end;",
+            "def f(n: Nat) -> Nat => match n | 0x10 => 1 end;",
             &["`n` is none of `16`"],
         ),
         (
-            "let f(y: Byte) -> Nat => match y | 0x07 => 1 end;",
+            "def f(y: Byte) -> Nat => match y | 0x07 => 1 end;",
             &["`y` is none of `0x07`", "they all hold at `y = 0x00`"],
         ),
         (
-            "let f(y: Byte) -> Nat => match y | 'a' => 1 | '0' => 2 end;",
+            "def f(y: Byte) -> Nat => match y | 'a' => 1 | '0' => 2 end;",
             &["`y` is none of `'a'`, `'0'`"],
         ),
         (
-            "let f(i: Int) -> Nat => match i | +3 => 1 end;",
+            "def f(i: Int) -> Nat => match i | +3 => 1 end;",
             &["`i` is none of `+3`", "they all hold at `i = +0`"],
         ),
         (
-            "let f(n: Nat) -> Nat => match n | 0 => 1 | 7 => 2 end;",
+            "def f(n: Nat) -> Nat => match n | 0 => 1 | 7 => 2 end;",
             &["`n` is none of `0`, `7`", "they all hold at `n = 1`"],
         ),
         (
-            "let f(k: Char, n: Nat) -> Nat => match k | 'a' => 1 | _ => match n | 7 => 2 end end;",
+            "def f(k: Char, n: Nat) -> Nat => match k | 'a' => 1 | _ => match n | 7 => 2 end end;",
             &["`k` is none of `'a'`", "`n` is none of `7`"],
         ),
         (
-            "let f(p: {Char, Nat}) -> Nat => match p | ('a', _) => 1 end;",
+            "def f(p: {Char, Nat}) -> Nat => match p | ('a', _) => 1 end;",
             &["`p.0` is none of `'a'`"],
         ),
         (
-            "let f(o: Option(Char)) -> Nat => match o | none() => 0 | some('a') => 1 end;",
+            "def f(o: Option(Char)) -> Nat => match o | none() => 0 | some('a') => 1 end;",
             &["`o` is none of `Option/some('a')`"],
         ),
         (
-            "let f(n: Nat, k: Nat) -> Nat => match n | 0 => 0 | 7 => 1 | m + 1 => match k | 2 => 3 end end;",
+            "def f(n: Nat, k: Nat) -> Nat => match n | 0 => 0 | 7 => 1 | m + 1 => match k | 2 => 3 end end;",
             &["`n` is none of `7`", "`k` is none of `2`"],
         ),
         (
-            "let f(s: Str, n: Nat) -> Nat => match n | j, j == 5 => 1 end;",
+            "def f(s: Str, n: Nat) -> Nat => match n | j, j == 5 => 1 end;",
             &["a guard's false arm, `n == 5`: `n != 5`"],
         ),
     ] {

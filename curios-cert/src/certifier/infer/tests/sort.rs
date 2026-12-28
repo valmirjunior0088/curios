@@ -71,9 +71,9 @@ fn the_head_rules_still_decide_a_bare_sort() {
 
 /// `Family`, an alias of `(x: Nat) -> Type 0`, `Predicate`, of `(x: Nat) -> Prop`, and `Small`, of `Prop`.
 const ALIASES: &str = r#"
-let /Family: #{level = 1} Type = (x: #NatType) -> Type;
-let /Predicate: #{level = 1} Type = (x: #NatType) -> Prop;
-let /Small: #{level = 1} Type = Prop;
+def /Family: #{level = 1} Type = (x: #NatType) -> Type;
+def /Predicate: #{level = 1} Type = (x: #NatType) -> Prop;
+def /Small: #{level = 1} Type = Prop;
 "#;
 
 /// A definition that names a sort or a function type is subsumed as what it names: `subsumes` reads both sides forced, so an alias of `(x: Nat) -> Type 0` stands where `(x: Nat) -> Type 1` is wanted and an alias of `Prop` where `Prop 1` is, while an alias of a predicate, or of `Prop`, stands for no type on either side. Read as written, the aliases' cumulative halves would go on as the equations they are not, which conversion refuses once it has unfolded them.
@@ -181,7 +181,7 @@ fn a_type_subsumes_itself_without_being_reduced() {
         let mut certifier = Certifier::new(BUDGET);
         declared(
             &mut certifier,
-            "#{rec = /member}\nlet /member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /member(pred) end;",
+            "#{rec = /member}\ndef /member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /member(pred) end;",
         );
 
         certifier

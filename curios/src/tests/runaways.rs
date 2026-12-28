@@ -27,9 +27,9 @@ const TWO_CALLS_NO_BUDGET_RUNS: &str = r#"
 
     induct T: pub ${sort} | t() end
 
-    let spin(n: Nat, p: T) -> Nat => match n | 0 => 0 | k + 1 => spin(k, p) end;
+    def spin(n: Nat, p: T) -> Nat => match n | 0 => 0 | k + 1 => spin(k, p) end;
 
-    pub let held(
+    pub def held(
         p: T,
         q: T,
         x: Eq()(spin(100000000000, p), 0),
@@ -131,7 +131,7 @@ fn a_division_whose_divisor_an_arm_assumes_nought_takes_no_step() {
         use /std/{Nat, Eq, Io}
         use /std/Bool/{Holds}
 
-        let _halves(
+        def _halves(
             d: Nat,
             @ok: Holds(d != 0),
         ) -> {quotient: Eq()(0 / d + 0, 0 / d), remainder: Eq()(0 % d + 0, 0 % d)} =>
@@ -153,7 +153,7 @@ fn a_division_whose_quotient_is_large_is_taken_inside_a_small_budget() {
         use /std/{Nat, Eq, Io}
         use /std/Bool/{Holds}
 
-        let _bounded(
+        def _bounded(
             x: Nat,
         ) -> Eq()(
             1000000000000 / (255 - x + 1),
@@ -161,7 +161,7 @@ fn a_division_whose_quotient_is_large_is_taken_inside_a_small_budget() {
         ) =>
             Eq/refl();
 
-        let _held(
+        def _held(
             x: Nat,
         ) -> Eq()((7000000000000 + x) / 7, x / 7 + 1000000000000) =>
             Eq/refl();
@@ -179,7 +179,7 @@ fn a_family_holding_a_proof_about_a_lowered_text_is_judged_inside_a_small_budget
         use /std/{Bool, Io, Str}
         use /std/Bool/{Holds}
 
-        let _fits(s: Str) -> Bool => Bool/not(Str/contains(Str/to_lower(s), "</x"));
+        def _fits(s: Str) -> Bool => Bool/not(Str/contains(Str/to_lower(s), "</x"));
 
         induct _Fitted: Type
         | fitted(s: Str, @fits: Holds(_fits(s)))
@@ -196,14 +196,14 @@ fn chained(length: usize) -> String {
     let links = (1..=length)
         .map(|link| {
             fill!(
-                "let F${link}(X: Type, n: Nat) -> Type => match n | 0 => F${last}(X, n) | k + 1 => {F${last}(X, k), F${link}(X, k)} end;\n",
+                "def F${link}(X: Type, n: Nat) -> Type => match n | 0 => F${last}(X, n) | k + 1 => {F${last}(X, k), F${link}(X, k)} end;\n",
                 link,
                 last = link - 1,
             )
         })
         .collect::<String>();
     fill!(
-        "let F0(X: Type, n: Nat) -> Type => match n | 0 => X | k + 1 => {Nat, F0(X, k)} end;\n${links}",
+        "def F0(X: Type, n: Nat) -> Type => match n | 0 => X | k + 1 => {Nat, F0(X, k)} end;\n${links}",
         links
     )
 }
@@ -211,7 +211,7 @@ fn chained(length: usize) -> String {
 /// A family and a record over a type its recursions compute are judged inside a small budget in both checkers, each group met being climbed under the climbs around it and once a step: a definition whose body calls a recursion that leads back to it, which would climb each inside the other without end, inside twenty-five thousand units, and the last of a chain of six definitions inside a hundred thousand.
 #[test]
 fn a_declaration_over_recursions_that_reach_each_other_is_judged_inside_a_small_budget() {
-    let led_back = "let Outer(X: Type, n: Nat) -> Type => match n | 0 => X | m + 1 => {Nat, Inner(X, m, m)} end;\nlet Inner(X: Type, m: Nat, k: Nat) -> Type => match k | 0 => Outer(X, m) | j + 1 => {Nat, Inner(X, m, j)} end;\n";
+    let led_back = "def Outer(X: Type, n: Nat) -> Type => match n | 0 => X | m + 1 => {Nat, Inner(X, m, m)} end;\ndef Inner(X: Type, m: Nat, k: Nat) -> Type => match k | 0 => Outer(X, m) | j + 1 => {Nat, Inner(X, m, j)} end;\n";
 
     for (budget, computed, type_) in [
         (25_000, led_back, "Outer(X, n)"),
@@ -244,7 +244,7 @@ fn a_long_conjunction_is_read_inside_what_its_conjuncts_cost() {
         use /std/{Nat, Bool, Io, prove}
         use /std/Bool/{Holds}
 
-        let first(${parameters}held: Holds(${bounds})) -> Holds(x0 < 10) => prove();
+        def first(${parameters}held: Holds(${bounds})) -> Holds(x0 < 10) => prove();
 
         Io/pure(())
         "#,
@@ -262,11 +262,11 @@ fn facts_with_a_dear_half_take_nothing_from_who_reads_them() {
         use /std/{Nat, Bool, Io, prove}
         use /std/Bool/{Holds}
 
-        let down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
-        let one(x: Nat, s: Nat) -> Bool => (match down(3000, 0) | _ + 1 => x < 3 end) && s < 5;
-        let two(x: Nat, s: Nat) -> Bool => (match down(3001, 0) | _ + 1 => x < 3 end) && s < 5;
-        let three(x: Nat, s: Nat) -> Bool => (match down(3002, 0) | _ + 1 => x < 3 end) && s < 5;
-        let read(
+        def down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
+        def one(x: Nat, s: Nat) -> Bool => (match down(3000, 0) | _ + 1 => x < 3 end) && s < 5;
+        def two(x: Nat, s: Nat) -> Bool => (match down(3001, 0) | _ + 1 => x < 3 end) && s < 5;
+        def three(x: Nat, s: Nat) -> Bool => (match down(3002, 0) | _ + 1 => x < 3 end) && s < 5;
+        def read(
             x: Nat,
             s: Nat,
             p: Holds(one(x, s)),
@@ -302,7 +302,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
         bounded: Bool/Holds(remainder < d),
     }
 
-    let of(n: Int, d: Nat, @ok: Bool/Holds(d != 0)) -> DivMod(n, d) =>
+    def of(n: Int, d: Nat, @ok: Bool/Holds(d != 0)) -> DivMod(n, d) =>
         match Int/view(n)
         | nonneg(m) =>
             let split = Nat/DivMod/of(m, d);
@@ -328,7 +328,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
                 bounded = prove() }
         end;
 
-    let unique(
+    def unique(
         n: Int,
         d: Nat,
         q: Int,
@@ -371,7 +371,7 @@ fn a_proof_whose_guards_every_arm_settles_again_answers_inside_its_budget() {
 fn a_term_compared_with_itself_is_computed_by_neither_checker() {
     let source = r#"
         use /std/{List, Nat, Io}
-        pub let paired() -> Nat =>
+        pub def paired() -> Nat =>
             let numbers = List/range(0, 20000);
             List/length(List/zip(numbers, numbers));
         Io/pure(())
@@ -387,9 +387,9 @@ fn a_proof_in_an_arm_computes_no_matched_value_its_type_does_not_ask_for() {
         let source = fill!(
             r#"
             use /std/{Eq, Io, Nat}
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let same(n: Nat) -> Eq()(n, n) => Eq/refl();
-            pub let at(x: Nat) -> Nat =>
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def same(n: Nat) -> Eq()(n, n) => Eq/refl();
+            pub def at(x: Nat) -> Nat =>
                 let a = slow(100000000) + x;
                 match a
                 | 0 => 0
@@ -411,19 +411,19 @@ const A_CLASH_OVER_AN_EQUATION_A_LEMMA_INHABITS: &str = r#"
     use /std/{Nat, Eq, Io}
     use /std/Bool/{False}
 
-    let countdown(n : Nat) -> Nat =>
+    def countdown(n : Nat) -> Nat =>
         match n
         | 0 => 0
         | k + 1 => countdown(k)
         end;
 
-    let zero(n : Nat) -> Eq()(countdown(n), 0) =>
+    def zero(n : Nat) -> Eq()(countdown(n), 0) =>
         match n
         | 0 => Eq/refl()
         | k + 1 => zero(k)
         end;
 
-    let _absurd(h : Eq()(countdown(2000), 0)) -> False =>
+    def _absurd(h : Eq()(countdown(2000), 0)) -> False =>
         match h end;
 
     Io/pure(())
@@ -446,19 +446,19 @@ fn a_clash_the_budget_cannot_finish_is_not_concluded() {
 const TWO_RECURSIONS_COLD: &str = r#"
     use /std/{Nat, Eq, Io}
 
-    let f(n : Nat) -> Nat =>
+    def f(n : Nat) -> Nat =>
         match n
         | 0 => 0
         | k + 1 => f(k)
         end;
 
-    let g(n : Nat) -> Nat =>
+    def g(n : Nat) -> Nat =>
         match n
         | 0 => 1
         | k + 1 => g(k)
         end;
 
-    let _both() -> Eq()((f(2000), g(2000)), (0, 1)) => Eq/refl();
+    def _both() -> Eq()((f(2000), g(2000)), (0, 1)) => Eq/refl();
 
     Io/pure(())
     "#;
@@ -467,21 +467,21 @@ const TWO_RECURSIONS_COLD: &str = r#"
 const TWO_RECURSIONS_WARMED: &str = r#"
     use /std/{Nat, Eq, Io}
 
-    let f(n : Nat) -> Nat =>
+    def f(n : Nat) -> Nat =>
         match n
         | 0 => 0
         | k + 1 => f(k)
         end;
 
-    let g(n : Nat) -> Nat =>
+    def g(n : Nat) -> Nat =>
         match n
         | 0 => 1
         | k + 1 => g(k)
         end;
 
-    let _warm() -> Eq()(f(2000), 0) => Eq/refl();
+    def _warm() -> Eq()(f(2000), 0) => Eq/refl();
 
-    let _both() -> Eq()((f(2000), g(2000)), (0, 1)) => Eq/refl();
+    def _both() -> Eq()((f(2000), g(2000)), (0, 1)) => Eq/refl();
 
     Io/pure(())
     "#;
@@ -506,8 +506,8 @@ fn a_type_written_twice_is_one_with_nothing_computed() {
             use /std/{Bool, Nat, Option, Eq}
             use /std/ops/{Eql}
             use /std/Bool/{Holds}
-            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
-            let hand(n: Nat, o: Option(Nat), p: ${stated}) -> ${asked} => p;
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def hand(n: Nat, o: Option(Nat), p: ${stated}) -> ${asked} => p;
             /std/print("")
             "#,
             stated,

@@ -326,10 +326,10 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
         use /std/ops/{Monad}
         use /std/Str/{Form}
 
-        let all_become(columns: List(Str), form: Form, expected: Str) -> Bool =>
+        def all_become(columns: List(Str), form: Form, expected: Str) -> Bool =>
             Bool/not(List/any(columns, (column) => Bool/not(Str/normalize(column, form) == expected)));
 
-        let holds(columns: List(Str)) -> Bool =>
+        def holds(columns: List(Str)) -> Bool =>
             match columns
             | [source, nfc, nfd, nfkc, nfkd] =>
                 all_become([source, nfc, nfd], Form/nfc(), nfc)
@@ -341,7 +341,7 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
             | _ => false
             end;
 
-        let otherwise(input: Io/Reader(Proc/Input), found: List(Str)) -> Io/Try(Io/Error, List(Str)) =>
+        def otherwise(input: Io/Reader(Proc/Input), found: List(Str)) -> Io/Try(Io/Error, List(Str)) =>
             match Io/Reader/line_text(input)!
             | none() => Io/Try/pure(found)
             | some(line) =>
@@ -351,7 +351,7 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
                 end
             end;
 
-        let execute() -> Io/Try(Io/Error, {}) =>
+        def execute() -> Io/Try(Io/Error, {}) =>
             let input = Io/Reader/new(Proc/stdin)!;
             let found = otherwise(input, [])!;
             Monad/lift(print(Str/flatten(List/map(found, (case) => Str/concat(case, "\n")))));
@@ -405,11 +405,11 @@ fn every_conformance_case_segments_through_the_library_as_the_database_states() 
         r#"
         use /std/{Str, List, Bool, Spell, print}
 
-        let cases: List({Str, List(Str)}) =
+        def cases: List({Str, List(Str)}) =
             [
                 ${cases}];
 
-        let otherwise: List({Str, List(Str)}) =
+        def otherwise: List({Str, List(Str)}) =
             List/filter(cases, (case) => Bool/not(Str/graphemes(case.0) == case.1));
 
         print(Str/flatten(List/map(otherwise, (case) => Str/concat(Spell/spell(case.0), "\n"))))
@@ -431,7 +431,7 @@ fn answering(head: &str, answer: &str) -> String {
 
         ${answer}
 
-        let each(r: Io/Reader(Proc/Input)) -> Io/Try(Io/Error, {}) =>
+        def each(r: Io/Reader(Proc/Input)) -> Io/Try(Io/Error, {}) =>
             let line = Io/Reader/line_text(r)!;
             match line
             | none() => Io/Try/pure(())
@@ -445,7 +445,7 @@ fn answering(head: &str, answer: &str) -> String {
                 each(r)
             end;
 
-        let main() -> Io/Try(Io/Error, {}) =>
+        def main() -> Io/Try(Io/Error, {}) =>
             let r = Io/Reader/new(Proc/stdin)!;
             each(r);
 
@@ -515,7 +515,7 @@ fn answered_otherwise(
 const PROPERTIES: [&str; 2] = [
     "use /std/{Spell}\nuse /std/Char/{GraphemeBreak, IndicConjunctBreak, EastAsianWidth}",
     r#"
-    let answer(c: Char) -> Str =>
+    def answer(c: Char) -> Str =>
         Str/join([
             Spell/spell(GraphemeBreak/of(c)),
             Spell/spell(IndicConjunctBreak/of(c)),
@@ -571,10 +571,10 @@ fn the_library_reads_every_property_as_the_database_does_at_every_run_s_edges() 
 const MAPPINGS: [&str; 2] = [
     "use /std/{List}",
     r#"
-    let spelled(s: Str) -> Str =>
+    def spelled(s: Str) -> Str =>
         Str/join(List/map(Str/to_list(s), (m) => Nat/to_str(Char/to_nat(m))), ",");
 
-    let answer(c: Char) -> Str =>
+    def answer(c: Char) -> Str =>
         Str/join([
             spelled(Char/to_upper(c)),
             spelled(Char/to_lower(c)),

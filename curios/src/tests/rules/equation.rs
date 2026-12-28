@@ -24,7 +24,7 @@ fn the_goal_names_the_left_side_where_it_named_the_right() {
         r#"
         use /std/{Nat, Eq}
 
-        let goal(f: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n))) -> Eq()(h(f(n)), h(g(n))) =>
+        def goal(f: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n))) -> Eq()(h(f(n)), h(g(n))) =>
             match e | refl() => Eq/refl() end;
 
         /std/print("ok")
@@ -42,10 +42,10 @@ fn an_equation_after_another_moves_the_goal_the_first_left() {
         r#"
         use /std/{Nat, Eq}
 
-        let together(f: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat, Nat) -> Nat, a: Nat, b: Nat, p: Eq()(f(a), g(a)), q: Eq()(f(b), g(b))) -> Eq()(h(f(a), f(b)), h(g(a), g(b))) =>
+        def together(f: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat, Nat) -> Nat, a: Nat, b: Nat, p: Eq()(f(a), g(a)), q: Eq()(f(b), g(b))) -> Eq()(h(f(a), f(b)), h(g(a), g(b))) =>
             match (p, q) | (refl(), refl()) => Eq/refl() end;
 
-        let chain(f: (Nat) -> Nat, g: (Nat) -> Nat, k: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, p: Eq()(f(n), g(n)), q: Eq()(g(n), k(n))) -> Eq()(h(f(n)), h(k(n))) =>
+        def chain(f: (Nat) -> Nat, g: (Nat) -> Nat, k: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, p: Eq()(f(n), g(n)), q: Eq()(g(n), k(n))) -> Eq()(h(f(n)), h(k(n))) =>
             let refl() = q;
             let refl() = p;
             Eq/refl();
@@ -68,7 +68,7 @@ fn a_local_keeps_the_side_it_was_given_at() {
     control(
         &over_vec(
             r#"
-        let moved(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(f(n))) -> Vec(Nat)(g(n)) =>
+        def moved(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(f(n))) -> Vec(Nat)(g(n)) =>
             match e | refl() => v end;
 "#,
         ),
@@ -85,7 +85,7 @@ fn a_side_that_holds_the_other_is_read_as_it() {
         r#"
         use /std/{Nat, Eq}
 
-        let grown(f: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, e: Eq()(n, f(n))) -> Eq()(h(n), h(f(n))) =>
+        def grown(f: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, e: Eq()(n, f(n))) -> Eq()(h(n), h(f(n))) =>
             match e | refl() => Eq/refl() end;
 
         /std/print("ok")
@@ -102,7 +102,7 @@ fn a_side_is_found_where_the_goal_spells_it_otherwise() {
     control(
         &over_vec(
             r#"
-        let each(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), make: (n: Nat) -> Vec(Nat)(f(n)), n: Nat) -> Vec(Nat)(g(n)) =>
+        def each(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), make: (n: Nat) -> Vec(Nat)(f(n)), n: Nat) -> Vec(Nat)(g(n)) =>
             match n
             | 0 =>
                 let refl() = same(0);
@@ -125,7 +125,7 @@ fn a_recursive_call_in_the_arm_descends_as_it_is_written() {
     control(
         &over_vec(
             r#"
-        let walk(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), step: (n: Nat, v: Vec(Nat)(g(n))) -> Vec(Nat)(f(n + 1)), first: Vec(Nat)(f(0)), n: Nat) -> Vec(Nat)(g(n)) =>
+        def walk(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), step: (n: Nat, v: Vec(Nat)(g(n))) -> Vec(Nat)(f(n + 1)), first: Vec(Nat)(f(0)), n: Nat) -> Vec(Nat)(g(n)) =>
             match n
             | 0 =>
                 let refl() = same(0);
@@ -135,7 +135,7 @@ fn a_recursive_call_in_the_arm_descends_as_it_is_written() {
                 step(m, walk(f, g, same, step, first, m))
             end;
 
-        let proved(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), P: (Nat) -> Prop, held: (n: Nat) -> P(g(n)), step: (n: Nat, k: Nat, p: P(g(k))) -> P(f(n + 1)), first: P(f(0)), n: Nat) -> P(g(n)) =>
+        def proved(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), P: (Nat) -> Prop, held: (n: Nat) -> P(g(n)), step: (n: Nat, k: Nat, p: P(g(k))) -> P(f(n + 1)), first: P(f(0)), n: Nat) -> P(g(n)) =>
             match n
             | 0 =>
                 let refl() = same(0);
@@ -162,11 +162,11 @@ fn a_proof_the_goal_holds_is_bound_again_beside_the_side() {
         use /std/{Bytes, Eq, Nat}
         use /std/Bool/{Holds}
 
-        let windowed(b: Bytes, c: Bytes, f: (Bytes) -> Bytes, n: Nat, e: Eq()(f(b), f(c)), here: Holds(n <= Bytes/length(f(b))), there: Holds(n <= Bytes/length(f(c)))) -> Eq()(Bytes/slice(f(b), 0, n, @here), Bytes/slice(f(c), 0, n, @there)) =>
+        def windowed(b: Bytes, c: Bytes, f: (Bytes) -> Bytes, n: Nat, e: Eq()(f(b), f(c)), here: Holds(n <= Bytes/length(f(b))), there: Holds(n <= Bytes/length(f(c)))) -> Eq()(Bytes/slice(f(b), 0, n, @here), Bytes/slice(f(c), 0, n, @there)) =>
             let refl() = e;
             Eq/refl();
 
-        let nested(
+        def nested(
             b: Bytes,
             c: Bytes,
             f: (Bytes) -> Bytes,
@@ -198,7 +198,7 @@ fn a_transport_the_goal_holds_computes_in_the_arm() {
     control(
         &over_vec(
             r#"
-        let there(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(f(n)), w: Vec(Nat)(f(n)), P: (m: Nat, w: Vec(Nat)(m)) -> Prop, p: P(f(n), v)) -> P(g(n), Eq/subst(Vec(Nat), e, v)) =>
+        def there(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(f(n)), w: Vec(Nat)(f(n)), P: (m: Nat, w: Vec(Nat)(m)) -> Prop, p: P(f(n), v)) -> P(g(n), Eq/subst(Vec(Nat), e, v)) =>
             match e | refl() => p end;
 "#,
         ),
@@ -215,9 +215,9 @@ fn a_side_is_found_at_any_instance_of_the_call_a_match_is_on() {
         r#"
         use /std/{Nat, List, Eq}
 
-        let size(@A: Type, xs: List(A)) -> Nat => List/fold(xs, 0, (_, n) => n + 1);
+        def size(@A: Type, xs: List(A)) -> Nat => List/fold(xs, 0, (_, n) => n + 1);
 
-        let moved(f: (Nat) -> Nat, Q: (Nat) -> Prop, h: (n: Nat) -> Eq()(0, f(n)), q: Q(0), xs: List(Nat)) -> Nat =>
+        def moved(f: (Nat) -> Nat, Q: (Nat) -> Prop, h: (n: Nat) -> Eq()(0, f(n)), q: Q(0), xs: List(Nat)) -> Nat =>
             match size(xs)
             | 0 => 0
             | k + 1 =>
@@ -249,7 +249,7 @@ fn a_literal_side_is_read_as_the_other() {
         r#"
         use /std/{Nat, Eq}
 
-        let literal(f: (Nat) -> Nat, n: Nat, P: (Nat) -> Prop, e: Eq()(f(n), 3), p: P(f(n))) -> P(3) =>
+        def literal(f: (Nat) -> Nat, n: Nat, P: (Nat) -> Prop, e: Eq()(f(n), 3), p: P(f(n))) -> P(3) =>
             match e | refl() => p end;
 
         /std/print("ok")
@@ -267,7 +267,7 @@ fn a_variable_the_case_solves_is_solved_still() {
         r#"
         use /std/{Nat, Eq}
 
-        let paired(f: (Nat) -> Nat, g: (Nat) -> Nat, R: ({Nat, Nat}) -> Type, n: Nat, k: Nat, e: Eq()((n, f(n)), (k, g(k))), d: R((k, g(n)))) -> R((k, g(k))) =>
+        def paired(f: (Nat) -> Nat, g: (Nat) -> Nat, R: ({Nat, Nat}) -> Type, n: Nat, k: Nat, e: Eq()((n, f(n)), (k, g(k))), d: R((k, g(n)))) -> R((k, g(k))) =>
             match e | refl() => d end;
 
         /std/print("ok")
@@ -284,7 +284,7 @@ fn a_goal_that_is_no_type_once_moved_stands_as_it_was() {
     control(
         &over_vec(
             r#"
-        let standing(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(g(n)), w: Vec(Nat)(f(n)), P: (m: Nat, w: Vec(Nat)(m)) -> Prop, p: P(g(n), v)) -> P(g(n), v) =>
+        def standing(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(g(n)), w: Vec(Nat)(f(n)), P: (m: Nat, w: Vec(Nat)(m)) -> Prop, p: P(g(n), v)) -> P(g(n), v) =>
             match e | refl() => p end;
 "#,
         ),
@@ -300,7 +300,7 @@ fn a_goal_the_arm_decides_is_the_arms() {
     control(
         &over_vec(
             r#"
-        let decided(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(g(n))) -> Vec(Nat)(g(n)) =>
+        def decided(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(g(n))) -> Vec(Nat)(g(n)) =>
             let kept = match e | refl() => v end;
             kept;
 "#,
@@ -321,13 +321,13 @@ fn a_row_typed_once_reads_the_goal_its_first_case_moved() {
 
         induct Three: Type | a() | b() | c() end
 
-        let rows(t: Three, b: Bytes, c: Bytes, f: (Bytes) -> Bytes, n: Nat, e: Eq()(f(b), f(c)), here: Holds(n <= Bytes/length(f(b))), there: Holds(n <= Bytes/length(f(c)))) -> Eq()(Bytes/slice(f(b), 0, n, @here), Bytes/slice(f(c), 0, n, @there)) =>
+        def rows(t: Three, b: Bytes, c: Bytes, f: (Bytes) -> Bytes, n: Nat, e: Eq()(f(b), f(c)), here: Holds(n <= Bytes/length(f(b))), there: Holds(n <= Bytes/length(f(c)))) -> Eq()(Bytes/slice(f(b), 0, n, @here), Bytes/slice(f(c), 0, n, @there)) =>
             match (e, t)
             | (refl(), a()) => Eq/refl()
             | (refl(), _) => Eq/refl()
             end;
 
-        let behind(t: Three, f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, P: (Nat) -> Prop, e: Eq()(f(n), g(n)), p: P(f(n)), q: P(g(n))) -> P(g(n)) =>
+        def behind(t: Three, f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, P: (Nat) -> Prop, e: Eq()(f(n), g(n)), p: P(f(n)), q: P(g(n))) -> P(g(n)) =>
             match (t, e)
             | (a(), refl()) => p
             | (_, refl()) => q
@@ -352,13 +352,13 @@ fn two_values_that_each_hold_themselves_are_not_one() {
         induct Tree: Type | leaf() | node(Tree) end
         induct Box(t: Tree): Type | box() end
 
-        let size(t: Tree) -> Nat =>
+        def size(t: Tree) -> Nat =>
             match t | leaf() => 0 | node(k) => match k | leaf() => 1 | node(_) => 2 end end;
-        let child(t: Tree) -> Tree => match t | leaf() => Tree/leaf() | node(k) => k end;
-        let tag(@t: Tree, _: Box(t)) -> Nat => size(t);
-        let need(t: Tree, q: (Tree) -> Bool, @_: Holds(q(t))) -> Nat => 10;
+        def child(t: Tree) -> Tree => match t | leaf() => Tree/leaf() | node(k) => k end;
+        def tag(@t: Tree, _: Box(t)) -> Nat => size(t);
+        def need(t: Tree, q: (Tree) -> Bool, @_: Holds(q(t))) -> Nat => 10;
 
-        let late(f: (Tree) -> Tree, r: {Tree, Tree}, s: {Tree, Tree}, a: Tree, b: Tree, c: Tree, h: (k: Tree, _: Eq()(r.0, Tree/node(k))) -> Eq()(k, f(a)), i: (k: Tree, _: Eq()(s.0, Tree/node(k))) -> Eq()(k, f(c)), d: Eq()(r, (a, b)), e: Eq()(s, (c, b)), x: Box(a), q: (Tree) -> Bool, u: Holds(q(a)), v: Holds(q(c))) -> Nat =>
+        def late(f: (Tree) -> Tree, r: {Tree, Tree}, s: {Tree, Tree}, a: Tree, b: Tree, c: Tree, h: (k: Tree, _: Eq()(r.0, Tree/node(k))) -> Eq()(k, f(a)), i: (k: Tree, _: Eq()(s.0, Tree/node(k))) -> Eq()(k, f(c)), d: Eq()(r, (a, b)), e: Eq()(s, (c, b)), x: Box(a), q: (Tree) -> Bool, u: Holds(q(a)), v: Holds(q(c))) -> Nat =>
             match r.0
             | leaf() => 0
             | node(k) => match s.0
@@ -373,9 +373,9 @@ fn two_values_that_each_hold_themselves_are_not_one() {
                 end
             end;
 
-        let one: Tree = Tree/node(Tree/leaf());
-        let two: Tree = Tree/node(one);
-        let below(k: Tree, t: Tree, e: Eq()(t, Tree/node(k))) -> Eq()(k, child(t)) =>
+        def one: Tree = Tree/node(Tree/leaf());
+        def two: Tree = Tree/node(one);
+        def below(k: Tree, t: Tree, e: Eq()(t, Tree/node(k))) -> Eq()(k, child(t)) =>
             match e | refl() => Eq/refl() end;
 
         /std/print(Nat/to_str(late(child, (one, Tree/leaf()), (two, Tree/leaf()), one, Tree/leaf(), two, (k, e) => below(k, one, e), (k, e) => below(k, two, e), Eq/refl(), Eq/refl(), Box/box(), (_) => true, Bool/True/qed(), Bool/True/qed())))

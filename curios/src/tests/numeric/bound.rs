@@ -9,9 +9,9 @@ fn a_bound_over_a_recursion_returning_a_literal_discharges() {
         run(r#"
         use /std/{Str, Nat}
         use /std/Bool/{Holds}
-        let f(k : Nat, n : Nat) -> Nat =>
+        def f(k : Nat, n : Nat) -> Nat =>
             match k | 0 => 5 | j + 1 => f(j, n) end;
-        let bound(n : Nat) -> Holds(5 <= f(0, n)) => Nat/le/refl(5);
+        def bound(n : Nat) -> Holds(5 <= f(0, n)) => Nat/le/refl(5);
         /std/print("ok")
         "#),
         b"ok"
@@ -25,9 +25,9 @@ fn a_bound_over_a_recursion_returning_a_parameter_discharges() {
         run(r#"
         use /std/{Str, Nat}
         use /std/Bool/{Holds}
-        let f(k : Nat, n : Nat) -> Nat =>
+        def f(k : Nat, n : Nat) -> Nat =>
             match k | 0 => n | j + 1 => f(j, n) end;
-        let bound(n : Nat) -> Holds(n <= f(0, n)) => Nat/le/refl(n);
+        def bound(n : Nat) -> Holds(n <= f(0, n)) => Nat/le/refl(n);
         /std/print("ok")
         "#),
         b"ok"
@@ -44,9 +44,9 @@ fn a_guard_discharges_a_window_bound_stated_over_a_sum() {
     assert_eq!(
         run(r#"
         use /std/{Str, Bytes, Nat}
-        let head(b : Bytes) -> Bytes =>
+        def head(b : Bytes) -> Bytes =>
             match 10 <= Bytes/length(b) | true => Bytes/slice(b, 0, 10) | false => 0x[] end;
-        let interior(b : Bytes, k : Nat) -> Bytes =>
+        def interior(b : Bytes, k : Nat) -> Bytes =>
             match 1 + k <= Bytes/length(b) | true => Bytes/slice(b, 1, k) | false => 0x[] end;
         let named = 0x[0x61, 0x62, 0x63];
         let over_a_definition(k : Nat) -> Bytes =>
@@ -64,7 +64,7 @@ fn a_guard_discharges_a_window_bound_stated_over_a_sum() {
     let error = typecheck(
         r#"
         use /std/{Str, Bytes, Nat}
-        let mismatched(b : Bytes, k : Nat) -> Bytes =>
+        def mismatched(b : Bytes, k : Nat) -> Bytes =>
             match 1 + k <= Bytes/length(b) | true => Bytes/slice(b, 2, k) | false => 0x[] end;
         /std/print("unreachable")
         "#,
@@ -83,7 +83,7 @@ fn a_guard_over_like_terms_discharges_a_bound_spelled_the_other_way() {
     assert_eq!(
         run(r#"
         use /std/{Str, Bytes, Nat}
-        let doubled(b : Bytes, n : Nat) -> Bytes =>
+        def doubled(b : Bytes, n : Nat) -> Bytes =>
             match n + n <= Bytes/length(b) | true => Bytes/slice(b, 0, 2 * n) | false => 0x[] end;
         /std/print("ok")
         "#),
@@ -97,8 +97,8 @@ fn a_difference_over_a_folded_recursion_converts_with_its_unfolding() {
     assert_eq!(
         run(r#"
         use /std/{Str, Bytes, Byte, Nat, Eq}
-        let len(b : Bytes) -> Nat => match b | 0x[] => 0 | 0x[_, ..t] => 1 + len(t) end;
-        let step(h : Byte, t : Bytes) -> Eq()(Nat/sub(len(0x[h, ..t]), 1), len(t)) => Eq/refl();
+        def len(b : Bytes) -> Nat => match b | 0x[] => 0 | 0x[_, ..t] => 1 + len(t) end;
+        def step(h : Byte, t : Bytes) -> Eq()(Nat/sub(len(0x[h, ..t]), 1), len(t)) => Eq/refl();
         /std/print("ok")
         "#),
         b"ok"
@@ -114,8 +114,8 @@ fn a_bound_over_a_diverging_subject_is_refused_as_undischarged() {
         100_000,
         r#"
         use /std/{Nat, Int}
-        let spin(n : Nat) -> Int => match n | 0 => +0 | p + 1 => spin(p + 1) end;
-        let k : Nat = Int/to_nat(spin(3));
+        def spin(n : Nat) -> Int => match n | 0 => +0 | p + 1 => spin(p + 1) end;
+        def k : Nat = Int/to_nat(spin(3));
         /std/print("unreachable")
         "#,
     )
@@ -137,7 +137,7 @@ fn a_guard_spelled_the_other_way_discharges_a_bound() {
     assert_eq!(
         run(r#"
         use /std/{Str, Nat, Int}
-        let narrow(a : Int) -> Nat => match 0 <= a | true => Int/to_nat(a) | false => 0 end;
+        def narrow(a : Int) -> Nat => match 0 <= a | true => Int/to_nat(a) | false => 0 end;
         /std/print(Nat/to_str(narrow(+7)))
         "#),
         b"7"
@@ -155,7 +155,7 @@ fn a_bound_on_a_computed_subject_evaluates_it() {
         500_000,
         r#"
         use /std/{Bytes, Nat, Str}
-        let go(i : Nat, acc : Bytes) -> Bytes =>
+        def go(i : Nat, acc : Bytes) -> Bytes =>
             match i | 0 => acc | k + 1 => go(k, 0x[..acc, ..Str/to_bytes("0123456789")]) end;
         let built = go(100000, 0x[]);
         let head = Bytes/slice(built, 0, 10);
@@ -179,7 +179,7 @@ fn a_bound_the_budget_ends_names_the_matched_value_that_spent_it() {
             &fill!(
                 r#"
                 use /std/{Nat, Eq}
-                let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+                def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
                 ${body}
                 /std/print("ok")
                 "#,
@@ -191,7 +191,7 @@ fn a_bound_the_budget_ends_names_the_matched_value_that_spent_it() {
 
     let refused = within(
         r#"
-        let f(x: Nat) -> Nat =>
+        def f(x: Nat) -> Nat =>
             let a = slow(100000000) + x;
             match a | 0 => 0 | _ + 1 => match 0 < x | true => 10 / x | false => 0 end end;
         "#,
@@ -204,7 +204,7 @@ fn a_bound_the_budget_ends_names_the_matched_value_that_spent_it() {
 
     within(
         r#"
-        let f(x: Nat) -> Nat =>
+        def f(x: Nat) -> Nat =>
             let a = slow(100000000) + x;
             let r = match 0 < x | true => 10 / x | false => 0 end;
             match a | 0 => 0 | _ + 1 => r end;
@@ -212,7 +212,7 @@ fn a_bound_the_budget_ends_names_the_matched_value_that_spent_it() {
     )
     .expect("ahead of the match nothing asks what `a` comes to");
 
-    let alone = within("let told: Eq()(slow(100000000), 0) = Eq/refl();")
+    let alone = within("def told: Eq()(slow(100000000), 0) = Eq/refl();")
         .expect_err("the side is longer than the budget");
     assert!(
         alone.contains("budget spent") && !alone.contains("matched around it"),
@@ -227,7 +227,7 @@ fn a_bound_on_a_small_computed_subject_discharges() {
         DEFAULT_BUDGET,
         r#"
         use /std/{Bytes, Nat, Str}
-        let go(i : Nat, acc : Bytes) -> Bytes =>
+        def go(i : Nat, acc : Bytes) -> Bytes =>
             match i | 0 => acc | k + 1 => go(k, 0x[..acc, ..Str/to_bytes("0123456789")]) end;
         let built = go(2000, 0x[]);
         let head = Bytes/slice(built, 0, 10);
@@ -246,9 +246,9 @@ fn a_bound_behind_a_parameter_evaluates_nothing() {
         500_000,
         r#"
         use /std/{Bytes, Nat, Str}
-        let go(i : Nat, acc : Bytes) -> Bytes =>
+        def go(i : Nat, acc : Bytes) -> Bytes =>
             match i | 0 => acc | k + 1 => go(k, 0x[..acc, ..Str/to_bytes("0123456789")]) end;
-        let head_of(b : Bytes) -> Bytes =>
+        def head_of(b : Bytes) -> Bytes =>
             match 10 <= Bytes/length(b) | true => Bytes/slice(b, 0, 10) | false => 0x[] end;
         let built = go(100000, 0x[]);
         let head = head_of(built);
@@ -266,12 +266,12 @@ fn a_flt_narrowing_bound_discharges_behind_a_guard() {
     assert_eq!(
         run(r#"
         use /std/{Flt, Nat, Int, Str, Option}
-        let to_nat_or(f: Flt, fallback: Nat) -> Nat =>
+        def to_nat_or(f: Flt, fallback: Nat) -> Nat =>
             match Flt/ge(f, +0.0) && Flt/lt(f, +inf.0)
             | true => Flt/to_nat(f)
             | false => fallback
             end;
-        let to_int_or(f: Flt, fallback: Int) -> Int =>
+        def to_int_or(f: Flt, fallback: Int) -> Int =>
             match Flt/lt(-inf.0, f) && Flt/lt(f, +inf.0)
             | true => Flt/to_int(f)
             | false => fallback
@@ -292,11 +292,11 @@ fn a_flt_narrowing_bound_refuses_what_is_not_a_number() {
     assert_eq!(
         run(r#"
         use /std/{Flt, Nat, Int, Str, Option, List}
-        let to_nat(f: Flt) -> Str =>
+        def to_nat(f: Flt) -> Str =>
             match Flt/try_to_nat(f) | some(n) => Nat/to_str(n) | none() => "-" end;
-        let to_int(f: Flt) -> Str =>
+        def to_int(f: Flt) -> Str =>
             match Flt/try_to_int(f) | some(n) => Int/to_str(n) | none() => "-" end;
-        let probe(f: Flt) -> Str => Str/concat(Str/concat(to_nat(f), "/"), to_int(f));
+        def probe(f: Flt) -> Str => Str/concat(Str/concat(to_nat(f), "/"), to_int(f));
         /std/print(List/fold(
             [probe(2.5), probe(-0.0), probe(-2.5), probe(+inf.0), probe(-inf.0),
                 probe(+nan.0)],
@@ -317,15 +317,15 @@ fn a_closed_flt_bound_discharges_and_the_model_decides_the_laws() {
     assert_eq!(
         run(r#"
         use /std/{Flt, Nat, Int, Str, Eq, Bool}
-        let two: Nat = Flt/to_nat(2.5);
-        let minus_two: Int = Flt/to_int(-2.5);
-        let sum: Eq()(Flt/add(1.0, 1.0), 2.0) = Eq/refl();
-        let binary64_is_not_binary32: Eq()(Flt/eql(Flt/add(0.1, 0.2), 0.3), false) = Eq/refl();
-        let tie: Eq()(Flt/nearest(2.5), 2.0) = Eq/refl();
-        let subnormal_tie: Eq()(Flt/div(5.0e-324, 2.0), +0.0) = Eq/refl();
-        let signed_zero: Eq()(Flt/add(-0.0, +0.0), +0.0) = Eq/refl();
-        let round_trip: Eq()(Flt/of_le_bytes(Flt/to_le_bytes(2.5)), 2.5) = Eq/refl();
-        let widen: Eq()(Flt/to_nat(Flt/of_nat(16777215)), 16777215) = Eq/refl();
+        def two: Nat = Flt/to_nat(2.5);
+        def minus_two: Int = Flt/to_int(-2.5);
+        def sum: Eq()(Flt/add(1.0, 1.0), 2.0) = Eq/refl();
+        def binary64_is_not_binary32: Eq()(Flt/eql(Flt/add(0.1, 0.2), 0.3), false) = Eq/refl();
+        def tie: Eq()(Flt/nearest(2.5), 2.0) = Eq/refl();
+        def subnormal_tie: Eq()(Flt/div(5.0e-324, 2.0), +0.0) = Eq/refl();
+        def signed_zero: Eq()(Flt/add(-0.0, +0.0), +0.0) = Eq/refl();
+        def round_trip: Eq()(Flt/of_le_bytes(Flt/to_le_bytes(2.5)), 2.5) = Eq/refl();
+        def widen: Eq()(Flt/to_nat(Flt/of_nat(16777215)), 16777215) = Eq/refl();
         /std/print(Str/concat(Nat/to_str(two), Int/to_str(minus_two)))
         "#),
         b"2-2"
@@ -339,9 +339,9 @@ fn recursion_on_a_bound_serves_a_proposition_and_a_computation() {
         run(r#"
         use /std/{Nat, Str, Char, List, prove}
         use /std/Bool/{Holds}
-        let below(n: Nat) -> Holds(n < n + 3) =>
+        def below(n: Nat) -> Holds(n < n + 3) =>
             Nat/descend((k: Nat) => k, (k) => Holds(k < k + 3), (k, _) => prove(), n);
-        let fib(n: Nat) -> Nat =>
+        def fib(n: Nat) -> Nat =>
             Nat/descend(
                 (k: Nat) => k,
                 (k) => Nat,
@@ -371,7 +371,7 @@ fn an_undischarged_bound_is_named_in_the_refusal() {
     let error = typecheck(
         r#"
         use /std/{Str, Bytes, Nat, Bool}
-        let unguarded(b : Bytes, k : Nat) -> Bytes =>
+        def unguarded(b : Bytes, k : Nat) -> Bytes =>
             Bytes/slice(b, 2, k);
         /std/print("unreachable")
         "#,
@@ -392,7 +392,7 @@ fn a_fact_of_an_updates_base_is_spelled_through_the_base() {
         use /std/{Nat}
         use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @ok: Holds(0 < n) }
-        let zeroed(p: Positive) -> Positive => Positive { ..p, n = 0 };
+        def zeroed(p: Positive) -> Positive => Positive { ..p, n = 0 };
         /std/print("unreachable")
         "#,
     )
@@ -409,7 +409,7 @@ fn a_bound_over_one_length_reached_by_two_routes_discharges() {
         run(r#"
         use /std/{Nat, Bytes, Char, Str, prove}
         use /std/Bool/{Holds}
-        let _within(c: Char, k: Nat)
+        def _within(c: Char, k: Nat)
             -> Holds(k + Bytes/length(Char/to_utf8(c)) <= k + Bytes/length(Str/of_char(c).bytes) + 1) =>
             prove();
         /std/print("ok")
@@ -427,12 +427,12 @@ fn a_member_bound_discharges_through_a_row_the_module_declares() {
         use /std/Bool/{Holds}
         use /std/ops/{Cmp, Eql, Rem, Ord}
         struct Num: Type { n : Nat }
-        let ord(a : Num, b : Num) -> Ordering => Nat/ord(a.n, b.n);
-        let lt(a : Num, b : Num) -> Bool => a.n < b.n;
-        let le(a : Num, b : Num) -> Bool => a.n <= b.n;
+        def ord(a : Num, b : Num) -> Ordering => Nat/ord(a.n, b.n);
+        def lt(a : Num, b : Num) -> Bool => a.n < b.n;
+        def le(a : Num, b : Num) -> Bool => a.n <= b.n;
         satisfy Eql(Num) { .. }
         satisfy Eql/Lawful(Num) { .. }
-        let one(n : Nat, m : Nat, e : Eq()(n, m)) -> Eq()(Num { n = n }, Num { n = m }) =>
+        def one(n : Nat, m : Nat, e : Eq()(n, m)) -> Eq()(Num { n = n }, Num { n = m }) =>
             let refl() = e;
             Eq/refl();
         satisfy Cmp(Num) { lt = lt, le = le }
@@ -447,7 +447,7 @@ fn a_member_bound_discharges_through_a_row_the_module_declares() {
             is_le(a, b) => Ord/Lawful/is_le(a.n, b.n),
         }
         satisfy Rem(Num) { Ok(b) => Holds(0 < b.n), rem(a, b, @ok) => a }
-        let probe() -> Num => Rem/rem(Num { n = 10 }, Num { n = 3 });
+        def probe() -> Num => Rem/rem(Num { n = 10 }, Num { n = 3 });
         /std/print("ok")
         "#),
         b"ok"
@@ -461,9 +461,9 @@ fn a_bound_under_a_dictionary_premise_is_proved_by_the_carriers_own_laws() {
         use /std/{Nat, Int, prove, print}
         use /std/Bool/{Holds}
         use /std/ops/{Add, Cmp, Eql}
-        pub let below(use Add(Nat), i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) =>
+        pub def below(use Add(Nat), i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) =>
             prove();
-        pub let chained(
+        pub def chained(
             use Eql(Nat),
             use Cmp(Nat),
             i: Nat,
@@ -473,7 +473,7 @@ fn a_bound_under_a_dictionary_premise_is_proved_by_the_carriers_own_laws() {
             q: Holds(Nat/le(n, m)),
         ) -> Holds(Nat/le(i, m)) =>
             prove();
-        pub let widened(use Add(Int), i: Nat, n: Nat, p: Holds(Nat/lt(i, n))) -> Holds(Nat/le(i, n)) =>
+        pub def widened(use Add(Int), i: Nat, n: Nat, p: Holds(Nat/lt(i, n))) -> Holds(Nat/le(i, n)) =>
             prove();
         print("ok")
         "#;

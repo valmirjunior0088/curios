@@ -12,7 +12,7 @@ fn a_misspelled_binder_is_offered_the_one_it_is_a_swap_from() {
         r#"
         use /std/{Nat}
 
-        let f(count: Nat) -> Nat => coutn + 1;
+        def f(count: Nat) -> Nat => coutn + 1;
 
         /std/print("x")
     "#,
@@ -29,9 +29,9 @@ fn a_misspelled_declaration_is_offered_its_sibling() {
         r#"
         use /std/{Nat}
 
-        let total(n: Nat) -> Nat => n;
+        def total(n: Nat) -> Nat => n;
 
-        let g(n: Nat) -> Nat => totl(n);
+        def g(n: Nat) -> Nat => totl(n);
 
         /std/print("x")
     "#,
@@ -48,9 +48,9 @@ fn a_name_that_differs_in_case_alone_is_offered() {
         r#"
         use /std/{Nat}
 
-        let Total(n: Nat) -> Nat => n;
+        def Total(n: Nat) -> Nat => n;
 
-        let g(n: Nat) -> Nat => total(n);
+        def g(n: Nat) -> Nat => total(n);
 
         /std/print("x")
     "#,
@@ -68,7 +68,7 @@ fn a_misspelled_member_names_the_module_it_stopped_in() {
         r#"
         use /std/{Nat, Option}
 
-        let g(n: Nat) -> Option(Nat) => Option/sme(n);
+        def g(n: Nat) -> Option(Nat) => Option/sme(n);
 
         /std/print("x")
     "#,
@@ -105,7 +105,7 @@ fn a_misspelled_module_is_offered_the_one_it_is_near_wherever_it_is_looked_up() 
             r#"
             use /std/{Nat}
 
-            let p(a: Nat) -> Nat => ${path};
+            def p(a: Nat) -> Nat => ${path};
 
             /std/print("x")
             "#,
@@ -137,7 +137,7 @@ fn a_module_out_of_scope_is_told_how_to_reach_it() {
         r#"
         use /std/{Nat}
 
-        let f(xs: Nat) -> Nat => List/length(xs);
+        def f(xs: Nat) -> Nat => List/length(xs);
 
         /std/print("x")
     "#,
@@ -161,15 +161,15 @@ fn a_constructor_written_bare_is_offered_under_its_type() {
 
     for (body, told) in [
         (
-            "let _c: Color = red();",
+            "def _c: Color = red();",
             "`red` is not in scope\n│  did you mean `Color/red`?",
         ),
         (
-            "let _o: Option(Nat) = some(1);",
+            "def _o: Option(Nat) = some(1);",
             "`some` is not in scope\n│  did you mean `Option/some`?",
         ),
         (
-            "let _r: Nat = success(1);",
+            "def _r: Nat = success(1);",
             "`success` is `/std/Result/success`\n│  write it absolute, or `use /std/Result/{success}`",
         ),
     ] {
@@ -185,7 +185,7 @@ fn a_name_held_in_scope_and_elsewhere_is_offered_every_way() {
         r#"
         use /std/{Nat, Option}
 
-        let _m: Nat = map([1], (n) => n);
+        def _m: Nat = map([1], (n) => n);
 
         /std/print("x")
     "#,
@@ -205,7 +205,7 @@ fn a_name_the_program_and_a_unit_both_hold_is_offered_both_ways() {
             pub struct Bool: pub Type { n: /std/Nat }
         }
 
-        let f(b: Bool) -> /std/Nat => 0;
+        def f(b: Bool) -> /std/Nat => 0;
 
         /std/print("x")
     "#,
@@ -225,7 +225,7 @@ fn a_name_the_program_and_a_unit_both_hold_is_offered_both_ways() {
 fn a_name_the_program_holds_nearer_hides_none_of_the_librarys() {
     let program = |own: &str| {
         refused(&fill!(
-            "use /std/{Nat}\n${own}\nlet _m: Nat = map([1], (n) => n);\n/std/print(\"x\")\n",
+            "use /std/{Nat}\n${own}\ndef _m: Nat = map([1], (n) => n);\n/std/print(\"x\")\n",
             own
         ))
     };
@@ -237,7 +237,7 @@ fn a_name_the_program_holds_nearer_hides_none_of_the_librarys() {
         "{alone}"
     );
 
-    let own = program("mod Own { pub let map(n: /std/Nat) -> /std/Nat => n; }");
+    let own = program("mod Own { pub def map(n: /std/Nat) -> /std/Nat => n; }");
     assert!(
         own.contains("did you mean `Own/map`?")
             && own.contains(library)
@@ -247,8 +247,8 @@ fn a_name_the_program_holds_nearer_hides_none_of_the_librarys() {
 
     let beside = refused(
         r#"
-        mod Own { pub let map(n: /std/Nat) -> /std/Nat => n; }
-        mod Beside { let _m: /std/Nat = map([1], (n) => n); }
+        mod Own { pub def map(n: /std/Nat) -> /std/Nat => n; }
+        mod Beside { def _m: /std/Nat = map([1], (n) => n); }
         /std/print("x")
     "#,
     );
@@ -293,7 +293,7 @@ fn a_literals_head_that_names_nothing_is_offered_the_structure_it_is_near() {
             snd: Nat,
         }
 
-        let p: Pair = Piar { 1, 2 };
+        def p: Pair = Piar { 1, 2 };
 
         /std/print("x")
     "#,
@@ -313,11 +313,11 @@ fn a_private_member_is_said_to_be_private_to_its_module() {
         mod Inner {
             use /std/{Nat}
 
-            let hidden: Nat = 1;
-            pub let shown: Nat = 2;
+            def hidden: Nat = 1;
+            pub def shown: Nat = 2;
         }
 
-        let a: Nat = Inner/hidden;
+        def a: Nat = Inner/hidden;
 
         /std/print("x")
     "#,
@@ -332,11 +332,11 @@ fn each_declaration_is_refused_for_the_name_it_wrote() {
         r#"
         use /std/{Nat, Option}
 
-        let f(n: Nat) -> Nat => Nat/to_srt(n);
+        def f(n: Nat) -> Nat => Nat/to_srt(n);
 
-        let g(n: Nat) -> Option(Nat) => Option/sme(n);
+        def g(n: Nat) -> Option(Nat) => Option/sme(n);
 
-        let h(n: Nat) -> Nat => n + 1;
+        def h(n: Nat) -> Nat => n + 1;
 
         /std/print(Nat/to_str(h(1)))
     "#,
@@ -349,7 +349,7 @@ fn each_declaration_is_refused_for_the_name_it_wrote() {
         error.contains("unknown name\n│  `/std/Option` has no `sme`\n│  did you mean `some`?"),
         "{error}"
     );
-    assert!(!error.contains("let h(n: Nat)"), "{error}");
+    assert!(!error.contains("def h(n: Nat)"), "{error}");
 }
 
 // A root the program may not write is a step that fails for a reason of its own, and the name reached for under it is offered as any unresolved name is: by the paths that carry it. The declaration that wrote it is refused alone.
@@ -359,9 +359,9 @@ fn a_name_under_a_root_out_of_reach_refuses_its_declaration_alone() {
         r#"
         use /std/{Nat}
 
-        let x: /sys/Nat = 1;
+        def x: /sys/Nat = 1;
 
-        let y: Nat = cuont;
+        def y: Nat = cuont;
 
         /std/print("x")
     "#,
@@ -385,8 +385,8 @@ fn a_name_a_group_never_declares_is_never_read_as_its_member() {
         r#"
         use /std/{Nat}
 
-        let f(n: Nat) -> Nat => Q(n);
-        let g(m: Nat) -> Nat => match m | 0 => 100 | k + 1 => f(k) end;
+        def f(n: Nat) -> Nat => Q(n);
+        def g(m: Nat) -> Nat => match m | 0 => 100 | k + 1 => f(k) end;
 
         /std/print("x")
     "#,

@@ -12,35 +12,35 @@ const PLACES: &[(&str, Option<&str>, &str)] = &[
     (
         "a definition's type",
         Some("d"),
-        "let /d : ${residue} = 0;\n0",
+        "def /d : ${residue} = 0;\n0",
     ),
     (
         "a definition's body",
         Some("d"),
-        "let /d : #NatType = ${residue};\n0",
+        "def /d : #NatType = ${residue};\n0",
     ),
     (
         "an arm no reduction takes",
         Some("d"),
-        "let /d : #NatType = #{goal = #NatType} match false | false => 0 | true => ${residue} end;\n0",
+        "def /d : #NatType = #{goal = #NatType} match false | false => 0 | true => ${residue} end;\n0",
     ),
     (
         "a group member's type",
         Some("f"),
         "#{rec = /f}
-let /f : ${residue} = 0;\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
+def /f : ${residue} = 0;\n#{rec = /f}\ndef /g : #NatType = 0;\n0",
     ),
     (
         "a group member's body",
         Some("f"),
         "#{rec = /f}
-let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
+def /f : #NatType = ${residue};\n#{rec = /f}\ndef /g : #NatType = 0;\n0",
     ),
     (
         "a group member's inhabitant",
         Some("f"),
         "#{rec = /f, inhabitant = () => ${residue}}
-let /f : #NatType = /f;\n0",
+def /f : #NatType = /f;\n0",
     ),
     (
         "a family's parameter",

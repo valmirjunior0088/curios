@@ -13,18 +13,18 @@ pub struct Below(n: Nat): pub Type {
 }
 
 --- `number`, under the evidence that it is below `n`: a literal's is discharged where it is written, and a computed one's from the facts in scope.
-pub let of(@n: Nat, number: Nat, @below: Holds(number < n)) -> Below(n) =>
+pub def of(@n: Nat, number: Nat, @below: Holds(number < n)) -> Below(n) =>
     Below { number, @below };
 
 --- `number`, or `none` where it is not below `n`.
-pub let try_of(n: Nat, number: Nat) -> Option(Below(n)) =>
+pub def try_of(n: Nat, number: Nat) -> Option(Below(n)) =>
     match number < n
     | true => Option/some(of(number))
     | false => Option/none()
     end;
 
 -- Why a number is below `n` is a proof, and proofs do not differ. `Eql/Lawful`'s law and `Ord`'s both read it, each from its own equation of the numbers.
-let eq_of_number(@n: Nat, a: Below(n), b: Below(n), same: Eq()(a.number, b.number)) -> Eq()(a, b) =>
+def eq_of_number(@n: Nat, a: Below(n), b: Below(n), same: Eq()(a.number, b.number)) -> Eq()(a, b) =>
     let refl() = same;
     Eq/refl();
 

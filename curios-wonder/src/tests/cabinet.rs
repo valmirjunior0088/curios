@@ -154,7 +154,7 @@ fn a_unit_compiled_over_a_baseline_is_filed_as_a_build_files_it() {
     write(
         &root,
         "a/lib.crs",
-        "use /std/{Str}\n\npub let said: Str =\n    \"alpha, saved\";\n",
+        "use /std/{Str}\n\npub def said: Str =\n    \"alpha, saved\";\n",
     );
 
     assert_eq!(
@@ -244,7 +244,7 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
             if !self.rewritten.replace(true) {
                 fs::write(
                     &self.file,
-                    "use /std/{Str}\n\npub let said: Str =\n    \"rewritten\";\n",
+                    "use /std/{Str}\n\npub def said: Str =\n    \"rewritten\";\n",
                 )
                 .expect("a rewritten module");
             }
@@ -439,7 +439,7 @@ fn a_session_files_a_dependency_and_no_keystroke() {
 
     let keystroke = Overlay::of(BTreeMap::from([(
         root.join("b/lib.crs"),
-        "use /std/{Str}\n\npub let said: Str =\n    \"beta, typed\";\n".to_string(),
+        "use /std/{Str}\n\npub def said: Str =\n    \"beta, typed\";\n".to_string(),
     )]));
     assert_eq!(
         folded_reusing(&root, &keystroke, &session),
@@ -505,7 +505,7 @@ fn a_kept_unit_is_asked_again_what_it_read_of_a_changed_predecessor() {
 #[test]
 fn a_cycle_an_edit_closes_is_told_with_no_lint_of_the_text_before() {
     let root = mounted_project("session-cycle");
-    let module = "use /std/{Nat}\n\npub let f(n: Nat, m: Nat) -> Nat =>\n    n;\n\npub let g: Nat =\n    f(1, 1);\n";
+    let module = "use /std/{Nat}\n\npub def f(n: Nat, m: Nat) -> Nat =>\n    n;\n\npub def g: Nat =\n    f(1, 1);\n";
     write(&root, "b/lib.crs", module);
     let session = Session::default();
     let before = checked(&root, &Overlay::default(), &session);
@@ -551,7 +551,7 @@ fn a_kept_unit_is_asked_again_what_it_read_of_a_predecessor_the_cabinet_could_no
 #[test]
 fn a_broken_declaration_over_a_baseline_is_its_own_record() {
     let root = mounted_project("broken");
-    let module = "use /std/{Str}\n\npub let greeting: Str =\n    \"beta\";\n\npub let said: Str =\n    greeting;\n";
+    let module = "use /std/{Str}\n\npub def greeting: Str =\n    \"beta\";\n\npub def said: Str =\n    greeting;\n";
     write(&root, "b/lib.crs", module);
     built(&root);
 
@@ -627,10 +627,10 @@ fn a_cabinet_that_cannot_be_written_answers_as_one_that_can() {
 }
 
 /// `/beta`'s library reading a name of `/alpha`'s, at the type `/alpha` first declares it.
-const READER: &str = "use /std/{Str}\n\npub let said: Str =\n    /alpha/said;\n";
+const READER: &str = "use /std/{Str}\n\npub def said: Str =\n    /alpha/said;\n";
 
 /// `/alpha`'s library with that name declared at another type.
-const RETYPED: &str = "use /std/{Nat}\n\npub let said: Nat =\n    1;\n";
+const RETYPED: &str = "use /std/{Nat}\n\npub def said: Nat =\n    1;\n";
 
 /// That a check reported `/beta`'s reference at the type it no longer has.
 fn assert_mismatch(diagnostics: &[crate::Diagnosis]) {
@@ -793,7 +793,7 @@ impl Cache for Noting<'_> {
 fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
     let root = Temporary::new("wonder", "loose-module");
     let file = root.join("Loose.crs");
-    let text = "use /std/{Nat}\n\npub let one: Nat = 1;\n\npub let two: Nat = 2;\n";
+    let text = "use /std/{Nat}\n\npub def one: Nat = 1;\n\npub def two: Nat = 2;\n";
     write(&root, "Loose.crs", text);
     let session = Session::default();
     let folded = |overlay: &Overlay| {
@@ -838,7 +838,7 @@ fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
 fn a_program_no_package_declares_is_compiled_over_what_its_session_kept() {
     let root = Temporary::new("wonder", "loose-program");
     let file = root.join("loose.crs");
-    let text = "use /std/{Nat}\n\nlet one: Nat = 1;\n\n/std/print(/std/Nat/to_str(one))\n";
+    let text = "use /std/{Nat}\n\ndef one: Nat = 1;\n\n/std/print(/std/Nat/to_str(one))\n";
     write(&root, "loose.crs", text);
     let session = Session::default();
     let asked = |overlay: &Overlay| {
@@ -877,7 +877,7 @@ fn coded(index: &str) -> String {
 | big(): ({index})
 end
 
-let f(X: Type, c: Code(X), x: X) -> X =>
+def f(X: Type, c: Code(X), x: X) -> X =>
     match c
     | big() => x + 0
     end;
@@ -943,7 +943,7 @@ fn two_programs_of_one_directory_are_each_compiled_over_their_own() {
             &root,
             &format!("{name}.crs"),
             &format!(
-                "use /std/{{Nat, print}}\n\nlet {name}: Nat = 1;\n\nprint(Nat/to_str({name}))\n"
+                "use /std/{{Nat, print}}\n\ndef {name}: Nat = 1;\n\nprint(Nat/to_str({name}))\n"
             ),
         );
     }
@@ -1039,7 +1039,7 @@ fn judged(
 #[test]
 fn two_modules_of_one_directory_are_each_compiled_over_their_own() {
     let root = Temporary::new("wonder", "loose-neighbours");
-    let one = "use /std/{Nat}\n\npub let held: Nat =\n    1;\n";
+    let one = "use /std/{Nat}\n\npub def held: Nat =\n    1;\n";
     write(&root, "a.crs", one);
     write(&root, "b.crs", &one.replace("    1;", "    true;"));
     let session = Session::default();
@@ -1065,7 +1065,7 @@ fn two_modules_of_one_directory_are_each_compiled_over_their_own() {
 fn a_file_edited_from_a_program_into_a_module_and_back_is_judged_as_its_text_says() {
     let root = Temporary::new("wonder", "loose-both");
     let file = root.join("both.crs");
-    let module = "use /std/{Nat}\n\npub let one: Nat =\n    1;\n\nlet two: Nat =\n    2;\n";
+    let module = "use /std/{Nat}\n\npub def one: Nat =\n    1;\n\ndef two: Nat =\n    2;\n";
     let program = format!("{module}\n/std/print(/std/Nat/to_str(two))\n");
     let refused = module.replace("    2;", "    true;");
     write(&root, "both.crs", &program);
@@ -1112,7 +1112,7 @@ fn a_file_edited_from_a_program_into_a_module_and_back_is_judged_as_its_text_say
 fn a_program_is_compiled_over_the_module_its_file_held() {
     let root = Temporary::new("wonder", "loose-turned");
     let file = root.join("turned.crs");
-    let module = "use /std/{Nat}\n\npub let one: Nat =\n    1;\n";
+    let module = "use /std/{Nat}\n\npub def one: Nat =\n    1;\n";
     write(&root, "turned.crs", module);
     let session = Session::default();
     let held = Overlay::default();

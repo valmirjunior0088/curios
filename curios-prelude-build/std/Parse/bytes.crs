@@ -10,7 +10,7 @@ satisfy Input(Bytes) {
 }
 
 --- The position past `at`, which holds a byte: still within the input.
-let step(
+def step(
     @input: Bytes,
     at: Pos(Bytes, input),
     ok: Holds(at.offset < Bytes/length(input)),
@@ -18,7 +18,7 @@ let step(
     At { offset = at.offset + 1, holds = ok };
 
 --- The next byte; declines at the end of the input.
-pub let byte() -> Parse(Bytes, Byte) =>
+pub def byte() -> Parse(Bytes, Byte) =>
     Of {
         run(input, at) =>
             match Bool/holds(at.offset < Bytes/length(input))
@@ -27,7 +27,7 @@ pub let byte() -> Parse(Bytes, Byte) =>
             end };
 
 -- The next byte when `pred` accepts it, and otherwise `message`, at the byte refused rather than past it, so `or` weighs it against a sibling that stopped there too.
-let byte_where(pred: (Byte) -> Bool, message: Str) -> Parse(Bytes, Byte) =>
+def byte_where(pred: (Byte) -> Bool, message: Str) -> Parse(Bytes, Byte) =>
     Of {
         run(input, at) =>
             match Bool/holds(at.offset < Bytes/length(input))
@@ -41,11 +41,11 @@ let byte_where(pred: (Byte) -> Bool, message: Str) -> Parse(Bytes, Byte) =>
             end };
 
 --- The next byte when `pred` accepts it; declines otherwise, consuming nothing.
-pub let byte_if(pred: (Byte) -> Bool) -> Parse(Bytes, Byte) =>
+pub def byte_if(pred: (Byte) -> Bool) -> Parse(Bytes, Byte) =>
     byte_where(pred, "unexpected byte");
 
 --- The next byte without consuming it; declines at the end of the input.
-pub let peek_byte() -> Parse(Bytes, Byte) =>
+pub def peek_byte() -> Parse(Bytes, Byte) =>
     Of {
         run(input, at) =>
             match Bool/holds(at.offset < Bytes/length(input))
@@ -54,10 +54,10 @@ pub let peek_byte() -> Parse(Bytes, Byte) =>
             end };
 
 --- The next byte without consuming it, or `none` at the end of the input.
-pub let peek() -> Parse(Bytes, Option(Byte)) =>
+pub def peek() -> Parse(Bytes, Option(Byte)) =>
     Parse/or(Parse/map(peek_byte(), (b) => Option/some(b)), Parse/pure(Option/none()));
 
-let byte_spelling(b: Byte) -> Str =>
+def byte_spelling(b: Byte) -> Str =>
     let numbered = Str/concat("byte ", Nat/to_str(Byte/to_nat(b)));
     match Char/try_of_ascii(b)
     | some(c), Nat/in_range(Byte/to_nat(b), '!', '~') => Fmt/render("'%'")(c)
@@ -65,11 +65,11 @@ let byte_spelling(b: Byte) -> Str =>
     end;
 
 --- The byte `expected`; declines on any other.
-pub let expect(expected: Byte) -> Parse(Bytes, Byte) =>
+pub def expect(expected: Byte) -> Parse(Bytes, Byte) =>
     byte_where((b) => b == expected, Str/concat("expected ", byte_spelling(expected)));
 
 --- The position past `lit` read from `at`, byte by byte, or `none` where the input is not it.
-let literal_past(@input: Bytes, lit: Bytes, at: Pos(Bytes, input)) -> Option(Pos(Bytes, input)) =>
+def literal_past(@input: Bytes, lit: Bytes, at: Pos(Bytes, input)) -> Option(Pos(Bytes, input)) =>
     match lit
     | 0x[] => Option/some(at)
     | 0x[h, ..t] =>
@@ -80,7 +80,7 @@ let literal_past(@input: Bytes, lit: Bytes, at: Pos(Bytes, input)) -> Option(Pos
     end;
 
 --- The bytes of `lit`, exactly; declines on anything else.
-pub let literal(lit: Str) -> Parse(Bytes, {}) =>
+pub def literal(lit: Str) -> Parse(Bytes, {}) =>
     let message = Fmt/render("expected \"%\"")(lit);
     Of {
         run(_, at) =>
@@ -90,14 +90,14 @@ pub let literal(lit: Str) -> Parse(Bytes, {}) =>
             end };
 
 --- `taken` and how many bytes at the front of `rest` `pred` accepts: a walk over the bytes it reads, which stops at the first one refused.
-let leading(rest: Bytes, pred: (Byte) -> Bool, taken: Nat) -> Nat =>
+def leading(rest: Bytes, pred: (Byte) -> Bool, taken: Nat) -> Nat =>
     match rest
     | 0x[h, ..t], pred(h) => leading(t, pred, taken + 1)
     | _ => taken
     end;
 
 --- The bytes `leading` counts lie within what it read.
-let leading_within(
+def leading_within(
     rest: Bytes,
     pred: (Byte) -> Bool,
     taken: Nat,
@@ -112,7 +112,7 @@ let leading_within(
     end;
 
 --- The longest run of bytes `pred` accepts, possibly empty.
-pub let take_while(pred: (Byte) -> Bool) -> Parse(Bytes, Bytes) =>
+pub def take_while(pred: (Byte) -> Bool) -> Parse(Bytes, Bytes) =>
     Of {
         run(input, at) =>
             let rest = Bytes/drop(input, at.offset, @at.holds);
@@ -124,7 +124,7 @@ pub let take_while(pred: (Byte) -> Bool) -> Parse(Bytes, Bytes) =>
                 Bytes/slice(input, at.offset, taken))) };
 
 --- Everything from the current position to the end of the input.
-pub let rest() -> Parse(Bytes, Bytes) =>
+pub def rest() -> Parse(Bytes, Bytes) =>
     Of {
         run(input, at) =>
             Result/success((
@@ -132,7 +132,7 @@ pub let rest() -> Parse(Bytes, Bytes) =>
                 Bytes/drop(input, at.offset, @at.holds))) };
 
 --- The next `n` bytes; declines where fewer are left, consuming nothing: `rest` is the parser that takes what remains.
-pub let take(n: Nat) -> Parse(Bytes, Bytes) =>
+pub def take(n: Nat) -> Parse(Bytes, Bytes) =>
     Of {
         run(input, at) =>
             match Bool/holds(at.offset + n <= Bytes/length(input))

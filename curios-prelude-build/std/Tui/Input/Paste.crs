@@ -28,7 +28,7 @@ satisfy Spell(Paste) {
 }
 
 --- `told` taken into what a program holds of the paste in progress, for one that wants its pastes whole: what it then holds, `none` outside a paste, and the paste's bytes where `told` ended it. A paste that is cut is dropped, as is a piece of one whose beginning was not taken in.
-pub let gathered(held: Option(Bytes), told: Paste) -> {held: Option(Bytes), whole: Option(Bytes)} =>
+pub def gathered(held: Option(Bytes), told: Paste) -> {held: Option(Bytes), whole: Option(Bytes)} =>
     match told
     | begun() => (held = Option/some(0x[]), whole = Option/none())
     | piece(bytes) =>

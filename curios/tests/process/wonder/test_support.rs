@@ -39,7 +39,7 @@ pub fn project(name: &str) -> Temporary {
     write(
         &root,
         "util.crs",
-        "pub let word: /std/Str =\n    \"placed\";\n",
+        "pub def word: /std/Str =\n    \"placed\";\n",
     );
     write(&root, "app.crs", "/std/print(/app/util/word)\n");
     root

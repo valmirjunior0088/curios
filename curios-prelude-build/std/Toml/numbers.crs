@@ -1,27 +1,27 @@
 use /std/{Nat, Int, Flt, Bool, Char, Str, Option, Parse, Toml}
 
-let dec_digit(c: Char) -> Option(Nat) =>
+def dec_digit(c: Char) -> Option(Nat) =>
     match Nat/in_range(c.code, '0', '9')
     | true => Option/some(c.code - '0')
     | false => Option/none()
     end;
 
-let hex_digit(c: Char) -> Option(Nat) =>
+def hex_digit(c: Char) -> Option(Nat) =>
     Option/map(Char/try_to_hex_digit(c), (digit) => digit.number);
 
-let oct_digit(c: Char) -> Option(Nat) =>
+def oct_digit(c: Char) -> Option(Nat) =>
     match Nat/in_range(c.code, '0', '7')
     | true => Option/some(c.code - '0')
     | false => Option/none()
     end;
 
-let bin_digit(c: Char) -> Option(Nat) =>
+def bin_digit(c: Char) -> Option(Nat) =>
     match Nat/in_range(c.code, '0', '1')
     | true => Option/some(c.code - '0')
     | false => Option/none()
     end;
 
-let magnitude_stop(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
+def magnitude_stop(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
     match
     | pend => Parse/commit(Parse/fail("malformed underscore"))
     | seen => Parse/pure(acc)
@@ -29,11 +29,11 @@ let magnitude_stop(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
     end;
 
 --- The largest magnitude a TOML integer has: `2⁶³`, which only the most negative 64-bit integer reaches. TOML 1.0 asks for every 64-bit signed integer and an error past them; a magnitude is refused at the digit that passes this, so a longer numeral is never read to its end.
-let magnitude_limit: Nat =
+def magnitude_limit: Nat =
     9223372036854775808;
 
 -- `magnitude` past the digits `acc` holds: `seen` says whether one was read, and `pend` whether an underscore was last.
-let magnitude_from(
+def magnitude_from(
     radix: Nat,
     digit_of: (Char) -> Option(Nat),
     acc: Nat,
@@ -65,10 +65,10 @@ let magnitude_from(
         end
     end;
 
-let magnitude(radix: Nat, digit_of: (Char) -> Option(Nat)) -> Parse(Str, Nat) =>
+def magnitude(radix: Nat, digit_of: (Char) -> Option(Nat)) -> Parse(Str, Nat) =>
     magnitude_from(radix, digit_of, 0, false, false);
 
-let leading_zero() -> Parse(Str, Bool) =>
+def leading_zero() -> Parse(Str, Bool) =>
     Parse/lookahead(
         Parse/or(
             Parse/map(
@@ -78,17 +78,17 @@ let leading_zero() -> Parse(Str, Bool) =>
                 (_) => true),
             Parse/pure(false)));
 
-let sign() -> Parse(Str, {Bool, Bool}) =>
+def sign() -> Parse(Str, {Bool, Bool}) =>
     let s = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     match s
     | some(c) => Parse/pure((c == '-', true))
     | none() => Parse/pure((false, false))
     end;
 
-let is_radix_marker(c: Char) -> Bool =>
+def is_radix_marker(c: Char) -> Bool =>
     match c | 'x' | 'o' | 'b' => true | _ => false end;
 
-let prefixed() -> Parse(Str, Nat) =>
+def prefixed() -> Parse(Str, Nat) =>
     let _ = Parse/str/expect('0')!;
     let marker = Parse/str/char()!;
     match marker
@@ -99,18 +99,18 @@ let prefixed() -> Parse(Str, Nat) =>
     end;
 
 --- Refuse a leading zero past the digits it opens. Its callers commit to the refusal: a date or a time was offered the same digits first and declined, so what is left is a number written with a leading zero, and the reason is not one a later alternative may displace.
-let refuse_leading_zero(@A: Type) -> Parse(Str, A) =>
+def refuse_leading_zero(@A: Type) -> Parse(Str, A) =>
     let _ = Parse/str/take_while((c) => Char/is_ascii_digit(c) || c == '_')!;
     Parse/fail("leading zero");
 
-let decimal() -> Parse(Str, Nat) =>
+def decimal() -> Parse(Str, Nat) =>
     let leading = leading_zero()!;
     match leading
     | true => Parse/commit(refuse_leading_zero())
     | false => magnitude(10, dec_digit)
     end;
 
-let int_magnitude(signed: Bool) -> Parse(Str, Nat) =>
+def int_magnitude(signed: Bool) -> Parse(Str, Nat) =>
     match signed
     | true => decimal()
     | false =>
@@ -122,7 +122,7 @@ let int_magnitude(signed: Bool) -> Parse(Str, Nat) =>
     end;
 
 --- An integer in any of the bases TOML writes, refused past the range an `Int` holds.
-pub let int_value() -> Parse(Str, Toml) =>
+pub def int_value() -> Parse(Str, Toml) =>
     let (negative, signed) = sign()!;
     let mag = int_magnitude(signed)!;
     -- `magnitude` already refused past `2⁶³`, the most negative integer's magnitude and one past the most positive's.
@@ -132,7 +132,7 @@ pub let int_value() -> Parse(Str, Toml) =>
     | _ => Parse/pure(Toml/int(Int/of_nat(mag)))
     end;
 
-let digit_run_stop(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
+def digit_run_stop(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
     match
     | pend => Parse/commit(Parse/fail("malformed underscore"))
     | seen => Parse/pure(())
@@ -140,7 +140,7 @@ let digit_run_stop(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
     end;
 
 -- Past a run of digits, each `_` in it between two of them: `seen` says whether a digit was read, and `pend` whether an underscore was last.
-let digit_run_from(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
+def digit_run_from(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
     let next = Parse/str/peek()!;
     match next
     | none() => digit_run_stop(seen, pend)
@@ -161,13 +161,13 @@ let digit_run_from(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
     end;
 
 --- The digits of a run, its underscores left out.
-let flt_digits() -> Parse(Str, Str) =>
+def flt_digits() -> Parse(Str, Str) =>
     let run = Parse/lookahead(Parse/str/take_while((c) => Char/is_ascii_digit(c) || c == '_'))!;
     let () = digit_run_from(false, false)!;
     Parse/pure(Str/replace(run, "_", ""));
 
 --- A float's named values, `inf` and `nan`, under either sign.
-pub let flt_special() -> Parse(Str, Toml) =>
+pub def flt_special() -> Parse(Str, Toml) =>
     let (negative, _) = sign()!;
     Parse/or(
         Parse/map(
@@ -178,20 +178,20 @@ pub let flt_special() -> Parse(Str, Toml) =>
             (()) => Toml/flt(match negative | true => -nan.0 | false => +nan.0 end)));
 
 --- A fraction as `Flt/try_of_str` reads one, or nothing where no point is written.
-let frac_part() -> Parse(Str, Str) =>
+def frac_part() -> Parse(Str, Str) =>
     let dot = Parse/optional(Parse/str/expect('.'))!;
     match dot
     | none() => Parse/pure("")
     | some(_) => Parse/commit(Parse/map(flt_digits(), (digits) => Str/concat(".", digits)))
     end;
 
-let exp_fields() -> Parse(Str, Str) =>
+def exp_fields() -> Parse(Str, Str) =>
     let (negative, _) = sign()!;
     let digits = flt_digits()!;
     Parse/pure(Str/concat(match negative | true => "e-" | false => "e" end, digits));
 
 --- An exponent as `Flt/try_of_str` reads one, or nothing where none is written.
-let exp_part() -> Parse(Str, Str) =>
+def exp_part() -> Parse(Str, Str) =>
     let marker = Parse/optional(Parse/str/char_if((c) => c == 'e' || c == 'E'))!;
     match marker
     | none() => Parse/pure("")
@@ -199,7 +199,7 @@ let exp_part() -> Parse(Str, Str) =>
     end;
 
 --- A float written out: digits, an optional fraction and an optional exponent, with a leading zero refused.
-pub let flt_number() -> Parse(Str, Toml) =>
+pub def flt_number() -> Parse(Str, Toml) =>
     let (negative, _) = sign()!;
     let leading = leading_zero()!;
     match leading

@@ -6,7 +6,7 @@ use /std/internal/{Status}
 foreign dns_lookup(Bytes, Nat) -> {status: Nat, addresses: List(Bytes)};
 
 --- Every address `host` resolves to, with `port`, as the socket operations take them and in the order to try them: IPv6 and IPv4 in turn, each in the system's order, `first` being the one the system puts first and `rest` those after it. The lookup waits by suspending. A name that resolves to no address names nothing a socket can reach, and is `not_found`; one the resolver could not look up is `lookup_failed`.
-pub let resolve_each(
+pub def resolve_each(
     host: Str,
     port: Port,
 ) -> Io/Try(Io/Error, {first: Bytes, rest: List(Bytes)}) =>
@@ -18,6 +18,6 @@ pub let resolve_each(
     end;
 
 --- The first address `host` resolves to, with `port`: what a listener binds.
-pub let resolve(host: Str, port: Port) -> Io/Try(Io/Error, Bytes) =>
+pub def resolve(host: Str, port: Port) -> Io/Try(Io/Error, Bytes) =>
     let found = resolve_each(host, port)!;
     Io/Try/pure(found.first);

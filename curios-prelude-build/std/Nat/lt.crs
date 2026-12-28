@@ -2,9 +2,9 @@ use /std/{Nat, Bool}
 use /std/Bool/{Holds}
 
 --- `a` is below `b`: its successor is at most `b`. What `<` and `>` read through `Cmp`, so a strict bound is a loose one with its lesser side's successor.
-pub let lt(a: Nat, b: Nat) -> Bool =>
+pub def lt(a: Nat, b: Nat) -> Bool =>
     Nat/le(a + 1, b);
 
 --- A strict bound composed with a loose one stays strict.
-pub let of_lt_le(a: Nat, b: Nat, c: Nat, p: Holds(a < b), q: Holds(b <= c)) -> Holds(a < c) =>
+pub def of_lt_le(a: Nat, b: Nat, c: Nat, p: Holds(a < b), q: Holds(b <= c)) -> Holds(a < c) =>
     Nat/le/trans(p, q);

@@ -3,7 +3,7 @@ induct /Box: Type
 | box({#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType})
 end
 
-let /g: (
+def /g: (
     n: #NatType,
     u: (#NatType) -> #NatType,
 ) -> {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType} =
@@ -26,7 +26,7 @@ let /g: (
                 end);
 
 #{rec = /spin, proof = true}
-let /spin: (n: #NatType) -> /sys/Bool/False =
+def /spin: (n: #NatType) -> /sys/Bool/False =
     (n: #NatType) =>
         (
             #{

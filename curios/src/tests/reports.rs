@@ -69,15 +69,15 @@ fn a_witness_refusal_is_located_at_its_concept_application() {
 fn an_operations_bound_is_reported_at_the_operation_inside_a_chain() {
     for (source, place) in [
         (
-            "use /std/{Bool, Nat}\nlet f(x: Nat) -> Bool =>\n    10 / x > 1;\n/std/print(\"no\")\n",
+            "use /std/{Bool, Nat}\ndef f(x: Nat) -> Bool =>\n    10 / x > 1;\n/std/print(\"no\")\n",
             "│  3 │     10 / x > 1;\n│    │     ^^^^^^",
         ),
         (
-            "use /std/{Bool, Nat}\nlet f(x: Nat) -> Bool =>\n    1 < 10 / x;\n/std/print(\"no\")\n",
+            "use /std/{Bool, Nat}\ndef f(x: Nat) -> Bool =>\n    1 < 10 / x;\n/std/print(\"no\")\n",
             "│  3 │     1 < 10 / x;\n│    │         ^^^^^^",
         ),
         (
-            "use /std/{Nat}\nlet f(x: Nat) -> Nat =>\n    10 / x;\n/std/print(\"no\")\n",
+            "use /std/{Nat}\ndef f(x: Nat) -> Nat =>\n    10 / x;\n/std/print(\"no\")\n",
             "│  3 │     10 / x;\n│    │     ^^^^^^",
         ),
     ] {
@@ -95,12 +95,12 @@ fn an_operations_bound_is_reported_at_the_operation_inside_a_chain() {
 fn an_evaluation_cycle_reads_alike_whichever_stage_meets_it() {
     for (source, place) in [
         (
-            "use /std/Bool/{True}\nlet v: True = v;\n/std/print(\"\")\n",
-            "│  2 │ let v: True = v;\n│    │               ^",
+            "use /std/Bool/{True}\ndef v: True = v;\n/std/print(\"\")\n",
+            "│  2 │ def v: True = v;\n│    │               ^",
         ),
         (
-            "use /std/{Nat}\nlet v: Nat = v;\n/std/print(Nat/to_str(v))\n",
-            "│  2 │ let v: Nat = v;\n│    │              ^\n│\n└─ [error] 2:14",
+            "use /std/{Nat}\ndef v: Nat = v;\n/std/print(Nat/to_str(v))\n",
+            "│  2 │ def v: Nat = v;\n│    │              ^\n│\n└─ [error] 2:14",
         ),
     ] {
         let report = error(source);
@@ -121,19 +121,19 @@ fn an_evaluation_cycle_reads_alike_whichever_stage_meets_it() {
 fn an_evaluation_cycle_through_a_call_says_that_the_call_runs_first() {
     for (source, words, shown) in [
         (
-            "use /std/{Nat}\nlet apply(g: () -> Nat) -> Nat => g() + 1;\nlet looped: Nat = apply(() => looped);\n/std/print(Nat/to_str(looped))\n",
+            "use /std/{Nat}\ndef apply(g: () -> Nat) -> Nat => g() + 1;\ndef looped: Nat = apply(() => looped);\n/std/print(Nat/to_str(looped))\n",
             "evaluation cycle\n│  `looped` evaluates itself through a call to a function written in place as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda that nothing calls until the value exists\n",
-            "│  3 │ let looped: Nat = apply(() => looped);\n│    │                         ^^^^^^^^^^^^\n│\n├─ the function is written here; 3:25\n",
+            "│  3 │ def looped: Nat = apply(() => looped);\n│    │                         ^^^^^^^^^^^^\n│\n├─ the function is written here; 3:25\n",
         ),
         (
-            "use /std/{Nat}\nlet apply(g: () -> Nat) -> Nat => g() + 1;\nlet thunk() -> Nat => looped;\nlet looped: Nat = apply(thunk);\n/std/print(Nat/to_str(looped))\n",
+            "use /std/{Nat}\ndef apply(g: () -> Nat) -> Nat => g() + 1;\ndef thunk() -> Nat => looped;\ndef looped: Nat = apply(thunk);\n/std/print(Nat/to_str(looped))\n",
             "evaluation cycle\n│  `looped` evaluates itself through a call to `thunk` as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda that nothing calls until the value exists\n",
-            "│  4 │ let looped: Nat = apply(thunk);\n│    │                   ^^^^^^^^^^^^\n│\n└─ [error] 4:19",
+            "│  4 │ def looped: Nat = apply(thunk);\n│    │                   ^^^^^^^^^^^^\n│\n└─ [error] 4:19",
         ),
         (
-            "use /std/{Nat}\nlet f() -> Nat => b;\nlet g() -> Nat => a;\nlet a: Nat = f() + 1;\nlet b: Nat = g() + 1;\n/std/print(Nat/to_str(a))\n",
+            "use /std/{Nat}\ndef f() -> Nat => b;\ndef g() -> Nat => a;\ndef a: Nat = f() + 1;\ndef b: Nat = g() + 1;\n/std/print(Nat/to_str(a))\n",
             "evaluation cycle\n│  `a` and `b` evaluate each other through calls to `f` and `g` as they are initialized\n│  those calls run before the values exist\n│  values may mention one another only under a lambda that nothing calls until they exist\n",
-            "│  4 │ let a: Nat = f() + 1;\n│    │              ^^^^^^^\n│\n└─ [error] 4:14",
+            "│  4 │ def a: Nat = f() + 1;\n│    │              ^^^^^^^\n│\n└─ [error] 4:14",
         ),
     ] {
         let report = error(source);
@@ -148,15 +148,15 @@ fn a_goal_stands_where_its_question_mark_was_written() {
     for (declared, written) in [
         (
             "",
-            "let twice(a: Nat) -> Nat => /std/ops/Add/add(@Nat, a, ?);",
+            "def twice(a: Nat) -> Nat => /std/ops/Add/add(@Nat, a, ?);",
         ),
         (
             "",
-            "let half(a: Nat) -> Nat => match a > 0 | true => /std/ops/Div/div(@Nat, a, a, @?) | false => 0 end;",
+            "def half(a: Nat) -> Nat => match a > 0 | true => /std/ops/Div/div(@Nat, a, a, @?) | false => 0 end;",
         ),
         (
             "struct Pair(A: Type, B: Type): Type { fst: A, snd: B }",
-            "let first(a: Nat) -> Nat => let p: Pair(?, Nat) = Pair { fst = a, snd = a }; p.fst;",
+            "def first(a: Nat) -> Nat => let p: Pair(?, Nat) = Pair { fst = a, snd = a }; p.fst;",
         ),
     ] {
         let report = error(&fill!(
@@ -178,21 +178,21 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
     for (source, words, place) in [
         // Repeated field.
         (
-            "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\nlet p: Point = Point { x = 1, x = 2, y = 3 };\n/std/print(\"\")\n",
+            "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\ndef p: Point = Point { x = 1, x = 2, y = 3 };\n/std/print(\"\")\n",
             "repeated field\n│  `x` is written twice\n│  the fields of `Point` are written in their order, each once\n│  order: `x`, `y`\n",
-            "│  3 │ let p: Point = Point { x = 1, x = 2, y = 3 };\n│    │                               ^",
+            "│  3 │ def p: Point = Point { x = 1, x = 2, y = 3 };\n│    │                               ^",
         ),
         // Field out of order.
         (
-            "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\nlet p: Point = Point { y = 2, x = 1 };\n/std/print(\"\")\n",
+            "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\ndef p: Point = Point { y = 2, x = 1 };\n/std/print(\"\")\n",
             "field out of order\n│  `x` is written after a field declared after it\n│  the fields of `Point` are written in their order, each once\n│  order: `x`, `y`\n",
-            "│  3 │ let p: Point = Point { y = 2, x = 1 };\n│    │                               ^",
+            "│  3 │ def p: Point = Point { y = 2, x = 1 };\n│    │                               ^",
         ),
         // Mark mismatch.
         (
-            "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\nlet p: Point = Point { @x = 1, y = 2 };\n/std/print(\"\")\n",
+            "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\ndef p: Point = Point { @x = 1, y = 2 };\n/std/print(\"\")\n",
             "mark mismatch\n│  `x` is a plain field of `Point`\n│  a plain field is written with no mark\n│  write it `x = ...`\n",
-            "│  3 │ let p: Point = Point { @x = 1, y = 2 };\n│    │                         ^",
+            "│  3 │ def p: Point = Point { @x = 1, y = 2 };\n│    │                         ^",
         ),
         // Method count mismatch.
         (
@@ -208,7 +208,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         ),
         // Type mismatch between a premise's operator and the carrier's own function, written apart.
         (
-            "use /std/{Nat, Eq}\nuse /std/ops/{Add}\npub let which(use Add(Nat), a: Nat, b: Nat) -> Eq()(a + b, Nat/add(a, b)) => Eq/refl();\n/std/print(\"\")\n",
+            "use /std/{Nat, Eq}\nuse /std/ops/{Add}\npub def which(use Add(Nat), a: Nat, b: Nat) -> Eq()(a + b, Nat/add(a, b)) => Eq/refl();\n/std/print(\"\")\n",
             "type mismatch\n│  inferred: `Eq(@Nat)(a + b, a + b)`\n│  expected: `Eq(@Nat)(a + b, Nat/add(a, b))`\n",
             "Eq/refl();",
         ),
@@ -220,105 +220,105 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         ),
         // Type mismatch at a bang.
         (
-            "use /std/{Nat, Io}\nlet both() -> Io({}) =>\n    let x = 1!;\n    Io/pure(());\nboth()\n",
+            "use /std/{Nat, Io}\ndef both() -> Io({}) =>\n    let x = 1!;\n    Io/pure(());\nboth()\n",
             "type mismatch\n│  inferred: `Nat`\n│  expected: `Io(?)`\n",
             "│  3 │     let x = 1!;\n│    │             ^",
         ),
         // Undetermined type.
         (
-            "use /std/{Io, Str, Bool, Nat}\nconcept Joint(T: Type, R: Type): Type {\n    run(T) -> Io(R),\n}\nsatisfy (@A: Type, @B: Type, @C: Type) -> Joint({Io(A), Io(B), Io(C)}, {A, B, C}) {\n    run(t) =>\n        let (x, (y, z)) = Io/both(t.0, Io/both(t.1, t.2))!;\n        Io/pure((x, y, z)),\n}\nlet all_of(@T: Type, @R: Type, use Joint(T, R), actions: T) -> Io(R) =>\n    Joint/run(actions);\nlet execute() -> Io({}) =>\n    let (n, s, b) = all_of((Io/pure(7), Io/pure(\"seven\"), Io/pure(true)))!;\n    Io/pure(());\nexecute()\n",
+            "use /std/{Io, Str, Bool, Nat}\nconcept Joint(T: Type, R: Type): Type {\n    run(T) -> Io(R),\n}\nsatisfy (@A: Type, @B: Type, @C: Type) -> Joint({Io(A), Io(B), Io(C)}, {A, B, C}) {\n    run(t) =>\n        let (x, (y, z)) = Io/both(t.0, Io/both(t.1, t.2))!;\n        Io/pure((x, y, z)),\n}\ndef all_of(@T: Type, @R: Type, use Joint(T, R), actions: T) -> Io(R) =>\n    Joint/run(actions);\ndef execute() -> Io({}) =>\n    let (n, s, b) = all_of((Io/pure(7), Io/pure(\"seven\"), Io/pure(true)))!;\n    Io/pure(());\nexecute()\n",
             "undetermined type\n│  a tuple pattern of 3 fields takes apart a value whose type is not known here\n│  write the type where the value is bound, `let x: {A, B} = ...;`, and take `x` apart\n",
             "│  13 │     let (n, s, b) = all_of((Io/pure(7), Io/pure(\"seven\"), Io/pure(true)))!;\n│     │         ^^^^^^^^^",
         ),
         // Declaration cycle.
         (
-            "induct Tree: Type | leaf() | node(Forest) end\nlet Forest: Type = Tree;\n/std/print(\"\")\n",
+            "induct Tree: Type | leaf() | node(Forest) end\ndef Forest: Type = Tree;\n/std/print(\"\")\n",
             "declaration cycle\n│  `Tree` and `Forest` need one another\n│  each reads another before it can be checked, so none can be first\n│  `Tree` names `Forest`\n│  `Forest` names `Tree`\n│  definitions and witnesses may need one another, and so may types of one kind\n│  a type and a definition or a witness may not, and neither may types of two kinds\n",
-            "│  2 │ let Forest: Type = Tree;\n│    │     ^^^^^^",
+            "│  2 │ def Forest: Type = Tree;\n│    │     ^^^^^^",
         ),
         // Undischarged bound under guards.
         (
-            "use /std/{Nat, List}\nlet pick(xs: List(Nat), i: Nat) -> Nat =>\n    match i <= List/length(xs) | true => List/get(xs, i) | false => 0 end;\n/std/print(\"\")\n",
+            "use /std/{Nat, List}\ndef pick(xs: List(Nat), i: Nat) -> Nat =>\n    match i <= List/length(xs) | true => List/get(xs, i) | false => 0 end;\n/std/print(\"\")\n",
             "undischarged bound\n│  the bound `ok` of `List/get` was not discharged\n│  nothing discharged `/std/Bool/Holds(i < List/length(xs))`\n│  it does not follow from the facts in scope:\n│    a guard, `i <= List/length(xs)`\n│  it fails at `i = 0`, `List/length(xs) = 0`\n│  guard the call with `i < List/length(xs)`\n│  or supply it explicitly, `List/get(@...)`\n",
             "│  3 │     match i <= List/length(xs) | true => List/get(xs, i) | false => 0 end;\n│    │                                          ^^^^^^^^^^^^^^^",
         ),
         // Undischarged bound of an operator.
         (
-            "use /std/{Nat}\nlet share(total: Nat, people: Nat) -> Nat => total / people;\n/std/print(\"\")\n",
+            "use /std/{Nat}\ndef share(total: Nat, people: Nat) -> Nat => total / people;\n/std/print(\"\")\n",
             "undischarged bound\n│  the bound of the `/` operator was not discharged\n│  nothing discharged `/std/ops/Div/Ok(people)`\n│  it fails at `people = 0`\n│  an operator takes no written arguments\n│  guard the operation with `people != 0`\n│  or call `/std/ops/Div/div(@T, a, b, @proof)`\n",
-            "│  2 │ let share(total: Nat, people: Nat) -> Nat => total / people;\n│    │                                              ^^^^^^^^^^^^^^",
+            "│  2 │ def share(total: Nat, people: Nat) -> Nat => total / people;\n│    │                                              ^^^^^^^^^^^^^^",
         ),
         // Undischarged bound over a disequality, written back as the `!=` that elaborates to its negation.
         (
-            "use /std/{Nat}\nuse /std/Bool/{Holds}\nlet needs(b: Nat, @_: Holds(b != 0)) -> Nat => b;\nlet call(b: Nat) -> Nat => needs(b);\n/std/print(\"\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\ndef needs(b: Nat, @_: Holds(b != 0)) -> Nat => b;\ndef call(b: Nat) -> Nat => needs(b);\n/std/print(\"\")\n",
             "undischarged bound\n│  the bound of `needs` was not discharged\n│  nothing discharged `Holds(b != 0)`\n│  it fails at `b = 0`\n│  guard the call with `b != 0`\n│  or supply it explicitly, `needs(@...)`\n",
-            "│  4 │ let call(b: Nat) -> Nat => needs(b);\n│    │                            ^^^^^^^^",
+            "│  4 │ def call(b: Nat) -> Nat => needs(b);\n│    │                            ^^^^^^^^",
         ),
         // Undischarged bound over `>`, written back as the `<` over the operands swapped that it elaborates to.
         (
-            "use /std/{Nat}\nuse /std/Bool/{Holds}\nlet needs(b: Nat, @_: Holds(b > 3)) -> Nat => b;\nlet call(b: Nat) -> Nat => needs(b);\n/std/print(\"\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\ndef needs(b: Nat, @_: Holds(b > 3)) -> Nat => b;\ndef call(b: Nat) -> Nat => needs(b);\n/std/print(\"\")\n",
             "undischarged bound\n│  the bound of `needs` was not discharged\n│  nothing discharged `Holds(3 < b)`\n│  it fails at `b = 0`\n│  guard the call with `3 < b`\n│  or supply it explicitly, `needs(@...)`\n",
-            "│  4 │ let call(b: Nat) -> Nat => needs(b);\n│    │                            ^^^^^^^^",
+            "│  4 │ def call(b: Nat) -> Nat => needs(b);\n│    │                            ^^^^^^^^",
         ),
         // Undischarged bound over a product, which the search reads as an unknown of its own.
         (
-            "use /std/{Nat}\nuse /std/Bool/{Holds}\nlet small(x: Nat, y: Nat, @_: Holds(x * y <= 10)) -> Nat => x;\nlet call(x: Nat, y: Nat) -> Nat => small(x, y);\n/std/print(\"\")\n",
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\ndef small(x: Nat, y: Nat, @_: Holds(x * y <= 10)) -> Nat => x;\ndef call(x: Nat, y: Nat) -> Nat => small(x, y);\n/std/print(\"\")\n",
             "undischarged bound\n│  the bound of `small` was not discharged\n│  nothing discharged `Holds(x * y <= 10)`\n│  the search finds no proof, and no values under which it fails\n│  it reads a product of unknowns as an unknown of its own\n│  supply it explicitly, `small(@...)`\n",
-            "│  4 │ let call(x: Nat, y: Nat) -> Nat => small(x, y);\n│    │                                    ^^^^^^^^^^^",
+            "│  4 │ def call(x: Nat, y: Nat) -> Nat => small(x, y);\n│    │                                    ^^^^^^^^^^^",
         ),
         // Argument count mismatch.
         (
-            "use /std/{Nat}\nlet double(n: Nat) -> Nat => n + n;\nlet four: Nat = double(1, 2);\n/std/print(\"\")\n",
+            "use /std/{Nat}\ndef double(n: Nat) -> Nat => n + n;\ndef four: Nat = double(1, 2);\n/std/print(\"\")\n",
             "argument count mismatch\n│  written: 2\n│  `double` takes 1 argument\n",
-            "│  3 │ let four: Nat = double(1, 2);\n│    │                 ^^^^^^^^^^^^",
+            "│  3 │ def four: Nat = double(1, 2);\n│    │                 ^^^^^^^^^^^^",
         ),
         // Argument count mismatch of too few, which says what was left out.
         (
-            "use /std/{Nat}\nlet area(width: Nat, height: Nat) -> Nat => width * height;\nlet wide: Nat = area(3);\n/std/print(\"\")\n",
+            "use /std/{Nat}\ndef area(width: Nat, height: Nat) -> Nat => width * height;\ndef wide: Nat = area(3);\n/std/print(\"\")\n",
             "argument count mismatch\n│  written: 1\n│  `area` takes 2 arguments\n│  missing: `height`\n",
-            "│  3 │ let wide: Nat = area(3);\n│    │                 ^^^^^^^",
+            "│  3 │ def wide: Nat = area(3);\n│    │                 ^^^^^^^",
         ),
         // Surplus member.
         (
-            "use /std/{Nat}\nlet double(n: Nat) -> Nat => n + n;\nlet two: Nat = double(@1);\n/std/print(\"\")\n",
+            "use /std/{Nat}\ndef double(n: Nat) -> Nat => n + n;\ndef two: Nat = double(@1);\n/std/print(\"\")\n",
             "surplus member\n│  `double` takes no `@` argument\n│  write it with no mark\n",
-            "│  3 │ let two: Nat = double(@1);\n│    │                        ^",
+            "│  3 │ def two: Nat = double(@1);\n│    │                        ^",
         ),
         // No witness for a sequenced action.
         (
-            "use /std/{Nat, Io, Option}\nlet wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n/std/print(\"\")\n",
+            "use /std/{Nat, Io, Option}\ndef wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n/std/print(\"\")\n",
             "no witness\n│  wanted: `/std/ops/Monad/Lift(Io, Option)`\n│  needed to sequence an `Io` action in this `Option` region\n│  a region whose own type is `Io` sequences it\n",
-            "│  2 │ let wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n│    │                                      ^^^^^^^^^^",
+            "│  2 │ def wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n│    │                                      ^^^^^^^^^^",
         ),
         // An action of another monad where no `!` runs it, between two an edge joins.
         (
-            "use /std/{Io, Test}\nlet wrap(a: Io({})) -> Test({}) => a;\n/std/print(\"\")\n",
+            "use /std/{Io, Test}\ndef wrap(a: Io({})) -> Test({}) => a;\n/std/print(\"\")\n",
             "monad mismatch\n│  action: `Io({})`\n│  expected: `Test({})`\n│  an action of another monad is embedded only where a `!` runs it\n│  write `Monad/lift(action)` to embed it here\n│  which resolves the declared edge, or reports the one to declare\n",
-            "│  2 │ let wrap(a: Io({})) -> Test({}) => a;\n│    │                                    ^",
+            "│  2 │ def wrap(a: Io({})) -> Test({}) => a;\n│    │                                    ^",
         ),
         // An action that may fail where one that cannot is expected, which no edge joins.
         (
-            "use /std/{Str, Result, Io}\nlet wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n/std/print(\"\")\n",
+            "use /std/{Str, Result, Io}\ndef wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n/std/print(\"\")\n",
             "monad mismatch\n│  action: `Io/Try(Str, {})`\n│  expected: `Io({})`\n│  `Io/Try/run` makes it an `Io(Result(Str, {}))`\n",
-            "│  2 │ let wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n│    │                                           ^",
+            "│  2 │ def wrap(t: Io/Try(Str, {})) -> Io({}) => t;\n│    │                                           ^",
         ),
         // A run between single quotes.
         (
-            "use /std/{Str}\nlet s: Str = 'hello';\n/std/print(s)\n",
+            "use /std/{Str}\ndef s: Str = 'hello';\n/std/print(s)\n",
             "syntax error\n│  a character literal holds one character\n│  a string is written between double quotes, `\"...\"`\n",
-            "│  2 │ let s: Str = 'hello';\n│    │              ^^",
+            "│  2 │ def s: Str = 'hello';\n│    │              ^^",
         ),
         // No such field.
         (
-            "use /std/{Nat, List}\nlet count(xs: List(Nat)) -> Nat => xs.len();\n/std/print(\"\")\n",
+            "use /std/{Nat, List}\ndef count(xs: List(Nat)) -> Nat => xs.len();\n/std/print(\"\")\n",
             "no such field\n│  `.len` reads a field, and a `List(Nat)` has none\n",
-            "│  2 │ let count(xs: List(Nat)) -> Nat => xs.len();\n│    │                                    ^^^^^^",
+            "│  2 │ def count(xs: List(Nat)) -> Nat => xs.len();\n│    │                                    ^^^^^^",
         ),
         // Unknown field read off a value, told as one a literal writes is.
         (
-            "use /std/{Str, Nat}\nstruct User: Type { name: Str, age: Nat }\nlet shown(user: User) -> Str => user.nmae;\n/std/print(\"\")\n",
+            "use /std/{Str, Nat}\nstruct User: Type { name: Str, age: Nat }\ndef shown(user: User) -> Str => user.nmae;\n/std/print(\"\")\n",
             "unknown field\n│  `User` has no field `nmae`\n│  fields in order: `name`, `age`\n",
-            "│  3 │ let shown(user: User) -> Str => user.nmae;\n│    │                                 ^^^^^^^^^",
+            "│  3 │ def shown(user: User) -> Str => user.nmae;\n│    │                                 ^^^^^^^^^",
         ),
         // Not a concept.
         (
@@ -328,9 +328,9 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         ),
         // Ambiguous witness.
         (
-            "use /std/{Str, Show}\nconcept Pretty(T: Type): Type { use Show(T), }\nconcept Loud(T: Type): Type { use Show(T), }\npub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n/std/print(\"\")\n",
+            "use /std/{Str, Show}\nconcept Pretty(T: Type): Type { use Show(T), }\nconcept Loud(T: Type): Type { use Show(T), }\npub def say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n/std/print(\"\")\n",
             "ambiguous witness\n│  wanted: `Show(T)`\n│  `use Pretty(T)` and `use Loud(T)` both hold it as a superclass, neither nearer than the other\n│  both paths reach `Show(T)`\n",
-            "│  4 │ pub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n│    │                                                                   ^^^^^^^^^^^^",
+            "│  4 │ pub def say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n│    │                                                                   ^^^^^^^^^^^^",
         ),
         // No witness for an argument.
         (
@@ -340,7 +340,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         ),
         // Shape mismatch.
         (
-            "use /std/{Nat}\nlet pick(p: {Nat, Nat}) -> Nat =>\n    match p | (a, b) => a | (a, b, c) => b end;\n/std/print(\"\")\n",
+            "use /std/{Nat}\ndef pick(p: {Nat, Nat}) -> Nat =>\n    match p | (a, b) => a | (a, b, c) => b end;\n/std/print(\"\")\n",
             "shape mismatch\n│  the arms' patterns disagree on shape in one column\n│  one arm takes apart a tuple of 2 fields, another a tuple of 3 fields\n",
             "│  3 │     match p | (a, b) => a | (a, b, c) => b end;\n│    │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -359,7 +359,7 @@ fn a_missing_case_reports_the_facts_it_read_and_none_where_it_read_none() {
         use /std/{Nat}
         use /std/Bool/{Holds}
 
-        let clamp(n: Nat, @q: Holds(n <= 30)) -> Nat =>
+        def clamp(n: Nat, @q: Holds(n <= 30)) -> Nat =>
             match n > 20
             | false => n
             end;
@@ -378,7 +378,7 @@ fn a_missing_case_reports_the_facts_it_read_and_none_where_it_read_none() {
         r#"
         use /std/{Nat, Option}
 
-        let f(o: Option(Nat)) -> Nat =>
+        def f(o: Option(Nat)) -> Nat =>
             match o
             | some(x) => x
             end;
@@ -404,11 +404,11 @@ fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
 
         struct P: Type { x: Nat, y: Nat }
 
-        let k(p: P) -> Nat => match p.x | 3 => 1 | _ => 0 end;
+        def k(p: P) -> Nat => match p.x | 3 => 1 | _ => 0 end;
 
-        let one(n: Nat, @_: Holds(n == 1)) -> Nat => n;
+        def one(n: Nat, @_: Holds(n == 1)) -> Nat => n;
 
-        let shown(p: P, h: Eq()(p.x, 3)) -> Nat =>
+        def shown(p: P, h: Eq()(p.x, 3)) -> Nat =>
             let _: Eq()(match h | refl() => one(k(p)) end, 2) = Eq/refl();
             0;
 
@@ -433,9 +433,9 @@ fn a_report_over_a_nest_of_redexes_grows_by_its_levels() {
             error(&fill!(
                 r#"
                 use /std/{Nat, Bool, Eq}
-                let w(a: Nat) -> Nat => a;
-                let same(@A: Type, a: A) -> A => a;
-                let shown(b: Bool, n: Nat) -> Nat =>
+                def w(a: Nat) -> Nat => a;
+                def same(@A: Type, a: A) -> A => a;
+                def shown(b: Bool, n: Nat) -> Nat =>
                     let _: Eq()(${nested}, 2) = Eq/refl();
                     0;
                 /std/print("ok")
@@ -469,7 +469,7 @@ fn a_report_writes_a_match_by_the_operator_that_unfolds_to_it() {
         let report = error(&fill!(
             r#"
             use /std/{Nat, Bool, List, Eq}
-            let shown(x: Bool, y: Bool, n: Nat, xs: List(Nat)) -> Eq()(${decision}, true) =>
+            def shown(x: Bool, y: Bool, n: Nat, xs: List(Nat)) -> Eq()(${decision}, true) =>
                 Eq/refl();
             /std/print("ok")
             "#,
@@ -503,9 +503,9 @@ fn a_report_names_the_operand_two_conditions_part_at() {
         let report = error(&fill!(
             r#"
             use /std/{Nat, Bool, List, Eq}
-            let every(xs: List(Nat), p: (Nat) -> Bool) -> Bool =>
+            def every(xs: List(Nat), p: (Nat) -> Bool) -> Bool =>
                 match xs | [] => true | [x, ..rest] => p(x) && every(rest, p) end;
-            let shown(a: Nat, b: Nat, c: Nat, p: (Nat) -> Bool) -> Eq()(${left}, ${right}) =>
+            def shown(a: Nat, b: Nat, c: Nat, p: (Nat) -> Bool) -> Eq()(${left}, ${right}) =>
                 Eq/refl();
             /std/print("ok")
             "#,
@@ -523,7 +523,7 @@ fn a_report_says_of_two_numbers_a_law_makes_one_that_a_law_does() {
         error(&fill!(
             r#"
             use /std/{Nat, Int, Eq}
-            let shown(n: Nat, m: Nat, k: Nat, i: Int, f: (Nat) -> Nat) -> Eq()(${left}, ${right}) => Eq/refl();
+            def shown(n: Nat, m: Nat, k: Nat, i: Int, f: (Nat) -> Nat) -> Eq()(${left}, ${right}) => Eq/refl();
             /std/print("ok")
             "#,
             left,
@@ -563,7 +563,7 @@ fn a_type_computed_from_a_number_is_told_of_the_law_its_calls_part_at() {
         fill!(
             r#"
             use /std/{Nat, Eq, List, prove}
-            let S(n: Nat, m: Nat) -> Type => match n | 0 => Nat | _ + 1 => match m | 0 => Nat | _ + 1 => List(Nat) end end;
+            def S(n: Nat, m: Nat) -> Type => match n | 0 => Nat | _ + 1 => match m | 0 => Nat | _ + 1 => List(Nat) end end;
             ${declared}
             /std/print("ok")
             "#,
@@ -574,17 +574,17 @@ fn a_type_computed_from_a_number_is_told_of_the_law_its_calls_part_at() {
 
     for (this, that) in [("a + b, a", "b + a, a"), ("a + b, a + b", "b + a, b + a")] {
         let told = error(&program(&format!(
-            "let used(a: Nat, b: Nat, x: S({this})) -> S({that}) => x;"
+            "def used(a: Nat, b: Nat, x: S({this})) -> S({that}) => x;"
         )));
         assert!(told.contains(law), "{told}");
     }
     let apart = error(&program(
-        "let used(a: Nat, b: Nat, x: S(a + b, a)) -> S(b + a, b) => x;",
+        "def used(a: Nat, b: Nat, x: S(a + b, a)) -> S(b + a, b) => x;",
     ));
     assert!(!apart.contains("by a law"), "{apart}");
     assert_eq!(
         run(&program(
-            "let used(a: Nat, b: Nat, x: S(a + b, a)) -> S(b + a, a) => Eq/subst((n) => S(n, a), prove(), x);"
+            "def used(a: Nat, b: Nat, x: S(a + b, a)) -> S(b + a, a) => Eq/subst((n) => S(n, a), prove(), x);"
         )),
         b"ok"
     );
@@ -598,7 +598,7 @@ fn a_value_is_taken_from_one_number_to_the_other_as_the_report_says() {
             r#"
             use /std/{Nat, Eq, prove}
             use /std/List/{Sized}
-            let carried(n: Nat, m: Nat, v: Sized(Nat, n * m + n)) -> Sized(Nat, n * (m + 1)) => ${body};
+            def carried(n: Nat, m: Nat, v: Sized(Nat, n * m + n)) -> Sized(Nat, n * (m + 1)) => ${body};
             /std/print("ok")
             "#,
             body
@@ -625,7 +625,7 @@ fn a_report_writes_an_operator_anew_under_a_premise() {
         r#"
         use /std/{Nat, Eq}
         use /std/ops/{Mul}
-        let shown(n: Nat, k: (m: Nat, g: (use Mul(Nat)) -> Nat) -> Nat) -> Nat =>
+        def shown(n: Nat, k: (m: Nat, g: (use Mul(Nat)) -> Nat) -> Nat) -> Nat =>
             let _: Eq()(((t: Nat) => k(t, (use _) => t))(n * n), 2) = Eq/refl();
             0;
         /std/print("ok")
@@ -648,9 +648,9 @@ fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
 
         struct P: Type { x: Nat, y: Nat }
 
-        let same(n: Nat, m: Nat, @_: Holds(n == m)) -> Nat => n;
+        def same(n: Nat, m: Nat, @_: Holds(n == m)) -> Nat => n;
 
-        let shown(p: P, q: P, f: (p: P, q: P) -> Eq()(p.x, q.x)) -> Nat =>
+        def shown(p: P, q: P, f: (p: P, q: P) -> Eq()(p.x, q.x)) -> Nat =>
             let _: Eq()(match f(p, q) | refl() => same(p.x, q.x) end, 2) = Eq/refl();
             0;
 
@@ -672,9 +672,9 @@ fn a_report_leaves_out_the_hidden_arguments_a_call_gives_back() {
         use /std/{Nat}
         use /std/Bool/{Holds}
         induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
-        let low(@a: Nat, @b: Nat, _p: Holds(a <= b)) -> Nat => a + b;
-        let less(@a: Nat, @b: Nat, _g: Gap(a - b)) -> Nat => a + b;
-        let used(x: Nat, y: Nat, p: Holds(x <= y), g: Gap(x - y), s: Gap(7)) ->
+        def low(@a: Nat, @b: Nat, _p: Holds(a <= b)) -> Nat => a + b;
+        def less(@a: Nat, @b: Nat, _g: Gap(a - b)) -> Nat => a + b;
+        def used(x: Nat, y: Nat, p: Holds(x <= y), g: Gap(x - y), s: Gap(7)) ->
             {Gap(low(p) * less(g) * less(@9, @2, s)), Gap(1)} =>
             (Gap/gap(low(p)), Gap/gap(2));
         /std/print("no")
@@ -695,9 +695,9 @@ fn a_report_writes_a_hidden_argument_the_calls_result_names_and_its_parts_leave_
         r#"
         use /std/{Nat, Eq}
         induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
-        let kept(@a: Nat, @b: Nat, _g: Gap(a - b)) -> Gap(a) => Gap/gap(a);
-        let same(@a: Nat, g: Gap(a)) -> Gap(a) => g;
-        let _used(x: Nat, y: Nat, g: Gap(x - y)) -> Eq()(same(kept(@x, @y, g)), Gap/gap(x)) => 3;
+        def kept(@a: Nat, @b: Nat, _g: Gap(a - b)) -> Gap(a) => Gap/gap(a);
+        def same(@a: Nat, g: Gap(a)) -> Gap(a) => g;
+        def _used(x: Nat, y: Nat, g: Gap(x - y)) -> Eq()(same(kept(@x, @y, g)), Gap/gap(x)) => 3;
         /std/print("no")
         "#,
     );
@@ -719,11 +719,11 @@ fn a_report_writes_a_hidden_argument_a_witness_it_leaves_out_waits_on() {
                 bind(m, next) => Fwd { next(m.0).0 },
             }
             induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
-            let before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
-            let beside(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _n: Nat) -> Nat => 1;
-            let alike(@A: Type, use Eql(A), a: A) -> Bool => a == a;
-            let counted(b: Bool, n: Nat) -> Nat => match b | true => n | false => 0 end;
-            let _used(x: Nat, m: Fwd(Bool, Nat)${body};
+            def before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
+            def beside(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _n: Nat) -> Nat => 1;
+            def alike(@A: Type, use Eql(A), a: A) -> Bool => a == a;
+            def counted(b: Bool, n: Nat) -> Nat => match b | true => n | false => 0 end;
+            def _used(x: Nat, m: Fwd(Bool, Nat)${body};
             /std/print("no")
             "#,
             body,
@@ -764,9 +764,9 @@ fn a_refused_proof_by_computing_names_the_proof_the_compiler_finds() {
             r#"
             use /std/{Nat, Option, Eq}
             use /std/Bool/{Holds}
-            let wrap(n: Nat) -> Option(Nat) => Option/some(n);
-            let again(n: Nat) -> Option(Nat) => Option/some(n);
-            let f(g: (Nat) -> Nat, n: Nat, m: Nat, low: Holds(n <= 0), same: Eq()(m, m)) -> Nat => ${body};
+            def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            def again(n: Nat) -> Option(Nat) => Option/some(n);
+            def f(g: (Nat) -> Nat, n: Nat, m: Nat, low: Holds(n <= 0), same: Eq()(m, m)) -> Nat => ${body};
             /std/print("")
             "#,
             body

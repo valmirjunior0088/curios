@@ -1,14 +1,14 @@
 use /std/{Bool, Eq}
 
 --- Whether the two are equal.
-pub let eql(a: Bool, b: Bool) -> Bool =>
+pub def eql(a: Bool, b: Bool) -> Bool =>
     match a | true => b | false => Bool/not(b) end;
 
 -- `eql` matches on its first operand, so these two hold by its definition.
 --- `true` first: `eql(true, b)` is `b`.
-pub let true_l(b: Bool) -> Eq()(eql(true, b), b) =>
+pub def true_l(b: Bool) -> Eq()(eql(true, b), b) =>
     Eq/refl();
 
 --- `false` first: `eql(false, b)` is `Bool/not(b)`.
-pub let false_l(b: Bool) -> Eq()(eql(false, b), Bool/not(b)) =>
+pub def false_l(b: Bool) -> Eq()(eql(false, b), Bool/not(b)) =>
     Eq/refl();

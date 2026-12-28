@@ -18,13 +18,13 @@ fn stands(verdicts: &[Refusal], symbol: &str) -> bool {
 
 /// Girard's paradox needs one universe that is its own type: `Type 0` at `Type 0`, a universe at its own parameter, a `Prop` at the `Prop` of its level, and `Prop` at `Type 0`.
 const SORTS_AT_THEIR_OWN_LEVEL: &str = r#"
-let /tt : Type = Type;
+def /tt : Type = Type;
 #{universe_context = {parameter_count = 1, constraints = []}}
-let /selfsort : #{level = u} Type = #{level = u} Type;
+def /selfsort : #{level = u} Type = #{level = u} Type;
 #{universe_context = {parameter_count = 1, constraints = []}}
-let /propself : #{level = u} Prop = #{level = u} Prop;
-let /propsort : Type = Prop;
-let /raised : #{level = 1} Type = Type;
+def /propself : #{level = u} Prop = #{level = u} Prop;
+def /propsort : Type = Prop;
+def /raised : #{level = 1} Type = Type;
 /std/Bool/False
 "#;
 
@@ -52,31 +52,31 @@ fn no_sort_inhabits_itself_at_any_level() {
 /// Ten sets with no model in the naturals, each a loop through more than one parameter, a maximum or the zero, and three that have one, each a loop above less the constraint that closes it.
 const CONTEXTS_WITH_NO_MODEL: &str = r#"
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v, v <= u]}}
-let /twoloop : #NatType = 0;
+def /twoloop : #NatType = 0;
 #{universe_context = {parameter_count = 3, constraints = [u + 1 <= v, v + 1 <= w, w <= u]}}
-let /threeloop : #NatType = 0;
+def /threeloop : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= max(u, v), v <= u]}}
-let /maxloop : #NatType = 0;
+def /maxloop : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [max(u + 1, v + 1) <= v]}}
-let /maxlower : #NatType = 0;
+def /maxlower : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v, v <= 0]}}
-let /zeroloop : #NatType = 0;
+def /zeroloop : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [1 <= u, u <= 0]}}
-let /constloop : #NatType = 0;
+def /constloop : #NatType = 0;
 #{universe_context = {parameter_count = 1, constraints = [2 <= max(1, u), u <= 1]}}
-let /constmax : #NatType = 0;
+def /constmax : #NatType = 0;
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= max(u, 0)]}}
-let /maxzero : #NatType = 0;
+def /maxzero : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [max(u + 1, 3) <= max(v, 2), v <= u]}}
-let /mixed : #NatType = 0;
+def /mixed : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [max(u + 1, v + 1) <= max(u, v)]}}
-let /maxself : #NatType = 0;
+def /maxself : #NatType = 0;
 #{universe_context = {parameter_count = 3, constraints = [u + 1 <= v, v + 1 <= w]}}
-let /chain : #NatType = 0;
+def /chain : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= max(u, v)]}}
-let /escapes : #NatType = 0;
+def /escapes : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [max(u + 1, 3) <= max(v, 2)]}}
-let /lifted : #NatType = 0;
+def /lifted : #NatType = 0;
 /std/Bool/False
 "#;
 
@@ -117,32 +117,32 @@ fn a_universe_context_with_no_model_through_several_parameters_is_refused() {
 /// `T@{u, v | u + 1 <= v} : Type v = Type u` read where its constraint fails: at `{0, 0}`, under a reader's `u <= v`, and under a reader's `u = v`; a family whose scheme states `u + 1 <= v`, instantiated by its node at `{0, 0}`; and a family, a record and a definition stating no constraint each read `T@{u, v}` right after an item whose context holds the constraint, so a context left standing would discharge it.
 const INSTANCES_BELOW_THEIR_SCHEME: &str = r#"
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /T : #{level = v} Type = #{level = u} Type;
-let /collapse : Type = #{universes = {levels = [0, 0]}} /T;
+def /T : #{level = v} Type = #{level = u} Type;
+def /collapse : Type = #{universes = {levels = [0, 0]}} /T;
 #{universe_context = {parameter_count = 2, constraints = [u <= v]}}
-let /weaker : #{level = v} Type = #{universes = {levels = [u, v]}} /T;
+def /weaker : #{level = v} Type = #{universes = {levels = [u, v]}} /T;
 #{universe_context = {parameter_count = 2, constraints = [u <= v, v <= u]}}
-let /equal : #{level = v} Type = #{universes = {levels = [u, v]}} /T;
+def /equal : #{level = v} Type = #{universes = {levels = [u, v]}} /T;
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
 induct /Big: pub #{level = v} Type
 | mk(T: #{level = u} Type)
 end
-let /node : Type = #{node = InductType, universes = {levels = [0, 0]}} /Big();
+def /node : Type = #{node = InductType, universes = {levels = [0, 0]}} /Big();
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /before : #NatType = 0;
+def /before : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = []}}
 induct /F: pub #{level = v + 1} Type
 | f(x: #{universes = {levels = [u, v]}} /T)
 end
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /before2 : #NatType = 0;
+def /before2 : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = []}}
 struct /S: pub #{level = v + 1} Type { x: #{universes = {levels = [u, v]}} /T }
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /before3 : #NatType = 0;
+def /before3 : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = []}}
-let /after : #{level = v + 1} Type = #{universes = {levels = [u, v]}} /T;
-let /fits : #{level = 1} Type = #{universes = {levels = [0, 1]}} /T;
+def /after : #{level = v + 1} Type = #{universes = {levels = [u, v]}} /T;
+def /fits : #{level = 1} Type = #{universes = {levels = [0, 1]}} /T;
 /std/Bool/False
 "#;
 
@@ -169,12 +169,12 @@ fn an_instance_is_held_to_its_scheme_under_the_readers_own_context() {
 
 /// A type taken below its level: a family of `Type 1`s claimed as one of `Type 0`s, a function over `Type 0` whose results its caller sizes handed to a parameter over `Type 1`, a proposition claimed a type, and a proposition over every proposition claimed one of them.
 const LOWERED: &str = r#"
-let /codomain : (x: #NatType) -> Type = (x: #NatType) => Type;
-let /g : (A: Type) -> Type = (A: Type) => (x: A) -> A;
-let /domain : (A: #{level = 1} Type) -> Type = /g;
-let /proptype : Type = /std/Bool/False;
-let /propdown : Prop = (A: Prop) -> A;
-let /upward : (x: #NatType) -> #{level = 1} Type = (x: #NatType) => Type;
+def /codomain : (x: #NatType) -> Type = (x: #NatType) => Type;
+def /g : (A: Type) -> Type = (A: Type) => (x: A) -> A;
+def /domain : (A: #{level = 1} Type) -> Type = /g;
+def /proptype : Type = /std/Bool/False;
+def /propdown : Prop = (A: Prop) -> A;
+def /upward : (x: #NatType) -> #{level = 1} Type = (x: #NatType) => Type;
 /std/Bool/False
 "#;
 
@@ -197,19 +197,19 @@ fn cumulativity_takes_no_type_to_a_lower_level() {
 
 /// The four products Hurkens' paradox reads off its carrier, each claimed at the level of the types it quantifies over, as `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/`'s witness reads them: `(A: Type) -> A`, the universe `U` of System U−, a product over the predicates on a `Type 1` and one over a `Type 1`; then each a level up, where it stands.
 const HURKENS_CARRIER: &str = r#"
-let /bottom : Type = (A: Type) -> A;
-let /universe : Type =
+def /bottom : Type = (A: Type) -> A;
+def /universe : Type =
     (X: Type, f: (t: (s: (s2: X) -> Type) -> Type) -> X) -> (s3: (s4: X) -> Type) -> Type;
-let /over : (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) -> Type =
+def /over : (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) -> Type =
     (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) => (p: (s: S) -> Type) -> F(p);
-let /pi : (S: #{level = 1} Type, F: (x: S) -> Type) -> Type =
+def /pi : (S: #{level = 1} Type, F: (x: S) -> Type) -> Type =
     (S: #{level = 1} Type, F: (x: S) -> Type) => (x: S) -> F(x);
-let /bottomUp : #{level = 1} Type = (A: Type) -> A;
-let /universeUp : #{level = 1} Type =
+def /bottomUp : #{level = 1} Type = (A: Type) -> A;
+def /universeUp : #{level = 1} Type =
     (X: Type, f: (t: (s: (s2: X) -> Type) -> Type) -> X) -> (s3: (s4: X) -> Type) -> Type;
-let /overUp : (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) -> #{level = 1} Type =
+def /overUp : (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) -> #{level = 1} Type =
     (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) => (p: (s: S) -> Type) -> F(p);
-let /piUp : (S: #{level = 1} Type, F: (x: S) -> Type) -> #{level = 1} Type =
+def /piUp : (S: #{level = 1} Type, F: (x: S) -> Type) -> #{level = 1} Type =
     (S: #{level = 1} Type, F: (x: S) -> Type) => (x: S) -> F(x);
 /std/Bool/False
 "#;
@@ -239,7 +239,7 @@ fn hurkens_carrier_stands_a_level_above_the_types_it_quantifies_over() {
 
 /// Hurkens' impredicative pair `{P: Prop, p: P}` claimed a proposition, and the same pair as a proposition's constructor, as a constructor whose payload an index pins, and as a proposition's field quantifying over every proposition; then the constructor a level up, where it stands.
 const PROPOSITIONS_OVER_THEIR_SORT: &str = r#"
-let /pair : Prop = {P: Prop, p: P};
+def /pair : Prop = {P: Prop, p: P};
 induct /I: pub Prop
 | i(A: Prop, a: A)
 end
@@ -284,11 +284,11 @@ fn a_proposition_quantifying_over_propositions_stands_a_level_above_them() {
 /// `Sel@{q0, q1}(A: Sort q0, B: Sort q1) : Sort q1 = B`, a declaration leaving two sorts to its caller, read at `{Prop, Type}` over `Nat`, where irrelevance would make `0` and `1` one, and at `{Type, Prop}` over `True`, where it does make `qed` one with itself.
 const TWO_SORTS_LEFT_TO_A_CALLER: &str = r#"
 #{universe_context = {parameter_count = 0, quality_count = 2, constraints = []}}
-let /Sel : (A: Sort, B: #{quality = Param(1)} Sort) -> #{quality = Param(1)} Sort =
+def /Sel : (A: Sort, B: #{quality = Param(1)} Sort) -> #{quality = Param(1)} Sort =
     (A: Sort, B: #{quality = Param(1)} Sort) => B;
-let /swap : (P: (x: (#{universes = {qualities = [Prop, Type]}} /Sel)(/std/Bool/True, #NatType)) -> Type) -> (h: P(0)) -> P(1) =
+def /swap : (P: (x: (#{universes = {qualities = [Prop, Type]}} /Sel)(/std/Bool/True, #NatType)) -> Type) -> (h: P(0)) -> P(1) =
     (P: (x: (#{universes = {qualities = [Prop, Type]}} /Sel)(/std/Bool/True, #NatType)) -> Type) => (h: P(0)) => h;
-let /kept : (P: (x: (#{universes = {qualities = [Type, Prop]}} /Sel)(#NatType, /std/Bool/True)) -> Type) -> (h: P(#{node = Variant} /std/Bool/True/qed())) -> P(#{node = Variant} /std/Bool/True/qed()) =
+def /kept : (P: (x: (#{universes = {qualities = [Type, Prop]}} /Sel)(#NatType, /std/Bool/True)) -> Type) -> (h: P(#{node = Variant} /std/Bool/True/qed())) -> P(#{node = Variant} /std/Bool/True/qed()) =
     (P: (x: (#{universes = {qualities = [Type, Prop]}} /Sel)(#NatType, /std/Bool/True)) -> Type) => (h: P(#{node = Variant} /std/Bool/True/qed())) => h;
 /std/Bool/False
 "#;
@@ -325,7 +325,7 @@ induct /Two: pub Prop
 | a()
 | b()
 end
-let /T : (p: #{node = InductType} /Two()) -> Type =
+def /T : (p: #{node = InductType} /Two()) -> Type =
     (p: #{node = InductType} /Two()) =>
         #{goal = Type, cases = {family = /Two}}
         match p
@@ -377,25 +377,25 @@ end
 induct /Pin: (n: #BoolType) -> pub Prop
 | mk(n: #BoolType): (n)
 end
-let /T : (b: #BoolType) -> Type =
+def /T : (b: #BoolType) -> Type =
     (b: #BoolType) =>
         #{goal = Type}
         match b
         | false => #{node = InductType} /E()
         | true => #{node = InductType} /U()
         end;
-let /read : (p: #{node = InductType} /Bx()) -> #BoolType =
+def /read : (p: #{node = InductType} /Bx()) -> #BoolType =
     (p: #{node = InductType} /Bx()) =>
         #{goal = #BoolType, cases = {family = /Bx}}
         match p
         | mk(n) => n
         end;
-let /readUnder : (x: #{node = InductType} /W(), p: #{node = InductType} /Under()(x)) -> #BoolType =
+def /readUnder : (x: #{node = InductType} /W(), p: #{node = InductType} /Under()(x)) -> #BoolType =
     (x: #{node = InductType} /W(), p: #{node = InductType} /Under()(x)) =>
         #{goal = #BoolType, cases = {family = /Under}} match p
         | mk(n) => n
         end;
-let /readPin : (b: #BoolType, p: #{node = InductType} /Pin()(b)) -> #BoolType =
+def /readPin : (b: #BoolType, p: #{node = InductType} /Pin()(b)) -> #BoolType =
     (b: #BoolType, p: #{node = InductType} /Pin()(b)) =>
         #{goal = #BoolType, cases = {family = /Pin, stated = #{node = InductType} /Pin()(b)}} match p
         | mk(n) => n
@@ -513,9 +513,9 @@ end
 induct /B: pub #{level = u + 1} Type
 | b(T: #{level = u} Type)
 end
-let /lower : (x: #{node = InductType, universes = {levels = [1]}} /A()) -> #{node = InductType, universes = {levels = [0]}} /A() =
+def /lower : (x: #{node = InductType, universes = {levels = [1]}} /A()) -> #{node = InductType, universes = {levels = [0]}} /A() =
     (x: #{node = InductType, universes = {levels = [1]}} /A()) => x;
-let /small : Type =
+def /small : Type =
     #{goal = Type, cases = {family = /A}}
     match
         /lower(
@@ -562,18 +562,18 @@ induct /O1: pub #{level = 1} Type
 | l(f: (A: Type) -> (a: A) -> A)
 end
 #{rec = /down, inhabitant = () => (o: #{node = InductType} /O1()) => 0}
-let /down : (o: #{node = InductType} /O1()) -> #NatType =
+def /down : (o: #{node = InductType} /O1()) -> #NatType =
     (o: #{node = InductType} /O1()) =>
         #{goal = #NatType, cases = {family = /O1}} match o
         | l(f) =>
             /down(f(#{node = InductType} /O1())(o))
         end;
-let /pred : (n: #NatType) -> #NatType = (n: #NatType) => #NatSub(n, 1);
+def /pred : (n: #NatType) -> #NatType = (n: #NatType) => #NatSub(n, 1);
 #{rec = /spin}
-let /spin : (n: #NatType) -> /std/Bool/False =
+def /spin : (n: #NatType) -> /std/Bool/False =
     (n: #NatType) => /spin(/pred(n));
 #{rec = /count}
-let /count : (n: #NatType) -> /std/Bool/True =
+def /count : (n: #NatType) -> /std/Bool/True =
     (n: #NatType) =>
         #{goal = /std/Bool/True}
         match n
@@ -621,15 +621,15 @@ fn an_ordinal_over_its_own_universe_is_refused_where_it_is_sized_or_applied() {
 /// `Small@{u, v | u + 1 <= v} : Type v = Type u` handed back by `named`, a sibling naming it at the group's own instance, so `named@{0, 0}` would be `Type 0` at `Type 0`; and `shifted`, a member naming its sibling at another instance, `Smaller@{v, v}`.
 const A_GROUP_READ_THROUGH_A_SIBLING: &str = r#"
 #{rec = /Small, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /Small : #{level = v} Type = #{level = u} Type;
+def /Small : #{level = v} Type = #{level = u} Type;
 #{rec = /Small, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /named : #{level = v} Type = #{universes = {levels = [u, v]}} /Small;
-let /collapse : #{level = 0} Type = #{universes = {levels = [0, 0]}} /named;
-let /fits : #{level = 1} Type = #{universes = {levels = [0, 1]}} /named;
+def /named : #{level = v} Type = #{universes = {levels = [u, v]}} /Small;
+def /collapse : #{level = 0} Type = #{universes = {levels = [0, 0]}} /named;
+def /fits : #{level = 1} Type = #{universes = {levels = [0, 1]}} /named;
 #{rec = /Smaller, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /Smaller : #{level = v} Type = #{level = u} Type;
+def /Smaller : #{level = v} Type = #{level = u} Type;
 #{rec = /Smaller, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
-let /shifted : #{level = v} Type = #{universes = {levels = [v, v]}} /Smaller;
+def /shifted : #{level = v} Type = #{universes = {levels = [v, v]}} /Smaller;
 /std/Bool/False
 "#;
 

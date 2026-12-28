@@ -12,19 +12,19 @@ pub struct Listing(A: Type): pub Type {
 }
 
 --- `items` with the first selected and shown first.
-pub let of(@A: Type, items: List(A)) -> Listing(A) =>
+pub def of(@A: Type, items: List(A)) -> Listing(A) =>
     Listing { items = items, cursor = Nat/Below/try_of(List/length(items), 0), first = 0 };
 
 --- The selected index, or `none`.
-pub let index(@A: Type, l: Listing(A)) -> Option(Nat) =>
+pub def index(@A: Type, l: Listing(A)) -> Option(Nat) =>
     Option/map(l.cursor, (c) => c.number);
 
 --- The selected item, or `none`.
-pub let selected(@A: Type, l: Listing(A)) -> Option(A) =>
+pub def selected(@A: Type, l: Listing(A)) -> Option(A) =>
     Option/map(l.cursor, (c) => List/get(@A, l.items, c.number, @c.below));
 
 -- The first row shown once `i` is selected among `rows` of them: `first`, moved as little as keeps `i` among them.
-let kept(first: Nat, i: Nat, rows: Nat) -> Nat =>
+def kept(first: Nat, i: Nat, rows: Nat) -> Nat =>
     match
     | i < first => i
     | first + rows <= i => i + 1 - rows
@@ -32,7 +32,7 @@ let kept(first: Nat, i: Nat, rows: Nat) -> Nat =>
     end;
 
 --- What `k` does to the listing shown `rows` high: up and down move the selection an item, page up and page down a page, home and end to either end, and the rows shown scroll so the selection stays among them. A move past either end goes no further than the end; a key with a modifier, and any other, leaves the listing.
-pub let handle(@A: Type, l: Listing(A), k: Key, rows: Nat) -> Listing(A) =>
+pub def handle(@A: Type, l: Listing(A), k: Key, rows: Nat) -> Listing(A) =>
     match l.cursor
     | none() => l
     | some(c) =>
@@ -62,7 +62,7 @@ pub let handle(@A: Type, l: Listing(A), k: Key, rows: Nat) -> Listing(A) =>
     end;
 
 --- The items as rows, each as `show` writes it, the selected one in `highlight`, from the listing's first shown row, moved as little as keeps the selection visible at the given height. With nothing selected, no row is highlighted.
-pub let view(@A: Type, l: Listing(A), show: (A) -> Str, style: Style, highlight: Style) -> Pane =>
+pub def view(@A: Type, l: Listing(A), show: (A) -> Str, style: Style, highlight: Style) -> Pane =>
     (w, h) =>
         let chosen = index(l);
         let first =

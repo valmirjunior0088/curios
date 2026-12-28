@@ -3,14 +3,14 @@ use /std/{Json, Parse, Str, Flt, Bool, List, Int, Nat, Option, Test}
 use /std/Bool/{True, Holds}
 
 -- The document decoded and re-encoded, or the refusal that stopped it.
-let decoded(input: Str) -> Str =>
+def decoded(input: Str) -> Str =>
     match Json/decode(input)
     | success(value) => Json/encode(value)
     | failure(e) => e.message
     end;
 
 -- The string a document carries, for the escape rows below, or the refusal that stopped it.
-let decoded_str(input: Str) -> Str =>
+def decoded_str(input: Str) -> Str =>
     match Json/decode(input)
     | success(value) => match value | str(s) => s | _ => "wrong" end
     | failure(e) => e.message
@@ -105,7 +105,7 @@ test a_document_is_refused_when_anything_follows_the_value =>
             "expected end of input|expected end of input|expected end of input|", "{\"a\":1}|[]"]));
 
 -- Whether a document reads.
-let reads(input: Str) -> Bool =>
+def reads(input: Str) -> Bool =>
     match Json/decode(input)
     | success(_) => true
     | failure(_) => false
@@ -360,13 +360,13 @@ test every_number_a_parser_may_decide_is_read_exactly =>
             "[100000000000000000000]|true|true"]));
 
 -- A document's equality is shown to end, through `List`'s witness applied to the pair's at an object, so a type states that two documents are equal and reduction decides it.
-let _two_documents_are_equal_in_a_type: Holds(
+def _two_documents_are_equal_in_a_type: Holds(
     Json/obj([("a", Json/arr([Json/null(), Json/bool(true)]))])
         == Json/obj([("a", Json/arr([Json/null(), Json/bool(true)]))])) =
     True/qed();
 
 -- How much longer than its `count` digits a number of so many comes back, decoded and written again, or that it was refused.
-let round_trip(count: Nat) -> Str =>
+def round_trip(count: Nat) -> Str =>
     match Json/decode(Str/repeat("7", count))
     | success(document) => Nat/to_str(Str/length(Json/encode(document)) - count)
     | failure(_) => "refused"
@@ -390,7 +390,7 @@ test a_number_answers_its_sign_its_digits_and_its_exponent =>
         (true, "12", +5));
 
 -- How a number whose exponent is `count` digits, each `digit`, with `last` after them, comes back, or that it was refused.
-let long_exponent(count: Nat, digit: Str, last: Str) -> Str =>
+def long_exponent(count: Nat, digit: Str, last: Str) -> Str =>
     match Json/decode(Str/flatten(["1e", Str/repeat(digit, count), last]))
     | success(document) => Nat/to_str(Str/length(Json/encode(document)))
     | failure(_) => "refused"

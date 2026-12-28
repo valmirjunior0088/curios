@@ -30,7 +30,7 @@ fn package(name: &str) -> Temporary {
     .expect("the manifest is written");
     fs::write(
         root.join("lib.crs"),
-        "use /std/{Nat}\n\npub let one: Nat =\n    1;\n",
+        "use /std/{Nat}\n\npub def one: Nat =\n    1;\n",
     )
     .expect("the library is written");
 
@@ -40,7 +40,7 @@ fn package(name: &str) -> Temporary {
 /// `text` held open at `document` with `count` keystrokes' declarations after it, as the keystroke measurement makes them.
 fn keyed(document: &Path, text: &str, count: u32) -> Overlay {
     let keystrokes = (0..count)
-        .map(|keystroke| format!("\npub let _probe_{keystroke}(a: Nat) -> Nat =>\n    a;\n"))
+        .map(|keystroke| format!("\npub def _probe_{keystroke}(a: Nat) -> Nat =>\n    a;\n"))
         .collect::<String>();
 
     Overlay::of(BTreeMap::from([(

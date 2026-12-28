@@ -2,11 +2,11 @@ use /std/{Nat, Bool}
 use /std/Bool/{True, Holds}
 
 --- Whether every code from `min` to `max` is a scalar value: the range lies wholly below the surrogates, or wholly above them and at most `U+10FFFF`. For a single code it is `Char/Valid`.
-pub let scalars(min: Nat, max: Nat) -> Bool =>
+pub def scalars(min: Nat, max: Nat) -> Bool =>
     max < 0xD800 || min >= 0xE000 && max <= 0x10FFFF;
 
 --- A range of scalar values narrowed stays one.
-pub let within(
+pub def within(
     min: Nat,
     max: Nat,
     min2: Nat,

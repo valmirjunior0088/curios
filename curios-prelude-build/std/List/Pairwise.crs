@@ -20,7 +20,7 @@ end
 pub use Pairwise/*
 
 --- The first element stands in `le` to every later one.
-pub let head(
+pub def head(
     @T: Type,
     @le: (T, T) -> Bool,
     @h: T,
@@ -31,7 +31,7 @@ pub let head(
     head;
 
 --- The tail of a pairwise list is pairwise.
-pub let tail(
+pub def tail(
     @T: Type,
     @le: (T, T) -> Bool,
     @h: T,
@@ -41,7 +41,7 @@ pub let tail(
     match whole | cons(_, rest) => rest end;
 
 -- An element that leads a list in order stands in a transitive `le` to each of its members.
-let below(
+def below(
     @T: Type,
     le: (T, T) -> Bool,
     trans: Ord/Trans(le),
@@ -78,7 +78,7 @@ let below(
     end;
 
 --- A list in order by a transitive `le` at adjacent elements is in order at every pair.
-pub let of_ordered(
+pub def of_ordered(
     @T: Type,
     le: (T, T) -> Bool,
     trans: Ord/Trans(le),
@@ -103,7 +103,7 @@ pub let of_ordered(
     end;
 
 --- A relation that holds of every pair has every list pairwise in it.
-pub let everywhere(
+pub def everywhere(
     @T: Type,
     @le: (T, T) -> Bool,
     holds: (a: T, b: T) -> Holds(le(a, b)),
@@ -115,7 +115,7 @@ pub let everywhere(
     end;
 
 --- Two pairwise lists are pairwise joined, where every element of the first stands in `le` to every element of the second.
-pub let joined(
+pub def joined(
     @T: Type,
     @le: (T, T) -> Bool,
     a: List(T),
@@ -138,7 +138,7 @@ pub let joined(
     end;
 
 --- A pairwise list is in order at adjacent elements: what `of_ordered` asks transitivity for, the other way round, asks nothing.
-pub let adjacent(
+pub def adjacent(
     @T: Type,
     le: (T, T) -> Bool,
     l: List(T),

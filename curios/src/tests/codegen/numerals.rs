@@ -5,19 +5,19 @@ use {crate::test_support::*, curios_native::test_support::*};
 const NUMERALS: &str = r#"
 use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt, Flt, Json, Toml, Map}
 
-let flt(text: Str) -> Str =>
+def flt(text: Str) -> Str =>
     match Flt/try_of_str(text)
     | some(x) => Flt/to_str(x)
     | none() => "refused"
     end;
 
-let json(text: Str) -> Str =>
+def json(text: Str) -> Str =>
     match Json/decode(text)
     | success(num(n)) => Flt/to_str(Json/Number/to_flt(n))
     | _ => "refused"
     end;
 
-let toml(text: Str) -> Str =>
+def toml(text: Str) -> Str =>
     match Toml/decode(text)
     | failure(_) => "refused"
     | success(root) =>
@@ -27,7 +27,7 @@ let toml(text: Str) -> Str =>
         end
     end;
 
-let read(long: Str) -> Str =>
+def read(long: Str) -> Str =>
     Str/join(
         [
             flt(Str/concat("0.", long)),
@@ -38,7 +38,7 @@ let read(long: Str) -> Str =>
             toml(Str/concat("f = 1e", long))],
         " ");
 
-let execute() -> Io/Try(Str, {}) =>
+def execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), "no input")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;

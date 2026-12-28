@@ -4,7 +4,7 @@ use /std/Io/{Latch, Try}
 use /std/time/{Duration}
 
 -- The failure of `outcome`, where it failed.
-let failed_with(@A: Type, outcome: Result(Str, A)) -> Option(Str) =>
+def failed_with(@A: Type, outcome: Result(Str, A)) -> Option(Str) =>
     match outcome
     | failure(why) => Option/some(why)
     | success(_) => Option/none()

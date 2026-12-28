@@ -7,14 +7,14 @@ fn use_of_dual_existence_registers_both() {
     run(r#"
         pub mod Foo {
             pub mod X {
-                pub let y : Type = Type;
+                pub def y : Type = Type;
             }
             pub use X/{y}
         }
         pub mod Bar {
             use /Foo/{y}
-            pub let direct : Type = y;
-            pub let via_path : Type = y;
+            pub def direct : Type = y;
+            pub def via_path : Type = y;
         }
         Type
     "#);
@@ -25,7 +25,7 @@ fn dual_use_lets_bare_name_resolve_to_binding() {
     run(r#"
         pub mod Foo {
             pub mod X {
-                pub let y : Type = Type;
+                pub def y : Type = Type;
             }
             pub use X/{y}
         }
@@ -39,8 +39,8 @@ fn dual_use_lets_path_resolve_through_module() {
     run(r#"
         pub mod Foo {
             pub mod X {
-                pub let y : Type = Type;
-                pub let q : Type = Type;
+                pub def y : Type = Type;
+                pub def q : Type = Type;
             }
             pub use X/{y}
         }
@@ -53,10 +53,10 @@ fn public_child_with_private_binding_imports_only_module() {
     run(r#"
         pub mod Foo {
             pub mod X {
-                pub let z : Type = Type;
+                pub def z : Type = Type;
             }
             use X/{z}
-            let X : Type = z;
+            def X : Type = z;
         }
         use /Foo/{X}
         X/z
@@ -68,10 +68,10 @@ fn private_child_with_public_binding_imports_only_binding() {
     run(r#"
         pub mod Foo {
             mod X {
-                pub let z : Type = Type;
+                pub def z : Type = Type;
             }
             use X/{z}
-            pub let X : Type = z;
+            pub def X : Type = z;
         }
         use /Foo/{X}
         X
@@ -83,7 +83,7 @@ fn use_of_dual_existence_from_outside_module() {
     run(r#"
         pub mod Foo {
             pub mod X {
-                pub let X : Type = Type;
+                pub def X : Type = Type;
             }
             pub use X/{X}
         }
@@ -97,8 +97,8 @@ fn use_of_dual_existence_from_outside_qualifier_path() {
     run(r#"
         pub mod Foo {
             pub mod X {
-                pub let X : Type = Type;
-                pub let q : Type = Type;
+                pub def X : Type = Type;
+                pub def q : Type = Type;
             }
             pub use X/{X}
         }
@@ -114,10 +114,10 @@ fn rejects_use_when_both_sides_private() {
             r#"
         pub mod Foo {
             mod X {
-                pub let z : Type = Type;
+                pub def z : Type = Type;
             }
             use X/{z}
-            let X : Type = z;
+            def X : Type = z;
         }
         use /Foo/{X}
         Type
@@ -132,8 +132,8 @@ fn glob_on_dual_existence_imports_once() {
     run(r#"
         pub mod Foo {
             pub mod X {
-                pub let X : Type = Type;
-                pub let q : Type = Type;
+                pub def X : Type = Type;
+                pub def q : Type = Type;
             }
             pub use X/{X}
         }

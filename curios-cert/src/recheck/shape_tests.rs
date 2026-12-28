@@ -5,7 +5,7 @@ use {super::test_support::*, crate::*, curios_common::fill, curios_core::Quality
 /// `S`'s one relevant field, `k`, is hidden, and its plain field is a unit, so a reading of the shape that skipped what an author does not write would give `S` one inhabitant. `cast` puts `S { 1, () }` against the neutral `s` where the goal types them at `S`, so the literal's eta projects `s` field by field, `k` among them; at `G(s) = Holds(s.k == 1)` the term the module closes with is `False`.
 const A_HIDDEN_FIELD_KEEPS_A_STRUCT_LITERAL_APART_FROM_A_NEUTRAL: &str = r#"
 struct /S: pub Type { @k: #NatType, u: {} }
-let /cast : (
+def /cast : (
     s:
         #{node = StructType}
         /S(),
@@ -53,7 +53,7 @@ let /cast : (
 /// The same `S` with two neutrals, where no literal opens an eta: what the shape directs is read off `S` itself, and its hidden `k` has a second inhabitant.
 const TWO_NEUTRALS_AT_A_STRUCT_WHOSE_RELEVANT_FIELD_IS_HIDDEN_STAY_APART: &str = r#"
 struct /S: pub Type { @k: #NatType, u: {} }
-let /cast : (
+def /cast : (
     r:
         #{node = StructType}
         /S(),
@@ -110,7 +110,7 @@ const A_HIDDEN_PAYLOAD_NO_INDEX_PINS_IS_NOT_READ_OUT_OF_A_PROOF: &str = r#"
 induct /Q: (#NatType) -> pub Prop
 | mk(@k: #NatType, n: #NatType): (n)
 end
-let /read : (
+def /read : (
     m: #NatType,
     q:
         #{node = InductType}
@@ -132,7 +132,7 @@ let /read : (
         | mk(@k, n) =>
             k
         end;
-let /cast : (
+def /cast : (
     G: (
         q:
             #{node = InductType}
@@ -173,7 +173,7 @@ const A_PROOFS_PAYLOAD_IS_READ_BY_NO_TUPLE_SLOT: &str = r#"
 induct /P: pub Prop
 | mk(n: #NatType)
 end
-let /get : (
+def /get : (
     p:
         #{node = InductType}
         /P()
@@ -184,7 +184,7 @@ let /get : (
             /P()
     ) =>
         (p).1;
-let /cast : (
+def /cast : (
     G: (
         p:
             #{node = InductType}
@@ -222,7 +222,7 @@ let /cast : (
 
 /// `T(c)` is the unit at `false` and `Bool` at `true`. Each arm of `leak` binds its two values at `T(c)` with `c` the local the arm refines, so the `false` arm, checked first, holds them one where the type has one inhabitant, and the `true` arm asks the same of `T(c)` where it has two: a shape read under one case answering under the next is `leak(true)` carrying `Holds(true)` to `Holds(false)`.
 const A_SHAPE_ONE_ARM_DECIDES_ANSWERS_IN_NO_OTHER_ARM: &str = r#"
-let /T : (c: #BoolType) -> Type =
+def /T : (c: #BoolType) -> Type =
     (c: #BoolType) =>
         #{goal = Type}
         match c
@@ -231,7 +231,7 @@ let /T : (c: #BoolType) -> Type =
         | true =>
             #BoolType
         end;
-let /H : (c: #BoolType) ->
+def /H : (c: #BoolType) ->
     #{level = 1}
     Prop =
     (c: #BoolType) =>
@@ -255,7 +255,7 @@ let /H : (c: #BoolType) ->
                 g2: G2(x2)
             ) -> G2(y2)
         end;
-let /leak : (c: #BoolType) -> /H(c) =
+def /leak : (c: #BoolType) -> /H(c) =
     (c: #BoolType) =>
         #{goal = /H(c)} match c
         | false =>
@@ -280,7 +280,7 @@ let /leak : (c: #BoolType) -> /H(c) =
 
 /// `F(c) : M(c)` is the proposition `True` at `false` and `Bool` at `true`, so the sort a lookup reads off `F`'s declaration at `c` is `Prop` under the `false` arm, checked first, and `Type` under the `true` arm: a sort read under one case answering under the next is `leak(true)` carrying `Holds(true)` to `Holds(false)`.
 const A_SORT_ONE_ARM_DECIDES_ANSWERS_IN_NO_OTHER_ARM: &str = r#"
-let /M : (c: #BoolType) ->
+def /M : (c: #BoolType) ->
     #{level = 1}
     Type =
     (c: #BoolType) =>
@@ -294,7 +294,7 @@ let /M : (c: #BoolType) ->
         | true =>
             Type
         end;
-let /F : (c: #BoolType) -> /M(c) =
+def /F : (c: #BoolType) -> /M(c) =
     (c: #BoolType) =>
         #{goal = /M(c)} match c
         | false =>
@@ -303,7 +303,7 @@ let /F : (c: #BoolType) -> /M(c) =
         | true =>
             #BoolType
         end;
-let /H : (c: #BoolType) ->
+def /H : (c: #BoolType) ->
     #{level = 1}
     Prop =
     (c: #BoolType) =>
@@ -327,7 +327,7 @@ let /H : (c: #BoolType) ->
                 g2: G2(x2)
             ) -> G2(y2)
         end;
-let /leak : (c: #BoolType) -> /H(c) =
+def /leak : (c: #BoolType) -> /H(c) =
     (c: #BoolType) =>
         #{goal = /H(c)} match c
         | false =>
@@ -352,7 +352,7 @@ let /leak : (c: #BoolType) -> /H(c) =
 
 /// The same, the type named by a `let` bound ahead of the split: `T` stands for `F(c)` at `M(c)`, a proposition under the `false` arm and a type under the `true` arm, and every reader takes it by value.
 const A_SORT_A_LET_DECIDES_ANSWERS_IN_NO_OTHER_ARM: &str = r#"
-let /M : (c: #BoolType) ->
+def /M : (c: #BoolType) ->
     #{level = 1}
     Type =
     (c: #BoolType) =>
@@ -366,7 +366,7 @@ let /M : (c: #BoolType) ->
         | true =>
             Type
         end;
-let /F : (c: #BoolType) -> /M(c) =
+def /F : (c: #BoolType) -> /M(c) =
     (c: #BoolType) =>
         #{goal = /M(c)} match c
         | false =>
@@ -375,7 +375,7 @@ let /F : (c: #BoolType) -> /M(c) =
         | true =>
             #BoolType
         end;
-let /H : (c: #BoolType) ->
+def /H : (c: #BoolType) ->
     #{level = 1}
     Prop =
     (c: #BoolType) =>
@@ -399,7 +399,7 @@ let /H : (c: #BoolType) ->
                 g2: G2(x2)
             ) -> G2(y2)
         end;
-let /leak : (c: #BoolType) -> /H(c) =
+def /leak : (c: #BoolType) -> /H(c) =
     (c: #BoolType) =>
         let T: /M(c) = /F(c);
         #{goal = /H(c)} match c
@@ -434,7 +434,7 @@ struct /Box(
     #{level = u}
     Type { a: A }
 #{universe_context = {parameter_count = 1, quality_count = 1}}
-let /generic : (
+def /generic : (
     @A:
         #{level = u}
         Sort,

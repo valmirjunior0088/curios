@@ -7,26 +7,26 @@ induct Got(R: Prop): Type
 | none()
 end
 
-let F(c: Bool) -> Type =>
+def F(c: Bool) -> Type =>
     match c | true => {} | false => Nat end;
 
 induct Pack: Type
 | pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c))
 end
 
-let same(b: Bool) -> Bool =>
+def same(b: Bool) -> Bool =>
     b;
 
-let kept(e: Pack) -> Pack =>
+def kept(e: Pack) -> Pack =>
     e;
 
-let test(k: (Nat) -> Bool, e: Pack) -> Bool =>
+def test(k: (Nat) -> Bool, e: Pack) -> Bool =>
     match e
     | pack(c, h, p, q) =>
         match h(p) - h(q) == 0 | true => k(0) | false => k(1) end
     end;
 
-let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, R: Prop, t: (Holds(k(0))) -> R) -> Got(R) =>
+def lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, R: Prop, t: (Holds(k(0))) -> R) -> Got(R) =>
     match g(y)
     | pack(c, h, p, q) =>
         match test(k, g(y))
@@ -49,13 +49,13 @@ let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, R: Prop, t: (Holds(k(0))) 
         end
     end;
 
-let Told(r: Got(False)) -> Prop =>
+def Told(r: Got(False)) -> Prop =>
     match r | got(_e) => False | none() => True end;
 
-let told(r: Got(False)) -> Told(r) =>
+def told(r: Got(False)) -> Told(r) =>
     match r | got(e) => e | none() => True/qed() end;
 
-let k(n: Nat) -> Bool =>
+def k(n: Nat) -> Bool =>
     0 < n;
 
 told(lemma(k, (_y: Nat) => Pack/pack(false, (n: Nat) => n, 1, 0), 0, False, (e) => e))

@@ -7,10 +7,10 @@ use {crate::test_support::*, curios_common::fill};
 fn a_recursive_definition_computes_in_a_type_a_body_states() {
     let source = r#"
         use /std/{Nat, Eq}
-        let go(k : Nat) -> Nat => match k | 0 => 0 | p + 1 => go(p) + 2 end;
-        let halve(k : Nat) -> Nat => match 0 < k | true => halve(k / 2) + 1 | false => 0 end;
-        let again(k : Nat) -> Nat => match 0 < k | true => again(k / 2) + 1 | false => 0 end;
-        let through(n : Nat) -> Nat =>
+        def go(k : Nat) -> Nat => match k | 0 => 0 | p + 1 => go(p) + 2 end;
+        def halve(k : Nat) -> Nat => match 0 < k | true => halve(k / 2) + 1 | false => 0 end;
+        def again(k : Nat) -> Nat => match 0 < k | true => again(k / 2) + 1 | false => 0 end;
+        def through(n : Nat) -> Nat =>
             let _closed : Eq()(go(3), 6) = Eq/refl();
             let _one_step : Eq()(go(n + 1), go(n) + 2) = Eq/refl();
             let _guarded : Eq()(halve(4), 3) = Eq/refl();
@@ -28,17 +28,17 @@ fn a_recursive_definition_computes_in_a_type_a_body_states() {
 fn a_recursive_call_applied_past_its_parameters_computes_in_a_type() {
     let source = r#"
         use /std/{Nat, Eq, prove}
-        let top(n : Nat) -> (Nat) -> Nat =>
+        def top(n : Nat) -> (Nat) -> Nat =>
             match n | 0 => (x) => x | p + 1 => (x) => top(p)(x) + 1 end;
-        let measured(n : Nat, k : Nat) -> Nat =>
+        def measured(n : Nat, k : Nat) -> Nat =>
             Nat/descend(
                 (x : Nat) => x,
                 (_ : Nat) => (k : Nat) -> Nat,
                 (x, ih) => (k) => match x | 0 => k | p + 1 => ih(p, prove())(k) + 1 end,
                 n)(k);
-        let _top : Eq()(top(3)(1), 4) = Eq/refl();
-        let _measured : Eq()(measured(3, 10), 13) = Eq/refl();
-        let _symbolic(k : Nat) -> Eq()(top(2)(k), k + 2) => Eq/refl();
+        def _top : Eq()(top(3)(1), 4) = Eq/refl();
+        def _measured : Eq()(measured(3, 10), 13) = Eq/refl();
+        def _symbolic(k : Nat) -> Eq()(top(2)(k), k + 2) => Eq/refl();
         /std/print(Nat/to_str(measured(3, 10)))
         "#;
 
@@ -50,8 +50,8 @@ fn a_recursive_call_applied_past_its_parameters_computes_in_a_type() {
 fn an_indexed_family_at_its_parameters_is_a_relation() {
     let source = r#"
         use /std/{Nat, Eq}
-        let diagonal(R: (Nat, Nat) -> Prop) -> Prop => (n: Nat) -> R(n, n);
-        let _reflexive: diagonal(Eq(@Nat)) = (n) => Eq/refl();
+        def diagonal(R: (Nat, Nat) -> Prop) -> Prop => (n: Nat) -> R(n, n);
+        def _reflexive: diagonal(Eq(@Nat)) = (n) => Eq/refl();
         /std/print("ok")
         "#;
 
@@ -87,14 +87,14 @@ fn a_rec_group_over_a_dependent_family_closes_without_expanding_its_own_members(
           ): ([s, ..rest], h1 + h2)
         end
 
-        let split(s: Shape, h: Nat) -> Sizes(s, h) =>
+        def split(s: Shape, h: Nat) -> Sizes(s, h) =>
             match s
             | leaf() => Sizes/one(h)
             | node(ps) =>
                 let made = split_column(ps, h);
                 Sizes/fitted(h, Sizes/many(made.col))
             end;
-        let split_column(ps: List(Shape), h: Nat) -> {th: Nat, col: Column(ps, th)} =>
+        def split_column(ps: List(Shape), h: Nat) -> {th: Nat, col: Column(ps, th)} =>
             match ps
             | [] => (th = 0, col = Column/stop())
             | [child, ..rest] =>
@@ -131,12 +131,12 @@ fn no_judgment_inside_a_group_reads_a_member_withheld_from_it() {
 
     bounded(
         "f",
-        "let f(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], f(0)) end;",
+        "def f(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], f(0)) end;",
     );
     bounded(
         "h",
-        "let g(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], h(0)) end;
-        let h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end;",
+        "def g(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], h(0)) end;
+        def h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end;",
     );
 }
 
@@ -160,9 +160,9 @@ fn a_cycle_that_does_not_descend_is_read_by_value_in_neither_order() {
                 r#"
                 use /std/{Nat, List}
                 use /std/Bool/{True, Holds}
-                let need(n: Nat, p: Holds(n == 0)) -> Nat => n;
-                let ${first};
-                let ${second};
+                def need(n: Nat, p: Holds(n == 0)) -> Nat => n;
+                def ${first};
+                def ${second};
                 /std/print("")
                 "#,
                 first,
@@ -183,8 +183,8 @@ fn a_members_type_cannot_fold_to_a_proposition() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True, Holds}
-        let T(n: Nat) -> Type => match n | 0 => Holds(true) | k + 1 => let _w = val(()); T(k) end;
-        let val(u: {}) -> T(2) => True/qed();
+        def T(n: Nat) -> Type => match n | 0 => Holds(true) | k + 1 => let _w = val(()); T(k) end;
+        def val(u: {}) -> T(2) => True/qed();
         /std/print("")
         "#,
     );
@@ -203,7 +203,7 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
         fill!(
             r#"
             use /std/{Nat}
-            let id(@A: Type, a: A) -> A => a;
+            def id(@A: Type, a: A) -> A => a;
             ${members}
             /std/print(Nat/to_str(${tail}))
             "#,
@@ -221,23 +221,23 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
 
     assert_eq!(
         run(&program(
-            "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end;
-        let f(n: Nat) -> T(2) => match n | 0 => id((x) => x + 1) | k + 1 => id(g(k)) end;
-        let g(n: Nat) -> T(2) => id(f(n));",
+            "def T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end;
+        def f(n: Nat) -> T(2) => match n | 0 => id((x) => x + 1) | k + 1 => id(g(k)) end;
+        def g(n: Nat) -> T(2) => id(f(n));",
             "f(3)(3)",
         )),
         b"4"
     );
     refused(
-        "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end;
-        let f(n: Nat) -> T(2) => match n | 0 => id((x) => x + 1) | k + 1 => id(g(k)) end;
-        let g(n: Nat) -> T(2) => id(@T(2), n);",
+        "def T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end;
+        def f(n: Nat) -> T(2) => match n | 0 => id((x) => x + 1) | k + 1 => id(g(k)) end;
+        def g(n: Nat) -> T(2) => id(@T(2), n);",
         "f(3)(3)",
         "expected: `T(2)`",
     );
     refused(
-        "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
-        let val: T(2) = id((x) => x + 1);",
+        "def T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
+        def val: T(2) = id((x) => x + 1);",
         "val(3)",
         "`T` is not shown to end, so nothing unfolds it",
     );
@@ -251,9 +251,9 @@ fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
             r#"
             use /std/{Nat, List, Eq}
             induct T: Type | nil() | leaf(n: Nat) | node(kids: List(T)) end
-            let first(t: T) -> Nat =>
+            def first(t: T) -> Nat =>
                 match t | nil() => 0 | leaf(n) => n | node(kids) => first_in(kids) end;
-            let first_in(l: List(T)) -> Nat =>
+            def first_in(l: List(T)) -> Nat =>
                 match l
                 | [] => 0
                 | [h, ..r] => match h | nil() => first_in(r) | leaf(_) => first(h) | node(_) => first(h) end
@@ -267,13 +267,13 @@ fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
 
     assert_eq!(
         typecheck(&program(
-            "let open(kids: List(T), r: List(T)) -> Eq()(first_in([T/node(kids), ..r]), first(T/node(kids))) => Eq/refl();"
+            "def open(kids: List(T), r: List(T)) -> Eq()(first_in([T/node(kids), ..r]), first(T/node(kids))) => Eq/refl();"
         )),
         Ok(())
     );
     assert_eq!(
         typecheck(&program(
-            "let closed() -> Eq()(first_in([T/node([])]), first(T/node([]))) => Eq/refl();"
+            "def closed() -> Eq()(first_in([T/node([])]), first(T/node([]))) => Eq/refl();"
         )),
         Ok(())
     );
@@ -289,14 +289,14 @@ fn two_recursions_of_two_strides_are_one_where_both_take_their_number_apart() {
         fill!(
             r#"
             use /std/{Nat, Bool, Eq}
-            pub let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
-            let one(n: Nat, q: Bool) -> Bool => match n | 0 => true | k + 1 => ${one} end;
-            let two(n: Nat, q: Bool) -> Bool =>
+            pub def both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+            def one(n: Nat, q: Bool) -> Bool => match n | 0 => true | k + 1 => ${one} end;
+            def two(n: Nat, q: Bool) -> Bool =>
                 match n
                 | 0 => true
                 | k + 1 => match k | 0 => ${last} | j + 1 => ${two} end
                 end;
-            let same(n: Nat, q: Bool) -> Eq()(${claim}) => Eq/refl();
+            def same(n: Nat, q: Bool) -> Eq()(${claim}) => Eq/refl();
             /std/print("")
             "#,
             one,
@@ -324,10 +324,10 @@ fn a_type_that_calls_a_recursion_in_a_stuck_match_is_compared_at() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Eq, print}
-        let R(j: Nat) -> Type => match j | 0 => Nat | s + 1 => R(s) end;
-        let T(n: Nat) -> Type => match n | 0 => Nat | _ => R(n) end;
-        let id(@A: Type, a: A) -> A => a;
-        let _same(n: Nat, f: (T(n)) -> T(n), x: T(n)) -> Eq()(f(id(x)), f(x)) => Eq/refl();
+        def R(j: Nat) -> Type => match j | 0 => Nat | s + 1 => R(s) end;
+        def T(n: Nat) -> Type => match n | 0 => Nat | _ => R(n) end;
+        def id(@A: Type, a: A) -> A => a;
+        def _same(n: Nat, f: (T(n)) -> T(n), x: T(n)) -> Eq()(f(id(x)), f(x)) => Eq/refl();
         print("ok")
         "#),
         b"ok"
@@ -341,8 +341,8 @@ fn a_recursive_type_named_as_a_lambdas_domain_is_refused_as_the_recursion_it_is(
         let report = error(&fill!(
             r#"
             use /std/{Nat}
-            let pick(@A: Type, _a: A) -> Type => Nat;
-            let T: Type = ${body};
+            def pick(@A: Type, _a: A) -> Type => Nat;
+            def T: Type = ${body};
             /std/print("unreachable")
             "#,
             body

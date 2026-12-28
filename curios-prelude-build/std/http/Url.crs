@@ -1,6 +1,6 @@
 --- A URL's scheme, `http` or `https`, and the port it implies.
 pub mod Scheme
-pub use Scheme/{let Scheme}
+pub use Scheme/{def Scheme}
 
 use /std/{Bytes, Byte, Char, Str, Nat, Bool, List, Option, Result, Parse, Spell, Fmt}
 use /std/ops/{Eql}
@@ -27,34 +27,34 @@ satisfy Eql/Lawful(Url) {
 }
 
 --- The scheme of `u`.
-pub let scheme(u: Url) -> Scheme =>
+pub def scheme(u: Url) -> Scheme =>
     u.scheme;
 
 --- The host of `u`, under one spelling however it was written, so two hosts are compared with `==`. A name's letters are in lower case, a `%XX` that spells a letter, a digit or one of `-._~` is that character, and any other keeps its digits in upper case. An IPv4 address is its four numbers, `127.0.0.1` for `127.1`, `0x7f.1` and `2130706433`; an IPv6 address is in its brackets, `[::1]` for `[0:0:0:0:0:0:0:1]`. Two hosts that differ may still be one machine: `example.com.` is another name than `example.com`, `[::ffff:7f00:1]` another address than `127.0.0.1`, and any name may resolve to either.
-pub let host(u: Url) -> Str =>
+pub def host(u: Url) -> Str =>
     u.host;
 
 --- The port of `u`: the one written, or its scheme's where none was.
-pub let port(u: Url) -> Port =>
+pub def port(u: Url) -> Port =>
     u.port;
 
 --- The path of `u`, `/` where none was written.
-pub let path(u: Url) -> Str =>
+pub def path(u: Url) -> Str =>
     u.path;
 
 --- The query of `u` as written after `?`, where there is one.
-pub let query(u: Url) -> Option(Str) =>
+pub def query(u: Url) -> Option(Str) =>
     u.query;
 
-let until(stops: List(Char)) -> (Char) -> Bool =>
+def until(stops: List(Char)) -> (Char) -> Bool =>
     (c) => Bool/not(List/any(stops, (stop) => c == stop));
 
 -- Whether the wire carries `b` as it is: visible ASCII.
-let visible(b: Byte) -> Bool =>
+def visible(b: Byte) -> Bool =>
     Nat/in_range(Byte/to_nat(b), 33, 126);
 
 -- The fragment of a URL: a space, a control octet and an octet past ASCII have no place in it, each being written percent-encoded, and one left bare is refused. A path and a query are read by `percent_encoded`, over the octets RFC 3986 writes as themselves there, `path_octet`'s and `query_octet`'s, and `%` before two hexadecimal digits; a host's name by `name_at`, over `name_octet`'s.
-let part(s: Str) -> Parse(Str, Str) =>
+def part(s: Str) -> Parse(Str, Str) =>
     match Bytes/all(Str/to_bytes(s), visible)
     | true => Parse/pure(s)
     | false =>
@@ -62,7 +62,7 @@ let part(s: Str) -> Parse(Str, Str) =>
             "a URL holds no space, control octet or octet past ASCII, each of which is written percent-encoded")
     end;
 
-let scheme_part() -> Parse(Str, Scheme) =>
+def scheme_part() -> Parse(Str, Scheme) =>
     let name = Parse/str/take_while(until([':']))!;
     let () = Parse/str/literal("://")!;
     match
@@ -72,21 +72,21 @@ let scheme_part() -> Parse(Str, Scheme) =>
     end;
 
 -- Whether the authority ends here: at the path, the query, the fragment, or the end of the text.
-let ends_authority(next: Option(Char)) -> Bool =>
+def ends_authority(next: Option(Char)) -> Bool =>
     match next
     | some(c) => match c | '/' | '?' | '#' => true | _ => false end
     | none() => true
     end;
 
 -- How many digits `digits` has past its leading zeros.
-let significant(digits: Str) -> Nat =>
+def significant(digits: Str) -> Nat =>
     match Str/find_index(digits, (c) => Char/to_nat(c) != '0')
     | some(first) => Str/length(Str/after(digits, first))
     | none() => 0
     end;
 
 -- The port after a `:`: its digits up to where the authority ends. No digit is no port written, as RFC 3986 §3.2.3 reads an empty one, and a number no port holds is refused here rather than at the connection.
-let port_number() -> Parse(Str, Option(Port)) =>
+def port_number() -> Parse(Str, Option(Port)) =>
     let _ = Parse/str/expect(':')!;
     let digits = Parse/str/take_while(Char/is_ascii_digit)!;
     let next = Parse/str/peek()!;
@@ -109,7 +109,7 @@ let port_number() -> Parse(Str, Option(Port)) =>
     end;
 
 -- The port written after a host, which ends the authority where there is none.
-let port_part() -> Parse(Str, Option(Port)) =>
+def port_part() -> Parse(Str, Option(Port)) =>
     let next = Parse/str/peek()!;
     match next
     | some(c), Char/to_nat(c) == ':' => port_number()
@@ -118,7 +118,7 @@ let port_part() -> Parse(Str, Option(Port)) =>
     end;
 
 -- What `digits` spell in `radix`, sixteen at most, after `read`; `none` where one is no digit of that radix, or where the number passes the thirty-two bits of an IPv4 address, past which no part of an address goes.
-let digits_at(digits: Bytes, radix: Nat, read: Nat) -> Option(Nat) =>
+def digits_at(digits: Bytes, radix: Nat, read: Nat) -> Option(Nat) =>
     match digits
     | 0x[] => Option/some(read)
     | 0x[byte, ..after] =>
@@ -134,7 +134,7 @@ let digits_at(digits: Bytes, radix: Nat, read: Nat) -> Option(Nat) =>
     end;
 
 -- The number a part of an IPv4 address spells (WHATWG URL §3.5, "IPv4 number parser"): hexadecimal after `0x`, which alone is zero, octal after any other `0` that is not the whole of it, and decimal otherwise. The part is of a name `name_at` read, whose letters are in lower case.
-let ipv4_number(piece: Bytes) -> Option(Nat) =>
+def ipv4_number(piece: Bytes) -> Option(Nat) =>
     match piece
     | 0x[] => Option/none()
     | 0x['0', 'x', ..digits] => digits_at(digits, 16, 0)
@@ -143,14 +143,14 @@ let ipv4_number(piece: Bytes) -> Option(Nat) =>
     end;
 
 -- `n` as `count` octets, the most significant first, or `none` where it takes more.
-let octets(n: Nat, count: Nat) -> Option(List(Nat)) =>
+def octets(n: Nat, count: Nat) -> Option(List(Nat)) =>
     match count
     | 0 => match n | 0 => Option/some([]) | _ => Option/none() end
     | fewer + 1 => Option/map(octets(n / 256, fewer), (ahead) => [..ahead, n % 256])
     end;
 
 -- The four octets `pieces` write (WHATWG URL §3.5, "IPv4 parser"), `spare` being how many pieces may still stand ahead of the last: each of those is one octet, and the last fills every octet left, so `127.1` is `127.0.0.1`.
-let ipv4(pieces: List(Bytes), spare: Nat) -> Option(List(Nat)) =>
+def ipv4(pieces: List(Bytes), spare: Nat) -> Option(List(Nat)) =>
     match pieces
     | [] => Option/none()
     | [last] => Option/bind(ipv4_number(last), (n) => octets(n, spare + 1))
@@ -162,7 +162,7 @@ let ipv4(pieces: List(Bytes), spare: Nat) -> Option(List(Nat)) =>
     end;
 
 -- Whether a name whose last part is `last` is an IPv4 address or nothing (WHATWG URL §3.5, "ends in a number checker"): the part is digits, or `0x` and hexadecimal digits, of which there may be none.
-let is_number(last: Bytes) -> Bool =>
+def is_number(last: Bytes) -> Bool =>
     match last
     | 0x[] => false
     | 0x['0', 'x', ..digits] => Bytes/all(digits, (b) => Option/is_some(hex_value(b)))
@@ -170,7 +170,7 @@ let is_number(last: Bytes) -> Bool =>
     end;
 
 -- `name`, as `name_at` read it, or the address it is where it ends in a number, in the one form that has no other reading; `none` where it ends in one and is no address. A dot after the last part is dropped from an address (WHATWG URL §3.5), and kept in a name, where it is another name. A system's lookup reads the same spellings as addresses (RFC 3986 §7.4), so a name left as written would hide where it connects.
-let addressed(name: Str) -> Option(Str) =>
+def addressed(name: Str) -> Option(Str) =>
     let undotted = Option/unwrap_or(Str/strip_suffix(name, "."), name);
     let pieces = Bytes/split(Str/to_bytes(undotted), '.');
     match List/last(pieces)
@@ -180,7 +180,7 @@ let addressed(name: Str) -> Option(Str) =>
     end;
 
 -- The sixteen bits of an IPv6 address `piece` writes: one to four hexadecimal digits (RFC 3986 §3.2.2, `h16`).
-let group(piece: Str) -> Option(Nat) =>
+def group(piece: Str) -> Option(Nat) =>
     let digits = Str/to_bytes(piece);
     match Nat/in_range(Bytes/length(digits), 1, 4)
     | true => digits_at(digits, 16, 0)
@@ -188,21 +188,21 @@ let group(piece: Str) -> Option(Nat) =>
     end;
 
 -- The number of an IPv4 address `piece` writes within an IPv6 one: at most 255, with no zero ahead of it (RFC 3986 §3.2.2, `dec-octet`).
-let decimal(piece: Str) -> Option(Nat) =>
+def decimal(piece: Str) -> Option(Nat) =>
     match 3 < Bytes/length(Str/to_bytes(piece))
     | true => Option/none()
     | false => Option/filter(Nat/try_of_str(piece), (n) => n < 256 && Nat/to_str(n) == piece)
     end;
 
 -- The two groups an IPv4 address writes at the end of an IPv6 one.
-let dotted_groups(s: Str) -> Option(List(Nat)) =>
+def dotted_groups(s: Str) -> Option(List(Nat)) =>
     match List/map(Str/split(s, "."), decimal)
     | [some(a), some(b), some(c), some(d)] => Option/some([a * 256 + b, c * 256 + d])
     | _ => Option/none()
     end;
 
 -- The groups of sixteen bits `pieces` write, an IPv4 address being two where it is the last of them and `last` says one may be, or `none` where a piece is no group.
-let groups(pieces: List(Str), last: Bool) -> Option(List(Nat)) =>
+def groups(pieces: List(Str), last: Bool) -> Option(List(Nat)) =>
     match pieces
     | [] => Option/some([])
     | [piece, ..rest] =>
@@ -214,11 +214,11 @@ let groups(pieces: List(Str), last: Bool) -> Option(List(Nat)) =>
     end;
 
 -- What `s` writes between its `:`s, nothing where it is empty.
-let colon_pieces(s: Str) -> List(Str) =>
+def colon_pieces(s: Str) -> List(Str) =>
     match Str/is_empty(s) | true => [] | false => Str/split(s, ":") end;
 
 -- The eight groups of the IPv6 address `s` (RFC 3986 §3.2.2), written out, or about one `::`, which stands for those left out and for one at least; `none` where `s` is no such address.
-let ipv6(s: Str) -> Option(List(Nat)) =>
+def ipv6(s: Str) -> Option(List(Nat)) =>
     match Str/split_once(s, "::")
     | none() => Option/filter(groups(colon_pieces(s), true), (all) => List/length(all) == 8)
     | some((ahead, after)) =>
@@ -230,7 +230,7 @@ let ipv6(s: Str) -> Option(List(Nat)) =>
     end;
 
 -- `n` in lowercase hexadecimal, with no zero ahead of it (RFC 5952 §4.1, §4.3).
-let group_text(n: Nat) -> Str =>
+def group_text(n: Nat) -> Str =>
     let split = Nat/DivMod/of(n, 16);
     let digit = Str/of_char(Char/of_hex_digit(n % 16));
     match n < 16
@@ -238,22 +238,22 @@ let group_text(n: Nat) -> Str =>
     | false => Str/concat(group_text(n / 16), digit)
     end;
 
-let groups_text(address: List(Nat)) -> Str =>
+def groups_text(address: List(Nat)) -> Str =>
     Str/join(List/map(address, group_text), ":");
 
 -- How many zeros `address` begins with.
-let zeros(address: List(Nat)) -> Nat =>
+def zeros(address: List(Nat)) -> Nat =>
     List/length(List/take_while(address, (n) => n == 0));
 
 -- The length of the longest run of zeros in `address`.
-let longest_zeros(address: List(Nat)) -> Nat =>
+def longest_zeros(address: List(Nat)) -> Nat =>
     match address
     | [] => 0
     | [_, ..rest] => Nat/max(zeros(address), longest_zeros(rest))
     end;
 
 -- `rest` after `ahead`, the first run of `run` zeros in `rest` written `::`.
-let shortened(ahead: List(Nat), rest: List(Nat), run: Nat) -> Str =>
+def shortened(ahead: List(Nat), rest: List(Nat), run: Nat) -> Str =>
     match rest
     | [] => groups_text(ahead)
     | [n, ..after] =>
@@ -268,7 +268,7 @@ let shortened(ahead: List(Nat), rest: List(Nat), run: Nat) -> Str =>
     end;
 
 -- An IPv6 address in the one form RFC 5952 §4 gives it: `::` for the longest run of zeros, the first among equals, and never for one alone. An IPv4 address at its end is written as the two groups it is, as the WHATWG URL standard writes it (§3.6), which asks no list of the prefixes that announce one.
-let ipv6_text(address: List(Nat)) -> Str =>
+def ipv6_text(address: List(Nat)) -> Str =>
     let run = longest_zeros(address);
     match 1 < run
     | true => shortened([], address, run)
@@ -276,7 +276,7 @@ let ipv6_text(address: List(Nat)) -> Str =>
     end;
 
 -- A host in brackets, kept in them: an IPv6 address, the one kind a connection is made to.
-let bracketed() -> Parse(Str, Str) =>
+def bracketed() -> Parse(Str, Str) =>
     let _ = Parse/str/expect('[')!;
     let written = Parse/str/take_while(until([']']))!;
     let _ = Parse/str/expect(']')!;
@@ -285,7 +285,7 @@ let bracketed() -> Parse(Str, Str) =>
     | none() => Parse/fail("a URL's host in brackets is an IPv6 address")
     end;
 
-let registered_name() -> Parse(Str, Str) =>
+def registered_name() -> Parse(Str, Str) =>
     let named = Parse/str/take_while(until([':', '/', '?', '#']))!;
     match
     | Str/is_empty(named) => Parse/fail("a URL names a host")
@@ -304,7 +304,7 @@ let registered_name() -> Parse(Str, Str) =>
     end;
 
 -- A host and the port written after it (RFC 3986 §3.2): an IPv6 address in brackets, or a registered name, an IPv4 address among them. The one reading of an authority, a URL's and a `Host` field's.
-let authority() -> Parse(Str, {Str, Option(Port)}) =>
+def authority() -> Parse(Str, {Str, Option(Port)}) =>
     let next = Parse/str/peek()!;
     let named =
         match next
@@ -314,16 +314,16 @@ let authority() -> Parse(Str, {Str, Option(Port)}) =>
     let written = port_part()!;
     Parse/pure((named, written));
 
-let whole_authority() -> Parse(Str, {Str, Option(Port)}) =>
+def whole_authority() -> Parse(Str, {Str, Option(Port)}) =>
     let read = authority()!;
     let () = Parse/eof()!;
     Parse/pure(read);
 
 --- Whether `s` is an authority, as a `Host` field states one (RFC 9110 §7.2): a host and, after a `:`, a port, each as a URL writes it.
-pub let is_authority(s: Str) -> Bool =>
+pub def is_authority(s: Str) -> Bool =>
     Result/is_success(Parse/run(whole_authority(), s));
 
-let path_part() -> Parse(Str, Str) =>
+def path_part() -> Parse(Str, Str) =>
     let written = Parse/str/take_while(until(['?', '#']))!;
     match percent_encoded(Str/to_bytes(written), path_octet)
     | false => Parse/fail("a URL's path holds letters, digits, -._~!$&'()*+,;=:@/ and %XX")
@@ -334,7 +334,7 @@ let path_part() -> Parse(Str, Str) =>
         end
     end;
 
-let query_text() -> Parse(Str, Option(Str)) =>
+def query_text() -> Parse(Str, Option(Str)) =>
     let _ = Parse/str/expect('?')!;
     let written = Parse/str/take_while(until(['#']))!;
     match percent_encoded(Str/to_bytes(written), query_octet)
@@ -342,14 +342,14 @@ let query_text() -> Parse(Str, Option(Str)) =>
     | true => Parse/pure(Option/some(written))
     end;
 
-let query_part() -> Parse(Str, Option(Str)) =>
+def query_part() -> Parse(Str, Option(Str)) =>
     let next = Parse/str/peek()!;
     match next
     | some(c), Char/to_nat(c) == '?' => query_text()
     | _ => Parse/pure(Option/none())
     end;
 
-let url() -> Parse(Str, Url) =>
+def url() -> Parse(Str, Url) =>
     let s = scheme_part()!;
     let (named, stated) = authority()!;
     let p = Option/unwrap_or(stated, Scheme/default_port(s));
@@ -361,39 +361,39 @@ let url() -> Parse(Str, Url) =>
     Parse/pure(Url { scheme = s, host = named, port = p, path = pa, query = q });
 
 --- `s` read as a URL, or why it is not: a scheme other than `http` and `https`, a missing host, one that is neither a registered name nor an IPv6 address in brackets (§3.2.2), a name that ends in a number and is no IPv4 address, as `example.255` and `256.1.1.1` are, user information before it, a port that is no number of at most 65535, a space, a control octet or an octet past ASCII, or a path or a query holding an octet RFC 3986 writes percent-encoded there or a `%` before anything but two hexadecimal digits (§2.1, §3.3, §3.4). A port left empty, as in `http://h:/`, is the scheme's.
-pub let try_of_str(s: Str) -> Result(Parse/Error, Url) =>
+pub def try_of_str(s: Str) -> Result(Parse/Error, Url) =>
     Parse/run(url(), s);
 
 --- That `r` is a URL that read.
-pub let Read(r: Result(Parse/Error, Url)) -> Prop =>
+pub def Read(r: Result(Parse/Error, Url)) -> Prop =>
     match r | success(_) => True | failure(_) => False end;
 
 --- That `s` reads as a URL, decided by reduction: a literal that does not is refused where it is written.
-pub let Valid(s: Str) -> Prop =>
+pub def Valid(s: Str) -> Prop =>
     Read(try_of_str(s));
 
 --- The URL the literal `s` spells, at no cost at run time beyond the read.
-pub let of_str(s: Str, @ok: Valid(s)) -> Url =>
+pub def of_str(s: Str, @ok: Valid(s)) -> Url =>
     match try_of_str(s)
     | success(u) => u
     | failure(_) => match ok end
     end;
 
-let port_str(s: Scheme, p: Port) -> Str =>
+def port_str(s: Scheme, p: Port) -> Str =>
     match p == Scheme/default_port(s)
     | true => ""
     | false => Str/concat(":", Nat/to_str(p.number))
     end;
 
-let query_str(q: Option(Str)) -> Str =>
+def query_str(q: Option(Str)) -> Str =>
     match q | some(s) => Str/concat("?", s) | none() => "" end;
 
 -- The text of a URL of these parts, which `try_of_str` reads back where each is a URL's.
-let written(s: Scheme, named: Str, p: Port, pa: Str, q: Option(Str)) -> Str =>
+def written(s: Scheme, named: Str, p: Port, pa: Str, q: Option(Str)) -> Str =>
     Str/flatten([Scheme/to_str(s), "://", named, port_str(s, p), pa, query_str(q)]);
 
 --- The URL as text.
-pub let to_str(u: Url) -> Str =>
+pub def to_str(u: Url) -> Str =>
     written(u.scheme, u.host, u.port, u.path, u.query);
 
 --- Spelled as the literal that reads it.
@@ -402,7 +402,7 @@ satisfy Spell(Url) {
 }
 
 -- Whether `r` opens with a scheme (RFC 3986 §3.1): a letter, then letters, digits, `+`, `-` and `.`, up to a `:`. A reference that does is a URL of its own.
-let has_scheme(r: Str) -> Bool =>
+def has_scheme(r: Str) -> Bool =>
     match Str/split_once(r, ":")
     | some((name, _)) =>
         match Str/to_list(name)
@@ -417,14 +417,14 @@ let has_scheme(r: Str) -> Bool =>
     end;
 
 -- What follows the root's `/` in `path`, where it opens with one: its segments, between the `/`s left.
-let below_root(path: Str) -> Str =>
+def below_root(path: Str) -> Str =>
     match Str/strip_prefix(path, "/")
     | some(rest) => rest
     | none() => path
     end;
 
 -- `kept`, then what is left of `segments` with its `.` and `..` removed.
-let undotted(segments: List(Str), kept: List(Str)) -> List(Str) =>
+def undotted(segments: List(Str), kept: List(Str)) -> List(Str) =>
     match segments
     | [] => kept
     | [s, ..more] =>
@@ -442,16 +442,16 @@ let undotted(segments: List(Str), kept: List(Str)) -> List(Str) =>
     end;
 
 -- `path` with its `.` and `..` segments removed, as RFC 3986 §5.2.4 removes them: a `.` is dropped and a `..` drops the segment before it, neither climbing past the root, and either one ending the path leaves it ending in `/`.
-let without_dots(path: Str) -> Str =>
+def without_dots(path: Str) -> Str =>
     Str/concat("/", Str/join(undotted(Str/split(below_root(path), "/"), []), "/"));
 
 -- `reference` beside the last segment of `base`, as RFC 3986 §5.2.3 merges a relative path.
-let merged(base: Str, reference: Str) -> Str =>
+def merged(base: Str, reference: Str) -> Str =>
     let segments = Str/split(base, "/");
     Str/flatten([Str/join(List/take(segments, List/length(segments) - 1), "/"), "/", reference]);
 
 -- The URL a reference that names its own host spells, its path without `.` and `..` segments.
-let placed(reference: Str) -> Result(Parse/Error, Url) =>
+def placed(reference: Str) -> Result(Parse/Error, Url) =>
     Result/map(
         try_of_str(reference),
         (u) =>
@@ -463,7 +463,7 @@ let placed(reference: Str) -> Result(Parse/Error, Url) =>
                 query = u.query });
 
 --- `reference` read against `base`, as RFC 3986 §5.2 resolves one and a client follows a `Location`: a reference with a scheme of its own is a URL of its own, `//host…` takes `base`'s scheme, a path from `/` takes `base`'s host and port, a relative path is merged with `base`'s directory, and `?…` alone keeps `base`'s path. `.` and `..` segments are removed, a fragment is dropped, and an empty reference is `base`. What it resolves to is read as `try_of_str` reads a URL, so a scheme other than `http` and `https` is refused.
-pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
+pub def resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
     let r =
         match Str/split_once(reference, "#")
         | some((before, _)) => before
@@ -494,7 +494,7 @@ pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
     end;
 
 -- The sixteen hexadecimal digits, uppercase, each an octet a value may hold.
-let hex_octets: List(Field/Value/Octet) =
+def hex_octets: List(Field/Value/Octet) =
     [
         Field/Value/Octet { byte = '0' },
         Field/Value/Octet { byte = '1' },
@@ -514,11 +514,11 @@ let hex_octets: List(Field/Value/Octet) =
         Field/Value/Octet { byte = 'F' }];
 
 -- The hexadecimal digit of the nibble `n`, read off the sixteen under the bound that makes it one.
-let hex_octet(n: Nat, @nibble: Holds(n < 16)) -> Field/Value/Octet =>
+def hex_octet(n: Nat, @nibble: Holds(n < 16)) -> Field/Value/Octet =>
     List/get(hex_octets, n);
 
 -- `b` with every octet that is not visible ASCII written as its `%XX`.
-let escaped_bytes(b: Bytes) -> Field/Value =>
+def escaped_bytes(b: Bytes) -> Field/Value =>
     match b
     | 0x[] => Field/Value/empty
     | 0x[h, ..t] =>
@@ -538,44 +538,44 @@ let escaped_bytes(b: Bytes) -> Field/Value =>
     end;
 
 --- `s` as a value a field may hold: every octet that is not visible ASCII is written as `%XX`, so a URL's text, which holds none, comes out as it is.
-pub let escaped(s: Str) -> Field/Value =>
+pub def escaped(s: Str) -> Field/Value =>
     escaped_bytes(Str/to_bytes(s));
 
 --- The URL as a field's value, as `Location` carries one.
-pub let to_value(u: Url) -> Field/Value =>
+pub def to_value(u: Url) -> Field/Value =>
     escaped(to_str(u));
 
 --- The path's segments as they are written, for a server to match on: what stands between its `/`s, an empty one included, so `/a/b` is `["a", "b"]`, `/a/b/` is `["a", "b", ""]`, `/a//b` is `["a", "", "b"]` and `/` is `[""]`. `decode` reads one that holds an escape.
-pub let segments(u: Url) -> List(Str) =>
+pub def segments(u: Url) -> List(Str) =>
     Str/split(below_root(u.path), "/");
 
-let unreserved(n: Nat) -> Bool =>
+def unreserved(n: Nat) -> Bool =>
     Nat/in_range(n, 'a', 'z') || Nat/in_range(n, 'A', 'Z') || Nat/in_range(n, '0', '9') || n == '-'
         || n == '_'
         || n == '.'
         || n == '~';
 
 -- Whether `n` is one of RFC 3986's sub-delimiters (§2.2), which a host's name, a path and a query write as themselves.
-let sub_delim(n: Nat) -> Bool =>
+def sub_delim(n: Nat) -> Bool =>
     n == '!' || n == '$' || n == '&' || n == '\'' || n == '(' || n == ')' || n == '*' || n == '+'
         || n == ','
         || n == ';'
         || n == '=';
 
 -- Whether a registered name writes `n` as itself (RFC 3986 §3.2.2): the unreserved characters and the sub-delimiters.
-let name_octet(n: Nat) -> Bool =>
+def name_octet(n: Nat) -> Bool =>
     unreserved(n) || sub_delim(n);
 
 -- Whether a path writes `n` as itself (RFC 3986 §3.3, Appendix A): `pchar`'s unreserved characters, sub-delimiters, `:` and `@`, and the `/` between segments.
-let path_octet(n: Nat) -> Bool =>
+def path_octet(n: Nat) -> Bool =>
     unreserved(n) || sub_delim(n) || n == ':' || n == '@' || n == '/';
 
 -- Whether a query writes `n` as itself (RFC 3986 §3.4): what a path does, and `?`.
-let query_octet(n: Nat) -> Bool =>
+def query_octet(n: Nat) -> Bool =>
     path_octet(n) || n == '?';
 
 -- Whether `b` is percent-encoded as RFC 3986 writes a path or a query (§2.1): each octet one `bare` admits as itself, or a `%` and the two hexadecimal digits it heads, of either case, which `decode` reads.
-let percent_encoded(b: Bytes, bare: (Nat) -> Bool) -> Bool =>
+def percent_encoded(b: Bytes, bare: (Nat) -> Bool) -> Bool =>
     match b
     | 0x[] => true
     | 0x['%', high, low, ..onward] =>
@@ -592,7 +592,7 @@ let percent_encoded(b: Bytes, bare: (Nat) -> Bool) -> Bool =>
     end;
 
 --- What a character is written as in a percent-encoded component, when it is not written as itself: each of its UTF-8 bytes as `%XX`, its digits uppercase.
-let percent(c: Char) -> Option(Str) =>
+def percent(c: Char) -> Option(Str) =>
     match unreserved(Char/to_nat(c))
     | true => Option/none()
     | false =>
@@ -605,14 +605,14 @@ let percent(c: Char) -> Option(Str) =>
     end;
 
 --- `component` percent-encoded: every character but the unreserved ones as the `%XX` of each of its bytes.
-pub let encode(component: Str) -> Str =>
+pub def encode(component: Str) -> Str =>
     Str/escape(component, percent);
 
 -- The digit `byte` spells, as `Char/try_to_hex_digit` answers it: `decode_at` and `name_at` combine two of them into a byte, `digits_at` reads a number by them, and `percent_encoded` asks only that both are digits, so an escape a path or a query holds is one `decode` reads.
-let hex_value(byte: Byte) -> Option(Nat/Below(0x10)) =>
+def hex_value(byte: Byte) -> Option(Nat/Below(0x10)) =>
     Option/bind(Char/try_of_ascii(byte), Char/try_to_hex_digit);
 
-let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
+def decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     match rest
     | 0x[] => Option/some(acc)
     | 0x['%', high, low, ..onward] =>
@@ -626,7 +626,7 @@ let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     end;
 
 -- `rest`, a host's name as RFC 3986 writes one (§3.2.2), after `acc`, under one spelling, so what connects, what a `Host` field says and what tells two origins apart read one name: a letter in lower case (§6.2.2.1), and an escape of an unreserved character as that character (§6.2.2.2). Any other escape is kept, its digits in upper case, since a reserved character and its escape are two names (§2.2) and no other octet has a bare spelling. `none` where `rest` is no name.
-let name_at(rest: Bytes, acc: Bytes) -> Option(Str) =>
+def name_at(rest: Bytes, acc: Bytes) -> Option(Str) =>
     match rest
     | 0x[] => Result/to_option(Str/try_of_bytes(acc))
     | 0x['%', high, low, ..onward] =>
@@ -653,17 +653,17 @@ let name_at(rest: Bytes, acc: Bytes) -> Option(Str) =>
     end;
 
 --- `component` percent-decoded, as a segment of a path is: each `%XX` is the byte it spells and every other character itself, `+` among them. `none` when an escape is malformed or the result is not text.
-pub let decode(component: Str) -> Option(Str) =>
+pub def decode(component: Str) -> Option(Str) =>
     Option/bind(
         decode_at(Str/to_bytes(component), 0x[]),
         (decoded) => Result/to_option(Str/try_of_bytes(decoded)));
 
 -- `piece`, a name or a value of a form, decoded: the form encoding writes a space as `+`, and a `+` as `%2B`, so the one is read before the other is.
-let form_piece(piece: Str) -> Option(Str) =>
+def form_piece(piece: Str) -> Option(Str) =>
     decode(Str/replace(piece, "+", " "));
 
 --- The query as decoded pairs, a `+` in one read as a space: `a=1&b=x+y` is `[("a", "1"), ("b", "x y")]`. A pair without `=` is a name with an empty value and an empty piece — `a=1&&b=2`, or a query that is empty — is no pair, as the form encoding reads them; `none` where a name or a value does not decode, since a query read short of a pair is not the query that was sent.
-pub let query_pairs(u: Url) -> Option(List({Str, Str})) =>
+pub def query_pairs(u: Url) -> Option(List({Str, Str})) =>
     match u.query
     | none() => Option/some([])
     | some(q) =>
@@ -678,7 +678,7 @@ pub let query_pairs(u: Url) -> Option(List({Str, Str})) =>
 
 -- An encoded name or value holds unreserved characters and `%XX` alone, so the query built of them is one `try_of_str` reads as it is.
 --- `u` with `pairs` as its query, each name and value encoded.
-pub let with_query(u: Url, pairs: List({Str, Str})) -> Url =>
+pub def with_query(u: Url, pairs: List({Str, Str})) -> Url =>
     match pairs
     | [] => Url { ..u, query = Option/none() }
     | _ =>

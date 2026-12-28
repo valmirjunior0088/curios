@@ -10,7 +10,7 @@ use {
 // The refusal is committed at a declaration's own name, which is what makes it the report. Uncommitted it is a word another reading may take, and the first form that tried it is told instead.
 #[test]
 fn a_reserved_keyword_cannot_name_a_declaration() {
-    let error = "let match : Nat = 1;".parse::<Module>().unwrap_err();
+    let error = "def match : Nat = 1;".parse::<Module>().unwrap_err();
     assert!(
         error.format().contains("`match` is a reserved keyword"),
         "{}",
@@ -50,7 +50,7 @@ fn a_reserved_keyword_cannot_name_an_induct_a_struct_or_a_module() {
 fn a_word_that_begins_with_a_digit_cannot_name_a_declaration() {
     for (source, word) in [
         ("let 5 = 3;", "5"),
-        ("let 2x : Nat = 4;", "2x"),
+        ("def 2x : Nat = 4;", "2x"),
         ("let 0x10 = 1;", "0x10"),
         ("induct 3d : Type\nend", "3d"),
         ("struct 1st : Type { n : Type }", "1st"),
@@ -72,13 +72,13 @@ fn a_word_that_begins_with_a_digit_cannot_name_a_declaration() {
 #[test]
 fn a_word_that_begins_with_a_digit_cannot_be_a_binder_or_a_label() {
     for (source, word) in [
-        ("let f : (Nat) -> Nat = (7) => 7 + 1;", "7"),
-        ("let f : (Nat) -> Nat = (7: Nat) => 7 + 1;", "7"),
-        ("let f : (Nat, Nat) -> Nat = (a, 2b) => a;", "2b"),
-        ("let f(9: Nat) -> Nat => 9;", "9"),
+        ("def f : (Nat) -> Nat = (7) => 7 + 1;", "7"),
+        ("def f : (Nat) -> Nat = (7: Nat) => 7 + 1;", "7"),
+        ("def f : (Nat, Nat) -> Nat = (a, 2b) => a;", "2b"),
+        ("def f(9: Nat) -> Nat => 9;", "9"),
         ("struct P : Type { 1st : Nat }", "1st"),
         ("induct T : Type | 2nd(Nat) end", "2nd"),
-        ("let g : Nat = let 3 = 1; 2;", "3"),
+        ("def g : Nat = let 3 = 1; 2;", "3"),
     ] {
         let error = source.parse::<Module>().unwrap_err();
         assert!(
@@ -99,18 +99,18 @@ fn an_underscore_names_no_declaration_and_labels_no_field() {
     let field = "`_` is no field's name";
     let constructor = "`_` is no constructor's name";
     for (source, refusal) in [
-        ("let _ : Nat = 4;", definition),
-        ("pub let _ : Nat = 4;", definition),
-        ("--- A claim.\nlet _ : Nat = 4;", definition),
-        ("let _(n : Nat) -> Nat => n;", definition),
-        ("mod m { let _ : Nat = 4; }", definition),
+        ("def _ : Nat = 4;", definition),
+        ("pub def _ : Nat = 4;", definition),
+        ("--- A claim.\ndef _ : Nat = 4;", definition),
+        ("def _(n : Nat) -> Nat => n;", definition),
+        ("mod m { def _ : Nat = 4; }", definition),
         ("struct _ : Type { n : Nat }", declaration),
         ("pub struct _ : pub Type { n : Nat }", declaration),
         ("induct _ : Type\nend", declaration),
         ("induct T : Type | _(Nat) end", declaration),
         ("concept _(A : Type) : Type { show : A }", declaration),
         ("concept Show(A : Type) : Type { _ : A }", declaration),
-        ("mod _ { let a : Nat = 1; }", declaration),
+        ("mod _ { def a : Nat = 1; }", declaration),
         ("foreign _(Nat) -> Nat;", declaration),
         ("test _ => Test/assert(true);", declaration),
         ("use m/{_}", declaration),
@@ -118,17 +118,17 @@ fn an_underscore_names_no_declaration_and_labels_no_field() {
         ("satisfy Show(Nat) { _(n) => n }", "`_` is no method's name"),
         ("struct P : Type { _ : Nat }", field),
         ("struct P : Type { _(n : Nat) -> Nat }", field),
-        ("let P : Type = {_ : Nat, x : Nat};", field),
-        ("let p : P = (_ = 1, x = 2);", field),
-        ("let p : P = (_(n) => n, 2);", field),
-        ("let p : P = P { _ = 1 };", field),
-        ("let f(p : P) -> Nat => let (_ = a, x = b) = p; a;", field),
+        ("def P : Type = {_ : Nat, x : Nat};", field),
+        ("def p : P = (_ = 1, x = 2);", field),
+        ("def p : P = (_(n) => n, 2);", field),
+        ("def p : P = P { _ = 1 };", field),
+        ("def f(p : P) -> Nat => let (_ = a, x = b) = p; a;", field),
         (
-            "let f(p : P) -> Nat => match p | P { _ = a } => a end;",
+            "def f(p : P) -> Nat => match p | P { _ = a } => a end;",
             field,
         ),
         (
-            "let f(t : T) -> Nat => match t | _(n) => n end;",
+            "def f(t : T) -> Nat => match t | _(n) => n end;",
             constructor,
         ),
     ] {
@@ -145,16 +145,16 @@ fn an_underscore_names_no_declaration_and_labels_no_field() {
 #[test]
 fn an_underscore_still_stands_where_nothing_is_bound() {
     for source in [
-        "let f(_ : Nat, @_ : Nat) -> Nat => let _ = 1; let _ : Nat = 2; 3;",
-        "let f : (_ : Nat) -> Nat = (_) => 1;",
-        "let f(p : P) -> Nat => let (_, x) = p; x;",
-        "let f(p : P) -> Nat => let (a = _, b = x) = p; x;",
-        "let f(t : T) -> Nat => match t | mk(_, n) => n | _ => 0 end;",
+        "def f(_ : Nat, @_ : Nat) -> Nat => let _ = 1; let _ : Nat = 2; 3;",
+        "def f : (_ : Nat) -> Nat = (_) => 1;",
+        "def f(p : P) -> Nat => let (_, x) = p; x;",
+        "def f(p : P) -> Nat => let (a = _, b = x) = p; x;",
+        "def f(t : T) -> Nat => match t | mk(_, n) => n | _ => 0 end;",
         "induct T : Type | mk(_ : Nat, @_ : Nat) end",
-        "let _held : Nat = 1;",
-        "let __ : Nat = 1;",
+        "def _held : Nat = 1;",
+        "def __ : Nat = 1;",
         "struct P : Type { _x : Nat }",
-        "let p : P = (_x = 1, 2);",
+        "def p : P = (_x = 1, 2);",
     ] {
         if let Err(error) = source.parse::<Module>() {
             panic!("{source}\n{}", error.format());
@@ -169,7 +169,7 @@ fn a_let_on_an_underscore_opens_a_programs_final_term() {
         "let _ = f(1); 2",
         "let _ : Nat = f(1); 2",
         "let _(n : Nat) -> Nat => n; 2",
-        "let x : Nat = 1; let _ : Nat = x; let y : Nat = 2; y",
+        "def x : Nat = 1; let _ : Nat = x; let y : Nat = 2; y",
     ] {
         let entrypoint = match source.parse::<Entrypoint>() {
             Ok(entrypoint) => entrypoint,
@@ -177,11 +177,11 @@ fn a_let_on_an_underscore_opens_a_programs_final_term() {
         };
         assert_eq!(
             entrypoint.module.items.len(),
-            source.matches("let x").count(),
+            source.matches("def x").count(),
             "{source}"
         );
     }
-    let report = "pub let _ : Nat = 1; 2"
+    let report = "pub def _ : Nat = 1; 2"
         .parse::<Entrypoint>()
         .unwrap_err()
         .format();
@@ -191,7 +191,7 @@ fn a_let_on_an_underscore_opens_a_programs_final_term() {
 // A parenthesized number is a term where no arrow follows it, which the held refusal of a lambda's parameter leaves alone.
 #[test]
 fn a_parenthesized_number_is_a_term_where_no_arrow_follows() {
-    for source in ["let n : Nat = (7);", "let p : {Nat, Nat} = (7, 8);"] {
+    for source in ["def n : Nat = (7);", "def p : {Nat, Nat} = (7, 8);"] {
         if let Err(error) = source.parse::<Module>() {
             panic!("{source}\n{}", error.format());
         }
@@ -201,7 +201,7 @@ fn a_parenthesized_number_is_a_term_where_no_arrow_follows() {
 #[test]
 fn a_path_takes_no_segment_that_begins_with_a_digit() {
     for (source, path) in [
-        ("let x : Nat = Shapes/2d/area;", "Shapes/2d/area"),
+        ("def x : Nat = Shapes/2d/area;", "Shapes/2d/area"),
         ("use /std/2d/{x}", "std/2d"),
     ] {
         let error = source.parse::<Module>().unwrap_err();
@@ -220,11 +220,11 @@ fn a_path_takes_no_segment_that_begins_with_a_digit() {
 fn a_path_refused_in_a_list_is_reported_as_the_path() {
     for (source, refusal) in [
         (
-            "let a : Bool = f(Bool/true);",
+            "def a : Bool = f(Bool/true);",
             "the path `Bool/true` contains a reserved keyword",
         ),
         (
-            "let b : {Nat, Bool} = (1, Bool/true);",
+            "def b : {Nat, Bool} = (1, Bool/true);",
             "the path `Bool/true` contains a reserved keyword",
         ),
         (
@@ -232,7 +232,7 @@ fn a_path_refused_in_a_list_is_reported_as_the_path() {
             "the path `Bool/true` contains a reserved keyword",
         ),
         (
-            "let c : Nat = f(Shapes/2d/area);",
+            "def c : Nat = f(Shapes/2d/area);",
             "the path `Shapes/2d/area` contains a segment that begins with a digit",
         ),
     ] {
@@ -249,11 +249,11 @@ fn a_path_refused_in_a_list_is_reported_as_the_path() {
 #[test]
 fn a_digit_past_a_names_first_character_and_a_number_still_parse() {
     for source in [
-        "let x1 : Nat = 5;",
-        "let _1 : Nat = 0x10;",
-        "let f : (Nat) -> Nat = (n2) => match n2 | 5 => 1 | _ => 0 end;",
-        "let g : ({Nat, Nat}) -> Nat = (p) => p.0;",
-        "let h : Nat = Shapes/d2/area;",
+        "def x1 : Nat = 5;",
+        "def _1 : Nat = 0x10;",
+        "def f : (Nat) -> Nat = (n2) => match n2 | 5 => 1 | _ => 0 end;",
+        "def g : ({Nat, Nat}) -> Nat = (p) => p.0;",
+        "def h : Nat = Shapes/d2/area;",
     ] {
         if let Err(error) = source.parse::<Module>() {
             panic!("{source}\n{}", error.format());
@@ -265,8 +265,8 @@ fn a_digit_past_a_names_first_character_and_a_number_still_parse() {
 #[test]
 fn the_keywords_the_grammar_spells_itself_still_parse() {
     for source in [
-        "let f : (Bool) -> Nat = (b) => match b | true => 1 | false => 0 end;",
-        "let g : (Nat) -> Nat = (n) => match n | 0 => 0 | p + 1 => g(p) end;",
+        "def f : (Bool) -> Nat = (b) => match b | true => 1 | false => 0 end;",
+        "def g : (Nat) -> Nat = (n) => match n | 0 => 0 | p + 1 => g(p) end;",
     ] {
         if let Err(error) = source.parse::<Module>() {
             panic!("{source}\n{}", error.format());
@@ -276,7 +276,7 @@ fn the_keywords_the_grammar_spells_itself_still_parse() {
 
 #[test]
 fn record_is_an_identifier_and_legacy_declarations_are_not_grammar() {
-    "let record : Type = Type; record"
+    "def record : Type = Type; record"
         .parse::<Entrypoint>()
         .expect("record should be an ordinary identifier");
     let report = "record R : Type { Type } r"
@@ -289,7 +289,7 @@ fn record_is_an_identifier_and_legacy_declarations_are_not_grammar() {
 #[test]
 fn rec_is_an_ordinary_identifier() {
     // `rec` is no keyword, so it names a binding like any other word.
-    let entrypoint = "let rec : Type = Type;\nrec".parse::<Entrypoint>().unwrap();
+    let entrypoint = "def rec : Type = Type;\nrec".parse::<Entrypoint>().unwrap();
     assert!(
         matches!(&entrypoint.module.items[0], TopItem::Let(definition) if definition.label == "rec")
     );
@@ -298,7 +298,7 @@ fn rec_is_an_ordinary_identifier() {
 /// A letter is a letter of the database the toolchain pins: U+0558, which Unicode 18.0.0 adds, names a binding and reads it back as any letter does.
 #[test]
 fn a_letter_the_pinned_database_adds_names_a_binding() {
-    let entrypoint = "let a\u{558} : Type = Type;\na\u{558}"
+    let entrypoint = "def a\u{558} : Type = Type;\na\u{558}"
         .parse::<Entrypoint>()
         .expect("U+0558 is a letter");
     assert!(
@@ -315,10 +315,10 @@ fn a_test_takes_no_pub_and_stays_a_contextual_word() {
         .format();
     assert!(report.contains("a test is never `pub`"), "{report}");
     // `test` stays a contextual word everywhere else.
-    assert!("let test : Type = Type;".parse::<Module>().is_ok());
+    assert!("def test : Type = Type;".parse::<Module>().is_ok());
     assert!("test(1)".parse::<Entrypoint>().is_ok());
     assert!(
-        "let test : Nat = 1;\ntest(test)"
+        "def test : Nat = 1;\ntest(test)"
             .parse::<Entrypoint>()
             .is_ok()
     );
@@ -328,11 +328,11 @@ fn a_test_takes_no_pub_and_stays_a_contextual_word() {
 #[test]
 fn a_sort_cannot_name_a_binder() {
     for (source, word) in [
-        ("let f(Type: Nat) -> Nat => 0;", "Type"),
-        ("let f: (Nat) -> Nat = (Prop: Nat) => 0;", "Prop"),
-        ("let f: (Sort: Nat) -> Nat = (x) => x;", "Sort"),
-        ("let f: Nat = match 1 | Type => 0 end;", "Type"),
-        ("let f: Nat = let Prop: Nat = 2; 1;", "Prop"),
+        ("def f(Type: Nat) -> Nat => 0;", "Type"),
+        ("def f: (Nat) -> Nat = (Prop: Nat) => 0;", "Prop"),
+        ("def f: (Sort: Nat) -> Nat = (x) => x;", "Sort"),
+        ("def f: Nat = match 1 | Type => 0 end;", "Type"),
+        ("def f: Nat = let Prop: Nat = 2; 1;", "Prop"),
         ("induct Box: Type | box(Prop: Nat)\nend", "Prop"),
         ("induct Box(@Type: Type): Type | box()\nend", "Type"),
         (
@@ -355,7 +355,7 @@ fn a_sort_cannot_name_a_binder() {
 #[test]
 fn a_reserved_keyword_cannot_name_a_binder_written_with_its_type() {
     for (source, word) in [
-        ("let f: (match: Nat) -> Nat = (x) => x;", "match"),
+        ("def f: (match: Nat) -> Nat = (x) => x;", "match"),
         ("induct Box: Type | box(match: Nat)\nend", "match"),
         ("induct Box(@end: Type): Type | box()\nend", "end"),
     ] {
@@ -403,7 +403,7 @@ fn labelled() -> Vec<String> {
 
     bodies
         .iter()
-        .map(|body| format!("let f() -> T => {body};\nf()"))
+        .map(|body| format!("def f() -> T => {body};\nf()"))
         .chain(items.iter().map(|item| format!("{item}\n0")))
         .collect()
 }
@@ -473,9 +473,9 @@ fn a_field_that_opens_with_a_reserved_keyword_is_still_a_term() {
 #[test]
 fn a_sort_still_names_a_declaration_and_a_field() {
     for source in [
-        "let Sort: Nat = 1;",
+        "def Sort: Nat = 1;",
         "struct S: Type { Type: Nat }",
-        "let s: Nat = /Sort;",
+        "def s: Nat = /Sort;",
     ] {
         assert!(source.parse::<Module>().is_ok(), "{source}");
     }

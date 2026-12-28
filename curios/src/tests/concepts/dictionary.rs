@@ -17,9 +17,9 @@ fn use_entry_fills_a_concept_field_explicitly() {
         satisfy Eq2(Nat) {
             eq2(a, b) => a == b
         }
-        let flipped : Eq2(Nat) = Eq2 { eq2(a, b) => false };
-        let o : Ord2(Nat) = Ord2 { use flipped, cmp2(a, b) => Ordering/lt() };
-        pub let observe(use Ord2(Nat)) -> Bool => Eq2/eq2(1, 1);
+        def flipped : Eq2(Nat) = Eq2 { eq2(a, b) => false };
+        def o : Ord2(Nat) = Ord2 { use flipped, cmp2(a, b) => Ordering/lt() };
+        pub def observe(use Ord2(Nat)) -> Bool => Eq2/eq2(1, 1);
         /std/print(Bool/to_str(observe(use o)))
         "#;
 
@@ -35,7 +35,7 @@ fn a_witness_never_writes_its_superclass_slot() {
         induct Mine: pub Type | a() | b() end
         satisfy Eql(Mine) { .. }
         satisfy Eql/Lawful(Mine) { .. }
-        let other: Eql(Mine) =
+        def other: Eql(Mine) =
             Eql { eql(x, y) => x == y };
         satisfy Ord(Mine) {
             use other,
@@ -62,8 +62,8 @@ fn a_superclass_reads_alike_through_the_table_and_through_a_witness() {
         satisfy Eql/Lawful(Mine) { .. }
         satisfy Cmp(Mine) { .. }
         satisfy Ord(Mine) { .. }
-        let via_table(x: Mine, y: Mine) -> Bool => x == y;
-        let via_super(@A: Type, use Ord(A), x: A, y: A) -> Bool => x == y;
+        def via_table(x: Mine, y: Mine) -> Bool => x == y;
+        def via_super(@A: Type, use Ord(A), x: A, y: A) -> Bool => x == y;
         print(Str/concat(
             Bool/to_str(via_table(Mine/a(), Mine/b())),
             Bool/to_str(via_super(Mine/a(), Mine/b()))))
@@ -87,7 +87,7 @@ fn labeled_fill_of_a_former_superclass_is_unknown() {
         satisfy Eq4(Nat) {
             eq4(a, b) => a == b
         }
-        let bad : Ord4(Nat) = Ord4 { eq4 = Eq4 { eq4(a, b) => a == b } };
+        def bad : Ord4(Nat) = Ord4 { eq4 = Eq4 { eq4(a, b) => a == b } };
         /std/print("no")
         "#;
 
@@ -119,7 +119,7 @@ fn misplaced_use_entries_are_errors() {
         satisfy Eq5(Nat) {
             eq5(a, b) => a == b
         }
-        let twice : Ord5(Nat) = Ord5 {
+        def twice : Ord5(Nat) = Ord5 {
             use Eq5 { eq5(a, b) => a == b },
             use Eq5 { eq5(a, b) => a == b },
             cmp5(a, b) => Ordering/lt()
@@ -153,8 +153,8 @@ fn omitted_superclass_resolves_from_a_premise() {
         satisfy Ord6(Nat) {
             cmp6(a, b) => Ordering/lt()
         }
-        pub let same(@A : Type, use Ord6(A), x : A, y : A) -> Bool => Eq6/eq6(x, y);
-        let l : List(Nat) = [1, 2];
+        pub def same(@A : Type, use Ord6(A), x : A, y : A) -> Bool => Eq6/eq6(x, y);
+        def l : List(Nat) = [1, 2];
         /std/print(Bool/to_str(same(l, l)))
         "#;
 
@@ -176,10 +176,10 @@ fn concept_literal_spread_copies_superclass() {
         satisfy Eq2(Nat) {
             eq2(a, b) => a == b
         }
-        let flipped : Eq2(Nat) = Eq2 { eq2(a, b) => false };
-        let o : Ord2(Nat) = Ord2 { use flipped, cmp2(a, b) => Ordering/lt() };
-        let o2 : Ord2(Nat) = Ord2 { ..o, cmp2(a, b) => Ordering/gt() };
-        pub let observe(use Ord2(Nat)) -> Bool => Eq2/eq2(1, 1);
+        def flipped : Eq2(Nat) = Eq2 { eq2(a, b) => false };
+        def o : Ord2(Nat) = Ord2 { use flipped, cmp2(a, b) => Ordering/lt() };
+        def o2 : Ord2(Nat) = Ord2 { ..o, cmp2(a, b) => Ordering/gt() };
+        pub def observe(use Ord2(Nat)) -> Bool => Eq2/eq2(1, 1);
         /std/print(Bool/to_str(observe(use o2)))
         "#;
 
@@ -198,11 +198,11 @@ fn concept_literal_spread_use_override() {
             use Eq2(A),
             cmp2(A, A) -> Ordering
         }
-        let flipped : Eq2(Nat) = Eq2 { eq2(a, b) => false };
-        let straight : Eq2(Nat) = Eq2 { eq2(a, b) => true };
-        let o : Ord2(Nat) = Ord2 { use flipped, cmp2(a, b) => Ordering/lt() };
-        let o2 : Ord2(Nat) = Ord2 { ..o, use straight };
-        pub let observe(use Ord2(Nat)) -> Bool => Eq2/eq2(1, 1);
+        def flipped : Eq2(Nat) = Eq2 { eq2(a, b) => false };
+        def straight : Eq2(Nat) = Eq2 { eq2(a, b) => true };
+        def o : Ord2(Nat) = Ord2 { use flipped, cmp2(a, b) => Ordering/lt() };
+        def o2 : Ord2(Nat) = Ord2 { ..o, use straight };
+        pub def observe(use Ord2(Nat)) -> Bool => Eq2/eq2(1, 1);
         /std/print(Bool/to_str(observe(use o2)))
         "#;
 
@@ -215,7 +215,7 @@ fn concept_literal_spread_use_on_non_concept_rejected() {
     let source = r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
-        let p : Pair(Nat, Nat) = Pair { fst = 1, snd = 2 };
+        def p : Pair(Nat, Nat) = Pair { fst = 1, snd = 2 };
         let bad = Pair { ..p, use 1 };
         /std/print("no")
         "#;
@@ -231,8 +231,8 @@ fn concepts_may_name_one_anothers_dictionaries() {
         induct Later(X : Type) : pub Type | later(X) | gone() end
         concept A(T : Type) : pub Type { fa(T) -> Later(B(T)) }
         concept B(T : Type) : pub Type { fb(T) -> Nat, back(T) -> Later(A(T)) }
-        let a : A(Nat) = A { fa(x) => Later/later(B { fb(y) => x + y, back(y) => Later/later(a) }) };
-        let total : Nat =
+        def a : A(Nat) = A { fa(x) => Later/later(B { fb(y) => x + y, back(y) => Later/later(a) }) };
+        def total : Nat =
             match A/fa(@_, use a, 1)
             | later(b) =>
                 match B/back(@_, use b, 0)
@@ -263,14 +263,14 @@ fn a_concept_value_is_read_past_its_edges() {
         concept Base(A : Type) : pub Type { base(A) -> Str }
         concept Over(A : Type) : pub Type { use Base(A), over(A) -> Str }
         satisfy Base(Nat) { base(n) => "base" }
-        let by_position(dict : Over(Nat), n : Nat) -> Str => dict.0(n);
-        let by_pattern(dict : Over(Nat), n : Nat) -> Str =>
+        def by_position(dict : Over(Nat), n : Nat) -> Str => dict.0(n);
+        def by_pattern(dict : Over(Nat), n : Nat) -> Str =>
             let Over { over } = dict;
             over(n);
-        let by_match(dict : Over(Nat), n : Nat) -> Str => match dict | Over { over } => over(n) end;
-        let by_lambda : (Over(Nat), Nat) -> Str = (Over { over }, n) => over(n);
-        let by_label(dict : Over(Nat), n : Nat) -> Str => dict.over(n);
-        let dict : Over(Nat) = Over { over(n) => "over" };
+        def by_match(dict : Over(Nat), n : Nat) -> Str => match dict | Over { over } => over(n) end;
+        def by_lambda : (Over(Nat), Nat) -> Str = (Over { over }, n) => over(n);
+        def by_label(dict : Over(Nat), n : Nat) -> Str => dict.over(n);
+        def dict : Over(Nat) = Over { over(n) => "over" };
         print(Str/concat(
             Str/concat(by_position(dict, 1), by_pattern(dict, 1)),
             Str/concat(by_match(dict, 1), Str/concat(by_lambda(dict, 1), by_label(dict, 1)))))
@@ -287,7 +287,7 @@ fn a_position_past_a_concept_values_methods_is_out_of_bounds() {
         concept Base(A : Type) : pub Type { base(A) -> Str }
         concept Over(A : Type) : pub Type { use Base(A), over(A) -> Str }
         satisfy Base(Nat) { base(n) => "base" }
-        let second(dict : Over(Nat), n : Nat) -> Str => dict.1(n);
+        def second(dict : Over(Nat), n : Nat) -> Str => dict.1(n);
         print("unreachable")
         "#;
 
@@ -306,7 +306,7 @@ fn a_concept_value_with_an_edge_is_a_metavariables_solution() {
         induct Tagged : (d : Over(Nat)) -> pub Type
         | tag() : (Over { over(n) => "over" })
         end
-        let read(@d : Over(Nat), t : Tagged(d)) -> Str => d.over(1);
+        def read(@d : Over(Nat), t : Tagged(d)) -> Str => d.over(1);
         print(read(Tagged/tag()))
         "#;
 
@@ -324,7 +324,7 @@ fn a_concept_of_edges_alone_is_witnessed_by_an_empty_body() {
         satisfy Left(Nat) { left(n) => "left" }
         satisfy Right(Nat) { right(n) => "right" }
         satisfy Both(Nat) {}
-        let through(use Both(Nat), n : Nat) -> Str => Str/concat(Left/left(n), Right/right(n));
+        def through(use Both(Nat), n : Nat) -> Str => Str/concat(Left/left(n), Right/right(n));
         print(through(1))
         "#;
 
@@ -338,10 +338,10 @@ fn an_alias_of_a_concept_application_is_a_superclass_edge() {
         use /std/{Nat, Str}
         concept Base(A : Type) : pub Type { base(A) -> Str }
         satisfy Base(Nat) { base(n) => "base" }
-        let BaseNat : Type = Base(Nat);
+        def BaseNat : Type = Base(Nat);
         concept Over(A : Type) : pub Type { use BaseNat, over(A) -> Str }
         satisfy Over(Nat) { over(n) => "over" }
-        let through(use Over(Nat), n : Nat) -> Str => Base/base(n);
+        def through(use Over(Nat), n : Nat) -> Str => Base/base(n);
         /std/print(through(1))
         "#;
 

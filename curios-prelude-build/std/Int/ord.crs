@@ -3,7 +3,7 @@ use /std/ops/{Cmp, Ord}
 use /std/Bool/{True, Holds}
 
 --- The order of the two.
-pub let ord(x: Int, y: Int) -> Ordering =>
+pub def ord(x: Int, y: Int) -> Ordering =>
     match
     | Int/lt(x, y) => Ordering/lt()
     | x == y => Ordering/eq()
@@ -12,7 +12,7 @@ pub let ord(x: Int, y: Int) -> Ordering =>
 
 -- By the two decisions `ord` reads, each by name, as every law `Ord`'s witness at `Int` names is: `a < b` would read that witness back.
 --- `ord(a, b)` is `eq` only where `a` is `b`: the order agrees with equality.
-let eq(a: Int, b: Int, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
+def eq(a: Int, b: Int, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
     match Int/lt(a, b)
     | true => match h end
     | false =>
@@ -24,7 +24,7 @@ let eq(a: Int, b: Int, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
 
 -- A comparison with `-1 - m` on the left reads its successor, `+0 - m`, so it is by the case of `m` that shows its form. `Nat/ord` asks its own two of `==` the other way round.
 --- Two negatives are ordered as their naturals the other way.
-let negatives(m: Nat, n: Nat) -> Eq()(ord(-1 - Int/of_nat(m), -1 - Int/of_nat(n)), Nat/ord(n, m)) =>
+def negatives(m: Nat, n: Nat) -> Eq()(ord(-1 - Int/of_nat(m), -1 - Int/of_nat(n)), Nat/ord(n, m)) =>
     match m
     | 0 => match n | 0 | _ + 1 => Eq/refl() end
     | mp + 1 =>
@@ -40,7 +40,7 @@ let negatives(m: Nat, n: Nat) -> Eq()(ord(-1 - Int/of_nat(m), -1 - Int/of_nat(n)
 
 -- On the forms of the two: naturals by `Nat`'s own law, negatives by it the other way, and a pair of different forms is decided.
 --- `ord` answers the flipped answer with its operands swapped.
-let flips: Ord/Flips(ord) =
+def flips: Ord/Flips(ord) =
     (a, b) =>
         match (Int/view(a), Int/view(b))
         | (nonneg(m), nonneg(n)) => Ord/Lawful/flips(m, n)
@@ -55,7 +55,7 @@ let flips: Ord/Flips(ord) =
         end;
 
 --- `a < b` is `ord` answering `lt`.
-let is_lt(a: Int, b: Int) -> Eq()(Int/lt(a, b), Ordering/is_lt(ord(a, b))) =>
+def is_lt(a: Int, b: Int) -> Eq()(Int/lt(a, b), Ordering/is_lt(ord(a, b))) =>
     match Int/lt(a, b)
     | true => Eq/refl()
     | false => match Int/eql(a, b) | true | false => Eq/refl() end
@@ -63,7 +63,7 @@ let is_lt(a: Int, b: Int) -> Eq()(Int/lt(a, b), Ordering/is_lt(ord(a, b))) =>
 
 -- On the forms of the two, as [`flips`] is.
 --- `a <= b` is `ord` answering `lt` or `eq`.
-let is_le(a: Int, b: Int) -> Eq()(Int/le(a, b), Ordering/is_le(ord(a, b))) =>
+def is_le(a: Int, b: Int) -> Eq()(Int/le(a, b), Ordering/is_le(ord(a, b))) =>
     match (Int/view(a), Int/view(b))
     | (nonneg(m), nonneg(n)) => Ord/Lawful/is_le(m, n)
     | (nonneg(_), neg(_)) | (neg(0), nonneg(_)) | (neg(_ + 1), nonneg(_)) => Eq/refl()
@@ -73,7 +73,7 @@ let is_le(a: Int, b: Int) -> Eq()(Int/le(a, b), Ordering/is_le(ord(a, b))) =>
 
 -- `Int/le/trans`, each bound read through [`is_le`].
 --- `ord` as a relation carries across a middle element.
-let trans: Ord/Trans(Ord/le_by(ord)) =
+def trans: Ord/Trans(Ord/le_by(ord)) =
     (a, b, c, p, q) =>
         let below: Holds(Int/le(a, b)) =
             match Eq/sym(is_le(a, b)) | refl() => p end;
