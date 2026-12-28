@@ -41,6 +41,6 @@ serde_json = { workspace = true }
 # The directory of its own every suite here works in, canonical and removed however the test ends.
 curios-common = { workspace = true, features = ["test-support"] }
 # A library supplied as text, which the suites here put in scope of what they ask about.
-curios-module = { workspace = true, features = ["test-support"] }
+curios-surface = { workspace = true, features = ["test-support"] }
 # The directory a cabinet files its objects in, which the cabinet's suite lists, removes and blocks.
 curios-package = { workspace = true, features = ["test-support"] }

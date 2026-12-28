@@ -2,9 +2,8 @@
 
 use {
     crate::into_core::test_support::*,
-    crate::*,
     curios_common::Qualifier,
-    curios_surface::{Entrypoint, LoweredSort, SortKey},
+    curios_surface::{Entrypoint, LoweredSort, RootSource, SortKey},
     std::collections::BTreeMap,
 };
 

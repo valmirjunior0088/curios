@@ -5,7 +5,7 @@ use {
         EntryTail, Judging, Refused, test_support::examine_with_prelude, tests::test_support::*,
     },
     curios_common::fill,
-    curios_module::RootSource,
+    curios_surface::RootSource,
 };
 
 /// The report of the one refusal `source` is refused with.

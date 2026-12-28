@@ -4,10 +4,9 @@ use {
     crate::test_support::*,
     curios_common::fill,
     curios_cps::{FieldGroup, Intrinsic, Module, Node, NodeId, ValueExpr},
-    curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
     curios_pipeline::{Judging, Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// The loop toggles between two- and three-field tuples, reading their common first field under the matching `Bool` arm. Its host-read first field prevents literal-tag specialization from separating the widths before they merge. Scalar replacement removes the projections and the three-field construction; the result still follows the input on both widths and after several backedges.

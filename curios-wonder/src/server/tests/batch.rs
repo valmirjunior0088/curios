@@ -87,14 +87,14 @@ fn a_check_is_told_as_a_progress_reporting_each_unit_compiled() {
     reporting.step(
         curios_pipeline::Progress::Compiling {
             unit: &compiled,
-            compiled: curios_module::Compiled::Built,
+            compiled: curios_surface::Compiled::Built,
         },
         None,
     );
     reporting.step(
         curios_pipeline::Progress::Compiling {
             unit: &curios_common::Qualifier::empty(),
-            compiled: curios_module::Compiled::Tested,
+            compiled: curios_surface::Compiled::Tested,
         },
         None,
     );

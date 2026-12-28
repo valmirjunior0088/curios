@@ -41,7 +41,7 @@ pub fn mounted_project(name: &str) -> Temporary {
 }
 
 /// Both packages, the second compiled after the first — resolved from `beta`'s declared dependency on `alpha` rather than listed, which is the only way a scope is assembled.
-pub fn mounted(root: &Path) -> curios_module::ScopedUnit {
+pub fn mounted(root: &Path) -> curios_surface::ScopedUnit {
     let governing =
         curios_package::Governing::of(&root.join("b"), None).expect("a governed second package");
 

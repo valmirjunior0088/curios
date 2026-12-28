@@ -5,9 +5,8 @@ use {
     curios::{TALLIES, test_support::*},
     curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, TERM_LOOKS},
     curios_elab::Error,
-    curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// The largest of what one checker sampled at its declarations' closes over a phase: what its heaviest judgment spent, the deepest any judgment went, and the most any looked at.

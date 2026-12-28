@@ -3,11 +3,10 @@
 use {
     curios_common::{Class, Qualifier, Source, test_support::*},
     curios_document::{Entry, Kind, Marked, Signature, Totality},
-    curios_module::Overlay,
     curios_package::{Governing, order},
     curios_pipeline::Judging,
     curios_prelude::with_prelude,
-    curios_surface::{Format, Formatted, SYNTAX, WrittenIn},
+    curios_surface::{Format, Formatted, Overlay, SYNTAX, WrittenIn},
     curios_wonder::{std_documentation, test_support::*},
     std::{collections::BTreeSet, fs},
 };

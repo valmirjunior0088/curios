@@ -4,10 +4,9 @@
 
 use {
     crate::test_support::*,
-    curios_module::RootSource,
     curios_native::{DeclaredModule, plugin_bindings, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     curios_wasm::{
         AddressType, CompType, Export, Expr, Func, FuncName, FuncType, Instr, Limits, MemName,
         MemType, Module, Names, NumType, ResultType, SubType, TypeName, ValType, to_bytes,

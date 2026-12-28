@@ -2,10 +2,9 @@
 
 use {
     curios_abi::{Namespace, PANIC},
-    curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     curios_wasm::{FuncName, Import, Names, to_bytes},
 };
 

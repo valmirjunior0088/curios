@@ -2,7 +2,6 @@
 
 use {
     super::super::{test_support::*, *},
-    crate::*,
     curios_common::{RootKind, fill, test_support::*},
     std::{fs, path::Path},
 };

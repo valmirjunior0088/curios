@@ -16,10 +16,10 @@ use {
         About, Kind, MAX_LINE_WIDTH, Qualifier, Report, STDIN_NAME, Said, Source, Style,
     },
     curios_core::{Global, Unresolved},
-    curios_module::{Brought, LoadError, Overlay, ScopedUnit},
+    curios_module::Brought,
     curios_package::{Entry, Home, Library, LooseModule, Program, Refused, Selection},
     curios_pipeline::{CompileError, Judging, PartRung, Progress, Put, Rung, UnitRung},
-    curios_surface::WrittenIn,
+    curios_surface::{LoadError, Overlay, ScopedUnit, WrittenIn},
     curios_verdict::{Session, Verdicts},
     std::{
         cell::RefCell,

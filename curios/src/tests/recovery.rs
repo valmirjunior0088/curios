@@ -3,10 +3,9 @@
 use {
     crate::test_support::*,
     curios_common::{Qualifier, RootKind, Source, SourceName, fill},
-    curios_module::{RootSource, supply_entrypoint},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_pipeline::{CompileError, Fold, Judging, TestProgram},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource, supply_entrypoint},
 };
 
 #[test]

@@ -3,10 +3,9 @@
 use {
     crate::*,
     curios_document::Documentation,
-    curios_module::{Overlay, ScopedUnit},
     curios_package::{Cabinet, Governing, Selection, Sought, Supplied, order},
     curios_pipeline::{Cache, CompileError, Fold, Judging},
-    curios_surface::WrittenIn,
+    curios_surface::{Overlay, ScopedUnit, WrittenIn},
     curios_verdict::{Session, Verdicts},
     std::path::Path,
 };

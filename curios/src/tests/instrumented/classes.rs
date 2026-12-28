@@ -3,8 +3,8 @@
 use {
     crate::*,
     curios_common::test_support::*,
-    curios_module::Overlay,
     curios_profile::{Recorded, test_support::*, trace},
+    curios_surface::Overlay,
     curios_verdict::Session,
     curios_wonder::{Answer, test_support::editor_checked},
     std::fs,

@@ -13,7 +13,7 @@ use {
         Snapshot, anything_at, package_source,
     },
     curios_common::{OsError, Report},
-    curios_module::{RootSource, ScopedUnit},
+    curios_surface::{RootSource, ScopedUnit},
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},

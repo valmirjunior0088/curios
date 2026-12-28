@@ -2,9 +2,8 @@
 
 use {
     curios_cps::{ROUND_LIMIT, Rounds, test_support::*},
-    curios_module::RootSource,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::{
         collections::BTreeSet,
         fs,

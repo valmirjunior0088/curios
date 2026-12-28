@@ -3,9 +3,8 @@
 use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
-    curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// How many stuck forms each checker puts to the equations in force, and how many passes it makes over them, over a chain of 20, 40 and 80 guards: `<checker>/probes` and `<checker>/passes`, sized by the guards.

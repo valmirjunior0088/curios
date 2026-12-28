@@ -1,8 +1,11 @@
 //! What a combinator web costs to compile, held by the suite at the sizes each test states; what it can drive a compilation to spend is measured by the bench (`xbench/src/measurements/unfolding.rs`).
 
 use {
-    crate::test_support::*, curios_module::RootSource, curios_pipeline::Judging,
-    curios_pipeline::test_support::*, curios_surface::Entrypoint, std::fmt::Write,
+    crate::test_support::*,
+    curios_pipeline::Judging,
+    curios_pipeline::test_support::*,
+    curios_surface::{Entrypoint, RootSource},
+    std::fmt::Write,
 };
 
 /// A web of `rules` conjunctions, each definition naming the one before it twice, claimed `true` at a binder by `Eq/refl()`: a claim that does not hold, since the web is `n % 2 == 0`.

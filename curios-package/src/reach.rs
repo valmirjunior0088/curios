@@ -6,7 +6,7 @@ mod tests;
 use {
     crate::{Cabinet, FileHash, Governing, MANIFEST, Manifest, TreeHash, order, pins, reachable},
     curios_common::{Qualifier, Report},
-    curios_module::RootSource,
+    curios_surface::RootSource,
     std::{collections::BTreeSet, path::Path},
 };
 

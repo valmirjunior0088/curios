@@ -8,10 +8,9 @@ use {
     crate::test_support::*,
     curios_common::fill,
     curios_core::{DEFAULT_BUDGET, looks},
-    curios_module::RootSource,
     curios_native::test_support::*,
     curios_pipeline::{Judging, compile_with_prelude, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::fmt::Write,
 };
 

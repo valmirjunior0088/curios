@@ -4,6 +4,7 @@ use {
     super::*,
     crate::{into_core::test_support::*, *},
     curios_common::{RootKind, test_support::*},
+    curios_surface::RootSource,
     std::fs,
 };
 

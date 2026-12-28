@@ -4,7 +4,7 @@ use {
     super::*,
     crate::*,
     curios_common::{fill, test_support::*},
-    curios_module::Overlay,
+    curios_surface::Overlay,
     std::fs,
 };
 

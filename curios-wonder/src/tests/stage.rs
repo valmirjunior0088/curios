@@ -4,9 +4,8 @@ use {
     crate::*,
     curios_common::{Qualifier, RootKind, Source, SourceName},
     curios_core::Global,
-    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::{Judging, PartRung, Rung, UnitRung},
-    curios_surface::WrittenIn,
+    curios_surface::{Overlay, RootSource, ScopedUnit, WrittenIn},
     std::path::Path,
 };
 

@@ -4,10 +4,9 @@ use {
     crate::{Measure, WORKLOADS, phase, read},
     curios::TALLIES,
     curios_abi::ForeignStore,
-    curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     curios_wasm::{Module, Names, to_bytes},
     std::{fs, path::Path},
 };

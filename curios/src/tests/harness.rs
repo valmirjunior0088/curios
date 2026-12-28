@@ -7,10 +7,9 @@ use {
     crate::{FailedCheck, Outcome, test_support::*},
     curios_abi::DEADLOCK,
     curios_common::{Qualifier, RootKind},
-    curios_module::RootSource,
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_pipeline::{Fold, Judging},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 #[test]

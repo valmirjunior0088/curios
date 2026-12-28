@@ -2,10 +2,9 @@
 use {
     crate::test_support::*,
     curios_binaryen::{NameSection, optimize},
-    curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_pipeline::{Judging, Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     curios_wasm::{Names, to_bytes},
 };
 

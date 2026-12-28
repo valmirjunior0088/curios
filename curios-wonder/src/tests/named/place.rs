@@ -5,9 +5,8 @@ use {
     crate::*,
     curios_common::{Source, SourceName, test_support::*},
     curios_core::{Declared, Totality},
-    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
-    curios_surface::WrittenIn,
+    curios_surface::{Overlay, RootSource, ScopedUnit, WrittenIn},
     std::{
         fs,
         path::{Path, PathBuf},

@@ -7,10 +7,9 @@ use {
     curios_common::fill,
     curios_core::{Cost, DEFAULT_BUDGET},
     curios_erase::ERASE_UNIT,
-    curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// **The regression guard a measurement cannot be.** No suite runs one; and a cache hit charges nothing in either checker, so both absorb this entire class of defect and stay silent until a budget runs out. A quadratic length would go unnoticed that way, so the guard has to be an ordinary assertion at the ordinary budget.

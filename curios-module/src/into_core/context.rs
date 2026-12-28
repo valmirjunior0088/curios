@@ -8,7 +8,8 @@ use {
     curios_core::Shaped,
     curios_surface::{
         Anchors, Hiding, HoleKey, Import, InScope, Label, LineName, LineNamed, LineRole, Lint,
-        Lowered, LoweredSort, Minted, Mints, Name, SortKey, SortPlace, SyntaxRegistry, Within,
+        Lowered, LoweredSort, Minted, Mints, ModuleError, Name, SortKey, SortPlace, SyntaxRegistry,
+        Within,
     },
     std::{
         cell::{Cell, RefCell},
@@ -1901,9 +1902,9 @@ impl<'a> Context<'a> {
             let lost = lost(self.public, &module);
             let interface = match self.exports(&module) {
                 None if !lost => {
-                    return Err(Error::ModuleNotFound {
+                    return Err(Error::Module(ModuleError::NotFound {
                         path: module.join(),
-                    });
+                    }));
                 }
                 exported => exported,
             };

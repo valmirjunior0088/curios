@@ -11,9 +11,8 @@ use {
     curios::{TALLIES, test_support::*},
     curios_common::fill,
     curios_core::{Cost, DEFAULT_BUDGET},
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// The bound read off an opaque parameter: reduction stops at `b`, the guard refines it once and generically, and nothing is evaluated. The control the other two arms are read against.

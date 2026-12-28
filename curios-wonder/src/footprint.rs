@@ -18,8 +18,8 @@ use {
     curios_core::Global,
     curios_cps::{RefusedWrite, held, rebuilds, refused_writes},
     curios_emit::emitted_functions,
-    curios_module::Overlay,
     curios_pipeline::{Cache, Fold, Judging, Progress, Stage},
+    curios_surface::Overlay,
     curios_verdict::Verdicts,
     curios_wasm::{FuncName, code_sizes},
     std::{

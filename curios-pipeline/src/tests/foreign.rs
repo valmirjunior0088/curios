@@ -69,7 +69,7 @@ fn a_program_is_handed_the_rows_it_reaches() {
     let (_, foreigns) = crate::compile_with_prelude(
         &Judging::default(),
         &entry,
-        &curios_module::RootSource::none(),
+        &curios_surface::RootSource::none(),
         |_| {},
     )
     .expect("the program compiles");
@@ -98,7 +98,7 @@ fn rows_alike_but_for_their_labels_are_each_handed_over_as_written() {
         let (_, foreigns) = crate::compile_with_prelude(
             &Judging::default(),
             &entry,
-            &curios_module::RootSource::none(),
+            &curios_surface::RootSource::none(),
             |_| {},
         )
         .expect("the program compiles");

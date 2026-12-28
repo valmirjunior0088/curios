@@ -6,9 +6,8 @@ use {
     curios_common::{Qualifier, Variants},
     curios_core::{DEFAULT_BUDGET, Global, Polarity, Totality, WitnessKey},
     curios_elab::{CycleMember, Reported, Stopped},
-    curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
-    curios_surface::{Entrypoint, SYNTAX, Spellable, Spelling},
+    curios_surface::{Entrypoint, RootSource, SYNTAX, Spellable, Spelling},
     std::{collections::BTreeMap, fmt, rc::Rc},
 };
 

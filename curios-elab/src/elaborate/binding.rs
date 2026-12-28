@@ -394,7 +394,7 @@ pub fn realize(num_lit: &LoweredNumLit, carrier: &Subterm) -> Result<Option<Intr
                 Numeral::Integer(integer) => integer.clone(),
             }),
             Subterm::Intrinsic(Intrinsic::FltType) => {
-                // Rounded by the model, as the decimal literal in `curios-module` is, so what a numeral means as a binary64 is stated once in this repository. A magnitude past the largest finite value rounds to infinity, a value no literal can spell — refused like the `Byte` range above, never minted.
+                // Rounded by the model, as the decimal literal in `curios-surface` is, so what a numeral means as a binary64 is stated once in this repository. A magnitude past the largest finite value rounds to infinity, a value no literal can spell — refused like the `Byte` range above, never minted.
                 let magnitude = numeral.magnitude();
                 let value = Floating::of_natural(&magnitude);
                 if !value.is_finite() {

@@ -7,11 +7,10 @@
 //! Every file a source reads passes through one of two doors, [`RootSource::read`] for its text and [`RootSource::load`] for its tree, which hold one source for each distinct text of a file per thread and parse it at most once: see [`parsed`].
 
 use {
-    super::{Error, LoadError, PackageRoot},
+    super::{LoadError, Module, ModuleError, PackageRoot, TopItem},
     curios_common::{
         Mount, Qualifier, RootKind, Source, SourceName, identity, is_identifier, read_text, recurse,
     },
-    curios_surface::{Module, TopItem},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -78,7 +77,7 @@ enum Base {
 
 /// The file a mount's own namespace is declared in, by who reads it.
 enum Header {
-    /// The entry program's, with the text its caller parsed as the program it is ([`Entrypoint`](curios_surface::Entrypoint)): this source never reads it, and lists it as read whatever overlay it is given.
+    /// The entry program's, with the text its caller parsed as the program it is ([`Entrypoint`](crate::Entrypoint)): this source never reads it, and lists it as read whatever overlay it is given.
     InHand(PathBuf, Arc<Source>),
     /// Read through this source, as every file below it is.
     Read(PathBuf),
@@ -109,7 +108,7 @@ impl RootSource {
 
     /// The entry program written in `header`, its own modules beside it: `mod util` in `<dir>/main.crs` reads `<dir>/util.crs`. `source` is the text that was parsed as the program.
     ///
-    /// `header` is never read — the entry's own body is its [`Entrypoint`](curios_surface::Entrypoint), which the caller already has — so its text is held here, where nothing takes it from the list of what was read ([`reads`](Self::reads)): a cabinet that verifies a unit against what it was compiled from tells one text of a program from the next by it alone. It is the text that was parsed, never a re-read of the path, which races an edit landing between the parse and the digest and records newer text against an older artifact.
+    /// `header` is never read — the entry's own body is its [`Entrypoint`](crate::Entrypoint), which the caller already has — so its text is held here, where nothing takes it from the list of what was read ([`reads`](Self::reads)): a cabinet that verifies a unit against what it was compiled from tells one text of a program from the next by it alone. It is the text that was parsed, never a re-read of the path, which races an edit landing between the parse and the digest and records newer text against an older artifact.
     pub(crate) fn entry(header: &Path, source: &Arc<Source>) -> Self {
         Self::over(vec![(
             root_mount(),
@@ -223,7 +222,7 @@ impl RootSource {
     }
 
     /// The mount this source documents, with its description, when one was marked.
-    pub(crate) fn documented_mount(&self) -> Option<(Qualifier, Option<String>)> {
+    pub fn documented_mount(&self) -> Option<(Qualifier, Option<String>)> {
         self.documented.clone()
     }
 
@@ -364,8 +363,8 @@ impl RootSource {
     /// The text of the module `qualifier` names, unparsed: the file a [`load`](Self::load) of it would parse, read through the overlay as that would read it, and logged as read whether or not anything goes on to parse it. `None` for a module supplied already parsed, which has no text.
     ///
     /// **One source for each text of a file.** What this hands back is the source a later parse of the same text is parsed from ([`tree_of`]), so a span taken from a head read here and one taken from the tree lie in one source, which is how a span knows its file.
-    pub(crate) fn read(&self, qualifier: &Qualifier) -> Result<Option<Arc<Source>>, Error> {
-        let missing = || Error::ModuleNotFound {
+    pub fn read(&self, qualifier: &Qualifier) -> Result<Option<Arc<Source>>, ModuleError> {
+        let missing = || ModuleError::NotFound {
             path: qualifier.join(),
         };
 
@@ -398,7 +397,7 @@ impl RootSource {
         let source = match self.first_read(&path) {
             Some(source) => source,
             None => sourced(&path, self.overlay.get(&path), name).map_err(|cause| {
-                Error::ModuleLoadFailed {
+                ModuleError::NotLoaded {
                     module: *qualifier,
                     cause: Box::new(cause),
                 }
@@ -421,8 +420,8 @@ impl RootSource {
     }
 
     /// The module `qualifier` names, from whichever base claims it.
-    pub(crate) fn load(&self, qualifier: &Qualifier) -> Result<Module, Error> {
-        let missing = || Error::ModuleNotFound {
+    pub fn load(&self, qualifier: &Qualifier) -> Result<Module, ModuleError> {
+        let missing = || ModuleError::NotFound {
             path: qualifier.join(),
         };
 
@@ -433,7 +432,7 @@ impl RootSource {
         match base {
             Base::Supplied(modules) => modules.get(qualifier).cloned().ok_or_else(missing),
             Base::Text(source) if qualifier == &mount.prefix => {
-                tree_of(source).map_err(|cause| Error::ModuleLoadFailed {
+                tree_of(source).map_err(|cause| ModuleError::NotLoaded {
                     module: *qualifier,
                     cause: Box::new(cause),
                 })
@@ -457,7 +456,7 @@ impl RootSource {
                     Some(source) => tree_of(&source).map(|module| (module, source)),
                     None => parsed(&path, self.overlay.get(&path), name),
                 }
-                .map_err(|cause| Error::ModuleLoadFailed {
+                .map_err(|cause| ModuleError::NotLoaded {
                     module: *qualifier,
                     cause: Box::new(cause),
                 })?;
@@ -477,7 +476,7 @@ impl RootSource {
     /// The module asked about is never loaded: the `mod` that declares it is the whole answer, and what the file holds is not part of the question. Loading it would make a declared file that cannot be read answer `Err` where the truthful answer is `true`, and the caller asking whether the file is claimed would be told nothing.
     ///
     /// `Err` is a header on the chain that could not be read or parsed, or one that declares no such module and holds an item the parser could not read that may have been its `mod` line — a fault the compilation reports on its own account, so a caller adds nothing beside it.
-    pub fn declares_module(&self, qualifier: &Qualifier) -> Result<bool, Error> {
+    pub fn declares_module(&self, qualifier: &Qualifier) -> Result<bool, ModuleError> {
         let Some((mount, _)) = self.owning(qualifier) else {
             return Ok(false);
         };
@@ -490,7 +489,11 @@ impl RootSource {
     /// [`declares_module`](Self::declares_module) for the one header this source never reads: whether a `mod` chain from the entry program whose items are `items` reaches `qualifier`, a module under the entry's own mount.
     ///
     /// An entry's header ends in a term, which a module's loader would read as a broken item; whoever opened the entry parsed it once as the program it is, and hands its items over. Everything below them is read through this source, so a module beside the entry is loaded exactly as the compilation would load it.
-    pub fn entry_declares(&self, items: &[TopItem], qualifier: &Qualifier) -> Result<bool, Error> {
+    pub fn entry_declares(
+        &self,
+        items: &[TopItem],
+        qualifier: &Qualifier,
+    ) -> Result<bool, ModuleError> {
         self.declared_below(items.to_vec(), &Qualifier::empty(), qualifier)
     }
 
@@ -500,7 +503,7 @@ impl RootSource {
         mut items: Vec<TopItem>,
         prefix: &Qualifier,
         qualifier: &Qualifier,
-    ) -> Result<bool, Error> {
+    ) -> Result<bool, ModuleError> {
         let mut path = *prefix;
         let mut segments = qualifier.segments()[prefix.segments().len()..]
             .iter()
@@ -522,7 +525,7 @@ impl RootSource {
                 });
 
                 return match unread {
-                    Some(broken) => Err(Error::ModuleLoadFailed {
+                    Some(broken) => Err(ModuleError::NotLoaded {
                         module,
                         cause: Box::new(LoadError::Parse(broken.error.clone())),
                     }),
@@ -544,7 +547,7 @@ impl RootSource {
     }
 
     /// Every file a unit mounted from disk is written in: each mount's header, then every file module a `mod` chain from it reaches, in declaration order. A walk of the headers is the one thing that can list them, since a file joins a unit only by being declared; a supplied mount has none, and the entry's header is its caller's to name.
-    pub fn declared_files(&self) -> Result<Vec<PathBuf>, Error> {
+    pub fn declared_files(&self) -> Result<Vec<PathBuf>, ModuleError> {
         let mut files = Vec::new();
 
         for (mount, base) in &self.bases {
@@ -565,7 +568,7 @@ impl RootSource {
     }
 
     /// [`declared_files`](Self::declared_files) for the entry program whose items are `items`: every file its `mod` chain reaches, the header itself not among them.
-    pub fn entry_declared_files(&self, items: &[TopItem]) -> Result<Vec<PathBuf>, Error> {
+    pub fn entry_declared_files(&self, items: &[TopItem]) -> Result<Vec<PathBuf>, ModuleError> {
         let mut files = Vec::new();
         self.files_below(
             items.to_vec(),
@@ -624,7 +627,7 @@ impl RootSource {
         prefix: &Qualifier,
         files: &mut Vec<PathBuf>,
         unreadable: Unreadable,
-    ) -> Result<(), Error> {
+    ) -> Result<(), ModuleError> {
         for item in items {
             let TopItem::Mod(declaration) = item else {
                 continue;
@@ -657,7 +660,7 @@ impl RootSource {
     /// `path`, the file the module `qualifier` is read from, refused where the directory it lies in holds the modules of another module than its parent.
     ///
     /// **No two modules of a unit keep their own modules in one directory**, each directory taken as what it resolves to. Two that do, through a link, are one set of files read as two sets of modules, so a few directories that each hold two links to the next would hold twice the modules at every level, and one that holds a link to itself would hold modules without end. A directory linked once is followed, and one file may be two modules.
-    fn kept_apart(&self, qualifier: &Qualifier, path: PathBuf) -> Result<PathBuf, Error> {
+    fn kept_apart(&self, qualifier: &Qualifier, path: PathBuf) -> Result<PathBuf, ModuleError> {
         let module = qualifier.without_last();
         let directory = resolved(&path);
         let keeper = *self
@@ -668,7 +671,7 @@ impl RootSource {
 
         match keeper == module {
             true => Ok(path),
-            false => Err(Error::SharedDirectory {
+            false => Err(ModuleError::SharedDirectory {
                 module,
                 keeper,
                 directory,
@@ -676,8 +679,8 @@ impl RootSource {
         }
     }
 
-    /// The file `qualifier` would be read from as a module some `mod` line declares, where one stands there, beside its path below the directory its unit keeps its modules in: a module of this unit's, or of its package's library, which another unit is. `None` for a file a unit begins at ([`Self::begins_at`]), which no `mod` declares.
-    pub(crate) fn standing(&self, qualifier: &Qualifier) -> Option<(PathBuf, PathBuf)> {
+    /// The file `qualifier` would be read from as a module some `mod` line declares, where one stands there, beside its path below the directory its unit keeps its modules in: a module of this unit's, or of its package's library, which another unit is. `None` for a file a unit begins at, which no `mod` declares.
+    pub fn standing(&self, qualifier: &Qualifier) -> Option<(PathBuf, PathBuf)> {
         let library = self
             .packages()
             .into_iter()
@@ -839,7 +842,7 @@ fn sourced(
     Ok(source)
 }
 
-/// The tree `source` parses to, parsed once per thread for as long as the thread holds that text of the file: the half of [`parsed`] a reader of [`RootSource::read`] calls once it needs the tree after all.
+/// The tree `source` parses to, parsed once per thread for as long as the thread holds that text of the file: what a reader of [`RootSource::read`] calls once it needs the tree after all.
 ///
 /// A parse that succeeds is the file's last good one from then on. One that fails is not entered and evicts nothing, and a source the thread does not hold — an earlier text of its file, or a text with no file — is parsed and not remembered.
 pub fn tree_of(source: &Arc<Source>) -> Result<Module, LoadError> {

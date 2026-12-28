@@ -2,11 +2,11 @@ use {
     super::*,
     crate::{STALE, Verdicts},
     curios_common::{fill, test_support::*},
-    curios_module::open_entrypoint,
     curios_package::{
         FileHash, Governing, Pinning, Repoint, Subject, TreeHash, TreePin, order, pin,
     },
     curios_pipeline::{Fold, Judging},
+    curios_surface::open_entrypoint,
     std::{fs, os::unix},
 };
 

@@ -3,10 +3,9 @@
 use {
     crate::test_support::*,
     curios_common::fill,
-    curios_module::RootSource,
     curios_native::test_support::*,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 #[test]

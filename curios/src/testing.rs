@@ -12,14 +12,13 @@ use {
     curios_abi::{ForeignStore, HostOps, RunAs},
     curios_browser::page,
     curios_common::{Location, Qualifier, Report, SourceName},
-    curios_module::{PackageRoot, RootSource, ScopedUnit},
     curios_native::{Compiled, Stop, TestEnd},
     curios_package::{Cabinet, Entry, LIBRARY, Named, Runs, Selection, Target, tests_filed_as},
     curios_pipeline::{
         Cache, CompileError, Fold, Judging, Progress, ScheduledTest, Stage, TestModule, Took,
         fold_sources,
     },
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, PackageRoot, RootSource, ScopedUnit},
     curios_verdict::{Program, Verdicts},
     std::{
         collections::BTreeMap,

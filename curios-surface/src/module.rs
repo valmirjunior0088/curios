@@ -32,7 +32,7 @@ impl PartialEq for Doc {
     }
 }
 
-/// A `mod` declaration: `module` is `Some` for an inline body (`mod m { … }`) and `None` for the file-backed form (`mod m`), whose body module discovery loads through the active `RootSource` (`curios-module`). The span locates a failed load at the declaration that requested it; like `Term`'s, it is excluded from `PartialEq`. The documentation comment above a `mod` documents the module it declares, which is the one place a module's prose lives.
+/// A `mod` declaration: `module` is `Some` for an inline body (`mod m { … }`) and `None` for the file-backed form (`mod m`), whose body module discovery loads through the active `RootSource`. The span locates a failed load at the declaration that requested it; like `Term`'s, it is excluded from `PartialEq`. The documentation comment above a `mod` documents the module it declares, which is the one place a module's prose lives.
 #[derive(Debug, Clone)]
 pub struct TopMod {
     pub doc: Option<Doc>,
@@ -472,7 +472,7 @@ pub fn into_module(recovered: Vec<Recovered<TopItem>>) -> Module {
     Module { items, spans }
 }
 
-/// A parsed module body: its top-level items in source order — an order that matters, since `use` scoping is point-of-use and the flat items leave the lowering in it. Parsed via `FromStr`, loaded from disk through `curios-module`'s `RootSource`, or built synthetically (the embedded `sys` prelude).
+/// A parsed module body: its top-level items in source order — an order that matters, since `use` scoping is point-of-use and the flat items leave the lowering in it. Parsed via `FromStr`, loaded from disk through a `RootSource`, or built synthetically (the embedded `sys` prelude).
 #[derive(Debug, Clone)]
 pub struct Module {
     pub items: Vec<TopItem>,
@@ -562,7 +562,7 @@ impl Module {
         told_once(errors.iter())
     }
 
-    /// What `curios-module`'s `read_module` reads, with `text` standing in for what `path` holds — an editor's unsaved buffer.
+    /// What `read_module` reads, with `text` standing in for what `path` holds — an editor's unsaved buffer.
     pub fn overlaid(path: &Path, text: &str) -> Result<Self, ParserError> {
         Self::parse(&Source::held(path, text))
     }
@@ -576,7 +576,7 @@ impl FromStr for Module {
     }
 }
 
-/// A whole program as written: a module of top-level items followed by one tail expression — the value the program computes. Parsed via `FromStr` (inline source) or read from a file by `curios-module`'s `read_entrypoint`. It carries no type: the grammar has no position for one, and what an entry is judged at is whoever compiles it's to state.
+/// A whole program as written: a module of top-level items followed by one tail expression — the value the program computes. Parsed via `FromStr` (inline source) or read from a file by `read_entrypoint`. It carries no type: the grammar has no position for one, and what an entry is judged at is whoever compiles it's to state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entrypoint {
     pub module: Module,

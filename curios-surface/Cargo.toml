@@ -3,10 +3,14 @@ name = "curios-surface"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios written form: the tree a file is read into, its parser, the printer that writes it back as written, the formatter, the term lowering writes for elaboration and its translation back to the tree, the names the compiler knows, Core's printer with the naming policy terms are spelled by, and the tables a report reads of a unit: its imports, the paths its names are written under, where its texts lie, and its lints"
+description = "The Curios written form: a unit's files, found and read, the tree a file is read into, its parser, the printer that writes it back as written, the formatter, the term lowering writes for elaboration and its translation back to the tree, the names the compiler knows, Core's printer with the naming policy terms are spelled by, and the tables a report reads of a unit: its imports, the paths its names are written under, where its texts lie, and its lints"
 
 [lints]
 workspace = true
+
+[features]
+# `RootSource::one_file`: a unit of one file whose text is in hand, logged as read, for the soundness board's histories; and `RootSource::supplied_module`: a unit whose module is supplied as text, for the suites that ask about a library in scope. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+test-support = []
 
 [dependencies]
 curios-abi = { workspace = true }
@@ -19,6 +23,8 @@ curios-parse = { workspace = true }
 curios-print = { workspace = true }
 
 [dev-dependencies]
+# The directory of its own a suite that reads files works in, canonical and removed however the test ends.
+curios-common = { workspace = true, features = ["test-support"] }
 # Its test support too: the case splits with a default arm the spelling's suites print, which no judgment builds.
 curios-core = { workspace = true, features = ["test-support"] }
 # The editors' grammars and their node types, which a test holds to the language's words.

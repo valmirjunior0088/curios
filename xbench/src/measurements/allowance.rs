@@ -5,10 +5,9 @@ use {
     curios::{TALLIES, test_support::*},
     curios_common::{Source, SourceName},
     curios_elab::{LINT_ALLOWANCE, SITES_CLASSIFY, SITES_COLUMN},
-    curios_module::{Overlay, ScopedUnit},
     curios_pipeline::Judging,
     curios_prelude_build::std_source,
-    curios_surface::WrittenIn,
+    curios_surface::{Overlay, ScopedUnit, WrittenIn},
     curios_wonder::{Origin, Subject, diagnostics},
     std::fs::read_to_string,
 };

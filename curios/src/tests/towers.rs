@@ -5,8 +5,10 @@
 //! A shape that compiles at sixty lines is a fixture here; the bench's `tower_measurements` (`xbench/src/measurements/towers.rs`) counts what every shape costs each checker at two heights. What a tower's type costs to *show* is held here too: its print is its tree, and both a rung and a report end.
 
 use {
-    crate::test_support::*, curios_module::RootSource, curios_pipeline::Judging,
-    curios_pipeline::compile_with_prelude, curios_surface::Entrypoint,
+    crate::test_support::*,
+    curios_pipeline::Judging,
+    curios_pipeline::compile_with_prelude,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// Whether `source` compiles, with what it is refused for where it does not.

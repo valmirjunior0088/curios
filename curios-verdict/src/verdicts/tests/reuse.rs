@@ -5,10 +5,9 @@ use {
     crate::verdicts::*,
     curios_common::{Qualifier, identity, test_support::*},
     curios_core::{Certification, Global},
-    curios_module::open_entrypoint,
     curios_package::{Governing, Unidentified, order},
     curios_pipeline::{Fold, Judging, Progress},
-    curios_surface::Anchors,
+    curios_surface::{Anchors, open_entrypoint},
     std::{cell::RefCell, collections::BTreeMap, fs, io, os::unix, path::Path},
 };
 

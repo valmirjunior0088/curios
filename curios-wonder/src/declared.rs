@@ -2,11 +2,11 @@
 
 use {
     crate::{DeclaredTest, Overlaid, Subject, open, overlaid},
-    curios_module::{Overlay, PreparedText},
+    curios_module::PreparedText,
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, declared_test_paths,
     },
-    curios_surface::Lowered,
+    curios_surface::{Lowered, Overlay},
     curios_unit::Unit,
     curios_verdict::Verdicts,
     std::cell::RefCell,

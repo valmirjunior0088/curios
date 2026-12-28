@@ -1,9 +1,13 @@
 //! Two instances of one name: the levels an occurrence carries, and what two of them compare as.
 
 use {
-    super::test_support::*, crate::test_support::*, curios_common::fill,
-    curios_core::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::Judging,
-    curios_pipeline::test_support::*, curios_surface::Entrypoint,
+    super::test_support::*,
+    crate::test_support::*,
+    curios_common::fill,
+    curios_core::DEFAULT_BUDGET,
+    curios_pipeline::Judging,
+    curios_pipeline::test_support::*,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A signature that instantiates `/std/List/zip` twice: the declared result type spells the global at the levels of `A` and `B`, while `zip_len`'s instantiated result — captured into `Eq/trans`'s solved middle term — names the same global at the levels of `a`'s and `b`'s `List` types, related to the former only by cumulativity. `same` is an identity whose universe instance is what pulls the two spellings apart.

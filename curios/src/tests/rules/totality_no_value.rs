@@ -4,9 +4,8 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_common::fill,
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A program over `Never`, of which no value is found, whose `forged` would cast `5` to a `Str` by a proof the lemmas before it make of what `forged` is handed, written as `proof` over `parameters`.

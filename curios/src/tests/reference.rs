@@ -3,9 +3,8 @@
 use {
     crate::test_support::*,
     curios_common::{Kind, Source, SourceName, Style},
-    curios_module::Overlay,
     curios_pipeline::Judging,
-    curios_surface::{Format, Formatted, SYNTAX, WrittenIn},
+    curios_surface::{Format, Formatted, Overlay, SYNTAX, WrittenIn},
     curios_wonder::{diagnostics, test_support::*},
     std::{fs, path::Path},
 };

@@ -26,17 +26,14 @@ use {
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
-    curios_module::{
-        Brought, Exposure, Heading, HeadingMember, Overlay, PreparedText, RootSource, ScopedUnit,
-        heading,
-    },
+    curios_module::{Brought, Exposure, Heading, HeadingMember, PreparedText, heading},
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
         spelling_at, spelling_for, with_broken,
     },
     curios_surface::{
-        Anchors, Imports, Lowered, ReaderPosition, SYNTAX, Spellable, Spelling, Spellings,
-        UnitPaths, carrier_former, spell,
+        Anchors, Imports, Lowered, Overlay, ReaderPosition, RootSource, SYNTAX, ScopedUnit,
+        Spellable, Spelling, Spellings, UnitPaths, carrier_former, spell,
     },
     curios_tracing::profile,
     curios_unit::Unit,

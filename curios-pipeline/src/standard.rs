@@ -17,9 +17,9 @@ use {
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
     curios_document::Documentation,
-    curios_module::{PreparedText, RootSource, UnitSource, document_unit},
+    curios_module::{PreparedText, UnitSource, document_unit},
     curios_prelude::{root_prefixes, with_prelude},
-    curios_surface::{Entrypoint, SYNTAX},
+    curios_surface::{Entrypoint, RootSource, SYNTAX},
     curios_unit::{Predecessors, Unit},
     std::sync::Arc,
 };
@@ -45,7 +45,7 @@ fn runner(roots: Predecessors<'_>) -> Result<Runner, CompileError> {
 pub fn compile_with_prelude<O>(
     judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,
-    loader: &curios_module::RootSource,
+    loader: &curios_surface::RootSource,
     mut observe: O,
 ) -> Result<(curios_wasm::Module, ForeignStore), CompileError>
 where

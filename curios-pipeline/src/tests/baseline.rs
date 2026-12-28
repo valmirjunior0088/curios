@@ -4,9 +4,9 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::fill,
-    curios_module::{RootSource, UnitSource},
+    curios_module::UnitSource,
     curios_prelude::with_prelude,
-    curios_surface::SYNTAX,
+    curios_surface::{RootSource, SYNTAX},
     curios_unit::{Predecessors, Unit},
     std::{cell::Cell, io},
 };

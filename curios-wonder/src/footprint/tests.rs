@@ -2,9 +2,8 @@ use {
     super::*,
     crate::{test_support::*, *},
     curios_common::{Qualifier, fill},
-    curios_module::Overlay,
     curios_pipeline::Judging,
-    curios_surface::WrittenIn,
+    curios_surface::{Overlay, WrittenIn},
 };
 
 /// `text` as a loose subject, the way the one-shot transport admits one from standard input: a program, or a module of its own.

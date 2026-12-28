@@ -4,10 +4,9 @@ use {
     crate::TALLIES,
     curios_common::fill,
     curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption},
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// Both: the same transitions as the arm above, over an accumulator that grows by ten bytes a step. Its excess over that arm is constructed payload and nothing else.

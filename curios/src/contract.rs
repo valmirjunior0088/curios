@@ -10,13 +10,12 @@ mod tests;
 use {
     crate::{Elaboration, ManifestFlag, Mode, Pinned, Query, View},
     curios_common::{OsError, Report, STDIN_NAME, nearest},
-    curios_module::{LoadError, Overlay},
     curios_package::{
         Cabinet, Entire, Entry, FormatSettings, Governing, Library, Products, Program, Refused,
         Selection, Sought, Spelling, Supplied, Target, nearest_manifest,
     },
     curios_pipeline::Rung,
-    curios_surface::{Format, WrittenIn},
+    curios_surface::{Format, LoadError, Overlay, WrittenIn},
     curios_verdict::{Verdicts, collect_project},
     curios_wonder::{Scope, Staged, file_subject, not_a_program},
     std::{

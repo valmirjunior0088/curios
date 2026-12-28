@@ -260,7 +260,7 @@ fn a_built_unit_holds_no_test_and_a_tested_one_holds_each() {
     let entrypoint = "test outer => Type;\nmod Inner {\ntest inner => Type;\n}\n()"
         .parse::<curios_surface::Entrypoint>()
         .unwrap();
-    let lowered = |loader: &crate::RootSource| {
+    let lowered = |loader: &curios_surface::RootSource| {
         crate::into_core::into_core_unit(
             &crate::into_core::UnitSource::entry(&entrypoint, loader),
             &[],
@@ -273,7 +273,7 @@ fn a_built_unit_holds_no_test_and_a_tested_one_holds_each() {
     };
     let is_test = |item: &curios_core::Item<Lowered>| matches!(item, curios_core::Item::Def(def) if def.kind == curios_core::DefinitionKind::Test);
 
-    let built = lowered(&crate::RootSource::none());
+    let built = lowered(&curios_surface::RootSource::none());
     assert!(built.tests().is_empty());
     assert!(!built.items.iter().any(is_test));
 

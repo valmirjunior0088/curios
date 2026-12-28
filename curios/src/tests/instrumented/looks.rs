@@ -3,10 +3,9 @@
 use {
     crate::{test_support::*, *},
     curios_core::{TERM_LOOKS, looks},
-    curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 // A reading of the look count takes nothing from another: the checkers' `term::looks` samples, read at every declaration's close while a recorder listens, are parts of the count a reading around the whole check reads, which never falls.

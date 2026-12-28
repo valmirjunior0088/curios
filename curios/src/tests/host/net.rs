@@ -4,10 +4,9 @@ use {
     crate::test_support::*,
     curios_abi::{Failure, Handle, HostFront, HostOps, Termination},
     curios_common::fill,
-    curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},

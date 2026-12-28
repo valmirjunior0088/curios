@@ -25,11 +25,10 @@ use {
     curios_common::{Mount, Source},
     curios_core::{Certification, Global, Item, Places, Program, Totality},
     curios_elab::{Context, Established},
-    curios_module::RootSource,
     curios_prelude::with_prelude,
-    curios_surface::Lowered,
     curios_surface::{Entrypoint, SYNTAX},
     curios_surface::{FormScope, SyntaxRegistry},
+    curios_surface::{Lowered, RootSource},
     curios_unit::{Predecessors, Unit},
     std::collections::BTreeMap,
 };
@@ -175,7 +174,7 @@ pub fn enter_core_text_with_prelude(
 pub fn typecheck_with_prelude(
     judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,
-    loader: &curios_module::RootSource,
+    loader: &curios_surface::RootSource,
 ) -> Result<Typechecked, Refused> {
     with_prelude(|prelude| {
         typecheck_entrypoint(
@@ -211,7 +210,7 @@ pub fn typecheck_edited_with_prelude(
 pub fn examine_with_prelude(
     judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,
-    loader: &curios_module::RootSource,
+    loader: &curios_surface::RootSource,
     tail: EntryTail,
 ) -> Result<Vec<Refuted>, Refused> {
     with_prelude(|prelude| {

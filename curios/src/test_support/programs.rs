@@ -11,10 +11,9 @@ use {
     curios_common::{Qualifier, Source, SourceName},
     curios_core::DEFAULT_BUDGET,
     curios_explicate::test_support::*,
-    curios_module::{RootSource, supply_entrypoint},
     curios_native::{Compiled, ForeignBindings, TestEnd, test_support::*},
     curios_pipeline::{Fold, Judging, Stage, TestProgram, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource, supply_entrypoint},
     std::{
         any::Any,
         fs,

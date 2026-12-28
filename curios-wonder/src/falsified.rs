@@ -4,9 +4,8 @@
 
 use {
     crate::{Diagnosis, Overlaid, Subject, of_error, open, overlaid},
-    curios_module::Overlay,
     curios_pipeline::{Cache, Fold, Judging, Progress, Put, put_core_text, put_program},
-    curios_surface::SYNTAX,
+    curios_surface::{Overlay, SYNTAX},
     curios_unit::Predecessors,
     curios_verdict::Verdicts,
 };

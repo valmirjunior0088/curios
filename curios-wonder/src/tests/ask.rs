@@ -1,7 +1,7 @@
 //! What the one-shot transport does around the engine: a file subject the disk does not hold is refused before it is placed.
 
 use {
-    crate::*, curios_common::test_support::*, curios_module::Overlay, curios_pipeline::Judging,
+    crate::*, curios_common::test_support::*, curios_pipeline::Judging, curios_surface::Overlay,
     std::fs,
 };
 

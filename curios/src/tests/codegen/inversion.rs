@@ -4,9 +4,8 @@ use {
     crate::test_support::*,
     curios_anf::{BlockId, Rhs, Statement},
     curios_common::fill,
-    curios_module::RootSource,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A program reaching each recursion of [`RECURSIONS`] on text its first argument gives, so no stage folds them away.

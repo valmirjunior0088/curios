@@ -2,10 +2,9 @@
 
 use {
     crate::{test_support::*, *},
-    curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A stuck form's scan passes over the equations in force at most once, in both checkers: over a chain of forty guards, each checker makes no more passes than it has forms to put to them. A pass a settlement makes a square of the guards, and each reads them all, a cube. What a pass reads is no part of this count.

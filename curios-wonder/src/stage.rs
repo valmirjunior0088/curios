@@ -12,12 +12,15 @@ use {
     curios_core::{Build, Definitions, Global, Item},
     curios_cps::held,
     curios_emit::emitted_functions,
-    curios_module::{Overlay, PreparedText, RootSource, ScopedUnit, read_module},
+    curios_module::PreparedText,
     curios_pipeline::{
         Cache, EntryTail, Fold, Judging, PartRung, PartView, Progress, Reached, Rung, Stage,
         UnitRung,
     },
-    curios_surface::{Anchors, Entrypoint, FormScope, Module, SYNTAX, Spellable, Spelling},
+    curios_surface::{
+        Anchors, Entrypoint, FormScope, Module, Overlay, RootSource, SYNTAX, ScopedUnit, Spellable,
+        Spelling, read_module,
+    },
     curios_unit::Unit,
     curios_verdict::Verdicts,
     curios_wasm::FuncName,

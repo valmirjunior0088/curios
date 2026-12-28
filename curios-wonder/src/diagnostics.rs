@@ -3,14 +3,14 @@
 use {
     crate::{Diagnosis, Placed, Reading, Severity},
     curios_common::{About, OsError, Qualifier, Report, Said, Source, read_text},
-    curios_module::{
-        Overlay, PackageRoot, PreparedText, RootSource, ScopedUnit, UnitSource, open_entrypoint,
-        overlay_entrypoint, supply_entrypoint,
-    },
+    curios_module::{PreparedText, UnitSource},
     curios_pipeline::{
         Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Judging, Progress, Took,
     },
-    curios_surface::{Entrypoint, Lowered, WrittenIn},
+    curios_surface::{
+        Entrypoint, Lowered, Overlay, PackageRoot, RootSource, ScopedUnit, WrittenIn,
+        open_entrypoint, overlay_entrypoint, supply_entrypoint,
+    },
     curios_unit::Unit,
     curios_verdict::Verdicts,
     std::{

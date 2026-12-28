@@ -3,16 +3,15 @@
 use {
     super::{Consulted, Found, Key, LoweredDeclaration, Reached},
     crate::{
-        Compiled, PreparedText,
+        PreparedText,
         into_core::{
             ChildInfo, Context, Declares, Entry, FlatItem, Head, Headed, Held, Lowering,
             ModuleInfo, PublicInterface, Reach, Scoped, Shared, Table, anchored, lower_declaration,
             rename_witnesses,
         },
-        tree_of,
     },
     curios_common::{Mount, Qualifier},
-    curios_surface::{Anchors, Import, Name, SyntaxRegistry, TopItem, TopMod},
+    curios_surface::{Anchors, Compiled, Import, Name, SyntaxRegistry, TopItem, TopMod, tree_of},
     std::{
         collections::{BTreeMap, BTreeSet, HashMap},
         rc::Rc,

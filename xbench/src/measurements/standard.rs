@@ -8,11 +8,11 @@ use {
     curios_core::{Certification, DEFAULT_BUDGET, DefinitionKind, Definitions, Item, Sharing},
     curios_elab::{Context, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
-    curios_module::{Overlay, PreparedText, UnitSource, into_core_unit},
+    curios_module::{PreparedText, UnitSource, into_core_unit},
     curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
     curios_prelude_build::{std_directory, std_source},
-    curios_surface::SYNTAX,
+    curios_surface::{Overlay, SYNTAX},
     curios_unit::{Pack, Predecessors, Unit, apart_parts, halves, packed, test_support::*},
     std::{
         collections::BTreeMap,

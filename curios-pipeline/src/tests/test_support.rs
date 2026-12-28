@@ -8,10 +8,10 @@ use {
     curios_core::{DEFAULT_BUDGET, Definitions, Enter, Item, Nominal, Term, Variance},
     curios_elab::DEMAND_VOID,
     curios_erase::{Erasures, erase_program},
-    curios_module::{RootSource, UnitSource},
+    curios_module::UnitSource,
     curios_prelude::with_prelude,
     curios_profile::{Recorded, test_support::Capture, trace},
-    curios_surface::{Entrypoint, LintKind, SYNTAX},
+    curios_surface::{Entrypoint, LintKind, RootSource, SYNTAX},
     curios_unit::{Indexed, Pack, Predecessors, Unit, packed},
     std::{
         cell::{Cell, RefCell},
@@ -223,7 +223,7 @@ fn compile_with_units_observed(
     let parsed = sources
         .iter()
         .map(|(prefix, source)| {
-            let mut modules = curios_module::RootSource::supplied();
+            let mut modules = curios_surface::RootSource::supplied();
             modules.insert_root(
                 prefix,
                 RootKind::Ordinary,

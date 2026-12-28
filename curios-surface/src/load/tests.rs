@@ -26,7 +26,7 @@ fn supplied_text_resolves_no_file_backed_modules() {
     );
     assert!(matches!(
         loader.load(&Qualifier::from(["util"])),
-        Err(Error::ModuleNotFound { .. })
+        Err(ModuleError::NotFound { .. })
     ));
 }
 

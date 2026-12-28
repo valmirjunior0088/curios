@@ -19,11 +19,10 @@ use {
     curios_common::{
         Qualifier, Report, RootKind, STDIN_NAME, Source, SourceName, identity, read_text,
     },
-    curios_module::{
-        LoadError, Overlay, PackageRoot, RootSource, ScopedUnit, module_entrypoint,
-        open_entrypoint, overlay_entrypoint, supply_entrypoint,
+    curios_surface::{
+        Entrypoint, Form, LoadError, Overlay, PackageRoot, RootSource, ScopedUnit, WrittenIn,
+        module_entrypoint, open_entrypoint, overlay_entrypoint, supply_entrypoint,
     },
-    curios_surface::{Entrypoint, Form, WrittenIn},
     std::{
         path::{Path, PathBuf},
         sync::Arc,

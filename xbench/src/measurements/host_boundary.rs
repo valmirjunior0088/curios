@@ -5,13 +5,12 @@ use {
     crate::{Measure, Memory, Profile, phase, read, read_span, read_time, turn},
     curios::{TALLIES, emit_exe, test_support::*, to_cwasm},
     curios_common::{fill, test_support::Temporary},
-    curios_module::RootSource,
     curios_native::{
         Bundle, Compiled, ForeignBindings, GuestMap, HOST_ANSWER, HOST_CALL, HOST_LIFT, HOST_LOWER,
         OsHost, start_engine, test_support::*,
     },
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::{
         fs::{self, File, OpenOptions},
         io, iter,

@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::{Report, fill},
-    curios_module::RootSource,
+    curios_surface::RootSource,
 };
 
 #[test]

@@ -8,9 +8,9 @@ use {
     super::*,
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireType},
     curios_common::{RootKind, fill, test_support::*},
-    curios_module::{open_entrypoint, read_module},
     curios_package::Cabinet,
     curios_pipeline::{Cache, Fold, Judging},
+    curios_surface::{open_entrypoint, read_module},
     curios_wasm::{Names, to_bytes},
     std::{
         fs,
@@ -55,7 +55,7 @@ fn invoke_over(
         sought,
         None,
         directory,
-        &curios_module::Overlay::default(),
+        &curios_surface::Overlay::default(),
         cabinet,
     )
     .expect("a governed package")

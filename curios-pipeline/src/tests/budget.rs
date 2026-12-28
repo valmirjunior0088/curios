@@ -8,9 +8,9 @@ use {
     curios_cert::Rechecked,
     curios_common::fill,
     curios_erase::{Erasures, erase_program},
-    curios_module::{RootSource, UnitSource},
+    curios_module::UnitSource,
     curios_prelude::with_prelude,
-    curios_surface::SYNTAX,
+    curios_surface::{RootSource, SYNTAX},
     curios_unit::{Predecessors, Unit},
     std::fmt::Write,
 };

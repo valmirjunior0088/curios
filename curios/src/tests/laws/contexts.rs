@@ -8,9 +8,8 @@ use {
     super::*,
     curios_common::{Qualifier, recurse},
     curios_core::{Carrier, Cases, Global, Item, Match, Subterm, Term, Traverse, Universes, Visit},
-    curios_module::RootSource,
     curios_pipeline::Judging,
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// The former a hole sits directly under, in the term the elaborator builds.

@@ -2,8 +2,7 @@
 
 use {
     crate::into_core::test_support::*,
-    crate::*,
-    curios_surface::{Entrypoint, Lowered},
+    curios_surface::{Entrypoint, Lowered, RootSource},
 };
 
 #[test]

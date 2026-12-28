@@ -841,7 +841,6 @@ version = "0.17.2"
 dependencies = [
  "curios-browser",
  "curios-common",
- "curios-module",
  "curios-pipeline",
  "curios-surface",
  "curios-wasm",
@@ -859,7 +858,6 @@ dependencies = [
  "curios-core",
  "curios-document",
  "curios-num",
- "curios-parse",
  "curios-print",
  "curios-surface",
  "curios-tracing",
@@ -903,7 +901,6 @@ version = "0.17.2"
 dependencies = [
  "clap",
  "curios-common",
- "curios-module",
  "curios-surface",
  "curios-unicode",
  "semver",
@@ -3453,7 +3450,6 @@ dependencies = [
  "curios-common",
  "curios-core",
  "curios-elab",
- "curios-module",
  "curios-pipeline",
  "curios-surface",
  "curios-unit",

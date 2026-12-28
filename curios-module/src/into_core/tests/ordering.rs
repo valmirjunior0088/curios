@@ -1,8 +1,10 @@
 //! The order items leave the lowering in, the groups it binds, and the modules it reads from a loader.
 
 use {
-    crate::into_core::test_support::*, crate::*, curios_common::RootKind,
-    curios_surface::Entrypoint,
+    crate::into_core::test_support::*,
+    crate::*,
+    curios_common::RootKind,
+    curios_surface::{Entrypoint, ModuleError, RootSource, open_entrypoint},
 };
 
 /// Items leave the lowering as they are written, whatever each names: `f` is written before the `T` its annotation names and the `g` another module declares, and no item is moved for another's sake. Which elaborates first is elaboration's to say, and the order they are stored in is the module's.
@@ -100,7 +102,7 @@ fn file_backed_module_missing_from_loader_is_module_not_found() {
     assert!(matches!(
         into_core(&entrypoint, &RootSource::none(), syntax()).unwrap_err(),
         Error::Located { error, .. }
-            if matches!(error.as_ref(), Error::ModuleNotFound { path } if path == "/A")
+            if matches!(error.as_ref(), Error::Module(ModuleError::NotFound { path }) if path == "/A")
     ));
 }
 

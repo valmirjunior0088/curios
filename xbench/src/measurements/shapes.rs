@@ -5,9 +5,8 @@ use {
     crate::{Measure, read},
     curios::test_support::*,
     curios_anf::{FieldShape, Module},
-    curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::collections::BTreeMap,
 };
 

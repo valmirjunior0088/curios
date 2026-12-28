@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_anf::{Analysis, Atom, Rhs, Statement, test_support::*},
-    curios_module::RootSource,
+    curios_surface::RootSource,
     curios_wasm::{Names, to_bytes},
 };
 

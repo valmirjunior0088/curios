@@ -2,9 +2,8 @@
 
 use {
     curios_common::{CompilerFault, Kind, Report, Style, runs},
-    curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     curios_wasm::{Names, to_bytes},
     js_sys::{Array, JSON, Object, Reflect, Uint8Array},
     std::panic,

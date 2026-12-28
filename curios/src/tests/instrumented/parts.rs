@@ -4,10 +4,9 @@ use {
     crate::*,
     curios_analysis::TOTALITY_PARTS,
     curios_common::fill,
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::fmt::Write,
 };
 

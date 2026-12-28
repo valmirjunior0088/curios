@@ -5,9 +5,10 @@ use {
     crate::*,
     curios_common::{Qualifier, test_support::*},
     curios_core::Global,
-    curios_module::{Overlay, RootSource, UnitSource},
+    curios_module::UnitSource,
     curios_package::Cabinet,
     curios_pipeline::{Cache, Earlier, EntryTail, Fold, Judging, Progress, Took},
+    curios_surface::{Overlay, RootSource},
     curios_unit::Unit,
     curios_verdict::{Session, Verdicts},
     std::{

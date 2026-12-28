@@ -16,9 +16,8 @@ use {
     crate::test_support::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{Build, Definition, Entry, Free, Global, Item, Subterm, Term},
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::fmt,
 };
 

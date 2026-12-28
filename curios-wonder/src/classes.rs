@@ -6,9 +6,9 @@ use {
     crate::{Answered, Diagnosed, Diagnosis, Ended, Placed, Stands, Subject, checked, unlowered},
     curios_common::{Class, Span},
     curios_core::Global,
-    curios_module::Overlay,
     curios_pipeline::{Judging, Progress},
     curios_prelude::root_prefixes,
+    curios_surface::Overlay,
     curios_verdict::Verdicts,
     std::{collections::BTreeMap, path::Path},
 };

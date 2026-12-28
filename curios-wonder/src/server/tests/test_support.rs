@@ -3,8 +3,8 @@
 use {
     crate::{server::*, *},
     curios_common::{Source, SourceName},
-    curios_module::Overlay,
     curios_pipeline::Judging,
+    curios_surface::Overlay,
     lsp_types::Uri,
     std::{
         path::{Path, PathBuf},

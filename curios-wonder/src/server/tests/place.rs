@@ -4,8 +4,8 @@ use {
     super::test_support::*,
     crate::{server::*, *},
     curios_common::{About, Report, Said, Source, SourceName},
-    curios_module::Overlay,
     curios_pipeline::Judging,
+    curios_surface::Overlay,
     lsp_types::Position,
     std::{path::Path, sync::Arc},
 };

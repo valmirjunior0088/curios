@@ -27,12 +27,13 @@ use {
     curios_erase::{ErasedBaseline, Erasures, erase_program, erase_unit},
     curios_explicate::explicate_module,
     curios_module::{
-        Broken, Compiled, LoweredEntry, PreparedText, RootSource, UnitSource, into_core_entry,
-        into_core_unit, into_core_with_prelude,
+        Broken, LoweredEntry, PreparedText, UnitSource, into_core_entry, into_core_unit,
+        into_core_with_prelude,
     },
     curios_surface::{
-        Anchors, Arm, Entrypoint, Islands, Lint, Lowered, Matrix, Node, ReaderPosition, Spelling,
-        Spellings, SyntaxRegistry, Transient, embed, foreign_declared, in_module_of, spell,
+        Anchors, Arm, Compiled, Entrypoint, Islands, Lint, Lowered, Matrix, Node, ReaderPosition,
+        RootSource, Spelling, Spellings, SyntaxRegistry, Transient, embed, foreign_declared,
+        in_module_of, spell,
     },
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit, certifying_with_helpers, elaborating_with_helpers},
@@ -712,7 +713,7 @@ pub enum EntryTail {
     Program,
     /// The authored entrypoint as an alleged proof of the empty proposition, judged at `/sys/Bool/False`: how `wonder --false` and the soundness board put a subject through [`examine_entrypoint`].
     False,
-    /// `runner` over the tests in scope at or under any of `under`, a whole segment at a time, replacing an executable's authored tail, or a library's absence of one, where the entry is an empty program. Only the unit compiled tested holds tests ([`curios_module::RootSource::tested`]), so they are that unit's, wherever it stands in the fold. A tail selecting none is the runner over no test, and is built no further than its verdict.
+    /// `runner` over the tests in scope at or under any of `under`, a whole segment at a time, replacing an executable's authored tail, or a library's absence of one, where the entry is an empty program. Only the unit compiled tested holds tests ([`curios_surface::RootSource::tested`]), so they are that unit's, wherever it stands in the fold. A tail selecting none is the runner over no test, and is built no further than its verdict.
     ///
     /// **Which tests is the program's, never the unit's.** The unit holds every test it declares whatever is selected, so one tested unit serves every selection, `wonder` and `check`; what the tail does not reach is linked into nothing, so a selection narrows the program's back end, where most of a test program's cost is.
     ///

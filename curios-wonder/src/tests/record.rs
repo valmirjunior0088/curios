@@ -4,9 +4,8 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::{Source, SourceName, Style},
-    curios_module::Overlay,
     curios_pipeline::Judging,
-    curios_surface::WrittenIn,
+    curios_surface::{Overlay, WrittenIn},
 };
 
 fn of(text: &str) -> Vec<crate::Diagnosis> {

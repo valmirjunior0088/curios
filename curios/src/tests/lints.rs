@@ -3,9 +3,8 @@
 use {
     crate::test_support::*,
     curios_common::fill,
-    curios_module::RootSource,
     curios_pipeline::{EntryTail, Fold, Judging},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A program told one lint, and the same program with its way out followed.

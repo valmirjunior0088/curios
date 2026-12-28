@@ -5,9 +5,9 @@ use {
     crate::test_support::*,
     curios_common::{Qualifier, fill},
     curios_core::{Definitions, Global, Subterm, Totality},
-    curios_module::{PreparedText, RootSource},
+    curios_module::PreparedText,
     curios_prelude::with_prelude,
-    curios_surface::spell,
+    curios_surface::{RootSource, spell},
     curios_unit::Unit,
     std::{
         collections::BTreeSet,

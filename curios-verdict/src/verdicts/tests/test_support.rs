@@ -3,9 +3,9 @@
 use {
     crate::verdicts::*,
     curios_common::{fill, test_support::*},
-    curios_module::{PackageRoot, open_entrypoint},
     curios_package::{Cabinet, Governing, order},
     curios_pipeline::{Fold, Judging, Progress},
+    curios_surface::{PackageRoot, open_entrypoint},
     std::{cell::RefCell, fs, io, path::Path},
 };
 

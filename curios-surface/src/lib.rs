@@ -1,4 +1,4 @@
-//! The written form of the `.crs` language: the tree a file is read into, the parser that reads it, the printer that writes it back as written, the formatter behind `curios format`, the translation of a Core term back to the tree, which a report prints through, and the writer of Curios/Core with the naming policy every term is spelled by.
+//! The written form of the `.crs` language: a unit's files, found and read ([`RootSource`]), the tree a file is read into, the parser that reads it, the printer that writes it back as written, the formatter behind `curios format`, the translation of a Core term back to the tree, which a report prints through, and the writer of Curios/Core with the naming policy every term is spelled by.
 //!
 //! [`Term`]s keep sugar as written, which `README.md` decides; `curios-module`'s lowering undoes it.
 //!
@@ -140,4 +140,21 @@ pub use module::{
     ENTRYPOINT, Entrypoint, Form, GroupItem, Module, StructField, TopBroken, TopCase, TopConcept,
     TopDef, TopForeign, TopInduct, TopItem, TopMod, TopStruct, TopTest, TopUse, TopWitness, Unread,
     UseGroup, WitnessField,
+};
+
+mod module_error;
+pub use module_error::{LoadError, ModuleError};
+
+mod package_root;
+pub use package_root::PackageRoot;
+
+mod root_source;
+use root_source::*;
+pub use root_source::{
+    ArchivedCompiled, Compiled, Overlay, RootSource, ScopedUnit, kept_apart, tree_of,
+};
+
+mod load;
+pub use load::{
+    module_entrypoint, open_entrypoint, overlay_entrypoint, read_module, supply_entrypoint,
 };

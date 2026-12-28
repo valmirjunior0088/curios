@@ -70,7 +70,7 @@ pub use reachability::Reachability;
 use reachability::*;
 
 use {
-    crate::{Compiled, Error, PackageRoot, RootSource, Unlowered, tree_of},
+    crate::{Error, Unlowered},
     curios_archive::Bytes,
     curios_common::{
         Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _, Report,
@@ -78,10 +78,10 @@ use {
     },
     curios_document::Documentation,
     curios_surface::{
-        Anchors, Apply, Argument, Entrypoint, GroupItem, Import, Imports, Islands, KeyedAs, Keying,
-        Label, LineNamed, LineRole, Lint, LintKind, Lowered, Minted, Module, ModuleExport, Name,
-        Paths, Spellings, Subterm, SyntaxRegistry, Term, TopItem, UnitPaths, UseGroup,
-        WritablePath, spell,
+        Anchors, Apply, Argument, Compiled, Entrypoint, GroupItem, Import, Imports, Islands,
+        KeyedAs, Keying, Label, LineNamed, LineRole, Lint, LintKind, Lowered, Minted, Module,
+        ModuleError, ModuleExport, Name, PackageRoot, Paths, RootSource, Spellings, Subterm,
+        SyntaxRegistry, Term, TopItem, UnitPaths, UseGroup, WritablePath, spell, tree_of,
     },
     curios_tracing::profile,
     std::{
@@ -553,7 +553,7 @@ impl Loaded {
             });
         }
 
-        let tree = tree_of(&text).map_err(|cause| Error::ModuleLoadFailed {
+        let tree = tree_of(&text).map_err(|cause| ModuleError::NotLoaded {
             module: *module,
             cause: Box::new(cause),
         })?;
@@ -576,7 +576,7 @@ impl Loaded {
             .source
             .as_ref()
             .expect("a module with no tree in hand was read from a file");
-        let tree = tree_of(source).map_err(|cause| Error::ModuleLoadFailed {
+        let tree = tree_of(source).map_err(|cause| ModuleError::NotLoaded {
             module: self.module,
             cause: Box::new(cause),
         })?;

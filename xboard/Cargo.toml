@@ -21,9 +21,7 @@ curios-pipeline = { workspace = true }
 curios-verdict = { workspace = true, features = ["test-support"] }
 # The units in scope, as the history hands them to the proof's put.
 curios-unit = { workspace = true }
-# The registry the product's put reads, and the empty scope a program witness is lowered over.
-curios-module = { workspace = true }
-# The program a witness's text is parsed as, the reader's refusal a history's step is stopped by, and the form a text is written in.
+# The registry the product's put reads, the empty scope a program witness is lowered over, the program a witness's text is parsed as, the reader's refusal a history's step is stopped by, and the form a text is written in.
 curios-surface = { workspace = true }
 # The binary's subcommands, `report` and `probe`.
 clap = { workspace = true }

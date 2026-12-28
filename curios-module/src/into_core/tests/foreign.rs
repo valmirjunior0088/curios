@@ -2,9 +2,8 @@
 
 use {
     crate::into_core::test_support::*,
-    crate::*,
     curios_core::{Build, Foreign, Free, Intrinsic, Item, Term},
-    curios_surface::{Entrypoint, Lowered, embed},
+    curios_surface::{Entrypoint, Lowered, RootSource, embed},
 };
 
 /// The `foreign` declarations of `source`, lowered with nothing in scope: a signature is read into the wire's own words, not resolved as ordinary names.

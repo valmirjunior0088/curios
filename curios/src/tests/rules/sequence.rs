@@ -6,10 +6,9 @@ use {
     curios_cert::Refusal,
     curios_common::{Qualifier, fill},
     curios_core::{Build, Global, Intrinsic, Item, Nat, Subterm, Term},
-    curios_module::RootSource,
     curios_num::Binary,
     curios_pipeline::{Judging, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     std::hash::{DefaultHasher, Hash, Hasher},
 };
 

@@ -1,8 +1,9 @@
 //! `!` regions at runtime: dispatch through a user witness, left-to-right threading, and mixed action types.
 
 use {
-    crate::test_support::*, curios_module::RootSource, curios_native::test_support::*,
-    curios_surface::Entrypoint,
+    crate::test_support::*,
+    curios_native::test_support::*,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 #[test]

@@ -13,9 +13,8 @@ use {
         Anchor, Anchored, Build, Definitions, Entrypoint, Global, Intrinsic, Program, Term,
     },
     curios_erase::{Erasures, erase_unit},
-    curios_module::Compiled,
     curios_surface::{
-        Anchors, CoreFile, CoreItem, FormScope, ReadError, SyntaxRegistry, to_core_at,
+        Anchors, Compiled, CoreFile, CoreItem, FormScope, ReadError, SyntaxRegistry, to_core_at,
     },
     curios_unit::{Predecessors, Unit},
     std::sync::Arc,

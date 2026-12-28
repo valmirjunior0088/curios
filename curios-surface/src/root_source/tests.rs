@@ -348,7 +348,7 @@ fn a_parse_failure_is_reported_and_leaves_the_last_good_parse_in_place() {
     let broken = json(&root);
     assert!(matches!(
         broken.load(&qualifier),
-        Err(Error::ModuleLoadFailed { .. })
+        Err(ModuleError::NotLoaded { .. })
     ));
     assert!(
         broken.reads().is_empty(),
@@ -473,7 +473,7 @@ fn a_directory_linked_to_the_one_above_it_ends_the_walk() {
     assert_eq!(source.reached_files().len(), 7);
     assert!(matches!(
         source.declared_files(),
-        Err(Error::SharedDirectory { .. })
+        Err(ModuleError::SharedDirectory { .. })
     ));
 }
 

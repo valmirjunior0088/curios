@@ -6,9 +6,8 @@ use {
     super::*,
     crate::{phase, read_sample, read_span},
     curios::TALLIES,
-    curios_module::RootSource,
     curios_pipeline::{COMPILE_ENTRYPOINT, Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// Where the fixpoint's time goes, and which passes keep it running: one compilation of `TOML_DRIVER` taken as a phase, each span the compile entry and `curios_cps` carry read as its figures — its time, its calls, what its thread took and the looks its work made — and each sample the CPS optimizer takes. `cargo xbench measure fixpoint_pass_measurements` takes it.

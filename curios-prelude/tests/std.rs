@@ -5,12 +5,11 @@
 use {
     curios::{Cwasm, Outcome, TestSubject, test_subjects, test_support::*},
     curios_common::{Qualifier, Style, fill},
-    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_package::{Cabinet, Selection, Sought},
     curios_pipeline::{Fold, Judging, Progress, Took, compile_with_prelude},
     curios_prelude_build::{std_directory, std_source},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, Overlay, RootSource, ScopedUnit},
     curios_unicode::{
         east_asian_width, grapheme_break, indic_conjunct_break, is_alphabetic, is_control,
         is_default_ignorable, is_emoji_presentation, is_extended_pictographic, is_white_space,

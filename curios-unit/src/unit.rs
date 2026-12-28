@@ -13,8 +13,8 @@ use {
         Candidating, Classifications, LoweredUnit, Observed, Preceding, Readers, Traces,
     },
     curios_erase::ErasedUnit,
-    curios_module::{PackageRoot, PreparedText},
-    curios_surface::{Anchors, Lint},
+    curios_module::PreparedText,
+    curios_surface::{Anchors, Lint, PackageRoot},
     std::{borrow::Cow, cell::OnceCell, collections::BTreeSet, rc::Rc},
 };
 

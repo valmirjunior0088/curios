@@ -5,8 +5,8 @@ use {
     crate::{test_support::*, *},
     curios_common::{Mount, Qualifier, Source, test_support::*},
     curios_surface::{
-        Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SYNTAX, SortKey,
-        SortPlace, SyntaxRegistry, Transient, binder_lints,
+        Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, RootSource, SYNTAX,
+        SortKey, SortPlace, SyntaxRegistry, Transient, binder_lints,
     },
     std::{
         cell::RefCell,

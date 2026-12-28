@@ -7,8 +7,8 @@ use {
         Context, ElaboratedUnit, Established, Tail, elaborate_and_zonk_program,
         elaborate_and_zonk_unit,
     },
-    curios_module::{LoweredEntry, RootSource, into_core_with_prelude},
-    curios_surface::{Entrypoint, SYNTAX},
+    curios_module::{LoweredEntry, into_core_with_prelude},
+    curios_surface::{Entrypoint, RootSource, SYNTAX},
 };
 
 /// `src` lowered as an entry, against the registry a suite beneath the library spells.

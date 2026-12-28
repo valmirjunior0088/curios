@@ -14,9 +14,10 @@ use {
     crate::{Verdicts, opened, payload_address, replace, sweep, unchanged},
     curios_abi::ForeignStore,
     curios_common::{Qualifier, SourceName, digest},
-    curios_module::{RootSource, UnitSource},
+    curios_module::UnitSource,
     curios_package::Runs,
     curios_pipeline::Took,
+    curios_surface::RootSource,
     curios_unit::recorded,
     std::{collections::BTreeSet, io, time::SystemTime},
 };

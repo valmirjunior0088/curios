@@ -5,9 +5,8 @@ use {
     crate::{test_support::*, *},
     curios_common::{Qualifier, Source, SourceName, Span},
     curios_core::{Declared, Global, Missing, Sought, Totality, Unresolved},
-    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
-    curios_surface::WrittenIn,
+    curios_surface::{Overlay, RootSource, ScopedUnit, WrittenIn},
     std::{collections::BTreeSet, path::Path},
 };
 

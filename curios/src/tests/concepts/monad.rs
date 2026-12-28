@@ -1,8 +1,11 @@
 //! `!` sequencing through a user monad witness, including a two-parameter region.
 
 use {
-    crate::test_support::*, curios_common::fill, curios_module::RootSource,
-    curios_pipeline::Judging, curios_pipeline::test_support::*, curios_surface::Entrypoint,
+    crate::test_support::*,
+    curios_common::fill,
+    curios_pipeline::Judging,
+    curios_pipeline::test_support::*,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 // The List witness: bind is concat-map.

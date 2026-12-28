@@ -4,10 +4,9 @@
 
 use {
     curios_core::{Build, Definitions, Item, Program, Term},
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_surface::Faithful,
     curios_surface::{Entrypoint, SYNTAX},
+    curios_surface::{Faithful, RootSource},
 };
 
 /// The compile path's walk over one fixture. Mutation edits bodies and sorts, never metavariables, so the zonk evidence re-projects for every mutant — and the certifier, not the wrapper, is what must catch the mutation.

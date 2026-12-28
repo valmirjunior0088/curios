@@ -3,10 +3,9 @@
 use {
     crate::*,
     curios_analysis::GROUP_HELD,
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A sum of what `Set/has` answers of two sets a key was put into, its operands exchanged by `prove()`: the prover asks conversion of each two of the sums' atoms whether they are one, so it opens calls of `Set`'s recursive groups that differ, each at levels its own mention chose, again and again.

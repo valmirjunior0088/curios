@@ -15,9 +15,8 @@ use {
         Atom, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Literal, Module, Node, NodeId,
         RowId, ValueExpr, ValueId,
     },
-    curios_module::RootSource,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
-    curios_surface::{Entrypoint, SYNTAX},
+    curios_surface::{Entrypoint, RootSource, SYNTAX},
     std::collections::{BTreeMap, BTreeSet},
 };
 

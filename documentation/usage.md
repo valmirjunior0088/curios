@@ -44,7 +44,7 @@ A package named `std` is the standard library: it takes the archived `/std`'s pl
 
 Everything else is declared, in the tables [the manifest](#the-manifest) states. A declared executable wins over the found file, so `hello = { path = "…" }` in `[executables]` overrides `exe.crs`; with more than one executable and no `default`, a bare `curios run` refuses. A package that holds no library and declares no executable is refused by every command asked of it entire, whatever its other directories hold.
 
-A file two units' `mod` chains reach is refused before anything is compiled, naming both ([`curios-module`'s README](../curios-module/README.md)). A module the library and a program both want lives in the library, which every executable of the package reaches by the package's name:
+A file two units' `mod` chains reach is refused before anything is compiled, naming both ([`curios-surface`'s README](../curios-surface/README.md)). A module the library and a program both want lives in the library, which every executable of the package reaches by the package's name:
 
 ```text
 file claimed twice

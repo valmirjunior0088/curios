@@ -3,13 +3,13 @@ name = "curios-module"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios module system: loading, module resolution, lints, and lowering the surface tree to Core"
+description = "The Curios module system: module resolution, lints, and lowering the surface tree to Core"
 
 [lints]
 workspace = true
 
 [features]
-# `RootSource::one_file`: a unit of one file whose text is in hand, logged as read, for the soundness board's histories; `RootSource::supplied_module`: a unit whose module is supplied as text, for the suites that ask about a library in scope; and `test_support`, the refusal a lowering's unresolved names make, which other crates' suites read too. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+# `test_support`, the refusal a lowering's unresolved names make, which other crates' suites read too. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
 test-support = []
 
 [dependencies]
@@ -19,7 +19,6 @@ curios-abi = { workspace = true }
 # The Unicode tables `/sys/unicode` bakes.
 curios-common = { workspace = true }
 curios-tracing = { workspace = true }
-curios-parse = { workspace = true }
 curios-print = { workspace = true }
 curios-core = { workspace = true }
 curios-num = { workspace = true }

@@ -4,10 +4,9 @@ use {
     crate::test_support::*,
     curios_abi::{ForeignStore, HostOps},
     curios_common::fill,
-    curios_module::RootSource,
     curios_native::{ForeignBindings, OsHost, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A program compiled, ready to run.

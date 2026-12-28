@@ -2,8 +2,8 @@
 
 use {
     crate::into_core::{Head, Headed, Loaded, Scan, UnitSource, into_core_unit, test_support::*},
-    crate::*,
     curios_common::{Filed, Qualifier, RootKind, Source, Span, test_support::*},
+    curios_surface::{RootSource, tree_of},
     std::{collections::BTreeMap, fs, path::Path, rc::Rc, slice, sync::Arc},
 };
 

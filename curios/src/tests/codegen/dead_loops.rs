@@ -2,9 +2,8 @@
 use {
     curios_common::fill,
     curios_cps::Module,
-    curios_module::RootSource,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// The module `source` is emitted from.

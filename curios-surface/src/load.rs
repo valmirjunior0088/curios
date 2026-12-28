@@ -4,9 +4,8 @@
 mod tests;
 
 use {
-    crate::{Error, LoadError, PackageRoot, RootSource, parsed},
+    crate::{Entrypoint, LoadError, Module, ModuleError, PackageRoot, RootSource, Unread, parsed},
     curios_common::{Qualifier, Source, read_text},
-    curios_surface::{Entrypoint, Module, Unread},
     std::{io, path::Path, sync::Arc},
 };
 
@@ -85,7 +84,7 @@ pub fn supply_entrypoint(
 }
 
 /// The module `loader` holds at the compilation root, as the entry of the program that runs its tests: its items, closed by [`Entrypoint::trivial`]'s term, which the tests' own tail takes the place of. `loader` is the module's own source, so its header is listed as read and its `mod` lines resolve where the module's do.
-pub fn module_entrypoint(loader: &RootSource) -> Result<Entrypoint, Error> {
+pub fn module_entrypoint(loader: &RootSource) -> Result<Entrypoint, ModuleError> {
     Ok(Entrypoint {
         module: loader.load(&Qualifier::empty())?,
         ..Entrypoint::trivial()

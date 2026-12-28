@@ -24,9 +24,10 @@ use {
         Blob, Candidates, Digest, Facet, Qualifier, Source, SourceName, candidate_prefix, digest,
         first_changed, read_file,
     },
-    curios_module::{Compiled, Overlay, PackageRoot, UnitSource, kept_apart},
+    curios_module::UnitSource,
     curios_package::{Cabinet, Unidentified, compiler},
     curios_pipeline::{After, Cache, Earlier, Took, complete_records},
+    curios_surface::{Compiled, Overlay, PackageRoot, kept_apart},
     curios_tracing::profile,
     curios_unit::{Indexed, Record, Unit, recorded},
     std::{
@@ -840,7 +841,7 @@ impl Cache for Verdicts {
 ///
 /// **A recorded name resolves only through `source`'s own packages**, and that is what keeps a *shared* cabinet from admitting across projects: an object two projects address alike is believed only where this project's files hold the texts it was compiled from, after units holding what it was compiled after — the unit this project would compile (`curios_unit::recorded`).
 ///
-/// **And every file `source` has read already must be one the record names, holding the text it holds now.** An entry's unit is filed by its executable and not by its root file, and the source lists that root as read from the start ([`RootSource::reads`](curios_module::RootSource::reads)): a record that names other files, every one of which still stands, is the record of another file, as after a manifest points its executable elsewhere.
+/// **And every file `source` has read already must be one the record names, holding the text it holds now.** An entry's unit is filed by its executable and not by its root file, and the source lists that root as read from the start ([`RootSource::reads`](curios_surface::RootSource::reads)): a record that names other files, every one of which still stands, is the record of another file, as after a manifest points its executable elsewhere.
 fn agreeing(
     source: &UnitSource<'_>,
     record: &Record,

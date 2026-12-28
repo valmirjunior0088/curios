@@ -1,10 +1,9 @@
 use {
     curios_binaryen::{NameSection, optimize},
     curios_common::grown,
-    curios_module::RootSource,
     curios_native::{GuestMap, start_engine},
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
     curios_wasm::{Module, Names, to_bytes},
     std::thread,
 };

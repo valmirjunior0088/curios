@@ -5,7 +5,8 @@ mod tests;
 
 use {
     curios_common::{Fingerprint, Mount, Qualifier},
-    curios_module::{Compiled, UnitSource},
+    curios_module::UnitSource,
+    curios_surface::Compiled,
 };
 
 /// What a unit's address opens on: the kind of object it names, so that a unit's address and a payload's are never one, both lying in one compiler's directory.

@@ -7,9 +7,8 @@
 use {
     crate::test_support::*,
     curios_common::fill,
-    curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 const IMPORTS: &str = "use /std/{Nat, Int, Bool, List, Eq, Io, prove} use /std/Bool/{Holds, True}";

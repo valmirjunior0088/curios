@@ -1,8 +1,10 @@
 //! The combinator webs the unfolding suites compile, the spellings of one grammar and the doors a web's value is consumed through, and what a compile of one is counted by, which the bench's measurements of unfolding read too.
 
 use {
-    curios_module::RootSource, curios_pipeline::Judging, curios_pipeline::compile_with_prelude,
-    curios_surface::Entrypoint, std::fmt::Write,
+    curios_pipeline::Judging,
+    curios_pipeline::compile_with_prelude,
+    curios_surface::{Entrypoint, RootSource},
+    std::fmt::Write,
 };
 
 /// Where a rule's inner combinator applications sit. The grammar is identical in all four; only where the applications are written moves.

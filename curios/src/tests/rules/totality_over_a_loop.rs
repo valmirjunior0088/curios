@@ -1,9 +1,13 @@
 //! What stands over a recursion not shown to end: a type or a proof may name one, however it is written, and nothing computes either; and what would prove a falsehood is refused where the recursion is declared, whose answer has no value.
 
 use {
-    super::test_support::*, crate::test_support::*, curios_common::fill,
-    curios_core::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::Judging,
-    curios_pipeline::test_support::*, curios_surface::Entrypoint,
+    super::test_support::*,
+    crate::test_support::*,
+    curios_common::fill,
+    curios_core::DEFAULT_BUDGET,
+    curios_pipeline::Judging,
+    curios_pipeline::test_support::*,
+    curios_surface::{Entrypoint, RootSource},
 };
 
 /// A search the program writes, whose end nothing shows, and what the programs below ask of its answer.

@@ -2,10 +2,9 @@
 
 use {
     crate::test_support::*,
-    curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
-    curios_surface::{Entrypoint, FormScope, SYNTAX, Spellable, Spelling},
+    curios_surface::{Entrypoint, FormScope, RootSource, SYNTAX, Spellable, Spelling},
     std::rc::Rc,
 };
 
