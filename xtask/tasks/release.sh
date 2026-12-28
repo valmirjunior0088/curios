@@ -1,7 +1,7 @@
 #!/bin/sh
-# The release dance: the workspace's version, the lock file beside it, the compiler version of each package the tree holds, one commit, one tag, and the push that publishes them, along with whatever else `main` had not published yet.
+# The release dance: the workspace's version, the lock file beside it, the compiler version of each package the tree holds, one commit, one tag, and the one push that publishes both or neither, along with whatever else `main` had not published yet.
 #
-# Invoking it is the intent to publish: `.github/workflows/release.yml` fires on a `release/*` tag and creates the public release, so once every refusal below has passed the dance runs to its end without asking again. Nothing here builds and nothing here undoes: the check workflow has already had its say on the commits being released, and where a step fails its message says what would undo what was done.
+# Invoking it is the intent to publish: `.github/workflows/release.yml` fires on a `release/*` tag and creates the public release, so once every refusal below has passed the dance runs to its end without asking again. Nothing here builds and nothing here undoes: the check workflow has already had its say on the commits being released, and wherever it ends short of that it says what is done, and what would undo or complete it.
 #
 # Arguments, as `cargo xtask release --bump <bump>` hands them over: the bump — `patch`, `minor`, `major` or a version — then the manifests it moves, the workspace's, whose `[workspace.package]` version every crate inherits and whose lock stands beside it, and one or more packages', whose `compiler` follows that version.
 set -eu
@@ -95,11 +95,22 @@ branch=$(git rev-parse --abbrev-ref HEAD)
 
 git fetch origin main
 
-# Commits `main` has not published are pushed by the dance, not refused by it: the push carries them with the bump.
+# Commits `main` has not published are pushed by the dance, not refused by it: the push carries them with the bump. Asked first, since what a stopped release is completed by is a push `origin` would refuse until they are pulled.
 unpulled=$(git rev-list --count HEAD..origin/main)
 [ "$unpulled" = 0 ] ||
     refuse "origin/main holds $unpulled commit(s) this tree does not, so the push would be refused after the tag was written; pull before cutting a release"
 
+# The tags of the two versions as `origin` holds them, asked of it: this machine's may be a stray one or one never pushed, and the fetch above brings none that stands on a commit off `main`.
+held=$(git ls-remote origin "refs/tags/release/$current" "refs/tags/$tag")
+origin_holds() {
+    printf '%s\n' "$held" | cut -f 2 | grep -qxF "refs/tags/$1"
+}
+
+# Every version the manifests have stated is a release, so `origin` holds the tag of the current one. Where it does not, that release was stopped before its tag was pushed, and another cut over it would publish both and release the later alone.
+origin_holds "release/$current" ||
+    refuse "origin holds no release/$current, so the release of $current was never published; \`git tag -f release/$current\` on the commit of its bump, then \`git push --atomic origin main release/$current\`, is what completes it"
+
+! origin_holds "$tag" || refuse "origin holds $tag already, so that version was cut"
 [ -z "$(git tag --list "$tag")" ] || refuse "$tag is already a tag, so that version was cut"
 
 # The bump, read back
@@ -115,14 +126,15 @@ set_field() {
     ' "$1") && printf '%s\n' "$written" > "$1"
 }
 
-# Whatever ends the script between the first write and the commit says how to undo what it wrote: the tree was clean, so what git holds of the files is what they were.
-unfinished() {
+# Whatever ends the script from the first write on says how far it came, and what would undo or complete it: `left` is that of the last step done. The tree was clean, so what git holds of the files is what they were.
+left="nothing is committed; \`git checkout -- $workspace $lock $packages\` is what would undo what the bump wrote"
+stopped() {
     status=$?
     trap - EXIT
-    echo "nothing is committed; \`git checkout -- $workspace $lock $packages\` is what would undo what the bump wrote" >&2
+    echo "$left" >&2
     exit "$status"
 }
-trap unfinished EXIT
+trap stopped EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -156,16 +168,14 @@ changes_only compiler "$@"
 # Publishing
 
 git commit "$workspace" "$lock" "$@" -m "Bump the version to $target"
+left="the bump is committed and not tagged; \`git reset --keep HEAD~1\` is what would undo it"
+
+git tag "$tag"
+left="the bump is committed and tagged here; \`git push --atomic origin main $tag\` is what completes it, and \`git tag -d $tag\`, then \`git reset --keep HEAD~1\`, is what would undo it where origin took neither"
+
+# Both or neither, so the version is never on `main` with no release cut of it.
+git push --atomic origin main "$tag"
 trap - EXIT INT TERM
-
-git tag "$tag" ||
-    refuse "the bump is committed and not tagged; a reset over a commit whose only content is the bump is what would undo it"
-
-git push origin main ||
-    refuse "nothing is published, and the commit and the tag are local; \`git tag -d $tag\` and a reset over the bump are what would undo them"
-
-git push origin "$tag" ||
-    refuse "the version is on main and the release is not cut; \`git push origin $tag\` is what completes it"
 
 printf '\ncut %s at %s\n' "$tag" "$(git rev-parse HEAD)"
 
