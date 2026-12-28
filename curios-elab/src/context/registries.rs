@@ -275,7 +275,7 @@ impl<'s> Context<'s> {
         self.typing.caches.note_write();
     }
 
-    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, `None` where no entry states it: what the closed machine binds an arm's payloads by. No question is asked, since a mark decides no judgment.
+    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, `None` where no entry states it: what the closed machine binds an arm's payloads by. No question is asked: a mark says which payloads are bound as they are written, and changes what a reduction costs and no reduct. An entry missing would leave the match stuck, and none is: a value of the family names it, and a term in hand names only formers in hand (`Publisher::publish_formers`).
     pub(crate) fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>> {
         self.typing
             .program

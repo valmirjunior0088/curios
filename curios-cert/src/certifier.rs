@@ -1077,7 +1077,7 @@ impl<'s> Certifier<'s> {
         self.globals.induct_decl(name)
     }
 
-    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, `None` where no entry states it: what the closed machine binds an arm's payloads by. Noted as no read, since a mark decides no judgment.
+    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, `None` where no entry states it: what the closed machine binds an arm's payloads by. Noted as no read: a mark says which payloads are bound as they are written, and changes what a reduction costs and no reduct. An entry missing leaves the match stuck, and none is once the walk accepts what holds the value: a declaration that builds a case is refused where the family does not stand before it (`entries_stand`).
     pub(crate) fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>> {
         self.globals
             .induct_decl(family)

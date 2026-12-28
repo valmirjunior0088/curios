@@ -63,7 +63,7 @@ pub trait ClosedHost: Reducer {
         tag: &Atom,
     ) -> Result<Option<Vec<Term>>, ReduceError>;
 
-    /// Which payloads of the constructor `tag` of the family `family` its declaration states are proofs ([`InductDecl::payload_proofs`](crate::InductDecl::payload_proofs)), in payload order: what an arm firing on one of its values binds unreduced. `None` where the host holds no entry that states it, which leaves the match stuck. A mark decides no reduct, so asking it is no read of the family.
+    /// Which payloads of the constructor `tag` of the family `family` its declaration states are proofs ([`InductDecl::payload_proofs`](crate::InductDecl::payload_proofs)), in payload order: what an arm firing on one of its values binds unreduced. `None` where the host holds no entry that states it, which leaves the match stuck. Asking it is no read of the family: a mark changes what a reduction costs and no reduct, and a host holds the entry of every family it holds a value of.
     fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>>;
 
     /// What this host's closed runs have answered, for as long as a closed term's value stands with it: the machine reads and writes it at every run, and the host discards it where what a name unfolds to may have changed.
