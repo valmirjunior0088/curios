@@ -2,11 +2,11 @@
 
 **Adopted.** An answer of three members or more has a name: each member a line of its page, and the whole a type a witness can be declared of. `/std` answers such records as tuples today, which have neither, and a function that answers one becomes a function that answers a structure. It is taken before a release, since a program that takes such an answer apart by place stops compiling with it.
 
-**Its next step is a delivery**, stage 2. It waits on nothing.
+**Its next step is a delivery**, stage 3. It waits on nothing.
 
 ## What is wrong today
 
-Counted on 2026-12-27, outside `/std/tuple`. The library writes 37 tuple types of three members or more, and `programs/` none. Twelve stay as they are: the answers of six `foreign`s and what takes two of them, `Int/linear`'s `Fact`, whose values the elaborator writes, and four in tests. The other 25 are 14 structures with no name. A program sees six of them, and the library alone the other eight.
+Counted on 2026-12-27, outside `/std/tuple`. The library writes 28 tuple types of three members or more, and `programs/` none. Twelve stay as they are: the answers of six `foreign`s and what takes two of them, `Int/linear`'s `Fact`, whose values the elaborator writes, and four in tests. The other 16 are eight structures with no name, which the library alone sees.
 
 What that costs whoever reads or calls one:
 
@@ -35,7 +35,6 @@ Over a copy of the library with every stage written, by the compiler built from 
 
 ## Stages
 
-2. **The structures a program sees.** The six, each field with its line of documentation, their witnesses, and `Flt/of_decimal` over a `Decimal`. Check: the library's tests pass with no edit but where one is built or taken apart by place; a program that compares two `Proc/Outcome`; and `Flt/of_decimal` of what `Flt/try_to_decimal` answers is the float it was asked of, zeros of both signs among them.
 3. **The library's own.** The eight: one `Interval` for the three of `Flt/digits`, `Fields`, `Ratio`, `Walk`, `Short`, `Occurrence`, `RequestLine` and `Decoding`. Check: the library's tests pass with no edit.
 
 ## Verification and retirement
