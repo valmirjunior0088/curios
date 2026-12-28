@@ -1861,6 +1861,12 @@ fn end_by(endings: &Endings, signal: i32) {
     let _ = emulate_default_handler(signal);
 }
 
+/// How a thread waits on descriptors until one is ready or a deadline passes: [`ready`]'s signature.
+type Wait = fn(&[Watched<'_>], Option<std::time::Instant>) -> Result<Vec<usize>, rustix::io::Errno>;
+
+/// How long the thread that meets a signal lets pass before it looks again, where the system refuses its wait: soon enough for a key, and seldom enough to cost a program nothing it would notice.
+const REFUSED: std::time::Duration = std::time::Duration::from_millis(20);
+
 /// The signals that have come and nobody has met, and the pipe the runs hear by that they are asked to end.
 struct Arrivals {
     /// The reading end of each signal's pipe, by the signal's place in [`ENDING`]: none blocks, so whoever looks first takes what has come.
@@ -1869,6 +1875,24 @@ struct Arrivals {
 }
 
 impl Arrivals {
+    /// Wait by `wait` until a signal has come.
+    ///
+    /// **A wait the system refuses is put off and not given up**, whatever it is refused for, memory it is short of or a sandbox that forbids the call: whoever took a terminal counts on this thread to give it back. The pipes are read all the same, since none of them blocks, so a signal is met [`REFUSED`] later at most.
+    fn wait(&self, wait: Wait) {
+        let watched = self
+            .reads
+            .iter()
+            .map(|read| Watched {
+                fd: read.as_fd(),
+                asked: PollFlags::IN,
+                fifo: true,
+            })
+            .collect::<Vec<_>>();
+        if wait(&watched, None).is_err() {
+            std::thread::sleep(REFUSED);
+        }
+    }
+
     /// Meet every signal that has come: a key's is left to the child a run waits for where it is that child's, the first that asks a program to end and finds a run with a release pending asks it, and any other ends the process.
     fn meet(&self, endings: &Endings) {
         for (signal, mut arrivals) in ENDING.into_iter().zip(&self.reads) {
@@ -1941,8 +1965,13 @@ static STARTING: Mutex<()> = Mutex::new(());
 ///
 /// **A signal is caught only by who needs it met, and none the process was started ignoring is** ([`Watching::catch`]). The system keeps one action a signal, and a handler replaces the one the process was started with. So a run has the two that ask a program to end caught from its first release on, [`REQUESTS`], and leaves `SIGHUP`, a terminal's closing and no request, and `SIGQUIT` as they stand; one that waits for a child that talks to its user has the two a key sends caught, [`KEYS`]; who takes a terminal, or draws a status on one, has them all caught, since it must be given back.
 ///
-/// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is started before any handler is registered, a signal whose registration the system refuses, as none is known to refuse one of these, ends the process, its pipe left with no writer reading as written, and once the thread has ended and the process has not, as where the system refuses its wait, each handler takes that action itself ([`Watch`]), giving back no terminal and writing no farewell, so no signal is caught that nothing acts on, but one that arrives between the end of the wait and the handlers' being told.
+/// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is started before any handler is registered, a signal whose registration the system refuses, as none is known to refuse one of these, ends the process, its pipe left with no writer reading as written, and should the thread end by a panic and the process not, each handler takes that action itself ([`Watch`]), giving back no terminal and writing no farewell, so no signal is caught that nothing acts on, but one that arrives between the panic and the handlers' being told.
 fn watching() -> std::io::Result<&'static Watching> {
+    watching_by(ready)
+}
+
+/// [`watching`], the thread waiting by `wait`: [`ready`], and in a test a wait the system refuses.
+fn watching_by(wait: Wait) -> std::io::Result<&'static Watching> {
     if let Some(started) = WATCHING.get() {
         return Ok(started);
     }
@@ -1973,18 +2002,7 @@ fn watching() -> std::io::Result<&'static Watching> {
         let _watch = watch;
 
         loop {
-            let watched = met
-                .reads
-                .iter()
-                .map(|read| Watched {
-                    fd: read.as_fd(),
-                    asked: PollFlags::IN,
-                    fifo: true,
-                })
-                .collect::<Vec<_>>();
-            if ready(&watched, None).is_err() {
-                return;
-            }
+            met.wait(wait);
             met.meet(&ENDINGS.lock().unwrap_or_else(PoisonError::into_inner));
         }
     })?;

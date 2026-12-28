@@ -195,12 +195,18 @@ fn a_terminal_no_signal_would_give_back_is_not_taken() {
 /// The pseudo-terminal the child half of [`a_terminating_signal_gives_back_every_terminal_taken`] takes, named by the variable its parent sets.
 const SIGNALLED_TERMINAL: &str = "CURIOS_TEST_SIGNALLED_TERMINAL";
 
-/// A process ended by a terminating signal gives back every terminal it took first, then ends by that signal. A test cannot outlive the signal it sends itself, so its child is this test's own binary run again: given a pseudo-terminal by the variable above, it takes the terminal and waits, and the parent sends it SIGTERM and finds the terminal as the child found it, its leave bytes written.
+/// Set beside it where the system is to refuse the wait of the thread that meets the signal.
+const REFUSED_WAIT: &str = "CURIOS_TEST_REFUSED_WAIT";
+
+/// A process ended by a terminating signal gives back every terminal it took first, then ends by that signal. A test cannot outlive the signal it sends itself, so its child is this test's own binary run again: given a pseudo-terminal by the variable above, it takes the terminal and waits, and the parent sends it SIGTERM and finds the terminal as the child found it, its leave bytes written. So it is where the system refuses the wait of the thread that meets the signal, every time it is asked.
 ///
 /// The terminal is taken, and the signal caught, ahead of the write the parent waits to read. A child its parent never signals ends on its own, after the parent has given up on it.
 #[test]
 fn a_terminating_signal_gives_back_every_terminal_taken() {
     if let Some(name) = env::var_os(SIGNALLED_TERMINAL) {
+        if env::var_os(REFUSED_WAIT).is_some() {
+            watching_by(|_, _| Err(rustix::io::Errno::PERM)).expect("the thread is had");
+        }
         let host = OsHost::with_args(vec![]);
         let far = host
             .file_open(name.into_vec().into(), Mode::ReadWrite)
@@ -216,35 +222,41 @@ fn a_terminating_signal_gives_back_every_terminal_taken() {
         return;
     }
 
-    let (near, name) = pseudo_terminal();
-    let held = far_end(&name);
-    let mut child = std::process::Command::new(env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "os_host::device_tests::a_terminating_signal_gives_back_every_terminal_taken",
-            "--nocapture",
-        ])
-        .env(SIGNALLED_TERMINAL, std::ffi::OsStr::from_bytes(&name))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .expect("the test runs again as a child");
+    for refused in [false, true] {
+        let (near, name) = pseudo_terminal();
+        let held = far_end(&name);
+        let mut command = std::process::Command::new(env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "os_host::device_tests::a_terminating_signal_gives_back_every_terminal_taken",
+                "--nocapture",
+            ])
+            .env(SIGNALLED_TERMINAL, std::ffi::OsStr::from_bytes(&name))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        if refused {
+            command.env(REFUSED_WAIT, "1");
+        }
+        let mut child = command.spawn().expect("the test runs again as a child");
 
-    read_until(&near, b"taken");
-    rustix::process::kill_process(
-        rustix::process::Pid::from_child(&child),
-        rustix::process::Signal::TERM,
-    )
-    .expect("the child is signalled");
-    let status = ended_within(&mut child, std::time::Duration::from_secs(10));
+        read_until(&near, b"taken");
+        rustix::process::kill_process(
+            rustix::process::Pid::from_child(&child),
+            rustix::process::Signal::TERM,
+        )
+        .expect("the child is signalled");
+        let status = ended_within(&mut child, std::time::Duration::from_secs(10));
 
-    assert_eq!(
-        std::os::unix::process::ExitStatusExt::signal(&status),
-        Some(SIGTERM)
-    );
-    assert_eq!(read_until(&near, b"\x1b[?1049l"), b"\x1b[?1049l");
-    assert!(cooked(held.as_fd()));
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(SIGTERM),
+            "refused: {refused}"
+        );
+        assert_eq!(read_until(&near, b"\x1b[?1049l"), b"\x1b[?1049l");
+        assert!(cooked(held.as_fd()), "refused: {refused}");
+    }
 }
 
 /// What the child half of [`a_terminating_signal_writes_what_was_left_for_standard_error`] leaves for standard error, named by the variable its parent sets.
