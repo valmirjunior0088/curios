@@ -9,15 +9,14 @@
 //! **A read asks memory first.** The bytes of a file are most often in memory already, and Linux answers those without waiting (`preadv2` with `RWF_NOWAIT`), on the thread that asks. A file system that cannot promise it refuses to, as tmpfs does, so only what needs the disk is handed to a thread. A write has no such door that opens: `pwritev2` with the same flag was refused at every write on btrfs and is not known to tmpfs, on Linux 7.3.
 
 use {
-    super::{Promised, failure_from_error, promised, read_outcome, worked, write_once},
+    super::{
+        Promised, Turn, Turns, failure_from_error, promised, read_outcome, worked, write_once,
+    },
     curios_abi::{Answered, Failure, Later, Told},
     std::{
-        collections::VecDeque,
-        future,
         io::{Read, Write},
         os::fd::{AsFd, BorrowedFd},
         sync::{Arc, Condvar, Mutex},
-        task::{Context, Poll, Waker},
     },
 };
 
@@ -30,7 +29,7 @@ pub struct DiskFile {
     open: Option<Open>,
     /// The reply that comes once the file is closed, until its close takes it.
     closed: Mutex<Option<Later<std::io::Result<()>>>>,
-    queue: Mutex<Queue>,
+    turns: Arc<Turns>,
     writes: Arc<Writes>,
 }
 
@@ -104,18 +103,6 @@ impl Drop for LastWrites {
     }
 }
 
-/// The operations of a file that are not over, the first of them having it.
-#[derive(Default)]
-struct Queue {
-    /// How many have ever been asked, which numbers the next.
-    asked: u64,
-    /// Each by its number, with who to wake once it is first.
-    standing: VecDeque<(u64, Option<Waker>)>,
-}
-
-/// Why the lock of a file's queue is never poisoned.
-const QUEUE: &str = "no thread panics while it holds a file's queue";
-
 impl AsFd for DiskFile {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.file().as_fd()
@@ -138,8 +125,9 @@ impl Drop for DiskFile {
 
 /// An operation's place in its file's queue, left as this is dropped: the file is then the next one's, standing behind whatever this one read and nobody took.
 struct Standing {
+    /// Ahead of the file, so that the next has its turn before this one lets go of it.
+    turn: Turn,
     file: Arc<DiskFile>,
-    number: u64,
     /// How many of the bytes behind the file's place this operation read, and are nobody's yet.
     untaken: i64,
 }
@@ -153,58 +141,18 @@ impl Drop for Standing {
                 rustix::fs::SeekFrom::Current(-self.untaken),
             );
         }
-
-        let next = {
-            let mut queue = self.file.queue.lock().expect(QUEUE);
-            queue.standing.retain(|(number, _)| *number != self.number);
-
-            queue
-                .standing
-                .front_mut()
-                .and_then(|(_, waker)| waker.take())
-        };
-        if let Some(next) = next {
-            next.wake();
-        }
     }
 }
 
 impl Standing {
-    /// Whether the file is this operation's.
-    fn is_first(&self) -> bool {
-        let queue = self.file.queue.lock().expect(QUEUE);
-
-        matches!(queue.standing.front(), Some((number, _)) if *number == self.number)
-    }
-
-    /// Whether the file is this operation's, `context`'s waker woken once it may be where it is not.
-    fn poll_first(&self, context: &Context<'_>) -> Poll<()> {
-        let mut queue = self.file.queue.lock().expect(QUEUE);
-        for (place, (number, waker)) in queue.standing.iter_mut().enumerate() {
-            if *number == self.number && place > 0 {
-                *waker = Some(context.waker().clone());
-
-                return Poll::Pending;
-            }
-        }
-
-        Poll::Ready(())
-    }
-
     /// This operation once the file is its own, or nothing where `told` of a cut before then.
     async fn first_unless(self, told: Told) -> Option<Self> {
-        let first = future::poll_fn(|context| match told.cut() {
-            true => Poll::Ready(false),
-            false => self.poll_first(context).map(|()| true),
-        })
-        .await;
-
-        first.then_some(self)
+        self.turn.comes_unless(&told).await.then_some(self)
     }
 
     /// This operation once the file is its own, which a cut waits for.
     async fn first(self) -> Option<Self> {
-        future::poll_fn(|context| self.poll_first(context)).await;
+        self.turn.comes().await;
 
         Some(self)
     }
@@ -275,7 +223,7 @@ impl DiskFile {
         Self {
             open: Some(Open { file, closing }),
             closed: Mutex::new(Some(closed)),
-            queue: Mutex::default(),
+            turns: Arc::default(),
             writes,
         }
     }
@@ -287,18 +235,9 @@ impl DiskFile {
 
     /// The last place in the queue.
     fn stand(self: Arc<Self>) -> Standing {
-        let number = {
-            let mut queue = self.queue.lock().expect(QUEUE);
-            let number = queue.asked;
-            queue.asked += 1;
-            queue.standing.push_back((number, None));
-
-            number
-        };
-
         Standing {
+            turn: self.turns.stand(),
             file: self,
-            number,
             untaken: 0,
         }
     }
@@ -306,7 +245,7 @@ impl DiskFile {
     /// Read up to `length` bytes, at once where they are in memory. A read that is cut has taken nothing, whether it waited for the file, was read, or had come: the next reads what it would have.
     pub fn read(self: Arc<Self>, length: usize) -> Answered<Result<Found, Failure>> {
         let standing = self.stand();
-        if standing.is_first()
+        if standing.turn.is_first()
             && let Some(read) = standing.read_in_memory(length)
         {
             return Answered::Now(Ok(read));

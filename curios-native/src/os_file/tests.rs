@@ -3,7 +3,13 @@ use {
     curios_abi::{Awaited, Ended, Settled},
     curios_common::test_support::*,
     rustix::process::{Resource, Rlimit, getrlimit, setrlimit},
-    std::{fs::OpenOptions, sync::mpsc, task::Wake, time::Duration},
+    std::{
+        fs::OpenOptions,
+        future,
+        sync::mpsc,
+        task::{Context, Wake, Waker},
+        time::Duration,
+    },
 };
 
 /// A file of its own holding `text`, open to read and to write.
