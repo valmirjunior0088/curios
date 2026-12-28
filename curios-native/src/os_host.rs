@@ -22,8 +22,8 @@ use {
         pipe::PIPE_BUF,
         stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stderr, stdin, stdout},
         termios::{
-            Action, LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, tcflow,
-            tcflush, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
+            Action, LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, isatty,
+            tcflow, tcflush, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr, ttyname,
         },
     },
     rustls::{
@@ -1755,7 +1755,7 @@ pub fn write_standard_error(bytes: &[u8]) -> std::io::Result<()> {
 ///
 /// **What it holds is handed back, to be held until the process is gone**: let go sooner, whoever waits to write on standard error writes behind the farewell, a panic the farewell itself once more. `None` where the wait for it ran out.
 ///
-/// Its descriptor's flags are another's, so it is asked before each write whether it takes one, and handed no more than a ready pipe is sure to take.
+/// Its descriptor's flags are another's, and a write to it may wait. A pipe is asked before each write whether it takes one, and handed no more than a ready one is sure to take. **A terminal is written to through a descriptor of the farewell's own**, opened again so that no write waits: it says it is ready with room for one byte, and a write of more would wait for the rest, with every other signal waiting behind it. One that does not open again is written none.
 fn say_farewell() -> Option<MutexGuard<'static, Vec<u8>>> {
     let deadline = std::time::Instant::now() + LEAVE_WAIT;
     let left = loop {
@@ -1766,6 +1766,13 @@ fn say_farewell() -> Option<MutexGuard<'static, Vec<u8>>> {
             Err(TryLockError::WouldBlock) => std::thread::sleep(SHORT),
         }
     };
+    if isatty(stderr()) {
+        if let Ok(own) = opened_again(stderr()) {
+            let _ = written_by(own.as_fd(), &left, deadline);
+        }
+
+        return Some(left);
+    }
     let watched = [Watched {
         fd: stderr(),
         asked: PollFlags::OUT,
@@ -1783,6 +1790,23 @@ fn say_farewell() -> Option<MutexGuard<'static, Vec<u8>>> {
     }
 
     Some(left)
+}
+
+/// The terminal `fd` is of, opened again to be written to without waiting: a descriptor with flags of its own, where one cloned from `fd` would share them with whoever else holds it. This process's own terminal opens by the name every process has for its own, whoever it was handed by, as a user's other than its login's; another by the name the system tells.
+fn opened_again(fd: BorrowedFd<'_>) -> Result<OwnedFd, rustix::io::Errno> {
+    use rustix::fs::{Mode, OFlags};
+
+    // Answered for the terminal of the process that asks. Its foreground group may be one this process cannot name, in a sandbox with a process list of its own, which `rustix` tells as `OPNOTSUPP`: the terminal is its own there too, and the name the system tells may be of no file there.
+    let name = match tcgetpgrp(fd) {
+        Ok(_) | Err(rustix::io::Errno::OPNOTSUPP) => CONTROLLING_TERMINAL.to_vec(),
+        Err(_) => ttyname(fd, Vec::new())?.into_bytes(),
+    };
+
+    rustix::fs::open(
+        name,
+        OFlags::WRONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
 }
 
 /// Standard output as the command itself writes there, its own words and no program's: nothing is buffered, and a write waits for its reader (`written_some`).

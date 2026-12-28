@@ -459,6 +459,77 @@ fn a_write_nobody_takes_keeps_no_signal_from_ending_the_process() {
     }
 }
 
+/// The pseudo-terminal the child half of [`a_farewell_waits_for_no_terminal`] has for its standard error, named by the variable its parent sets.
+const FAREWELL_TERMINAL: &str = "CURIOS_TEST_FAREWELL_TERMINAL";
+
+/// Set beside it where that terminal is the child's own, and where the farewell is longer than it holds.
+const FAREWELL_OWN: &str = "CURIOS_TEST_FAREWELL_OWN";
+const FAREWELL_LONG: &str = "CURIOS_TEST_FAREWELL_LONG";
+
+/// A farewell is written to a terminal, the process's own or another, and one longer than the terminal holds, which nobody reads, keeps the signal from ending the process no longer than a farewell may: the terminal says it is ready while it has room for less than is written to it.
+#[test]
+fn a_farewell_waits_for_no_terminal() {
+    if let Some(name) = env::var_os(FAREWELL_TERMINAL) {
+        let far = match env::var_os(FAREWELL_OWN).is_some() {
+            true => crate::test_support::lead_session_on(name.as_encoded_bytes()),
+            false => far_end(name.as_encoded_bytes()),
+        };
+        dup2_stderr(&far).expect("the terminal is its standard error");
+        drop(far);
+        let farewell = match env::var_os(FAREWELL_LONG).is_some() {
+            true => vec![b'f'; 1 << 20],
+            false => b"farewell".to_vec(),
+        };
+        // Left ahead of what its parent waits for, and again with it.
+        standard_error_leaving(b"", farewell.clone());
+        standard_error_leaving(b"shown", farewell);
+        std::thread::sleep(std::time::Duration::from_secs(30));
+
+        return;
+    }
+
+    for own in [false, true] {
+        for long in [false, true] {
+            let (near, name) = pseudo_terminal();
+            let _held = far_end(&name);
+            let mut command = std::process::Command::new(env::current_exe().unwrap());
+            command
+                .args([
+                    "--exact",
+                    "os_host::device_tests::a_farewell_waits_for_no_terminal",
+                    "--nocapture",
+                ])
+                .env(FAREWELL_TERMINAL, std::ffi::OsStr::from_bytes(&name))
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            for (set, name) in [(own, FAREWELL_OWN), (long, FAREWELL_LONG)] {
+                if set {
+                    command.env(name, "1");
+                }
+            }
+            let mut child = command.spawn().expect("the test runs again as a child");
+
+            read_until(&near, b"shown");
+            rustix::process::kill_process(
+                rustix::process::Pid::from_child(&child),
+                rustix::process::Signal::TERM,
+            )
+            .expect("the child is signalled");
+            let status = ended_within(&mut child, std::time::Duration::from_secs(5));
+
+            assert_eq!(
+                std::os::unix::process::ExitStatusExt::signal(&status),
+                Some(SIGTERM),
+                "own: {own}, long: {long}"
+            );
+            if !long {
+                assert_eq!(read_until(&near, b"farewell"), b"farewell", "own: {own}");
+            }
+        }
+    }
+}
+
 /// What the child half of [`a_farewell_written_before_a_signal_leaves_nothing_for_it`] runs under, named by the variable its parent sets.
 const FAREWELL_FIRST: &str = "CURIOS_TEST_FAREWELL_FIRST";
 
