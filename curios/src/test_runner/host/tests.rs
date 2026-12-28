@@ -168,6 +168,34 @@ fn what_a_closed_stream_refuses_leaves_the_line_where_it_was() {
     assert_eq!(String::from_utf8(io.output()).unwrap(), "│  > told\n");
 }
 
+/// A print its host holds keeps no status away once its stream is finished, which hands it on, or closed, which drops it.
+#[test]
+fn a_held_print_is_ended_with_its_stream() {
+    for finishes in [true, false] {
+        let (host, mut reader) = piped();
+        let text = "a line\n".repeat(20_000);
+        let wrote = HostOps::handle_write(&host, Handle::Stdout, text.into_bytes().into());
+        assert_eq!(wrote.now(), Some(Err(Failure::WouldBlock)));
+        assert!(host.frame.relayed().is_amid());
+
+        // As bytes, since a close drops the rest wherever it stands.
+        let read = thread::spawn(move || reader.read_to_end(&mut Vec::new()));
+        if finishes {
+            while HostOps::handle_finish(&host, Handle::Stdout).now()
+                == Some(Err(Failure::WouldBlock))
+            {
+                thread::yield_now();
+            }
+        } else {
+            let _ = HostOps::handle_close(&host, Handle::Stdout);
+        }
+        assert!(!host.frame.relayed().is_amid(), "finishes: {finishes}");
+
+        drop(host);
+        read.join().expect("the reader ends").expect("it reads");
+    }
+}
+
 /// A print its host holds keeps the status away until a flush has handed on all of it.
 #[test]
 fn a_held_print_is_ended_by_the_flush_that_hands_it_on() {

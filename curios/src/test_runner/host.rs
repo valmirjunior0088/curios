@@ -55,6 +55,13 @@ impl<H> TestHost<H> {
     pub fn new(host: H, frame: Arc<Frame>) -> Self {
         Self { host, frame }
     }
+
+    /// Note that the host holds nothing more of what the test wrote on the stream `quoted` names, where it is one.
+    fn holds_none(&self, quoted: Option<Quoted>) {
+        if let Some(quoted) = quoted {
+            written_out(&mut self.frame.relayed(), quoted);
+        }
+    }
 }
 
 impl<H: HostOps> HostFront for TestHost<H> {
@@ -88,13 +95,31 @@ impl<H: HostOps> HostFront for TestHost<H> {
     fn handle_flush(&self, h: Handle) -> Result<(), Failure> {
         let quoted = quoted_of(&h);
         let flushed = self.host.handle_flush(h);
-        if let Some(quoted) = quoted
-            && flushed != Err(Failure::WouldBlock)
-        {
-            written_out(&mut self.frame.relayed(), quoted);
+        if flushed != Err(Failure::WouldBlock) {
+            self.holds_none(quoted);
         }
 
         flushed
+    }
+
+    fn handle_finish(&self, h: Handle) -> Answered<Result<(), Failure>> {
+        let quoted = quoted_of(&h);
+        let finished = self.host.handle_finish(h);
+        // What was held is handed on ahead of the end.
+        if !matches!(finished, Answered::Now(Err(Failure::WouldBlock))) {
+            self.holds_none(quoted);
+        }
+
+        finished
+    }
+
+    fn handle_close(&self, h: Handle) -> Answered<()> {
+        let quoted = quoted_of(&h);
+        let closed = self.host.handle_close(h);
+        // What was held is dropped.
+        self.holds_none(quoted);
+
+        closed
     }
 
     fn proc_spawn(
