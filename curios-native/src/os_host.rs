@@ -271,6 +271,9 @@ fn held_stream(slot: &Mutex<Option<Arc<OwnedFd>>>) -> MutexGuard<'_, Option<Arc<
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Why the lock of standard input's file is never poisoned.
+const INPUT: &str = "no thread panics while it holds standard input's file";
+
 /// A standard stream's place among input, output and error, or none for any other handle.
 fn standard(handle: &Handle) -> Option<usize> {
     match handle {
@@ -812,16 +815,16 @@ pub struct OsHost {
     signals: OnceLock<()>,
     /// What the run over this host has to release, while which a terminating signal asks it to end.
     releases: Releases,
+    /// Standard input as an open file, where it is a regular one, until the program closes it ([`OsHost::input_opened`]), or what the system refused it with, which every read of it then says. Ahead of the last writes, which wait for its close.
+    input: Mutex<Result<Option<Arc<DiskFile>>, Failure>>,
     /// The writes and the closes of its files that have begun, waited for as the last to hold this lets go of it, which is this host where nobody asked for it ([`OsHost::last_writes`]). A field, so it goes after everything [`Drop`] does.
     writes: Arc<LastWrites>,
     /// The children the run's last wait was for that talk to their user, whose the keys are while one runs.
     listening: Arc<Listening>,
     /// Whether the thread that meets a terminating signal has been handed those children, at the first wait for one.
     keys: OnceLock<()>,
-    /// Whether standard output and standard error are a pipe or a socket, read on the first write to each: a gated write to one is bounded by what it takes without blocking. See [`OsHost::hand_on_standard`].
-    bounded: [OnceLock<bool>; 2],
-    /// Whether each standard stream is a FIFO, by its place among input, output and error, read the first time one is waited on. See [`OsHost::standard_fifo`].
-    fifos: [OnceLock<bool>; 3],
+    /// What each standard stream is, by its place among input, output and error, read the first time one is waited on, read or written. See [`OsHost::standard_kind`].
+    kinds: [OnceLock<Option<rustix::fs::FileType>>; 3],
     /// Which standard streams the program closed, by their place among input, output and error: a closed one names nothing, as any closed handle does. See [`OsHost::close_standard`].
     closed: [AtomicBool; 3],
     /// What the host still holds of standard output's and standard error's writes, as [`Held`] holds any other handle's.
@@ -852,7 +855,7 @@ impl OsHost {
     }
 
     fn over(args: Vec<Vec<u8>>, streams: Streams) -> Self {
-        Self {
+        let mut host = Self {
             start: std::time::Instant::now(),
             args,
             streams,
@@ -863,15 +866,18 @@ impl OsHost {
             writes: Arc::default(),
             listening: Arc::new(Listening::default()),
             keys: OnceLock::new(),
-            bounded: [OnceLock::new(), OnceLock::new()],
-            fifos: [OnceLock::new(), OnceLock::new(), OnceLock::new()],
+            kinds: [OnceLock::new(), OnceLock::new(), OnceLock::new()],
+            input: Mutex::new(Ok(None)),
             closed: [
                 AtomicBool::new(false),
                 AtomicBool::new(false),
                 AtomicBool::new(false),
             ],
             outbound: [Mutex::new(VecDeque::new()), Mutex::new(VecDeque::new())],
-        }
+        };
+        host.input = Mutex::new(host.input_opened());
+
+        host
     }
 
     /// What the host still holds of the writes to standard output, at `stream` 0, or to standard error, at 1, held past a poison: the host's drop, which a panic's unwinding runs, hands it on, and bytes are appended to it and drained from it in whole steps, so it is whole wherever a panic strikes.
@@ -985,9 +991,40 @@ impl OsHost {
         (waits, ready)
     }
 
-    /// Whether the standard stream at `place` is a FIFO, read the first time a wait or a gated read or write asks and kept: its descriptor is the one the host holds for its whole run.
+    /// What the standard stream at `place` is, read the first time a wait, a read or a write asks and kept: its descriptor is the one the host holds for its whole run.
+    fn standard_kind(&self, place: usize, fd: BorrowedFd<'_>) -> Option<rustix::fs::FileType> {
+        *self.kinds[place].get_or_init(|| kind(fd))
+    }
+
+    /// Whether the standard stream at `place` is a FIFO, named or a pipe: the descriptors [`ready`] waits on with `select(2)`. One whose kind cannot be told is taken to be none, and is polled.
     fn standard_fifo(&self, place: usize, fd: BorrowedFd<'_>) -> bool {
-        *self.fifos[place].get_or_init(|| fifo(fd))
+        self.standard_kind(place, fd) == Some(rustix::fs::FileType::Fifo)
+    }
+
+    /// Standard input as an open file, where it is a regular one, as in `program < file`: read as any file the program opened is, since its disk may be as long in answering.
+    ///
+    /// It is read through a descriptor of the host's own, taken as the host is made, while the program has yet to take one. That shares its place with whoever handed the stream over, so whoever reads it next goes on where the program stopped, and a read under way keeps it should the program close the stream meanwhile. Two things may leave the place past bytes nobody took: a panic beside a read under way, and another process that reads the stream beside a read of ours that is cut, whose bytes are put back by their count.
+    fn input_opened(&self) -> Result<Option<Arc<DiskFile>>, Failure> {
+        let Some(input) = self.standard_stream(0) else {
+            return Ok(None);
+        };
+        if self.standard_kind(0, input.fd()) != Some(rustix::fs::FileType::RegularFile) {
+            return Ok(None);
+        }
+        let own = input
+            .fd()
+            .try_clone_to_owned()
+            .map_err(failure_from_error)?;
+
+        Ok(Some(Arc::new(DiskFile::new(
+            own.into(),
+            self.writes.counted(),
+        ))))
+    }
+
+    /// The file standard input is ([`OsHost::input_opened`]), where it is one the program has not closed.
+    fn input_file(&self) -> Result<Option<Arc<DiskFile>>, Failure> {
+        self.input.lock().expect(INPUT).clone()
     }
 
     /// Give back the terminal `io` names, what is `held` of its writes handed on ahead of its leave bytes, so none of it reaches a terminal already given back. Its record is held for as long, so a signal that ends the process meanwhile waits for it.
@@ -1021,6 +1058,10 @@ impl OsHost {
 
     /// Let go of the standard stream at `place`: its reader reads the end, its writer meets a broken pipe, once nothing else holds it. One the host was handed is dropped, once every wait polling it has woken; the process's own is replaced by the null device at its number, which keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. Where the system refuses that, as it refuses the null device to a process that can open nothing more, the stream is as it was.
     fn let_go_standard(&self, place: usize) -> Result<(), rustix::io::Errno> {
+        if place == 0 {
+            *self.input.lock().expect(INPUT) = Ok(None);
+        }
+
         match &self.streams {
             Streams::Handed(handed) => {
                 drop(held_stream(&handed[place]).take());
@@ -1069,7 +1110,7 @@ impl OsHost {
         fd: BorrowedFd<'_>,
         held: &mut VecDeque<u8>,
     ) -> Result<(), Failure> {
-        let bounded = *self.bounded[stream].get_or_init(|| pipe_or_socket(fd));
+        let bounded = pipe_or_socket(self.standard_kind(stream + 1, fd));
 
         while !held.is_empty() {
             if !writable_now(fd, self.standard_fifo(stream + 1, fd)) {
@@ -2341,11 +2382,17 @@ impl HostOps for OsHost {
     }
 
     fn handle_read(&self, io: Handle, count: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>> {
-        match disk_file(&io) {
-            Some(file) if count > 0 && !self.releases.ending() => {
-                file.read(count.min(READ_MAX) as usize)
-            }
-            _ => Answered::Now(self.stream_read(io, count)),
+        let file = match &io {
+            _ if count == 0 || self.releases.ending() => Ok(None),
+            Handle::Stdin if self.closed(&io) => Ok(None),
+            Handle::Stdin => self.input_file(),
+            _ => Ok(disk_file(&io)),
+        };
+
+        match file {
+            Ok(Some(file)) => file.read(count.min(READ_MAX) as usize),
+            Ok(None) => Answered::Now(self.stream_read(io, count)),
+            Err(failure) => Answered::Now(Err(failure)),
         }
     }
 
@@ -2988,21 +3035,27 @@ fn remove_tree(path: &[u8], told: &Told) -> Result<Option<()>, TreeFailure> {
     }
 }
 
-/// Whether `fd` is a FIFO, named or a pipe: the descriptors [`ready`] waits on with `select(2)`. Asked once of a standard stream ([`OsHost::standard_fifo`]) and of no other descriptor, whose kind the host knows where it opens or makes one. One whose kind cannot be read is taken to be none, and is polled.
-fn fifo(fd: BorrowedFd<'_>) -> bool {
-    fstat(fd).is_ok_and(|stat| {
-        rustix::fs::FileType::from_raw_mode(stat.st_mode) == rustix::fs::FileType::Fifo
-    })
+/// What `fd` is, or nothing where it cannot be told. Asked once of a standard stream ([`OsHost::standard_kind`]) and of no other descriptor, whose kind the host knows where it opens or makes one. Linux answers by what it knows already, since the disk a file lies on may be long in answering, and one with no such question, as every other system, is asked the plain one.
+fn kind(fd: BorrowedFd<'_>) -> Option<rustix::fs::FileType> {
+    #[cfg(target_os = "linux")]
+    {
+        let known = rustix::fs::AtFlags::EMPTY_PATH | rustix::fs::AtFlags::STATX_DONT_SYNC;
+        if let Ok(stat) = rustix::fs::statx(fd, c"", known, rustix::fs::StatxFlags::TYPE) {
+            return Some(rustix::fs::FileType::from_raw_mode(stat.stx_mode.into()));
+        }
+    }
+
+    fstat(fd)
+        .ok()
+        .map(|stat| rustix::fs::FileType::from_raw_mode(stat.st_mode))
 }
 
-/// Whether `fd` is a pipe or a socket, the descriptors a ready poll promises only `PIPE_BUF` bytes of room on; one whose kind cannot be read is taken to be one, which only bounds its writes.
-fn pipe_or_socket(fd: BorrowedFd<'_>) -> bool {
-    fstat(fd).map_or(true, |stat| {
-        matches!(
-            rustix::fs::FileType::from_raw_mode(stat.st_mode),
-            rustix::fs::FileType::Fifo | rustix::fs::FileType::Socket
-        )
-    })
+/// Whether a descriptor of this `kind` is a pipe or a socket, of which a ready poll promises only `PIPE_BUF` bytes of room; one whose kind cannot be told is taken to be one, which only bounds its writes.
+fn pipe_or_socket(kind: Option<rustix::fs::FileType>) -> bool {
+    matches!(
+        kind,
+        None | Some(rustix::fs::FileType::Fifo | rustix::fs::FileType::Socket)
+    )
 }
 
 /// Whether `fd` has input to read right now: a wait for `IN` that ends at once ([`ready`]), with a hang-up or an error counting as readable, since a read then answers at once with the end of the stream or the fault. A wait the system refuses answers `true`, so the read runs and reports the fault itself.

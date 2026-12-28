@@ -71,9 +71,9 @@ fn writable_now_follows_a_pipe_end_as_its_reader_drains_it() {
     let (mut reader, writer) = std::io::pipe().expect("a pipe");
 
     assert!(writable_now(writer.as_fd(), true));
-    assert!(pipe_or_socket(writer.as_fd()));
+    assert!(pipe_or_socket(kind(writer.as_fd())));
     let device = std::fs::File::open("/dev/null").expect("the null device");
-    assert!(!pipe_or_socket(device.as_fd()));
+    assert!(!pipe_or_socket(kind(device.as_fd())));
 
     // Filled through a write end switched non-blocking, so the fill stops where the pipe is full instead of waiting there.
     rustix::fs::fcntl_setfl(&writer, rustix::fs::OFlags::NONBLOCK).expect("the write end switched");
@@ -687,6 +687,39 @@ fn a_host_handed_its_standard_streams_moves_bytes_through_them_alone() {
     assert_eq!(err, b"err");
     assert_eq!([stdin(), stdout(), stderr()].map(identity), before);
     drop(host);
+}
+
+/// Standard input that is a regular file is an open file to the host, whose reads wait for its disk off the thread, and is read at the place it shares with whoever handed it over, who goes on where the program stopped. A pipe is none.
+#[test]
+fn a_standard_input_that_is_a_file_is_read_at_the_place_it_shares() {
+    let dir = Temporary::new("os-host", "file-input");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    std::fs::write(dir.join("f"), "some text").expect("a file to read");
+    let mut handed = std::fs::File::open(dir.join("f")).expect("the file opens");
+    let over = |input: OwnedFd| {
+        let null = || OwnedFd::from(std::fs::File::open("/dev/null").expect("the null device"));
+
+        OsHost::with_streams(vec![], [input, null(), null()])
+    };
+
+    let host = over(handed.try_clone().expect("a descriptor of it").into());
+    assert!(host.input_file().unwrap().is_some());
+    assert_eq!(
+        host.handle_read(Handle::Stdin, 4).come(&host),
+        Ok(Some(Box::from(*b"some")))
+    );
+    let mut rest = String::new();
+    handed.read_to_string(&mut rest).expect("the rest is read");
+    assert_eq!(rest, " text");
+    assert_eq!(host.handle_read(Handle::Stdin, 4).come(&host), Ok(None));
+    host.handle_close(Handle::Stdin);
+    assert_eq!(
+        host.handle_read(Handle::Stdin, 4).come(&host),
+        Err(Failure::Closed)
+    );
+
+    let (input, _feed) = std::io::pipe().expect("a pipe");
+    assert!(over(input.into()).input_file().unwrap().is_none());
 }
 
 /// What the child half of [`a_standard_output_the_system_will_not_let_go_of_is_not_finished`] runs under, named by the variable its parent sets.
