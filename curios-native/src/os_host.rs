@@ -1582,6 +1582,7 @@ impl Endings {
     }
 }
 
+/// **Nothing waits for a reader while it is held**, since a signal is met by whoever holds it next, but for what the live drawing writes: a write that leaves a farewell, and the farewell itself. Each waits for as long as standard error takes nothing, a terminal stopped by a key or a pipe that drawing was asked onto, and a signal waits with it. A terminal given back is written to for [`LEAVE_WAIT`] at most.
 static ENDINGS: Mutex<Endings> = Mutex::new(Endings {
     pending: 0,
     listening: Vec::new(),
@@ -1725,13 +1726,19 @@ fn signalled(signal: i32) -> u8 {
     u8::try_from(128 + signal).expect("a terminating signal's number is below 128")
 }
 
-/// Write `shown` on standard error and leave `farewell` as what a terminating signal arriving after it writes there, under the lock that signal's thread takes, so its bytes never land inside a write.
+/// Write `shown` on standard error and leave `farewell` as what a terminating signal arriving after it writes there, under the lock that signal's thread takes, so its bytes never land inside a write. A write that leaves nothing, where nothing was left before it, is made with that lock let go of: a signal would write nothing, and is not to wait for a reader that takes no more.
 pub fn standard_error_leaving(shown: &[u8], farewell: Vec<u8>) {
     // A write that leaves nothing needs no signal met. Where the system will not have one met, it ends the process with no farewell written.
     if !farewell.is_empty() {
         let _ = watch_endings();
     }
     let mut endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    if farewell.is_empty() && endings.farewell.is_empty() {
+        drop(endings);
+        let _ = std::io::stderr().write_all(shown);
+
+        return;
+    }
     let _ = std::io::stderr().write_all(shown);
     endings.farewell = farewell;
 }
@@ -1739,7 +1746,11 @@ pub fn standard_error_leaving(shown: &[u8], farewell: Vec<u8>) {
 /// Write on standard error, now, what the last write through [`standard_error_leaving`] left there, and leave nothing for a terminating signal after it: what an ending that is no signal, a panic, writes in its place.
 pub fn standard_error_farewell() {
     let mut endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-    let _ = std::io::stderr().write_all(&mem::take(&mut endings.farewell));
+    let farewell = mem::take(&mut endings.farewell);
+    // Not asked where nothing was left, as in [`end_by`].
+    if !farewell.is_empty() {
+        let _ = std::io::stderr().write_all(&farewell);
+    }
 }
 
 /// Held by the thread that meets a terminating signal for as long as it runs: dropped, however the thread ends, a panic's unwinding included, it has each handler take its signal's default action itself ([`handle`]).
@@ -1764,7 +1775,10 @@ fn end_by(endings: &Endings, signal: i32) {
     for held in endings.terminals.iter().filter_map(Weak::upgrade) {
         give_back_all(&held);
     }
-    let _ = std::io::stderr().write_all(&endings.farewell);
+    // Not asked where nothing was left: `std` takes a lock of its own even to write nothing, and whoever writes there holds it for as long as the reader takes.
+    if !endings.farewell.is_empty() {
+        let _ = std::io::stderr().write_all(&endings.farewell);
+    }
     if rustix::process::getpid().is_init() {
         std::process::exit(i32::from(signalled(signal)));
     }

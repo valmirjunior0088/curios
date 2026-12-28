@@ -306,6 +306,56 @@ fn a_terminating_signal_writes_what_was_left_for_standard_error() {
     );
 }
 
+/// What the child half of [`a_write_nobody_takes_keeps_no_signal_from_ending_the_process`] runs under, named by the variable its parent sets: `true` where a thread meets the signal.
+const SIGNALLED_WRITING: &str = "CURIOS_TEST_SIGNALLED_WRITING";
+
+/// A terminating signal ends a process whose write on standard error waits for a reader that takes no more, and leaves no farewell: where the thread meets it, as from a program's first release on, and, which is the control, where it keeps its default action.
+#[test]
+fn a_write_nobody_takes_keeps_no_signal_from_ending_the_process() {
+    if let Some(met) = env::var_os(SIGNALLED_WRITING) {
+        if met == "true" {
+            watching().expect("the thread is had").catch(&REQUESTS);
+        }
+        // More than a pipe holds.
+        standard_error_leaving(&vec![b'x'; 1 << 20], Vec::new());
+
+        return;
+    }
+
+    for met in ["false", "true"] {
+        let mut child = std::process::Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "os_host::device_tests::a_write_nobody_takes_keeps_no_signal_from_ending_the_process",
+                "--nocapture",
+            ])
+            .env(SIGNALLED_WRITING, met)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("the test runs again as a child");
+        let mut stderr = child
+            .stderr
+            .take()
+            .expect("the child's standard error is piped");
+        // Its first byte says that the write is under way, and no more of it is read.
+        stderr.read_exact(&mut [0]).expect("the child writes");
+        rustix::process::kill_process(
+            rustix::process::Pid::from_child(&child),
+            rustix::process::Signal::TERM,
+        )
+        .expect("the child is signalled");
+        let status = ended_within(&mut child, std::time::Duration::from_secs(5));
+
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(SIGTERM),
+            "met by the thread: {met}"
+        );
+    }
+}
+
 /// What the child half of [`a_farewell_written_before_a_signal_leaves_nothing_for_it`] runs under, named by the variable its parent sets.
 const FAREWELL_FIRST: &str = "CURIOS_TEST_FAREWELL_FIRST";
 

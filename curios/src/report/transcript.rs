@@ -323,7 +323,7 @@ pub fn written_out(relayed: &mut Relayed, quoted: Quoted) {
 
 /// Relay `bytes`, which the work of `tree`'s open node wrote on the stream `quoted` names, each line behind its frame as that stream's reader sees it, handed whole to `write`, whose answer is this one's; `relayed` is what that work wrote before.
 ///
-/// **One write, whatever it holds.** A stream that takes only part of it now, and holds the rest, has every line of it all the same. One that fails is taken to have taken none of it, as a closed one has, so the next line is owed what this one was: nothing says how much of it another took.
+/// **One write, whatever it holds.** A stream that takes only part of it now, and holds the rest, has every line of it all the same. One that fails at once is taken to have taken none of it, as a closed one has, so the next line is owed what this one was: nothing says how much of it another took.
 pub fn relay<R, E>(
     tree: Opened,
     relayed: &mut Relayed,
