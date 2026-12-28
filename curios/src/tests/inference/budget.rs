@@ -35,6 +35,7 @@ fn over_a_type_a_value_decides(body: &str) -> String {
         use /std/Bool/{Holds}
         def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
         def Ty(b: Bool) -> Type => match b | true => Nat | false => Bool end;
+        def Of(b: Bool, _A: Type) -> Type => match b | true => Nat | false => Bool end;
         ${body}
         /std/print("ok")
         "#,
@@ -42,11 +43,12 @@ fn over_a_type_a_value_decides(body: &str) -> String {
     )
 }
 
-/// A parameter and an answer at a type long to compute are declared, judged and erased with the type uncomputed, since nothing asked of them turns on which type it is. Control: a value given at the type turns on it, and the same budget is spent.
+/// A parameter and an answer at a type long to compute are declared, judged and erased with the type uncomputed, since nothing asked of them turns on which type it is, one computed by a definition generic in a level among them, whose two writings are apart in it. Control: a value given at the type turns on it, and the same budget is spent.
 #[test]
 fn a_type_long_to_compute_is_computed_only_where_a_value_is_given_at_it() {
     for accepted in [
         "def hand(p: Ty(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
+        "def hand(p: Of(Nat/eql(slow(100000000), 0), Nat)) -> Nat => 0;",
         "def same(p: Ty(Nat/eql(slow(100000000), 0))) -> Ty(Nat/eql(slow(100000000), 0)) => p;",
     ] {
         assert_eq!(
@@ -60,6 +62,30 @@ fn a_type_long_to_compute_is_computed_only_where_a_value_is_given_at_it() {
     let refused = typecheck_within(200_000, &over_a_type_a_value_decides(given))
         .expect_err("which type it is has to be computed");
     assert!(refused.contains("budget spent"), "{refused}");
+}
+
+/// A hole takes the term it is met with as that is written, however long the term takes to compute: the proposition `prove()` is asked for, and the type of a parameter that states none. Controls: a proof that turns on what the computation answers, and a value given at the type, each spend the same budget.
+#[test]
+fn a_hole_takes_a_term_long_to_compute_as_it_is_written() {
+    for accepted in [
+        "def same() -> Holds(slow(100000000) == slow(100000000)) => prove();",
+        "def back: (n: Nat, x: Ty(slow(100000000) == 0)) -> Ty(slow(100000000) == 0) = (n, x) => x;",
+    ] {
+        assert_eq!(
+            typecheck_within(200_000, &over_a_type_a_value_decides(accepted)),
+            Ok(()),
+            "{accepted}"
+        );
+    }
+
+    for spent in [
+        "def zero() -> Holds(slow(100000000) == 0) => prove();",
+        "def given: Ty(slow(100000000) == 0) = 0;",
+    ] {
+        let refused = typecheck_within(200_000, &over_a_type_a_value_decides(spent))
+            .expect_err("what the computation answers has to be known");
+        assert!(refused.contains("budget spent"), "{spent}: {refused}");
+    }
 }
 
 /// A recursion at a literal depth over an accumulator each round names twice, whose every reduct is a line of nodes and an exponential tree: it elaborates, compiles, and runs within the default budget, `Term::any_metavar` visiting a shared subterm once, as curios-core's `any_metavar_visits_a_shared_subterm_once` pins. The program runs it and no type does, so its rounds are none of the checker's work.

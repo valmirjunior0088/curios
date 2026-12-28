@@ -243,6 +243,25 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
     );
 }
 
+/// An implicit whose type a sibling computes is solved with what the sibling comes to, and not with a call of the sibling: `val`'s body names `T` nowhere, so the two end, and `T(0)` is `Nat` to what reads `val`. Solved with the call, `val` would call `T`, which calls `val` at a larger number, and nothing would unfold either.
+#[test]
+fn an_implicit_solved_from_a_siblings_type_calls_no_sibling() {
+    let source = r#"
+        use /std/{Nat, Bool, Option, print}
+        def empty(@A: Type) -> Option(A) => Option/none();
+        def T(n: Nat) -> Type =>
+            match n
+            | 0 => Nat
+            | k + 1 => match val(k + 5) | none() => Bool | some(_) => Nat end
+            end;
+        def val(_n: Nat) -> Option(T(0)) => empty();
+        def read: Option(Nat) = val(3);
+        print(match read | none() => "none" | some(_) => "some" end)
+        "#;
+
+    assert_eq!(run(source), b"none");
+}
+
 /// Two members of one group that hand each other a constructor's fields convert where one unfolding of each meets the same two again. `first_in([T/node(kids), ..r])` and `first(T/node(kids))` unfold to `first(T/node(kids))` and `first_in(kids)`, the same two heads, and the first of those still takes its match apart, so the pair is unfolded again rather than apart; the closed pair, `first_in([T/node([])])` and `first(T/node([]))`, walks the same way to `0` on both sides. Both checkers read a pair met again by the same test.
 #[test]
 fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {

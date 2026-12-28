@@ -42,7 +42,7 @@ use {
         Sought, Stated, function_stated, last_arguments, locals_outside_spines, metavar_origins,
         metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
-    curios_analysis::{By, member_named, restuck, unfold_kept_call, unfold_rec_apply},
+    curios_analysis::{By, arm_heads, member_named, restuck, unfold_kept_call, unfold_rec_apply},
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,
@@ -1307,6 +1307,16 @@ struct Convert {
     // The extent of the term this run was asked for, where it was asked for one, and the slot of the callee whose type it holds that term to, where it is one: what a level bound raised at below says of where it was raised.
     extent: Option<Extent>,
     site: Option<ArgumentSite>,
+}
+
+/// Whether `side` is a member of a recursive group read through its slot, applied or not.
+fn reads_a_slot(context: &Context, side: &Term) -> bool {
+    matches!(&**applied_head(side), Subterm::Metavar(Metavar { id, .. }) if context.is_rec_slot(*id))
+}
+
+/// Whether `type_` comes to no sort and no function type, whatever it is computed from and under any refinement: told by its text, with nothing computed ([`arm_heads`]).
+fn ends_in_no_sort(context: &Context, type_: &Term) -> bool {
+    arm_heads(context, type_).is_some_and(|heads| !heads.sort && !heads.function)
 }
 
 impl Convert {
@@ -3566,6 +3576,8 @@ impl Convert {
     ///
     /// A metavariable met at below is held to an inequality, and the other side's own sort is only the nearest solution of it. Solved to that, `S` in `both(@S, f: (Bool) -> S, g: (Bool) -> S)` is the first argument's sort and the second is held to it: the call is admitted in one order and refused in the other, and a declaration that makes it bounds its own callers by that order. The fresh level is bounded by the one it copies in the problem's direction, so the problem holds as asked and a later bound moves the copy alone, the declaration's closing taking the join. It stands for the sort the program would have written at the implicit and takes that level's provenance ([`UniverseSolver::fresh_beside`](crate::UniverseSolver::fresh_beside)), so the call elaborates to what it does with `@Type` or `@Prop` written. The copy is a sort of the kind it copies: a proposition stands for no type, so a metavariable met at `Prop` is a `Prop`. Rocq's `refresh_universes` gives an evar met under cumulativity the same copy, for a universe that cannot move.
     ///
+    /// A term none of whose arms is a sort or a function type ends in no sort whatever it is computed from and under any refinement, and is told so by its text, nothing computed ([`ends_in_no_sort`]).
+    ///
     /// Each reading is under the refinements `metavar` was born under and no others, for the reason [`Self::solve_at_birth`] gives, and is taken where it is one with the side as the arms here read it ([`stands_here`]). The caller holds the transaction: a level minted and bounded here goes with a candidate `solve` does not commit.
     fn sorts_of_its_own(
         &mut self,
@@ -3574,6 +3586,10 @@ impl Convert {
         term: &Term,
         standing: Standing,
     ) -> Result<Option<Term>, ReduceError> {
+        if ends_in_no_sort(context, term) {
+            return Ok(None);
+        }
+
         let birth = context
             .metavar_entry(metavar.id)
             .map(|entry| entry.frames().clone());
@@ -3722,11 +3738,31 @@ impl Convert {
             .collect()
     }
 
+    /// The metavariable one side of a pair is, where nothing has solved it and the other side is none, with the side it stands on. A side is reduced only where it is written as a metavariable, which an arm may say something of.
+    fn hole_beside(
+        context: &mut Context,
+        this: &Term,
+        that: &Term,
+    ) -> Result<Option<(Metavar, Standing)>, ReduceError> {
+        let mut hole = |side: &Term| match as_metavar(side) {
+            Some(_) => reduce(context, side.clone()).map(|reduced| as_metavar(&reduced).cloned()),
+            None => Ok(None),
+        };
+
+        Ok(match (hole(this)?, hole(that)?) {
+            (Some(metavar), None) => Some((metavar, Standing::Under)),
+            (None, Some(metavar)) => Some((metavar, Standing::Over)),
+            (Some(_), Some(_)) | (None, None) => None,
+        })
+    }
+
     /// Solve flex–rigid with the rigid side as the problem writes it, and otherwise with a candidate spelled under the refinements the metavariable was born under.
     ///
     /// **The rigid side as written, wherever reduction changed it and that spelling passes every check.** The problem says the metavariable is that term, so it is a solution whatever refinements stand, and it keeps what reduction unfolded: a call rather than what it computes, a projection off a local definition rather than off what the definition computes, a dictionary by its name rather than its methods. That is what a report shows of the solution, what re-validation elaborates again and what the certifier receives. A raw side headed by a solved metavariable spells what that one was solved to: an implicit another call hands on, as `Eq/sym` does each side of the equation it turns, holds the name its reduct no longer shows.
     ///
     /// **Otherwise the reduct, under the birth's refinements** — a written side out of scope where the metavariable was born, or one that does not re-check there. The drain reduces problems under the live frame, where the refinements of the arm the problem sits in apply — sound for discharging a problem, but not for committing a solution: a metavariable must not be pinned to a value that holds only inside an arm it was not born in (`?k := 0` because the nil arm refined `n := 0`). Where the refinements in view are its birth's — the metavariable solved in the arm it was born in — the reduct is committed as reduced; otherwise the original rigid term is re-reduced under its birth's alone and solved against that spelling. That spelling is committed only where it is one with the side as the arms here read it ([`stands_here`]): an arm keys an operator or a recursion's call to a spelling of its own, which the same term computes past at the birth. A problem whose verdict changes at the birth's refinements is the other refinements' doing — nothing is globally forced, so it postpones rather than failing or committing.
+    ///
+    /// `offered` is what the side as written came to where it was offered ahead of its reduction ([`Self::take_up`]), so it is not offered again.
     fn solve_at_birth(
         &mut self,
         context: &mut Context,
@@ -3734,6 +3770,7 @@ impl Convert {
         rigid: &Term,
         rigid_raw: &Term,
         standing: Option<Standing>,
+        offered: Option<Solved>,
     ) -> Result<Solved, ReduceError> {
         let birth = match context.metavar_entry(metavar.id) {
             Some(entry) => entry.frames().clone(),
@@ -3742,9 +3779,7 @@ impl Convert {
         };
 
         // A side headed by a filled recursive slot is a reading of a group member through its slot, which reads through only once its group is settled and descends (`Settling`). Solved with that spelling, the metavariable could carry the member past where it stands for nothing, so it is solved with the reduct where the reduct names no slot, and waits where it does: a slot left in the reduct is one of a group not yet settled, or of one that does not descend.
-        if let Subterm::Metavar(Metavar { id, .. }) = &**applied_head(rigid_raw)
-            && context.is_rec_slot(*id)
-        {
+        if reads_a_slot(context, rigid_raw) {
             return match rigid.any_metavar(&mut |id| context.is_rec_slot(id)) {
                 false => self.solve_rigid(context, metavar, rigid, standing),
                 true => Ok(Solved::Postponed),
@@ -3759,20 +3794,23 @@ impl Convert {
         };
         let written = behind.as_ref().unwrap_or(rigid_raw);
         if written != rigid
+            && offered.is_none()
             && let Solved::Done = self.solve_rigid(context, metavar, written, standing)?
         {
             return Ok(Solved::Done);
         }
 
-        if context.reads_the_refinements_of(&birth) {
-            return self.solve_rigid(context, metavar, rigid, standing);
-        }
+        let at_birth = match context.reads_the_refinements_of(&birth) {
+            true => rigid.clone(),
+            false => context.at_birth(&birth, |context| reduce(context, rigid_raw.clone()))?,
+        };
 
-        let at_birth = context.at_birth(&birth, |context| reduce(context, rigid_raw.clone()))?;
-
-        // The refinements beyond the birth's made no difference for this term: the unguarded path, hard verdicts included.
+        // The refinements beyond the birth's are none or made no difference for this term: the unguarded path, hard verdicts included. A side that reduction left as it is written may have had its verdict already.
         if at_birth == *rigid {
-            return self.solve_rigid(context, metavar, rigid, standing);
+            return match offered.filter(|_| written == rigid) {
+                Some(solved) => Ok(solved),
+                None => self.solve_rigid(context, metavar, rigid, standing),
+            };
         }
 
         // The spelling at birth is itself flexible — only the other refinements made the side look rigid. Undecided.
@@ -3940,8 +3978,34 @@ impl Convert {
             return Ok(true);
         }
 
-        // A subsumption is its own rules first; what they do not decide is the equation below, and waits as the subsumption it was asked as.
-        if relation == Relation::Below && self.decide_below(context, &this, &that)? {
+        // **A metavariable takes a side that holds none as it is written, before anything is computed of either** (`curios-elab`'s README, *A solution is the rigid side as written*): the type of `prove()`, say, whatever its bound takes to run. Where that is refused or has to wait, the pair goes on below, and the side is offered again as it reduces.
+        let hole = Self::hole_beside(context, &solved_this, &solved_that)?;
+        let mut offered = None;
+        if let Some((metavar, standing)) = &hole {
+            let (raw, written) = match standing {
+                Standing::Under => (&that, &solved_that),
+                Standing::Over => (&this, &solved_this),
+            };
+            // A member read through its slot has no spelling to offer: materialized, the slot is the member's name, and what is solved so names the member in a body that does not ([`Self::solve_at_birth`]).
+            if !written.has_metavar()
+                && !reads_a_slot(context, raw)
+                && !context.owner_fills(metavar.id)
+            {
+                let standing = (relation == Relation::Below).then_some(*standing);
+                offered = Some(self.solve_rigid(context, metavar, written, standing)?);
+            }
+        }
+        if let Some(Solved::Done) = offered {
+            return Ok(true);
+        }
+
+        // A subsumption is its own rules first; what they do not decide is the equation below, and waits as the subsumption it was asked as. Each of them needs a sort or a function type on both sides, which a metavariable is neither of, so beside one they are not asked. Nor are they of a type whose text says it comes to neither: two writings of a call of a definition generic in a level are apart in that level alone, which is read off them below with neither computed.
+        if relation == Relation::Below
+            && hole.is_none()
+            && !ends_in_no_sort(context, &solved_this)
+            && !ends_in_no_sort(context, &solved_that)
+            && self.decide_below(context, &this, &that)?
+        {
             return Ok(true);
         }
 
@@ -4145,11 +4209,11 @@ impl Convert {
                     let solved = match solve_this {
                         true => {
                             let standing = (relation == Relation::Below).then_some(Standing::Under);
-                            self.solve_at_birth(context, &this_m, &that, &that_raw, standing)?
+                            self.solve_at_birth(context, &this_m, &that, &that_raw, standing, None)?
                         }
                         false => {
                             let standing = (relation == Relation::Below).then_some(Standing::Over);
-                            self.solve_at_birth(context, &that_m, &this, &this_raw, standing)?
+                            self.solve_at_birth(context, &that_m, &this, &this_raw, standing, None)?
                         }
                     };
                     match solved {
@@ -4172,7 +4236,7 @@ impl Convert {
                     return Ok(true);
                 }
                 let standing = (relation == Relation::Below).then_some(Standing::Under);
-                match self.solve_at_birth(context, &metavar, &that, &that_raw, standing)? {
+                match self.solve_at_birth(context, &metavar, &that, &that_raw, standing, offered)? {
                     Solved::Done => return Ok(true),
                     Solved::Postponed => {
                         self.blocked.push(raw_problem(&by));
@@ -4187,7 +4251,7 @@ impl Convert {
                     return Ok(true);
                 }
                 let standing = (relation == Relation::Below).then_some(Standing::Over);
-                match self.solve_at_birth(context, &metavar, &this, &this_raw, standing)? {
+                match self.solve_at_birth(context, &metavar, &this, &this_raw, standing, offered)? {
                     Solved::Done => return Ok(true),
                     Solved::Postponed => {
                         self.blocked.push(raw_problem(&by));
