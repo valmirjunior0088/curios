@@ -26,7 +26,6 @@ Under `a: Eq()(p.0, r(n, 5))` and `c: Eq()(p, at(n, 5))`, `Eq()(one(r(n, 5)), tw
 - **Two rules end a circle today**, both in [Case equations and their key](../../design/soundness/case-equations-and-their-key.md): an answer by a reduced spelling is final, and a run that comes back to where it was takes no equation's answer more. Each is held by one run of `weak_head` (`curios-analysis/src/weak_head.rs`), and `force` and a settlement each begin another.
 - **`recorded_equation`** (`curios-analysis/src/case_equation.rs`) leaves out an equation whose value always reads its key, and names two ways round it leaves to the budget: a value read through its key by way of another equation, and by way of a form an arm may answer. Refusing the first would lose what an arm that takes `p.0` for `0` says of `q.0`.
 - **Both checkers run the same circle**, so a rule that ends it is in the trusted base, and nothing the elaborator writes spares the certifier. The elaborator meets it first, holds the facts in force, and is the one that reports.
-- [What two facts say of one value together is written by the elaborator](../theory/102-what-two-facts-say-of-one-value-together-is-written-by-the-elaborator.md) is another gap between two facts, and ends no circle: its step is asked at a refusal, and a spent budget is none.
 - Each checker's budget is what ends the circle now, so nothing here is needed for either to stop.
 
 ## Goal
