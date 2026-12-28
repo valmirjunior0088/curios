@@ -652,8 +652,8 @@ fn spelled(mark: Plicity, label: &str) -> String {
     }
 }
 
-/// The labelled fields in order as a literal writes them, a hidden one under its mark: what a refusal of a misnamed hidden entry lists.
-fn written_fields(labels: &[&str], slots: &[Plicity]) -> Vec<String> {
+/// The labelled fields in order as a literal and a pattern write them, a hidden one under its mark: what a refusal lists of them.
+pub fn written_fields(labels: &[&str], slots: &[Plicity]) -> Vec<String> {
     labels
         .iter()
         .zip(slots)

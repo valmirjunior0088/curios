@@ -1353,6 +1353,7 @@ macro_rules! parts {
             }
             | Self::MatrixTupleArity {
                 written: _,
+                fields: _,
                 scrutinee: read,
                 reduced,
             }
@@ -2107,8 +2108,11 @@ pub enum Error {
         reduced: Box<Reported>,
     },
     /// A tuple pattern of `written` fields over a scrutinee whose type is no tuple of as many: a tuple pattern takes every field of its tuple apart, and `()` is the pattern of `{}`.
+    ///
+    /// `fields` is the scrutinee's as a pattern writes them, in order, where it is a structure whose fields may be read where the pattern stands.
     MatrixTupleArity {
         written: usize,
+        fields: Option<Vec<String>>,
         scrutinee: Box<Reported>,
         /// What `scrutinee` came to where the pattern read it.
         reduced: Box<Reported>,

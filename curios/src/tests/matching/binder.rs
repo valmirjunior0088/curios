@@ -578,6 +578,36 @@ fn constructor_arms_over_a_structure_are_told_its_fields() {
     }
 }
 
+/// A tuple pattern over a structure is told the same: what takes one apart is its fields by name, a hidden one under its mark. One whose fields may not be read here is told that it is no tuple, and nothing of them.
+#[test]
+fn a_tuple_pattern_over_a_structure_is_told_its_fields() {
+    let under = |held: &str| {
+        error(&fill!(
+            r#"
+            ${held}
+            let (read, _) = m/p;
+            /std/print(/std/Nat/to_str(read))
+            "#,
+            held
+        ))
+    };
+    let rule = "a tuple pattern matches a tuple\n│  scrutinee: `m/P`\n│  ";
+
+    for (sort, told) in [
+        (
+            "pub Type",
+            "a structure is no tuple, and is matched by its fields\n│  fields in order: `x`, `@low`\n",
+        ),
+        ("Type", "which is no tuple type\n"),
+    ] {
+        let error = under(&fill!(
+            "pub mod m { use /std/{Nat} use /std/Bool/{Holds} pub struct P: ${sort} { x: Nat, @low: Holds(x < 9) } pub let p: P = P { x = 1 }; }",
+            sort
+        ));
+        assert!(error.contains(&format!("{rule}{told}")), "{sort}: {error}");
+    }
+}
+
 /// A constructor's arm, a match with no arms and a structure's pattern over a type that reduces to no former say what is not known of it, as a tuple's does.
 #[test]
 fn a_pattern_over_a_type_that_does_not_reduce_says_what_is_not_known() {

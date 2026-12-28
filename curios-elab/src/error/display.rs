@@ -2409,6 +2409,7 @@ impl Displayed<'_> {
             }
             Error::MatrixTupleArity {
                 written,
+                fields,
                 scrutinee,
                 reduced,
             } => {
@@ -2435,7 +2436,15 @@ impl Displayed<'_> {
                     _ if !readable(reduced.held()) => {
                         f.stating("which does not reduce to a tuple type");
                     }
-                    _ if !tuple && *written > 0 => f.stating("which is no tuple type"),
+                    _ if !tuple && *written > 0 => match fields {
+                        Some(fields) => {
+                            f.stating("a structure is no tuple, and is matched by its fields");
+                            if !fields.is_empty() {
+                                f.stating(format_args!("fields in order: {}", codes(fields)));
+                            }
+                        }
+                        None => f.stating("which is no tuple type"),
+                    },
                     _ => {}
                 }
             }

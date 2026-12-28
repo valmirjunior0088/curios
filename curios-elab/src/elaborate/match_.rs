@@ -6,7 +6,10 @@ mod convoy;
 use convoy::*;
 
 use {
-    super::{Expectation, Fill, Misaligned, Mode, align, elaborate, record_keyword, stands_at},
+    super::{
+        Expectation, Fill, Misaligned, Mode, align, elaborate, record_keyword, stands_at,
+        written_fields,
+    },
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, Given, HeldFrames,
         InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark,
@@ -243,8 +246,8 @@ pub fn refused_scrutinee(
     )
 }
 
-/// The labels of the fields of `type_`, in order, where it is a structure whose fields may be read here: what arms that name constructors are likely written for is what one of them holds. `None` for any other type, and for a structure that is private here.
-fn fields_read_here(context: &Context, type_: &Term) -> Option<Vec<String>> {
+/// The fields of `type_` as a pattern writes them, in order, where it is a structure whose fields may be read here: what arms that name constructors, or a tuple pattern, are likely written for is what one of them holds. `None` for any other type, and for a structure that is private here.
+pub fn fields_read_here(context: &Context, type_: &Term) -> Option<Vec<String>> {
     let Subterm::StructType(StructType { name, .. }) = &**type_ else {
         return None;
     };
@@ -253,11 +256,8 @@ fn fields_read_here(context: &Context, type_: &Term) -> Option<Vec<String>> {
         && !context.closed_representation(name, structure.rep_public);
 
     read.then(|| {
-        let labels = structure.fields().labels().into_iter();
-        labels
-            .filter(|label| !label.is_empty())
-            .map(str::to_string)
-            .collect()
+        let fields = structure.fields();
+        written_fields(&fields.labels(), &fields.marks())
     })
 }
 

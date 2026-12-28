@@ -20,9 +20,9 @@ mod tests;
 use {
     super::{
         BoolSplit, Expectation, Front, Mode, NatSplit, NominalSplit, Scrutinee, SecondName,
-        Sequence, SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, placed_members,
-        plain_labels, projected_over, realize, realize_truth, record_keyword, reference,
-        refused_scrutinee,
+        Sequence, SequenceSplit, SwitchSplit, absurd, elaborate, fields_read_here, payload_fills,
+        placed_members, plain_labels, projected_over, realize, realize_truth, record_keyword,
+        reference, refused_scrutinee,
     },
     crate::{
         BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, ParkedWork, Passed,
@@ -4088,12 +4088,14 @@ fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Resu
                 return Err(undetermined);
             }
 
+            let fields = fields_read_here(context, &type_);
             Err(refused_scrutinee(
                 context,
                 [&inferred, &type_],
                 move |type_| matches!(type_, Subterm::TupleType(type_) if type_.telescope.len() == written),
                 move |scrutinee, reduced| Error::MatrixTupleArity {
                     written,
+                    fields,
                     scrutinee: Box::new(scrutinee.into()),
                     reduced: Box::new(reduced.into()),
                 },
