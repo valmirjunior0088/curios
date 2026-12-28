@@ -486,16 +486,7 @@ pub fn elaborate_apply(
             .filter(|mark| matches!(mark, Plicity::Explicit))
             .count()
     };
-    // Arguments past the list are most often a second list's: where what the call answers is itself a function, the refusal says so. Read off the result with its parameters opened at names of their own, which a result that does not depend on them reduces past; one that reduction cannot open is said nothing of.
     let aligned = align(&marks, &written);
-    let answers_a_function = matches!(aligned, Err(Misaligned::Extra { .. })) && {
-        let parameters = marks
-            .iter()
-            .map(|_| Term::free_var(&context.fresh(None)))
-            .collect::<Vec<_>>();
-        let result = ft.telescope.open(&parameters.iter().collect::<Vec<_>>());
-        reduce_with(context, &result).is_ok_and(|result| matches!(&*result, Subterm::FuncType(_)))
-    };
     let named = callee(context, &func_label);
     let fills = aligned
         .map_err(|misaligned| match misaligned {
@@ -512,11 +503,24 @@ pub fn elaborate_apply(
                     .collect::<Option<Vec<_>>>();
                 Error::arguments_left_out(explicit(&marks), written, left_out.unwrap_or_default())
             }
-            Misaligned::Extra { .. } => Error::arguments_past_the_list(
-                explicit(&marks),
-                explicit(&written),
-                answers_a_function,
-            ),
+            // Arguments past the list are most often a second list's: where what the call answers is itself a function, the refusal says so. Read off the result with its parameters opened at names of their own, which a result that does not depend on them reduces past; and read where the report is made, which says so where that takes too long.
+            Misaligned::Extra { .. } => {
+                let parameters = marks
+                    .iter()
+                    .map(|_| Term::free_var(&context.fresh(None)))
+                    .collect::<Vec<_>>();
+                let result = ft.telescope.open(&parameters.iter().collect::<Vec<_>>());
+                let (expected, got) = (explicit(&marks), explicit(&written));
+                let named = named.clone();
+
+                pending(context, [&result], move |reporting, [result]| {
+                    let answers_a_function = reduce_with(reporting, &result)
+                        .is_ok_and(|result| matches!(&*result, Subterm::FuncType(_)));
+
+                    Error::arguments_past_the_list(expected, got, answers_a_function)
+                        .of_callee(named)
+                })
+            }
             Misaligned::Mark { member, slot } => Error::hidden_member_out_of_order(
                 written[member],
                 marks[slot],

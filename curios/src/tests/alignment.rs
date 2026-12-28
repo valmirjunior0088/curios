@@ -176,3 +176,38 @@ fn a_plain_argument_does_not_spill_past_a_hidden_only_list() {
         "got: {spilled}"
     );
 }
+
+/// Arguments past a list are told to be a second list's where what the call answers is computed to be a function, and where that takes too long the report says that it ran out.
+#[test]
+fn arguments_past_a_list_say_where_what_the_call_answers_was_not_computed() {
+    let report = |rounds: &str| {
+        let source = fill!(
+            r#"
+            use /std/{Nat, print}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let Answer(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | _ + 1 => Nat end;
+            let f(g: (Nat) -> Answer(slow(${rounds}))) -> Nat => g(1, 2);
+            print("no")
+            "#,
+            rounds
+        );
+        typecheck_within(3_000_000, &source).expect_err("the call is refused")
+    };
+    let second = "a call fills one parameter list";
+    let ran_out = "this report ran out of its budget, and may leave something out";
+
+    let computed = report("3");
+    assert!(
+        computed.contains(second) && !computed.contains(ran_out),
+        "got: {computed}"
+    );
+
+    let uncomputed = report("100000000");
+    assert!(
+        uncomputed.contains("argument count mismatch")
+            && uncomputed.contains(ran_out)
+            && !uncomputed.contains(second)
+            && !uncomputed.contains("budget spent"),
+        "got: {uncomputed}"
+    );
+}
