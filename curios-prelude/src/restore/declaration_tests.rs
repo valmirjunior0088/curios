@@ -6,9 +6,8 @@ use {
     curios_core::{
         Cases, Global, Item, Match, Subterm, Telescope, Term, Traverse, Visit, method_labels,
     },
-    curios_module::SYNTAX,
     curios_prelude_build::std_directory,
-    curios_surface::TopItem,
+    curios_surface::{SYNTAX, TopItem},
     std::{
         cell::{Cell, RefCell},
         collections::{BTreeMap, BTreeSet, HashMap},

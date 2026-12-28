@@ -1,6 +1,6 @@
 //! The names a print spells: a binder suffixed beside a like-named global or label, a reader's own declaration claiming its bare name, suffixes counted across a scope, and a level a metavariable heads.
 
-use {super::test_support::*, super::*, curios_core::UniverseMetaId, curios_module::SYNTAX};
+use {super::test_support::*, super::*, crate::SYNTAX, curios_core::UniverseMetaId};
 
 #[test]
 fn a_binder_hinted_like_a_shortened_global_is_suffixed() {

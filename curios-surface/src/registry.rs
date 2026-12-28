@@ -1,4 +1,4 @@
-//! Canonical compiler-known names, owned by the `/sys` and `/std` declarations this crate supplies.
+//! The names the compiler knows, each a declaration of `/sys` or of `/std`: the one fill of the [`SyntaxRegistry`], which the prelude's build holds to the declarations.
 
 use curios_common::{
     BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,

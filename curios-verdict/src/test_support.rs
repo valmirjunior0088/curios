@@ -11,14 +11,14 @@ use {
     crate::Verdicts,
     curios_common::{Source, test_support::Temporary},
     curios_core::{Build, Intrinsic, Term},
-    curios_module::{RootSource, SYNTAX, UnitSource},
+    curios_module::{RootSource, UnitSource},
     curios_package::Cabinet,
     curios_pipeline::{
         Cache, CompileError, Judging, Took, Unmade, Unread, compile_read, compile_units,
         fold_sources, read_core_text, stood_in_for, test_support::compiled_read_over,
     },
     curios_prelude::{root_prefixes, with_prelude},
-    curios_surface::{FormScope, ReadError, WrittenIn},
+    curios_surface::{FormScope, ReadError, SYNTAX, WrittenIn},
     curios_unit::{Predecessors, Unit},
     std::{fs, path::PathBuf},
 };

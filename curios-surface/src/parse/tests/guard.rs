@@ -1,10 +1,9 @@
 //! Guards after an arm's patterns, and a match with no head.
 
 use {
-    crate::parse::test_support::*,
     crate::*,
+    crate::{SYNTAX, parse::test_support::*},
     curios_common::{Plicity, Sign},
-    curios_module::SYNTAX,
 };
 
 // An arm writes its guards after its alternatives, each after a comma: a condition, or `let pattern = value`.

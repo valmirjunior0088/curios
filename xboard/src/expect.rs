@@ -4,8 +4,8 @@ use {
     crate::{Answer, Witness},
     curios_common::{Qualifier, Variants},
     curios_core::Global,
-    curios_module::SYNTAX,
     curios_pipeline::{Checker, Refusal, standing_at},
+    curios_surface::SYNTAX,
     std::fmt,
 };
 

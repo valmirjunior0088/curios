@@ -7,6 +7,9 @@
 // Each production is a type built of its combinators, and one instantiates the next through every form the grammar nests, so the chain is as long as the grammar is deep and no program makes it longer. The 128 rustc stops at by default is about as long as the grammar needs.
 #![recursion_limit = "256"]
 
+mod registry;
+pub use registry::SYNTAX;
+
 mod names;
 pub use names::{ArchivedLabel, ArchivedName, Label, Name};
 

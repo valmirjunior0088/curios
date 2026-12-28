@@ -1,4 +1,4 @@
-//! The registry of compiler-known names a suite beneath `curios-prelude` builds a checker or a lowering with, standing in for the one `curios-module` fills: that crate is above the checkers, which is why each is handed its registry.
+//! The registry of compiler-known names a suite beneath `curios-prelude` builds a checker or a lowering with, standing in for the one `curios-surface` fills.
 
 use crate::{
     BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,

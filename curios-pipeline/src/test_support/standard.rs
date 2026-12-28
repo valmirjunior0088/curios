@@ -7,8 +7,8 @@ use {
     curios_elab::{
         Context, ElaboratedUnit, Error, Established, Recompile, Traces, elaborate_and_zonk_unit,
     },
-    curios_module::{PreparedText, SYNTAX, UnitSource, into_core_unit},
-    curios_surface::{Minted, Mints},
+    curios_module::{PreparedText, UnitSource, into_core_unit},
+    curios_surface::{Minted, Mints, SYNTAX},
     curios_unit::{Predecessors, Unit},
     std::{collections::BTreeSet, rc::Rc},
 };

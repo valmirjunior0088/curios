@@ -1,6 +1,9 @@
 //! How a ladder keeps one line: within the columns a decision is read in, as part of whatever holds it, and never with a headed arm's guards where a width lays it out.
 
-use {super::test_support::*, crate::*, curios_module::SYNTAX};
+use {
+    super::test_support::*,
+    crate::{SYNTAX, *},
+};
 
 /// A ladder past the columns a decision is read in and short of a line of 100.
 const LONG: &str =

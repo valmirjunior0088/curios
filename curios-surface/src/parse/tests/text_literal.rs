@@ -1,6 +1,6 @@
 //! Character and string literals: their escapes, braced and refused, and the block string's lines.
 
-use {crate::*, curios_module::SYNTAX};
+use crate::{SYNTAX, *};
 
 #[test]
 fn char_literal_ascii() {

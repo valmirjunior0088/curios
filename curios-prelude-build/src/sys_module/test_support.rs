@@ -2,8 +2,8 @@
 
 use {
     curios_common::{Qualifier, RootKind},
-    curios_module::{RootSource, SYNTAX, test_support::*},
-    curios_surface::Entrypoint,
+    curios_module::{RootSource, test_support::*},
+    curios_surface::{Entrypoint, SYNTAX},
 };
 
 /// The `/std` of [`prelude_fixture`].

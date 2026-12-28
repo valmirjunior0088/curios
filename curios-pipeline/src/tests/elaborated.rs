@@ -5,8 +5,9 @@ use {
     crate::*,
     curios_core::{Certification, Definitions},
     curios_elab::Traces,
-    curios_module::{PreparedText, RootSource, SYNTAX, UnitSource},
+    curios_module::{PreparedText, RootSource, UnitSource},
     curios_prelude::with_prelude,
+    curios_surface::SYNTAX,
     curios_unit::{Predecessors, Unit},
     std::{cell::RefCell, collections::BTreeSet},
 };

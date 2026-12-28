@@ -23,7 +23,7 @@ use {
         About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved, read_file,
         read_text,
     },
-    curios_module::SYNTAX,
+    curios_surface::SYNTAX,
     serde::Deserialize,
     std::{
         collections::BTreeMap,

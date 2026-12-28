@@ -39,10 +39,10 @@ use {
         Class, CompilerFault, Report, Source, Span, Style, Unstarted, grown, is_identifier_char,
     },
     curios_core::Declared,
-    curios_module::{Overlay, SYNTAX},
+    curios_module::Overlay,
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
     curios_pipeline::Judging,
-    curios_surface::{Formatted, WrittenIn},
+    curios_surface::{Formatted, SYNTAX, WrittenIn},
     curios_verdict::{Session, Verdicts, collect_project},
     lsp_server::{Connection, Message, RequestId, Response},
     lsp_types::{

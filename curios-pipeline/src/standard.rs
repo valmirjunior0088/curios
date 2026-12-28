@@ -17,9 +17,9 @@ use {
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
     curios_document::Documentation,
-    curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit},
+    curios_module::{PreparedText, RootSource, UnitSource, document_unit},
     curios_prelude::{root_prefixes, with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, SYNTAX},
     curios_unit::{Predecessors, Unit},
     std::sync::Arc,
 };

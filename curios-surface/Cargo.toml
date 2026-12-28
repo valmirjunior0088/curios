@@ -3,7 +3,7 @@ name = "curios-surface"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios written form: the tree a file is read into, its parser, the printer that writes it back as written, the formatter, the term lowering writes for elaboration and its translation back to the tree, Core's printer with the naming policy terms are spelled by, and the tables a report reads of a unit: its imports, the paths its names are written under, where its texts lie, and its lints"
+description = "The Curios written form: the tree a file is read into, its parser, the printer that writes it back as written, the formatter, the term lowering writes for elaboration and its translation back to the tree, the names the compiler knows, Core's printer with the naming policy terms are spelled by, and the tables a report reads of a unit: its imports, the paths its names are written under, where its texts lie, and its lints"
 
 [lints]
 workspace = true
@@ -21,8 +21,6 @@ curios-print = { workspace = true }
 [dev-dependencies]
 # Its test support too: the case splits with a default arm the spelling's suites print, which no judgment builds.
 curios-core = { workspace = true, features = ["test-support"] }
-# The filled registry, which a suite spells a term under: the crate that fills it lowers through this one, a cycle Cargo admits through a dev-dependency.
-curios-module = { workspace = true }
 # The editors' grammars and their node types, which a test holds to the language's words.
 serde_json = { workspace = true }
 # Its test support: a value of the float model from the `f64` a test writes.

@@ -9,9 +9,10 @@ use {
     curios_common::Digest,
     curios_core::{DEFAULT_BUDGET, Definitions},
     curios_elab::{DEMAND_TAKEN, Walked},
-    curios_module::{SYNTAX, UnitSource},
+    curios_module::UnitSource,
     curios_prelude::with_prelude,
     curios_profile::{Recorded, test_support::*, trace},
+    curios_surface::SYNTAX,
     curios_unit::{Predecessors, Unit, certifying_with_helpers},
     std::{cell::Cell, collections::BTreeSet, thread, time::Duration},
 };

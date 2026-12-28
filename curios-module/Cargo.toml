@@ -3,7 +3,7 @@ name = "curios-module"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios module system: loading, module resolution, lints, the registry of compiler-known names, and lowering the surface tree to Core"
+description = "The Curios module system: loading, module resolution, lints, and lowering the surface tree to Core"
 
 [lints]
 workspace = true

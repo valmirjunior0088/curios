@@ -1,6 +1,6 @@
 //! A closing term put at `False`, through the real checkers, over the prelude: a program to both, Curios/Core to the certifier alone, and a subject that does not read put to neither.
 
-use {super::*, curios_common::Source, curios_module::SYNTAX, curios_prelude::with_prelude};
+use {super::*, curios_common::Source, curios_prelude::with_prelude, curios_surface::SYNTAX};
 
 /// A recursion graded below its argument by what a payload returns of its scrutinee: the program witness of a fixed ticket, which the elaborator refuses while it builds the module.
 const PAYLOAD_RETURNS: &str = "use /std/Bool/{False}

@@ -1,6 +1,9 @@
 //! Projections, named and empty tuples, and the struct literal that disambiguates from a tuple type.
 
-use {crate::parse::test_support::*, crate::*, curios_module::SYNTAX};
+use {
+    crate::*,
+    crate::{SYNTAX, parse::test_support::*},
+};
 
 #[test]
 fn proj_numeric_suffix() {

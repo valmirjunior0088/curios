@@ -11,13 +11,12 @@ use {
     },
     curios_elab::{Error, Established, Question, Reading, test_support::*},
     curios_module::{
-        Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit,
-        into_core_with_prelude,
+        Overlay, PreparedText, RootSource, UnitSource, into_core_unit, into_core_with_prelude,
     },
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
-        DefSignature, Label, ReaderPosition, Spellable, Spelling, TopDef, TopItem, TopMod,
+        DefSignature, Label, ReaderPosition, SYNTAX, Spellable, Spelling, TopDef, TopItem, TopMod,
         build_rename, display_names, spell,
     },
     curios_unit::{Predecessors, Unit},

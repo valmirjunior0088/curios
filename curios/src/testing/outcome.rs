@@ -3,10 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use {
-    curios_module::SYNTAX,
-    curios_surface::{ListEntry, Literal, ProofLiteral, StructLitEntry, Subterm, Term},
-};
+use curios_surface::{ListEntry, Literal, ProofLiteral, SYNTAX, StructLitEntry, Subterm, Term};
 
 /// What a test found: each check that failed, in the order the test met them, and none where the test held.
 #[derive(Debug, Clone, PartialEq, Eq)]

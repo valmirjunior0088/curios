@@ -1,9 +1,8 @@
 //! `foreign` declarations: written as a function with no body, their results as the wire vocabulary admits, and a type outside it refused by name.
 
 use {
-    crate::*,
+    crate::{SYNTAX, *},
     curios_abi::{WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_module::SYNTAX,
 };
 
 #[test]

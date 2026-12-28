@@ -1,9 +1,8 @@
 //! Modules, entrypoints, qualified paths, and the `use` forms that reach across them.
 
 use {
-    crate::*,
+    crate::{SYNTAX, *},
     curios_common::{Qualifier, Source, Span},
-    curios_module::SYNTAX,
 };
 
 #[test]

@@ -1,6 +1,9 @@
 //! What a mark is followed by at each kind of site, and the rule each refused form is reported by.
 
-use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
+use {
+    crate::{SYNTAX, *},
+    curios_common::Plicity,
+};
 
 /// Every form a signature takes — a function type, a definition telescope, a payload, an index, a type parameter — parses and prints back as written: a plain member named, or as its type alone where nothing after it reads the name, an `@` member under its name, `_` where a binder is read by nothing, under either mark, a structure's field under a name of its own, and a `use` premise as its type.
 #[test]

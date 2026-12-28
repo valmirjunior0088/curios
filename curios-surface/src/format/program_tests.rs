@@ -2,9 +2,8 @@
 
 use {
     super::{test_support::*, *},
-    crate::{FlatMatch, Module, print_module_items},
+    crate::{FlatMatch, Module, SYNTAX, print_module_items},
     curios_common::Source,
-    curios_module::SYNTAX,
     curios_print::{Printer, run_printer},
     std::{cell::RefCell, fmt},
 };

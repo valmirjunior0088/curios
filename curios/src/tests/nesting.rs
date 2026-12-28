@@ -9,7 +9,7 @@ use {
     curios_common::{Qualifier, Source, test_support::Temporary},
     curios_core::{Build, Global},
     curios_elab::Concluded,
-    curios_module::{PackageRoot, SYNTAX, UnitSource, open_entrypoint},
+    curios_module::{PackageRoot, UnitSource, open_entrypoint},
     curios_package::Cabinet,
     curios_pipeline::{Cache, Earlier, Fold, Judging, Took},
     curios_surface::{
@@ -17,7 +17,7 @@ use {
         Elements, Entrypoint, Format, Formatted, Func, FuncParam, FuncSignature, FuncSugarParam,
         FuncType, FuncTypeParam, Guard, HeadlessArm, HeadlessMatch, Infix, Let, LetBinding,
         LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField, MatrixArm,
-        Nested, Pattern, PatternField, Proj, StructField, StructLit, StructLitEntry,
+        Nested, Pattern, PatternField, Proj, SYNTAX, StructField, StructLit, StructLitEntry,
         StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept, TopDef, TopInduct,
         TopItem, TopMod, TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern,
         TupleType, TupleTypeParam, VariantPattern, WitnessField, WrittenIn,

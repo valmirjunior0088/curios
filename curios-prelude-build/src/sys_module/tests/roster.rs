@@ -5,10 +5,9 @@
 use {
     super::*,
     curios_common::Plicity,
-    curios_module::SYNTAX,
     curios_surface::{
         DefSignature, FuncSignature, FuncSugarParam, Match, MatchPattern, MatrixArm, Name, Pattern,
-        Subterm,
+        SYNTAX, Subterm,
     },
 };
 

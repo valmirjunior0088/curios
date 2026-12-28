@@ -28,9 +28,9 @@ mod tests;
 use {
     curios_abi::{Failure, StdioCodes, code_sets},
     curios_common::{RootKind, SyntaxRegistry},
-    curios_module::{RootSource, SYNTAX},
+    curios_module::RootSource,
     curios_num::{Natural, Whole},
-    curios_surface::{Intrinsic, Module, Term, TopItem},
+    curios_surface::{Intrinsic, Module, SYNTAX, Term, TopItem},
     curios_unicode::{
         PACKED_COMPOSITE, PACKED_CONJUNCT, PACKED_ENTRY, PACKED_PICTOGRAPHIC, PACKED_RECORD,
         PACKED_RUN, class_codes, packed_mappings, packed_normalization, packed_tables,

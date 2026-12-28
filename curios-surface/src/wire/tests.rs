@@ -1,4 +1,4 @@
-use {super::*, curios_module::SYNTAX, std::collections::BTreeSet};
+use {super::*, crate::SYNTAX, std::collections::BTreeSet};
 
 /// A type is read back as the word that makes it, for every type the wire's words write: what a call crosses as is what its declaration was written as.
 #[test]

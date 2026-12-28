@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::Global,
-    curios_module::SYNTAX,
     curios_pipeline::{Checker, CompileError, Refusal, certifier_said},
+    curios_surface::SYNTAX,
     std::slice,
 };
 

@@ -9,11 +9,11 @@ use {
     curios_core::{
         Bound, Build, Definitions, Free, Global, Item, Level, Nominal, Term, UniverseParam,
     },
-    curios_module::{SYNTAX, prepare_prelude},
+    curios_module::prepare_prelude,
     curios_prelude_build::{std_directory, std_source, sys_module, sys_source},
     curios_surface::{
-        CoreFile, FormScope, Format, Formatted, GroupItem, Module, ReadError, Spellable, TopItem,
-        UseGroup, WrittenIn, foreign_declared, intrinsic_former, to_core,
+        CoreFile, FormScope, Format, Formatted, GroupItem, Module, ReadError, SYNTAX, Spellable,
+        TopItem, UseGroup, WrittenIn, foreign_declared, intrinsic_former, to_core,
     },
     std::{
         collections::{BTreeMap, BTreeSet},

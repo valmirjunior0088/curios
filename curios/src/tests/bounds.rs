@@ -8,9 +8,8 @@ use {
     crate::test_support::*,
     curios_common::{DEFECT_LINE, Qualifier, Source, fill},
     curios_core::{Build, DEFAULT_BUDGET, Global, Intrinsic, Item, Term},
-    curios_module::SYNTAX,
     curios_pipeline::{Judging, read_core_text, test_support::*},
-    curios_surface::{Entrypoint, embed},
+    curios_surface::{Entrypoint, SYNTAX, embed},
 };
 
 /// The imports every program opens with.

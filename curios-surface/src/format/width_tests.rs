@@ -2,8 +2,8 @@
 
 use {
     super::{test_support::*, *},
+    crate::SYNTAX,
     curios_common::Source,
-    curios_module::SYNTAX,
 };
 
 #[test]

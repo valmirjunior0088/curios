@@ -5,7 +5,7 @@ use {
     curios_cert::{Error, Refusal},
     curios_common::DEFECT_LINE,
     curios_core::{Cost, Definitions, ReduceError},
-    curios_module::SYNTAX,
+    curios_surface::SYNTAX,
 };
 
 /// The report of a refusal for `error` of the term a program closes with, whose terms are `made`.

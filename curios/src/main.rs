@@ -30,7 +30,6 @@ use {
     curios_abi::RunAs,
     curios_common::{Code, Kind, OsError, Report, Style, read_file, rewrite_whole},
     curios_document::write_documentation,
-    curios_module::SYNTAX,
     curios_native::{
         Bundle, Compiled, GuestMap, LastWrites, OsHost, StandardOutput, Stop, end_as_signalled,
         module_exports, start_engine,
@@ -41,7 +40,7 @@ use {
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
-    curios_surface::Formatted,
+    curios_surface::{Formatted, SYNTAX},
     curios_wonder::{
         Checked, Diagnosis, check, serve, std_documentation, wonder_at, wonder_classes,
         wonder_false, wonder_footprint, wonder_name, wonder_named_part, wonder_named_stage,

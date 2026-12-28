@@ -4,9 +4,8 @@ use {
     crate::{Measure, read},
     curios_cert::{Alongside, Error, certify_definitions},
     curios_core::{DEFAULT_BUDGET, Global, Item, Polarity, Term, Variance},
-    curios_module::SYNTAX,
     curios_prelude::{test_support::*, with_prelude},
-    curios_surface::{Faithful, FaithfulUniverse},
+    curios_surface::{Faithful, FaithfulUniverse, SYNTAX},
     std::collections::BTreeMap,
 };
 

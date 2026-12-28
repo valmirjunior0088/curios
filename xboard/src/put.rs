@@ -6,11 +6,11 @@ mod tests;
 use {
     crate::{Proof, Step, Witness},
     curios_common::{Report, Source},
-    curios_module::{RootSource, SYNTAX},
+    curios_module::RootSource,
     curios_pipeline::{
         CompileError, Judging, Put, Refusal, Unmade, certifier_said, put_core_text, put_program,
     },
-    curios_surface::{Entrypoint, ReadError},
+    curios_surface::{Entrypoint, ReadError, SYNTAX},
     curios_unit::Predecessors,
     curios_verdict::test_support::*,
 };

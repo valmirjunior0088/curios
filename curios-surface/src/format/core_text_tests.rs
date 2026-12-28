@@ -2,9 +2,8 @@
 
 use {
     super::{test_support::*, *},
-    crate::{CoreFile, FormScope, ReadError, Refusal, to_core},
+    crate::{CoreFile, FormScope, ReadError, Refusal, SYNTAX, to_core},
     curios_common::Source,
-    curios_module::SYNTAX,
     std::path::{Path, PathBuf},
 };
 

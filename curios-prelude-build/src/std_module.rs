@@ -2,8 +2,9 @@
 
 use {
     curios_common::Qualifier,
-    curios_module::{RootSource, SYNTAX},
+    curios_module::RootSource,
     curios_package::package_at,
+    curios_surface::SYNTAX,
     std::path::{Path, PathBuf},
 };
 

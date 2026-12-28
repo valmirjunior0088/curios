@@ -11,7 +11,6 @@ mod tests;
 
 use {
     super::{ModuleInfo, PreparedText, PublicInterface, Scoped, reached_from, visible_path},
-    crate::SYNTAX,
     curios_abi::{NEVER, WireType},
     curios_common::{
         Class, Keyword, MAX_LINE_WIDTH, Mount, Qualifier, RootKind, Source, SourceName, Span,
@@ -23,9 +22,10 @@ use {
     },
     curios_print::{Annotated, Printer, each_named, render_annotated},
     curios_surface::{
-        DEFAULT_INDENT_WIDTH, Doc, Module, TopItem, UseGroup, print_concept_block, print_def_head,
-        print_exposure_head, print_foreign_head, print_induct_block, print_induct_head,
-        print_struct_block, print_struct_head, print_test_head, print_witness_head,
+        DEFAULT_INDENT_WIDTH, Doc, Module, SYNTAX, TopItem, UseGroup, print_concept_block,
+        print_def_head, print_exposure_head, print_foreign_head, print_induct_block,
+        print_induct_head, print_struct_block, print_struct_head, print_test_head,
+        print_witness_head,
     },
     curios_tracing::profile,
     std::{

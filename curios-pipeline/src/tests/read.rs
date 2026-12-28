@@ -8,9 +8,8 @@ use {
     curios_cert::Error,
     curios_common::{About, Mount, Qualifier, RootKind, Source, Style},
     curios_core::{Build, Declared, Entrypoint, Global, Intrinsic, Program, Term, Universes},
-    curios_module::SYNTAX,
     curios_prelude::with_prelude,
-    curios_surface::{Anchors, CoreFile, FormScope, Refusal, to_core},
+    curios_surface::{Anchors, CoreFile, FormScope, Refusal, SYNTAX, to_core},
     curios_unit::{Predecessors, Unit},
 };
 

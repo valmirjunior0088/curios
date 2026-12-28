@@ -1,6 +1,9 @@
 //! `def` and `test` declarations, the span each declaration's label takes, and what a `let` binds in a block.
 
-use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
+use {
+    crate::{SYNTAX, *},
+    curios_common::Plicity,
+};
 
 #[test]
 fn def_without_pub() {

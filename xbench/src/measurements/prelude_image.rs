@@ -6,8 +6,8 @@ use {
     curios_cert::{Alongside, certify_definitions},
     curios_core::{Cost, DEFAULT_BUDGET, Item},
     curios_erase::{Erasures, erase_unit},
-    curios_module::SYNTAX,
     curios_prelude::{test_support::*, with_prelude},
+    curios_surface::SYNTAX,
     std::thread,
 };
 

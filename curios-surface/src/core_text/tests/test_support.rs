@@ -2,7 +2,7 @@
 
 use {
     crate::{
-        CoreText, FormScope, ReadError, Refusal, Spellable, Spelling, core_text::*,
+        CoreText, FormScope, ReadError, Refusal, SYNTAX, Spellable, Spelling, core_text::*,
         parse_whole_term,
     },
     curios_common::{Qualifier, Source},
@@ -10,7 +10,6 @@ use {
         Atom, Build, Constructors, Definition, Definitions, Free, Global, GroundSort, InductDecl,
         InductParam, Intrinsic, Item, Level, Nominal, Nominals, Telescope, Term, UniverseContext,
     },
-    curios_module::SYNTAX,
     std::rc::Rc,
 };
 

@@ -1,4 +1,4 @@
-//! The module system of the `.crs` language — the compiler pipeline's first stage (curios-module → curios-elab → curios-cert → curios-erase → curios-anf → curios-explicate → curios-cps → curios-emit → curios-wasm), over the tree `curios-surface` reads a file into: loading, discovery, `use` resolution and visibility, the lints resolution alone decides and the written sites no written name reads, which elaboration decides the binder lints from, the registry of compiler-known names, and the `into_core` lowering that hands the rest of the pipeline a flat `curios_core::Definitions`.
+//! The module system of the `.crs` language — the compiler pipeline's first stage (curios-module → curios-elab → curios-cert → curios-erase → curios-anf → curios-explicate → curios-cps → curios-emit → curios-wasm), over the tree `curios-surface` reads a file into: loading, discovery, `use` resolution and visibility, the lints resolution alone decides and the written sites no written name reads, which elaboration decides the binder lints from, and the `into_core` lowering that hands the rest of the pipeline a flat `curios_core::Definitions`.
 //!
 //! Lowering resolves one unit's names *against* what earlier units established: `Scoped` layers what the unit declares over a slice of [`PreparedText`]s, one base per unit in scope, where reads span every half and writes only ever touch the unit's own. The output `curios_core::Definitions` carries the unit's own items alone. The public-exposure audit is the one pass that crosses the boundary, since an alias may land on a type from scope, and it asks a scope rather than a merged map. Why a unit is lowered over its scope and never over a copy of it is `documentation/design/compilation/a-unit-holds-its-own-definitions-and-the-prelude-is-an-environment.md`'s.
 //!
@@ -41,9 +41,6 @@ pub use into_core::{
     TEXTS_LABELS, TEXTS_RESTORED, Text, UnitSource, document_unit, heading, into_core_entry,
     into_core_unit, into_core_with_prelude, prepare_prelude,
 };
-
-mod registry;
-pub use registry::SYNTAX;
 
 mod load;
 pub use load::{

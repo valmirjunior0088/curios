@@ -17,7 +17,8 @@ use {
         umbrella_over,
     },
     curios_common::{Qualifier, Report, RootKind, is_identifier},
-    curios_module::{PackageRoot, RootSource, SYNTAX, open_entrypoint},
+    curios_module::{PackageRoot, RootSource, open_entrypoint},
+    curios_surface::SYNTAX,
     std::{
         collections::BTreeMap,
         iter,

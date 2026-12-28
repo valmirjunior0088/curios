@@ -13,8 +13,8 @@ use {
     curios_document::Documentation,
     curios_elab::{Context, Established, Reading, elaborate_and_zonk_unit},
     curios_erase::{ErasedUnit, Erasures, erase_unit},
-    curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
-    curios_surface::{Anchors, Lowered, Spelling},
+    curios_module::{PreparedText, RootSource, UnitSource, document_unit, prepare_prelude},
+    curios_surface::{Anchors, Lowered, SYNTAX, Spelling},
     curios_unit::{
         Predecessors, Record, Unit, certifying_with_helpers, elaborating_with_helpers, framed,
         packed, recorded,

@@ -1,6 +1,9 @@
 //! Inductives and structs: their variants, their visibility and representation spellings, and the function sugar of a field.
 
-use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
+use {
+    crate::{SYNTAX, *},
+    curios_common::Plicity,
+};
 
 #[test]
 fn top_inductive_single_variant() {

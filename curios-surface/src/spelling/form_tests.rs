@@ -4,11 +4,10 @@ use {
     super::test_support::*,
     super::*,
     crate::{
-        Arm, ELIDED, LoweredGuard, LoweredNumLit, LoweredPattern, Matrix, Numeral, Row, WrittenAt,
-        WrittenPlace, embed,
+        Arm, ELIDED, LoweredGuard, LoweredNumLit, LoweredPattern, Matrix, Numeral, Row, SYNTAX,
+        WrittenAt, WrittenPlace, embed,
     },
     curios_core::{Many, Scope, Telescope, TupleType, UniverseMetaId, UniverseParam},
-    curios_module::SYNTAX,
 };
 
 /// A sequence appended to an element at a time is as many links as it holds elements, and its written run is read a link at a time: read at a depth where each link's frame, held, is more than a test's stack.

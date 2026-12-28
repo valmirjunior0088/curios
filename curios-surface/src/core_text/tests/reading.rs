@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     crate::{
-        CoreFile, CoreText, Faithful, FormScope, Refusal, Spellable, Spelling, parse_whole_term,
-        to_core,
+        CoreFile, CoreText, Faithful, FormScope, Refusal, SYNTAX, Spellable, Spelling,
+        parse_whole_term, to_core,
     },
     curios_common::{Plicity, Qualifier, Source},
     curios_core::{
@@ -14,7 +14,6 @@ use {
         Telescope, Term, UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey,
         WitnessOrigin,
     },
-    curios_module::SYNTAX,
     curios_num::Floating,
     std::rc::Rc,
 };

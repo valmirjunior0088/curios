@@ -2,8 +2,7 @@
 
 use {
     super::*,
-    crate::*,
-    curios_module::SYNTAX,
+    crate::{SYNTAX, *},
     curios_print::{Printer, run_printer_within},
     std::{cell::Cell, fmt},
 };

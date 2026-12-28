@@ -2,8 +2,8 @@
 
 use {
     super::*,
+    crate::SYNTAX,
     curios_common::Source,
-    curios_module::SYNTAX,
     std::path::{Path, PathBuf},
 };
 

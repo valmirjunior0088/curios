@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    crate::{CoreText, Faithful, Refusal, Spellable, Spelling, parse_whole_term},
+    crate::{CoreText, Faithful, Refusal, SYNTAX, Spellable, Spelling, parse_whole_term},
     curios_common::{Qualifier, Source, Symbol},
     curios_core::{
         Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, GroundSort,
@@ -11,7 +11,6 @@ use {
         Telescope, Term, TupleType, UniverseContext, UniverseParam, Universes, Var, WitnessId,
         WitnessKey, WitnessOrigin, WitnessRole,
     },
-    curios_module::SYNTAX,
     curios_num::{Floating, Integer},
     std::rc::Rc,
 };
