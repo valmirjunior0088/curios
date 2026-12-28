@@ -86,7 +86,7 @@ impl ValueEnum for DrawingValue {
 /// When what a command reports is painted, as `--color` takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Color {
-    /// Where standard error is a terminal, `TERM` is not `dumb` and `NO_COLOR` is not set.
+    /// Where the stream written is a terminal, `TERM` is not `dumb` and `NO_COLOR` is not set.
     Auto,
     Always,
     Never,
@@ -484,7 +484,7 @@ pub struct CheckFlag {
     pub check: bool,
 }
 
-/// What `wonder` is asked of its subject: the check where no query is named, and otherwise the one its option names. At most one: the options form one group, so two are refused where the line is parsed, and this is the one value the parse leaves. A subject takes the four forms `run` takes, with the one difference `documentation/usage.md`'s `wonder` states; the placement itself is `curios_package::Selection`'s.
+/// What `wonder` is asked of its subject: the question its option names. At most one: the options form one group, so two are refused where the line is parsed, and this is the one value the parse leaves. A subject takes the four forms `run` takes, with the one difference `documentation/usage.md`'s `wonder` states; the placement itself is `curios_package::Selection`'s.
 #[derive(Debug, Clone)]
 pub enum Query {
     Tests,
@@ -590,7 +590,7 @@ impl Args for Query {
                     .value_parser(value_parser!(RungValue))
                     .hide_possible_values(true)
                     .help(STAGE.query_help(&format!(
-                        "The program's representation at one rung of the pipeline, reprinted, and beside `--name` the declaration's part of a rung a unit has; one of: {}",
+                        "The program's representation at one rung of the pipeline, reprinted, and beside `--name` the declaration's part of that rung; one of: {}",
                         *NAMES
                     ))),
             ))
@@ -601,7 +601,7 @@ impl Args for Query {
                     .value_name("FILE:LINE:COLUMN")
                     .value_parser(value_parser!(Place))
                     .conflicts_with("subject")
-                    .help("What stands at a place, written as a report closes on one: the declaration a name names, with what it is declared as, its type and where, or the term written there; takes no subject"),
+                    .help("What stands at a place, written as a report closes on one: the declaration a name names, as `--name` answers it, or the term written there; takes no subject"),
             )
             .arg(flag(
                 "classes",
@@ -615,7 +615,7 @@ impl Args for Query {
                     .value_name("PATH")
                     .value_parser(asked_named)
                     .help(NAME.query_help(
-                        "What an absolute path names in the subject's scope: a declaration, by what it is declared as, its type, its members and how many witnesses it takes part in, where, and its text; a module, by what it exposes; both where a path names both. `/` is the subject's root module. A witness is named as `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`",
+                        "What an absolute path names in the subject's scope: a declaration, by what its source does not show, how many witnesses it takes part in, its head as written, and where; a module, by what it exposes; both where a path names both. `/` is the subject's root module. A witness is named as `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`",
                     )),
             )
             .arg(flag(
@@ -628,13 +628,13 @@ impl Args for Query {
             .arg(Self::view(flag(
                 "witnesses",
                 WITNESSES.query_help(
-                    "Beside `--name`, the witnesses in scope the declaration takes part in, one row each: its name, which `--name` takes, its head as written, and where it is written",
+                    "Beside `--name`, the witnesses in scope the declaration takes part in, one entry each: its name, which `--name` takes, its head as written, and where it is written",
                 ),
             )))
             .arg(Self::view(flag(
                 "footprint",
                 FOOTPRINT.query_help(
-                    "Beside `--name`, what the program holds of each function of the declaration's text, one row each: its hint, what became of it, the bytes its bodies weigh in the emitted module, the values they rebuild in place and the ones they copied where a value stood to be written into, each of those then on a line of its own with what refused it",
+                    "Beside `--name`, what the program holds of each function of the declaration's text, one row each: its name, what became of it, the bytes its bodies weigh in the emitted module, the values they rebuild in place and the ones they copied where a value stood to be written into, each of those then on a line of its own with what refused it",
                 ),
             )))
             .arg(
@@ -731,7 +731,7 @@ struct ParsedCli {
         long = "profile",
         value_name = "PATH",
         global = true,
-        help = "Write one record per span and event to PATH"
+        help = "Write a Perfetto trace of every span and event to PATH, and, for a program `run` hosts, the map a sampling profiler reads"
     )]
     pub profile: Option<PathBuf>,
 
@@ -755,7 +755,7 @@ struct ParsedCli {
         hide_default_value = true,
         hide_possible_values = true,
         global = true,
-        help = "Paint what the command reports on standard error: `auto` where standard error is a terminal, `TERM` is not `dumb` and `NO_COLOR` is not set, `always` or `never` (default: `auto`)"
+        help = "Paint what the command writes, on standard error and in an answer on standard output: `auto` where the stream is a terminal, `TERM` is not `dumb` and `NO_COLOR` is not set, `always` or `never` (default: `auto`)"
     )]
     pub color: Color,
 
