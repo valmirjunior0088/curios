@@ -170,6 +170,14 @@ pub struct BirthMark {
     outer: Option<u64>,
 }
 
+/// Where a run began, by what it may leave behind it ([`Solutions::bore_since`], [`Solutions::waits_since`]).
+#[derive(Debug, Clone, Copy)]
+pub struct RunMark {
+    births: u64,
+    /// The serial the next problem to wait would stand at.
+    waits: u64,
+}
+
 impl BirthMark {
     /// Which sorts had been decided where the term began to be read.
     pub fn sorts(&self) -> QualityMark {
@@ -1025,6 +1033,24 @@ impl Solutions {
             born: self.births,
         });
         self.births += 1;
+    }
+
+    /// Where a run that begins now begins.
+    pub fn mark_run(&self) -> RunMark {
+        RunMark {
+            births: self.births,
+            waits: self.parked.serials,
+        }
+    }
+
+    /// Whether a metavariable was born in the run `mark` began. Where none was, what the run's answer leaves open stood open before it.
+    pub fn bore_since(&self, mark: RunMark) -> bool {
+        self.births > mark.births
+    }
+
+    /// Whether a problem that began to wait in the run `mark` began waits still.
+    pub fn waits_since(&self, mark: RunMark) -> bool {
+        self.parked.since(mark.waits).next().is_some()
     }
 
     /// Begin a term: what [`Solutions::informs_outside`] is asked of until [`Solutions::end_births`] ends it. The marks nest as the terms do.

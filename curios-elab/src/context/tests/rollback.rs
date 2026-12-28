@@ -202,7 +202,7 @@ fn an_oracle_elaborates_a_term_again_where_its_answer_is_open() {
     assert_eq!(runs.unwrap(), (2, 1));
 }
 
-/// Inside an oracle bracket a term that names a local is elaborated once where its answer holds no metavariable, and once an occurrence where it does: a metavariable is born under the binders its run opened, and another occurrence may stand outside one of them. A local given another type empties the table, so what read it at the type it had is asked again.
+/// Inside an oracle bracket a term that names a local is elaborated once where its answer holds no metavariable, and once an occurrence where it holds one its run left open: a metavariable is born under the binders its run opened, and another occurrence may stand outside one of them. A local given another type empties the table, so what read it at the type it had is asked again.
 #[test]
 fn an_oracle_elaborates_a_term_over_a_local_once_where_its_answer_is_settled() {
     let mut context = context();
@@ -212,30 +212,140 @@ fn an_oracle_elaborates_a_term_over_a_local_once_where_its_answer_is_settled() {
         Term::free_var(&local),
         Term::free_var(&local),
     ));
-    let elaborate = |context: &mut Context, type_: &Term, runs: &mut usize| {
+    let elaborate = |context: &mut Context, type_: Option<&Term>, runs: &mut usize| {
         context
             .get_or_init_elaborated(&embed(&term), None, |context| {
                 *runs += 1;
-                context.mint_metavar();
-                Ok::<_, ()>((term.clone(), type_.clone()))
+                let hole = context.mint_metavar();
+                context.birth_metavar(hole, Vec::new(), Term::type_ground());
+                let type_ = type_.cloned().unwrap_or_else(|| Term::hole(hole));
+                Ok::<_, ()>((term.clone(), type_))
             })
             .expect("the run succeeds");
     };
 
     let runs = context.with_oracle(|context| {
         let (mut settled, mut open, mut retyped) = (0, 0, 0);
-        let hole = context.mint_metavar();
-        context.birth_metavar(hole, Vec::new(), Term::type_ground());
-        elaborate(context, &Term::hole(hole), &mut open);
-        elaborate(context, &Term::hole(hole), &mut open);
-        elaborate(context, &nat(), &mut settled);
-        elaborate(context, &nat(), &mut settled);
+        elaborate(context, None, &mut open);
+        elaborate(context, None, &mut open);
+        elaborate(context, Some(&nat()), &mut settled);
+        elaborate(context, Some(&nat()), &mut settled);
         context.assume_all(vec![(local, Term::intrinsic(Intrinsic::IntType))]);
-        elaborate(context, &nat(), &mut retyped);
+        elaborate(context, Some(&nat()), &mut retyped);
         Ok((settled, open, retyped))
     });
 
     assert_eq!(runs.unwrap(), (1, 2, 1));
+}
+
+/// Inside an oracle bracket an answer that leaves open what stood open before it, of a term over that metavariable or of one over a local whose type holds it, is given to every occurrence, and is asked again once a solution has landed.
+#[test]
+fn an_oracle_elaborates_a_term_over_what_stood_open_once_until_a_solution_lands() {
+    let mut context = context();
+    let hole = context.mint_metavar();
+    context.birth_metavar(hole, Vec::new(), Term::type_ground());
+    let local = context.fresh(None);
+    context.assume(&local, &Term::hole(hole));
+
+    for term in [Term::hole(hole), Term::free_var(&local)] {
+        let term = Term::intrinsic(Intrinsic::NatMul(term.clone(), term));
+        let elaborate = |context: &mut Context, runs: &mut usize| {
+            context
+                .get_or_init_elaborated(&embed(&term), None, |_| {
+                    *runs += 1;
+                    Ok::<_, ()>((term.clone(), Term::hole(hole)))
+                })
+                .expect("the run succeeds");
+        };
+        let runs = context.asking(|context| {
+            let (mut open, mut solved) = (0, 0);
+            elaborate(context, &mut open);
+            elaborate(context, &mut open);
+            context.solve_metavar(hole, nat());
+            elaborate(context, &mut solved);
+            elaborate(context, &mut solved);
+            Ok((open, solved))
+        });
+
+        assert_eq!(runs.unwrap(), (1, 1), "{term:?}");
+    }
+}
+
+/// Inside an oracle bracket a term whose run leaves a problem waiting is elaborated at each occurrence, its answer open or not: a rollback could withdraw the problem and leave the answer.
+#[test]
+fn an_oracle_elaborates_a_term_again_where_its_run_left_a_problem_waiting() {
+    let mut context = context();
+    let hole = context.mint_metavar();
+    context.birth_metavar(hole, Vec::new(), Term::type_ground());
+
+    for type_ in [Term::hole(hole), nat()] {
+        let term = Term::intrinsic(Intrinsic::nat_add(nat(), nat()));
+        let mut runs = 0;
+        let mut elaborate = |context: &mut Context| {
+            context
+                .get_or_init_elaborated(&embed(&term), None, |context| {
+                    runs += 1;
+                    let bound = ParkedWork::Discharge {
+                        slot: hole,
+                        bound: Term::hole(hole),
+                        at: BoundAt::Argument,
+                    };
+                    context.park(bound, embed(&term));
+                    Ok::<_, ()>((term.clone(), type_.clone()))
+                })
+                .expect("the run succeeds");
+        };
+        let undecided = context.with_oracle(|context| {
+            elaborate(context);
+            elaborate(context);
+            Ok(())
+        });
+
+        assert!(undecided.is_err_and(|error| error.is_undecided()));
+        assert_eq!(runs, 2);
+    }
+}
+
+/// Inside an oracle bracket the type of a record over two open sorts is read again once one of them is decided, no metavariable of a term being solved with it: over two types that wait to be solved, and over two locals. Undecided, it is read once.
+#[test]
+fn an_oracle_reads_a_record_again_once_a_sort_it_is_sized_by_is_decided() {
+    let mut context = context();
+    let sorts = [(); 2].map(|()| context.universes_mut().fresh_sort());
+    let Subterm::Sort(Sort { quality: first, .. }) = &*sorts[0] else {
+        panic!("a fresh sort is one");
+    };
+    let holes = [(); 2].map(|()| context.mint_metavar());
+    let locals = [(); 2].map(|()| context.fresh(None));
+    for ((hole, local), sort) in holes.iter().zip(&locals).zip(&sorts) {
+        context.birth_metavar(*hole, Vec::new(), sort.clone());
+        context.assume(local, sort);
+    }
+
+    for fields in [
+        holes.map(Term::hole),
+        [Term::free_var(&locals[0]), Term::free_var(&locals[1])],
+    ] {
+        let [this, that] = fields;
+        let labels = [(); 2].map(|()| context.fresh(None));
+        let record = embed(&Term::tuple_type([(labels[0], this), (labels[1], that)]));
+        let read = |context: &mut Context| {
+            elaborate(context, &record, Mode::Infer).map(|(_, type_)| type_)
+        };
+        let [once, again, decided] = context
+            .asking(|context| {
+                let once = read(context)?;
+                let again = read(context)?;
+                context
+                    .universes_mut()
+                    .unify_qualities(*first, Quality::Prop, None);
+
+                Ok([once, again, read(context)?])
+            })
+            .expect("the record is read");
+
+        assert_eq!(once, again);
+        assert_ne!(again, decided);
+    }
 }
 
 /// A witness goal whose key is still a metavariable waits for it: posed inside an oracle it goes with the oracle, whose question is undecided, so nothing is left parked to be answered against solutions the rollback took back. Outside every oracle the same goal stands parked.

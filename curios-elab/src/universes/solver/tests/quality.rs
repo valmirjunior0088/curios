@@ -85,6 +85,22 @@ fn solving_a_quality_moves_the_state_a_cache_is_filed_under() {
     assert!(!solver.state_token().requires_the_same_as(&before));
 }
 
+/// A join noted moves the state, and a rollback that withdraws it is told from one that withdrew nothing; no level is required by it.
+#[test]
+fn noting_a_join_moves_the_state_and_requires_no_level() {
+    let (mut solver, written) = writing(2);
+    let before = solver.state_token();
+    let mark = solver.mark();
+    solver.note_quality_join(written[0], written[1], None);
+
+    assert_ne!(solver.state_token(), before);
+    assert!(solver.state_token().requires_the_same_as(&before));
+
+    solver.rollback(mark);
+    solver.commit(mark);
+    assert_eq!(solver.state_token(), before);
+}
+
 #[test]
 fn a_written_sort_nothing_decides_closes_as_a_parameter() {
     let (mut solver, written) = writing(2);

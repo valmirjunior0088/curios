@@ -66,12 +66,14 @@ pub struct UniverseStateToken {
     solution_log_len: usize,
     next_quality: usize,
     quality_log_len: usize,
+    /// A join noted is a write as well: the refusal of a record over two sorts left open rests on it, so an elaboration that noted one a rollback withdraws is made again.
+    quality_joins_len: usize,
     /// A weak equation is a write like any other to whoever asks whether the solver moved: it changes where the declaration's levels settle, so an elaboration that recorded one is not a pure function of its inputs.
     weak_len: usize,
 }
 
 impl UniverseStateToken {
-    /// Whether the solver requires of every level here what it required at `other`: no metavariable minted, no constraint added and no level solved between the two. It may answer no where all of that was taken back since, a rollback restoring what a level solved rewrote and not the count of the rewrites, so it is asked before one. A weak equation requires nothing, the two instances it came from being one type whatever its levels are, so one recorded between the two is no difference here, though it is a write to whoever asks whether the solver moved at all.
+    /// Whether the solver requires of every level here what it required at `other`: no metavariable minted, no constraint added and no level solved between the two. It may answer no where all of that was taken back since, a rollback restoring what a level solved rewrote and not the count of the rewrites, so it is asked before one. A weak equation requires nothing, the two instances it came from being one type whatever its levels are, so one recorded between the two is no difference here, though it is a write to whoever asks whether the solver moved at all; nor is a join of two open sorts noted, which holds no level.
     pub fn requires_the_same_as(&self, other: &Self) -> bool {
         self.next_meta == other.next_meta
             && self.constraints == other.constraints
@@ -299,6 +301,7 @@ impl UniverseSolver {
             solution_log_len: self.solution_log.len(),
             next_quality: self.qualities.len(),
             quality_log_len: self.quality_log.len(),
+            quality_joins_len: self.quality_joins.len(),
             weak_len: self.weak.len(),
         }
     }

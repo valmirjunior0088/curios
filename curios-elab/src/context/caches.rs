@@ -19,7 +19,7 @@ mod test_support;
 
 use {
     super::{SolutionPrefix, Solutions},
-    crate::{Binders, EveryPosition, Relation, UniverseSolver, UniverseStateToken},
+    crate::{Binders, EveryPosition, QualityMark, Relation, UniverseSolver, UniverseStateToken},
     curios_analysis::{By, HeldHeads},
     curios_common::{Entropy, Keyed},
     curios_core::{
@@ -136,6 +136,17 @@ struct Filed<T = Term> {
     footing: Option<Footing>,
 }
 
+/// An elaboration as an oracle's table holds it.
+#[derive(Debug, Clone)]
+pub struct RememberedElaboration {
+    /// The term rebuilt, and its type.
+    pub answer: (Term, Term),
+    /// Which sorts had been decided as it was filed: a record is sized by the sorts of its fields, and two of them open and apart are read as a type's, so an answer stands while no sort minted by then has been decided since ([`UniverseSolver::decides_outside`]).
+    pub sorts: QualityMark,
+    /// What an answer about a term a solution could still inform rests on, which answers only while this stands; `None` of every other.
+    pub footing: Option<Footing>,
+}
+
 /// Where the two write stamps stood when something was judged: it stands while neither has moved.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct WriteStamp {
@@ -180,7 +191,7 @@ pub struct Caches {
     /// The stamps `sorts` and `same` were filled under.
     sorts_at: WriteStamp,
     /// Elaborations inside an oracle bracket (`Context::with_oracle`), one table per live bracket, innermost last, each discarded with its bracket: see `Context::get_or_init_elaborated` for what they admit and why.
-    oracle: Vec<HashMap<Keyed<ElaborationKey>, (Term, Term)>>,
+    oracle: Vec<HashMap<Keyed<ElaborationKey>, RememberedElaboration>>,
     /// Whether a binder is itself a proof — assumed at a proposition — for each binder a stuck form naming it has put to the entries in scope (`reduce`'s `proofs_named`). A binder's identity is minted once, so an entry is never another binder's, and the table goes with the declaration. Only a sort that was read is an answer: a binder no sort is read of has no entry, and is asked again. An answer is read off the binder's type under the solutions in force, so it is filed with when it was, as a reduct is, and a rollback drops the ones filed since its mark. It is read under what the arms in force say too, `F(g(u))` a proposition in one arm of `g(u)` and data in the next, so the table is emptied where an arm opens and where it closes, and where a judgment stands on other frames. It is not set aside with a settlement's window: an answer read with an equation withheld differs only where two facts in force contradict.
     proofs: HashMap<Free, Filed<bool>>,
     /// One tick per *write* to any certifier store — definitions, refinements, assumptions, name/metavariable minting, solves, parked/deferred work, the witness table. A sort and a verdict are held against it: while it has not moved, nothing they read was written since ([`Caches::sorts`]).
@@ -736,6 +747,7 @@ impl Caches {
         !self.oracle.is_empty()
     }
 
+    /// What the innermost bracket remembers of `term`, whatever it rests on, which its caller asks of.
     pub fn oracle_get(
         &self,
         term: &Lowered,
@@ -743,7 +755,7 @@ impl Caches {
         privacy_checked: bool,
         plain: bool,
         premise: Option<Free>,
-    ) -> Option<(Term, Term)> {
+    ) -> Option<RememberedElaboration> {
         self.oracle
             .last()?
             .get(&ElaborationKey::of(
@@ -763,12 +775,16 @@ impl Caches {
         privacy_checked: bool,
         plain: bool,
         premise: Option<Free>,
-        result: &(Term, Term),
+        elaboration: RememberedElaboration,
     ) {
+        // An answer a solution could move is asked again at every occurrence there, so what a library elaborates to is compared with and without it.
+        if self.wholesale && elaboration.footing.is_some() {
+            return;
+        }
         if let Some(table) = self.oracle.last_mut() {
             table.insert(
                 ElaborationKey::of(term, expected, privacy_checked, plain, premise),
-                result.clone(),
+                elaboration,
             );
         }
     }

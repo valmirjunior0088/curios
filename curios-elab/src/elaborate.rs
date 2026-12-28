@@ -65,7 +65,7 @@ pub enum Mode {
 }
 
 impl Mode {
-    /// The expected type this mode carries — the second component of the key an oracle's table files by (`None` in `Infer`). The slot is no part of the key: it decides what a refusal says and whether a function waits, and neither a refusal nor an answer still open is remembered.
+    /// The expected type this mode carries — the second component of the key an oracle's table files by (`None` in `Infer`). The slot is no part of the key: it decides what a refusal says and whether a function waits, and neither a refusal nor the answer of a run that left something waiting is remembered.
     fn expected(&self) -> Option<Term> {
         match self {
             Mode::Check(expected) => Some(expected.type_.clone()),

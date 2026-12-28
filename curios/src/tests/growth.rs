@@ -561,6 +561,38 @@ fn looks_elaborating(source: &str) -> u64 {
     looks() - before
 }
 
+/// `size` calls nested in one another, each the pair of what it is handed twice over, around a numeral, which waits for its type until the whole is read: at a program's top level, and under a parameter, which the metavariables left open there are born over.
+fn nested_pairs(size: usize) -> String {
+    let pairs = format!("{}1{}", "two(".repeat(size), ")".repeat(size));
+
+    fill!(
+        r#"
+        use /std/{Nat, print}
+        let two(@A: Type, a: A) -> {A, A} => (a, a);
+        let drop(@A: Type, _a: A) -> Nat => 0;
+        let under(n: Nat) -> Nat => drop(${pairs}) + n;
+        print(Nat/to_str(drop(${pairs}) + under(1)))
+        "#,
+        pairs,
+    )
+}
+
+/// Calls nested in one another are elaborated in their graph where the type of each holds that of the one inside it twice and the innermost waits for its own: twice as many are looked at fewer than eight times as often, where a reading of the types as their trees looks sixty-four times as often. Each type found on the way out is a solution checked, over one metavariable that stays open to the end.
+#[test]
+fn calls_nested_around_what_waits_for_its_type_elaborate_in_their_graph() {
+    let [fewer, more] = [6, 12].map(|size| {
+        let source = nested_pairs(size);
+        assert_eq!(elaborates(&source), Ok(()), "{size} calls");
+
+        looks_elaborating(&source)
+    });
+
+    assert!(
+        more < fewer * 8,
+        "twelve calls are looked at {more} times and six {fewer}"
+    );
+}
+
 /// `f`, whose arm on `slow(1000000000) + x <= 3` holds `lines` and answers `answer`: a guard that says nothing of what they claim, and never ends.
 fn under_an_endless_guard(lines: &str, answer: &str) -> String {
     fill!(

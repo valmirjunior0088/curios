@@ -1,7 +1,10 @@
 //! The context's doors to reduction's caches and to the protocol by which reduction asks conversion.
 
 use {
-    super::{EntryAt, EntryName, Footing, Height, Probes, RanOut, SpelledAgain, Spelling, Stuck},
+    super::{
+        EntryAt, EntryName, Footing, Height, Probes, RanOut, RememberedElaboration, RunMark,
+        SpelledAgain, Spelling, Stuck,
+    },
     crate::{
         AskedAt, Context, Conversion, Converted, Error, Opened, ScrutineeEntry, Settled,
         UniverseStateToken, zonk_solved_term_metas,
@@ -9,7 +12,7 @@ use {
     curios_analysis::HeldHeads,
     curios_common::Keyed,
     curios_core::{
-        Bound, ClosedMemo, Exhaustion, Free, Level, RecursionAt, ReduceError, Sort, Term,
+        Bound, ClosedMemo, Exhaustion, Free, Level, RecursionAt, ReduceError, Sort, Subterm, Term,
     },
     curios_surface::{Lowered, Node, Transient},
 };
@@ -398,58 +401,76 @@ impl<'s> Context<'s> {
         expected: Option<&Term>,
         compute: impl FnOnce(&mut Self) -> Result<(Term, Term), E>,
     ) -> Result<(Term, Term), E> {
-        if !self.oracle_memoizable(term, expected) {
+        if !self.oracle_memoizable(term) {
             return compute(self);
         }
         let privacy_checked = self.underway.posture.island().is_some();
         let plain = self.typing.asking.plain();
         let premise = self.typing.frames.innermost_witness();
         let caches = &self.typing.caches;
-        if let Some(hit) = caches.oracle_get(term, expected, privacy_checked, plain, premise) {
-            return Ok(hit);
+        if let Some(hit) = caches.oracle_get(term, expected, privacy_checked, plain, premise)
+            && !self.universes().decides_outside(hit.sorts)
+            && hit
+                .footing
+                .as_ref()
+                .is_none_or(|footing| self.stands(footing))
+        {
+            return Ok(hit.answer);
         }
-        let result = compute(self)?;
-        if self.oracle_shareable(term, expected, &result) {
+        let began = self.underway.attempt.solutions.mark_run();
+        let answer = compute(self)?;
+        if let Some(elaboration) = self.oracle_shareable(term, expected, began, &answer) {
             let caches = &mut self.typing.caches;
-            caches.oracle_insert(term, expected, privacy_checked, plain, premise, &result);
+            caches.oracle_insert(term, expected, privacy_checked, plain, premise, elaboration);
         }
 
-        Ok(result)
+        Ok(answer)
     }
 
-    /// Whether an elaboration may be remembered for the live oracle bracket: the term, and the expected type when checking, name no metavariable. Locals and universe metavariables are admitted, and a run that writes is. A name as a program writes it is not: each occurrence is an instance of its own, whose levels and sorts what stands around it decides, `Nat`'s in one place and a proposition's in another, and elaborating it again costs what looking it up does. A name an elaborated term holds states its instance, and is kept with the rest.
+    /// Whether an elaboration may be remembered for the live oracle bracket. Locals and metavariables are admitted, and a run that writes is. A metavariable itself is not: reading one again costs what looking it up does. A name as a program writes it is not: each occurrence is an instance of its own, whose levels and sorts what stands around it decides, `Nat`'s in one place and a proposition's in another, and elaborating it again costs what looking it up does. A name an elaborated term holds states its instance, and is kept with the rest.
     ///
-    /// **An entry answers for as long as what it read stands.** Within one bracket the context only accumulates, and what is not accumulation empties the table: a rollback ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)), an arm's equation as it is recorded and as its frame is left, and a local given another type ([`Context::assume_all`], [`Context::reassume_all`]). A nested bracket keeps a table of its own. So elaborating a metavariable-free term again against the same expectation would repeat the first run's writes — mint its own fresh metavariables, solve them alike, add level constraints already present — and reach the same answer, which is what a hit hands back. One the run leaves unsolved is not solved alike, so such an answer is kept for no other occurrence ([`Context::oracle_shareable`]). None outlives the bracket.
+    /// **An entry answers for as long as what it read stands.** Within one bracket the context only accumulates, and what is not accumulation empties the table: a rollback ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)), an arm's equation as it is recorded and as its frame is left, and a local given another type ([`Context::assume_all`], [`Context::reassume_all`]). A nested bracket keeps a table of its own. So elaborating a term again against the same expectation would repeat the first run's writes — mint its own fresh metavariables, solve them alike, add level constraints already present — and reach the same answer, which is what a hit hands back. One the run leaves unsolved is not solved alike, so such an answer is kept for no other occurrence, a solution may move what is read of a term that holds a metavariable, so an answer about one is kept until a solution lands, and a sort decided moves the sort of a record over it, so every answer is kept until one that stood open is decided ([`Context::oracle_shareable`]). None outlives the bracket.
     ///
     /// **What it is for.** A candidate is a reduct, and a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the one before it four times, and a line of a program's arithmetic the one before it as often. Elaborating one writes — the level constraints its instances raise, the metavariables its implicit arguments mint — and it names the locals the program stands under, and without this table re-validation, and the check of a proof the entailment writes, read the tree: re-validating a three-character `Str/trim` claim stated in a type asks for some hundred thousand elaborations, and runs out of steps.
-    fn oracle_memoizable(&self, term: &Lowered, expected: Option<&Term>) -> bool {
-        let instantiates = matches!(
+    fn oracle_memoizable(&self, term: &Lowered) -> bool {
+        let read_as_fast = matches!(
             &**term,
             Node::Transient(Transient::Name(_) | Transient::Method(_))
+                | Node::Core(Subterm::Metavar(_))
         );
 
-        self.typing.caches.in_oracle()
-            && !instantiates
-            && !term.has_metavar()
-            && expected.is_none_or(|expected| !expected.has_metavar())
+        self.typing.caches.in_oracle() && !read_as_fast
     }
 
-    /// Whether what an oracle's elaboration answered may be handed to another occurrence of its term: of a term that names no local, an answer that waits on no unsolved metavariable, and of one that does, an answer that holds none at all.
+    /// What of an oracle's elaboration, `answer`, whose run `began` there, may be handed to another occurrence of its term, or nothing.
     ///
-    /// **What is still open is each occurrence's own**, since what stands around an occurrence is what solves it: `Eq()` is an equation of `Nat`s in one place and of `Int`s in another. And a metavariable is born under the binders its run opened, so an occurrence outside one of them would hold a spine naming what it cannot see.
+    /// **What a run left open is each occurrence's own**, since what stands around an occurrence is what solves it: `Eq()` is an equation of `Nat`s in one place and of `Int`s in another. And a metavariable is born under the binders its run opened, so an occurrence outside one of them would hold a spine naming what it cannot see. So the answer of a run that left something of its own is shared where the term names no local and nothing is open, and where it names one, the answer holding no metavariable at all.
+    ///
+    /// **What stood open before the run is every occurrence's alike.** A run that bore no metavariable answers of those that stood before it, which each occurrence names as the first did, through one spine, so one solution serves them all. Without it, a candidate whose graph ends in one open metavariable is read as its tree: the type of a pair of pairs around a numeral, which waits for its type until the whole call is read. Where anything is open, or the term or its expected type holds a metavariable, the answer is kept until a solution lands ([`Footing`]).
+    ///
+    /// **An answer whose run left a problem waiting is remembered for nobody.** A rollback that unwinds no solution withdraws the problem and empties no table, and the answer would stand without it.
     fn oracle_shareable(
         &self,
         term: &Lowered,
         expected: Option<&Term>,
-        (rebuilt, type_): &(Term, Term),
-    ) -> bool {
+        began: RunMark,
+        answer: &(Term, Term),
+    ) -> Option<RememberedElaboration> {
+        let (rebuilt, type_) = answer;
+        let open = term.has_metavar()
+            || expected.is_some_and(|expected| expected.has_metavar())
+            || self.any_unsolved([rebuilt, type_]);
         let names_local =
             term.has_local_free() || expected.is_some_and(|expected| expected.has_local_free());
+        let solutions = &self.underway.attempt.solutions;
+        let alike = !solutions.bore_since(began)
+            || !open && !(names_local && (rebuilt.has_metavar() || type_.has_metavar()));
 
-        match names_local {
-            true => !rebuilt.has_metavar() && !type_.has_metavar(),
-            false => !self.any_unsolved([rebuilt, type_]),
-        }
+        (alike && !solutions.waits_since(began)).then(|| RememberedElaboration {
+            answer: answer.clone(),
+            sorts: self.universes().quality_mark(),
+            footing: open.then(|| self.footing(true, None, false, false)),
+        })
     }
 
     /// Whether reduction is plain: it asks the elaborator's conversion nothing ([`Context::plainly`]).
