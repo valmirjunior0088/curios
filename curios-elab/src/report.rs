@@ -755,19 +755,20 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
         reduced_above = came;
     }
     // Two numbers a law holds equal are what parted, wherever inside them the comparison stopped: the innermost such pair, since the ones around it are equal by it. Where the report's budget ends ahead of the answer the pair is told as apart, which it is.
-    let by_law = candidates
-        .iter()
-        .rposition(|([this, that], _)| equal_by_law(reporting, this, that).unwrap_or(false));
-    if let Some(index) = by_law {
-        let (pair, unfolded) = &candidates[index];
-        if let Some(parted) = shown_apart(reporting, pair.each_ref(), unfolded.clone()) {
-            let syntax = reporting.syntax();
-            let law = [syntax.entailment.prove, syntax.equality.subst].map(Reported::declaration);
-            return Some(Parted {
-                law: Some(law),
-                ..parted
-            });
-        }
+    let by_law = candidates.iter().rev().find_map(|(pair, unfolded)| {
+        let numbers = one_by_law(reporting, pair.each_ref())?;
+
+        Some((numbers.map(Term::clone), unfolded))
+    });
+    if let Some((pair, unfolded)) = by_law
+        && let Some(parted) = shown_apart(reporting, pair.each_ref(), unfolded.clone())
+    {
+        let syntax = reporting.syntax();
+        let law = [syntax.entailment.prove, syntax.equality.subst].map(Reported::declaration);
+        return Some(Parted {
+            law: Some(law),
+            ..parted
+        });
     }
     while let Some((pair, unfolded)) = candidates.pop() {
         if let Some(parted) = shown_apart(reporting, pair.each_ref(), unfolded) {
@@ -776,6 +777,31 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
     }
 
     None
+}
+
+/// The two numbers a law makes one that all of what tells `pair` apart comes to: `pair` itself, or the first such arguments of two calls of one head whose every other argument is the same or such a pair too. A body the head opens to is nobody's writing, so nothing beneath the calls says what they were called with.
+fn one_by_law<'t>(reporting: &mut Reporting, pair: [&'t Term; 2]) -> Option<[&'t Term; 2]> {
+    let mut equal = |[this, that]: [&Term; 2]| equal_by_law(reporting, this, that).unwrap_or(false);
+    if equal(pair) {
+        return Some(pair);
+    }
+    let [Subterm::Apply(this), Subterm::Apply(that)] = pair.map(|side| &**side) else {
+        return None;
+    };
+    if this.head != that.head || this.params().count() != that.params().count() {
+        return None;
+    }
+    let apart = this
+        .params()
+        .zip(that.params())
+        .filter(|(this, that)| this != that)
+        .map(|(this, that)| [this, that])
+        .collect::<Vec<_>>();
+
+    match apart.iter().all(|arguments| equal(*arguments)) {
+        true => apart.first().copied(),
+        false => None,
+    }
 }
 
 /// `pair` as where a comparison parted, with the definitions `unfolded` on the way there, where its reader writes both sides ([`reader_writes`]) and neither is a text or a character that comes to no literal.

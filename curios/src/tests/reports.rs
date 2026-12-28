@@ -556,6 +556,40 @@ fn a_report_says_of_two_numbers_a_law_makes_one_that_a_law_does() {
     }
 }
 
+// A type computed from a number by a `match` parts inside a body nobody wrote where it is called, so two of its calls are told of the numbers they were called with, and the way out the report names is one. Calls that part in an argument no law answers for are told of no law, which would not make them one.
+#[test]
+fn a_type_computed_from_a_number_is_told_of_the_law_its_calls_part_at() {
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, List, prove}
+            let S(n: Nat, m: Nat) -> Type => match n | 0 => Nat | _ + 1 => match m | 0 => Nat | _ + 1 => List(Nat) end end;
+            ${declared}
+            /std/print("ok")
+            "#,
+            declared
+        )
+    };
+    let law = "│  `a + b` and `b + a` are equal by a law, and compute apart\n│  `prove()` proves them equal, and `Eq/subst` takes a value from one to the other\n";
+
+    for (this, that) in [("a + b, a", "b + a, a"), ("a + b, a + b", "b + a, b + a")] {
+        let told = error(&program(&format!(
+            "let used(a: Nat, b: Nat, x: S({this})) -> S({that}) => x;"
+        )));
+        assert!(told.contains(law), "{told}");
+    }
+    let apart = error(&program(
+        "let used(a: Nat, b: Nat, x: S(a + b, a)) -> S(b + a, b) => x;",
+    ));
+    assert!(!apart.contains("by a law"), "{apart}");
+    assert_eq!(
+        run(&program(
+            "let used(a: Nat, b: Nat, x: S(a + b, a)) -> S(b + a, a) => Eq/subst((n) => S(n, a), prove(), x);"
+        )),
+        b"ok"
+    );
+}
+
 // The way out the report names is one: a value at `n * m + n` is taken to `n * (m + 1)` along what `prove()` proves.
 #[test]
 fn a_value_is_taken_from_one_number_to_the_other_as_the_report_says() {
