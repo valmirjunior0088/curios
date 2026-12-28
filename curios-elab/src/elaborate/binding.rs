@@ -702,12 +702,21 @@ pub fn elaborate_bang(
 
 /// The refusal of a `!` that runs `action` in a region of type `written`, which came to `reduced` and is no monad's, with the result that would sequence it ([`region_sequencing`]), each shown in its display form.
 fn no_monad(context: &mut Context, [written, reduced]: [&Term; 2], action: &Lowered) -> Error {
-    let sequencing = region_sequencing(context, action);
+    let result = context.stated_result().cloned();
+    let action = action.clone();
 
     pending(
         context,
         [written, reduced],
         move |reporting, [written, reduced]| {
+            // Undecided where the action leaves something waiting, and its monad may be known all the same.
+            let mut sequencing = None;
+            let _undecided = reporting.asking(|context| {
+                sequencing = result.and_then(|result| region_sequencing(context, &result, &action));
+
+                Ok(())
+            });
+
             Error::bang_region_not_a_monad(
                 resolved_for_display(reporting, &written),
                 resolved_for_display(reporting, &reduced),
@@ -717,11 +726,10 @@ fn no_monad(context: &mut Context, [written, reduced]: [&Term; 2], action: &Lowe
     )
 }
 
-/// The result the author of the function around `action` would write to sequence it there: the action's own monad at the one they wrote, `Io(Nat)` for a `Nat`. `None` where the result is not theirs to write ([`Context::stated_result`]), where it is a proposition, which no action answers, or a sort, whose readers read a type there, and where the action is refused itself or is of no monad.
-fn region_sequencing(context: &mut Context, action: &Lowered) -> Option<Term> {
-    let result = context.stated_result()?.clone();
-    if matches!(&*reduce_with(context, &result).ok()?, Subterm::Sort(_))
-        || is_prop(context, &result).ok()?
+/// The result the author of the function around `action` would write to sequence it there: the action's own monad at the one they wrote, `Io(Nat)` for a `Nat`, their `result` ([`Context::stated_result`]). `None` where that is a proposition, which no action answers, or a sort, whose readers read a type there, and where the action is refused itself or is of no monad.
+fn region_sequencing(context: &mut Context, result: &Term, action: &Lowered) -> Option<Term> {
+    if matches!(&*reduce_with(context, result).ok()?, Subterm::Sort(_))
+        || is_prop(context, result).ok()?
     {
         return None;
     }
@@ -731,7 +739,7 @@ fn region_sequencing(context: &mut Context, action: &Lowered) -> Option<Term> {
         return None;
     }
     let monad = monad_of(context, &type_, &Term::type_ground()).ok()??;
-    let sequencing = reduce_with(context, &Term::apply(monad, [result])).ok()?;
+    let sequencing = reduce_with(context, &Term::apply(monad, [result.clone()])).ok()?;
 
     Some(zonk_solved_term_metas(context, &sequencing))
 }

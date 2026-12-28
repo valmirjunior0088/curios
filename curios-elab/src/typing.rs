@@ -1262,12 +1262,22 @@ impl Context<'_> {
                 }
 
                 let survivors = self.take_parked();
-                if waits_on_a_refused_witness(self, &survivors) {
-                    return Err(Error::Poisoned);
-                }
+                // Which report the survivors get is a report's own question, asked on a budget of its own: one that ran out may have hidden a better one, which the report told in its place says ([`Error::ran_out`]).
+                let (unread, unread_ran_out) = self.aside_whole(|context| {
+                    let unread = match waits_on_a_refused_witness(context, &survivors) {
+                        true => Err(Error::Poisoned),
+                        false => unread_arguments(context, &survivors),
+                    };
+
+                    (unread, context.is_spent())
+                });
+                let mut unread = unread?;
                 let held = held_to_a_domain(self, &survivors);
-                let mut unread = unread_arguments(self, &survivors)?;
-                let mut escape = escape_told(self, &survivors, &held);
+                let (mut escape, escape_ran_out) = escape_told(self, &survivors, &held);
+                let told = |error: Error, ran_out: bool| match ran_out {
+                    true => error.ran_out(),
+                    false => error,
+                };
                 for parked in survivors {
                     let ParkedProblem {
                         work,
@@ -1296,7 +1306,7 @@ impl Context<'_> {
                         return Err(unread.swap_remove(at).1);
                     }
                     if let Some(escape) = escape.take() {
-                        return Err(escape);
+                        return Err(told(escape, unread_ran_out));
                     }
                     let refused = match work {
                         ParkedWork::Conversion {
@@ -1383,6 +1393,7 @@ impl Context<'_> {
                         // A bound that never came to truth is its hole's to report: zonk names the binder and the bound, which is the report such a hole gets whether or not it was ever parked.
                         ParkedWork::Discharge { .. } => continue,
                     };
+                    let refused = told(refused, unread_ran_out || escape_ran_out);
                     return Err(told_where_it_waited(self, refused, &parked_origin, &frames));
                 }
                 return Ok(());
@@ -1393,14 +1404,14 @@ impl Context<'_> {
 
 /// The first of the conversions `survivors` that a solution carrying a binder out of its scope left undecided, told as that ([`escape_of`]), whichever survivor the drain meets first: a dictionary or a type beside it waits on what it would have solved. A conversion written goals hold up is theirs to report, and one held up by a lambda's parameter nothing typed is that parameter's, `held` being what those wait on ([`held_to_a_domain`]).
 ///
-/// Asked on an allowance of its own ([`ESCAPE_ALLOWANCE`]): a report that spent the declaration's budget asking would tell a spent budget in place of what is wrong. A question that runs out, or that reduction refuses, tells nothing, and what survived is told as undecided, which it is.
+/// Asked on an allowance of its own ([`ESCAPE_ALLOWANCE`]): a report that spent the declaration's budget asking would tell a spent budget in place of what is wrong. A question that runs out, or that reduction refuses, tells nothing, and what survived is told as undecided, which it is; whether one ran out is answered beside it, for that report to say.
 fn escape_told(
     context: &mut Context,
     survivors: &[ParkedProblem],
     held: &BTreeSet<MetavarId>,
-) -> Option<Error> {
+) -> (Option<Error>, bool) {
     context.aside(ESCAPE_ALLOWANCE, |context| {
-        survivors.iter().find_map(|parked| {
+        let escape = survivors.iter().find_map(|parked| {
             let ParkedWork::Conversion { problem, .. } = &parked.work else {
                 return None;
             };
@@ -1422,7 +1433,9 @@ fn escape_told(
                 &parked.origin,
                 &parked.frames,
             ))
-        })
+        });
+
+        (escape, context.is_spent())
     })
 }
 

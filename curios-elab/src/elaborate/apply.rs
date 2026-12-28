@@ -94,7 +94,7 @@ pub fn elaborate_func_type_sized(
 
 /// What refuses the entry `cursor` stands at, whose type `domain` was refused with `error`: that it reads a dictionary written after it, where the type checks once the entries after it are in scope as far as one of its `use` members, and `error` otherwise.
 ///
-/// Asked as a report asks ([`Context::reporting`], [`Context::asking`]), so nothing it tries is left behind. An oracle holds no type to its privacy, so a type that checks there with nothing added was refused for another reason.
+/// Asked as a report asks ([`Context::reporting`], [`Context::asking`]), so nothing it tries is left behind, and an asking that ran out before it found a premise is said beside `error` ([`Error::ran_out`]). An oracle holds no type to its privacy, so a type that checks there with nothing added was refused for another reason.
 pub fn refused_entry<B: Bound<Lowered>>(
     context: &mut Context,
     domain: &Lowered,
@@ -106,8 +106,8 @@ pub fn refused_entry<B: Bound<Lowered>>(
         return error;
     }
 
-    let answering = context.reporting(|context| {
-        context.asking(|context| {
+    let (answering, ran_out) = context.reporting(|context| {
+        let answering = context.asking(|context| {
             context.with_frame(|context| {
                 let is_sort = |context: &mut Context, domain: &Lowered| {
                     context.with_oracle(|context| check_is_sort(context, domain))
@@ -136,11 +136,14 @@ pub fn refused_entry<B: Bound<Lowered>>(
 
                 Ok(None)
             })
-        })
+        });
+
+        (answering, context.is_spent())
     });
 
     match answering {
         Ok(Some(premise)) => Error::premise_written_after(premise).at_opt(domain.extent()),
+        Ok(None) | Err(_) if ran_out => error.ran_out(),
         Ok(None) | Err(_) => error,
     }
 }
@@ -158,10 +161,13 @@ pub fn check_witness_domain(context: &mut Context, domain: &Term) -> Result<(), 
         return Ok(());
     }
 
-    // Only a hint: a sort that cannot be computed must not hide the refusal it decorates.
-    let proposition = is_prop(context, domain).unwrap_or(false);
-    let found = zonk_solved_term_metas(context, domain);
-    Err(Error::use_parameter_not_a_concept(found, proposition).at_opt(domain.extent()))
+    Err(pending(context, [domain], |reporting, [found]| {
+        // Only a hint: a sort that cannot be computed must not hide the refusal it decorates.
+        let proposition = is_prop(reporting, &found).unwrap_or(false);
+
+        Error::use_parameter_not_a_concept(found, proposition)
+    })
+    .at_opt(domain.extent()))
 }
 
 /// Where each slot of a call sits among the slots of its own kind — the position a report names it by, whether it was written or filled: "its 2nd 'use' premise". Every slot a walk visits passes through [`SlotPositions::next`] in telescope order.

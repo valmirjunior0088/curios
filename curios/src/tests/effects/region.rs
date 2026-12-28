@@ -349,6 +349,42 @@ fn a_region_that_is_no_monad_is_told_the_result_to_write() {
     }
 }
 
+/// The result that would sequence a `!` is read off the action's type, and where that takes too long to compute the report says that it ran out, and tells none.
+#[test]
+fn a_result_to_write_that_was_not_computed_is_said_to_be_left_out() {
+    let report = |rounds: &str| {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Option, Str}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let Act(n: Nat) -> Type => match n | 0 => Option(Nat) | _ + 1 => Nat end;
+            let f(a: Act(slow(${rounds}))) -> Str =>
+                let n = a!;
+                "";
+            /std/print("")
+            "#,
+            rounds
+        );
+        typecheck_within(3_000_000, &source).expect_err("the region is refused")
+    };
+    let told = "one whose result is `Option(Str)` sequences this one";
+    let ran_out = "this report ran out of its budget, and may leave something out";
+
+    let computed = report("3");
+    assert!(
+        computed.contains(told) && !computed.contains(ran_out),
+        "{computed}"
+    );
+    let uncomputed = report("100000000");
+    assert!(
+        uncomputed.contains("not a monad")
+            && uncomputed.contains(ran_out)
+            && !uncomputed.contains("one whose result is")
+            && !uncomputed.contains("budget spent"),
+        "{uncomputed}"
+    );
+}
+
 /// A result is told where its author wrote it beside the function: a definition's, one a `let` states, and one an arm of its body specializes, told as it is written. It is told of no function whose result is another's to fix, one handed to a call, held by a structure or a witness, or stated under a name that stands for its type, nor of one that answers a type, whose readers read a type there.
 #[test]
 fn a_result_is_told_to_the_author_who_wrote_it_alone() {

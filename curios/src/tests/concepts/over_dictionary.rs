@@ -790,6 +790,42 @@ fn a_type_asked_again_reads_each_occurrence_of_a_name_by_itself() {
     }
 }
 
+// The entries between a refused type and the premise it needs are checked to find that premise, and where one takes too long the refusal says that its report ran out, and names no premise.
+#[test]
+fn a_later_premise_that_was_not_reached_is_said_to_be_left_out() {
+    let report = |rounds: &str| {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Eq, print}
+            use /std/ops/{Eql}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let Dear(n: Nat, _p: Eq()(slow(n), 0)) -> Type => Nat;
+            let f(@A: Type, a: A, b: A, h: Holds(a == b), d: Dear(${rounds}, Eq/refl()), use Eql(A)) -> Nat => 0;
+            print("ok")
+            "#,
+            rounds
+        );
+        typecheck_within(3_000_000, &source).expect_err("the type is refused")
+    };
+    let told = "premise written after its use";
+    let ran_out = "this report ran out of its budget, and may leave something out";
+
+    let reached = report("3");
+    assert!(
+        reached.contains(told) && !reached.contains(ran_out),
+        "{reached}"
+    );
+    let unreached = report("100000000");
+    assert!(
+        unreached.contains("no witness")
+            && unreached.contains(ran_out)
+            && !unreached.contains(told)
+            && !unreached.contains("budget spent"),
+        "{unreached}"
+    );
+}
+
 // A type asked whether a later premise would let it check resolves each witness where it stands: a comparison under a `use` member of its own says nothing of the same comparison beside it, whichever of the two is written first.
 #[test]
 fn a_type_asked_again_resolves_each_witness_in_the_scope_it_stands_in() {
