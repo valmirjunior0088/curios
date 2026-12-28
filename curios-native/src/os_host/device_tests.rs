@@ -988,7 +988,7 @@ fn an_entry_gone_meanwhile_stops_a_listing_and_no_removal() {
     }
 }
 
-/// A symbolic link handed to a removal is removed as itself, whatever it leads to, and so is a file. Either written with a slash at its end is said to be no directory, and nothing goes: neither the link nor what the directory it leads to holds. A directory written so is removed as one written without.
+/// A symbolic link handed to a removal is removed as itself, whatever it leads to, and so is a file. Either written with a slash at its end is said to be no directory, and nothing goes: neither the link nor what the directory it leads to holds. A directory written so is removed as one written without. A removal of an empty directory alone refuses a link however it is written, one to an empty directory among them, which a system that follows the slash would remove in the link's place.
 #[test]
 fn a_removal_handed_a_link_removes_the_link_and_follows_it_by_no_spelling() {
     let host = OsHost::with_args(vec![]);
@@ -996,11 +996,21 @@ fn a_removal_handed_a_link_removes_the_link_and_follows_it_by_no_spelling() {
     std::fs::create_dir_all(dir.join("outside")).expect("a directory beside the link");
     std::fs::write(dir.join("outside/kept"), b"x").expect("a file in it");
     unix::fs::symlink("outside", dir.join("link")).expect("a link to it");
-    let remove = |name: &str| {
+    std::fs::create_dir(dir.join("empty")).expect("an empty directory beside them");
+    unix::fs::symlink("empty", dir.join("bare")).expect("a link to it");
+    let removal = |name: &str, whole: bool| {
         let path = [dir.as_os_str().as_bytes(), b"/", name.as_bytes()].concat();
-        host.dir_remove(path.into(), true).come(&host)
+        host.dir_remove(path.into(), whole).come(&host)
     };
+    let remove = |name: &str| removal(name, true);
     let refused = || Err(Failure::NotDirectory.into());
+
+    for name in ["bare", "bare/", "bare//"] {
+        assert_eq!(removal(name, false), refused(), "{name}");
+    }
+    assert!(dir.join("bare").is_symlink() && dir.join("empty").is_dir());
+    assert_eq!(removal("empty/", false), Ok(()));
+    assert!(!dir.join("empty").exists());
 
     assert_eq!(remove("link/"), refused());
     assert_eq!(remove("link//"), refused());

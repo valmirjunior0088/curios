@@ -2149,11 +2149,37 @@ fn names_in(path: &[u8]) -> Result<Vec<Box<[u8]>>, TreeFailure> {
     Ok(names)
 }
 
-/// Remove the directory at `path`, which holds nothing.
-fn remove_empty(path: &[u8]) -> Result<(), TreeFailure> {
+/// The name a removal of `path` asks the system by, without the slashes behind it, or why `path` is not removed ([`a_removal`]).
+///
+/// **No link is followed, however it is written.** A system takes a link with a slash behind it for the directory it leads to: it opens that even where it is told to follow none, so a walk would empty it, and macOS removes it by that name where it is empty, and leaves the link. So what is at `path` is asked for without the slash, which says only that a directory is meant, and is refused where none is there.
+fn removed_as(path: &[u8]) -> Result<&[u8], TreeFailure> {
     a_removal(path)?;
 
-    Ok(std::fs::remove_dir(path_of(path)?).map_err(failure_from_error)?)
+    let named = path
+        .iter()
+        .rposition(|&byte| byte != b'/')
+        .map_or(path, |last| &path[..=last]);
+
+    if named.len() < path.len() {
+        let there = rustix::fs::statat(
+            rustix::fs::CWD,
+            named,
+            rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+        )
+        .map_err(at_the_root)?;
+        if rustix::fs::FileType::from_raw_mode(there.st_mode) != rustix::fs::FileType::Directory {
+            return Err(Failure::NotDirectory.into());
+        }
+    }
+
+    Ok(named)
+}
+
+/// Remove the directory at `path`, which holds nothing, by the name [`removed_as`] answers.
+fn remove_empty(path: &[u8]) -> Result<(), TreeFailure> {
+    let named = removed_as(path)?;
+
+    Ok(std::fs::remove_dir(path_of(named)?).map_err(failure_from_error)?)
 }
 
 impl HostOps for OsHost {
@@ -3215,28 +3241,10 @@ fn removed(directory: impl AsFd, name: &[u8]) -> rustix::io::Result<bool> {
     }
 }
 
-/// Remove what is at `path`, a directory with everything it holds. Each entry is removed from the directory it was found in, where a removal by names would ask a name twice and another process could exchange it for a link in between. The standard library's `remove_dir_all` walks alike, and says nothing of the entry that stopped it.
-///
-/// **No link is followed, however it is written.** The system takes a link with a slash behind it for the directory it leads to, and opens that even where it is told to follow none: a walk would empty it, and Linux then refuse to remove the link by that name. So what is at `path` is asked for without the slash, which says only that a directory is meant, and is refused where none is there.
+/// Remove what is at `path`, by the name [`removed_as`] answers, a directory with everything it holds. Each entry is removed from the directory it was found in, where a removal by names would ask a name twice and another process could exchange it for a link in between. The standard library's `remove_dir_all` walks alike, and says nothing of the entry that stopped it.
 fn remove_tree(path: &[u8], told: &Told) -> Result<Option<()>, TreeFailure> {
-    a_removal(path)?;
+    let named = removed_as(path)?;
 
-    let named = path
-        .iter()
-        .rposition(|&byte| byte != b'/')
-        .map_or(path, |last| &path[..=last]);
-
-    if named.len() < path.len() {
-        let there = rustix::fs::statat(
-            rustix::fs::CWD,
-            named,
-            rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
-        )
-        .map_err(at_the_root)?;
-        if rustix::fs::FileType::from_raw_mode(there.st_mode) != rustix::fs::FileType::Directory {
-            return Err(Failure::NotDirectory.into());
-        }
-    }
     if removed(rustix::fs::CWD, named).map_err(at_the_root)? {
         return Ok(Some(()));
     }
