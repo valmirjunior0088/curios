@@ -1624,8 +1624,8 @@ fn an_arm_a_value_is_known_not_at_is_left_unwritten() {
         ("/named", "let some(y) = q; y", "let none() = q; 1"),
         (
             "/solved",
-            "            let refl() = e;\n            let some(y) = o;",
-            "            let some(y) = o;",
+            "            let refl() = e;\n            let some(y) = o;\n            y;",
+            "            let refl() = e;\n            let none() = o;\n            1;",
         ),
         (
             "/inside",
@@ -1660,9 +1660,9 @@ fn an_arm_a_value_is_known_not_at_is_left_unwritten() {
     }
 }
 
-// What a catch-all leaves is which cases a value is not at, and is read by no match: the arm of the case left out before it is still to be written. So is one a fact in scope rules out by an equation alone. The controls write it.
+// What a catch-all leaves is which cases a value is not at, and is read by no match: the arm of the case left out before it is still to be written, as the control writes it. An equation in scope says which case a value is at, and the arms of the others are left out; one that says nothing of the value leaves each to be written.
 #[test]
-fn a_case_a_catch_all_or_an_equation_leaves_out_is_still_written() {
+fn a_case_a_catch_all_leaves_out_is_still_written_and_one_an_equation_rules_out_is_not() {
     let program = control(
         r#"
         use /std/{Nat, Option, Eq, print}
@@ -1673,7 +1673,7 @@ fn a_case_a_catch_all_or_an_equation_leaves_out_is_still_written() {
             match t | red() => 0 | _ => match t | red() => 9 | green() => 1 | blue(n) => n end end;
 
         def fact(o: Option(Nat), _: Eq()(o, Option/some(3))) -> Nat =>
-            match o | some(y) => y | none() => 9 end;
+            match o | some(y) => y end;
 
         print(Nat/to_str(past(Three/blue(4)) + fact(Option/some(3), Eq/refl())))
         "#,
@@ -1682,10 +1682,7 @@ fn a_case_a_catch_all_or_an_equation_leaves_out_is_still_written() {
 
     for (at, edit) in [
         ("/past", (" red() => 9 |", "")),
-        (
-            "/fact",
-            ("| some(y) => y | none() => 9 end", "| some(y) => y end"),
-        ),
+        ("/fact", ("_: Eq()(o, Option/some(3))", "_: Eq()(o, o)")),
     ] {
         program.refused(&[edit]).by_elaborator_in(
             at,

@@ -34,13 +34,15 @@
 //!
 //! A proof a later condition holds is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), so the condition stands by itself. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well.
 //!
+//! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any.
+//!
 //! **It answers a proof or leaves the refusal as it was found.** So does what names a member of the recursion it is asked in, and what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
         Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Stated, Trivial, case_of,
-        eliminate, entail, equation_of, one_arm, qed, reflexivity_of, rewritten, stated, submit,
-        submit_function, trivially_inhabited, unfoldings,
+        eliminate, entail, equation_of, holds, one_arm, qed, reflexivity_of, rewritten, stated,
+        submit, submit_inferred, trivially_inhabited, unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, PartAtType, children, elaborate, is_prop, reduce_with,
@@ -90,8 +92,8 @@ pub fn from_hypotheses(
     bound: &Term,
     mut unread: HashSet<Free>,
 ) -> Result<Option<Result<Term, Again>>, Error> {
-    let in_an_arm = context.visible_scrutinee_entries().next().is_some();
-    if !in_an_arm && (unread.is_empty() || context.asking_again()) {
+    // Asked again for the asking under way, a bound would be read off the same scope.
+    if context.is_on_hypotheses() {
         return Ok(None);
     }
     let frames = context.hold_frames();
@@ -109,6 +111,10 @@ pub fn from_hypotheses(
         }
         let equations = in_force(context);
         let locals = locals(context)?;
+        let held = any_equation(context, &locals)?;
+        if !in_an_arm && !held && unread.is_empty() {
+            return Ok(None);
+        }
         let ask = |context: &mut Context, facts: &[Fact], parts: bool, unread: &HashSet<Free>| {
             let asked = context.standing_on_nothing(|context| {
                 context.with_frame(|context| {
@@ -158,7 +164,7 @@ pub fn from_hypotheses(
             })?;
         }
 
-        if in_an_arm {
+        if in_an_arm || held {
             match bearing_first(context, &facts, &HashSet::new())? {
                 Ok(proof) => return Ok(Some(proof)),
                 Err(left) => unread.extend(left),
@@ -321,8 +327,23 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
     Ok(locals)
 }
 
+/// Whether one of `locals` is held at an equation.
+fn any_equation(context: &mut Context, locals: &[(Free, Term)]) -> Result<bool, Error> {
+    let family = Global::Authored(context.syntax().equality.family.qualifier());
+    for (_, type_) in locals {
+        let reduced = reduce_with(context, type_)?;
+        if equation_of(family, &reduced).is_some() {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
 /// What the function takes: the locals, each proof put for a variable, and each fact.
 struct Hypotheses<'f> {
+    /// The parameters that are the scope's locals.
+    held: Vec<Free>,
     /// What was recorded where the asking began: what it elaborates on the way to the function is no part of the program but where the function holds it.
     recorded: usize,
     /// The frames the bound stands on, where the function is applied.
@@ -368,6 +389,7 @@ impl<'f> Hypotheses<'f> {
         recorded: usize,
     ) -> Result<Self, Error> {
         let mut hypotheses = Self {
+            held: locals.iter().map(|(name, _)| *name).collect(),
             recorded,
             around,
             parameters: Vec::new(),
@@ -405,7 +427,12 @@ impl<'f> Hypotheses<'f> {
         if !unread.is_empty() && !self.tell_conditions(context, unread)? {
             return Ok(Err(HashSet::new()));
         }
-        let (proof, left) = match self.proved(context, &bound)? {
+        // With no fact of an arm's, and nothing told, it is the question that was refused.
+        let refused = match facts.is_empty() && unread.is_empty() {
+            true => Err(HashSet::new()),
+            false => self.proved(context, &bound)?,
+        };
+        let (proof, left) = match refused {
             Ok(proof) => (Some(proof), HashSet::new()),
             Err(left) => (self.by_rewriting(context, &bound, parts)?, left),
         };
@@ -609,16 +636,81 @@ impl<'f> Hypotheses<'f> {
         if taken.is_empty() {
             taken = self.take_apart(context, &mut equations, &mut facts, &mut next)?;
         }
-        if taken.is_empty() {
-            return Ok(None);
-        }
-        while !taken.is_empty() {
-            facts.append(&mut taken);
-            self.rewrite(context, &mut equations, &mut facts)?;
-            taken = self.take_apart(context, &mut equations, &mut facts, &mut next)?;
+        if !taken.is_empty() {
+            self.read_parts(context, &mut equations, &mut facts, &mut next, taken)?;
+            if let Some(proof) = self.proved_once_rewritten(context, &equations, &facts, bound)? {
+                return Ok(Some(proof));
+            }
         }
 
+        if !self.take_held(context, &mut equations, &mut facts, &mut next)? {
+            return Ok(None);
+        }
+        self.rewrite(context, &mut equations, &mut facts)?;
+        let taken = self.take_apart(context, &mut equations, &mut facts, &mut next)?;
+        self.read_parts(context, &mut equations, &mut facts, &mut next, taken)?;
+
         self.proved_once_rewritten(context, &equations, &facts, bound)
+    }
+
+    /// Add `taken`, parts of values `facts` equate, to them, each rewritten by the rest and the rest by it, and so on with the parts of what that comes to.
+    fn read_parts(
+        &mut self,
+        context: &mut Context,
+        equations: &mut Vec<Equation>,
+        facts: &mut Vec<Stated>,
+        next: &mut usize,
+        mut taken: Vec<Stated>,
+    ) -> Result<(), Error> {
+        while !taken.is_empty() {
+            facts.append(&mut taken);
+            self.rewrite(context, equations, facts)?;
+            taken = self.take_apart(context, equations, facts, next)?;
+        }
+
+        Ok(())
+    }
+
+    /// Add what the scope holds as a proof to `facts`, and say whether an equation is among it: each equation, told to `equations`, and each other proposition that one of those replaces a term of. An equation is brought to its form and so is whatever names what it replaces: under `g(x) = g(y)` a claim `F(g(x))` may stand as it is, and it is the fact `F(g(y))` that has to move.
+    fn take_held(
+        &mut self,
+        context: &mut Context,
+        equations: &mut Vec<Equation>,
+        facts: &mut Vec<Stated>,
+        next: &mut usize,
+    ) -> Result<bool, Error> {
+        let mut others = Vec::new();
+        let mut any = false;
+        let held = self
+            .parameters
+            .iter()
+            .filter(|known| self.held.contains(&known.binder))
+            .map(|known| (known.binder, known.type_.clone()))
+            .collect::<Vec<_>>();
+        for (binder, statement) in held {
+            let fact = Stated {
+                of: *next,
+                statement,
+                proof: Term::free_var(&binder),
+                left: REWRITES,
+                apart: false,
+            };
+            *next += 1;
+            if fact.equates_values(context)? {
+                tells(context, equations, &fact)?;
+                facts.push(fact);
+                any = true;
+            } else if is_prop(context, &fact.statement)? {
+                others.push(fact);
+            }
+        }
+        facts.extend(others.into_iter().filter(|fact| {
+            equations
+                .iter()
+                .any(|equation| holds(&fact.statement, &equation.side))
+        }));
+
+        Ok(any)
     }
 
     /// Each of `facts` rewritten by the others' `equations`. What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to. One taken apart is left as it is: it is no equation, its side being a value, and what it says its parts do.
@@ -878,7 +970,7 @@ impl<'f> Hypotheses<'f> {
             return Ok(None);
         }
         context.truncate_checked(self.recorded);
-        let checked = submit_function(context, &embed(&function))?;
+        let checked = submit_inferred(context, &embed(&function))?;
 
         Ok(checked.map(|function| {
             Term::apply(

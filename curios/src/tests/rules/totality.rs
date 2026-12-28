@@ -749,6 +749,7 @@ const A_LAW_THROUGH_ITS_OWN_WITNESS: &str = r#"
     concept Same(A : Type) : Type {
         same(A, A) -> Bool,
         sound(a : A, b : A, h : Bool/Holds(same(a, b))) -> Eq()(a, b),
+        itself(a : A) -> Bool/Holds(same(a, a)),
     }
     induct Tree : Type
     | leaf()
@@ -771,6 +772,11 @@ const A_LAW_THROUGH_ITS_OWN_WITNESS: &str = r#"
                     match left | refl() => match right | refl() => Eq/refl() end end
                 end
             end,
+        itself(a) =>
+            match a
+            | leaf() => Eq/refl()
+            | node(l, r) => Bool/and/both(Same/same(l, l), Same/same(r, r), Same/itself(l), Same/itself(r))
+            end,
     }
     def t : Tree = Tree/node(Tree/leaf(), Tree/leaf());
     print(Show/show(Same/same(t, t)))
@@ -782,6 +788,7 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
     concept Same(A : Type) : Type {
         same(A, A) -> Bool,
         sound(a : A, b : A, h : Bool/Holds(same(a, b))) -> Eq()(a, b),
+        itself(a : A) -> Bool/Holds(same(a, a)),
     }
     def list_same(@A : Type, use Same(A), a : List(A), b : List(A)) -> Bool =>
         match (a, b)
@@ -800,9 +807,15 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
                 match head | refl() => match tail | refl() => Eq/refl() end end
             end
         end;
+    def list_itself(@A : Type, use Same(A), a : List(A)) -> Bool/Holds(list_same(a, a)) =>
+        match a
+        | [] => Eq/refl()
+        | [x, ..xs] => Bool/and/both(Same/same(x, x), list_same(xs, xs), Same/itself(x), list_itself(xs))
+        end;
     satisfy (@A : Type, use Same(A)) -> Same(List(A)) {
         same = list_same,
         sound = list_sound,
+        itself = list_itself,
     }
     induct Rose : Type
     | node(List(Rose))
@@ -818,12 +831,15 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
                     match inner | refl() => Eq/refl() end
                 end
             end,
+        itself(a) => match a | node(xs) => Same/itself(xs) end,
     }
     def r : Rose = Rose/node([Rose/node([])]);
     print(Show/show(Same/same(r, r)))
     "#;
 
 /// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed, so the witness does not descend, and no value of the law's equation is found for it.
+///
+/// The concept states a law no trivial value satisfies, that everything is the same as itself: a recursion not shown to end stands where its type has a value, and a `same` that answers `false` alone is one of the other law's.
 #[test]
 fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     for (source, at, edits) in [
@@ -832,20 +848,16 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
             "/witness~/Same(/Tree)",
             vec![
                 (
-                    "Same/same(l, m) && Same/same(r, s) | _ => false",
-                    "Same/same(a, b) | _ => false",
+                    "match a\n            | leaf() => match b | leaf() => true | _ => false end\n            | node(l, r) => match b | node(m, s) => Same/same(l, m) && Same/same(r, s) | _ => false end\n            end",
+                    "Same/same(a, b)",
                 ),
                 (
-                    "let left : Eq()(l, m) = Same/sound(l, m, Bool/and/first(Same/same(l, m), Same/same(r, s), h));\n",
-                    "",
-                ),
-                (
-                    "let right : Eq()(r, s) = Same/sound(r, s, Bool/and/second(Same/same(l, m), Same/same(r, s), h));\n",
-                    "",
-                ),
-                (
-                    "match left | refl() => match right | refl() => Eq/refl() end end",
+                    "match a\n            | leaf() => match b | leaf() => Eq/refl() end\n            | node(l, r) =>\n                match b\n                | node(m, s) =>\n                    let left : Eq()(l, m) = Same/sound(l, m, Bool/and/first(Same/same(l, m), Same/same(r, s), h));\n                    let right : Eq()(r, s) = Same/sound(r, s, Bool/and/second(Same/same(l, m), Same/same(r, s), h));\n                    match left | refl() => match right | refl() => Eq/refl() end end\n                end\n            end",
                     "Same/sound(a, b, h)",
+                ),
+                (
+                    "match a\n            | leaf() => Eq/refl()\n            | node(l, r) => Bool/and/both(Same/same(l, l), Same/same(r, r), Same/itself(l), Same/itself(r))\n            end",
+                    "Same/itself(a)",
                 ),
             ],
         ),
@@ -856,6 +868,10 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
                 (
                     "same(a, b) => match a | node(xs) => match b | node(ys) => Same/same(xs, ys) end end,",
                     "same(a, b) => Same/same(a, b),",
+                ),
+                (
+                    "match a | node(xs) => Same/itself(xs) end",
+                    "Same/itself(a)",
                 ),
                 ("let inner : Eq()(xs, ys) = Same/sound(xs, ys, h);\n", ""),
                 (

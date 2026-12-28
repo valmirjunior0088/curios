@@ -81,6 +81,11 @@ impl Spend {
         Self::part(self.budget)
     }
 
+    /// Whether what is left of them is being drawn on.
+    pub fn is_asked_again(&self) -> bool {
+        self.again.is_none()
+    }
+
     /// What is left of them, to be drawn on while a bound is asked again and handed back after ([`Spend::asked_again`]).
     pub fn take_again(&mut self) -> Self {
         *self

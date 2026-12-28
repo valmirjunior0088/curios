@@ -4,23 +4,29 @@
 //! ((side: Option(Nat), equal: Eq()(g(y), side), held: Holds(fits(g(y)))) -> Holds(fits(side)) => match equal | refl() => held end)(some(x), e, h)
 //! ```
 //!
-//! **An equation is read one way, from the term it is recorded under to what it says that term is**, and a statement is rewritten until none applies or [`REWRITES`] have been made of it: an equation whose case holds what it matched would never end.
+//! **An equation is read one way, from the term it replaces to what it puts for it** ([`Stated::equation`]), an arm's from what it matched to its case, and a statement is rewritten until none applies or [`REWRITES`] have been made of it: an equation whose case holds what it matched would never end.
 //!
 //! **What stands nowhere in a statement as it is written is looked for in what each call of it computes to** ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says nothing of `p.age` in the call. A match on an equation looks for its side in its goal by the same question.
 //!
 //! **A rewrite that does not check is not made.** A place whose type holds the term rewritten is stated of it alone, as the type of an argument after it may be, so the function that carries the proof is checked here and the statement left as it was where it is refused. A refusal of a statement that does make sense of any value is a mistake of what is written here, and is noted as one.
 
 use {
-    super::{converted, equation_of, global, judged, stated, submit},
+    super::{converted, equation_of, global, in_scope, judged, stated, submit, submit_inferred},
     crate::{
         Context, Error, Mode, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
         zonk_solved_term_metas,
     },
     curios_analysis::another_case,
-    curios_common::Plicity,
-    curios_core::{Apply, Atom, Bound, Build, Free, Global, Subterm, Term, Variant, value_former},
+    curios_common::{Plicity, recurse},
+    curios_core::{
+        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Nat, Subterm, Term, Variant,
+        value_former,
+    },
     curios_surface::{Lowered, embed},
-    std::collections::HashSet,
+    std::{
+        cmp::Ordering,
+        collections::{HashMap, HashSet},
+    },
 };
 
 /// How many rewrites are made of one statement, over all it comes to.
@@ -65,26 +71,54 @@ pub struct Stated {
 }
 
 impl Stated {
-    /// The equation the fact has come to, its side as it reduces, or `None` where that side is a value or closed: a value put for another says nothing a statement is rewritten by.
+    /// The equation the fact has come to, in the one form an equation is read in: what is replaced on the left, and what replaces it on the right. `None` where it states none, or none a statement is rewritten by: of two proofs, which are one value, of two values, and of a term with itself.
+    ///
+    /// **Which side is replaced is a matter of the two sides alone** ([`turned`]), so an equation and the same one written the other way round are one. Where it is the right one, the proof is turned here by the symmetry of equality, once, and no reader after this asks which way round it is.
     pub fn equation(&self, context: &mut Context) -> Result<Option<Equation>, Error> {
         let reduced = reduce_with(context, &self.statement)?;
         let family = Global::Authored(context.syntax().equality.family.qualifier());
-        let Some([carrier, side, case]) = equation_of(family, &reduced) else {
+        let Some([carrier, left, right]) = equation_of(family, &reduced) else {
             return Ok(None);
         };
-        let side = reduce_with(context, side)?;
-        if value_or_closed(&side) {
+        if is_prop(context, carrier)? {
             return Ok(None);
         }
+        let (from, to) = (reduce_with(context, left)?, reduce_with(context, right)?);
+        let Some(turned) = turned(&from, &to) else {
+            return Ok(None);
+        };
+        if !turned {
+            return Ok(Some(Equation {
+                of: self.of,
+                carrier: carrier.clone(),
+                side: left.clone(),
+                computed: from,
+                case: right.clone(),
+                proof: self.proof.clone(),
+            }));
+        }
+        let sym = context.syntax().equality.sym;
+        if !in_scope(context, &[sym]) {
+            return Ok(None);
+        }
+        let written = Lowered::apply(global(sym), [embed(&self.proof)]);
 
-        Ok(Some(Equation {
+        Ok(submit_inferred(context, &written)?.map(|proof| Equation {
             of: self.of,
             carrier: carrier.clone(),
-            computed: side.clone(),
-            side,
-            case: case.clone(),
-            proof: self.proof.clone(),
+            side: right.clone(),
+            computed: to,
+            case: left.clone(),
+            proof: zonk_solved_term_metas(context, &proof),
         }))
+    }
+
+    /// Whether the fact equates two values that are no proofs: what it says of them is told by its equation, by their parts, or by their being of two cases.
+    pub fn equates_values(&self, context: &mut Context) -> Result<bool, Error> {
+        Ok(match self.sides(context)? {
+            Some([carrier, ..]) => !is_prop(context, &carrier)?,
+            None => false,
+        })
     }
 
     /// The parts of the two values the fact equates that are not one as written, where one constructor built both: `w` and `n`, of `some(n)` and `some(w)`, what an arm names ahead of what it is, so that an equation of the two puts the value for the name. None of two proofs, which are one value whatever each was built from.
@@ -357,6 +391,108 @@ fn met_in(
     }
 
     Ok(None)
+}
+
+/// Whether an equation of `left` and `right`, each as it computes, is read with `right` the side replaced, or `None` where neither is.
+///
+/// A value replaces and is never replaced, and what names no local is as good as one. Of two others the one that holds the other is replaced, since the rewrite would lead back to itself the other way round, and where neither does the one that comes after ([`order`]). Two it tells nothing between are no equation to rewrite by: read as each is written, two such equations would undo each other.
+fn turned(left: &Term, right: &Term) -> Option<bool> {
+    match (value_or_closed(left), value_or_closed(right)) {
+        (true, true) => None,
+        (true, false) => Some(true),
+        (false, true) => Some(false),
+        (false, false) => match (holds(left, right), holds(right, left)) {
+            (true, true) => None,
+            (true, false) => Some(false),
+            (false, true) => Some(true),
+            (false, false) => match order(left, right) {
+                Ordering::Less => Some(true),
+                Ordering::Equal => None,
+                Ordering::Greater => Some(false),
+            },
+        },
+    }
+}
+
+/// Which of two terms comes after the other: the larger, of two as large the one that does at the first place they differ, and of two names there the local bound later or the declaration later in the alphabet.
+///
+/// The order of Knuth and Bendix, over terms with no variable to put anything for: a local is a name here.
+///
+/// **It is read off what a program writes**, never off how a term is held or numbered beyond that, so an edit elsewhere turns no equation round; and what stands around two terms keeps it, `f(a)` coming after `f(b)` where `a` does after `b`, so two equations do not rewrite a statement back and forth. Two that differ in nothing it reads are left the way they are written.
+fn order(this: &Term, that: &Term) -> Ordering {
+    let sizes = [this, that].map(size);
+    if sizes[0] != sizes[1] {
+        return sizes[0].cmp(&sizes[1]);
+    }
+    match (&**this, &**that) {
+        (Subterm::Var(this), Subterm::Var(that)) => return this.as_free().cmp(&that.as_free()),
+        (Subterm::Instance(this), Subterm::Instance(that)) => return this.name.cmp(&that.name),
+        _ => {}
+    }
+    let (mine, theirs) = (children(this), children(that));
+    let parts = mine
+        .iter()
+        .zip(&theirs)
+        .filter(|(this, that)| this.hash_up_to_universes() != that.hash_up_to_universes())
+        .map(|(this, that)| recurse(|| order(this, that)))
+        .find(|order| order.is_ne());
+    if let Some(order) = parts {
+        return order;
+    }
+
+    mine.len()
+        .cmp(&theirs.len())
+        .then_with(|| match (&**this, &**that) {
+            (Subterm::Proj(this), Subterm::Proj(that)) => this.field.slot().cmp(&that.field.slot()),
+            (Subterm::Variant(this), Subterm::Variant(that)) => {
+                this.tag.as_string().cmp(&that.tag.as_string())
+            }
+            (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => match (this, that) {
+                (Intrinsic::Bool(this), Intrinsic::Bool(that)) => this.cmp(that),
+                (Intrinsic::Byte(this), Intrinsic::Byte(that)) => this.cmp(that),
+                (Intrinsic::Int(this), Intrinsic::Int(that)) => this.cmp(that),
+                (Intrinsic::Bytes(this), Intrinsic::Bytes(that)) => this.cmp(that),
+                (Intrinsic::Nat(Nat::Succ(this, _)), Intrinsic::Nat(Nat::Succ(that, _))) => {
+                    this.cmp(that)
+                }
+                _ => Ordering::Equal,
+            },
+            _ => Ordering::Equal,
+        })
+}
+
+/// How many nodes `term` is written with, each counted where it stands: a node two places share is written twice.
+fn size(term: &Term) -> u64 {
+    fn sized(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
+        if let Some(size) = known.get(&term.identity()) {
+            return *size;
+        }
+        let size = children(term).iter().fold(1, |size: u64, child| {
+            size.saturating_add(recurse(|| sized(child, known)))
+        });
+        known.insert(term.identity(), size);
+
+        size
+    }
+
+    sized(term, &mut HashMap::new())
+}
+
+/// Whether `part` stands in `term` as it is written, universe levels apart.
+pub fn holds(term: &Term, part: &Term) -> bool {
+    let wanted = part.hash_up_to_universes();
+    let mut read = HashSet::new();
+    let mut pending = vec![term.clone()];
+    while let Some(term) = pending.pop() {
+        if term.hash_up_to_universes() == wanted {
+            return true;
+        }
+        if read.insert(term.identity()) {
+            pending.extend(children(&term));
+        }
+    }
+
+    false
 }
 
 /// What `term` calls and with how many arguments, universe levels apart, where it is a call.

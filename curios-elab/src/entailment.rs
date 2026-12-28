@@ -1676,9 +1676,9 @@ fn submit(context: &mut Context, candidate: &Lowered, bound: &Term) -> Result<Op
     }
 }
 
-/// [`submit`], of a function whose type is read off it.
-fn submit_function(context: &mut Context, function: &Lowered) -> Result<Option<Term>, Error> {
-    let checked = judged(context, function, Mode::Infer)?;
+/// [`submit`], of a proof whose statement is read off it.
+fn submit_inferred(context: &mut Context, proof: &Lowered) -> Result<Option<Term>, Error> {
+    let checked = judged(context, proof, Mode::Infer)?;
 
     Ok(noting(context, checked))
 }

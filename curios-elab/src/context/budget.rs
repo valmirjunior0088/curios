@@ -167,6 +167,11 @@ impl<'s> Context<'s> {
         answered
     }
 
+    /// Whether a refused bound is being asked again where the context stands ([`Context::on_hypotheses`]).
+    pub(crate) fn is_on_hypotheses(&self) -> bool {
+        self.typing.spend.is_asked_again()
+    }
+
     /// The allowance a declaration has for asking its refused bounds again ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)).
     pub(crate) fn hypotheses_allowance(&self) -> u64 {
         self.typing.spend.allowance_again()

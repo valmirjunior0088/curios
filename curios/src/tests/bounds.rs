@@ -117,6 +117,12 @@ const ROWS: &[Row] = &[
         "o: Option(Nat), p: Holds(o == Option/none())",
         "Eq()(o, Option/none())",
     ),
+    // By an equation the scope holds, at a type that decides nothing, turned round, and under a function.
+    claim("T: Type, a: T, b: T, p: Eq()(b, a)", "Eq()(a, b)"),
+    claim(
+        "f: (Nat) -> Nat, r: Nat, s: Nat, e: Eq()(r, s), p: Holds(f(r) < 10)",
+        "Holds(f(s) < 10)",
+    ),
     // The same through a call: a bound the callee demands is the one the caller was handed.
     body(
         "f: (Nat) -> Bool, n: Nat, p: Holds(f(n)), needs: (m: Nat, @_: Holds(f(m))) -> Nat",
@@ -1246,9 +1252,9 @@ const CONTROLS: &[Row] = &[
         "{}",
         "match x < w && y < h | true => () | false => let _: Holds(w <= x) = prove(); () end",
     ),
-    // An equation no fact states; one only symmetry would reach, at a type that decides nothing; and one at `Flt`, whose comparison is no equality and has no laws, so the fact that it holds states no decision the law crosses.
+    // An equation no fact states; one between two others that an equation relates to a third alone, at a type that decides nothing; and one at `Flt`, whose comparison is no equality and has no laws, so the fact that it holds states no decision the law crosses.
     claim("a: Nat, b: Nat", "Eq()(a, b)"),
-    claim("T: Type, a: T, b: T, p: Eq()(b, a)", "Eq()(a, b)"),
+    claim("T: Type, a: T, b: T, c: T, p: Eq()(b, c)", "Eq()(a, b)"),
     claim(
         "x: /std/Flt, y: /std/Flt, p: Holds(/std/Flt/eql(x, y))",
         "Eq()(x, y)",
@@ -1376,9 +1382,9 @@ const CONTROLS: &[Row] = &[
     ),
     // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero.
     claim("a: Int", "Holds(Int/of_nat(Int/abs(a)) <= a)"),
-    // Rewriting under a function by an equation, which is congruence rather than arithmetic.
+    // Under a function, by an equation that says nothing of the argument the fact is at.
     claim(
-        "f: (Nat) -> Nat, r: Nat, s: Nat, e: Eq()(r, s), p: Holds(f(r) < 10)",
+        "f: (Nat) -> Nat, r: Nat, s: Nat, t: Nat, e: Eq()(r, s), p: Holds(f(t) < 10)",
         "Holds(f(s) < 10)",
     ),
     // One of several that holds, where one of them does not prove the bound: a value among them, and a range check's false arm with nothing said of its upper end; and one of two that the view reads nothing in, though the other proves it.
@@ -4794,6 +4800,152 @@ fn a_name_a_match_gives_a_part_is_kept_where_a_hypothesis_is_written_over_it() {
             "{order:?}: {refusal}"
         );
     }
+}
+
+/// The declarations the tests of an equation held as a proof are over: `Two`, a type that is no number, so that no test here is the search's over numbers.
+fn over_two(declared: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Bool, Option, Eq, Map, Str, prove}
+        use /std/Bool/{Holds, False}
+        induct Two: pub Type | one() | two() end
+        def other(t: Two) -> Two => match t | one() => Two/two() | two() => Two/one() end;
+        def pick(n: Nat) -> Two => match n | 0 => Two/one() | _ + 1 => Two/two() end;
+        ${declared}
+        /std/print("")
+        "#,
+        declared
+    )
+}
+
+/// Assert that each of `holds` is accepted and each of `fails` refused as a bound nothing discharged, or as an arm left out.
+fn assert_told_apart(holds: &[&str], fails: &[&str]) {
+    for declared in holds {
+        assert_eq!(typecheck(&over_two(declared)), Ok(()), "`{declared}`");
+    }
+    for declared in fails {
+        let refusal = error(&over_two(declared));
+        assert!(
+            (refusal.contains("undischarged bound") || refusal.contains("no arm matches"))
+                && !refusal.contains(DEFECT_LINE),
+            "`{declared}`: {refusal}"
+        );
+    }
+}
+
+/// An equation held as a proof is read as an arm's is, at a type that is no number: it carries a proposition from one side to the other, rules out an arm left out, and refutes where its two sides are two constructors.
+#[test]
+fn an_equation_held_as_a_proof_is_read_as_an_arms_is() {
+    assert_told_apart(
+        &[
+            "def f(g: (Nat) -> Two, n: Nat, F: (Two) -> Prop, z: F(Two/one()), e: Eq()(g(n), Two/one())) -> F(g(n)) => prove();",
+            "def f(e: Eq()(Two/one(), Two/two())) -> False => match prove(@False) end;",
+            "def f(e: Eq()(pick(0), Two/two())) -> False => match prove(@False) end;",
+            "def f(m: Map(Str, Nat), k: Str, v: Nat, e: Eq()(Map/try_get(m, k), Option/some(v))) -> Nat => match Map/try_get(m, k) | some(w) => w end;",
+            "def f(m: Map(Str, Nat), k: Str, v: Nat, e: Eq()(Map/try_get(m, k), Option/some(v))) -> Nat => match Map/try_get(m, k) | none() => 0 | some(w) => let _: Eq()(w, v) = prove(); w end;",
+            "def f(x: Two, y: Two, e: Eq()(Option/some(x), Option/some(y))) -> Eq()(x, y) => prove();",
+            "def f(g: (Nat) -> Two, n: Nat, m: Nat, F: (Two) -> Prop, z: F(Two/one()), e: Eq()(g(n), g(m))) -> Nat => match g(m) | one() => let _: F(g(n)) = prove(); 1 | two() => 0 end;",
+        ],
+        &[
+            "def f(g: (Nat) -> Two, n: Nat, F: (Two) -> Prop, z: F(Two/one()), e: Eq()(g(n), Two/two())) -> F(g(n)) => prove();",
+            "def f(e: Eq()(Two/one(), Two/one())) -> False => match prove(@False) end;",
+            "def f(m: Map(Str, Nat), k: Str, e: Eq()(Map/try_get(m, k), Option/none())) -> Nat => match Map/try_get(m, k) | some(w) => w end;",
+            "def f(m: Map(Str, Nat), k: Str, v: Nat, e: Eq()(Map/try_get(m, k), Option/some(v))) -> Nat => match Map/try_get(m, k) | none() => 0 | some(w) => let _: Eq()(w, v + 1) = prove(); w end;",
+            "def f(g: (Nat) -> Two, n: Nat, m: Nat, F: (Two) -> Prop, z: F(Two/one()), e: Eq()(g(n), g(m))) -> Nat => match g(m) | two() => let _: F(g(n)) = prove(); 1 | one() => 0 end;",
+        ],
+    );
+}
+
+/// Which way round a program writes an equation decides nothing: of a call and a value, of two calls, whichever of the two the claim and the fact are about, and held both ways at once.
+#[test]
+fn an_equation_is_read_alike_whichever_way_round_it_is_written() {
+    for equations in [
+        "h: Eq()(g(x), g(y))",
+        "h: Eq()(g(y), g(x))",
+        "h: Eq()(g(x), g(y)), i: Eq()(g(y), g(x))",
+        "h: Eq()(g(x), g(y)), i: Eq()(g(x), g(y))",
+    ] {
+        for [fact, claim] in [["x", "y"], ["y", "x"]] {
+            let program = |claim: &str| {
+                format!(
+                    "def f(g: (Two) -> Two, x: Two, y: Two, F: (Two) -> Prop, {equations}, w: F(g({fact}))) -> F({claim}) => prove();"
+                )
+            };
+            assert_told_apart(
+                &[&program(&format!("g({claim})"))],
+                &[&program(&format!("g(g({claim}))"))],
+            );
+        }
+    }
+    assert_told_apart(
+        &[
+            "def f(g: (Nat) -> Two, n: Nat, F: (Two) -> Prop, z: F(Two/one()), e: Eq()(Two/one(), g(n))) -> F(g(n)) => prove();",
+            "def f(g: (Nat) -> Option(Two), n: Nat, v: Two, e: Eq()(Option/some(v), g(n))) -> Nat => match g(n) | some(_) => 1 end;",
+            "def f(g: (Two) -> Two, x: Two, y: Two, u: Two, F: (Two) -> Prop, h: Eq()(g(x), g(y)), i: Eq()(g(u), g(y)), w: F(g(x))) -> F(g(u)) => prove();",
+            "def f(g: (Two) -> Two, p: (Two) -> Bool, x: Two, y: Two, h: Eq()(g(x), g(y)), w: Holds(p(g(x)))) -> Holds(p(g(y))) => prove();",
+        ],
+        &[
+            "def f(g: (Two) -> Two, p: (Two) -> Bool, x: Two, y: Two, h: Eq()(g(x), g(y)), w: Holds(p(g(x)))) -> Holds(p(g(other(y)))) => prove();",
+        ],
+    );
+}
+
+/// Two sides that are one call of two values a program writes, two numbers, two sums, two constructors or two truth values, are read one way however the equation is written, so one that states each way undoes nothing.
+#[test]
+fn an_equation_between_calls_of_two_values_is_read_one_way() {
+    for (of, one, two) in [
+        ("Nat", "1", "2"),
+        ("Nat", "9", "10"),
+        ("Nat", "n + 1", "n + 2"),
+        ("Two", "Two/one()", "Two/two()"),
+        ("Bool", "true", "false"),
+    ] {
+        let there = format!("h: Eq()(g({one}), g({two})), ");
+        let back = format!("i: Eq()(g({two}), g({one})), ");
+        for equations in [there.clone(), back.clone(), format!("{there}{back}")] {
+            let program = |fact: &str, claim: &str| {
+                format!(
+                    "def f(n: Nat, g: ({of}) -> Two, F: (Two) -> Prop, {equations}w: F(g({fact}))) -> F({claim}) => prove();"
+                )
+            };
+            assert_told_apart(
+                &[
+                    &program(one, &format!("g({two})")),
+                    &program(two, &format!("g({one})")),
+                ],
+                &[&program(one, &format!("other(g({two}))"))],
+            );
+        }
+    }
+}
+
+/// An equation that leads back to what it replaces ends, read the way that makes it smaller, and two that lead round to each other are one.
+#[test]
+fn an_equation_that_leads_back_to_itself_is_read_to_an_end() {
+    assert_told_apart(
+        &[
+            "def f(s: (Two) -> Two, n: Two, F: (Two) -> Prop, z: F(n), e: Eq()(n, s(n))) -> F(s(s(n))) => prove();",
+        ],
+        &[
+            "def f(s: (Two) -> Two, n: Two, m: Two, F: (Two) -> Prop, z: F(m), e: Eq()(n, s(n))) -> F(s(s(n))) => prove();",
+            "def f(a: Two, b: Two, F: (Two) -> Prop, e: Eq()(a, b), h: Eq()(b, a)) -> F(a) => prove();",
+        ],
+    );
+}
+
+/// A bound proved from what two arms say of the parts of one value keeps its proof beside many equations that say nothing of it and lead into one another: they are read last, so none of them spends what it needs.
+#[test]
+fn equations_nothing_needs_take_nothing_from_a_bound() {
+    let held = (0..80)
+        .map(|at| format!("e{at}: Eq()(q({at}), q({at} + 1)), "))
+        .collect::<String>();
+    let program = |bound: &str| {
+        format!(
+            "def wrap(n: Nat) -> Option(Nat) => Option/some(n);\ndef again(n: Nat) -> Option(Nat) => Option/some(n);\ndef f(q: (Nat) -> Two, {held}n: Nat) -> Nat => match wrap(n) | none() => 0 | some(w) => match again(n) | none() => 0 | some(u) => let _: {bound} = prove(); 1 end end;"
+        )
+    };
+
+    assert_told_apart(&[&program("Eq()(w, u)")], &[]);
 }
 
 /// A step of a proof that has no statement where it stands is a step not taken, and no mistake of the compiler's: `read(g(n), h)` says nothing of another value in the place of `g(n)`, where `h` is of a type that names `g(n)`, and a part whose type the part beside it decides is read by no function of its own. Each bound is refused as one that nothing discharged.
