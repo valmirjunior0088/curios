@@ -32,28 +32,12 @@ let f(y: T, s: S(y)) -> Nat =>
 
 is kept folded, "its recursion is not shown to end, so no type unfolds it". Control: with `| leaf() => 0` written in the inner match it is shown to end. Left out, the match is written with `a` for `b`, and `a` is below `x` and not below `y`.
 
-**An arm written decides.** With `let wrap(n: Nat) -> Option(Nat) => Option/some(n);` and `struct R(x: T): pub Type { y: T, e: Eq()(x, y) }`:
-
-```text
-let g(n: Nat) -> Nat =>
-    match n | 0 => 0 | k + 1 => match wrap(k) | none() => 0 | some(j) => g(j) + 1 end end;
-
-let h(x: T, r: R(x)) -> Nat =>
-    let refl() = r.e;
-    match x
-    | leaf() => 0
-    | node(a) => match r.y | leaf() => 0 | node(b) => h(b, R { y = b, e = Eq/refl() }) + 1 end
-    end;
-```
-
-are both kept folded. Control: with `none()` left out of the one and the inner `leaf()` out of the other, each is shown to end. The arm left out is what has the elaborator compute the scrutinee, and write the match with `k` for `j` and `a` for `b`, which are below `n` and `x`.
-
 ## Context
 
-- **`read_case`** (`curios-elab/src/elaborate/match_.rs`) says what a scrutinee is known to be. It takes the names of an arm on the same term (`names_around`), and where there is none, the parts the scrutinee stands as. `known` computes the scrutinee besides, where an arm is left out. `name_parts` and `at_parts` then write the arm at those parts, and the match is gone.
+- **`read_case`** (`curios-elab/src/elaborate/match_.rs`) says what a scrutinee is known to be. It takes the names of an arm on the same term (`names_around`), and where there is none, the parts the scrutinee stands as. `computed_case` computes the scrutinee besides, where an arm is left out, and at a further attempt everywhere. `name_parts` and `at_parts` then write the arm at those parts, and the match is gone.
 - **The size order reads nothing an index solved** (`refined_by_arm`, `curios-analysis/src/totality/grade.rs`), because a solution is an equation conversion concluded, and between proofs conversion holds any two equal. That stays.
 - **`Settling::settle`** (`curios-elab/src/totality.rs`) finds whether a recursion is shown to end, once its bodies are elaborated and before anything reads what a member is worth.
-- **`Demand::stood`** (`curios-elab/src/elaborate/module/demand.rs`) is one attempt at a declaration, which can be undone whole and made again.
+- **`Demand::stood`** (`curios-elab/src/elaborate/module/demand.rs`) attempts a recursion not shown to end again, with its second matches written otherwise (`WrittenAs`): today, with a match on a call or a variable written as the arm it computes to, whichever arms are written.
 - **The convoy** (`curios-elab/src/elaborate/match_/convoy.rs`) already writes a match on an equation as a function applied on the spot.
 
 ## Goal
@@ -98,7 +82,6 @@ One recursion that needs a name of its own in one call and the outer name in ano
 
 ## Stages
 
-1. **A recursion not shown to end is elaborated again**, with the arm a call computes to in place of its match, whichever arms are written. Check: `g` and `h` with every arm written; a version of each that loops, refused; no further attempt over `/std`, none of whose declarations moves; a recompile equal to a whole build where an edit moves which attempt stands, both ways. One commit.
 2. **A second match under names of its own**, for a constructor, a number, a list and bytes. Check: `low` in both orders and with its `0` arm written, and `f` both ways; a literal, a list and bytes an index solved; two functions that call each other; an arm that never runs and calls its own function; a version of each that loops, refused; and the programs the first of the rejected forms loses, accepted. One commit.
 
 ## Verification

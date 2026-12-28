@@ -13,12 +13,12 @@ use {
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, Given, HeldFrames,
         InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark,
-        SortReader, TypedUse, check_as, check_is_sort, comes_to, contradicted_guard,
-        decided_sort_of, differ, enter_catch_all, enter_induct_case, equal_to_value, expect,
-        hold_at_one_instance, hold_prop, holding, is_prop, locals_outside_spines, matched_on,
-        may_be_at_one_instance, mismatch, one_once_joined, pending, quality_of,
-        read_outside_spines, read_through_unnamed, reduce_with, refine_case, refuted_guard,
-        resolved_for_display, solve_case_indices, stuck_on_metavar, subsume_outcome,
+        SortReader, StandingMatch, TypedUse, WrittenAs, check_as, check_is_sort, comes_to,
+        contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
+        equal_to_value, expect, hold_at_one_instance, hold_prop, holding, is_prop,
+        locals_outside_spines, matched_on, may_be_at_one_instance, mismatch, one_once_joined,
+        pending, quality_of, read_outside_spines, read_through_unnamed, reduce_with, refine_case,
+        refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar, subsume_outcome,
         undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, scrutinee_solution, wholly_pinned},
@@ -457,20 +457,40 @@ fn read_case<C: PartialEq>(
     })
 }
 
-/// What is known of a scrutinee: what is read of it ([`read_case`]), and where that is nothing and its match leaves a case to no arm, `uncovered`, the case `head` comes to, which the report of an arm never taken asks by the same reduction ([`comes_to`]). Asked there alone, so a match with every arm reduces nothing for it, and not of a local that no guard around the match can be on ([`is_itself`]).
+/// What is known of a scrutinee: what is read of it ([`read_case`]), and where that is nothing what is computed of it ([`computed_case`]).
+fn known<C: PartialEq>(
+    context: &mut Context,
+    scrutinee: [&Term; 3],
+    uncovered: bool,
+    apart: impl Fn(&Context, &Term) -> Option<(C, Vec<Term>)>,
+) -> Result<Option<Known<C>>, Error> {
+    let [head, ..] = scrutinee;
+
+    match read_case(context, head, &apart) {
+        Some(read) => Ok(Some(read)),
+        None => computed_case(context, scrutinee, uncovered, apart),
+    }
+}
+
+/// The case a scrutinee nothing is read of ([`read_case`]) comes to, where its match leaves a case to no arm, `uncovered`: by the reduction the report of an arm never taken asks by ([`comes_to`]). Not asked of a local that no guard around the match can be on ([`is_itself`]).
+///
+/// **A match with every arm written reduces nothing for it at a declaration's first attempt**, and is noted. Where the declaration is a recursion not shown to end, it is attempted again with those computed too ([`WrittenAs::Computed`]), if one of them comes to a case ([`leaves_one_to_compute`]): the arm of `wrap(k)` at `some(j)` then names `k`, which is below `k + 1`, where `j` is below nothing.
 ///
 /// **Each part is to stand for itself** ([`stands_for_itself`]), as one that is read is. Over `some(half(n))` the match stands and every arm is written: with it gone, `half(n)` would be run again wherever the arm names it.
 ///
 /// **The arm stands beneath two lines nothing in it reads.** The first binds `stands`, the scrutinee, of type `type_`, so a call it makes runs whichever arms are written. The second states that what is bound is the value, with the proof that computes ([`equal_to_value`]). So the case is a claim the certifier types as it types any `let`, by its own reduction, and one taken wrongly is refused there: it has no rule of its own for a match that is gone. The claim names what is bound and not the call, which a proof may not be able to name.
-fn known<C: PartialEq>(
+fn computed_case<C: PartialEq>(
     context: &mut Context,
     [head, stands, type_]: [&Term; 3],
     uncovered: bool,
     apart: impl Fn(&Context, &Term) -> Option<(C, Vec<Term>)>,
 ) -> Result<Option<Known<C>>, Error> {
-    let read = read_case(context, head, &apart);
-    if read.is_some() || !uncovered || is_itself(context, head, type_) {
-        return Ok(read);
+    if !uncovered && context.writes_second_matches() == WrittenAs::Read {
+        context.note_standing_match(head, type_);
+        return Ok(None);
+    }
+    if is_itself(context, head, type_) {
+        return Ok(None);
     }
     profile!("match_::computed");
 
@@ -494,6 +514,41 @@ fn known<C: PartialEq>(
             (context.fresh(None), stated, proof),
         ],
     }))
+}
+
+/// Whether a match of the attempt under way was left standing that would be its arm were its scrutinee computed ([`known`]): what a recursion not shown to end is asked before it is attempted again, so that one no attempt would write otherwise is attempted once. Asked once the attempt is over, each scrutinee where its match stood and with nothing else in view.
+///
+/// The case is looked for up to what the value is a value of, and not up to whether the certifier can be told it ([`equal_to_value`]): an attempt made for one that cannot is one too many, and nothing more.
+pub fn leaves_one_to_compute(context: &mut Context) -> Result<bool, Error> {
+    for standing in context.take_standing_matches() {
+        let StandingMatch {
+            frames,
+            scrutinee,
+            type_,
+        } = standing;
+        let comes_to_a_case =
+            context.standing_alone_on(&frames, |context| -> Result<_, Error> {
+                if is_itself(context, &scrutinee, &type_) {
+                    return Ok(false);
+                }
+                let value = comes_to(context, &scrutinee)?;
+
+                Ok(is_at_a_case(context, &value) && called_parts(context, &value).is_empty())
+            })?;
+        if comes_to_a_case {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+/// Whether `value` is a value of one case of some match: a constructor's, a number that is `0` or one past another, a list or bytes with no element or with one ahead, or a literal.
+fn is_at_a_case(context: &Context, value: &Term) -> bool {
+    matches!(&**value, Subterm::Variant(_))
+        || NatSplit::apart(value).is_some()
+        || SequenceSplit::apart(value).is_some()
+        || (stands_for_itself(context, value) && !matches!(&**value, Subterm::Var(_)))
 }
 
 /// Whether `head`, a scrutinee of type `type_`, is a local that comes to nothing but itself: one that stands for nothing, is no `Bool`, and has none but guards at `true` or `false` around it. Only an equation on a term that is the local could answer it, and such a term is of the local's type.
@@ -1977,15 +2032,19 @@ impl NominalSplit {
             known: None,
             convoy: None,
         };
-        split.learn(context, false)?;
+        if !split.proposition {
+            split.known = read_case(context, &split.head, |context, value| {
+                split.apart(context, value)
+            });
+        }
 
         Ok(split)
     }
 
-    /// Learn the constructor the scrutinee is a value of where its match stands ([`known`]), one of the family's left to no arm where `uncovered`. Nothing is learned of a proposition, whose constructors no program tells apart.
+    /// Learn the constructor the scrutinee computes to where its match stands ([`computed_case`]), where none was read of it as the match was resolved: asked once of a match, when it is known whether one of the family's is left to no arm, `uncovered`. Nothing is learned of a proposition, whose constructors no program tells apart.
     pub fn learn(&mut self, context: &mut Context, uncovered: bool) -> Result<(), Error> {
-        if !self.proposition {
-            self.known = known(
+        if !self.proposition && self.known.is_none() {
+            self.known = computed_case(
                 context,
                 [&self.head, &self.stands, &self.head_type],
                 uncovered,
@@ -2491,7 +2550,8 @@ fn elaborate_induct_match(
 
     // A match with no arms is a vacuous elimination — either of an inductive that declares no case or of one whose every constructor inversion-clashes at the scrutinee's indices. Such a match compiles to unreachable code that never inspects the scrutinee. A proof/type scrutinee carries no runtime content (sort-driven erasure), so an empty match discharging an erased witness of falsity into a relevant result is sound without a usage discipline.
     let vacuous = cases.is_empty() && default.is_none();
-    let split = NominalSplit::resolve(context, scrutinee, goal, &mode, vacuous)?;
+    let mut split = NominalSplit::resolve(context, scrutinee, goal, &mode, vacuous)?;
+    split.learn(context, false)?;
     let undecided = split.admit(context, cases.is_empty(), default.is_some())?;
     split.declared(context, cases.iter().map(|(tag, _)| tag))?;
 

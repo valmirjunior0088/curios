@@ -1,6 +1,6 @@
 mod demand;
 use demand::*;
-pub use demand::{Ahead, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, Helping};
+pub use demand::{Ahead, DEMAND_FURTHER, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, Helping};
 
 mod own_method;
 use own_method::*;

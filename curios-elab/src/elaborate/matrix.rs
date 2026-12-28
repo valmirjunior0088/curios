@@ -2366,9 +2366,7 @@ impl<'m> Compiler<'m> {
                     unnamed.insert(tag.as_string());
                 }
             }
-            if !unnamed.is_empty() {
-                split.learn(context, true)?;
-            }
+            split.learn(context, !unnamed.is_empty())?;
             let split = Rc::new(split);
             // Asked where the match stands, ahead of its arm, whose own equation is no reason for the two sides to be one.
             if matches!(at, At::Top(_))

@@ -252,3 +252,32 @@ fn a_recursion_of_a_unit_in_scope_is_told_with_no_reason() {
     );
     assert!(!report.contains("around the calls below"), "{report}");
 }
+
+/// A recursion not shown to end is attempted again with its second matches written otherwise, and the attempt that stands may never have read what decided that it does: with `pick` answering its first, `count` is not shown to end either way, and what stands is its first form, which reads no body of `pick`. An edit of that body is answered as the whole compile answers it.
+#[test]
+fn a_recursion_whose_attempts_an_edit_decides_answers_as_the_whole_compile_does() {
+    let text = |answered: &str| {
+        fill!(
+            "use /std/{Nat, Option}
+
+pub let outside(n: Nat) -> Nat => count(n);
+
+pub let pick(a: Nat, b: Nat) -> Option(Nat) => ${answered};
+
+pub let count(n: Nat) -> Nat =>
+    match n | 0 => 0 | k + 1 => match pick(n, k) | none() => 0 | some(j) => count(j) + 1 end end;
+",
+            answered
+        )
+    };
+
+    answers_alike_over_each_other(&[
+        ("at the predecessor", text("Option/some(b)")),
+        ("at the number itself", text("Option/some(a)")),
+        ("at none", text("Option/none()")),
+        (
+            "at what nothing computes",
+            text("match a < 3 | true => Option/some(b) | false => Option/none() end"),
+        ),
+    ]);
+}

@@ -6,7 +6,7 @@ pub use birth_telescope::*;
 
 mod attempt;
 use attempt::*;
-pub use attempt::{Attempted, GoalObligation, Loop};
+pub use attempt::{Attempted, GoalObligation, Loop, StandingMatch, WrittenAs};
 
 mod caches;
 use caches::*;
@@ -391,6 +391,45 @@ impl<'s> Context<'s> {
         self.underway.needs.attempt(names);
         self.typing.traced.begin(names);
         self.begin_state();
+    }
+
+    /// Begin another attempt at the declaration of the last one, with its second matches `written` so. The trace goes on: which attempt stands follows from what each before it read, so all of it is the declaration's.
+    pub(crate) fn attempt_again(&mut self, written: WrittenAs) {
+        self.begin_state();
+        self.underway.attempt.second_matches.written = written;
+    }
+
+    /// How the attempt under way writes its second matches.
+    pub(crate) fn writes_second_matches(&self) -> WrittenAs {
+        self.underway.attempt.second_matches.written
+    }
+
+    /// Note whether the recursion under way descends, as its bodies stand now.
+    pub(crate) fn note_descent(&mut self, descends: bool) {
+        self.underway.attempt.second_matches.undescended = !descends;
+    }
+
+    /// Whether the attempt under way holds a recursion that does not descend.
+    pub(crate) fn is_undescended(&self) -> bool {
+        self.underway.attempt.second_matches.undescended
+    }
+
+    /// Note that a match on `scrutinee`, of type `type_`, is left standing where the context stands, every arm of it written. Of a recursion alone, since nothing else is attempted again for how it is written.
+    pub(crate) fn note_standing_match(&mut self, scrutinee: &Term, type_: &Term) {
+        if self.group_members().is_empty() {
+            return;
+        }
+        let standing = StandingMatch {
+            frames: self.hold_frames(),
+            scrutinee: scrutinee.clone(),
+            type_: type_.clone(),
+        };
+        self.underway.attempt.second_matches.standing.push(standing);
+    }
+
+    /// Take the matches the attempt under way left standing ([`Context::note_standing_match`]).
+    pub(crate) fn take_standing_matches(&mut self) -> Vec<StandingMatch> {
+        mem::take(&mut self.underway.attempt.second_matches.standing)
     }
 
     /// Whether this elaborator judged the family `name`: the registries hold it, and it is no declaration of the attempt under way, whose entries are registered where their item is whole and judged once the attempt publishes them with their vectors. A declaration reaching one stored after it outside its group is refused as a cycle before anything reads it.

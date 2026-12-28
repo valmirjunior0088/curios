@@ -193,7 +193,9 @@ impl Settling {
     pub fn settle(&self, context: &mut Context, bodies: &[Term]) -> Result<(), Error> {
         let group = self.group(context, bodies);
         let graded = graded(context, &group)?;
-        if graded.totality().is_total() {
+        let descends = graded.totality().is_total();
+        context.note_descent(descends);
+        if descends {
             for slot in &self.slots {
                 context.unfold_rec_slot(*slot);
             }
@@ -212,7 +214,9 @@ impl Settling {
     ) -> Result<Vec<Option<Term>>, Error> {
         let group = self.group(context, bodies);
         let graded = graded(context, &group)?;
-        if graded.totality().is_total() {
+        let descends = graded.totality().is_total();
+        context.note_descent(descends);
+        if descends {
             return Ok(vec![None; self.names.len()]);
         }
         self.refuse_evaluation_cycle(context, bodies)?;
