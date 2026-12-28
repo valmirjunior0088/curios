@@ -49,14 +49,18 @@ fn checked_constructor_postpones_a_tuple_under_a_holed_type_arg() {
 
     assert!(compile(source).is_ok());
 
-    // In infer position nothing pins the holes, so the postponed tuple is re-checked against a still-unsolved metavar and rejected — graceful degradation, no new acceptance of un-annotated constructors. The infer position is a typeless local `let`: the entrypoint tail is always checked.
+    // In infer position nothing pins the failure type, which no argument of `success` holds, and the constructor is refused for it — graceful degradation, no new acceptance of un-annotated constructors. The infer position is a typeless local `let`: the entrypoint tail is always checked.
     let unpinned = r#"
         use /std/{Result}
         let bad = Result/success((1, 1));
         /std/Io/pure(())
     "#;
 
-    assert!(compile(unpinned).is_err());
+    let refusal = compile(unpinned).unwrap_err();
+    assert!(
+        refusal.contains("the implicit argument `E` of `Result/success` was not inferred"),
+        "{refusal}"
+    );
 }
 
 #[test]
@@ -112,7 +116,8 @@ fn non_pub_inductive_constructors_stay_private_across_modules() {
         m/Secret/hide(7)
     "#;
 
-    assert!(compile(source).is_err());
+    let refusal = compile(source).unwrap_err();
+    assert!(refusal.contains("`Secret` is private to `/m`"), "{refusal}");
 }
 
 #[test]

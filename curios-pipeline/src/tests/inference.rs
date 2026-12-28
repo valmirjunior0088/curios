@@ -302,7 +302,7 @@ fn continuation_postpones_until_the_result_type_pins_its_codomain() {
 
     assert!(typecheck(source).is_ok());
 
-    // The `expected_ground` gate: with no concrete result type to pin `?B`, the codomain stays a metavar, the continuation is *not* postponed, and the bare tuple is rejected — graceful degradation, no new acceptance. The unpinned region is an unannotated local lambda's body, whose result is inferred.
+    // With no concrete result type nothing says which monad the region sequences in, and the region is refused for it — graceful degradation, no new acceptance. The unpinned region is an unannotated local lambda's body, whose result is inferred.
     let unpinned = r#"
         use /std/{Parse}
         let bad = () =>
@@ -311,7 +311,11 @@ fn continuation_postpones_until_the_result_type_pins_its_codomain() {
         /std/Io/pure(())
     "#;
 
-    assert!(typecheck(unpinned).is_err());
+    let refusal = typecheck(unpinned).unwrap_err();
+    assert!(
+        refusal.contains("the monad of this region was never determined"),
+        "{refusal}"
+    );
 }
 
 #[test]
