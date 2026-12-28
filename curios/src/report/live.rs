@@ -240,10 +240,10 @@ impl Live {
         shown
     }
 
-    /// What the open node holds, its line ended, then the tally at `now` frozen beneath a blank line.
+    /// What the open node holds, its line ended, or the end of the line its work left open, then the tally at `now` frozen beneath a blank line.
     fn remaining(&self, now: Instant) -> Piece {
         let mut above = self.held.clone();
-        if !above.plain.is_empty() {
+        if self.amid || !above.plain.is_empty() {
             above = above.then("\n");
         }
         if let Some(tally) = self.tally(now) {

@@ -572,6 +572,29 @@ fn a_farewell_is_what_the_finish_would_write() {
     assert_eq!(finished.farewell(at(start, 6)), "");
 }
 
+/// A line the open node's work left open is ended ahead of the tally, which stands beneath a blank line there as beneath a line that was ended.
+#[test]
+fn a_farewell_ends_a_line_left_open_ahead_of_the_blank_one() {
+    let start = Instant::now();
+    for (wrote, amid) in [("│  > abc\n", false), ("│  > abc", true)] {
+        let mut live = Live::new(start);
+        let mut screen = Screen::default();
+        for event in one_at_a_time().into_iter().take(3) {
+            screen.write(&live.draw(event, start, TERMINAL).shown);
+        }
+        screen.write(&live.cut().shown);
+        screen.write(wrote);
+        live.stand_amid(amid);
+        screen.write(&live.farewell(at(start, 1)));
+
+        assert_eq!(
+            screen.shown(),
+            "/app\n├─ check\n│  > abc\n\n0 of 1 units; 0.1s\n",
+            "{wrote:?}"
+        );
+    }
+}
+
 /// Each tree is a block parted from what stands above it by one blank line, as is a line under no subject, and a blank line already there is not doubled.
 #[test]
 fn a_tree_is_parted_from_what_stands_above_it_by_one_blank_line() {
