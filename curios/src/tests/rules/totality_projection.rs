@@ -1,4 +1,4 @@
-//! A projection in size-change: a record is the node of its fields, so a field of one is strictly below it, whatever binds the record — an arm's payload, a parameter, a binder a summary bounds — and a field of a proof record ranks below the record as each premise of its least derivation does.
+//! A projection in size-change: a record is the node of its fields, so a field of one is strictly below it, whatever binds the record — an arm's payload, a parameter, a binder a summary bounds. A record of proofs alone is a proof itself, and a field of one has no size.
 //!
 //! The rule is the totality decision's, *A proposition's own case is structure, at a least derivation* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`).
 
@@ -55,26 +55,36 @@ fn a_field_of_a_parameters_structure_is_below_the_parameter() {
     .loops("/eval", &[("eval(p.first)", "eval(Expr/both(p))")]);
 }
 
-// A field of a proof record ranks below the record, as each premise of the least derivation of its proposition does: `ok` recurses on the proof of `Even(m)` the payload `h` holds, below `e`. The loop hands `ok` the derivation it was matching, rebuilt.
+// A premise is a payload of its own: `ok` recurses on `h`, a proof of `Even(m)`, below `e`. One loop holds the same proof in a tuple and hands on its field, which has no size, the tuple being a proof of no proposition a declaration names; the other hands `ok` the derivation it was matching, rebuilt.
 #[test]
-fn a_field_of_a_proof_record_is_below_the_record() {
+fn a_premise_is_below_its_proof_and_a_tuple_of_proofs_hands_out_none() {
     control(
         r#"
         use /std/{Nat, Bool}
 
         induct Even: (Nat) -> Prop
         | zero(): (0)
-        | twice(m: Nat, h: {Even(m), Bool/Holds(true)}): (m + 2)
+        | twice(m: Nat, h: Even(m), t: Bool/Holds(true)): (m + 2)
         end
 
         def ok(@n: Nat, e: Even(n)) -> Bool/Holds(true) =>
-            match e | zero() => Bool/True/qed() | twice(m, h) => ok(@m, h.0) end;
+            match e | zero() => Bool/True/qed() | twice(m, h, t) => ok(@m, h) end;
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .loops("/ok", &[("ok(@m, h.0)", "ok(@m + 2, Even/twice(m, h))")]);
+    .loops(
+        "/ok",
+        &[
+            (
+                "h: Even(m), t: Bool/Holds(true)",
+                "h: {Even(m), Bool/Holds(true)}",
+            ),
+            ("twice(m, h, t) => ok(@m, h)", "twice(m, h) => ok(@m, h.0)"),
+        ],
+    )
+    .loops("/ok", &[("ok(@m, h)", "ok(@m + 2, Even/twice(m, h, t))")]);
 }
 
 // A record a caller builds around its own argument holds that argument as a field: the field is below the record, and the record is below nothing the caller holds. `eval` hands `eval_both` the payload `p`, below `e`, and `eval_both` calls `eval` on its fields, so the cycle descends; the loop hands `eval_both` the record `(e, p.1)`, whose first field is `e` again.
@@ -152,20 +162,20 @@ fn a_chain_of_projections_of_record_literals_is_the_field_it_reaches() {
     .loops("/leaves", &[("both = p }", "both = (p.0, e) }")]);
 }
 
-// A field of a proof record holding the very proposition matched is below the proof: `step(h)` is an arm no least derivation of `Tower` takes, since `base()` derives it in one step, so `climb(h.0)` there is excused and the control stands. The arm a least derivation does take is never excused: the loop has `base()` hand `climb` the derivation `step((t, qed))` built around `t`, which by irrelevance is `t` again.
+// A premise that is the very proposition matched is below the proof: `step(h)` is an arm no least derivation of `Tower` takes, since `base()` derives it in one step, so `climb(h)` there is excused and the control stands. The arm a least derivation does take is never excused: one loop has `base()` hand `climb` the derivation `step(t)` built around `t`, which by irrelevance is `t` again. The other takes the premise out of a tuple, where it has no size.
 #[test]
-fn a_field_of_the_proposition_matched_is_below_the_proof_it_was_taken_from() {
+fn a_premise_that_is_the_proposition_matched_is_below_the_proof_it_was_taken_from() {
     control(
         r#"
         use /std/{Bool, Eq}
 
         induct Tower: Prop
         | base()
-        | step(h: {Tower, Bool/Holds(true)})
+        | step(h: Tower)
         end
 
         def climb(t: Tower) -> Bool/Holds(true) =>
-            match t | base() => Bool/True/qed() | step(h) => climb(h.0) end;
+            match t | base() => Bool/True/qed() | step(h) => climb(h) end;
 
         def Fine(t: Tower) -> Prop => Eq()(climb(t), climb(t));
 
@@ -177,8 +187,15 @@ fn a_field_of_the_proposition_matched_is_below_the_proof_it_was_taken_from() {
         "/climb",
         &[(
             "base() => Bool/True/qed()",
-            "base() => climb(Tower/step((t, Bool/True/qed())))",
+            "base() => climb(Tower/step(t))",
         )],
+    )
+    .loops(
+        "/climb",
+        &[
+            ("step(h: Tower)", "step(h: {Tower, Bool/Holds(true)})"),
+            ("climb(h)", "climb(h.0)"),
+        ],
     );
 }
 

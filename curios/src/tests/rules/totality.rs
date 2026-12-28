@@ -993,83 +993,92 @@ fn a_datum_rebuilt_in_another_family_is_no_larger() {
     .loops("/odd", &[("M/cons(h, t)", "M/cons(h, xs)")]);
 }
 
-/// A datum rebuilt as another that holds the same function is the size it was, and an application of the function is below neither, so `walk` still does not descend, the payload's sort left to its caller. Rebuilt as a proof it is no value of the datum's size, and `walk` descends no more.
+/// A datum rebuilt as another is as large as what it holds, whatever sort the payload's type is left at, so what is taken back out of it is below the datum it was built from. Where the two hold a function, an application of it is below neither. Where the second is a proof, what is taken out of that is below nothing.
 #[test]
 fn a_datums_function_hands_back_nothing_smaller_through_a_callers_sort() {
-    const DATUM: (&str, &str) = (
-        "induct W: Prop\n        | c(f: (Nat) -> W)\n        end",
-        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held(A: Sort): Type\n        | held(g: (Nat) -> A)\n        end",
-    );
-    const PROOF: (&str, &str) = (
-        DATUM.0,
-        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held(A: Sort): Prop\n        | held(g: (Nat) -> A)\n        end",
-    );
-    const REBUILT: [(&str, &str); 3] = [
-        ("aux(W/c(f))", "aux(Held/held(f))"),
-        ("aux(h: W)", "aux(h: Held(W))"),
-        ("match h | c(g)", "match h | held(g)"),
-    ];
-    let [built, taken, matched] = REBUILT;
-
-    control(WALK, b"ok")
-        .loops("/walk", &[DATUM, built, taken, matched])
-        .loops("/walk", &[PROOF, built, taken, matched]);
-}
-
-/// `walk` goes round through a value rebuilt from what its argument holds, and descends where that value and `W` are one proposition.
-const WALK: &str = r#"
+    control(
+        r#"
         use /std/{Nat}
         use /std/Bool/{True}
 
-        induct W: Prop
-        | c(f: (Nat) -> W)
+        induct W: Type
+        | leaf()
+        | c(f: W)
         end
 
-        def walk(w: W) -> True => match w | c(f) => aux(W/c(f)) end;
-        def aux(h: W) -> True => match h | c(g) => walk(g(0)) end;
+        induct Held(A: Sort): Type
+        | held(g: A)
+        end
+
+        def walk(w: W) -> True => match w | leaf() => True/qed() | c(f) => aux(Held/held(f)) end;
+        def aux(h: Held(W)) -> True => match h | held(g) => walk(g) end;
 
         let _walk = walk;
 
         /std/print("ok")
-        "#;
-
-// A datum's function hands back values no smaller than the datum, and a proof's hands back proofs below it, so a proof built from a datum's payload is no value of the datum's shape, though its constructor has the datum's name. Read as one, `walk` descends from `w` to `f(0)` through `Held`, which it does not where it calls itself on `f(0)`. The control rebuilds a proof in its own family, where the same calls descend.
-#[test]
-fn a_proof_built_under_the_name_of_a_datums_constructor_is_not_the_datum() {
-    const DATUM: (&str, &str) = (
-        "induct W: Prop\n        | c(f: (Nat) -> W)\n        end",
-        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held: Prop\n        | c(g: (Nat) -> W)\n        end",
+        "#,
+        b"ok",
+    )
+    .loops(
+        "/walk",
+        &[
+            ("| c(f: W)", "| c(f: (Nat) -> W)"),
+            ("| held(g: A)", "| held(g: (Nat) -> A)"),
+            ("walk(g)", "walk(g(0))"),
+        ],
+    )
+    .loops(
+        "/walk",
+        &[("induct Held(A: Sort): Type", "induct Held(A: Sort): Prop")],
     );
-    const NAMED_APART: (&str, &str) = (
-        DATUM.0,
-        "induct W: Type\n        | c(f: (Nat) -> W)\n        end\n\n        induct Held: Prop\n        | d(g: (Nat) -> W)\n        end",
-    );
-
-    control(WALK, b"ok")
-        .loops(
-            "/walk",
-            &[
-                DATUM,
-                ("aux(W/c(f))", "aux(Held/c(f))"),
-                ("aux(h: W)", "aux(h: Held)"),
-            ],
-        )
-        .loops(
-            "/walk",
-            &[
-                NAMED_APART,
-                ("aux(W/c(f))", "aux(Held/d(f))"),
-                ("aux(h: W)", "aux(h: Held)"),
-                ("match h | c(g)", "match h | d(g)"),
-            ],
-        );
 }
 
-/// A function handed over at a match on a proof is called at what the proof holds, and that is below the proof alone: a datum taken apart and rebuilt as a proof hands `walk` nothing smaller than the datum, though one name spells both constructors. The control holds the proof itself, whose own payload is below it, and so below the datum.
+// A datum is no larger than another over the same parts, and a proof is no datum at all, so a proof built from a datum's payload is no value of the datum's size, though its constructor has the datum's name. Read as one, `walk` would descend from `w` to the payload through `Held`, whose proofs count no datum they hold. The control rebuilds the datum as a datum, where the same calls descend, whatever the constructor is called.
+#[test]
+fn a_proof_built_under_the_name_of_a_datums_constructor_is_not_the_datum() {
+    const PROOF: (&str, &str) = ("induct Held: Type", "induct Held: Prop");
+
+    control(
+        r#"
+        use /std/Bool/{True}
+
+        induct W: Type
+        | leaf()
+        | c(f: W)
+        end
+
+        induct Held: Type
+        | c(g: W)
+        end
+
+        def walk(w: W) -> True => match w | leaf() => True/qed() | c(f) => aux(Held/c(f)) end;
+        def aux(h: Held) -> True => match h | c(g) => walk(g) end;
+
+        let _walk = walk;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .loops("/walk", &[PROOF])
+    .edited(
+        &[
+            ("| c(g: W)", "| d(g: W)"),
+            ("Held/c(f)", "Held/d(f)"),
+            ("match h | c(g)", "match h | d(g)"),
+        ],
+        b"ok",
+    )
+    .loops("/walk", &[PROOF]);
+}
+
+/// A function handed over at a match is called at what the value matched holds, which is below that value where it is a datum and below nothing where it is a proof: a datum out of a proof hands `walk` nothing smaller, whether the datum matched holds the proof or is taken apart and rebuilt as one. The controls hold and rebuild a datum in its place.
 #[test]
 fn a_callback_crosses_from_a_proof_to_no_datum_it_was_built_from() {
-    let source = r#"
-        use /std/{Nat}
+    const PROOF: (&str, &str) = ("induct Held: Type", "induct Held: Prop");
+
+    control(
+        r#"
         use /std/Bool/{True}
 
         induct W: Type
@@ -1077,25 +1086,28 @@ fn a_callback_crosses_from_a_proof_to_no_datum_it_was_built_from() {
         | node(h: Held)
         end
 
-        induct Held: Prop
-        | c(g: (Nat) -> W)
+        induct Held: Type
+        | c(g: W)
         end
 
-        def each(h: Held, k: (W) -> True) -> True => match h | c(g) => k(g(0)) end;
+        def each(h: Held, k: (W) -> True) -> True => match h | c(g) => k(g) end;
         def walk(w: W) -> True => match w | leaf() => True/qed() | node(h) => each(h, (v) => walk(v)) end;
 
         let _walk = walk;
 
         /std/print("ok")
-        "#;
-
-    control(source, b"ok").loops(
-        "/walk",
+        "#,
+        b"ok",
+    )
+    .loops("/walk", &[PROOF])
+    .edited(
         &[
-            ("node(h: Held)", "c(f: (Nat) -> W)"),
-            ("node(h) => each(h,", "c(f) => each(Held/c(f),"),
+            ("node(h: Held)", "node(f: W)"),
+            ("node(h) => each(h,", "node(f) => each(Held/c(f),"),
         ],
-    );
+        b"ok",
+    )
+    .loops("/walk", &[PROOF]);
 }
 
 /// A recursion calls itself inside a type it builds, a function type or a tuple type, after a match whose case solved its parameter: both checkers read the call at the parameter, below which it stands.

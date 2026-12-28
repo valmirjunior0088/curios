@@ -11,5 +11,5 @@
 
 **Rejected.**
 
-- **Saying nothing of it**, as [Agda does](https://agda.readthedocs.io/en/latest/language/without-k.html) outside its `--without-K`: it accepts more recursions, and leaves a program that assumes the principle to find out what else it assumed. Rocq had such a recursion, and [tightened its guard in 8.5](https://rocq-prover.org/doc/v8.20/refman/changes.html), which "restores compatibility of Coq's logic with the propositional extensionality axiom".
+- **Saying nothing of it**, as [Agda does](https://agda.readthedocs.io/en/latest/language/without-k.html) outside its `--without-K`: it accepts more recursions, and leaves a program that assumes the principle to find out what else it assumed. Rocq has had such a recursion three times: it [tightened its guard in 8.5](https://rocq-prover.org/doc/v8.20/refman/changes.html), which "restores compatibility of Coq's logic with the propositional extensionality axiom", again in 9.0.1 for one that had stood from the beginning, and in 9.2.1 for one that 8.8 let in ([its list of critical bugs](https://github.com/rocq-prover/rocq/blob/master/dev/doc/critical-bugs.md)).
 - **The principle as an axiom of the language**, as Lean has it: a new constant for both checkers to trust, for proofs that no program has asked for. What it would need first is this decision, which leaves it open.

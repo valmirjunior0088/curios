@@ -55,6 +55,7 @@ mod totality_no_value;
 mod totality_over_a_loop;
 mod totality_partiality;
 mod totality_projection;
+mod totality_proof;
 mod totality_record;
 mod totality_standing;
 mod totality_stored;

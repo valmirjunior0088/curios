@@ -8,7 +8,7 @@
 //!
 //! **Match refinement is part of the size order, not an optimization.** A parameter scrutinized by an enclosing arm is expanded through that arm's constructor before it is compared, so in `merge`'s `[y, ..ys]` arm the tail `ys` grades *smaller* than `b`, and in an arm that refined `x` to the empty run a literal `0x[]` argument grades *equal* to `x` rather than unknown. Without that, matrices of calls that cannot follow each other compose to one with no decrease anywhere on its diagonal, and the group is rejected on a call path that cannot actually occur; most of `/std`'s recursive groups would be.
 //!
-//! **An application of a proposition's constructor payload is a child of the constructor, and that is the whole of what lets a proof recurse along an accessibility predicate.** The size order reads a value as a finite tree, and a function-typed payload of a proof is a branching node whose children are its applications, so `below(y, r)` sits below `intro(x, below)` for the reason `below` itself does. The premise is that the payload's value *is* a finite tree: a proof's case is read as the last step of a least derivation of its proposition, and a proof that names a recursion not shown to end is read with the value the recursion's type has in its place, which is such a tree. A datum's payload has no such premise, since general recursion builds one under a lambda, `def wrap(n: Nat) -> W => W/node((k) => wrap(n))`, whose every application hands back a `W` no smaller, so an arm of a family at `Type` binds its payloads below the scrutinee and reads no application of one as below it. Agda's structural order states the rule for any function-typed constructor argument, every definition there being total; Rocq's guard states a narrower one keyed to the payload's codomain, which refuses no cycle this admits: every payload is sized under its family, so none quantifies over the sort its family is in and none is applied at the family to hand a value of it back.
+//! **An application of a proposition's constructor payload is a child of the constructor, and that is the whole of what lets a proof recurse along an accessibility predicate.** The size order reads a value as a finite tree, and a function-typed payload of a proof is a branching node whose children are its applications, so `below(y, r)` sits below `intro(x, below)` for the reason `below` itself does. The premise is that the payload's value *is* a finite tree: a proof's case is read as the last step of a least derivation of its proposition, and a proof that names a recursion not shown to end is read with the value the recursion's type has in its place, which is such a tree. A datum's payload has no such premise, since general recursion builds one under a lambda, `def wrap(n: Nat) -> W => W/node((k) => wrap(n))`, whose every application hands back a `W` no smaller, so an arm of a family at `Type` binds its payloads below the scrutinee and reads no application of one as below it. Agda's structural order states the rule for any function-typed constructor argument, every definition there being total; Rocq's guard keys it to the payload's codomain, and so does the walk here: it keeps the size of a proof whose type names what it proves, and of no other ([`measure`]).
 //!
 //! # Shared, not duplicated
 //!
@@ -31,6 +31,9 @@ pub use part::{
     FieldPlace, GroupParts, PartShape, Peeled, Segment, Stored, TOTALITY_PARTS, base_part,
     call_path, group_parts, handed_member, part_calls, peel, stored_calls,
 };
+
+mod measure;
+use measure::*;
 
 mod shape;
 use shape::*;
@@ -80,6 +83,7 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect();
     let named = Names::new(opened.members.iter().copied());
+    let measures = part_measures(driver, &opened.parts)?;
 
     let mut found = Found {
         calls: Vec::new(),
@@ -96,6 +100,8 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
             caller: index,
             params: &part.params,
             types: &part.types,
+            measures: &measures,
+            proofs: proofs(&part.params, &measures[index]).collect(),
             context: SizeContext::default(),
             walked: HashMap::new(),
             calls: Vec::new(),
@@ -170,6 +176,7 @@ fn summaries<D: Driver>(
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect::<Vec<_>>();
     let named = Names::new(members.iter().copied());
+    let measures = part_measures(driver, &parts)?;
 
     let mut calls = Vec::new();
     let mut uses = Vec::new();
@@ -184,6 +191,8 @@ fn summaries<D: Driver>(
             caller: index,
             params: &part.params,
             types: &part.types,
+            measures: &measures,
+            proofs: proofs(&part.params, &measures[index]).collect(),
             context: SizeContext::default(),
             walked: HashMap::new(),
             calls: Vec::new(),
@@ -464,6 +473,10 @@ struct Walk<'a, D: Driver> {
     params: &'a [Free],
     /// The declared types of the leading lambdas' parameters, the first of `params`.
     types: &'a [Term],
+    /// What each parameter of each of `parts` is measured by.
+    measures: &'a [Vec<Measure>],
+    /// The names whose proofs a size is kept of: this part's own parameters at such a type, and what a case of such a proof hands out at one. A name is minted once, so none is taken back.
+    proofs: HashMap<Free, Measure>,
     /// What the arms enclosing the position being walked have established, entered on the way into an arm and left on the way out.
     context: SizeContext,
     /// The `let` values the walk is past, in a later binding of their `let` or in its tail, each walked where its `let` binds it, and how many `let`s bind each. The walk reads a later binding and the tail with each binder standing for its value, so they hold a copy at every use; a copy is the value's calls again, with the same arguments, and what held where the `let` binds it still holds wherever one stands. So the matrix graded at the binding describes every copy, and a copy is passed over. Scoped to the `let`: past it the same term is another position, read under what holds there.
@@ -492,9 +505,42 @@ impl<D: Driver> Walk<'_, D> {
             self.arities[callee],
             arguments,
         )?;
+        let call = self.kept(call, arguments);
         self.calls.push(call);
         self.places.push(at);
         Ok(())
+    }
+
+    /// `call`, whose first columns grade `arguments`, claiming only what a size is kept of ([`measure`]): a datum at a parameter for one, against what its caller holds as one, and a proof at a parameter of the family it is known to prove, against a proof.
+    fn kept(&self, call: Call, arguments: &[Term]) -> Call {
+        let (holds, takes) = (&self.measures[call.caller], &self.measures[call.callee]);
+        let matrix = call
+            .matrix
+            .retained(|row, column| match (&holds[row], &takes[column]) {
+                (Measure::Datum, Measure::Datum) => true,
+                (Measure::Proof(_), Measure::Proof(family)) => arguments
+                    .get(column)
+                    .is_some_and(|argument| self.proves(argument) == Some(*family)),
+                _ => false,
+            });
+
+        Call { matrix, ..call }
+    }
+
+    /// The family `term` is known to prove as it is written: a name's, or what applying a named function answers. A proof written any other way has left the count, one read out of a record, built again or answered by a definition among them.
+    fn proves(&self, term: &Term) -> Option<Global> {
+        let (named, applied) = match &**term {
+            Subterm::Apply(apply) => (&apply.head, true),
+            _ => (term, false),
+        };
+        let Subterm::Var(var) = &**named else {
+            return None;
+        };
+        match self.proofs.get(var.as_free()?)? {
+            Measure::Proof(family) if !applied => Some(*family),
+            Measure::Proofs(family) if applied => Some(*family),
+            _ => None,
+        }
     }
 
     /// Where a walk summarizing its member's parameters keeps a record, the position of `name` among them.
@@ -577,8 +623,10 @@ impl<D: Driver> Walk<'_, D> {
         Ok(())
     }
 
-    /// Keep `matrix`, an application of the parameter at `position` or of its field at `path`, in the record a summarizing walk keeps.
+    /// Keep `matrix`, an application of the parameter at `position` or of its field at `path`, in the record a summarizing walk keeps, claiming only what stands against a datum: a proof has no size past the member that takes it apart ([`measure`]).
     fn recorded(&mut self, position: usize, path: Option<Vec<usize>>, matrix: CallMatrix) {
+        let holds = &self.measures[self.caller];
+        let matrix = matrix.retained(|row, _| holds[row] == Measure::Datum);
         if let Some(tracked) = &mut self.tracked {
             match path {
                 None => tracked.applied[position].push(matrix),
@@ -754,11 +802,13 @@ impl<D: Driver> Walk<'_, D> {
         };
         let rows = self.params.len();
         for (callee, matrix) in handed_member(self.parts, member, rows, graded.as_ref(), applied) {
-            self.calls.push(Call {
+            let call = Call {
                 caller: self.caller,
                 callee,
                 matrix,
-            });
+            };
+            let call = self.kept(call, &given);
+            self.calls.push(call);
             self.places.push(argument.extent());
         }
         // A parameter the member is handed at its own place, where its arguments fill its leading lambdas, is the member's parameter there, whose applications the summary reaches through the calls above, as it reaches one a call hands on: a witness that hands itself, applied to its own parameters, to a container's publishes how it applies them.
@@ -872,6 +922,7 @@ impl<D: Driver> Walk<'_, D> {
             &stored.given,
         )?;
         for call in stored_calls(self.parts, stored, &graded.matrix) {
+            let call = self.kept(call, &stored.given);
             self.calls.push(call);
             self.places.push(stored.at);
         }
@@ -1152,27 +1203,34 @@ impl<D: Driver> Walk<'_, D> {
                 self.scoped(None, atom, Vec::new(), default)?;
             }
 
-            // A proposition's arm binds the constructor's payloads, whether or not the scrutinee is a binder the arm can refine: what an application of one reads as is a fact about the payload, not about what it was projected from. A datum's arm binds none, since general recursion may build its function-typed payload under a lambda, and an application of one is no smaller value; the binders still refine the scrutinee, so a payload itself stays below it.
+            // A proposition's arm binds the constructor's payloads, whether or not the scrutinee is a binder the arm can refine: what an application of one reads as is a fact about the payload, not about what it was projected from. A datum's arm binds none, since general recursion may build its function-typed payload under a lambda, and an application of one is no smaller value; the binders still refine the scrutinee, so a payload itself stays below it. A proof no size is kept of is taken apart into parts that have none, so its arm is read as one that establishes nothing ([`measure`]).
             Cases::Induct {
                 family,
                 cases,
                 default,
                 stated,
             } => {
-                let proposition = relevance(&*self.driver, family) == Some(false);
+                let datum = relevance(&*self.driver, family) == Some(true);
+                let sized = datum || self.proves(head) == Some(*family);
                 for (tag, case) in cases {
                     if !reached(Case::Constructor(*family, tag.clone())) {
                         continue;
                     }
                     let (binders, body) = self.open_many(case.body());
+                    if !sized {
+                        self.walk_term(&body)?;
+                        continue;
+                    }
                     let shape = Shape::node(
                         tag_of(&*self.driver, family, tag),
                         binders.iter().map(|b| Shape::Atom(*b)),
                     );
-                    let payloads = match proposition {
-                        true => binders.clone(),
-                        false => Vec::new(),
-                    };
+                    let mut payloads = Vec::new();
+                    if !datum {
+                        let measures = payload_measures(self.driver, family, tag)?;
+                        self.proofs.extend(proofs(&binders, &measures));
+                        payloads = binders.clone();
+                    }
                     self.walk_case(head, scrutinee, shape, &binders, payloads, &body)?;
                 }
                 if let Some(default) = default {

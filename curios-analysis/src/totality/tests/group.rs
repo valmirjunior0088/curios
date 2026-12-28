@@ -52,6 +52,7 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
     let parts = one_part();
     let arities = vec![1];
     let named = Names::new([f]);
+    let measures = data(&arities);
     let mut walk = Walk {
         driver: &mut certifier,
         members: &[f],
@@ -62,6 +63,8 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
         caller: 0,
         params: &params,
         types: &[],
+        measures: &measures,
+        proofs: HashMap::new(),
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
@@ -82,6 +85,14 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
     });
 
     walk.calls
+}
+
+/// Every parameter of parts of these `arities` measured as a datum.
+fn data(arities: &[usize]) -> Vec<Vec<Measure>> {
+    arities
+        .iter()
+        .map(|arity| vec![Measure::Datum; *arity])
+        .collect()
 }
 
 /// The parts of a group of one member taking one parameter, whose body is no record.
@@ -253,6 +264,7 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
     let parts = one_part();
     let arities = vec![1];
     let named = Names::new([f]);
+    let measures = data(&arities);
     let mut walk = Walk {
         driver: &mut certifier,
         members: &[f],
@@ -263,6 +275,8 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
         caller: 0,
         params: &params,
         types: &[],
+        measures: &measures,
+        proofs: HashMap::new(),
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
@@ -471,6 +485,7 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
     let arities = parts.iter().map(|part| part.arity).collect::<Vec<_>>();
     let params = [n];
     let named = Names::new([m]);
+    let measures = data(&arities);
     let mut walk = Walk {
         driver: &mut driver,
         members: &[m],
@@ -481,6 +496,8 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
         caller: 0,
         params: &params,
         types: &[],
+        measures: &measures,
+        proofs: HashMap::new(),
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
