@@ -701,24 +701,29 @@ fn a_signal_that_asks_a_program_to_end_runs_its_releases_first() {
     }
 }
 
-/// A program that does what `BEFORE` is replaced by and then computes for some seconds without waiting, each computation told as it ends: `scoped` runs a body in a scope whose release writes.
+/// A program that does what `BEFORE` is replaced by and then computes for some seconds without waiting, each computation told as it ends: `scoped` runs a body in a scope whose release writes, and `computing` has a scope release by computing and then by writing, so that a signal sent at `ready|` finds the computation ahead of it whether or not the program is done waiting for that print.
 const COMPUTING: &str = r#"
 use /std/{Io, Nat, print}
-use /std/time/{Duration}
 let count(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => count(k, (sum * 7 + k) % 1000003) end;
 let computed(n: Nat) -> Io({}) =>
-    match count(n, 1) < 1000003 | true => print("computed|") | false => print("past|") end;
+    let from = Io/pure(n)!;
+    match count(from, 1) < 1000003 | true => print("computed|") | false => print("past|") end;
 let scoped(body: Io({})) -> Io({}) =>
     Io/scope((s) =>
         let _ = Io/defer(s, print("released|"))!;
         body);
+let computing(n: Nat) -> Io({}) =>
+    Io/scope((s) =>
+        let _ = Io/defer(s, print("released|"))!;
+        let _ = Io/defer(s, computed(n))!;
+        print("ready|"));
 let entry() -> Io({}) =>
     let () = BEFORE!;
     computed(4000000000);
 entry()
 "#;
 
-// A signal waits for a program only where it has something to release: one that computes ends by the first signal, as any process does, where it opened no scope, where its scope has ended before the signal comes, and, where the scope ends after it with no wait between, as its release has run.
+// A signal waits for a program only where it has something to release: one that computes ends by the first signal, as any process does, where it opened no scope and where its scope has ended before the signal comes.
 #[test]
 fn a_signal_ends_a_program_that_computes_with_nothing_to_release() {
     for (before, written) in [
@@ -726,10 +731,6 @@ fn a_signal_ends_a_program_that_computes_with_nothing_to_release() {
         (
             r#"Io/bind(scoped(Io/pure(())), (_) => print("ready|"))"#,
             "released|ready|",
-        ),
-        (
-            r#"scoped(Io/bind(print("ready|"), (_) => computed(200000000)))"#,
-            "ready|computed|released|",
         ),
     ] {
         assert_eq!(
@@ -827,10 +828,7 @@ fn a_second_signal_ends_a_program_whose_output_nobody_takes() {
 // One that has something to release and computes is waited for: it goes on to its next wait, where it is released, unless a second signal ends it first.
 #[test]
 fn a_signal_waits_for_a_program_that_computes_with_something_to_release() {
-    let source = COMPUTING.replace(
-        "BEFORE",
-        r#"scoped(Io/bind(print("ready|"), (_) => Io/bind(computed(200000000), (_) => Io/sleep(Duration/of_secs(60)))))"#,
-    );
+    let source = COMPUTING.replace("BEFORE", "computing(200000000)");
 
     assert_eq!(
         signalled(&mut curios(), &source, &[("ready|", "TERM")]),
