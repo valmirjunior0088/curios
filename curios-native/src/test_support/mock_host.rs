@@ -1,12 +1,12 @@
 use {
     crate::{
-        CONTROLLING_TERMINAL, Direction, a_path, a_program, a_removal, a_variable, in_turns,
+        CONTROLLING_TERMINAL, Direction, Turns, a_path, a_program, a_removal, a_variable, in_turns,
         lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
         Answered, Awaited, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, Ended,
         ErrnoCodes, ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal,
-        SerialFlow, SerialOp, SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited,
+        SerialFlow, SerialOp, SerialParity, Settled, StdioMode, Told, TreeFailure, TtySize, Waited,
     },
     std::{
         collections::{BTreeSet, HashMap, VecDeque},
@@ -391,7 +391,23 @@ impl MockFileSystem {
 struct MockFile {
     path: Vec<u8>,
     mode: Mode,
-    position: usize,
+    position: Mutex<usize>,
+    /// What is asked of it is done in the order it is asked, as the native host does it.
+    turns: Arc<Turns>,
+}
+
+impl MockFile {
+    /// Write `bytes` into it on `files`: at the end where it was opened to append, and where it stands otherwise.
+    fn write(&self, files: &MockFileSystem, bytes: &[u8]) {
+        match self.mode {
+            Mode::Append => files.append(&self.path, bytes),
+            _ => files.write_at(
+                &self.path,
+                &mut self.position.lock().expect(UNPOISONED),
+                bytes,
+            ),
+        }
+    }
 }
 
 /// The scripted bytes a stream serves, chunk by chunk, as a peer would deliver them: a `handle_read` serves from the front chunk and, once that chunk is spent, answers `WouldBlock` until a watch of it arms the next one. A flat script is one chunk, armed from the start; a multi-chunk script is what puts a reader's wait-and-resume path under test, which a host that is always ready never could.
@@ -570,7 +586,7 @@ struct MockSerial {
 
 /// What a non-stdio handle of [`MockHost`]'s names — the scripted, in-memory mirror of `OsHost`'s `OsResource`. The BSD lifecycle moves a handle between states: `socket_open` mints a `Socket` that `socket_connect` turns into an `Outbound` stream, and `socket_listen` mints a `Listener` that `socket_accept` pulls `Inbound` streams from; `file_open` files a `File`; `proc_spawn` files a `Child` with a `Piped` stream per piped output and a `Sink` for a piped stdin; `serial_open` files a `Serial` port; `later` files a reply to come, a `Later` until the call that asked for it is over. `handle_close` drops any kind.
 enum MockResource {
-    File(MockFile),
+    File(Arc<MockFile>),
     Child(MockChild),
     /// A child's piped output as the parent reads it.
     Piped(Chunked),
@@ -665,12 +681,13 @@ fn named(handle: &Handle, kind: impl FnOnce(&MockResource) -> bool) -> Result<()
     })
 }
 
-/// Whether `handle` names a file.
-fn is_file(handle: &Handle) -> bool {
-    locked(handle, |resource| {
-        matches!(resource, Some(MockResource::File(_)))
+/// The file `handle` names, where it names one.
+fn open_file(handle: &Handle) -> Option<Arc<MockFile>> {
+    locked(handle, |resource| match resource {
+        Some(MockResource::File(open)) => Some(Arc::clone(open)),
+        _ => None,
     })
-    .unwrap_or(false)
+    .flatten()
 }
 
 /// Let go of what `handle` names, answering what it was.
@@ -890,6 +907,9 @@ impl Wake for MockNudge {
 struct Looked<T> {
     reply: Option<T>,
     looked: bool,
+    /// What tells it of a cut, where a cut waits for it, and whether it was looked at since: it is still to come at that look too.
+    told: Option<Told>,
+    cut: bool,
 }
 
 impl<T> Looked<T> {
@@ -900,7 +920,24 @@ impl<T> Looked<T> {
         Later::new(Self {
             reply: Some(reply),
             looked: false,
+            told: None,
+            cut: false,
         })
+    }
+
+    /// [`Looked::later`] for work a cut waits for, as the native host's on a thread is: cut, it is still to come at the next look, and the call is over at the one after.
+    fn worked(told: &Told, reply: T) -> Later<T>
+    where
+        T: Send + Unpin + 'static,
+    {
+        let looked = Self {
+            reply: Some(reply),
+            looked: false,
+            told: Some(told.clone()),
+            cut: false,
+        };
+
+        Later::told(told.clone(), async move { Some(looked.await) })
     }
 }
 
@@ -908,8 +945,10 @@ impl<T: Unpin> Future for Looked<T> {
     type Output = T;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<T> {
-        if !self.looked {
+        let cut = self.told.as_ref().is_some_and(Told::cut);
+        if !self.looked || cut && !self.cut {
             self.looked = true;
+            self.cut = cut;
             context.waker().wake_by_ref();
 
             return Poll::Pending;
@@ -1085,7 +1124,7 @@ impl MockHost {
         .map(|read| read.map(Vec::into_boxed_slice))
     }
 
-    /// [`HostOps::handle_write`], done as it is asked.
+    /// [`HostOps::handle_write`] of anything but a file, done as it is asked.
     fn stream_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
         // The direction and the kind first, as the native host checks them; an empty write takes nothing.
         self.stream(&io, Direction::Write)?;
@@ -1112,15 +1151,6 @@ impl MockHost {
         }
 
         found(&io, |resource| match resource {
-            // File-backed handle: written at the end where it was opened to append, and where it stands otherwise.
-            Some(MockResource::File(open)) => {
-                match open.mode {
-                    Mode::Append => self.files.append(&open.path, &bytes),
-                    _ => self.files.write_at(&open.path, &mut open.position, &bytes),
-                }
-
-                Ok(())
-            }
             // A connection whose sending half this side has ended takes nothing more.
             Some(MockResource::Inbound(conn)) if conn.bytes.finished => Err(Failure::BrokenPipe),
             // Inbound (accepted) connection: capture the response bytes so a test can inspect what the server wrote back.
@@ -1259,14 +1289,15 @@ impl HostOps for MockHost {
                 },
             }?;
 
-            Ok(self.mint(MockResource::File(MockFile {
+            Ok(self.mint(MockResource::File(Arc::new(MockFile {
                 path,
                 mode,
-                position: 0,
-            })))
+                position: Mutex::default(),
+                turns: Arc::default(),
+            }))))
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
@@ -1611,7 +1642,21 @@ impl HostOps for MockHost {
         self.give_back(&io);
 
         match let_go(&io) {
-            Some(MockResource::File(_)) => Answered::Later(Looked::later(())),
+            // Closed once what was asked of it before is over, though its handle names nothing from here on.
+            Some(MockResource::File(open)) => {
+                let turn = open.turns.stand();
+                let told = Told::default();
+                let looking = told.clone();
+                let first = async move {
+                    turn.comes().await;
+
+                    Some(turn)
+                };
+
+                Answered::Later(Later::after(told, first, move |turn| {
+                    Looked::worked(&looking, ()).map(move |()| drop(turn))
+                }))
+            }
             Some(
                 MockResource::Inbound(_)
                 | MockResource::Outbound(_)
@@ -1629,31 +1674,57 @@ impl HostOps for MockHost {
     }
 
     fn handle_read(&self, io: Handle, count: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>> {
-        if count == 0 || !is_file(&io) {
+        let Some(open) = open_file(&io).filter(|_| count > 0) else {
             return Answered::Now(self.stream_read(io, count));
-        }
-        if let Err(failure) = self.stream(&io, Direction::Read) {
-            return Answered::Now(Err(failure));
-        }
+        };
+
+        // One not open to be read says so in its turn, as the system says it to the read.
+        let open_for = self.stream(&io, Direction::Read);
+        let files = self.files.clone();
+        let turn = open.turns.stand();
+        let told = Told::default();
+        let [waiting, looking] = [told.clone(), told.clone()];
+        let first = async move { turn.comes_unless(&waiting).await.then_some(turn) };
 
         // Read as its call reads the reply, so a read that is cut takes nothing, as the native host's does.
-        let files = self.files.clone();
-        Answered::Later(Looked::later(()).map(move |()| {
-            found(&io, |resource| match resource {
-                Some(MockResource::File(open)) => files.with(&open.path, |contents| {
-                    serve_from(contents, &mut open.position, count)
-                }),
-                _ => Err(Failure::NotFound),
+        Answered::Later(Later::after(told, first, move |turn| {
+            Looked::worked(&looking, ()).map(move |()| {
+                let _over_with_this = turn;
+                open_for?;
+                let mut position = open.position.lock().expect(UNPOISONED);
+
+                files
+                    .with(&open.path, |contents| {
+                        serve_from(contents, &mut position, count)
+                    })
+                    .map(|read| read.map(Vec::into_boxed_slice))
             })
-            .map(|read| read.map(Vec::into_boxed_slice))
         }))
     }
 
     fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Answered<Result<(), Failure>> {
-        match is_file(&io) && !bytes.is_empty() {
-            true => Answered::Later(Looked::later(self.stream_write(io, bytes))),
-            false => Answered::Now(self.stream_write(io, bytes)),
-        }
+        let Some(open) = open_file(&io).filter(|_| !bytes.is_empty()) else {
+            return Answered::Now(self.stream_write(io, bytes));
+        };
+
+        let open_for = self.stream(&io, Direction::Write);
+        let files = self.files.clone();
+        let turn = open.turns.stand();
+        let told = Told::default();
+        let looking = told.clone();
+        let first = async move {
+            turn.comes().await;
+
+            Some(turn)
+        };
+
+        // Written as its turn comes, which a cut waits for, as the native host writes it; and the file is the next one's once it is written, whenever the reply is read.
+        Answered::Later(Later::after(told, first, move |turn| {
+            let wrote = open_for.map(|()| open.write(&files, &bytes));
+            drop(turn);
+
+            Looked::worked(&looking, wrote)
+        }))
     }
 
     fn clock_wall(&self) -> Result<ClockReading, Refusal> {
@@ -1798,7 +1869,7 @@ impl HostOps for MockHost {
             })))
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {
@@ -1866,7 +1937,7 @@ impl HostOps for MockHost {
             })
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn file_remove(&self, path: Box<[u8]>) -> Later<Result<(), Failure>> {
@@ -1875,7 +1946,7 @@ impl HostOps for MockHost {
             self.files.remove_file(&path)
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Later<Result<(), Failure>> {
@@ -1885,7 +1956,7 @@ impl HostOps for MockHost {
             self.files.rename(&from, &to)
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> {
@@ -1900,7 +1971,7 @@ impl HostOps for MockHost {
             Ok(names.into_iter().map(Vec::into_boxed_slice).collect())
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn dir_create(&self, path: Box<[u8]>, _private: bool) -> Later<Result<(), Failure>> {
@@ -1909,7 +1980,7 @@ impl HostOps for MockHost {
             self.files.create_dir(&path)
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Later<Result<(), TreeFailure>> {
@@ -1922,7 +1993,7 @@ impl HostOps for MockHost {
             .map_err(TreeFailure::from)
         };
 
-        Looked::later(answer())
+        Looked::worked(&Told::default(), answer())
     }
 
     fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {

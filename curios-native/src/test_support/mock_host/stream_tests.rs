@@ -39,6 +39,90 @@ fn a_chunked_endpoint_serves_one_chunk_then_would_blocks_until_watched() {
     assert!(watched(&host, &handle, true, false));
 }
 
+/// `reply`, of a file, filed with `host` as a call that waits for it files it.
+fn under_way<R: Send + 'static>(host: &MockHost, reply: Answered<R>) -> Handle {
+    let Answered::Later(reply) = reply else {
+        panic!("a file answers later");
+    };
+
+    host.later(reply.erased())
+        .expect_err("the reply is still to come")
+}
+
+/// What is asked of one open file is done in the order it is asked, as the native host does it: a write behind a read is made where the read left the file, the read behind that write goes on past it, and a close behind them all leaves each its reply.
+#[test]
+fn what_is_asked_of_one_file_is_done_in_the_order_it_is_asked() {
+    let (host, io) = MockHost::builder().files([("f", "some text")]).build();
+    let file = host
+        .file_open(Box::from(*b"f"), Mode::ReadWrite)
+        .come(&host)
+        .unwrap();
+
+    let first = under_way(&host, host.handle_read(file.clone(), 4));
+    let write = under_way(&host, host.handle_write(file.clone(), Box::from(*b"XX")));
+    let rest = under_way(&host, host.handle_read(file.clone(), 8));
+    let close = under_way(&host, host.handle_close(file));
+    assert_eq!(io.file(b"f").as_deref(), Some(b"some text".as_slice()));
+
+    let read_whole = |token: Handle| {
+        host.wait(vec![token.clone()]).expect("the wait ends");
+        read::<Result<Option<Box<[u8]>>, Failure>>(&host, &token)
+    };
+    assert_eq!(read_whole(first), Ok(Some(Box::from(*b"some"))));
+    host.wait(vec![write.clone()]).expect("the wait ends");
+    assert_eq!(read::<Result<(), Failure>>(&host, &write), Ok(()));
+    assert_eq!(read_whole(rest), Ok(Some(Box::from(*b"ext"))));
+    host.wait(vec![close.clone()]).expect("the wait ends");
+    read::<()>(&host, &close);
+    assert_eq!(io.file(b"f").as_deref(), Some(b"someXXext".as_slice()));
+}
+
+/// A write is over with its file once it is written, and one the file is not open for once it is refused, in its turn: what was asked behind it goes on though nobody has read its reply, as on the native host.
+#[test]
+fn a_write_whose_reply_nobody_has_read_holds_up_nothing_behind_it() {
+    let (host, io) = MockHost::builder().files([("f", "some text")]).build();
+    for (mode, wrote, left, held) in [
+        (Mode::ReadWrite, Ok(()), b"me text".as_slice(), b"XXme text"),
+        (
+            Mode::Read,
+            Err(Failure::Other(ErrnoCodes::EBADF)),
+            b"XXme tex".as_slice(),
+            b"XXme text",
+        ),
+    ] {
+        let file = host.file_open(Box::from(*b"f"), mode).come(&host).unwrap();
+        let write = under_way(&host, host.handle_write(file.clone(), Box::from(*b"XX")));
+        let behind = under_way(&host, host.handle_read(file, 8));
+
+        host.wait(vec![behind.clone()]).expect("the wait ends");
+        assert_eq!(
+            read::<Result<Option<Box<[u8]>>, Failure>>(&host, &behind),
+            Ok(Some(Box::from(left)))
+        );
+        assert_eq!(read::<Result<(), Failure>>(&host, &write), wrote);
+        assert_eq!(io.file(b"f").as_deref(), Some(held.as_slice()));
+    }
+}
+
+/// A cut of a read under way is over once the read is, a look later, and one of a read still behind it at once, as on the native host; and neither took anything.
+#[test]
+fn a_cut_of_a_read_waits_for_it_only_where_it_is_under_way() {
+    let (host, _io) = MockHost::builder().files([("f", "some text")]).build();
+    let file = host
+        .file_open(Box::from(*b"f"), Mode::Read)
+        .come(&host)
+        .unwrap();
+    let [first, behind] = [(), ()].map(|()| under_way(&host, host.handle_read(file.clone(), 4)));
+
+    assert!(matches!(host.settled(behind, true), Ok(Some(Ended::Cut))));
+    assert!(matches!(host.settled(first.clone(), true), Ok(None)));
+    assert!(matches!(host.settled(first, true), Ok(Some(Ended::Cut))));
+    assert_eq!(
+        host.handle_read(file, 4).come(&host),
+        Ok(Some(Box::from(*b"some")))
+    );
+}
+
 #[test]
 fn a_pending_connect_settles_through_a_watch_and_finish_connect() {
     let (host, _io) = MockHost::builder()
