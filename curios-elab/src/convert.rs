@@ -3077,8 +3077,10 @@ impl Convert {
         };
 
         // Re-validation: the (inverted) candidate must *check* against the metavariable's frozen result type, under its birth context Γ and the refinements it was born under — nothing of an arm it is solved in, all of the arm it was born in — as an *oracle* (`Context::with_oracle`). Stable definitions are kept. Checking (rather than synthesizing then converting) admits candidates that are checkable but not inferable — a bare lambda whose domain only `result` knows, an unannotated tuple — which are still the correct solution at the frozen type. What is committed is the term the check rebuilt, as everywhere elaboration checks a term: the check compares a lambda's annotation with the domain it is checked at by subsumption and rebuilds the lambda at that domain, while the certifier compares the two by conversion, so a candidate committed as it came keeps an annotation the certifier refuses — `(T: Type 0) => Io(T)`, the reduct of `Io` at one instance, standing where `(Type 1) -> Type 1` is wanted — and which side of a problem solved the metavariable would decide whether the program certifies. The validation run itself can solve *other* metavariables (inference may mint and pin fresh implicits); the mark/rollback bracket unwinds those if the candidate is rejected, so a failed oracle leaves no fingerprints.
+        //
+        // **A candidate refused with a guard set aside is asked again with none in sight.** The key of a guard set aside stands as it is spelled, so that a spelling committed there is one the guard can answer; a check commits none, and a type it reads may rest on what the call computes to whatever the guard says, as `Slot(next(n))` rests on `next(n)` being a successor. So the second reading is the certifier's, which sets no guard aside, and it is asked where the first refused alone. Its other answers stand as any check's do: a candidate it leaves undecided waits, and a budget it spends is the refusal, since whether the candidate fits was not found out.
         let mark = context.solution_mark();
-        let revalidated = context.at_birth(&born, |context| {
+        let revalidate = |context: &mut Context| {
             context.with_frame(|context| {
                 context.assume_birth_scope(&telescope, scoped, &born);
 
@@ -3102,7 +3104,17 @@ impl Convert {
                     false => Revalidated::Refused(error),
                 })
             })
-        });
+        };
+        let revalidated = match context.at_birth(&born, revalidate) {
+            Ok(Revalidated::Refused(error)) if context.has_scrutinee_refinements() => {
+                context.rollback_solutions(mark);
+                match context.standing_alone_on(&born, revalidate) {
+                    Ok(Revalidated::Refused(_)) => Ok(Revalidated::Refused(error)),
+                    alone => alone,
+                }
+            }
+            revalidated => revalidated,
+        };
         let revalidated = match revalidated {
             Ok(revalidated) => revalidated,
             Err(spent) => {

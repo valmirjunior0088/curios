@@ -785,6 +785,58 @@ fn a_match_waits_for_what_an_operator_or_a_list_leaves_open() {
     }
 }
 
+/// A hidden argument solved inside a match is checked where the call left it out, under no arm, and a type there that reads what the matched call computes to is read by computing it: `next(n)` is a successor whatever `n` is, so `size` is a `Nat` ahead of the match. A call that computes to no case stands as it is written, and its type is no `Nat` there.
+#[test]
+fn an_argument_left_out_of_a_call_around_a_match_is_checked_at_what_the_matched_call_computes_to() {
+    let program = |next: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Bytes}
+        let bump(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => bump(n, j) + 1 end;
+        let next(n: Nat) -> Nat => ${next};
+        let Slot(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
+        let sized(@n: Nat, b: Bytes/Sized(n)) -> Nat => n;
+        let f(n: Nat, size: Slot(next(n)), b: Bytes/Sized(size)) -> Nat =>
+            sized(match next(n) | 0 => b | _ + 1 => b end);
+        /std/print("ok")
+        "#,
+            next
+        )
+    };
+
+    for next in ["n + 1", "bump(n, 1)"] {
+        assert_eq!(run(&program(next)), b"ok", "{next}");
+    }
+    let report = error(&program("n"));
+    assert!(report.contains("type mismatch"), "{report}");
+}
+
+/// What a hidden argument is solved to stands where the call left it out, so where what it is solved with names an arm's binder it is spelled by the call the match is on, which the arm answers, and never by what that call computes to: the predecessor of `next(n)` is `n` there, and the arm's `j` is not said to be `n`.
+#[test]
+fn an_argument_solved_inside_a_match_keeps_the_call_the_match_is_on() {
+    let program = |solved: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq}
+        let next(n: Nat) -> Nat => n + 1;
+        let pred(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p end;
+        let both(a: Nat, b: Nat) -> {Nat, Nat} => (a, b);
+        let mk(a: Nat) -> Eq()(a, a) => Eq/refl();
+        let seen(@a: Nat, p: Eq()(a, a)) -> Nat => a;
+        let f(n: Nat) -> Nat => seen(match next(n) | 0 => Eq/refl() | j + 1 => mk(${solved}) end);
+        /std/print("ok")
+        "#,
+            solved
+        )
+    };
+
+    for solved in ["both(pred(next(n)), j).0", "pred(next(n))"] {
+        assert_eq!(run(&program(solved)), b"ok", "{solved}");
+    }
+    let report = error(&program("j"));
+    assert!(report.contains("binder out of scope"), "{report}");
+}
+
 // The result of a match bound with no type stated is its arms' to give, and a match on a proposition reads its sort as soon as they are elaborated, so a match in an arm is read where it stands. The refusal makes that result data.
 #[test]
 fn a_match_in_an_arm_that_decides_a_result_is_read_where_it_stands() {

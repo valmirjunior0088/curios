@@ -86,7 +86,7 @@ impl<'s> Context<'s> {
         result
     }
 
-    /// [`Context::standing_on`] with every frame set aside out of sight, so that `work` is answered as if the frames held were all there are: what an arm is asked once it has closed, asked while a match inside it is open. A bracket of its own within the stand's, since a reduct taken with a key set aside must not answer where none is, nor the other way round.
+    /// [`Context::standing_on`] with every frame set aside out of sight, so that `work` is answered as if the frames held were all there are: what an arm is asked once it has closed, asked while a match inside it is open, and what a candidate a guard set aside had refused is asked again. A bracket of its own within the stand's, since a reduct taken with a key set aside must not answer where none is, nor the other way round.
     pub(crate) fn standing_alone_on<R>(
         &mut self,
         held: &HeldFrames,
