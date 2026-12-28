@@ -252,11 +252,18 @@ fn char_literal_multi_char_is_error() {
 
 #[test]
 fn char_literal_empty_is_error() {
-    let report = "''".parse::<Term>().unwrap_err().format();
-    assert!(
-        report.contains("obtained: `'`\n│  expected: `\\`"),
-        "{report}"
-    );
+    // Empty, or the quote itself unescaped: either way the second quote closes a literal that holds nothing.
+    for source in ["''", "'''"] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains("this one is closed before any\n│  a single quote is written `'\\''`\n│  an empty string is written `\"\"`"),
+            "{report}"
+        );
+        assert!(
+            report.contains(&format!("│  1 │ {source}\n│    │ ^^\n")),
+            "{report}"
+        );
+    }
 }
 
 fn block(value: &str) -> Term {

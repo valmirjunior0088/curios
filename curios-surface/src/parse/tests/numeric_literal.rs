@@ -185,9 +185,17 @@ fn the_non_finite_values_are_signed_literals() {
         &*"inf.0".parse::<Term>().unwrap(),
         Subterm::Literal(Literal::Flt(_))
     ));
-    for source in ["+inf.05", "+nan.0x"] {
+    for source in ["+inf.05", "+nan.0x", "-inf.0.1"] {
         let report = source.parse::<Term>().unwrap_err().format();
-        assert!(report.contains("a literal's word goes on"), "{report}");
+        assert!(
+            report.contains("an infinity is written `+inf.0` or `-inf.0`, and a NaN `+nan.0` or `-nan.0`\n│  nothing is glued after the `.0`"),
+            "{report}"
+        );
+        let whole = "^".repeat(source.len());
+        assert!(
+            report.contains(&format!("│  1 │ {source}\n│    │ {whole}\n")),
+            "{report}"
+        );
     }
 }
 

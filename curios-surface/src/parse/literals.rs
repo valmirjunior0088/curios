@@ -63,22 +63,24 @@ pub fn parse_number<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D
                 .or(pure(Sign::Unmarked)),
         )
         .flat_map(move |(start, sign)| {
-            let finite = parse_decimal_flt(start, sign)
-                .map(flt)
-                .or(parse_num_lit(sign));
+            let finite = |start| {
+                parse_decimal_flt(start, sign)
+                    .map(flt)
+                    .or(parse_num_lit(sign))
+            };
 
             let leads = match sign {
-                Sign::Unmarked => return finite.boxed(),
+                Sign::Unmarked => return finite(start).boxed(),
                 Sign::Positive => PLUS_LEADS_A_LITERAL,
                 Sign::Negative => MINUS_LEADS_A_LITERAL,
             };
 
             expecting(
                 leads,
-                parse_non_finite_flt(sign == Sign::Negative)
+                parse_non_finite_flt(start.clone(), sign == Sign::Negative)
                     .map(FltLit::from)
                     .map(flt)
-                    .or(finite),
+                    .or(finite(start)),
             )
             .boxed()
         })
@@ -191,13 +193,19 @@ pub fn parse_nat_digits<'a>(state: ParserState<'a>) -> Parsed<'a, NatLiteral> {
         .parse(state)
 }
 
-/// `+inf.0`, `-inf.0`, `+nan.0` and `-nan.0`, past their sign: the values of `Flt` no decimal spells, in R7RS Scheme's spelling. The sign is required, since `inf.0` bare is field `0` of a binder named `inf`, and nothing may be glued after the `.0`. `+nan.0` is the default quiet NaN and `-nan.0` the same with its sign set; any other NaN has no literal and is built from its bytes with `Flt/of_le_bytes`, which is how a report spells one.
-fn parse_non_finite_flt<'a>(negative: bool) -> impl Parser<'a, Floating> {
+/// What an infinity or a NaN that goes on past its `.0` is told.
+const NON_FINITE_ENDS: &[&str] = &[
+    "an infinity is written `+inf.0` or `-inf.0`, and a NaN `+nan.0` or `-nan.0`",
+    "nothing is glued after the `.0`",
+];
+
+/// `+inf.0`, `-inf.0`, `+nan.0` and `-nan.0`, past their sign: the values of `Flt` no decimal spells, in R7RS Scheme's spelling. `start` is where the literal began, its sign included. The sign is required, since `inf.0` bare is field `0` of a binder named `inf`, and nothing may be glued after the `.0`. `+nan.0` is the default quiet NaN and `-nan.0` the same with its sign set; any other NaN has no literal and is built from its bytes with `Flt/of_le_bytes`, which is how a report spells one.
+fn parse_non_finite_flt<'a>(start: Mark, negative: bool) -> impl Parser<'a, Floating> {
     move |state: ParserState<'a>| {
         take_exact("inf.0")
             .map(|()| Floating::infinite(false))
             .or(take_exact("nan.0").map(|()| Floating::nan()))
-            .and_drop(not_ahead_word)
+            .and_drop(refuse_run_on(start))
             .and_drop(parse_whitespace)
             .map(move |value| match negative {
                 true => value.copysign(Floating::infinite(true)),
@@ -207,16 +215,16 @@ fn parse_non_finite_flt<'a>(negative: bool) -> impl Parser<'a, Floating> {
     }
 }
 
-// Succeeds, consuming nothing, when the input does not go on with a character an identifier or a numeral could continue with.
-fn not_ahead_word<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    look_ahead(take_while(|char: char| {
-        is_identifier_char(char) || char == '.'
-    }))
-    .flat_map(|rest| match rest.is_empty() {
-        true => pure(()).boxed(),
-        false => fail("a literal's word goes on").boxed(),
-    })
-    .parse(state)
+// Refuses the infinity or the NaN opened at `start` where it goes on with a character an identifier or a numeral could continue with. The report covers all of it, and is committed, since behind a sign the two spell nothing else.
+fn refuse_run_on<'a>(start: Mark) -> impl Parser<'a, ()> {
+    move |state: ParserState<'a>| {
+        take_while(|char: char| is_identifier_char(char) || char == '.')
+            .flat_map(move |rest: &str| match rest.is_empty() {
+                true => pure(()).boxed(),
+                false => commit(fail_from(&start, NON_FINITE_ENDS)).boxed(),
+            })
+            .parse(state)
+    }
 }
 
 /// A finite `Flt` literal past its sign: a decimal with a digit on each side of its dot, optionally scaled by an exponent, kept with the text it was written as. `start` is where the literal began, its sign included.
@@ -396,19 +404,30 @@ const QUOTED_RUN: &[&str] = &[
     "a string is written between double quotes, `\"...\"`",
 ];
 
-/// A character between single quotes. The opener and one character discriminate the literal, so a run past them that a quote on its line closes is the literal's own fault, refused from its opener: most often a string written between single quotes. With no quote left on the line, nothing was written between quotes, and the closer is what is missing, asked for where it belongs.
+/// What a quote right behind the opening one is refused with: it closes a literal that holds nothing, whether an empty string was meant or the quote itself.
+const CLOSED_BEFORE_ANY: &[&str] = &[
+    "a character literal holds one character, and this one is closed before any",
+    "a single quote is written `'\\''`",
+    "an empty string is written `\"\"`",
+];
+
+/// A character between single quotes. The opener and one character discriminate the literal, so a run past them that a quote on its line closes is the literal's own fault, refused from its opener: most often a string written between single quotes. A quote right behind the opener is as much its own. With no quote left on the line, nothing was written between quotes, and the closer is what is missing, asked for where it belongs.
 pub fn parse_quoted_char<'a>(state: ParserState<'a>) -> Parsed<'a, CharLit> {
     mark()
         .and_drop(take_exact("'"))
         .flat_map(|start| {
-            parse_written_char.and_drop(ahead().flat_map(move |rest: &str| {
-                let closed_run = !rest.starts_with('\'')
-                    && rest.lines().next().is_some_and(|line| line.contains('\''));
-                match closed_run {
-                    true => commit(fail_from(&start, QUOTED_RUN)).boxed(),
-                    false => take_exact("'").boxed(),
-                }
-            }))
+            take_exact("'")
+                .and_keep(commit(fail_from::<CharLit, _>(&start, CLOSED_BEFORE_ANY)))
+                .or(
+                    parse_written_char.and_drop(ahead().flat_map(move |rest: &str| {
+                        let closed_run = !rest.starts_with('\'')
+                            && rest.lines().next().is_some_and(|line| line.contains('\''));
+                        match closed_run {
+                            true => commit(fail_from(&start, QUOTED_RUN)).boxed(),
+                            false => take_exact("'").boxed(),
+                        }
+                    })),
+                )
         })
         .parse(state)
 }
@@ -439,15 +458,11 @@ pub fn parse_char_value<'a>(state: ParserState<'a>) -> Parsed<'a, char> {
                     "a lone backslash is written `'\\\\'`",
                 ]))),
         )
-        .or(take_n(1).and_then(|string: &str| {
-            match string
+        .or(take_n(1).map(|string: &str| {
+            string
                 .chars()
                 .next()
                 .expect("`take_n(1)` takes one character")
-            {
-                '\'' => Err("write `\\'` for a single quote in a character literal"),
-                char => Ok(char),
-            }
         }))
         .parse(state)
 }
