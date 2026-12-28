@@ -2,7 +2,7 @@
 
 use {
     curios::CABINET,
-    curios_common::test_support::*,
+    curios_common::{fill, test_support::*},
     curios_native::test_support::*,
     std::{
         ffi::OsStr,
@@ -244,6 +244,58 @@ test fails_quietly =>
         ],
     );
     assert_eq!(output.status.code(), Some(1));
+}
+
+/// A standard stream a test finishes is finished to that test alone: the runner tells its ending, the tests after it write where they would have, and one that fails is told with its place, as where the first test finishes nothing.
+#[test]
+fn a_stream_a_test_finishes_is_finished_to_that_test_alone() {
+    let finishing = "let _ = Io/finish(Proc/stdout)!; let _ = Io/finish(Proc/stderr)!; ";
+    for (name, first) in [
+        ("finishes-nothing", ""),
+        ("finishes-its-streams", finishing),
+    ] {
+        let root = temporary(name);
+        write(
+            &root,
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n"
+            ),
+        );
+        let library = fill!(
+            r#"use /std/{Io, Proc, Test}
+
+test the_first =>
+    ${first}Test/equal(1, 1);
+
+test the_second =>
+    let _ = /std/print("printed\n")!; let _ = /std/print_err("told\n")!; Test/equal(2, 2);
+
+test the_third =>
+    Test/equal(2, 3);
+"#,
+            first,
+        );
+        write(&root, "lib.crs", &library);
+
+        let output = curios(&root, &["test"]);
+
+        assert_eq!(stdout(&output), "`/app/the_second`> printed\n", "{name}");
+        in_order(
+            &stderr(&output),
+            &[
+                "Tested `/app/the_first`: passed in ",
+                "`/app/the_second`> told\n",
+                "Tested `/app/the_second`: passed in ",
+                "Tested `/app/the_third`: failed in ",
+                "; lib.crs:9:6\n",
+                "Tested `/app` · tests: 2 passed, 1 failed",
+            ],
+        );
+        assert_eq!(output.status.code(), Some(1), "{name}");
+    }
 }
 
 /// What a test writes is never held: it reaches the stream the test wrote it on as it is written, each line behind the test's path, and the test's ending follows on a line of its own — after the end of a line the test left open. The two streams read apart show each its own, and read as one pipe show the test's lines between its beginning and its ending.

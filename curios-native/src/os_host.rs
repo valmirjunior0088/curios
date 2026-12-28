@@ -822,6 +822,15 @@ impl Waits {
     }
 }
 
+/// Descriptors of their own on the process's standard streams, input, output and error in that order, for [`OsHost::with_streams`]: a program run over them reads and writes where the process does, and closes nothing of the process's.
+pub fn standard_streams() -> std::io::Result<[OwnedFd; 3]> {
+    Ok([
+        stdin().try_clone_to_owned()?,
+        stdout().try_clone_to_owned()?,
+        stderr().try_clone_to_owned()?,
+    ])
+}
+
 /// The native-OS `Host`: the standard streams pass straight through, the process's own unless its caller hands it others, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe. The signals are the process's: one that runs programs through a host has `SIGINT` and `SIGTERM` caught from the first release a run leaves pending, but one it was started ignoring where the system says so, and calls [`end_as_signalled`] after each run, since a run that follows a signal nobody answered ends at its first wait.
 pub struct OsHost {
     /// Monotonic origin: `clock_mono` reports elapsed time since this.
@@ -864,7 +873,7 @@ impl OsHost {
         Self::over(args, Streams::Process)
     }
 
-    /// Build a host over the standard streams its caller hands it, input, output and error in that order, in place of the process's: what the program reads and writes moves through them and nothing of the process's own, and a stream the program closes is let go of. Its `proc_args` answers `args` as [`OsHost::with_args`]'s does.
+    /// Build a host over the standard streams its caller hands it, input, output and error in that order, in place of the process's: what the program reads and writes, and what a child it starts inherits, moves through them and nothing of the process's own, and a stream the program closes is let go of. Its `proc_args` answers `args` as [`OsHost::with_args`]'s does.
     pub fn with_streams(args: Vec<Vec<u8>>, streams: [OwnedFd; 3]) -> Self {
         Self::over(
             args,
@@ -938,6 +947,31 @@ impl OsHost {
                 .clone()
                 .map(|fd| Owner::Shared(fd)),
         }
+    }
+
+    /// How a child's standard stream at `place` is wired, `mode` being what the program asked: one it inherits is the program's own, and the null device where the program has closed it as it asks for the child. One the host was handed is held for the child from then on; the process's own is handed on as it stands where the child starts.
+    fn wiring(&self, place: usize, mode: StdioMode) -> Result<os_child::Wiring, Failure> {
+        Ok(match mode {
+            StdioMode::Pipe => os_child::Wiring::Pipe,
+            StdioMode::Null => os_child::Wiring::Null,
+            StdioMode::Inherit => match self
+                .standard_stream(place)
+                .filter(|_| !self.closed[place].load(Ordering::Acquire))
+            {
+                Some(Owner::Standard(_)) => {
+                    os_child::Wiring::Handed(std::process::Stdio::inherit())
+                }
+                Some(Owner::Shared(stream)) => {
+                    let own = stream
+                        .as_fd()
+                        .try_clone_to_owned()
+                        .map_err(failure_from_error)?;
+
+                    os_child::Wiring::Handed(own.into())
+                }
+                None => os_child::Wiring::Null,
+            },
+        })
     }
 
     /// Whether `handle` is a standard stream the program closed.
@@ -1431,6 +1465,15 @@ impl Drop for OsHost {
         self.listen(&[]);
         self.hand_on_standard_at_end();
         give_back_all(&self.terminals);
+
+        // A stream the host was handed goes with the file it is, on the thread that closes that, since its disk may be asked at every close.
+        if let Streams::Handed(handed) = &self.streams {
+            for (file, stream) in self.files.iter().zip(handed) {
+                if let Ok(Some(file)) = &*file.lock().expect(FILES) {
+                    file.closing_with(Box::new(held_stream(stream).take()));
+                }
+            }
+        }
     }
 }
 
@@ -2831,6 +2874,8 @@ impl HostOps for OsHost {
         stdout: StdioMode,
         stderr: StdioMode,
     ) -> Later<Result<ChildHandles, Failure>> {
+        let wirings = [stdin, stdout, stderr];
+        let [stdin, stdout, stderr] = [0, 1, 2].map(|place| self.wiring(place, wirings[place]));
         let asked = Arc::new((argv, cwd, env));
         let looking = Arc::clone(&asked);
 
@@ -2846,7 +2891,7 @@ impl HostOps for OsHost {
                 stdin,
                 stdout,
                 stderr,
-            } = os_child::spawn(argv, cwd.as_deref(), env, (stdin, stdout, stderr))?;
+            } = os_child::spawn(argv, cwd.as_deref(), env, [stdin?, stdout?, stderr?])?;
 
             let running = Arc::new(child);
             // Each piped stream's parent end, non-blocking already.

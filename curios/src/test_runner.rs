@@ -19,7 +19,7 @@ use {
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
     curios_common::{Code, DEFECT_LINE, Qualifier, Report},
-    curios_native::{OsHost, Stop, TestEnd, end_as_signalled},
+    curios_native::{OsHost, Stop, TestEnd, end_as_signalled, standard_streams},
     curios_package::{Refused, Selection},
     curios_pipeline::{CompileError, Judging, ScheduledTest, TestModule},
     curios_verdict::Verdicts,
@@ -167,12 +167,22 @@ pub fn run_tests(
             let frame = Arc::new(Frame::of(printer.testing()));
             let began = Instant::now();
             let mut last_writes = None;
-            let end = run.run(index, |arguments| {
-                let host = OsHost::with_args(arguments);
-                last_writes = Some(host.last_writes());
+            // Over descriptors of the test's own, so a stream it closes is closed to it alone: the process's are the runner's, and the next test's.
+            let end = standard_streams()
+                .map_err(|error| {
+                    Stop::of(
+                        "host failure",
+                        format_args!("the test's standard streams could not be opened: {error}"),
+                    )
+                })
+                .and_then(|streams| {
+                    run.run(index, |arguments| {
+                        let host = OsHost::with_streams(arguments, streams);
+                        last_writes = Some(host.last_writes());
 
-                TestHost::new(host, Arc::clone(&frame))
-            });
+                        TestHost::new(host, Arc::clone(&frame))
+                    })
+                });
             let taken = began.elapsed();
             // Its ending stands behind what the test printed.
             if let Some(last_writes) = &last_writes {

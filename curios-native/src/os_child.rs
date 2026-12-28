@@ -15,7 +15,7 @@ mod tests;
 
 use {
     super::{a_program, failure_from_error, recording_an_end},
-    curios_abi::{ChildExit, Failure, StdioMode},
+    curios_abi::{ChildExit, Failure},
     rustix::fd::{AsFd, BorrowedFd},
     signal_hook::{consts::SIGCHLD, flag},
     std::{
@@ -81,7 +81,7 @@ impl Running {
         known_of(&self.known).end
     }
 
-    /// Whether the child talks to its user, whose keys are then meant for it: it was handed this process's standard input, or it reads what the program feeds it and was handed this process's standard output, as a pager is. One with the null device for its input takes nothing from anybody, and one whose input and output are both the program's is a part of it.
+    /// Whether the child talks to its user, whose keys are then meant for it: it was handed the program's standard input, or it reads what the program feeds it and was handed the program's standard output, as a pager is. One with the null device for its input takes nothing from anybody, and one whose input and output are both the program's is a part of it.
     pub fn talks_to_user(&self) -> bool {
         self.talks_to_user
     }
@@ -140,15 +140,25 @@ fn errno_failure(errno: rustix::io::Errno) -> Failure {
     failure_from_error(std::io::Error::from(errno))
 }
 
+/// How one of a child's standard streams is wired, as the program that starts it asked.
+pub enum Wiring {
+    /// To the program's own stream of the same name, handed on.
+    Handed(std::process::Stdio),
+    /// To the program, by a pipe.
+    Pipe,
+    /// To the null device.
+    Null,
+}
+
 /// One standard stream's wiring, and the parent's end of its pipe when it is piped. The parent's end is non-blocking, since its reader suspends on it and a read that blocked on one pipe while the child filled the other is the deadlock every process library documents; the child's end stays blocking, as a program expects its standard streams to be. Both ends are close-on-exec, so no other child inherits either.
-fn wiring(
-    mode: StdioMode,
+fn wired(
+    wiring: Wiring,
     parent_reads: bool,
 ) -> Result<(std::process::Stdio, Option<OwnedFd>), Failure> {
-    match mode {
-        StdioMode::Inherit => Ok((std::process::Stdio::inherit(), None)),
-        StdioMode::Null => Ok((std::process::Stdio::null(), None)),
-        StdioMode::Pipe => {
+    match wiring {
+        Wiring::Handed(stream) => Ok((stream, None)),
+        Wiring::Null => Ok((std::process::Stdio::null(), None)),
+        Wiring::Pipe => {
             let (reader, writer) = std::io::pipe().map_err(failure_from_error)?;
             let (reader, writer) = (OwnedFd::from(reader), OwnedFd::from(writer));
             let (child, parent) = match parent_reads {
@@ -286,12 +296,12 @@ fn is_read_ahead(place: &Path) -> bool {
     is_program
 }
 
-/// Start the program `argv[0]` with the arguments after it, in `cwd` where there is one and in the parent's directory otherwise, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as its mode says. What no program can be handed is refused before anything is made ([`a_program`]), and a directory the system cannot enter, an empty path among them, fails as the system fails it.
+/// Start the program `argv[0]` with the arguments after it, in `cwd` where there is one and in the parent's directory otherwise, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as `wirings` says, input, output and error in that order. What no program can be handed is refused before anything is made ([`a_program`]), and a directory the system cannot enter, an empty path among them, fails as the system fails it.
 pub fn spawn(
     argv: &[Box<[u8]>],
     cwd: Option<&[u8]>,
     env: &[Box<[u8]>],
-    (stdin, stdout, stderr): (StdioMode, StdioMode, StdioMode),
+    wirings: [Wiring; 3],
 ) -> Result<Spawned, Failure> {
     a_program(argv, cwd, env)?;
     take_child_signal()?;
@@ -309,14 +319,14 @@ pub fn spawn(
 
     command.envs(env.iter().map(|entry| variable(entry)));
 
-    let talks_to_user = match stdin {
-        StdioMode::Inherit => true,
-        StdioMode::Pipe => stdout == StdioMode::Inherit,
-        StdioMode::Null => false,
-    };
-    let (stdin_wiring, stdin) = wiring(stdin, false)?;
-    let (stdout_wiring, stdout) = wiring(stdout, true)?;
-    let (stderr_wiring, stderr) = wiring(stderr, true)?;
+    let talks_to_user = matches!(
+        wirings,
+        [Wiring::Handed(_), ..] | [Wiring::Pipe, Wiring::Handed(_), _]
+    );
+    let [stdin, stdout, stderr] = wirings;
+    let (stdin_wiring, stdin) = wired(stdin, false)?;
+    let (stdout_wiring, stdout) = wired(stdout, true)?;
+    let (stderr_wiring, stderr) = wired(stderr, true)?;
 
     command
         .stdin(stdin_wiring)

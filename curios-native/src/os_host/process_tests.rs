@@ -200,6 +200,39 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
     host.handle_close(stdout);
 }
 
+/// A child inherits the standard streams its host was handed, and none of the process's: what it writes reaches the host's, and the null device once the program has finished that stream, whose reader then reads the end.
+#[test]
+fn a_child_inherits_the_streams_its_host_was_handed() {
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").expect("the null device"));
+    let (mut output, written) = std::io::pipe().expect("a pipe");
+    let host = OsHost::with_streams(vec![], [null(), written.into(), null()]);
+    let echoed = |text: &[u8]| {
+        let child = host
+            .proc_spawn(
+                vec![Box::from(*b"/bin/echo"), Box::from(text)],
+                None,
+                vec![],
+                StdioMode::Null,
+                StdioMode::Inherit,
+                StdioMode::Null,
+            )
+            .come(&host)
+            .unwrap()
+            .child;
+        ended(&host, &child);
+
+        host.proc_wait(child)
+    };
+
+    assert_eq!(echoed(b"before"), Ok(ChildExit::Code(0)));
+    assert_eq!(host.handle_finish(Handle::Stdout).come(&host), Ok(()));
+    assert_eq!(echoed(b"after"), Ok(ChildExit::Code(0)));
+
+    let mut read = String::new();
+    output.read_to_string(&mut read).expect("the output ends");
+    assert_eq!(read, "before\n");
+}
+
 /// Spawn `argv` with every stream on the null device, and the child's handle.
 fn quiet(host: &OsHost, argv: &[&[u8]]) -> Result<Handle, Failure> {
     host.proc_spawn(
@@ -238,7 +271,11 @@ fn a_child_s_end_is_signalled_by_its_reaper_leaving_the_pipe() {
         &argv,
         None,
         &[],
-        (StdioMode::Null, StdioMode::Null, StdioMode::Null),
+        [
+            os_child::Wiring::Null,
+            os_child::Wiring::Null,
+            os_child::Wiring::Null,
+        ],
     )
     .unwrap();
     let mut signalled = [0; 1];
