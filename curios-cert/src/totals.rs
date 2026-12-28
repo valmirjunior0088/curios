@@ -10,7 +10,7 @@
 
 use {
     super::{ByValue, Certifier, Error},
-    curios_analysis::Erased,
+    curios_analysis::{Erased, arm_heads},
     curios_core::{Global, Item, Reducer, Subterm, Term, Totality},
     std::collections::BTreeSet,
 };
@@ -142,13 +142,18 @@ fn close(verdicts: &mut [Totality], siblings: &[Vec<usize>]) {
 impl ByValue<'_, '_> {
     /// The erased half a term judged at `type_` belongs to, or `None` when erasure keeps the term.
     ///
-    ///
     /// **Read off the type's sort, which is remembered** ([`ByValue::sort_of`]): a proposition known by its head is answered with nothing run, and a type met again costs what looking its sort up does.
+    ///
+    /// **A type known by its head to be neither is answered so too.** Declared into `Type` it is no proposition ([`ByValue::declared_into_type`]), and none of its arms a sort ([`arm_heads`]) it is no sort: a term at it is kept whichever arm it is, so what tells which is left unrun.
     pub(crate) fn erased_half(&mut self, type_: &Term) -> Result<Option<Erased>, Error> {
         // A term at a sort is a type, and erasure deletes it wholesale. This is the one question the structural test answers — what the *runtime* observes — and it is not the question [`carries_information`](crate::carries_information) asks, which is what *conversion* observes and where a type counts in full. Reading the two as one predicate would certify a closed inhabitant of `False`.
         let is_a_sort = |type_: &Term| matches!(&**type_, Subterm::Sort(_));
         if is_a_sort(type_) {
             return Ok(Some(Erased::Type));
+        }
+        let no_sort = arm_heads(&**self, type_).is_some_and(|heads| !heads.sort);
+        if no_sort && self.declared_into_type(type_)? {
+            return Ok(None);
         }
         if self.sort_of(type_)?.is_prop() {
             return Ok(Some(Erased::Proof));

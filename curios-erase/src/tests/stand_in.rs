@@ -213,6 +213,80 @@ fn a_decided_proofs_binder_reads_nothing_of_its_subject() {
     assert_eq!(needed(&erased), None);
 }
 
+/// `Kind(c)`, a type a computation decides: `Kind(b)` is a match on `b`, a list's type or a number's, and `c` the subject of [`decided_bound`]. Handed back with the definitions it names.
+fn decided_type() -> ([curios_core::Item; 2], curios_core::Term) {
+    let ([walks, _], bound, _) = decided_bound();
+    let curios_core::Subterm::Apply(apply) = &*bound else {
+        unreachable!("the bound applies `H`")
+    };
+    let subject = apply.params().next().expect("`H` takes one").clone();
+
+    (
+        [walks, kind()],
+        curios_core::Term::apply(reference("Kind"), [subject]),
+    )
+}
+
+/// `Kind: (b: Bool) -> Type`, `List(Nat)` where `b` is false and `Nat` where it is true.
+fn kind() -> curios_core::Item {
+    let b = fresh(Some("b"));
+    let bool_type = curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType);
+    let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let numbers = curios_core::Term::intrinsic(curios_core::Intrinsic::ListType(nat.clone()));
+
+    definition(
+        "Kind",
+        curios_core::Term::func_type([(b, bool_type.clone())], curios_core::Term::type_ground()),
+        curios_core::Term::func(
+            [(b, bool_type)],
+            curios_core::Term::bool_match(
+                curios_core::Term::free_var(&b),
+                curios_core::Term::type_ground(),
+                numbers,
+                nat,
+            ),
+        ),
+    )
+}
+
+/// A value at a type a computation decides is held, handed on and answered with the computation unrun: `need` takes one, and `same` answers the one it takes. Erasing either charges under a tenth of what reducing the type does.
+#[test]
+fn a_decided_types_values_are_erased_with_its_subject_unrun() {
+    let ([walks, kind], decided) = decided_type();
+    let x = fresh(Some("x"));
+    let same = definition(
+        "same",
+        curios_core::Term::func_type([(x, decided.clone())], decided.clone()),
+        curios_core::Term::func([(x, decided.clone())], curios_core::Term::free_var(&x)),
+    );
+
+    for (name, last) in [("need", needing(&decided)), ("same", same)] {
+        let (erasing, reducing) = charged(vec![walks.clone(), kind.clone(), last], &decided);
+        assert!(
+            erasing * 10 < reducing,
+            "erasing `{name}` charged {erasing} units, reducing its type {reducing}"
+        );
+    }
+}
+
+/// A binder at a type of several formers states nothing, however soon running it would say which: the text decides, so what a program is emitted as follows no budget. One at a type a definition names, of one former, states what that says.
+#[test]
+fn a_binder_at_a_type_of_several_formers_states_nothing() {
+    let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let soon = curios_core::Term::apply(
+        reference("Kind"),
+        [curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(
+            true,
+        ))],
+    );
+    let (erased, _) = stand_in(vec![kind()], soon, nat_lit(3));
+    assert_eq!(needed(&erased), None);
+
+    let named = definition("Count", curios_core::Term::type_ground(), nat);
+    let (erased, _) = stand_in(vec![named], reference("Count"), nat_lit(3));
+    assert_eq!(needed(&erased), Some(curios_anf::BinderShape::Number));
+}
+
 /// A proof of a variable proposition states nothing: a caller may set `P` to a proposition that is a function type, whose stand-in is a function, so no register is true of every value `f` holds.
 #[test]
 fn a_proof_of_a_variable_proposition_states_nothing() {

@@ -54,6 +54,10 @@ pub struct ArmHeads {
     pub function: bool,
     /// An arm is a structure type or a tuple type.
     pub product: bool,
+    /// An arm is a sort.
+    pub sort: bool,
+    /// More arms than one were read, so which of them the type is follows what it is computed from.
+    pub several: bool,
 }
 
 /// How many nodes one reading of [`arm_heads`] visits before it answers nothing. A reading visits heads, bodies and arms, never an argument or a scrutinee, so the bound is on how many declarations and arms stand between a type as written and its formers.
@@ -66,6 +70,7 @@ pub fn arm_heads<D: Driver>(driver: &D, type_: &Term) -> Option<ArmHeads> {
     let mut reading = ArmReading {
         driver,
         nodes: ARM_HEADS_NODES,
+        met: false,
         heads: ArmHeads::default(),
     };
     let read = reading.read(type_, 0);
@@ -77,6 +82,8 @@ pub fn arm_heads<D: Driver>(driver: &D, type_: &Term) -> Option<ArmHeads> {
 struct ArmReading<'a, D: Driver> {
     driver: &'a D,
     nodes: usize,
+    /// Whether an arm has been read to its former.
+    met: bool,
     heads: ArmHeads,
 }
 
@@ -89,15 +96,14 @@ impl<D: Driver> ArmReading<'_, D> {
         self.nodes = nodes;
         let driver = self.driver;
         match &**term {
-            Subterm::Sort(_) | Subterm::InductType(_) => applied == 0,
-            Subterm::Intrinsic(intrinsic) => applied == 0 && intrinsic.is_type_former(),
-            Subterm::FuncType(_) => {
-                self.heads.function = true;
-                applied == 0
+            Subterm::InductType(_) => self.ends(applied, |_| {}),
+            Subterm::Intrinsic(intrinsic) => {
+                intrinsic.is_type_former() && self.ends(applied, |_| {})
             }
+            Subterm::Sort(_) => self.ends(applied, |heads| heads.sort = true),
+            Subterm::FuncType(_) => self.ends(applied, |heads| heads.function = true),
             Subterm::StructType(_) | Subterm::TupleType(_) => {
-                self.heads.product = true;
-                applied == 0
+                self.ends(applied, |heads| heads.product = true)
             }
             Subterm::Apply(apply) => self.read(&apply.head, applied + apply.arguments.len()),
             Subterm::Instance(instance) => driver
@@ -119,6 +125,15 @@ impl<D: Driver> ArmReading<'_, D> {
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,
         }
+    }
+
+    /// An arm ends at a former, which `mark` files the kind of: whether `applied` arguments leave it one, a former being applied to none.
+    fn ends(&mut self, applied: usize, mark: impl FnOnce(&mut ArmHeads)) -> bool {
+        self.heads.several = self.met;
+        self.met = true;
+        mark(&mut self.heads);
+
+        applied == 0
     }
 
     /// [`ArmReading::read`] of every arm of `cases`, the catch-all among them, each under its own binders unopened: a bound variable at an arm's head is no former, and one inside a former is not looked at.

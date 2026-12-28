@@ -55,11 +55,16 @@ fn field_shape(
 /// What `type_` says of every value of it a binder holds ([`curios_anf::BinderShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a type whose values are rows answering nothing rather than naming the row — a value is held as a reference whatever row it holds.
 ///
 /// A proof states nothing. It is held as what stands in for it, the unit constant or a function, and a proposition that is a variable here may be either at a caller, so no one shape is true of every value held. Its type is not read any further: a bound decided by a computation is left unrun.
+///
+/// Nor does a function, or a value at a type a computation decides ([`decided`]), whichever half it is in: neither's type is asked for its sort.
 pub fn binder_shape(
     lowering: &mut Eraser<'_>,
     context: &mut Reader,
     type_: &curios_core::Term,
 ) -> Result<Option<curios_anf::BinderShape>, Error> {
+    if matches!(&**type_, curios_core::Subterm::FuncType(_)) || decided(context, type_) {
+        return Ok(None);
+    }
     // Nor does a type where no run comes: no binder there holds a value.
     let Some(None | Some(Erased::Type)) = erased(context, type_)? else {
         return Ok(None);
@@ -84,6 +89,13 @@ pub fn binder_shape(
             | curios_anf::FieldShape::Opaque => None,
         },
     )
+}
+
+/// Whether which of several formers `type_` is follows what it is computed from, told by its arms ([`Reader::arm_heads`]). It states no shape, in a field or at a binder, and is left unrun.
+///
+/// **Told by the text, and never by whether running it ends.** What a shape decides is emitted, so a type run as far as a budget goes would have the module follow the budget, and what was remembered when it ran.
+fn decided(context: &Reader, type_: &curios_core::Term) -> bool {
+    context.arm_heads(type_).is_some_and(|heads| heads.several)
 }
 
 /// Whether a walk names a product's or a family's row, which registers it in the fragment, or answers `Opaque` for one: what a value needs, and what keeps reading a value's type from registering a row the program never builds.
@@ -160,6 +172,9 @@ fn shape_within(
     visited: &mut BTreeSet<AtSorts>,
     type_: &curios_core::Term,
 ) -> Result<curios_anf::FieldShape, Error> {
+    if decided(context, type_) {
+        return Ok(curios_anf::FieldShape::Opaque);
+    }
     let reduced = reduced(context, type_)?;
     match &*reduced {
         curios_core::Subterm::Intrinsic(

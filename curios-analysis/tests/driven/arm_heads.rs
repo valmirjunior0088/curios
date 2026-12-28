@@ -7,7 +7,7 @@ use {
     curios_core::Subterm,
 };
 
-/// `/Holds` is `/Top` or `/Bottom` by its argument, `/Pick` is a function type in one arm alone, `/Pair` a tuple type in one, `/Kind` is a number's type or a list's, and `/Id` is whatever it is handed; `/far` walks two hundred thousand steps, past what a certifier here is given.
+/// `/Holds` is `/Top` or `/Bottom` by its argument, `/Pick` is a function type in one arm alone, `/Pair` a tuple type in one, `/Kind` is a number's type or a list's, `/Alias` is one type alone, and `/Id` is whatever it is handed; `/far` walks two hundred thousand steps, past what a certifier here is given.
 const DECLARATIONS: &str = r#"
 induct /Top: Prop
 | qed()
@@ -28,6 +28,8 @@ def /Pair : (b: #BoolType) -> Type =
 def /Kind : (b: #BoolType) -> Type =
     (b: #BoolType) => #{goal = Type} match b | false => #NatType | true => #ListType(#NatType) end;
 
+def /Alias : Type = #NatType;
+
 def /Id : (P: Prop) -> Prop = (P: Prop) => P;
 
 #{rec = /walk}
@@ -44,9 +46,12 @@ fn over_declarations() -> Certifier<'static> {
     certifier
 }
 
+/// One of two formers, neither of them a kind that is told apart.
 const NEITHER: ArmHeads = ArmHeads {
     function: false,
     product: false,
+    sort: false,
+    several: true,
 };
 
 /// `/Holds(/far)` is one of two families whichever way `/far` goes, so the reading answers where reduction, which runs `/far` first, spends the certifier's budget.
@@ -72,6 +77,24 @@ fn a_type_sys_forms_is_read_as_a_former() {
     assert!(
         certifier.force(&type_).is_err(),
         "the fixture's walk fits the budget, so the reading spares nothing"
+    );
+}
+
+/// One former read is not several, through a definition or not, and a sort is told from a family.
+#[test]
+fn a_type_of_one_former_is_told_from_one_of_several() {
+    let certifier = over_declarations();
+
+    assert_eq!(
+        arm_heads(&certifier, &term("/Alias")),
+        Some(ArmHeads::default())
+    );
+    assert_eq!(
+        arm_heads(&certifier, &term("Type")),
+        Some(ArmHeads {
+            sort: true,
+            ..ArmHeads::default()
+        })
     );
 }
 

@@ -7,7 +7,7 @@
 //! **A term's type is read once per item, and once per arm.** A chain of eliminations asks for the type of each prefix of itself — the call for its callee's, the callee for its own head's — so an answer is kept ([`Readings`](super::Readings)) rather than read again at every level above it. A name is minted once and assumed at one type, so what is kept about a term holds wherever the term stands, but in an arm: there the certifier binds a variable the case solves to its value and reads every type by value, so an arm is read with nothing kept from outside it and keeps nothing past it (`Eraser::in_arm`). A type kept across two arms would read one arm's family in the other, which shares its tags and widths and is not the row its value was built at (`curios`'s `tests::codegen::specialize`).
 
 use {
-    super::Eraser,
+    super::{Eraser, function_type},
     crate::{
         Error, advance_assumed, erased, inferred, reduced, registered_family, registered_record,
     },
@@ -38,17 +38,23 @@ impl Eraser<'_> {
         let erasable = context.scoped(|context| -> Result<bool, Error> {
             let mut type_ = type_.clone();
             loop {
-                // Where no run comes, a value is kept as one of any other type is.
-                let Some(half) = erased(context, &type_)? else {
-                    return Ok(false);
+                let function = match &*type_ {
+                    // A function type's half is its end's, whatever its parameters are at. Asked of it whole, the question would read the sort of each parameter's type.
+                    curios_core::Subterm::FuncType(function) => Some(function.clone()),
+                    _ => {
+                        // Where no run comes, a value is kept as one of any other type is.
+                        let Some(half) = erased(context, &type_)? else {
+                            return Ok(false);
+                        };
+                        if half.is_some() {
+                            passed.push(type_);
+                            return Ok(true);
+                        }
+                        function_type(context, &type_)?
+                    }
                 };
-                passed.push(type_.clone());
-                if half.is_some() {
-                    return Ok(true);
-                }
-                let at_head = reduced(context, &type_)?;
-                let curios_core::Subterm::FuncType(curios_core::FuncType { telescope }) = &*at_head
-                else {
+                passed.push(type_);
+                let Some(curios_core::FuncType { telescope }) = function else {
                     return Ok(false);
                 };
                 let mut cursor = telescope.cursor();

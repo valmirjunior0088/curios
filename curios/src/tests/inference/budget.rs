@@ -27,6 +27,41 @@ fn a_recursion_in_a_type_is_refused_within_a_small_budget() {
     assert!(refusal.contains("budget spent"), "{refusal}");
 }
 
+/// `body` over `slow`, a recursion of as many rounds as it is handed, and `Ty`, a type that a `Bool` decides.
+fn over_a_type_a_value_decides(body: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Bool, prove}
+        use /std/Bool/{Holds}
+        def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        def Ty(b: Bool) -> Type => match b | true => Nat | false => Bool end;
+        ${body}
+        /std/print("ok")
+        "#,
+        body
+    )
+}
+
+/// A parameter and an answer at a type long to compute are declared, judged and erased with the type uncomputed, since nothing asked of them turns on which type it is. Control: a value given at the type turns on it, and the same budget is spent.
+#[test]
+fn a_type_long_to_compute_is_computed_only_where_a_value_is_given_at_it() {
+    for accepted in [
+        "def hand(p: Ty(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
+        "def same(p: Ty(Nat/eql(slow(100000000), 0))) -> Ty(Nat/eql(slow(100000000), 0)) => p;",
+    ] {
+        assert_eq!(
+            typecheck_within(200_000, &over_a_type_a_value_decides(accepted)),
+            Ok(()),
+            "{accepted}"
+        );
+    }
+
+    let given = "def given: Ty(Nat/eql(slow(100000000), 0)) = 0;";
+    let refused = typecheck_within(200_000, &over_a_type_a_value_decides(given))
+        .expect_err("which type it is has to be computed");
+    assert!(refused.contains("budget spent"), "{refused}");
+}
+
 /// A recursion at a literal depth over an accumulator each round names twice, whose every reduct is a line of nodes and an exponential tree: it elaborates, compiles, and runs within the default budget, `Term::any_metavar` visiting a shared subterm once, as curios-core's `any_metavar_visits_a_shared_subterm_once` pins. The program runs it and no type does, so its rounds are none of the checker's work.
 #[test]
 fn a_literal_depth_packed_recursion_compiles_within_the_default_budget() {

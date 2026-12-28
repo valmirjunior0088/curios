@@ -285,6 +285,29 @@ fn an_application_of_a_declaration_into_prop_is_a_proposition_unreduced() {
     );
 }
 
+/// A term at an application of a definition declared into `Type` is kept, and nothing is run to learn it, where no arm of the definition is a sort: whichever arm the argument selects, the type is no proposition and no sort. Where an arm is one, a term there may be a type, and the argument is run to tell.
+#[test]
+fn a_term_at_an_application_of_a_declaration_into_type_is_kept_unreduced() {
+    let half = |sort: &str, body: &str| {
+        let mut certifier = certifier();
+        declared(&mut certifier, &fill!(FAMILY, sort, body));
+
+        erased_half(
+            &mut certifier,
+            &term(&fill!("/F(${UNAFFORDABLE})", UNAFFORDABLE)),
+        )
+    };
+
+    assert_eq!(half("Type", "#NatType"), Ok(None));
+    assert!(
+        matches!(
+            half("#{level = 1} Type", "Type"),
+            Err(Error::Reduce(ReduceError::Exhausted { .. }))
+        ),
+        "the argument was not run",
+    );
+}
+
 /// The universe a declaration answers is read forced, so an application of one declared into `Prop` through a recursive call is a proposition unreduced as well: its argument is one the budget cannot reduce, and the question is answered.
 #[test]
 fn an_application_of_a_declaration_into_a_computed_prop_is_a_proposition_unreduced() {

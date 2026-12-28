@@ -85,6 +85,14 @@ impl ByValue<'_, '_> {
 
         Ok(sort)
     }
+
+    /// Whether `type_`, as written, is declared to land in `Type` ([`declared_sort`]), so that it is no proposition whatever it comes to: no proposition stands where a `Type` is declared.
+    pub(crate) fn declared_into_type(&mut self, type_: &Term) -> Result<bool, Error> {
+        Ok(matches!(
+            declared_sort(self, type_)?,
+            Some(GroundSort::Type(_))
+        ))
+    }
 }
 
 /// [`ByValue::sort_of`]'s rules, one per type former.
@@ -153,8 +161,16 @@ fn classify(certifier: &mut ByValue, type_: &Term) -> Result<GroundSort, Error> 
 ///
 /// **Only `Prop` is answered.** A head declared into `Type` says its application is no proposition, no proposition standing where a `Type` is declared, and says nothing more: which type it is, and at which level, is its reduct's to say, so such a type is reduced as before.
 fn declared_into_prop(certifier: &mut ByValue, type_: &Term) -> Result<Option<Level>, Error> {
-    if let Some(GroundSort::Prop(level)) = published(certifier, type_)? {
-        return Ok(Some(level));
+    Ok(match declared_sort(certifier, type_)? {
+        Some(GroundSort::Prop(level)) => Some(level),
+        Some(GroundSort::Type(_)) | None => None,
+    })
+}
+
+/// The sort `type_`, as written, is declared to land in: the one a definition states of its value, or the one the declaration at the head of an application answers at these arguments, none of which is reduced. `None` where no declaration heads it, or where what one answers is no sort. The quality is the type's own; the level may be above it.
+fn declared_sort(certifier: &mut ByValue, type_: &Term) -> Result<Option<GroundSort>, Error> {
+    if let Some(sort) = published(certifier, type_)? {
+        return Ok(Some(sort));
     }
     if !matches!(&**type_, Subterm::Apply(_)) || !heads_a_declaration(certifier, type_) {
         return Ok(None);
@@ -164,10 +180,7 @@ fn declared_into_prop(certifier: &mut ByValue, type_: &Term) -> Result<Option<Le
     };
 
     Ok(match &*certifier.reduce_forced(declared)? {
-        Subterm::Sort(curios_core::Sort {
-            quality: Quality::Prop,
-            level,
-        }) => Some(level.clone()),
+        Subterm::Sort(sort) => GroundSort::of(sort),
         _ => None,
     })
 }

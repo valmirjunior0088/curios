@@ -12,6 +12,8 @@ const STATING: &str = r#"
     def poly(A : Type, poly_value : A) -> A => poly_value;
     def Held(b : Bool) -> Type => match b | true => Flt | false => Str end;
     def held(b : Bool, held_value : Held(b)) -> Held(b) => held_value;
+    def Scalar(_b : Bool) -> Type => Flt;
+    def scalar(b : Bool, scalar_value : Scalar(b)) -> Scalar(b) => scalar_value;
     def dependent(b : Bool) -> Held(b) =>
         let dependent_matched : Held(b) = match b | true => +1.0 | false => "x" end;
         dependent_matched;
@@ -23,10 +25,11 @@ const STATING: &str = r#"
         let matched_flag = match List/first(Proc/args()!) | some(_) => true | none() => false end;
         let called_flt = scale(Flt/of_nat(counted_nat), counted_nat % 2 == 0);
         let instantiated_flt = poly(Flt, called_flt);
-        let reduced_flt = held(true, instantiated_flt);
+        let reduced_flt = scalar(true, instantiated_flt);
+        let picked_flt = held(true, reduced_flt);
         let matched_text = match Proc/args()! | [first, ..rest] => first | [] => 0x[] end;
         let measured = measure(matched_text, [counted_nat]);
-        /std/print(Flt/to_str(pick(Option/some(reduced_flt + dependent(true) + Flt/of_nat(measured) + scale(matched_flt, matched_flag)))));
+        /std/print(Flt/to_str(pick(Option/some(picked_flt + dependent(true) + Flt/of_nat(measured) + scale(matched_flt, matched_flag)))));
     entry()
     "#;
 
@@ -51,9 +54,10 @@ fn a_binder_states_a_shape_only_where_its_type_names_one() {
         ("stated_list", Some(BinderShape::List)),
         ("payload_flt", Some(BinderShape::Flt)),
         ("called_flt", Some(BinderShape::Flt)),
-        // A call's result is read at the caller's instance, and a computed type at what it reduces to.
+        // A call's result is read at the caller's instance, and a computed type of one former at what it reduces to. One of several formers states nothing, though the call writes out the case that picks among them.
         ("instantiated_flt", Some(BinderShape::Flt)),
         ("reduced_flt", Some(BinderShape::Flt)),
+        ("picked_flt", None),
         // A match's result is read at the type the match is checked at, which names nothing where it depends on the scrutinee: a switch on a flag, a match on a family and a match on a list each state theirs.
         ("matched_flt", Some(BinderShape::Flt)),
         ("matched_flag", Some(BinderShape::Immediate)),
