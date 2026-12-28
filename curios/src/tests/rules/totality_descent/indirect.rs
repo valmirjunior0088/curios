@@ -427,6 +427,34 @@ fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
     }
 }
 
+// A case nothing decides stands for each of its arms' answers, so what is taken out of it is below a parameter only where every answer is: with `b` unknown, `s` comes out of `x` or out of `k`, and `x` goes round unchanged. `steps(1, true, x)` at an `x` of 2 is then `(steps(1, true, 2)) -> Empty`, its own negation, at every step taking the arm that is below nothing. The control takes `k` alone apart.
+#[test]
+fn a_part_of_a_case_nothing_decides_is_below_no_more_than_every_arm_is() {
+    control(
+        r#"
+        use /std/{Nat, Bool}
+
+        induct Empty: Type end
+
+        def steps(n: Nat, b: Bool, x: Nat) -> Type =>
+            match n
+            | 0 => Nat
+            | k + 1 => match k | 0 => Nat | s + 1 => (steps(s, b, x)) -> Empty end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .loops(
+        "/steps",
+        &[(
+            "match k |",
+            "match (match b | true => x | false => k end) |",
+        )],
+    );
+}
+
 // What a loop hands on is not run to learn its size, so a count the program writes costs the reading nothing. A ball that falls ten steps a turn and one that falls a thousand cost each checker the same, whether its state goes on whole, a part of it is set beside the rest or the steps are taken through a definition and a parameter that stand for the recursion, and so does a list a recursion of the library makes ten long or a thousand. Run, the state is worked out a step at a time, on a ball nothing is known of, and a longer count spends the budget.
 #[test]
 fn a_written_count_costs_the_reading_of_a_size_nothing() {

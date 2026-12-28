@@ -660,6 +660,25 @@ fn a_type_applied_past_a_step_of_its_callee_is_graded_at_what_the_step_put_there
     );
 }
 
+// A recursion that hands itself a lambda applies that lambda where it applies the parameter the lambda stands for: `turns` applies `last` to `count`, which grows as `size` falls, so what the lambda binds is below neither. A lambda that only hands its binder to `last` calls nothing and `turns` descends on `size`; one that calls `turns` at its binder makes `turns(1, 0, last)` the type `(turns(1, 0, last)) -> Empty`, which is its own negation.
+#[test]
+fn a_lambda_a_recursion_hands_itself_binds_what_the_recursion_applies_it_to() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty: Type end
+
+        def turns(size: Nat, count: Nat, last: (Nat) -> Type) -> Type =>
+            match size | 0 => (last(count)) -> Empty | k + 1 => turns(k, count + 1, (m) => last(m)) end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .loops("/turns", &[("(m) => last(m)", "(m) => turns(m, 0, last)")]);
+}
+
 // A budget spent reading how a definition applies its callback refuses the declaration for the budget where it is spent, and is not read as a callback applied by no known route: `f` applies `g` to `n - 1`, which is below `n` only where the guard around it is false at `0`, and to learn that `count(2000)` is run, a guard being the one thing a size is read by that opens a recursion. So under a budget too small to count, reading `f` stops there, and `walk`, which hands itself to `f`, would be graded by a summary that says nothing. Under one that counts, `f`'s summary grades `walk` below `n`, and the proof that runs it stands.
 #[test]
 fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() {

@@ -444,6 +444,53 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
     assert_eq!(judged("Type"), [Ok(false), Ok(false), Ok(false)]);
 }
 
+/// An arm's binders are each opened at the type of its own place, where a constructor's proofs and its data stand among each other: over `pack(p, m, q, n)`, whose first and third parts are proofs and whose second and fourth are numbers, two eliminations that hand on different proofs are one, and two that hand on different numbers are apart. A binder opened at its neighbour's type would be a proof where it is a number, and every number would be every other.
+#[test]
+fn an_arms_binders_are_each_opened_at_their_own_place_among_proofs_and_data() {
+    let mut certifier = certifier();
+    let held = declare(&mut certifier, "F", "Prop");
+    // `induct Pack : Type | pack(p : F, m : Nat, q : F, n : Nat)`.
+    declared(
+        &mut certifier,
+        &fill!(
+            "induct /Pack: pub Type\n| pack(p: ${held}, m: #NatType, q: ${held}, n: #NatType)\nend",
+            held
+        ),
+    );
+    let result = fill!("{x: ${held}, y: #NatType}", held);
+    // `match t | pack(p, m, q, n) => (<proof>, <number>) end`, at the ambient `{F, Nat}`.
+    let handing_on = |proof: &str, number: &str| {
+        fill!(
+            "#{goal = ${result}, cases = {family = /Pack}} match t | pack(p, m, q, n) => (${proof}, ${number}) end",
+            result,
+            proof,
+            number
+        )
+    };
+    let [first, other_proof, other_number, both] = under(
+        &mut certifier,
+        "t: #{node = InductType} /Pack()",
+        &[
+            handing_on("p", "m"),
+            handing_on("q", "m"),
+            handing_on("p", "n"),
+            handing_on("q", "n"),
+        ]
+        .join(", "),
+    );
+    let mut one = |this: &Term, that: &Term| convert_by(&mut certifier, &By::Lookup, this, that);
+
+    assert_eq!(
+        [
+            one(&first, &other_proof),
+            one(&other_number, &both),
+            one(&first, &other_number),
+            one(&other_proof, &both),
+        ],
+        [Ok(true), Ok(true), Ok(false), Ok(false)]
+    );
+}
+
 /// The same two terms at a *relevant* type are not interchangeable. Irrelevance is a property of the type, and this is the direction that would be unsound to get wrong.
 #[test]
 fn does_not_leak_into_a_relevant_type() {
