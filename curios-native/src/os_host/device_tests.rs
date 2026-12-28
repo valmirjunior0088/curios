@@ -93,13 +93,14 @@ fn a_terminal_is_given_back_after_what_was_still_held_of_its_writes() {
     );
 
     let written = filled(&host, &far);
-    let mut seen = Vec::new();
-    // Room for what is held, which is of the last piece alone: every other one is read back, since a system frees a terminal's room by the buffer and not by the byte.
-    while seen.len() < written.len() - 1024 {
-        seen.extend(written_to(&near));
-    }
+    // Read while it is given back, as a terminal's window reads: a system may take no more of a write until nearly all that came before it is read. The near end stays open to the end of the test.
+    let reading = std::thread::spawn(move || {
+        let seen = read_until(&near, b"\x1b[?1049l");
+
+        (near, seen)
+    });
     assert_eq!(host.tty_give(far.clone()), Ok(()));
-    seen.extend(read_until(&near, b"\x1b[?1049l"));
+    let (_near, seen) = reading.join().expect("the leave bytes are read");
 
     assert_eq!(seen, [written, b"\x1b[?1049l".to_vec()].concat());
     assert_eq!(host.handle_flush(far.clone()), Ok(()));

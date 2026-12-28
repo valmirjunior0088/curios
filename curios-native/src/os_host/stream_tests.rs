@@ -376,13 +376,19 @@ fn a_host_ends_once_the_writes_that_have_begun_have() {
     assert_eq!(std::fs::metadata(&path).unwrap().len(), length as u64);
 }
 
-/// A socket whose close waits, for up to a minute, until its peer, the first of the two, has read what was written to it: what a test holds a file's close by, since a disk that keeps one waiting is not to be had.
+/// A socket whose close waits, for up to a minute, until its peer, the first of the two, has read what was written to it: what a test holds a file's close by, since a disk that keeps one waiting is not to be had. The peer has room for less than is written, whenever it arrives: a system that hands a connection to itself on by a thread, as macOS does, calls the writer full before the peer has been given any, and one that gives the peer more room as more comes would have all of it there, with nothing for the close to wait for.
 fn lingering() -> (std::net::TcpStream, OwnedFd) {
     let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    socket2::SockRef::from(&listener)
+        .set_recv_buffer_size(1 << 16)
+        .expect("what it accepts has this room and no more");
     let address = listener.local_addr().expect("its address");
     let mut near = std::net::TcpStream::connect(address).expect("the peer connects");
     let (peer, _) = listener.accept().expect("its connection");
 
+    socket2::SockRef::from(&near)
+        .set_send_buffer_size(1 << 20)
+        .expect("the writer has more");
     near.set_nonblocking(true).expect("its writes do not wait");
     while near.write(&[0; 1 << 16]).is_ok() {}
     near.set_nonblocking(false).expect("its close waits");
