@@ -1,6 +1,6 @@
 //! A spine's arguments and the proofs they carry: where an argument is typed, and two calls of one definition compared before either unfolds.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // **The position this row is about is typed.** `p` and `q` inhabit one proposition, so they are interchangeable at their own type — and as arguments of an opaque head they meet the head's telescope rather than a comparison handed no type, where irrelevance is asked only of a type a lookup gives.
 //
@@ -144,6 +144,49 @@ fn two_calls_that_differ_in_a_relevant_argument_stay_apart_wherever_they_sit() {
     .by_elaborator_in("/apart", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
+}
+
+// **Two calls of one definition are one by their spines where nothing unfolds it, whatever a guard says of one of them.** `steps` is not shown to end, and the match on `steps(n, 0)` answers that call as it is written and not `steps(n + 0, 0)`, so forced first the two were `0` and a call, and the certifier refused what the elaborator had accepted. The control beside it is the same claim over a recursion that ends; the refusal is a call at another argument.
+#[test]
+fn two_calls_of_a_definition_nothing_unfolds_convert_under_a_guard_on_one_of_them() {
+    let program = |call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, Bool}
+
+            let steps(n: Nat, count: Nat) -> Nat =>
+                match n <= 1
+                | true => count
+                | false => match n % 2 | 0 => steps(n / 2, count + 1) | _ => steps(3 * n + 1, count + 1) end
+                end;
+            let down(n: Nat, count: Nat) -> Nat => match n | 0 => count | k + 1 => down(k, count + 1) end;
+            let two(b: Bool, e: Eq()(b, false)) -> Nat => 2;
+            let looping(h: (Nat, Nat) -> Bool, n: Nat) -> Nat =>
+                match steps(n, 0)
+                | 0 => match h(steps(n, 0), n) | true => 0 | false => two(h(${call}, n), Eq/refl()) end
+                | _ + 1 => 0
+                end;
+            let ending(h: (Nat, Nat) -> Bool, n: Nat) -> Nat =>
+                match down(n, 0)
+                | 0 => match h(down(n, 0), n) | true => 0 | false => two(h(down(n + 0, 0), n), Eq/refl()) end
+                | _ + 1 => 0
+                end;
+
+            /std/print("ok")
+            "#,
+            call
+        )
+    };
+
+    for call in ["steps(n, 0)", "steps(n + 0, 0)", "steps(0 + n, 0)"] {
+        assert_eq!(run(&program(call)), b"ok", "`{call}`");
+    }
+
+    control(&program("steps(n + 0, 0)"), b"ok")
+        .refused(&[("steps(n + 0, 0)", "steps(n + 1, 0)")])
+        .by_elaborator_in("/looping", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
 }
 
 // The same pair where the definition mentions `Eq`, which makes it universe-polymorphic: each occurrence is an instance at levels of its own. Its heads are compared after the spines, which is when their levels are identified; a spine rule matching a bare variable head only would refuse it.

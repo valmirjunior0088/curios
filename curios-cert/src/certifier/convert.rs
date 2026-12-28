@@ -562,7 +562,7 @@ fn fields_inhabited_once(
 ///
 /// Two proofs alone need no such rule. A call whose unfolding is stuck is kept folded by reduction, a recursive function's among them, so [`structural`] meets two calls and compares their spines, and a proof an unfolding leaves as a scrutinee is compared at the type a lookup gives it ([`own_type`]).
 ///
-/// Only heads that would unfold qualify, because a head with nothing to unfold reaches the same spine comparison in [`structural`] anyway, and asking twice would double the cost of every mismatch.
+/// **A definition nothing unfolds qualifies as well**, one whose recursion is not shown to end among them. [`structural`] compares its two calls by their spines too, and by then an equation may have answered one of them alone: under `match steps(n, 0) | 0`, `steps(n, 0)` is `0`, and `steps(n + 0, 0)`, met inside a question, where plain reduction asks conversion nothing, is the call still. The elaborator asks no more of a head than that it is a definition's name. A mismatch met again there is remembered, save where it left a pair apart inside its own unfolding ([`Pairs::unfold`]): that is a verdict of its path, which [`compared`] files nowhere, so it is asked twice, and so again at each call around it.
 ///
 /// **A call's path is its spine** (`Subterm::inward`), wherever it ends: a field read off a call is compared through the call, the slot one on both sides, since two calls that are one have one field at each slot, so a method read off a call of a witness keeps the call folded, applied or not. Two calls of a recursive witness apart in a level reach the head rule through it as two instances of one member, which [`rec_instances`] tells apart only at the levels the group's unfolding holds.
 ///
@@ -592,11 +592,7 @@ fn one_definition_by_its_spines(
                             name: right,
                             universes: right_universes,
                         }),
-                    ) => {
-                        left == right
-                            && certifier.value_at(left, left_universes).is_some()
-                            && certifier.universes_eq(left_universes, right_universes)
-                    }
+                    ) => left == right && certifier.universes_eq(left_universes, right_universes),
                     _ => recurse(|| {
                         one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)
                     })?,
