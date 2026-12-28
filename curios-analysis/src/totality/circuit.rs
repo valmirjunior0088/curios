@@ -1,15 +1,16 @@
-//! Why a group is not shown to end, as a report names it ([`undescended`]): the calls of a call path that repeats without descending, read off the links the closure keeps ([`Closure::made_of`]) and the places the walk keeps.
+//! What the walk of a group's bodies found, kept ([`Graded`]): the group's verdict, and why it is not shown to end, as a report names it, the calls of a call path that repeats without descending, read off the links the closure keeps ([`Closure::made_of`]) and the places the walk keeps.
 //!
-//! Found where the elaborator refuses what rests on such a group, for the refusal's report to name; never read by a judgment: a verdict is what [`decide`](super::decide) answers, one bit, and this walks the group again, so no judgment either checker makes reads it.
+//! The elaborator's alone, which refuses what rests on such a group and names the calls. The certifier asks for the verdict and nothing else ([`group_totality`](super::group_totality)), off the same walk and by the same [`decide`], and no judgment reads why.
 
 use {
     super::{
-        Closure, Found, Part, Unclosed, close, close_from, descending, open_parts, repeating,
-        turned_at, walk_group,
+        Call, Closure, Found, Unclosed, close, close_from, decide, descending, open_parts,
+        repeating, turned_at, walk_group,
     },
     crate::Driver,
     curios_common::Plicity,
-    curios_core::{CallMatrix, Extent, RecGroup},
+    curios_core::{CallMatrix, Extent, RecGroup, Totality},
+    curios_tracing::profile,
 };
 
 /// Why a group is not shown to end.
@@ -57,14 +58,25 @@ pub struct CircuitParam {
     pub hidden: bool,
 }
 
-/// Why `group` is not shown to end, through the member `through` names where it names one, its calls found again as [`group_totality`](super::group_totality) finds them, or `None` where it descends.
-///
-/// The circuit through a member is the first the closure makes through one of the member's parts where it makes one, and the first it makes otherwise, as it is through `None`: every part on a call path that repeats without descending starts one, a rotation of it, so a circuit passes a member wherever one does. The closure makes the circuit of as few calls as any path that repeats there. It is the whole one where that stays within its bound, and otherwise the one [`decide`](super::decide) makes, which holds a circuit wherever it refused the group by one.
-pub fn undescended<D: Driver>(
-    driver: &mut D,
-    group: &RecGroup,
-    through: Option<usize>,
-) -> Result<Option<Undescended>, D::Error> {
+/// A group graded: every call its members' parts make, as one walk found and graded them, with what a report names each by. Its verdict is read off it ([`Graded::totality`]), and so is why it does not descend ([`Graded::undescended`]), which asks nothing of the checker and so never runs out.
+#[derive(Debug, Clone)]
+pub struct Graded {
+    parts: Vec<GradedPart>,
+    calls: Vec<Call>,
+    /// Where each of `calls` was read, at its place there.
+    places: Vec<Option<Extent>>,
+}
+
+/// A part of a graded group, by the member it is of.
+#[derive(Debug, Clone)]
+struct GradedPart {
+    member: usize,
+    named: CircuitPart,
+}
+
+/// `group` graded: its calls found as [`group_totality`](super::group_totality) finds them.
+pub fn graded<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Graded, D::Error> {
+    profile!("graded");
     let opened = open_parts(driver, group);
     let Found { calls, places } = walk_group(driver, &opened)?;
     let named = |index: usize| {
@@ -74,74 +86,95 @@ pub fn undescended<D: Driver>(
             .and_then(|scopes| scopes.body.hint(index))
             .map(str::to_string)
     };
-    let part = |index: usize| {
-        let part = &opened.parts[index];
-        CircuitPart {
-            member: named(part.shape.member),
-            path: part.shape.path.clone(),
-            params: part
-                .params
-                .iter()
-                .zip(&part.marks)
-                .map(|(param, mark)| CircuitParam {
-                    name: param.hint().map(str::to_string),
-                    hidden: *mark != Plicity::Explicit,
-                })
-                .collect(),
-        }
-    };
-    let call = |given: usize| CircuitCall {
-        caller: part(calls[given].caller),
-        callee: part(calls[given].callee),
-        matrix: calls[given].matrix.clone(),
-        at: places[given],
-    };
-
-    let given = descending(calls.clone());
-    // Where the whole closure outgrows its bound the one `decide` makes may not, and a circuit it refuses the group by is then among it.
-    let closed = close(given.clone()).or_else(|unclosed| match unclosed {
-        Unclosed::Outgrown => {
-            let turned_at = turned_at(&given);
-            close_from(&given, |member| turned_at.contains(&member))
-        }
-        unmatched => Err(unmatched),
-    });
-    let closure = match closed {
-        Ok(closure) => closure,
-        Err(Unclosed::Outgrown) => return Ok(Some(Undescended::Outgrown)),
-        Err(Unclosed::Unmatched { mut made_of, by }) => {
-            made_of.push(by);
-            return Ok(Some(Undescended::Ungraded(
-                made_of.into_iter().map(call).collect(),
-            )));
-        }
-    };
-    let Some(repeats) = first_repeating(&closure, &opened.parts, through) else {
-        return Ok(None);
-    };
-
-    let made_of = closure.made_of(repeats);
-    let round = made_of[1..]
+    let parts = opened
+        .parts
         .iter()
-        .try_fold(calls[made_of[0]].matrix.clone(), |round, given| {
-            round.compose(&calls[*given].matrix)
-        });
-    let calls = made_of.into_iter().map(call).collect();
+        .map(|part| GradedPart {
+            member: part.shape.member,
+            named: CircuitPart {
+                member: named(part.shape.member),
+                path: part.shape.path.clone(),
+                params: part
+                    .params
+                    .iter()
+                    .zip(&part.marks)
+                    .map(|(param, mark)| CircuitParam {
+                        name: param.hint().map(str::to_string),
+                        hidden: *mark != Plicity::Explicit,
+                    })
+                    .collect(),
+            },
+        })
+        .collect();
 
-    Ok(Some(match round {
-        Some(round) if round.rows() == round.columns() => {
-            Undescended::Circuit(Circuit { calls, round })
-        }
-        _ => Undescended::Ungraded(calls),
-    }))
+    Ok(Graded {
+        parts,
+        calls,
+        places,
+    })
 }
 
-/// The place in `closure` of the first call that repeats without descending from one of `member`'s parts, and of the first from any part where none does: `None` where no call does.
-fn first_repeating(closure: &Closure, parts: &[Part], member: Option<usize>) -> Option<usize> {
-    let through = |index: &usize| {
-        member.is_none_or(|member| parts[closure.calls()[*index].caller].shape.member == member)
-    };
-    repeating(closure)
-        .find(through)
-        .or_else(|| repeating(closure).next())
+impl Graded {
+    /// Whether every recursive call path of the group descends ([`decide`]), as [`group_totality`](super::group_totality) answers.
+    pub fn totality(&self) -> Totality {
+        decide(self.calls.clone())
+    }
+
+    /// Why the group is not shown to end, through the member `through` names where it names one, or `None` where it descends.
+    ///
+    /// The circuit through a member is the first the closure makes through one of the member's parts where it makes one, and the first it makes otherwise, as it is through `None`: every part on a call path that repeats without descending starts one, a rotation of it, so a circuit passes a member wherever one does. The closure makes the circuit of as few calls as any path that repeats there. It is the whole one where that stays within its bound, and otherwise the one [`decide`] makes, which holds a circuit wherever it refused the group by one.
+    pub fn undescended(&self, through: Option<usize>) -> Option<Undescended> {
+        let call = |given: usize| CircuitCall {
+            caller: self.parts[self.calls[given].caller].named.clone(),
+            callee: self.parts[self.calls[given].callee].named.clone(),
+            matrix: self.calls[given].matrix.clone(),
+            at: self.places[given],
+        };
+
+        let given = descending(self.calls.clone());
+        // Where the whole closure outgrows its bound the one `decide` makes may not, and a circuit it refuses the group by is then among it.
+        let closed = close(given.clone()).or_else(|unclosed| match unclosed {
+            Unclosed::Outgrown => {
+                let turned_at = turned_at(&given);
+                close_from(&given, |member| turned_at.contains(&member))
+            }
+            unmatched => Err(unmatched),
+        });
+        let closure = match closed {
+            Ok(closure) => closure,
+            Err(Unclosed::Outgrown) => return Some(Undescended::Outgrown),
+            Err(Unclosed::Unmatched { mut made_of, by }) => {
+                made_of.push(by);
+                return Some(Undescended::Ungraded(
+                    made_of.into_iter().map(call).collect(),
+                ));
+            }
+        };
+        let repeats = self.first_repeating(&closure, through)?;
+
+        let made_of = closure.made_of(repeats);
+        let round = made_of[1..]
+            .iter()
+            .try_fold(self.calls[made_of[0]].matrix.clone(), |round, given| {
+                round.compose(&self.calls[*given].matrix)
+            });
+        let calls = made_of.into_iter().map(call).collect();
+
+        Some(match round {
+            Some(round) if round.rows() == round.columns() => {
+                Undescended::Circuit(Circuit { calls, round })
+            }
+            _ => Undescended::Ungraded(calls),
+        })
+    }
+
+    /// The place in `closure` of the first call that repeats without descending from one of `member`'s parts, and of the first from any part where none does: `None` where no call does.
+    fn first_repeating(&self, closure: &Closure, member: Option<usize>) -> Option<usize> {
+        let through = |index: &usize| {
+            member.is_none_or(|member| self.parts[closure.calls()[*index].caller].member == member)
+        };
+        repeating(closure)
+            .find(through)
+            .or_else(|| repeating(closure).next())
+    }
 }

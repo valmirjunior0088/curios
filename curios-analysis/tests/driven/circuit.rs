@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, undescended},
+    curios_analysis::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, graded},
     curios_core::{Build, CallMatrix, Free, Intrinsic, RecGroup, RecMember, Size, Term},
 };
 
@@ -75,7 +75,7 @@ fn a_call_handing_its_parameter_on_is_named_as_written() {
     };
 
     assert_eq!(
-        undescended(&mut certifier(), &spin, Some(0)),
+        graded(&mut certifier(), &spin).map(|graded| graded.undescended(Some(0))),
         Ok(Some(Undescended::Circuit(Circuit {
             calls: vec![call],
             round: handing(1, 1, &[(0, 0)]),
@@ -86,7 +86,10 @@ fn a_call_handing_its_parameter_on_is_named_as_written() {
         params: vec![n],
         body: Term::free_var(&n),
     }]);
-    assert_eq!(undescended(&mut certifier(), &still, Some(0)), Ok(None));
+    assert_eq!(
+        graded(&mut certifier(), &still).map(|graded| graded.undescended(Some(0))),
+        Ok(None)
+    );
 }
 
 /// `ping(n, m)` calling `pong(m, n)` and `pong(a, b)` calling `ping(b, a)` go round through both, `ping`'s call first where the circuit is asked through `ping` and `pong`'s first where through `pong`, each parameter handed back no smaller.
@@ -131,7 +134,7 @@ fn a_circuit_through_two_members_starts_at_the_member_asked_through() {
         (1, vec![pong_calls, ping_calls]),
     ] {
         assert_eq!(
-            undescended(&mut certifier(), &pair(), Some(through)),
+            graded(&mut certifier(), &pair()).map(|graded| graded.undescended(Some(through))),
             Ok(Some(Undescended::Circuit(Circuit {
                 calls,
                 round: round.clone(),

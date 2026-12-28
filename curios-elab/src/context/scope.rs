@@ -10,11 +10,13 @@ use {
         at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance, never_asked,
         zonk_solved_term_metas,
     },
-    curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
+    curios_analysis::{
+        Graded, recorded_as_written, recorded_equation, records_case_equation, retyped,
+    },
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Advance, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
-        Mention, RecGroup, Recursion, Subterm, Term, Universes,
+        Mention, Recursion, Subterm, Term, Universes,
     },
     curios_surface::WrittenPlace,
     std::rc::Rc,
@@ -96,16 +98,16 @@ impl<'s> Context<'s> {
         result
     }
 
-    /// Record that the group being elaborated, whose members `names` name, does not descend, `group` as it closed. A lone witness, elaborated in no group, records nothing.
-    pub(crate) fn withhold_group(&mut self, names: &[Free], group: &RecGroup) {
+    /// Record that the group being elaborated, whose members `names` name, does not descend, `graded` as it closed. A lone witness, elaborated in no group, records nothing.
+    pub(crate) fn withhold_group(&mut self, names: &[Free], graded: Graded) {
         let members = self.underway.group.iter().map(|(_, local)| local);
         if members.eq(names) {
-            self.underway.withheld_group = Some(group.clone());
+            self.underway.withheld_group = Some(Rc::new(graded));
         }
     }
 
-    /// The group being elaborated as it closed, where it does not descend ([`Context::withhold_group`]).
-    pub(crate) fn withheld_group(&self) -> Option<&RecGroup> {
+    /// The group being elaborated as it was graded once it closed, where it does not descend ([`Context::withhold_group`]).
+    pub(crate) fn withheld_group(&self) -> Option<&Rc<Graded>> {
         self.underway.withheld_group.as_ref()
     }
 

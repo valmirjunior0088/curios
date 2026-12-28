@@ -13,20 +13,20 @@ use {
     super::{
         Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
         LINT_ALLOWANCE, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation, Reported,
-        Sides, applied_head, circuit_through, contracted_at_head, contracted_redexes,
-        decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
-        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
-        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
-        settle_qualities, slot_of, stuck_on_metavar, takes_alone, unfolded_with, watched,
-        writes_operation, written, written_monad, zonk_solved_term_metas,
+        Sides, applied_head, contracted_at_head, contracted_redexes, decided_sort_of, differ,
+        elaborate, equal_by_law, is_action, is_prop, locals_outside_spines, may_embed, monad_of,
+        monads_differ, normalize, normalize_for, numeral_default, parted, passages, quality_of,
+        read_outside_spines, reduce_forced, settle_qualities, slot_of, stuck_on_metavar,
+        takes_alone, unfolded_with, watched, writes_operation, written, written_monad,
+        zonk_solved_term_metas,
     },
-    curios_analysis::{By, Undescended, blocker, records_case_equation, stopped_at},
+    curios_analysis::{By, Graded, Undescended, blocker, records_case_equation, stopped_at},
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Advance, Apply, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, FuncType, Global,
         HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
-        RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var,
-        Variant, Visit, instantiate_universes,
+        ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant,
+        Visit, instantiate_universes,
     },
     curios_surface::{
         Lowered, Method, Node, Spelling, Transient, carrier_former, embed, operation_declared,
@@ -36,6 +36,7 @@ use {
         collections::{BTreeMap, HashMap, HashSet, VecDeque},
         fmt, mem,
         ops::{ControlFlow, Deref, DerefMut},
+        rc::Rc,
     },
 };
 
@@ -1077,11 +1078,11 @@ fn unfolded_name(
         .then(|| Term::instance(instance.name, Universes::default()))
 }
 
-/// A member of the group being elaborated, which does not descend: the local it is read through, the member as a report names it, and the group as it closed with where the member stands in it.
+/// A member of the group being elaborated, which does not descend: the local it is read through, the member as a report names it, and the group as it was graded with where the member stands in it.
 struct Withheld {
     local: Free,
     member: CycleMember,
-    group: Option<(RecGroup, usize)>,
+    group: Option<(Rc<Graded>, usize)>,
 }
 
 /// The members of the group being elaborated that stand for nothing ([`Withheld`]). Read where a refusal is raised, since its report is built past the group.
@@ -1099,7 +1100,9 @@ fn withheld_members(context: &Context) -> Vec<Withheld> {
         .map(|(place, (name, local))| Withheld {
             local: *local,
             member: member_named(context, name),
-            group: context.withheld_group().map(|group| (group.clone(), place)),
+            group: context
+                .withheld_group()
+                .map(|graded| (Rc::clone(graded), place)),
         })
         .collect()
 }
@@ -1166,9 +1169,10 @@ fn read_through_withheld(
         };
         withheld.iter().find(|withheld| withheld.local == local)
     })?;
-    let undescended = read.group.as_ref().and_then(|(group, place)| {
-        reporting.reporting(|context| circuit_through(context, group, Some(*place)))
-    });
+    let undescended = read
+        .group
+        .as_ref()
+        .and_then(|(graded, place)| graded.undescended(Some(*place)));
     let [found, expected] = sides.map(|side| resolved_for_display(reporting, side));
 
     Some(Error::member_not_shown_to_end(

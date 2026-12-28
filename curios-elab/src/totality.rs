@@ -12,7 +12,7 @@ use {
         Context, Error, Opened, SettledPlace, ZonkPass, inhabitant, is_proof_in, no_value,
         zonk_solved_term_metas,
     },
-    curios_analysis::{Undescended, codomain, group_totality, undescended},
+    curios_analysis::{Graded, codomain, graded, group_totality},
     curios_common::strongly_connected,
     curios_core::{
         Bound, Definition, Enter, Extent, Free, Global, Item, MetavarId, RecGroup, RecMember,
@@ -105,15 +105,6 @@ pub fn record_definition_totalities(
     Ok(())
 }
 
-/// Why `group`, which does not descend, does not, through the member `through` names where it names one ([`undescended`]): `None` where the budget is spent first.
-pub fn circuit_through(
-    context: &mut Context,
-    group: &RecGroup,
-    through: Option<usize>,
-) -> Option<Undescended> {
-    undescended(context, group, through).ok().flatten()
-}
-
 /// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]).
 ///
 /// The item's own recursion is one verdict: where its group does not descend, every definition it holds is `Unfounded`, a sibling reaching the loop by the name of the member it calls. Short of that, a definition is `Partial` if it is closed over anything not shown to end ([`Definition::closed_over`]): everything it mentions, and nothing for a proof, which nothing runs and no judgment unfolds. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a value mentioning it inherits the same.
@@ -193,13 +184,14 @@ impl Settling {
     /// Once every body is elaborated, and before a slot is filled: filling one wakes what waits on it, which must find it unfolded where it is. A group that does not descend is withheld for good, so nothing reads what a member is worth, and is refused where its members evaluate one another as they are initialized and erasure would compute neither ([`Settling::refuse_evaluation_cycle`]).
     pub fn settle(&self, context: &mut Context, bodies: &[Term]) -> Result<(), Error> {
         let group = self.group(context, bodies);
-        if group_totality(context, &group)?.is_total() {
+        let graded = graded(context, &group)?;
+        if graded.totality().is_total() {
             for slot in &self.slots {
                 context.unfold_rec_slot(*slot);
             }
             return Ok(());
         }
-        context.withhold_group(&self.names, &group);
+        context.withhold_group(&self.names, graded);
 
         self.refuse_evaluation_cycle(context, bodies)
     }
@@ -211,7 +203,8 @@ impl Settling {
         bodies: &[Term],
     ) -> Result<Vec<Option<Term>>, Error> {
         let group = self.group(context, bodies);
-        if group_totality(context, &group)?.is_total() {
+        let graded = graded(context, &group)?;
+        if graded.totality().is_total() {
             return Ok(vec![None; self.names.len()]);
         }
         self.refuse_evaluation_cycle(context, bodies)?;
@@ -227,17 +220,17 @@ impl Settling {
 
         (0..self.names.len())
             .map(|member| {
-                self.inhabited(context, &group, member, &bodies[member])
+                self.inhabited(context, &graded, member, &bodies[member])
                     .map(Some)
             })
             .collect()
     }
 
-    /// The inhabitant of the member at `member` of `group`, the members as they close, which do not descend.
+    /// The inhabitant of the member at `member` of the group `graded`, the members as they close, which do not descend.
     fn inhabited(
         &self,
         context: &mut Context,
-        group: &RecGroup,
+        graded: &Graded,
         member: usize,
         body: &Term,
     ) -> Result<Term, Error> {
@@ -246,15 +239,11 @@ impl Settling {
             return Ok(found);
         }
 
-        // Why the group does not descend, for the refusal to state: a judgment of its own, on a budget restored for it.
-        context.restore_budget();
-        let undescended = circuit_through(context, group, Some(member));
-
         Err(no_value(
             context,
             &self.declared[member],
             &type_,
-            undescended,
+            graded.undescended(Some(member)),
         ))
     }
 

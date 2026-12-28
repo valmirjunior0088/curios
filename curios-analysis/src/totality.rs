@@ -23,7 +23,7 @@ pub use matrix::Call;
 use matrix::*;
 
 mod circuit;
-pub use circuit::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, undescended};
+pub use circuit::{Circuit, CircuitCall, CircuitParam, CircuitPart, Graded, Undescended, graded};
 
 mod part;
 use part::*;

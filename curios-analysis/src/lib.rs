@@ -76,11 +76,11 @@ pub use variance::{
 mod totality;
 use totality::*;
 pub use totality::{
-    Answer, Applied, Call, Circuit, CircuitCall, CircuitParam, CircuitPart, FieldPlace, GroupParts,
-    PartShape, Segment, SizeContext, Standing, Stored, TOTALITY_PARTS, Undescended, base_part,
-    binder_bounds, blocker, call_path, codomain, decide, definition_applications, grade,
-    group_applications, group_parts, group_totality, handed, handed_member, handed_within,
-    part_calls, refined_by_arm, ruled_out, stopped_at, stored_calls, undescended,
+    Answer, Applied, Call, Circuit, CircuitCall, CircuitParam, CircuitPart, FieldPlace, Graded,
+    GroupParts, PartShape, Segment, SizeContext, Standing, Stored, TOTALITY_PARTS, Undescended,
+    base_part, binder_bounds, blocker, call_path, codomain, decide, definition_applications, grade,
+    graded, group_applications, group_parts, group_totality, handed, handed_member, handed_within,
+    part_calls, refined_by_arm, ruled_out, stopped_at, stored_calls,
 };
 
 mod erased;
