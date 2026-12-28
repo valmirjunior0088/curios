@@ -3,8 +3,9 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Global, Program},
+    curios_surface::SYNTAX,
 };
 
 /// Each place a module holds a term: what it is, the declaration a refusal there stands at, and the text with `${residue}` where the unfinished term goes.

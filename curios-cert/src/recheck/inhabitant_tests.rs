@@ -9,13 +9,13 @@ fn refusals_beside(text: &str) -> Vec<Refusal> {
 induct /E: pub Type
 end
 
-struct /S: pub Type { n: #NatType, ok: /std/Bool/False }
+struct /S: pub Type { n: #NatType, ok: /sys/Bool/False }
 
 def /At: (n: #NatType) -> Type =
     (n: #NatType) => #NatType;
 
 ${text}
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#,
         PROPOSITIONS,
         text

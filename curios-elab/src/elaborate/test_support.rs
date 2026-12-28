@@ -2,11 +2,12 @@
 
 use {
     crate::*,
-    curios_common::{Plicity, Qualifier, test_support::*},
+    curios_common::{Plicity, Qualifier},
     curios_core::{
         Atom, Build, Global, GroundSort, InductDecl, Intrinsic, Level, Nat, Subterm, Telescope,
         Term, UniverseContext,
     },
+    curios_surface::SYNTAX,
 };
 
 /// A declaration's name, from the path a test writes. Fixture-only.

@@ -25,7 +25,7 @@ fn a_verdict_reached_by_unfolding_a_pair_does_not_answer_inside_that_pairs_unfol
         core_text_module(&fill!(
             r#"${PROPOSITIONS}${STEPPING}
 #{proof = true}
-def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) -> /std/Bool/Holds(${outer}) =
+def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) -> /sys/Bool/Holds(${outer}) =
     (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) =>
         ${body};
 "#,
@@ -35,10 +35,10 @@ def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) 
             body = body,
         ))
     };
-    let alone = module("/std/Bool/True/qed()".to_string());
+    let alone = module("/sys/Bool/True/qed()".to_string());
     let after = module(fill!(
-        r#"let first : /std/Bool/Holds(${inner}) = /std/Bool/True/qed();
-        /std/Bool/True/qed()"#,
+        r#"let first : /sys/Bool/Holds(${inner}) = /sys/Bool/True/qed();
+        /sys/Bool/True/qed()"#,
         inner = inner,
     ));
     let refused = |verdicts: &[Refusal]| {

@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Item, Quality, UniverseContext},
-    curios_surface::Spelling,
+    curios_surface::{SYNTAX, Spelling},
 };
 
 /// The refusal a verdict reached at one assignment, with the assignment: `None` for a refusal that names none.
@@ -523,7 +523,7 @@ const A_PAYLOAD_READ_AT_TYPE: &str = r#"
 induct /Box(A: Sort): pub Type
 | box(x: A)
 end
-((h: /std/Bool/Holds(
+((h: /sys/Bool/Holds(
     #{goal = #BoolType, cases = {family = /Box}}
     match (
         #{universes = {qualities = [Type]}}
@@ -533,7 +533,7 @@ end
     end
 )) => h)(
     #{node = Variant}
-    /std/Bool/True/qed()
+    /sys/Bool/True/qed()
 )
 "#;
 

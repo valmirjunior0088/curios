@@ -18,8 +18,8 @@ def /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
     @#BoolType,
     true,
     false,
-    (b: #BoolType) => /std/Bool/Holds(b),
-    /std/Bool/True/qed()
+    (b: #BoolType) => /sys/Bool/Holds(b),
+    /sys/Bool/True/qed()
 )
 "#;
 
@@ -34,8 +34,8 @@ def /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
     @#BoolType,
     true,
     false,
-    (b: #BoolType) => /std/Bool/Holds(b),
-    /std/Bool/True/qed()
+    (b: #BoolType) => /sys/Bool/Holds(b),
+    /sys/Bool/True/qed()
 )
 "#;
 
@@ -52,21 +52,21 @@ def /get : (t: #{node = InductType, universes = {qualities = [Type]}} /Through(#
         match t
         | through(x) => x
         end;
-((h: /std/Bool/Holds(
+((h: /sys/Bool/Holds(
     /get(
         (
             #{universes = {qualities = [Type]}}
             /Through/through)(@#BoolType, false)
     )
 )) => h)(
-    ((k: /std/Bool/Holds(
+    ((k: /sys/Bool/Holds(
         /get(
             (
                 #{universes = {qualities = [Type]}}
                 /Through/through)(@#BoolType, true)
         )
     )) => k)(
-        /std/Bool/True/qed()
+        /sys/Bool/True/qed()
     )
 )
 "#;
@@ -103,8 +103,8 @@ def /down : (p: #{node = StructType, universes = {levels = [1], qualities = [Pro
 /same(
     /up(/tt),
     /up(/ff),
-    (r: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType)) => /std/Bool/Holds(/read(/down(r))),
-    /std/Bool/True/qed()
+    (r: #{node = StructType, universes = {levels = [1], qualities = [Prop]}} /S(#BoolType)) => /sys/Bool/Holds(/read(/down(r))),
+    /sys/Bool/True/qed()
 )
 "#;
 
@@ -132,7 +132,7 @@ def /bad : (
         )
 ) ->
     #{node = InductType}
-    /std/Bool/False() =
+    /sys/Bool/False() =
     (
         w:
             #{node = InductType, universes = {qualities = [Prop]}}
@@ -146,7 +146,7 @@ def /bad : (
                 /Two/b()
             )
     ) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Is}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Is}}
         match w
         end;
 /bad(
@@ -174,7 +174,7 @@ def /a_value_stating_none : #{node = InductType, universes = {qualities = [Type]
 def /a_value_stating_two : #{node = InductType, universes = {qualities = [Type]}} /Box(#BoolType) =
     #{node = Variant, universes = {qualities = [Type, Prop]}}
     /Box/box(@#BoolType, false);
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 /// Each declaration leaves one sort, `Param(0)`, and states `Param(1)`, which nothing binds, at one route: a group's member, a `let`'s annotation, a record's field, the instance a match states, a goal, and an occurrence's instance. Read at every assignment of the one sort it leaves, each would still hold `Param(1)`, judged at a sort that is neither `Prop` nor `Type`.
@@ -208,12 +208,12 @@ def /in_a_goal : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qua
         #{goal = #{level = 1, quality = Param(1)} Sort, cases = {family = /Same}} match h
         | refl(@z) =>
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
         end;
 #{universe_context = {quality_count = 1}}
 def /in_an_instance : (@A: Sort, a: A) -> A =
     (@A: Sort, a: A) => (#{universes = {qualities = [Param(1)]}} /id)(@A, a);
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 /// `/F`'s parameter `B` stands behind a match on `h`, an equation between two values of a sort its caller states: as stated the match stands, and where the caller states `Prop` it is its arm, which holds `B` left of an arrow. `/G` holds an `/F` at `Prop` with itself at `B`, and the closing term is Curry's paradox through it.
@@ -239,7 +239,7 @@ induct /F(
         | refl(@z) =>
             (b: B) ->
                 #{node = InductType}
-                /std/Bool/False()
+                /sys/Bool/False()
         end
 )
 end
@@ -249,12 +249,12 @@ induct /G: pub Type
         #{node = InductType, universes = {qualities = [Prop]}}
         /F(
             #{node = InductType}
-            /std/Bool/True(),
-            /std/Bool/True/qed(),
-            /std/Bool/True/qed(),
+            /sys/Bool/True(),
+            /sys/Bool/True/qed(),
+            /sys/Bool/True/qed(),
             (
                 #{universes = {qualities = [Prop]}}
-                /Same/refl)(@#{node = InductType} /std/Bool/True(), @/std/Bool/True/qed()),
+                /Same/refl)(@#{node = InductType} /sys/Bool/True(), @/sys/Bool/True/qed()),
             #{node = InductType}
             /G()
         )
@@ -266,16 +266,16 @@ def /neg : (
         /G()
 ) ->
     #{node = InductType}
-    /std/Bool/False() =
+    /sys/Bool/False() =
     (
         x:
             #{node = InductType}
             /G()
     ) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /G}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /G}}
         match x
         | g(w) =>
-            #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /F}}
+            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /F}}
             match w
             | mk(f) => f(x)
             end
@@ -287,12 +287,12 @@ def /neg : (
         (
             #{universes = {qualities = [Prop]}}
             /F/mk)(
-            @#{node = InductType} /std/Bool/True(),
-            @/std/Bool/True/qed(),
-            @/std/Bool/True/qed(),
+            @#{node = InductType} /sys/Bool/True(),
+            @/sys/Bool/True/qed(),
+            @/sys/Bool/True/qed(),
             @(
                 #{universes = {qualities = [Prop]}}
-                /Same/refl)(@#{node = InductType} /std/Bool/True(), @/std/Bool/True/qed()),
+                /Same/refl)(@#{node = InductType} /sys/Bool/True(), @/sys/Bool/True/qed()),
             @#{node = InductType} /G(),
             /neg
         )
@@ -329,38 +329,38 @@ def /up : (
         #{node = InductType, universes = {levels = [0], qualities = [Prop]}}
         /Lv(
             #{node = InductType}
-            /std/Bool/True(),
-            /std/Bool/True/qed(),
-            /std/Bool/True/qed(),
+            /sys/Bool/True(),
+            /sys/Bool/True/qed(),
+            /sys/Bool/True/qed(),
             (
                 #{universes = {qualities = [Prop]}}
-                /Same/refl)(@#{node = InductType} /std/Bool/True(), @/std/Bool/True/qed())
+                /Same/refl)(@#{node = InductType} /sys/Bool/True(), @/sys/Bool/True/qed())
         )
 ) ->
     #{node = InductType, universes = {levels = [1], qualities = [Prop]}}
     /Lv(
         #{node = InductType}
-        /std/Bool/True(),
-        /std/Bool/True/qed(),
-        /std/Bool/True/qed(),
+        /sys/Bool/True(),
+        /sys/Bool/True/qed(),
+        /sys/Bool/True/qed(),
         (
             #{universes = {qualities = [Prop]}}
-            /Same/refl)(@#{node = InductType} /std/Bool/True(), @/std/Bool/True/qed())
+            /Same/refl)(@#{node = InductType} /sys/Bool/True(), @/sys/Bool/True/qed())
     ) =
     (
         v:
             #{node = InductType, universes = {levels = [0], qualities = [Prop]}}
             /Lv(
                 #{node = InductType}
-                /std/Bool/True(),
-                /std/Bool/True/qed(),
-                /std/Bool/True/qed(),
+                /sys/Bool/True(),
+                /sys/Bool/True/qed(),
+                /sys/Bool/True/qed(),
                 (
                     #{universes = {qualities = [Prop]}}
-                    /Same/refl)(@#{node = InductType} /std/Bool/True(), @/std/Bool/True/qed())
+                    /Same/refl)(@#{node = InductType} /sys/Bool/True(), @/sys/Bool/True/qed())
             )
     ) => v;
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 /// The verdicts on `text` put after the propositions it names.
@@ -550,7 +550,7 @@ fn an_entry_names_its_own_family_at_its_own_instance_alone() {
             | done(n: #NatType)
             | more(t: #{node = InductType, universes = {qualities = [${sort}]}} /Nest(${argument}))
             end
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
             "#,
             sort,
             argument
@@ -564,7 +564,7 @@ fn an_entry_names_its_own_family_at_its_own_instance_alone() {
             | done(n: #NatType)
             | more(t: #{node = InductType, universes = {levels = [${level}]}} /Rung())
             end
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
             "#,
             level
         ))
@@ -573,7 +573,7 @@ fn an_entry_names_its_own_family_at_its_own_instance_alone() {
     for (family, verdicts) in [
         (
             "Nest",
-            by_sort("Prop", "#{node = InductType} /std/Bool/True()"),
+            by_sort("Prop", "#{node = InductType} /sys/Bool/True()"),
         ),
         ("Rung", by_level("0")),
     ] {

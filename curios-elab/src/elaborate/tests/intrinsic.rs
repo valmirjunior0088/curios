@@ -2,9 +2,8 @@
 
 use {
     crate::*,
-    curios_common::test_support::*,
     curios_core::{Build, Intrinsic, Nat, Term},
-    curios_surface::embed,
+    curios_surface::{SYNTAX, embed},
 };
 
 #[test]

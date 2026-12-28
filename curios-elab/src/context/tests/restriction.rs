@@ -4,10 +4,10 @@
 
 use {
     crate::*,
-    curios_common::test_support::*,
     curios_core::{
         Build, Free, Intrinsic, MetavarId, MetavarOrigin, MetavarSpine, Nat, Subterm, Term,
     },
+    curios_surface::SYNTAX,
 };
 
 fn context() -> Context<'static> {

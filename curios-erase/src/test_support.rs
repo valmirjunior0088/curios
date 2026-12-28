@@ -9,8 +9,9 @@ use crate::*;
 #[cfg(test)]
 use {
     curios_cert::{Alongside, Globals, certify_definitions, certify_program},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET},
+    curios_surface::SYNTAX,
 };
 
 /// A part of the declaration of a name: what a record notes a read as.

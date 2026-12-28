@@ -6,13 +6,12 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{
-        Blob, Candidates, Digest, Facet, Member, Qualifier, candidate_prefix, fill, test_support::*,
-    },
+    curios_common::{Blob, Candidates, Digest, Facet, Member, Qualifier, candidate_prefix, fill},
     curios_core::{
         Abroad, Certification, Certified, Definitions, Entrypoint, Global, HeldReads, Item, Places,
         Program, ReadTable, Reads, Term, Totality,
     },
+    curios_surface::SYNTAX,
     std::{collections::BTreeSet, rc::Rc},
 };
 
@@ -155,23 +154,23 @@ pub fn written() -> Definitions {
 
 /// The propositions a module written in Curios/Core here uses, declared where the registry this crate's suites judge under names them: `False`, a family with no case, `True`, a family of one, and `Holds`, the match that answers one of the two by a decision. The library states all three as the equation of a decision with `true` instead, which `inhabitant_tests` puts to the walk: a proposition is judged by what it is and never by its name, so what these suites hold of one spelling is no claim about the other.
 pub const PROPOSITIONS: &str = r#"
-induct /std/Bool/False: pub Prop
+induct /sys/Bool/False: pub Prop
 end
 
-induct /std/Bool/True: pub Prop
+induct /sys/Bool/True: pub Prop
 | qed()
 end
 
-def /std/Bool/Holds : (b: #BoolType) -> Prop =
+def /sys/Bool/Holds : (b: #BoolType) -> Prop =
     (b: #BoolType) =>
         #{goal = Prop}
         match b
         | false =>
             #{node = InductType}
-            /std/Bool/False()
+            /sys/Bool/False()
         | true =>
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
         end;
 "#;
 
@@ -197,13 +196,13 @@ def /std/Bool/eql : (a: #BoolType, b: #BoolType) -> #BoolType =
 /// The step from a proof of `Holds(b)` to the bound an operation's row states of `b`, by a match on `b`, where `/sys/Bool/known_of_holds` matches on the proof: what a fixture hands an operation its proof through, as every declaration of `/sys` does. It stands over [`PROPOSITIONS`].
 pub const KNOWN_OF_HOLDS: &str = r#"
 #{proof = true}
-def /known : (b: #BoolType, h: /std/Bool/Holds(b)) -> (family: (any: #BoolType) -> Prop, value: family(true)) -> family(b) =
-    (b: #BoolType, h: /std/Bool/Holds(b)) =>
+def /known : (b: #BoolType, h: /sys/Bool/Holds(b)) -> (family: (any: #BoolType) -> Prop, value: family(true)) -> family(b) =
+    (b: #BoolType, h: /sys/Bool/Holds(b)) =>
         (family: (any: #BoolType) -> Prop, value: family(true)) =>
             #{goal = family(b)}
             match b
             | false =>
-                #{goal = family(b), cases = {family = /std/Bool/False}} match h end
+                #{goal = family(b), cases = {family = /sys/Bool/False}} match h end
             | true =>
                 value
             end;

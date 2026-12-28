@@ -3,13 +3,13 @@
 use {
     super::*,
     crate::{test_support::filed, *},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Applications, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
         InductDecl, Intrinsic, Item, Nat, Nominal, Nominals, PartApplications, Subterm, Telescope,
         Term, UniverseContext, Universes,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{Lowered, SYNTAX, embed},
     std::{collections::BTreeSet, rc::Rc},
 };
 

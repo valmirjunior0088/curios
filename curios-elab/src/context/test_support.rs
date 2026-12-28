@@ -7,12 +7,12 @@ use {super::*, curios_common::SyntaxRegistry, curios_core::Consumption};
 #[cfg(test)]
 use {
     crate::Refusal,
-    curios_common::{Plicity, Qualifier, test_support::*},
+    curios_common::{Plicity, Qualifier},
     curios_core::{
         ArgumentSite, Build, CalleeId, Declarations, Definition, DefinitionKind, Definitions,
         Global, HeadKey, Intrinsic, Item, Term, UniverseContext, WitnessKey,
     },
-    curios_surface::embed,
+    curios_surface::{SYNTAX, embed},
     std::collections::BTreeSet,
 };
 

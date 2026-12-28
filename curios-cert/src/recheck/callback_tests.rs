@@ -42,29 +42,29 @@ fn a_callback_applied_through_an_alias_at_a_value_not_below_is_not_graded_below(
 
 /// `/hide` and `/relay` are one group, `/relay`'s type taking a callback at the place `/hide`'s `f` stands while its body is `${relay}`, a definition outside the group named or applied in part, which binds no parameter. `/hide` hands `/relay` `${callback}` where `n` is `0` and applies `f` to `k`, below `n`, otherwise, and `/spin` recurses through the callback it hands `/hide`.
 const A_CALLBACK_HANDED_TO_A_MEMBER_WHOSE_BODY_BINDS_NONE: &str = r#"
-def /apply: (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+def /apply: (m: #NatType, g: (#NatType) -> #{node = InductType} /sys/Bool/True()) ->
     #{node = InductType}
-    /std/Bool/True() =
-    (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) => g(0);
+    /sys/Bool/True() =
+    (m: #NatType, g: (#NatType) -> #{node = InductType} /sys/Bool/True()) => g(0);
 def /pick: (z: #NatType) ->
-    (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+    (m: #NatType, g: (#NatType) -> #{node = InductType} /sys/Bool/True()) ->
         #{node = InductType}
-        /std/Bool/True() =
-    (z: #NatType) => (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) => g(z);
+        /sys/Bool/True() =
+    (z: #NatType) => (m: #NatType, g: (#NatType) -> #{node = InductType} /sys/Bool/True()) => g(z);
 #{rec = /hide}
-def /hide: (n: #NatType, f: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+def /hide: (n: #NatType, f: (#NatType) -> #{node = InductType} /sys/Bool/True()) ->
     #{node = InductType}
-    /std/Bool/True() =
-    (n: #NatType, f: (#NatType) -> #{node = InductType} /std/Bool/True()) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+    /sys/Bool/True() =
+    (n: #NatType, f: (#NatType) -> #{node = InductType} /sys/Bool/True()) =>
+        #{goal = #{node = InductType} /sys/Bool/True()}
         match n | 0 => /relay(n, ${callback}) | k + 1 => f(k) end;
 #{rec = /hide}
-def /relay: (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+def /relay: (m: #NatType, g: (#NatType) -> #{node = InductType} /sys/Bool/True()) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     ${relay};
-#{rec = /spin, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
-def /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
+#{rec = /spin, inhabitant = () => (n: #NatType) => #{node = Variant} /sys/Bool/True/qed()}
+def /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/True() =
     (n: #NatType) => /hide(n, (c: #NatType) => /spin(c));
 "#;
 
@@ -92,7 +92,7 @@ fn a_callback_handed_to_a_member_whose_body_binds_no_parameter_is_graded_as_unre
         assert!(
             !loops(
                 relay,
-                "(x: #NatType) => #{node = Variant} /std/Bool/True/qed()"
+                "(x: #NatType) => #{node = Variant} /sys/Bool/True/qed()"
             ),
             "`/relay` as `{relay}`: the control stopped descending, a callback `/hide` applies below `n` alone",
         );
@@ -102,13 +102,13 @@ fn a_callback_handed_to_a_member_whose_body_binds_no_parameter_is_graded_as_unre
 /// `/loop`'s type opens one list and answers `/Next`, a definition whose value is a second list, while its body binds both by leading lambdas, and calls `${call}` where `n` is a successor.
 const A_SECOND_LIST_THAT_IS_A_DEFINITIONS_VALUE: &str = r#"
 def /Next: Prop =
-    (f: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
+    (f: (#NatType) -> #{node = InductType} /sys/Bool/True()) ->
         #{node = InductType}
-        /std/Bool/True();
-#{rec = /loop, inhabitant = () => (n: #NatType) => (f: (#NatType) -> #{node = InductType} /std/Bool/True()) => #{node = Variant} /std/Bool/True/qed()}
+        /sys/Bool/True();
+#{rec = /loop, inhabitant = () => (n: #NatType) => (f: (#NatType) -> #{node = InductType} /sys/Bool/True()) => #{node = Variant} /sys/Bool/True/qed()}
 def /loop: (n: #NatType) -> /Next =
-    (n: #NatType) => (f: (#NatType) -> #{node = InductType} /std/Bool/True()) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+    (n: #NatType) => (f: (#NatType) -> #{node = InductType} /sys/Bool/True()) =>
+        #{goal = #{node = InductType} /sys/Bool/True()}
         match n | 0 => f(0) | k + 1 => ${call} end;
 "#;
 
@@ -145,17 +145,17 @@ def /each: (
     n: #NatType,
     t: #{node = InductType} /Never(),
     r: #{node = InductType} /Never(),
-    p: (#{node = InductType} /Never()) -> (#{node = InductType} /Never()) -> /std/Bool/False
-) -> /std/Bool/False =
+    p: (#{node = InductType} /Never()) -> (#{node = InductType} /Never()) -> /sys/Bool/False
+) -> /sys/Bool/False =
     (
         n: #NatType,
         t: #{node = InductType} /Never(),
         r: #{node = InductType} /Never(),
-        p: (#{node = InductType} /Never()) -> (#{node = InductType} /Never()) -> /std/Bool/False
+        p: (#{node = InductType} /Never()) -> (#{node = InductType} /Never()) -> /sys/Bool/False
     ) =>
-        #{goal = /std/Bool/False}
+        #{goal = /sys/Bool/False}
         match n
-        | 0 => #{goal = /std/Bool/False, cases = {family = /Never}} match t | more(x) => p(x)(r) end
+        | 0 => #{goal = /sys/Bool/False, cases = {family = /Never}} match t | more(x) => p(x)(r) end
         | k + 1 => /each(k, t, r, p)
         end;
 
@@ -164,26 +164,26 @@ def /split: (
     n: #NatType,
     t: #{node = InductType} /Never(),
     r: #{node = InductType} /Never(),
-    p: (#{node = InductType} /Never()) -> /std/Bool/False,
-    q: (#{node = InductType} /Never()) -> /std/Bool/False
-) -> /std/Bool/False =
+    p: (#{node = InductType} /Never()) -> /sys/Bool/False,
+    q: (#{node = InductType} /Never()) -> /sys/Bool/False
+) -> /sys/Bool/False =
     (
         n: #NatType,
         t: #{node = InductType} /Never(),
         r: #{node = InductType} /Never(),
-        p: (#{node = InductType} /Never()) -> /std/Bool/False,
-        q: (#{node = InductType} /Never()) -> /std/Bool/False
+        p: (#{node = InductType} /Never()) -> /sys/Bool/False,
+        q: (#{node = InductType} /Never()) -> /sys/Bool/False
     ) =>
-        #{goal = /std/Bool/False}
+        #{goal = /sys/Bool/False}
         match n
-        | 0 => #{goal = /std/Bool/False, cases = {family = /Never}} match t | more(x) => p(x) end
+        | 0 => #{goal = /sys/Bool/False, cases = {family = /Never}} match t | more(x) => p(x) end
         | k + 1 => q(r)
         end;
 
 #{rec = /spin}
-def /spin: (t: #{node = InductType} /Never()) -> /std/Bool/False =
+def /spin: (t: #{node = InductType} /Never()) -> /sys/Bool/False =
     (t: #{node = InductType} /Never()) => ${spin};
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 /// The verdicts on [`CALLBACKS_OUT_OF_AN_EMPTY_TYPE`] with `spin` handing its callee `spin`.
@@ -225,7 +225,7 @@ fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
     assert!(spin_does_not_descend(&attack), "{attack:?}");
 
     let control = spin_refusals(
-        "/split(1, t, t, (c: #{node = InductType} /Never()) => /spin(c), (e: #{node = InductType} /Never()) => #{goal = /std/Bool/False, cases = {family = /Never}} match t | more(y) => /spin(y) end)",
+        "/split(1, t, t, (c: #{node = InductType} /Never()) => /spin(c), (e: #{node = InductType} /Never()) => #{goal = /sys/Bool/False, cases = {family = /Never}} match t | more(y) => /spin(y) end)",
     );
     assert!(!refuses(&control, Some("spin"), |_| true), "{control:?}");
 }
@@ -234,16 +234,16 @@ fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
 const A_PROJECTION_BESIDE_A_SUMMARIZED_CALL: &str = r#"
 def /g: (n: #NatType, u: (#NatType) -> #NatType) -> {
     #NatType,
-    ((#NatType) -> #{node = InductType} /std/Bool/True()) -> #{node = InductType} /std/Bool/True()} =
+    ((#NatType) -> #{node = InductType} /sys/Bool/True()) -> #{node = InductType} /sys/Bool/True()} =
     (n: #NatType, u: (#NatType) -> #NatType) =>
         (
             u(0),
-            (f: (#NatType) -> #{node = InductType} /std/Bool/True()) =>
-                #{goal = #{node = InductType} /std/Bool/True()}
-                match n | 0 => #{node = Variant} /std/Bool/True/qed() | k + 1 => f(k) end);
+            (f: (#NatType) -> #{node = InductType} /sys/Bool/True()) =>
+                #{goal = #{node = InductType} /sys/Bool/True()}
+                match n | 0 => #{node = Variant} /sys/Bool/True/qed() | k + 1 => f(k) end);
 
-#{rec = /spin, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
-def /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
+#{rec = /spin, inhabitant = () => (n: #NatType) => #{node = Variant} /sys/Bool/True/qed()}
+def /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/True() =
     (n: #NatType) => ${spin};
 "#;
 
@@ -261,11 +261,11 @@ fn a_projections_steps_reach_no_application_typed_inside_its_head() {
     for (head, spin) in [
         (
             "a lambda applied on the spot",
-            "((r: {#NatType, ((#NatType) -> #{node = InductType} /std/Bool/True()) -> #{node = InductType} /std/Bool/True()}) => (0, (f: (#NatType) -> #{node = InductType} /std/Bool/True()) => f(n)))(/g(n, (x: #NatType) => x)).1((c: #NatType) => /spin(c))",
+            "((r: {#NatType, ((#NatType) -> #{node = InductType} /sys/Bool/True()) -> #{node = InductType} /sys/Bool/True()}) => (0, (f: (#NatType) -> #{node = InductType} /sys/Bool/True()) => f(n)))(/g(n, (x: #NatType) => x)).1((c: #NatType) => /spin(c))",
         ),
         (
             "a local a `let` binds",
-            "let t: {{#NatType, ((#NatType) -> #{node = InductType} /std/Bool/True()) -> #{node = InductType} /std/Bool/True()}, ((#NatType) -> #{node = InductType} /std/Bool/True()) -> #{node = InductType} /std/Bool/True()} = (/g(n, (x: #NatType) => x), (f: (#NatType) -> #{node = InductType} /std/Bool/True()) => f(n)); t.1((c: #NatType) => /spin(c))",
+            "let t: {{#NatType, ((#NatType) -> #{node = InductType} /sys/Bool/True()) -> #{node = InductType} /sys/Bool/True()}, ((#NatType) -> #{node = InductType} /sys/Bool/True()) -> #{node = InductType} /sys/Bool/True()} = (/g(n, (x: #NatType) => x), (f: (#NatType) -> #{node = InductType} /sys/Bool/True()) => f(n)); t.1((c: #NatType) => /spin(c))",
         ),
     ] {
         assert!(
@@ -316,7 +316,7 @@ fn a_member_whose_lambdas_are_not_its_types_telescope_is_refused() {
 /// `hold`, whose leading lambdas apply its `g` nowhere and whose field lambda applies it at its own argument, held at `a` of the record `m` answers, `m` handing it `${handed}`; closed by `m(0).a.step(0)`, which loops wherever `${handed}` calls `m`.
 const HANDED_TO_A_DEFINITION_HELD_AT_ITS_FIELD: &str = r#"
 struct /Inner: Type {
-    step: (#NatType) -> #{node = InductType} /std/Bool/False(),
+    step: (#NatType) -> #{node = InductType} /sys/Bool/False(),
 }
 
 struct /Outer: Type {

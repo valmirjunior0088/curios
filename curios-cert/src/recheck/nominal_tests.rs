@@ -45,7 +45,7 @@ induct /L: pub Type
         #{goal = Type, cases = {family = /Two}}
         match t | a() => #NatType | b() => #BoolType end)
 end
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 #[test]
@@ -92,7 +92,7 @@ induct /C: pub Type
         #{goal = Type, cases = {family = /D}}
         match d | d0() => #NatType | d1(x0) => #BoolType end)
 end
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 #[test]
@@ -128,7 +128,7 @@ struct /S: pub Type {
             match #{field = Struct(/S, 0)} s.0 | false => #NatType | true => #BoolType end
         end,
 }
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 #[test]
@@ -151,7 +151,7 @@ induct /T: pub Type
     x: #{node = InductType} /T(),
     y: ((c: #{node = InductType} /T()) => #NatType)(#{node = Variant} /T/a()))
 end
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 #[test]
@@ -183,7 +183,7 @@ induct /U: pub Type
 | a()
 | b(x: #{node = InductType} /U(), y: /constant(x))
 end
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 #[test]

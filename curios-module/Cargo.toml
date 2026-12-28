@@ -26,5 +26,5 @@ curios-num = { workspace = true }
 curios-surface = { workspace = true }
 
 [dev-dependencies]
-# The directory of its own every suite here works in, canonical and removed however the test ends, and the registry the lowering's suites lower through.
+# The directory of its own every suite here works in, canonical and removed however the test ends.
 curios-common = { workspace = true, features = ["test-support"] }

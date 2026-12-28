@@ -5,8 +5,9 @@ use {
     crate::*,
     curios_abi::test_report,
     curios_cert::{Alongside, Globals, certify_definitions, certify_program},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET},
+    curios_surface::SYNTAX,
     std::{collections::BTreeSet, sync::Arc},
 };
 

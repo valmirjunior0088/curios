@@ -1,10 +1,11 @@
 use {
     super::*,
     crate::{test_support::filed, *},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Build, DefinitionKind, Definitions, Intrinsic, RecItem, Trace, UniverseContext, Universes,
     },
+    curios_surface::SYNTAX,
     std::rc::Rc,
 };
 

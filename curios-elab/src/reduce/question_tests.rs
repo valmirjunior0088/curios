@@ -3,13 +3,12 @@
 use {
     super::{proofs_named, test_support::*},
     crate::*,
-    curios_common::test_support::*,
     curios_core::{
         Build, Constructors, Exhaustion, Free, GroundSort, InductDecl, Intrinsic, Level, MetavarId,
         Quality, Telescope, Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId,
         UniverseParam, UniverseRole, Universes, Variance, test_support::BuildMatch,
     },
-    curios_surface::Faithful,
+    curios_surface::{Faithful, SYNTAX},
 };
 
 /// [`scrutinee_refinement_does_not_fire_at_another_ground_universe_instance`] with the level on a nominal node. Where the node's family is irrelevant in the level, the key still keeps the two spellings apart — its guard reads no family's variance, the certifier's key being the scrutinee compared with every level — and the equation answers all the same at the stuck form reduction leaves, where each checker goes by what its conversion holds one: `Wrap.{0}(Nat)` and `Wrap.{1}(Nat)` are one type with nothing required of the two levels, so a call respelled in another argument as well is the scrutinee to a question that commits nothing. Where the family is invariant the two are two types and the call stays stuck. `curios-cert`'s `certifier::convert::tests::variance` holds the answers under this name.

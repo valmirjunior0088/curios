@@ -3,9 +3,9 @@
 use {
     crate::test_support::*,
     crate::*,
-    curios_common::test_support::*,
     curios_core::{Build, Intrinsic, Nat, Subterm, Term},
     curios_num::{Binary, Natural},
+    curios_surface::SYNTAX,
 };
 
 fn context() -> Context<'static> {

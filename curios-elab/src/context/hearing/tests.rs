@@ -1,6 +1,6 @@
 //! What a judgment concludes of the work it judged.
 
-use {super::*, curios_common::test_support::*};
+use {super::*, curios_surface::SYNTAX};
 
 /// Work an oracle left undecided waits as parked work does, so the judgment of it concludes `blocked`, under whatever located it, where any other refusal is the term refused at the type.
 #[test]

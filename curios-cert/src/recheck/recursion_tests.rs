@@ -380,27 +380,27 @@ const A_MEMBER_NAMED_IN_ITS_OWN_GOAL: &str = r#"
 def /Const : (
     p:
         #{node = InductType}
-        /std/Bool/True()
+        /sys/Bool/True()
 ) -> Prop =
     (
         p:
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
     ) =>
         #{node = InductType}
-        /std/Bool/True();
-#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
+        /sys/Bool/True();
+#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /sys/Bool/True/qed()}
 def /g : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         #{goal = /Const(/g(n))} match n
         | 0 =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | _ + 1 =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         end;
 "#;
 
@@ -419,20 +419,20 @@ fn a_member_named_only_in_its_own_goal_is_a_call_of_it() {
 
 /// A lambda applied on the spot to the caller's own argument, whose binder an arm then splits, and whose call hands that binder back: `again(x)` is `again(n)` wherever its arm is taken.
 const A_CALL_HANDING_BACK_A_LAMBDAS_BINDER: &str = r#"
-#{rec = /again, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
+#{rec = /again, inhabitant = () => (n: #NatType) => #{node = Variant} /sys/Bool/True/qed()}
 def /again : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         ((x: #NatType) =>
             #{
                 goal = 
                     #{node = InductType}
-                    /std/Bool/True()}
+                    /sys/Bool/True()}
             match x
             | 0 =>
                 #{node = Variant}
-                /std/Bool/True/qed()
+                /sys/Bool/True/qed()
             | k + 1 =>
                 /again(x)
             end)(n);
@@ -456,14 +456,14 @@ const A_CALL_TYPED_FIRST_IN_A_SIBLINGS_SIGNATURE: &str = r#"
 induct /W(
     p:
         #{node = InductType}
-        /std/Bool/False()
+        /sys/Bool/False()
 ): Type
 | mk()
 end
 #{rec = /loop}
 def /loop : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/False() =
+    /sys/Bool/False() =
     (n: #NatType) =>
         /loop(0);
 #{rec = /loop}
@@ -541,19 +541,19 @@ def /Flip: (b: #BoolType) -> Prop =
         match b
         | false =>
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
         | true =>
             #{node = InductType}
-            /std/Bool/False()
+            /sys/Bool/False()
         end;
 #{rec = /Flip}
-def /claimed: /std/Bool/Holds(true) =
+def /claimed: /sys/Bool/Holds(true) =
     let p: /Flip(false) =
         #{node = Variant}
-        /std/Bool/True/qed();
+        /sys/Bool/True/qed();
     #{node = Variant}
-    /std/Bool/True/qed();
-def /outer : /std/Bool/Holds(true) =
+    /sys/Bool/True/qed();
+def /outer : /sys/Bool/Holds(true) =
     /claimed;
 #{rec = /Flop}
 def /Flop: (b: #BoolType) -> Prop =
@@ -562,19 +562,19 @@ def /Flop: (b: #BoolType) -> Prop =
         match b
         | false =>
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
         | true =>
             #{node = InductType}
-            /std/Bool/False()
+            /sys/Bool/False()
         end;
 #{rec = /Flop}
 def /stated: /Flop(false) =
     #{node = Variant}
-    /std/Bool/True/qed();
-def /control : /std/Bool/Holds(true) =
+    /sys/Bool/True/qed();
+def /control : /sys/Bool/Holds(true) =
     #{node = Variant}
-    /std/Bool/True/qed();
-/std/Bool/False
+    /sys/Bool/True/qed();
+/sys/Bool/False
 "#;
 
 // A member of a group that descends is read by value in the group's bodies: `Flip` calls nothing, so the group descends, and `claimed` states `Flip(false)` in its own body, which is `True` there as it is where `stated`'s body is checked, and both stand.
@@ -609,7 +609,7 @@ def /f: (x: /T(0)) -> /T(0) = (x: /T(0)) => x;
 def /outer : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         /f(n);
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // A body is checked at its signature as the group's bodies read it, so a binder it restates at a sibling is the type its signature reads.
@@ -633,13 +633,13 @@ const A_VALUE_READING_A_SIBLING: &str = r#"
 def /b: #BoolType = true;
 #{rec = /b}
 def /c: #BoolType =
-    let p: /std/Bool/Holds(/b) =
+    let p: /sys/Bool/Holds(/b) =
         #{node = Variant}
-        /std/Bool/True/qed();
+        /sys/Bool/True/qed();
     false;
 def /read : #BoolType =
     /c;
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // A group that descends reads a member by value where it states one: `b` calls nothing, so `Holds(b)` is the `True` `qed` inhabits.
@@ -671,13 +671,13 @@ def /b: (n: #NatType) -> #BoolType =
         end;
 #{rec = /b, inhabitant = () => false}
 def /c: #BoolType =
-    let p: /std/Bool/Holds(/b(0)) =
+    let p: /sys/Bool/Holds(/b(0)) =
         #{node = Variant}
-        /std/Bool/True/qed();
+        /sys/Bool/True/qed();
     false;
 def /withheld : #BoolType =
     /c;
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // A member of a group that does not descend stands for nothing in the group's bodies: an equation of a member not shown to end is no fact, so `Holds(b(0))` is no `True` for `qed` to inhabit, though `b(0)` is `true`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
@@ -707,7 +707,7 @@ def /h: (k: #NatType) -> #NatType = (k: #NatType) => /h(k);
 def /f: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match /g(n) | 0 => 0 | _ + 1 => 1 end;
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 // A call of a member that descends and calls one that does not is a neutral where it is read: the members of a recursion end together or not at all, so `g` stands for nothing beside `h`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
@@ -761,40 +761,40 @@ const A_CALL_TWO_GOALS_STATE: &str = r#"
 def /Const : (
     p:
         #{node = InductType}
-        /std/Bool/True()
+        /sys/Bool/True()
 ) -> Prop =
     (
         p:
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
     ) =>
         #{node = InductType}
-        /std/Bool/True();
-#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
+        /sys/Bool/True();
+#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /sys/Bool/True/qed()}
 def /g : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         #{goal = /Const(/h(0))} match n
         | 0 =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | _ + 1 =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         end;
-#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
+#{rec = /g, inhabitant = () => (n: #NatType) => #{node = Variant} /sys/Bool/True/qed()}
 def /h : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         #{goal = /Const(/h(0))} match n
         | 0 =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | _ + 1 =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         end;
 "#;
 
@@ -837,7 +837,7 @@ def /g : (
         /S()(i)
 ) ->
     #{node = InductType}
-    /std/Bool/False() =
+    /sys/Bool/False() =
     (
         i:
             #{node = InductType}
@@ -849,7 +849,7 @@ def /g : (
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/False(), cases = {family = /S}}
+                /sys/Bool/False(), cases = {family = /S}}
         match s
         | mk(v) =>
             /h(v)
@@ -861,7 +861,7 @@ def /h : (
         /W()
 ) ->
     #{node = InductType}
-    /std/Bool/False() =
+    /sys/Bool/False() =
     (
         w:
             #{node = InductType}
@@ -870,7 +870,7 @@ def /h : (
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/False(), cases = {family = /W}}
+                /sys/Bool/False(), cases = {family = /W}}
         match w
         | base() =>
             /g(w, /S/mk(w))
@@ -941,14 +941,14 @@ induct /W: pub Prop
 | up(w: #{node = InductType} /W())
 end
 
-#{rec = /f, inhabitant = () => (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) => #{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b end}
-def /f: (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) -> /std/Bool/False =
-    (w2: #{node = InductType} /W(), b2: /std/Bool/Holds(false)) =>
+#{rec = /f, inhabitant = () => (w: #{node = InductType} /W(), b: /sys/Bool/Holds(false)) => #{goal = /sys/Bool/False, cases = {family = /sys/Bool/False}} match b end}
+def /f: (w: #{node = InductType} /W(), b: /sys/Bool/Holds(false)) -> /sys/Bool/False =
+    (w2: #{node = InductType} /W(), b2: /sys/Bool/Holds(false)) =>
         ((x: #{node = InductType} /W()) =>
-            #{goal = /std/Bool/False, cases = {family = /W}} match w2
-            | base() => #{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end
+            #{goal = /sys/Bool/False, cases = {family = /W}} match w2
+            | base() => #{goal = /sys/Bool/False, cases = {family = /sys/Bool/False}} match b2 end
             | up(u) =>
-                #{goal = /std/Bool/False, cases = {family = /W}} match x
+                #{goal = /sys/Bool/False, cases = {family = /W}} match x
                 | base() => ${dead}
                 | up(j) => ${live}
                 end
@@ -968,7 +968,7 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
             "f",
         )
     };
-    let refuted = "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end";
+    let refuted = "#{goal = /sys/Bool/False, cases = {family = /sys/Bool/False}} match b2 end";
 
     assert!(loops("/f(w2, b2)", refuted));
     assert!(!loops(refuted, "/f(j, b2)"));
@@ -977,14 +977,14 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
 /// `q` calls itself at `n` through `g`, which hands back the `n` it was handed and counts its own `m` down.
 const A_CALL_THROUGH_A_SIBLING: &str = r#"
 #{rec = /q}
-def /q: (n: #NatType) -> /std/Bool/False =
+def /q: (n: #NatType) -> /sys/Bool/False =
     (n: #NatType) => /g(n, 0);
 #{rec = /q}
-def /g: (n: #NatType, m: #NatType) -> /std/Bool/False =
+def /g: (n: #NatType, m: #NatType) -> /sys/Bool/False =
     (n: #NatType, m: #NatType) =>
-        #{goal = /std/Bool/False} match m | 0 => /q(n) | k + 1 => /g(n, k) end;
-def /through_inner : /std/Bool/False = /q(0);
-/std/Bool/False
+        #{goal = /sys/Bool/False} match m | 0 => /q(n) | k + 1 => /g(n, k) end;
+def /through_inner : /sys/Bool/False = /q(0);
+/sys/Bool/False
 "#;
 
 // A loop through two members does not descend because one of them does on its own: round it `q` is called at the `n` it was given, whatever `g` counts down.
@@ -1007,14 +1007,14 @@ fn a_call_round_a_sibling_that_counts_down_does_not_descend() {
 
 /// `A` and `B` each name the other with nothing below, though neither calls itself; `omega` reads `A` by value and applies a proof to itself.
 const A_KNOT_ACROSS_MEMBERS: &str = r#"
-#{rec = /A, inhabitant = () => #{node = InductType} /std/Bool/True()}
-def /A: Prop = (x: /B) -> /std/Bool/False;
-#{rec = /A, inhabitant = () => #{node = InductType} /std/Bool/True()}
+#{rec = /A, inhabitant = () => #{node = InductType} /sys/Bool/True()}
+def /A: Prop = (x: /B) -> /sys/Bool/False;
+#{rec = /A, inhabitant = () => #{node = InductType} /sys/Bool/True()}
 def /B: Prop = /A;
-def /omega: (a: /A) -> /std/Bool/False = (a: /A) => a(a);
-def /knot : /std/Bool/False =
+def /omega: (a: /A) -> /sys/Bool/False = (a: /A) => a(a);
+def /knot : /sys/Bool/False =
     /omega(/omega);
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // A group is graded whole, so a cycle no member closes alone is one it does not descend on. Each member states a value of `Prop`, so the group is accepted and unfolds nowhere: a proof of `A` is no function, and `omega`, which stands outside it, has nothing to apply.
@@ -1048,7 +1048,7 @@ def /m: (c: #BoolType, u: {}) -> #NatType =
         match c
         | false => 1
         | true =>
-            let w: /std/Bool/Holds(#NatEql(/g(c, 3), 7)) = #{node = Variant} /std/Bool/True/qed();
+            let w: /sys/Bool/Holds(#NatEql(/g(c, 3), 7)) = #{node = Variant} /sys/Bool/True/qed();
             0
         end;
 def /f: (c: #BoolType) -> #NatType =
@@ -1064,12 +1064,12 @@ def /f: (c: #BoolType) -> #NatType =
     );
 }
 
-/// A member named inside its own group's body under an instance decorator is the member, and its call an edge of the group: `/spin` calls itself at `n` through `#{universes = …} /spin`, which does not descend. Resolved to the global its export is, the call would be no application of a member, the group would hold no edge, and a proof of `/std/Bool/False` that recurs for ever would certify.
+/// A member named inside its own group's body under an instance decorator is the member, and its call an edge of the group: `/spin` calls itself at `n` through `#{universes = …} /spin`, which does not descend. Resolved to the global its export is, the call would be no application of a member, the group would hold no edge, and a proof of `/sys/Bool/False` that recurs for ever would certify.
 #[test]
 fn a_member_named_under_an_instance_decorator_in_its_own_body_is_a_call_of_the_member() {
     let module = r#"
 #{rec = /spin}
-def /spin: (n: #NatType) -> #{node = InductType} /std/Bool/False() =
+def /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
     (n: #NatType) => (#{universes = {levels = [], qualities = []}} /spin)(n);
 "#;
     let verdicts = text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
@@ -1085,12 +1085,12 @@ def /spin: (n: #NatType) -> #{node = InductType} /std/Bool/False() =
 /// `f : BoxP = f`, a recursion that does not end, whose type is a record holding a proof of `True`, and `/read` the proof read off it.
 const A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD: &str = r#"
 struct /BoxP: pub Type {
-    p: #{node = InductType} /std/Bool/True(),
+    p: #{node = InductType} /sys/Bool/True(),
 }
 
-#{rec = /f, inhabitant = () => /BoxP { #{node = Variant} /std/Bool/True/qed() }}
+#{rec = /f, inhabitant = () => /BoxP { #{node = Variant} /sys/Bool/True/qed() }}
 def /f: #{node = StructType} /BoxP() = /f;
-def /read : #{node = InductType} /std/Bool/True() =
+def /read : #{node = InductType} /sys/Bool/True() =
     #{field = Struct(/BoxP, 0)}
     (/f).0;
 "#;
@@ -1127,7 +1127,7 @@ def /f: (n: #NatType) -> #{level = u} Type =
 def /same : (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) -> (#{universes = {levels = [2, 0]}} /f)(n) =
     (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) =>
         x;
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 // A definition that answers a call that sticks forces to that call, and is classified as it is: the call is neutral, and its sort is read off the member's type, so `/same`, whose binder is typed by one, stands. Read by no rule, it was refused as a type whose sort cannot be determined.
@@ -1199,19 +1199,19 @@ fn a_recursion_withheld_is_no_size_the_grader_reads() {
 
 /// `redex` matches on the identity applied to its parameter and calls itself in the successor's arm by `CALL`.
 const A_CALL_BELOW_WHAT_AN_EXPRESSION_SCRUTINEE_REDUCES_TO: &str = r#"
-#{rec = /redex, inhabitant = () => (n: #NatType) => #{node = Variant} /std/Bool/True/qed()}
+#{rec = /redex, inhabitant = () => (n: #NatType) => #{node = Variant} /sys/Bool/True/qed()}
 def /redex : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         #{
             goal =
                 #{node = InductType}
-                /std/Bool/True()}
+                /sys/Bool/True()}
         match ((x: #NatType) => x)(n)
         | 0 =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | k + 1 =>
             ${CALL}
         end;

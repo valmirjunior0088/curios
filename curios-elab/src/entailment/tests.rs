@@ -3,9 +3,10 @@
 use {
     super::*,
     crate::{ArgumentSlot, Atom, Callee, Integral},
-    curios_common::{DEFECT_LINE, Plicity, test_support::*},
+    curios_common::{DEFECT_LINE, Plicity},
     curios_core::Intrinsic,
     curios_num::{Integer, Natural},
+    curios_surface::SYNTAX,
     std::slice,
 };
 

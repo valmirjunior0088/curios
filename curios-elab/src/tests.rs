@@ -2,11 +2,10 @@
 
 use {
     crate::*,
-    curios_common::test_support::*,
     curios_core::{
         Build, Free, Intrinsic, Level, MetavarId, Nat, Sort, Subterm, Term, UniverseMetaId,
     },
-    curios_surface::{Lowered, Node},
+    curios_surface::{Lowered, Node, SYNTAX},
 };
 
 /// A pair of `base` with itself, sixty levels deep: a value no reduction looks inside.

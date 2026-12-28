@@ -2,8 +2,9 @@
 
 use {
     super::*,
-    curios_common::{Source, Span, test_support::*},
+    curios_common::{Source, Span},
     curios_core::{Anchor, Anchored},
+    curios_surface::SYNTAX,
 };
 
 fn refusal() -> Error {

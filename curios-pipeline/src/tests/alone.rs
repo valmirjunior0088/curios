@@ -1,14 +1,14 @@
 //! Texts elaborated with nothing before them, the library included: the levels and the instances their declarations come to, and what a declaration, a constructor and a method are made as.
 
 use {
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{Definitions, Global, Program},
     curios_elab::{
         Context, ElaboratedUnit, Established, Tail, elaborate_and_zonk_program,
         elaborate_and_zonk_unit,
     },
     curios_module::{LoweredEntry, RootSource, into_core_with_prelude},
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, SYNTAX},
 };
 
 /// `src` lowered as an entry, against the registry a suite beneath the library spells.
@@ -294,11 +294,13 @@ fn a_level_only_in_the_result_is_minimized_away() {
 fn an_operator_in_a_dependent_type_elaborates_after_its_witness_row() {
     elaborate_source(
         "mod std {
-             pub concept Add(A : Type) : pub Type {
-                 add(A, A) -> A,
+             pub mod ops {
+                 pub concept Add(A : Type) : pub Type {
+                     add(A, A) -> A,
+                 }
              }
          }
-         use /std/{Add}
+         use /std/ops/{Add}
          pub induct One : pub Type
          | point()
          end

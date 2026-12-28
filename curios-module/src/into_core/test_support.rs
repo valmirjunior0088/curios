@@ -5,8 +5,8 @@ use {
     crate::{test_support::*, *},
     curios_common::{Mount, Qualifier, Source, SyntaxRegistry, test_support::*},
     curios_surface::{
-        Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace,
-        Transient, binder_lints,
+        Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SYNTAX, SortKey,
+        SortPlace, Transient, binder_lints,
     },
     std::{
         cell::RefCell,
@@ -18,9 +18,9 @@ use {
     },
 };
 
-/// The registry the lowering's suites lower through ([`curios_common::test_support::SYNTAX`]), and not the crate's own, whose names `/std` declares.
+/// The registry the lowering's suites lower through.
 pub fn syntax() -> &'static SyntaxRegistry {
-    &curios_common::test_support::SYNTAX
+    &SYNTAX
 }
 
 /// A top-level definition's identity, from the path a test writes. Fixture-only — production code carries the `Qualifier` from resolution instead of recovering it from a spelling.

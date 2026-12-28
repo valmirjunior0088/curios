@@ -3,11 +3,10 @@
 use {
     crate::context::test_support::park_bound,
     crate::*,
-    curios_common::test_support::*,
     curios_core::{
         Build, CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, Term, WitnessOrigin, WitnessRole,
     },
-    curios_surface::{Lowered, LoweredNumLit, Matrix, embed},
+    curios_surface::{Lowered, LoweredNumLit, Matrix, SYNTAX, embed},
     std::collections::BTreeSet,
 };
 

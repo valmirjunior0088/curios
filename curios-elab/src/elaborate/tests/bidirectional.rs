@@ -3,13 +3,12 @@
 use {
     crate::elaborate::test_support::*,
     crate::*,
-    curios_common::test_support::*,
     curios_core::{
         Anchor, Anchored, Build, Entrypoint, Exhaustion, Extent, Intrinsic, MetavarId,
         MetavarOrigin, Subterm, Term, Universes,
     },
     curios_num::{Integer, Natural, test_support::*},
-    curios_surface::{HoleKey, Lowered, Numeral, embed},
+    curios_surface::{HoleKey, Lowered, Numeral, SYNTAX, embed},
 };
 
 #[test]

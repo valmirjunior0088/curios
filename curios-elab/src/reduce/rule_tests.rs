@@ -6,13 +6,14 @@ use {
         test_support::{hold, recursion},
         *,
     },
-    curios_common::{Plicity, Qualifier, test_support::*},
+    curios_common::{Plicity, Qualifier},
     curios_core::{
         Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, GroundSort, InductDecl,
         Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Recursion,
         ReduceError, Reducer, Subterm, Telescope, Term, UniverseContext, UniverseParam, Universes,
         looks, test_support::BuildMatch,
     },
+    curios_surface::SYNTAX,
     std::rc::Rc,
 };
 

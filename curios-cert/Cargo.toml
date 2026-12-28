@@ -20,7 +20,7 @@ test-support = [
 curios-analysis = { workspace = true, features = ["test-support"] }
 # The printer a test renders a refusal through, as a reporter hands the certifier one ([`curios_core::Notation`]). Tests only: the certifier's own graph never reaches a printer.
 curios-surface = { workspace = true }
-# `fill!`, by which a fixture splices a value into text whose own braces stay single, and the registry the reader of such a text is handed. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+# `fill!`, by which a fixture splices a value into text whose own braces stay single. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-common = { workspace = true, features = ["test-support"] }
 
 [dependencies]

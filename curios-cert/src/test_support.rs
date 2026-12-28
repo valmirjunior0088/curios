@@ -9,12 +9,12 @@ use {
             Alongside, CertifiedBaseline, Changed, Visiting, refusals_from, verdicts_visiting,
         },
     },
-    curios_common::{Candidates, Digest, Facet, SyntaxRegistry, fill, grown, test_support::*},
+    curios_common::{Candidates, Digest, Facet, SyntaxRegistry, fill, grown},
     curios_core::{
         Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places, Program,
         Recursion, Subterm, Term, Totality, UniverseContext, Universes,
     },
-    curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
+    curios_surface::{CoreFile, FormScope, ReadError, SYNTAX, to_core, to_core_at},
     std::collections::BTreeSet,
 };
 

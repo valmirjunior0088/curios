@@ -35,7 +35,7 @@ def /cast : (
             #{node = StructType}
             /S()
     ) =>
-        /std/Bool/Holds(
+        /sys/Bool/Holds(
             #{goal = #BoolType}
             match
                 #{field = Struct(/S, 0)}
@@ -46,7 +46,7 @@ def /cast : (
                 false
             end
         ),
-    /std/Bool/True/qed()
+    /sys/Bool/True/qed()
 )
 "#;
 
@@ -90,7 +90,7 @@ def /cast : (
             #{node = StructType}
             /S()
     ) =>
-        /std/Bool/Holds(
+        /sys/Bool/Holds(
             #{goal = #BoolType}
             match
                 #{field = Struct(/S, 0)}
@@ -101,7 +101,7 @@ def /cast : (
                 false
             end
         ),
-    /std/Bool/True/qed()
+    /sys/Bool/True/qed()
 )
 "#;
 
@@ -155,7 +155,7 @@ def /cast : (
             #{node = InductType}
             /Q()(5)
     ) =>
-        /std/Bool/Holds(
+        /sys/Bool/Holds(
             #{goal = #BoolType}
             match /read(5, q)
             | 0 =>
@@ -164,7 +164,7 @@ def /cast : (
                 false
             end
         ),
-    /std/Bool/True/qed()
+    /sys/Bool/True/qed()
 )
 "#;
 
@@ -207,7 +207,7 @@ def /cast : (
             #{node = InductType}
             /P()
     ) =>
-        /std/Bool/Holds(
+        /sys/Bool/Holds(
             #{goal = #BoolType}
             match /get(p)
             | 0 =>
@@ -216,7 +216,7 @@ def /cast : (
                 false
             end
         ),
-    /std/Bool/True/qed()
+    /sys/Bool/True/qed()
 )
 "#;
 
@@ -275,7 +275,7 @@ def /leak : (c: #BoolType) -> /H(c) =
             ) =>
                 g2
         end;
-/leak(true)(true, false, (b: #BoolType) => /std/Bool/Holds(b), /std/Bool/True/qed())
+/leak(true)(true, false, (b: #BoolType) => /sys/Bool/Holds(b), /sys/Bool/True/qed())
 "#;
 
 /// `F(c) : M(c)` is the proposition `True` at `false` and `Bool` at `true`, so the sort a lookup reads off `F`'s declaration at `c` is `Prop` under the `false` arm, checked first, and `Type` under the `true` arm: a sort read under one case answering under the next is `leak(true)` carrying `Holds(true)` to `Holds(false)`.
@@ -299,7 +299,7 @@ def /F : (c: #BoolType) -> /M(c) =
         #{goal = /M(c)} match c
         | false =>
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
         | true =>
             #BoolType
         end;
@@ -347,7 +347,7 @@ def /leak : (c: #BoolType) -> /H(c) =
             ) =>
                 g2
         end;
-/leak(true)(true, false, (b: #BoolType) => /std/Bool/Holds(b), /std/Bool/True/qed())
+/leak(true)(true, false, (b: #BoolType) => /sys/Bool/Holds(b), /sys/Bool/True/qed())
 "#;
 
 /// The same, the type named by a `let` bound ahead of the split: `T` stands for `F(c)` at `M(c)`, a proposition under the `false` arm and a type under the `true` arm, and every reader takes it by value.
@@ -371,7 +371,7 @@ def /F : (c: #BoolType) -> /M(c) =
         #{goal = /M(c)} match c
         | false =>
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
         | true =>
             #BoolType
         end;
@@ -420,7 +420,7 @@ def /leak : (c: #BoolType) -> /H(c) =
             ) =>
                 g2
         end;
-/leak(true)(true, false, (b: #BoolType) => /std/Bool/Holds(b), /std/Bool/True/qed())
+/leak(true)(true, false, (b: #BoolType) => /sys/Bool/Holds(b), /sys/Bool/True/qed())
 "#;
 
 /// `Box(A)` has one inhabitant where `A` is a proposition and two where it is `Bool`, so `generic`, which leaves `A`'s sort to its caller and holds any two boxes one, is true at `Prop` alone: used at `Type`, it carries `Holds(true)` to `Holds(false)`.
@@ -482,11 +482,11 @@ def /generic : (
             #{node = StructType, universes = {levels = [0], qualities = [Type]}}
             /Box(#BoolType)
     ) =>
-        /std/Bool/Holds(
+        /sys/Bool/Holds(
             #{field = Struct(/Box, 0)}
             (z).0
         ),
-    /std/Bool/True/qed()
+    /sys/Bool/True/qed()
 )
 "#;
 

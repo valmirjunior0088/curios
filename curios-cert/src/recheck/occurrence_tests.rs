@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
-    curios_surface::Spelling,
+    curios_common::fill,
+    curios_surface::{SYNTAX, Spelling},
     std::panic::{AssertUnwindSafe, catch_unwind},
 };
 

@@ -4,8 +4,9 @@
 
 use {
     super::*,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{Build, Cost, Free, Global, Intrinsic, Level, ReduceError, Term, WitnessRole},
+    curios_surface::SYNTAX,
 };
 
 fn family(name: &str, universes: Vec<Level>) -> Term {

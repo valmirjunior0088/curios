@@ -3,11 +3,11 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::test_support::*,
     curios_core::{
         Build, Cost, Exhaustion, Free, Intrinsic, Level, Term, UniverseConstraintOrigin,
         UniverseMetaId, UniverseRole,
     },
+    curios_surface::SYNTAX,
 };
 
 #[test]

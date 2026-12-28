@@ -2,11 +2,12 @@
 
 use {
     crate::*,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, ReduceError, Sort,
         Term, Universes,
     },
+    curios_surface::SYNTAX,
 };
 
 /// A record of two fields at one type, `depth` deep: a graph of `depth + 1` nodes whose tree has `2^depth` fields.

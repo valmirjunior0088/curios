@@ -1,12 +1,12 @@
 use {
     crate::*,
     curios_analysis::By,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, Subterm, Term, Universes,
         test_support::BuildMatch,
     },
-    curios_surface::embed,
+    curios_surface::{SYNTAX, embed},
 };
 
 fn nat(value: usize) -> Term {

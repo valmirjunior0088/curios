@@ -1,11 +1,12 @@
 use {
     crate::*,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Anchor, Anchored, Apply, Bound, Build, Cost, Definition, DefinitionKind, Definitions,
         Extent, Free, Global, Intrinsic, Item, MetavarId, Nat, Subterm, Telescope, Term, Tuple,
         UniverseContext, test_support::*,
     },
+    curios_surface::SYNTAX,
 };
 
 fn context() -> Context<'static> {

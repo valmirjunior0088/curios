@@ -4,8 +4,9 @@ use {
     crate::test_support::*,
     crate::*,
     curios_cert::{Alongside, Globals, certify_definitions},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
+    curios_surface::SYNTAX,
 };
 
 /// Erasure's reader is handed no proof's body either: the certifier it reads through defines a definition marked a proof as unfolding to nothing, so a reduction leaves its name standing, and the definition beside it to its body.

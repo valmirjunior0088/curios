@@ -9,7 +9,7 @@ use {
         HeadKey, InductDecl, Instance, Intrinsic, Level, ReduceError, StructDecl, Subterm,
         Telescope, Term, UniverseContext, Universes, WitnessKey, WitnessOrigin, WitnessRole,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{Lowered, SYNTAX, embed},
     std::{
         collections::{BTreeMap, BTreeSet},
         sync::{
@@ -183,7 +183,7 @@ fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
 #[test]
 fn an_operator_over_a_concept_without_its_method_is_refused_by_the_methods_name() {
     let mut context = context();
-    let add = Global::Authored(Qualifier::from(["std", "Add"]));
+    let add = Global::Authored(SYNTAX.operator.add.concept.qualifier());
     context
         .register_struct(
             &add,
@@ -217,7 +217,7 @@ fn an_operator_over_a_concept_without_its_method_is_refused_by_the_methods_name(
 /// An operator's method is called as a call written out is: read as far as its head, refused by its type where that is no function type, and by its count where it takes other than the operator's two operands. One over both operands, its type written as itself or as a call that computes it, is refused neither way.
 #[test]
 fn an_operators_method_is_refused_as_a_call_of_it_is() {
-    let add = Global::Authored(Qualifier::from(["std", "Add"]));
+    let add = Global::Authored(SYNTAX.operator.add.concept.qualifier());
     let a = Free::local(900, Some("A"));
     let binary = |over: &Term| {
         Term::func_type(

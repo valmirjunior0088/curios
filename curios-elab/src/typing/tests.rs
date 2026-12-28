@@ -1,11 +1,12 @@
 use {
     crate::*,
     curios_cert::{Certifier, carries_information},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Build, Constructors, Free, Global, GroundSort, InductDecl, Intrinsic, Level, MetavarId,
         Subterm, Telescope, Term, UniverseContext,
     },
+    curios_surface::SYNTAX,
 };
 
 #[test]

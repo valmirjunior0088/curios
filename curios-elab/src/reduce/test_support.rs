@@ -4,8 +4,9 @@
 
 use {
     crate::*,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{Build, Global, Intrinsic, Nat, Term},
+    curios_surface::SYNTAX,
 };
 
 /// A declaration's name, from the path a test writes. Fixture-only.

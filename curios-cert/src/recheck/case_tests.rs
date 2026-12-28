@@ -12,7 +12,7 @@ const A_CASE_OF_A_FAMILY_IN_A_GROUP: &str = r#"
 #{rec = /A}
 induct /A(n: #NatType): pub Type
 | mkA(
-    h: /std/Bool/Holds(#NatEql(n, 1)),
+    h: /sys/Bool/Holds(#NatEql(n, 1)),
     other:
         #{node = InductType}
         /B(true)
@@ -21,7 +21,7 @@ end
 #{rec = /A}
 induct /B(n: #BoolType): pub Type
 | mkB(
-    h: /std/Bool/Holds(n),
+    h: /sys/Bool/Holds(n),
     other:
         #{node = InductType}
         /A(0)
@@ -33,14 +33,14 @@ end
         #{node = InductType}
         /A(0)
 ) =>
-    #{goal = /std/Bool/False, cases = {family = /A}} match x
+    #{goal = /sys/Bool/False, cases = {family = /A}} match x
     | mkA(h, o) =>
         h
     end)(
     #{node = Variant}
     /A/mkA(
         @0,
-        /std/Bool/True/qed(),
+        /sys/Bool/True/qed(),
         #{node = Variant}
         /B/base(@true)
     )
@@ -97,7 +97,7 @@ def /read : (
         | mk(B) =>
             B
         end;
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // The instance a match states is held to the type its scrutinee was inferred at, a family's levels compared where its variance calls them invariant, so the arm is read at the scrutinee's own instance or the match is refused; at the scrutinee's own level it stands.
@@ -163,10 +163,10 @@ def /Code : (
         match t
         | ta() =>
             #{node = InductType}
-            /std/Bool/True()
+            /sys/Bool/True()
         | tb() =>
             #{node = InductType}
-            /std/Bool/False()
+            /sys/Bool/False()
         end;
 ((
     t:
@@ -178,7 +178,7 @@ def /Code : (
 ) =>
     #{goal = /Code(#{node = Variant} /Two/a(), t), cases = {family = /T}} match t
     | ta() =>
-        /std/Bool/True/qed()
+        /sys/Bool/True/qed()
     end)(
     #{node = Variant}
     /T/tb()
@@ -216,29 +216,29 @@ induct /Pick: pub Type
 end
 def /prop :
     #{node = InductType}
-    /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Two}}
+    /sys/Bool/True() =
+    #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Two}}
     match
         #{node = Variant}
         /Two/a()
     | a() =>
-        /std/Bool/True/qed()
+        /sys/Bool/True/qed()
     | b() =>
         true
     end;
 def /data :
     #{node = InductType}
-    /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pick}}
+    /sys/Bool/True() =
+    #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Pick}}
     match
         #{node = Variant}
         /Pick/l()
     | l() =>
-        /std/Bool/True/qed()
+        /sys/Bool/True/qed()
     | r() =>
         true
     end;
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // `never_taken` asks the unifier that excuses an absent arm, which concludes no clash between two of a proposition's constructors: `prop`'s `b` arm is typed and refused, while `data`'s `r` arm, at a relevant family's other case, stands untyped.
@@ -277,27 +277,27 @@ induct /Pick: pub Type
 end
 def /prop :
     #{node = InductType}
-    /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Two}}
+    /sys/Bool/True() =
+    #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Two}}
     match
         /Two/a()
     | a() =>
-        /std/Bool/True/qed()
+        /sys/Bool/True/qed()
     | b() =>
         true
     end;
 def /data :
     #{node = InductType}
-    /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pick}}
+    /sys/Bool/True() =
+    #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Pick}}
     match
         /Pick/l(true)
     | l(x) =>
-        /std/Bool/True/qed()
+        /sys/Bool/True/qed()
     | r(x) =>
         true
     end;
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // `never_taken` reads the call by value, the constructed value it builds, and asks the unifier, whose test of a family's sort keeps a proposition's cases one: `data`'s `r` arm is not typed, while `prop`'s `b` arm is typed and refused.
@@ -354,7 +354,7 @@ def /through : (
             | big() =>
                 (A: X) => A
             end)(c);
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // An outer variable's refinement is kept only where its target sits in the variable's own sort, so binding it at the target's type agrees with the variable's, read through a `let` as directly: at `Type` the refinement is dropped and the arm refused, at `Type 1` it is kept and the arm stands.
@@ -442,7 +442,7 @@ def /excused : (
         | succ(k) =>
             k
         end;
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // An absent arm is excused only where the unifier finds a definite clash: `j + j` against `0` or against `k + 1` is a disagreement only arithmetic could settle, which keeps each arm mandatory, while `j + 1` against `0` clashes and excuses `zero`, the control. `curios`'s `tests::rules::coverage` puts the program to the elaborator under this name.
@@ -491,50 +491,50 @@ def /zero : (n: #NatType) -> #BoolType =
         end;
 def /excused : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/True()}
+                /sys/Bool/True()}
         match /never(n)
         | false =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | true =>
             0
         end;
 def /taken : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/True()}
+                /sys/Bool/True()}
         match /always(n)
         | false =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | true =>
             0
         end;
 def /undecided : (n: #NatType) ->
     #{node = InductType}
-    /std/Bool/True() =
+    /sys/Bool/True() =
     (n: #NatType) =>
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/True()}
+                /sys/Bool/True()}
         match /zero(n)
         | false =>
             #{node = Variant}
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | true =>
             0
         end;
-/std/Bool/False
+/sys/Bool/False
 "#;
 
 // The elaborator refuses all three arms, as a reader wrote them; the certifier withdraws a refused arm only where its scrutinee computes to another case, so it is one no reduction takes, which `excused`'s is and `taken`'s and `undecided`'s are not.
@@ -578,7 +578,7 @@ def /sum : (
     v:
         #{node = InductType}
         /Ix()(#NatAdd(a, b))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         a: #NatType,
         b: #NatType,
@@ -586,7 +586,7 @@ def /sum : (
             #{node = InductType}
             /Ix()(#NatAdd(a, b))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
+        #{goal = /sys/Bool/False, cases = {family = /Ix}} match v
         end;
 def /product : (
     a: #NatType,
@@ -594,7 +594,7 @@ def /product : (
     v:
         #{node = InductType}
         /Ix()(#NatMul(a, b))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         a: #NatType,
         b: #NatType,
@@ -602,7 +602,7 @@ def /product : (
             #{node = InductType}
             /Ix()(#NatMul(a, b))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
+        #{goal = /sys/Bool/False, cases = {family = /Ix}} match v
         end;
 def /difference : (
     a: #NatType,
@@ -610,7 +610,7 @@ def /difference : (
     v:
         #{node = InductType}
         /Ix()(#NatSub(a, b))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         a: #NatType,
         b: #NatType,
@@ -618,7 +618,7 @@ def /difference : (
             #{node = InductType}
             /Ix()(#NatSub(a, b))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
+        #{goal = /sys/Bool/False, cases = {family = /Ix}} match v
         end;
 def /power : (
     a: #NatType,
@@ -626,7 +626,7 @@ def /power : (
     v:
         #{node = InductType}
         /Iz()(#NatPow(a, #NatAdd(b, 1)))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         a: #NatType,
         b: #NatType,
@@ -634,27 +634,27 @@ def /power : (
             #{node = InductType}
             /Iz()(#NatPow(a, #NatAdd(b, 1)))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /Iz}} match v
+        #{goal = /sys/Bool/False, cases = {family = /Iz}} match v
         end;
 def /window : (
     xs: #BytesType,
     s: #NatType,
     l: #NatType,
-    p: /std/Bool/Holds(#NatLe(#NatAdd(s, l), #BytesLen(xs))),
+    p: /sys/Bool/Holds(#NatLe(#NatAdd(s, l), #BytesLen(xs))),
     v:
         #{node = InductType}
         /By()(#BytesSlice(xs, s, l, /known(#NatLe(#NatAdd(s, l), #BytesLen(xs)), p)))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         xs: #BytesType,
         s: #NatType,
         l: #NatType,
-        p: /std/Bool/Holds(#NatLe(#NatAdd(s, l), #BytesLen(xs))),
+        p: /sys/Bool/Holds(#NatLe(#NatAdd(s, l), #BytesLen(xs))),
         v:
             #{node = InductType}
             /By()(#BytesSlice(xs, s, l, /known(#NatLe(#NatAdd(s, l), #BytesLen(xs)), p)))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /By}} match v
+        #{goal = /sys/Bool/False, cases = {family = /By}} match v
         end;
 def /chunks : (
     xs: #BytesType,
@@ -662,7 +662,7 @@ def /chunks : (
     v:
         #{node = InductType}
         /By()(#BytesConcat([xs, ys]))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         xs: #BytesType,
         ys: #BytesType,
@@ -670,7 +670,7 @@ def /chunks : (
             #{node = InductType}
             /By()(#BytesConcat([xs, ys]))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /By}} match v
+        #{goal = /sys/Bool/False, cases = {family = /By}} match v
         end;
 def /fill : (
     n: #NatType,
@@ -678,7 +678,7 @@ def /fill : (
     v:
         #{node = InductType}
         /By()(#BytesReplicate(n, c))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         n: #NatType,
         c: #ByteType,
@@ -686,35 +686,35 @@ def /fill : (
             #{node = InductType}
             /By()(#BytesReplicate(n, c))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /By}} match v
+        #{goal = /sys/Bool/False, cases = {family = /By}} match v
         end;
 def /successor : (
     a: #NatType,
     v:
         #{node = InductType}
         /Iz()(#NatAdd(a, 1))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         a: #NatType,
         v:
             #{node = InductType}
             /Iz()(#NatAdd(a, 1))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /Iz}} match v
+        #{goal = /sys/Bool/False, cases = {family = /Iz}} match v
         end;
 def /leading : (
     xs: #BytesType,
     v:
         #{node = InductType}
         /By()(#BytesConcat([0x[0x01], xs]))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         xs: #BytesType,
         v:
             #{node = InductType}
             /By()(#BytesConcat([0x[0x01], xs]))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /By}} match v
+        #{goal = /sys/Bool/False, cases = {family = /By}} match v
         end;
 def /single : (
     xs: #BytesType,
@@ -722,7 +722,7 @@ def /single : (
     v:
         #{node = InductType}
         /By()(#BytesConcat([#BytesAppend(0x[], c), xs]))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         xs: #BytesType,
         c: #ByteType,
@@ -730,7 +730,7 @@ def /single : (
             #{node = InductType}
             /By()(#BytesConcat([#BytesAppend(0x[], c), xs]))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /By}} match v
+        #{goal = /sys/Bool/False, cases = {family = /By}} match v
         end;
 def /filled : (
     n: #NatType,
@@ -738,7 +738,7 @@ def /filled : (
     v:
         #{node = InductType}
         /By()(#BytesReplicate(#NatAdd(n, 1), c))
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         n: #NatType,
         c: #ByteType,
@@ -746,7 +746,7 @@ def /filled : (
             #{node = InductType}
             /By()(#BytesReplicate(#NatAdd(n, 1), c))
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /By}} match v
+        #{goal = /sys/Bool/False, cases = {family = /By}} match v
         end;
 /sum(
     1,
@@ -816,7 +816,7 @@ def /absurd : (
                 [/Pr/b()]
             )
         )
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         v:
             #{node = InductType}
@@ -828,7 +828,7 @@ def /absurd : (
                 )
             )
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
+        #{goal = /sys/Bool/False, cases = {family = /Ix}} match v
         end;
 def /apart : (
     v:
@@ -840,7 +840,7 @@ def /apart : (
                 []
             )
         )
-) -> /std/Bool/False =
+) -> /sys/Bool/False =
     (
         v:
             #{node = InductType}
@@ -852,7 +852,7 @@ def /apart : (
                 )
             )
     ) =>
-        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
+        #{goal = /sys/Bool/False, cases = {family = /Ix}} match v
         end;
 /absurd(/Ix/mk())
 "#;
@@ -890,34 +890,34 @@ induct /Both(A: Prop, B: Prop): pub Prop
 | both(left: A, right: B)
 end
 struct /Pair(A: Prop, B: Prop): pub Prop { left: A, right: B }
-def /tuple : (P: Prop, h: P, e: #{node = InductType} /Same()((P, h), ({P, P}, (h, h)))) -> /std/Bool/False =
+def /tuple : (P: Prop, h: P, e: #{node = InductType} /Same()((P, h), ({P, P}, (h, h)))) -> /sys/Bool/False =
     (P: Prop, h: P, e: #{node = InductType} /Same()((P, h), ({P, P}, (h, h)))) =>
-        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
+        #{goal = /sys/Bool/False, cases = {family = /Same}} match e end;
 def /record : (
     P: Prop,
     h: P,
-    e: #{node = InductType} /Same()((P, h), (#{node = StructType} /Pair(P, P), /Pair(P, P) { h, h }))) -> /std/Bool/False =
+    e: #{node = InductType} /Same()((P, h), (#{node = StructType} /Pair(P, P), /Pair(P, P) { h, h }))) -> /sys/Bool/False =
     (
         P: Prop,
         h: P,
         e: #{node = InductType} /Same()((P, h), (#{node = StructType} /Pair(P, P), /Pair(P, P) { h, h }))) =>
-        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
+        #{goal = /sys/Bool/False, cases = {family = /Same}} match e end;
 def /family : (
     P: Prop,
     h: P,
-    e: #{node = InductType} /Same()((P, h), (#{node = InductType} /Both(P, P), #{node = Variant} /Both/both(@P, @P, h, h)))) -> /std/Bool/False =
+    e: #{node = InductType} /Same()((P, h), (#{node = InductType} /Both(P, P), #{node = Variant} /Both/both(@P, @P, h, h)))) -> /sys/Bool/False =
     (
         P: Prop,
         h: P,
         e: #{node = InductType} /Same()((P, h), (#{node = InductType} /Both(P, P), #{node = Variant} /Both/both(@P, @P, h, h)))) =>
-        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
-def /field : (p: {A: Prop, a: A}, e: #{node = InductType} /Same()((p.0, p.1), ({p.0, p.0}, (p.1, p.1)))) -> /std/Bool/False =
+        #{goal = /sys/Bool/False, cases = {family = /Same}} match e end;
+def /field : (p: {A: Prop, a: A}, e: #{node = InductType} /Same()((p.0, p.1), ({p.0, p.0}, (p.1, p.1)))) -> /sys/Bool/False =
     (p: {A: Prop, a: A}, e: #{node = InductType} /Same()((p.0, p.1), ({p.0, p.0}, (p.1, p.1)))) =>
-        #{goal = /std/Bool/False, cases = {family = /Same}} match e end;
-def /value : (T: Type, x: T, e: #{node = InductType} /Held()((T, x), ({T, #NatType}, (x, 1)))) -> /std/Bool/False =
+        #{goal = /sys/Bool/False, cases = {family = /Same}} match e end;
+def /value : (T: Type, x: T, e: #{node = InductType} /Held()((T, x), ({T, #NatType}, (x, 1)))) -> /sys/Bool/False =
     (T: Type, x: T, e: #{node = InductType} /Held()((T, x), ({T, #NatType}, (x, 1)))) =>
-        #{goal = /std/Bool/False, cases = {family = /Held}} match e end;
-/std/Bool/False
+        #{goal = /sys/Bool/False, cases = {family = /Held}} match e end;
+/sys/Bool/False
 "#;
 
 // A proof met inside a pair of proofs is no clash, whatever the pair is written as, since irrelevance makes the two one value wherever their propositions are one: `same` stays mandatory in each of the four, and `held` is excused, no value being its own proper part. Excused at a proof, the arm refutes that two propositions that imply one another are one. `curios`'s `tests::rules::inversion` puts the same equations to the elaborator.
@@ -967,12 +967,12 @@ end
 def /drain : (
     v: #{node = InductType} /Wit(),
     q: #{node = InductType} /Q()(/Wit/s(v))
-) -> #{node = InductType} /std/Bool/False() =
+) -> #{node = InductType} /sys/Bool/False() =
     (
         v: #{node = InductType} /Wit(),
         q: #{node = InductType} /Q()(/Wit/s(v))
     ) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Q}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Q}}
         match q
         | cons(w, inner) => /drain(w, inner)
         end;
@@ -1061,51 +1061,51 @@ def /Alias : (i: #{node = InductType} /Wit()) -> Prop =
 /// A recursion on each `P*`'s own case at `step`'s target, every arm recursing and `base`'s omitted, closing at `False` on `base`.
 const RECURSIONS_OMITTING_BASE: &str = r#"
 #{rec = /fbox, proof = true}
-def /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /std/Bool/False() =
+def /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /sys/Bool/False() =
     (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pbox}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Pbox}}
         match p
         | step(q) => /fbox(q)
         end;
 #{rec = /ftuple, proof = true}
-def /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /std/Bool/False() =
+def /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /sys/Bool/False() =
     (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Ptuple}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Ptuple}}
         match p
         | step(q) => /ftuple(q)
         end;
 #{rec = /fopt, proof = true}
-def /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /std/Bool/False() =
+def /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /sys/Bool/False() =
     (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Popt}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Popt}}
         match p
         | step(q) => /fopt(q)
         end;
 #{rec = /fhigh, proof = true}
-def /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /std/Bool/False() =
+def /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /sys/Bool/False() =
     (p: #{node = InductType} /Phigh()(/High/hb())) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Phigh}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Phigh}}
         match p
         | step(q) => /fhigh(q)
         end;
 #{rec = /fgroup, proof = true}
-def /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /std/Bool/False() =
+def /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /sys/Bool/False() =
     (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pgroup}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Pgroup}}
         match p
         | step(q) => /fgroup(q)
         end;
 #{rec = /fstated, proof = true}
-def /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
+def /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /sys/Bool/False() =
     (p: #{node = InductType} /Pwit()(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
         match p
         | step(q) => /fstated(q)
         end;
 #{rec = /falias, proof = true}
-def /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
+def /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /sys/Bool/False() =
     (p: /Alias(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pwit}}
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Pwit}}
         match p
         | step(q) => /falias(q)
         end;
@@ -1115,59 +1115,59 @@ def /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
 /// The same recursions with `base`'s arm written, at `True`.
 const RECURSIONS_WRITING_BASE: &str = r#"
 #{rec = /fbox, proof = true}
-def /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /std/Bool/True() =
+def /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /sys/Bool/True() =
     (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pbox}}
+        #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Pbox}}
         match p
-        | base() => /std/Bool/True/qed()
+        | base() => /sys/Bool/True/qed()
         | step(q) => /fbox(q)
         end;
 #{rec = /ftuple, proof = true}
-def /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /std/Bool/True() =
+def /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /sys/Bool/True() =
     (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Ptuple}}
+        #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Ptuple}}
         match p
-        | base() => /std/Bool/True/qed()
+        | base() => /sys/Bool/True/qed()
         | step(q) => /ftuple(q)
         end;
 #{rec = /fopt, proof = true}
-def /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /std/Bool/True() =
+def /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /sys/Bool/True() =
     (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Popt}}
+        #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Popt}}
         match p
-        | base() => /std/Bool/True/qed()
+        | base() => /sys/Bool/True/qed()
         | step(q) => /fopt(q)
         end;
 #{rec = /fhigh, proof = true}
-def /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /std/Bool/True() =
+def /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /sys/Bool/True() =
     (p: #{node = InductType} /Phigh()(/High/hb())) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Phigh}}
+        #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Phigh}}
         match p
-        | base() => /std/Bool/True/qed()
+        | base() => /sys/Bool/True/qed()
         | step(q) => /fhigh(q)
         end;
 #{rec = /fgroup, proof = true}
-def /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /std/Bool/True() =
+def /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /sys/Bool/True() =
     (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pgroup}}
+        #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Pgroup}}
         match p
-        | base() => /std/Bool/True/qed()
+        | base() => /sys/Bool/True/qed()
         | step(q) => /fgroup(q)
         end;
 #{rec = /fstated, proof = true}
-def /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /std/Bool/True() =
+def /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /sys/Bool/True() =
     (p: #{node = InductType} /Pwit()(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
+        #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
         match p
-        | base() => /std/Bool/True/qed()
+        | base() => /sys/Bool/True/qed()
         | step(q) => /fstated(q)
         end;
 #{rec = /falias, proof = true}
-def /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/True() =
+def /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /sys/Bool/True() =
     (p: /Alias(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pwit}}
+        #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Pwit}}
         match p
-        | base() => /std/Bool/True/qed()
+        | base() => /sys/Bool/True/qed()
         | step(q) => /falias(q)
         end;
 /fbox(/Pbox/base())
@@ -1226,7 +1226,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
 #[test]
 fn a_value_of_a_case_its_family_does_not_declare_is_refused_by_the_tag() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n#{node = Variant} /std/Bool/False/mk()\n",
+        "${PROPOSITIONS}\n#{node = Variant} /sys/Bool/False/mk()\n",
         PROPOSITIONS
     ));
 
@@ -1236,7 +1236,7 @@ fn a_value_of_a_case_its_family_does_not_declare_is_refused_by_the_tag() {
             [Refusal {
                 name: None,
                 error: Error::UndeclaredCase { family, tag },
-            }] if *family == Global::Authored(Qualifier::from(["std", "Bool", "False"]))
+            }] if *family == Global::Authored(Qualifier::from(["sys", "Bool", "False"]))
                 && tag.to_string() == "mk"
         ),
         "{verdicts:?}"
@@ -1265,52 +1265,52 @@ induct /E: (x: #BytesType, y: #BytesType) -> pub Type
 | dup(l: #BytesType): (l, l)
 end
 def /swapped : (
-    v: #{node = InductType} /Ix()(#List(#{node = InductType} /Pr(), [/Pr/b(), /Pr/a()]))) -> /std/Bool/False =
+    v: #{node = InductType} /Ix()(#List(#{node = InductType} /Pr(), [/Pr/b(), /Pr/a()]))) -> /sys/Bool/False =
     (v: #{node = InductType} /Ix()(#List(#{node = InductType} /Pr(), [/Pr/b(), /Pr/a()]))) =>
-        #{goal = /std/Bool/False, cases = {family = /Ix}} match v end;
+        #{goal = /sys/Bool/False, cases = {family = /Ix}} match v end;
 def /mixed : (
-    v: #{node = InductType} /Mx()(#List({#{node = InductType} /Pr(), #NatType}, [(/Pr/b(), 0)]))) -> /std/Bool/False =
+    v: #{node = InductType} /Mx()(#List({#{node = InductType} /Pr(), #NatType}, [(/Pr/b(), 0)]))) -> /sys/Bool/False =
     (v: #{node = InductType} /Mx()(#List({#{node = InductType} /Pr(), #NatType}, [(/Pr/b(), 0)]))) =>
-        #{goal = /std/Bool/False, cases = {family = /Mx}} match v end;
-def /open : (x: #NatType, v: #{node = InductType} /Ln()(#List(#NatType, [x]))) -> /std/Bool/False =
+        #{goal = /sys/Bool/False, cases = {family = /Mx}} match v end;
+def /open : (x: #NatType, v: #{node = InductType} /Ln()(#List(#NatType, [x]))) -> /sys/Bool/False =
     (x: #NatType, v: #{node = InductType} /Ln()(#List(#NatType, [x]))) =>
-        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
+        #{goal = /sys/Bool/False, cases = {family = /Ln}} match v end;
 def /spread : (
     x: #NatType,
     xs: #ListType(#NatType),
-    v: #{node = InductType} /Ln()(#ListConcat(#NatType, [#List(#NatType, [x]), xs]))) -> /std/Bool/False =
+    v: #{node = InductType} /Ln()(#ListConcat(#NatType, [#List(#NatType, [x]), xs]))) -> /sys/Bool/False =
     (
         x: #NatType,
         xs: #ListType(#NatType),
         v: #{node = InductType} /Ln()(#ListConcat(#NatType, [#List(#NatType, [x]), xs]))) =>
-        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
+        #{goal = /sys/Bool/False, cases = {family = /Ln}} match v end;
 def /appended : (
     x: #NatType,
     xs: #ListType(#NatType),
-    v: #{node = InductType} /Ln()(#ListAppend(#NatType, xs, x))) -> /std/Bool/False =
+    v: #{node = InductType} /Ln()(#ListAppend(#NatType, xs, x))) -> /sys/Bool/False =
     (
         x: #NatType,
         xs: #ListType(#NatType),
         v: #{node = InductType} /Ln()(#ListAppend(#NatType, xs, x))) =>
-        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
+        #{goal = /sys/Bool/False, cases = {family = /Ln}} match v end;
 def /window : (
     xs: #ListType(#NatType),
     s: #NatType,
-    p: /std/Bool/Holds(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs))),
-    v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, /known(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs)), p)))) -> /std/Bool/False =
+    p: /sys/Bool/Holds(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs))),
+    v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, /known(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs)), p)))) -> /sys/Bool/False =
     (
         xs: #ListType(#NatType),
         s: #NatType,
-        p: /std/Bool/Holds(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs))),
+        p: /sys/Bool/Holds(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs))),
         v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, /known(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs)), p)))) =>
-        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
+        #{goal = /sys/Bool/False, cases = {family = /Ln}} match v end;
 def /twice : (
-    v: #{node = InductType} /D()(#List(#{node = InductType} /Pr(), [/Pr/a()]), #List(#{node = InductType} /Pr(), [/Pr/b()]))) -> /std/Bool/False =
+    v: #{node = InductType} /D()(#List(#{node = InductType} /Pr(), [/Pr/a()]), #List(#{node = InductType} /Pr(), [/Pr/b()]))) -> /sys/Bool/False =
     (v: #{node = InductType} /D()(#List(#{node = InductType} /Pr(), [/Pr/a()]), #List(#{node = InductType} /Pr(), [/Pr/b()]))) =>
-        #{goal = /std/Bool/False, cases = {family = /D}} match v end;
-def /bytes : (c: #ByteType, v: #{node = InductType} /E()(#BytesAppend(0x[], c), 0x[0x01])) -> /std/Bool/False =
+        #{goal = /sys/Bool/False, cases = {family = /D}} match v end;
+def /bytes : (c: #ByteType, v: #{node = InductType} /E()(#BytesAppend(0x[], c), 0x[0x01])) -> /sys/Bool/False =
     (c: #ByteType, v: #{node = InductType} /E()(#BytesAppend(0x[], c), 0x[0x01])) =>
-        #{goal = /std/Bool/False, cases = {family = /E}} match v end;
+        #{goal = /sys/Bool/False, cases = {family = /E}} match v end;
 /swapped(#{node = Variant} /Ix/mk())
 "#;
 
@@ -1360,8 +1360,8 @@ def /pick : (b: #{node = InductType} /Box()) -> #BoolType =
         match b
         | mk(x, y) => y
         end;
-def /forged : /std/Bool/Holds(/pick(#{node = Variant} /Box/mk(true, false))) =
-    /std/Bool/True/qed();
+def /forged : /sys/Bool/Holds(/pick(#{node = Variant} /Box/mk(true, false))) =
+    /sys/Bool/True/qed();
 /forged
 "#;
 
@@ -1392,13 +1392,13 @@ const A_CHARACTER_DISPATCH_DEFAULT: &str = r#"
 struct /C: pub Type { code: #NatType }
 
 #{proof = true}
-def /character: (c: #{node = StructType} /C()) -> /std/Bool/Holds(
+def /character: (c: #{node = StructType} /C()) -> /sys/Bool/Holds(
     #NatEql(#{field = Struct(/C, 0)} c.0, 97)) =
     (c: #{node = StructType} /C()) =>
-        #{goal = /std/Bool/Holds(#NatEql(#{field = Struct(/C, 0)} c.0, 97))}
+        #{goal = /sys/Bool/Holds(#NatEql(#{field = Struct(/C, 0)} c.0, 97))}
         match #{field = Struct(/C, 0)} c.0
-        | 97 => /std/Bool/True/qed()
-        | _ => /std/Bool/True/qed()
+        | 97 => /sys/Bool/True/qed()
+        | _ => /sys/Bool/True/qed()
         end;
 
 /character(/C { 98 })
@@ -1427,13 +1427,13 @@ const A_STRING_RUNS_CONS_ARM: &str = r#"
 struct /S: pub Type { bytes: #BytesType }
 
 #{proof = true}
-def /string: (s: #{node = StructType} /S()) -> /std/Bool/Holds(
+def /string: (s: #{node = StructType} /S()) -> /sys/Bool/Holds(
     #BytesEql(#{field = Struct(/S, 0)} s.0, 0x[])) =
     (s: #{node = StructType} /S()) =>
-        #{goal = /std/Bool/Holds(#BytesEql(#{field = Struct(/S, 0)} s.0, 0x[]))}
+        #{goal = /sys/Bool/Holds(#BytesEql(#{field = Struct(/S, 0)} s.0, 0x[]))}
         match #{field = Struct(/S, 0)} s.0
-        | 0x[] => /std/Bool/True/qed()
-        | 0x[b, ..rest] => /std/Bool/True/qed()
+        | 0x[] => /sys/Bool/True/qed()
+        | 0x[b, ..rest] => /sys/Bool/True/qed()
         end;
 
 /string(/S { 0x[0x61] })
@@ -1462,13 +1462,13 @@ const A_GUARDS_FALL_THROUGH: &str = r#"
 struct /C: pub Type { code: #NatType }
 
 #{proof = true}
-def /guarded: (c: #{node = StructType} /C()) -> /std/Bool/Holds(
+def /guarded: (c: #{node = StructType} /C()) -> /sys/Bool/Holds(
     #NatEql(#{field = Struct(/C, 0)} c.0, 97)) =
     (c: #{node = StructType} /C()) =>
-        #{goal = /std/Bool/Holds(#NatEql(#{field = Struct(/C, 0)} c.0, 97))}
+        #{goal = /sys/Bool/Holds(#NatEql(#{field = Struct(/C, 0)} c.0, 97))}
         match #NatEql(#{field = Struct(/C, 0)} c.0, 97)
-        | false => /std/Bool/True/qed()
-        | true => /std/Bool/True/qed()
+        | false => /sys/Bool/True/qed()
+        | true => /sys/Bool/True/qed()
         end;
 
 /guarded(/C { 98 })
@@ -1508,7 +1508,7 @@ def /T: (b: #BoolType) -> Type =
 def /reduced: (
     g: (#NatType) -> #BoolType,
     n: #NatType,
-    x: /T(g(n))) -> /std/Bool/Holds(
+    x: /T(g(n))) -> /sys/Bool/Holds(
     #{goal = #BoolType}
     match g(n)
     | false => true
@@ -1516,25 +1516,25 @@ def /reduced: (
     end) =
     (g: (#NatType) -> #BoolType, n: #NatType, x: /T(g(n))) =>
         #{
-            goal = /std/Bool/Holds(
+            goal = /sys/Bool/Holds(
                 #{goal = #BoolType}
                 match g(n)
                 | false => true
                 | true => #NatEql(#{field = Struct(/C, 0)} x.0, 97)
                 end)}
         match g(n)
-        | false => /std/Bool/True/qed()
+        | false => /sys/Bool/True/qed()
         | true =>
             #{
-                goal = /std/Bool/Holds(
+                goal = /sys/Bool/Holds(
                     #{goal = #BoolType}
                     match true
                     | false => true
                     | true => #NatEql(#{field = Struct(/C, 0)} x.0, 97)
                     end)}
             match #{field = Struct(/C, 0)} x.0
-            | 97 => /std/Bool/True/qed()
-            | _ => /std/Bool/True/qed()
+            | 97 => /sys/Bool/True/qed()
+            | _ => /sys/Bool/True/qed()
             end
         end;
 

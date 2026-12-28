@@ -9,7 +9,7 @@ use {
 
 /// What `qed` is inferred at: `True`, as the registry this crate's suites judge under names it.
 fn true_type() -> Term {
-    term("#{node = InductType} /std/Bool/True()")
+    term("#{node = InductType} /sys/Bool/True()")
 }
 
 /// Whether `verdicts` is the closing term's refusal alone, `qed`'s `True` against an instance that did not reduce to it: the lemma admitted, so the strategy answered `c`, and the machine answering the instance otherwise than `true`.
@@ -27,17 +27,17 @@ def /D : #{level = 1} Type =
     ((x: #{level = u + 4294967294} Type) => #BoolType)(#NatType);
 def /lemma : (
     c: #BoolType,
-    h: /std/Bool/Holds(
+    h: /sys/Bool/Holds(
         ((x: #{level = 1} Type, b: #BoolType) => b)(
             #{universes = {levels = [2]}}
             /D,
             c
         )
     )
-) -> /std/Bool/Holds(c) =
+) -> /sys/Bool/Holds(c) =
     (
         c: #BoolType,
-        h: /std/Bool/Holds(
+        h: /sys/Bool/Holds(
             ((x: #{level = 1} Type, b: #BoolType) => b)(
                 #{universes = {levels = [2]}}
                 /D,
@@ -46,7 +46,7 @@ def /lemma : (
         )
     ) =>
         h;
-/lemma(false, /std/Bool/True/qed())
+/lemma(false, /sys/Bool/True/qed())
 "#;
 
 // The machine evaluates a substituend before it substitutes it, and one whose evaluation errors falls back to its spelling in its own slot, as the strategy substitutes it as written: `b` reads `c`, and the closing instance is `Holds(false)`. A fallback that stood the spelling, or the error, anywhere else would answer `b` otherwise, and one that let the error through refuses the closing term by `Reduce`.
@@ -67,47 +67,47 @@ fn a_substituend_whose_evaluation_errors_falls_back_in_its_own_slot() {
 /// The proof is a recursion counting `10^11` down, which no budget evaluates.
 const A_PROOF_BOUND_AS_WRITTEN_BESIDE_THE_DATA_READ: &str = r#"
 induct /Pk: pub Type
-| mk(p: /std/Bool/Holds(true), b: #BoolType)
+| mk(p: /sys/Bool/Holds(true), b: #BoolType)
 end
 #{rec = /stall}
-def /stall : (n: #NatType) -> /std/Bool/Holds(true) =
+def /stall : (n: #NatType) -> /sys/Bool/Holds(true) =
     (n: #NatType) =>
-        #{goal = /std/Bool/Holds(true)} match n
+        #{goal = /sys/Bool/Holds(true)} match n
         | 0 =>
-            /std/Bool/True/qed()
+            /sys/Bool/True/qed()
         | k + 1 =>
             /stall(k)
         end;
 def /lemma : (
     c: #BoolType,
-    h: /std/Bool/Holds(
+    h: /sys/Bool/Holds(
         #{goal = #BoolType, cases = {family = /Pk}}
         match /Pk/mk(
             /stall(100000000000),
             c
         )
         | mk(p, b) =>
-            let q: /std/Bool/Holds(true) = p;
+            let q: /sys/Bool/Holds(true) = p;
             b
         end
     )
-) -> /std/Bool/Holds(c) =
+) -> /sys/Bool/Holds(c) =
     (
         c: #BoolType,
-        h: /std/Bool/Holds(
+        h: /sys/Bool/Holds(
             #{goal = #BoolType, cases = {family = /Pk}}
             match /Pk/mk(
                 /stall(100000000000),
                 c
             )
             | mk(p, b) =>
-                let q: /std/Bool/Holds(true) = p;
+                let q: /sys/Bool/Holds(true) = p;
                 b
             end
         )
     ) =>
         h;
-/lemma(false, /std/Bool/True/qed())
+/lemma(false, /sys/Bool/True/qed())
 "#;
 
 // The machine leaves a proof as written where its binder says it binds one: the constructor's wrapper at its proof binder, the arm at the payload `Pk`'s declaration states is a proof, and the `let` at its proof binder, so the recursion no budget evaluates is never run and `b` reads `c`.
@@ -141,7 +141,7 @@ def /W : #NatType =
     /count(100000000000);
 def /lemma : (
     c: #BoolType,
-    h: /std/Bool/Holds(
+    h: /sys/Bool/Holds(
         ((use w: #NatType, b: #BoolType) => b)(
             use
             #{universes = {levels = [0]}}
@@ -149,10 +149,10 @@ def /lemma : (
             c
         )
     )
-) -> /std/Bool/Holds(c) =
+) -> /sys/Bool/Holds(c) =
     (
         c: #BoolType,
-        h: /std/Bool/Holds(
+        h: /sys/Bool/Holds(
             ((use w: #NatType, b: #BoolType) => b)(
                 use
                 #{universes = {levels = [0]}}
@@ -162,7 +162,7 @@ def /lemma : (
         )
     ) =>
         h;
-/lemma(false, /std/Bool/True/qed())
+/lemma(false, /sys/Bool/True/qed())
 "#;
 
 // A name at a universe instance passed at a `use` position is bound as that name, as the strategy substitutes it, so its value is never run and `b` reads `c`. Passed at a plain position the same instance is evaluated, and the closing term is refused by `Reduce`.
@@ -208,7 +208,7 @@ def /stall_same : (n: #NatType) -> #{node = InductType} /Same()(true, true) =
         end;
 def /lemma : (
     c: #BoolType,
-    h: /std/Bool/Holds(
+    h: /sys/Bool/Holds(
         #{
             goal = #BoolType,
             cases = {family = /R2, 
@@ -234,10 +234,10 @@ def /lemma : (
             )
         end
     )
-) -> /std/Bool/Holds(c) =
+) -> /sys/Bool/Holds(c) =
     (
         c: #BoolType,
-        h: /std/Bool/Holds(
+        h: /sys/Bool/Holds(
             #{
                 goal = #BoolType,
                 cases = {family = /R2, 
@@ -265,7 +265,7 @@ def /lemma : (
         )
     ) =>
         h;
-/lemma(false, /std/Bool/True/qed())
+/lemma(false, /sys/Bool/True/qed())
 "#;
 
 // A match with one arm and no catch-all is its arm with its scrutinee unread where the arm names no payload, and where it names one, bound to what the instance the match states says of it, each payload off the index that pins it: `x != 5 || y != 9` is `false`, and the cast's arm reads `c`.
@@ -289,7 +289,7 @@ const A_MATCH_STATING_ANOTHER_INSTANCE: &str = r#"
 induct /R2: (n: #NatType, m: #NatType) -> pub Prop
 | mk(x: #NatType, y: #NatType): (x, y)
 end
-def /elsewhere : /std/Bool/Holds(
+def /elsewhere : /sys/Bool/Holds(
     #{
         goal = #BoolType,
         cases = {family = /R2, 
@@ -301,7 +301,7 @@ def /elsewhere : /std/Bool/Holds(
         #NatEql(x, 7)
     end
 ) =
-    /std/Bool/True/qed();
+    /sys/Bool/True/qed();
 /elsewhere
 "#;
 
@@ -337,7 +337,7 @@ def /pick : (a: #BoolType) -> (b: #BoolType) -> #BoolType =
             /std/Bool/or(a, b);
 def /lemma : (
     c: #BoolType,
-    h: /std/Bool/Holds(
+    h: /sys/Bool/Holds(
         /std/Bool/or(
             /std/Bool/or(
                 ((x: #BoolType, y: #BoolType) => /second(y, x))(c, true),
@@ -346,10 +346,10 @@ def /lemma : (
             ((x: #BoolType) => /pick(x)(x))(c)
         )
     )
-) -> /std/Bool/Holds(/std/Bool/or(/std/Bool/or(c, c), /std/Bool/or(c, c))) =
+) -> /sys/Bool/Holds(/std/Bool/or(/std/Bool/or(c, c), /std/Bool/or(c, c))) =
     (
         c: #BoolType,
-        h: /std/Bool/Holds(
+        h: /sys/Bool/Holds(
             /std/Bool/or(
                 /std/Bool/or(
                     ((x: #BoolType, y: #BoolType) => /second(y, x))(c, true),
@@ -360,7 +360,7 @@ def /lemma : (
         )
     ) =>
         h;
-/lemma(false, /std/Bool/True/qed())
+/lemma(false, /sys/Bool/True/qed())
 "#;
 
 // Eta under the hosts' own probe contracts a literal only where it forwards each of its binders, in order and under its mark, to a head that names none: a literal forwarding them out of order, one forwarding a binder twice and one whose head names its binder are applied as they are, and each reads `c`, the last as `c || c`, which the lemma states. Contracted, the first is `/second(c, true)`, which is `true`.
@@ -389,7 +389,7 @@ induct /Bx(A: Type): pub #{level = 2} Type
 end
 def /lemma : (
     c: #BoolType,
-    h: /std/Bool/Holds(
+    h: /sys/Bool/Holds(
         #{goal = #BoolType, cases = {family = /Bx}}
         match /Bx/mk(
             @#BoolType,
@@ -403,10 +403,10 @@ def /lemma : (
             b
         end
     )
-) -> /std/Bool/Holds(c) =
+) -> /sys/Bool/Holds(c) =
     (
         c: #BoolType,
-        h: /std/Bool/Holds(
+        h: /sys/Bool/Holds(
             #{goal = #BoolType, cases = {family = /Bx}}
             match /Bx/mk(
                 @#BoolType,
@@ -422,7 +422,7 @@ def /lemma : (
         )
     ) =>
         h;
-/lemma(false, /std/Bool/True/qed())
+/lemma(false, /sys/Bool/True/qed())
 "#;
 
 // An arm binds the values of a constructed value's payload, the certifier's rule on both sides: in order, past the family's parameter, with the implicit payload ahead of the plain ones and the one whose evaluation errors falling back to its spelling, so `b` reads `c`.
@@ -454,7 +454,7 @@ def /parity : (n: #NatType) -> #NatType =
         end;
 def /lemma : (
     c: #BoolType,
-    h: /std/Bool/Holds(
+    h: /sys/Bool/Holds(
         /std/Bool/or(
             /std/Bool/and(
                 #NatEql(/parity(3), 1),
@@ -466,10 +466,10 @@ def /lemma : (
             c
         )
     )
-) -> /std/Bool/Holds(c) =
+) -> /sys/Bool/Holds(c) =
     (
         c: #BoolType,
-        h: /std/Bool/Holds(
+        h: /sys/Bool/Holds(
             /std/Bool/or(
                 /std/Bool/and(
                     #NatEql(/parity(3), 1),
@@ -483,7 +483,7 @@ def /lemma : (
         )
     ) =>
         h;
-/lemma(false, /std/Bool/True/qed())
+/lemma(false, /sys/Bool/True/qed())
 "#;
 
 // One run reaches `parity(3)` forced, as an equation's operand, where it is filed under its value, and plainly, as an empty fold's initial value, where it is its own folded spelling and filed nowhere; the fold's answer is then forced against `parity(4)`. A memo or a `Tap` answering one demand with the other's value, or one call with the other's, would make `1 == 0` hold; each call keeps its own, and the conjunction is `false`.
@@ -509,7 +509,7 @@ def /dispatch : (y: #BoolType) -> #BoolType =
         #NatLe(3, 2);
 def /w : {
     f: (c0: #BoolType) -> #BoolType,
-    p: /std/Bool/Holds(#NatLe(3, 2))
+    p: /sys/Bool/Holds(#NatLe(3, 2))
 } =
     (
         (c0: #BoolType) =>
@@ -518,13 +518,13 @@ def /w : {
                 false
             | true =>
                 ((
-                    h: /std/Bool/Holds(/dispatch(c0)),
-                    j: /std/Bool/Holds(((z: #BoolType) => #NatLe(3, 2))(c0)),
-                    k: /std/Bool/Holds(#NatLe(3, 2))
+                    h: /sys/Bool/Holds(/dispatch(c0)),
+                    j: /sys/Bool/Holds(((z: #BoolType) => #NatLe(3, 2))(c0)),
+                    k: /sys/Bool/Holds(#NatLe(3, 2))
                 ) =>
-                    true)(/std/Bool/True/qed(), /std/Bool/True/qed(), /std/Bool/True/qed())
+                    true)(/sys/Bool/True/qed(), /sys/Bool/True/qed(), /sys/Bool/True/qed())
             end,
-        /std/Bool/True/qed()
+        /sys/Bool/True/qed()
     );
 /w.1
 "#;
@@ -566,8 +566,8 @@ def /f : (n: #NatType) -> #NatType =
                 9
             end
         end;
-def /y : /std/Bool/Holds(#NatEql(/f(1), 7)) =
-    /std/Bool/True/qed();
+def /y : /sys/Bool/Holds(#NatEql(/f(1), 7)) =
+    /sys/Bool/True/qed();
 #{rec = /member}
 def /member : (n: #NatType) -> #NatType =
     (n: #NatType) =>
@@ -606,14 +606,14 @@ def /pair : (n: #NatType) -> {#NatType, #NatType} =
         | k + 1 =>
             /pair(k)
         end;
-def /p : /std/Bool/Holds(
+def /p : /sys/Bool/Holds(
     #NatEql(
         (#ListFold(#NatType, {#NatType, #NatType}, #List(#NatType, [5]), /pair(3), (a: #NatType, b: {#NatType, #NatType}) => b)).0,
         0
     )
 ) =
-    /std/Bool/True/qed();
-/std/Bool/True/qed()
+    /sys/Bool/True/qed();
+/sys/Bool/True/qed()
 "#;
 
 // A match and a projection force what they read, so where an intrinsic answers a recursive call the machine forces the call before either reads it, as the strategy forces what `whnf` answers: `y`'s and `p`'s instances are `True`, `c3`'s type is `Bool` and `S` is a sort. Handed the fold's answer at the weak demand, a match or a projection stands on the unforced call, `Frame::RecGuard` reads `f`'s step as neutral, and `y`, `s` and `p` are refused. `curios`'s `tests::rules::sequence` puts the program to both checkers under this name.
@@ -646,7 +646,7 @@ def /f : (n: #NatType) -> #NatType =
 def /w : (P: (n: #NatType) -> Type, p: P(/f(10000000))) -> P(#NatAdd(/f(10000000), 1)) =
     (P: (n: #NatType) -> Type, p: P(/f(10000000))) =>
         p;
-/std/Bool/True/qed()
+/sys/Bool/True/qed()
 "#;
 
 // An operand a fold reads forced whose value is a folded recursive call is forced on the machine's own stack, so a recursion through an intrinsic's operand nests no native frame per level: comparing `f(10000000)` with one more unfolds `f` through ten million operands until the budget runs out, and `w` is refused by `Reduce`. Forced through the host's own reduction instead, each level started a machine of its own on the native stack, and the run died of a stack overflow before the budget ran out. The recursion descends, since a checker unfolds no other.
@@ -678,13 +678,13 @@ end
 #{rec = /loop}
 def /loop : (u: {}) -> #{node = InductType} /F()(1) =
     (u: {}) => /loop(u);
-def /forged : #{node = InductType} /std/Bool/False() =
-    #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /F}}
+def /forged : #{node = InductType} /sys/Bool/False() =
+    #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /F}}
     match /loop(())
-    | c() => /std/Bool/True/qed()
+    | c() => /sys/Bool/True/qed()
     end;
-def /typed : #{goal = Prop, cases = {family = /F}} match /loop(()) | c() => #{node = InductType} /std/Bool/True() end =
-    /std/Bool/True/qed();
+def /typed : #{goal = Prop, cases = {family = /F}} match /loop(()) | c() => #{node = InductType} /sys/Bool/True() end =
+    /sys/Bool/True/qed();
 /forged
 "#;
 
