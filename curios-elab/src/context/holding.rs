@@ -50,6 +50,14 @@ impl HeldSpines {
         }
     }
 
+    /// This question with nothing remembered: what a question asked inside it holds ([`Context::begin_inner_question`](crate::Context::begin_inner_question)).
+    pub fn unremembering(&self) -> Self {
+        Self {
+            proposes: self.proposes,
+            ..Self::new(self.sought)
+        }
+    }
+
     /// Whether the arguments of two calls are being compared for what they propose: the calls are asked again with it taken, and it is withdrawn where they are refused.
     pub fn proposes(&self) -> bool {
         self.proposes

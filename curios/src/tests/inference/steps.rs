@@ -503,6 +503,30 @@ fn an_operand_that_waits_is_asked_again_after_the_one_beside_it() {
     }
 }
 
+/// What a guard's question refuses is no answer to the comparison it is asked in. Reducing `run(n, box(pick(n, c)))` asks whether it is the guard `run(n, box(c))`, with that guard's own equation withheld, and there `pick(n, c)` is not `c`; the next argument asks the same of the two where the equation stands, and it is.
+#[test]
+fn what_a_guards_question_refuses_is_asked_again_where_the_guard_holds() {
+    for [stated, given] in [["pick(n, c)", "c"], ["c", "pick(n, c)"]] {
+        let source = program(&fill!(
+            r#"
+            let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
+            let run(n: Nat, b: Bool) -> Bool => match n | 0 => b | k + 1 => run(k, b) end;
+            let box(b: Bool) -> Bool => b;
+            let plain(b: Bool) -> Bool => b;
+            let pick(n: Nat, c: Bool) -> Bool => match run(n, box(c)) | true => c | false => false end;
+            let hush(_m: Nat, _w: Bool, _a: Bool, _d: Bool, b: Bool) -> Bool => b;
+            let lemma(n: Nat, c: Bool, @m: Nat, @e: Bool, @f: (Bool) -> Bool, p: Holds(hush(m, f(e), plain(run(n, box(pick(n, c)))), ${stated}, through(f, e)))) -> Nat => m;
+            let used(n: Nat, c: Bool, h: (Bool) -> Bool, d: Bool, p: Holds(hush(3, h(d), run(n, box(pick(n, c))), ${given}, through(h, d)))) -> Nat => match run(n, box(c)) | true => lemma(n, c, p) | false => 0 end;
+            print("ok")
+            "#,
+            stated,
+            given
+        ));
+
+        assert_eq!(run(&source), b"ok", "{stated} against {given}");
+    }
+}
+
 /// Two premises that give one implicit two answers are told so whichever way round an operand that waits is written. `keep` takes no notice of its function, so either answer would do, and neither is the author's.
 #[test]
 fn two_answers_for_an_implicit_are_told_whichever_operand_waits() {

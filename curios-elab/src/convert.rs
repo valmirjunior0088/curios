@@ -247,7 +247,9 @@ fn found_uncommitted(
     let solutions = context.solutions_committed();
     let universes = context.universes().state_token();
     let outer = context.withhold(Some(false));
+    let asking = context.begin_inner_question();
     let outcome = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that);
+    context.end_inner_question(asking);
     let unfolded = context.end_unfolded();
     let mismatch = matches!(outcome, Ok(Outcome::Mismatch(_)));
     let converts = outcome.map(|outcome| matches!(outcome, Outcome::Converts));
@@ -342,6 +344,7 @@ fn joined<'t>(
     );
     let left_apart = context.left_apart();
     let outer = context.withhold(None);
+    let asking = context.begin_inner_question();
     let mut found = Ok(true);
     let mut apart = None;
     for (at, other) in others.into_iter().enumerate() {
@@ -365,6 +368,7 @@ fn joined<'t>(
             break;
         }
     }
+    context.end_inner_question(asking);
     context.withhold(outer);
     let one = found == Ok(true) && context.solutions_committed() == solutions;
     let modelled = !one

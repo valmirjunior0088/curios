@@ -455,6 +455,23 @@ impl<'s> Context<'s> {
         self.with_spines(None, work)
     }
 
+    /// Begin a question asked with nothing committed, or with levels alone, inside the one that holds spines where one does, answering that one for [`Context::end_inner_question`].
+    ///
+    /// **It holds the spines the outer one does, and remembers for itself.** Reduction asks one in the middle of a comparison, whether a form is what an arm's guard was asked of, and asks it by plain reduction in the view that guard's spelling was settled in, its own equation withheld ([`Context::settling`]). Two that do not agree there may where every equation stands, and a refusal remembered of the one would answer the other.
+    ///
+    /// Paired by hand, since these sit on conversion's recursion, where a closure is a stack frame a level.
+    pub(crate) fn begin_inner_question(&mut self) -> Option<HeldSpines> {
+        let solutions = &mut self.underway.attempt.solutions;
+        let inner = solutions.held_spines().map(HeldSpines::unremembering);
+
+        solutions.set_holding(inner)
+    }
+
+    /// End the question [`Context::begin_inner_question`] began, `outer` being what it answered.
+    pub(crate) fn end_inner_question(&mut self, outer: Option<HeldSpines>) {
+        self.underway.attempt.solutions.set_holding(outer);
+    }
+
     fn with_spines<R>(
         &mut self,
         question: Option<HeldSpines>,
