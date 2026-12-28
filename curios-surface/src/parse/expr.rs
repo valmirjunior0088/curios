@@ -35,7 +35,7 @@ const A_DEFINITION_STATES_ITS_RESULT: &[&str] = &[
 /// What refuses a local function whose parameters no arrow follows, as in `let double(n: Nat) = …`. It may leave its result out, so none is asked for.
 const A_LOCAL_FUNCTION_FOLLOWS_ITS_ARROW: &[&str] = &[
     "the body of a local function follows `=>`",
-    "write `let double(n: Nat) => …`: its result may be stated or left out",
+    "write `let double(n: Nat) => …`, its result stated or left out",
 ];
 
 // One `let` statement: `let pattern (: T)? = e;`.
@@ -230,7 +230,7 @@ const A_BODY_ENDS_IN_A_TERM: &str =
 /// What a `let` is, said where a declaration may have been meant.
 const A_LET_DECLARES_NOTHING: [&str; 2] = [
     "a `let` outside a declaration opens the program's final term",
-    "a declaration is written `def`",
+    "if that `let` was meant as a declaration, write it `def`",
 ];
 
 /// What closes or parts a form, and so begins no term.
@@ -637,7 +637,7 @@ fn refuse_asymmetric_operator<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 /// What refuses a term that begins on the line another has just ended on.
 const TERMS_SIDE_BY_SIDE: &[&str] = &[
     "two terms stand side by side with nothing that joins them",
-    "a call is written `f(a, b)`, its arguments in one parenthesized list",
+    "a call is written `f(a, b)`, with its arguments in one list",
     "an operator takes whitespace on both sides",
 ];
 
@@ -719,8 +719,10 @@ pub fn parse_open_body<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Ter
 
 /// What refuses a `let` chain where a program reads a term.
 const CHAIN_IS_A_BODY: &[&str] = &[
-    "a `let` chain stands only as a body: a function's, a lambda's, a `match` arm's, a test's or a top-level value's, a program's final term, or the tail of another chain",
-    "a value that sequences is a function, `def name() -> T => …;`, called where its value is needed",
+    "a `let` chain stands only as a body, never inside another term",
+    "a body is what follows a `=>`, or a top-level value",
+    "a program's final term is one too",
+    "write this as a function, and call it here: `def name() -> T => …;`",
 ];
 
 // A `let` where a program reads a term, refused by name at the word, and committed, since no other reading takes the word there.
@@ -779,8 +781,7 @@ fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
             Some(word) if DECLARATION_HEADS.contains(&word) => {
                 let mut said = vec![
                     format!("`{head}` begins a declaration, not a term"),
-                    "what stands above it still owes a term".to_string(),
-                    A_BODY_ENDS_IN_A_TERM.to_string(),
+                    "what stands above it still needs a term to end in".to_string(),
                 ];
                 said.extend(A_LET_DECLARES_NOTHING.map(str::to_string));
                 decline_at(&at, said).boxed()

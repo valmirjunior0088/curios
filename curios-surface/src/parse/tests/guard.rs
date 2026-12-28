@@ -121,11 +121,11 @@ fn a_malformed_guard_reports_the_guard() {
         ),
         (
             "match\n| let Option/some(v) = key => v\n| _ => 0\nend",
-            "a constructor pattern names its constructor bare",
+            "a pattern names a constructor without its path",
         ),
         (
             "match o\n| some(v), let Option/some(w) = v => w\n| _ => 0\nend",
-            "a constructor pattern names its constructor bare",
+            "a pattern names a constructor without its path",
         ),
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
@@ -161,9 +161,8 @@ fn a_guards_equals_without_let_is_refused_where_it_stands() {
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains(
-                "a guard's `=` binds only after `let`: a bind guard is written `let pattern = term`"
-            ) && report.contains("a comparison is written `==`"),
+            report.contains("a guard's `=` binds only after `let`")
+                && report.contains("a comparison is written `==`"),
             "{source:?} reported {report}"
         );
         assert!(report.contains(at), "{source:?} reported {report}");
@@ -185,7 +184,7 @@ fn a_condition_with_a_slip_is_told_its_own_slip() {
             "{source:?} reported {report}"
         );
         for advice in [
-            "a constructor pattern names its constructor bare",
+            "a pattern names a constructor without its path",
             "a successor pattern's step is a numeral",
             "a floating-point literal is no pattern",
         ] {

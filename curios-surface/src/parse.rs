@@ -161,8 +161,10 @@ pub fn parse_optional_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
 const COMMENT_SPACING: &str = "a comment opens with `-- `, with the space, or ends its line";
 
 /// What refuses a `---` glued to what follows it.
-const DOC_SPACING: &str =
-    "a documentation comment opens with `--- `, with the space, or ends its line";
+const DOC_SPACING: &[&str] = &[
+    "a documentation comment opens with `--- `, its space included",
+    "without the space, the line ends after `---`",
+];
 
 /// What refuses a `---` after code on its line.
 const DOC_TRAILING: &[&str] = &[
@@ -179,20 +181,24 @@ const DOC_TWICE: &[&str] = &[
 
 /// What refuses a `---` block followed by anything but what it may document.
 pub const DOC_BEFORE_NOTHING: &[&str] = &[
-    "a documentation comment `---` immediately precedes what it documents",
+    "a documentation comment stands right above what it documents",
     "that is a declaration, a constructor, a field or a concept method",
 ];
 
 /// What refuses a term standing past a program's final one. It states the rule and not the reader's intent: that the term before it is an action is nothing the grammar knows, so the sequencing form is given as what is written where it is one, `()` for the `{}` most actions yield, which `unit-wildcard` asks for, and `_` for a result dropped.
 const PROGRAM_CLOSES_WITH_ONE_TERM: &[&str] = &[
-    "a program closes with one term, the description it performs, and this is a second",
-    "sequence an action that runs before the last, as `let () = …!;` for one that yields `{}`, or `let _ = …!;` for one whose result is dropped",
+    "a program ends in one term, the description it performs",
+    "this is a second term",
+    "an action that answers `{}` runs before it as `let () = …!;`",
+    "one whose answer is dropped runs before it as `let _ = …!;`",
 ];
 
 /// What refuses a `;` standing past a program's final term.
 const PROGRAM_TAKES_NO_SEMICOLON: &[&str] = &[
-    "a program closes with one term, the description it performs, and no `;` follows it",
-    "sequence an action that runs before the last, as `let () = …!;` for one that yields `{}`, or `let _ = …!;` for one whose result is dropped",
+    "a program ends in one term, the description it performs",
+    "no `;` follows it",
+    "an action that answers `{}` runs before it as `let () = …!;`",
+    "one whose answer is dropped runs before it as `let _ = …!;`",
 ];
 
 /// The end of a program: its input exhausted past the final term. What stands there in its place is refused as what it is, rather than left for `take_eof` to report as a token the grammar did not expect: a documentation block, which documents nothing; a `;`, which closes a declaration and no term; and a second term, where a program has one.
@@ -268,7 +274,7 @@ fn line_end(text: &str) -> usize {
 }
 
 /// After a comment's opener: a space, consumed, or the line's end, left alone — and anything else refused with `message`, fatally, since the opener was consumed.
-fn comment_spacing<'a>(message: &'static str) -> impl Parser<'a, ()> {
+fn comment_spacing<'a>(message: impl Into<Stated> + 'a) -> impl Parser<'a, ()> {
     move |state: ParserState<'a>| {
         ahead()
             .flat_map(move |rest| match rest.chars().next() {
@@ -343,7 +349,7 @@ const A_TERM_HOLDS_NO_EQUALS: &[&str] = &[
 
 /// What refuses a `=` past an argument: another language's argument given under its parameter's name, or a comparison.
 const AN_ARGUMENT_HAS_NO_NAME: &[&str] = &[
-    "arguments are written in their parameters' order, without their names",
+    "arguments are written in the parameters' order, without names",
     "a comparison is written `==`",
 ];
 
@@ -577,9 +583,7 @@ fn undeclarable(word: &str, nameless: &'static [&'static str]) -> Option<Stated>
 fn unbindable(word: &str) -> Option<String> {
     let sort = Keyword::read(word).is_some_and(|keyword| keyword.standing() == Standing::Sort);
     unnameable(word).or_else(|| {
-        sort.then(|| {
-            format!("`{word}` is a sort wherever a term stands, so it cannot name a binder")
-        })
+        sort.then(|| format!("a binder cannot be named `{word}`, which is always a sort"))
     })
 }
 

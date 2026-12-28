@@ -324,7 +324,7 @@ fn a_declaration_of_core_text_is_named_absolutely() {
         .unwrap_err()
         .format();
     assert!(
-        report.contains("a declaration of Curios/Core is named by its absolute path"),
+        report.contains("a declaration is named by its absolute path"),
         "{report}"
     );
     let nameless = "def /m/_ : Nat = 1;\n".parse::<CoreFile>().unwrap_err();

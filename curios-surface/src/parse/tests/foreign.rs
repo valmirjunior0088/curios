@@ -112,7 +112,7 @@ fn top_foreign_refuses_a_single_result_in_braces() {
         .format();
 
     assert!(
-        refusal.contains("spelled bare"),
+        refusal.contains("written without braces"),
         "the refusal says how to spell it: {refusal}"
     );
     assert!(
@@ -129,7 +129,7 @@ fn top_foreign_refuses_a_result_as_the_form_it_began() {
     for (source, expected, caret) in [
         (
             "foreign m(Nat) -> (Nat) -> Nat;",
-            "expected: a wire result\n│  a wire type, a braced list of labelled wire types, `{}` for none, or `Never`",
+            "expected: a wire result\n│  it is a wire type, or labelled ones in braces, or `{}` for none\n│  `Never` says that the call does not return",
             "                  ^",
         ),
         (
@@ -161,12 +161,12 @@ fn top_foreign_refuses_a_result_as_the_form_it_began() {
         // `List` reaches the wire type's own refusal, as a result and as an operand.
         (
             "foreign m(Nat) -> List;",
-            "`List` is written with its element type, as in `List(Nat)`",
+            "`List` is written with its element type: `List(Nat)`",
             "                      ^",
         ),
         (
             "foreign m(List) -> Nat;",
-            "`List` is written with its element type, as in `List(Nat)`",
+            "`List` is written with its element type: `List(Nat)`",
             "              ^",
         ),
         (
@@ -176,7 +176,7 @@ fn top_foreign_refuses_a_result_as_the_form_it_began() {
         ),
         (
             "foreign m(Nat) -> Option;",
-            "`Option` is written with its element type, as in `Option(Nat)`",
+            "`Option` is written with its element type: `Option(Nat)`",
             "                        ^",
         ),
         (

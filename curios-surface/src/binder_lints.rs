@@ -80,9 +80,9 @@ fn used_wildcard(at: Option<Extent>, alternative: bool, read: &[ProofAsked]) -> 
     said.stating("a proof the compiler wrote reads what this `_` binds");
     said.stating("give it a name: `_` says that nothing reads it");
     if alternative {
-        said.stating(
-            "each alternative of an arm binds the same names: bind it in every one, or write this one as an arm of its own",
-        );
+        said.stating("the alternatives of an arm bind the same names");
+        said.stating("bind it in every one");
+        said.stating("or write this one as an arm of its own");
     }
 
     let note = read.split_first().map(|(first, others)| {
@@ -179,13 +179,14 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
                     said.stating("nothing reads this `let`, and its value runs no action");
                 }
             }
-            said.stating(match class {
-                Some(SiteClass::Action) => "run it with `!`, or delete it",
+            match class {
+                Some(SiteClass::Action) => said.stating("run it with `!`, or delete it"),
                 Some(SiteClass::Stranded) => {
-                    "no `!` runs it here: delete it, or bind it in a function whose answer sequences it"
+                    said.stating("no `!` runs it here, so delete it");
+                    said.stating("or bind it in a function that answers an action");
                 }
-                Some(SiteClass::Unit) | None => "delete it",
-            });
+                Some(SiteClass::Unit) | None => said.stating("delete it"),
+            }
             Lint {
                 kind: LintKind::UnusedLet,
                 said,

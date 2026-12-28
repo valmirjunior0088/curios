@@ -81,7 +81,8 @@ fn parse_guard_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D
 
 /// What refuses a guard's term that a `=` follows.
 const A_GUARD_BINDS_AFTER_LET: &[&str] = &[
-    "a guard's `=` binds only after `let`: a bind guard is written `let pattern = term`",
+    "a guard's `=` binds only after `let`",
+    "a bind guard is written `let pattern = term`",
     "a comparison is written `==`",
 ];
 
@@ -146,7 +147,8 @@ fn parse_headless_arm<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Head
 
 /// What refuses a match with no head that closes with no default arm.
 const HEADLESS_MATCH_TAKES_A_DEFAULT: &[&str] = &[
-    "a `match` with no head ends with a default arm, taken where no arm above it holds",
+    "a `match` with no head ends with a default arm",
+    "it is taken where no arm above it holds",
     "write `| _ => …` before `end`",
 ];
 
@@ -183,8 +185,7 @@ fn parse_headless_match<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Te
 }
 
 /// How a match is closed, told where its `end` is not there: the one missing may be an inner match's, whose arms the arms below it are then read as, and it is the outer one that is left open.
-const MATCH_HAS_ITS_END: &str =
-    "each `match` has an `end` of its own, and an `end` closes the last one open";
+const MATCH_HAS_ITS_END: &str = "each `match` has its own `end`, which closes the last one open";
 
 // A headed match, between its keyword and its `end`: the head, then the arms.
 fn parse_headed_match<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {

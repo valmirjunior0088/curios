@@ -445,8 +445,10 @@ fn parse_declared_name<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label)
 
 /// `/a/b/c` where a declaration's name stands: the name it declares and the label `c`, committed once a `/` begins it, and a word no `/` begins refused where it stands.
 fn parse_declaring_path<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label)> {
-    const ABSOLUTE: &str =
-        "a declaration of Curios/Core is named by its absolute path: `def /std/Nat/add …`";
+    const ABSOLUTE: &[&str] = &[
+        "in Curios/Core, a declaration is named by its absolute path",
+        "write `def /std/Nat/add …`",
+    ];
     look_ahead(take_exact("/"))
         .map_err(ABSOLUTE)
         .or(placed(parse_identifier_raw).flat_map(|(word, _)| fail_at(&word, ABSOLUTE)))

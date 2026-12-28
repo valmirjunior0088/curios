@@ -178,14 +178,15 @@ fn obtained_instead(mut expected: Vec<String>, obtained: &str) -> Vec<String> {
 /// What refuses a word that takes an element written with none.
 fn states_its_element(word: &str) -> String {
     let example = WireType::Nat.word();
-    format!("`{word}` is written with its element type, as in `{word}({example})`")
+    format!("`{word}` is written with its element type: `{word}({example})`")
 }
 
 /// What refuses a result that no form of one begins.
 fn wire_result_expected() -> Vec<String> {
     vec![
         "expected: a wire result".to_string(),
-        format!("a wire type, a braced list of labelled wire types, `{{}}` for none, or `{NEVER}`"),
+        "it is a wire type, or labelled ones in braces, or `{}` for none".to_string(),
+        format!("`{NEVER}` says that the call does not return"),
     ]
 }
 
@@ -308,9 +309,10 @@ fn wire_fields<'a>(start: &Mark, fields: Vec<WireField>) -> Boxed<'a, WireResult
         // A row forwards one result through as itself, so `{x: T}` would name a one-field tuple no row can carry — and the label would be dropped rather than kept, which is a different type from the one written.
         (Some((label, _)), None) => fail_from(
             start,
-            format!(
-                "a result is spelled bare rather than in braces when there is one of it: write the type itself, not `{{{label}: …}}`"
-            ),
+            vec![
+                "a single result is written without braces".to_string(),
+                format!("write the type alone, rather than `{{{label}: …}}`"),
+            ],
         )
         .boxed(),
         (Some(first), Some(second)) => {
@@ -583,7 +585,7 @@ pub fn parse_induct_payload_field<'a, D: Grammar>(
 
 /// What refuses a constructor declared with no payload list.
 const CASE_STATES_ITS_PAYLOAD: &[&str] = &[
-    "a constructor is declared with its payload list, empty where it carries nothing",
+    "a constructor is declared with a payload list, empty or not",
     "write `| red()`",
 ];
 
@@ -706,21 +708,27 @@ pub fn parse_induct_arity<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
 }
 
 /// Why `case` of the family `label`, whose head declares `indices` indices, states the wrong index target, where it does.
-fn target_refused<D: Dialect>(case: &TopCase<D>, label: &Label, indices: usize) -> Option<String> {
+fn target_refused<D: Dialect>(
+    case: &TopCase<D>,
+    label: &Label,
+    indices: usize,
+) -> Option<Vec<String>> {
     let tag = &case.label;
 
     match (&case.target, indices) {
         (None, 0) => None,
-        (None, _) => Some(format!(
-            "case `{tag}` of indexed inductive `{label}` must state its index target: `{tag}(...) : (...)`"
-        )),
-        (Some(_), 0) => Some(format!(
-            "case `{tag}` states an index target, but inductive `{label}` declares no indices"
-        )),
-        (Some(target), _) if target.len() != indices => Some(format!(
-            "case `{tag}` of inductive `{label}` states {} index expression(s), but the head declares {indices}",
-            target.len(),
-        )),
+        (None, _) => Some(vec![
+            "a case of an indexed family states its index target".to_string(),
+            format!("write `{tag}(...) : (...)`"),
+        ]),
+        (Some(_), 0) => Some(vec![
+            format!("the family `{label}` declares no indices"),
+            format!("so its case `{tag}` states no index target"),
+        ]),
+        (Some(target), _) if target.len() != indices => Some(vec![
+            format!("indices the family `{label}` declares: {indices}"),
+            format!("indices its case `{tag}` states: {}", target.len()),
+        ]),
         (Some(_), _) => None,
     }
 }
@@ -1023,7 +1031,8 @@ pub fn parse_witness_field<'a>(state: ParserState<'a>) -> Parsed<'a, WitnessFiel
 /// What refuses a `use` entry in a witness body.
 const WITNESS_NEVER_FILLS_A_SUPERCLASS: &[&str] = &[
     "a witness never writes a superclass slot",
-    "resolution fills it, so every path to the superclass finds the one registered witness",
+    "resolution fills it with the one registered witness",
+    "every path to the superclass then finds the same one",
 ];
 
 // A witness-body entry is an implementation field. A concept literal also admits a `use <term>` fill for one of the concept's `use`-marked fields; a witness does not, because a registered witness carrying a superclass other than the registered one answers `==` one way through the table and another way through its own projection. The word is read and refused by name rather than left to fail as a missing label, which would say nothing about why.

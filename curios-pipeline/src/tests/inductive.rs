@@ -437,7 +437,7 @@ fn indexed_inductive_targets_are_required_and_arity_checked() {
     "#;
     let error = missing.parse::<Entrypoint>().unwrap_err();
     assert!(
-        format!("{error:?}").contains("must state its index target"),
+        format!("{error:?}").contains("states its index target"),
         "unexpected error: {error:?}"
     );
 
@@ -464,7 +464,7 @@ fn indexed_inductive_targets_are_required_and_arity_checked() {
     "#;
     let error = arity.parse::<Entrypoint>().unwrap_err();
     assert!(
-        format!("{error:?}").contains("but the head declares 1"),
+        format!("{error:?}").contains("indices the family `Vec` declares: 1"),
         "unexpected error: {error:?}"
     );
 }

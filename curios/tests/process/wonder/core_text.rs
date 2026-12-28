@@ -258,6 +258,6 @@ fn a_closing_term_stating_another_type_is_refused_where_it_states_it() {
     let checked = curios(&root, &["check", "proof.crsc"], "");
     let (stdout, stderr, code) = said(&checked);
     assert_eq!(code, Some(1), "{stderr}");
-    assert!(stdout.contains("put at"), "{stdout}");
+    assert!(stdout.contains("the text states another type"), "{stdout}");
     assert!(stdout.contains("proof.crsc:2:3"), "{stdout}");
 }

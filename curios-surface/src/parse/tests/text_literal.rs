@@ -203,7 +203,7 @@ fn a_backslash_u_without_a_brace_still_stands_for_itself() {
 #[test]
 fn a_malformed_braced_escape_is_refused() {
     // Once `\u{` is read the form is committed: an empty brace, a non-hex digit, a surrogate, a value past the last scalar, a seventh digit, or a missing brace is the diagnosis rather than a fallback, in a string and in a character alike.
-    let (digits, scalar) = ("takes one to six hex digits", "names no Unicode scalar");
+    let (digits, scalar) = ("takes one to six hex digits", "names no character");
     for (source, told) in [
         ("\"\\u{}\"", digits),
         ("\"\\u{zz}\"", digits),
@@ -221,12 +221,12 @@ fn a_malformed_braced_escape_is_refused() {
     // The fault is named: a digit count, or a value that is no scalar — a reader told to write one to six digits when they wrote four would only count them again.
     let report = "'\\u{D800}'".parse::<Term>().unwrap_err().format();
     assert!(
-        report.contains("\\u{D800} names no Unicode scalar: a surrogate"),
+        report.contains("`\\u{D800}` names no character\n│  U+D800 through U+DFFF are surrogates"),
         "reported {report}"
     );
     let report = "'\\u{0000041}'".parse::<Term>().unwrap_err().format();
     assert!(
-        report.contains("takes one to six hex digits") && !report.contains("scalar"),
+        report.contains("takes one to six hex digits") && !report.contains("names no character"),
         "reported {report}"
     );
 }
@@ -236,7 +236,7 @@ fn an_unrecognized_character_escape_is_refused_by_name() {
     // The backslash discriminates the escape, so what follows it is the diagnosis. Uncommitted, the alternative below it reads the backslash as an ordinary character and the closing quote takes the blame for the reader's mistyped escape. A string literal is the opposite case, above: there an unrecognized escape stands for itself.
     let report = "'\\q'".parse::<Term>().unwrap_err().format();
     assert!(
-        report.contains("a character escape is one of"),
+        report.contains("a character escape is"),
         "reported {report}"
     );
 }
@@ -256,7 +256,7 @@ fn char_literal_empty_is_error() {
     for source in ["''", "'''"] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains("this one is closed before any\n│  a single quote is written `'\\''`\n│  an empty string is written `\"\"`"),
+            report.contains("this one holds none\n│  a single quote is written `'\\''`\n│  an empty string is written `\"\"`"),
             "{report}"
         );
         assert!(

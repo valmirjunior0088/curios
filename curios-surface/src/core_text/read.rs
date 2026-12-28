@@ -87,19 +87,19 @@ impl fmt::Display for ReadError {
             }
             Refusal::DisorderedKey(key) => write!(
                 formatter,
-                "the dispatch's key `{key}` follows one at or past it, and a dispatch writes its keys ascending"
+                "a dispatch's keys ascend, and this one does not: `{key}`"
             ),
             Refusal::PartedRecursion(name) => write!(
                 formatter,
-                "the recursion `{name}` ended before this declaration, and a recursion's members stand together"
+                "the members of a recursion stand together: `{name}` ended above"
             ),
             Refusal::UnstatedRecursion(name) => write!(
                 formatter,
-                "`{name}` names itself, and nothing before it says it is a recursion's member, as `#{{rec = {name}}}` does"
+                "`{name}` names itself without its mark, `#{{rec = {name}}}`"
             ),
             Refusal::MixedRecursion => write!(
                 formatter,
-                "a recursion holds declarations of one kind, and this one is of another than its first"
+                "a recursion's declarations are of one kind, and this is of another"
             ),
             Refusal::UnknownNode(node) => {
                 write!(formatter, "`node = {node}` names no node this form fills")
@@ -107,7 +107,7 @@ impl fmt::Display for ReadError {
             Refusal::Malformed(expected) => write!(formatter, "expected {expected}"),
             Refusal::CountPastText(count) => write!(
                 formatter,
-                "a scheme counts {count}, and its text is too short to mention that many"
+                "a scheme counts {count}, more than its text could mention"
             ),
             Refusal::UnknownIntrinsic(variant) => {
                 write!(formatter, "`#{variant}` names no intrinsic of Core")
@@ -119,7 +119,7 @@ impl fmt::Display for ReadError {
             Refusal::Undeclared(name) => write!(formatter, "`{name}` is declared nowhere in scope"),
             Refusal::PutElsewhere(put) => write!(
                 formatter,
-                "the text states a type for its closing term, which is put at `{put}`"
+                "the closing term is at `{put}`, and the text states another type"
             ),
         }
     }

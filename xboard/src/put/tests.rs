@@ -101,7 +101,7 @@ fn core_text_that_states_another_type_for_its_term_is_refused_by_the_reader() {
 
     assert!(!answer.certifier_asked());
     assert!(
-        matches!(&answer, Answer::Stopped(Stop { at, reported, .. }) if at == "text" && reported.contains("states a type"))
+        matches!(&answer, Answer::Stopped(Stop { at, reported, .. }) if at == "text" && reported.contains("states another type"))
     );
 
     let stated = put(&[], &Proof::Module("0\n: /sys/Bool/False".to_string()));

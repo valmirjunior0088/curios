@@ -208,7 +208,7 @@ fn an_answer_short_of_a_witness_that_was_not_read_says_so() {
 fn an_entry_of_declarations_alone_is_refused_for_its_term_by_every_reader() {
     let root = project("termless-entry");
     write(&root, "app.crs", "pub def w : /std/Str = \"a\";\n");
-    let refusal = "a program closes with one term, the description it performs, and this text ends before one";
+    let refusal = "this text ends before one";
 
     let checked = curios(&root, &["check", "app.crs"], "");
     assert_eq!(checked.status.code(), Some(1));

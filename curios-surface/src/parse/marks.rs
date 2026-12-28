@@ -90,7 +90,7 @@ pub const DEFINITION_HAS_A_NAME: &[&str] = &[
 pub const BINDER_STATES_NO_USE_TYPE: &[&str] = &[
     "a `use` member is written `use _` here",
     "its type is the expected function type's to state",
-    "a function that must state one is a `def`, or a `let` with a telescope",
+    "to state it, write a `def`, or a `let` with its parameters",
 ];
 
 /// What refuses a term where a lambda's or a field sugar's parameter binds.
@@ -137,7 +137,8 @@ pub const CONCEPT_FIELD_TAKES_NO_IMPLICIT: &[&str] = &[
 /// What refuses a mark on a field of a tuple type.
 pub const TUPLE_FIELD_TAKES_NO_MARK: &[&str] = &[
     "a tuple type's field takes no mark",
-    "a hidden field is a structure's, `struct S: Type { n: Nat, @positive: Holds(0 < n) }`",
+    "a hidden field belongs to a structure",
+    "write `struct S: Type { n: Nat, @positive: Holds(0 < n) }`",
 ];
 
 /// What refuses a `use` member in a constructor pattern.

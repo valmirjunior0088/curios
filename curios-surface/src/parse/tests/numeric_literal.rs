@@ -40,9 +40,7 @@ fn integer_literals_are_polymorphic_num_lits() {
 fn a_numeral_with_a_dangling_dot_is_refused_by_the_rule() {
     let report = "5.".parse::<Term>().unwrap_err().format();
     assert!(
-        report.contains(
-            "a floating-point literal has a decimal point followed by at least one digit"
-        ),
+        report.contains("a floating-point literal has a digit after its `.`"),
         "reported {report}"
     );
     assert!(
@@ -58,9 +56,7 @@ fn a_decimal_with_nothing_before_its_dot_is_refused_by_the_rule() {
     for written in [".5", "-.5", "+.5e3"] {
         let report = written.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains(
-                "a floating-point literal has a digit before its decimal point, as `0.5` does"
-            ),
+            report.contains("a floating-point literal has a digit before its `.`, as `0.5` does"),
             "reported {report}"
         );
         assert!(
@@ -131,7 +127,7 @@ fn rejects_a_float_literal_that_overflows_to_infinity() {
     for malformed in ["1.0e", "1.0e-", "1.0e+-5", "1.0e5e5", "1.0e5.0"] {
         let report = malformed.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains("exponent is an optional sign and at least one digit"),
+            report.contains("an exponent is digits, with or without a sign"),
             "{malformed}: {report}"
         );
     }
@@ -187,7 +183,7 @@ fn the_non_finite_values_are_signed_literals() {
     for source in ["+inf.05", "+nan.0x", "-inf.0.1"] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains("an infinity is written `+inf.0` or `-inf.0`, and a NaN `+nan.0` or `-nan.0`\n│  nothing is glued after the `.0`"),
+            report.contains("an infinity is `+inf.0` or `-inf.0`, and a NaN `+nan.0` or `-nan.0`\n│  nothing is glued after the `.0`"),
             "{report}"
         );
         let whole = "^".repeat(source.len());

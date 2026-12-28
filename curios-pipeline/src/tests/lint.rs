@@ -315,7 +315,7 @@ pub def pick(n: Nat, s: Small(n)) -> Nat =>
     assert_eq!(
         over("| (3, no()) | (_, yes(_)) => needs(n)"),
         [format!(
-            "{told}\n  each alternative of an arm binds the same names: bind it in every one, or write this one as an arm of its own"
+            "{told}\n  the alternatives of an arm bind the same names\n  bind it in every one\n  or write this one as an arm of its own"
         )]
     );
     assert_eq!(
@@ -504,7 +504,7 @@ pub def greet() -> Io({}) =>
 fn an_action_bound_where_no_bang_stands_is_told_so() {
     let run = "run it with `!`, or delete it";
     let stranded =
-        "no `!` runs it here: delete it, or bind it in a function whose answer sequences it";
+        "no `!` runs it here, so delete it\n  or bind it in a function that answers an action";
 
     for (declared, tail, way_out) in [
         (
@@ -559,7 +559,7 @@ fn an_action_bound_where_no_bang_stands_is_told_so() {
 fn an_action_bound_in_a_region_of_a_variable_is_told_by_its_premises() {
     let run = "run it with `!`, or delete it";
     let stranded =
-        "no `!` runs it here: delete it, or bind it in a function whose answer sequences it";
+        "no `!` runs it here, so delete it\n  or bind it in a function that answers an action";
 
     for (premises, bound, way_out) in [
         (
@@ -711,7 +711,7 @@ pub def greet() -> Io({}) =>
     assert_eq!(
         lints_of(&unit),
         [
-            "unused-let: unused let\n  `read` is an action this program never runs\n  no `!` runs it here: delete it, or bind it in a function whose answer sequences it"
+            "unused-let: unused let\n  `read` is an action this program never runs\n  no `!` runs it here, so delete it\n  or bind it in a function that answers an action"
         ]
     );
 }

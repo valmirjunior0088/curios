@@ -91,7 +91,7 @@ fn a_form_missing_its_part_is_refused_by_naming_the_part() {
         ("(g(x + 1) => 2)", "a parameter is a name or a pattern"),
         (
             "induct Color : Type | red | green end\n0",
-            "a constructor is declared with its payload list",
+            "a constructor is declared with a payload list",
         ),
     ] {
         let report = refusal(source);
@@ -204,8 +204,7 @@ fn a_lambda_leaves_an_equals_past_it_to_its_reader() {
             "{source:?}: {report}"
         );
         assert!(
-            report
-                .contains("arguments are written in their parameters' order, without their names"),
+            report.contains("arguments are written in the parameters' order, without names"),
             "{source:?}: {report}"
         );
     }
@@ -225,7 +224,7 @@ fn a_match_left_open_shows_where_it_was_opened() {
     );
     assert!(
         report.contains(
-            "expected: the keyword `end`\n│  each `match` has an `end` of its own, and an `end` closes the last one open"
+            "expected: the keyword `end`\n│  each `match` has its own `end`, which closes the last one open"
         ),
         "{report}"
     );
@@ -286,7 +285,7 @@ fn a_text_of_declarations_alone_is_refused_for_the_term_a_program_closes_with() 
         let error = source.parse::<Entrypoint>().unwrap_err();
         let report = error.format();
         assert!(
-            report.contains("a program closes with one term, the description it performs, and this text ends before one")
+            report.contains("a program ends in one term, the description it performs\n│  this text ends before one")
                 && report.contains("declarations alone are a module"),
             "{source:?} reported {report}"
         );
@@ -324,17 +323,17 @@ fn a_refusal_stands_at_the_word_it_is_about() {
         (
             "induct V: (n: Nat) -> Type\n| a(): (0)\n| b()\n| c(): (1)\nend\n0",
             "b",
-            "case `b` of indexed inductive `V` must state its index target",
+            "a case of an indexed family states its index target",
         ),
         (
             "induct V: Type\n| a()\n| b(): (0)\n| c()\nend\n0",
             "b",
-            "case `b` states an index target, but inductive `V` declares no indices",
+            "the family `V` declares no indices",
         ),
         (
             "induct V: (n: Nat) -> Type\n| a(): (0, 1)\nend\n0",
             "a",
-            "states 2 index expression(s), but the head declares 1",
+            "indices its case `a` states: 2",
         ),
         (
             "use /a/match/b/{c}\n0",
@@ -349,7 +348,7 @@ fn a_refusal_stands_at_the_word_it_is_about() {
         (
             "match o | Option/some(n) => n | none() => 0 end",
             "Option/some",
-            "names its constructor bare: write `some`",
+            "write `some` rather than `Option/some`",
         ),
         (
             "struct P: Type { end : Nat }\n0",
@@ -368,7 +367,7 @@ fn a_refusal_stands_at_the_word_it_is_about() {
     assert!(
         error
             .format()
-            .contains("a declaration of Curios/Core is named by its absolute path"),
+            .contains("a declaration is named by its absolute path"),
         "{}",
         error.format()
     );

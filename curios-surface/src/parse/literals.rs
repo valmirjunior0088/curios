@@ -41,11 +41,11 @@ const MINUS_LEADS_A_LITERAL: &str =
     "expected a numeral past zero, `inf.0` or `nan.0` after the `-`";
 
 /// What a decimal with an `e` and no number behind it is told.
-const EXPONENT_IS_A_NUMBER: &str = "a floating-point literal's exponent is an optional sign and at least one digit, as in `1.0e-5`";
+const EXPONENT_IS_A_NUMBER: &str = "an exponent is digits, with or without a sign, as in `1.0e-5`";
 
 /// What a decimal with nothing before its dot is told.
 const NO_WHOLE_PART: &[&str] = &[
-    "a floating-point literal has a digit before its decimal point, as `0.5` does",
+    "a floating-point literal has a digit before its `.`, as `0.5` does",
     "`.5` is not one",
 ];
 
@@ -114,19 +114,23 @@ fn parse_num_lit<'a, D: Grammar>(sign: Sign) -> impl Parser<'a, Term<D>> {
 // `5.` refused by the rule, rather than read as the numeral `5` — or the name `5`, since a digit is an identifier character — with a `.` left over for the enclosing form to report as the token it did not expect. A dot followed by a digit is a float literal; anything else after a numeral's dot is nothing the grammar spells. Tried before the float and the numeral, which would read the digits and succeed, and it covers the dot alone.
 pub fn refuse_dangling_dot<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     take_while(|char: char| char.is_ascii_digit())
-            .flat_map(|digits| match digits.is_empty() {
-                true => fail("expected: a numeral").boxed(),
-                false => pure(()).boxed(),
-            })
-            .and_keep(mark)
-            .and_drop(take_exact("."))
-            .and_drop(not_ahead_digit)
-    .flat_map(|start| {
-        commit(fail_from(
-            &start,
-            &["a floating-point literal has a decimal point followed by at least one digit, as `5.0` does", "`5.` is not one"],
-        ))
-    }).parse(state)
+        .flat_map(|digits| match digits.is_empty() {
+            true => fail("expected: a numeral").boxed(),
+            false => pure(()).boxed(),
+        })
+        .and_keep(mark)
+        .and_drop(take_exact("."))
+        .and_drop(not_ahead_digit)
+        .flat_map(|start| {
+            commit(fail_from(
+                &start,
+                &[
+                    "a floating-point literal has a digit after its `.`, as `5.0` does",
+                    "`5.` is not one",
+                ],
+            ))
+        })
+        .parse(state)
 }
 
 // Succeeds, consuming nothing, when the input does not go on with a digit.
@@ -195,7 +199,7 @@ pub fn parse_nat_digits<'a>(state: ParserState<'a>) -> Parsed<'a, NatLiteral> {
 
 /// What an infinity or a NaN that goes on past its `.0` is told.
 const NON_FINITE_ENDS: &[&str] = &[
-    "an infinity is written `+inf.0` or `-inf.0`, and a NaN `+nan.0` or `-nan.0`",
+    "an infinity is `+inf.0` or `-inf.0`, and a NaN `+nan.0` or `-nan.0`",
     "nothing is glued after the `.0`",
 ];
 
@@ -363,34 +367,50 @@ fn parse_escape_tail<'a>(state: ParserState<'a>) -> Parsed<'a, String> {
 
 /// A raw newline inside a one-line string literal, a backslash before it or none, refused by name: the block form is the spelling for text that spans lines, and accepting the newline here would give one value two spellings for the formatter to choose between.
 fn refuse_line_break_in_string<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    mark().and_drop(take_exact("\n").or(take_exact("\\\n"))).flat_map(|start| {
-        commit(fail_from(
-            &start,
-            &["a string literal ends before its line does", "close it with `\"`", "or spell text that spans lines as a block string literal: `\"\"\"`, a newline, the lines, a newline and `\"\"\"`"],
-        ))
-    }).parse(state)
+    mark()
+        .and_drop(take_exact("\n").or(take_exact("\\\n")))
+        .flat_map(|start| {
+            commit(fail_from(
+                &start,
+                &[
+                    "a string literal ends before its line does",
+                    "close it with `\"`",
+                    "or write a block string, for text that spans lines",
+                    "its text stands on the lines between two `\"\"\"`",
+                ],
+            ))
+        })
+        .parse(state)
 }
 
 /// The braced Unicode escape both literal forms share: `\u{…}` with one to six hex digits naming a scalar — a surrogate, a value past `U+10FFFF`, an empty brace or a stray character is refused. It is tried only once `\u{` is read, so the brace is what reserves the form: in a string `\u` before anything else still stands for itself, and the only source this changes the meaning of is source that spelled `\u{` literally, which none did.
 ///
 /// `curios format` keeps the escape a program wrote. A term a report or a dump prints holds no spelling, so there a scalar prints as itself.
 fn parse_unicode_escape<'a>(state: ParserState<'a>) -> Parsed<'a, char> {
-    take_exact("u{").and_keep(commit(
-        take_while(|char: char| char.is_ascii_hexdigit())
-            .flat_map(|digits| {
-                // Two faults, two sentences: a reader who wrote four digits and is told to write one to six would count them again.
-                if !(1..=6).contains(&digits.len()) {
-                    return fail("\\u{...} takes one to six hex digits").boxed();
-                }
-                match u32::from_str_radix(digits, 16).ok().and_then(char::from_u32) {
-                    Some(char) => pure(char).boxed(),
-                    None => fail(format!(
-                        "\\u{{{digits}}} names no Unicode scalar: a surrogate, U+D800 through U+DFFF, or a value past U+10FFFF"
-                    )).boxed(),
-                }
-            })
-            .and_drop(take_exact("}")),
-    )).parse(state)
+    take_exact("u{")
+        .and_keep(commit(
+            take_while(|char: char| char.is_ascii_hexdigit())
+                .flat_map(|digits| {
+                    // Two faults, two sentences: a reader who wrote four digits and is told to write one to six would count them again.
+                    if !(1..=6).contains(&digits.len()) {
+                        return fail("\\u{...} takes one to six hex digits").boxed();
+                    }
+                    match u32::from_str_radix(digits, 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                    {
+                        Some(char) => pure(char).boxed(),
+                        None => fail(vec![
+                            format!("`\\u{{{digits}}}` names no character"),
+                            "U+D800 through U+DFFF are surrogates, and no characters".to_string(),
+                            "the last character is U+10FFFF".to_string(),
+                        ])
+                        .boxed(),
+                    }
+                })
+                .and_drop(take_exact("}")),
+        ))
+        .parse(state)
 }
 
 /// The text a literal's span covers, as it was written.
@@ -406,7 +426,7 @@ const QUOTED_RUN: &[&str] = &[
 
 /// What a quote right behind the opening one is refused with: it closes a literal that holds nothing, whether an empty string was meant or the quote itself.
 const CLOSED_BEFORE_ANY: &[&str] = &[
-    "a character literal holds one character, and this one is closed before any",
+    "a character literal holds one character, and this one holds none",
     "a single quote is written `'\\''`",
     "an empty string is written `\"\"`",
 ];
@@ -454,7 +474,7 @@ pub fn parse_char_value<'a>(state: ParserState<'a>) -> Parsed<'a, char> {
                 .or(parse_unicode_escape)
                 // The backslash discriminates the escape, so the fault is this one rather than the first alternative's tie at the same offset, and rather than the fallback below reading the backslash as an ordinary character.
                 .or(commit(fail(&[
-                    "a character escape is one of `\\n`, `\\t`, `\\r`, `\\\\`, `\\'` or `\\u{...}`",
+                    "a character escape is `\\n`, `\\t`, `\\r`, `\\\\`, `\\'` or `\\u{...}`",
                     "a lone backslash is written `'\\\\'`",
                 ]))),
         )
@@ -645,7 +665,7 @@ fn written_block(body: &str, shared: usize) -> String {
 }
 
 /// The value a block's pieces spell, under the rules `parse_block_string_literal` states, with the length of the indentation its lines share with its closer, or the refusal for a closer that shares its line with content.
-fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'static str> {
+fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'static [&'static str]> {
     // The physical lines, each with whether a backslash joined it to the next; the last is the closer's.
     let mut lines: Vec<(Vec<LinePiece<'_>>, bool)> = vec![(Vec::new(), false)];
     for piece in pieces {
@@ -664,9 +684,10 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
         [] => "",
         [LinePiece::Text(text)] if is_whitespace(text) => text,
         _ => {
-            return Err(
-                "a block string literal closes with a newline, its indentation and `\"\"\"`; three quotes inside it are spelled `\\\"\"\"`",
-            );
+            return Err(&[
+                "a block string closes with a newline, its indentation and `\"\"\"`",
+                "three quotes inside it are written `\\\"\"\"`",
+            ]);
         }
     };
 

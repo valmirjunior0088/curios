@@ -343,7 +343,7 @@ fn a_sort_cannot_name_a_binder() {
         let error = source.parse::<Module>().unwrap_err();
         assert!(
             error.format().contains(&format!(
-                "`{word}` is a sort wherever a term stands, so it cannot name a binder"
+                "a binder cannot be named `{word}`, which is always a sort"
             )),
             "{source}: {}",
             error.format()

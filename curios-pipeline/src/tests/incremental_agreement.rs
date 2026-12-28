@@ -528,7 +528,7 @@ pub def make() -> Outer({}) => Outer { inner = Inner { run = Io/pure(()) } };
     assert_eq!(
         lints_of(&whole),
         [
-            "unused-let: unused let\n  `dropped` is an action this program never runs\n  no `!` runs it here: delete it, or bind it in a function whose answer sequences it"
+            "unused-let: unused let\n  `dropped` is an action this program never runs\n  no `!` runs it here, so delete it\n  or bind it in a function that answers an action"
         ]
     );
     assert_eq!(lints_of(&over), lints_of(&whole));

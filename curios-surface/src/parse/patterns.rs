@@ -180,7 +180,7 @@ fn parse_struct_pattern_field<'a, D: Grammar>(
 
 /// What refuses a parameter written after a `let`'s name in other brackets than its list's.
 pub const PARAMETERS_SHARE_ONE_LIST: &[&str] = &[
-    "a definition's parameters stand in one parenthesized list after its name",
+    "a definition's parameters stand in one list, after its name",
     "an implicit parameter is marked `@` there, as in `(@A: Type, a: A)`",
 ];
 
@@ -422,13 +422,18 @@ fn refuse_sort_binder<'a, T: 'a>(state: ParserState<'a>) -> Parsed<'a, T> {
 pub fn parse_qualified_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    placed(parse_qualified_name).and_drop(not_ahead("{")).flat_map(|(span, name)| {
-        commit(fail_at(&span, format!(
-            "a constructor pattern names its constructor bare: write `{}` rather than `{}`, since the scrutinee's type supplies the namespace",
-            name.last(),
-            name.join(),
-        )))
-    }).parse(state)
+    placed(parse_qualified_name)
+        .and_drop(not_ahead("{"))
+        .flat_map(|(span, name)| {
+            commit(fail_at(
+                &span,
+                vec![
+                    "a pattern names a constructor without its path".to_string(),
+                    format!("write `{}` rather than `{}`", name.last(), name.join()),
+                ],
+            ))
+        })
+        .parse(state)
 }
 
 // A nested `Bool` leaf: `true` or `false`. Tried before the binder that ends `parse_match_pattern_inner`, which refuses a reserved word.
@@ -492,7 +497,10 @@ fn refuse_misread_successor<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
                     match (!spaced || after.is_empty(), numeral) {
                         (true, _) => commit(fail_from(
                             &start,
-                            &["a successor pattern takes whitespace on both sides of its `+`, as in `p + 1`", "`p+1` is the binder `p` followed by the literal `+1`"],
+                            &[
+                                "a successor pattern has whitespace around its `+`, as in `p + 1`",
+                                "`p+1` is the binder `p` followed by the literal `+1`",
+                            ],
                         ))
                         .boxed(),
                         // A spaced step the successor form did not take failed past it, where that refusal stands.
@@ -501,7 +509,10 @@ fn refuse_misread_successor<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
                         }
                         (false, Some(_)) => commit(fail_from(
                             &step,
-                            &["a successor pattern takes a step of one or more, as in `p + 2`", "`p + 0` is the binder `p`"],
+                            &[
+                                "a successor pattern takes a step of one or more, as in `p + 2`",
+                                "`p + 0` is the binder `p`",
+                            ],
                         ))
                         .boxed(),
                         (false, None) => commit(fail_from(
@@ -551,9 +562,11 @@ fn parse_numeral_match_pattern<'a, D: Grammar>(
             Subterm::NumLit(numeral) => pure(MatchPattern::Numeral(numeral.clone())).boxed(),
             _ => commit(fail_from(
                 &start,
-                vec![
-                    "a floating-point literal is no pattern: a pattern tests identity, which tells `+0.0` from `-0.0` and one NaN from another".to_string(),
-                    "bind the value and test it in a guard, by the comparison you mean: IEEE equality or the same bit pattern".to_string(),
+                &[
+                    "a floating-point literal is no pattern",
+                    "bind the value and test it in a guard: `| x, x == 0.5 => …`",
+                    "`==` compares as IEEE does",
+                    "a NaN is equal to nothing",
                 ],
             ))
             .boxed(),

@@ -442,9 +442,7 @@ fn keyed_read<K: Ord>(
         let spelled = written.written();
         let Some(value) = key(written) else {
             return Err(ReadError::at(
-                Refusal::Malformed(
-                    "a dispatch's keys, each unsigned for a natural or each signed for an integer",
-                ),
+                Refusal::Malformed("unsigned keys for a natural, signed ones for an integer"),
                 keyed[at].body.span(),
             ));
         };

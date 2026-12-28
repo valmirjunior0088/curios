@@ -182,7 +182,7 @@ fn matrix_match_nat_succ_pattern_requires_spaces_around_plus() {
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains("a successor pattern takes whitespace on both sides of its `+`"),
+            report.contains("a successor pattern has whitespace around its `+`"),
             "{source:?} reported {report}"
         );
         assert!(
@@ -245,7 +245,7 @@ fn a_qualified_constructor_pattern_is_refused_by_name() {
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains("names its constructor bare"),
+            report.contains("a pattern names a constructor without its path"),
             "{source:?} reported {report}"
         );
     }
@@ -283,7 +283,7 @@ fn a_floating_point_pattern_is_refused_by_name_where_it_starts() {
             "{source:?} reported {report}"
         );
         assert!(
-            report.contains("bind the value and test it in a guard, by the comparison you mean"),
+            report.contains("bind the value and test it in a guard"),
             "{source:?} reported {report}"
         );
         let column = source.find(literal).expect("the literal is written") + 1;

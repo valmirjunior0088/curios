@@ -591,8 +591,10 @@ impl Entrypoint {
 
 /// What refuses a program whose declarations close its text, with no term after them: the rule, as the refusals of what stands past a program's final term state theirs, and where declarations alone belong.
 const PROGRAM_ENDS_BEFORE_ITS_TERM: &[&str] = &[
-    "a program closes with one term, the description it performs, and this text ends before one",
-    "declarations alone are a module, which a `mod` line or a package's `lib.crs` declares",
+    "a program ends in one term, the description it performs",
+    "this text ends before one",
+    "declarations alone are a module",
+    "a `mod` line declares one, and so does a package's `lib.crs`",
 ];
 
 /// The term `items` close with, and the end of the program past it: a program's whole tail.

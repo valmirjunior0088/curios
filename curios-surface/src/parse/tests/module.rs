@@ -457,8 +457,8 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
             "{source:?} reported {report}"
         );
         assert!(
-            report.contains("what stands above it still owes a term")
-                && report.contains("a declaration is written `def`"),
+            report.contains("what stands above it still needs a term to end in")
+                && report.contains("write it `def`"),
             "{source:?} reported {report}"
         );
         assert!(!report.contains("obtained"), "{source:?} reported {report}");
@@ -481,7 +481,7 @@ fn a_text_that_ends_on_a_let_is_told_why_a_term_is_due() {
         let report = source.parse::<Entrypoint>().unwrap_err().format();
         assert!(
             report.contains("obtained: the end of the file\n│  expected: a term")
-                && report.contains("a declaration is written `def`"),
+                && report.contains("write it `def`"),
             "{source:?} reported {report}"
         );
     }
@@ -497,7 +497,7 @@ fn a_text_that_ends_on_a_let_is_told_why_a_term_is_due() {
         assert!(
             report.contains(&format!("obtained: `{obtained}`\n│  expected: a term"))
                 && report.contains("never in a `let`")
-                && !report.contains("written `def`"),
+                && !report.contains("write it `def`"),
             "{source:?} reported {report}"
         );
     }
@@ -591,11 +591,11 @@ fn what_stands_past_a_programs_final_term_is_refused_as_what_it_is() {
         let error = source.parse::<Entrypoint>().unwrap_err();
         let report = error.format();
         assert!(
-            report.contains("a program closes with one term") && report.contains(said),
+            report.contains("a program ends in one term") && report.contains(said),
             "{source:?} reported {report}"
         );
         assert!(
-            report.contains("`let () = …!;` for one that yields `{}`"),
+            report.contains("an action that answers `{}` runs before it as `let () = …!;`"),
             "{source:?} reported {report}"
         );
         assert_eq!(
@@ -610,7 +610,7 @@ fn what_stands_past_a_programs_final_term_is_refused_as_what_it_is() {
         .unwrap_err()
         .format();
     assert!(
-        documented.contains("immediately precedes what it documents"),
+        documented.contains("stands right above what it documents"),
         "{documented}"
     );
 

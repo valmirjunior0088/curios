@@ -354,7 +354,7 @@ fn an_induct_cases_target_that_fails_to_read_is_reported_where_it_fails() {
     let error = source.parse::<Module>().unwrap_err();
     assert!(
         error.format().contains("two terms stand side by side")
-            && !error.format().contains("must state its index target"),
+            && !error.format().contains("states its index target"),
         "{}",
         error.format()
     );
@@ -377,7 +377,7 @@ fn an_induct_case_with_no_payload_list_reports_where_the_list_is_missing() {
         assert!(
             error
                 .format()
-                .contains("a constructor is declared with its payload list"),
+                .contains("a constructor is declared with a payload list"),
             "{source}: {}",
             error.format()
         );

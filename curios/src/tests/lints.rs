@@ -350,7 +350,7 @@ print("1")
         prints: "1",
     },
     Row {
-        told: "used wildcard\n  a proof the compiler wrote reads what this `_` binds\n  give it a name: `_` says that nothing reads it\n  each alternative of an arm binds the same names: bind it in every one, or write this one as an arm of its own",
+        told: "used wildcard\n  a proof the compiler wrote reads what this `_` binds\n  give it a name: `_` says that nothing reads it\n  the alternatives of an arm bind the same names\n  bind it in every one\n  or write this one as an arm of its own",
         program: |text| {
             fill!(
                 r#"use /std/{Nat, print}
