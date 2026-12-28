@@ -590,15 +590,12 @@ fn check_cases(
             default,
             stated,
         } => {
-            let Some(family) = family else {
-                return Err(Error::Unclassified(scrutinee.typed.clone()));
-            };
-            if *named != family.name {
-                return Err(Error::ForeignFamily {
+            let family = family
+                .filter(|family| *named == family.name)
+                .ok_or_else(|| Error::ForeignFamily {
                     named: *named,
-                    family: family.name,
-                });
-            }
+                    scrutinee: scrutinee_type.clone(),
+                })?;
             // The instance a match states is held to the type its scrutinee was inferred at, and typed, so that a call in it is one this check graded: reduction reads the payload of the one arm off it and looks no binder up ([`unread_payload`](super::unread_payload)). It is held to a proposition too, since a match that states one reads nothing of its scrutinee where it is closed, which is the step irrelevance licenses of a proof, any two being one, and nothing licenses of a value.
             if let Some(stated) = stated {
                 let family_type: Term = Subterm::InductType(family.clone()).into();
@@ -644,9 +641,7 @@ fn check_cases(
             false_case,
             true_case,
         } => {
-            if !matches!(&**scrutinee_type, Subterm::Intrinsic(Intrinsic::BoolType)) {
-                return Err(Error::Unclassified(scrutinee_type.clone()));
-            }
+            over_carrier(scrutinee_type, Term::intrinsic(Intrinsic::BoolType))?;
 
             at(
                 certifier,
@@ -657,9 +652,7 @@ fn check_cases(
         }
 
         Cases::Switch { keys, default } => {
-            if *scrutinee_type != keys.carrier() {
-                return Err(Error::Unclassified(scrutinee_type.clone()));
-            }
+            over_carrier(scrutinee_type, keys.carrier())?;
 
             for (literal, body) in keys.literals() {
                 at(certifier, literal, body)?;
@@ -682,6 +675,17 @@ fn check_cases(
     }
 }
 
+/// Hold a scrutinee's type to `carrier`, the type the cases of its match are values of.
+fn over_carrier(scrutinee_type: &Term, carrier: Term) -> Result<(), Error> {
+    match *scrutinee_type == carrier {
+        true => Ok(()),
+        false => Err(Error::Mismatch {
+            inferred: Box::new(scrutinee_type.clone()),
+            expected: Box::new(carrier),
+        }),
+    }
+}
+
 /// The free-monoid arm rule: the identity arm inhabits the result at the carrier's empty value, and the cons arm, under a peeled generator and a tail, inhabits it at one generator prepended to the tail; each is checked as every other arm is, at its case value with the scrutinee standing refined to it (`at`). The case values are spelled exactly as elaboration spelled them (`pred + 1`, the singleton-concat for `List`, the append-to-empty singleton for `Bytes`, whose packed literals cannot hold a symbolic atom), and conversion's free-monoid peel is what makes those spellings and reduction's forms one normal form.
 ///
 /// The carrier's own element type must agree with the scrutinee's: the arms are typed against the carrier's copy, and a value flowing through the match carries the scrutinee's, so a disagreement would type the arms at one type and run them at another.
@@ -697,9 +701,7 @@ fn check_free_monoid(
             empty_case,
             cons_case,
         } => {
-            if !matches!(&**scrutinee_type, Subterm::Intrinsic(Intrinsic::NatType)) {
-                return Err(Error::Unclassified(scrutinee_type.clone()));
-            }
+            over_carrier(scrutinee_type, Term::intrinsic(Intrinsic::NatType))?;
 
             let rest = certifier.fresh(cons_case.first_hint());
 
@@ -716,7 +718,10 @@ fn check_free_monoid(
             cons_case,
         } => {
             let Subterm::Intrinsic(Intrinsic::ListType(scrutinee_elem)) = &**scrutinee_type else {
-                return Err(Error::Unclassified(scrutinee_type.clone()));
+                return Err(Error::Mismatch {
+                    inferred: Box::new(scrutinee_type.clone()),
+                    expected: Box::new(Term::intrinsic(Intrinsic::ListType(elem.clone()))),
+                });
             };
             // The element type a split states is typed before it is held to its scrutinee's, as a stated instance is: a type is accepted by typing it, and a call in it is one this check grades.
             infer_type(certifier, elem)?;
@@ -743,9 +748,7 @@ fn check_free_monoid(
             empty_case,
             cons_case,
         } => {
-            if !matches!(&**scrutinee_type, Subterm::Intrinsic(Intrinsic::BytesType)) {
-                return Err(Error::Unclassified(scrutinee_type.clone()));
-            }
+            over_carrier(scrutinee_type, Term::intrinsic(Intrinsic::BytesType))?;
 
             let (first, rest) = (
                 certifier.fresh(cons_case.first_hint()),

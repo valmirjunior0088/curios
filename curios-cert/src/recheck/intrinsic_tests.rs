@@ -144,7 +144,7 @@ foreign /gone(@A: Prop) -> A;
 /matched(/gone(@#{node = InductType} /std/Bool/False()))
 "#;
 
-// `Io` has no eliminator: its scrutinee is no family's occurrence and no `Bool`, so each case form refuses it as unclassified, and a projection finds no components in it. `curios`'s `tests::rules::effect` puts the program to the elaborator under this name.
+// `Io` has no eliminator: its scrutinee is a value of no family and no `Bool`, so each case form refuses it for the type it is, and a projection finds no components in it. `curios`'s `tests::rules::effect` puts the program to the elaborator under this name.
 #[test]
 fn a_description_is_taken_apart_by_no_elimination() {
     let verdicts = core_text_refusals(&fill!(
@@ -159,7 +159,10 @@ fn a_description_is_taken_apart_by_no_elimination() {
     };
 
     assert!(
-        refused("matched", |error| matches!(error, Error::Unclassified(_))),
+        refused("matched", |error| matches!(
+            error,
+            Error::ForeignFamily { .. }
+        )),
         "{verdicts:?}"
     );
     assert!(
@@ -167,7 +170,7 @@ fn a_description_is_taken_apart_by_no_elimination() {
         "{verdicts:?}"
     );
     assert!(
-        refused("split", |error| matches!(error, Error::Unclassified(_))),
+        refused("split", |error| matches!(error, Error::Mismatch { .. })),
         "{verdicts:?}"
     );
 }

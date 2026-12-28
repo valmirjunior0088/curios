@@ -194,8 +194,8 @@ pub enum Error {
     MissingArm { family: Global, tag: Atom },
     /// A value of a case, or an arm of an elimination, at a tag its family does not declare: the family is held, and has no case of that name.
     UndeclaredCase { family: Global, tag: Atom },
-    /// A match naming a family its scrutinee is no value of: what a reading with no types reads the arms' payloads off is the family the match names, so it is held to the one the scrutinee's type states.
-    ForeignFamily { named: Global, family: Global },
+    /// A match naming a family its scrutinee is no value of: what a reading with no types reads the arms' payloads off is the family the match names, so it is held to the one the scrutinee's type states. `scrutinee` is that type, of another family or of none.
+    ForeignFamily { named: Global, scrutinee: Term },
     /// A match stating the instance it eliminates over a family that is no proposition: a match that states one reads nothing of its closed scrutinee, which irrelevance licenses of a proof, any two being one, and nothing licenses of a value, so a stated instance stands on a proposition alone.
     StatedOverData { family: Global },
     /// A match that takes a proposition into data and is not one arm at a stated instance of the family it eliminates: it would be taken by its scrutinee's value, a proof irrelevance lets another stand in for, so a match into data states the instance it fires on.
@@ -494,12 +494,14 @@ impl fmt::Display for Displayed<'_> {
                 "`{}` declares no case `{tag}`",
                 family.faithful()
             ),
-            Error::ForeignFamily { named, family } => write!(
-                formatter,
-                "a match names `{}`, and its scrutinee is a value of `{}`",
-                named.faithful(),
-                family.faithful()
-            ),
+            Error::ForeignFamily { named, scrutinee } => {
+                let scrutinee = notation.term(scrutinee);
+                write!(
+                    formatter,
+                    "a match names `{}`, and its scrutinee is a value of `{scrutinee}`",
+                    named.faithful()
+                )
+            }
             Error::StatedOverData { family } => write!(
                 formatter,
                 "a match states the instance it eliminates over `{}`, which is no proposition",

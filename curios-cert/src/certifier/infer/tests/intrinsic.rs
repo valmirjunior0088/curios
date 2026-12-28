@@ -138,7 +138,10 @@ fn a_boolean_elimination_requires_a_boolean_scrutinee() {
             &mut certifier,
             &term("#{goal = #NatType} match 0 | false => 1 | true => 2 end")
         ),
-        Err(Error::Unclassified(term("#NatType"))),
+        Err(Error::Mismatch {
+            inferred: Box::new(term("#NatType")),
+            expected: Box::new(term("#BoolType"))
+        }),
         "the certifier typed a boolean elimination of a `Nat`",
     );
 }
@@ -153,7 +156,10 @@ fn a_dispatch_requires_a_natural_scrutinee() {
             &mut certifier,
             &term("#{goal = #NatType} match true | 0 => 1 | _ => 2 end")
         ),
-        Err(Error::Unclassified(term("#BoolType"))),
+        Err(Error::Mismatch {
+            inferred: Box::new(term("#BoolType")),
+            expected: Box::new(term("#NatType"))
+        }),
         "the certifier typed a `Nat` dispatch on a `Bool`",
     );
 }
@@ -168,15 +174,16 @@ const FORMS: &str = "pair.0, #{field = Struct(/Boxed, 0)} record.0, #{goal = #Na
 #[test]
 fn a_description_and_a_box_are_taken_apart_by_nothing() {
     let no_components: fn(&Error) -> bool = |error| matches!(error, Error::NotATuple(_));
-    let no_family: fn(&Error) -> bool = |error| matches!(error, Error::Unclassified(_));
+    let no_family: fn(&Error) -> bool = |error| matches!(error, Error::ForeignFamily { .. });
+    let no_carrier: fn(&Error) -> bool = |error| matches!(error, Error::Mismatch { .. });
     let names = [
         ("a tuple's projection", no_components),
         ("a record's projection", no_components),
         ("a match on an empty family", no_family),
-        ("a boolean elimination", no_family),
-        ("a dispatch", no_family),
-        ("a natural-number fold", no_family),
-        ("a list fold", no_family),
+        ("a boolean elimination", no_carrier),
+        ("a dispatch", no_carrier),
+        ("a natural-number fold", no_carrier),
+        ("a list fold", no_carrier),
     ];
 
     // Each form over a value held at `wrap` over what it carries, with the refusal it meets where the wrapper is a carrier.

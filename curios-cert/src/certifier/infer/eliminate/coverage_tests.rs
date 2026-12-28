@@ -246,7 +246,7 @@ fn a_match_naming_a_family_its_scrutinee_is_no_value_of_is_refused() {
         over("B"),
         Err(Error::ForeignFamily {
             named: Global::Authored(Qualifier::from(["B"])),
-            family: Global::Authored(Qualifier::from(["A"])),
+            scrutinee: term(&family_at("A", "")),
         })
     );
 }

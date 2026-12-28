@@ -794,7 +794,7 @@ fn a_family_instantiated_at_a_loop_ties_no_knot() {
         verdicts
             .iter()
             .any(|verdict| verdict.name == Some(global("delta"))
-                && matches!(verdict.error, Error::Unclassified(_))),
+                && matches!(verdict.error, Error::ForeignFamily { .. })),
         "{verdicts:?}"
     );
 }
