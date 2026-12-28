@@ -17,16 +17,27 @@ pub enum Sought {
     Guess,
 }
 
+/// What two terms are met as in a question asked with spines held: the answer remembered of a pair is of the one or of the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Met {
+    /// Two arguments, or two operands, in one place: they agree where they convert.
+    Arguments,
+    /// Two calls of one head, or two of one operation: they agree where their arguments do. Two that do not may convert all the same.
+    Calls,
+}
+
 /// A question asked with spines held.
 ///
-/// **Its memory opens and closes with it.** What two calls come to with spines held is one answer among several, which conversion gives nowhere else, so the elaborator's own table of comparisons neither files a pair a metavariable stands in nor answers one ([`Context::remember_same`](crate::Context::remember_same)). A question for an agreement asks one pair of arguments many times, since an argument is met again inside the body it is handed to, and a pair that did not agree is answered from here until something in it is solved, which spells it otherwise.
+/// **Its memory opens and closes with it.** What two calls come to with spines held is one answer among several, which conversion gives nowhere else, so the elaborator's own table of comparisons neither files a pair a metavariable stands in nor answers one ([`Context::remember_same`](crate::Context::remember_same)). A question for an agreement asks one pair of arguments many times, since an argument is met again inside the body it is handed to, and a pair that did not agree is answered from here until something in it is solved, which spells it otherwise. Two calls are remembered as their arguments are: two that differ in one argument alone may agree in another only after a long comparison, whose answer goes with them, and what they unfold to poses that argument again. Unremembered, each call around it would double what it costs, as it still does where each call is met with other of its metavariables solved, a pair spelled otherwise each time.
 #[derive(Debug)]
 pub struct HeldSpines {
     sought: Sought,
     /// Whether what is solved now is a step's proposal ([`HeldSpines::proposes`]).
     proposes: bool,
     /// The pairs of arguments that did not agree, each spelled with what was solved as it was asked, beside where that answer stands.
-    disagreed: HashMap<Keyed<Conversion>, Converted>,
+    arguments: HashMap<Keyed<Conversion>, Converted>,
+    /// The pairs of calls whose arguments did not, spelled alike.
+    calls: HashMap<Keyed<Conversion>, Converted>,
 }
 
 impl HeldSpines {
@@ -34,7 +45,8 @@ impl HeldSpines {
         Self {
             sought,
             proposes: false,
-            disagreed: HashMap::new(),
+            arguments: HashMap::new(),
+            calls: HashMap::new(),
         }
     }
 
@@ -52,12 +64,23 @@ impl HeldSpines {
         self.sought
     }
 
-    /// The answer remembered of a pair that did not agree, which stands where its binders and the pairs it unfolded let it.
-    pub fn disagreement(&self, conversion: &Keyed<Conversion>) -> Option<&Converted> {
-        self.disagreed.get(conversion)
+    /// The answer remembered of a pair that did not agree as what it was `met` as, which stands where its binders and the pairs it unfolded let it.
+    pub fn disagreement(&self, met: Met, conversion: &Keyed<Conversion>) -> Option<&Converted> {
+        match met {
+            Met::Arguments => self.arguments.get(conversion),
+            Met::Calls => self.calls.get(conversion),
+        }
     }
 
-    pub fn note_disagreement(&mut self, conversion: Keyed<Conversion>, converted: Converted) {
-        self.disagreed.insert(conversion, converted);
+    pub fn note_disagreement(
+        &mut self,
+        met: Met,
+        conversion: Keyed<Conversion>,
+        converted: Converted,
+    ) {
+        match met {
+            Met::Arguments => self.arguments.insert(conversion, converted),
+            Met::Calls => self.calls.insert(conversion, converted),
+        };
     }
 }

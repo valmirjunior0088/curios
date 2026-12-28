@@ -5,7 +5,7 @@
 //! **Which term awaits a metavariable is kept here, and written at three doors.** A term that reads its parts against types holding metavariables awaits them until it has read them all ([`Solutions::enter_awaiting`]): a metavariable is awaited from its birth by the term being read, and the relation moves only where a link is made — a committed solution holds what it mentions to what it solves, a parked problem holds together what it watches ([`Solutions::birth`], [`Solutions::solve`], [`Solutions::park`]). What links hold together is a class ([`Held`]), joined where the link is made and awaited whole by the outermost standing term that awaited any of it, so a chain of links holds its ends: a numeral under two calls waits for the outer one, which no one link says of it. A term that has completed awaits nothing, which a reader sees without a pass: the record stays and the term no longer stands. So whether a choice may still be informed by what encloses it is read off the metavariable's class, and no pass over the store answers it.
 
 use {
-    super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines, Sought},
+    super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines, Met, Sought},
     crate::{
         DeadArm, Expectation, Problem, QualityMark, Refusal, TupleLiteral, Unreached, tuple_literal,
     },
@@ -1573,12 +1573,17 @@ impl Solutions {
             .set_proposes(proposes)
     }
 
-    /// Remember, for the question asked with spines held, that `conversion` did not agree.
-    pub fn note_disagreement(&mut self, conversion: Keyed<Conversion>, converted: Converted) {
+    /// Remember, for the question asked with spines held, that `conversion` did not agree as what it was `met` as.
+    pub fn note_disagreement(
+        &mut self,
+        met: Met,
+        conversion: Keyed<Conversion>,
+        converted: Converted,
+    ) {
         self.holding
             .as_mut()
             .expect("a disagreement is met inside the question it is remembered for")
-            .note_disagreement(conversion, converted);
+            .note_disagreement(met, conversion, converted);
     }
 
     /// Whether a completing term seeks whatever a conversion it awaits would solve, and so takes the answers that nothing the program writes states: an operation's operands compared in their places, an application of a metavariable imitated, two metavariables made one. Two calls that agree hold none of these inside them, since a part not read yet may state another.

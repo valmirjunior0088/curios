@@ -6,10 +6,10 @@
 
 use {
     super::{
-        Binders, Convert, Outcome, Pairs, Problem, apply_param_types, argument_by,
-        argument_converts,
+        Binders, Convert, Outcome, Pairs, Problem, Relation, apply_param_types, argument_by,
+        argument_converts, asked_once,
     },
-    crate::{Context, applied_head, reduce_forced, stepped},
+    crate::{Context, Conversion, Met, applied_head, reduce_forced, stepped},
     curios_analysis::{By, Obligation, WeakHeadHost, member_named, step_let, written_congruence},
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -217,7 +217,7 @@ fn at_steps<'t>(
         .filter_map(move |(down, this)| Some((this, those.get(steps - down)?)))
 }
 
-/// What two forms agree on where they are calls of one head, compared along the whole of their path, or one operation as it is written ([`written_congruence`]). [`Arguments::Differ`] where they are neither.
+/// What two forms agree on where they are calls of one head, compared along the whole of their path, or one operation as it is written ([`written_congruence`]). [`Arguments::Differ`] where they are neither, and where the question has asked the two before and they did not agree ([`asked_once`]): a form is met again under each call it stands in.
 fn forms_agree(
     context: &mut Context,
     binders: &Binders,
@@ -225,25 +225,48 @@ fn forms_agree(
     this: &Term,
     that: &Term,
 ) -> Result<Arguments, ReduceError> {
-    if let (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) = (&**this, &**that) {
-        let Some(operands) = written_congruence(this, that) else {
-            return Ok(Arguments::Differ);
-        };
-        let parts = Parts {
-            paired: operands
-                .into_iter()
-                .map(|Obligation { by, this, that }| (by, this, that))
-                .collect(),
-            past_slot: false,
-        };
+    let operands = match (&**this, &**that) {
+        (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
+            let Some(operands) = written_congruence(this, that) else {
+                return Ok(Arguments::Differ);
+            };
+            Some(operands)
+        }
+        _ if one_head(this, that) => None,
+        _ => return Ok(Arguments::Differ),
+    };
 
-        return parts.agree(context, binders, pairs);
-    }
-    if !one_head(this, that) {
-        return Ok(Arguments::Differ);
-    }
+    let conversion = Conversion {
+        by: By::Structure,
+        this: this.clone(),
+        that: that.clone(),
+        relation: Relation::Equal,
+    };
+    let mut arguments = Arguments::Differ;
+    asked_once(
+        context,
+        binders,
+        pairs,
+        Met::Calls,
+        conversion,
+        |context, _| {
+            arguments = match operands {
+                Some(operands) => Parts {
+                    paired: operands
+                        .into_iter()
+                        .map(|Obligation { by, this, that }| (by, this, that))
+                        .collect(),
+                    past_slot: false,
+                }
+                .agree(context, binders, pairs)?,
+                None => path_agrees(context, binders, pairs, this, that)?,
+            };
 
-    path_agrees(context, binders, pairs, this, that)
+            Ok(Some(arguments != Arguments::Differ))
+        },
+    )?;
+
+    Ok(arguments)
 }
 
 /// Whether `call` applies a definition's name, and no field of what one answers.

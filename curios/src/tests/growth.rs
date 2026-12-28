@@ -468,6 +468,45 @@ fn range_guards(size: usize) -> String {
     )
 }
 
+/// A premise of `size` calls of `drops`, each the second argument of the one around it, handed to a lemma whose own premise is those calls over its implicits. `drops` answers its second argument alone, so the two are one where `through`'s calls at the foot of them are, whatever its `firsts` and its `lasts` say, each as the lemma writes it and as it is used.
+fn nested_premise(size: usize, firsts: [&str; 2], lasts: [&str; 2]) -> String {
+    let [lemma, used] = [("through(f, e)", 0), ("through(g, c)", 1)].map(|(foot, side)| {
+        (0..size).fold(foot.to_string(), |inner, _| {
+            format!("drops({}, {inner}, {})", firsts[side], lasts[side])
+        })
+    });
+    fill!(
+        r#"
+        use /std/{Bool, print}
+        use /std/Bool/{Holds}
+        let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
+        let answers(b: Bool) -> Bool => b;
+        let drops(_a: Bool, b: Bool, _d: Bool) -> Bool => answers(b);
+        let lemma(@e: Bool, @f: (Bool) -> Bool, p: Holds(${lemma})) -> Bool => f(e);
+        let used(g: (Bool) -> Bool, c: Bool, d: Bool, p: Holds(${used})) -> Bool => lemma(p);
+        print("ok")
+        "#,
+        lemma,
+        used,
+    )
+}
+
+/// Two calls that did not agree are answered from what was remembered where they are met again spelled alike, so a premise whose calls differ in an argument they take no notice of gives a lemma its implicits off the foot of sixteen. The argument beside the nest waits or solves at once, and the last is refused as it is written or by what the nest has solved. Met with other of its metavariables solved, a call is spelled otherwise, and is asked again.
+#[test]
+fn two_calls_met_again_as_they_were_spelled_are_not_asked_again() {
+    for (firsts, lasts) in [
+        (["f(e)", "g(c)"], ["false", "true"]),
+        (["e", "c"], ["false", "true"]),
+        (["f(e)", "g(c)"], ["e", "d"]),
+    ] {
+        assert_eq!(
+            elaborates(&nested_premise(16, firsts, lasts)),
+            Ok(()),
+            "{firsts:?}, {lasts:?}"
+        );
+    }
+}
+
 /// A guard's operators put nothing to the guards above it: a classifier of a hundred and sixty ranges, whose arms claim nothing, elaborates within a hundred thousand units. Each `<=` and `&&` resolves its witness at a goal that names no local once its metavariable is read, which no guard's equation says anything of.
 #[test]
 fn a_guards_operators_put_nothing_to_the_guards_above_it() {

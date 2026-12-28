@@ -3,8 +3,8 @@
 use {
     super::{Bracket, HeldSpines, MetaKind},
     crate::{
-        AwaitId, Context, Conversion, Converted, Error, HeldFrames, ParkedChoice, ParkedConversion,
-        ParkedProblem, ParkedWork, ReaderScope, Scoped, ShapedLiteral, Sought,
+        AwaitId, Context, Conversion, Converted, Error, HeldFrames, Met, ParkedChoice,
+        ParkedConversion, ParkedProblem, ParkedWork, ReaderScope, Scoped, ShapedLiteral, Sought,
     },
     curios_common::Keyed,
     curios_core::{
@@ -398,24 +398,29 @@ impl<'s> Context<'s> {
     }
 
     /// [`HeldSpines::disagreement`](super::HeldSpines::disagreement), in the question asked with spines held where there is one.
-    pub(crate) fn disagreement(&self, conversion: &Keyed<Conversion>) -> Option<&Converted> {
+    pub(crate) fn disagreement(
+        &self,
+        met: Met,
+        conversion: &Keyed<Conversion>,
+    ) -> Option<&Converted> {
         self.underway
             .attempt
             .solutions
             .held_spines()?
-            .disagreement(conversion)
+            .disagreement(met, conversion)
     }
 
     /// [`Solutions::note_disagreement`](super::Solutions::note_disagreement).
     pub(crate) fn note_disagreement(
         &mut self,
+        met: Met,
         conversion: Keyed<Conversion>,
         converted: Converted,
     ) {
         self.underway
             .attempt
             .solutions
-            .note_disagreement(conversion, converted);
+            .note_disagreement(met, conversion, converted);
     }
 
     /// Run `work`, a conversion a completing term awaits asked again for what is `sought` of it, with spines held: two calls of one head met in it agree where their arguments can be made to, by whatever that solves, and an application of an unsolved metavariable is imitated ([`Context::imitates`]).

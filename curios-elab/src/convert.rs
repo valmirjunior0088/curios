@@ -38,7 +38,7 @@ mod tests;
 use {
     super::{Context, applied_head, check, kept_unfolding, normalize_past, reduce, reduce_forced},
     crate::{
-        Applied, Conversion, Converted, Error, FunctionAsked, HeldFrames, Occurrence, Scoped,
+        Applied, Conversion, Converted, Error, FunctionAsked, HeldFrames, Met, Occurrence, Scoped,
         Sought, Stated, function_stated, last_arguments, locals_outside_spines, metavar_origins,
         metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
@@ -542,7 +542,7 @@ fn stands(
         && !held(pairs, &converted.unfolded)
 }
 
-/// Whether an argument of one call converts with the argument in its place in another, by whatever that solves. `None` where the pair waits, which one beside it may still answer. In a question asked with spines held, a pair that did not is not asked again until something in it is solved ([`HeldSpines`](crate::HeldSpines)): an argument is met again inside the body it is handed to, at every step two calls are unfolded.
+/// Whether an argument of one call converts with the argument in its place in another, by whatever that solves. `None` where the pair waits, which one beside it may still answer. In a question asked with spines held, a pair that did not is not asked again ([`asked_once`]): an argument is met again inside the body it is handed to, at every step two calls are unfolded.
 fn argument_converts(
     context: &mut Context,
     binders: &Binders,
@@ -557,18 +557,47 @@ fn argument_converts(
         )?));
     }
 
+    let conversion = Conversion {
+        by: by.clone(),
+        this: this.clone(),
+        that: that.clone(),
+        relation: Relation::Equal,
+    };
+    asked_once(
+        context,
+        binders,
+        pairs,
+        Met::Arguments,
+        conversion,
+        |context, Conversion { by, this, that, .. }| {
+            Ok(answered(&convert_under(
+                context, binders, pairs, by, this, that,
+            )?))
+        },
+    )
+}
+
+/// What `ask` answers of the two sides of `conversion`, spelled with what is solved, in a question asked with spines held: whether they agree as what they are `met` as, by whatever that solves. A pair that did not agree is answered as it was until something in it is solved ([`HeldSpines`](crate::HeldSpines)).
+fn asked_once(
+    context: &mut Context,
+    binders: &Binders,
+    pairs: &Pairs,
+    met: Met,
+    conversion: Conversion,
+    ask: impl FnOnce(&mut Context, &Conversion) -> Result<Option<bool>, ReduceError>,
+) -> Result<Option<bool>, ReduceError> {
     let solved = |term: &Term| zonk_solved_term_metas(context, term);
     let conversion = Keyed::new(Conversion {
-        by: match by {
+        by: match &conversion.by {
             By::Type(type_) => By::Type(solved(type_)),
-            By::Lookup | By::Structure => by.clone(),
+            By::Lookup | By::Structure => conversion.by.clone(),
         },
-        this: solved(this),
-        that: solved(that),
-        relation: Relation::Equal,
+        this: solved(&conversion.this),
+        that: solved(&conversion.that),
+        relation: conversion.relation,
     });
     let remembered = context
-        .disagreement(&conversion)
+        .disagreement(met, &conversion)
         .filter(|converted| stands(converted, &conversion, binders, pairs))
         .map(|converted| (converted.verdict, converted.unfolded.clone()));
     if let Some((verdict, unfolded)) = remembered {
@@ -579,10 +608,9 @@ fn argument_converts(
 
     let apart = context.left_apart();
     context.begin_unfolded();
-    let Conversion { by, this, that, .. } = conversion.key();
-    let outcome = convert_under(context, binders, pairs, by, this, that);
+    let answer = ask(context, conversion.key());
     let unfolded = context.end_unfolded();
-    let verdict = answered(&outcome?);
+    let verdict = answer?;
     if verdict == Some(true) {
         return Ok(verdict);
     }
@@ -590,6 +618,7 @@ fn argument_converts(
     if context.left_apart() == apart {
         let binders = read_binders(binders, conversion.key());
         context.note_disagreement(
+            met,
             conversion,
             Converted {
                 verdict,
