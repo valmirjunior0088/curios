@@ -128,6 +128,14 @@ pub fn nat_lit(n: usize) -> curios_core::Term {
     curios_core::Term::intrinsic(curios_core::Intrinsic::Nat(curios_core::Nat::new(n)))
 }
 
+/// `value` as a member of a recursion not shown to end states it: a function of the carriers of effects it rests on, of which it has none. Fixture-only.
+#[cfg(test)]
+pub fn stated(value: curios_core::Term) -> Option<curios_core::Term> {
+    let carriers: [(curios_core::Free, curios_core::Term); 0] = [];
+
+    Some(curios_core::Term::func(carriers, value))
+}
+
 #[cfg(test)]
 pub fn definition(
     name: &str,

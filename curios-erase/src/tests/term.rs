@@ -699,7 +699,7 @@ fn top_level_recursive_items_erase_through_the_item_chain() {
         )],
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
     );
-    let items = vec![curios_core::Item::Rec(curios_core::RecItem::new(vec![(
+    let recursion = curios_core::RecItem::new(vec![(
         go,
         curios_core::Definition {
             name: curios_core::Global::Authored(Qualifier::from(["go"])),
@@ -719,7 +719,18 @@ fn top_level_recursive_items_erase_through_the_item_chain() {
                 ),
             ),
         },
-    )]))];
+    )]);
+    // It does not descend, so it states a value of its type, which is the certifier's to read and no part of what is erased.
+    let base = curios_core::Term::func(
+        [(
+            x,
+            curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+        )],
+        nat_lit(0),
+    );
+    let items = vec![curios_core::Item::Rec(
+        recursion.with_inhabitants(&[go], vec![stated(base)]),
+    )];
     let body = curios_core::Term::apply(reference("go"), [nat_lit(1)]);
     let erased = erase(
         &module(items, body),
