@@ -1,6 +1,6 @@
 //! What a declaration and a binder's type say of a value's shape, shared by every erasure walk: the view of a nominal declaration's payload that says which of its fields are stored ([`constructor_entries`]), with the carrier shape of each ([`field_shape`]), and what a binder's type says of every value it holds ([`binder_shape`]): erasure is the last walk that still holds the Core types, so a shape is recorded here, a field's read by explication (`curios-explicate`) when it decides a family's encoding and a binder's by `curios-cps`'s storage analysis when it decides what a reference may feed, and by `curios-anf`'s monoid rebase when it asks what a recursion answers.
 //!
-//! **Only a declaration drops.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a proof or a type another reads as a variable. So neither is classified for its shape at all — a function has a parameter for each binder and a tuple a field for each member — and what [`Eraser::is_erasable`] decides of a slot is only what fills it.
+//! **Only a declaration drops a type.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a universe another reads as a variable, where a proof is one at every site. So a tuple has a field for each member that is no proof ([`Eraser::tuple_mask`]), a function has a parameter for each binder, and what [`Eraser::is_erasable`] decides of a slot that is there is only what fills it.
 
 use {
     crate::{
@@ -10,7 +10,7 @@ use {
     curios_analysis::Erased,
     curios_cert::Reader,
     curios_common::recurse,
-    curios_core::{Advance, Bound},
+    curios_core::Bound,
     std::collections::BTreeSet,
 };
 
@@ -40,7 +40,7 @@ pub fn constructor_entries<B: Bound>(
     Ok(entries)
 }
 
-/// The erased carrier shape of a kept field's declared type — the full recorder behind [`curios_anf::FieldShape`]. `Immediate` iff every runtime value of the type lives in the uniform carrier's immediate population — an intrinsic head riding the i31 carrier, or a chain of single-field collapses (a structure with one relevant field, a tuple of one field) landing on one. `Number` is a `Nat` or `Int`, an i31 while small and a boxed magnitude past it. The other shaped answers name the erased carrier the type always takes: the boxed `Flt` struct, a packed `Bytes`, a list rope, a closure at its telescope's arity, a boxed product row at its relevant width, or a multi-constructor family. Everything unstated answers `Opaque`, a `Handle` among it, which is an i31 or a reference its host made and so of no one shape, and the asymmetry is the point: a conservative answer only misses an encoding or a census entry, an aggressive one would corrupt what is spent on it.
+/// The erased carrier shape of a kept field's declared type — the full recorder behind [`curios_anf::FieldShape`]. `Immediate` iff every runtime value of the type lives in the uniform carrier's immediate population — an intrinsic head riding the i31 carrier, or a chain of single-field collapses (a structure with one relevant field, a tuple left with one member) landing on one. `Number` is a `Nat` or `Int`, an i31 while small and a boxed magnitude past it. The other shaped answers name the erased carrier the type always takes: the boxed `Flt` struct, a packed `Bytes`, a list rope, a closure at its telescope's arity, a boxed product row at its relevant width, or a multi-constructor family. Everything unstated answers `Opaque`, a `Handle` among it, which is an i31 or a reference its host made and so of no one shape, and the asymmetry is the point: a conservative answer only misses an encoding or a census entry, an aggressive one would corrupt what is spent on it.
 ///
 /// `visited` makes the chain-chasing terminate: a self-referential struct elaborates (it is merely uninhabited), so the recursion through nominal declarations can cycle, and a cycle classifies `Opaque`. The chain recurses into at most one field per level, so the set is the ancestor chain and never needs unwinding.
 fn field_shape(
@@ -50,6 +50,11 @@ fn field_shape(
     type_: &curios_core::Term,
 ) -> Result<curios_anf::FieldShape, Error> {
     shape_walk(lowering, Rows::Named, context, visited, type_)
+}
+
+/// Whether a value of `type_` is a proof, read off the sort of the type. One answer at every reading of the type: no proposition stands where a type is wanted, so no substitution turns one into data, or data into one, and no equation does of an arm a run takes. Where no run comes a type may read as the other, and what is read of a member that has no field there ends its block (`Outcome::read_of_a_proof`), or have no sort ([`erased`](erased())), and a value of it is no proof, as it is kept there.
+pub fn is_proof(context: &mut Reader, type_: &curios_core::Term) -> Result<bool, Error> {
+    Ok(matches!(erased(context, type_)?, Some(Some(Erased::Proof))))
 }
 
 /// What `type_` says of every value of it a binder holds ([`curios_anf::BinderShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a type whose values are rows answering nothing rather than naming the row — a value is held as a reference whatever row it holds.
@@ -105,9 +110,9 @@ enum Rows {
     Unnamed,
 }
 
-/// What a nominal declaration's row says a value of it is, read off the row's mask: no relevant field, exactly one, at its place in the declaration, which the value is, or a row of two or more.
+/// What a mask says a value is, a nominal declaration's row's or a tuple type's: no relevant field, exactly one, at its place in the telescope, which the value is, or a row of two or more.
 ///
-/// A mask is the declaration's, so the answer holds at every instantiation: one reading that erases a field the declaration keeps, a parameter instantiated at a universe, holds the value as the declaration lays it out all the same.
+/// A declaration's mask is its own, so the answer holds at every instantiation: one reading that erases a field the declaration keeps, a parameter instantiated at a universe, holds the value as the declaration lays it out all the same.
 #[derive(Clone, Copy)]
 pub enum Relevance {
     None,
@@ -130,25 +135,32 @@ impl Relevance {
     }
 }
 
-/// The type of the entry at `place` of `telescope`, the entries before it opened as fresh variables: a place the mask of the telescope's own declaration named.
-fn entry_at<B: Bound>(
+/// The shape of the entry at `place` of `telescope`, the one its mask keeps, which the value is. Each entry before it is a fresh variable assumed at its type: the entry may be a tuple type that names one, and which of its members are proofs is read off the sorts of their types.
+fn entry_shape<B: Bound>(
+    lowering: &mut Eraser<'_>,
+    rows: Rows,
     context: &mut Reader,
+    visited: &mut BTreeSet<AtSorts>,
     telescope: curios_core::Telescope<B>,
     place: usize,
-) -> curios_core::Term {
+) -> Result<curios_anf::FieldShape, Error> {
+    const SHORT: &str = "a cursor stands at an entry short of its telescope's length";
+
     assert!(
         place < telescope.len(),
-        "erase: a row's relevant field is one of its declaration's"
+        "erase: the entry a mask keeps is one of its telescope's"
     );
-    let mut cursor = telescope.cursor();
-    for _ in 0..place {
-        cursor.advance_fresh(|hint| context.fresh(hint));
-    }
 
-    cursor
-        .entry()
-        .expect("a cursor stands at an entry short of its telescope's length")
-        .domain
+    context.scoped(|context| {
+        let mut cursor = telescope.cursor();
+        for _ in 0..place {
+            let curios_core::Entry { domain, .. } = cursor.entry().expect(SHORT);
+            advance_assumed(context, &mut cursor, &domain);
+        }
+        let curios_core::Entry { domain, .. } = cursor.entry().expect(SHORT);
+
+        shape_walk(lowering, rows, context, visited, &domain)
+    })
 }
 
 /// The walk behind [`field_shape`] and [`binder_shape`]. A nominal type is what its declaration's row says ([`Relevance`]), read where the row is registered, and `rows` says whether a product or a family names its row.
@@ -216,9 +228,8 @@ fn shape_within(
                     let fields = registered_record(context, &struct_type.name)
                         .at(&struct_type.universes)
                         .fields_at(&struct_type.params)?;
-                    let domain = entry_at(context, fields, place);
 
-                    shape_walk(lowering, rows, context, visited, &domain)
+                    entry_shape(lowering, rows, context, visited, fields, place)
                 }
                 Relevance::Many => match rows {
                     Rows::Named => Ok(lowering
@@ -231,16 +242,13 @@ fn shape_within(
                 },
             }
         }
-        // An anonymous tuple's row is shared by every tuple of its width and records no shape, so there is no type to declare a slot at — the chain still runs through a tuple of one field, which is that field. A tuple drops no field, so its width is its telescope's.
+        // An anonymous tuple's row is shared by every tuple of its width and records no shape, so there is no type to declare a slot at — the chain still runs through a tuple its mask leaves one member, which is that member.
         curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) => {
-            match telescope.len() {
-                1 => {
-                    let curios_core::Entry { domain, .. } =
-                        telescope.cursor().entry().expect("a tuple of one field");
-
-                    shape_walk(lowering, rows, context, visited, &domain)
+            match Relevance::of(&lowering.tuple_mask(context, &reduced)?) {
+                Relevance::One(place) => {
+                    entry_shape(lowering, rows, context, visited, telescope.clone(), place)
                 }
-                _ => Ok(curios_anf::FieldShape::Opaque),
+                Relevance::None | Relevance::Many => Ok(curios_anf::FieldShape::Opaque),
             }
         }
         // A family whose constructors all carry nothing is its constructor's number, the `Nat` zero where there is one. Any other multi-constructor family is its own shape, and its *identity* is what a typed slot needs — never chased, whatever its encoding. A single-constructor family is always its payload row under the collapsed encoding, so the chain continues through it exactly as through a newtype struct; the `visited` guard cuts the cycle a legitimately recursive one would otherwise spin in.
@@ -287,9 +295,8 @@ fn shape_within(
                         .at(&induct_type.universes)
                         .payload(tag, &induct_type.params)
                         .expect("erase: constructor instantiates at its inductive's parameters")?;
-                    let domain = entry_at(context, payload, *place);
 
-                    shape_walk(lowering, rows, context, visited, &domain)
+                    entry_shape(lowering, rows, context, visited, payload, *place)
                 }
                 // Two payloads or more of one constructor are the family's own row, which the collapsed encoding lays out exactly as the equivalent struct.
                 _ => family(lowering, context),

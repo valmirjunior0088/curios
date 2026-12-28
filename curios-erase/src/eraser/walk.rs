@@ -270,7 +270,7 @@ impl<'s> Eraser<'s> {
     ///
     /// A slot under a mark is a hidden argument ([`in_hidden`](Self::in_hidden)).
     ///
-    /// The one walk that consumes a mask, which only a nominal declaration has: a structure's fields and a constructor's payload, dropped by the declaration's own signature, read once where its row is registered. A structural type has no declaration to read and drops nothing ([`Eraser::slots`]).
+    /// The one walk that consumes a mask: of a structure's fields and a constructor's payload, by the declaration's own signature, read once where its row is registered, and of an anonymous tuple's members, by its type ([`Eraser::tuple_mask`]).
     pub fn masked_fields<B: Bound>(
         &mut self,
         context: &mut Reader,
@@ -301,7 +301,7 @@ impl<'s> Eraser<'s> {
         Ok(Ok(atoms))
     }
 
-    /// Erase each value into a slot of its own, against its telescope domain: the arguments of an application and the fields of an anonymous tuple, whose runtime shape is the telescope's length whatever its domains are read as.
+    /// Erase each value into a slot of its own, against its telescope domain: the arguments of an application, whose callee has a parameter for each binder whatever its domain is read as.
     pub fn slots<B: Bound>(
         &mut self,
         context: &mut Reader,

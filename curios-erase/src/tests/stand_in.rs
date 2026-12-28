@@ -306,6 +306,37 @@ fn a_proof_of_a_variable_proposition_states_nothing() {
     assert_eq!(needed(&erased), None);
 }
 
+/// A number beside its proof is the number, so a binder that holds the two states one.
+#[test]
+fn a_binder_at_a_number_beside_its_proof_states_a_number() {
+    let f = fresh(Some("f"));
+    let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let top = curios_core::Term::induct_type(
+        nominal("Top"),
+        Vec::<curios_core::Term>::new(),
+        Vec::<curios_core::Term>::new(),
+    );
+    let bounded =
+        curios_core::Term::tuple_type([(fresh(Some("n")), nat.clone()), (fresh(Some("w")), top)]);
+    let hold = definition(
+        "hold",
+        curios_core::Term::func_type([(f, bounded.clone())], nat.clone()),
+        curios_core::Term::func([(f, bounded)], nat_lit(1)),
+    );
+    let mut program = module(vec![hold], nat_lit(0));
+    program.definitions = curios_core::test_support::declaring(
+        program.definitions,
+        [(nominal("Top"), top_induct())],
+        [],
+        [],
+    );
+
+    assert_eq!(
+        needed(&erase(&program, nat)),
+        Some(curios_anf::BinderShape::Number)
+    );
+}
+
 /// What the one parameter named `f` states.
 fn needed(module: &curios_anf::Module) -> Option<curios_anf::BinderShape> {
     module

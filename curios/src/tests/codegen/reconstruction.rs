@@ -28,14 +28,21 @@ def walk(n: Nat, seed: Nat) -> {at: Nat, low: Holds(0 <= at)} =>
     | k + 1 => let r = walk(k, (seed + 1) % 16777213); (at = r.at, low = prove())
     end;
 "#;
-const OPTIONAL: &str = r#"
-def walk(n: Nat, seed: Nat) -> Option({at: Nat, seen: Nat, low: Holds(0 <= at)}) =>
+const TYPE: &str = r#"
+def walk(n: Nat, seed: Nat) -> {at: Nat, kind: Type} =>
     match n
-    | 0 => Option/some((at = seed, seen = seed + 13, low = prove()))
+    | 0 => (at = seed, kind = Nat)
+    | k + 1 => let r = walk(k, (seed + 1) % 16777213); (at = r.at, kind = Nat)
+    end;
+"#;
+const OPTIONAL: &str = r#"
+def walk(n: Nat, seed: Nat) -> Option({at: Nat, seen: Nat, kind: Type}) =>
+    match n
+    | 0 => Option/some((at = seed, seen = seed + 13, kind = Nat))
     | k + 1 => match k
         | 0 => Option/none()
         | j + 1 => match walk(j, (seed + 2) % 16777213)
-            | some(hit) => Option/some((at = hit.at, seen = hit.seen, low = prove()))
+            | some(hit) => Option/some((at = hit.at, seen = hit.seen, kind = Nat))
             | none() => Option/none()
             end
         end
@@ -197,11 +204,11 @@ fn exact_products_recur_as_loops_before_downstream_optimization() {
 }
 
 #[test]
-fn retained_proof_slots_do_not_cost_a_frame_per_step() {
+fn a_types_retained_slot_does_not_cost_a_frame_per_step() {
     let fixture = compile(&fill!(
-        "${HEADER}${PROOF} def main() -> Io({}) => let n = 100000 + List/length(/std/Proc/args()!); let r = walk(n, 7); /std/print(Nat/to_str(r.at)); main()",
+        "${HEADER}${TYPE} def main() -> Io({}) => let n = 100000 + List/length(/std/Proc/args()!); let r = walk(n, 7); /std/print(Nat/to_str(r.at)); main()",
         HEADER,
-        PROOF
+        TYPE
     ));
     tail_erased(&fixture);
     loop_cont(&fixture);
@@ -209,7 +216,7 @@ fn retained_proof_slots_do_not_cost_a_frame_per_step() {
 }
 
 #[test]
-fn nested_proof_reconstruction_preserves_both_constructor_outcomes() {
+fn a_nested_reconstruction_preserves_both_constructor_outcomes() {
     let fixture = compile(&fill!(
         r#"${HEADER}${OPTIONAL}
         def main() -> Io({}) =>

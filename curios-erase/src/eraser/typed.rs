@@ -9,12 +9,14 @@
 use {
     super::{Eraser, function_type},
     crate::{
-        Error, advance_assumed, erased, inferred, reduced, registered_family, registered_record,
+        Error, advance_assumed, erased, inferred, is_proof, reduced, registered_family,
+        registered_record,
     },
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::{Bound, Build},
     curios_tracing::profile,
+    std::rc::Rc,
 };
 
 impl Eraser<'_> {
@@ -72,6 +74,40 @@ impl Eraser<'_> {
         }
 
         Ok(erasable)
+    }
+
+    /// The mask of a tuple at `type_`, a tuple type at its head: a flag for each member, `true` where the member is a proof and a value of the type has no field for it, as a structure's row says it of the fields its declaration drops ([`ProductRow`](crate::ProductRow)). Construction, projection and the shape a value states are read by this one answer.
+    ///
+    /// A member that is a type is kept, where a declaration drops one: it is a variable where another site reads the tuple, so a mask that dropped it would be a reading's and not the type's ([`is_proof`]).
+    ///
+    /// **Read once a type**, beside the item's other readings, so taking a tuple of many members apart asks after each member once and not at each projection. In an arm it is read again, as every type is: an equation in force there may state the sort of a member that has none outside it, and another arm's another sort of the same member.
+    pub fn tuple_mask(
+        &mut self,
+        context: &mut Reader,
+        type_: &curios_core::Term,
+    ) -> Result<Rc<[bool]>, Error> {
+        if let Some(known) = self.readings.masks.get(type_) {
+            return Ok(known.clone());
+        }
+        // Past the memo, so the span counts the readings it did not answer.
+        profile!("erase::tuple_mask");
+
+        let curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) = &**type_ else {
+            unreachable!("erase: the mask of a type that is no tuple's")
+        };
+        let mask = context.scoped(|context| -> Result<Rc<[bool]>, Error> {
+            let mut mask = Vec::with_capacity(telescope.len());
+            let mut cursor = telescope.cursor();
+            while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
+                mask.push(is_proof(context, &domain)?);
+                advance_assumed(context, &mut cursor, &domain);
+            }
+
+            Ok(mask.into())
+        })?;
+        self.readings.masks.insert(type_.clone(), mask.clone());
+
+        Ok(mask)
     }
 
     /// The type `term` has, read at most once for the item being erased.

@@ -277,13 +277,78 @@ entry
     assert_eq!(schema.width(), 2);
 }
 
+/// `(P : Prop, p : P) -> P`, a proposition, beside a proof of it.
+fn proven() -> (curios_core::Term, curios_core::Term) {
+    let p = fresh(Some("P"));
+    let proof = fresh(Some("p"));
+    let binders = [
+        (p, curios_core::Term::prop()),
+        (proof, curios_core::Term::free_var(&p)),
+    ];
+
+    (
+        curios_core::Term::func_type(binders.clone(), curios_core::Term::free_var(&p)),
+        curios_core::Term::func(binders, curios_core::Term::free_var(&proof)),
+    )
+}
+
+// The proof is a member of the type and no field of the value, so the pair is its number.
 #[test]
-fn an_anonymous_tuple_keeps_a_field_for_its_proof() {
+fn an_anonymous_tuple_has_no_field_for_its_proof() {
+    let nat = || curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let (proposition, proof) = proven();
+    let sub = fresh(Some("sub"));
+    let body = curios_core::Term::let_(
+        &sub,
+        curios_core::Term::tuple_type([(fresh(Some("x")), nat()), (fresh(Some("w")), proposition)]),
+        curios_core::Term::tuple([nat_lit(9), proof]),
+        curios_core::Term::proj(curios_core::Term::free_var(&sub), 0),
+    );
+    let erased = erase(&module(Vec::new(), body), nat());
+    assert_eq!(
+        curios_anf::test_support::shape(&erased),
+        "\
+entry
+  Return Nat(9)
+"
+    );
+}
+
+// A member after the proof is read at the place it has among those kept.
+#[test]
+fn a_member_after_a_proof_is_read_at_its_place_among_those_kept() {
+    let nat = || curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let (proposition, proof) = proven();
+    let triple = fresh(Some("triple"));
+    let body = curios_core::Term::let_(
+        &triple,
+        curios_core::Term::tuple_type([
+            (fresh(Some("a")), nat()),
+            (fresh(Some("w")), proposition),
+            (fresh(Some("b")), nat()),
+        ]),
+        curios_core::Term::tuple([nat_lit(1), proof, nat_lit(2)]),
+        curios_core::Term::proj(curios_core::Term::free_var(&triple), 2),
+    );
+    let erased = erase(&module(Vec::new(), body), nat());
+    assert_eq!(
+        curios_anf::test_support::shape(&erased),
+        "\
+entry
+  Let ~v0$triple = Product ~p0 [Nat(1), Nat(2)]
+  Let ~v1 = Project ~p0.1 ~v0$triple
+  Return ~v1
+"
+    );
+}
+
+#[test]
+fn an_anonymous_tuple_keeps_a_field_for_a_type() {
     let x = fresh(Some("x"));
     let w = fresh(Some("w"));
     let sub = fresh(Some("sub"));
     let p = fresh(Some("P"));
-    // { x : Nat, w : Prop-valued } is two fields, the proof's holding the unit constant: an anonymous tuple has no declaration to say which it keeps, and a reader that knows `w`'s type as a variable reads two.
+    // `{ x : Nat, w : Prop }` holds a proposition, which is a type, beside its number, and is two fields, the type's holding the unit constant: a reader that knows `w`'s type as a variable reads two.
     let subset_type = curios_core::Term::tuple_type([
         (
             x,

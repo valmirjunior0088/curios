@@ -3,7 +3,10 @@
 use {
     crate::{AtSorts, Environment, Sorts},
     curios_common::{Keyed, SyntaxRegistry},
-    std::collections::{BTreeMap, BTreeSet, HashMap},
+    std::{
+        collections::{BTreeMap, BTreeSet, HashMap},
+        rc::Rc,
+    },
 };
 
 mod walk;
@@ -36,11 +39,12 @@ mod typed;
 #[cfg(test)]
 pub mod test_support;
 
-/// What one item's walk read of the types it met, each answer filed by the term as it stands: the type each term was read at ([`Eraser::type_of`]) and whether a value of a type carries nothing at run time ([`Eraser::is_erasable`]). Dropped at every top-level item and before the entry, which is what bounds it, and set aside for each arm, where a case in force reads every type by value ([`Eraser::in_arm`]).
+/// What one item's walk read of the types it met, each answer filed by the term as it stands: the type each term was read at ([`Eraser::type_of`]), whether a value of a type carries nothing at run time ([`Eraser::is_erasable`]) and which members of a tuple type are proofs ([`Eraser::tuple_mask`]). Dropped at every top-level item and before the entry, which is what bounds it, and set aside for each arm, where a case in force reads every type by value ([`Eraser::in_arm`]).
 #[derive(Default)]
 struct Readings {
     types: HashMap<curios_core::Term, curios_core::Term>,
     erasable: HashMap<curios_core::Term, bool>,
+    masks: HashMap<curios_core::Term, Rc<[bool]>>,
 }
 
 /// The operands bound inside hidden arguments, which the elaborator fills with values it shares, and inside an index that states a payload, which it found as well ([`Eraser::in_hidden`]): each is bound once and named again wherever one of them holds its term at its type, for as long as the block it was bound in is open ([`Eraser::in_block`]) and within the body it was bound in ([`Eraser::in_body`]).

@@ -2,7 +2,7 @@
 //!
 //! A declaration's post-erasure shape is registered once at each assignment of the sorts it leaves open, by the form of the item that declares it at that assignment, from the opaque signature view: parameters opened as fresh abstract variables, each field classified against the preceding binders. Every other item imports what it reads of the row, off that item's erased form (the order a module's items are stored in puts it first), which a program resolves to the declaration's own: a structure's schema at its width, and an inductive's family with each constructor the item names, at its position and width. Neither says anything of a field, and a mask is read where the declaring item holds it, so an item holds of a row what it names of it. The mask is therefore fixed per declaration, so construction, matching, and projection agree on the relevant-field arithmetic at every instantiation; a kept slot whose *instantiation* is a type, or a function ending in one, is filled with its stand-in at the site instead ([`Eraser::kept_operand`]).
 //!
-//! Collapses: a structure left with a single relevant field, and a tuple of one field, erase to that bare field (no product, no projection); anonymous tuples share one interned schema per width.
+//! Collapses: a structure left with a single relevant field, and a tuple left with a single member, erase to that bare field (no product, no projection); anonymous tuples share one interned schema per width.
 
 use {
     super::{Eraser, Outcome},
@@ -20,11 +20,9 @@ pub struct StructRow<'s> {
     pub mask: Cow<'s, [bool]>,
 }
 
-impl StructRow<'_> {
-    /// The runtime projection index of declared field `index`: the count of relevant fields before it.
-    fn relevant_before(&self, index: usize) -> u32 {
-        self.mask[..index].iter().filter(|&&erased| !erased).count() as u32
-    }
+/// How many fields `mask` keeps before the one at `index`: where a kept field is read at run time, and how many a value holds where `index` is past the last.
+fn kept_before(mask: &[bool], index: usize) -> usize {
+    mask[..index].iter().filter(|&&erased| !erased).count()
 }
 
 impl<'s> Eraser<'s> {
@@ -357,7 +355,7 @@ impl<'s> Eraser<'s> {
         schema
     }
 
-    /// Lower a tuple against its checked tuple type. Every field has its slot, a proof or a type there as the stand-in, and a tuple of one field is that field: its width is its telescope's length, which [`erase_proj`](Self::erase_proj) reads back.
+    /// Lower a tuple against its checked tuple type. A member that is a proof has no field ([`Eraser::tuple_mask`]), one that is a type is held as its stand-in, and a tuple left with one member is that member, all of which [`erase_proj`](Self::erase_proj) reads back by the same mask.
     pub fn erase_tuple(
         &mut self,
         context: &mut Reader,
@@ -365,9 +363,9 @@ impl<'s> Eraser<'s> {
         expected: &curios_core::Term,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
-        let telescope = match curios_core::Term::unwrap_or_clone(reduced(context, expected)?) {
-            curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) => telescope,
-            _ => unreachable!("erase: tuple checked against non-tuple type"),
+        let type_ = reduced(context, expected)?;
+        let curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) = &*type_ else {
+            unreachable!("erase: tuple checked against non-tuple type")
         };
         assert_eq!(
             tuple.fields.len(),
@@ -375,8 +373,8 @@ impl<'s> Eraser<'s> {
             "erase: tuple width disagrees with the tuple type",
         );
 
-        // An anonymous tuple has no declaration, and the type it is built at is one of the several it is read at: a field one reads as a proof or a type, another reads as a variable. So no field is dropped, and construction and projection agree on the one thing every reading has, the telescope's length.
-        let atoms = match self.slots(context, telescope, &tuple.fields)? {
+        let mask = self.tuple_mask(context, &type_)?;
+        let atoms = match self.masked_fields(context, &mask, telescope.clone(), &tuple.fields)? {
             Ok(atoms) => atoms,
             Err(diverged) => return Ok(diverged),
         };
@@ -464,7 +462,7 @@ impl<'s> Eraser<'s> {
         ))
     }
 
-    /// Lower a projection: by relevant-field arithmetic out of a structure, whose declaration says which fields it keeps, and by position out of an anonymous tuple, which keeps them all. A head left with a single field already *is* that field, so the projection vanishes.
+    /// Lower a projection by the count of the fields kept before the one it reads: those a structure's declaration keeps, and those an anonymous tuple's type does. A head left with a single field already *is* that field, so the projection vanishes.
     pub fn erase_proj(
         &mut self,
         context: &mut Reader,
@@ -478,13 +476,15 @@ impl<'s> Eraser<'s> {
         let head_type = self.type_of(context, head)?;
         let head_type = reduced(context, &head_type)?;
 
-        // A tuple keeps every field, so its slot is the field's index; a structure's is the count of relevant fields before it.
         let (schema, field) = match &*head_type {
-            curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) => {
-                let width = telescope.len();
-                assert!(index < width, "erase: projection out of range");
+            curios_core::Subterm::TupleType(_) => {
+                let mask = self.tuple_mask(context, &head_type)?;
+                if mask[index] {
+                    return Outcome::read_of_a_proof(context, head);
+                }
+                let width = kept_before(&mask, mask.len());
                 let schema = (!ProductRow::collapses(width)).then(|| self.tuple_schema(width));
-                (schema, index as u32)
+                (schema, kept_before(&mask, index))
             }
             curios_core::Subterm::StructType(curios_core::StructType {
                 name, universes, ..
@@ -494,7 +494,7 @@ impl<'s> Eraser<'s> {
                 if row.mask[index] {
                     return Outcome::read_of_a_proof(context, head);
                 }
-                (row.schema, row.relevant_before(index))
+                (row.schema, kept_before(&row.mask, index))
             }
             _ => unreachable!("erase: projected a non-tuple/struct"),
         };
@@ -510,7 +510,7 @@ impl<'s> Eraser<'s> {
                     curios_anf::Rhs::Project {
                         schema,
                         product,
-                        field,
+                        field: u32::try_from(field).expect("a row's fields fit a field index"),
                     },
                     expected,
                 )

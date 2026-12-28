@@ -1,8 +1,12 @@
-//! A structural type's runtime shape is its telescope's: a function takes a parameter for each binder and an anonymous tuple holds a field for each member, whatever a binder's type is read as. Each program makes a value at one reading of its type and uses it at another, a substitution or a refinement apart, where one reads a binder as a type and the other as a variable. With a binder dropped by either reading, the first three print `1`, the fourth stops the compiler in `curios-cps`'s verifier, and the tuple traps.
+//! A structural type's runtime shape is read off its telescope: a function takes a parameter for each binder, and an anonymous tuple holds a field for each member that is no proof. Each program makes a value at one reading of its type and uses it at another, a substitution or a refinement apart, where one reads a binder as a type and the other as a variable, or where both read a proof, which is one at every reading. With a type dropped where a reading shows it, a function is called with an argument it has no parameter for, and a tuple is read at a field it was built without.
 //!
 //! A nominal type's runtime shape is its declaration's row at the sorts its instance states, read by every site that builds or reads a value of it: a use at `Prop` of a declaration that leaves its sort to its caller reads the row at `Prop`, which keeps no field for a proof, and a body generic in that sort is linked at the sort each use states.
 
-use crate::test_support::*;
+use {
+    crate::test_support::*,
+    curios_common::fill,
+    curios_cps::{Node, ValueExpr},
+};
 
 // The lambda is written at `(Type, Nat) -> Nat`, with `A` the caller's `Type`, and called at `(A, Nat) -> Nat`.
 #[test]
@@ -77,7 +81,7 @@ fn a_tuple_built_at_a_universe_is_read_at_a_variable() {
     assert_eq!(run(source), b"41");
 }
 
-// A tuple holding a proof beside a number is two fields to a reader that knows the first only as a variable at a sort its caller states.
+// The form of `second` a proof is handed to is the one at `Prop`, which reads the pair as it was built: a proof that is no field, and the number the pair is.
 #[test]
 fn a_tuple_built_at_a_proposition_is_read_at_a_variable() {
     let source = r#"
@@ -87,6 +91,125 @@ fn a_tuple_built_at_a_proposition_is_read_at_a_variable() {
         /std/print(Nat/to_str(second((True/qed(), 41))))
         "#;
     assert_eq!(run(source), b"41");
+}
+
+// The proof stands between the two numbers, so the second is the third member of the type and the second field of the value, in the form at `Prop` as where the tuple is built. The form at `Type` reads three fields.
+#[test]
+fn a_member_after_a_proof_is_read_at_a_variable() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        def ends(@A: Sort, p: {Nat, A, Nat}) -> Nat => p.0 + p.2;
+        /std/print(Nat/to_str(ends((1, True/qed(), 41)) + ends((100, 7, 200))))
+        "#;
+    assert_eq!(run(source), b"342");
+}
+
+// A type keeps its field where the proof beside it has none: the tuple is built at `{Type, True, Nat}` and read at `{A, True, Nat}`.
+#[test]
+fn a_tuple_keeps_a_type_and_not_the_proof_beside_it() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        def third(@A: Type, p: {A, True, Nat}) -> Nat => p.2;
+        /std/print(Nat/to_str(third((Nat, True/qed(), 41))))
+        "#;
+    assert_eq!(run(source), b"41");
+}
+
+// A pair beside its proof is the pair, so a read of the one inside is a read of the whole.
+#[test]
+fn a_pair_beside_its_proof_is_the_pair() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        def sum(p: {{Nat, Nat}, True}) -> Nat => p.0.0 + p.0.1;
+        /std/print(Nat/to_str(sum(((1, 41), True/qed()))))
+        "#;
+    assert_eq!(run(source), b"42");
+}
+
+// `D` has a sort in no scope but an arm's, `Prop` in one and `Type` in the other, and `{D, Nat}` is spelled alike in both: a mask one arm read, kept for the other, reads the number at a place it is not at.
+#[test]
+fn a_tuple_over_a_sort_an_arm_states_is_read_at_each_arms_own() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        induct At: (Type) -> Type | proof(): (Prop) | data(): (Type) end
+        def Pair(S: Type, D: S, at: At(S)) -> Type =>
+            match at | proof() => {D, Nat} | data() => {D, Nat} end;
+        def second(S: Type, D: S, at: At(S), pair: Pair(S, D, at)) -> Nat =>
+            match at | proof() => pair.1 | data() => pair.1 end;
+        let proven = second(Prop, True, At/proof(), (True/qed(), 41));
+        let held = second(Type, Nat, At/data(), (7, 1));
+        /std/print(Nat/to_str(proven + held))
+        "#;
+    assert_eq!(run(source), b"42");
+}
+
+// What a structure's one kept field is, is read with the type the structure drops in scope: whether `x` is a proof is a question about `A`, asked where `kept`'s parameter states its shape.
+#[test]
+fn a_pair_over_a_type_its_structure_drops_is_read_with_the_type_in_scope() {
+    let source = r#"
+        use /std/{Nat, Eq}
+        struct Held: pub Type { A: Type, held: {x: A, same: Eq()(x, x)} }
+        def kept(h: Held, n: Nat) -> Nat => n;
+        /std/print(Nat/to_str(kept(Held { A = Nat, held = (x = 1, same = Eq/refl()) }, 42)))
+        "#;
+    assert_eq!(run(source), b"42");
+}
+
+// A search that answers a number beside the proof that it is within its list builds what one answering a structure of the two builds, the number alone. The answers are held in a list, so what each is built as outlives the optimizer.
+#[test]
+fn an_answer_beside_its_proof_is_built_as_a_structure_of_the_two_is() {
+    let program = |answer: &str, made: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, List, Option, Proc, Io, print}
+        use /std/Bool/{Holds}
+        struct At(xs: List(Nat)): Type { at: Nat, within: Holds(at < List/length(xs)) }
+        def search(xs: List(Nat), n: Nat) -> Option(${answer}) =>
+            match /std/Bool/holds(n < List/length(xs))
+            | none() => Option/none()
+            | some(within) => Option/some(${made})
+            end;
+        def entry() -> Io({}) =>
+            let args = Proc/args()!;
+            let xs = [1, 2, 3, List/length(args)];
+            let found = List/map(xs, (n) => search(xs, n));
+            print(Nat/to_str(List/fold(found, 0, (answer, total) =>
+                match answer | some(hit) => hit.at + total | none() => total end)));
+        entry()
+        "#,
+            answer,
+            made
+        )
+    };
+    let pair = program(
+        "{at: Nat, within: Holds(at < List/length(xs))}",
+        "(at = n, within = within)",
+    );
+    let structure = program("At(xs)", "At(xs) { at = n, within = within }");
+    let rows = |source: &str| {
+        cps_optm_module(source)
+            .nodes()
+            .iter()
+            .flatten()
+            .filter(|node| {
+                matches!(
+                    node,
+                    Node::LetValue {
+                        value: ValueExpr::Tuple(_) | ValueExpr::Row(..),
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+
+    assert_eq!(run(&pair), b"6");
+    assert_eq!(run(&structure), b"6");
+    assert_eq!(rows(&pair), rows(&structure));
 }
 
 // A structure's layout is its declaration's, which every site reads; a function it holds is a structural value all the same.

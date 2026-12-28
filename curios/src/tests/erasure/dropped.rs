@@ -81,8 +81,8 @@ fn char_and_str_certificates_erase_to_their_existing_carriers() {
 }
 
 #[test]
-fn erased_tuple_field_is_a_subset_type() {
-    // The anonymous Σ form of the same idea: `(val : Nat, Type)` is a subset type whose type-valued witness is dropped, collapsing to the bare relevant field. Here `make` puts its type-valued `n` in the erasable second field.
+fn a_type_in_a_tuple_is_held_beside_the_value() {
+    // An anonymous tuple drops its proofs and no type, so `{ val : Nat, Type }` is two fields, the type's its stand-in, where the structure above is its one. Here `make` puts its type-valued `n` in the second field.
     let source = r#"
         use /std/{Str, Nat, Io}
         def make : (n : Type) -> { val : Nat, Type } = (n) => (5, n);
@@ -311,12 +311,14 @@ fn a_value_whose_type_an_arms_facts_contradict_is_kept() {
     }
 }
 
-/// In an arm whose facts contradict, a proposition accepted outside it may be data: where `n` is `0`, `g(n)` is both `true` and `false`, so `D` is at `Prop` around the arm and at `Type` in it, and what is read there of a proof at `D` is read as a value. Erasure dropped the proof, a field of a structure, and one that is a function. No run enters the arm, and the read ends it. The control asks `g(1)`, which contradicts nothing.
+/// In an arm whose facts contradict, a proposition accepted outside it may be data: where `n` is `0`, `g(n)` is both `true` and `false`, so `D` is at `Prop` around the arm and at `Type` in it, and what is read there of a proof at `D` is read as a value. Erasure dropped the proof, a field of a structure or a member of a tuple, and one of each that is a function. No run enters the arm, and the read ends it. The control asks `g(1)`, which contradicts nothing.
 #[test]
 fn a_proof_an_arms_facts_contradict_into_data_is_read_by_no_run() {
     for (type_, read) in [
         ("Beside(D)", "d.proof"),
         ("Beside((x: Nat) -> Pick(D, x))", "d.proof(0)"),
+        ("{D, Nat}", "d.0"),
+        ("{(x: Nat) -> Pick(D, x), Nat}", "d.0(0)"),
     ] {
         for asked in ["0", "1"] {
             let source = fill!(
@@ -392,5 +394,36 @@ fn a_value_whose_type_facts_contradict_through_a_computation_is_kept() {
 
             assert_eq!(run(&source), b"1", "{source}");
         }
+    }
+}
+
+/// A tuple whose first member an arm's facts turn into data is read there at a place past the ones it was built with, in a function that is called: `{D, Nat, Nat}` has two fields where `D` is `True`, and `d.2` is read where `D` stands at `Type`. The run takes the arm beside it.
+#[test]
+fn a_member_past_the_tuple_is_read_where_no_run_comes() {
+    // `g(0)` is false where `g(n)` is true, so no `n` is zero there; `g(1)` is `g(n)`, which contradicts nothing.
+    for (matched, printed) in [("g(0)", b"4"), ("g(1)", b"2")] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Bool, List, Proc, print}
+            use /std/Bool/{True}
+            def Sorted(b: Bool) -> Type => match b | true => Prop | false => Type end;
+            def Of(b: Bool, D: Sorted(b)) -> Type => match b | true => {D, Nat, Nat} | false => Nat end;
+            def read(g: (Nat) -> Bool, n: Nat, D: Sorted(g(n)), whole: Of(g(n), D)) -> Nat =>
+                match g(n)
+                | false => 0
+                | true =>
+                    let used(d: {D, Nat, Nat}) -> Nat =>
+                        match ${matched} | true => 2 | false => match n | 0 => d.2 | _ + 1 => 4 end end;
+                    used(whole)
+                end;
+            def entry() -> /std/Io({}) =>
+                let k = List/length(Proc/args()!);
+                print(Nat/to_str(read((x) => match x | 0 => k == 7 | _ + 1 => true end, k + 1, True, (True/qed(), 1, 2))));
+            entry()
+            "#,
+            matched
+        );
+
+        assert_eq!(run(&source), printed, "{source}");
     }
 }
