@@ -13,11 +13,15 @@ use {
         Allocation, Analysis, Atom, BlockId, FunctionId, Intrinsic, LocalBehavior, Module,
         ObservableBehavior, Rebindings, Rhs, Semantics, Statement, ValueId,
     },
+    curios_tracing::sample,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
         rc::Rc,
     },
 };
+
+/// The sample of how much one analysis followed: the values applied on the way through its calls and the arguments handed on there, over every round of its fixed point.
+const FOLLOWED: &str = "summary::followed";
 
 /// A per-function effect summary snapshot over one module state.
 #[derive(Debug, Clone, Default)]
@@ -66,6 +70,8 @@ type Handing = BTreeMap<ValueId, Vec<Rc<Doing>>>;
 struct Doings {
     held: HashSet<Rc<Doing>>,
     joined: HashMap<[*const Doing; 2], Rc<Doing>>,
+    /// How much was followed to find them ([`FOLLOWED`]).
+    followed: u64,
 }
 
 impl Doings {
@@ -164,8 +170,9 @@ impl Summary {
 
         // Monotone fixed point over a finite lattice: behaviors join, the applied sets only grow within what each function was handed, and what is known of an argument only joins or is lost.
         let mut doings = Doings::default();
+        // What a round finds of a function is read by those after it in the same round: a callee is mostly numbered before its callers, so a chain of calls is followed in one round, where it would take one for each of its links.
         loop {
-            let mut updates = Vec::new();
+            let mut changed = false;
             for id in module.function_ids() {
                 let function = module.function(id).expect("live function");
                 let mut scope = Scope::of(Some(&handed[&id]), &mut doings);
@@ -184,14 +191,15 @@ impl Summary {
                     doings.hand(&mut updated.handing, value, arguments);
                 }
                 if updated != *previous {
-                    updates.push((id, updated));
+                    changed = true;
+                    current.insert(id, updated);
                 }
             }
-            if updates.is_empty() {
+            if !changed {
                 break;
             }
-            current.extend(updates);
         }
+        sample!(FOLLOWED, doings.followed);
 
         Self {
             functions: current,
@@ -399,6 +407,7 @@ impl Composer<'_> {
     ) -> Doing {
         let mut doing = Doing::only(behavior);
         for place in places {
+            scope.doings.followed += 1;
             // One already met is joined already.
             if met.places.insert(place) {
                 doing.join(&self.through(place, call, met, handed_on, scope));
@@ -459,6 +468,7 @@ impl Composer<'_> {
             let applier = under.map_or(call.callee, |applied| self.applied_as(applied, call));
             let mut arguments = Vec::new();
             for argument in &self.summary(applier).handing[&place.value] {
+                scope.doings.followed += 1;
                 let asked = (under, Rc::as_ptr(argument));
                 let read = match handed_on.arguments.get(&asked) {
                     Some(read) => Rc::clone(read),

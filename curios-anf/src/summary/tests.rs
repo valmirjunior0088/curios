@@ -1,9 +1,18 @@
 //! What a recursive function's summary says about divergence, and what decides it.
 
 use {
+    super::FOLLOWED,
     crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
-    std::{collections::BTreeSet, rc::Rc, sync::Arc},
+    curios_tracing::{Instrument, Origin, Reading, Recorder, Values, heard_by},
+    std::{
+        collections::BTreeSet,
+        rc::Rc,
+        sync::{
+            Arc,
+            atomic::{AtomicU64, Ordering},
+        },
+    },
 };
 
 /// `fn loop(n) = loop(n)` — a self-call, so its component is recursive whatever it does. With `effectful`, a host call sits in the body beside it.
@@ -272,17 +281,22 @@ fn a_function_applying_its_parameter_is_droppable_given_it() {
     assert_eq!(droppable[&pick], None, "a computed callee is an unknown");
 }
 
-/// What is claimed of `asked`, one of the `functions` of a module `builder` ends with them, every function of it proved total.
-fn claimed_of(
-    mut builder: Builder,
-    asked: FunctionId,
-    functions: Vec<FunctionId>,
-) -> Option<BTreeSet<ValueId>> {
+/// The module `builder` ends with `functions` and an entry answering `asked`, one of them.
+fn ended(mut builder: Builder, asked: FunctionId, functions: Vec<FunctionId>) -> Module {
     builder.open_block();
     builder.let_functions(functions);
     let entry = builder.seal_block(Terminator::Return(Atom::Function(asked)));
     builder.set_entry(entry);
-    let mut module = builder.finalize().expect("the fixture verifies");
+    builder.finalize().expect("the fixture verifies")
+}
+
+/// What is claimed of `asked`, one of the `functions` of a module `builder` ends with them, every function of it proved total.
+fn claimed_of(
+    builder: Builder,
+    asked: FunctionId,
+    functions: Vec<FunctionId>,
+) -> Option<BTreeSet<ValueId>> {
+    let mut module = ended(builder, asked, functions);
     for id in module.function_ids().collect::<Vec<_>>() {
         module.mark_total(id);
     }
@@ -545,5 +559,128 @@ fn a_capture_of_a_handed_closure_is_not_the_parameter_it_stands_for() {
         let claimed = claimed_of(builder, calling, functions);
         let always = claimed.as_ref().is_some_and(BTreeSet::is_empty);
         assert_eq!(always, expected, "acts: {acts}");
+    }
+}
+
+/// A recorder that keeps how much the analyses it hears followed.
+#[derive(Clone, Default)]
+struct Following(Arc<AtomicU64>);
+
+impl Recorder for Following {
+    fn hears(&self, instrument: Instrument) -> bool {
+        instrument == Instrument::Sample
+    }
+
+    fn created(&self, _: u64, _: Origin, _: Values<'_>) {}
+
+    fn recorded(&self, _: u64, _: Values<'_>) {}
+
+    fn entered(&self, _: u64) {}
+
+    fn exited(&self, _: u64) {}
+
+    fn closed(&self, _: u64) {}
+
+    fn sampled(&self, origin: Origin, values: Values<'_>) {
+        for value in values.read().values {
+            if let (FOLLOWED, Reading::Unsigned(followed)) = (origin.name, value.reading) {
+                self.0.fetch_add(followed, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+/// `size` functions, each handing the function it is handed on to the one before it, the first applying it.
+fn a_chain(size: usize) -> Module {
+    let mut builder = Builder::new();
+    let mut chain = Vec::<FunctionId>::new();
+    for _ in 0..size {
+        let [k, x] = ["k", "x"].map(|name| builder.value(Some(name.into())));
+        let before = chain.last().copied();
+        chain.push(defined(
+            &mut builder,
+            "link",
+            vec![k, x],
+            |builder, _| match before {
+                Some(before) => {
+                    let arguments = vec![Atom::Value(k), Atom::Value(x)];
+                    applied(builder, Atom::Function(before), arguments)
+                }
+                None => applied(builder, Atom::Value(k), vec![Atom::Value(x)]),
+            },
+        ));
+    }
+    let last = chain[size - 1];
+    ended(builder, last, chain)
+}
+
+/// A function that hands each of `size` functions the same `size` closures, each applying `size` more it captures, called through another: its text grows with the square of `size`.
+fn a_web(size: usize) -> Module {
+    let mut builder = Builder::new();
+    let values = |builder: &mut Builder, name: &str| {
+        (0..size)
+            .map(|_| builder.value(Some(name.into())))
+            .collect::<Vec<_>>()
+    };
+    let apply_each = |builder: &mut Builder, functions: &[ValueId], arguments: &[Atom]| {
+        for &function in functions {
+            applied(builder, Atom::Value(function), arguments.to_vec());
+        }
+    };
+    let atoms = |values: &[ValueId]| values.iter().copied().map(Atom::Value).collect::<Vec<_>>();
+
+    let (takers, held) = (values(&mut builder, "taker"), values(&mut builder, "held"));
+    let parameters = [takers.clone(), held.clone()].concat();
+    let hand = defined(&mut builder, "hand", parameters, |builder, _| {
+        let closures = values(builder, "x").into_iter().map(|x| {
+            defined(builder, "closure", vec![x], |builder, _| {
+                apply_each(builder, &held, &[Atom::Value(x)]);
+                Atom::Value(x)
+            })
+        });
+        let closures = closures.collect::<Vec<_>>();
+        builder.let_functions(closures.clone());
+        let handed = closures.into_iter().map(Atom::Function);
+        apply_each(builder, &takers, &handed.collect::<Vec<_>>());
+        Atom::Value(takers[0])
+    });
+    let handed = [values(&mut builder, "f"), values(&mut builder, "k")].concat();
+    let between = defined(&mut builder, "between", handed.clone(), |builder, _| {
+        applied(builder, Atom::Function(hand), atoms(&handed))
+    });
+    let closures = values(&mut builder, "g");
+    let taking = defined(&mut builder, "taking", closures.clone(), |builder, _| {
+        apply_each(builder, &closures, &[]);
+        Atom::Value(closures[0])
+    });
+    let acting = acting(&mut builder, false);
+    let calling = defined(&mut builder, "calling", vec![], |builder, _| {
+        let handed = [taking, acting].map(|function| vec![Atom::Function(function); size]);
+        applied(builder, Atom::Function(between), handed.concat())
+    });
+    ended(
+        builder,
+        calling,
+        vec![hand, between, taking, acting, calling],
+    )
+}
+
+/// An analysis follows what a module writes, and no more: twice the chain is twice the work, where a round for each link is four times it, and twice the web is four times the text and the work, where a closure read anew for each value it is handed to is eight.
+#[test]
+fn an_analysis_follows_as_much_as_its_module_writes() {
+    let followed = |module: &Module| {
+        let following = Following::default();
+        heard_by(following.clone(), || {
+            Summary::analyze(module, &Analysis::analyze(module));
+        });
+        following.0.load(Ordering::Relaxed)
+    };
+    for (shape, modules, under) in [
+        ("chain", [32, 64].map(a_chain), 3),
+        ("web", [12, 24].map(a_web), 6),
+    ] {
+        let [once, twice] = modules.map(|module| followed(&module));
+        assert!(once > 0, "{shape}: an analysis is counted");
+        assert!(twice < under * once, "{shape}: {once}, then {twice}");
     }
 }
