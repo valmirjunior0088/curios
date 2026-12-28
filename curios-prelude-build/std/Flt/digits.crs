@@ -8,42 +8,50 @@ pub let pow2(k: Nat) -> Nat =>
 pub let div_mod(r: Nat, s: Nat, @positive: Holds(0 < s)) -> {Nat, Nat} =>
     (r / s, r % s);
 
--- A scale and the decimal exponent it stands at, the scale positive.
-pub let Scaled: Type =
-    {s: Nat, k: Int, positive: Holds(0 < s)};
+-- The scale and both gaps are positive, which the walks over them descend by.
+--- What a float's digits are read from, all whole numbers.
+pub struct Interval: pub Type {
+    --- The significand, as a remainder of the scale.
+    r: Nat,
+    --- The scale.
+    s: Nat,
+    --- The half-gap to the neighbour above.
+    mp: Nat,
+    --- The half-gap to the neighbour below.
+    mm: Nat,
+    --- The decimal exponent the four stand at.
+    k: Int,
+    --- Why the scale is positive.
+    @scale: Holds(0 < s),
+    --- Why the gap above is.
+    @above: Holds(0 < mp),
+    --- Why the gap below is.
+    @below: Holds(0 < mm),
+}
 
--- A positive scale grows under each ten, so every step leaves less of `rpm` above it, and the walk descends on what is left: it is what lets `to_str` stand in a type with no count beside it.
---- `s` raised by tens until `rpm` is no longer above it, and `k` by one each time.
-pub let scale_up(rpm: Nat, s: Nat, k: Int, @positive: Holds(0 < s)) -> Scaled =>
+-- A positive scale grows under each ten, so every step leaves less of `r + mp` above it, and the walk descends on what is left: it is what lets `to_str` stand in a type with no count beside it.
+--- `v` with its scale raised by tens until `r + mp` is no longer above it, and `k` by one each time.
+pub let scale_up(v: Interval) -> Interval =>
+    let rpm = v.r + v.mp;
     Nat/descend(
         (gap: Nat) => gap,
         (gap: Nat) =>
-            (s: Nat, k: Int, @positive: Holds(0 < s), @within: Holds(rpm - s <= gap)) -> Scaled,
+            (s: Nat, k: Int, @scale: Holds(0 < s), @within: Holds(rpm - s <= gap)) -> Interval,
         (gap, ih) =>
-            (s, k, @positive, @within) =>
+            (s, k, @scale, @within) =>
                 match rpm > s
                 | true => ih(rpm - s * 10, prove())(s * 10, k + 1)
-                | false => (s = s, k = k, positive = positive)
+                | false => Interval { ..v, s = s, k = k, @scale = scale }
                 end,
-        rpm - s)(
-        s,
-        k);
-
--- A remainder and the two half-gaps beside it, lowered to the decimal exponent they stand at, the gap below positive.
-pub let Lowered: Type =
-    {r: Nat, mp: Nat, mm: Nat, k: Int, below: Holds(0 < mm)};
+        rpm - v.s)(
+        v.s,
+        v.k,
+        @v.scale);
 
 -- The gap above is positive, so every step leaves less of `s` above `r + mp`, which the walk descends on.
---- `r`, `mp` and `mm` raised by tens while ten of `r + mp` still fit in `s`, and `k` lowered by one each time.
-pub let scale_down(
-    r: Nat,
-    mp: Nat,
-    mm: Nat,
-    s: Nat,
-    k: Int,
-    @above: Holds(0 < mp),
-    @below: Holds(0 < mm),
-) -> Lowered =>
+--- `v` with `r`, `mp` and `mm` raised by tens while ten of `r + mp` still fit in its scale, and `k` lowered by one each time.
+pub let scale_down(v: Interval) -> Interval =>
+    let s = v.s;
     Nat/descend(
         (gap: Nat) => gap,
         (gap: Nat) =>
@@ -55,18 +63,21 @@ pub let scale_down(
                 @above: Holds(0 < mp),
                 @below: Holds(0 < mm),
                 @within: Holds(s - (r + mp) <= gap),
-            ) -> Lowered,
+            ) -> Interval,
         (gap, ih) =>
             (r, mp, mm, k, @above, @below, @within) =>
                 match (r + mp) * 10 <= s
                 | true => ih(s - (r * 10 + mp * 10), prove())(r * 10, mp * 10, mm * 10, k - 1)
-                | false => (r = r, mp = mp, mm = mm, k = k, below = below)
+                | false =>
+                    Interval { ..v, r = r, mp = mp, mm = mm, k = k, @above = above, @below = below }
                 end,
-        s - (r + mp))(
-        r,
-        mp,
-        mm,
-        k);
+        s - (v.r + v.mp))(
+        v.r,
+        v.mp,
+        v.mm,
+        v.k,
+        @v.above,
+        @v.below);
 
 -- The digit that ends a spelling: `d`, or the one above it. Where the interval admits one of the two, that one; where it admits both, the nearer to the remainder `rem` of `s`, a tie going up.
 pub let closing(d: Nat, rem: Nat, s: Nat, low: Bool, high: Bool) -> Nat =>
@@ -147,18 +158,8 @@ pub let normalize(ds: List(Nat)) -> {List(Nat), Bool} =>
         end
     end;
 
--- What a float's digits are read from: the significand as a remainder `r` of a scale `s`, and the half-gaps to its neighbours above and below, all whole numbers. The scale and both gaps are positive, which the walks over them descend by.
-pub let Start: Type =
-    {
-        r: Nat,
-        s: Nat,
-        mp: Nat,
-        mm: Nat,
-        scale: Holds(0 < s),
-        above: Holds(0 < mp),
-        below: Holds(0 < mm)};
-
-pub let setup(f_mant: Nat, exp_field: Nat) -> Start =>
+--- The interval of the float of significand `f_mant` and exponent field `exp_field`, at the decimal exponent zero.
+pub let setup(f_mant: Nat, exp_field: Nat) -> Interval =>
     let hidden = pow2(52);
     match exp_field >= 1075
     | true =>
@@ -166,46 +167,21 @@ pub let setup(f_mant: Nat, exp_field: Nat) -> Start =>
         let positive = Nat/pow/positive(2, ep, prove());
         match f_mant == hidden
         | true =>
-            (
+            Interval {
                 r = Nat/shl(f_mant, ep + 2),
                 s = 4,
                 mp = pow2(ep + 1),
                 mm = pow2(ep),
-                scale = prove(),
-                above = prove(),
-                below = prove())
+                k = +0 }
         | false =>
-            (
-                r = Nat/shl(f_mant, ep + 1),
-                s = 2,
-                mp = pow2(ep),
-                mm = pow2(ep),
-                scale = prove(),
-                above = prove(),
-                below = prove())
+            Interval { r = Nat/shl(f_mant, ep + 1), s = 2, mp = pow2(ep), mm = pow2(ep), k = +0 }
         end
     | false =>
         let abs_e = 1075 - Nat/max(exp_field, 1);
         let positive = Nat/pow/positive(2, abs_e, prove());
         match exp_field < 2 || Bool/not(f_mant == hidden)
-        | true =>
-            (
-                r = f_mant * 2,
-                s = pow2(abs_e + 1),
-                mp = 1,
-                mm = 1,
-                scale = prove(),
-                above = prove(),
-                below = prove())
-        | false =>
-            (
-                r = f_mant * 4,
-                s = pow2(abs_e + 2),
-                mp = 2,
-                mm = 1,
-                scale = prove(),
-                above = prove(),
-                below = prove())
+        | true => Interval { r = f_mant * 2, s = pow2(abs_e + 1), mp = 1, mm = 1, k = +0 }
+        | false => Interval { r = f_mant * 4, s = pow2(abs_e + 2), mp = 2, mm = 1, k = +0 }
         end
     end;
 
@@ -236,14 +212,13 @@ pub let Shortest: Type =
 
 --- The shortest digits that tell apart the float of significand `f_mant` and exponent field `exp_field`, and where the decimal point stands among them.
 pub let shortest(f_mant: Nat, exp_field: Nat, even: Bool) -> Shortest =>
-    let start = setup(f_mant, exp_field);
-    let up = scale_up(start.r + start.mp, start.s, +0, @start.scale);
-    let down = scale_down(start.r, start.mp, start.mm, up.s, up.k, @start.above, @start.below);
-    let digits = generate(down.r, up.s, down.mp, down.mm, even, @up.positive, @down.below);
+    let scaled = scale_down(scale_up(setup(f_mant, exp_field)));
+    let digits =
+        generate(scaled.r, scaled.s, scaled.mp, scaled.mm, even, @scaled.scale, @scaled.below);
     let (norm, carry) = normalize(digits);
     match carry
-    | true => (digits = [1, ..norm], point = down.k + 1)
-    | false => (digits = norm, point = down.k)
+    | true => (digits = [1, ..norm], point = scaled.k + 1)
+    | false => (digits = norm, point = scaled.k)
     end;
 
 pub let render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>

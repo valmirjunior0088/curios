@@ -79,24 +79,40 @@ let replacement: Char =
 let scalar(n: Nat) -> Char =>
     match Char/try_of_nat(n) | some(c) => c | none() => replacement end;
 
--- A decoding that replaces what is not text after `c` begins a character: its scan, the bits of the character in flight, and the characters read, newest first.
-let begun(c: Byte, read: List(Char)) -> {Scan, Nat, List(Char)} =>
+-- Where a decoding that replaces what is not text stands.
+struct Decoding: Type {
+    -- What the bytes of the character in flight may go on with.
+    scan: Scan,
+    -- The bits of the character in flight.
+    bits: Nat,
+    -- The characters read, newest first.
+    read: List(Char),
+}
+
+-- A decoding of the characters `read` after `c` begins a character.
+let begun(c: Byte, read: List(Char)) -> Decoding =>
     match classify(c)
-    | ascii() => (Scan/lead(), 0, [scalar(Byte/to_nat(c)), ..read])
-    | lead(count, lo, hi, payload) => (Scan/cont(count, lo, hi), payload, read)
-    | bad() => (Scan/lead(), 0, [replacement, ..read])
+    | ascii() => Decoding { scan = Scan/lead(), bits = 0, read = [scalar(Byte/to_nat(c)), ..read] }
+    | lead(count, lo, hi, payload) =>
+        Decoding { scan = Scan/cont(count, lo, hi), bits = payload, read }
+    | bad() => Decoding { scan = Scan/lead(), bits = 0, read = [replacement, ..read] }
     end;
 
 -- `at` with `c` read: a byte the character in flight admits goes into it, and one it does not ends it as U+FFFD and begins anew.
-let replaced(c: Byte, at: {Scan, Nat, List(Char)}) -> {Scan, Nat, List(Char)} =>
-    let (scan, bits, read) = at;
+let replaced(c: Byte, at: Decoding) -> Decoding =>
+    let Decoding { scan, bits, read } = at;
     let n = Byte/to_nat(c);
     match scan
     | cont(remaining, lo, hi) =>
         match
         | Bool/not(Nat/in_range(n, lo, hi)) => begun(c, [replacement, ..read])
-        | remaining == 1 => (Scan/lead(), 0, [scalar(bits * 64 + n % 64), ..read])
-        | _ => (Scan/cont(remaining - 1, 0x80, 0xBF), bits * 64 + n % 64, read)
+        | remaining == 1 =>
+            Decoding { scan = Scan/lead(), bits = 0, read = [scalar(bits * 64 + n % 64), ..read] }
+        | _ =>
+            Decoding {
+                scan = Scan/cont(remaining - 1, 0x80, 0xBF),
+                bits = bits * 64 + n % 64,
+                read }
         end
     | _ => begun(c, read)
     end;
@@ -106,7 +122,8 @@ pub let of_bytes_lossy(b: Bytes) -> Str =>
     match try_of_bytes(b)
     | success(s) => s
     | failure(_) =>
-        let (scan, _, read) = Bytes/fold(b, (Scan/lead(), 0, []), replaced);
+        let start = Decoding { scan = Scan/lead(), bits = 0, read = [] };
+        let Decoding { scan, read } = Bytes/fold(b, start, replaced);
         let chars =
             match scan | cont(_, _, _) => [replacement, ..read] | _ => read end;
         flatten(List/map(List/reverse(chars), of_char))

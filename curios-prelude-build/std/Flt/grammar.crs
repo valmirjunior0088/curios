@@ -5,8 +5,11 @@ use /std/internal/digits/{past_zeros, deciding, decimal_kept, hex_kept}
 use /std/Bool/{Holds}
 
 -- A numerator over a positive denominator.
-pub let Ratio: Type =
-    {numerator: Nat, denominator: Nat, positive: Holds(0 < denominator)};
+struct Ratio: Type {
+    numerator: Nat,
+    denominator: Nat,
+    @positive: Holds(0 < denominator),
+}
 
 -- A number of `b` bits is below ten to the `b`, so one past either end of the finite floats is told from `d` and `e` before any power of ten is built.
 --- The float nearest to `decimal`, correctly rounded with ties to even.
@@ -21,30 +24,24 @@ pub let of_decimal(decimal: Flt/Decimal) -> Flt =>
     | _ =>
         let spelled: Ratio =
             match e >= +0
-            | true => (numerator = d * Nat/pow(10, Int/abs(e)), denominator = 1, positive = prove())
+            | true => Ratio { numerator = d * Nat/pow(10, Int/abs(e)), denominator = 1 }
             | false =>
-                (
+                Ratio {
                     numerator = d,
                     denominator = Nat/pow(10, Int/abs(e)),
-                    positive = Nat/pow/positive(10, Int/abs(e), prove()))
+                    @positive = Nat/pow/positive(10, Int/abs(e), prove()) }
             end;
-        let whole: Holds(0 < spelled.denominator) = spelled.positive;
         let sh =
             Int/of_nat(54 + Nat/bit_length(spelled.denominator))
                 - Int/of_nat(Nat/bit_length(spelled.numerator));
         let positive_two = Nat/pow/positive(2, Int/abs(sh), prove());
         let aligned: Ratio =
             match sh >= +0
-            | true =>
-                (
-                    numerator = Nat/shl(spelled.numerator, Int/abs(sh)),
-                    denominator = spelled.denominator,
-                    positive = whole)
+            | true => Ratio { ..spelled, numerator = Nat/shl(spelled.numerator, Int/abs(sh)) }
             | false =>
-                (
+                Ratio {
                     numerator = spelled.numerator,
-                    denominator = Nat/shl(spelled.denominator, Int/abs(sh)),
-                    positive = prove())
+                    denominator = Nat/shl(spelled.denominator, Int/abs(sh)) }
             end;
         let top = Nat/shl(aligned.denominator, 54);
         let (n2, sh2) =

@@ -19,13 +19,17 @@ pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), ch
     | none() => Option/none()
     end;
 
---- An occurrence of a needle at or after `from`: where it starts, which is not before `from`, and the position past it, which is past the start — the needle holds a character.
-pub let Found(s: Str, from: At(s)) -> Type =>
-    {
-        start: At(s),
-        past: At(s),
-        ordered: Holds(from.offset <= start.offset),
-        progress: Holds(start.offset < past.offset)};
+--- An occurrence of a needle that holds a character, at or after `from`.
+pub struct Occurrence(@s: Str, from: At(s)): pub Type {
+    --- Where it starts.
+    start: At(s),
+    --- The position past it.
+    past: At(s),
+    --- Why it starts no earlier than `from`.
+    @ordered: Holds(from.offset <= start.offset),
+    --- Why its end is past its start.
+    @progress: Holds(start.offset < past.offset),
+}
 
 --- A character may begin at the front of bytes that begin with bytes, not empty, at whose front one may.
 let starts_concat(
@@ -53,7 +57,7 @@ let found_at(
     @matched: Holds(
         Bytes/slice(Str/after(s, from).bytes, k, Bytes/length(needle.bytes), @inside)
             == needle.bytes),
-) -> Found(s, from) =>
+) -> Occurrence(from) =>
     let rest = Str/after(s, from);
     let n = Bytes/length(needle.bytes);
     let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
@@ -87,7 +91,7 @@ let found_at(
         match Eq/sym(e) | refl() => fits end;
     let ends: Holds(At/starts(Bytes/drop(Bytes/drop(rest.bytes, k, @w), n, @room))) =
         match Eq/sym(e) | refl() => Str/Valid/begins(past_valid) end;
-    (
+    Occurrence {
         start =
             At {
                 offset = from.offset + k,
@@ -101,9 +105,7 @@ let found_at(
                         Bytes/drop/again(rest.bytes, k, n, @inside),
                         Bytes/drop/again(s.bytes, from.offset, k + n))
                     | refl() => ends
-                    end },
-        ordered = prove(),
-        progress = prove());
+                    end } };
 
 -- Searched as bytes, one walk over what follows `from`: a valid needle begins with a byte no character continues, so where its bytes stand they stand where a character begins, and valid text that holds them goes on past them as valid text. No character is decoded.
 -- `occurrence` where the walk has come to: `b` is what follows `from` past its first `k` bytes, and `lead` the needle's first byte.
@@ -117,7 +119,7 @@ let occurrence_from(
     k: Nat,
     @w: Holds(k <= Bytes/length(Str/after(s, from).bytes)),
     @e: Eq()(Bytes/drop(Str/after(s, from).bytes, k, @w), b),
-) -> Option(Found(s, from)) =>
+) -> Option(Occurrence(from)) =>
     let n = Bytes/length(needle.bytes);
     let rest = Str/after(s, from);
     match b
@@ -157,7 +159,7 @@ pub let occurrence(
     from: At(s),
     needle: Str,
     some: Holds(0 < Bytes/length(needle.bytes)),
-) -> Option(Found(s, from)) =>
+) -> Option(Occurrence(from)) =>
     let rest = Str/after(s, from);
     occurrence_from(
         s,

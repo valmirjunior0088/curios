@@ -23,28 +23,34 @@ pub let format_type_with(T: Type, f: Fmt) -> Type =>
     | spell(rest) => (@A: Type, use Spell(A), a: A) -> format_type_with(T, rest)
     end;
 
---- Where a walk over a format stands: the tree read so far, last piece first; the literal run it is in; and whether a backslash waits for the character it may escape.
-let Walk: Type =
-    {Fmt, Str, Bool};
+--- Where a walk over a format stands.
+struct Walk: Type {
+    --- The tree read so far, last piece first.
+    read: Fmt,
+    --- The literal run it is in.
+    run: Str,
+    --- Whether a backslash waits for the character it may escape.
+    escaped: Bool,
+}
 
 --- `c` read where no backslash waits: a place closes the run before it, a backslash waits for what follows, and any other character joins the run.
 let plain(c: Char, read: Fmt, run: Str) -> Walk =>
     match c
-    | '%' => (Fmt/show(Fmt/lit(run, read)), "", false)
-    | '#' => (Fmt/spell(Fmt/lit(run, read)), "", false)
-    | '\\' => (read, run, true)
-    | _ => (read, Str/concat(run, Str/of_char(c)), false)
+    | '%' => Walk { read = Fmt/show(Fmt/lit(run, read)), run = "", escaped = false }
+    | '#' => Walk { read = Fmt/spell(Fmt/lit(run, read)), run = "", escaped = false }
+    | '\\' => Walk { read, run, escaped = true }
+    | _ => Walk { read, run = Str/concat(run, Str/of_char(c)), escaped = false }
     end;
 
 --- The walk one character on. After a backslash a place's character is the literal one, and any other character leaves the backslash a character of the run and is read as it stands.
 let step(c: Char, walk: Walk) -> Walk =>
-    let (read, run, escaped) = walk;
+    let Walk { read, run, escaped } = walk;
     match escaped
     | false => plain(c, read, run)
     | true =>
         match c
-        | '%' => (read, Str/concat(run, "%"), false)
-        | '#' => (read, Str/concat(run, "#"), false)
+        | '%' => Walk { read, run = Str/concat(run, "%"), escaped = false }
+        | '#' => Walk { read, run = Str/concat(run, "#"), escaped = false }
         | _ => plain(c, read, Str/concat(run, "\\"))
         end
     end;
@@ -61,8 +67,8 @@ let turned(read: Fmt, rest: Fmt) -> Fmt =>
 -- A fold over the characters, so every piece is text because every character it is built from is, and the walk ends where the string does.
 --- The format `s` spells: `%` is a place an argument is shown at and `#` one it is spelled at; `\%` and `\#` are the literal characters, and a backslash before anything else is itself.
 pub let parse(s: Str) -> Fmt =>
-    let start: Walk = (Fmt/nil(), "", false);
-    let (read, run, escaped) = Str/fold(s, start, step);
+    let start = Walk { read = Fmt/nil(), run = "", escaped = false };
+    let Walk { read, run, escaped } = Str/fold(s, start, step);
     turned(
         Fmt/lit(
             match escaped | true => Str/concat(run, "\\") | false => run end,

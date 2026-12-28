@@ -41,11 +41,19 @@ pub let version(b: Bytes) -> Result(Refusal, Version) =>
         Result/failure(Refusal/malformed("a version is HTTP, a slash, a digit, a dot and a digit"))
     end;
 
---- A request line's three parts, as they stand between its two spaces: the method, the target and the version (RFC 9112 §3). A line with fewer or more spaces is malformed, since a target holds none.
-pub let request_line(
-    line: Bytes,
-) -> Result(Refusal, {method: Bytes, target: Bytes, version: Bytes}) =>
-    let unspelled: Result(Refusal, {method: Bytes, target: Bytes, version: Bytes}) =
+--- A request line's three parts, as they stand between its two spaces (RFC 9112 §3).
+pub struct RequestLine: pub Type {
+    --- The method.
+    method: Bytes,
+    --- The target.
+    target: Bytes,
+    --- The version.
+    version: Bytes,
+}
+
+--- The parts of the request line `line` is. One with fewer or more spaces is malformed, since a target holds none.
+pub let request_line(line: Bytes) -> Result(Refusal, RequestLine) =>
+    let unspelled: Result(Refusal, RequestLine) =
         Result/failure(Refusal/malformed("a request line is a method, a target and a version"));
     match Bytes/split(line, ' ')
     | [method, ..after_method]
@@ -53,7 +61,7 @@ pub let request_line(
     , let [version, ..after_version] = after_target
     , let [] = after_version
     , Bytes/length(method) != 0 && Bytes/length(target) != 0 =>
-        Result/success((method = method, target = target, version = version))
+        Result/success(RequestLine { method, target, version })
     | _ => unspelled
     end;
 
