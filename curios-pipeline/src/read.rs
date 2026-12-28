@@ -7,10 +7,10 @@ use {
         CompileError, DumpScope, Erases, Judging, Made, Placing, Progress, Stage,
         certifier_refusal, erasure_reported, globals, judged,
     },
-    curios_cert::{Alongside, Certifier, Rechecked, Refusal, certify_definitions},
+    curios_cert::{Alongside, Certifier, Rechecked, Refusal, certify_declarations},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span},
     curios_core::{
-        Anchor, Anchored, Build, Definitions, Entrypoint, Global, Intrinsic, Program, Term,
+        Anchor, Anchored, Build, Declarations, Entrypoint, Global, Intrinsic, Program, Term,
     },
     curios_erase::{Erasures, erase_unit},
     curios_surface::{
@@ -23,7 +23,7 @@ use {
 /// A text of Curios/Core read: the module it writes, where its text writes each declaration and the term it closes with, and that term, put at the type its question puts it at, where it closes with one.
 #[derive(Debug)]
 pub struct Read {
-    pub definitions: Definitions,
+    pub declarations: Declarations,
     pub anchors: Anchors,
     pub entry: Option<Entrypoint>,
 }
@@ -52,11 +52,12 @@ impl Unread {
 pub fn read_core_text(source: &Arc<Source>, scope: &FormScope, at: &Term) -> Result<Read, Unread> {
     let (file, spans) =
         CoreFile::parse_spanned(source).map_err(|error| Unread::Parse(Box::new(error.report())))?;
-    let (definitions, entry) = to_core_at(&file, scope, at, &scope.syntax).map_err(Unread::Read)?;
+    let (declarations, entry) =
+        to_core_at(&file, scope, at, &scope.syntax).map_err(Unread::Read)?;
     let anchors = anchored(&file, &spans);
 
     Ok(Read {
-        definitions,
+        declarations,
         anchors,
         entry,
     })
@@ -152,7 +153,7 @@ pub fn enter_core_text(
     )?;
     observe(Stage::CoreElab(
         &Program {
-            definitions: unit.core().clone(),
+            declarations: unit.core().clone(),
             entrypoint: program.as_program().entrypoint.clone(),
         },
         DumpScope {
@@ -189,7 +190,7 @@ impl Unmade {
         match self {
             Unmade::Certifier(verdict) => certifier_refusal(
                 verdict,
-                &read.definitions,
+                &read.declarations,
                 &predecessors.lexicons(),
                 &anchors,
                 syntax,
@@ -197,7 +198,7 @@ impl Unmade {
             ),
             Unmade::Erased(error) => erasure_reported(
                 error,
-                &read.definitions,
+                &read.declarations,
                 &predecessors.lexicons(),
                 &anchors,
                 syntax,
@@ -215,8 +216,8 @@ pub fn compile_read(
     read: &Read,
 ) -> Result<Unit, Unmade> {
     let globals = globals(predecessors);
-    let (rechecked, certifier) = certify_definitions(
-        &read.definitions,
+    let (rechecked, certifier) = certify_declarations(
+        &read.declarations,
         judging.budget,
         judging.hearing(syntax),
         &globals,
@@ -231,7 +232,7 @@ impl Read {
     /// The unit this reading makes of the certifier's verdict on its module, `rechecked`, by the walk `certifier` that reached it: unmade where the walk refused any of it, and otherwise the module the certifier stated, erased through that walk over `predecessors`, claiming `mounts`.
     pub(crate) fn made(
         &self,
-        rechecked: Rechecked<Definitions>,
+        rechecked: Rechecked<Declarations>,
         mut certifier: Certifier<'_>,
         predecessors: Predecessors<'_>,
         mounts: Vec<Mount>,

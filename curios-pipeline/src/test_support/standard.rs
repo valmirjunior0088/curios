@@ -3,7 +3,7 @@
 use {
     crate::*,
     curios_common::Candidates,
-    curios_core::{Build, DEFAULT_BUDGET, Definitions, Global, Item},
+    curios_core::{Build, DEFAULT_BUDGET, Declarations, Global, Item},
     curios_elab::{
         Context, ElaboratedUnit, Error, Established, Recompile, Traces, elaborate_and_zonk_unit,
     },
@@ -45,9 +45,9 @@ pub fn edits() -> [Edit; 2] {
     ]
 }
 
-/// The names of each declaration of `definitions`, in item order: each item's, a family's constructors among its own.
-pub fn declarations<T: Build>(definitions: &Definitions<T>) -> Vec<BTreeSet<Global>> {
-    definitions
+/// The names of each declaration of `declarations`, in item order: each item's, a family's constructors among its own.
+pub fn declarations<T: Build>(declarations: &Declarations<T>) -> Vec<BTreeSet<Global>> {
+    declarations
         .items
         .iter()
         .map(|item| item.declared_names().into_iter().collect())
@@ -99,7 +99,7 @@ pub fn elaborated_above(
     source: &UnitSource<'_>,
     predecessors: Predecessors<'_>,
     floor: u64,
-) -> Definitions {
+) -> Declarations {
     let lowered =
         into_core_unit(source, &predecessors.text(), &SYNTAX, None).expect("the unit lowers");
     let mut raised = Minted::default();
@@ -129,7 +129,7 @@ pub fn elaborated_above(
         lowered.mounts(),
         &minted,
     )
-    .map(|elaborated| elaborated.definitions)
+    .map(|elaborated| elaborated.declarations)
     .expect("the unit elaborates")
 }
 
@@ -208,8 +208,8 @@ pub fn elaborated_over(
 
 /// What differs between the items of `whole` declaring `names` and `replayed`'s, each beside the traces its elaboration filed, each as the name and the part that differs.
 pub fn differences(
-    (whole, whole_traces): (&Definitions, &Traces),
-    (replayed, replayed_traces): (&Definitions, &Traces),
+    (whole, whole_traces): (&Declarations, &Traces),
+    (replayed, replayed_traces): (&Declarations, &Traces),
     names: &BTreeSet<Global>,
 ) -> Vec<String> {
     let first = |item: &Item| item.declared_names().first().copied();

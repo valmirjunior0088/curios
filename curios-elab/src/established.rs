@@ -15,8 +15,8 @@ use {
     crate::Classifications,
     curios_common::{Mount, OnceMap, Qualifier},
     curios_core::{
-        ConceptDecl, Definitions, Global, InductDecl, Item, Made, MemberDefinition, Nominal, Place,
-        Places, Sharing, StructDecl, Term, Totality, WitnessKey,
+        ConceptDecl, Declarations, Global, InductDecl, Item, Made, MemberDefinition, Nominal,
+        Place, Places, Sharing, StructDecl, Term, Totality, WitnessKey,
     },
     curios_surface::{Islands, island_as_named},
     std::{
@@ -28,7 +28,7 @@ use {
 /// One unit handed to a scope as its unit keeps it ([`Established::placed`]): its elaborated module, the places it keeps for its names, the prefixes it claims, what its elaboration concluded of its definitions, and what its lowering recorded of each declaration, which states the module each is written in. `minted` is `None` for a unit read from Curios/Core, which no lowering wrote.
 #[derive(Clone, Copy)]
 pub struct Preceding<'a> {
-    pub definitions: &'a Definitions,
+    pub declarations: &'a Declarations,
     pub places: &'a Places,
     pub mounts: &'a [Mount],
     pub classifications: &'a Classifications,
@@ -58,7 +58,7 @@ struct Consed {
 /// One unit in scope, answering for its names.
 #[derive(Debug)]
 struct Standing<'a> {
-    definitions: &'a Definitions,
+    declarations: &'a Declarations,
     consed: Consed,
     places: Placed<'a>,
     /// What its elaboration concluded of each of its definitions besides their terms ([`Classified`](crate::Classified)).
@@ -133,7 +133,7 @@ impl<'a> Standing<'a> {
     fn item(&self, place: usize, table: &Sharing) -> &Item {
         self.consed
             .items
-            .get_or_insert_with(place, || self.definitions.items[place].shared(table))
+            .get_or_insert_with(place, || self.declarations.items[place].shared(table))
     }
 
     /// The entry the former `name` is made of, as [`Standing::item`] reads the item that holds it.
@@ -290,14 +290,14 @@ impl<'a> Established<'a> {
     }
 
     /// Everything `modules` established, in dependency order, as scope, each beside the prefixes its unit claims and what its elaboration concluded of its definitions: each read by places made here, for a module no unit holds.
-    pub fn over(modules: &[(&'a Definitions, &'a [Mount], &'a Classifications)]) -> Self {
+    pub fn over(modules: &[(&'a Declarations, &'a [Mount], &'a Classifications)]) -> Self {
         Self {
             units: modules
                 .iter()
-                .map(|(definitions, _, classifications)| Standing {
-                    definitions,
+                .map(|(declarations, _, classifications)| Standing {
+                    declarations,
                     consed: Consed::default(),
-                    places: Placed::Made(Places::of(definitions)),
+                    places: Placed::Made(Places::of(declarations)),
                     classifications,
                     islands: None,
                     answering: None,
@@ -317,7 +317,7 @@ impl<'a> Established<'a> {
             units: units
                 .iter()
                 .map(|unit| Standing {
-                    definitions: unit.definitions,
+                    declarations: unit.declarations,
                     consed: Consed::default(),
                     places: Placed::Kept(unit.places),
                     classifications: unit.classifications,
@@ -354,7 +354,7 @@ impl<'a> Established<'a> {
     /// `moved` says of each unit in scope, in the order they stand, whether it is other than the one the baseline was compiled after: one whose contents changed since, or one the baseline's compile was never handed. **A unit that did not move answers for every read of it.** What a kept declaration asked of one stands unasked. What it asked of a unit that moved, or of a name no unit in scope declares where one moved, is asked again by its digest (`Foreign`).
     pub fn keeping(
         mut self,
-        baseline: &'a Definitions,
+        baseline: &'a Declarations,
         places: &'a Places,
         classifications: &'a Classifications,
         moved: &[bool],
@@ -369,7 +369,7 @@ impl<'a> Established<'a> {
         }
         self.moved = moved.contains(&true);
         self.units.push(Standing {
-            definitions: baseline,
+            declarations: baseline,
             consed: Consed::default(),
             places: Placed::Kept(places),
             classifications,
@@ -442,7 +442,7 @@ impl<'a> Established<'a> {
         };
 
         part_digest(
-            unit.definitions,
+            unit.declarations,
             unit.places(),
             |name| unit.classifications.classified(name),
             |name| unit.island(name),

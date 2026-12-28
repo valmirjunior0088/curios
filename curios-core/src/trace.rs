@@ -309,9 +309,9 @@ impl<K: Hash + Eq + Clone, E: Clone> ReadersOf<K, E> {
     }
 }
 
-/// The places of a module's items an edit could have reached, found from the edit by who read what moved: the items a walk over a baseline asks again, every other keeping what the baseline holds of it unasked, nothing it read having moved.
+/// The places of a unit's declarations an edit could have reached, found from the edit by who read what moved: the items a walk over a baseline asks again, every other keeping what the baseline holds of it unasked, nothing it read having moved.
 ///
-/// **Seeded alike by the certifier and by erasure, and closed over each one's own readers.** A stage hands the walk what moved, in any order: each item its input holds otherwise than its baseline's, by its own comparison of the two ([`Visited::visit`]); each name the baseline declared and the module does not ([`Visited::lose`]); and each reader of a part of another unit that moved, visited as an item is. The walk finds for itself a declaration stored ahead of one it read ([`Visited::visit_ahead`]), and [`Visited::close`] visits every reader of a name handed on, and every reader of what those declare, by the index the stage reads its records backwards with.
+/// **Seeded alike by the certifier and by erasure, and closed over each one's own readers.** A stage hands the walk what moved, in any order: each item its input holds otherwise than its baseline's, by its own comparison of the two ([`Visited::visit`]); each name the baseline declared and the unit does not ([`Visited::lose`]); and each reader of a part of another unit that moved, visited as an item is. The walk finds for itself a declaration stored ahead of one it read ([`Visited::visit_ahead`]), and [`Visited::close`] visits every reader of a name handed on, and every reader of what those declare, by the index the stage reads its records backwards with.
 ///
 /// **A place visited has handed its names on.** No place is held here that has not: an item a stage walks for a reason of its own, one it holds at another place than its baseline did, is the stage's to hold beside this, so an item reached through a reader is never passed over for being walked already.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -337,12 +337,12 @@ impl Visited {
         }
     }
 
-    /// Hand on `name`, one the baseline declared and the module does not: its readers are visited.
+    /// Hand on `name`, one the baseline declared and the unit does not: its readers are visited.
     pub fn lose(&mut self, name: Global) {
         self.frontier.push(name);
     }
 
-    /// Visit each of `places` whose item is stored ahead of a declaration it read: `read` is what the baseline's record of a name read, and `held` where the module holds each name. A walk in the module's order adopts nothing of such an item, what it read being unsettled in its turn.
+    /// Visit each of `places` whose item is stored ahead of a declaration it read: `read` is what the baseline's record of a name read, and `held` where the unit holds each name. A walk in the unit's order adopts nothing of such an item, what it read being unsettled in its turn.
     pub fn visit_ahead<R: IntoIterator<Item = Global>>(
         &mut self,
         items: &Items,
@@ -362,7 +362,7 @@ impl Visited {
         }
     }
 
-    /// Visit every reader of a name handed on, and every reader of the names those declare, until none is left: `readers` is who read a name, by the stage's index, and `held` where the module holds each.
+    /// Visit every reader of a name handed on, and every reader of the names those declare, until none is left: `readers` is who read a name, by the stage's index, and `held` where the unit holds each.
     pub fn close<R: IntoIterator<Item = Global>>(
         &mut self,
         items: &Items,
@@ -383,7 +383,7 @@ impl Visited {
         self.places.contains(&place)
     }
 
-    /// The places visited, in the order the module stores them.
+    /// The places visited, in the order the unit stores them.
     pub fn places(&self) -> impl Iterator<Item = usize> + '_ {
         self.places.iter().copied()
     }

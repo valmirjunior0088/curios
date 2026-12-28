@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_common::{Qualifier, fill},
-    curios_core::{Definitions, Global, Subterm, Totality},
+    curios_core::{Declarations, Global, Subterm, Totality},
     curios_lower::PreparedText,
     curios_prelude::with_prelude,
     curios_surface::{RootSource, spell},
@@ -174,8 +174,8 @@ fn a_units_stored_bytes_do_not_depend_on_what_was_compiled_before_it() {
     };
     let alone = last(&[&lib]);
     let after = last(&[&pre, &lib]);
-    let bytes = |definitions: &Definitions| {
-        curios_archive::to_bytes(definitions)
+    let bytes = |declarations: &Declarations| {
+        curios_archive::to_bytes(declarations)
             .expect("a module serializes")
             .to_vec()
     };

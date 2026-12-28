@@ -8,7 +8,7 @@ use {
     super::{Joining, Module, joined},
     curios_cert::{Alongside, Filed, Globals, Settling, certify_ahead},
     curios_common::{Blob, Digest, Member},
-    curios_core::{Certification, Definitions, Global, HeldReads, Order, Places, ReadTable},
+    curios_core::{Certification, Declarations, Global, HeldReads, Order, Places, ReadTable},
     curios_elab::{Claim, Claimed, Shelf},
     curios_tracing::profile,
     std::{
@@ -29,7 +29,7 @@ struct Handed {
 }
 
 struct Restored {
-    definitions: Definitions,
+    declarations: Declarations,
     places: Places,
     certification: Certification,
 }
@@ -37,18 +37,18 @@ struct Restored {
 impl Handed {
     fn of(unit: Filed<'_>, fixed: bool) -> Result<Self, String> {
         Ok(Self {
-            module: Module::of(unit.definitions)?,
+            module: Module::of(unit.declarations)?,
             certification: curios_archive::to_bytes(unit.certification)?.to_vec(),
             fixed,
         })
     }
 
     fn restored(&self) -> Result<Restored, String> {
-        let definitions = self.module.restored()?;
+        let declarations = self.module.restored()?;
 
         Ok(Restored {
-            places: Places::of(&definitions),
-            definitions,
+            places: Places::of(&declarations),
+            declarations,
             certification: curios_archive::from_bytes::<Certification>(&self.certification)?,
         })
     }
@@ -73,13 +73,13 @@ struct Begun {
 impl Begun {
     fn of(
         globals: &Globals<'_>,
-        definitions: &Definitions,
+        declarations: &Declarations,
         order: &Order,
         budget: u64,
     ) -> Result<Self, String> {
         profile!("certifying::begun");
-        let module = Module::of(definitions)?;
-        let items = &definitions.items;
+        let module = Module::of(declarations)?;
+        let items = &declarations.items;
         let placed = items.places().zip(0..).collect::<HashMap<_, _>>();
         let named = items
             .places()
@@ -127,11 +127,11 @@ impl Begun {
             .iter()
             .map(Handed::restored)
             .collect::<Result<Vec<_>, _>>()?;
-        let definitions = self.module.restored()?;
+        let declarations = self.module.restored()?;
         let mut globals = Globals::default();
         for unit in &scope {
             globals.mount(Filed {
-                definitions: &unit.definitions,
+                declarations: &unit.declarations,
                 places: &unit.places,
                 certification: &unit.certification,
             });
@@ -156,7 +156,7 @@ impl Begun {
             next.pop_front()
         });
         certify_ahead(
-            &definitions,
+            &declarations,
             self.budget,
             &globals,
             Alongside {
@@ -305,13 +305,13 @@ impl Settling for Walking<'_> {
     }
 }
 
-/// What `walk`, the certifier's over `definitions`, stored in `order`, with `globals` in scope, answers with up to `helpers` threads judging items ahead of it, each on `budget`, the walk's own: `walk` is handed what they leave and who hears of what it judges itself. It is handed nothing where there are none.
+/// What `walk`, the certifier's over `declarations`, stored in `order`, with `globals` in scope, answers with up to `helpers` threads judging items ahead of it, each on `budget`, the walk's own: `walk` is handed what they leave and who hears of what it judges itself. It is handed nothing where there are none.
 ///
 /// Helpers join it as they join the elaborator's ([`elaborating_with_helpers`](super::elaborating_with_helpers)).
 pub fn certifying_with_helpers<T>(
     helpers: usize,
     globals: &Globals<'_>,
-    (definitions, order): (&Definitions, &Order),
+    (declarations, order): (&Declarations, &Order),
     budget: u64,
     walk: impl FnOnce(Alongside<'_>) -> T,
 ) -> T {
@@ -321,7 +321,7 @@ pub fn certifying_with_helpers<T>(
     let begun = OnceCell::new();
 
     joined(
-        (helpers, definitions.items.len()),
+        (helpers, declarations.items.len()),
         &begun,
         Begun::help,
         |begun| begun.shelf.close(),
@@ -329,7 +329,7 @@ pub fn certifying_with_helpers<T>(
             let walking = Walking {
                 begun: &begun,
                 joining,
-                begin: &|| Begun::of(globals, definitions, order, budget),
+                begin: &|| Begun::of(globals, declarations, order, budget),
                 claimed: RefCell::default(),
             };
 

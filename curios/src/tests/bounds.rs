@@ -2260,7 +2260,7 @@ fn elaborated(source: &str, text: &str) -> Result<(), String> {
         .expect("the text reads");
     let byte = Global::Authored(Qualifier::from(["byte"]));
     let body = read
-        .definitions
+        .declarations
         .items
         .iter()
         .find_map(|item| match item {
@@ -2271,7 +2271,7 @@ fn elaborated(source: &str, text: &str) -> Result<(), String> {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     let mut placed = false;
     let typechecked = typecheck_edited_with_prelude(&Judging::default(), &entrypoint, |program| {
-        for item in program.definitions.items.iter_mut() {
+        for item in program.declarations.items.iter_mut() {
             if let Item::Def(definition) = item
                 && definition.name == byte
             {

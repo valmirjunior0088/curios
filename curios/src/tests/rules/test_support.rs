@@ -186,7 +186,7 @@ pub fn family_polarities(source: &str) -> BTreeMap<String, Vec<Polarity>> {
         .program;
 
     let inducts = program
-        .definitions
+        .declarations
         .induct_decls()
         .into_iter()
         .map(|(name, declaration)| {
@@ -196,7 +196,7 @@ pub fn family_polarities(source: &str) -> BTreeMap<String, Vec<Polarity>> {
             )
         });
     let structs = program
-        .definitions
+        .declarations
         .struct_decls()
         .into_iter()
         .map(|(name, declaration)| (name.faithful().to_string(), declaration.polarities.clone()));

@@ -61,7 +61,7 @@ fn a_definition_reads_the_signature_it_types_and_the_body_it_unfolds() {
 fn a_definition_judged_over_a_baseline_holds_what_its_judgment_read() {
     let baseline = written();
     let certification = walked(&baseline).certification().clone();
-    let edited = reading_definitions("((t: Type) => t)(#NatType)", "x");
+    let edited = reading_declarations("((t: Type) => t)(#NatType)", "x");
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 

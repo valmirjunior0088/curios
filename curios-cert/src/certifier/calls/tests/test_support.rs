@@ -20,8 +20,8 @@ pub fn group(body: &str) -> String {
 
 /// The one recursion `text` writes, unjudged, for a test that opens its group itself.
 pub fn written(text: &str) -> RecItem {
-    let definitions = read_module(text);
-    let Some(Item::Rec(rec)) = definitions.items.iter().next() else {
+    let declarations = read_module(text);
+    let Some(Item::Rec(rec)) = declarations.items.iter().next() else {
         panic!("a recursion")
     };
 

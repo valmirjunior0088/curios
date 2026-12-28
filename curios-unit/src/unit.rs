@@ -8,7 +8,7 @@ use {
     curios_archive::{Bytes, joined, parted},
     curios_cert::{Accepted, Filed},
     curios_common::{Blob, Digest, Mount, Recorded},
-    curios_core::{Certification, Definitions, ItemRun, Lexicon, Places},
+    curios_core::{Certification, Declarations, ItemRun, Lexicon, Places},
     curios_elab::{
         Candidating, Classifications, LoweredUnit, Observed, Preceding, Readers, Traces,
     },
@@ -48,9 +48,9 @@ struct Produced {
     written: Written,
     /// Elaborated and zonked, as the certifier handed it back: elaboration's items, with every proof mark and value sort the certifier stated of them. This is what a successor's elaboration and the certifier's walk over it read where it stands.
     ///
-    /// **Stored without its items, which are read by item.** A compilation after the unit reads the declarations it names, so the unit stores the module's outline — each item's names and what each is declared as — and each item as a blob of the cabinet, a member of a run consed with the items filed beside it, and a unit restored holds a module whose items are each read when something first asks ([`curios_core::WithoutItems`], [`Definitions::with_items`]).
+    /// **Stored without its items, which are read by item.** A compilation after the unit reads the declarations it names, so the unit stores the module's outline — each item's names and what each is declared as — and each item as a blob of the cabinet, a member of a run consed with the items filed beside it, and a unit restored holds a module whose items are each read when something first asks ([`curios_core::WithoutItems`], [`Declarations::with_items`]).
     #[archived_with(curios_core::WithoutItems)]
-    core: Rc<Definitions>,
+    core: Rc<Declarations>,
     /// Where `core` holds each name it defines, made the first time the unit is read by name and kept for as long as it is held: no compilation keys the unit again. Never stored, being read off `core`.
     #[archived_skip]
     places: Rc<OnceCell<Places>>,
@@ -77,7 +77,7 @@ struct Produced {
 }
 
 impl Produced {
-    fn new(written: Written, core: Definitions, erased: ErasedUnit, traces: Traces) -> Self {
+    fn new(written: Written, core: Declarations, erased: ErasedUnit, traces: Traces) -> Self {
         Self {
             written,
             core: Rc::new(core),
@@ -137,7 +137,7 @@ impl Produced {
     }
 
     /// See [`Unit::core`].
-    pub fn core(&self) -> &Definitions {
+    pub fn core(&self) -> &Declarations {
         &self.core
     }
 
@@ -270,7 +270,7 @@ impl Produced {
         let lowered = text.core();
         let candidating = Candidating::new(
             LoweredUnit {
-                definitions: lowered,
+                declarations: lowered,
                 places: text.places(),
                 minted: text.minted(),
             },
@@ -382,7 +382,7 @@ impl Unit {
     /// Assemble a unit from what each stage produced for it, its module the one the certifier's walk accepted beside the record that walk filed of it — with [`Unit::read`], the only way a unit is made, so none is without one and none holds a record of another module. `observed` is the binder lints the elaboration that ran holds: of which its declarations' records' are the unit's.
     pub fn new(
         text: PreparedText,
-        accepted: Accepted<Definitions>,
+        accepted: Accepted<Declarations>,
         erased: ErasedUnit,
         traces: Traces,
         observed: &Observed,
@@ -414,7 +414,7 @@ impl Unit {
     /// Assemble a unit read from Curios/Core: claiming `mounts`, its module the one the certifier's walk accepted beside the record that walk filed of it, erased to `erased`, and its text writing each declaration where `anchors` say. Nothing elaborated it, so it filed no traces, and it holds no lowering ([`Unit::text`]).
     pub fn read(
         mounts: Vec<Mount>,
-        accepted: Accepted<Definitions>,
+        accepted: Accepted<Declarations>,
         erased: ErasedUnit,
         anchors: Anchors,
     ) -> Self {
@@ -453,7 +453,7 @@ impl Unit {
     /// This unit as its walk filed it, as the certifier reads a unit it does not judge again: its module, where the module holds each name, and its record.
     pub fn filed(&self) -> Filed<'_> {
         Filed {
-            definitions: self.core(),
+            declarations: self.core(),
             places: self.places(),
             certification: self.certification(),
         }
@@ -480,7 +480,7 @@ impl Unit {
     }
 
     /// This unit's elaborated module as the certifier handed it back — what a successor's elaboration and judgment read rather than re-check.
-    pub fn core(&self) -> &Definitions {
+    pub fn core(&self) -> &Declarations {
         self.unit.core()
     }
 
@@ -512,7 +512,7 @@ impl Unit {
     /// This unit as the scope of a unit compiled after it reads one (`curios_elab::Established::placed`): its elaborated module beside the places it keeps for it, the prefixes it claims, what its elaboration concluded of its definitions and what its lowering recorded of each declaration, where a program wrote it.
     pub fn preceding(&self) -> Preceding<'_> {
         Preceding {
-            definitions: self.core(),
+            declarations: self.core(),
             places: self.places(),
             mounts: self.mounts(),
             classifications: self.classifications(),

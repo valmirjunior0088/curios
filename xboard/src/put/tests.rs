@@ -4,7 +4,7 @@ use {
     super::*,
     crate::*,
     curios_cert::certify_program,
-    curios_core::{Build, DEFAULT_BUDGET, Definitions, Entrypoint, Intrinsic, Nat, Program, Term},
+    curios_core::{Build, DEFAULT_BUDGET, Declarations, Entrypoint, Intrinsic, Nat, Program, Term},
     curios_pipeline::{Checker, globals},
     curios_surface::WrittenIn,
 };
@@ -39,7 +39,7 @@ fn a_module_is_admitted_at_a_type_its_term_has() {
         type_: Some(nat_type),
     };
     let program = Program {
-        definitions: Definitions::default(),
+        declarations: Declarations::default(),
         entrypoint: entry,
     };
     let rechecked = History::new()

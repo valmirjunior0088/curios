@@ -4,14 +4,15 @@
 
 use {
     crate::{
-        Certifier, Error, Filed, Globals, Rechecked, Refusal, certify_definitions, check_rec_group,
+        Certifier, Error, Filed, Globals, Rechecked, Refusal, certify_declarations,
+        check_rec_group,
         recheck::{
             Alongside, CertifiedBaseline, Changed, Visiting, refusals_from, verdicts_visiting,
         },
     },
     curios_common::{Candidates, Digest, Facet, fill, grown},
     curios_core::{
-        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places, Program,
+        Build, Certification, Declarations, Entry, Entrypoint, Free, Global, Item, Places, Program,
         Recursion, Subterm, Term, Totality, UniverseContext, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, SYNTAX, SyntaxRegistry, to_core, to_core_at},
@@ -49,7 +50,7 @@ impl Put<'_> {
     }
 
     /// What `text` writes, Curios/Core read against [`Put::scope`]: the module, and the term it closes with where it closes with one.
-    pub fn read(&self, text: &str) -> Result<(Definitions, Option<Entrypoint>), Unread> {
+    pub fn read(&self, text: &str) -> Result<(Declarations, Option<Entrypoint>), Unread> {
         let file = text
             .parse::<CoreFile>()
             .map_err(|error| Unread::Text(error.format()))?;
@@ -59,7 +60,7 @@ impl Put<'_> {
     }
 
     /// What the walk says of `text` put as a proof of `False`: Curios/Core closing with a term put at the `False` the registry names, which the text states no other type for, by the reader's rule ([`to_core_at`]).
-    pub fn core_text(&self, text: &str) -> Result<Rechecked<Definitions>, Unread> {
+    pub fn core_text(&self, text: &str) -> Result<Rechecked<Declarations>, Unread> {
         let file = text
             .parse::<CoreFile>()
             .map_err(|error| Unread::Text(error.format()))?;
@@ -67,25 +68,25 @@ impl Put<'_> {
             Global::Authored(self.syntax.proof.false_type.qualifier()),
             Universes::default(),
         );
-        let (definitions, entry) = self
+        let (declarations, entry) = self
             .over_scope(|scope| to_core_at(&file, scope, &empty, &self.syntax))
             .map_err(Unread::Read)?;
         let entry =
             entry.ok_or_else(|| Unread::Text("the text closes with no term to put".to_string()))?;
 
-        Ok(self.module(&definitions, Some(&entry)))
+        Ok(self.module(&declarations, Some(&entry)))
     }
 
-    /// What the walk says of `definitions`, and of `entry` where the module closes with one: the walk a compilation certifies a unit or a program by, answered as the module it accepted, its closing term checked among it.
+    /// What the walk says of `declarations`, and of `entry` where the module closes with one: the walk a compilation certifies a unit or a program by, answered as the module it accepted, its closing term checked among it.
     pub fn module(
         &self,
-        definitions: &Definitions,
+        declarations: &Declarations,
         entry: Option<&Entrypoint>,
-    ) -> Rechecked<Definitions> {
+    ) -> Rechecked<Declarations> {
         self.under(|globals| {
             refusals_from(
                 &mut Certifier::new(self.budget),
-                definitions,
+                declarations,
                 entry,
                 globals,
                 None,
@@ -98,22 +99,22 @@ impl Put<'_> {
     /// [`Put::module`] over `baseline` as `certification` records it, taking what it can from what `store` holds: the walk a recompilation certifies a unit by.
     pub fn over(
         &self,
-        definitions: &Definitions,
-        baseline: &Definitions,
+        declarations: &Declarations,
+        baseline: &Declarations,
         certification: &Certification,
         store: Option<&dyn Candidates>,
-    ) -> Rechecked<Definitions> {
-        let (places, now) = (Places::of(baseline), Places::of(definitions));
+    ) -> Rechecked<Declarations> {
+        let (places, now) = (Places::of(baseline), Places::of(declarations));
         let baseline = Filed {
-            definitions: baseline,
+            declarations: baseline,
             places: &places,
             certification,
         };
         let records = store.map(|store| |item: &Digest| store.candidates(Facet::Judgment, item));
 
         self.under(|globals| {
-            certify_definitions(
-                definitions,
+            certify_declarations(
+                declarations,
                 self.budget,
                 None,
                 globals,
@@ -143,7 +144,7 @@ impl Put<'_> {
 }
 
 /// What `text` writes, Curios/Core read with nothing in scope, panicking where it does not read.
-fn read_alone(text: &str) -> (Definitions, Option<Entrypoint>) {
+fn read_alone(text: &str) -> (Declarations, Option<Entrypoint>) {
     let file = text
         .parse::<CoreFile>()
         .unwrap_or_else(|error| panic!("{}", error.format()));
@@ -156,11 +157,11 @@ fn read_alone(text: &str) -> (Definitions, Option<Entrypoint>) {
 /// # Panics
 ///
 /// Where the text does not read or closes with a term.
-pub fn read_module(text: &str) -> Definitions {
-    let (definitions, entry) = read_alone(text);
+pub fn read_module(text: &str) -> Declarations {
+    let (declarations, entry) = read_alone(text);
     assert!(entry.is_none(), "a module's text closes with no term");
 
-    definitions
+    declarations
 }
 
 /// `a && b`, the match `/std` defines it as.
@@ -195,9 +196,9 @@ pub fn not(a: &str) -> String {
 ///
 /// Where the text does not read, declares anything, or closes with no term.
 pub fn term(text: &str) -> Term {
-    let (definitions, entry) = read_alone(text);
+    let (declarations, entry) = read_alone(text);
     assert!(
-        definitions.items.is_empty(),
+        declarations.items.is_empty(),
         "a term's text declares nothing"
     );
 
@@ -223,8 +224,8 @@ pub fn hold(certifier: &mut Certifier, recursion: &Recursion) {
 ///
 /// Where the text does not read, or writes other than one recursion.
 pub fn checked(certifier: &mut Certifier, text: &str) -> Result<bool, Error> {
-    let definitions = read_module(text);
-    let items = definitions.items.iter().collect::<Vec<_>>();
+    let declarations = read_module(text);
+    let items = declarations.items.iter().collect::<Vec<_>>();
     let [Item::Rec(rec)] = items.as_slice() else {
         panic!("one recursion")
     };
@@ -244,9 +245,9 @@ pub fn checked(certifier: &mut Certifier, text: &str) -> Result<bool, Error> {
 ///
 /// Where the text does not read, closes with a term, or declares a name `certifier` holds.
 pub fn declared(certifier: &mut Certifier, text: &str) {
-    let (definitions, entry) = read_alone(text);
+    let (declarations, entry) = read_alone(text);
     assert!(entry.is_none(), "a declarations' text closes with no term");
-    for item in definitions.items.iter() {
+    for item in declarations.items.iter() {
         for (name, nominal) in item.nominals() {
             if let Some(declaration) = nominal.inductive() {
                 certifier
@@ -383,7 +384,7 @@ pub fn concluded<'s>(
 ) -> (Vec<Refusal>, Certification) {
     refusals_from(
         &mut Certifier::new(budget),
-        &program.definitions,
+        &program.declarations,
         Some(&program.entrypoint),
         globals,
         None,
@@ -392,11 +393,11 @@ pub fn concluded<'s>(
     .concluded()
 }
 
-/// The certifier's verdicts on the items of `definitions` at `chosen` alone, with its evaluation memos on or off (`memoized`), every other item standing on `baseline`'s record of it as a walk over a baseline leaves what it does not visit: a whole unit's walk made a share at a time, each share judged in the environment the whole walk gives it.
+/// The certifier's verdicts on the items of `declarations` at `chosen` alone, with its evaluation memos on or off (`memoized`), every other item standing on `baseline`'s record of it as a walk over a baseline leaves what it does not visit: a whole unit's walk made a share at a time, each share judged in the environment the whole walk gives it.
 ///
 /// For `curios-prelude`'s `memo_parity_in`, which puts the prelude to the certifier both ways, a share to a test.
 pub fn refusals_of_chosen<'s>(
-    definitions: &Definitions,
+    declarations: &Declarations,
     chosen: &BTreeSet<usize>,
     memoized: bool,
     budget: u64,
@@ -422,7 +423,7 @@ pub fn refusals_of_chosen<'s>(
     grown(|| {
         verdicts_visiting(
             &mut certifier,
-            definitions,
+            declarations,
             None,
             globals,
             Some(over),

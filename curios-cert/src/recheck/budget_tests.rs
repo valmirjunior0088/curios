@@ -191,7 +191,7 @@ fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
     for budget in [least, LARGE] {
         assert_eq!(
             member_proofs(
-                text_certified_within(A_PROOF_BESIDE_A_COSTLY_MEMBER, budget).definitions(),
+                text_certified_within(A_PROOF_BESIDE_A_COSTLY_MEMBER, budget).declarations(),
                 "lemma"
             ),
             [false, true, true],

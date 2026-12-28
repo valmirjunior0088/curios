@@ -147,10 +147,10 @@ fn an_applied_eta_form_is_typed_by_its_formers_parameter_and_not_its_binder() {
     let honest = "((@A: Type) => #{node = StructType} /S(A))(@#NatType)";
     let lying = "((A: #NatType) => #{node = StructType} /S(A))(3)";
     let built = |declared: &str| {
-        let (definitions, _) = put()
+        let (declarations, _) = put()
             .read(&fill!(ETA_FORMED, declared))
             .unwrap_or_else(|unread| panic!("{unread:?}"));
-        let held = definitions
+        let held = declarations
             .items
             .iter()
             .find_map(|item| match item {

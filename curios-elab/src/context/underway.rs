@@ -9,7 +9,7 @@ use {
     },
     crate::{Exposed, Helping, Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
-    curios_core::{ArgumentSite, Definitions, Extent, Free, Global, Places, Sharing},
+    curios_core::{ArgumentSite, Declarations, Extent, Free, Global, Places, Sharing},
     curios_surface::{Imports, InModule, Lint, Minted},
     std::{
         cell::Cell,
@@ -90,7 +90,7 @@ pub struct Underway<'s> {
     /// What a reader must see to ask for each witness of the declaration under way, in each way it may be written (`Context::hold_askable`): what its openings are completed with where they are taken.
     pub askable: BTreeMap<Global, [Vec<Global>; 2]>,
     /// The declarations that elaborated, where the walk refused, with the record of each, taken where it ends (`Context::hold_elaborated`): what `Context::observed` hands out beside the lints.
-    pub elaborated: Option<(Definitions, Traces)>,
+    pub elaborated: Option<(Declarations, Traces)>,
     // Every term elaboration settled, with the type it settled at; see [`CheckedTerms`].
     pub checked: CheckedTerms,
     // Where surface elaboration stands: the module whose item is being elaborated, and whether the prover is running; see [`Posture`].

@@ -1,6 +1,6 @@
 # curios-lower
 
-The compiler's first stage, which lowers a parsed unit to Curios/Core: it finds the modules the unit declares, resolves each name they write against the units in scope, undoes their sugar and hands the rest of the pipeline a flat `curios_core::Definitions`. That a surface feature is a tree node desugared here, never in the parser, is [Syntax forms are closed, semantics extend by witness](../documentation/design/surface/syntax-forms-are-closed-semantics-extend-by-witness.md). Local architecture — the visibility algebra, the lowering's shape — belongs to the crate rustdoc.
+The compiler's first stage, which lowers a parsed unit to Curios/Core: it finds the modules the unit declares, resolves each name they write against the units in scope, undoes their sugar and hands the rest of the pipeline a flat `curios_core::Declarations`. That a surface feature is a tree node desugared here, never in the parser, is [Syntax forms are closed, semantics extend by witness](../documentation/design/surface/syntax-forms-are-closed-semantics-extend-by-witness.md). Local architecture — the visibility algebra, the lowering's shape — belongs to the crate rustdoc.
 
 It holds what that walk needs and what only the walk can say:
 

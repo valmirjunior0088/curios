@@ -10,7 +10,7 @@
 //!
 //! # What a walk starts from is read where it stands
 //!
-//! [`Globals`] is the units in scope, which is how an already-certified module reaches a later walk: its definitions at their declared types with their real bodies, the entries its items hold with the formers and constructors made of them, and the certifier's record of its definitions' totality and of its families' polarity vectors. Nothing of a unit is brought in. A name is answered by reference into the unit that holds it, by the places the unit keeps for its names (`curios_core::Places`), so what a walk costs of its scope is what its judgments read. A caller that has units hands them to [`certify_definitions`](crate::certify_definitions) and the walk judges the module it is handed against them. A name is one declaration: a module is refused for a name a unit here declares, whatever it declares under it (`Globals::in_scope`), and nothing about that question identifies an item by where it sits.
+//! [`Globals`] is the units in scope, which is how an already-certified module reaches a later walk: its definitions at their declared types with their real bodies, the entries its items hold with the formers and constructors made of them, and the certifier's record of its definitions' totality and of its families' polarity vectors. Nothing of a unit is brought in. A name is answered by reference into the unit that holds it, by the places the unit keeps for its names (`curios_core::Places`), so what a walk costs of its scope is what its judgments read. A caller that has units hands them to [`certify_declarations`](crate::certify_declarations) and the walk judges the module it is handed against them. A name is one declaration: a module is refused for a name a unit here declares, whatever it declares under it (`Globals::in_scope`), and nothing about that question identifies an item by where it sits.
 //!
 //! # What a walk reads is three layers
 //!
@@ -22,7 +22,7 @@ use {
     super::Error,
     crate::Filed,
     curios_core::{
-        Applications, Definitions, Global, InductDecl, Member, MemberDefinition, Place, Places,
+        Applications, Declarations, Global, InductDecl, Member, MemberDefinition, Place, Places,
         Polarity, Recursion, Sort, StructDecl, Term, Totality, UniverseContext, Universes,
         Variance,
     },
@@ -64,18 +64,18 @@ impl<'a> Held<'a> {
     }
 }
 
-/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `def` at its declared type with its body, a recursion's member at its type as a member of it, either with nothing to unfold to where it is marked a proof, a `foreign` at its type with nothing to unfold to, and a former or a family's constructor as its entry makes it.
+/// What `declarations` holds `name` at, where it defines it, by the place its unit keeps for the name: a `def` at its declared type with its body, a recursion's member at its type as a member of it, either with nothing to unfold to where it is marked a proof, a `foreign` at its type with nothing to unfold to, and a former or a family's constructor as its entry makes it.
 ///
 /// One function, read wherever a finished module answers for a name — a unit in scope, a baseline — so no two readers can hold an item two ways.
 pub fn held<'a>(
-    definitions: &'a Definitions,
+    declarations: &'a Declarations,
     places: &'a Places,
     name: &Global,
 ) -> Option<Held<'a>> {
     let place = places.place(name)?;
     match place {
         Place::Let(at) => {
-            let definition = definitions.items.definition(at);
+            let definition = declarations.items.definition(at);
             // What a finished module publishes is `Definition::published`'s to say, the body and the sort that body inhabits going together because the mark withholds both, as `define_as_stated` writes a proof.
             let (value, value_sort) = definition.published();
 
@@ -88,7 +88,7 @@ pub fn held<'a>(
             })
         }
         Place::Member { group, member } => {
-            let rec = definitions.items.group(group);
+            let rec = declarations.items.group(group);
             let read = places.member(name, rec, member);
             let unfolds = !rec.exports()[member as usize].proof;
 
@@ -101,7 +101,7 @@ pub fn held<'a>(
             })
         }
         Place::Foreign(at) => {
-            let foreign = definitions.items.foreign(at);
+            let foreign = declarations.items.foreign(at);
 
             Some(Held {
                 type_: places.stated(foreign),
@@ -113,7 +113,7 @@ pub fn held<'a>(
         }
         // A former or a family's constructor, as its entry makes it: its type and what it unfolds to, at its declaration's universes.
         Place::Made { .. } => {
-            let made = places.made(name, &definitions.items[place.item()]);
+            let made = places.made(name, &declarations.items[place.item()]);
 
             Some(Held {
                 type_: &made.type_,
@@ -148,7 +148,7 @@ impl<'s> Mounted<'s> {
 
     /// How many items this unit holds: what says which of two units is the smaller to ask the other of.
     fn size(&self) -> usize {
-        self.unit.definitions.items.len()
+        self.unit.declarations.items.len()
     }
 
     /// Whether this unit and `other` hold a name in common, asked of the smaller of the two.
@@ -157,7 +157,7 @@ impl<'s> Mounted<'s> {
             true => (self, other),
             false => (other, self),
         };
-        let items = &smaller.unit.definitions.items;
+        let items = &smaller.unit.declarations.items;
         items.places().any(|place| {
             items
                 .names(place)
@@ -268,12 +268,12 @@ impl<'s> Globals<'s> {
 
     pub(crate) fn induct_decl(&self, name: &Global) -> Option<&'s InductDecl> {
         self.holding(name)
-            .and_then(|unit| unit.definitions.induct_decl(unit.places, name))
+            .and_then(|unit| unit.declarations.induct_decl(unit.places, name))
     }
 
     pub(crate) fn struct_decl(&self, name: &Global) -> Option<&'s StructDecl> {
         self.holding(name)
-            .and_then(|unit| unit.definitions.struct_decl(unit.places, name))
+            .and_then(|unit| unit.declarations.struct_decl(unit.places, name))
     }
 
     /// The polarity vector the record of the unit holding the registry entry `name` files for it.
@@ -509,7 +509,7 @@ impl<'s> Environment<'s> {
     pub fn adopt(&mut self, name: &Global) -> Result<(), Error> {
         let held = self
             .baseline
-            .and_then(|baseline| held(baseline.definitions, baseline.places, name));
+            .and_then(|baseline| held(baseline.declarations, baseline.places, name));
         if held.is_none() || self.held(name).is_some() {
             return Err(Error::Redeclared(*name));
         }
@@ -656,7 +656,7 @@ impl<'s> Environment<'s> {
             .get(name)
             .or_else(|| {
                 self.passed_baseline(name)
-                    .and_then(|baseline| baseline.definitions.induct_decl(baseline.places, name))
+                    .and_then(|baseline| baseline.declarations.induct_decl(baseline.places, name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.induct_decl(name)))
     }
@@ -667,7 +667,7 @@ impl<'s> Environment<'s> {
             .get(name)
             .or_else(|| {
                 self.passed_baseline(name)
-                    .and_then(|baseline| baseline.definitions.struct_decl(baseline.places, name))
+                    .and_then(|baseline| baseline.declarations.struct_decl(baseline.places, name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.struct_decl(name)))
     }

@@ -6,7 +6,7 @@ use {
     curios_common::fill,
     curios_common::{Candidates, Facet},
     curios_core::{
-        Certification, Certified, Definitions, Func, Item, ItemRun, Places, Reads, Subterm, Term,
+        Certification, Certified, Declarations, Func, Item, ItemRun, Places, Reads, Subterm, Term,
         Totality,
     },
     std::collections::BTreeSet,
@@ -16,7 +16,7 @@ use {
 fn a_signature_read_stands_through_an_edit_to_the_body_behind_it() {
     let baseline = written();
     let certification = marked();
-    let edited = reading_definitions("#NatType", "7");
+    let edited = reading_declarations("#NatType", "7");
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 
@@ -45,7 +45,7 @@ fn a_body_read_falls_with_an_edit_to_the_body() {
             ..certified
         }
     });
-    let edited = reading_definitions(APPLIED_NAT, "x");
+    let edited = reading_declarations(APPLIED_NAT, "x");
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 
@@ -81,7 +81,7 @@ const PROVED_OTHERWISE: &str =
     "((u: #{node = InductType} /Vouched()) => u)(#{node = Variant} /Vouched/qed(()))";
 
 /// [`PROVING`] at `proof`, with `lemma` written by its declaration where `written` and generated as a witness is otherwise: the certifier states it a proof in the first case alone, and it is marked as the module a walk hands back marks it.
-fn proving_definitions(proof: &str, written: bool) -> Definitions {
+fn proving_declarations(proof: &str, written: bool) -> Declarations {
     let mark = match written {
         true => "#{proof = true}",
         false => "#{kind = Witness}",
@@ -90,10 +90,10 @@ fn proving_definitions(proof: &str, written: bool) -> Definitions {
     core_text_module(&fill!(PROVING, mark, proof))
 }
 
-/// A record of `definitions` in which `corollary` asked for `lemma`'s body: its reads hold `spare`'s signature, which no judgment of `corollary` reads, so a walk that hands the entry back adopted it.
-fn asking(definitions: &Definitions) -> Certification {
+/// A record of `declarations` in which `corollary` asked for `lemma`'s body: its reads hold `spare`'s signature, which no judgment of `corollary` reads, so a walk that hands the entry back adopted it.
+fn asking(declarations: &Declarations) -> Certification {
     doctored(
-        walked(definitions).certification(),
+        walked(declarations).certification(),
         "corollary",
         |certified| Certified {
             reads: Reads {
@@ -108,9 +108,9 @@ fn asking(definitions: &Definitions) -> Certification {
 /// A proof unfolds to nothing whatever its body, so an edit to one moves no read of it: `lemma` proved another way is judged, and `corollary`, whose record says it asked for `lemma`'s body, takes the baseline's verdict.
 #[test]
 fn a_read_of_a_proofs_body_stands_through_an_edit_to_it() {
-    let baseline = proving_definitions(QED, true);
+    let baseline = proving_declarations(QED, true);
     let certification = asking(&baseline);
-    let edited = proving_definitions(PROVED_OTHERWISE, true);
+    let edited = proving_declarations(PROVED_OTHERWISE, true);
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 
@@ -124,9 +124,9 @@ fn a_read_of_a_proofs_body_stands_through_an_edit_to_it() {
 /// The control: generated as a witness is, the same statement is stated no proof and unfolds to its body, and the same edit has `corollary` judged again.
 #[test]
 fn a_read_of_a_generated_definitions_body_falls_with_an_edit_to_it() {
-    let baseline = proving_definitions(QED, false);
+    let baseline = proving_declarations(QED, false);
     let certification = asking(&baseline);
-    let edited = proving_definitions(PROVED_OTHERWISE, false);
+    let edited = proving_declarations(PROVED_OTHERWISE, false);
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 
@@ -141,9 +141,9 @@ fn a_read_of_a_generated_definitions_body_falls_with_an_edit_to_it() {
 #[test]
 fn a_read_of_a_body_falls_where_its_definition_starts_or_stops_being_a_proof() {
     for written in [true, false] {
-        let baseline = proving_definitions(QED, written);
+        let baseline = proving_declarations(QED, written);
         let certification = asking(&baseline);
-        let edited = proving_definitions(QED, !written);
+        let edited = proving_declarations(QED, !written);
 
         let rechecked = walked_over(&edited, &baseline, &certification);
 
@@ -157,7 +157,7 @@ fn a_read_of_a_body_falls_where_its_definition_starts_or_stops_being_a_proof() {
 }
 
 /// `written` with `five : Nat = identity(6)`: the edit both walks below are over.
-fn edited_five() -> Definitions {
+fn edited_five() -> Declarations {
     let five = declared_item("def /five: #NatType = /identity(6);", "five");
 
     replaced(&versioned(written()), "five", five)
@@ -192,7 +192,7 @@ fn a_stores_verdict_that_read_a_part_since_moved_is_passed_over() {
     let store = Shelf::filed(&written(), &unfolding);
     let baseline = edited_five();
     let certification = walked(&baseline).certification().clone();
-    let respelled = reading_definitions(APPLIED_NAT, "x");
+    let respelled = reading_declarations(APPLIED_NAT, "x");
 
     let rechecked = walked_among(&respelled, &baseline, &certification, Some(&store));
 
@@ -292,7 +292,7 @@ def /D: (x: /G) -> /G =
 "#;
 
 /// [`VALUE_SORTS`]' module at `h_body`, `h` and `g`.
-fn value_sort_definitions(h_body: &str, h: &str, g: &str) -> Definitions {
+fn value_sort_declarations(h_body: &str, h: &str, g: &str) -> Declarations {
     core_text_module(&fill!(VALUE_SORTS, h_body, h, g))
 }
 
@@ -325,8 +325,8 @@ const TYPE_5: &str = "#{level = 5} Type";
 #[test]
 fn a_reader_of_a_moved_value_sort_is_judged_again() {
     // The field, read off the digest: `G`'s part digests apart where its value sort is `Type 0` and where it is `Type 5`.
-    let low = value_sort_definitions(TYPE_4, TYPE_5, TYPE_0);
-    let high = value_sort_definitions(TYPE_4, TYPE_5, TYPE_5);
+    let low = value_sort_declarations(TYPE_4, TYPE_5, TYPE_0);
+    let high = value_sort_declarations(TYPE_4, TYPE_5, TYPE_5);
     let (low_places, high_places) = (Places::of(&low), Places::of(&high));
     for body in [false, true] {
         assert_ne!(
@@ -351,7 +351,7 @@ fn a_reader_of_a_moved_value_sort_is_judged_again() {
     }
 
     // The walk: `G`'s republished value sort moves `Type 0` → `Type 5`, `D` reads it, and the edited module is compiled over the baseline.
-    let baseline = versioned(value_sort_definitions("#NatType", TYPE_0, TYPE_0));
+    let baseline = versioned(value_sort_declarations("#NatType", TYPE_0, TYPE_0));
     let certification = walked(&baseline).certification().clone();
     let edited = replaced(
         &replaced(&baseline, "H", alias("H", TYPE_4, TYPE_5)),
@@ -359,7 +359,7 @@ fn a_reader_of_a_moved_value_sort_is_judged_again() {
         alias("G", "/H", TYPE_5),
     );
 
-    let whole = walked(&value_sort_definitions(TYPE_4, TYPE_5, TYPE_5));
+    let whole = walked(&value_sort_declarations(TYPE_4, TYPE_5, TYPE_5));
     let over = walked_over(&edited, &baseline, &certification);
 
     assert_eq!(
@@ -383,11 +383,11 @@ fn a_reader_of_a_moved_value_sort_is_judged_again() {
 #[test]
 fn a_read_of_a_members_body_digests_its_whole_recursion() {
     let digest = |text: &str, body: bool| {
-        let definitions = core_text_module(text);
-        let places = Places::of(&definitions);
+        let declarations = core_text_module(text);
+        let places = Places::of(&declarations);
 
         held_digest(
-            &definitions,
+            &declarations,
             &places,
             &global("f2"),
             (Totality::Total, None, None, None),
@@ -437,11 +437,11 @@ def /${sibling}: (n: #NatType) -> #NatType =
         )
     };
     let digest = |sibling: &str| {
-        let definitions = core_text_module(&recursion(sibling));
-        let places = Places::of(&definitions);
+        let declarations = core_text_module(&recursion(sibling));
+        let places = Places::of(&declarations);
 
         held_digest(
-            &definitions,
+            &declarations,
             &places,
             &global("f"),
             (Totality::Total, None, None, None),
@@ -454,13 +454,13 @@ def /${sibling}: (n: #NatType) -> #NatType =
 }
 
 /// The sort the walk states a definition's value inhabits ([`Answered::definitions`]), where it states one.
-fn stated_value_sort(rechecked: &Rechecked<Definitions>, name: &str) -> Option<Term> {
-    let place = Places::of(rechecked.definitions())
+fn stated_value_sort(rechecked: &Rechecked<Declarations>, name: &str) -> Option<Term> {
+    let place = Places::of(rechecked.declarations())
         .place(&global(name))
         .expect("the module declares the name")
         .item();
 
-    match &rechecked.definitions().items[place] {
+    match &rechecked.declarations().items[place] {
         Item::Def(definition) => definition.value_sort.clone().map(curios_core::Sort::term),
         Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => None,
     }
@@ -469,7 +469,9 @@ fn stated_value_sort(rechecked: &Rechecked<Definitions>, name: &str) -> Option<T
 /// A walk over a baseline states a reader of a moved value sort what a whole compile states it: `L`'s value sort is read off `K`'s published one, which reads `H`'s, so moving `H`'s body to a higher universe moves the sort the walk states of `L` though `L`'s terms stand. What each version said of its sorts is nothing the walk reads.
 #[test]
 fn a_reader_of_a_moved_value_sort_is_stated_the_sort_a_whole_compile_states() {
-    let baseline = versioned(chained_sort_definitions("#NatType", TYPE_0, TYPE_0, TYPE_0));
+    let baseline = versioned(chained_sort_declarations(
+        "#NatType", TYPE_0, TYPE_0, TYPE_0,
+    ));
     let certification = walked(&baseline).certification().clone();
     // `H`'s body moves `Nat` -> `Type 4`, so its value sort moves `Type 0` -> `Type 5`, and `K` republishes it. `L` is untouched: its terms, `K`'s type and `K`'s body term all stand.
     let edited = replaced(
@@ -499,9 +501,9 @@ def /M: #{level = 5} Type =
 /// A later walk states an alias the sort its value inhabits, whatever the alias says of it: `M : Type 5 = L` saying `Type 0`, where `L` unfolds to a type at `Type 5`, is admitted and stated `Type 5`, read off what the walk over `L`'s unit stated with nothing run.
 #[test]
 fn a_later_walk_states_an_alias_the_sort_its_value_inhabits() {
-    let honest = chained_sort_definitions(TYPE_4, TYPE_5, TYPE_5, TYPE_5);
+    let honest = chained_sort_declarations(TYPE_4, TYPE_5, TYPE_5, TYPE_5);
     let record = walked(&honest).certification().clone();
-    let stated = walked(&honest).definitions().clone();
+    let stated = walked(&honest).declarations().clone();
     let scope = AlreadyJudged::with(&stated, &record);
     let later = text_certified_over(A_LATER_ALIAS, &scope.globals());
 
@@ -596,26 +598,26 @@ def /reader: #NatType =
 "#;
 
 /// [`HOLDING`]'s module at `held` and `reader`.
-fn holding_definitions(held: &str, reader: &str) -> Definitions {
+fn holding_declarations(held: &str, reader: &str) -> Declarations {
     core_text_module(&fill!(HOLDING, held, reader))
 }
 
 /// What stating a taken item again read and recorded is no later judgment's: `held`, edited and written back, is taken from a cabinet's record, the mark with it, and `reader`, judged next, files what a walk with no cabinet files of it.
 #[test]
 fn what_stating_a_taken_item_reads_is_filed_under_no_later_item() {
-    let first = walked(&holding_definitions("3", "5"));
+    let first = walked(&holding_declarations("3", "5"));
     let marked = doctored(first.certification(), "held", |certified| {
         let mut reads = certified.reads.clone();
         reads.signatures.insert(global("spare"));
         Certified { reads, ..certified }
     });
-    let store = Shelf::filed(first.definitions(), &marked);
-    let baseline = walked(&holding_definitions("4", "5"));
-    let edited = holding_definitions("3", "7");
+    let store = Shelf::filed(first.declarations(), &marked);
+    let baseline = walked(&holding_declarations("4", "5"));
+    let edited = holding_declarations("3", "7");
 
     let rechecked = walked_among(
         &edited,
-        baseline.definitions(),
+        baseline.declarations(),
         baseline.certification(),
         Some(&store),
     );
@@ -642,15 +644,15 @@ fn a_group_is_taken_from_a_store_as_its_walk_stated_it_and_no_other_way() {
     }
     .module(&module, None);
     assert_eq!(filed.refusals(), Vec::new());
-    let stated = filed.definitions();
+    let stated = filed.declarations();
     let store = Shelf::filed(stated, filed.certification());
     let baseline = walked(&core_text_module("def /five: #NatType = 5;"));
 
     for budget in (0..8).map(|doubling| 250 << doubling) {
-        let walk = |module: &Definitions| {
+        let walk = |module: &Declarations| {
             crate::test_support::Put { budget, ..put() }.over(
                 module,
-                baseline.definitions(),
+                baseline.declarations(),
                 baseline.certification(),
                 Some(&store),
             )
@@ -659,7 +661,7 @@ fn a_group_is_taken_from_a_store_as_its_walk_stated_it_and_no_other_way() {
         let taken = walk(stated);
         assert_eq!(taken.refusals(), Vec::new(), "{budget}");
         assert_eq!(
-            member_proofs(taken.definitions(), "lemma"),
+            member_proofs(taken.declarations(), "lemma"),
             [false, true, true],
             "{budget}"
         );
@@ -686,24 +688,24 @@ fn a_stored_mark_stands_only_while_what_it_was_read_off_does() {
     let module = |sort: &str, shown: &str| walked(&core_text_module(&fill!(SHOWN, sort, shown)));
     let proposition = module("Prop", "#{node = InductType} /Vouched()");
     let data = module("Type", "#NatType");
-    let shelf = Shelf::filed(proposition.definitions(), proposition.certification());
-    let baseline = versioned(data.definitions().clone());
+    let shelf = Shelf::filed(proposition.declarations(), proposition.certification());
+    let baseline = versioned(data.declarations().clone());
     let declares = |name: &str| {
         let name = global(name);
         move |item: &&Item| item.declared_names().contains(&name)
     };
     let stated = |name: &str| {
-        let items = &proposition.definitions().items;
+        let items = &proposition.declarations().items;
         items
             .iter()
             .find(declares(name))
             .cloned()
             .expect("declared")
     };
-    let binds = |definitions: &Definitions| {
-        let rechecked = walked_among(definitions, &baseline, data.certification(), Some(&shelf));
+    let binds = |declarations: &Declarations| {
+        let rechecked = walked_among(declarations, &baseline, data.certification(), Some(&shelf));
         assert_eq!(rechecked.refusals(), Vec::new());
-        match rechecked.definitions().items.iter().find(declares("kept")) {
+        match rechecked.declarations().items.iter().find(declares("kept")) {
             Some(Item::Def(kept)) => match &*kept.body {
                 Subterm::Func(Func { telescope }) => telescope.proofs(),
                 other => panic!("not a function literal: {other:?}"),

@@ -7,7 +7,7 @@ use {
     curios_abi::HostOp,
     curios_common::{Qualifier, Report, Source},
     curios_core::{
-        Bound, Build, Definitions, Free, Global, Item, Level, Nominal, Term, UniverseParam,
+        Bound, Build, Declarations, Free, Global, Item, Level, Nominal, Term, UniverseParam,
     },
     curios_lower::prepare_prelude,
     curios_prelude_build::{std_directory, std_source, sys_module, sys_source},
@@ -379,7 +379,7 @@ fn no_term_of_the_prelude_names_a_type_former() {
         let roots = prelude.iter().map(|root| root.core()).collect::<Vec<_>>();
         let nominal = roots
             .iter()
-            .flat_map(|definitions| definitions.nominals())
+            .flat_map(|declarations| declarations.nominals())
             .map(|(name, _)| *name)
             .collect::<BTreeSet<_>>();
         assert!(!nominal.is_empty(), "the prelude declares formers");
@@ -390,8 +390,8 @@ fn no_term_of_the_prelude_names_a_type_former() {
         };
 
         let mut named = Vec::new();
-        for definitions in &roots {
-            for item in definitions.items.iter() {
+        for declarations in &roots {
+            for item in declarations.items.iter() {
                 // A definition names what its terms mention, a `foreign` what its type does, and a nominal declaration what its entries' telescopes do.
                 let written = item
                     .definitions()
@@ -476,7 +476,7 @@ fn every_unit_reads_back(from: ReadFrom) {
                 ),
             };
             let spelled = |item: &Item| {
-                Definitions {
+                Declarations {
                     items: vec![item.clone()].into(),
                 }
                 .spelled(&spelling)

@@ -176,11 +176,11 @@ fn diagnosed_reading(
     // What elaboration established of the subject's own declarations, told once it has, completing what the lowering answered of them.
     let elaborated = |scope: &[&Unit],
                       text: &PreparedText,
-                      definitions: &curios_core::Definitions,
+                      declarations: &curios_core::Declarations,
                       traces: &curios_elab::Traces,
                       certification: Option<&curios_core::Certification>| {
         if let Some(placed) = placed.borrow_mut().as_mut() {
-            placed.establish(scope, text, definitions, traces, certification);
+            placed.establish(scope, text, declarations, traces, certification);
         }
     };
     let fold = |units| {

@@ -2,7 +2,7 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{
-        Anchor, Anchored, Apply, Bound, Build, Cost, Definition, DefinitionKind, Definitions,
+        Anchor, Anchored, Apply, Bound, Build, Cost, Declarations, Definition, DefinitionKind,
         Extent, Free, Global, Intrinsic, Item, MetavarId, Nat, Subterm, Telescope, Term, Tuple,
         UniverseContext, test_support::*,
     },
@@ -22,9 +22,9 @@ fn nat_lit(n: usize) -> Term {
 }
 
 /// A lowered module holding `body` as its one definition's value.
-fn lowered_definitions(body: Term) -> Definitions {
+fn lowered_declarations(body: Term) -> Declarations {
     declaring(
-        Definitions {
+        Declarations {
             items: vec![Item::Def(Box::new(Definition {
                 name: Global::Authored(Qualifier::from(["held"])),
                 kind: DefinitionKind::Authored,
@@ -278,7 +278,7 @@ fn a_budget_spent_under_a_binder_is_reported_over_a_term_that_prints() {
     assert!(
         refused
             .format(&Reading {
-                definitions: &lowered_definitions(nat()),
+                declarations: &lowered_declarations(nat()),
                 kept: None,
                 scope: &[],
                 syntax: &SYNTAX,

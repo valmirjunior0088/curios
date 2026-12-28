@@ -33,7 +33,7 @@ fn shown(source: &str, name: &str) -> (String, String) {
                 .spellings(&predecessors.text()),
         );
         let reading = Reading {
-            definitions: unit.core(),
+            declarations: unit.core(),
             kept: None,
             scope: &lexicons,
             syntax: &SYNTAX,

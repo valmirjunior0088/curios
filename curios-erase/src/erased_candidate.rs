@@ -31,10 +31,10 @@ impl ErasedOver<'_> {
 }
 
 impl ErasedUnit {
-    /// Complete the record of the erasure of each item `definitions` holds, where `places` holds each name and `certification` is the record its walk filed, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part of the unit that will not digest; what it read of another unit is as the unit recorded it (`recorded_read`).
+    /// Complete the record of the erasure of each item `declarations` holds, where `places` holds each name and `certification` is the record its walk filed, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part of the unit that will not digest; what it read of another unit is as the unit recorded it (`recorded_read`).
     pub fn complete(
         &self,
-        definitions: &curios_core::Definitions,
+        declarations: &curios_core::Declarations,
         places: &curios_core::Places,
         certification: &curios_core::Certification,
         items: &HashMap<usize, Digest>,
@@ -42,14 +42,14 @@ impl ErasedUnit {
     ) {
         profile!("erasures::complete");
         let unit = curios_cert::Filed {
-            definitions,
+            declarations,
             places,
             certification,
         };
         // What each part read digests to, made once however many items read it.
         let mut digests = HashMap::<(curios_core::Global, Part), Option<Read>>::new();
-        for place in definitions.items.places() {
-            let names = definitions.items.names(place);
+        for place in declarations.items.places() {
+            let names = declarations.items.names(place);
             let Some(held) = names.first().and_then(|first| self.asked(first)) else {
                 continue;
             };

@@ -7,7 +7,7 @@ use {
     super::{DumpScope, Judging, Over, Stage},
     curios_abi::{ForeignFunction, ForeignStore, test_report},
     curios_cert::{
-        Accepted, Alongside, Globals, Rechecked, Records, Refusal, certify_definitions,
+        Accepted, Alongside, Globals, Rechecked, Records, Refusal, certify_declarations,
         certify_program,
     },
     curios_common::{
@@ -261,10 +261,10 @@ pub fn anchors_of<'a>(text: &'a PreparedText, predecessors: Predecessors<'a>) ->
         .collect()
 }
 
-/// What elaboration refused `definitions` with, as a compilation reports it: every member read against one set of tables, so a name is spelled and a declaration placed alike in each. `text` is the lowering the refused terms came from and `predecessors` the units it was lowered against, whose tables say how a name is written and where a declaration lies; `lexicons` are those of every unit `definitions` was read over, which is the lowering's own unit too where `definitions` is a term elaborated over it.
+/// What elaboration refused `declarations` with, as a compilation reports it: every member read against one set of tables, so a name is spelled and a declaration placed alike in each. `text` is the lowering the refused terms came from and `predecessors` the units it was lowered against, whose tables say how a name is written and where a declaration lies; `lexicons` are those of every unit `declarations` was read over, which is the lowering's own unit too where `declarations` is a term elaborated over it.
 pub fn elaborator_refusal<T: Build + 'static>(
     error: &curios_elab::Error,
-    definitions: &curios_core::Definitions<T>,
+    declarations: &curios_core::Declarations<T>,
     lexicons: &[&curios_core::Lexicon],
     text: &PreparedText,
     predecessors: Predecessors<'_>,
@@ -272,7 +272,7 @@ pub fn elaborator_refusal<T: Build + 'static>(
 ) -> CompileError {
     refusal_read(
         error,
-        definitions,
+        declarations,
         None,
         lexicons,
         text,
@@ -301,10 +301,10 @@ pub fn lowering_refusal(
     )
 }
 
-/// What elaboration refused `definitions` with, read against `kept`, the lexicon and places its unit keeps for it, where there are any.
+/// What elaboration refused `declarations` with, read against `kept`, the lexicon and places its unit keeps for it, where there are any.
 fn refusal_read<T: Build + 'static>(
     error: &curios_elab::Error,
-    definitions: &curios_core::Definitions<T>,
+    declarations: &curios_core::Declarations<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     lexicons: &[&curios_core::Lexicon],
     text: &PreparedText,
@@ -312,7 +312,7 @@ fn refusal_read<T: Build + 'static>(
     syntax: &SyntaxRegistry,
 ) -> CompileError {
     read_for_report(
-        definitions,
+        declarations,
         kept,
         lexicons,
         text,
@@ -322,17 +322,17 @@ fn refusal_read<T: Build + 'static>(
     )
 }
 
-/// What erasure refused `definitions` with, as the one report each of its refusals is: in erasure's words, the program having been certified.
+/// What erasure refused `declarations` with, as the one report each of its refusals is: in erasure's words, the program having been certified.
 pub fn erasure_refusal(
     error: &curios_erase::Error,
-    definitions: &curios_core::Definitions,
+    declarations: &curios_core::Declarations,
     lexicons: &[&curios_core::Lexicon],
     text: &PreparedText,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
 ) -> CompileError {
     read_for_report(
-        definitions,
+        declarations,
         None,
         lexicons,
         text,
@@ -388,9 +388,9 @@ pub fn elaborating<'s, T>(
     (walked, context.observed())
 }
 
-/// `report` over the reading a refusal of `definitions` is spelled and placed by: its unit's names spelled as resolution reaches them from the reader's place, and its positions placed in the files they were written in.
+/// `report` over the reading a refusal of `declarations` is spelled and placed by: its unit's names spelled as resolution reaches them from the reader's place, and its positions placed in the files they were written in.
 fn read_for_report<T: Build + 'static>(
-    definitions: &curios_core::Definitions<T>,
+    declarations: &curios_core::Declarations<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     lexicons: &[&curios_core::Lexicon],
     text: &PreparedText,
@@ -400,7 +400,7 @@ fn read_for_report<T: Build + 'static>(
 ) -> CompileError {
     let spellings = Rc::new(text.spellings(&predecessors.text()));
     let reading = Reading {
-        definitions,
+        declarations,
         kept,
         scope: lexicons,
         syntax,
@@ -413,16 +413,16 @@ fn read_for_report<T: Build + 'static>(
     report(&reading)
 }
 
-/// How a term of `definitions`, a unit's module kept under `kept` where it keeps one, is spelled for a reader standing at its declaration `owner`: the spelling every report of the unit's terms shares ([`Reading::spelling`]), each unit of `scope` read by the lexicon it keeps, and its reader placed at the declaration. What a question about one declaration prints its type in.
+/// How a term of `declarations`, a unit's module kept under `kept` where it keeps one, is spelled for a reader standing at its declaration `owner`: the spelling every report of the unit's terms shares ([`Reading::spelling`]), each unit of `scope` read by the lexicon it keeps, and its reader placed at the declaration. What a question about one declaration prints its type in.
 pub fn spelling_at<T: Build + 'static>(
-    definitions: &curios_core::Definitions<T>,
+    declarations: &curios_core::Declarations<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     scope: &[&curios_core::Lexicon],
     syntax: &SyntaxRegistry,
     owner: Global,
 ) -> Spelling {
     let reading = Reading {
-        definitions,
+        declarations,
         kept,
         scope,
         syntax,
@@ -439,9 +439,9 @@ pub fn spelling_at<T: Build + 'static>(
     })
 }
 
-/// How a term of `definitions`, a unit's module kept under `kept`, is spelled for a reader of that unit before the reader is placed ([`Spelling::for_reader`]): every name as resolution reaches it from where the reader will stand, through what `spellings` say each of the unit's names is written as and where ([`Reading::spelling`]) and the module `minted`, what the unit's lowering recorded, says each is declared in, each unit of `scope` read by the lexicon it keeps. What a question about a place prints a type in, its reader placed in the text the place stands in.
+/// How a term of `declarations`, a unit's module kept under `kept`, is spelled for a reader of that unit before the reader is placed ([`Spelling::for_reader`]): every name as resolution reaches it from where the reader will stand, through what `spellings` say each of the unit's names is written as and where ([`Reading::spelling`]) and the module `minted`, what the unit's lowering recorded, says each is declared in, each unit of `scope` read by the lexicon it keeps. What a question about a place prints a type in, its reader placed in the text the place stands in.
 pub fn spelling_for<T: Build + 'static>(
-    definitions: &curios_core::Definitions<T>,
+    declarations: &curios_core::Declarations<T>,
     kept: (&curios_core::Lexicon, &curios_core::Places),
     scope: &[&curios_core::Lexicon],
     spellings: &Rc<Spellings>,
@@ -449,7 +449,7 @@ pub fn spelling_for<T: Build + 'static>(
     syntax: &SyntaxRegistry,
 ) -> Spelling {
     Reading {
-        definitions,
+        declarations,
         kept: Some(kept),
         scope,
         syntax,
@@ -489,19 +489,27 @@ pub enum Made {
 /// The compile error a certifier verdict is reported as: the refusal, named for the item it is about where there is one, and placed where `anchors`, the refused unit's own and then those of the units in its scope, say its name is written. `made` is who made the unit's terms.
 pub fn certifier_refusal(
     verdict: &Refusal,
-    definitions: &curios_core::Definitions,
+    declarations: &curios_core::Declarations,
     scope: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
     made: Made,
 ) -> CompileError {
-    reported(verdict, definitions, scope, anchors, syntax, "a unit", made)
+    reported(
+        verdict,
+        declarations,
+        scope,
+        anchors,
+        syntax,
+        "a unit",
+        made,
+    )
 }
 
 /// The compile error a certifier verdict over a program is reported as: the refusal, named for the item it is about, or for the entrypoint where it names none, and placed where `anchors`, the program's own and then those of the units in its scope, say it is written. `made` is who made the program's terms.
 pub fn program_refusal(
     verdict: &Refusal,
-    definitions: &curios_core::Definitions,
+    declarations: &curios_core::Declarations,
     lexicons: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
@@ -509,7 +517,7 @@ pub fn program_refusal(
 ) -> CompileError {
     reported(
         verdict,
-        definitions,
+        declarations,
         lexicons,
         anchors,
         syntax,
@@ -521,17 +529,17 @@ pub fn program_refusal(
 /// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core. Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, whatever the rule, and the report closes on where that is reported; a text of Curios/Core is its author's.
 fn reported(
     verdict: &Refusal,
-    definitions: &curios_core::Definitions,
+    declarations: &curios_core::Declarations,
     scope: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
     unnamed: &str,
     made: Made,
 ) -> CompileError {
-    let spelling = Spelling::for_refusal(definitions, scope, syntax);
+    let spelling = Spelling::for_refusal(declarations, scope, syntax);
 
     let refused = verdict
-        .named(definitions, &spelling)
+        .named(declarations, &spelling)
         .unwrap_or_else(|| unnamed.to_string());
     let mut said = Said::default();
     match verdict.error.refusal() {
@@ -544,7 +552,7 @@ fn reported(
         None => {
             said.text("certifier refusal");
             said.stating(format_args!("refused: {refused}"));
-            said.stating(verdict.rendered(definitions, &spelling));
+            said.stating(verdict.rendered(declarations, &spelling));
             if matches!(made, Made::Elaborated) {
                 said.stating(
                     "every declaration is checked twice, and the two checks disagree on this one",
@@ -578,13 +586,13 @@ fn refused_at(anchors: &[&Anchors], name: Option<&Global>) -> Option<curios_comm
 /// What erasure refused a unit read from Curios/Core with, as the one report each of its refusals is: in erasure's words, placed by `anchors` alone, since no lowering's tables spell its names.
 pub fn erasure_reported(
     error: &curios_erase::Error,
-    definitions: &curios_core::Definitions,
+    declarations: &curios_core::Declarations,
     lexicons: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
 ) -> CompileError {
     let reading = Reading {
-        definitions,
+        declarations,
         kept: None,
         scope: lexicons,
         syntax,
@@ -788,8 +796,8 @@ impl EntryTail {
     /// A test program's tail is synthesized by the elaborator, in Core, once the unit's items are defined — it schedules those definitions and chooses each test's discharge from their elaborated form, so it cannot exist before them. What is decided here is *which* tests it schedules, and in what order. The records for the runner are read off the same lowered definitions the tail schedules, so the two cannot disagree about what the tests are.
     fn schedule(
         &self,
-        own: &curios_core::Definitions<Lowered>,
-        scope: &[&curios_core::Definitions<Lowered>],
+        own: &curios_core::Declarations<Lowered>,
+        scope: &[&curios_core::Declarations<Lowered>],
     ) -> Vec<ScheduledModule> {
         let EntryTail::Test { under, .. } = self else {
             return Vec::new();
@@ -800,8 +808,8 @@ impl EntryTail {
             .iter()
             .copied()
             .chain([own])
-            .flat_map(|definitions| {
-                in_module_order(definitions.tests())
+            .flat_map(|declarations| {
+                in_module_order(declarations.tests())
                     .into_iter()
                     .map(|(path, tests)| {
                         let (scheduled, skipped): (Vec<_>, Vec<_>) =
@@ -906,8 +914,8 @@ fn in_module_order(tests: Vec<Global>) -> Vec<(Qualifier, Vec<Global>)> {
 }
 
 /// The paths of a lowered module's tests, in the order a test program schedules them — how `wonder --tests` lists them, grouped by module as the schedule groups them, so the list cannot disagree with it.
-pub fn declared_test_paths<T: Build>(definitions: &curios_core::Definitions<T>) -> Vec<String> {
-    in_module_order(definitions.tests())
+pub fn declared_test_paths<T: Build>(declarations: &curios_core::Declarations<T>) -> Vec<String> {
+    in_module_order(declarations.tests())
         .into_iter()
         .flat_map(|(_, tests)| tests)
         .map(|test| test.path())
@@ -1024,7 +1032,8 @@ pub fn elaborate_entry<'s>(
         move || Rc::new(names.spellings(&scope))
     }));
 
-    let scheduled = tail_tests(&tail.schedule(&lowered.definitions, &lowered_before(predecessors)));
+    let scheduled =
+        tail_tests(&tail.schedule(&lowered.declarations, &lowered_before(predecessors)));
 
     let dumped = DumpScope {
         syntax,
@@ -1049,14 +1058,14 @@ pub fn elaborate_entry<'s>(
         context,
         established,
         None,
-        &lowered.definitions,
+        &lowered.declarations,
         names.mounts(),
         &minted,
         elab_tail,
     );
     // What a report of this program is read against, each table made by the first report that reads one.
     let reading = || Reading {
-        definitions: &lowered.definitions,
+        declarations: &lowered.declarations,
         kept: None,
         scope: &lexicons,
         syntax,
@@ -1074,11 +1083,11 @@ pub fn elaborate_entry<'s>(
             (Some(Box::new(error)), Err(reported))
         }
     };
-    let (ElaboratedUnit { definitions, .. }, entry) =
+    let (ElaboratedUnit { declarations, .. }, entry) =
         with_broken(&broken, elaborated).map_err(|reported| Refused { error, reported })?;
 
     let program = Program {
-        definitions,
+        declarations,
         entrypoint: entry.expect(WITHHELD_ONLY_WHEN_BROKEN),
     };
 
@@ -1116,8 +1125,8 @@ pub fn check_entrypoint(
 }
 
 /// A module of nothing, mounted nowhere: what a program's final term is elaborated, judged and erased beside where its declarations are a unit in scope.
-fn nothing<T: Shaped>() -> curios_core::Definitions<T> {
-    curios_core::Definitions {
+fn nothing<T: Shaped>() -> curios_core::Declarations<T> {
+    curios_core::Declarations {
         items: Vec::new().into(),
     }
 }
@@ -1125,7 +1134,7 @@ fn nothing<T: Shaped>() -> curios_core::Definitions<T> {
 /// The lowered module of each of `predecessors` written as a program: the items its sources declare, in the order they declare them, which is the order a test program runs its tests in.
 fn lowered_before<'a>(
     predecessors: Predecessors<'a>,
-) -> Vec<&'a curios_core::Definitions<Lowered>> {
+) -> Vec<&'a curios_core::Declarations<Lowered>> {
     predecessors
         .text()
         .into_iter()
@@ -1137,7 +1146,7 @@ fn lowered_before<'a>(
 pub struct Closing<'a> {
     pub tail: Tail<'a>,
     /// Told the unit's module and the entry as they elaborated, before anything judges them.
-    pub elaborated: &'a mut dyn FnMut(&curios_core::Definitions, &curios_core::Entrypoint),
+    pub elaborated: &'a mut dyn FnMut(&curios_core::Declarations, &curios_core::Entrypoint),
 }
 
 /// Told a unit's lowering, with the binder lints its elaboration held, where the unit is refused: what a question reads the unit's findings off whatever the verdict, a program's or a library's ([`Findings::of_text`]).
@@ -1183,7 +1192,7 @@ impl Entered {
     /// The program as one module and its entry: the unit's declarations, and the term that closes it.
     fn program(&self) -> Program {
         Program {
-            definitions: self.unit.core().clone(),
+            declarations: self.unit.core().clone(),
             entrypoint: self.program.as_program().entrypoint.clone(),
         }
     }
@@ -1248,7 +1257,7 @@ fn enter(
     };
     observe(Stage::Core(
         &Program {
-            definitions: lowered.core().clone(),
+            declarations: lowered.core().clone(),
             entrypoint: written.clone(),
         },
         dumped,
@@ -1284,10 +1293,10 @@ fn enter(
         }
         (None, earlier) => {
             let mut elaborated =
-                |definitions: &curios_core::Definitions, entry: &curios_core::Entrypoint| {
+                |declarations: &curios_core::Declarations, entry: &curios_core::Entrypoint| {
                     observe(Stage::CoreElab(
                         &Program {
-                            definitions: definitions.clone(),
+                            declarations: declarations.clone(),
                             entrypoint: entry.clone(),
                         },
                         dumped,
@@ -1398,7 +1407,7 @@ fn enter(
             if lowered.is_some() || runner.is_some() {
                 observe(Stage::CoreElab(
                     &Program {
-                        definitions: unit.core().clone(),
+                        declarations: unit.core().clone(),
                         entrypoint: entry.clone(),
                     },
                     dumped,
@@ -1578,7 +1587,7 @@ pub fn judged(
     (placing, erases): (Placing<'_>, Erases<'_>),
 ) -> Result<(Accepted<Program>, Option<Erasure>), CompileError> {
     let program = Program {
-        definitions: nothing(),
+        declarations: nothing(),
         entrypoint: entry,
     };
 
@@ -1594,7 +1603,7 @@ pub fn judged(
         Rechecked::Refused(verdicts) => {
             return Err(program_refusal(
                 &verdicts[0],
-                &program.definitions,
+                &program.declarations,
                 &scope.lexicons(),
                 &placing.anchors(predecessors),
                 syntax,
@@ -1622,11 +1631,11 @@ pub fn judged(
             *syntax,
         )
         .map_err(|error| {
-            let definitions = &program.as_program().definitions;
+            let declarations = &program.as_program().declarations;
             match placing {
                 Placing::Lowered(text) => erasure_refusal(
                     &error,
-                    definitions,
+                    declarations,
                     &scope.lexicons(),
                     text,
                     predecessors,
@@ -1634,7 +1643,7 @@ pub fn judged(
                 ),
                 Placing::Read(_) => erasure_reported(
                     &error,
-                    definitions,
+                    declarations,
                     &scope.lexicons(),
                     &placing.anchors(predecessors),
                     syntax,
@@ -1702,7 +1711,7 @@ pub fn examine_entrypoint(
         .map(|verdict| Refuted {
             reported: program_refusal(
                 &verdict,
-                &program.definitions,
+                &program.declarations,
                 &lexicons,
                 &anchors,
                 syntax,
@@ -1952,7 +1961,7 @@ pub fn compile_lowered(
     };
     let (
         ElaboratedUnit {
-            definitions: core,
+            declarations: core,
             traces,
             recompiled,
         },
@@ -2009,7 +2018,7 @@ pub fn compile_lowered(
                 .chain(alongside.records.iter().copied())
                 .collect::<Vec<_>>();
 
-            certify_definitions(
+            certify_declarations(
                 &core,
                 judging.budget,
                 judging.hearing(syntax),
@@ -2068,14 +2077,14 @@ pub fn compile_lowered(
     let anf = erase_unit(&mut certifier, scope, &core, baseline, *syntax).map_err(|error| {
         let refusal = erasure_refusal(
             &error,
-            core.as_definitions(),
+            core.as_declarations(),
             &predecessors.lexicons(),
             &lowered,
             predecessors,
             syntax,
         );
         let erasing = Observed {
-            elaborated: Some((core.as_definitions().clone(), traces.clone())),
+            elaborated: Some((core.as_declarations().clone(), traces.clone())),
             ..observed.clone()
         };
 
@@ -2512,7 +2521,7 @@ pub type ReadRefusal<'a> = &'a dyn Fn(Findings);
 pub type ReadElaborated<'a> = &'a dyn Fn(
     &[&Unit],
     &PreparedText,
-    &curios_core::Definitions,
+    &curios_core::Declarations,
     &Traces,
     Option<&curios_core::Certification>,
 );

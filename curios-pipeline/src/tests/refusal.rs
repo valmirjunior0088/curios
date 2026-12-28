@@ -4,7 +4,7 @@ use {
     crate::{Made, program_refusal},
     curios_cert::{Error, Refusal},
     curios_common::DEFECT_LINE,
-    curios_core::{Cost, Definitions, ReduceError},
+    curios_core::{Cost, Declarations, ReduceError},
     curios_surface::SYNTAX,
 };
 
@@ -12,7 +12,7 @@ use {
 fn reported(error: Error, made: Made) -> String {
     let refusal = Refusal { name: None, error };
 
-    program_refusal(&refusal, &Definitions::default(), &[], &[], &SYNTAX, made).to_string()
+    program_refusal(&refusal, &Declarations::default(), &[], &[], &SYNTAX, made).to_string()
 }
 
 /// The certifier's budget running out is told as any stage's is, under the declaration it was certifying, and not as a refusal of what the program says.

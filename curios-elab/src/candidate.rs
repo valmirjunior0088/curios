@@ -13,7 +13,7 @@
 use {
     crate::{Answered, Made, Question, Read, TraceRecord, Traces, part_digest},
     curios_common::{Blob, Digest, part_bytes},
-    curios_core::{Declared, Definitions, Global, Item, ItemRun, Places},
+    curios_core::{Declarations, Declared, Global, Item, ItemRun, Places},
     curios_surface::{Lowered, Minted},
     curios_tracing::profile,
     std::{cell::RefCell, collections::HashMap},
@@ -30,7 +30,7 @@ pub fn declaration_input(items: impl IntoIterator<Item = Digest>) -> Digest {
 }
 
 /// The digest of the lowered item at `position` of `lowered`, as a cabinet keeps it: the blob it was read from, where it was, and its archive otherwise.
-pub fn lowered_digest(lowered: &Definitions<Lowered>, position: usize) -> Result<Digest, String> {
+pub fn lowered_digest(lowered: &Declarations<Lowered>, position: usize) -> Result<Digest, String> {
     match lowered.items.part(position) {
         Some(stored) => Ok(stored.digest),
         None => curios_archive::to_bytes(&lowered.items[position]).map(|bytes| Digest::of(&bytes)),
@@ -40,7 +40,7 @@ pub fn lowered_digest(lowered: &Definitions<Lowered>, position: usize) -> Result
 /// A unit as its lowering handed it to elaboration: the lowered module, where it holds each name, and what the lowering recorded of each declaration, the module it is declared in among it.
 #[derive(Clone, Copy)]
 pub struct LoweredUnit<'a> {
-    pub definitions: &'a Definitions<Lowered>,
+    pub declarations: &'a Declarations<Lowered>,
     pub places: &'a Places,
     pub minted: &'a Minted,
 }
@@ -50,7 +50,7 @@ pub struct Candidating<'a> {
     lowered: LoweredUnit<'a>,
     /// The digest of each lowered item, by its place.
     inputs: HashMap<usize, Digest>,
-    definitions: &'a Definitions,
+    declarations: &'a Declarations,
     places: &'a Places,
     /// The identity of each elaborated item, by its place.
     items: HashMap<usize, Digest>,
@@ -60,11 +60,11 @@ pub struct Candidating<'a> {
 }
 
 impl<'a> Candidating<'a> {
-    /// What a filing completes the records of the unit lowered to `lowered`, whose items digest to `inputs`, and elaborated to `definitions`, held where `places` says, whose items are named `items`, and whose declarations asked `traces`: `inputs` and `items` each by the place of its item.
+    /// What a filing completes the records of the unit lowered to `lowered`, whose items digest to `inputs`, and elaborated to `declarations`, held where `places` says, whose items are named `items`, and whose declarations asked `traces`: `inputs` and `items` each by the place of its item.
     pub fn new(
         lowered: LoweredUnit<'a>,
         inputs: impl IntoIterator<Item = (usize, Digest)>,
-        definitions: &'a Definitions,
+        declarations: &'a Declarations,
         places: &'a Places,
         items: impl IntoIterator<Item = (usize, Digest)>,
         traces: &'a Traces,
@@ -72,7 +72,7 @@ impl<'a> Candidating<'a> {
         Self {
             lowered,
             inputs: inputs.into_iter().collect(),
-            definitions,
+            declarations,
             places,
             items: items.into_iter().collect(),
             traces,
@@ -83,11 +83,11 @@ impl<'a> Candidating<'a> {
     /// Complete the record of each declaration that no filing has: what the declaration made and read, or nothing for one no record can be completed of — a witness, or one that read a part that will not digest, or of another unit that the unit records nothing of.
     pub fn complete(&self) -> Result<(), String> {
         profile!("elaborations::complete");
-        for declaration in self.lowered.definitions.items.places() {
+        for declaration in self.lowered.declarations.items.places() {
             // Asked of what each place declares, which a stored module knows without its item: a filing over a cabinet completes what its edit made and restores nothing else.
             let Some(first) = self
                 .lowered
-                .definitions
+                .declarations
                 .items
                 .names(declaration)
                 .first()
@@ -111,7 +111,7 @@ impl<'a> Candidating<'a> {
     fn made(&self, first: &Global, held: &TraceRecord) -> Option<Made> {
         // The item its elaboration made says which declarations it is: one, or each member of a recursion.
         let made = self.places.place(first)?.item();
-        let declared = self.definitions.items.declared(made);
+        let declared = self.declarations.items.declared(made);
         if declared
             .iter()
             .any(|(_, declared)| *declared == Declared::Witness)
@@ -164,7 +164,7 @@ impl<'a> Candidating<'a> {
 
         let read = match self.places.place(subject) {
             Some(_) => part_digest(
-                self.definitions,
+                self.declarations,
                 self.places,
                 |name| self.traces.classified(name),
                 |name| self.lowered.minted.island(name),

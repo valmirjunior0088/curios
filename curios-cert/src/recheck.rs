@@ -1,6 +1,6 @@
 //! Running the independent certifier over a whole module.
 //!
-//! This is the seam where the second opinion is actually asked for. Everything upstream — elaboration, unification, zonking, witness resolution — has already decided the module is well-typed; [`certify_definitions`] decides again from the terms alone, and it lives in this crate so that deciding is something `cargo tree -p curios-cert --edges normal` can account for.
+//! This is the seam where the second opinion is actually asked for. Everything upstream — elaboration, unification, zonking, witness resolution — has already decided the module is well-typed; [`certify_declarations`] decides again from the terms alone, and it lives in this crate so that deciding is something `cargo tree -p curios-cert --edges normal` can account for.
 //!
 //! # Reading a disagreement
 //!
@@ -10,7 +10,7 @@
 //!
 //! # On the compile path
 //!
-//! Every compilation calls this. `curios-pipeline` certifies each unit it compiles — [`certify_definitions`] for a unit, over its baseline where it is compiled over one, [`certify_program`] for the entry — with the units in scope as its [`Globals`], and fails the build on a refusal, judging the unit's own items while the scope's are taken on the word of the walk that certified each of them: a unit is certified by construction, and the prelude's word is `curios-prelude`'s build script, which, where it makes the prelude's images, runs the same walk over each root, against the roots before it, and fails the build on any refusal; a build whose checkout keeps the images of its state takes those (`documentation/design/soundness/cached-verdicts.md`). An archive that exists is one whose every item the certifier accepted.
+//! Every compilation calls this. `curios-pipeline` certifies each unit it compiles — [`certify_declarations`] for a unit, over its baseline where it is compiled over one, [`certify_program`] for the entry — with the units in scope as its [`Globals`], and fails the build on a refusal, judging the unit's own items while the scope's are taken on the word of the walk that certified each of them: a unit is certified by construction, and the prelude's word is `curios-prelude`'s build script, which, where it makes the prelude's images, runs the same walk over each root, against the roots before it, and fails the build on any refusal; a build whose checkout keeps the images of its state takes those (`documentation/design/soundness/cached-verdicts.md`). An archive that exists is one whose every item the certifier accepted.
 //!
 //! What is *not* re-judged is the environment, and nothing of it is handed in again. Before anything is judged the walk refuses a module for every name it declares a second time — a name any namespace of the environment holds, whatever the module declares under it, and a second item under one name — whole, as [`Error::Redeclared`], because a name is one declaration and every pass below files by name. So every declaration a module carries is one this walk judges, or one whose verdict it adopts from a baseline. Nothing reads a length, and nothing requires the environment's units to sit anywhere in particular — which is the difference between an environment and a prefix.
 
@@ -110,7 +110,7 @@ use {
     curios_common::{Blob, Digest, grown, part_bytes},
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
-        Definition, Definitions, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
+        Declarations, Definition, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
         InductDecl, InductType, Instance, Item, ItemRun, Level, Made, Match, Notation, Places,
         Probe, Program, Proj, ReadRecord, Reads, Sharing, StructDecl, StructType, Subterm, Term,
         Unfinished, Variance, Visited, open_quality, rewrite_universe_levels, unfinished_of,
@@ -126,7 +126,7 @@ use {
 
 /// One refusal the certifier reached.
 ///
-/// **Not one per item, and not always an item.** A declaration is judged several ways, so one failing two of them yields two verdicts; and a registry entry is refused under its own name, which is no item of [`Definitions::items`]. A caller counting these against `items.len()` is comparing two different rosters.
+/// **Not one per item, and not always an item.** A declaration is judged several ways, so one failing two of them yields two verdicts; and a registry entry is refused under its own name, which is no item of [`Declarations::items`]. A caller counting these against `items.len()` is comparing two different rosters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     /// What failed: an item, or the registry entry a declaration pass refused — a recursive group is named by its first member, since a group is checked and refused as a unit. `None` is the entrypoint expression, which has no name to export.
@@ -135,10 +135,10 @@ pub struct Refusal {
 }
 
 impl Refusal {
-    /// The refusal as a reader is told it, written by `notation` ([`Error::rendered`]), and, where the declaration was refused at one assignment of the sorts it leaves to its caller, the type `definitions` holds under the verdict's name restated at that assignment.
-    pub fn rendered(&self, definitions: &Definitions, notation: &dyn Notation) -> String {
+    /// The refusal as a reader is told it, written by `notation` ([`Error::rendered`]), and, where the declaration was refused at one assignment of the sorts it leaves to its caller, the type `declarations` holds under the verdict's name restated at that assignment.
+    pub fn rendered(&self, declarations: &Declarations, notation: &dyn Notation) -> String {
         let stated = match (&self.error, self.name) {
-            (Error::AtSorts { .. }, Some(name)) => declared_type(definitions, name),
+            (Error::AtSorts { .. }, Some(name)) => declared_type(declarations, name),
             _ => None,
         };
 
@@ -146,10 +146,10 @@ impl Refusal {
     }
 
     /// What the refusal is about, as a reader names it, or `None` where it is about no declaration: a declaration by its path, and a witness, which has none a program writes, by the type it is declared at, written by `notation` as the elaborator's refusals name one.
-    pub fn named(&self, definitions: &Definitions, notation: &dyn Notation) -> Option<String> {
+    pub fn named(&self, declarations: &Declarations, notation: &dyn Notation) -> Option<String> {
         let name = self.name?;
         let witness = match name {
-            Global::Witness(_) => declared_type(definitions, name),
+            Global::Witness(_) => declared_type(declarations, name),
             Global::Authored(_) => None,
         };
 
@@ -160,9 +160,9 @@ impl Refusal {
     }
 }
 
-/// The type `name` is declared at among `definitions`' items.
-fn declared_type(definitions: &Definitions, name: Global) -> Option<Term> {
-    definitions
+/// The type `name` is declared at among `declarations`' items.
+fn declared_type(declarations: &Declarations, name: Global) -> Option<Term> {
+    declarations
         .items
         .iter()
         .flat_map(Item::definitions)
@@ -223,13 +223,13 @@ impl<T> Accepted<T> {
     }
 }
 
-impl Accepted<Definitions> {
-    pub fn as_definitions(&self) -> &Definitions {
+impl Accepted<Declarations> {
+    pub fn as_declarations(&self) -> &Declarations {
         &self.module
     }
 
     /// The module and the record, as a unit holds them apart.
-    pub fn into_parts(self) -> (Definitions, Certification) {
+    pub fn into_parts(self) -> (Declarations, Certification) {
         (self.module, self.certification)
     }
 
@@ -268,7 +268,7 @@ impl Accepted<Program> {
 pub struct Walk {
     verdicts: Vec<Refusal>,
     certification: Certification,
-    definitions: Definitions,
+    declarations: Declarations,
     entrypoint: Option<Entrypoint>,
     /// Whether judging the closing term withdrew a refused arm.
     closing_withdrew: bool,
@@ -276,10 +276,10 @@ pub struct Walk {
 
 impl Walk {
     /// The walk's answer of its module.
-    pub fn module(self) -> Rechecked<Definitions> {
+    pub fn module(self) -> Rechecked<Declarations> {
         match self.verdicts.is_empty() {
             true => Rechecked::Accepted(Box::new(Accepted {
-                module: self.definitions,
+                module: self.declarations,
                 certification: self.certification,
                 closing_withdrew: self.closing_withdrew,
             })),
@@ -292,7 +292,7 @@ impl Walk {
         match self.verdicts.is_empty() {
             true => Rechecked::Accepted(Box::new(Accepted {
                 module: Program {
-                    definitions: self.definitions,
+                    declarations: self.declarations,
                     entrypoint: self
                         .entrypoint
                         .expect("a program's walk checks the term it closes with"),
@@ -305,7 +305,7 @@ impl Walk {
     }
 }
 
-/// Re-check `definitions` with the independent certifier, with `globals` already in scope: every item it refuses, rather than only the first, with the record the walk leaves of what it concluded — see [`Rechecked`] — and the walk's own certifier, which holds the unit's definitions as the walk defined them, the units in scope it mounted and the vectors it filed: what the unit's erasure reads through ([`Certifier::read`]).
+/// Re-check `declarations` with the independent certifier, with `globals` already in scope: every item it refuses, rather than only the first, with the record the walk leaves of what it concluded — see [`Rechecked`] — and the walk's own certifier, which holds the unit's definitions as the walk defined them, the units in scope it mounted and the vectors it filed: what the unit's erasure reads through ([`Certifier::read`]).
 ///
 /// `budget` is the reduction allowance each item gets, the same figure the elaborator's own `Context` is built with. [`Globals::default()`] is the whole-module walk: nothing in scope, so every item is judged.
 ///
@@ -336,27 +336,27 @@ impl Walk {
 /// # Over a baseline
 ///
 /// Handed `over`, the unit is one compiled over an earlier text of itself: the walk is handed the earlier walk's module and record whole and adopts each of its verdicts that still stands, judging every other declaration — see [`Filed`]. Which declarations those are is this walk's to decide, from the reads the earlier one filed, and no caller's. Handed none, every declaration is judged.
-pub fn certify_definitions<'s>(
-    definitions: &Definitions,
+pub fn certify_declarations<'s>(
+    declarations: &Declarations,
     budget: u64,
     hearing: Option<Rc<Hearing>>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     alongside: Alongside<'_>,
-) -> (Rechecked<Definitions>, Certifier<'s>) {
+) -> (Rechecked<Declarations>, Certifier<'s>) {
     let mut certifier = Certifier::new(budget);
     certifier.hear(hearing);
     let rechecked =
-        refusals_from(&mut certifier, definitions, None, globals, over, alongside).module();
+        refusals_from(&mut certifier, declarations, None, globals, over, alongside).module();
 
     (rechecked, certifier)
 }
 
-/// Judge the items of `definitions` at the places `order` gives, as [`certify_definitions`] judges them, telling `alongside` of each and saying nothing of the module: what a walk run beside another makes ahead of it. `order` is asked for a place once the last is settled, and gives each after the places of what its item reaches.
+/// Judge the items of `declarations` at the places `order` gives, as [`certify_declarations`] judges them, telling `alongside` of each and saying nothing of the module: what a walk run beside another makes ahead of it. `order` is asked for a place once the last is settled, and gives each after the places of what its item reaches.
 ///
 /// **No verdict on the module comes of it**, so none can rest on the order: the walk it runs beside judges every item as the module stores them, and takes what this one leaves by the reads recorded with it. A module refused before any item of it is judged is left to that walk whole.
 pub fn certify_ahead(
-    definitions: &Definitions,
+    declarations: &Declarations,
     budget: u64,
     globals: &Globals<'_>,
     alongside: Alongside<'_>,
@@ -370,7 +370,7 @@ pub fn certify_ahead(
     grown(|| {
         verdicts_visiting(
             &mut certifier,
-            definitions,
+            declarations,
             None,
             globals,
             None,
@@ -380,7 +380,7 @@ pub fn certify_ahead(
     });
 }
 
-/// [`certify_definitions`] for a program: its module walked as any unit's, and the term it closes with checked against the type it states.
+/// [`certify_declarations`] for a program: its module walked as any unit's, and the term it closes with checked against the type it states.
 pub fn certify_program<'s>(
     program: &Program,
     budget: u64,
@@ -391,7 +391,7 @@ pub fn certify_program<'s>(
     certifier.hear(hearing);
     let rechecked = refusals_from(
         &mut certifier,
-        &program.definitions,
+        &program.declarations,
         Some(&program.entrypoint),
         globals,
         None,
@@ -442,7 +442,7 @@ fn universe_escape<B: Bound>(value: &B, parameter_count: usize) -> Option<Error>
 
 /// For each former the item at `place` carries, the first name its domains reach that is declared by that item or by an item reaching it back: what the former is indexed by that does not stand before it.
 fn indexed_by_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, Global)> {
-    let item = &reaching.definitions.items[place];
+    let item = &reaching.declarations.items[place];
     let own = item.declared_names();
     let mut indexed = Vec::new();
     for (name, nominal) in item.nominals() {
@@ -503,7 +503,7 @@ fn named_at_another_instance(item: &Item) -> Vec<(Global, Global)> {
 ///
 /// Every read of a member's entry while its item is judged is one of these: a node of the term judged, or a node of a declaration that term reaches, through the names that reach it.
 fn reads_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, Global)> {
-    let item = &reaching.definitions.items[place];
+    let item = &reaching.declarations.items[place];
     let entries = Entries::of(item);
     let mut clean = HashSet::new();
     let mut reading = Vec::new();
@@ -648,7 +648,7 @@ fn entries_stand(certifier: &Certifier, term: &Term) -> Result<(), Error> {
 
 /// What the items of one module reach of one another, each read once and where a clause asks it: the place of the item that declares each name, and what each item reads and the places of the items it names a declaration of.
 struct Reaching<'d> {
-    definitions: &'d Definitions,
+    declarations: &'d Declarations,
     places: OnceCell<HashMap<Global, usize>>,
     reached: RefCell<HashMap<usize, Rc<Reached>>>,
 }
@@ -660,9 +660,9 @@ struct Reached {
 }
 
 impl<'d> Reaching<'d> {
-    fn over(definitions: &'d Definitions) -> Self {
+    fn over(declarations: &'d Declarations) -> Self {
         Self {
-            definitions,
+            declarations,
             places: OnceCell::new(),
             reached: RefCell::new(HashMap::new()),
         }
@@ -671,7 +671,7 @@ impl<'d> Reaching<'d> {
     /// The place of the item that declares `name`, where the module declares it.
     fn place(&self, name: &Global) -> Option<usize> {
         self.places
-            .get_or_init(|| place_of(self.definitions))
+            .get_or_init(|| place_of(self.declarations))
             .get(name)
             .copied()
     }
@@ -681,7 +681,7 @@ impl<'d> Reaching<'d> {
         if let Some(reached) = self.reached.borrow().get(&place) {
             return Rc::clone(reached);
         }
-        let item = &self.definitions.items[place];
+        let item = &self.declarations.items[place];
         let mut entries = BTreeSet::new();
         item.each_term(|term| entries.extend(entry_reads(term)));
         let names = item.reaches();
@@ -719,7 +719,7 @@ impl<'d> Reaching<'d> {
         false
     }
 
-    /// The first of `names`, which a term of the item at `target` names, declared by another item that reads one of `entries`, the target's, or reaches an item that does through items other than the target. `clean` holds the items known to reach none such, which a search that finds none adds to, so a module's items are searched once a target.
+    /// The first of `names`, which a term of the item at `target` names, declared by another item that reads one of `entries`, the target's, or reaches an item that does through items other than the target. `clean` holds the items known to reach none such, which a search that finds none adds to, so a unit's declarations are searched once a target.
     fn read_through(
         &self,
         names: &BTreeSet<Global>,
@@ -758,12 +758,12 @@ impl<'d> Reaching<'d> {
 }
 
 /// The place of the item that declares each name of the module.
-fn place_of(definitions: &Definitions) -> HashMap<Global, usize> {
-    definitions
+fn place_of(declarations: &Declarations) -> HashMap<Global, usize> {
+    declarations
         .items
         .places()
         .flat_map(|place| {
-            definitions
+            declarations
                 .items
                 .names(place)
                 .into_iter()
@@ -808,14 +808,14 @@ fn struct_residue(declaration: &StructDecl) -> Option<Error> {
         })
 }
 
-/// Every name `definitions` declares a second time, each refused once, before anything of the module is judged.
+/// Every name `declarations` declares a second time, each refused once, before anything of the module is judged.
 ///
 /// **A name is one declaration.** The walk defines a name once, the certifier's environment holds one entry under it, and every analysis over the declaration set files a declaration under its name. A second declaration under a name is therefore never one more thing to judge: written over the first it changes what an accepted declaration states, and declaring a second nominal under it leaves one of the two unanalysed. So a module is refused for a name an earlier item or member declares and for a name a unit of `globals` declares; an entry is held by its former, so a name under two entries is a name under two items.
 ///
 /// **Whatever it declares under a held name.** What the environment holds was judged by the walk that built it and is read where it stands, so a module has no reason to carry one of its declarations, and one that does is refused as any other redeclaration is: no comparison decides that two declarations under one name are one.
 ///
 /// **Refused whole.** A module that redeclares offers the rest of itself no environment to be judged in, so nothing of it is: the verdicts handed back are its redeclarations and nothing else, each naming its declaration, a group by its first member as everywhere.
-fn redeclarations(definitions: &Definitions, globals: &Globals) -> Vec<Refusal> {
+fn redeclarations(declarations: &Declarations, globals: &Globals) -> Vec<Refusal> {
     profile!("redeclarations");
     let mut refused: BTreeSet<Global> = BTreeSet::new();
     let mut redeclared = Vec::new();
@@ -829,7 +829,7 @@ fn redeclarations(definitions: &Definitions, globals: &Globals) -> Vec<Refusal> 
     };
 
     let mut declared: HashSet<Global> = HashSet::new();
-    for item in &definitions.items {
+    for item in &declarations.items {
         let names = item.declared_names();
         let Some(first) = names.first().copied() else {
             continue;
@@ -856,13 +856,13 @@ fn entries_among<'a, D>(
 
 pub fn refusals_from<'s>(
     certifier: &mut Certifier<'s>,
-    definitions: &Definitions,
+    declarations: &Declarations,
     entry: Option<&Entrypoint>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     alongside: Alongside<'_>,
 ) -> Walk {
-    grown(|| verdicts_within(certifier, definitions, entry, globals, over, alongside))
+    grown(|| verdicts_within(certifier, declarations, entry, globals, over, alongside))
 }
 
 /// The baseline a unit is certified over: the earlier walk, handed over whole, where the module being judged holds each name, and what a cabinet holds of verdicts filed before.
@@ -900,10 +900,10 @@ pub trait Settling {
 /// The span every walk of the certifier opens, a unit's or a program's.
 pub const VERDICTS_WITHIN: &str = "verdicts_within";
 
-/// The walk: `definitions`' items, then — for a program — the term `entry` closes it with. Over a baseline, the walk visits the items whose terms or registry entries are not the baseline's and the declarations whose filed reads could reach them ([`Changed`]): it judges the first, and of the others adopts each verdict that stands in its turn and judges the rest ([`Filed`]); every other declaration is the baseline's, read where the baseline holds it once the walk has passed it, as a walk that adopted it there would read it.
+/// The walk: `declarations`' items, then — for a program — the term `entry` closes it with. Over a baseline, the walk visits the items whose terms or registry entries are not the baseline's and the declarations whose filed reads could reach them ([`Changed`]): it judges the first, and of the others adopts each verdict that stands in its turn and judges the rest ([`Filed`]); every other declaration is the baseline's, read where the baseline holds it once the walk has passed it, as a walk that adopted it there would read it.
 fn verdicts_within<'s>(
     certifier: &mut Certifier<'s>,
-    definitions: &Definitions,
+    declarations: &Declarations,
     entry: Option<&Entrypoint>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
@@ -912,7 +912,7 @@ fn verdicts_within<'s>(
     profile!(VERDICTS_WITHIN);
     // Whether each part the baseline's walk read of a unit that moved is the part in scope now: asked once, a part being read by every declaration that names it.
     let abroad = RefCell::new(HashMap::<(Global, bool), bool>::new());
-    let changed = over.map(|over| Changed::of(definitions, globals, over, &abroad));
+    let changed = over.map(|over| Changed::of(declarations, globals, over, &abroad));
     let visiting = Visiting {
         changed,
         abroad,
@@ -921,7 +921,7 @@ fn verdicts_within<'s>(
 
     verdicts_visiting(
         certifier,
-        definitions,
+        declarations,
         entry,
         globals,
         over,
@@ -947,7 +947,7 @@ pub const CERTIFY_DECLARATION: &str = "certify_declaration";
 /// [`verdicts_within`] over what `visiting` says to visit: the walk the certifier makes of a unit, handed the set it visits, by [`verdicts_within`], which finds it from an edit, or by a caller judging a chosen share of a unit, or a unit in an order of its own ([`certify_ahead`]).
 pub fn verdicts_visiting<'s>(
     certifier: &mut Certifier<'s>,
-    definitions: &Definitions,
+    declarations: &Declarations,
     entry: Option<&Entrypoint>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
@@ -961,12 +961,12 @@ pub fn verdicts_visiting<'s>(
     } = visiting;
     // A module that declares a name twice, its environment's among them, is refused here, whole, before anything of it is judged. Over a baseline every item is asked only where an item it changed may have declared a held name.
     if changed.as_ref().is_none_or(|changed| changed.redeclares) {
-        let redeclared = redeclarations(definitions, globals);
+        let redeclared = redeclarations(declarations, globals);
         if !redeclared.is_empty() {
             return Walk {
                 verdicts: redeclared,
                 certification: Certification::default(),
-                definitions: definitions.clone(),
+                declarations: declarations.clone(),
                 entrypoint: entry.cloned(),
                 closing_withdrew: false,
             };
@@ -977,12 +977,12 @@ pub fn verdicts_visiting<'s>(
     // The items the walk visits, by place, in the order the module stores them: every item, where it walks over no baseline.
     let walk = match &changed {
         Some(changed) => changed.visited.places().collect::<Vec<_>>(),
-        None => definitions.items.places().collect(),
+        None => declarations.items.places().collect(),
     };
     let visited = changed.as_ref().map(|changed| {
         changed
             .visited
-            .names(&definitions.items)
+            .names(&declarations.items)
             .collect::<HashSet<_>>()
     });
     // Whether the walk holds the terms of the item at a place to the rules a declaration's own terms decide — its universe contexts, the levels and binders it mentions, elaboration's residue: every item's over no baseline, and over one the items whose terms are not the baseline's, the walk that filed the baseline having held its own to them.
@@ -994,14 +994,14 @@ pub fn verdicts_visiting<'s>(
     let judged_items = || {
         walk.iter()
             .filter(|place| own_terms(place))
-            .map(|place| &definitions.items[*place])
+            .map(|place| &declarations.items[*place])
     };
     let mut adopting = over.map(|over| Adopting::over(over.baseline));
     // The registry entries the visited items hold, each under the name that declares it, and those whose terms the walk holds to their rules.
     let (mut inducts, mut structs) = (BTreeMap::new(), BTreeMap::new());
     let mut checked = BTreeSet::new();
     for place in &walk {
-        for (name, nominal) in definitions.items[*place].nominals() {
+        for (name, nominal) in declarations.items[*place].nominals() {
             if let Some(declaration) = nominal.inductive() {
                 inducts.insert(*name, declaration);
             }
@@ -1027,7 +1027,7 @@ pub fn verdicts_visiting<'s>(
         return Walk {
             verdicts: miscounted,
             certification: Certification::default(),
-            definitions: definitions.clone(),
+            declarations: declarations.clone(),
             entrypoint: entry.cloned(),
             closing_withdrew: false,
         };
@@ -1104,7 +1104,7 @@ pub fn verdicts_visiting<'s>(
         }
     }
     // A former's domains, a family's parameters and indices and a record's or a concept's parameters, name no declaration that reaches it back, itself included: positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits. Over a baseline every item the walk visits is asked, adopted or judged: whether a former's domains name a declaration that reaches it back turns on what the items around it hold, so a step that makes an unchanged family's index hold it moves the answer and not the family's terms.
-    let reaching = Reaching::over(definitions);
+    let reaching = Reaching::over(declarations);
     for place in walk.iter().copied() {
         for (name, member) in indexed_by_its_cycle(&reaching, place) {
             verdicts.push(Refusal {
@@ -1178,7 +1178,7 @@ pub fn verdicts_visiting<'s>(
     let own_places = OnceCell::new();
     let places = || match over {
         Some(over) => over.places,
-        None => own_places.get_or_init(|| Places::of(definitions)),
+        None => own_places.get_or_init(|| Places::of(declarations)),
     };
     // What each part read of a declaration settled digests as, which nothing settled after it changes.
     let parts = RefCell::new(HashMap::new());
@@ -1189,9 +1189,9 @@ pub fn verdicts_visiting<'s>(
         Telling::new(settling, own, over, &abroad)
     });
     // The module as the walk states it, settled item by item: an item it judges as it states it, and every other as it arrived, which is as the walk that judged it stated it ([`Filed::owns`], [`stored`]). It is what the walk digests a declaration of its own unit by, so a read is told by what this certifier stated and never by what a module arriving says.
-    let mut stated = definitions.clone();
+    let mut stated = declarations.clone();
 
-    // The items as the module stores them, which is every item after the items it reaches where the module was made by the elaborator (`Definitions::ordered`). The walk sorts nothing: an item that names one stored after it finds the name unbound, and a family it stores in one accepted after it finds no vector filed, each of which refuses.
+    // The items as the module stores them, which is every item after the items it reaches where the module was made by the elaborator (`Declarations::ordered`). The walk sorts nothing: an item that names one stored after it finds the name unbound, and a family it stores in one accepted after it finds no vector filed, each of which refuses.
     let mut order: Box<dyn Iterator<Item = usize> + '_> = match order {
         // What is refused of the module before any item of it is judged is for the walk this one runs beside to say.
         Some(_) if !verdicts.is_empty() => Box::new(std::iter::empty()),
@@ -1205,11 +1205,11 @@ pub fn verdicts_visiting<'s>(
         if let Some(telling) = &mut telling {
             if let Some((place, refused)) = last {
                 let settled = verdicts.len() == refused;
-                telling.come_to(definitions, place, settled, over, adopting.as_ref());
+                telling.come_to(declarations, place, settled, over, adopting.as_ref());
             }
             if telling.listened() {
                 let now = Settled {
-                    definitions,
+                    declarations,
                     stated: &stated,
                     places: places(),
                     baseline: over.map(|over| over.baseline),
@@ -1222,11 +1222,11 @@ pub fn verdicts_visiting<'s>(
             break;
         };
         last = Some((place, verdicts.len()));
-        let item = &definitions.items[place];
+        let item = &declarations.items[place];
         let item_name = item.declared_names().first().copied();
         certifier.at(place);
         certifier.judging(item.declared_names());
-        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Definitions::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry. The environment refuses a name it holds, which the refusal before the walk rules out for every write it makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each once the walk has passed it.
+        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Declarations::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry. The environment refuses a name it holds, which the refusal before the walk rules out for every write it makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each once the walk has passed it.
         // Each family stating no payload a proof, until its item is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
         for name in item.declared_names() {
             if let Some(declaration) = inducts.get(&name)
@@ -1271,7 +1271,7 @@ pub fn verdicts_visiting<'s>(
         if !alongside.records.is_empty()
             && let Some(records) = {
                 let now = Settled {
-                    definitions,
+                    declarations,
                     stated: &stated,
                     places: places(),
                     baseline: over.map(|over| over.baseline),
@@ -1689,7 +1689,7 @@ pub fn verdicts_visiting<'s>(
     Walk {
         verdicts,
         certification,
-        definitions: stated,
+        declarations: stated,
         entrypoint: entry,
         closing_withdrew: certifier.withdrawn_arms() > withdrawn,
     }
@@ -1800,7 +1800,7 @@ pub struct Changed {
 
 impl Changed {
     fn of(
-        definitions: &Definitions,
+        declarations: &Declarations,
         globals: &Globals,
         over: CertifiedBaseline<'_>,
         abroad: &RefCell<HashMap<(Global, bool), bool>>,
@@ -1808,40 +1808,42 @@ impl Changed {
         let (baseline, places) = (over.baseline, over.places);
         let read_by = baseline.certification.read_by();
         // The places the module holds another item at than the baseline does, the names the baseline held at the places that changed, and whether an item at one of those places may have declared a held name: every place and every name, where the two modules are not one a version of the other.
-        let (touched, earlier, redeclares) =
-            match definitions.items.changed_since(&baseline.definitions.items) {
-                Some(changes) => {
-                    let earlier = changes
-                        .replaced
-                        .iter()
-                        .chain(&changes.removed)
-                        .flat_map(|place| baseline.definitions.items.names(*place))
-                        .collect::<Vec<_>>();
-                    let touched = changes
-                        .replaced
-                        .iter()
-                        .chain(&changes.inserted)
-                        .copied()
-                        .collect::<BTreeSet<_>>();
-                    let redeclares = !globals.settled()
-                        || declares_a_held_name(definitions, globals, baseline, &touched, &changes);
-                    (touched, earlier, redeclares)
-                }
-                None => (
-                    definitions.items.places().collect::<BTreeSet<_>>(),
-                    baseline
-                        .definitions
-                        .items
-                        .places()
-                        .flat_map(|place| baseline.definitions.items.names(place))
-                        .collect(),
-                    true,
-                ),
-            };
+        let (touched, earlier, redeclares) = match declarations
+            .items
+            .changed_since(&baseline.declarations.items)
+        {
+            Some(changes) => {
+                let earlier = changes
+                    .replaced
+                    .iter()
+                    .chain(&changes.removed)
+                    .flat_map(|place| baseline.declarations.items.names(*place))
+                    .collect::<Vec<_>>();
+                let touched = changes
+                    .replaced
+                    .iter()
+                    .chain(&changes.inserted)
+                    .copied()
+                    .collect::<BTreeSet<_>>();
+                let redeclares = !globals.settled()
+                    || declares_a_held_name(declarations, globals, baseline, &touched, &changes);
+                (touched, earlier, redeclares)
+            }
+            None => (
+                declarations.items.places().collect::<BTreeSet<_>>(),
+                baseline
+                    .declarations
+                    .items
+                    .places()
+                    .flat_map(|place| baseline.declarations.items.names(place))
+                    .collect(),
+                true,
+            ),
+        };
         let items = touched
             .iter()
             .copied()
-            .filter(|place| !baseline.owns(&definitions.items[*place]))
+            .filter(|place| !baseline.owns(&declarations.items[*place]))
             .collect::<BTreeSet<_>>();
         let lost = earlier
             .into_iter()
@@ -1853,13 +1855,13 @@ impl Changed {
             visited.lose(*name);
         }
         for place in &items {
-            visited.visit(&definitions.items, *place);
+            visited.visit(&declarations.items, *place);
         }
         // A declaration the baseline holds, now stored ahead of one it read, is no adoption a walk in the module's order makes: in its turn what it read is not settled yet, so it is asked, as that walk would ask it. Either of the two may be the one that moved, so whoever read what stands at a place that changed is asked with it, where the item there is the baseline's own: the readers of any other are visited with it.
         let mut moved = touched.clone();
         for name in touched
             .difference(&items)
-            .flat_map(|place| definitions.items.names(*place))
+            .flat_map(|place| declarations.items.names(*place))
         {
             let readers = read_by.signature(&name).iter().chain(read_by.body(&name));
             moved.extend(
@@ -1868,7 +1870,7 @@ impl Changed {
                     .map(|place| place.item()),
             );
         }
-        visited.visit_ahead(&definitions.items, places, moved, |name| {
+        visited.visit_ahead(&declarations.items, places, moved, |name| {
             baseline
                 .certification
                 .reads(name)
@@ -1893,13 +1895,13 @@ impl Changed {
                     }
                     for reader in readers {
                         if let Some(place) = places.place(reader) {
-                            visited.visit(&definitions.items, place.item());
+                            visited.visit(&declarations.items, place.item());
                         }
                     }
                 }
             }
         }
-        visited.close(&definitions.items, places, |name| {
+        visited.close(&declarations.items, places, |name| {
             read_by
                 .signature(name)
                 .iter()
@@ -1916,9 +1918,9 @@ impl Changed {
     }
 }
 
-/// Whether an item at one of `touched`, the places `definitions` holds another item at than `baseline` does, declares a name a unit in scope declares, or another item of the module does: another of those, or one the baseline holds at a place `changes` leaves as it was.
+/// Whether an item at one of `touched`, the places `declarations` holds another item at than `baseline` does, declares a name a unit in scope declares, or another item of the module does: another of those, or one the baseline holds at a place `changes` leaves as it was.
 fn declares_a_held_name(
-    definitions: &Definitions,
+    declarations: &Declarations,
     globals: &Globals,
     baseline: Filed<'_>,
     touched: &BTreeSet<usize>,
@@ -1933,7 +1935,7 @@ fn declares_a_held_name(
     let mut declared = HashSet::new();
 
     touched.iter().any(|place| {
-        definitions.items.names(*place).into_iter().any(|name| {
+        declarations.items.names(*place).into_iter().any(|name| {
             !declared.insert(name)
                 || globals.in_scope(&name)
                 || baseline
@@ -1982,9 +1984,9 @@ fn read_stands(
 /// What a walk has settled where it asks whether a record a cabinet holds stands: its module, where the module holds each name, the baseline beneath it. The verdicts settled so far are the certifier's.
 struct Settled<'w> {
     /// The module as it arrived, whose items a cabinet files its records by.
-    definitions: &'w Definitions,
+    declarations: &'w Declarations,
     /// The module as the walk has stated it so far, which a part of it is digested in.
-    stated: &'w Definitions,
+    stated: &'w Declarations,
     places: &'w Places,
     baseline: Option<Filed<'w>>,
     /// What each part digests as, by the declaration's name and whether it is the body, once it was asked.
@@ -2053,7 +2055,7 @@ fn stored(
     item: &Item,
 ) -> Option<Vec<(Global, HeldReads)>> {
     let names = item.declared_names();
-    let identity = identity(now.definitions, place)?;
+    let identity = identity(now.declarations, place)?;
     profile!("certify::candidates");
 
     held.iter().find_map(|held| {
@@ -2168,7 +2170,7 @@ impl<'a> Telling<'a> {
     /// The walk has come to the item at `place` and gone past it, leaving it `settled` or refused.
     fn come_to(
         &mut self,
-        definitions: &Definitions,
+        declarations: &Declarations,
         place: usize,
         settled: bool,
         over: Option<CertifiedBaseline<'_>>,
@@ -2181,7 +2183,7 @@ impl<'a> Telling<'a> {
             self.settled.push(place);
         }
         if let (Some(over), Some(adopting)) = (over, adopting) {
-            for name in definitions.items.names(place) {
+            for name in declarations.items.names(place) {
                 for body in [false, true] {
                     if !adopting.alike(&name, body) {
                         self.moved(over, &name, body);
@@ -2211,8 +2213,8 @@ impl<'a> Telling<'a> {
         {
             profile!("certify::kept");
             complete(baseline);
-            for place in now.definitions.items.places() {
-                let names = now.definitions.items.names(place);
+            for place in now.declarations.items.places() {
+                let names = now.declarations.items.names(place);
                 if certifier.unvisited(&names[0]) {
                     let records = names
                         .into_iter()
@@ -2255,7 +2257,7 @@ fn completed(
             .collect::<Option<Vec<_>>>()
     };
 
-    now.definitions
+    now.declarations
         .items
         .names(place)
         .into_iter()
@@ -2290,11 +2292,11 @@ fn completed(
         .collect()
 }
 
-/// What the item of `definitions` at `place` is identified by: the digest it was stored under, or that of its form consed alone ([`ItemRun::identity`]).
-fn identity(definitions: &Definitions, place: usize) -> Option<Digest> {
-    match definitions.items.part(place) {
+/// What the item of `declarations` at `place` is identified by: the digest it was stored under, or that of its form consed alone ([`ItemRun::identity`]).
+fn identity(declarations: &Declarations, place: usize) -> Option<Digest> {
+    match declarations.items.part(place) {
         Some(stored) => Some(stored.digest),
-        None => ItemRun::identity(&definitions.items[place]).ok(),
+        None => ItemRun::identity(&declarations.items[place]).ok(),
     }
 }
 
@@ -2392,16 +2394,16 @@ impl Filed<'_> {
         item.declared_names()
             .first()
             .and_then(|name| self.places.place(name))
-            .and_then(|place| identity(self.definitions, place.item()))
+            .and_then(|place| identity(self.declarations, place.item()))
             .is_some_and(|held| ItemRun::identity(item) == Ok(held))
     }
 }
 
-/// `item` at `place` of `definitions`, in place of what it held there and at the place it had: a version keeps sharing its other items with the module it was made from.
-fn put(definitions: &mut Definitions, place: usize, item: Item) {
-    match definitions.items.is_version() {
-        true => definitions.items.replace(place, item),
-        false => definitions.items[place] = item,
+/// `item` at `place` of `declarations`, in place of what it held there and at the place it had: a version keeps sharing its other items with the module it was made from.
+fn put(declarations: &mut Declarations, place: usize, item: Item) {
+    match declarations.items.is_version() {
+        true => declarations.items.replace(place, item),
+        false => declarations.items[place] = item,
     }
 }
 

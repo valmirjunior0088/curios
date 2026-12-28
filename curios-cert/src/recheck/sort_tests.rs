@@ -115,13 +115,13 @@ fn a_definition_well_typed_at_every_sort_is_accepted() {
 #[test]
 fn a_refusal_at_one_sort_restates_the_declaration_at_it() {
     let (node, sort) = ("", "Prop");
-    let definitions = core_text_module(&fill!(BACK, node, sort));
-    let reports = fixture_refusals(&definitions, BUDGET, &Globals::default())
+    let declarations = core_text_module(&fill!(BACK, node, sort));
+    let reports = fixture_refusals(&declarations, BUDGET, &Globals::default())
         .iter()
         .map(|verdict| {
             verdict.rendered(
-                &definitions,
-                &Spelling::for_refusal(&definitions, &[], &SYNTAX),
+                &declarations,
+                &Spelling::for_refusal(&declarations, &[], &SYNTAX),
             )
         })
         .collect::<Vec<_>>();
@@ -409,7 +409,7 @@ def /T: Type =
     );
 
     assert_eq!(rechecked.refusals(), Vec::new());
-    let Item::Def(definition) = &rechecked.definitions().items[0] else {
+    let Item::Def(definition) = &rechecked.declarations().items[0] else {
         panic!("the module holds one definition");
     };
     assert_eq!(

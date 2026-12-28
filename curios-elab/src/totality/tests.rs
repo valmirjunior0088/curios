@@ -3,7 +3,7 @@ use {
     crate::{test_support::filed, *},
     curios_common::Qualifier,
     curios_core::{
-        Build, DefinitionKind, Definitions, Intrinsic, RecItem, Trace, UniverseContext, Universes,
+        Build, Declarations, DefinitionKind, Intrinsic, RecItem, Trace, UniverseContext, Universes,
     },
     curios_surface::SYNTAX,
     std::rc::Rc,
@@ -27,8 +27,8 @@ fn mentioning(path: &str, mentions: &str) -> Item {
     }))
 }
 
-fn definitions(items: Vec<Item>) -> Definitions {
-    Definitions {
+fn declarations(items: Vec<Item>) -> Declarations {
+    Declarations {
         items: items.into(),
     }
 }
@@ -155,7 +155,7 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
     let mut context = Context::with_default_budget(SYNTAX);
     context.record_definition_totality(&name("prelude_total"), Totality::Total);
     let caller = mentioning("caller", "prelude_total");
-    let module = definitions(vec![caller.clone()]);
+    let module = declarations(vec![caller.clone()]);
     let mut traces = Traces::default();
     let read = |traces: &Traces| {
         Established::over(&[(&module, &[], &traces.classifications())])
@@ -194,7 +194,7 @@ fn an_unfounded_definition_of_another_unit_unfolds_to_nothing() {
         },
     )])
     .expect("one member states one scheme");
-    let module = definitions(vec![
+    let module = declarations(vec![
         Item::Rec(recursion),
         mentioning("reaching", "elsewhere"),
     ]);

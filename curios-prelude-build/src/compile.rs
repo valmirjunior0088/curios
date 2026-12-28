@@ -4,10 +4,10 @@
 
 use {
     crate::{std_source, sys_source},
-    curios_cert::{Accepted, Globals, Rechecked, certify_definitions},
+    curios_cert::{Accepted, Globals, Rechecked, certify_declarations},
     curios_common::{Qualifier, Report, Source, digest},
     curios_core::{
-        Build, DEFAULT_BUDGET, Definitions, Global, Item, Order, Sharing, method_labels,
+        Build, DEFAULT_BUDGET, Declarations, Global, Item, Order, Sharing, method_labels,
         validate_stored_identities,
     },
     curios_document::Documentation,
@@ -108,11 +108,11 @@ fn documented(
         .unwrap_or_else(|| panic!("/{root} marks no mount as documented"))
 }
 
-/// What a refusal says of `definitions`, a root's lowered or elaborated module, as `format` renders it, spelled against the roots before it: each one's lexicon is made here, where a root is refused, since a build that refuses stops.
+/// What a refusal says of `declarations`, a root's lowered or elaborated module, as `format` renders it, spelled against the roots before it: each one's lexicon is made here, where a root is refused, since a build that refuses stops.
 fn reported<T: Build + 'static>(
     format: impl FnOnce(&Reading<'_, T>) -> String,
-    definitions: &Definitions<T>,
-    predecessors: &[&Definitions],
+    declarations: &Declarations<T>,
+    predecessors: &[&Declarations],
     anchors: &Anchors,
 ) -> String {
     let lexicons = predecessors
@@ -121,7 +121,7 @@ fn reported<T: Build + 'static>(
         .collect::<Vec<_>>();
 
     format(&Reading {
-        definitions,
+        declarations,
         kept: None,
         scope: &lexicons.iter().collect::<Vec<_>>(),
         syntax: &SYNTAX,
@@ -168,7 +168,7 @@ fn unit(
                 prepared.mounts(),
                 prepared.minted(),
             )
-            .map(|elaborated| (elaborated.definitions, elaborated.traces));
+            .map(|elaborated| (elaborated.declarations, elaborated.traces));
 
             (elaborated, context.observed())
         },
@@ -234,11 +234,11 @@ fn unit(
 /// The module judged is the hash-consed one the image holds, and certified before it is imaged as a cabinet's unit is: what a compilation restores is these bytes.
 fn certified(
     root: &str,
-    (core, order): (&Definitions, &Order),
+    (core, order): (&Declarations, &Order),
     predecessors: &[&Unit],
     anchors: &Anchors,
     helpers: usize,
-) -> (Accepted<Definitions>, ErasedUnit) {
+) -> (Accepted<Declarations>, ErasedUnit) {
     // The roots before this one rather than `Globals::default()`: `/std` names `/sys`, so judging it against an empty environment would refuse every intrinsic carrier it wraps. Each with the record its walk made, so `/std`'s walk reads the certifier's classification of `/sys` rather than classifying it again. The assembler `curios-pipeline` offers is unreachable from here — a build script that reached the compiler boundary would pull the whole pipeline into the prelude's own build — so the environment is mounted by hand.
     let mut globals = Globals::default();
     for earlier in predecessors {
@@ -254,7 +254,7 @@ fn certified(
         &globals,
         (core, order),
         DEFAULT_BUDGET,
-        |alongside| certify_definitions(core, DEFAULT_BUDGET, None, &globals, None, alongside),
+        |alongside| certify_declarations(core, DEFAULT_BUDGET, None, &globals, None, alongside),
     );
 
     // The root is the module the certifier stated, so every mark it carries is the walk's own.
@@ -384,10 +384,10 @@ fn write_documentation(directory: &Path, root: &str, record: &Documentation) {
 /// Check every registered syntax target against the lowered prelude, over the **union** of its roots, each `(prefix, definitions)`: a target under none of them is refused, and every one under them is declared there.
 ///
 /// The union rather than each root in turn, because the registry spans them: `/sys` holds the intrinsic preconditions and `/std` everything the compiler emits by name, so either half alone would report the other's slots as absent. One under neither is a name the fill misplaced, which no compilation would declare, so it is refused here rather than at the first program that reaches it.
-fn validate_syntax_targets(roots: &[(&str, &Definitions<Lowered>)]) {
+fn validate_syntax_targets(roots: &[(&str, &Declarations<Lowered>)]) {
     let names = roots
         .iter()
-        .flat_map(|(_, definitions)| definitions.items.iter())
+        .flat_map(|(_, declarations)| declarations.items.iter())
         .flat_map(Item::declared_names)
         .collect::<BTreeSet<_>>();
     let prefixes = roots
@@ -426,9 +426,9 @@ fn validate_syntax_targets(roots: &[(&str, &Definitions<Lowered>)]) {
         // A concept's methods are named by its record's fields.
         let record = roots
             .iter()
-            .find_map(|(_, definitions)| {
-                definitions.concepts().get(&name)?;
-                definitions.struct_decls().get(&name).copied()
+            .find_map(|(_, declarations)| {
+                declarations.concepts().get(&name)?;
+                declarations.struct_decls().get(&name).copied()
             })
             .unwrap_or_else(|| {
                 panic!(

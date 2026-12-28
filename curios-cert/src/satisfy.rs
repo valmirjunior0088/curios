@@ -13,7 +13,7 @@ use {
 ///
 /// Closure first: a context naming what it does not declare cannot be instantiated, so asking whether it has a solution would be asking about nothing.
 ///
-/// Every context a walk assumes is decided here, wherever it is assumed from: a registry entry's and a definition's, each before [`certify_definitions`](crate::certify_definitions) judges anything. A recursion's members' levels are its declaration's, whose context was decided with every other. An unsatisfiable set assumed anywhere is the same hypothesis set from which everything follows, so the clause is one function rather than one per place that assumes one.
+/// Every context a walk assumes is decided here, wherever it is assumed from: a registry entry's and a definition's, each before [`certify_declarations`](crate::certify_declarations) judges anything. A recursion's members' levels are its declaration's, whose context was decided with every other. An unsatisfiable set assumed anywhere is the same hypothesis set from which everything follows, so the clause is one function rather than one per place that assumes one.
 pub fn universe_verdict(context: &UniverseContext) -> Option<Error> {
     profile!("universe_verdict");
     if !context.is_closed() {

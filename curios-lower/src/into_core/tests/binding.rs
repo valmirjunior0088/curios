@@ -196,13 +196,13 @@ fn a_nominal_head_that_resolves_to_a_local_names_no_structure() {
 #[test]
 fn a_test_declaration_registers_by_kind_in_declaration_order() {
     // A lowered module's tests keep declaration order across module nesting — the order the synthesized tail schedules each module's in — while the definition itself is an ordinary item of kind `Test`, pinned through the registry-built `() -> /std/Test/Test({})`.
-    let definitions =
-        lowered_definitions("mod Inner {\ntest inner_holds => x;\n}\ntest outer_holds => y;\n()");
+    let declarations =
+        lowered_declarations("mod Inner {\ntest inner_holds => x;\n}\ntest outer_holds => y;\n()");
     assert_eq!(
-        definitions.tests(),
+        declarations.tests(),
         vec![global_name("Inner/inner_holds"), global_name("outer_holds")],
     );
-    let kinds: Vec<_> = definitions
+    let kinds: Vec<_> = declarations
         .items
         .iter()
         .filter_map(|item| match item {
@@ -288,8 +288,8 @@ fn a_built_unit_holds_no_test_and_a_tested_one_holds_each() {
 #[test]
 fn a_test_lowers_to_the_thunk_its_surface_no_longer_spells() {
     // A test takes no parameters, but it is still a `() -> Test({})` in Core: the runner a test program's tail is holds the whole schedule and forces only the one it selected, so the body cannot be a bare value, and the empty telescope is the thunk.
-    let definitions = lowered_definitions("test t => Type;\n()");
-    let definition = definitions
+    let declarations = lowered_declarations("test t => Type;\n()");
+    let definition = declarations
         .items
         .iter()
         .find_map(|item| match item {

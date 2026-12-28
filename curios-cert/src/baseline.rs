@@ -14,8 +14,8 @@ use {
     super::{Globals, Held, held},
     curios_common::{Digest, digest, part_bytes},
     curios_core::{
-        Applications, Certification, Concluded, Definitions, Global, InductDecl, InductParts, Item,
-        ItemRun, Places, Polarity, Reads, Sharing, StructDecl, Totality, Variance,
+        Applications, Certification, Concluded, Declarations, Global, InductDecl, InductParts,
+        Item, ItemRun, Places, Polarity, Reads, Sharing, StructDecl, Totality, Variance,
     },
     curios_tracing::profile,
     std::collections::HashMap,
@@ -26,7 +26,7 @@ use {
 /// **The record answers for every name the module holds**: a totality for each definition and both vectors for each family and record, as every walk's record does, and a unit is made of its walk's accepted answer whole (`curios_unit::Unit`). So each is read here per name, and a miss is a construction bug of the compiler's own, read as one; bytes no walk wrote, a cabinet's damaged or a forger's, are outside the claim ([the soundness board](../../documentation/design/soundness/the-soundness-board.md)).
 #[derive(Clone, Copy)]
 pub struct Filed<'a> {
-    pub definitions: &'a Definitions,
+    pub declarations: &'a Declarations,
     pub places: &'a Places,
     pub certification: &'a Certification,
 }
@@ -42,7 +42,7 @@ impl<'a> Filed<'a> {
 
     /// What this unit holds `name` at, read by its record's verdict: with nothing to unfold to where that is `Unfounded`.
     pub(crate) fn held(&self, name: &Global) -> Option<Held<'a>> {
-        held(self.definitions, self.places, name).map(|held| held.by(self.totality(name)))
+        held(self.declarations, self.places, name).map(|held| held.by(self.totality(name)))
     }
 
     /// The polarity vector of the family or record this unit holds under `name`: `None` where it holds none there.
@@ -74,7 +74,7 @@ impl<'a> Filed<'a> {
 
     /// Whether this unit holds a family or a record under `name`, whose vectors its record files.
     fn vectored(&self, name: &Global) -> bool {
-        self.definitions
+        self.declarations
             .nominal(self.places, name)
             .is_some_and(|nominal| nominal.inductive().is_some() || nominal.record().is_some())
     }
@@ -94,22 +94,22 @@ pub fn read_digest(
     }
 }
 
-/// [`read_digest`] of `name` as `definitions` holds it where `places` says, under the verdict `totality` and the vectors `polarities` and `variances`: what a walk reads of a declaration of its own unit, as it settled it or as the baseline holds it. `Ok(None)` where the module holds no such name.
+/// [`read_digest`] of `name` as `declarations` holds it where `places` says, under the verdict `totality` and the vectors `polarities` and `variances`: what a walk reads of a declaration of its own unit, as it settled it or as the baseline holds it. `Ok(None)` where the module holds no such name.
 pub fn held_digest(
-    definitions: &Definitions,
+    declarations: &Declarations,
     places: &Places,
     name: &Global,
     (totality, polarities, variances, applications): Beside<'_>,
     body: bool,
 ) -> Result<Option<String>, String> {
-    let Some(held) = held(definitions, places, name) else {
+    let Some(held) = held(declarations, places, name) else {
         return Ok(None);
     };
     let held = held.by(totality);
     let read = Readable {
         held,
-        family: definitions.induct_decl(places, name),
-        record: definitions.struct_decl(places, name),
+        family: declarations.induct_decl(places, name),
+        record: declarations.struct_decl(places, name),
         totality,
         polarities,
         variances,
@@ -133,7 +133,13 @@ pub fn part_digest(unit: Filed<'_>, name: &Global, body: bool) -> Result<Option<
         return Ok(None);
     }
 
-    held_digest(unit.definitions, unit.places, name, unit.beside(name), body)
+    held_digest(
+        unit.declarations,
+        unit.places,
+        name,
+        unit.beside(name),
+        body,
+    )
 }
 
 /// What a read reads of a declaration: its terms, the registry entry it is the former of, and the certifier's verdict on it.
@@ -262,7 +268,7 @@ impl Completing<'_> {
     /// What judging `name`, which read `reads`, concluded and read: `None` where no record of it can be completed.
     fn concluded(&mut self, name: &Global, reads: &Reads) -> Option<Concluded> {
         let Filed {
-            definitions,
+            declarations,
             places,
             certification,
         } = self.unit;
@@ -271,9 +277,9 @@ impl Completing<'_> {
             *self
                 .identities
                 .entry(place)
-                .or_insert_with(|| match definitions.items.part(place) {
+                .or_insert_with(|| match declarations.items.part(place) {
                     Some(stored) => Some(stored.digest),
-                    None => ItemRun::identity(&definitions.items[place]).ok(),
+                    None => ItemRun::identity(&declarations.items[place]).ok(),
                 });
         let signatures = reads
             .signatures
@@ -412,19 +418,19 @@ impl<'a> Adopting<'a> {
         }
     }
 
-    /// Record how `item`, judged by this walk where `definitions` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `beside` is what the walk holds beside a name's terms once the item is classified, its classification and what it has filed.
+    /// Record how `item`, judged by this walk where `declarations` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `beside` is what the walk holds beside a name's terms once the item is classified, its classification and what it has filed.
     ///
     /// **Told by the digest a read records** ([`held_digest`]), of the declaration as the walk settled it and as the baseline holds it, read through its record ([`part_digest`]): a part that digests alike is one to every judgment, and one that differs in a binder's name alone is told apart, so a record carried from the baseline digests what a walk that judged every declaration would.
     pub fn judged<'b>(
         &mut self,
-        (definitions, places): (&Definitions, &Places),
+        (declarations, places): (&Declarations, &Places),
         item: &Item,
         beside: impl Fn(&Global) -> Beside<'b>,
     ) {
         let baseline = self.baseline;
         for name in item.declared_names() {
             let now = |body| {
-                held_digest(definitions, places, &name, beside(&name), body)
+                held_digest(declarations, places, &name, beside(&name), body)
                     .ok()
                     .flatten()
             };

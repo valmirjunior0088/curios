@@ -74,7 +74,7 @@ fn locates_a_duplicate_constructor_and_a_duplicate_concept_method() {
 // A superclass field is an anonymous positional slot, so two of them share the empty label and must not collide as a duplicate.
 #[test]
 fn accepts_two_superclass_fields() {
-    lowered_definitions(
+    lowered_declarations(
         r#"
         concept One(A : Type) : Type { one(x : A) -> Type }
         concept Two(A : Type) : Type { two(x : A) -> Type }
@@ -108,7 +108,7 @@ fn rejects_a_duplicate_struct_field() {
 // One field with no name is the value the structure wraps. Beside another plain field it has no name a literal could write, so it is refused where it is declared.
 #[test]
 fn a_field_with_no_name_stands_alone() {
-    lowered_definitions(
+    lowered_declarations(
         r#"
         struct P : Type { Type }
         Type

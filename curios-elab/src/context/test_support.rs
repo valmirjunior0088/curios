@@ -9,7 +9,7 @@ use {
     crate::Refusal,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        ArgumentSite, Build, CalleeId, Definition, DefinitionKind, Definitions, Global, HeadKey,
+        ArgumentSite, Build, CalleeId, Declarations, Definition, DefinitionKind, Global, HeadKey,
         Intrinsic, Item, Places, Term, UniverseContext, WitnessKey,
     },
     curios_surface::{SYNTAX, embed},
@@ -59,7 +59,7 @@ pub fn declarations(names: &[Global]) -> Places {
         })
         .collect::<Vec<_>>();
 
-    Places::of(&Definitions {
+    Places::of(&Declarations {
         items: items.into(),
     })
 }

@@ -10,7 +10,7 @@ use {
 /// Items leave the lowering as they are written, whatever each names: `f` is written before the `T` its annotation names and the `g` another module declares, and no item is moved for another's sake. Which elaborates first is elaboration's to say, and the order they are stored in is the module's.
 #[test]
 fn items_leave_the_lowering_as_they_are_written() {
-    let definitions = lowered_definitions(
+    let declarations = lowered_declarations(
         r#"
         def f : T = /B/g;
         def T : Type = Type;
@@ -22,7 +22,7 @@ fn items_leave_the_lowering_as_they_are_written() {
     );
 
     assert_eq!(
-        definitions
+        declarations
             .items
             .iter()
             .map(curios_core::Item::describe)
@@ -48,7 +48,7 @@ fn a_definition_that_names_itself_lowers_to_a_group_of_one() {
 /// Declarations that need one another leave the lowering each an item of its own: which of them do is the elaborator's to find.
 #[test]
 fn declarations_that_need_one_another_are_items_of_their_own() {
-    let definitions = lowered_definitions(
+    let declarations = lowered_declarations(
         r#"
         pub def f : Type = g;
         def g : Type = f;
@@ -57,7 +57,7 @@ fn declarations_that_need_one_another_are_items_of_their_own() {
     );
 
     assert_eq!(
-        definitions
+        declarations
             .items
             .iter()
             .map(curios_core::Item::describe)

@@ -8,7 +8,7 @@ use {
 
 /// What a report spells one unit's names by: the globals it declares (axis (b)), its nominal families' parameter marks (axis (d)), and its structures' fields and constructors' payloads.
 ///
-/// **Made once for a unit and kept with it** ([`Definitions::lexicon`](crate::Definitions::lexicon)). A report reads each unit of its scope where it stands (`curios-surface`'s `Spelling::with_lexicons`) and builds no table over them, so what a report costs does not follow how much is in scope, and it reads no declaration it does not print.
+/// **Made once for a unit and kept with it** ([`Declarations::lexicon`](crate::Declarations::lexicon)). A report reads each unit of its scope where it stands (`curios-surface`'s `Spelling::with_lexicons`) and builds no table over them, so what a report costs does not follow how much is in scope, and it reads no declaration it does not print.
 #[derive(Clone, Default)]
 pub struct Lexicon {
     pub symbols: Rc<Symbols>,

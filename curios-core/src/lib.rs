@@ -1,6 +1,6 @@
 //! Curios/Core: the term representation both checkers build on.
 //!
-//! This crate holds **what a term is** and nothing that judges one. It defines [`Term`]/[`Subterm`] and its locally-nameless binder discipline ([`Scope`], [`Telescope`], [`Bound`]), the intrinsic roster ([`Intrinsic`]) with its free-monoid spine algebra and its folds ([`reduce_intrinsic`]), algebraic universe [`Level`]s and the [`UniverseContext`] declarations generalize into, the nominal registry entries ([`InductDecl`], [`StructDecl`], [`ConceptDecl`]) and the [`Polarity`] lattice they carry, the [`Size`] lattice and [`CallMatrix`] a certifier's record grades a definition's applications by, the finished-program shape both checkers walk ([`Definitions`], [`Program`], [`Item`], [`Definition`]), compiler names, and what a unit's names are spelled by ([`Lexicon`]).
+//! This crate holds **what a term is** and nothing that judges one. It defines [`Term`]/[`Subterm`] and its locally-nameless binder discipline ([`Scope`], [`Telescope`], [`Bound`]), the intrinsic roster ([`Intrinsic`]) with its free-monoid spine algebra and its folds ([`reduce_intrinsic`]), algebraic universe [`Level`]s and the [`UniverseContext`] declarations generalize into, the nominal registry entries ([`InductDecl`], [`StructDecl`], [`ConceptDecl`]) and the [`Polarity`] lattice they carry, the [`Size`] lattice and [`CallMatrix`] a certifier's record grades a definition's applications by, the finished-program shape both checkers walk ([`Declarations`], [`Program`], [`Item`], [`Definition`]), compiler names, and what a unit's names are spelled by ([`Lexicon`]).
 //!
 //! The judgments live on either side of it, as `README.md` states. `curios-analysis` holds the rules both checkers run and `curios-cert` the certifier — together, every rule that can admit a program — and `curios-elab` holds everything that makes *Curios* work: elaboration, unification, zonking, witness resolution, and the universe *solver*. All three depend on this crate and never the reverse. A [`UniverseContext`] is data the elaborator's solver infers over, whose satisfiability both checkers decide by one procedure of `curios-analysis`, and [`Reducer`] is the seam between a fold's arithmetic and a checker's reduction strategy; both lines are `README.md`'s decisions.
 //!
@@ -38,13 +38,13 @@ pub use item_run::{ArchivedItemRun, ItemRun};
 mod read_table;
 pub use read_table::{ArchivedReadTable, ReadEntry, ReadTable};
 
-mod definitions;
-pub use definitions::{
-    ArchivedCertification, ArchivedCertified, ArchivedDeclared, ArchivedDefinition,
-    ArchivedDefinitionKind, ArchivedDefinitions, ArchivedForeign, ArchivedItem, ArchivedNominal,
+mod declarations;
+pub use declarations::{
+    ArchivedCertification, ArchivedCertified, ArchivedDeclarations, ArchivedDeclared,
+    ArchivedDefinition, ArchivedDefinitionKind, ArchivedForeign, ArchivedItem, ArchivedNominal,
     ArchivedNominals, ArchivedParameterField, ArchivedRead, ArchivedReads, ArchivedRecDefinition,
-    ArchivedRecItem, ArchivedTotality, Certification, Certified, Concluded, Declared, Definition,
-    DefinitionKind, Definitions, Entrypoint, Foreign, HeldReads, Item, Made, MadeKind, Nominal,
+    ArchivedRecItem, ArchivedTotality, Certification, Certified, Concluded, Declarations, Declared,
+    Definition, DefinitionKind, Entrypoint, Foreign, HeldReads, Item, Made, MadeKind, Nominal,
     Nominals, ParameterField, Positional, Program, Read, ReadBy, ReadRecord, Reads, RecDefinition,
     RecItem, Revision, Totality, Unfinished, foreign_type, former_marks, former_spelling,
     unfinished_of, validate_stored_identities,

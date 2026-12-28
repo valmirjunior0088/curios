@@ -4,10 +4,10 @@ use {
     super::test_support::*,
     crate::*,
     curios_cert::{
-        Alongside, CERTIFY_DECLARATION, CertifiedBaseline, Rechecked, Refusal, certify_definitions,
+        Alongside, CERTIFY_DECLARATION, CertifiedBaseline, Rechecked, Refusal, certify_declarations,
     },
     curios_common::Digest,
-    curios_core::{DEFAULT_BUDGET, Definitions},
+    curios_core::{DEFAULT_BUDGET, Declarations},
     curios_elab::{DEMAND_TAKEN, Walked},
     curios_lower::UnitSource,
     curios_prelude::with_prelude,
@@ -127,7 +127,7 @@ fn certified(
     budget: u64,
     helpers: usize,
     pause: Duration,
-) -> (Rechecked<Definitions>, usize, usize) {
+) -> (Rechecked<Declarations>, usize, usize) {
     let capture = Capture::default();
     let taken = Cell::new(0);
     let rechecked = trace(capture.clone(), Recorded::Costs(&[]), || {
@@ -151,7 +151,7 @@ fn certified(
                         records
                     };
 
-                    certify_definitions(
+                    certify_declarations(
                         unit.core(),
                         budget,
                         None,
@@ -196,7 +196,7 @@ fn certified_alike(unit: &Unit, baseline: Option<&Unit>, budget: u64) -> Vec<Ref
         assert_eq!(helped.refusals(), alone.refusals(), "{helpers} helpers");
         if let (Some(helped), Some(alone)) = (helped.accepted(), alone.accepted()) {
             assert_eq!(helped.certification(), alone.certification());
-            assert_eq!(helped.as_definitions(), alone.as_definitions());
+            assert_eq!(helped.as_declarations(), alone.as_declarations());
             assert_eq!(judged, walked, "{helpers} helpers");
         }
     }

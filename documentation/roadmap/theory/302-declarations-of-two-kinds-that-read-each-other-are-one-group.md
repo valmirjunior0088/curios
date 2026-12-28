@@ -25,7 +25,7 @@ So for a type and a concept that name each other, nothing is known that keeps th
 
 ## What is known
 
-- **Core refuses a declaration of two kinds, and no reason is stated.** `Nominals` holds its entries to one kind by an assertion (`Nominals::held`, `curios-core/src/definitions.rs`), beside the one that they share a scheme. [A nominal declaration is held as its entries](../../../curios-core/README.md#a-nominal-declaration-is-held-as-its-entries) argues for the scheme and says nothing of the kind.
+- **Core refuses a declaration of two kinds, and no reason is stated.** `Nominals` holds its entries to one kind by an assertion (`Nominals::held`, `curios-core/src/declarations.rs`), beside the one that they share a scheme. [A nominal declaration is held as its entries](../../../curios-core/README.md#a-nominal-declaration-is-held-as-its-entries) argues for the scheme and says nothing of the kind.
 
 - **Curios/Core's text keeps the kinds apart.** A recursion whose members are of two kinds is refused at the member that departs from its first (`recursion_read`, `curios-surface/src/core_text/item.rs`), with a test that holds it (`a_recursion_is_the_declarations_that_name_it_together`, `curios-surface/src/core_text/tests/reading.rs`).
 

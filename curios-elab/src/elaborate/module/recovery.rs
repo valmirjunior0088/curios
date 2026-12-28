@@ -8,7 +8,7 @@
 
 use {
     crate::{Attempted, Context, Error, GoalSite, SitesMark},
-    curios_core::{Definitions, Entrypoint, Global, Item},
+    curios_core::{Declarations, Entrypoint, Global, Item},
     curios_surface::Lowered,
     std::collections::{BTreeSet, HashMap},
 };
@@ -136,11 +136,11 @@ impl ItemMark {
         Self::close(context);
     }
 
-    /// Undo an attempt that read something unfinished: what [`ItemMark::undo`] takes back, with nothing poisoned and the declarations left as `definitions` seeded them, for the attempt to be made again.
+    /// Undo an attempt that read something unfinished: what [`ItemMark::undo`] takes back, with nothing poisoned and the declarations left as `declarations` seeded them, for the attempt to be made again.
     pub fn void(
         self,
         context: &mut Context,
-        definitions: &Definitions<Lowered>,
+        declarations: &Declarations<Lowered>,
         declared: &[Global],
     ) {
         self.unwind(context);
@@ -152,8 +152,8 @@ impl ItemMark {
             context.forget_definition(name);
             context.forget(name);
         }
-        // As `definitions` seeded them: the edges each lowered concept carries, a family's entry and a record's being registered by the attempt that elaborates them.
-        let seeded = definitions
+        // As `declarations` seeded them: the edges each lowered concept carries, a family's entry and a record's being registered by the attempt that elaborates them.
+        let seeded = declarations
             .nominals()
             .filter(|(name, _)| declared.contains(name));
         for (name, nominal) in seeded {

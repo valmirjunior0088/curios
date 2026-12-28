@@ -23,7 +23,7 @@ fn answers_alike_over_each_other(texts: &[(&str, String)]) {
         for (to, text, expected) in &whole {
             match (expected, recompile_over(text, baseline)) {
                 (Ok(expected), Ok(answered)) => {
-                    assert_definitions_agree(expected.core(), answered.core());
+                    assert_declarations_agree(expected.core(), answered.core());
                     assert_stored_alike(expected, &answered);
                 }
                 (Err(expected), Err(answered)) => {

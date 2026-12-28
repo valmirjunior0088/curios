@@ -1,4 +1,4 @@
-//! Lowering one unit's surface modules to a [`curios_core::Definitions`], over the units already lowered.
+//! Lowering one unit's surface modules to a [`curios_core::Declarations`], over the units already lowered.
 //!
 //! [`into_core_unit`] runs a unit through these passes, in order:
 //!
@@ -359,11 +359,11 @@ impl PathsCell {
     }
 }
 
-/// What a report spells a unit's own names by ([`curios_core::Lexicon`]), made where a report first asks and kept: whole, off the unit's lowered module, or as the lexicon of the unit it was lowered over revised at the names its lowering made or dropped ([`curios_core::Definitions::lexicon_over`]).
+/// What a report spells a unit's own names by ([`curios_core::Lexicon`]), made where a report first asks and kept: whole, off the unit's lowered module, or as the lexicon of the unit it was lowered over revised at the names its lowering made or dropped ([`curios_core::Declarations::lexicon_over`]).
 ///
 /// **Shared with the units lowered over it**, as a unit's paths are ([`PathsCell`]), so a session that reports at every keystroke over one baseline reads that baseline's declarations once. A cell holds the unit's items as the version they are, which shares them; a unit whose items are a vector of their own is read where its cell is made, since copying them would read them all.
 struct LexiconCell {
-    module: curios_core::Definitions<Lowered>,
+    module: curios_core::Declarations<Lowered>,
     places: curios_core::Places,
     /// What this lexicon revises: `None` for one made whole, and once it is made.
     earlier: RefCell<Option<LexiconRevising>>,
@@ -382,7 +382,7 @@ impl LexiconCell {
         let items = &unit.core().items;
         if !items.is_shared() {
             return Self {
-                module: curios_core::Definitions::default(),
+                module: curios_core::Declarations::default(),
                 places: curios_core::Places::default(),
                 earlier: RefCell::new(None),
                 made: OnceCell::from(Rc::new(unit.core().lexicon())),
@@ -390,7 +390,7 @@ impl LexiconCell {
         }
 
         Self {
-            module: curios_core::Definitions {
+            module: curios_core::Declarations {
                 items: items.clone(),
             },
             places: unit.places().clone(),
@@ -399,11 +399,11 @@ impl LexiconCell {
         }
     }
 
-    /// The lexicon of a unit of `definitions`, whose names `places` holds, lowered over the unit whose cell `earlier` is: its lexicon revised at `names`.
+    /// The lexicon of a unit of `declarations`, whose names `places` holds, lowered over the unit whose cell `earlier` is: its lexicon revised at `names`.
     fn over(
         earlier: &Rc<LexiconCell>,
         names: BTreeSet<curios_core::Global>,
-        definitions: curios_core::Definitions<Lowered>,
+        declarations: curios_core::Declarations<Lowered>,
         places: curios_core::Places,
     ) -> Self {
         // An earlier cell that made nothing and revises another is passed over, its names taken with these.
@@ -419,7 +419,7 @@ impl LexiconCell {
         };
 
         Self {
-            module: definitions,
+            module: declarations,
             places,
             earlier: RefCell::new(Some(link)),
             made: OnceCell::new(),
@@ -661,7 +661,7 @@ pub struct PreparedText {
     ///
     /// **Stored without its items.** What every unit lowered after this one reads of it is what each item declares and the registry entries its lowering wrote, so that is what a unit is restored with; an item is read by a later lowering of the same sources, and by a unit whose witness names its declaration ([`PreparedText::written`]), so each is stored on its own, beside the unit, and read by whoever asks for it ([`PreparedText::lowered_item`]).
     #[archived_with(curios_core::WithoutItems)]
-    core: curios_core::Definitions<Lowered>,
+    core: curios_core::Declarations<Lowered>,
     /// Where the unit's lowered items hold each name it declares, made the first time something asks: what finds a declaration's lowered form by its name, for its elaboration too, and says what it is with nothing read.
     #[archived_skip]
     places: OnceCell<curios_core::Places>,
@@ -849,7 +849,7 @@ impl PreparedText {
     }
 
     /// The lowered module: what its elaboration reads, each item of a restored unit read out of its bytes where it is first asked for.
-    pub fn core(&self) -> &curios_core::Definitions<Lowered> {
+    pub fn core(&self) -> &curios_core::Declarations<Lowered> {
         &self.core
     }
 
@@ -1336,7 +1336,7 @@ impl PreparedText {
         self.paths_cell().paths()
     }
 
-    /// What a report spells this unit's own names by: its lowered module's lexicon ([`curios_core::Definitions::lexicon`]), made once for the unit, or revised of the unit it was lowered over.
+    /// What a report spells this unit's own names by: its lowered module's lexicon ([`curios_core::Declarations::lexicon`]), made once for the unit, or revised of the unit it was lowered over.
     pub fn lexicon(&self) -> Rc<curios_core::Lexicon> {
         self.lexicon_cell().lexicon()
     }
@@ -2114,7 +2114,7 @@ impl<'a> UnitSource<'a> {
 ///
 /// `predecessors` are in dependency order. Reads span them and the unit's own; writes only ever touch the unit's own, which is what makes a layer sufficient rather than a copy.
 ///
-/// An entry source's final term is lowered too — a refusal in it is this lowering's — and handed back by the entry's own spellings, [`into_core_entry`] and [`into_core_with_prelude`]: a unit is a [`curios_core::Definitions`] alone.
+/// An entry source's final term is lowered too — a refusal in it is this lowering's — and handed back by the entry's own spellings, [`into_core_entry`] and [`into_core_with_prelude`]: a unit is a [`curios_core::Declarations`] alone.
 ///
 /// **Over a `baseline`**, the unit an earlier text of the same sources lowered to, a declaration the baseline lowered from the text it is written in now, every name it resolved resolving as it did, is the baseline's and is not lowered again; the unit is the one lowering the whole of it gives. The flag beside it says that `predecessors` are the units the baseline was lowered against: what an edit moved is then found from the edit, and a declaration no edit can have reached is kept unasked. Where it is false, or where the mounts `source` may write are not the ones the baseline's could, every declaration is asked. Over none, every declaration is lowered.
 pub fn into_core_unit(
@@ -2906,9 +2906,9 @@ fn into_core_unit_within(
         }
     }
 
-    // This unit's own items alone: a predecessor reaches later stages as an *environment* they are seeded from, and its items copied in would only be skipped again. See `documentation/design/compilation/a-unit-holds-its-own-definitions-and-the-prelude-is-an-environment.md`.
+    // This unit's own items alone: a predecessor reaches later stages as an *environment* they are seeded from, and its items copied in would only be skipped again. See `documentation/design/compilation/a-unit-holds-its-own-declarations-and-the-prelude-is-an-environment.md`.
     //
-    // As they are written. No item is moved for another's sake: elaboration asks for each declaration when it is read, wherever it sits, refuses the ones that need one another by name, and stores the module in an order of its own (`curios_elab`'s `Demand`, `curios_core::Definitions::ordered`).
+    // As they are written. No item is moved for another's sake: elaboration asks for each declaration when it is read, wherever it sits, refuses the ones that need one another by name, and stores the module in an order of its own (`curios_elab`'s `Demand`, `curios_core::Declarations::ordered`).
     let made = {
         let minted = shared.minted.borrow();
         flat_items
@@ -3061,7 +3061,7 @@ fn into_core_unit_within(
     };
 
     // What no root reaches: over a baseline, decided again where the edit could have moved it; of a unit lowered whole, and where the modules open to a consumer may have moved, by a walk from every root.
-    let core = curios_core::Definitions { items };
+    let core = curios_core::Declarations { items };
     let (reachability, dead, selections) = {
         let now = reachability::Items {
             items: &core.items,
@@ -3409,7 +3409,7 @@ pub fn into_core_with_prelude(
 
     Ok(LoweredEntry {
         program: curios_core::Program {
-            definitions: unit.core,
+            declarations: unit.core,
             entrypoint: entry.expect("an entry source's parse holds its final term"),
         },
         minted: unit

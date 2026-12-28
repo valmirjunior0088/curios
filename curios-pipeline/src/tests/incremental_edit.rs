@@ -16,7 +16,7 @@ fn an_unchanged_text_reuses_every_item() {
             "{name} was re-elaborated"
         );
     }
-    assert_definitions_agree(baseline.core(), again.core());
+    assert_declarations_agree(baseline.core(), again.core());
     assert_stored_alike(&baseline, &again);
 }
 
@@ -34,7 +34,7 @@ fn an_edited_body_is_elaborated_again_and_what_read_its_signature_alone_is_reuse
         "a declaration that read the signature alone was elaborated again"
     );
     assert!(reuses_body(&baseline, &incremental, "unrelated"));
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
@@ -108,7 +108,7 @@ pub def unrelated: Nat = 7;
         reuses_body(&baseline, &incremental, "over"),
         "a declaration that read the signature alone was elaborated again"
     );
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
@@ -136,7 +136,7 @@ pub def unrelated: Nat = 7;
         "a declaration that unfolded the edited body was reused"
     );
     assert!(reuses_body(&baseline, &incremental, "unrelated"));
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
@@ -193,7 +193,7 @@ fn a_removed_item_is_gone_and_the_rest_is_reused() {
     assert_eq!(incremental.core().items.len(), 2);
     assert!(reuses_body(&baseline, &incremental, "double"));
     assert!(reuses_body(&baseline, &incremental, "twice"));
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
     assert!(
         incremental.certification() == unit_of(&edited).certification(),
@@ -246,7 +246,7 @@ pub def unrelated: Nat = 7;
                 "{name} was re-elaborated over:\n{moved}"
             );
         }
-        assert_definitions_agree(unit_of(moved).core(), incremental.core());
+        assert_declarations_agree(unit_of(moved).core(), incremental.core());
         assert_stored_alike(&unit_of(moved), &incremental);
     }
 }
@@ -283,7 +283,7 @@ pub def measured: Nat = Measured/measure(2);
         2,
         "the unit declares both witnesses"
     );
-    assert_definitions_agree(unit_of(&inserted).core(), incremental.core());
+    assert_declarations_agree(unit_of(&inserted).core(), incremental.core());
     assert_stored_alike(&unit_of(&inserted), &incremental);
 }
 
@@ -311,7 +311,7 @@ pub def unrelated: Nat = 7;
         "an item constructing the struct was reused"
     );
     assert!(reuses_body(&baseline, &incremental, "unrelated"));
-    assert_definitions_agree(unit_of(&sealed).core(), incremental.core());
+    assert_declarations_agree(unit_of(&sealed).core(), incremental.core());
     assert_stored_alike(&unit_of(&sealed), &incremental);
 }
 
@@ -345,7 +345,7 @@ pub def length(_chain: Chain) -> Nat => 0;
         reuses_body(&baseline, &incremental, "length"),
         "a declaration that read a former elaborated again to what it was was elaborated again"
     );
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
@@ -390,7 +390,7 @@ pub def count(c: Chain) -> Nat =>
             "`{reader}`, a reader of a constructor whose family came out as it was, was elaborated again"
         );
     }
-    assert_definitions_agree(unit_of(&respelled).core(), kept.core());
+    assert_declarations_agree(unit_of(&respelled).core(), kept.core());
 
     let moved = recompile_over(&repaid, &baseline).unwrap();
 
@@ -398,7 +398,7 @@ pub def count(c: Chain) -> Nat =>
         !reuses_body(&baseline, &moved, "first"),
         "a reader of a constructor whose family's entry moved was reused"
     );
-    assert_definitions_agree(unit_of(&repaid).core(), moved.core());
+    assert_declarations_agree(unit_of(&repaid).core(), moved.core());
 }
 
 /// A field's mark is part of its declaration: hiding a field changes what a literal of the structure writes and what a position counts. An edit that moves the mark and nothing else therefore recompiles the items that read the structure, against the declaration as it now stands.
@@ -423,7 +423,7 @@ pub def unrelated: Nat = 7;
         "an item reading the struct was reused"
     );
     assert!(reuses_body(&baseline, &incremental, "unrelated"));
-    assert_definitions_agree(unit_of(&hidden).core(), incremental.core());
+    assert_declarations_agree(unit_of(&hidden).core(), incremental.core());
     assert_stored_alike(&unit_of(&hidden), &incremental);
 }
 
@@ -457,7 +457,7 @@ pub def unrelated: Nat = 7;
         carried_variances(&incremental, "Held"),
         [Variance::Irrelevant, Variance::Invariant]
     );
-    assert_definitions_agree(unit_of(&pinned).core(), incremental.core());
+    assert_declarations_agree(unit_of(&pinned).core(), incremental.core());
     assert_stored_alike(&unit_of(&pinned), &incremental);
 }
 
@@ -490,7 +490,7 @@ pub def unrelated: Nat = 7;
         "a declaration told no witness stood at a key was reused once one did"
     );
     assert!(reuses_body(&baseline, &incremental, "unrelated"));
-    assert_definitions_agree(unit_of(&witnessed).core(), incremental.core());
+    assert_declarations_agree(unit_of(&witnessed).core(), incremental.core());
     assert_stored_alike(&unit_of(&witnessed), &incremental);
 }
 
@@ -526,7 +526,7 @@ fn a_declaration_is_lowered_again_where_a_name_it_wrote_resolves_elsewhere() {
         keeps_lowered(&baseline, &incremental, "z"),
         "a declaration that read nothing the edit moved was lowered again"
     );
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
@@ -547,7 +547,7 @@ fn a_declaration_written_between_two_others_leaves_their_lowerings_kept() {
             "{name} was lowered again"
         );
     }
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 

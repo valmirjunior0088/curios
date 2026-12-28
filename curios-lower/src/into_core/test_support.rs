@@ -125,7 +125,7 @@ pub fn lowered(src: &str) -> (Vec<Stated>, Lowered) {
     )
     .unwrap();
     let definitions = program
-        .definitions
+        .declarations
         .items
         .iter()
         .flat_map(curios_core::Item::definitions)
@@ -138,7 +138,7 @@ pub fn lowered(src: &str) -> (Vec<Stated>, Lowered) {
 /// A definition as [`lowered`] reads it: its name, its type and its body.
 pub type Stated = (curios_core::Global, Lowered, Lowered);
 
-pub fn lowered_definitions(src: &str) -> curios_core::Definitions<Lowered> {
+pub fn lowered_declarations(src: &str) -> curios_core::Declarations<Lowered> {
     let (program, _, _) = into_core(
         &src.parse::<Entrypoint>().unwrap(),
         &fixture_loader(),
@@ -146,13 +146,13 @@ pub fn lowered_definitions(src: &str) -> curios_core::Definitions<Lowered> {
     )
     .unwrap();
 
-    program.definitions
+    program.declarations
 }
 
 /// The members of the one item `src` lowers to, where it is a recursive group whose bodies name no declaration but its own members: `None` where it is anything else.
 pub fn closed_group(src: &str) -> Option<Vec<String>> {
-    let definitions = lowered_definitions(src);
-    let [curios_core::Item::Rec(group)] = &definitions.items.iter().collect::<Vec<_>>()[..] else {
+    let declarations = lowered_declarations(src);
+    let [curios_core::Item::Rec(group)] = &declarations.items.iter().collect::<Vec<_>>()[..] else {
         return None;
     };
     let definitions = group.definitions();
@@ -260,7 +260,7 @@ pub fn into_core(
 
     Ok((
         curios_core::Program {
-            definitions: unit.core,
+            declarations: unit.core,
             entrypoint: entry.expect("an entry source's parse holds its final term"),
         },
         minted,

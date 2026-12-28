@@ -8,8 +8,8 @@ use {
     crate::{test_support::*, *},
     curios_common::{Blob, Candidates, Digest, Facet, Member, Qualifier, candidate_prefix, fill},
     curios_core::{
-        Abroad, Certification, Certified, Definitions, Entrypoint, Global, HeldReads, Item, Places,
-        Program, ReadTable, Reads, Term, Totality,
+        Abroad, Certification, Certified, Declarations, Entrypoint, Global, HeldReads, Item,
+        Places, Program, ReadTable, Reads, Term, Totality,
     },
     curios_surface::SYNTAX,
     std::{collections::BTreeSet, rc::Rc},
@@ -17,17 +17,17 @@ use {
 
 /// A unit a test puts in scope: a module no unit holds, with the places an environment reads it by and the record filed beside it.
 pub struct AlreadyJudged {
-    definitions: Definitions,
+    declarations: Declarations,
     places: Places,
     certification: Certification,
 }
 
 impl AlreadyJudged {
-    /// `definitions` in scope beside `certification`, whichever walk filed it: what a walk over it accepted beside the record it filed, as [`already_judged`] mounts, or bytes no walk wrote, which a test mounts to state the claim's edge as a forger would, and nothing else mounts.
-    pub fn with(definitions: &Definitions, certification: &Certification) -> Self {
+    /// `declarations` in scope beside `certification`, whichever walk filed it: what a walk over it accepted beside the record it filed, as [`already_judged`] mounts, or bytes no walk wrote, which a test mounts to state the claim's edge as a forger would, and nothing else mounts.
+    pub fn with(declarations: &Declarations, certification: &Certification) -> Self {
         Self {
-            definitions: definitions.clone(),
-            places: Places::of(definitions),
+            declarations: declarations.clone(),
+            places: Places::of(declarations),
             certification: certification.clone(),
         }
     }
@@ -36,7 +36,7 @@ impl AlreadyJudged {
     pub fn globals(&self) -> Globals<'_> {
         let mut globals = Globals::default();
         globals.mount(Filed {
-            definitions: &self.definitions,
+            declarations: &self.declarations,
             places: &self.places,
             certification: &self.certification,
         });
@@ -45,16 +45,16 @@ impl AlreadyJudged {
     }
 }
 
-/// Everything `definitions` puts in scope as a walk over it with nothing in scope files it: the module as the walk stated it, beside the record the walk filed, as a unit a build made of it holds them. A fixture the walk refuses is a fixture bug.
-pub fn already_judged(definitions: &Definitions) -> AlreadyJudged {
-    let Rechecked::Accepted(accepted) = walked(definitions) else {
+/// Everything `declarations` puts in scope as a walk over it with nothing in scope files it: the module as the walk stated it, beside the record the walk filed, as a unit a build made of it holds them. A fixture the walk refuses is a fixture bug.
+pub fn already_judged(declarations: &Declarations) -> AlreadyJudged {
+    let Rechecked::Accepted(accepted) = walked(declarations) else {
         unreachable!("`walked` holds the walk to have accepted the module");
     };
-    let (definitions, certification) = accepted.into_parts();
+    let (declarations, certification) = accepted.into_parts();
 
     AlreadyJudged {
-        places: Places::of(&definitions),
-        definitions,
+        places: Places::of(&declarations),
+        declarations,
         certification,
     }
 }
@@ -69,23 +69,23 @@ def /shadowed: #NatType =
 "#;
 
 /// [`JUDGED_ENVIRONMENT`]'s module.
-pub fn judged_environment() -> Definitions {
+pub fn judged_environment() -> Declarations {
     core_text_module(JUDGED_ENVIRONMENT)
 }
 
 pub trait Walked {
-    fn parts(&self) -> (&Definitions, Option<&Entrypoint>);
+    fn parts(&self) -> (&Declarations, Option<&Entrypoint>);
 }
 
-impl Walked for Definitions {
-    fn parts(&self) -> (&Definitions, Option<&Entrypoint>) {
+impl Walked for Declarations {
+    fn parts(&self) -> (&Declarations, Option<&Entrypoint>) {
         (self, None)
     }
 }
 
 impl Walked for Program {
-    fn parts(&self) -> (&Definitions, Option<&Entrypoint>) {
-        (&self.definitions, Some(&self.entrypoint))
+    fn parts(&self) -> (&Declarations, Option<&Entrypoint>) {
+        (&self.declarations, Some(&self.entrypoint))
     }
 }
 
@@ -99,8 +99,8 @@ pub fn fixture_certified(
     fixture: &impl Walked,
     budget: u64,
     globals: &Globals,
-) -> Rechecked<Definitions> {
-    let (definitions, entry) = fixture.parts();
+) -> Rechecked<Declarations> {
+    let (declarations, entry) = fixture.parts();
 
     Put {
         scope: None,
@@ -108,7 +108,7 @@ pub fn fixture_certified(
         syntax: SYNTAX,
         budget,
     }
-    .module(definitions, entry)
+    .module(declarations, entry)
 }
 
 /// The door this crate's suites put a candidate through, as the soundness board puts its tickets: nothing in scope, the registry their texts are read under, and their budget.
@@ -143,13 +143,13 @@ def /five: #NatType =
 "#;
 
 /// [`READING`]'s module at `alias` and `returned`.
-pub fn reading_definitions(alias: &str, returned: &str) -> Definitions {
+pub fn reading_declarations(alias: &str, returned: &str) -> Declarations {
     core_text_module(&fill!(READING, alias, returned))
 }
 
 /// The module every fixture here is an edit of: `alias` is `Nat` and `identity` returns its argument.
-pub fn written() -> Definitions {
-    reading_definitions("#NatType", "x")
+pub fn written() -> Declarations {
+    reading_declarations("#NatType", "x")
 }
 
 /// The propositions a module written in Curios/Core here uses, declared where the registry this crate's suites judge under names them: `False`, a family with no case, `True`, a family of one, and `Holds`, the match that answers one of the two by a decision. The library states all three as the equation of a decision with `true` instead, which `inhabitant_tests` puts to the walk: a proposition is judged by what it is and never by its name, so what these suites hold of one spelling is no claim about the other.
@@ -209,7 +209,7 @@ def /known : (b: #BoolType, h: /sys/Bool/Holds(b)) -> (family: (any: #BoolType) 
 "#;
 
 /// What `text` writes, Curios/Core read with nothing in scope: the module, and the term it closes with where it closes with one.
-fn core_text_read(text: &str) -> (Definitions, Option<Entrypoint>) {
+fn core_text_read(text: &str) -> (Declarations, Option<Entrypoint>) {
     put()
         .read(text)
         .unwrap_or_else(|unread| panic!("{unread:?}"))
@@ -226,19 +226,19 @@ def /held: #{goal = Type, cases = {family = /F}} match #{node = Variant} /F/mk(3
 "#;
 
 /// What the walk says of `text`, Curios/Core read with nothing in scope and walked as it closes: a module, or a program at the type it states.
-pub fn text_certified(text: &str) -> Rechecked<Definitions> {
+pub fn text_certified(text: &str) -> Rechecked<Declarations> {
     text_certified_over(text, &Globals::default())
 }
 
 /// [`text_certified`] over the units `globals` holds.
-pub fn text_certified_over(text: &str, globals: &Globals) -> Rechecked<Definitions> {
-    let (definitions, entry) = core_text_read(text);
+pub fn text_certified_over(text: &str, globals: &Globals) -> Rechecked<Declarations> {
+    let (declarations, entry) = core_text_read(text);
 
     Put {
         globals: Some(globals),
         ..put()
     }
-    .module(&definitions, entry.as_ref())
+    .module(&declarations, entry.as_ref())
 }
 
 /// Whether the walk of the module `text` writes finds that the recursion `name` is a member of does not end, and files it so ([`Totality::Unfounded`]): what is asked of one at a relevant type, which is a program all the same.
@@ -266,10 +266,10 @@ pub fn text_refusals_over(text: &str, globals: &Globals) -> Vec<Refusal> {
 }
 
 /// [`text_certified`] with each judgment restored to `budget`.
-pub fn text_certified_within(text: &str, budget: u64) -> Rechecked<Definitions> {
-    let (definitions, entry) = core_text_read(text);
+pub fn text_certified_within(text: &str, budget: u64) -> Rechecked<Declarations> {
+    let (declarations, entry) = core_text_read(text);
 
-    Put { budget, ..put() }.module(&definitions, entry.as_ref())
+    Put { budget, ..put() }.module(&declarations, entry.as_ref())
 }
 
 /// Whether `verdicts` refuse the declaration named `name` at the root, or the closing term where it is `None`, by an error `refusal` admits.
@@ -288,11 +288,11 @@ pub fn miscounted(counted: Counted, expected: usize, actual: usize) -> impl Fn(&
 }
 
 /// The module `text` writes, read with nothing in scope and closing with no term: an environment another text is put over.
-pub fn core_text_module(text: &str) -> Definitions {
-    let (definitions, entry) = core_text_read(text);
+pub fn core_text_module(text: &str) -> Declarations {
+    let (declarations, entry) = core_text_read(text);
     assert!(entry.is_none(), "an environment closes with no term");
 
-    definitions
+    declarations
 }
 
 /// Two recursions of one shape, `f1` with `g1` and `f2` with `g2`, each member handing its predecessor to its sibling, `g2` answering `${zero}` at 0 where every other member answers 0.
@@ -336,9 +336,9 @@ pub fn core_text_refusals(text: &str) -> Vec<Refusal> {
     core_text_refusals_over(text, &Globals::default())
 }
 
-/// `definitions` walked with nothing in scope and no baseline: the walk that files a baseline's record.
-pub fn walked(definitions: &Definitions) -> Rechecked<Definitions> {
-    let rechecked = fixture_certified(definitions, BUDGET, &Globals::default());
+/// `declarations` walked with nothing in scope and no baseline: the walk that files a baseline's record.
+pub fn walked(declarations: &Declarations) -> Rechecked<Declarations> {
+    let rechecked = fixture_certified(declarations, BUDGET, &Globals::default());
     assert_eq!(rechecked.refusals(), Vec::new());
 
     rechecked
@@ -350,40 +350,40 @@ pub trait Answered {
     fn certification(&self) -> &Certification;
 
     /// The module the walk accepted, as it stated it.
-    fn definitions(&self) -> &Definitions;
+    fn declarations(&self) -> &Declarations;
 }
 
-impl Answered for Rechecked<Definitions> {
+impl Answered for Rechecked<Declarations> {
     fn certification(&self) -> &Certification {
         self.accepted()
             .unwrap_or_else(|| panic!("the walk refused the module: {:?}", self.refusals()))
             .certification()
     }
 
-    fn definitions(&self) -> &Definitions {
+    fn declarations(&self) -> &Declarations {
         self.accepted()
             .unwrap_or_else(|| panic!("the walk refused the module: {:?}", self.refusals()))
-            .as_definitions()
+            .as_declarations()
     }
 }
 
-/// `definitions` walked over `baseline` as `certification` records it: the module the walk that filed it handed back ([`Answered::definitions`]) where it declares a proof, since a text marks none and a declaration the walk does not visit is read by its mark.
+/// `declarations` walked over `baseline` as `certification` records it: the module the walk that filed it handed back ([`Answered::definitions`]) where it declares a proof, since a text marks none and a declaration the walk does not visit is read by its mark.
 pub fn walked_over(
-    definitions: &Definitions,
-    baseline: &Definitions,
+    declarations: &Declarations,
+    baseline: &Declarations,
     certification: &Certification,
-) -> Rechecked<Definitions> {
-    walked_among(definitions, baseline, certification, None)
+) -> Rechecked<Declarations> {
+    walked_among(declarations, baseline, certification, None)
 }
 
 /// [`walked_over`], taking what it can from what `store` holds.
 pub fn walked_among(
-    definitions: &Definitions,
-    baseline: &Definitions,
+    declarations: &Declarations,
+    baseline: &Declarations,
     certification: &Certification,
     store: Option<&dyn Candidates>,
-) -> Rechecked<Definitions> {
-    put().over(definitions, baseline, certification, store)
+) -> Rechecked<Declarations> {
+    put().over(declarations, baseline, certification, store)
 }
 
 /// `certification` with `symbol`'s entry replaced by `entry`'s answer for it.
@@ -435,11 +435,11 @@ pub fn marked() -> Certification {
 pub struct Shelf(Vec<Blob>);
 
 impl Shelf {
-    /// A cabinet holding `certification`, a walk of `definitions`, its records completed as a filing completes them.
-    pub fn filed(definitions: &Definitions, certification: &Certification) -> Self {
+    /// A cabinet holding `certification`, a walk of `declarations`, its records completed as a filing completes them.
+    pub fn filed(declarations: &Declarations, certification: &Certification) -> Self {
         complete(Filed {
-            definitions,
-            places: &Places::of(definitions),
+            declarations,
+            places: &Places::of(declarations),
             certification,
         });
 
@@ -497,23 +497,23 @@ impl Candidates for Shelf {
     }
 }
 
-/// `definitions` with its items held as a version's: a module made of it by replacing an item shares every other item with it, as a recompile's module shares the ones it kept with its baseline's.
-pub fn versioned(definitions: Definitions) -> Definitions {
-    Definitions {
-        items: definitions.items.version(),
+/// `declarations` with its items held as a version's: a module made of it by replacing an item shares every other item with it, as a recompile's module shares the ones it kept with its baseline's.
+pub fn versioned(declarations: Declarations) -> Declarations {
+    Declarations {
+        items: declarations.items.version(),
     }
 }
 
-/// `definitions`, a version, with the item declaring `name` replaced by `item`.
-pub fn replaced(definitions: &Definitions, name: &str, item: Item) -> Definitions {
-    let place = Places::of(definitions)
+/// `declarations`, a version, with the item declaring `name` replaced by `item`.
+pub fn replaced(declarations: &Declarations, name: &str, item: Item) -> Declarations {
+    let place = Places::of(declarations)
         .place(&global(name))
         .expect("the module declares the name")
         .item();
-    let mut items = definitions.items.clone();
+    let mut items = declarations.items.clone();
     items.replace(place, item);
 
-    Definitions { items }
+    Declarations { items }
 }
 
 /// `Type ${level}`, a universe at a constant level.
@@ -539,7 +539,7 @@ def /L: #{level = 5} Type =
 "#;
 
 /// [`CHAINED_SORTS`]'s module at `h_body`, `h`, `k` and `l`.
-pub fn chained_sort_definitions(h_body: &str, h: &str, k: &str, l: &str) -> Definitions {
+pub fn chained_sort_declarations(h_body: &str, h: &str, k: &str, l: &str) -> Declarations {
     core_text_module(&fill!(CHAINED_SORTS, h_body, h, k, l))
 }
 
@@ -579,8 +579,8 @@ def /pad: #{node = InductType} /Seven()(/count(20000)) =
 "#;
 
 /// Which of the members of the group declaring `symbol` the walk states proofs.
-pub fn member_proofs(definitions: &Definitions, symbol: &str) -> Vec<bool> {
-    definitions
+pub fn member_proofs(declarations: &Declarations, symbol: &str) -> Vec<bool> {
+    declarations
         .items
         .iter()
         .find_map(|item| match item {

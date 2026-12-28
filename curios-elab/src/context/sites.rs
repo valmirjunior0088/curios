@@ -13,7 +13,7 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Bound, Definitions, Extent, Free, Global, HeadKey, Proj, Subterm, Term, Unread,
+        Bound, Declarations, Extent, Free, Global, HeadKey, Proj, Subterm, Term, Unread,
         WrittenBinder,
     },
     curios_surface::{FieldLabel, Lint, Lowered, SiteClass, WrittenAt},
@@ -31,7 +31,7 @@ pub struct Observed {
     pub lints: Vec<Lint>,
     pub closing: Vec<Lint>,
     /// The declarations that elaborated, where the walk refused: each as it was published, zonked, a refused declaration and every one reaching it left out, and over a baseline the ones it kept beside them; with the walk's traces, which hold what elaboration concluded of each. None where the walk did not refuse, whose module is what it hands back, and where elaboration never ran.
-    pub elaborated: Option<(Definitions, Traces)>,
+    pub elaborated: Option<(Declarations, Traces)>,
 }
 
 /// The row of a match of one arm, its one alternative, which takes something apart and has no guard, as elaboration reached its body: what `site_lints` asks whether the body read the case the row states, by its frames and its binders.
@@ -631,7 +631,7 @@ impl Context<'_> {
     }
 
     /// Hold `elaborated`, the declarations a refused walk elaborated, with `traces`, the walk's, for [`Context::observed`] to hand out.
-    pub(crate) fn hold_elaborated(&mut self, elaborated: Definitions, traces: Traces) {
+    pub(crate) fn hold_elaborated(&mut self, elaborated: Declarations, traces: Traces) {
         self.underway.elaborated = Some((elaborated, traces));
     }
 

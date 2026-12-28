@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_core::{Certification, Definitions},
+    curios_core::{Certification, Declarations},
     curios_elab::Traces,
     curios_lower::{PreparedText, UnitSource},
     curios_prelude::with_prelude,
@@ -20,10 +20,10 @@ fn told(source: &str, cache: Option<&dyn Cache>) -> Option<(BTreeSet<String>, bo
     let told = RefCell::new(None);
     let elaborated = |_: &[&Unit],
                       _: &PreparedText,
-                      definitions: &Definitions,
+                      declarations: &Declarations,
                       _: &Traces,
                       certification: Option<&Certification>| {
-        let names = definitions
+        let names = declarations
             .items
             .iter()
             .flat_map(|item| item.declared_names())

@@ -117,7 +117,7 @@ fn an_occurrence_at_its_declared_arity_is_accepted() {
 ///
 /// [`an_occurrence_whose_arity_is_not_its_declarations_is_refused`] holds this for the two type formers, where `sort_of` consults a declaration to answer for an occurrence. It does not reach the value forms: nothing calls `sort_of` on a `Struct` or a `Variant`, so their carried parameter list needs a check of its own.
 ///
-/// Unchecked, either form would fail badly. A `Struct` opens the declaration's arity with `Telescope::open` and a `Variant` its case's payload with `InductParam::open`, both of which **assert** — so a value at no parameters for a one-parameter declaration, or at two, would abort the process. A panic refuses rather than admits, so it is inside what the soundness board permits of the Rust implementation (see `documentation/design/soundness/the-soundness-board.md`), but it is the wrong shape twice over: a malformed value is the *program's* fault, which the house rule says is an `Error`, and `certify_definitions` is documented as walking to the end with each verdict independent of the others — an abort takes every other verdict with it, which is what makes the disagreement count a count.
+/// Unchecked, either form would fail badly. A `Struct` opens the declaration's arity with `Telescope::open` and a `Variant` its case's payload with `InductParam::open`, both of which **assert** — so a value at no parameters for a one-parameter declaration, or at two, would abort the process. A panic refuses rather than admits, so it is inside what the soundness board permits of the Rust implementation (see `documentation/design/soundness/the-soundness-board.md`), but it is the wrong shape twice over: a malformed value is the *program's* fault, which the house rule says is an `Error`, and `certify_declarations` is documented as walking to the end with each verdict independent of the others — an abort takes every other verdict with it, which is what makes the disagreement count a count.
 ///
 /// Not reachable from a surface program: `curios-elab` builds a nominal value saturated from the declaration it looked up.
 ///
@@ -196,7 +196,7 @@ fn a_nominal_value_types_its_parameters() {
 ///
 /// Reduction runs on a type position before typing has reached it, so the functions that walk it cannot rest on an invariant typing would establish.
 ///
-/// **Reduction.** `step_apply` opens a lambda's telescope at the application's arguments. `Telescope::open` asserts, so an application that does not saturate its lambda would **abort the walk**; it is stuck instead, which is the conservative direction twice over: reduction that declines to fire can never admit anything, and the term is left for the typing rules to refuse with a diagnostic rather than killing every other verdict. `certify_definitions` is documented as walking to the end with each verdict independent of the others, and an abort is what makes that false.
+/// **Reduction.** `step_apply` opens a lambda's telescope at the application's arguments. `Telescope::open` asserts, so an application that does not saturate its lambda would **abort the walk**; it is stuck instead, which is the conservative direction twice over: reduction that declines to fire can never admit anything, and the term is left for the typing rules to refuse with a diagnostic rather than killing every other verdict. `certify_declarations` is documented as walking to the end with each verdict independent of the others, and an abort is what makes that false.
 ///
 /// **Synthesis needs no leg.** `synth_neutral`'s partial-application arm opens the head type's telescope at the arguments supplied, and each entry that remains is still under its own mark, so there is no vector beside the telescope to drift and this fixture keeps the lambda case alone.
 ///
@@ -289,7 +289,7 @@ def /held: /f(3) =
             1,
         ),
     ] {
-        // The demonstrated defect is the *abort*: `certify_definitions` is documented as walking to the end with each verdict independent of the others, and a panic makes that false.
+        // The demonstrated defect is the *abort*: `certify_declarations` is documented as walking to the end with each verdict independent of the others, and a panic makes that false.
         let verdicts = catch_unwind(AssertUnwindSafe(|| text_refusals(&text)))
             .unwrap_or_else(|_| panic!("{label}: reduction aborted the walk instead of refusing"));
 
@@ -405,7 +405,7 @@ def /v: {b: #{node = InductType} /Eq(#{node = InductType} /True())(0, 1)} =
 #[test]
 fn a_refusal_shortens_names_and_marks_implicit_parameters() {
     // `struct Box(@A : Type)`: one implicit parameter, so a use site writes `Box(Nat)` and never supplies it positionally.
-    let (definitions, _) = put()
+    let (declarations, _) = put()
         .read("struct /demo/Box/Box(@A: Type): pub Type {}")
         .unwrap_or_else(|unread| panic!("{unread:?}"));
     let (_, entry) = put()
@@ -417,7 +417,7 @@ fn a_refusal_shortens_names_and_marks_implicit_parameters() {
     };
 
     assert_eq!(
-        refusal.rendered(&Spelling::for_refusal(&definitions, &[], &SYNTAX)),
+        refusal.rendered(&Spelling::for_refusal(&declarations, &[], &SYNTAX)),
         "expected `#NatType`, found `#{node = StructType} Box(@#NatType)`"
     );
     // The faithful rendering keeps the qualified path and drops the mark, which is what makes the axes worth supplying.

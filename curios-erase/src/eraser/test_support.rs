@@ -2,16 +2,16 @@
 
 use {super::unit::erase_items, crate::*, curios_cert::Reader, curios_surface::SYNTAX};
 
-/// The items of `definitions`, which a walk filed `certification` of, erased through `reader` with nothing in scope and no baseline: the walk `erase_unit` runs inside the certifier's read, with the reader handed to the suite.
+/// The items of `declarations`, which a walk filed `certification` of, erased through `reader` with nothing in scope and no baseline: the walk `erase_unit` runs inside the certifier's read, with the reader handed to the suite.
 pub fn erase_through(
     reader: &mut Reader,
-    definitions: &curios_core::Definitions,
+    declarations: &curios_core::Declarations,
     certification: &curios_core::Certification,
 ) -> Result<ErasedUnit, Error> {
     erase_items(
         reader,
         Erasures::nothing(),
-        (definitions, certification),
+        (declarations, certification),
         None,
         SYNTAX,
     )

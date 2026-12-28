@@ -3,9 +3,9 @@
 use {
     super::*,
     crate::test_support::*,
-    curios_cert::{Alongside, Refusal, certify_definitions, convert, infer, test_support::*},
+    curios_cert::{Alongside, Refusal, certify_declarations, convert, infer, test_support::*},
     curios_core::{
-        Build, DEFAULT_BUDGET, Definitions, Entry, Exhaustion, Free, FuncType, Intrinsic, Item,
+        Build, DEFAULT_BUDGET, Declarations, Entry, Exhaustion, Free, FuncType, Intrinsic, Item,
         Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
     },
     std::collections::BTreeSet,
@@ -20,15 +20,15 @@ fn memo_parity_in(part: usize) {
     with_prelude(|prelude| {
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
-            let definitions = root.core();
+            let declarations = root.core();
             let chosen = match index {
-                0 if part == 0 => definitions.items.places().collect(),
+                0 if part == 0 => declarations.items.places().collect(),
                 0 => continue,
-                _ => runs(definitions, MEMO_PARTS.len()).swap_remove(part),
+                _ => runs(declarations, MEMO_PARTS.len()).swap_remove(part),
             };
             let walked = |memoized| {
                 refusals_of_chosen(
-                    definitions,
+                    declarations,
                     &chosen,
                     memoized,
                     DEFAULT_BUDGET,
@@ -53,13 +53,13 @@ fn memo_parity_in(part: usize) {
     });
 }
 
-/// The places of `definitions`' items cut into `parts` runs in the order the module stores them, each as heavy as another to within one item. An item weighs the distinct nodes of its definitions' types and bodies, which what judging it costs grows with, and a run of neighbours keeps a part's walk among the declarations they read.
-fn runs(definitions: &Definitions, parts: usize) -> Vec<BTreeSet<usize>> {
-    let weighed = definitions
+/// The places of `declarations`' items cut into `parts` runs in the order the module stores them, each as heavy as another to within one item. An item weighs the distinct nodes of its definitions' types and bodies, which what judging it costs grows with, and a run of neighbours keeps a part's walk among the declarations they read.
+fn runs(declarations: &Declarations, parts: usize) -> Vec<BTreeSet<usize>> {
+    let weighed = declarations
         .items
         .places()
         .map(|place| {
-            let weight = definitions.items[place]
+            let weight = declarations.items[place]
                 .definitions()
                 .iter()
                 .map(|definition| {
@@ -198,7 +198,7 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
 
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
-            let (rechecked, mut certifier) = certify_definitions(
+            let (rechecked, mut certifier) = certify_declarations(
                 root.core(),
                 DEFAULT_BUDGET,
                 None,
@@ -319,10 +319,10 @@ const PASSED_OVER: [&str; 35] = [
 #[test]
 fn two_applications_of_an_operation_are_one_only_where_a_proof_sets_them_apart() {
     with_prelude(|prelude| {
-        let definitions = prelude[0].core();
+        let declarations = prelude[0].core();
         let globals = certified(&prelude[..0]);
-        let (rechecked, mut certifier) = certify_definitions(
-            definitions,
+        let (rechecked, mut certifier) = certify_declarations(
+            declarations,
             DEFAULT_BUDGET,
             None,
             &globals,
@@ -339,7 +339,7 @@ fn two_applications_of_an_operation_are_one_only_where_a_proof_sets_them_apart()
         };
         let (mut stated, mut passed_over) = (BTreeSet::new(), BTreeSet::new());
 
-        for definition in definitions.items.iter().flat_map(Item::definitions) {
+        for definition in declarations.items.iter().flat_map(Item::definitions) {
             let name = definition.name.faithful();
             let universes = &definition.universe_context;
             for sorts in Quality::assignments(universes.quality_count) {

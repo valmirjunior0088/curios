@@ -12,7 +12,7 @@ use {
     super::Over,
     crate::Context,
     curios_common::{Qualifier, strongly_connected},
-    curios_core::{Build, Definitions, Global, Item, Nominals, Places, RecItem, Shaped},
+    curios_core::{Build, Declarations, Global, Item, Nominals, Places, RecItem, Shaped},
     curios_surface::Lowered,
     std::{
         cell::RefCell,
@@ -33,7 +33,7 @@ struct Recursion {
 
 /// Which of a unit's declarations are one recursion. See the module documentation.
 pub struct Recursions<'a> {
-    definitions: &'a Definitions<Lowered>,
+    declarations: &'a Declarations<Lowered>,
     places: &'a Places,
     over: Option<Over<'a>>,
     /// The recursion each declaration asked about stands in, `None` where it stands alone: what the walk tied or took apart, and otherwise what the baseline holds.
@@ -44,12 +44,12 @@ pub struct Recursions<'a> {
 
 impl<'a> Recursions<'a> {
     pub fn new(
-        definitions: &'a Definitions<Lowered>,
+        declarations: &'a Declarations<Lowered>,
         places: &'a Places,
         over: Option<Over<'a>>,
     ) -> Self {
         Self {
-            definitions,
+            declarations,
             places,
             over,
             standing: RefCell::default(),
@@ -78,7 +78,7 @@ impl<'a> Recursions<'a> {
     /// The recursion the baseline holds `declaration` in, where every member of it is as it was lowered.
     fn inherited(&self, declaration: usize) -> Option<Recursion> {
         let over = self.over?;
-        let first = *self.definitions.items.names(declaration).first()?;
+        let first = *self.declarations.items.names(declaration).first()?;
         let place = over.places.place(&first)?;
         let names = over.baseline.items.names(place.item());
         if names
@@ -103,7 +103,7 @@ impl<'a> Recursions<'a> {
     fn recursion(&self, members: BTreeSet<usize>, inherited: bool) -> Recursion {
         Recursion {
             leader: *members.first().expect("a recursion has a member"),
-            members: in_canonical_order(self.definitions, members),
+            members: in_canonical_order(self.declarations, members),
             inherited,
         }
     }
@@ -129,11 +129,11 @@ impl<'a> Recursions<'a> {
 
     /// The lowered item of each of [`Recursions::members`].
     pub fn items(&self, declaration: usize) -> impl Iterator<Item = &'a Item<Lowered>> {
-        let definitions = self.definitions;
+        let declarations = self.declarations;
 
         self.members(declaration)
             .into_iter()
-            .map(move |member| &definitions.items[member])
+            .map(move |member| &declarations.items[member])
     }
 
     /// Every name [`Recursions::members`] declare, as the one item they elaborate as declares them ([`Item::declared_names`]): each member's own, in their order, and then the constructors of each. The first is the one the recursion is filed under.
@@ -169,7 +169,7 @@ impl<'a> Recursions<'a> {
             return Rc::clone(named);
         }
 
-        let named = self.definitions.items[declaration]
+        let named = self.declarations.items[declaration]
             .reaches()
             .iter()
             .filter_map(|name| self.places.declaration(name))
@@ -193,11 +193,11 @@ impl<'a> Recursions<'a> {
 
     /// The unit's declarations by what their texts show to be one recursion: those whose lowered forms reach one another beside each other, and each that stands so alone by itself. One `among` leaves out is not read, and reaches nothing here.
     pub fn components(&self, among: Option<&BTreeSet<usize>>) -> Vec<Vec<usize>> {
-        strongly_connected(self.definitions.items.places(), |declaration| {
-            match among.is_none_or(|among| among.contains(&declaration)) {
-                true => self.named(declaration).to_vec(),
-                false => Vec::new(),
-            }
+        strongly_connected(self.declarations.items.places(), |declaration| match among
+            .is_none_or(|among| among.contains(&declaration))
+        {
+            true => self.named(declaration).to_vec(),
+            false => Vec::new(),
         })
     }
 
@@ -313,8 +313,11 @@ impl<'a> Recursions<'a> {
     }
 }
 
-/// `members`, declarations of `definitions`, in the order their recursion holds them: by name, so where each is written moves nothing, but a member after each its own signature names, since a signature is judged before any body and reads the members ahead of it. Two signatures that name each other are refused whichever is first ([`Error::TypeNeedsItsRecursion`](crate::Error::TypeNeedsItsRecursion)).
-fn in_canonical_order(definitions: &Definitions<Lowered>, members: BTreeSet<usize>) -> Vec<usize> {
+/// `members`, places in `declarations`, in the order their recursion holds them: by name, so where each is written moves nothing, but a member after each its own signature names, since a signature is judged before any body and reads the members ahead of it. Two signatures that name each other are refused whichever is first ([`Error::TypeNeedsItsRecursion`](crate::Error::TypeNeedsItsRecursion)).
+fn in_canonical_order(
+    declarations: &Declarations<Lowered>,
+    members: BTreeSet<usize>,
+) -> Vec<usize> {
     struct Member {
         place: usize,
         names: Vec<Global>,
@@ -325,7 +328,7 @@ fn in_canonical_order(definitions: &Definitions<Lowered>, members: BTreeSet<usiz
     let mut left = members
         .into_iter()
         .map(|place| {
-            let item = &definitions.items[place];
+            let item = &declarations.items[place];
 
             Member {
                 place,

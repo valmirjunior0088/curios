@@ -20,7 +20,7 @@ const READ: &str = "every name an item declares has a verdict once the item is c
 
 /// The verdict on every name a walk reads, as it comes to know them: the environment's, then each item's as the walk settles it, filed there too (`Certifier::file_totality`).
 ///
-/// What an environment already answers for is read rather than recomputed: a name of a unit in scope is classified as the certifier's record of that unit classifies it, asked where a judgment reaches the name, and of a module's items only the judged ones are classified — the walk's own answer to which are new, the rest being the environment's own. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
+/// What an environment already answers for is read rather than recomputed: a name of a unit in scope is classified as the certifier's record of that unit classifies it, asked where a judgment reaches the name, and of a unit's declarations only the judged ones are classified — the walk's own answer to which are new, the rest being the environment's own. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
 ///
 /// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it is closed over is ([`Definition::closed_over`](curios_core::Definition::closed_over)), and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. What calls it would then be read against a set the name is absent from and filed as total, and a call of it that never returns dropped as one that would have.
 ///

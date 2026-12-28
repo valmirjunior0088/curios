@@ -8,7 +8,7 @@ use {
     },
     curios_common::{Plicity, Qualifier, Source},
     curios_core::{
-        Build, CalleeId, Cases, Definition, DefinitionKind, Definitions, Field, Foreign, Free,
+        Build, CalleeId, Cases, Declarations, Definition, DefinitionKind, Field, Foreign, Free,
         Global, GroundSort, HeadKey, Intrinsic, Item, Level, Match, MetavarId, MetavarOrigin, Nat,
         Nominal, Nominals, Proj, Quality, QualityParam, RecItem, Sort, StructDecl, Subterm,
         Telescope, Term, UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey,
@@ -18,9 +18,9 @@ use {
     std::rc::Rc,
 };
 
-/// The module `definitions`' Curios/Core reads back as.
-fn module_read_back(definitions: &Definitions) -> Definitions {
-    let text = definitions.faithful(&SYNTAX).to_string();
+/// The module `declarations`' Curios/Core reads back as.
+fn module_read_back(declarations: &Declarations) -> Declarations {
+    let text = declarations.faithful(&SYNTAX).to_string();
     let file = text
         .parse::<CoreFile>()
         .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
@@ -149,17 +149,17 @@ fn every_module_written_reads_back_as_itself() {
     )]);
     let modules = [
         module(bit(), Vec::new()),
-        Definitions {
+        Declarations {
             items: vec![Item::Nominal(record)].into(),
         },
     ];
 
-    for definitions in modules {
+    for declarations in modules {
         assert_eq!(
-            module_read_back(&definitions),
-            definitions,
+            module_read_back(&declarations),
+            declarations,
             "{}",
-            definitions.faithful(&SYNTAX)
+            declarations.faithful(&SYNTAX)
         );
     }
 }
@@ -179,7 +179,7 @@ fn a_member_named_at_its_instance_inside_its_group_reads_back_apart_from_its_bin
             type_: nat_type(),
             body,
         };
-        Definitions {
+        Declarations {
             items: vec![Item::Rec(RecItem::new(vec![(local, definition)]))].into(),
         }
     };
@@ -187,12 +187,12 @@ fn a_member_named_at_its_instance_inside_its_group_reads_back_apart_from_its_bin
     let at_its_instance = grouped(Term::instance(name, Universes::default()));
 
     assert_ne!(by_its_binder, at_its_instance);
-    for definitions in [by_its_binder, at_its_instance] {
+    for declarations in [by_its_binder, at_its_instance] {
         assert_eq!(
-            module_read_back(&definitions),
-            definitions,
+            module_read_back(&declarations),
+            declarations,
             "{}",
-            definitions.faithful(&SYNTAX)
+            declarations.faithful(&SYNTAX)
         );
     }
 }
@@ -210,17 +210,17 @@ def /m/f: (n: #NatType) -> #NatType =
     (n: #NatType) => /m/witness~/C(/m/T)(n);
 ";
     let file = text.parse::<CoreFile>().expect("the text parses");
-    let (definitions, _) = to_core(&file, &FormScope::over(SYNTAX, [])).expect("the text reads");
+    let (declarations, _) = to_core(&file, &FormScope::over(SYNTAX, [])).expect("the text reads");
 
     assert!(
-        definitions
+        declarations
             .faithful(&SYNTAX)
             .to_string()
             .contains("#{rec = /m/witness~/C(/m/T)}"),
         "{}",
-        definitions.faithful(&SYNTAX)
+        declarations.faithful(&SYNTAX)
     );
-    assert_eq!(module_read_back(&definitions), definitions);
+    assert_eq!(module_read_back(&declarations), declarations);
 }
 
 /// A recursion's member states its inhabitant as a term over the group, a member it names by its path being the group's own, and its text reads back; one that states none reads back stating none, and a definition by itself has none to state.
@@ -241,10 +241,10 @@ def /h: (k: #NatType) -> #IoType(#NatType) =
 ";
     let read = |text: &str| {
         let file = text.parse::<CoreFile>().expect("the text parses");
-        to_core(&file, &FormScope::over(SYNTAX, [])).map(|(definitions, _)| definitions)
+        to_core(&file, &FormScope::over(SYNTAX, [])).map(|(declarations, _)| declarations)
     };
-    let definitions = read(text).expect("the text reads");
-    let [Item::Rec(rec)] = definitions.items.iter().collect::<Vec<_>>()[..] else {
+    let declarations = read(text).expect("the text reads");
+    let [Item::Rec(rec)] = declarations.items.iter().collect::<Vec<_>>()[..] else {
         panic!("one recursion");
     };
     let members = ["f", "g", "h"].map(|name| {
@@ -263,7 +263,7 @@ def /h: (k: #NatType) -> #IoType(#NatType) =
             None
         ]
     );
-    assert_eq!(module_read_back(&definitions), definitions);
+    assert_eq!(module_read_back(&declarations), declarations);
 
     let refused = read("#{inhabitant = () => 0}\ndef /a: #NatType = 1;\n")
         .expect_err("a definition by itself states no inhabitant");
@@ -436,8 +436,8 @@ fn a_recursion_is_the_declarations_that_name_it_together() {
             .parse::<CoreFile>()
             .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
         to_core(&file, &FormScope::over(SYNTAX, []))
-            .map(|(definitions, _)| {
-                definitions
+            .map(|(declarations, _)| {
+                declarations
                     .items
                     .iter()
                     .map(|item| (matches!(item, Item::Rec(_)), item.declared_names().len()))
@@ -557,7 +557,7 @@ fn a_foreign_reads_back_as_what_a_call_takes_and_answers() {
             ),
         }))
     };
-    let definitions = Definitions {
+    let declarations = Declarations {
         items: vec![
             foreign("clock", 0, Vec::new(), &nat_type()),
             foreign(
@@ -576,7 +576,7 @@ fn a_foreign_reads_back_as_what_a_call_takes_and_answers() {
         ]
         .into(),
     };
-    assert_eq!(module_read_back(&definitions), definitions);
+    assert_eq!(module_read_back(&declarations), declarations);
 
     let refused = |text: &str| {
         let file = text
@@ -634,8 +634,8 @@ fn a_scheme_counting_as_many_as_its_text_is_long_is_read() {
             .parse::<CoreFile>()
             .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
         to_core(&file, &FormScope::over(SYNTAX, []))
-            .map(|(definitions, _)| {
-                definitions.items[0].definitions()[0]
+            .map(|(declarations, _)| {
+                declarations.items[0].definitions()[0]
                     .universe_context
                     .parameter_count
             })

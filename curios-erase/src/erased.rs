@@ -629,7 +629,7 @@ impl Form {
 /// The four describe the same units, in dependency order, and holding them in one value is the point: as several parameters nothing would say they correspond. The types the unit's erasure reads are the certifying certifier's, which holds these units mounted; what this adds is what the certifier does not hold — how each name is bound, read off its erased form, and the record a part read of a unit is digested under.
 #[derive(Clone, Copy, Default)]
 pub struct Erasures<'a> {
-    cores: &'a [&'a curios_core::Definitions],
+    cores: &'a [&'a curios_core::Declarations],
     places: &'a [&'a curios_core::Places],
     certifications: &'a [&'a curios_core::Certification],
     erased: &'a [&'a ErasedUnit],
@@ -645,7 +645,7 @@ impl<'a> Erasures<'a> {
 
     /// The units `cores` were certified as, `places` says where each holds its names, `certifications` are the records of and `erased` the erased forms of, in dependency order.
     pub fn of(
-        cores: &'a [&'a curios_core::Definitions],
+        cores: &'a [&'a curios_core::Declarations],
         places: &'a [&'a curios_core::Places],
         certifications: &'a [&'a curios_core::Certification],
         erased: &'a [&'a ErasedUnit],
@@ -704,7 +704,7 @@ impl<'a> Erasures<'a> {
             Part::Binding | Part::Forms => erased_digest(self.erased[unit], place, (name, part)),
             Part::Signature | Part::Body => declared_digest(
                 curios_cert::Filed {
-                    definitions: self.cores[unit],
+                    declarations: self.cores[unit],
                     places: self.places[unit],
                     certification: self.certifications[unit],
                 },

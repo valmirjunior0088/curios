@@ -2,7 +2,7 @@
 
 use {
     crate::Unit,
-    curios_core::{Certification, Definitions, Lexicon, Places},
+    curios_core::{Certification, Declarations, Lexicon, Places},
     curios_elab::Preceding,
     curios_erase::ErasedUnit,
     curios_lower::PreparedText,
@@ -39,7 +39,7 @@ impl<'a> Predecessors<'a> {
     }
 
     /// The elaborated module of each predecessor, for the certifier's environment and for a report that spells a predecessor's name.
-    pub fn cores(&self) -> Vec<&'a Definitions> {
+    pub fn cores(&self) -> Vec<&'a Declarations> {
         self.units.iter().map(|unit| unit.core()).collect()
     }
 

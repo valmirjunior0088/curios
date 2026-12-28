@@ -25,11 +25,11 @@ fn written_types_get_distinct_levels_and_lexical_roles() {
 
     // The declaration's written type and the entry's are each the first sort of a space of their own.
     assert_eq!(
-        program.definitions.items.len(),
+        program.declarations.items.len(),
         1,
         "one declaration lowers to one item"
     );
-    let item = &program.definitions.items[0];
+    let item = &program.declarations.items[0];
     let written = sorts_in(|visit| {
         item.traverse(visit);
     })
@@ -70,7 +70,7 @@ fn each_written_sort_is_one_quality_of_its_declaration() {
     };
 
     let written = program
-        .definitions
+        .declarations
         .items
         .iter()
         .map(|item| {
@@ -137,7 +137,7 @@ fn a_declaration_lowers_the_same_whatever_is_written_before_it() {
         .unwrap();
         let name = curios_core::Global::Authored(Qualifier::from(["id"]));
         let item = program
-            .definitions
+            .declarations
             .items
             .iter()
             .find(|item| item.declared_names().contains(&name))

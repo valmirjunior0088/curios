@@ -2,7 +2,7 @@
 //!
 //! This is what a checker is handed. Elaboration produces it and erasure consumes it, but the shape itself is representation — a [`Definition`] is a name, a universe context, a type, and a body, and a [`RecItem`] is the same for a recursive group whose members reference each other through one shared [`RecGroup`] binder rather than through free names. Both checkers walk this structure, which is why it lives here rather than beside either of them.
 //!
-//! Items are stored in dependency order, each at its depth and among items of one depth by name, so every item after the items it reaches ([`Order`](crate::Order), [`Definitions::ordered`]), and every walk reads them as stored. The entry an item's types may name ([`InductDecl`], [`StructDecl`], [`ConceptDecl`]) is an item's ([`Nominal`]), which its former and its constructors are made of, and a unit's [`Definitions`] hold its items and nothing beside them. The one compilation with an entrypoint holds a [`Program`], the module beside the entry's type and body.
+//! Items are stored in dependency order, each at its depth and among items of one depth by name, so every item after the items it reaches ([`Order`](crate::Order), [`Declarations::ordered`]), and every walk reads them as stored. The entry an item's types may name ([`InductDecl`], [`StructDecl`], [`ConceptDecl`]) is an item's ([`Nominal`]), which its former and its constructors are made of, and a unit's [`Declarations`] hold its items and nothing beside them. The one compilation with an entrypoint holds a [`Program`], the unit's declarations beside the entry's type and body.
 //!
 //! Well-formedness that *judges* rather than describes is not decided here. Whether a universe context is satisfiable is `curios-analysis`'s `satisfiable`, and whether a definition terminates its size-change engine: both checkers drive each. [`Totality`] is the classification those judgments record onto a definition, and the enum lives here because the field does.
 
@@ -58,7 +58,7 @@ impl Totality {
 ///
 /// **A version of its baseline's where its walk was over one.** Its tables are persistent and read back in the order of their names, so a walk over the unit as a baseline starts from the record it adopts verdicts from and changes it at the declarations it judges or drops alone ([`Certification::revised`]).
 ///
-/// Only the certifier's walk makes one — `curios_cert::certify_definitions` — and a later walk reads it as the verdicts on the definitions it covers: no [`Definition`] carries elaboration's. It is filed with the unit whose definitions it covers, and that unit's address is its identity: a stored unit is found only under the compiler that judged it, and the fixed prelude's record is a constant of the build that certified it. It answers for every name its unit holds, a totality for each definition and both vectors for each family and record, as every walk's record does, and is read per name where its unit is in scope (`curios_cert::Filed`), a name it misses being a construction bug; no reading walk takes elaboration's word for a unit.
+/// Only the certifier's walk makes one — `curios_cert::certify_declarations` — and a later walk reads it as the verdicts on the definitions it covers: no [`Definition`] carries elaboration's. It is filed with the unit whose definitions it covers, and that unit's address is its identity: a stored unit is found only under the compiler that judged it, and the fixed prelude's record is a constant of the build that certified it. It answers for every name its unit holds, a totality for each definition and both vectors for each family and record, as every walk's record does, and is read per name where its unit is in scope (`curios_cert::Filed`), a name it misses being a construction bug; no reading walk takes elaboration's word for a unit.
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct Certification {
@@ -539,7 +539,7 @@ impl Revision {
     }
 }
 
-/// Where a module holds each name it declares, as [`Definitions::lexicon`] finds one: the item's place, and the member's within it.
+/// Where a module holds each name it declares, as [`Declarations::lexicon`] finds one: the item's place, and the member's within it.
 type Located = HashMap<Global, (usize, usize)>;
 
 /// How a lowered definition was introduced.
@@ -640,7 +640,7 @@ impl Declared {
 
 /// A nominal declaration's registry entry, held by the item that declares it ([`Nominals`]), which makes its former of it.
 ///
-/// **One fact, held once.** A former among a module's items and its entry in a registry beside them are two facts under one name with nothing holding one to the other; held by the item, a former is what its entry makes, and a name declares at most one. A concept's record is held with it for the same reason: a concept is the superclass edges its fields reach and the record a witness is a value of, whose scheme and labels it reads, and neither is declared alone. Why is the crate `README.md`'s "A nominal declaration is held as its entries".
+/// **One fact, held once.** A former among a unit's declarations and its entry in a registry beside them are two facts under one name with nothing holding one to the other; held by the item, a former is what its entry makes, and a name declares at most one. A concept's record is held with it for the same reason: a concept is the superclass edges its fields reach and the record a witness is a value of, whose scheme and labels it reads, and neither is declared alone. Why is the crate `README.md`'s "A nominal declaration is held as its entries".
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Nominal<T: Shaped = Term> {
@@ -873,7 +873,7 @@ impl<T: Build> Made<T> {
 }
 
 impl Made {
-    /// This name as it is made, with every term hash-consed against `sharing` — see [`Definitions::shared`].
+    /// This name as it is made, with every term hash-consed against `sharing` — see [`Declarations::shared`].
     pub fn shared(&self, sharing: &Sharing) -> Self {
         Self {
             type_: sharing.share(&self.type_),
@@ -1728,7 +1728,7 @@ impl<T: Build> Item<T> {
 }
 
 impl Item {
-    /// This item with every term hash-consed against `sharing` — see [`Definitions::shared`].
+    /// This item with every term hash-consed against `sharing` — see [`Declarations::shared`].
     pub fn shared(&self, sharing: &Sharing) -> Item {
         self.traverse(&mut sharing.visit())
     }
@@ -1744,27 +1744,27 @@ pub struct Entrypoint<T: Shaped = Term> {
 
 /// A program: the unit it is compiled from, and the term it closes with.
 ///
-/// The one compilation that has an entrypoint is the one that holds a `Program`; every other unit — a library, a prelude root, a recompile's reused items — is its [`Definitions`] alone. An optional entry on every module would be `None` for all of them but one, and each stage reading a module would carry a case for the entry it almost never has. Carried beside the module instead, the entry exists exactly where a program is compiled, and a stored unit cannot hold one.
+/// The one compilation that has an entrypoint is the one that holds a `Program`; every other unit — a library, a prelude root, a recompile's reused items — is its [`Declarations`] alone. An optional entry on every unit would be `None` for all of them but one, and each stage reading a unit would carry a case for the entry it almost never has. Carried beside the unit instead, the entry exists exactly where a program is compiled, and a stored unit cannot hold one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program<T: Shaped = Term> {
-    pub definitions: Definitions<T>,
+    pub declarations: Declarations<T>,
     pub entrypoint: Entrypoint<T>,
 }
 
-/// The whole of one unit as a *flat* list of top-level `items`. A nominal declaration is its registry entry ([`Nominal`]), an item like any other, so the registries a stage checks against are read off the items and a module holds none beside them.
+/// The whole of one unit as a *flat* list of top-level `items`. A nominal declaration is its registry entry ([`Nominal`]), an item like any other, so the registries a stage checks against are read off the items and a unit holds none beside them.
 ///
 /// Flat rather than one N-deep nested `Subterm::Let` term: folding a unit into one would make its construction (`Scope::close` over the whole accumulator at each step) and every pass that recursed along its `.tail` spine O(N) in stack, overflowing at prelude depth. `Subterm::Let` remains for genuine *local*, in-expression bindings, which are shallow.
 ///
-/// **The module holds its definitions and nothing beside them.** Which of them are witnesses and which are tests is what each is declared as, read off its place with no item restored ([`Definitions::witnesses`], [`Definitions::tests`]), so no table can say otherwise; and the prefixes its unit claims are the unit's, held beside it ([`Mount`]). The default is the empty unit, and a module built by hand names only what it holds.
+/// **The declarations are held, and nothing beside them.** Which of them are witnesses and which are tests is what each is declared as, read off its place with no item restored ([`Declarations::witnesses`], [`Declarations::tests`]), so no table can say otherwise; and the prefixes its unit claims are the unit's, held beside it ([`Mount`]). The default is the empty unit, and a unit built by hand names only what it holds.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
-pub struct Definitions<T: Shaped = Term> {
-    /// The module's items, in the order it stores them: every one in hand where the module was made in this process, and each restored the first time it is read where the module was stored ([`Items`]).
+pub struct Declarations<T: Shaped = Term> {
+    /// The unit's declarations, in the order it stores them: every one in hand where the unit was made in this process, and each restored the first time it is read where the unit was stored ([`Items`]).
     #[archived_with(crate::AsVector)]
     pub items: Items<T>,
 }
 
-impl<T: Shaped> Default for Definitions<T> {
+impl<T: Shaped> Default for Declarations<T> {
     fn default() -> Self {
         Self {
             items: Items::default(),
@@ -1772,8 +1772,8 @@ impl<T: Shaped> Default for Definitions<T> {
     }
 }
 
-impl<T: Build> Definitions<T> {
-    /// The entry the former `name` is made of, read at the place `places` keeps for it: one item read, and of a stored module one item restored.
+impl<T: Build> Declarations<T> {
+    /// The entry the former `name` is made of, read at the place `places` keeps for it: one item read, and of a stored unit one item restored.
     pub fn nominal(&self, places: &Places, name: &Global) -> Option<&Nominal<T>> {
         let place = places.place(name)?;
         match place {
@@ -1792,36 +1792,36 @@ impl<T: Build> Definitions<T> {
         self.nominal(places, name)?.record()
     }
 
-    /// Every entry the module's items hold, each under the name that declares it, in the order the module stores its items. Reads every item: for a module in hand, never for a unit in scope, which is asked by name.
+    /// Every entry the unit's declarations hold, each under the name that declares it, in the order the unit stores its items. Reads every item: for a unit in hand, never for a unit in scope, which is asked by name.
     pub fn nominals(&self) -> impl Iterator<Item = (&Global, &Nominal<T>)> {
         self.items.iter().flat_map(Item::nominals)
     }
 
-    /// The names the module declares as witnesses, in the order it stores them. A unit in scope is asked for its witnesses at a key by the places it is read by ([`Places::witnesses_at`]).
+    /// The names the unit declares as witnesses, in the order it stores them. A unit in scope is asked for its witnesses at a key by the places it is read by ([`Places::witnesses_at`]).
     pub fn witnesses(&self) -> Vec<Global> {
         self.declared_as(|declared| declared == Declared::Witness)
     }
 
-    /// The names the module declares as tests, in the order it stores them: a unit's lowered module stores its items in the order its sources declare them, which a test program schedules its tests by, module by module.
+    /// The names the unit declares as tests, in the order it stores them: a unit as lowered stores them in the order its sources declare them, which a test program schedules its tests by, module by module.
     pub fn tests(&self) -> Vec<Global> {
         self.declared_as(|declared| declared == Declared::Test)
     }
 
-    /// Every inductive family the module declares, by name — see [`Definitions::nominals`].
+    /// Every inductive family the unit declares, by name — see [`Declarations::nominals`].
     pub fn induct_decls(&self) -> BTreeMap<Global, &InductDecl<T>> {
         self.nominals()
             .filter_map(|(name, nominal)| Some((*name, nominal.inductive()?)))
             .collect()
     }
 
-    /// Every record the module declares, a structure's or a concept's, by name — see [`Definitions::nominals`].
+    /// Every record the unit declares, a structure's or a concept's, by name — see [`Declarations::nominals`].
     pub fn struct_decls(&self) -> BTreeMap<Global, &StructDecl<T>> {
         self.nominals()
             .filter_map(|(name, nominal)| Some((*name, nominal.record()?)))
             .collect()
     }
 
-    /// Every concept the module declares, by name — see [`Definitions::nominals`].
+    /// Every concept the unit declares, by name — see [`Declarations::nominals`].
     pub fn concepts(&self) -> BTreeMap<Global, &ConceptDecl> {
         self.nominals()
             .filter_map(|(name, nominal)| Some((*name, nominal.concept()?)))
@@ -1832,7 +1832,7 @@ impl<T: Build> Definitions<T> {
     ///
     /// Read off the type of the former each entry makes ([`Made::former`]), the one or two `FuncType`s over the parameters and then an indexed family's indices, ending in the sort: the parameters keep their declared marks and the indices are always explicit. `InductType` carries none: for a fixed name they are a function of the name, so storing them per-occurrence would be derived data that conversion must then either compare pointlessly or exclude from `Hash`, and excluding them lets hash-consing collapse differently-marked equal nodes.
     ///
-    /// The formers are the names declared as one, which each place of the module says of its names with no item read ([`Items::declared`]), each then made where the module holds its entry and no other item read with it. A nullary declaration has no `FuncType` wrapper at all and contributes nothing.
+    /// The formers are the names declared as one, which each place of the unit says of its names with no item read ([`Items::declared`]), each then made where the unit holds its entry and no other item read with it. A nullary declaration has no `FuncType` wrapper at all and contributes nothing.
     fn nominal_plicities(&self, located: &Located) -> Marks {
         let mut marks = Marks::new();
         // Which definitions are type formers is what each place says it declares, so the formers are read and no other item is.
@@ -1847,9 +1847,9 @@ impl<T: Build> Definitions<T> {
         marks
     }
 
-    /// Where the module holds each name it declares, read off what each place declares with no item read: what lets a lexicon be made of the declarations it is about and no other.
+    /// Where the unit holds each name it declares, read off what each place declares with no item read: what lets a lexicon be made of the declarations it is about and no other.
     ///
-    /// **Its own index, where [`Places`] would be the table.** A table of places is made of no module that declares a name twice, and such a module is refused in words that still have to be spelled; here the later declaration answers, as it does for every reader of a report.
+    /// **Its own index, where [`Places`] would be the table.** A table of places is made of no unit that declares a name twice, and such a unit is refused in words that still have to be spelled; here the later declaration answers, as it does for every reader of a report.
     fn located(&self) -> Located {
         let mut located = HashMap::new();
         for place in self.items.places() {
@@ -1861,7 +1861,7 @@ impl<T: Build> Definitions<T> {
         located
     }
 
-    /// The names the module declares as a kind `wanted` holds of, in the order it stores them: read off what each place says it declares ([`Items::declared`]), with no item read.
+    /// The names the unit declares as a kind `wanted` holds of, in the order it stores them: read off what each place says it declares ([`Items::declared`]), with no item read.
     fn declared_as(&self, wanted: impl Fn(Declared) -> bool) -> Vec<Global> {
         self.items
             .places()
@@ -1871,7 +1871,7 @@ impl<T: Build> Definitions<T> {
             .collect()
     }
 
-    /// The item `located` holds `name` in: the one item read, and where the module was stored the one item restored.
+    /// The item `located` holds `name` in: the one item read, and where the unit was stored the one item restored.
     fn item_at(&self, located: &Located, name: &Global) -> Option<&Item<T>> {
         let &(place, _) = located.get(name)?;
 
@@ -1889,7 +1889,7 @@ impl<T: Build> Definitions<T> {
         }
     }
 
-    /// This module's lexicon made of `earlier`, the lexicon of a module that declares otherwise than this one only the names of `changed`, where `places` holds this module's names: each of those read again of this module, and every other entry `earlier`'s. The items that declare them are read and no other.
+    /// The lexicon of these declarations made of `earlier`, the lexicon of a unit that declares otherwise only the names of `changed`, where `places` holds these declarations' names: each of those read again here, and every other entry `earlier`'s. The items that declare them are read and no other.
     pub fn lexicon_over(
         &self,
         earlier: &Lexicon,
@@ -1907,7 +1907,7 @@ impl<T: Build> Definitions<T> {
             plicities.remove(name);
             members.fields.remove(name);
             members.payloads.remove(name);
-            // A former is a name its item holds an entry under: one read, the item restored where the module was stored.
+            // A former is a name its item holds an entry under: one read, the item restored where the unit was stored.
             let Some(item) = places.place(name).map(|place| &self.items[place.item()]) else {
                 continue;
             };
@@ -1948,7 +1948,7 @@ impl<T: Build> Definitions<T> {
     /// Every global qualified name in `self`: each definition, each inductive type, each struct type. The universe a global is shortened *against*.
     pub fn symbols(&self) -> Vec<Global> {
         let mut symbols = Vec::new();
-        // Asked of what each place declares, which a stored module knows without its item.
+        // Asked of what each place declares, which a stored unit knows without its item.
         for place in self.items.places() {
             symbols.extend(self.items.names(place));
         }
@@ -1956,21 +1956,21 @@ impl<T: Build> Definitions<T> {
     }
 }
 
-impl Definitions {
-    /// This module with every term hash-consed against `sharing` — one shared allocation for each structure as it is spelled, under no position — and with no universe constraint saying where it was raised.
+impl Declarations {
+    /// These declarations with every term hash-consed against `sharing` — one shared allocation for each structure as it is spelled, under no position — and with no universe constraint saying where it was raised.
     ///
-    /// Built for an elaborated module about to be archived. Elaboration constructs the same types, telescopes, and proof spines independently in definition after definition, and nothing deduplicates them, because `Rc` sharing only ever arises from *cloning* a value: two definitions that build the same type build it twice. Unshared, the prelude's nodes outnumber its distinct structures several times over (the prelude build reports each root's distinct count), and the archive would store that expansion in full and every restored traversal walk it in full.
+    /// Built for an elaborated unit about to be archived. Elaboration constructs the same types, telescopes, and proof spines independently in definition after definition, and nothing deduplicates them, because `Rc` sharing only ever arises from *cloning* a value: two definitions that build the same type build it twice. Unshared, the prelude's nodes outnumber its distinct structures several times over (the prelude build reports each root's distinct count), and the archive would store that expansion in full and every restored traversal walk it in full.
     ///
-    /// Not for a lowered module, which a lint and a report are located in: a consed term says nothing of where it was written.
-    pub fn shared(&self, sharing: &Sharing) -> Definitions {
-        Definitions {
+    /// Not for a lowered unit, which a lint and a report are located in: a consed term says nothing of where it was written.
+    pub fn shared(&self, sharing: &Sharing) -> Declarations {
+        Declarations {
             items: self.items.iter().map(|item| item.shared(sharing)).collect(),
         }
     }
 }
 
-impl<T: Storable> Definitions<T> {
-    /// This module, archived without its items ([`WithoutItems`](crate::WithoutItems)), with `blobs` handed over as what each item was archived as, one for each, in their order: what a restored unit is given, since restoring it leaves its module without one. `Err` is not one for each item the module outlines.
+impl<T: Storable> Declarations<T> {
+    /// These declarations, archived without their items ([`WithoutItems`](crate::WithoutItems)), with `blobs` handed over as what each item was archived as, one for each, in their order: what a restored unit is given, since restoring it leaves it without an item. `Err` is not one for each item outlined.
     pub fn with_items(mut self, blobs: Vec<Blob>) -> Result<Self, String> {
         self.items = self.items.with_parts(blobs)?;
 
@@ -1986,7 +1986,7 @@ impl Term {
 }
 
 impl Entrypoint {
-    /// What the entry's body and stated type hold that no finished one does, as [`unfinished_of`] finds it of a module's items.
+    /// What the entry's body and stated type hold that no finished one does, as [`unfinished_of`] finds it of a unit's declarations.
     pub fn unfinished(&self) -> BTreeSet<Unfinished> {
         let mut found = BTreeSet::new();
         Unfinished::of(&self.body, |held| {
@@ -2288,16 +2288,16 @@ impl fmt::Display for Positional {
     }
 }
 
-/// Refuse `definitions` where a witness it declares is named by what another compilation could name another declaration by.
+/// Refuse `declarations` where a witness it declares is named by what another compilation could name another declaration by.
 ///
 /// **What its terms hold is not asked here.** A unit is made of a module the certifier accepted and of nothing else, and the certifier refuses a metavariable, a local and a bound variable no scope binds wherever a term of one holds them ([`unfinished_of`]), and an unsolved level beside them: asked again where a unit is stored, each would be one rule written twice.
 ///
 /// A witness is asked of its declaration and not of the terms, since a stored unit legitimately mentions the witnesses its predecessors declared, scoped to *their* mounts. What must hold is that every witness this module **declares** is scoped to a mount it owns and named by what it witnesses.
 pub fn validate_stored_identities(
-    definitions: &Definitions,
+    declarations: &Declarations,
     mounts: &[Mount],
 ) -> Result<(), Positional> {
-    let witnesses = definitions.witnesses();
+    let witnesses = declarations.witnesses();
     if let Some(witness) = witnesses.iter().find(|witness| match witness {
         // Containment rather than equality: the identity names the *module* that declares it, which lies within one of this unit's mounts rather than being one.
         Global::Witness(id) => Mount::owning(mounts, id.module()).is_none(),

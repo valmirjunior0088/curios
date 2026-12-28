@@ -5,7 +5,7 @@ use {
     crate::{test_support::refusals_of_chosen, *},
     curios_common::fill,
     curios_core::{
-        Abroad, Applications, Certification, Certified, Definitions, Func, Item, Places, Reads,
+        Abroad, Applications, Certification, Certified, Declarations, Func, Item, Places, Reads,
         Subterm, Totality,
     },
 };
@@ -16,11 +16,11 @@ fn a_chosen_share_is_judged_and_the_rest_stands_on_the_record() {
     let baseline = written();
     let certification = walked(&baseline).certification().clone();
     let baseline_places = Places::of(&baseline);
-    let edited = reading_definitions("#NatType", "#NatType");
+    let edited = reading_declarations("#NatType", "#NatType");
     let places = Places::of(&edited);
     let globals = Globals::default();
     let filed = Filed {
-        definitions: &baseline,
+        declarations: &baseline,
         places: &baseline_places,
         certification: &certification,
     };
@@ -62,7 +62,7 @@ fn a_chosen_share_is_judged_and_the_rest_stands_on_the_record() {
 fn a_declaration_presented_unchanged_is_judged_again_where_what_it_read_has_changed() {
     let baseline = written();
     let certification = walked(&baseline).certification().clone();
-    let edited = reading_definitions("#BoolType", "x");
+    let edited = reading_declarations("#BoolType", "x");
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 
@@ -95,7 +95,7 @@ fn a_walk_over_a_version_files_what_a_walk_over_every_declaration_files() {
     assert_eq!(rechecked.refusals(), Vec::new());
     assert_eq!(
         rechecked.certification(),
-        walked(&reading_definitions("#NatType", "7")).certification()
+        walked(&reading_declarations("#NatType", "7")).certification()
     );
 }
 
@@ -114,9 +114,9 @@ fn a_declaration_whose_read_moved_past_it_is_judged_again() {
         let place = items.relocate(moved, Some(after));
         assert!(place.is_some(), "a place lies between the two");
 
-        Definitions { items }
+        Declarations { items }
     };
-    let refused = |rechecked: Rechecked<Definitions>| {
+    let refused = |rechecked: Rechecked<Declarations>| {
         rechecked
             .refusals()
             .iter()
@@ -157,7 +157,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
         &globals,
         Some(super::CertifiedBaseline {
             baseline: Filed {
-                definitions: &baseline,
+                declarations: &baseline,
                 places: &places,
                 certification: &certification,
             },
@@ -312,7 +312,7 @@ def /apart: #NatType =
 "#;
 
 /// [`CHAINED`]'s module, `base` partial where `partial`.
-fn chained_definitions(partial: bool) -> Definitions {
+fn chained_declarations(partial: bool) -> Declarations {
     let base = match partial {
         true => {
             "#{rec = /base, inhabitant = () => (n: #NatType) => 0}\ndef /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
@@ -326,9 +326,9 @@ fn chained_definitions(partial: bool) -> Definitions {
 /// A verdict that moves reaches what read it through a declaration whose terms stand: `base`, made a recursion that does not descend, is judged and comes out `Unfounded`, `middle`, which read its signature, is judged and comes out partial, and so does `top`, which read `middle` alone and whose terms are the baseline's. `apart` reads nothing that moved and keeps the baseline's verdict.
 #[test]
 fn a_verdict_that_moves_reaches_what_read_it_through_a_declaration_whose_terms_stand() {
-    let baseline = chained_definitions(false);
+    let baseline = chained_declarations(false);
     let certification = walked(&baseline).certification().clone();
-    let edited = chained_definitions(true);
+    let edited = chained_declarations(true);
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 
@@ -425,8 +425,8 @@ fn a_unit_mounted_by_a_record_no_walk_filed_admits_a_looping_proof() {
 }
 
 /// [`walked`] without its assertion, for a module a whole walk refuses.
-fn walked_whole(definitions: &Definitions) -> Rechecked<Definitions> {
-    put().module(definitions, None)
+fn walked_whole(declarations: &Declarations) -> Rechecked<Declarations> {
+    put().module(declarations, None)
 }
 
 /// `Big : (i: Type 5) -> Type 6` with one case aiming at `${target}`, and `f(X: ${assumed}, b: Big(X)) -> X = match b at X | big() => ${body} end`.
@@ -450,7 +450,7 @@ fn refining(target: &str, assumed: &str, body: &str) -> String {
 /// The one gate that reads a published level and could admit a term — an index refinement the published sort makes `fits_its_variable` keep — reaches no closed term: the arm is behind a hypothesis the sort the variable is assumed at leaves uninhabited, and the arm's goal, which the publication cannot move, is the case's own target.
 #[test]
 fn a_kept_index_refinement_above_the_variables_sort_reaches_no_closed_term() {
-    let honest = chained_sort_definitions(
+    let honest = chained_sort_declarations(
         "#{level = 4} Type",
         "#{level = 5} Type",
         "#{level = 5} Type",
@@ -722,10 +722,10 @@ const DATUM: &str = "def /datum: (A: Type, a: A) -> A = (A: Type, a: A) => a;";
 #[test]
 fn an_item_is_the_baselines_where_it_is_stored_as_the_baselines_is() {
     let stated = walked(&core_text_module(LEMMA));
-    let definitions = stated.definitions();
-    let places = Places::of(definitions);
+    let declarations = stated.declarations();
+    let places = Places::of(declarations);
     let baseline = Filed {
-        definitions,
+        declarations,
         places: &places,
         certification: stated.certification(),
     };
@@ -733,16 +733,16 @@ fn an_item_is_the_baselines_where_it_is_stored_as_the_baselines_is() {
         "def /lemma: (P: Prop, k: P) -> P = (P: Prop, k: P) => k;",
     ));
 
-    assert!(baseline.owns(&definitions.items[0]));
+    assert!(baseline.owns(&declarations.items[0]));
     assert!(!baseline.owns(&declared_item(LEMMA, "lemma")));
-    assert!(!baseline.owns(&renamed.definitions().items[0]));
+    assert!(!baseline.owns(&renamed.declarations().items[0]));
 }
 
 /// An item the elaborator made again, its terms the baseline's but for its binders' names and marks, is handed back with what the baseline's walk stated of it under the names it was written with: `lemma`'s second binder binds a proof, and its binders are `Q` and `k` though the baseline's are `P` and `h`.
 #[test]
 fn an_item_made_again_is_handed_back_with_the_baselines_statements_under_its_own_names() {
     let stated = walked(&core_text_module(LEMMA));
-    let baseline = versioned(stated.definitions().clone());
+    let baseline = versioned(stated.declarations().clone());
     let edited = replaced(
         &baseline,
         "lemma",
@@ -756,7 +756,7 @@ fn an_item_made_again_is_handed_back_with_the_baselines_statements_under_its_own
 
     assert_eq!(rechecked.refusals(), Vec::new());
     let handed = rechecked
-        .definitions()
+        .declarations()
         .items
         .iter()
         .find_map(|item| match item {
@@ -777,7 +777,7 @@ fn an_item_made_again_is_handed_back_with_the_baselines_statements_under_its_own
 ///
 /// It never gets there. A walk over a baseline is handed where the module holds each name, and `Places::of` asserts a name is declared once, so the duplicate refuses the compilation ahead of the walk's own `Error::Redeclared` — a panic where it refuses, as the soundness board's fourth boundary allows. The whole-module walk, handed no places, is the one `redeclarations` guards, and `xboard`'s admission ticket is its witness.
 #[test]
-#[should_panic(expected = "a module declares one name twice")]
+#[should_panic(expected = "a unit declares one name twice")]
 fn a_module_that_declares_a_name_twice_reaches_no_walk_over_a_baseline() {
     let baseline = versioned(written());
     let certification = walked(&baseline).certification().clone();
@@ -801,7 +801,7 @@ fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names
         LEMMA,
         DATUM
     )));
-    let baseline = versioned(stated.definitions().clone());
+    let baseline = versioned(stated.declarations().clone());
     let places = Places::of(&baseline);
     let at = |name: &str| {
         places
@@ -825,12 +825,12 @@ fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names
         ),
     );
 
-    let rechecked = walked_over(&Definitions { items }, &baseline, stated.certification());
+    let rechecked = walked_over(&Declarations { items }, &baseline, stated.certification());
 
     assert_eq!(rechecked.refusals(), Vec::new());
     let statements = |name: &str| {
         let body = rechecked
-            .definitions()
+            .declarations()
             .items
             .iter()
             .find_map(|item| match item {

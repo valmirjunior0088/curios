@@ -15,7 +15,7 @@ use {
         TraceRecord, TraceTable, Traced,
     },
     curios_common::Blob,
-    curios_core::{Definitions, Global, Item, Trace},
+    curios_core::{Declarations, Global, Item, Trace},
     curios_surface::Lowered,
     curios_tracing::{profile, sample},
     std::{
@@ -69,9 +69,9 @@ pub struct Ahead {
 }
 
 impl Ahead {
-    /// The declarations `definitions`' items make, each task known to need the ones its lowered items reach: over a baseline, of those `undecided` holds, since the walk makes no other.
+    /// The tasks `declarations` make, each known to need the ones its lowered items reach: over a baseline, those of what `undecided` holds, since the walk makes no other.
     pub(super) fn of(
-        definitions: &Definitions<Lowered>,
+        declarations: &Declarations<Lowered>,
         recursions: &Recursions<'_>,
         undecided: Option<&BTreeSet<usize>>,
     ) -> Self {
@@ -96,7 +96,7 @@ impl Ahead {
                     .collect()
             })
             .collect::<Vec<_>>();
-        let first = |place: &usize| definitions.items.names(*place)[0];
+        let first = |place: &usize| declarations.items.names(*place)[0];
         let members = components
             .iter()
             .map(|members| members.iter().map(first).collect())
@@ -226,7 +226,7 @@ impl<'a> Demand<'a> {
             }
         };
         let ahead = (helping.joining)(made, of, &|| {
-            Ahead::of(self.definitions, &self.recursions, undecided.as_ref())
+            Ahead::of(self.declarations, &self.recursions, undecided.as_ref())
         })?;
 
         profile!("demand::joined");
@@ -358,7 +358,7 @@ impl<'a> Demand<'a> {
     ) -> impl Iterator<Item = Global> + 'd {
         declarations
             .into_iter()
-            .map(|declaration| self.definitions.items.names(*declaration)[0])
+            .map(|declaration| self.declarations.items.names(*declaration)[0])
     }
 
     /// The declarations of the recursion `leader` leads, each by its first name, in written order: itself where it stands alone.
@@ -515,7 +515,7 @@ impl<'a> Demand<'a> {
         let members = self.placed(&ahead.members[claimed.task()]);
         let declared = members
             .iter()
-            .flat_map(|member| self.definitions.items.names(*member))
+            .flat_map(|member| self.declarations.items.names(*member))
             .collect::<Vec<_>>();
         if !self.recursions.joinable(&members) || !registers(context, &declared) {
             return;
@@ -559,7 +559,7 @@ impl<'a> Demand<'a> {
                         // The walk's to make and to report: what this attempt wrote goes, and nothing here reads the declaration again.
                         None => stood.mark.void(
                             context,
-                            self.definitions,
+                            self.declarations,
                             &self.recursions.names(declaration),
                         ),
                     }

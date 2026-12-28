@@ -4,7 +4,7 @@
 //!
 //! **Asked only where an edit could have reached.** The baseline's records read backwards ([`AskedBy`](crate::AskedBy)) say which items read each name, so the walk finds from the edit which items it could reach, as the certifier's does ([`curios_core::Visited`]): an item the module holds otherwise than the baseline's, one the baseline holds no record of, a name the baseline declared and the unit does not, and, of a unit in scope that moved, a part read that digests otherwise now. An item that read one of them is reached, and so is one that read an item reached; those alone are asked what they read, and every other item keeps its erased form unasked, nothing it read having moved: where the module is a version of the baseline's, the unit erased is a version of the baseline's unit, holding every such form where the baseline holds it with nothing visited, and an item the module holds where the baseline held another or none, the baseline's own, is walked to be kept at the place it is held at now.
 //!
-//! **Asked in the order the items are stored in, which is the order they are read in.** A module's items stand each after the items it reaches, and erasing one reads the erased form of another only where the other is already erased, so what a question is about is decided by the time it is asked: no item waits for another, and none is asked for.
+//! **Asked in the order the items are stored in, which is the order they are read in.** A unit's declarations stand each after the items it reaches, and erasing one reads the erased form of another only where the other is already erased, so what a question is about is decided by the time it is asked: no item waits for another, and none is asked for.
 //!
 //! **An item to be erased is first looked for in a cabinet.** Where the baseline is handed what a cabinet holds of items erased before ([`ErasedBaseline::candidates`]), an item the walk does not keep is taken from a record filed of an erasure of the item it is, where every part the record read digests as it does now ([`ErasedUnit::complete`]); it is erased otherwise.
 //!
@@ -26,7 +26,7 @@ use {
 /// The baseline a unit is erased over: an earlier text of the unit as it was certified and as it erased, with every name the new text no longer declares, where the new text's module holds each name and the record its certification filed.
 #[derive(Clone, Copy)]
 pub struct ErasedBaseline<'a> {
-    pub core: &'a curios_core::Definitions,
+    pub core: &'a curios_core::Declarations,
     pub places: &'a curios_core::Places,
     /// The record the baseline's certification filed: what a part read of it is digested under.
     pub certification: &'a curios_core::Certification,
@@ -48,7 +48,7 @@ pub type Kept = (Held, HeldAsked);
 /// What an erasure over a baseline has decided, as it walks the unit's items in the order they are stored in.
 pub struct ErasedOver<'a> {
     baseline: ErasedBaseline<'a>,
-    module: &'a curios_core::Definitions,
+    module: &'a curios_core::Declarations,
     /// What the module changed of the baseline's items, where it is a version of the baseline's module, so the two hold an unchanged item at one place.
     changes: Option<curios_core::Changes>,
     /// Whether each item the walk has visited, by place, holds the baseline's own erased form.
@@ -76,7 +76,7 @@ pub struct ErasedOver<'a> {
 impl<'a> ErasedOver<'a> {
     pub fn new(
         baseline: ErasedBaseline<'a>,
-        definitions: &'a curios_core::Definitions,
+        declarations: &'a curios_core::Declarations,
         scope: Erasures<'a>,
     ) -> Self {
         assert_eq!(
@@ -84,9 +84,9 @@ impl<'a> ErasedOver<'a> {
             baseline.moved.len(),
             "what moved is said of each unit in scope",
         );
-        let changes = definitions.items.changed_since(&baseline.core.items);
+        let changes = declarations.items.changed_since(&baseline.core.items);
         let then = curios_cert::Filed {
-            definitions: baseline.core,
+            declarations: baseline.core,
             places: baseline.places,
             certification: baseline.certification,
         };
@@ -97,16 +97,16 @@ impl<'a> ErasedOver<'a> {
                 .chain(&changes.inserted)
                 .copied()
                 .collect::<BTreeSet<_>>(),
-            None => definitions.items.places().collect(),
+            None => declarations.items.places().collect(),
         };
         let otherwise = touched
             .iter()
             .copied()
-            .filter(|place| !then.owns(&definitions.items[*place]))
+            .filter(|place| !then.owns(&declarations.items[*place]))
             .collect();
         let mut over = Self {
             baseline,
-            module: definitions,
+            module: declarations,
             changes,
             otherwise,
             touched,
@@ -117,7 +117,7 @@ impl<'a> ErasedOver<'a> {
             visited: curios_core::Visited::default(),
             lost: Vec::new(),
             now: curios_cert::Filed {
-                definitions,
+                declarations,
                 places: baseline.now,
                 certification: baseline.recorded,
             },

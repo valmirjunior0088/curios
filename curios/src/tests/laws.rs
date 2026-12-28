@@ -242,7 +242,7 @@ fn certified(
         .map(|index| {
             let name = named(format!("stated{index}"));
             let stated = program
-                .definitions
+                .declarations
                 .items
                 .iter()
                 .find_map(|item| match item {
@@ -277,7 +277,7 @@ fn certified(
         })
         .collect::<Vec<_>>();
     let names = claims.iter().map(|claim| claim.name).collect::<Vec<_>>();
-    program.definitions.items.extend(
+    program.declarations.items.extend(
         claims
             .into_iter()
             .map(|definition| Item::Def(Box::new(definition))),

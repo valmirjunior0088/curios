@@ -8,7 +8,7 @@ use {
     },
     curios_common::Qualifier,
     curios_core::{
-        Atom, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
+        Atom, Build, Constructors, Declarations, Definition, DefinitionKind, Free, Global,
         GroundSort, InductDecl, InductParam, Intrinsic, Item, Level, Nominal, Nominals, RecItem,
         Telescope, Term, Totality, UniverseContext,
     },
@@ -125,7 +125,7 @@ fn a_unit_in_scope_is_read_as_the_tables_nodes() {
     };
     let constructor = Global::Authored(Qualifier::from(["Family", "case"]));
     let definition = |path, type_| Item::Def(Box::new(member(path, type_, Term::type_ground())));
-    let scope = Definitions {
+    let scope = Declarations {
         items: vec![definition("plain", plain()), family(), group()].into(),
     };
     let classifications =

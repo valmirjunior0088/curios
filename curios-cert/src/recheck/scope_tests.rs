@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::fill,
-    curios_core::{Definitions, Global, Places},
+    curios_core::{Declarations, Global, Places},
     curios_surface::SYNTAX,
 };
 
@@ -18,7 +18,7 @@ fn redeclares(verdicts: &[Refusal], name: &Global) -> bool {
 }
 
 /// What the walk says of `text` over [`JUDGED_ENVIRONMENT`], in scope as a unit no walk filed a record for.
-fn over_the_environment(text: &str) -> Rechecked<Definitions> {
+fn over_the_environment(text: &str) -> Rechecked<Declarations> {
     text_certified_over(text, &already_judged(&judged_environment()).globals())
 }
 
@@ -341,11 +341,11 @@ fn a_registry_entry_mounted_twice_is_a_construction_bug() {
     let unit = core_text_module(&fill!(SHADOWING_FAMILY, domain = "#NatType"));
     let judged = already_judged(&unit);
     let walked = walked(&unit);
-    let places = Places::of(walked.definitions());
+    let places = Places::of(walked.declarations());
     let mut globals = judged.globals();
 
     globals.mount(Filed {
-        definitions: walked.definitions(),
+        declarations: walked.declarations(),
         places: &places,
         certification: walked.certification(),
     });

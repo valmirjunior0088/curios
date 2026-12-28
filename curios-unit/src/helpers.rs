@@ -13,7 +13,7 @@ pub use certifying::certifying_with_helpers;
 use {
     crate::Predecessors,
     curios_common::{Blob, CompilerFault, Mount, Records, grown},
-    curios_core::{Definitions, ItemRun, Places, WithoutItems},
+    curios_core::{Declarations, ItemRun, Places, WithoutItems},
     curios_elab::{
         Ahead, Classifications, Context, Established, Helping, Preceding, elaborate_ahead,
     },
@@ -64,7 +64,7 @@ const WRITTEN: &str = "what a helper is handed is read back as it was written";
 #[curios_archive::archived]
 struct Outlined {
     #[archived_with(WithoutItems)]
-    module: Rc<Definitions>,
+    module: Rc<Declarations>,
 }
 
 /// A module as a helper is handed it: without its items, and each of them.
@@ -74,12 +74,12 @@ struct Module {
 }
 
 impl Module {
-    fn of(definitions: &Definitions) -> Result<Self, String> {
-        let items = &definitions.items;
+    fn of(declarations: &Declarations) -> Result<Self, String> {
+        let items = &declarations.items;
 
         Ok(Self {
             outlined: curios_archive::to_bytes(&Outlined {
-                module: Rc::new(definitions.clone()),
+                module: Rc::new(declarations.clone()),
             })?
             .to_vec(),
             // One the module was restored with is the bytes it was read from, and one it was compiled with is written now.
@@ -93,7 +93,7 @@ impl Module {
         })
     }
 
-    fn restored(&self) -> Result<Definitions, String> {
+    fn restored(&self) -> Result<Declarations, String> {
         let Outlined { module } = curios_archive::from_bytes::<Outlined>(&self.outlined)?;
 
         Rc::unwrap_or_clone(module).with_items(self.items.clone())
@@ -104,7 +104,7 @@ impl Module {
 #[curios_archive::archived]
 struct OutlinedLowered {
     #[archived_with(WithoutItems)]
-    module: Rc<Definitions<Lowered>>,
+    module: Rc<Declarations<Lowered>>,
 }
 
 /// A unit in scope as a helper is handed it: what elaboration reads of one ([`Preceding`]) and nothing else a unit holds, so handing one over decodes no record of it.
@@ -119,7 +119,7 @@ struct Handed {
 
 /// A unit in scope as a helper restored it.
 struct Restored {
-    definitions: Definitions,
+    declarations: Declarations,
     places: Places,
     mounts: Vec<Mount>,
     classifications: Classifications,
@@ -129,7 +129,7 @@ struct Restored {
 impl Handed {
     fn of(preceding: &Preceding<'_>, fixed: bool) -> Result<Self, String> {
         Ok(Self {
-            module: Module::of(preceding.definitions)?,
+            module: Module::of(preceding.declarations)?,
             mounts: curios_archive::to_bytes(&preceding.mounts.to_vec())?.to_vec(),
             classifications: curios_archive::to_bytes(preceding.classifications)?.to_vec(),
             islands: preceding
@@ -141,11 +141,11 @@ impl Handed {
     }
 
     fn restored(&self) -> Result<Restored, String> {
-        let definitions = self.module.restored()?;
+        let declarations = self.module.restored()?;
 
         Ok(Restored {
-            places: Places::of(&definitions),
-            definitions,
+            places: Places::of(&declarations),
+            declarations,
             mounts: curios_archive::from_bytes::<Vec<Mount>>(&self.mounts)?,
             classifications: curios_archive::from_bytes::<Classifications>(&self.classifications)?,
             islands: self
@@ -160,7 +160,7 @@ impl Handed {
 impl Restored {
     fn preceding(&self) -> Preceding<'_> {
         Preceding {
-            definitions: &self.definitions,
+            declarations: &self.declarations,
             places: &self.places,
             mounts: &self.mounts,
             classifications: &self.classifications,
@@ -223,7 +223,7 @@ impl Begun {
         let fixed = self.scope.iter().map(|unit| unit.fixed).collect::<Vec<_>>();
         let OutlinedLowered { module } =
             curios_archive::from_bytes::<OutlinedLowered>(&self.outlined)?;
-        let definitions = Rc::unwrap_or_clone(module).with_items(self.items.clone())?;
+        let declarations = Rc::unwrap_or_clone(module).with_items(self.items.clone())?;
         let mounts = curios_archive::from_bytes::<Vec<Mount>>(&self.mounts)?;
         let minted = Rc::new(Minted::restored(&self.minted, &self.mints)?);
 
@@ -233,7 +233,7 @@ impl Begun {
         elaborate_ahead(
             &mut context,
             &established,
-            &definitions,
+            &declarations,
             &mounts,
             &minted,
             &self.ahead,

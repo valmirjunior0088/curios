@@ -318,7 +318,7 @@ pub fn put_core_text(
         return Ok(None);
     };
     let program = Program {
-        definitions: read.definitions,
+        declarations: read.declarations,
         entrypoint,
     };
     let (rechecked, _) = certify_program(
@@ -340,7 +340,7 @@ pub fn put_core_text(
                 .map(|verdict| Refusal::Certifier {
                     reported: program_refusal(
                         &verdict,
-                        &program.definitions,
+                        &program.declarations,
                         &lexicons,
                         &anchors,
                         syntax,

@@ -5,7 +5,7 @@ use {
     crate::{test_support::filed, *},
     curios_common::Qualifier,
     curios_core::{
-        Applications, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
+        Applications, Build, Constructors, Declarations, Definition, DefinitionKind, Free, Global,
         InductDecl, Intrinsic, Item, Nat, Nominal, Nominals, PartApplications, Subterm, Telescope,
         Term, UniverseContext, Universes,
     },
@@ -13,31 +13,36 @@ use {
     std::{collections::BTreeSet, rc::Rc},
 };
 
-/// Elaborate a whole [`Definitions`] with no cached prefix, then zonk and check it.
-fn elaborate_and_zonk_definitions(
+/// Elaborate a whole [`Declarations`] with no cached prefix, then zonk and check it.
+fn elaborate_and_zonk_declarations(
     context: &mut Context,
-    definitions: &Definitions<Lowered>,
+    declarations: &Declarations<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
-) -> Result<Definitions, Error> {
+) -> Result<Declarations, Error> {
     grown(|| {
-        let places = Places::of(definitions);
-        let suffix = elaborate_definitions_suffix(
+        let places = Places::of(declarations);
+        let suffix = elaborate_declarations_suffix(
             context,
             nothing(),
             None,
-            (definitions, mounts),
+            (declarations, mounts),
             &places,
             minted,
             None,
         )?;
-        let finalized =
-            finalize_and_check(context, suffix.definitions, suffix.whole, None, suffix.held);
+        let finalized = finalize_and_check(
+            context,
+            suffix.declarations,
+            suffix.whole,
+            None,
+            suffix.held,
+        );
         if !suffix.refusals.is_empty() {
             return Err(refused(suffix.refusals, finalized));
         }
 
-        Ok(finalized?.definitions)
+        Ok(finalized?.declarations)
     })
 }
 
@@ -91,15 +96,15 @@ fn def_named(name: Global, type_: Term, body: Lowered) -> Item<Lowered> {
     }))
 }
 
-fn definitions(items: Vec<Item<Lowered>>) -> Definitions<Lowered> {
-    Definitions {
+fn declarations(items: Vec<Item<Lowered>>) -> Declarations<Lowered> {
+    Declarations {
         items: items.into(),
     }
 }
 
 /// Every refusal one elaboration reports: the declarations each was raised in, then what it says.
-fn refusals(context: &mut Context, definitions: &Definitions<Lowered>) -> Vec<String> {
-    match elaborate_and_zonk_definitions(context, definitions, &[], &Rc::default()) {
+fn refusals(context: &mut Context, declarations: &Declarations<Lowered>) -> Vec<String> {
+    match elaborate_and_zonk_declarations(context, declarations, &[], &Rc::default()) {
         Ok(_) => Vec::new(),
         Err(error) => error
             .each()
@@ -120,13 +125,13 @@ fn refusals(context: &mut Context, definitions: &Definitions<Lowered>) -> Vec<St
 
 #[test]
 fn two_independent_refusals_are_both_reported_in_item_order() {
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         def_item("a", nat(), boolean(true)),
         def_item("b", nat(), nat_lit(1)),
         def_item("c", nat(), boolean(false)),
     ]);
 
-    let reports = refusals(&mut context(), &definitions);
+    let reports = refusals(&mut context(), &declarations);
 
     assert_eq!(reports.len(), 2, "{reports:?}");
     assert!(reports[0].starts_with("/a: "), "{reports:?}");
@@ -135,14 +140,14 @@ fn two_independent_refusals_are_both_reported_in_item_order() {
 
 #[test]
 fn a_dependent_of_a_refused_item_is_withheld_and_reports_nothing() {
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         def_item("a", nat(), boolean(true)),
         def_item("b", nat(), mention("a")),
         def_item("c", nat(), mention("b")),
         def_item("d", nat(), nat_lit(1)),
     ]);
 
-    let reports = refusals(&mut context(), &definitions);
+    let reports = refusals(&mut context(), &declarations);
 
     assert_eq!(reports.len(), 1, "{reports:?}");
     assert!(reports[0].starts_with("/a: "), "{reports:?}");
@@ -153,14 +158,14 @@ fn a_dependent_of_a_refused_item_is_withheld_and_reports_nothing() {
 fn a_name_reported_broken_before_elaboration_withholds_its_dependents_from_the_start() {
     let mut context = context();
     context.set_broken(BTreeSet::from([nominal("a")]), BTreeSet::new());
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         def_item("a", nat(), nat_lit(1)),
         def_item("b", nat(), mention("a")),
         def_item("c", nat(), nat_lit(2)),
     ]);
 
     let elaborated =
-        elaborate_and_zonk_definitions(&mut context, &definitions, &[], &Rc::default())
+        elaborate_and_zonk_declarations(&mut context, &declarations, &[], &Rc::default())
             .expect("nothing was refused");
 
     assert_eq!(
@@ -185,13 +190,13 @@ fn a_withheld_declaring_item_takes_its_registry_entry_out_of_the_module() {
         Lowered::type_ground(),
         true,
     );
-    let definitions = definitions(vec![Item::Nominal(Nominals::new(vec![(
+    let declarations = declarations(vec![Item::Nominal(Nominals::new(vec![(
         nominal("T"),
         Nominal::Inductive(entry),
     )]))]);
 
     let elaborated =
-        elaborate_and_zonk_definitions(&mut context, &definitions, &[], &Rc::default())
+        elaborate_and_zonk_declarations(&mut context, &declarations, &[], &Rc::default())
             .expect("nothing was refused");
 
     assert!(elaborated.items.is_empty());
@@ -202,13 +207,13 @@ fn a_withheld_declaring_item_takes_its_registry_entry_out_of_the_module() {
 /// An item elaborates after what it reads, wherever each was written, and is stored after it: the module is put in the one order its items are stored in.
 #[test]
 fn an_item_written_before_what_it_reads_elaborates_and_is_stored_after_it() {
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         def_item("b", nat(), mention("a")),
         def_item("a", nat(), nat_lit(1)),
     ]);
 
     let elaborated =
-        elaborate_and_zonk_definitions(&mut context(), &definitions, &[], &Rc::default())
+        elaborate_and_zonk_declarations(&mut context(), &declarations, &[], &Rc::default())
             .expect("nothing was refused");
 
     assert_eq!(
@@ -225,18 +230,18 @@ fn an_item_written_before_what_it_reads_elaborates_and_is_stored_after_it() {
 #[test]
 fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_are_offered() {
     let crossing = Global::Authored(SYNTAX.eql.lawful.eq.concept.qualifier());
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         def_item("a", nat(), nat_lit(1)),
         def_named(crossing, nat(), nat_lit(2)),
     ]);
 
     let suffix = grown(|| {
-        elaborate_definitions_suffix(
+        elaborate_declarations_suffix(
             &mut context(),
             nothing(),
             None,
-            (&definitions, &[]),
-            &Places::of(&definitions),
+            (&declarations, &[]),
+            &Places::of(&declarations),
             &Rc::default(),
             None,
         )
@@ -252,14 +257,14 @@ fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_ar
 fn two_items_that_read_each_other_elaborate_as_one_recursion() {
     for written in [["a", "b"], ["b", "a"]] {
         let [first, second] = written;
-        let definitions = definitions(vec![
+        let declarations = declarations(vec![
             def_item(first, nat(), mention(second)),
             def_item(second, nat(), mention(first)),
             def_item("c", nat(), mention("a")),
         ]);
 
         let elaborated =
-            elaborate_and_zonk_definitions(&mut context(), &definitions, &[], &Rc::default())
+            elaborate_and_zonk_declarations(&mut context(), &declarations, &[], &Rc::default())
                 .expect("nothing was refused");
         let names = elaborated
             .items
@@ -277,9 +282,9 @@ fn two_items_that_read_each_other_elaborate_as_one_recursion() {
 #[test]
 fn a_refused_item_leaves_no_binding_parked_work_need_or_constraint_behind() {
     let mut context = context();
-    let definitions = definitions(vec![def_item("a", nat(), boolean(true))]);
+    let declarations = declarations(vec![def_item("a", nat(), boolean(true))]);
 
-    elaborate_and_zonk_definitions(&mut context, &definitions, &[], &Rc::default())
+    elaborate_and_zonk_declarations(&mut context, &declarations, &[], &Rc::default())
         .expect_err("refused");
 
     assert!(context.declared_type(&nominal("a")).is_none());
@@ -298,7 +303,7 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
         (proposition, Term::prop()),
         (proof, Term::free_var(&proposition)),
     ];
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         def_item(
             "same",
             Term::func_type(binders.clone(), Term::free_var(&proposition)),
@@ -308,7 +313,7 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
     ]);
 
     let elaborated =
-        elaborate_and_zonk_definitions(&mut context, &definitions, &[], &Rc::default())
+        elaborate_and_zonk_declarations(&mut context, &declarations, &[], &Rc::default())
             .expect("nothing was refused");
 
     let marked = elaborated
@@ -343,13 +348,13 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
 fn a_void_attempt_takes_back_the_written_sites_it_opened() {
     let mut context = context();
     let name = nominal("binds");
-    let definitions = definitions(Vec::new());
+    let declarations = declarations(Vec::new());
 
     let mark = ItemMark::begin(&context);
     context.attempt(&[name]);
     context.enter_item(Some(name));
     context.open_site(Some(0), &nat(), Binding::Slot);
-    mark.void(&mut context, &definitions, &[name]);
+    mark.void(&mut context, &declarations, &[name]);
 
     context.attempt(&[name]);
     context.enter_item(Some(name));
@@ -364,7 +369,7 @@ fn a_void_attempt_takes_back_the_written_sites_it_opened() {
 #[test]
 fn an_undone_attempt_takes_back_what_it_recorded_of_a_definition() {
     let name = nominal("applies");
-    let definitions = definitions(Vec::new());
+    let declarations = declarations(Vec::new());
     let recorded = |context: &mut Context| {
         let part = PartApplications::new(Vec::new(), vec![Some(Vec::new())], Vec::new());
         let mark = ItemMark::begin(context);
@@ -378,7 +383,7 @@ fn an_undone_attempt_takes_back_what_it_recorded_of_a_definition() {
     };
 
     let mut voided = context();
-    recorded(&mut voided).void(&mut voided, &definitions, &[name]);
+    recorded(&mut voided).void(&mut voided, &declarations, &[name]);
     assert_eq!(voided.filed_totality(&name), None);
     assert!(voided.definition_applications(&name).is_none());
 

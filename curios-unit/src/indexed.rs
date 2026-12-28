@@ -4,7 +4,7 @@ use {
     crate::rerun,
     curios_archive::Bytes,
     curios_common::{Blob, Digest, Member, Recorded},
-    curios_core::{Definitions, Global, HeldReads, ItemRun, Read, ReadTable},
+    curios_core::{Declarations, Global, HeldReads, ItemRun, Read, ReadTable},
     curios_elab::{HeldTrace, TraceTable, Traces},
     curios_erase::{AskedItems, AskedTable, HeldAsked},
     curios_lower::PreparedText,
@@ -68,7 +68,7 @@ pub enum Kind {
     Stored(Vec<Blob>),
     /// The elaborated items of `core`, at each place with its digest.
     Items {
-        core: Rc<Definitions>,
+        core: Rc<Declarations>,
         named: Vec<(usize, Digest)>,
     },
     /// Declarations' traces, each with its digest and the name it is filed under.

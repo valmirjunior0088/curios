@@ -1321,7 +1321,7 @@ fn a_member_at_a_siblings_call_is_a_proof_as_the_siblings_signature_says() {
 
         let certified = text_certified(&module);
         let proofs = certified
-            .definitions()
+            .declarations()
             .items
             .iter()
             .flat_map(|item| item.definitions())

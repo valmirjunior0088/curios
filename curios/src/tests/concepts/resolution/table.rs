@@ -310,7 +310,7 @@ fn a_method_called_by_its_path_is_the_projection_off_its_witness() {
         .expect("the fixture type-checks")
         .program;
     let subject = program
-        .definitions
+        .declarations
         .items
         .iter()
         .flat_map(Item::definitions)

@@ -49,14 +49,14 @@ def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) 
     };
 
     for uncached in [false, true] {
-        for (asked, definitions) in [("alone", &alone), ("after the inner pair", &after)] {
+        for (asked, declarations) in [("alone", &alone), ("after the inner pair", &after)] {
             let mut certifier = match uncached {
                 false => Certifier::new(BUDGET),
                 true => Certifier::uncached(BUDGET),
             };
             let verdicts = super::refusals_from(
                 &mut certifier,
-                definitions,
+                declarations,
                 None,
                 &Globals::default(),
                 None,

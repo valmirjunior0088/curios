@@ -7,7 +7,7 @@ use {
     },
     curios_common::{Qualifier, Source},
     curios_core::{
-        Atom, Build, Constructors, Definition, Definitions, Free, Global, GroundSort, InductDecl,
+        Atom, Build, Constructors, Declarations, Definition, Free, Global, GroundSort, InductDecl,
         InductParam, Intrinsic, Item, Level, Nominal, Nominals, Telescope, Term, UniverseContext,
     },
     std::rc::Rc,
@@ -41,7 +41,7 @@ pub fn nat_type() -> Term {
 }
 
 /// A module declaring `/Bit`, beside the `def`s of `beside`, in the order a module is stored in.
-pub fn module(declaration: InductDecl, beside: Vec<Definition>) -> Definitions {
+pub fn module(declaration: InductDecl, beside: Vec<Definition>) -> Declarations {
     let items = [Item::Nominal(Nominals::new(vec![(
         global(&["Bit"]),
         Nominal::Inductive(declaration),
@@ -54,7 +54,7 @@ pub fn module(declaration: InductDecl, beside: Vec<Definition>) -> Definitions {
     )
     .collect::<Vec<_>>();
 
-    Definitions {
+    Declarations {
         items: items.into(),
     }
     .ordered()

@@ -21,7 +21,7 @@ use {
     },
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
-        Binds, Build, Certification, Declared, Definitions, Entrypoint, Free, Global, HeadKey,
+        Binds, Build, Certification, Declarations, Declared, Entrypoint, Free, Global, HeadKey,
         Item, Lexicon, Places, StructDecl, Term, Totality, Unresolved, WitnessKey, WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
@@ -423,17 +423,17 @@ impl Placed {
         })
     }
 
-    /// Complete what the lowering answered of the subject's own declarations with what elaboration established of them: `definitions`, the subject's module or, where it was refused, the declarations that elaborated, each named one's type spelled for each text's reader; and `certification`, where the certifier judged the module, each definition's totality. `scope` and `own` are the units the subject was compiled against and its lowering. A declaration `definitions` holds nothing of — refused, or withheld for reaching one refused — keeps the lowering's facts alone.
+    /// Complete what the lowering answered of the subject's own declarations with what elaboration established of them: `declarations`, the subject's module or, where it was refused, the declarations that elaborated, each named one's type spelled for each text's reader; and `certification`, where the certifier judged the module, each definition's totality. `scope` and `own` are the units the subject was compiled against and its lowering. A declaration `declarations` holds nothing of — refused, or withheld for reaching one refused — keeps the lowering's facts alone.
     pub fn establish(
         &mut self,
         scope: &[&Unit],
         own: &PreparedText,
-        definitions: &Definitions,
+        declarations: &Declarations,
         traces: &Traces,
         certification: Option<&Certification>,
     ) {
         let saying = Saying::over(scope, own);
-        let places = Places::of(definitions);
+        let places = Places::of(declarations);
         let anchors = [own.anchors()];
         // The subject's anchors, then those of the units in its scope: where a structure any of them declares wrote its fields.
         let scoped = std::iter::once(own.anchors())
@@ -501,10 +501,10 @@ impl Placed {
                     Resolved::Field { structure, label } => {
                         let described = saying.described(*structure);
                         let bound = Anchors::field(&scoped, structure, label);
-                        let declared = std::iter::once((definitions, &places))
+                        let declared = std::iter::once((declarations, &places))
                             .chain(saying.scope.iter().map(|unit| (unit.core(), unit.places())))
-                            .find_map(|(definitions, places)| {
-                                declared_field(definitions.struct_decl(places, structure)?, label)
+                            .find_map(|(declarations, places)| {
+                                declared_field(declarations.struct_decl(places, structure)?, label)
                             });
                         written.fields.push(WrittenField {
                             written: at,
@@ -528,7 +528,7 @@ impl Placed {
         if let Some(certification) = certification {
             for (name, described) in &mut self.declarations {
                 if own.declared_as(name).is_some() {
-                    described.totality = told(definitions, &places, certification, name);
+                    described.totality = told(declarations, &places, certification, name);
                 }
             }
         }
@@ -1276,7 +1276,7 @@ pub fn described_entry(
     Ok(Some(spelled(
         asked,
         said,
-        &checked.program.definitions,
+        &checked.program.declarations,
         None,
         &scope,
         Some(&checked.certification),
@@ -2104,20 +2104,20 @@ fn absolute(spellings: &Spellings, global: &Global) -> String {
     })
 }
 
-/// `said` of the declaration `asked` names, with its type spelled for a reader standing at it ([`spelling_at`]), over `definitions`, the module of the unit that declares it, kept under `kept` where it keeps one, and `scope`, and its totality as `certification`, that unit's record, files it. The type is a definition's, or a constructor's as its family's entry makes it, and none where the module holds no definition under the name.
+/// `said` of the declaration `asked` names, with its type spelled for a reader standing at it ([`spelling_at`]), over `declarations`, the module of the unit that declares it, kept under `kept` where it keeps one, and `scope`, and its totality as `certification`, that unit's record, files it. The type is a definition's, or a constructor's as its family's entry makes it, and none where the module holds no definition under the name.
 fn spelled(
     asked: &Global,
     said: Outline,
-    definitions: &Definitions,
+    declarations: &Declarations,
     kept: Option<(&Lexicon, &Places)>,
     scope: &[&Lexicon],
     certification: Option<&Certification>,
 ) -> Described {
     let name = said.name;
-    let spelling = Rc::new(spelling_at(definitions, kept, scope, &SYNTAX, name));
+    let spelling = Rc::new(spelling_at(declarations, kept, scope, &SYNTAX, name));
     let type_ = match kept {
-        Some((_, places)) => declared_type(definitions, places, &name),
-        None => definitions
+        Some((_, places)) => declared_type(declarations, places, &name),
+        None => declarations
             .items
             .iter()
             .find_map(|item| item_type(item, &name)),
@@ -2136,8 +2136,8 @@ fn spelled(
             .or_else(|| asked.qualifier().and_then(|path| adopted(&path.join()))),
         type_: type_.map(|type_| type_.spelled(&spelling).to_string()),
         totality: certification.and_then(|certification| match kept {
-            Some((_, places)) => told(definitions, places, certification, &name),
-            None => definitions
+            Some((_, places)) => told(declarations, places, certification, &name),
+            None => declarations
                 .items
                 .iter()
                 .find_map(|item| item.definition(&name))
@@ -2216,19 +2216,19 @@ fn adopted(asked: &str) -> Option<Stated> {
     })
 }
 
-/// The type `definitions` holds of `name`, read off the one item `places` say holds it ([`item_type`]).
-fn declared_type(definitions: &Definitions, places: &Places, name: &Global) -> Option<Term> {
-    item_type(&definitions.items[places.place(name)?.item()], name)
+/// The type `declarations` holds of `name`, read off the one item `places` say holds it ([`item_type`]).
+fn declared_type(declarations: &Declarations, places: &Places, name: &Global) -> Option<Term> {
+    item_type(&declarations.items[places.place(name)?.item()], name)
 }
 
-/// What a reader is told of the totality of `name`, which the module `definitions` declares at one of `places`, as `certification`, the module's record, says it ([`Certification::told`]). `None` for a name the module holds no definition under.
+/// What a reader is told of the totality of `name`, which the module `declarations` declares at one of `places`, as `certification`, the module's record, says it ([`Certification::told`]). `None` for a name the module holds no definition under.
 fn told(
-    definitions: &Definitions,
+    declarations: &Declarations,
     places: &Places,
     certification: &Certification,
     name: &Global,
 ) -> Option<Totality> {
-    let definition = definitions.items[places.place(name)?.item()].definition(name)?;
+    let definition = declarations.items[places.place(name)?.item()].definition(name)?;
 
     certification.told(&definition)
 }

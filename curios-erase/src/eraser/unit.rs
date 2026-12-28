@@ -132,17 +132,17 @@ pub const ERASE_ITEM: &str = "erase_item";
 pub fn erase_unit(
     certifier: &mut curios_cert::Certifier<'_>,
     scope: Erasures<'_>,
-    definitions: &curios_cert::Accepted<curios_core::Definitions>,
+    declarations: &curios_cert::Accepted<curios_core::Declarations>,
     baseline: Option<ErasedBaseline<'_>>,
     syntax: SyntaxRegistry,
 ) -> Result<ErasedUnit, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
-        let (definitions, certification) =
-            (definitions.as_definitions(), definitions.certification());
-        let over = baseline.map(|baseline| ErasedOver::new(baseline, definitions, scope));
+        let (declarations, certification) =
+            (declarations.as_declarations(), declarations.certification());
+        let over = baseline.map(|baseline| ErasedOver::new(baseline, declarations, scope));
         certifier
-            .read(|reader| erase_items(reader, scope, (definitions, certification), over, syntax))
+            .read(|reader| erase_items(reader, scope, (declarations, certification), over, syntax))
     })
 }
 
@@ -158,7 +158,7 @@ pub fn erase_program(
 ) -> Result<ErasedProgram, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
-        let accepted = (&program.as_program().definitions, program.certification());
+        let accepted = (&program.as_program().declarations, program.certification());
         let (body, type_) = program.entry();
         certifier.read(|reader| {
             let own = erase_items(reader, scope, accepted, None, syntax)?;
@@ -193,13 +193,13 @@ pub fn erase_program(
     })
 }
 
-/// Erase the items of `definitions`, the module its walk accepted beside the record that walk filed, in the order it stores them, each into its forms, but for those `over` keeps the baseline's erased forms of, which are not read. What erasing each item read is kept with the unit ([`AskedItems`]): of the declarations around it, their signatures and bodies through the certifier's reads, of each erased form it read how a name is bound in, and of each erased form its evaluation ran, the form whole.
+/// Erase the items of `declarations`, the module its walk accepted beside the record that walk filed, in the order it stores them, each into its forms, but for those `over` keeps the baseline's erased forms of, which are not read. What erasing each item read is kept with the unit ([`AskedItems`]): of the declarations around it, their signatures and bodies through the certifier's reads, of each erased form it read how a name is bound in, and of each erased form its evaluation ran, the form whole.
 ///
 /// **Over a baseline whose module this one is a version of, the unit begins as the baseline's**, every item standing where the baseline holds it with what its erasure read, and the walk visits the items an edit could reach alone ([`ErasedOver`]); over any other, it is made item by item.
 pub fn erase_items(
     reader: &mut Reader,
     scope: Erasures<'_>,
-    (definitions, certification): (&curios_core::Definitions, &curios_core::Certification),
+    (declarations, certification): (&curios_core::Declarations, &curios_core::Certification),
     mut over: Option<ErasedOver<'_>>,
     syntax: SyntaxRegistry,
 ) -> Result<ErasedUnit, Error> {
@@ -228,12 +228,12 @@ pub fn erase_items(
     }
     let walk = match (&over, &shared) {
         (Some(over), Some(_)) => over.visited().collect::<Vec<_>>(),
-        _ => definitions.items.places().collect(),
+        _ => declarations.items.places().collect(),
     };
     // The first name of each item erased here, whose trace is its own, and every other name such an item declares.
     let (mut made, mut others) = (Vec::new(), Vec::new());
     for place in walk {
-        let item = &definitions.items[place];
+        let item = &declarations.items[place];
         let names = item.declared_names();
         let kept = over.as_mut().and_then(|over| over.keep(place, item, &unit));
         let taken = match kept {

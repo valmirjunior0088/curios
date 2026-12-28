@@ -94,7 +94,7 @@ impl StructDecl {
         at
     }
 
-    /// This declaration with every term hash-consed against `sharing`. See [`Definitions::shared`](crate::Definitions::shared).
+    /// This declaration with every term hash-consed against `sharing`. See [`Declarations::shared`](crate::Declarations::shared).
     pub fn shared(&self, sharing: &Sharing) -> Self {
         self.traverse(&mut sharing.visit())
     }

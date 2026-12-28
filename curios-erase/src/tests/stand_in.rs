@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     crate::*,
-    curios_cert::{Alongside, Globals, certify_definitions},
+    curios_cert::{Alongside, Globals, certify_declarations},
     curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
     curios_surface::SYNTAX,
@@ -47,10 +47,10 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
         ],
         nat_lit(0),
     )
-    .definitions;
+    .declarations;
 
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_definitions(
+    let (rechecked, mut certifier) = certify_declarations(
         &unit,
         DEFAULT_BUDGET,
         None,
@@ -154,13 +154,13 @@ fn needing(bound: &curios_core::Term) -> curios_core::Item {
 /// What erasing the last of `items` charges, and what reducing `bound` alone does, in budget units. `Top` is declared beside `items`.
 fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u64) {
     let unit = curios_core::test_support::declaring(
-        module(items, nat_lit(0)).definitions,
+        module(items, nat_lit(0)).declarations,
         [(nominal("Top"), top_induct())],
         [],
         [],
     );
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_definitions(
+    let (rechecked, mut certifier) = certify_declarations(
         &unit,
         DEFAULT_BUDGET,
         None,
@@ -325,8 +325,8 @@ fn a_binder_at_a_number_beside_its_proof_states_a_number() {
         curios_core::Term::func([(f, bounded)], nat_lit(1)),
     );
     let mut program = module(vec![hold], nat_lit(0));
-    program.definitions = curios_core::test_support::declaring(
-        program.definitions,
+    program.declarations = curios_core::test_support::declaring(
+        program.declarations,
         [(nominal("Top"), top_induct())],
         [],
         [],
@@ -385,8 +385,8 @@ fn stand_in(
         items,
         curios_core::Term::apply(reference("need"), [witness]),
     );
-    program.definitions = curios_core::test_support::declaring(
-        program.definitions,
+    program.declarations = curios_core::test_support::declaring(
+        program.declarations,
         [(nominal("Top"), top_induct())],
         [],
         [],

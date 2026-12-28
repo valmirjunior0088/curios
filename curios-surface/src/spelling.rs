@@ -14,10 +14,10 @@ use {
     curios_abi::StdioCodes,
     curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, recurse},
     curios_core::{
-        Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Foreign,
-        Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon,
-        Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, Sort, StructDecl,
-        Subterm, Symbols, Term, UniverseError, Universes, WitnessKey, suffixes_of,
+        Arity, Atom, Bound, Build, Cursor, Declarations, Definition, DefinitionKind, Entry,
+        Foreign, Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level,
+        Lexicon, Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, Sort,
+        StructDecl, Subterm, Symbols, Term, UniverseError, Universes, WitnessKey, suffixes_of,
         through_propositions_alone,
     },
     curios_num::{Binary, Floating, Integer, Natural},
@@ -117,12 +117,12 @@ impl FormScope {
     /// The scope of a text read over `units` under `syntax`: every entry their items hold.
     pub fn over<'d>(
         syntax: SyntaxRegistry,
-        units: impl IntoIterator<Item = &'d Definitions>,
+        units: impl IntoIterator<Item = &'d Declarations>,
     ) -> Self {
         let mut entries = HashMap::new();
         for item in units
             .into_iter()
-            .flat_map(|definitions| definitions.items.iter())
+            .flat_map(|declarations| declarations.items.iter())
         {
             if let Item::Nominal(nominals) = item {
                 for (name, entry) in nominals.entries() {
@@ -647,14 +647,14 @@ impl Spelling {
         self
     }
 
-    /// How a certifier refusal of `definitions` is written: as Curios/Core proper ([`Spelling::core_text`]), a refusal being read about the compiler, with globals shortened against the lexicons of its unit and of `scope` (axis (b)), a nominal family's implicit parameters marked (axis (d)), a text and a character as the literal each stands for (axis (f)) — and every universe shown, unlike an elaboration diagnostic, since a certifier refusal is often about the universes.
+    /// How a certifier refusal of `declarations` is written: as Curios/Core proper ([`Spelling::core_text`]), a refusal being read about the compiler, with globals shortened against the lexicons of its unit and of `scope` (axis (b)), a nominal family's implicit parameters marked (axis (d)), a text and a character as the literal each stands for (axis (f)) — and every universe shown, unlike an elaboration diagnostic, since a certifier refusal is often about the universes.
     pub fn for_refusal(
-        definitions: &Definitions,
+        declarations: &Declarations,
         scope: &[&Lexicon],
         syntax: &SyntaxRegistry,
     ) -> Self {
         // A module carries only its own declarations, so the spelling is told what its environment put in scope, which each unit in scope says by the lexicon it keeps.
-        let own = definitions.lexicon();
+        let own = declarations.lexicon();
 
         Self::core_text(syntax)
             .with_lexicons(&own, scope)
@@ -1999,10 +1999,10 @@ impl FaithfulUniverse for UniverseError {
     }
 }
 
-impl<T: Printable> Spellable for Definitions<T> {}
+impl<T: Printable> Spellable for Declarations<T> {}
 
 /// A module's dump is Curios/Core proper.
-impl Faithful for Definitions {
+impl Faithful for Declarations {
     fn faithful(&self, syntax: &SyntaxRegistry) -> Spelled<'_, Self> {
         Spelled::new(self, &Rc::new(Spelling::core_text(syntax)))
     }
@@ -2095,7 +2095,7 @@ fn universe_error_written(error: &UniverseError, level: impl Fn(&Level) -> Strin
     }
 }
 
-impl<T: Printable> fmt::Display for Spelled<'_, Definitions<T>> {
+impl<T: Printable> fmt::Display for Spelled<'_, Declarations<T>> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let items = print_items(self.value(), formatter, self.spelling())?;
         if items > 0 {
@@ -2110,7 +2110,7 @@ impl<T: Printable> fmt::Display for Spelled<'_, Definitions<T>> {
 impl<T: Printable> fmt::Display for Spelled<'_, Program<T>> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (program, spelling) = (self.value(), self.spelling());
-        if print_items(&program.definitions, formatter, spelling)? > 0 {
+        if print_items(&program.declarations, formatter, spelling)? > 0 {
             formatter.write_str("\n\n")?;
         }
         let printer = match spelling.writes_whole() {
@@ -2143,7 +2143,7 @@ fn entry_written<T: Printable, D: Rendered>(
     }
 }
 
-impl Spelled<'_, Definitions> {
+impl Spelled<'_, Declarations> {
     /// The tree of Curios/Core these definitions are written whole as, which [`to_core`](crate::to_core) reads with no parse between: the print is the reader's inverse by its type, since the tree holds no form the reader does not read.
     pub fn written(&self) -> CoreFile {
         let spelling = Rc::new((**self.spelling()).clone().written_whole());
@@ -2183,7 +2183,7 @@ impl Notation for Spelling {
 
 /// The items, one per declaration, each as Curios/Core declares it and a blank line apart, answering how many it wrote — built and printed one item at a time by *iterating* the flat items (never re-folding into a nested term), so `wonder --stage core` stays O(N) and never builds the nested term a deep module overflows on. A definition a `foreign` row implies is written nowhere where it is the one the row makes, which a reader makes again where it reads the row.
 fn print_items<T: Printable>(
-    definitions: &Definitions<T>,
+    declarations: &Declarations<T>,
     formatter: &mut fmt::Formatter<'_>,
     spelling: &Rc<Spelling>,
 ) -> Result<usize, fmt::Error> {
@@ -2197,13 +2197,13 @@ fn print_items<T: Printable>(
         write_printer(printer, formatter, spelling)
     };
     match spelling.writes_whole() {
-        true => items_written::<T, CoreText>(definitions, spelling, |item| {
+        true => items_written::<T, CoreText>(declarations, spelling, |item| {
             write(
                 formatter,
                 print_core_item(item, FlatMatch::DEFAULT, spelling.sys),
             )
         })?,
-        false => items_written::<T, Shown>(definitions, spelling, |item| {
+        false => items_written::<T, Shown>(declarations, spelling, |item| {
             write(
                 formatter,
                 print_shown_item(item, shown_options(spelling), spelling.sys),
@@ -2214,9 +2214,9 @@ fn print_items<T: Printable>(
     Ok(written)
 }
 
-/// Each item of `definitions` as `spelling` writes it, in a tree of the dialect `D`, handed to `each` as it is built.
+/// Each item of `declarations` as `spelling` writes it, in a tree of the dialect `D`, handed to `each` as it is built.
 fn items_written<T: Printable, D: Rendered>(
-    definitions: &Definitions<T>,
+    declarations: &Declarations<T>,
     spelling: &Rc<Spelling>,
     mut each: impl FnMut(CoreItem<D>) -> fmt::Result,
 ) -> fmt::Result {
@@ -2224,7 +2224,7 @@ fn items_written<T: Printable, D: Rendered>(
         Some(only) => item.declared_names().iter().any(|name| only.contains(name)),
         None => true,
     };
-    for item in definitions.items.iter().filter(|item| written(item)) {
+    for item in declarations.items.iter().filter(|item| written(item)) {
         match item {
             Item::Def(definition) => {
                 if let Some(test) = test_declared(definition, spelling) {

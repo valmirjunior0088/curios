@@ -1,4 +1,4 @@
-//! The order a module's items are stored in: each item at its depth, one more than the deepest item of the module it reaches, and among items of one depth by its first name ([`Definitions::ordered`]), so every item after the items it reaches.
+//! The order a unit's declarations are stored in: each item at its depth, one more than the deepest item of the unit it reaches, and among items of one depth by its first name ([`Declarations::ordered`]), so every item after the items it reaches.
 //!
 //! **An item's place is a facet of what it reaches.** Its key, its depth with its name, is read off the keys of what it reaches, so a unit compiled over a baseline gives the order again from the items it made: each takes the depth what it reaches gives it, and an item whose depth moves passes the change on to the items that reach it, in increasing depth, stopping where a depth comes out as it was ([`Order::revised`]). Only an item whose key moved is placed again; every other stands where the baseline holds it.
 //!
@@ -6,13 +6,13 @@
 //!
 //! **Stored with each name written once.** An item reaches the few names its neighbours do, so the stored form holds a table of the names, each once, and each item holds places in it ([`OrderTable`]), as a unit's traces do.
 //!
-//! **A cycle has no depth.** The elaborator refuses declarations that reach one another before a module is ordered, so a module the order is given to holds none; one handed in anyway is broken at the least-named item left, placed at the depth of what it reaches that has one, and a revision that meets one leaves the module to be ordered whole.
+//! **A cycle has no depth.** The elaborator refuses declarations that reach one another before a unit is ordered, so a unit the order is given to holds none; one handed in anyway is broken at the least-named item left, placed at the depth of what it reaches that has one, and a revision that meets one leaves the unit to be ordered whole.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    crate::{Arranged, Definitions, Global, Item, Items, Places},
+    crate::{Arranged, Declarations, Global, Item, Items, Places},
     curios_common::{Persistent, Sorted},
     std::{
         borrow::Borrow,
@@ -23,14 +23,14 @@ use {
     },
 };
 
-/// What one item reaches of its module's names, and the depth that gives it: one more than the deepest item that declares one of them, zero where it reaches none.
+/// What one item reaches of its unit's names, and the depth that gives it: one more than the deepest item that declares one of them, zero where it reaches none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reach {
     pub depth: u32,
     pub names: Vec<Global>,
 }
 
-/// Where each item of a module stands in the order it is stored in, by the item's first name: what it reaches and its depth ([`Reach`]). Made where a module is ordered whole ([`Definitions::in_order`]) and revised by a recompile ([`Order::revised`]); a unit keeps it in its elaborator's record.
+/// Where each item of a unit stands in the order it is stored in, by the item's first name: what it reaches and its depth ([`Reach`]). Made where a unit is ordered whole ([`Declarations::in_order`]) and revised by a recompile ([`Order::revised`]); a unit keeps it in its elaborator's record.
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct Order {
@@ -53,7 +53,7 @@ impl PartialEq for Order {
 
 impl Eq for Order {}
 
-/// What [`Order::revised`] makes of a module compiled over a baseline: its items in the order, where it holds each name where the baseline's places were handed on and no item had to be placed apart again, and the order.
+/// What [`Order::revised`] makes of a unit compiled over a baseline: its items in the order, where it holds each name where the baseline's places were handed on and no item had to be placed apart again, and the order.
 pub struct Revised {
     pub items: Items,
     pub places: Option<Places>,
@@ -61,7 +61,7 @@ pub struct Revised {
 }
 
 impl Order {
-    /// What the item declaring `first` first reaches, and its depth, where the module holds one.
+    /// What the item declaring `first` first reaches, and its depth, where the unit holds one.
     pub fn reach(&self, first: &Global) -> Option<&Reach> {
         self.items.get(first).map(Rc::as_ref)
     }
@@ -99,14 +99,14 @@ impl Order {
         })
     }
 
-    /// The order of a module made of `baseline`, the module this is the order of, whose names `places` holds: each item of `made` in place of the baseline's items that declare one of its names, every name of `dropped` taken away, and every other item the baseline's own.
+    /// The order of a unit made of `baseline`, the unit this is the order of, whose names `places` holds: each item of `made` in place of the baseline's items that declare one of its names, every name of `dropped` taken away, and every other item the baseline's own.
     ///
-    /// **Given again from what was made.** Each item made takes the depth what it reaches gives it, and an item whose depth moves passes the change on to the items that reach it, in increasing depth, stopping where a depth comes out as it was. An item made at the key the baseline's item of its first name held stands where that one stood; an item made at another key, and a kept one whose depth moved, is placed after the item whose key comes before its own, in key order, and every other item stands where the baseline holds it, read no more than it was. Where no place is left between two items, the module's items are placed apart again in the order, and where it holds each name is left to be made.
+    /// **Given again from what was made.** Each item made takes the depth what it reaches gives it, and an item whose depth moves passes the change on to the items that reach it, in increasing depth, stopping where a depth comes out as it was. An item made at the key the baseline's item of its first name held stands where that one stood; an item made at another key, and a kept one whose depth moved, is placed after the item whose key comes before its own, in key order, and every other item stands where the baseline holds it, read no more than it was. Where no place is left between two items, the unit's declarations are placed apart again in the order, and where it holds each name is left to be made.
     ///
-    /// `None` where an item made declares no name, the baseline holds an item this order does not place, an item taken out declares a name neither made nor dropped, a kept item reaches a name taken away, or the items reach one another: the module is then ordered whole ([`Definitions::in_order`]).
+    /// `None` where an item made declares no name, the baseline holds an item this order does not place, an item taken out declares a name neither made nor dropped, a kept item reaches a name taken away, or the items reach one another: the unit is then ordered whole ([`Declarations::in_order`]).
     pub fn revised(
         &self,
-        baseline: &Definitions,
+        baseline: &Declarations,
         places: &Places,
         made: &[Item],
         dropped: &BTreeSet<Global>,
@@ -138,7 +138,7 @@ impl Order {
         }) {
             return None;
         }
-        // The first name of the item that declares `name` in the module made, and the names the item first named `first` declares.
+        // The first name of the item that declares `name` in the unit made, and the names the item first named `first` declares.
         let owner = |name: &Global| -> Option<Global> {
             if let Some(first) = made_owner.get(name) {
                 return Some(*first);
@@ -225,7 +225,7 @@ impl Order {
                 .map(|reached| reached.depth + 1)
                 .max()
                 .unwrap_or(0);
-            // A depth past the module's size is a cycle, which no recompile resolves alone.
+            // A depth past the unit's size is a cycle, which no recompile resolves alone.
             if depth > deepest {
                 return None;
             }
@@ -280,7 +280,7 @@ impl Order {
         })
     }
 
-    /// The items of the module `edit` made of the baseline's, in this order: each item made placed at its key, each kept item whose depth moved placed again, every item taken out taken away, and every other where the baseline holds it. With where the module holds each name, where the baseline's places were a version's. `None` where no place is left between two items.
+    /// The declarations of the unit `edit` made of the baseline's, in this order: each item made placed at its key, each kept item whose depth moved placed again, every item taken out taken away, and every other where the baseline holds it. With where the unit holds each name, where the baseline's places were a version's. `None` where no place is left between two items.
     fn place(&self, edit: &Edit<'_>) -> Option<(Items, Option<Places>)> {
         let Edit {
             held,
@@ -361,7 +361,7 @@ impl Order {
         Some((items, placing))
     }
 
-    /// The items of the module `edit` made of the baseline's, in this order, placed apart again: each item made in hand, and every other the baseline's own, read no more than it was. Where the module holds each name is left to be made.
+    /// The declarations of the unit `edit` made of the baseline's, in this order, placed apart again: each item made in hand, and every other the baseline's own, read no more than it was. Where the unit holds each name is left to be made.
     fn arrange(&self, edit: &Edit<'_>) -> (Items, Option<Places>) {
         let Edit {
             held,
@@ -471,7 +471,7 @@ impl curios_archive::Proxy<Sorted<Global, Rc<Reach>>> for OrderTabling {
     }
 }
 
-/// What a revision made of a baseline's module, as placing its items reads it: the baseline's items and where it holds each name, the items made by their first names, the baseline's items taken out by theirs with the depth each had, and the kept items whose depth moved.
+/// What a revision made of a baseline's unit, as placing its items reads it: the baseline's items and where it holds each name, the items made by their first names, the baseline's items taken out by theirs with the depth each had, and the kept items whose depth moved.
 struct Edit<'e> {
     held: &'e Items,
     places: &'e Places,
@@ -515,17 +515,17 @@ fn unread(
     }
 }
 
-impl Definitions {
-    /// This module with its items in the order a unit is stored in: each item at its depth, one more than the deepest item it [reaches](Item::reaches), and among items of one depth, the one whose first declared name is least.
+impl Declarations {
+    /// These declarations in the order a unit is stored in: each item at its depth, one more than the deepest item it [reaches](Item::reaches), and among items of one depth, the one whose first declared name is least.
     ///
-    /// The order is a function of what the items declare and name, and of nowhere they were written: a unit holds the same module wherever its declarations sit in its sources, and whether it was compiled whole or over a baseline. It is given once, where a module is made, and every walk after that takes the items as they come: the certifier, which refuses a name an item reaches before it is defined, erasure, and a program's link.
+    /// The order is a function of what the items declare and name, and of nowhere they were written: a unit holds the same list wherever its declarations sit in its sources, and whether it was compiled whole or over a baseline. It is given once, where a unit is made, and every walk after that takes the items as they come: the certifier, which refuses a name an item reaches before it is defined, erasure, and a program's link.
     ///
     /// Items that reach one another have no depth. The least-named of what is left then takes the depth of what it reaches that has one, so the walk ends, and the certifier refuses the name it finds unbound.
     pub fn ordered(self) -> Self {
         self.in_order().0
     }
 
-    /// [`Definitions::ordered`], with the order it puts the items in: what each reaches and its depth.
+    /// [`Declarations::ordered`], with the order it puts the items in: what each reaches and its depth.
     pub fn in_order(mut self) -> (Self, Order) {
         let items = mem::take(&mut self.items).into_iter().collect::<Vec<_>>();
         let count = items.len();

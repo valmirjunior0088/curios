@@ -4,7 +4,7 @@ use {
     super::*,
     crate::{test_support::*, tests::test_support::*, *},
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
-    curios_cert::{Alongside, certify_definitions},
+    curios_cert::{Alongside, certify_declarations},
     curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{
         Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
@@ -742,7 +742,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 .spellings(&predecessors.text()),
         );
         let reading = Reading {
-            definitions: std.core(),
+            declarations: std.core(),
             kept: None,
             scope: &lexicons,
             syntax: &SYNTAX,
@@ -975,7 +975,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
         }
 
         // The certifier's own walk: a declaration the source wrote stands on the verdict filed with the archive, and each one written beside it is judged.
-        let finished = &recompiled.definitions;
+        let finished = &recompiled.declarations;
         let places = recompiled
             .recompiled
             .as_ref()
@@ -983,7 +983,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .unwrap_or_else(|| Places::of(finished));
         let globals = crate::globals_after(predecessors, &[false]);
         let judging = Judging::default();
-        let (judged, _) = certify_definitions(
+        let (judged, _) = certify_declarations(
             finished,
             judging.budget,
             judging.hearing(&SYNTAX),
@@ -1065,7 +1065,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
         // An item the certifier states otherwise than elaboration did is judged at every recompile, and no record answers for it ([`curios_cert::Filed::owns`]). Asked of what this walk judged, which it holds both ways.
         match judged.accepted() {
             Some(accepted) => {
-                let stated = &accepted.as_definitions().items;
+                let stated = &accepted.as_declarations().items;
                 let otherwise = finished
                     .items
                     .places()
@@ -1157,7 +1157,7 @@ fn a_declaration_elaborates_alike_with_no_answer_kept(part: usize) {
                 Ok(again) => {
                     let apart = differences(
                         (std.core(), std.traces()),
-                        (&again.definitions, &again.traces),
+                        (&again.declarations, &again.traces),
                         names,
                     );
                     alike += usize::from(apart.is_empty());

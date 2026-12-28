@@ -4,7 +4,7 @@ use {
     crate::test_support::*,
     crate::*,
     curios_abi::test_report,
-    curios_cert::{Alongside, Globals, certify_definitions, certify_program},
+    curios_cert::{Alongside, Globals, certify_declarations, certify_program},
     curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
@@ -12,11 +12,11 @@ use {
 };
 
 /// What certifying `unit` with nothing in scope records: what a part of the unit is digested under, by an erasure over it and by one of it.
-fn certified(unit: &curios_core::Definitions) -> curios_core::Certification {
+fn certified(unit: &curios_core::Declarations) -> curios_core::Certification {
     let globals = Globals::default();
 
     accepted(
-        certify_definitions(
+        certify_declarations(
             unit,
             DEFAULT_BUDGET,
             None,
@@ -32,11 +32,11 @@ fn certified(unit: &curios_core::Definitions) -> curios_core::Certification {
 
 /// [`erase_alone`] over `baseline`.
 fn erase_over(
-    unit: &curios_core::Definitions,
+    unit: &curios_core::Declarations,
     baseline: ErasedBaseline<'_>,
 ) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_definitions(
+    let (rechecked, mut certifier) = certify_declarations(
         unit,
         DEFAULT_BUDGET,
         None,
@@ -231,7 +231,7 @@ fn a_bound_value_is_computed_where_it_is_written() {
 }
 
 /// A unit of `step`, a function adding `by` to its argument, and `stepped`, which is `step(4)`, with the unit erased whole.
-fn stepping(by: usize) -> (curios_core::Definitions, ErasedUnit) {
+fn stepping(by: usize) -> (curios_core::Declarations, ErasedUnit) {
     let n = fresh(Some("n"));
     let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
     let unit = module(
@@ -255,7 +255,7 @@ fn stepping(by: usize) -> (curios_core::Definitions, ErasedUnit) {
         ],
         nat_lit(0),
     )
-    .definitions;
+    .declarations;
     let erased = erase_alone(&unit).expect("the unit erases whole");
 
     (unit, erased)
@@ -338,7 +338,7 @@ fn a_computed_value_is_kept_where_what_it_ran_was_erased_again_to_what_it_was() 
 }
 
 /// A unit of two definitions, `callee` and `caller`, which is `callee` by name, and the same unit erased whole.
-fn calling(callee: usize) -> (curios_core::Definitions, ErasedUnit) {
+fn calling(callee: usize) -> (curios_core::Declarations, ErasedUnit) {
     let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
     let unit = module(
         vec![
@@ -347,7 +347,7 @@ fn calling(callee: usize) -> (curios_core::Definitions, ErasedUnit) {
         ],
         nat_lit(0),
     )
-    .definitions;
+    .declarations;
     let erased = erase_alone(&unit).expect("the unit erases whole");
 
     (unit, erased)
@@ -374,7 +374,7 @@ fn a_unit_erased_over_a_baseline_erases_what_it_holds_otherwise_and_no_other() {
             ],
             nat_lit(0),
         )
-        .definitions
+        .declarations
     };
 
     let before = unit(1, 2);
@@ -480,9 +480,9 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
         ],
         nat_lit(0),
     )
-    .definitions;
+    .declarations;
     before.items = before.items.version();
-    let (rechecked, mut certifier) = certify_definitions(
+    let (rechecked, mut certifier) = certify_declarations(
         &before,
         DEFAULT_BUDGET,
         None,
@@ -504,14 +504,14 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
         .replace(places[1], item("middle", reference("callee")));
     let now = curios_core::Places::of(&edited);
     let whole = erase_alone(&edited).expect("the unit erases whole");
-    let (rechecked, mut certifier) = certify_definitions(
+    let (rechecked, mut certifier) = certify_declarations(
         &edited,
         DEFAULT_BUDGET,
         None,
         &globals,
         Some(curios_cert::CertifiedBaseline {
             baseline: curios_cert::Filed {
-                definitions: &before,
+                declarations: &before,
                 places: &then,
                 certification: &certification,
             },
@@ -521,7 +521,7 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
     );
     let later = accepted(rechecked);
     let changes = later
-        .as_definitions()
+        .as_declarations()
         .items
         .changed_since(&before.items)
         .expect("the unit is a version of its baseline's");
@@ -710,7 +710,7 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
     let globals = Globals::default();
     let (mut before, _) = calling(1);
     before.items = before.items.version();
-    let (rechecked, mut certifier) = certify_definitions(
+    let (rechecked, mut certifier) = certify_declarations(
         &before,
         DEFAULT_BUDGET,
         None,
@@ -726,14 +726,14 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
     let noted = noting_caller(&recorded);
 
     for (certification, kept) in [(&noted, false), (&recorded, true)] {
-        let (rechecked, mut certifier) = certify_definitions(
+        let (rechecked, mut certifier) = certify_declarations(
             &before,
             DEFAULT_BUDGET,
             None,
             &globals,
             Some(curios_cert::CertifiedBaseline {
                 baseline: curios_cert::Filed {
-                    definitions: &before,
+                    declarations: &before,
                     places: &places,
                     certification: &recorded,
                 },
@@ -743,7 +743,7 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
         );
         let later = accepted(rechecked);
         let changes = later
-            .as_definitions()
+            .as_declarations()
             .items
             .changed_since(&before.items)
             .expect("the unit is a version of its baseline's");

@@ -33,7 +33,7 @@ use {
     },
     curios_common::{Candidates, CompilerFault, part_bytes, recurse},
     curios_core::{
-        Abroad, CalleeId, Definitions, Global, Item, Mention, Nominal, Place, Places, ReadItem,
+        Abroad, CalleeId, Declarations, Global, Item, Mention, Nominal, Place, Places, ReadItem,
         Storable, Term, Trace, WitnessOrigin,
     },
     curios_surface::{Lowered, Minted},
@@ -111,7 +111,7 @@ struct Needed {
 /// The baseline a unit is compiled over, as its walk reads it: an earlier text of the unit as it elaborated, what each of its declarations asked, and what the new text's lowering made again of it.
 #[derive(Clone, Copy)]
 pub struct Over<'a> {
-    pub baseline: &'a Definitions,
+    pub baseline: &'a Declarations,
     pub places: &'a Places,
     pub traces: &'a Traces,
     /// What the baseline's lowering recorded of each of its declarations: the module each is declared in.
@@ -246,10 +246,10 @@ struct Reached {
 
 /// The walk over one unit's declarations.
 pub struct Demand<'a> {
-    definitions: &'a Definitions<Lowered>,
-    /// The names `definitions` declares as witnesses, read off its items once for every question the walk asks of one.
+    declarations: &'a Declarations<Lowered>,
+    /// The names `declarations` declares as witnesses, read off its items once for every question the walk asks of one.
     witnesses: BTreeSet<Global>,
-    /// Where `definitions` holds each name.
+    /// Where `declarations` holds each name.
     places: &'a Places,
     /// Which of them are one recursion, by which a name is asked for.
     recursions: Recursions<'a>,
@@ -343,9 +343,9 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// The walk over `definitions`, which holds each name where `places` says: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
+    /// The walk over `declarations`, which holds each name where `places` says: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
     pub fn new(
-        definitions: &'a Definitions<Lowered>,
+        declarations: &'a Declarations<Lowered>,
         places: &'a Places,
         poison: Poison,
         survivors: Survivors,
@@ -354,7 +354,7 @@ impl<'a> Demand<'a> {
         let mut held = BTreeMap::new();
         if over.is_none() {
             held.extend(
-                definitions
+                declarations
                     .items
                     .places()
                     .map(|declaration| (declaration, Held::PENDING)),
@@ -362,10 +362,10 @@ impl<'a> Demand<'a> {
         }
 
         Self {
-            definitions,
-            witnesses: definitions.witnesses().into_iter().collect(),
+            declarations,
+            witnesses: declarations.witnesses().into_iter().collect(),
             places,
-            recursions: Recursions::new(definitions, places, over),
+            recursions: Recursions::new(declarations, places, over),
             shown: OnceCell::new(),
             holds: held.len(),
             held,
@@ -398,11 +398,11 @@ impl<'a> Demand<'a> {
 
     /// The items of every declaration the walk holds, in the order the declarations are written: whose concepts the context registers and whose witnesses it declares, before anything is asked for.
     pub fn held_items(&self) -> impl Iterator<Item = &'a Item<Lowered>> + '_ {
-        let definitions = self.definitions;
+        let declarations = self.declarations;
 
         self.in_written_order()
             .into_iter()
-            .map(move |declaration| &definitions.items[declaration])
+            .map(move |declaration| &declarations.items[declaration])
     }
 
     /// Every name of a declaration the walk holds: the ones not finished when the walk begins.
@@ -827,7 +827,7 @@ impl<'a> Demand<'a> {
             });
         // Where the vocabulary was reached, every declaration is held, as a walk over no baseline holds it, and the baseline answers for each from where the walk keeps it.
         if self.vocabulary_reached {
-            for declaration in self.definitions.items.places() {
+            for declaration in self.declarations.items.places() {
                 self.hold(self.recursions.leader(declaration));
             }
         } else {
@@ -1122,7 +1122,7 @@ impl<'a> Demand<'a> {
         self.poison.declare(&names);
         // The report is the first member's in source order, and placed at its name, as any report with no position of its own is.
         if members.iter().min() == Some(&leader) {
-            let definitions = self.definitions;
+            let declarations = self.declarations;
             // From this member round, so the lines follow the cycle whichever of it was asked for first.
             let first = members
                 .iter()
@@ -1139,11 +1139,11 @@ impl<'a> Demand<'a> {
                 .flat_map(|member| self.recursions.members(*member))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
-                .map(|member| &definitions.items[member])
+                .map(|member| &declarations.items[member])
                 .filter(|item| needs.iter().any(|need| need.names(item)))
                 .collect::<Vec<_>>();
             let error = Error::declaration_cycle(&members, needs)
-                .in_declaration(definitions.items[leader].declared_names());
+                .in_declaration(declarations.items[leader].declared_names());
             self.survivors.refuse(context, ItemStamp(leader), error);
         }
     }
@@ -1301,7 +1301,7 @@ impl<'a> Demand<'a> {
 
                 Some(need(name, why))
             });
-            mark.void(context, self.definitions, &names);
+            mark.void(context, self.declarations, &names);
             if let Some(told) = told {
                 return told;
             }
@@ -1599,7 +1599,7 @@ impl<'a> Demand<'a> {
             .recursions
             .members(declaration)
             .into_iter()
-            .map(|member| lowered_digest(self.definitions, member))
+            .map(|member| lowered_digest(self.declarations, member))
             .collect::<Result<Vec<_>, _>>()
         else {
             return false;
@@ -1844,7 +1844,7 @@ impl<'a> Demand<'a> {
                         Err(error) => CameTo::Refused(error),
                     };
                     if turns.give_way(context, came) {
-                        mark.void(context, self.definitions, &names);
+                        mark.void(context, self.declarations, &names);
                         continue;
                     }
 
@@ -1882,13 +1882,13 @@ impl<'a> Demand<'a> {
         // Cut short anywhere, it was answered from there on as one that may do nothing more, whatever it read.
         if context.is_cut_short() {
             sample!(DEMAND_OVERTAKEN, 1u64);
-            mark.void(context, self.definitions, names);
+            mark.void(context, self.declarations, names);
 
             return Err(Void::Overtaken);
         }
         if let Some(first) = first {
             sample!(DEMAND_VOID, needs.len());
-            mark.void(context, self.definitions, names);
+            mark.void(context, self.declarations, names);
 
             return Err(Void::Needs(Needed {
                 first,

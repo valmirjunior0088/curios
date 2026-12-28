@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_common::fill,
-    curios_core::{DEFAULT_BUDGET, Definitions},
+    curios_core::{DEFAULT_BUDGET, Declarations},
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
     std::fs,
@@ -59,7 +59,7 @@ fn a_standing_files_declaration_is_lowered_again_where_another_files_edit_moves_
         [directory.join("a.crs")],
         "the import nothing reads is reported in the file it is written in"
     );
-    assert_definitions_agree(whole.core(), incremental.core());
+    assert_declarations_agree(whole.core(), incremental.core());
     assert_stored_alike(&whole, &incremental);
 }
 
@@ -229,7 +229,7 @@ fn a_dependency_respelled_under_its_signature_redoes_what_unfolded_it_and_no_oth
     );
     assert!(reuses_body(&baseline, &incremental, "bound"));
     assert!(reuses_body(&baseline, &incremental, "unrelated"));
-    assert_definitions_agree(whole.core(), incremental.core());
+    assert_declarations_agree(whole.core(), incremental.core());
     assert_stored_alike(&whole, &incremental);
 }
 
@@ -248,7 +248,7 @@ fn a_dependency_whose_signature_moved_redoes_what_read_it() {
     assert!(!reuses_body(&baseline, &incremental, "two"));
     assert!(reuses_body(&baseline, &incremental, "bound"));
     assert!(reuses_body(&baseline, &incremental, "unrelated"));
-    assert_definitions_agree(whole.core(), incremental.core());
+    assert_declarations_agree(whole.core(), incremental.core());
     assert_stored_alike(&whole, &incremental);
 }
 
@@ -264,7 +264,7 @@ fn a_dependency_that_gained_a_declaration_redoes_nothing_of_its_dependent() {
             "{name} was elaborated again"
         );
     }
-    assert_definitions_agree(whole.core(), incremental.core());
+    assert_declarations_agree(whole.core(), incremental.core());
     assert_stored_alike(&whole, &incremental);
 }
 
@@ -346,15 +346,15 @@ pub induct Knot: pub Type
 end
 ";
 
-/// `definitions`, elaborated already, put to the certifier alone with the prelude and then `units` in scope.
-fn certified_after(definitions: &Definitions, units: &[&Unit]) -> Vec<curios_cert::Refusal> {
+/// `declarations`, elaborated already, put to the certifier alone with the prelude and then `units` in scope.
+fn certified_after(declarations: &Declarations, units: &[&Unit]) -> Vec<curios_cert::Refusal> {
     with_prelude(|prelude| {
         let scope = prelude.iter().chain(units).copied().collect::<Vec<_>>();
 
         let globals = crate::globals(Predecessors::over(&scope));
 
-        curios_cert::certify_definitions(
-            definitions,
+        curios_cert::certify_declarations(
+            declarations,
             DEFAULT_BUDGET,
             None,
             &globals,
@@ -443,7 +443,7 @@ fn a_witness_keyed_through_a_dependencys_name_is_named_by_what_it_stands_for_now
         let incremental = recompile_after("lib", KEYED, &baseline, &[&moved], &[true]);
         let whole = unit_after("lib", KEYED, &[&moved]);
 
-        assert_definitions_agree(whole.core(), incremental.core());
+        assert_declarations_agree(whole.core(), incremental.core());
         assert_stored_alike(&whole, &incremental);
 
         incremental
@@ -483,7 +483,7 @@ fn a_witness_keyed_through_a_name_of_its_own_unit_is_named_by_what_it_stands_for
         let incremental = recompile_over(&edited, &baseline).expect("the unit compiles");
         let whole = unit_after("lib", &edited, &[]);
 
-        assert_definitions_agree(whole.core(), incremental.core());
+        assert_declarations_agree(whole.core(), incremental.core());
         assert_stored_alike(&whole, &incremental);
     }
 }

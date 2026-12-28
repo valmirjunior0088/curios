@@ -203,8 +203,8 @@ fn a_declaration_of_a_pure_module_reaches_no_foreign_declaration() {
     let mut reached_by = HashMap::<Global, Vec<Global>>::new();
     let mut performing = HashMap::<Global, Option<Global>>::new();
     let mut queue = Vec::new();
-    for definitions in modules {
-        for item in &definitions.items {
+    for declarations in modules {
+        for item in &declarations.items {
             let host = item.foreign().is_some();
             let reached = item.reaches();
             for name in item.declared_names() {

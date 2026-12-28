@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_cert::{Error, Refusal},
     curios_common::{Qualifier, RootKind, fill},
-    curios_core::{Definitions, Entrypoint, Global, Program, Term, Totality, Universes},
+    curios_core::{Declarations, Entrypoint, Global, Program, Term, Totality, Universes},
     curios_pipeline::{Earlier, Judging, Read, test_support::*},
     curios_surface::{Anchors, CoreFile, to_core},
     std::io,
@@ -21,11 +21,11 @@ fn put(history: &History, proof: &str) -> Vec<Refusal> {
     history
         .built(|predecessors| {
             let file = proof.parse::<CoreFile>().expect("the proof parses");
-            let (definitions, entry) =
+            let (declarations, entry) =
                 to_core(&file, &FormScope::over(SYNTAX, predecessors.cores()))
                     .expect("the proof reads over the units in scope");
             let program = Program {
-                definitions,
+                declarations,
                 entrypoint: Entrypoint {
                     body: entry.expect("the proof closes with a term").body,
                     type_: Some(Term::instance(
@@ -603,7 +603,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
         items.replace(place, replacing.items[0].clone());
 
         let read = Read {
-            definitions: Definitions { items },
+            declarations: Declarations { items },
             anchors: Anchors::default(),
             entry: None,
         };

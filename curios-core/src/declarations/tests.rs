@@ -103,8 +103,8 @@ fn recursive_members_cannot_silently_discard_different_universe_contexts() {
 }
 
 /// A module carrying `body` in its one definition.
-fn stored(body: Term) -> Definitions {
-    Definitions {
+fn stored(body: Term) -> Declarations {
+    Declarations {
         items: vec![Item::Def(Box::new(Definition {
             name: Global::Authored(Qualifier::from(["held"])),
             kind: DefinitionKind::Authored,
@@ -118,15 +118,15 @@ fn stored(body: Term) -> Definitions {
     }
 }
 
-/// `definitions` declaring `witness`, a definition introduced as a witness.
-fn declaring_witness(mut definitions: Definitions, witness: Global) -> Definitions {
-    definitions.items.push(Item::Def(Box::new(Definition {
+/// `declarations` declaring `witness`, a definition introduced as a witness.
+fn declaring_witness(mut declarations: Declarations, witness: Global) -> Declarations {
+    declarations.items.push(Item::Def(Box::new(Definition {
         name: witness,
         kind: DefinitionKind::Witness,
         ..definition("witness", UniverseContext::empty())
     })));
 
-    definitions
+    declarations
 }
 
 /// The mounts of a unit that claims `/mine`.
@@ -155,10 +155,10 @@ fn what_no_finished_module_holds_is_found_where_it_stands() {
             vec![Unfinished::Metavar(hole), Unfinished::FreeLocal(local)],
         ),
     ] {
-        let definitions = stored(body);
+        let declarations = stored(body);
 
         assert_eq!(
-            unfinished_of(definitions.items.iter()),
+            unfinished_of(declarations.items.iter()),
             held.into_iter().map(|held| (owner, held)).collect(),
         );
     }
@@ -192,11 +192,11 @@ fn a_stored_unit_may_not_declare_a_witness_under_a_mount_it_does_not_own() {
         module: Qualifier::from(["theirs", "Shape"]),
         place: 0,
     });
-    let definitions =
+    let declarations =
         declaring_witness(stored(Term::intrinsic(crate::Intrinsic::NatType)), witness);
 
     assert_eq!(
-        validate_stored_identities(&definitions, &mine()),
+        validate_stored_identities(&declarations, &mine()),
         Err(Positional::UnscopedWitness { witness })
     );
 }
@@ -208,11 +208,11 @@ fn a_stored_unit_may_not_declare_a_witness_under_its_place() {
         module: Qualifier::from(["mine", "Shape"]),
         place: 0,
     });
-    let definitions =
+    let declarations =
         declaring_witness(stored(Term::intrinsic(crate::Intrinsic::NatType)), witness);
 
     assert_eq!(
-        validate_stored_identities(&definitions, &mine()),
+        validate_stored_identities(&declarations, &mine()),
         Err(Positional::PlacedWitness { witness })
     );
 
@@ -222,18 +222,18 @@ fn a_stored_unit_may_not_declare_a_witness_under_its_place() {
         module: Qualifier::from(["mine", "Shape"]),
         place: 0,
     });
-    let definitions =
+    let declarations =
         declaring_witness(stored(Term::intrinsic(crate::Intrinsic::NatType)), spelled);
 
-    assert_eq!(validate_stored_identities(&definitions, &mine()), Ok(()));
+    assert_eq!(validate_stored_identities(&declarations, &mine()), Ok(()));
 }
 
 /// The control that keeps the refusal about *declaring*, not about mentioning.
 ///
-/// A stored unit legitimately names witnesses its predecessors declared, scoped to their mounts — every unit compiled against `/std` does. Reading this question off the terms instead of off the declarations would refuse all of them, which is why it is asked over [`Definitions::witnesses`], the names the module declares as witnesses, and deliberately not through the position walk.
+/// A stored unit legitimately names witnesses its predecessors declared, scoped to their mounts — every unit compiled against `/std` does. Reading this question off the terms instead of off the declarations would refuse all of them, which is why it is asked over [`Declarations::witnesses`], the names the module declares as witnesses, and deliberately not through the position walk.
 #[test]
 fn a_stored_unit_may_name_a_witness_another_mount_declared() {
-    let definitions = stored(Term::instance(
+    let declarations = stored(Term::instance(
         Global::Witness(WitnessId::Unspelled {
             module: Qualifier::from(["theirs", "Shape"]),
             place: 3,
@@ -241,12 +241,12 @@ fn a_stored_unit_may_name_a_witness_another_mount_declared() {
         Universes::default(),
     ));
 
-    assert_eq!(validate_stored_identities(&definitions, &mine()), Ok(()));
+    assert_eq!(validate_stored_identities(&declarations, &mine()), Ok(()));
 }
 
 /// A module with no registry and no entry, over `items`.
-fn over(items: Vec<Item>) -> Definitions {
-    Definitions {
+fn over(items: Vec<Item>) -> Declarations {
+    Declarations {
         items: items.into(),
     }
 }
@@ -362,9 +362,9 @@ fn an_entry_replaced_by_one_under_another_scheme_is_refused() {
 /// A struct's field types live only in its registry entry, so the item declaring it reaches them through the entry.
 #[test]
 fn a_struct_declaration_reaches_its_field_types() {
-    let definitions = over(vec![boxed("Box")]);
+    let declarations = over(vec![boxed("Box")]);
 
-    let reached = definitions.items[0].reaches();
+    let reached = declarations.items[0].reaches();
 
     assert!(reached.contains(&authored("Payload")));
 }
@@ -389,11 +389,11 @@ fn nominal_marks_read_the_type_formers_and_no_other_item() {
         unreadable(),
     ];
 
-    let mut definitions = over(Vec::new());
-    definitions.items = Items::parted(Outlines::of(&Items::from(items.to_vec())), parts)
+    let mut declarations = over(Vec::new());
+    declarations.items = Items::parted(Outlines::of(&Items::from(items.to_vec())), parts)
         .expect("a part for each item");
 
-    let marks = definitions.nominal_plicities(&definitions.located());
+    let marks = declarations.nominal_plicities(&declarations.located());
 
     assert!(
         marks.is_empty(),
@@ -414,16 +414,16 @@ fn reading(name: &str, mentioned: &[&str]) -> Item {
 }
 
 /// The first name of each item, in the order the module holds them.
-fn names(definitions: &Definitions) -> Vec<String> {
-    definitions.items.iter().map(Item::describe).collect()
+fn names(declarations: &Declarations) -> Vec<String> {
+    declarations.items.iter().map(Item::describe).collect()
 }
 
 /// An item follows what the registry entries it declares reach, which no term of its own names.
 #[test]
 fn an_item_follows_what_its_registry_entry_reaches() {
-    let definitions = over(vec![boxed("Box"), reading("Payload", &[])]);
+    let declarations = over(vec![boxed("Box"), reading("Payload", &[])]);
 
-    assert_eq!(names(&definitions.ordered()), ["/Payload", "/Box"]);
+    assert_eq!(names(&declarations.ordered()), ["/Payload", "/Box"]);
 }
 
 /// A lexicon revised at the names a module changed answers as the module's own does: a name added shortens against the others and a name taken away no longer counts, a former made again as a plain definition writes no fields, and a former new to the module writes its own.

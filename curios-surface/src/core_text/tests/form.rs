@@ -5,7 +5,7 @@ use {
     crate::{CoreText, Faithful, Refusal, SYNTAX, Spellable, Spelling, parse_whole_term},
     curios_common::{Qualifier, Source, Symbol},
     curios_core::{
-        Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, GroundSort,
+        Build, CalleeId, Cases, Declarations, Field, Free, Func, FuncType, Global, GroundSort,
         HeadKey, Intrinsic, Item, Let, Level, Many, Match, Mention, MetavarId, MetavarOrigin, Nat,
         Nominal, Nominals, Proj, Quality, QualityParam, Scope, Sort, StructDecl, Subterm,
         Telescope, Term, TupleType, UniverseContext, UniverseParam, Universes, Var, WitnessId,
@@ -244,7 +244,7 @@ fn a_family_is_written_in_its_form() {
 #[test]
 fn a_version_is_written_as_the_module_it_holds() {
     let made = module(bit(), Vec::new());
-    let version = Definitions {
+    let version = Declarations {
         items: made.items.version(),
     };
 
@@ -271,7 +271,7 @@ fn a_record_is_written_in_its_form() {
         polarities: Vec::new(),
         variances: Vec::new(),
     };
-    let definitions = Definitions {
+    let declarations = Declarations {
         items: vec![Item::Nominal(Nominals::new(vec![(
             global(&["Pair"]),
             Nominal::Struct(record),
@@ -280,7 +280,7 @@ fn a_record_is_written_in_its_form() {
     };
 
     assert_eq!(
-        definitions.faithful(&SYNTAX).to_string(),
+        declarations.faithful(&SYNTAX).to_string(),
         "struct /Pair(A: Type, B: Type): pub Type {\n    fst: A,\n    snd: B,\n}\n"
     );
 }

@@ -5,7 +5,7 @@ use {
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
     curios_common::{Qualifier, digest},
-    curios_core::{Certification, DEFAULT_BUDGET, DefinitionKind, Definitions, Item, Sharing},
+    curios_core::{Certification, DEFAULT_BUDGET, Declarations, DefinitionKind, Item, Sharing},
     curios_elab::{Context, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
     curios_lower::{PreparedText, UnitSource, into_core_unit},
@@ -124,13 +124,13 @@ pub fn std_image_division() {
                 }
             }};
         }
-        // What `$definitions`' items are of it: archived as it holds them, and each alone, which stores a structure two of them share once for each.
+        // What `$declarations`' items are of it: archived as it holds them, and each alone, which stores a structure two of them share once for each.
         macro_rules! items {
-            ($name:expr, $definitions:expr) => {{
-                let definitions: &Definitions = $definitions;
-                let whole = curios_archive::to_bytes(&definitions.items.to_vec())
-                    .expect("a module's items serialize");
-                let alone = definitions
+            ($name:expr, $declarations:expr) => {{
+                let declarations: &Declarations = $declarations;
+                let whole = curios_archive::to_bytes(&declarations.items.to_vec())
+                    .expect("a unit's declarations serialize");
+                let alone = declarations
                     .items
                     .iter()
                     .map(|item| {
@@ -256,7 +256,7 @@ pub fn std_image_division() {
         let consed = std.core().shared(&Sharing::new());
         part!(
             "what a successor restores/the elaborated module, consed",
-            Definitions,
+            Declarations,
             &consed
         );
         items!(
@@ -329,10 +329,10 @@ pub fn std_image_division() {
             .iter()
             .map(|item| {
                 let sharing = Sharing::new();
-                let definitions = Definitions {
+                let declarations = Declarations {
                     items: vec![item.clone()].into(),
                 };
-                definitions.shared(&sharing);
+                declarations.shared(&sharing);
 
                 sharing.structures()
             })
@@ -530,7 +530,7 @@ fn replays(next: &AtomicUsize) -> Share {
                 Ok(replayed) => {
                     let differences = differences(
                         (whole, std.traces()),
-                        (&replayed.definitions, &replayed.traces),
+                        (&replayed.declarations, &replayed.traces),
                         names,
                     );
                     if !differences.is_empty() {
@@ -610,7 +610,7 @@ fn elaborated_whole<'s>(
     mut context: Context<'s>,
     established: &'s Established<'_>,
     lowered: &PreparedText,
-) -> (Definitions, u64) {
+) -> (Declarations, u64) {
     context.set_imports(lowered.imports().clone());
     let elaborating = phase(&[], || {
         elaborate_and_zonk_unit(
@@ -622,7 +622,7 @@ fn elaborated_whole<'s>(
             lowered.minted(),
         )
         .unwrap_or_else(|error| panic!("the library elaborates: {}", error.faithful(&SYNTAX)))
-        .definitions
+        .declarations
     });
     let heaviest =
         Heaviest::of(&elaborating.profile, "curios_elab").map_or(0, |heaviest| heaviest.units);

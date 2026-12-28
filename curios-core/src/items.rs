@@ -1,20 +1,20 @@
-//! A module's items, each in hand or restored the first time it is read.
+//! A unit's declarations, each in hand or restored the first time it is read.
 //!
-//! **A stored module is read by item.** A compilation reads of a unit in scope the declarations it names, and a library holds thousands a program names a few of; restored whole, every process pays for all of them before its first declaration. So a module that was stored holds a cell for each of its items and the blob each was stored as, and reading the item at a place fills that cell and no other.
+//! **A stored unit is read by item.** A compilation reads of a unit in scope the declarations it names, and a library holds thousands a program names a few of; restored whole, every process pays for all of them before its first declaration. So a unit that was stored holds a cell for each of its items and the blob each was stored as, and reading the item at a place fills that cell and no other.
 //!
 //! **A member of a run is read with the run.** Elaborated items are stored several to a run, consed in one table ([`ItemRun`]): a run is read once for every member of it, through one pool where its bytes are a constant of the executable, so a node two members share is one allocation, and whole where they were read for one unit, since a view borrows the bytes it was checked over.
 //!
-//! **What a place declares is known without its item.** Where a module holds each name, which of its items are groups and whether two units declare one name are asked of every unit in scope by every compilation, and none of them reads a term: a stored module keeps the names each place declares beside its cells ([`Outlines`]).
+//! **What a place declares is known without its item.** Where a unit holds each name, which of its items are groups and whether two units declare one name are asked of every unit in scope by every compilation, and none of them reads a term: a stored unit keeps the names each place declares beside its cells ([`Outlines`]).
 //!
-//! **An item stored on its own is stored again as it was read.** A module whose items were each archived apart is restored from those parts, each a blob of the cabinet with its digest, and a version that shares one of its items hands back the blob it was read from ([`Items::part`]), so a unit filed again names what it did not change by the digest it had, digesting nothing.
+//! **An item stored on its own is stored again as it was read.** A unit whose items were each archived apart is restored from those parts, each a blob of the cabinet with its digest, and a version that shares one of its items hands back the blob it was read from ([`Items::part`]), so a unit filed again names what it did not change by the digest it had, digesting nothing.
 //!
 //! **Reading it is indexing it.** Every reader that goes by place is written as it would be over a vector, and a reader that walks every item restores every item: slow where a walk was not looked for, and never another answer.
 //!
-//! **A version holds items by place.** A unit compiled over a baseline holds the baseline's items and replaces the ones it made: a version shares every item it did not change with the module it was made from, each at the place it had, and holds an item new to it at a place between two others ([`Items::version`]). A module made whole or restored places its items at their indices; a version made of one spaces them apart first, once, and every version made of a version keeps its places. So a reader goes by the places a module gives ([`Items::places`]), never by counting.
+//! **A version holds items by place.** A unit compiled over a baseline holds the baseline's items and replaces the ones it made: a version shares every item it did not change with the items it was made from, each at the place it had, and holds an item new to it at a place between two others ([`Items::version`]). A unit made whole or restored places its items at their indices; a version made of one spaces them apart first, once, and every version made of a version keeps its places. So a reader goes by the places a unit gives ([`Items::places`]), never by counting.
 
 use {
     crate::{
-        ArchivedItemRun, Declared, Definition, Definitions, Foreign, ForeignAt, Global, GroupAt,
+        ArchivedItemRun, Declarations, Declared, Definition, Foreign, ForeignAt, Global, GroupAt,
         Item, ItemRun, LetAt, Place, RecItem, Shaped, Term,
     },
     curios_archive::{Bytes, Pooled, Proxy, Via},
@@ -29,10 +29,10 @@ use {
     },
 };
 
-/// How far apart a version first places the items of a module that placed them at their indices: room for an item new to a later version between any two, many times over.
+/// How far apart a version first places the declarations of a unit that placed them at their indices: room for an item new to a later version between any two, many times over.
 const SPACING: usize = 1 << 20;
 
-/// What each of a module's items declares, flat: every name in the order of the items and of each item's own, what each is declared as — a former by which kind of declaration it is the former of, with nothing of its entry — where each item's names end, and which items are groups. What is known of the places of a stored module without its items.
+/// What each of a unit's declarations declares, flat: every name in the order of the items and of each item's own, what each is declared as — a former by which kind of declaration it is the former of, with nothing of its entry — where each item's names end, and which items are groups. What is known of the places of a stored unit without its items.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Outlines {
@@ -44,7 +44,7 @@ pub struct Outlines {
 }
 
 impl Outlines {
-    /// The outlines of `items`, each read off what its place declares: of a stored module, with nothing restored.
+    /// The outlines of `items`, each read off what its place declares: of a stored unit, with nothing restored.
     pub fn of<T: Shaped>(items: &Items<T>) -> Self {
         let mut outlines = Self::default();
         for place in items.places() {
@@ -61,7 +61,7 @@ impl Outlines {
             self.declared.push(declared);
         }
         self.ends
-            .push(u32::try_from(self.names.len()).expect("a module's names are counted in a u32"));
+            .push(u32::try_from(self.names.len()).expect("a unit's names are counted in a u32"));
         self.groups.push(group);
     }
 
@@ -126,7 +126,7 @@ fn first_name<T: Shaped>(item: &Item<T>) -> Option<&Global> {
     }
 }
 
-/// A stored module's items: a cell for each, what each declares, the blob each was stored as, and how an item is read out of its blob.
+/// A stored unit's declarations: a cell for each, what each declares, the blob each was stored as, and how an item is read out of its blob.
 struct Stored<T: Shaped> {
     cells: Vec<OnceCell<Item<T>>>,
     outlines: Outlines,
@@ -136,12 +136,12 @@ struct Stored<T: Shaped> {
     read: Box<ReadItem<T>>,
 }
 
-/// How a stored module's item is read out of the blob it was stored as.
+/// How a stored unit's item is read out of the blob it was stored as.
 pub type ReadItem<T> = dyn Fn(&Blob) -> Result<Item<T>, String>;
 
-/// A term a module stores its items over.
+/// A term a unit stores its items over.
 pub trait Storable: Shaped {
-    /// How a stored module's items over this term are read, each out of the blob it was stored as: made once for a module, so what one reading restored serves the next.
+    /// How a stored unit's declarations over this term are read, each out of the blob it was stored as: made once for a unit, so what one reading restored serves the next.
     fn item_reader() -> Box<ReadItem<Self>>;
 }
 
@@ -170,7 +170,7 @@ impl<T: Shaped> Stored<T> {
             let part = self
                 .parts
                 .get(index)
-                .expect("a stored module's items are handed over before one is read");
+                .expect("a stored unit's declarations are handed over before one is read");
             (self.read)(part)
                 .and_then(|item| match self.outlines.states(index, &item) {
                     true => Ok(item),
@@ -235,7 +235,7 @@ pub enum Arranged<T: Shaped = Term> {
     New(Rc<Item<T>>),
 }
 
-/// An item a version holds: one in hand, or a stored module's, read where it is first asked for.
+/// An item a version holds: one in hand, or a stored unit's, read where it is first asked for.
 #[derive(Clone)]
 enum Entry<T: Shaped> {
     Made(Rc<Item<T>>),
@@ -243,7 +243,7 @@ enum Entry<T: Shaped> {
 }
 
 impl<T: Shaped> Entry<T> {
-    /// Whether this is `other`, the one item: an item in hand shared between the two, or one stored module's item at one place. Two items alike in every term but made apart are two.
+    /// Whether this is `other`, the one item: an item in hand shared between the two, or one stored unit's item at one place. Two items alike in every term but made apart are two.
     fn is(&self, other: &Entry<T>) -> bool {
         match (self, other) {
             (Entry::Made(this), Entry::Made(that)) => Rc::ptr_eq(this, that),
@@ -299,15 +299,15 @@ impl<T: Shaped> Entry<T> {
 
 #[derive(Clone)]
 enum Held<T: Shaped> {
-    /// Every item, as a module made in this process holds them.
+    /// Every item, as a unit made in this process holds them.
     Made(Vec<Item<T>>),
-    /// The items of a module that was stored, shared by every clone of it, so one reading serves them all.
+    /// The declarations of a unit that was stored, shared by every clone of it, so one reading serves them all.
     Stored(Rc<Stored<T>>),
     /// The items of a version, each at its place ([`Items::version`]).
     Placed(Ordered<Entry<T>>),
 }
 
-/// The places of a module's items, in order: a version's taken as the walk begins.
+/// The places of a unit's declarations, in order: a version's taken as the walk begins.
 #[derive(Debug, Clone)]
 pub enum ItemPlaces {
     Indices(Range<usize>),
@@ -354,16 +354,16 @@ pub struct Changes {
     pub removed: Vec<usize>,
 }
 
-/// A module's items, in the order it stores them — see the module documentation.
+/// A unit's declarations, in the order it stores them — see the module documentation.
 #[derive(Clone)]
 pub struct Items<T: Shaped = Term>(Held<T>);
 
 impl<T: Storable> Items<T> {
-    /// The items of a stored module whose items were each stored as a blob: one for each of `outlines`, the item at a place read out of its part the first time it is asked for. No part is handed over yet where `parts` is empty, and reading an item is then a fault; `Err` is parts that are neither none nor one for each item.
+    /// The items of a stored unit whose items were each stored as a blob: one for each of `outlines`, the item at a place read out of its part the first time it is asked for. No part is handed over yet where `parts` is empty, and reading an item is then a fault; `Err` is parts that are neither none nor one for each item.
     pub fn parted(outlines: Outlines, parts: Vec<Blob>) -> Result<Self, String> {
         if !parts.is_empty() && parts.len() != outlines.len() {
             return Err(format!(
-                "a module outlines {} items and stores {}",
+                "a unit outlines {} items and stores {}",
                 outlines.len(),
                 parts.len()
             ));
@@ -377,7 +377,7 @@ impl<T: Storable> Items<T> {
         }))))
     }
 
-    /// These items, a stored module's ([`Items::parted`]), with `parts` handed over as the blobs they were stored as.
+    /// These items, a stored unit's ([`Items::parted`]), with `parts` handed over as the blobs they were stored as.
     pub fn with_parts(&self, parts: Vec<Blob>) -> Result<Self, String> {
         match &self.0 {
             Held::Stored(stored) => Self::parted(stored.outlines.clone(), parts),
@@ -404,7 +404,7 @@ impl<T: Shaped> Items<T> {
         }
     }
 
-    /// The places of the items, in order: their indices, where the module is no version.
+    /// The places of the items, in order: their indices, where the unit is no version.
     pub fn places(&self) -> ItemPlaces {
         match &self.0 {
             Held::Made(items) => ItemPlaces::Indices(0..items.len()),
@@ -437,7 +437,7 @@ impl<T: Shaped> Items<T> {
         Some(changes)
     }
 
-    /// Whether a copy of these items shares what they hold: a version's and a stored module's do, and a vector of their own does not.
+    /// Whether a copy of these items shares what they hold: a version's and a stored unit's do, and a vector of their own does not.
     pub fn is_shared(&self) -> bool {
         !matches!(self.0, Held::Made(_))
     }
@@ -506,7 +506,7 @@ impl<T: Shaped> Items<T> {
         }
     }
 
-    /// These items as a version placed apart again, each at its rank as a version made of a module that placed its items at their indices holds it, sharing every item: what a version with no place left between two items is made again as.
+    /// These items as a version placed apart again, each at its rank as a version made of a unit that placed its items at their indices holds it, sharing every item: what a version with no place left between two items is made again as.
     pub fn respaced(&self) -> Items<T> {
         let Held::Placed(placed) = &self.0 else {
             return self.version();
@@ -676,22 +676,22 @@ impl<T: Shaped> Items<T> {
         }
     }
 
-    /// The items as a vector of their own, every one restored where the module was stored.
+    /// The items as a vector of their own, every one restored where the unit was stored.
     pub fn to_vec(&self) -> Vec<Item<T>> {
         self.iter().cloned().collect()
     }
 
-    /// Every item in order, to change: a stored module's are all restored first, as [`Items::push`] restores them.
+    /// Every item in order, to change: a stored unit's are all restored first, as [`Items::push`] restores them.
     pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, Item<T>> {
         self.made().iter_mut()
     }
 
-    /// Add `item` after the others. A stored module's items are all restored first: a module that grows is one being made.
+    /// Add `item` after the others. A stored unit's declarations are all restored first: a unit that grows is one being made.
     pub fn push(&mut self, item: Item<T>) {
         self.made().push(item);
     }
 
-    /// The items as a vector to change, every one restored where the module was stored.
+    /// The items as a vector to change, every one restored where the unit was stored.
     fn made(&mut self) -> &mut Vec<Item<T>> {
         if !matches!(self.0, Held::Made(_)) {
             self.0 = Held::Made(self.iter().cloned().collect());
@@ -714,7 +714,7 @@ fn between<T: Shaped>(placed: &Ordered<Entry<T>>, low: i64) -> Option<i64> {
     (place > low).then_some(place)
 }
 
-/// The place a version made of a module that placed its items at their indices holds the item at `index` at: spaced apart, with room before the first.
+/// The place a version made of a unit that placed its items at their indices holds the item at `index` at: spaced apart, with room before the first.
 fn spaced(index: usize) -> usize {
     (index + 1) * SPACING
 }
@@ -773,14 +773,14 @@ impl<T: Shaped> Index<usize> for Items<T> {
     }
 }
 
-/// The item at a place, to change: a stored module's are all restored first, as [`Items::push`] restores them.
+/// The item at a place, to change: a stored unit's are all restored first, as [`Items::push`] restores them.
 impl<T: Shaped> IndexMut<usize> for Items<T> {
     fn index_mut(&mut self, place: usize) -> &mut Item<T> {
         &mut self.made()[place]
     }
 }
 
-/// The items by value, every one restored where the module was stored.
+/// The items by value, every one restored where the unit was stored.
 impl<T: Shaped> IntoIterator for Items<T> {
     type Item = Item<T>;
     type IntoIter = std::vec::IntoIter<Item<T>>;
@@ -799,7 +799,7 @@ impl<'a, T: Shaped> IntoIterator for &'a Items<T> {
     }
 }
 
-/// A module's items in order ([`Items::iter`]), each restored as it is reached.
+/// A unit's declarations in order ([`Items::iter`]), each restored as it is reached.
 pub struct Iter<'a, T: Shaped = Term> {
     items: &'a Items<T>,
     places: ItemPlaces,
@@ -825,14 +825,14 @@ impl<T: Shaped> DoubleEndedIterator for Iter<'_, T> {
 
 impl<T: Shaped> ExactSizeIterator for Iter<'_, T> {}
 
-/// Two modules hold the same items where each place holds an equal one, however either came by them.
+/// Two units hold the same items where each place holds an equal one, however either came by them.
 impl<T: Shaped> PartialEq for Items<T> {
     fn eq(&self, other: &Self) -> bool {
         self.len() == other.len() && self.iter().eq(other.iter())
     }
 }
 
-/// The items in hand, and how many a stored module has yet to read: printing a module restores nothing.
+/// The items in hand, and how many a stored unit has yet to read: printing a unit restores nothing.
 impl<T: Shaped> fmt::Debug for Items<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
@@ -859,57 +859,57 @@ impl<T: Shaped> fmt::Debug for Items<T> {
     }
 }
 
-/// A module archived without its items: what each item declares, which is what every unit after it reads of it, its witnesses and its tests among it. A registry entry is an item, so it is read as one. An item is stored as a blob of its own, beside the unit, and read by whoever names it: a module restored holds its items as parts not yet handed over ([`Items::parted`], [`Definitions::with_items`]).
+/// A unit archived without its items: what each item declares, which is what every unit after it reads of it, its witnesses and its tests among it. A registry entry is an item, so it is read as one. An item is stored as a blob of its own, beside the unit, and read by whoever names it: a unit restored holds its items as parts not yet handed over ([`Items::parted`], [`Declarations::with_items`]).
 pub struct Itemless;
 
-/// A module as [`Itemless`] archives it.
+/// A unit as [`Itemless`] archives it.
 #[curios_archive::archived]
 pub struct ItemlessModule {
     outlines: Outlines,
 }
 
 impl ItemlessModule {
-    fn of<T: Shaped>(definitions: &Definitions<T>) -> Self {
+    fn of<T: Shaped>(declarations: &Declarations<T>) -> Self {
         Self {
-            outlines: Outlines::of(&definitions.items),
+            outlines: Outlines::of(&declarations.items),
         }
     }
 
-    fn definitions<T: Storable>(self) -> Result<Definitions<T>, String> {
-        Ok(Definitions {
+    fn declarations<T: Storable>(self) -> Result<Declarations<T>, String> {
+        Ok(Declarations {
             items: Items::parted(self.outlines, Vec::new())?,
         })
     }
 }
 
-impl<T: Storable> Proxy<Definitions<T>> for Itemless {
+impl<T: Storable> Proxy<Declarations<T>> for Itemless {
     type Archivable = ItemlessModule;
 
-    fn to_archivable(definitions: &Definitions<T>) -> impl Borrow<ItemlessModule> {
-        ItemlessModule::of(definitions)
+    fn to_archivable(declarations: &Declarations<T>) -> impl Borrow<ItemlessModule> {
+        ItemlessModule::of(declarations)
     }
 
-    fn from_archivable(module: ItemlessModule) -> Result<Definitions<T>, String> {
-        module.definitions()
+    fn from_archivable(module: ItemlessModule) -> Result<Declarations<T>, String> {
+        module.declarations()
     }
 }
 
-impl<T: Storable> Proxy<Rc<Definitions<T>>> for Itemless {
+impl<T: Storable> Proxy<Rc<Declarations<T>>> for Itemless {
     type Archivable = ItemlessModule;
 
-    fn to_archivable(definitions: &Rc<Definitions<T>>) -> impl Borrow<ItemlessModule> {
-        ItemlessModule::of(definitions)
+    fn to_archivable(declarations: &Rc<Declarations<T>>) -> impl Borrow<ItemlessModule> {
+        ItemlessModule::of(declarations)
     }
 
-    fn from_archivable(module: ItemlessModule) -> Result<Rc<Definitions<T>>, String> {
-        module.definitions().map(Rc::new)
+    fn from_archivable(module: ItemlessModule) -> Result<Rc<Declarations<T>>, String> {
+        module.declarations().map(Rc::new)
     }
 }
 
 /// The field adapter: `#[archived_with(WithoutItems)]`.
 pub type WithoutItems = Via<Itemless>;
 
-/// A module's items archived as the vector they are: the ones in hand by reference, and a stored module's each restored first.
+/// A unit's declarations archived as the vector they are: the ones in hand by reference, and a stored unit's each restored first.
 pub struct ItemVector;
 
 pub type AsVector = Via<ItemVector>;

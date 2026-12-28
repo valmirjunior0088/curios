@@ -3,7 +3,7 @@
 use {
     super::Heaviest,
     crate::{Measure, phase, read},
-    curios_cert::{Alongside, certify_definitions},
+    curios_cert::{Alongside, certify_declarations},
     curios_core::{Cost, DEFAULT_BUDGET, Item},
     curios_erase::{Erasures, erase_unit},
     curios_prelude::{test_support::*, with_prelude},
@@ -49,7 +49,7 @@ pub fn stored_prelude_measurements() {
             // Certified, then erased through the certifier that accepted it, as the build makes the root.
             let globals = certified(&prelude[..index]);
             let certification = phase(&[], || {
-                certify_definitions(
+                certify_declarations(
                     core,
                     DEFAULT_BUDGET,
                     None,

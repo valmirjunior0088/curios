@@ -83,7 +83,7 @@ fn a_stated_value_sort_is_read_by_nothing() {
             stated
         ));
         assert_eq!(rechecked.refusals(), Vec::new(), "{said}");
-        let Item::Def(definition) = &rechecked.definitions().items[0] else {
+        let Item::Def(definition) = &rechecked.declarations().items[0] else {
             panic!("the module holds one definition");
         };
         assert_eq!(
@@ -94,7 +94,7 @@ fn a_stated_value_sort_is_read_by_nothing() {
     }
 }
 
-/// The entry is held to the same boundary as the module's items, since it is judged in the same walk by the same counter.
+/// The entry is held to the same boundary as the unit's declarations, since it is judged in the same walk by the same counter.
 #[test]
 fn an_entry_mentioning_a_free_local_is_refused() {
     for index in COLLIDING {
@@ -133,7 +133,7 @@ fn a_definition_position_holding_a_loose_bound_variable_is_refused() {
     }
 }
 
-/// The entry is held closed as the module's items are, since it is judged in the same walk by the same rule.
+/// The entry is held closed as the unit's declarations are, since it is judged in the same walk by the same rule.
 #[test]
 fn an_entry_holding_a_loose_bound_variable_is_refused() {
     let verdicts = text_refusals("#{binding = Bound(0)} _\n: #NatType");

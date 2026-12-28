@@ -20,7 +20,7 @@ use {
         lower_entry,
     },
     curios_cert::{
-        Alongside, Records, Refusal, certify_definitions, certify_program, test_support::concluded,
+        Alongside, Records, Refusal, certify_declarations, certify_program, test_support::concluded,
     },
     curios_common::{Mount, Source},
     curios_core::{Certification, Global, Item, Places, Program, Totality},
@@ -48,15 +48,15 @@ pub fn compiled_read_over(
         .map(|unit| earlier.after.moved(unit))
         .collect::<Vec<_>>();
     let globals = globals_after(predecessors, &moved);
-    let places = Places::of(&read.definitions);
+    let places = Places::of(&read.declarations);
     let over = Over {
         baseline: &earlier.unit,
         moved: &moved,
         candidates: earlier.candidates.as_deref(),
     };
     let filed = over.judgments();
-    let (rechecked, certifier) = certify_definitions(
-        &read.definitions,
+    let (rechecked, certifier) = certify_declarations(
+        &read.declarations,
         judging.budget,
         judging.hearing(syntax),
         &globals,
@@ -135,7 +135,7 @@ pub fn typecheck_entrypoint(
     )?;
 
     let totalities = program
-        .definitions
+        .declarations
         .items
         .iter()
         .flat_map(Item::declared_names)

@@ -165,12 +165,12 @@ fn stated(text: &str) -> Program {
     let file = text
         .parse::<curios_surface::CoreFile>()
         .unwrap_or_else(|error| panic!("{}", error.format()));
-    let (definitions, entrypoint) =
+    let (declarations, entrypoint) =
         curios_surface::to_core(&file, &curios_surface::FormScope::over(SYNTAX, []))
             .unwrap_or_else(|error| panic!("{error}"));
 
     Program {
-        definitions,
+        declarations,
         entrypoint: entrypoint.expect("the text closes with its term"),
     }
 }

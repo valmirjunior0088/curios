@@ -2,7 +2,7 @@
 
 use {
     curios_common::Qualifier,
-    curios_core::{Definitions, Global, Program},
+    curios_core::{Declarations, Global, Program},
     curios_elab::{
         Context, ElaboratedUnit, Established, Tail, elaborate_and_zonk_program,
         elaborate_and_zonk_unit,
@@ -25,10 +25,10 @@ fn lowered(src: &str) -> LoweredEntry {
 /// `src` elaborated as a program against `established`, its entry inferred.
 fn elaborate_program(src: &str, established: &Established<'_>) -> Program {
     let entry = lowered(src);
-    let (definitions, entrypoint) = elaborate_and_zonk_program(
+    let (declarations, entrypoint) = elaborate_and_zonk_program(
         &mut Context::with_default_budget(SYNTAX),
         established,
-        &entry.program.definitions,
+        &entry.program.declarations,
         entry.names.mounts(),
         &entry.minted,
         Tail::Entry(&entry.program.entrypoint),
@@ -36,7 +36,7 @@ fn elaborate_program(src: &str, established: &Established<'_>) -> Program {
     .unwrap();
 
     Program {
-        definitions,
+        declarations,
         entrypoint: entrypoint
             .expect("nothing here fails to parse, so nothing withholds the entry"),
     }
@@ -48,21 +48,21 @@ fn elaborate_source_program(src: &str) -> Program {
 }
 
 /// The module `src` elaborates to with nothing in scope.
-fn elaborate_source(src: &str) -> Definitions {
-    elaborate_source_program(src).definitions
+fn elaborate_source(src: &str) -> Declarations {
+    elaborate_source_program(src).declarations
 }
 
 /// `src` elaborated whole, and again over its first item elaborated as a unit before it.
 fn elaboration_paths(src: &str) -> (Program, Program) {
     let entry = lowered(src);
-    assert!(entry.program.definitions.items.len() >= 2);
+    assert!(entry.program.declarations.items.len() >= 2);
 
-    let mut prefix = entry.program.definitions.clone();
+    let mut prefix = entry.program.declarations.clone();
     prefix.items = prefix.items.iter().take(1).cloned().collect();
     let nothing = Established::nothing();
     let mounts = entry.names.mounts();
     let ElaboratedUnit {
-        definitions: before,
+        declarations: before,
         traces,
         ..
     } = elaborate_and_zonk_unit(
@@ -89,8 +89,8 @@ fn global_name(path: &str) -> Global {
 }
 
 /// How many levels the declaration `name` leaves to its caller.
-fn universe_parameters(definitions: &curios_core::Definitions, name: &str) -> usize {
-    definitions
+fn universe_parameters(declarations: &curios_core::Declarations, name: &str) -> usize {
+    declarations
         .items
         .iter()
         .find_map(|item| match item {
@@ -133,8 +133,8 @@ fn cached_and_full_elaboration_have_identical_universe_transactions() {
 fn a_polymorphic_definition_instantiates_at_prop_and_type() {
     let program =
         elaborate_source_program("def id(@A : Type, x : A) -> A => x; (id(Prop), id(Type))");
-    let definitions = &program.definitions;
-    let definition = definitions
+    let declarations = &program.declarations;
+    let definition = declarations
         .items
         .iter()
         .find_map(|item| match item {
@@ -176,7 +176,7 @@ fn a_polymorphic_definition_instantiates_at_prop_and_type() {
 
 #[test]
 fn inductive_constructor_ownership_is_explicit() {
-    let definitions = elaborate_source(
+    let declarations = elaborate_source(
         r#"
         induct Result(A : Type, E : Type) : Type
         | success(A)
@@ -186,7 +186,7 @@ fn inductive_constructor_ownership_is_explicit() {
         "#,
     );
     // A former and a constructor by what each is made as, its entry being its own and a constructor's naming its family.
-    let schemes = definitions
+    let schemes = declarations
         .items
         .iter()
         .flat_map(|item| item.formers().into_iter().chain(item.constructors()))
@@ -225,10 +225,10 @@ fn inductive_constructor_ownership_is_explicit() {
 /// `id` is applied at two different levels in one block, with no universe scheme of its own. Cumulativity carries it: `Prop 0 : Type 1` and `Type 0 : Type 1`, so a single monomorphic `A : Type 1` accepts both, and the level order is linear so a sup always exists. The binding therefore carries no scheme of its own — universe polymorphism belongs to declarations, which are frozen into the prelude archive and re-instantiated by later programs.
 #[test]
 fn cumulativity_admits_two_uses_of_a_monomorphic_local() {
-    let definitions = elaborate_source(
+    let declarations = elaborate_source(
         "def outer : {Type, Type} = let id : (@A : Type, A) -> A = (x) => x; (id(Prop), id(Type)); outer",
     );
-    let definition = definitions
+    let definition = declarations
         .items
         .iter()
         .find_map(|item| match item {
@@ -249,10 +249,10 @@ fn cumulativity_admits_two_uses_of_a_monomorphic_local() {
 /// The same, one indirection further: `alias` has no annotation at all, so its type is inferred from `id` and then used at both levels.
 #[test]
 fn cumulativity_admits_two_uses_of_an_inferred_local_alias() {
-    let definitions = elaborate_source(
+    let declarations = elaborate_source(
         "def outer : {Type, Type} = let id : (@A : Type, A) -> A = (x) => x; let alias = id; (alias(Prop), alias(Type)); outer",
     );
-    let definition = definitions
+    let definition = declarations
         .items
         .iter()
         .find_map(|item| match item {
@@ -273,20 +273,20 @@ fn cumulativity_admits_two_uses_of_an_inferred_local_alias() {
 /// A level a caller supplies stays a parameter: `@A : Type` puts the level in an argument position, so each occurrence chooses it.
 #[test]
 fn a_level_in_argument_position_stays_a_parameter() {
-    let definitions = elaborate_source("pub def pick(@A : Type, x : A) -> A => x; pick");
-    assert_eq!(universe_parameters(&definitions, "/pick"), 1);
+    let declarations = elaborate_source("pub def pick(@A : Type, x : A) -> A => x; pick");
+    assert_eq!(universe_parameters(&declarations, "/pick"), 1);
 }
 
 /// A level occurring *only* in the result is determined, not chosen: no occurrence of `Holds` can supply it, so generalizing would mint a parameter every use site has to instantiate for nothing. Minimizing it instead is what keeps a literal's per-byte constructor applications from each minting fresh levels — see `result_sort_only_metas`.
 #[test]
 fn a_level_only_in_the_result_is_minimized_away() {
-    let definitions = elaborate_source(
+    let declarations = elaborate_source(
         "pub induct Unit : pub Type | only() end
          pub def Holds(x : Unit) -> Type => Unit;
          Holds",
     );
-    assert_eq!(universe_parameters(&definitions, "/Unit"), 0);
-    assert_eq!(universe_parameters(&definitions, "/Holds"), 0);
+    assert_eq!(universe_parameters(&declarations, "/Unit"), 0);
+    assert_eq!(universe_parameters(&declarations, "/Holds"), 0);
 }
 
 /// An operator in a dependent type asks for its witness row: `probe`'s declared type only converts by unfolding `+` within `probe`'s own item, and the row satisfying it is declared *last* and referenced by no name. The read of the row's key voids the attempt at `probe`, the row elaborates, and `probe` is attempted again; nothing orders the two before elaboration.
@@ -323,7 +323,7 @@ fn an_operator_in_a_dependent_type_elaborates_after_its_witness_row() {
 /// A method is called at an instance of every level of its concept, however few of them its own field names: `left` names `F`'s two levels and `right` `G`'s other two, and each is called where the concept stands at all four. A method's own `@A` is its family's domain, so a concept over one family — a monad's `pure` and `bind` — names the same levels in every method and could not tell the two readings apart.
 #[test]
 fn a_method_is_called_at_an_instance_of_every_level_of_its_concept() {
-    let definitions = elaborate_source(
+    let declarations = elaborate_source(
         "pub concept M(F : (Type) -> Type, G : (Type) -> Type) : pub Type {
              left(@A : Type, value : A) -> F(A),
              right(@B : Type, value : B) -> G(B),
@@ -335,7 +335,7 @@ fn a_method_is_called_at_an_instance_of_every_level_of_its_concept() {
          M",
     );
     // Four, against each method's own two: the point of the test is lost if the concept ever stops outrunning its methods.
-    assert_eq!(universe_parameters(&definitions, "/M"), 4);
+    assert_eq!(universe_parameters(&declarations, "/M"), 4);
 }
 
 /// A concept's field telescope is dependent — the record pass binds each field's label for the fields after it — so a field type may name a preceding field. A call of the method states that type with every such reference projected off the witness it fills, `Eq()(w.op(w.op(x)), w.op(x))`; the field's type read in the caller's scope instead leaves `op` bound by nothing.
@@ -377,7 +377,7 @@ fn a_superclass_does_not_shift_a_dependent_field_reference() {
 // An unannotated local binding pinned through a *type alias* — `def Slot : Type = Box(Job);` — whose bare written `Type` mints a generalizable level while its value sits at one fixed level.
 #[test]
 fn an_unannotated_local_let_is_pinned_through_a_type_alias() {
-    let definitions = elaborate_source(
+    let declarations = elaborate_source(
         "induct Box(A : Type) : Type | empty() | wrap(A) end \
          induct Job : Type | job() end \
          def Slot : Type = Box(Job); \
@@ -389,7 +389,7 @@ fn an_unannotated_local_let_is_pinned_through_a_type_alias() {
          outer",
     );
     assert!(
-        definitions
+        declarations
             .items
             .iter()
             .any(|item| matches!(item, curios_core::Item::Def(d) if d.name.faithful().to_string() == "/outer")),
@@ -399,7 +399,7 @@ fn an_unannotated_local_let_is_pinned_through_a_type_alias() {
 
 #[test]
 fn module_member_is_not_classified_as_a_generated_nominal_member() {
-    let definitions = elaborate_source(
+    let declarations = elaborate_source(
         r#"
         struct Foo(A : Type, B : Type) : pub Type { a : A, b : B }
         pub mod Foo {
@@ -408,7 +408,7 @@ fn module_member_is_not_classified_as_a_generated_nominal_member() {
         Type
     "#,
     );
-    let bar = definitions
+    let bar = declarations
         .items
         .iter()
         .find_map(|item| match item {

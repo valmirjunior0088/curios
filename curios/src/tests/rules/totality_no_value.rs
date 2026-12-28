@@ -508,7 +508,7 @@ fn a_value_that_ties_two_levels_ties_them_as_an_arm_answering_it_does() {
         );
 
         program
-            .definitions
+            .declarations
             .items
             .iter()
             .flat_map(|item| item.definitions())

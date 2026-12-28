@@ -8,7 +8,7 @@ use crate::*;
 
 #[cfg(test)]
 use {
-    curios_cert::{Alongside, Globals, certify_definitions, certify_program},
+    curios_cert::{Alongside, Globals, certify_declarations, certify_program},
     curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
@@ -17,22 +17,22 @@ use {
 /// A part of the declaration of a name: what a record notes a read as.
 pub type NamedPart = (curios_core::Global, Part);
 
-/// The digest of every part of every declaration `definitions` holds where `places` keeps it, under the record `certification` its walk filed: each signature, body and kind, how an item naming each name reads `erased`'s forms of it, and those forms whole, each beside the name and part it is of. What a unit records of a read: a unit held in hand and the same unit restored from a cabinet are read alike by a unit compiled over either only where these agree.
+/// The digest of every part of every declaration `declarations` holds where `places` keeps it, under the record `certification` its walk filed: each signature, body and kind, how an item naming each name reads `erased`'s forms of it, and those forms whole, each beside the name and part it is of. What a unit records of a read: a unit held in hand and the same unit restored from a cabinet are read alike by a unit compiled over either only where these agree.
 pub fn part_digests(
-    definitions: &curios_core::Definitions,
+    declarations: &curios_core::Declarations,
     places: &curios_core::Places,
     certification: &curios_core::Certification,
     erased: &ErasedUnit,
 ) -> Vec<(NamedPart, Result<Option<String>, String>)> {
     let unit = curios_cert::Filed {
-        definitions,
+        declarations,
         places,
         certification,
     };
-    definitions
+    declarations
         .items
         .places()
-        .flat_map(|place| definitions.items.names(place))
+        .flat_map(|place| declarations.items.names(place))
         .flat_map(|name| Part::ALL.map(|part| (name, part)))
         .map(|read| {
             let digest = match (read.1, erased.place(&read.0)) {
@@ -84,9 +84,9 @@ pub fn fresh(hint: Option<&str>) -> curios_core::Free {
 
 /// `unit` certified with nothing in scope and erased through the certifier that accepted it, as the driver erases a unit it compiles.
 #[cfg(test)]
-pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error> {
+pub fn erase_alone(unit: &curios_core::Declarations) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_definitions(
+    let (rechecked, mut certifier) = certify_declarations(
         unit,
         DEFAULT_BUDGET,
         None,
@@ -158,7 +158,7 @@ pub fn definition(
 #[cfg(test)]
 pub fn module(items: Vec<curios_core::Item>, body: curios_core::Term) -> curios_core::Program {
     curios_core::Program {
-        definitions: curios_core::Definitions {
+        declarations: curios_core::Declarations {
             items: items.into(),
         },
         entrypoint: curios_core::Entrypoint { body, type_: None },

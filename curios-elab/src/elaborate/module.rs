@@ -37,8 +37,8 @@ use {
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
-        Advance, Apply, Argument, Bound, Build, Constructors, Definition, DefinitionKind,
-        Definitions, Entry, Entrypoint, Foreign, Free, Func, FuncType, Global, GroundSort,
+        Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
+        DefinitionKind, Entry, Entrypoint, Foreign, Free, Func, FuncType, Global, GroundSort,
         InductDecl, InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names,
         Nominal, Nominals, Order, Places, Probe, RecItem, Revised, StructDecl, Subterm, Telescope,
         Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
@@ -1812,9 +1812,9 @@ fn declared_witnesses(
 /// What one unit's elaboration produced, before anything is finalized: the module itself and the refusals it recovered from.
 struct ElaboratedSuffix {
     /// The items that elaborated, with the registry entries, witness markers and tests of those alone.
-    definitions: Definitions,
+    declarations: Declarations,
     /// Every item the unit has in hand, those beside the ones a baseline's walk kept, where a refusal or a goal is to be reported: what a question about the unit is answered from, and what a goal is offered. `None` where neither is, and nothing reads them.
-    whole: Option<Definitions>,
+    whole: Option<Declarations>,
     /// A program's entry, stating the type it was judged at, when it elaborated and nothing depends on a refusal.
     entry: Option<Entrypoint>,
     /// Every item's refusal in item order, the entry's after them. Non-empty means the module is not the program that was written, and the caller raises these rather than finalizing it as one.
@@ -1829,12 +1829,12 @@ struct ElaboratedSuffix {
     readers: Option<Readers>,
 }
 
-/// The walk over the declarations of `definitions`, ready to ask for the first: the scope read through, the unit's mounts, concepts and witnesses in `context`, and beside it the prover's vocabulary as far as the unit declares it. What the walk and each of its helpers begin with.
+/// The walk over `declarations`, ready to ask for the first: the scope read through, the unit's mounts, concepts and witnesses in `context`, and beside it the prover's vocabulary as far as the unit declares it. What the walk and each of its helpers begin with.
 fn begun<'d, 's: 'd>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     over: Option<Over<'d>>,
-    (definitions, mounts): (&'d Definitions<Lowered>, &[Mount]),
+    (declarations, mounts): (&'d Declarations<Lowered>, &[Mount]),
     places: &'d Places,
     minted: &Rc<Minted>,
 ) -> Result<(Demand<'d>, BTreeSet<Global>), Error> {
@@ -1853,11 +1853,11 @@ fn begun<'d, 's: 'd>(
     // The prover's vocabulary, as far as the unit declares it: asked for first, each member bringing in what it reads.
     let vocabulary = vocabulary(context, places);
 
-    // Every item, because `definitions` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline where it is read or named (`Publisher`).
+    // Every item, because `declarations` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline where it is read or named (`Publisher`).
     //
     // A refused item is reported, undone and poisoned, and the other items are elaborated as if it had never been written; an item that reaches a poisoned name is withheld and reports nothing of its own. What is undone, what is left and why a dependent is silent is `recovery`'s.
     let mut demand = Demand::new(
-        definitions,
+        declarations,
         places,
         Poison::seeded(context.take_broken()),
         Survivors::default(),
@@ -1895,18 +1895,18 @@ fn begun<'d, 's: 'd>(
 pub fn elaborate_ahead<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    definitions: &Definitions<Lowered>,
+    declarations: &Declarations<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     ahead: &Ahead,
 ) {
     profile!("elaborate_ahead");
-    let places = Places::of(definitions);
+    let places = Places::of(declarations);
     if let Ok((mut demand, vocabulary)) = begun(
         context,
         established,
         None,
-        (definitions, mounts),
+        (declarations, mounts),
         &places,
         minted,
     ) {
@@ -1914,29 +1914,29 @@ pub fn elaborate_ahead<'s>(
     }
 }
 
-/// Elaborate a unit's [`Definitions`] against an already-elaborated scope, returning what it added. Each top-level item is checked and defined *cumulatively among the declarations*, which no frame holds, so every definition stays in scope for later items, the entrypoint's body and the type it states. Returns the rebuilt suffix, its entry stating the type its body was judged at, reduced through the accumulated definitions.
+/// Elaborate a unit's [`Declarations`] against an already-elaborated scope, returning what it added. Each top-level item is checked and defined *cumulatively among the declarations*, which no frame holds, so every definition stays in scope for later items, the entrypoint's body and the type it states. Returns the rebuilt suffix, its entry stating the type its body was judged at, reduced through the accumulated definitions.
 ///
 /// Elaboration is authoritative: the returned module — not the lowered input — is what `erase` reads, each item zonked where it was published ([`zonk_published`]).
 ///
 /// **One protocol serves both entry points**, and that is the point. `established` is [`Established::nothing`] for a from-scratch elaboration and the units in scope otherwise; every step below degenerates to the whole-module reading when it is empty, so there is no second implementation to keep in agreement by reading — the shape of a configuration-dependent defect, a rule correct in the configuration its author was looking at and wrong in the other one.
 ///
-/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `places` says where `definitions` holds each name, by which the walk asks for a declaration.
-fn elaborate_definitions_suffix<'s>(
+/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `places` says where `declarations` holds each name, by which the walk asks for a declaration.
+fn elaborate_declarations_suffix<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     over: Option<Over<'_>>,
-    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
+    (declarations, mounts): (&Declarations<Lowered>, &[Mount]),
     places: &Places,
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
 ) -> Result<ElaboratedSuffix, Error> {
-    profile!("elaborate_definitions_suffix");
-    let entry_stamp = ItemStamp(definitions.items.len());
+    profile!("elaborate_declarations_suffix");
+    let entry_stamp = ItemStamp(declarations.items.len());
     let (mut demand, vocabulary) = begun(
         context,
         established,
         over,
-        (definitions, mounts),
+        (declarations, mounts),
         places,
         minted,
     )?;
@@ -2012,7 +2012,7 @@ fn elaborate_definitions_suffix<'s>(
             Err(error) => CameTo::Refused(error),
         };
         if turns.give_way(context, came) {
-            mark.void(context, definitions, &[]);
+            mark.void(context, declarations, &[]);
             continue;
         }
         // A refusal that stands is settled for its reader before the needs are taken, so what its report read of a kept declaration voids the attempt as what the entry read does.
@@ -2029,7 +2029,7 @@ fn elaborate_definitions_suffix<'s>(
         let needs = context.take_needs();
         if !needs.is_empty() {
             sample!(DEMAND_VOID, needs.len());
-            mark.void(context, definitions, &[]);
+            mark.void(context, declarations, &[]);
             assert!(
                 publisher.publish_needed(context, needs.into_keys()),
                 "the entry read a declaration no item finished and the walk did not keep"
@@ -2062,7 +2062,7 @@ fn elaborate_definitions_suffix<'s>(
         .into_iter()
         .map(|item| context.carrying(item))
         .collect::<Vec<_>>();
-    let definitions = Definitions {
+    let declarations = Declarations {
         items: items.into(),
     };
 
@@ -2076,14 +2076,14 @@ fn elaborate_definitions_suffix<'s>(
         if goals || refusals.iter().any(Refused::waits) {
             publisher.publish_needed(context, kept.iter().flat_map(Item::declared_names));
         }
-        let items = definitions
+        let items = declarations
             .items
             .iter()
             .cloned()
             .chain(kept)
             .collect::<Vec<_>>();
 
-        Definitions {
+        Declarations {
             items: items.into(),
         }
     });
@@ -2094,7 +2094,7 @@ fn elaborate_definitions_suffix<'s>(
         .collect();
 
     Ok(ElaboratedSuffix {
-        definitions,
+        declarations,
         whole,
         entry,
         refusals,
@@ -2172,9 +2172,9 @@ fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<Sett
 
 /// What finalizing an elaborated unit made: the module, and the entry a program closes with, stating the type it was judged at.
 struct Finalized {
-    definitions: Definitions,
+    declarations: Declarations,
     entry: Option<Entrypoint>,
-    /// The order the module's items were put in ([`Definitions::in_order`]).
+    /// The order the unit's declarations were put in ([`Declarations::in_order`]).
     order: Order,
 }
 
@@ -2185,8 +2185,8 @@ struct Finalized {
 /// **No item is zonked here, or searched for a goal.** An item is published zonked, strictly, with the registry entries it declares ([`zonk_published`]), and a declaration that wrote a goal is held out of the module, so a second pass over the items would find what the first left: nothing.
 fn finalize_and_check(
     context: &mut Context,
-    definitions: Definitions,
-    whole: Option<Definitions>,
+    declarations: Declarations,
+    whole: Option<Declarations>,
     entry: Option<Entrypoint>,
     held: Vec<Holding>,
 ) -> Result<Finalized, Error> {
@@ -2210,10 +2210,10 @@ fn finalize_and_check(
     }
 
     // The order the unit is stored in, given once: every walk after this one takes the items as they come.
-    let (definitions, order) = definitions.in_order();
+    let (declarations, order) = declarations.in_order();
 
     Ok(Finalized {
-        definitions,
+        declarations,
         entry,
         order,
     })
@@ -2221,10 +2221,10 @@ fn finalize_and_check(
 
 /// Report every goal a unit wrote, the items' in item order and the entry's (`sites`) after them, each with what fits it drawn from the unit as it was written.
 ///
-/// A declaration that wrote a goal is not among `definitions`' items, which are the ones that finished. It is put back among them here, once every declaration of the unit has finished, so a goal is offered the definitions written beside its own whichever of them elaborated first. Each declaration's goals are reported in the state it elaborated in ([`Context::within`]) and where it is written ([`Context::standing_at`]), and the entry's in the context's own.
+/// A declaration that wrote a goal is not among `declarations`' items, which are the ones that finished. It is put back among them here, once every declaration of the unit has finished, so a goal is offered the definitions written beside its own whichever of them elaborated first. Each declaration's goals are reported in the state it elaborated in ([`Context::within`]) and where it is written ([`Context::standing_at`]), and the entry's in the context's own.
 fn report_written_goals(
     context: &mut Context,
-    definitions: &Definitions,
+    declarations: &Declarations,
     entry: Option<&Entrypoint>,
     held: Vec<Holding>,
     sites: &[GoalSite],
@@ -2237,7 +2237,7 @@ fn report_written_goals(
             .min()
     }
 
-    let mut written = definitions.items.to_vec();
+    let mut written = declarations.items.to_vec();
     written.extend(held.iter().map(|holding| holding.item.clone()));
     written.sort_by_key(|item| place(context, item));
 
@@ -2282,7 +2282,7 @@ pub enum Tail<'a> {
     },
 }
 
-/// Elaborate one unit's [`Definitions`] against the units already established, then zonk and check it.
+/// Elaborate one unit's [`Declarations`] against the units already established, then zonk and check it.
 ///
 /// `established` is that scope: the modules elaborated ahead of this one, in dependency order and *borrowed* rather than merged. What a predecessor contributes is read through it as it is asked for — a name's type and body and a registry entry consed in the unit's table, a totality verdict and the witness at a key as they stand — and nothing of it is seeded into the [`Context`] but its mounts.
 ///
@@ -2297,7 +2297,7 @@ pub fn elaborate_and_zonk_unit<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     recompile: Option<Recompile<'_>>,
-    definitions: &Definitions<Lowered>,
+    declarations: &Declarations<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
 ) -> Result<ElaboratedUnit, Error> {
@@ -2309,42 +2309,42 @@ pub fn elaborate_and_zonk_unit<'s>(
         context,
         established,
         recompile,
-        (definitions, mounts),
+        (declarations, mounts),
         minted,
         None,
     )?;
 
     Ok(ElaboratedUnit {
-        definitions: finalized.definitions,
+        declarations: finalized.declarations,
         traces,
         recompiled,
     })
 }
 
-/// [`elaborate_and_zonk_unit`] for a program: `definitions` and the term `tail` closes it with, both elaborated, zonked and checked.
+/// [`elaborate_and_zonk_unit`] for a program: `declarations` and the term `tail` closes it with, both elaborated, zonked and checked.
 ///
 /// The entry comes back `None` only where it was withheld for reaching an item the lowering could not read. Withholding records no refusal — that is `recovery`'s decision for every dependent of a broken item — so the caller, which holds the broken items, reports them, and a program with none always has its entry.
 pub fn elaborate_and_zonk_program<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    definitions: &Definitions<Lowered>,
+    declarations: &Declarations<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     tail: Tail<'_>,
-) -> Result<(Definitions, Option<Entrypoint>), Error> {
+) -> Result<(Declarations, Option<Entrypoint>), Error> {
     elaborate_and_zonk_entry(
         context,
         established,
         None,
-        definitions,
+        declarations,
         mounts,
         minted,
         tail,
     )
-    .map(|(elaborated, entry)| (elaborated.definitions, entry))
+    .map(|(elaborated, entry)| (elaborated.declarations, entry))
 }
 
-/// [`elaborate_and_zonk_program`] with what each declaration of `definitions` asked beside it: what a program's declarations are compiled by where they are a unit, kept and compiled over like any other, and the term that closes the program is elaborated in their walk.
+/// [`elaborate_and_zonk_program`] with what each declaration of `declarations` asked beside it: what a program's declarations are compiled by where they are a unit, kept and compiled over like any other, and the term that closes the program is elaborated in their walk.
 ///
 /// One walk and not two, so what is reported of a program holding a refused declaration is every refusal and what the entry said beside them, as it is of a program compiled whole.
 ///
@@ -2353,7 +2353,7 @@ pub fn elaborate_and_zonk_entry<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     recompile: Option<Recompile<'_>>,
-    definitions: &Definitions<Lowered>,
+    declarations: &Declarations<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     tail: Tail<'_>,
@@ -2366,14 +2366,14 @@ pub fn elaborate_and_zonk_entry<'s>(
         context,
         established,
         recompile,
-        (definitions, mounts),
+        (declarations, mounts),
         minted,
         Some(tail),
     )?;
 
     Ok((
         ElaboratedUnit {
-            definitions: finalized.definitions,
+            declarations: finalized.declarations,
             traces,
             recompiled,
         },
@@ -2389,7 +2389,7 @@ fn elaborate_and_zonk<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     recompile: Option<Recompile<'_>>,
-    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
+    (declarations, mounts): (&Declarations<Lowered>, &[Mount]),
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
 ) -> Result<FinishedUnit, Error> {
@@ -2412,15 +2412,15 @@ fn elaborate_and_zonk<'s>(
                 }),
             ),
             None => {
-                whole = Places::of(definitions);
+                whole = Places::of(declarations);
                 (&whole, None)
             }
         };
-        let elaborated = elaborate_definitions_suffix(
+        let elaborated = elaborate_declarations_suffix(
             context,
             established,
             over,
-            (definitions, mounts),
+            (declarations, mounts),
             places,
             minted,
             tail,
@@ -2435,7 +2435,7 @@ fn elaborate_and_zonk<'s>(
         }
         let finalized = finalize_and_check(
             context,
-            elaborated.definitions,
+            elaborated.declarations,
             elaborated.whole,
             elaborated.entry,
             elaborated.held,
@@ -2459,12 +2459,12 @@ fn elaborate_and_zonk<'s>(
         };
 
         let Finalized {
-            definitions: made,
+            declarations: made,
             entry,
             ..
         } = finalized;
         let Assembled {
-            definitions,
+            declarations,
             places,
             order,
         } = {
@@ -2475,7 +2475,7 @@ fn elaborate_and_zonk<'s>(
 
         Ok(FinishedUnit {
             finalized: Finalized {
-                definitions,
+                declarations,
                 entry,
                 order,
             },
@@ -2502,7 +2502,7 @@ struct FinishedUnit {
 ///
 /// The scope elaboration is handed holds the baseline as its last layer ([`Established::keeping`]), which is the caller's to arrange, as it is that the baseline was compiled after the units this one is.
 pub struct Recompile<'a> {
-    pub baseline: &'a Definitions,
+    pub baseline: &'a Declarations,
     pub places: &'a Places,
     pub traces: &'a Traces,
     pub readers: &'a Readers,
@@ -2520,7 +2520,7 @@ pub struct Recompile<'a> {
 
 /// A unit elaborated: its module and what each of its declarations asked, with what a walk over a baseline made of it beside them.
 pub struct ElaboratedUnit {
-    pub definitions: Definitions,
+    pub declarations: Declarations,
     pub traces: Traces,
     /// What the walk made of the unit's baseline: `None` for a unit compiled whole.
     pub recompiled: Option<Recompiled>,
@@ -2537,16 +2537,16 @@ pub struct Recompiled {
 
 /// What [`Recompile::assembled`] makes of a recompile's declarations: the module, in the order a module is stored in, where it holds each name, where that was handed on, and the order.
 struct Assembled {
-    definitions: Definitions,
+    declarations: Declarations,
     places: Option<Places>,
     order: Order,
 }
 
 impl Recompile<'_> {
     /// The declarations elaborated and the ones kept as one module, in the order a module is stored in: `made`, the items of the declarations named in `made_names`, with the baseline's own item and registry entries for every other declaration of the lowered module, and no item of a name the recompile dropped. The order is the baseline's revised by what was made, every item it does not move standing where the baseline holds it ([`Order::revised`]); where no revision resolves it, the module is put in order whole.
-    fn assembled(&self, made_names: &BTreeSet<Global>, made: Definitions) -> Assembled {
+    fn assembled(&self, made_names: &BTreeSet<Global>, made: Declarations) -> Assembled {
         let made = made.items.into_iter().collect::<Vec<_>>();
-        let definitions = |items| Definitions { items };
+        let declarations = |items| Declarations { items };
         if let Some(Revised {
             items,
             places,
@@ -2557,7 +2557,7 @@ impl Recompile<'_> {
             .revised(self.baseline, self.places, &made, self.dropped)
         {
             return Assembled {
-                definitions: definitions(items),
+                declarations: declarations(items),
                 places,
                 order,
             };
@@ -2576,10 +2576,10 @@ impl Recompile<'_> {
                 })
                 .cloned(),
         );
-        let (definitions, order) = definitions(items).in_order();
+        let (declarations, order) = declarations(items).in_order();
 
         Assembled {
-            definitions,
+            declarations,
             places: None,
             order,
         }

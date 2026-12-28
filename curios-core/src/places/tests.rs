@@ -19,8 +19,8 @@ fn definition(name: &str) -> Definition {
     }
 }
 
-fn definitions(items: Vec<Item>) -> Definitions {
-    Definitions {
+fn declarations(items: Vec<Item>) -> Declarations {
+    Declarations {
         items: items.into(),
     }
 }
@@ -28,7 +28,7 @@ fn definitions(items: Vec<Item>) -> Definitions {
 /// A name is held where its item sits, a group's member by its member.
 #[test]
 fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         Item::Def(Box::new(definition("first"))),
         Item::Rec(RecItem::new(vec![
             (fresh(None), definition("even")),
@@ -36,7 +36,7 @@ fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
         ])),
         Item::Rec(RecItem::new(vec![(fresh(None), definition("loop"))])),
     ]);
-    let places = Places::of(&definitions);
+    let places = Places::of(&declarations);
     let place = |name: &str| places.place(&Global::Authored(Qualifier::from([name])));
 
     assert_eq!(place("first"), Some(Place::Let(LetAt(0))));
@@ -61,24 +61,24 @@ fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
 #[test]
 fn a_place_reads_the_definition_or_the_group_its_item_is() {
     let name = |name: &str| Global::Authored(Qualifier::from([name]));
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         Item::Def(Box::new(definition("first"))),
         Item::Rec(RecItem::new(vec![
             (fresh(None), definition("even")),
             (fresh(None), definition("odd")),
         ])),
     ]);
-    let places = Places::of(&definitions);
+    let places = Places::of(&declarations);
 
     let Some(Place::Let(at)) = places.place(&name("first")) else {
         panic!("a definition is held at a definition's place");
     };
-    assert_eq!(definitions.items.definition(at).name, name("first"));
+    assert_eq!(declarations.items.definition(at).name, name("first"));
 
     let Some(Place::Member { group, member }) = places.place(&name("odd")) else {
         panic!("a member is held at its group's place");
     };
-    let rec = definitions.items.group(group);
+    let rec = declarations.items.group(group);
     assert_eq!(rec.exports()[member as usize].name, name("odd"));
 }
 
@@ -93,7 +93,7 @@ fn an_item_alone_holds_its_names_where_a_module_of_it_alone_does() {
         ])),
     ];
     for item in items {
-        let places = Places::of(&definitions(vec![item.clone()]));
+        let places = Places::of(&declarations(vec![item.clone()]));
         for name in item.declared_names() {
             assert_eq!(item.placed_alone(&name), places.place(&name));
         }
@@ -104,11 +104,11 @@ fn an_item_alone_holds_its_names_where_a_module_of_it_alone_does() {
     }
 }
 
-/// A table of a module declaring a name twice would hold one of the two declarations for every reader, so none is made of it.
+/// A table of a unit declaring a name twice would hold one of the two declarations for every reader, so none is made of it.
 #[test]
-#[should_panic(expected = "a module declares one name twice")]
-fn a_module_declaring_a_name_twice_has_no_places() {
-    Places::of(&definitions(vec![
+#[should_panic(expected = "a unit declares one name twice")]
+fn a_unit_declaring_a_name_twice_has_no_places() {
+    Places::of(&declarations(vec![
         Item::Def(Box::new(definition("twice"))),
         Item::Rec(RecItem::new(vec![
             (fresh(None), definition("other")),
@@ -121,13 +121,13 @@ fn a_module_declaring_a_name_twice_has_no_places() {
 #[test]
 fn a_version_keeps_the_places_of_what_it_did_not_change() {
     let name = |name: &str| Global::Authored(Qualifier::from([name]));
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         Item::Def(Box::new(definition("first"))),
         Item::Def(Box::new(definition("second"))),
         Item::Def(Box::new(definition("third"))),
     ]);
-    let mut version = Definitions {
-        items: definitions.items.version(),
+    let mut version = Declarations {
+        items: declarations.items.version(),
     };
     let first = version.items.places().next().expect("an item");
     let between = version
@@ -135,8 +135,8 @@ fn a_version_keeps_the_places_of_what_it_did_not_change() {
         .insert_after(Some(first), Item::Def(Box::new(definition("between"))))
         .expect("a place between two");
     let held = Places::of(&version);
-    let names = |definitions: &Definitions| {
-        definitions
+    let names = |declarations: &Declarations| {
+        declarations
             .items
             .iter()
             .flat_map(Item::declared_names)
@@ -152,7 +152,7 @@ fn a_version_keeps_the_places_of_what_it_did_not_change() {
         Some(Place::Let(LetAt(between as u64)))
     );
 
-    let mut later = Definitions {
+    let mut later = Declarations {
         items: version.items.version(),
     };
     let second = held.place(&name("second")).expect("placed").item();
@@ -176,11 +176,11 @@ fn a_version_keeps_the_places_of_what_it_did_not_change() {
 /// A version made of a module that placed its items at their indices has room before its first item, where an item named before every other goes.
 #[test]
 fn a_version_takes_an_item_before_its_first() {
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         Item::Def(Box::new(definition("b"))),
         Item::Def(Box::new(definition("c"))),
     ]);
-    let mut items = definitions.items.version();
+    let mut items = declarations.items.version();
 
     let first = items.insert_after(None, Item::Def(Box::new(definition("a"))));
 
@@ -191,12 +191,12 @@ fn a_version_takes_an_item_before_its_first() {
 /// What a version changed of the items it was made from is what it replaced, put between two others and took out, and nothing it shares with them; items that are no version say nothing of what they share.
 #[test]
 fn a_version_says_what_it_changed_of_its_items() {
-    let definitions = definitions(vec![
+    let declarations = declarations(vec![
         Item::Def(Box::new(definition("first"))),
         Item::Def(Box::new(definition("second"))),
         Item::Def(Box::new(definition("third"))),
     ]);
-    let earlier = definitions.items.version();
+    let earlier = declarations.items.version();
     let places = earlier.places().collect::<Vec<_>>();
     let mut later = earlier.clone();
     later.replace(places[1], Item::Def(Box::new(definition("second"))));
@@ -210,7 +210,7 @@ fn a_version_says_what_it_changed_of_its_items() {
     assert_eq!(changes.replaced, [places[1]]);
     assert_eq!(changes.inserted, [between]);
     assert_eq!(changes.removed, [places[2]]);
-    assert_eq!(definitions.items.changed_since(&earlier), None);
+    assert_eq!(declarations.items.changed_since(&earlier), None);
 }
 
 /// A witness the module declares at `concept` and `key`, under `module` at `place`.
@@ -233,7 +233,7 @@ fn a_witness_is_found_at_its_key_until_the_module_forgets_it() {
     let shown = witness("Show", HeadKey::Nat, "first", 0);
     let shown_again = witness("Show", HeadKey::Nat, "second", 0);
     let added = witness("Add", HeadKey::Nat, "first", 0);
-    let mut places = Places::of(&definitions(vec![
+    let mut places = Places::of(&declarations(vec![
         Item::Def(Box::new(definition("plain"))),
         Item::Def(Box::new(shown.clone())),
         Item::Def(Box::new(added.clone())),
@@ -295,7 +295,7 @@ fn family(owner: &str, tags: &[&str]) -> Item {
 /// A declaration is one item with every name it declares: a family's former and its constructors, which no item of their own holds. A name is found at its item, which is its declaration.
 #[test]
 fn a_declaration_is_its_item_with_every_name_it_declares() {
-    let places = Places::of(&definitions(vec![
+    let places = Places::of(&declarations(vec![
         family("Bit", &["zero", "one"]),
         written("length"),
     ]));
@@ -318,7 +318,7 @@ fn read(places: &Places) -> BTreeMap<Global, Option<usize>> {
 /// Places revised by what a version of their module changed are those the version makes: a family made again with a case more declares it, and one with a case fewer no longer does; a declaration taken out takes its names with it.
 #[test]
 fn a_revised_table_is_the_one_its_version_makes() {
-    let earlier = definitions(vec![
+    let earlier = declarations(vec![
         family("List", &["empty", "cons"]),
         written("length"),
         family("Bit", &["zero", "one"]),

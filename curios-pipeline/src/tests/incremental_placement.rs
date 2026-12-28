@@ -40,10 +40,10 @@ fn a_recompile_over_a_recompile_holds_each_name_where_its_module_does() {
 
     let second = recompile_over(&again, &first).unwrap();
 
-    let definitions = second.core();
-    let fresh = curios_core::Places::of(definitions);
-    for place in definitions.items.places() {
-        for name in definitions.items.names(place) {
+    let declarations = second.core();
+    let fresh = curios_core::Places::of(declarations);
+    for place in declarations.items.places() {
+        for name in declarations.items.names(place) {
             assert_eq!(second.places().place(&name), fresh.place(&name), "{name:?}");
         }
     }
@@ -77,16 +77,16 @@ pub def twice: Nat = apply(double, 2);
         );
     }
     assert_eq!(incremental.core().items.len(), 4);
-    assert_definitions_agree(unit_of(&inserted).core(), incremental.core());
+    assert_declarations_agree(unit_of(&inserted).core(), incremental.core());
     assert_stored_alike(&unit_of(&inserted), &incremental);
 }
 
 /// Every name `unit` declares held where its module holds it: the places a recompile revised are the ones its module would be placed at whole, which every later walk reads a name of the unit by.
 fn assert_placed(unit: &Unit) {
-    let definitions = unit.core();
-    let fresh = curios_core::Places::of(definitions);
-    for place in definitions.items.places() {
-        for name in definitions.items.names(place) {
+    let declarations = unit.core();
+    let fresh = curios_core::Places::of(declarations);
+    for place in declarations.items.places() {
+        for name in declarations.items.names(place) {
             assert_eq!(unit.places().place(&name), fresh.place(&name), "{name:?}");
         }
     }
@@ -147,7 +147,7 @@ fn a_chain_of_recompiles_holds_each_name_where_its_module_does() {
     }
 }
 
-/// Declarations written one at a time between the same two, each recompiled over the unit before, until no place is left between them and the module's items are placed apart again, each kept item standing where the baseline held another or none: every name is held where its module holds it, the unit is stored as the whole compile of its text, and a program naming a declaration kept through it compiles.
+/// Declarations written one at a time between the same two, each recompiled over the unit before, until no place is left between them and the unit's declarations are placed apart again, each kept item standing where the baseline held another or none: every name is held where its module holds it, the unit is stored as the whole compile of its text, and a program naming a declaration kept through it compiles.
 #[test]
 fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
     let mut text = "use /std/{Nat}\n\npub def a: Nat = 1;\n\npub def b: Nat = 2;\n".to_string();
@@ -241,7 +241,7 @@ fn a_declaration_whose_text_changed_is_elaborated_again_and_placed_in_its_new_te
             .any(|(line, text)| (*line, text.as_str()) == (4, "n + n")),
         "the body is placed on its new line: {placed:?}"
     );
-    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_declarations_agree(unit_of(&edited).core(), incremental.core());
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
@@ -274,7 +274,7 @@ pub def n_of(h: Held) -> Nat => h.n;
         let incremental = recompile_over(now, &unit_of(then)).unwrap();
 
         assert_placed(&incremental);
-        assert_definitions_agree(unit_of(now).core(), incremental.core());
+        assert_declarations_agree(unit_of(now).core(), incremental.core());
         assert_stored_alike(&unit_of(now), &incremental);
     }
 }

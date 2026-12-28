@@ -5,7 +5,7 @@ use {
     curios_archive::Bytes,
     curios_cert::Rechecked,
     curios_common::{Blob, Digest, Report, RootKind, test_support::*},
-    curios_core::{DEFAULT_BUDGET, Definitions, Enter, Item, Nominal, Term, Variance},
+    curios_core::{DEFAULT_BUDGET, Declarations, Enter, Item, Nominal, Term, Variance},
     curios_elab::DEMAND_VOID,
     curios_erase::{Erasures, erase_program},
     curios_lower::UnitSource,
@@ -513,7 +513,7 @@ pub fn recompile_modules(modules: &RootSource, baseline: &Unit) -> Result<Unit, 
 }
 
 /// The differential predicate: the two elaborated modules agree item by item in order, and on every registry entry.
-pub fn assert_definitions_agree(whole: &Definitions, incremental: &Definitions) {
+pub fn assert_declarations_agree(whole: &Declarations, incremental: &Declarations) {
     assert_eq!(
         whole.items.len(),
         incremental.items.len(),

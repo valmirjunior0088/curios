@@ -13,7 +13,7 @@ use {
     crate::{Classified, Parts, Question},
     curios_common::{Qualifier, digest},
     curios_core::{
-        Bound, ConceptDecl, Definition, DefinitionKind, Definitions, Foreign, Global, InductDecl,
+        Bound, ConceptDecl, Declarations, Definition, DefinitionKind, Foreign, Global, InductDecl,
         Item, Made, MadeKind, Nominal, Place, Places, RecItem, Sharing, Sort, StructDecl,
         Telescope, Term, UniverseContext,
     },
@@ -221,11 +221,11 @@ impl Same {
     }
 }
 
-/// The digest of the part of a declaration `question` asks, where `definitions` holds the declaration at the place `places` keeps for it, `classified` answers what elaboration concluded of the definition it names and `island` the module it is declared in: what a unit records of a part it read of another unit, and what the part is asked again by, once the unit it was read from is no longer the one in scope. `Ok(None)` where the name declares no such part, which is an answer as any other is; `Err` where the part will not archive.
+/// The digest of the part of a declaration `question` asks, where `declarations` holds the declaration at the place `places` keeps for it, `classified` answers what elaboration concluded of the definition it names and `island` the module it is declared in: what a unit records of a part it read of another unit, and what the part is asked again by, once the unit it was read from is no longer the one in scope. `Ok(None)` where the name declares no such part, which is an answer as any other is; `Err` where the part will not archive.
 ///
 /// **Two parts digest alike exactly where [`Same`] calls them one.** A part is consed alone ([`Sharing`]), which leaves one node for each structure under its binders' names and no position on any, then archived and digested, so what `spelled_alike` compares is what the bytes spell; a universe scheme is its inequalities alone ([`UniverseContext`]), so its bytes are what its equality reads. Each part holds what [`Same`] reads of it and nothing else: a signature its kind, a body its signature, and a group's member the group whole, its members' names among it, and which of them it is: whoever reads one member is handed them all.
 pub fn part_digest<'c>(
-    definitions: &Definitions,
+    declarations: &Declarations,
     places: &Places,
     classified: impl FnOnce(&Global) -> Option<&'c Classified>,
     island: impl FnOnce(&Global) -> Qualifier,
@@ -241,7 +241,7 @@ pub fn part_digest<'c>(
         classified(name).expect("a unit's records conclude of each name its module declares");
 
     item_part_digest(
-        &definitions.items[place.item()],
+        &declarations.items[place.item()],
         place,
         classified,
         island(name),

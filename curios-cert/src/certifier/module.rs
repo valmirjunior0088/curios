@@ -229,7 +229,7 @@ fn check_group(
             return Err(Error::Undeclared(name));
         }
     }
-    // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the item's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
+    // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the item's, whose context `certify_declarations` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
     certifier.scoped(|certifier| {
         // Signatures first, then whether the recursion ends, then bodies, and no member is read by value before that is found.
         //

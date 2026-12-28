@@ -3,7 +3,7 @@
 use {
     crate::eraser::test_support::*,
     crate::test_support::*,
-    curios_cert::{Alongside, Globals, certify_definitions},
+    curios_cert::{Alongside, Globals, certify_declarations},
     curios_common::{Plicity, grown},
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
@@ -33,11 +33,11 @@ fn chain_cost(
         vec![definition("reads", function_type, function)],
         nat_lit(0),
     )
-    .definitions;
+    .declarations;
     // On a grown stack, as every entry point erases: a chain this deep is walked a frame a level.
     grown(|| {
         let globals = Globals::default();
-        let (rechecked, mut certifier) = certify_definitions(
+        let (rechecked, mut certifier) = certify_declarations(
             &unit,
             DEFAULT_BUDGET,
             None,
@@ -45,9 +45,9 @@ fn chain_cost(
             None,
             Alongside::default(),
         );
-        let (definitions, certification) = accepted(rechecked).into_parts();
+        let (declarations, certification) = accepted(rechecked).into_parts();
         certifier.read(|reader| {
-            erase_through(reader, &definitions, &certification).expect("the unit erases");
+            erase_through(reader, &declarations, &certification).expect("the unit erases");
 
             reader.consumed().units()
         })
@@ -209,9 +209,9 @@ fn erasure_answers_a_doubling_term_in_its_own_size() {
 /// An erasure that runs out of its budget is refused in erasure's words, at the term it was reading: the program was certified, and only erasing it stopped.
 #[test]
 fn an_erasure_out_of_budget_is_refused_in_erasures_words() {
-    let unit = module(Vec::new(), nat_lit(0)).definitions;
+    let unit = module(Vec::new(), nat_lit(0)).declarations;
     let globals = Globals::default();
-    let (_, mut certifier) = certify_definitions(
+    let (_, mut certifier) = certify_declarations(
         &unit,
         DEFAULT_BUDGET,
         None,

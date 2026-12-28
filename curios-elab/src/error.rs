@@ -13,8 +13,8 @@ use {
     curios_analysis::{DeclaredPart, Undescended},
     curios_common::{Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, variants},
     curios_core::{
-        ArgumentSite, Atom, Build, CalleeId, DefinitionKind, Definitions, Exhaustion, Extent, Free,
-        Global, Instance, Item, LawAsked, LawOrigin, Lexicon, Mention, Places, Polarity,
+        ArgumentSite, Atom, Build, CalleeId, Declarations, DefinitionKind, Exhaustion, Extent,
+        Free, Global, Instance, Item, LawAsked, LawOrigin, Lexicon, Mention, Places, Polarity,
         ReduceError, Shaped, Subterm, Term, UniverseConstraintOrigin, UniverseError, Universes,
         Unresolved, WitnessKey, WitnessRole, through_a_local_definition,
     },
@@ -4564,18 +4564,18 @@ fn held(mut said: Said, spelling: &Spelling) -> Said {
     said
 }
 
-/// The spelling every report of `definitions`' shares before a reader stands anywhere: everything a reader could see — `definitions`' own declarations *and* whatever its environment put in scope. A module carries only its own, so every table has to be told the prelude exists — the shortening to know `Vec` is an unambiguous suffix, the plicity marks to know `Eq`'s first parameter is implicit.
+/// The spelling every report of `declarations`' shares before a reader stands anywhere: everything a reader could see — `declarations` *and* whatever their environment put in scope. A unit carries only its own, so every table has to be told the prelude exists — the shortening to know `Vec` is an unambiguous suffix, the plicity marks to know `Eq`'s first parameter is implicit.
 ///
-/// **Each unit in scope is read by the lexicon it keeps** ([`Lexicon`]), made once for the unit, and only `definitions`' own is made here. So a report costs what its own unit holds and what it prints, however much is in scope, and it reads no declaration of a unit in scope it does not print.
+/// **Each unit in scope is read by the lexicon it keeps** ([`Lexicon`]), made once for the unit, and only `declarations`' own is made here. So a report costs what its own unit holds and what it prints, however much is in scope, and it reads no declaration of a unit in scope it does not print.
 ///
 /// The reader's own unit stays a tier apart for the shortening: a declaration this reader wrote settles its own spelling before the environment competes for it, so a root `Holds` beside `/std/Bool/Holds` reports as the `Holds` that was written rather than as `/Holds`. The plicities have no such contest — a name resolves to one declaration and reads its marks off that one.
 fn report_spelling<T: Build>(
-    definitions: &Definitions<T>,
+    declarations: &Declarations<T>,
     lexicon: Option<&Lexicon>,
     scope: &[&Lexicon],
     syntax: &SyntaxRegistry,
 ) -> Spelling {
-    let own = lexicon.cloned().unwrap_or_else(|| definitions.lexicon());
+    let own = lexicon.cloned().unwrap_or_else(|| declarations.lexicon());
 
     Spelling::new(syntax)
         .with_lexicons(&own, scope)
@@ -4589,8 +4589,8 @@ fn report_spelling<T: Build>(
 /// **One value, made where a refusal is reported**, so every report of a unit is read against the same tables whichever stage refused it: an erasure refusal names a declaration as an elaboration refusal does. The tables are the text stage's because only it sees re-exports — `/std/Bool` is a `pub use`, and Core holds the `/sys/Bool/Bool` it stands for — and they arrive here rather than on the error because the error records what was written and nothing about where.
 pub struct Reading<'a, T: Shaped = Term> {
     /// The unit the error arose in, as lowered or as elaborated: its symbols are what a global is shortened against first.
-    pub definitions: &'a Definitions<T>,
-    /// The lexicon `definitions` keeps and where it holds each name, where its unit keeps them: what a report spells the unit's own names by and places its reader in, each read where it stands. `None` where no unit keeps them, and what a report reads of them is then made of `definitions`.
+    pub declarations: &'a Declarations<T>,
+    /// The lexicon `declarations` keeps and where it holds each name, where its unit keeps them: what a report spells the unit's own names by and places its reader in, each read where it stands. `None` where no unit keeps them, and what a report reads of them is then made of `declarations`.
     pub kept: Option<(&'a Lexicon, &'a Places)>,
     /// The lexicon each unit in scope keeps.
     pub scope: &'a [&'a Lexicon],
@@ -4609,7 +4609,7 @@ impl<T: Build + 'static> Reading<'_, T> {
     /// How a term of the unit is spelled for a reader, before one is placed ([`Spelling::for_reader`]): every axis a report sets, and a global named as resolution finds it where the unit's tables are at hand. A report takes it and places its own reader; so does anything else that prints a term of the unit for one.
     pub fn spelling(&self) -> Spelling {
         let spelling = report_spelling(
-            self.definitions,
+            self.declarations,
             self.kept.map(|(lexicon, _)| lexicon),
             self.scope,
             self.syntax,

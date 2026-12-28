@@ -16,7 +16,7 @@ use {
     },
     curios_common::Span,
     curios_core::{
-        Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Foreign, Global,
+        Build, ConceptDecl, Declarations, Definition, DefinitionKind, Entrypoint, Foreign, Global,
         Item, Nominal, Nominals, RecItem, Sort, Subterm, Term, UniverseContext,
     },
     std::{collections::BTreeSet, mem, rc::Rc},
@@ -26,7 +26,7 @@ use {
 pub fn to_core(
     file: &CoreFile,
     scope: &FormScope,
-) -> Result<(Definitions, Option<Entrypoint>), ReadError> {
+) -> Result<(Declarations, Option<Entrypoint>), ReadError> {
     let mut reader = Reader::new(scope);
     let mut written = Vec::new();
     // The recursions read so far, each a run of declarations that ended where another began.
@@ -77,7 +77,7 @@ pub fn to_core(
         }
         written.push(alone);
     }
-    let definitions = Definitions {
+    let declarations = Declarations {
         items: written.into(),
     };
     let entry = file
@@ -95,7 +95,7 @@ pub fn to_core(
         })
         .transpose()?;
 
-    Ok((definitions, entry))
+    Ok((declarations, entry))
 }
 
 /// [`to_core`], the closing term put at `at`, the type a question puts it at: where the text states a type for it, that type held to `at` by Core's equality, which reads no position, and refused at the place it is written where it is another.
@@ -104,8 +104,8 @@ pub fn to_core_at(
     scope: &FormScope,
     at: &Term,
     syntax: &SyntaxRegistry,
-) -> Result<(Definitions, Option<Entrypoint>), ReadError> {
-    let (definitions, entry) = to_core(file, scope)?;
+) -> Result<(Declarations, Option<Entrypoint>), ReadError> {
+    let (declarations, entry) = to_core(file, scope)?;
     let entry = entry
         .map(|entry| match entry.type_ {
             Some(stated) if stated != *at => Err(ReadError::at(
@@ -122,7 +122,7 @@ pub fn to_core_at(
         })
         .transpose()?;
 
-    Ok((definitions, entry))
+    Ok((declarations, entry))
 }
 
 /// A `foreign`: its name, what a call of it takes and what a call answers, under the scheme its decorator states.

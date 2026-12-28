@@ -36,7 +36,7 @@ pub fn universe_parameters(source: &str) -> BTreeMap<String, usize> {
             .program;
 
     program
-        .definitions
+        .declarations
         .items
         .iter()
         .flat_map(|item| {
@@ -57,7 +57,7 @@ pub fn sort_parameters(source: &str) -> BTreeMap<String, usize> {
             .program;
 
     program
-        .definitions
+        .declarations
         .items
         .iter()
         .flat_map(|item| {
@@ -87,7 +87,7 @@ pub fn family_variances(source: &str) -> BTreeMap<String, String> {
     };
 
     let inducts = program
-        .definitions
+        .declarations
         .induct_decls()
         .into_iter()
         .map(|(name, declaration)| {
@@ -97,7 +97,7 @@ pub fn family_variances(source: &str) -> BTreeMap<String, String> {
             )
         });
     let structs = program
-        .definitions
+        .declarations
         .struct_decls()
         .into_iter()
         .map(|(name, declaration)| (name.faithful().to_string(), spelled(&declaration.variances)));
@@ -113,7 +113,7 @@ pub fn signatures(source: &str) -> BTreeMap<String, String> {
             .program;
 
     program
-        .definitions
+        .declarations
         .items
         .iter()
         .flat_map(|item| {
@@ -152,7 +152,7 @@ pub fn definition_variances(source: &str) -> BTreeMap<String, String> {
         context.set_imports(lowered.imports().clone());
         let (
             ElaboratedUnit {
-                definitions,
+                declarations,
                 traces,
                 ..
             },
@@ -168,7 +168,7 @@ pub fn definition_variances(source: &str) -> BTreeMap<String, String> {
         )
         .expect("the fixture elaborates");
 
-        definitions
+        declarations
             .items
             .iter()
             .flat_map(|item| {

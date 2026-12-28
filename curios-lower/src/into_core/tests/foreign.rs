@@ -16,7 +16,7 @@ fn foreigns(source: &str) -> Vec<Foreign<Lowered>> {
     .unwrap();
 
     program
-        .definitions
+        .declarations
         .items
         .iter()
         .filter_map(Item::foreign)

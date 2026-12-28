@@ -5,7 +5,7 @@ use {
     crate::eraser::test_support::*,
     crate::test_support::*,
     curios_abi::{WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_cert::{Alongside, Globals, certify_definitions},
+    curios_cert::{Alongside, Globals, certify_declarations},
     curios_common::{Lineage, Plicity, Qualifier},
     curios_core::{Build, DEFAULT_BUDGET},
 };
@@ -117,7 +117,7 @@ entry
     );
 }
 
-/// Erasure takes a module's items as they are stored, every item after the items it reaches: `a` is written before the `b` it names, and the order a module is stored in puts `b` first.
+/// Erasure takes a unit's declarations as they are stored, every item after the items it reaches: `a` is written before the `b` it names, and the order a module is stored in puts `b` first.
 #[test]
 fn items_erase_in_the_order_the_module_stores_them() {
     let items = vec![
@@ -136,7 +136,7 @@ fn items_erase_in_the_order_the_module_stores_them() {
         ),
     ];
     let mut program = module(items, reference("a"));
-    program.definitions = program.definitions.ordered();
+    program.declarations = program.declarations.ordered();
     let erased = erase(
         &program,
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
@@ -426,11 +426,11 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
             )],
             nat_lit(0),
         )
-        .definitions;
+        .declarations;
 
         let unit = unit;
         let globals = Globals::default();
-        let (rechecked, mut certifier) = certify_definitions(
+        let (rechecked, mut certifier) = certify_declarations(
             &unit,
             DEFAULT_BUDGET,
             None,
@@ -438,13 +438,13 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
             None,
             Alongside::default(),
         );
-        let (definitions, certification) = accepted(rechecked).into_parts();
+        let (declarations, certification) = accepted(rechecked).into_parts();
         certifier.read(|reader| {
             for _ in 0..opened {
                 reader.fresh(None);
             }
 
-            erase_through(reader, &definitions, &certification).expect("the unit erases")
+            erase_through(reader, &declarations, &certification).expect("the unit erases")
         })
     };
     let first = erased(0);
@@ -841,8 +841,8 @@ fn an_applied_lambda_with_a_witness_slot_erases() {
         ],
     );
     let mut fixture = module(Vec::new(), call);
-    fixture.definitions = curios_core::test_support::declaring(
-        std::mem::take(&mut fixture.definitions),
+    fixture.declarations = curios_core::test_support::declaring(
+        std::mem::take(&mut fixture.declarations),
         [],
         [(nominal("Dict"), newtype_struct("held", nat.clone()))],
         [],

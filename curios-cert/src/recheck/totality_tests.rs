@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::{Qualifier, fill},
-    curios_core::{Abroad, Certification, Certified, Definitions, Global, Totality},
+    curios_core::{Abroad, Certification, Certified, Declarations, Global, Totality},
 };
 
 /// `sink`, which does not terminate, and `reaches : (Nat) -> Nat`, which calls it: a library one of whose definitions reaches a partial one.
@@ -30,7 +30,7 @@ fn a_definition_reaching_a_partial_one_is_accepted() {
 }
 
 /// The walk over the module `text` writes, [`LIBRARY`] mounted beneath it as the compile path mounts a unit, with `certification` as the record filed beside it.
-fn carried_beneath(text: &str, certification: &Certification) -> Rechecked<Definitions> {
+fn carried_beneath(text: &str, certification: &Certification) -> Rechecked<Declarations> {
     fixture_certified(
         &core_text_module(text),
         BUDGET,
@@ -324,7 +324,7 @@ fn a_definition_is_filed_again_where_a_name_it_reaches_loses_its_verdict() {
 
     for walked in [
         put().module(&edited, None),
-        walked_over(&edited, baseline.definitions(), baseline.certification()),
+        walked_over(&edited, baseline.declarations(), baseline.certification()),
     ] {
         assert_eq!(
             walked.certification().totality(&global("held")),

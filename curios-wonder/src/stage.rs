@@ -9,7 +9,7 @@ use {
         open, overlaid,
     },
     curios_common::{MAX_LINE_WIDTH, Qualifier},
-    curios_core::{Build, Definitions, Global, Item},
+    curios_core::{Build, Declarations, Global, Item},
     curios_cps::held,
     curios_emit::emitted_functions,
     curios_lower::PreparedText,
@@ -358,7 +358,7 @@ pub fn named_unit_stage(
                                 asked,
                                 scope,
                                 own,
-                                Some(&checked.program.definitions),
+                                Some(&checked.program.declarations),
                             ))
                         })?
                     }
@@ -650,17 +650,17 @@ fn elaborated_part(
     asked: &Global,
     scope: &[&Unit],
     own: &PreparedText,
-    elaborated: Option<&Definitions>,
+    elaborated: Option<&Declarations>,
 ) -> String {
     let Some((name, lowered, unit)) = declared_where(scope, own, asked) else {
         return String::new();
     };
-    let Some(definitions) = unit.map(Unit::core).or(elaborated) else {
+    let Some(declarations) = unit.map(Unit::core).or(elaborated) else {
         return String::new();
     };
     let part = part_of(lowered.core(), lowered.anchors(), &name);
 
-    definitions
+    declarations
         .spelled(&narrowed(
             dumped_over(scope.iter().map(|unit| unit.core())),
             part,
@@ -668,15 +668,15 @@ fn elaborated_part(
         .to_string()
 }
 
-/// Every name the items of `definitions` written in the text `name` was written in declare, by `anchors`: a declaration's part of its module, a type's constructors and methods with it.
+/// Every name the items of `declarations` written in the text `name` was written in declare, by `anchors`: a declaration's part of its module, a type's constructors and methods with it.
 fn part_of<T: Build>(
-    definitions: &Definitions<T>,
+    declarations: &Declarations<T>,
     anchors: &Anchors,
     name: &Global,
 ) -> BTreeSet<Global> {
     let text = anchors.text_key(name);
 
-    definitions
+    declarations
         .items
         .iter()
         .map(Item::declared_names)
@@ -696,7 +696,7 @@ fn narrowed(spelling: Rc<Spelling>, part: BTreeSet<Global>) -> Rc<Spelling> {
 }
 
 /// The spelling a dump of a unit's Core is written in: Curios/Core proper, a test's form made against `before`, the elaborated modules of the units before it, the prelude's roots first.
-fn dumped_over<'a>(before: impl IntoIterator<Item = &'a Definitions>) -> Rc<Spelling> {
+fn dumped_over<'a>(before: impl IntoIterator<Item = &'a Declarations>) -> Rc<Spelling> {
     let scope = FormScope::over(SYNTAX, before);
 
     Rc::new(

@@ -2,11 +2,12 @@
 
 use {
     super::{
-        Alongside, CertifiedBaseline, Settling, certify_ahead, certify_definitions, test_support::*,
+        Alongside, CertifiedBaseline, Settling, certify_ahead, certify_declarations,
+        test_support::*,
     },
     crate::*,
     curios_common::fill,
-    curios_core::{Certification, Certified, Definitions, Global, HeldReads, Places, Reads},
+    curios_core::{Certification, Certified, Declarations, Global, HeldReads, Places, Reads},
     std::{
         cell::{Cell, RefCell},
         collections::BTreeSet,
@@ -73,40 +74,40 @@ impl Settling for Told {
     }
 }
 
-/// `definitions` walked with nothing in scope and no baseline, taking what it can from `stores`, each asked in turn, and telling `told`.
+/// `declarations` walked with nothing in scope and no baseline, taking what it can from `stores`, each asked in turn, and telling `told`.
 fn walked_beside(
-    definitions: &Definitions,
+    declarations: &Declarations,
     stores: &[&Shelf],
     told: &Told,
-) -> Rechecked<Definitions> {
-    walked_over_beside(definitions, None, stores, told)
+) -> Rechecked<Declarations> {
+    walked_over_beside(declarations, None, stores, told)
 }
 
 /// [`walked_beside`], over what a walk of the module a baseline holds recorded.
 fn walked_over_beside(
-    definitions: &Definitions,
-    baseline: Option<(&Definitions, &Certification)>,
+    declarations: &Declarations,
+    baseline: Option<(&Declarations, &Certification)>,
     stores: &[&Shelf],
     told: &Told,
-) -> Rechecked<Definitions> {
+) -> Rechecked<Declarations> {
     let records = stores
         .iter()
         .map(|store| |item: &_| store.records(item))
         .collect::<Vec<_>>();
-    let places = Places::of(definitions);
-    let earlier = baseline.map(|(definitions, _)| Places::of(definitions));
+    let places = Places::of(declarations);
+    let earlier = baseline.map(|(declarations, _)| Places::of(declarations));
 
-    certify_definitions(
-        definitions,
+    certify_declarations(
+        declarations,
         BUDGET,
         None,
         &Globals::default(),
         baseline
             .zip(earlier.as_ref())
             .map(
-                |((definitions, certification), earlier)| CertifiedBaseline {
+                |((declarations, certification), earlier)| CertifiedBaseline {
                     baseline: Filed {
-                        definitions,
+                        declarations,
                         places: earlier,
                         certification,
                     },
@@ -121,20 +122,20 @@ fn walked_over_beside(
     .0
 }
 
-/// The place `definitions` holds the item declaring `name` at.
-fn place(definitions: &Definitions, name: &str) -> usize {
-    Places::of(definitions)
+/// The place `declarations` holds the item declaring `name` at.
+fn place(declarations: &Declarations, name: &str) -> usize {
+    Places::of(declarations)
         .place(&global(name))
         .expect("the module declares the name")
         .item()
 }
 
-/// What a walk run beside another tells of `definitions`, judging the items that declare `names` in that order.
-fn judged_ahead(definitions: &Definitions, names: &[&str]) -> Told {
+/// What a walk run beside another tells of `declarations`, judging the items that declare `names` in that order.
+fn judged_ahead(declarations: &Declarations, names: &[&str]) -> Told {
     let told = Told::default();
-    let mut order = names.iter().map(|name| place(definitions, name));
+    let mut order = names.iter().map(|name| place(declarations, name));
     certify_ahead(
-        definitions,
+        declarations,
         BUDGET,
         &Globals::default(),
         Alongside {
@@ -147,15 +148,15 @@ fn judged_ahead(definitions: &Definitions, names: &[&str]) -> Told {
     told
 }
 
-/// `definitions` as a walk states them.
-fn stated(definitions: &Definitions) -> Definitions {
-    walked(definitions).definitions().clone()
+/// `declarations` as a walk states them.
+fn stated(declarations: &Declarations) -> Declarations {
+    walked(declarations).declarations().clone()
 }
 
 /// A family, a recursion of two members twice over, and a proof that reads both.
 ///
 /// As a walk states it, so that a filing, which names an item by what was stated of it, names each as this module holds it.
-fn recursions() -> Definitions {
+fn recursions() -> Declarations {
     let recursions = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "0");
 
     stated(&core_text_module(&fill!(
@@ -180,7 +181,7 @@ fn a_verdict_whose_reads_stand_is_taken_over_no_baseline() {
 }
 
 /// `written` with `alias` spelled otherwise, and a cabinet holding a record of `written` that says `five` unfolded `alias`: a verdict that does not stand of the module.
-fn respelled() -> (Definitions, Shelf) {
+fn respelled() -> (Declarations, Shelf) {
     let unfolding = doctored(walked(&written()).certification(), "five", |certified| {
         Certified {
             reads: Reads {
@@ -192,7 +193,7 @@ fn respelled() -> (Definitions, Shelf) {
     });
 
     (
-        stated(&reading_definitions("((t: Type) => t)(#NatType)", "x")),
+        stated(&reading_declarations("((t: Type) => t)(#NatType)", "x")),
         Shelf::filed(&stated(&written()), &unfolding),
     )
 }
@@ -228,10 +229,10 @@ fn a_verdict_that_does_not_stand_leaves_the_next_to_be_asked_for() {
 }
 
 /// That `told` holds, of each name of `alone`'s module it was told of, the record a filing completes of `alone`.
-fn assert_told_as_filed(told: &Told, alone: &Rechecked<Definitions>) {
+fn assert_told_as_filed(told: &Told, alone: &Rechecked<Declarations>) {
     complete(Filed {
-        definitions: alone.definitions(),
-        places: &Places::of(alone.definitions()),
+        declarations: alone.declarations(),
+        places: &Places::of(alone.declarations()),
         certification: alone.certification(),
     });
     for (_, records) in told.settled.borrow().iter() {
@@ -288,7 +289,7 @@ fn a_walk_over_a_baseline_tells_of_what_it_keeps_and_what_it_is_to_judge() {
     }
 }
 
-/// What a walk leaves of a module's items, judged in another order than the module stores them, another takes, and answers as it does alone.
+/// What a walk leaves of a unit's declarations, judged in another order than the module stores them, another takes, and answers as it does alone.
 #[test]
 fn a_walk_takes_what_another_judged_in_an_order_of_its_own() {
     let module = recursions();
@@ -301,7 +302,7 @@ fn a_walk_takes_what_another_judged_in_an_order_of_its_own() {
 
     assert_eq!(rechecked.refusals(), Vec::new());
     assert_eq!(rechecked.certification(), alone.certification());
-    assert_eq!(rechecked.definitions(), alone.definitions());
+    assert_eq!(rechecked.declarations(), alone.declarations());
 }
 
 /// An item judged ahead of one it names is refused there, and nothing is told of it; what does not reach it is told of all the same.
@@ -319,7 +320,7 @@ fn an_item_judged_before_what_it_names_is_told_of_to_nobody() {
 /// An item the walk refuses is told of to nobody, and those it accepts are, what reads the refused one among them.
 #[test]
 fn a_refused_item_is_told_of_to_nobody() {
-    let module = reading_definitions("#NatType", "/alias");
+    let module = reading_declarations("#NatType", "/alias");
     let told = Told::default();
 
     let rechecked = walked_beside(&module, &[], &told);
