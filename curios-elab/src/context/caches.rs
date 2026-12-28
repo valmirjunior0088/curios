@@ -194,6 +194,8 @@ pub struct Caches {
     oracle: Vec<HashMap<Keyed<ElaborationKey>, RememberedElaboration>>,
     /// Whether a binder is itself a proof — assumed at a proposition — for each binder a stuck form naming it has put to the entries in scope (`reduce`'s `proofs_named`). A binder's identity is minted once, so an entry is never another binder's, and the table goes with the declaration. Only a sort that was read is an answer: a binder no sort is read of has no entry, and is asked again. An answer is read off the binder's type under the solutions in force, so it is filed with when it was, as a reduct is, and a rollback drops the ones filed since its mark. It is read under what the arms in force say too, `F(g(u))` a proposition in one arm of `g(u)` and data in the next, so the table is emptied where an arm opens and where it closes, and where a judgment stands on other frames. It is not set aside with a settlement's window: an answer read with an equation withheld differs only where two facts in force contradict.
     proofs: HashMap<Free, Filed<bool>>,
+    /// The operands of facts that took more than they were given to say whether they stand (`Context::within_first_allowance`), each asked once by a declaration. No answer is held for one, only that it ran out.
+    dear: HashSet<Term>,
     /// One tick per *write* to any certifier store — definitions, refinements, assumptions, name/metavariable minting, solves, parked/deferred work, the witness table. A sort and a verdict are held against it: while it has not moved, nothing they read was written since ([`Caches::sorts`]).
     mutation_stamp: Entropy,
     /// A term against itself as the certifier spells it — solved metavariables materialized, local definitions substituted, refined variables as their values — kept where no metavariable in it is left unsolved: every key and every question put to one (`reduce`'s `key_spelling`), and what the filter in front of an entry reads, which would otherwise be rebuilt at every stuck form. It rests on the solutions, the definitions and the refinements in the window, so it goes wherever the reducts do, and a bracket sets it aside with them ([`Caches::enter_window`]). Behind a cell because the filter runs while the entries are borrowed.
@@ -721,6 +723,7 @@ impl Caches {
         self.keys = Sharing::new();
         self.note_redefinition();
         self.proofs.clear();
+        self.dear.clear();
         self.clear_reductions();
         self.clear_elaborations();
         // A bracket in progress hands back what its window held under the state replaced, which answers for nothing here.
@@ -730,6 +733,16 @@ impl Caches {
             }
             window.certifier_spellings.clear();
         }
+    }
+
+    /// Whether `operand` was noted to take more than it was given ([`Caches::note_dear`]).
+    pub fn is_dear(&self, operand: &Term) -> bool {
+        self.dear.contains(operand)
+    }
+
+    /// Note that `operand` took more than it was given, for the declaration.
+    pub fn note_dear(&mut self, operand: &Term) {
+        self.dear.insert(operand.clone());
     }
 
     /// Open a table for an oracle bracket being entered.

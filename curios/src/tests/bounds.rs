@@ -5007,3 +5007,55 @@ fn a_bound_refused_while_a_local_waits_is_proved_once_the_local_is_known() {
         );
     }
 }
+
+/// A function whose arm proves something of an index it solved, `n` being `k + 1` under `cons(k, r)`, holds a proof of nothing once it is opened at `y + z`, which no arm solves. What it is opened to is then read as no fact: a conjunct, a case or a failing side of it, so a bound the other facts prove is proved by them, and one that needs it is refused as unread and not as a proof the compiler got wrong. At a variable each is read whole, and so it is at a sum where the arm stands in a function of its own, whose call is what is read.
+#[test]
+fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {
+    let program = |at: &str, asked: &str| {
+        let (binders, index) = match at {
+            "a variable" => ("n: Nat, v: Vect(n)", "n"),
+            _ => ("y: Nat, z: Nat, v: Vect(y + z)", "y + z"),
+        };
+        let asked = asked.replace("BINDERS", binders).replace("INDEX", index);
+
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq, prove}
+            use /std/Bool/{Holds}
+            induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            let same(n: Nat, m: Nat, e: Eq()(n, m)) -> Bool => n == m;
+            let and(n: Nat, v: Vect(n), s: Nat) -> Bool => ${solved} && s == 1;
+            let or(n: Nat, v: Vect(n), s: Nat) -> Bool => (${solved} && 9 < s) || s < 6;
+            let nor(n: Nat, v: Vect(n), s: Nat) -> Bool => ${solved} || 5 <= s;
+            let whole(n: Nat, v: Vect(n)) -> Bool => ${solved};
+            let named(n: Nat, v: Vect(n), s: Nat) -> Bool => whole(n, v) && s == 1;
+            ${asked}
+            /std/print("")
+            "#,
+            solved = "(match v | nil() => true | cons(k, r) => same(n, k + 1, Eq/refl()) end)",
+            asked
+        )
+    };
+    let conjunct = "let t(BINDERS, s: Nat, p: Holds(and(INDEX, v, s))) -> Holds(s < 6) => prove();";
+    let case = "let t(BINDERS, s: Nat, p: Holds(or(INDEX, v, s)), q: Holds(s < 9)) -> Holds(s < 7) => prove();";
+    let failing = "let t(BINDERS, s: Nat) -> Nat => match nor(INDEX, v, s) | false => let _: Holds(s < 6) = prove(); 1 | true => 0 end;";
+    let beside = "let t(BINDERS, s: Nat, p: Holds(and(INDEX, v, s)), q: Holds(s < 5)) -> Holds(s < 6) => prove();";
+
+    let named = "let t(BINDERS, s: Nat, p: Holds(named(INDEX, v, s))) -> Holds(s < 6) => prove();";
+
+    for asked in [conjunct, case, failing, beside, named] {
+        typecheck(&program("a variable", asked))
+            .unwrap_or_else(|refusal| panic!("`{asked}` at a variable: {refusal}"));
+    }
+    for asked in [beside, named] {
+        typecheck(&program("a sum", asked))
+            .unwrap_or_else(|refusal| panic!("`{asked}` at a sum: {refusal}"));
+    }
+    for asked in [conjunct, case, failing] {
+        let refusal = error(&program("a sum", asked));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+            "`{asked}` at a sum: {refusal}"
+        );
+    }
+}

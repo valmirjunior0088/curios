@@ -30,7 +30,7 @@ use {
     crate::{
         Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
         Monomial, Number, Passed, Polynomial, Reported, Uncomputed, answers_guard, arm_spelling,
-        compared, is_whole, may_answer, negation_of, open_layer, reduce_with, solved,
+        children, compared, is_whole, may_answer, negation_of, open_layer, reduce_with, solved,
         synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
     curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost},
@@ -844,11 +844,11 @@ impl<'a> Reader<'a> {
                 let proof = undone(context, &twice, proof);
                 return self.decision(context, &twice, &twice, proof, origin);
             }
-            if let Some(sides) = disjoined_in(context, &negated)? {
+            if let Some(sides) = disjoined_in(context, decision, &negated)? {
                 return self.denied(context, sides, proof, origin);
             }
         }
-        if let Some((first, second)) = conjoined_in(context, &reduced)? {
+        if let Some((first, second)) = conjoined_in(context, decision, &reduced)? {
             let first_stated = held_as(context, &first);
             let parts = [(&first, &first_stated), (&second, stated)];
             return self.conjunction(context, parts, proof, origin);
@@ -920,8 +920,8 @@ impl<'a> Reader<'a> {
             return recurse(|| self.one_of(context, &reduced, false, stated, proof, origin));
         }
         let parts = match holds {
-            true => disjoined_in(context, decision)?,
-            false => conjoined_in(context, decision)?,
+            true => disjoined_in(context, stated, decision)?,
+            false => conjoined_in(context, stated, decision)?,
         };
         match parts {
             Some((first, second)) => self.read.one_of.push(OneOf {
@@ -1024,7 +1024,7 @@ impl<'a> Reader<'a> {
             // A side the scope decides says nothing by failing, or that no value is here.
             Some(false) => Ok(()),
             Some(true) => self.refutation(context, proof, origin),
-            None => match disjoined_in(context, &reduced)? {
+            None => match disjoined_in(context, side, &reduced)? {
                 Some(sides) => recurse(|| self.denied(context, sides, proof, origin)),
                 None => self.guard(context, &reduced, false, side, proof, origin),
             },
@@ -1187,7 +1187,7 @@ impl<'a> Reader<'a> {
                 reduct: spelled.clone().into(),
             },
         };
-        let conjunction = halves(context, reached, &spelled)?;
+        let conjunction = halves(context, &written, reached, &spelled)?;
         // What fails here: the guard in its false arm, and in its true one what it negates.
         let failing = match (case, negation_of(&spelled)) {
             (false, _) => Some(spelled.clone()),
@@ -1198,7 +1198,7 @@ impl<'a> Reader<'a> {
             (true, None) => None,
         };
         let denied = match &failing {
-            Some(failing) => disjoined_in(context, failing)?,
+            Some(failing) => disjoined_in(context, &written, failing)?,
             None => None,
         };
         match (conjunction, denied) {
@@ -2241,17 +2241,17 @@ fn conjuncts_of_guard(
             let reached = context.reading_guard(name, own, true, &written, |context| {
                 reached(context, &written)
             })?;
-            match standing(context, reached)? {
+            match standing(context, &written, reached)? {
                 Some(Opened::Conjunction(first, second)) => Some((first, second)),
                 _ => None,
             }
         }
         StatedBy::Reduct => {
             let own = GuardRead::own(context, name, &written)?;
-            match halves(context, own.reached, &own.reduct)? {
+            match halves(context, &written, own.reached, &own.reduct)? {
                 Some(stated) => Some(stated),
                 None => match GuardRead::left(context, name, &written)? {
-                    Some(left) => halves(context, left.reached, &left.reduct)?,
+                    Some(left) => halves(context, &written, left.reached, &left.reduct)?,
                     None => None,
                 },
             }
@@ -2861,18 +2861,24 @@ enum Opened {
     Conjunction(Term, Term),
 }
 
-/// What `stated` opens to ([`reached`]), a conjunction only where its second operand stands outside it ([`standing`]).
+/// What `stated` opens to ([`reached`]), a conjunction only where each operand stands by itself ([`standing`]).
 fn opened(context: &mut Context, stated: &Term) -> Result<Option<Opened>, Error> {
     let reached = reached(context, stated)?;
 
-    standing(context, reached)
+    standing(context, stated, reached)
 }
 
-/// `reached`, or `None` where it is a conjunction whose second operand does not stand outside it ([`stands`]). That elaborates, so it is asked in the scope as it is and never in the view a guard is settled in ([`Context::settling`]), whose close hands back what was judged before it on the ground that reduction alone ran.
-fn standing(context: &mut Context, reached: Option<Opened>) -> Result<Option<Opened>, Error> {
+/// `reached`, what `stated` opens to, or `None` where it is a conjunction an operand of which does not stand by itself ([`each_stands`]). That elaborates, so it is asked in the scope as it is and never in the view a guard is settled in ([`Context::settling`]), whose close hands back what was judged before it on the ground that reduction alone ran.
+fn standing(
+    context: &mut Context,
+    stated: &Term,
+    reached: Option<Opened>,
+) -> Result<Option<Opened>, Error> {
     match reached {
         Some(Opened::Conjunction(first, second)) => {
-            Ok(stands(context, &second)?.then_some(Opened::Conjunction(first, second)))
+            let standing = each_stands(context, stated, [&first, &second])?;
+
+            Ok(standing.then_some(Opened::Conjunction(first, second)))
         }
         reached => Ok(reached),
     }
@@ -2951,21 +2957,47 @@ impl GuardRead {
     }
 }
 
-/// The two halves of the conjunction a statement is, by what its heads open it to, `reached`, and otherwise by its `reduct`: `None` where it is none by either, or its second half does not stand outside it ([`stands`]).
+/// The two halves of the conjunction `stated` is, by what its heads open it to, `reached`, and otherwise by its `reduct`: `None` where it is none by either, or a half does not stand by itself ([`each_stands`]).
 fn halves(
     context: &mut Context,
+    stated: &Term,
     reached: Option<Opened>,
     reduct: &Term,
 ) -> Result<Option<(Term, Term)>, Error> {
-    match standing(context, reached)? {
+    match standing(context, stated, reached)? {
         Some(Opened::Conjunction(first, second)) => Ok(Some((first, second))),
-        _ => conjoined_in(context, reduct),
+        _ => conjoined_in(context, stated, reduct),
     }
 }
 
 /// The case `decision` reduces to, where it reduces to one.
 fn decided(context: &mut Context, decision: &Term) -> Result<Option<bool>, Error> {
     Ok(reduce_with(context, decision)?.as_bool())
+}
+
+/// Whether each of the operands of what `stated`, a decision that stands, is opened or reduced to, a conjunction or a disjunction, states something by itself: where one does not, nothing is read of the decision, since a proof that names the two would not check, whatever it is of.
+///
+/// The second is an arm, which may need the case it is of ([`stands`]). **The first may need what opening the decision took from it**: opened at `y + z`, a function of `v : Vect(n)` whose arm `cons(k, r)` holds `Eq/refl()` as a proof that `n` is `k + 1` holds one of nothing, no arm solving a sum.
+///
+/// **So the first is asked only where it is no part of `stated` as that is written.** The first of `a && b && c` is `a && b`, an argument the statement hands on as it stands, and asked again it would be elaborated once at every `&&` after it.
+///
+/// **And apart from the declaration's budget**, on what a guard may spend the first time it is read: it is asked of each fact in scope, whether or not a proof needs it. One that takes more ([`Context::within_first_allowance`]) is read as one that stands, since only a proof of it that is written tells, and that proof is checked.
+fn each_stands(
+    context: &mut Context,
+    stated: &Term,
+    [first, second]: [&Term; 2],
+) -> Result<bool, Error> {
+    if !stands(context, second)? {
+        return Ok(false);
+    }
+    if children(stated).contains(first) {
+        return Ok(true);
+    }
+
+    match context.within_first_allowance(first, |context| stands(context, first))? {
+        Some(answered) => Ok(answered),
+        None => Ok(true),
+    }
 }
 
 /// Whether the arm `decision` stands outside its match: an arm is elaborated knowing the case it is of, and one that needs it, as `match i < n | true => List/get(xs, i) == x | false => false end` does, states nothing outside it.
@@ -3097,13 +3129,17 @@ fn arms(term: &Term) -> Option<(&Term, [&Term; 2])> {
     }
 }
 
-/// The conjuncts of `reduced`, a decision's reduct, where it is a conjunction whose second operand stands outside it.
-fn conjoined_in(context: &mut Context, reduced: &Term) -> Result<Option<(Term, Term)>, Error> {
+/// The conjuncts of `reduced`, the reduct of the decision `stated`, where it is a conjunction each operand of which stands by itself.
+fn conjoined_in(
+    context: &mut Context,
+    stated: &Term,
+    reduced: &Term,
+) -> Result<Option<(Term, Term)>, Error> {
     let Some([first, second]) = conjoins(reduced) else {
         return Ok(None);
     };
 
-    Ok(stands(context, second)?.then(|| (first.clone(), second.clone())))
+    Ok(each_stands(context, stated, [first, second])?.then(|| (first.clone(), second.clone())))
 }
 
 /// What a statement is, opened by its heads.
@@ -3177,13 +3213,17 @@ pub fn holding(
     })
 }
 
-/// The sides of `reduced`, a decision's reduct, where it is a disjunction whose second operand stands outside it.
-fn disjoined_in(context: &mut Context, reduced: &Term) -> Result<Option<(Term, Term)>, Error> {
+/// The sides of `reduced`, the reduct of the decision `stated`, where it is a disjunction each operand of which stands by itself.
+fn disjoined_in(
+    context: &mut Context,
+    stated: &Term,
+    reduced: &Term,
+) -> Result<Option<(Term, Term)>, Error> {
     let Some([first, second]) = disjoins(reduced) else {
         return Ok(None);
     };
 
-    Ok(stands(context, second)?.then(|| (first.clone(), second.clone())))
+    Ok(each_stands(context, stated, [first, second])?.then(|| (first.clone(), second.clone())))
 }
 
 /// The two conjuncts of `decision`, where it is a conjunction: as its spelling states them where opening its heads reaches one, and as its reduct does otherwise, as a `Bool` function unfolding to one is.
@@ -3215,7 +3255,7 @@ fn conjunction_by(
     let reduced = reduce_with(context, decision)?;
     let reduced = read_as(context, &reduced)?;
 
-    conjoined_in(context, &reduced)
+    conjoined_in(context, decision, &reduced)
 }
 
 /// A decision that is a disjunction, or a side of one, as the tree of its sides.
@@ -3254,7 +3294,7 @@ pub fn disjunction(context: &mut Context, decision: &Term) -> Result<Option<Disj
         return Ok(None);
     };
     let (left, right) = open_until(context, decision, read)?.unwrap_or(reduct);
-    if !stands(context, &right)? {
+    if !each_stands(context, decision, [&left, &right])? {
         return Ok(None);
     }
     Ok(Some(Disjunction {

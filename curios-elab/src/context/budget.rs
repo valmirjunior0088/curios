@@ -1,9 +1,9 @@
 //! The context's doors to the budget a judgment spends, the trace of what it asks, and the posture it stands in.
 
 use {
-    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, Question},
+    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, Error, Question},
     curios_common::Qualifier,
-    curios_core::{Cost, Free, Global, ReduceError, Term, Trace},
+    curios_core::{Cost, Exhaustion, Free, Global, ReduceError, Term, Trace},
     curios_surface::{Minted, island_as_named},
     std::{
         collections::HashMap,
@@ -97,6 +97,28 @@ impl<'s> Context<'s> {
     /// What a guard may spend the first time it is read or asked: [`DEAD_ARM_ALLOWANCE`], or the whole budget where that is less.
     pub(crate) fn first_allowance(&self) -> u64 {
         DEAD_ARM_ALLOWANCE.min(self.budget())
+    }
+
+    /// What `ask` answers of `operand`, one of a fact's, apart from the declaration's budget and on what a guard may spend the first time it is read: `None` where it takes more.
+    ///
+    /// **One that took more is not asked again**, for as long as the declaration's answers are kept: a fact is read at every bound in its scope, and each would spend the allowance over. What a report found is let go with it ([`Context::reporting`]), so a judgment asks for itself, and its trace holds what it asked.
+    pub(crate) fn within_first_allowance<R>(
+        &mut self,
+        operand: &Term,
+        ask: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<Option<R>, Error> {
+        if self.typing.caches.is_dear(operand) {
+            return Ok(None);
+        }
+        match self.aside(self.first_allowance(), ask) {
+            Ok(answered) => Ok(Some(answered)),
+            Err(error) if error.is_exhausted() => {
+                self.typing.caches.note_dear(operand);
+
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// What a guard that ran out of `allowance` may spend the next time: ten times as much, and at last as much as a declaration's budget. `None` once it had that.

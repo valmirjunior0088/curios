@@ -480,6 +480,39 @@ fn a_guard_that_ran_out_in_a_report_is_read_by_the_judgment_after_it() {
     });
 }
 
+/// An operand that takes more than it is given is asked once by a declaration, and again by a judgment after a report that asked it, whose trace would hold nothing of what it reads otherwise. Control: one that is answered is asked each time.
+#[test]
+fn an_operand_that_ran_out_is_asked_once_by_a_declaration() {
+    let mut context = context();
+    let operand = Term::intrinsic(Intrinsic::Bool(true));
+    let asked = |context: &mut Context, runs_out: bool| {
+        let mut runs = 0;
+        let answered = context.within_first_allowance(&operand, |_| {
+            runs += 1;
+            let refusal = ReduceError::exhausted(1, Cost::STEP);
+            match runs_out {
+                true => Err(Error::reduce_exhausted(operand.clone(), refusal)),
+                false => Ok(()),
+            }
+        });
+        assert_eq!(
+            answered.expect("a run out is no error"),
+            (!runs_out).then_some(())
+        );
+
+        runs
+    };
+
+    let answered = [asked(&mut context, false), asked(&mut context, false)];
+    assert_eq!(answered, [1, 1]);
+    let ran_out = [
+        context.reporting(|context| asked(context, true)),
+        asked(&mut context, true),
+        asked(&mut context, true),
+    ];
+    assert_eq!(ran_out, [1, 1, 0]);
+}
+
 /// An attempt another overtook affords nothing from then on, on a budget restored for a judgment of its own too, and may not stand though it needed nothing. The next begins as any does.
 #[test]
 fn an_overtaken_attempt_is_cut_short_and_does_not_stand() {

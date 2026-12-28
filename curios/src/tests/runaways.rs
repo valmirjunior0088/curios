@@ -233,6 +233,55 @@ fn a_declaration_over_recursions_that_reach_each_other_is_judged_inside_a_small_
     }
 }
 
+/// A conjunction of two hundred and fifty-six bounds is read for what its conjuncts cost and no more: each `&&` hands its first operand on as it is written, which is not elaborated again at every `&&` after it.
+#[test]
+fn a_long_conjunction_is_read_inside_what_its_conjuncts_cost() {
+    let names = (0..256).map(|n| format!("x{n}")).collect::<Vec<_>>();
+    let parameters = names.iter().map(|name| format!("{name}: Nat, "));
+    let bounds = names.iter().map(|name| format!("{name} < 9"));
+    let program = fill!(
+        r#"
+        use /std/{Nat, Bool, Io, prove}
+        use /std/Bool/{Holds}
+
+        let first(${parameters}held: Holds(${bounds})) -> Holds(x0 < 10) => prove();
+
+        Io/pure(())
+        "#,
+        parameters = parameters.collect::<String>(),
+        bounds = bounds.collect::<Vec<_>>().join(" && ")
+    );
+
+    assert_eq!(typecheck_within(600_000, &program), Ok(()));
+}
+
+/// Facts whose first half takes long to compute are read inside the budget the longest of the declarations needs by itself: whether what opening a call left of a half stands is asked apart from the budget of the declaration that reads it, which may need none of them.
+#[test]
+fn facts_with_a_dear_half_take_nothing_from_who_reads_them() {
+    let program = r#"
+        use /std/{Nat, Bool, Io, prove}
+        use /std/Bool/{Holds}
+
+        let down(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => down(k, sum + n) end;
+        let one(x: Nat, s: Nat) -> Bool => (match down(3000, 0) | _ + 1 => x < 3 end) && s < 5;
+        let two(x: Nat, s: Nat) -> Bool => (match down(3001, 0) | _ + 1 => x < 3 end) && s < 5;
+        let three(x: Nat, s: Nat) -> Bool => (match down(3002, 0) | _ + 1 => x < 3 end) && s < 5;
+        let read(
+            x: Nat,
+            s: Nat,
+            p: Holds(one(x, s)),
+            q: Holds(two(x, s)),
+            r: Holds(three(x, s)),
+            w: Holds(s < 7),
+        ) -> Holds(s < 8) =>
+            prove();
+
+        Io/pure(())
+        "#;
+
+    assert_eq!(typecheck_within(600_000, program), Ok(()));
+}
+
 /// Two types nested alike five hundred deep and apart at their core are told apart inside a million units.
 #[test]
 fn two_types_nested_alike_are_told_apart_inside_their_budget() {
