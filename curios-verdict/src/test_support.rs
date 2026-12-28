@@ -11,7 +11,7 @@ use {
     crate::Verdicts,
     curios_common::{Source, test_support::Temporary},
     curios_core::{Build, Intrinsic, Term},
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_package::Cabinet,
     curios_pipeline::{
         Cache, CompileError, Judging, Took, Unmade, Unread, compile_read, compile_units,

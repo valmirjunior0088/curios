@@ -24,7 +24,7 @@ use {
         Blob, Candidates, Digest, Facet, Qualifier, Source, SourceName, candidate_prefix, digest,
         first_changed, read_file,
     },
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_package::{Cabinet, Unidentified, compiler},
     curios_pipeline::{After, Cache, Earlier, Took, complete_records},
     curios_surface::{Compiled, Overlay, PackageRoot, kept_apart},

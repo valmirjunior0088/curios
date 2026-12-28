@@ -1,9 +1,9 @@
 [package]
-name = "curios-module"
+name = "curios-lower"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios module system: module resolution, lints, and lowering the surface tree to Core"
+description = "Curios lowering: a parsed unit's modules found, its names resolved and its sugar undone, into Curios/Core, with the lints resolution decides"
 
 [lints]
 workspace = true
@@ -15,7 +15,6 @@ test-support = []
 [dependencies]
 curios-archive = { workspace = true }
 curios-abi = { workspace = true }
-# The Unicode tables `/sys/unicode` bakes.
 curios-common = { workspace = true }
 curios-tracing = { workspace = true }
 curios-core = { workspace = true }

@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::fill,
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_surface::{RootSource, SYNTAX},
     curios_unit::{Predecessors, Unit},

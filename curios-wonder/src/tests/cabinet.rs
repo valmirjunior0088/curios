@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_common::{Qualifier, test_support::*},
     curios_core::Global,
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_package::Cabinet,
     curios_pipeline::{Cache, Earlier, EntryTail, Fold, Judging, Progress, Took},
     curios_surface::{Overlay, RootSource},

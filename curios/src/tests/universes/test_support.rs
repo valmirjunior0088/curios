@@ -3,7 +3,7 @@
 use {
     curios_core::{DEFAULT_BUDGET, Global, Item, Program, Term, UniverseContext, Variance},
     curios_elab::{Context, ElaboratedUnit, Established, Tail, elaborate_and_zonk_entry},
-    curios_module::{UnitSource, into_core_entry},
+    curios_lower::{UnitSource, into_core_entry},
     curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
     curios_surface::{Entrypoint, Faithful, RootSource, SYNTAX},

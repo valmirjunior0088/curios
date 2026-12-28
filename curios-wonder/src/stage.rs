@@ -12,7 +12,7 @@ use {
     curios_core::{Build, Definitions, Global, Item},
     curios_cps::held,
     curios_emit::emitted_functions,
-    curios_module::PreparedText,
+    curios_lower::PreparedText,
     curios_pipeline::{
         Cache, EntryTail, Fold, Judging, PartRung, PartView, Progress, Reached, Rung, Stage,
         UnitRung,

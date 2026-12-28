@@ -1,8 +1,8 @@
 //! The written form of the `.crs` language: a unit's files, found and read ([`RootSource`]), the tree a file is read into, the parser that reads it, the printer that writes it back as written, the formatter behind `curios format`, the translation of a Core term back to the tree, which a report prints through, and the writer of Curios/Core with the naming policy every term is spelled by.
 //!
-//! [`Term`]s keep sugar as written, which `README.md` decides; `curios-module`'s lowering undoes it.
+//! [`Term`]s keep sugar as written, which `README.md` decides; `curios-lower`'s lowering undoes it.
 //!
-//! **The tables the module system states of a unit are here** ([`Imports`], [`Spellings`], [`Anchors`], [`Lint`]): what its imports bring, the paths its names are written under, where its texts lie, and its lints, which elaboration and every report read and no judgment of the certifier does, so they stand outside the trusted base as [`Mints`] does.
+//! **The tables the lowering states of a unit are here** ([`Imports`], [`Spellings`], [`Anchors`], [`Lint`]): what its imports bring, the paths its names are written under, where its texts lie, and its lints, which elaboration and every report read and no judgment of the certifier does, so they stand outside the trusted base as [`Mints`] does.
 
 // Each production is a type built of its combinators, and one instantiates the next through every form the grammar nests, so the chain is as long as the grammar is deep and no program makes it longer. The 128 rustc stops at by default is about as long as the grammar needs.
 #![recursion_limit = "256"]

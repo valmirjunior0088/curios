@@ -2,7 +2,7 @@
 
 use {
     crate::{DeclaredTest, Overlaid, Subject, open, overlaid},
-    curios_module::PreparedText,
+    curios_lower::PreparedText,
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, declared_test_paths,
     },

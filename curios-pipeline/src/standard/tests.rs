@@ -10,7 +10,7 @@ use {
         Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
     },
     curios_elab::{Error, Established, Question, Reading, test_support::*},
-    curios_module::{PreparedText, UnitSource, into_core_unit, into_core_with_prelude},
+    curios_lower::{PreparedText, UnitSource, into_core_unit, into_core_with_prelude},
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{

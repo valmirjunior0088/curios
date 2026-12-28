@@ -6,7 +6,7 @@ use {
     curios_core::{Global, Sharing},
     curios_elab::{TraceTable, Traces},
     curios_erase::{AskedItems, AskedTable},
-    curios_module::PreparedText,
+    curios_lower::PreparedText,
     curios_unit::{Pack, Unit, packed},
     std::{cell::RefCell, collections::BTreeMap, rc::Rc},
 };

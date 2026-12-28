@@ -700,7 +700,7 @@ pub enum MatchPattern<D: Dialect = Program> {
 }
 
 impl<D: Dialect> MatchPattern<D> {
-    /// Whether this leaf is a genuine single-dispatch shape (`Variant`/`Bool`/`Char`/`Numeral`/`Successor`/`List`/`Bytes`), as opposed to `Binder`/`Wildcard`/`Tuple`/`Struct`, which never produce a core `Match` node at all (a binder or `_` never splits, a tuple/struct explodes into projections). The lowering (`curios-module`'s `match_compile`) reads a final `_` after arms that each dispatch as their default.
+    /// Whether this leaf is a genuine single-dispatch shape (`Variant`/`Bool`/`Char`/`Numeral`/`Successor`/`List`/`Bytes`), as opposed to `Binder`/`Wildcard`/`Tuple`/`Struct`, which never produce a core `Match` node at all (a binder or `_` never splits, a tuple/struct explodes into projections). The lowering (`curios-lower`'s `match_compile`) reads a final `_` after arms that each dispatch as their default.
     pub fn is_dispatchable(&self) -> bool {
         !matches!(
             self,

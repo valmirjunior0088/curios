@@ -5,7 +5,7 @@ An arm of a `match` may write several alternatives, and arms inside one another 
 ## What is wrong today
 
 - **A nest ends in the machine's memory.** Run on 2026-12-27 by `check`, over `induct Tree: Type | leaf() | left(Tree) | right(Tree) end` and a nest of `match x0 | left(x1) | right(x1) => … | leaf() => 0 end`: 10 levels take 0.6 s, 12 take 2.6 s, 14 take 10.7 s and 0.26 GB, 16 take 51 s and 0.74 GB. One of 20 had not ended after 45 s under 8 GB. The same matches as functions, one a level, cost a constant each.
-- **The copies are the lowering's.** `arm` (`curios-module/src/into_core/lowerer/match_compile.rs`) lowers an arm's guards and body again for each alternative, so an `Arm` holds a `Row` for each, with a body of its own (`curios-surface/src/lowered/matrix.rs`), and `executed` (`curios-pipeline/src/compile.rs`) rewrites each of them apart.
+- **The copies are the lowering's.** `arm` (`curios-lower/src/into_core/lowerer/match_compile.rs`) lowers an arm's guards and body again for each alternative, so an `Arm` holds a `Row` for each, with a body of its own (`curios-surface/src/lowered/matrix.rs`), and `executed` (`curios-pipeline/src/compile.rs`) rewrites each of them apart.
 - **The budget does not end it.** Elaborating a term charges nothing on entry; its reductions and conversions pay alone. The nest of 10 is accepted at some 12,000 units, so by doubling one of 20 fits in the 30 million a declaration may spend.
 
 ## Known
@@ -24,7 +24,7 @@ An arm of a `match` may write several alternatives, and arms inside one another 
 ## Weighed and left
 
 - **A limit on how many times a body is written out.** It would refuse at once, by a number chosen by judgment beside the budget, and leave the copies where they are.
-- **A budget charged as the lowering copies.** `curios-module` holds none, a lowered module is stored, so what is stored would rest on `--budget`, and a nest would be refused for copies nobody needs.
+- **A budget charged as the lowering copies.** `curios-lower` holds none, a lowered module is stored, so what is stored would rest on `--budget`, and a nest would be refused for copies nobody needs.
 
 ## Open
 

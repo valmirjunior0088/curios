@@ -33,7 +33,7 @@ curios = { workspace = true, features = ["test-support"] }
 curios-abi = { workspace = true }
 curios-cert = { workspace = true, features = ["test-support"] }
 curios-core = { workspace = true }
-curios-module = { workspace = true }
+curios-lower = { workspace = true }
 curios-native = { workspace = true, features = ["test-support"] }
 curios-package = { workspace = true }
 curios-pipeline = { workspace = true }

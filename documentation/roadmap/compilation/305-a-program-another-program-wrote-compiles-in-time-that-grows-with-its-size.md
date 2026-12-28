@@ -13,7 +13,7 @@ Each growth was read when its cost was filed, at the sizes given, and is not ret
 ### Reading the program
 
 - **Modules nested n deep**: near the square of n, from 1,250 to 5,000 levels, in time and in memory. By samples, a module's name is as long as its depth, and is hashed and compared whole at every lookup (`Spelling`, `Qualifier::cmp`, `curios-common/src/qualifier.rs`). Fix, not drawn: a name compared by its interned parent and its last segment.
-- **A tuple pattern a `let` takes apart, nested n deep**: the square of n in what is counted, at 600 and 1,200 levels, where the same pattern in a `match` arm is linear. By reading, each level closes a `let` block of its own over everything beneath it (`wrap`, `curios-module/src/into_core/lowerer.rs`). Fix: one capture for all the levels.
+- **A tuple pattern a `let` takes apart, nested n deep**: the square of n in what is counted, at 600 and 1,200 levels, where the same pattern in a `match` arm is linear. By reading, each level closes a `let` block of its own over everything beneath it (`wrap`, `curios-lower/src/into_core/lowerer.rs`). Fix: one capture for all the levels.
 
 ### Elaborating it
 

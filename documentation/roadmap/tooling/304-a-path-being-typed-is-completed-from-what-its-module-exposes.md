@@ -6,7 +6,7 @@
 
 - **What a module exposes is read off the documentation record and the lowering**, the names in the order its record lists them and what each is declared as (`exported_among`, `curios-wonder/src/named.rs`), so a page, the listing and a completion would offer one set. A question about a unit holding an item the parser could not read is answered by that item's report (`read_whole`, there), and an item being typed is one, so a completion reads the listing itself.
 - **An item the parser cannot read costs that item** (`Module::parse`, `curios-surface/src/module.rs`), so the declarations around one being typed stay checked, and the one being typed answers nothing from its check.
-- **A path's segments answer what they reach**, the walk the lowering takes through a path kept with its declaration (`curios_module::Reached`, [A place in a file is answered from the declaration that writes it](../../design/tooling/a-place-in-a-file-is-answered-from-the-declaration-that-writes-it.md)): a completion asks the module the segments before the one being typed reached.
+- **A path's segments answer what they reach**, the walk the lowering takes through a path kept with its declaration (`curios_lower::Reached`, [A place in a file is answered from the declaration that writes it](../../design/tooling/a-place-in-a-file-is-answered-from-the-declaration-that-writes-it.md)): a completion asks the module the segments before the one being typed reached.
 
 ## What it waits on
 

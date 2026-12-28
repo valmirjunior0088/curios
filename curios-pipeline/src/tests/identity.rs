@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{Judging, test_support::*},
     curios_core::{Item, ItemRun, Subterm},
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_unit::Predecessors,
 };

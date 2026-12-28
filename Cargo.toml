@@ -21,7 +21,7 @@ members = [
     "curios-elab",
     "curios-erase",
     "curios-surface",
-    "curios-module",
+    "curios-lower",
     "curios-unit",
     "curios-prelude-build",
     "curios-prelude",
@@ -90,7 +90,7 @@ curios-cert = { path = "curios-cert" }
 curios-elab = { path = "curios-elab" }
 curios-erase = { path = "curios-erase" }
 curios-surface = { path = "curios-surface" }
-curios-module = { path = "curios-module" }
+curios-lower = { path = "curios-lower" }
 curios-unit = { path = "curios-unit" }
 curios-prelude-build = { path = "curios-prelude-build" }
 curios-prelude = { path = "curios-prelude" }

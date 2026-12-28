@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_core::{Certification, Definitions},
     curios_elab::Traces,
-    curios_module::{PreparedText, UnitSource},
+    curios_lower::{PreparedText, UnitSource},
     curios_prelude::with_prelude,
     curios_surface::{RootSource, SYNTAX},
     curios_unit::{Predecessors, Unit},

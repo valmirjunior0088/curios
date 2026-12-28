@@ -26,13 +26,13 @@ curios-document = { workspace = true }
 curios-elab = { workspace = true }
 curios-erase = { workspace = true }
 curios-package = { workspace = true }
-curios-module = { workspace = true }
+curios-lower = { workspace = true }
 curios-surface = { workspace = true }
 curios-unit = { workspace = true }
 curios-common = { workspace = true }
 
 [dev-dependencies]
-# `curios_module::test_support::unresolved`, the refusal the roster's suite reads off what a lowering filed as resolving to nothing.
-curios-module = { workspace = true, features = ["test-support"] }
+# `curios_lower::test_support::unresolved`, the refusal the roster's suite reads off what a lowering filed as resolving to nothing.
+curios-lower = { workspace = true, features = ["test-support"] }
 # The temporary directories the maker's suites write their workspaces in.
 curios-common = { workspace = true, features = ["test-support"] }

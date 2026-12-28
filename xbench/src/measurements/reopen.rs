@@ -4,7 +4,7 @@ use {
     crate::{Profile, Summary, phase, read_span, turn},
     curios::TALLIES,
     curios_common::{fill, test_support::Temporary},
-    curios_module::{
+    curios_lower::{
         TEXTS, TEXTS_ANCHORS, TEXTS_BODIES, TEXTS_DECLARATIONS, TEXTS_LABELS, TEXTS_RESTORED,
     },
     curios_pipeline::Judging,

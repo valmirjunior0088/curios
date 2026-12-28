@@ -7,7 +7,7 @@ use {
     curios_common::test_support::*,
     curios_elab::{DEMAND_TAKEN, ELABORATE_AND_ZONK},
     curios_erase::ERASE_UNIT,
-    curios_module::INTO_CORE_UNIT,
+    curios_lower::INTO_CORE_UNIT,
     curios_prelude_build::compile,
     curios_unit::{DOCUMENT, HELPER},
     std::fs,

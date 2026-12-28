@@ -15,7 +15,7 @@ use {
     curios_emit::INTO_WASM,
     curios_erase::ERASE_UNIT,
     curios_explicate::EXPLICATE,
-    curios_module::INTO_CORE_UNIT,
+    curios_lower::INTO_CORE_UNIT,
     curios_native::test_support::*,
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::{ENTRYPOINT, Entrypoint, PARSE, RootSource},

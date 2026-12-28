@@ -1,6 +1,6 @@
 //! The builder of a unit's [`Documentation`] record — `curios-document`'s plain data: one record per module the unit exposes, each declaration's head printed as the author wrote it with every name it mentions resolved, and the prose attached to each — built where a command asks for it ([`document_unit`]) and carried by no unit.
 //!
-//! **Built from the compilation that builds the unit: the tables its lowering stored.** Which modules and declarations a page shows is the export view resolution built to a fixed point, so a private declaration is absent rather than hidden and a re-export is listed as a link to the declaration it names — unless the declaration's own module has no page, the facade pattern, where the declaration is read off that module and filed under the re-exporting one, since the re-export is the only way it reaches a consumer. A written name's referent is the one the lowering resolved it to, read off the lowered unit at the place it was written ([`curios_module::Text::mentions`]), and a name the printer wrote, which has no place, is asked of the lowering, by the visibility rule it resolves a name by ([`Vantage::named`]) — nothing here resolves a name by a rule of its own. Of the checked module a page shows only which declarations are proven total: every declaration states its signature, so the surface tree the lowering parsed is the whole of what a page prints, and a signature is printed by the printers `curios format` prints it with.
+//! **Built from the compilation that builds the unit: the tables its lowering stored.** Which modules and declarations a page shows is the export view resolution built to a fixed point, so a private declaration is absent rather than hidden and a re-export is listed as a link to the declaration it names — unless the declaration's own module has no page, the facade pattern, where the declaration is read off that module and filed under the re-exporting one, since the re-export is the only way it reaches a consumer. A written name's referent is the one the lowering resolved it to, read off the lowered unit at the place it was written ([`curios_lower::Text::mentions`]), and a name the printer wrote, which has no place, is asked of the lowering, by the visibility rule it resolves a name by ([`Vantage::named`]) — nothing here resolves a name by a rule of its own. Of the checked module a page shows only which declarations are proven total: every declaration states its signature, so the surface tree the lowering parsed is the whole of what a page prints, and a signature is printed by the printers `curios format` prints it with.
 //!
 //! **What an item states of a definition is read once** ([`stated`]): its head's printer, its prose and its members. A page shows of it what a consumer sees, and a place in a file is answered with whatever is written there ([`heading`]), from the declaration's own text and the same printers.
 //!
@@ -20,7 +20,7 @@ use {
         Cut, Declaration, Documentation, Entry, ExposureLine, Kind, Mark, Marked, Member,
         ModuleDocumentation, Signature, Totality,
     },
-    curios_module::Vantage,
+    curios_lower::Vantage,
     curios_print::{Annotated, Printer, each_named, render_annotated},
     curios_surface::{
         DEFAULT_INDENT_WIDTH, Doc, Module, ModuleError, RootSource, SYNTAX, TopItem, UseGroup,
@@ -185,7 +185,7 @@ struct Reader<'a> {
     modules: &'a HashMap<Qualifier, Module>,
     /// What each module exposes and what each name is, over the units this one was compiled against: nothing here resolves a name by a rule of its own.
     names: Vantage<'a>,
-    /// What each name written in the unit resolved to, where it was written: the lowering's own answer, the one an editor's go-to-definition reads ([`curios_module::Text::mentions`]).
+    /// What each name written in the unit resolved to, where it was written: the lowering's own answer, the one an editor's go-to-definition reads ([`curios_lower::Text::mentions`]).
     mentions: &'a HashMap<Written, Qualifier>,
     prefix: &'a Qualifier,
     /// The unit's own roots that no consumer may name — its internal mounts. Their declarations reach a consumer only through a `pub use` in the documented mount, so a page shows them and no page names where they were written.

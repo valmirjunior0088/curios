@@ -7,7 +7,7 @@ use {
         Context, ElaboratedUnit, Established, Tail, elaborate_and_zonk_program,
         elaborate_and_zonk_unit,
     },
-    curios_module::{LoweredEntry, into_core_with_prelude},
+    curios_lower::{LoweredEntry, into_core_with_prelude},
     curios_surface::{Entrypoint, RootSource, SYNTAX},
 };
 

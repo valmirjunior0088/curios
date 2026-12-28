@@ -5,7 +5,7 @@ mod tests;
 
 use {
     curios_common::{Fingerprint, Mount, Qualifier},
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_surface::Compiled,
 };
 

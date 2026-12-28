@@ -7,7 +7,7 @@ use {
     curios_core::{Definitions, Global, HeldReads, ItemRun, Read, ReadTable},
     curios_elab::{HeldTrace, TraceTable, Traces},
     curios_erase::{AskedItems, AskedTable, HeldAsked},
-    curios_module::PreparedText,
+    curios_lower::PreparedText,
     curios_surface::{Anchors, Imports},
     std::{borrow::Cow, collections::BTreeSet, rc::Rc},
 };

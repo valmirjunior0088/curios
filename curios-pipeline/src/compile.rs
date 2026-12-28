@@ -26,7 +26,7 @@ use {
     curios_emit::into_wasm,
     curios_erase::{ErasedBaseline, Erasures, erase_program, erase_unit},
     curios_explicate::explicate_module,
-    curios_module::{
+    curios_lower::{
         Broken, LoweredEntry, PreparedText, UnitSource, into_core_entry, into_core_unit,
         into_core_with_prelude,
     },

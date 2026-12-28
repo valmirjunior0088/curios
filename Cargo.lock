@@ -631,7 +631,7 @@ dependencies = [
  "curios-emit",
  "curios-erase",
  "curios-explicate",
- "curios-module",
+ "curios-lower",
  "curios-native",
  "curios-num",
  "curios-package",
@@ -849,7 +849,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "curios-module"
+name = "curios-lower"
 version = "0.17.2"
 dependencies = [
  "curios-abi",
@@ -932,7 +932,7 @@ dependencies = [
  "curios-emit",
  "curios-erase",
  "curios-explicate",
- "curios-module",
+ "curios-lower",
  "curios-prelude",
  "curios-prelude-build",
  "curios-profile",
@@ -953,7 +953,7 @@ dependencies = [
  "curios-common",
  "curios-core",
  "curios-document",
- "curios-module",
+ "curios-lower",
  "curios-native",
  "curios-package",
  "curios-pipeline",
@@ -978,7 +978,7 @@ dependencies = [
  "curios-document",
  "curios-elab",
  "curios-erase",
- "curios-module",
+ "curios-lower",
  "curios-num",
  "curios-package",
  "curios-surface",
@@ -1041,7 +1041,7 @@ dependencies = [
  "curios-document",
  "curios-elab",
  "curios-erase",
- "curios-module",
+ "curios-lower",
  "curios-print",
  "curios-surface",
  "curios-tracing",
@@ -1056,7 +1056,7 @@ dependencies = [
  "curios-cert",
  "curios-common",
  "curios-core",
- "curios-module",
+ "curios-lower",
  "curios-package",
  "curios-pipeline",
  "curios-prelude",
@@ -1085,7 +1085,7 @@ dependencies = [
  "curios-document",
  "curios-elab",
  "curios-emit",
- "curios-module",
+ "curios-lower",
  "curios-package",
  "curios-pipeline",
  "curios-prelude",
@@ -3423,7 +3423,7 @@ dependencies = [
  "curios-emit",
  "curios-erase",
  "curios-explicate",
- "curios-module",
+ "curios-lower",
  "curios-native",
  "curios-num",
  "curios-pipeline",

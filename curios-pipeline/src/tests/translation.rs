@@ -7,7 +7,7 @@ use {
     curios_common::Qualifier,
     curios_core::{Global, Item},
     curios_elab::{Established, Reading, test_support::*},
-    curios_module::PreparedText,
+    curios_lower::PreparedText,
     curios_prelude::with_prelude,
     curios_surface::{ReaderPosition, SYNTAX, Spellable, build_rename, display_names},
     curios_unit::Predecessors,

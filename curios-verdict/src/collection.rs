@@ -13,7 +13,7 @@ mod tests;
 
 use {
     crate::{entry_address, mounted_address, payload_address, unkept},
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_package::{Cabinet, Families, Products, Reach, Reached, Target, compiler, staged},
     curios_pipeline::fold_sources,
     curios_surface::Compiled,

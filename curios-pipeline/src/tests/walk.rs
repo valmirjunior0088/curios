@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_core::Global,
     curios_elab::Walked,
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_surface::{RootSource, SYNTAX},
     curios_unit::Predecessors,

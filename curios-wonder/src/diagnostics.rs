@@ -3,7 +3,7 @@
 use {
     crate::{Diagnosis, Placed, Reading, Severity},
     curios_common::{About, OsError, Qualifier, Report, Said, Source, read_text},
-    curios_module::{PreparedText, UnitSource},
+    curios_lower::{PreparedText, UnitSource},
     curios_pipeline::{
         Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Judging, Progress, Took,
     },

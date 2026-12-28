@@ -25,7 +25,7 @@ fn records() -> [Record; 2] {
     ROOTS.map(|(root, bytes, _)| recorded(root, bytes).0)
 }
 
-/// Each lowered item a restored unit of the prelude keeps as it was stored archives again to the bytes it was stored as, which a filing hands on as they are ([`curios_module::PreparedText::items_blobs`]).
+/// Each lowered item a restored unit of the prelude keeps as it was stored archives again to the bytes it was stored as, which a filing hands on as they are ([`curios_lower::PreparedText::items_blobs`]).
 #[test]
 fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
     with_prelude(|units| {

@@ -2,7 +2,7 @@
 
 use {
     curios_common::{Qualifier, RootKind},
-    curios_module::test_support::*,
+    curios_lower::test_support::*,
     curios_surface::{Entrypoint, RootSource, SYNTAX},
 };
 
@@ -45,9 +45,9 @@ fn prelude_fixture() -> RootSource {
 // Lower against the real prelude (so `sys` and `std` are served and rooted), returning only success/error — the lens for the internal-root gate. A name the lowering filed as resolving to nothing is an error here as one it raised is.
 pub fn lower_with_prelude(src: &str) -> Result<(), String> {
     let modules = prelude_fixture();
-    let prepared = curios_module::prepare_prelude(&modules, &[], &SYNTAX)
+    let prepared = curios_lower::prepare_prelude(&modules, &[], &SYNTAX)
         .map_err(|unlowered| unlowered.error.to_string())?;
-    let lowered = curios_module::into_core_with_prelude(
+    let lowered = curios_lower::into_core_with_prelude(
         &src.parse::<Entrypoint>().unwrap(),
         &RootSource::none().tested(),
         std::slice::from_ref(&&prepared),
@@ -61,13 +61,13 @@ pub fn lower_with_prelude(src: &str) -> Result<(), String> {
 /// [`lower_with_prelude`], with the entry seeing only `declared` of what the scope mounts — the lens for the undeclared-dependency refusal.
 pub fn lower_declaring(declared: &[&str], src: &str) -> Result<(), String> {
     let modules = prelude_fixture();
-    let prepared = curios_module::prepare_prelude(&modules, &[], &SYNTAX)
+    let prepared = curios_lower::prepare_prelude(&modules, &[], &SYNTAX)
         .map_err(|unlowered| unlowered.error.to_string())?;
     let entrypoint = src.parse::<Entrypoint>().unwrap();
     let loader = RootSource::none().tested();
 
-    let unit = curios_module::into_core_unit(
-        &curios_module::UnitSource::entry(&entrypoint, &loader).seeing(
+    let unit = curios_lower::into_core_unit(
+        &curios_lower::UnitSource::entry(&entrypoint, &loader).seeing(
             declared
                 .iter()
                 .map(|prefix| Qualifier::from([*prefix]))
@@ -84,7 +84,7 @@ pub fn lower_declaring(declared: &[&str], src: &str) -> Result<(), String> {
 
 /// The fixture's prelude with `extra` closing its `/std`, lowered as the one unit it is: the lens for what the prelude's own lowering refuses.
 pub fn prepare_with(extra: &str) -> Result<(), String> {
-    curios_module::prepare_prelude(&prelude_with(extra), &[], &SYNTAX)
+    curios_lower::prepare_prelude(&prelude_with(extra), &[], &SYNTAX)
         .map(|_| ())
         .map_err(|unlowered| unlowered.error.to_string())
 }

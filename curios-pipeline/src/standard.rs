@@ -17,7 +17,7 @@ use {
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
     curios_document::Documentation,
-    curios_module::{PreparedText, UnitSource},
+    curios_lower::{PreparedText, UnitSource},
     curios_prelude::{root_prefixes, with_prelude},
     curios_surface::{Entrypoint, RootSource, SYNTAX},
     curios_unit::{Predecessors, Unit, document_unit},

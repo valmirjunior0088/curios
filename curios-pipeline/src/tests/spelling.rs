@@ -6,7 +6,7 @@ use {
     super::test_support::*,
     curios_common::{Qualifier, fill},
     curios_core::{Enter, Global, Item, Subterm},
-    curios_module::into_core_with_prelude,
+    curios_lower::into_core_with_prelude,
     curios_prelude::with_prelude,
     curios_surface::{
         IntrinsicForm, Lowered, Method, Node, RootSource, SYNTAX, Transient, intrinsic_call,

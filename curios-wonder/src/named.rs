@@ -26,7 +26,7 @@ use {
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
-    curios_module::{Brought, Exposure, PreparedText},
+    curios_lower::{Brought, Exposure, PreparedText},
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
         spelling_at, spelling_for, with_broken,
@@ -127,7 +127,7 @@ pub struct Written {
     /// The definition a reader of the text stands in, which each type a place answers is spelled for: none for the term a program closes with.
     pub owner: Option<Global>,
     pub names: Vec<Named>,
-    /// Where each term the text writes stands, a term before the ones it holds (`curios_module::Text::terms`).
+    /// Where each term the text writes stands, a term before the ones it holds (`curios_lower::Text::terms`).
     pub terms: Vec<Span>,
     /// Each place a written binder of the text is bound at or read, in no order: where it is bound from the lowering, where it is read from what elaboration settled ([`Placed::establish`]).
     pub locals: Vec<Local>,
@@ -141,11 +141,11 @@ pub struct Written {
     pub settled: BTreeMap<(usize, usize), String>,
     /// Each label of a structure's field the text writes, in no order, as elaboration resolved it ([`Placed::establish`]).
     pub fields: Vec<WrittenField>,
-    /// Each segment of a path the text writes that reaches a module, with the module, in the order they are written (`curios_module::Text::modules`).
+    /// Each segment of a path the text writes that reaches a module, with the module, in the order they are written (`curios_lower::Text::modules`).
     pub modules: Vec<(Span, Qualifier)>,
-    /// Where each contextual word that opened a member the text writes stands, in the order they are written (`curios_module::Text::words`).
+    /// Where each contextual word that opened a member the text writes stands, in the order they are written (`curios_lower::Text::words`).
     pub words: Vec<Span>,
-    /// Each bare name the text writes that a `use` line brought into its body's scope, with the line, in the order they are written (`curios_module::Text::brought`).
+    /// Each bare name the text writes that a `use` line brought into its body's scope, with the line, in the order they are written (`curios_lower::Text::brought`).
     pub brought: Vec<Brought>,
 }
 

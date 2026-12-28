@@ -23,7 +23,7 @@ curios-archive = { workspace = true }
 curios-common = { workspace = true }
 curios-tracing = { workspace = true }
 curios-core = { workspace = true }
-curios-module = { workspace = true }
+curios-lower = { workspace = true }
 curios-surface = { workspace = true }
 curios-unit = { workspace = true }
 curios-pipeline = { workspace = true }

@@ -248,7 +248,7 @@ pub fn write_module(base: &Path, path: &str, source: &str) {
 /// What [`into_core`] lowers an entry to: the program, the counters its lowering minted from and the prefixes its unit claims.
 pub type LoweredFixture = (curios_core::Program<Lowered>, Rc<Minted>, Vec<Mount>);
 
-/// Lower a whole [`Entrypoint`] with nothing in scope, as `curios-module`'s own stage tests do.
+/// Lower a whole [`Entrypoint`] with nothing in scope, as `curios-lower`'s own stage tests do.
 pub fn into_core(
     entrypoint: &Entrypoint,
     loader: &RootSource,

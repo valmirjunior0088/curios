@@ -1,4 +1,4 @@
-//! How a unit's names can be written, as its module system states them for elaboration and for every report: where each definition was written and what its imports bring ([`Imports`], [`InScope`]), and the paths a reader may write each declaration under ([`Spellings`], [`UnitPaths`]). No judgment of the certifier reads them, so they are the surface's, as [`Mints`](crate::Mints) is.
+//! How a unit's names can be written, as its lowering states them for elaboration and for every report: where each definition was written and what its imports bring ([`Imports`], [`InScope`]), and the paths a reader may write each declaration under ([`Spellings`], [`UnitPaths`]). No judgment of the certifier reads them, so they are the surface's, as [`Mints`](crate::Mints) is.
 
 use {
     curios_common::{Blob, Digest, Filed, InKeyOrder, Qualifier, Records, Sorted},

@@ -5,7 +5,7 @@ use {
     curios_common::Qualifier,
     curios_elab::DEMAND_TAKEN,
     curios_erase::test_support::*,
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_pipeline::{Judging, complete_records, test_support::*},
     curios_prelude::with_prelude,
     curios_prelude_build::{std_directory, std_source},

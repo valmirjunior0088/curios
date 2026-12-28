@@ -2,7 +2,7 @@
 //!
 //! Every enumeration below opens by destructuring the struct it enumerates: a pattern naming fewer fields than the struct has does not compile, so a slot added to a group is a compile error until it is enumerated — exactly as it is a compile error at the fill until it is filled.
 //!
-//! The registry is *shape only*: it names slots, never spellings. `registry.rs` fills them, and the stages that emit those names — `curios-module`'s lowering, `curios-elab`'s type-directed features and `curios-pipeline`, around an entry's final term — read the filled registry rather than spelling anything themselves. Why it stands in this crate, and why every enumeration destructures, is `README.md`'s decision.
+//! The registry is *shape only*: it names slots, never spellings. `registry.rs` fills them, and the stages that emit those names — `curios-lower`'s lowering, `curios-elab`'s type-directed features and `curios-pipeline`, around an entry's final term — read the filled registry rather than spelling anything themselves. Why it stands in this crate, and why every enumeration destructures, is `README.md`'s decision.
 //!
 //! What a slot may name is the language, by its kind: a syntax form's concept and its method; a concept that holds the forms' laws and a field of it, which the elaborator cites through the witness at the carrier, so no law of `Nat`'s or `Int`'s operators is a slot; a constant of the logic; and a declaration a literal, a test, a report or a derived witness is built of. No slot's type forbids a path, the logic's constants and the types a literal denotes being paths themselves: `curios-prelude`'s build holds each field slot to a field of its concept, as it holds every other slot to a declaration. The theorems named by path are the cases of `Int`'s `abs` ([`IntegerSyntax`]) and the lemmas a derived witness's body applies.
 
@@ -710,7 +710,7 @@ impl TestSyntax {
 ///
 /// A struct of rows rather than a list of them, for the reason this whole registry is one — a row is a named slot, so a derivation added here is a compile error at every fill site until it is filled, where a list would have let a missing row pass every check. That is the drift the roster exists to end, and a list would have relocated it rather than removed it.
 ///
-/// The tag a body writer dispatches on and the vocabulary `curios-module`'s unused-declaration lint reads are the same value, so the two cannot disagree.
+/// The tag a body writer dispatches on and the vocabulary `curios-lower`'s unused-declaration lint reads are the same value, so the two cannot disagree.
 #[derive(Debug, Clone, Copy)]
 pub struct DerivationSyntax {
     pub spell: SpellDerivation,
@@ -880,7 +880,7 @@ impl Derivation<'_> {
         }
     }
 
-    /// Every name a body written by this derivation references, as the identity a lowered `Var` carries — the references `curios-module`'s unused-declaration lint cannot read off the `Derive` transient, since the body naming them does not exist yet.
+    /// Every name a body written by this derivation references, as the identity a lowered `Var` carries — the references `curios-lower`'s unused-declaration lint cannot read off the `Derive` transient, since the body naming them does not exist yet.
     ///
     /// A [`Qualifier`] rather than a [`SyntaxName`], as the bodies' references are read.
     ///

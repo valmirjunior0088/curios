@@ -8,7 +8,7 @@ use {
     curios_core::{DEFAULT_BUDGET, Definitions, Enter, Item, Nominal, Term, Variance},
     curios_elab::DEMAND_VOID,
     curios_erase::{Erasures, erase_program},
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_profile::{Recorded, test_support::Capture, trace},
     curios_surface::{Entrypoint, LintKind, RootSource, SYNTAX},
@@ -239,7 +239,7 @@ fn compile_with_units_observed(
     with_prelude(|prelude| {
         let sources = parsed
             .iter()
-            .map(|modules| (curios_module::UnitSource::mounted(modules), None))
+            .map(|modules| (curios_lower::UnitSource::mounted(modules), None))
             .collect::<Vec<_>>();
         let produced = compile_units(
             &Judging::default(),

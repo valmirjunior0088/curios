@@ -17,7 +17,7 @@ use {
     curios_elab::{
         Ahead, Classifications, Context, Established, Helping, Preceding, elaborate_ahead,
     },
-    curios_module::PreparedText,
+    curios_lower::PreparedText,
     curios_surface::{Islands, Lowered, Minted, SyntaxRegistry},
     curios_tracing::{heard, profile},
     std::{

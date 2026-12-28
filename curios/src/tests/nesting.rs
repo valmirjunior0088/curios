@@ -9,7 +9,7 @@ use {
     curios_common::{Qualifier, Source, test_support::Temporary},
     curios_core::{Build, Global},
     curios_elab::Concluded,
-    curios_module::UnitSource,
+    curios_lower::UnitSource,
     curios_package::Cabinet,
     curios_pipeline::{Cache, Earlier, Fold, Judging, Took},
     curios_surface::{
