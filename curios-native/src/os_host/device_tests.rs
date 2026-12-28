@@ -197,7 +197,7 @@ const SIGNALLED_TERMINAL: &str = "CURIOS_TEST_SIGNALLED_TERMINAL";
 
 /// A process ended by a terminating signal gives back every terminal it took first, then ends by that signal. A test cannot outlive the signal it sends itself, so its child is this test's own binary run again: given a pseudo-terminal by the variable above, it takes the terminal and waits, and the parent sends it SIGTERM and finds the terminal as the child found it, its leave bytes written.
 ///
-/// The parent pauses before it signals, so the signal arrives as a program's does, long after the take, with the thread that answers it already waiting. A child its parent never signals ends on its own, after the parent has given up on it.
+/// The terminal is taken, and the signal caught, ahead of the write the parent waits to read. A child its parent never signals ends on its own, after the parent has given up on it.
 #[test]
 fn a_terminating_signal_gives_back_every_terminal_taken() {
     if let Some(name) = env::var_os(SIGNALLED_TERMINAL) {
@@ -232,7 +232,6 @@ fn a_terminating_signal_gives_back_every_terminal_taken() {
         .expect("the test runs again as a child");
 
     read_until(&near, b"taken");
-    std::thread::sleep(std::time::Duration::from_millis(100));
     rustix::process::kill_process(
         rustix::process::Pid::from_child(&child),
         rustix::process::Signal::TERM,
@@ -256,6 +255,10 @@ const SIGNALLED_FAREWELL: &str = "CURIOS_TEST_SIGNALLED_FAREWELL";
 fn a_terminating_signal_writes_what_was_left_for_standard_error() {
     if env::var_os(SIGNALLED_FAREWELL).is_some() {
         standard_error_leaving(b"shown\n", b"farewell\n".to_vec());
+        // Read once the write above is over, the farewell left and its lock let go of.
+        std::io::stderr()
+            .write_all(b"left\n")
+            .expect("the parent reads it");
         std::thread::sleep(std::time::Duration::from_secs(30));
 
         return;
@@ -279,12 +282,11 @@ fn a_terminating_signal_writes_what_was_left_for_standard_error() {
         .expect("the child's standard error is piped");
     let mut written = Vec::new();
     let mut chunk = [0; 256];
-    while !written.ends_with(b"shown\n") {
+    while !written.ends_with(b"left\n") {
         let read = stderr.read(&mut chunk).expect("the child writes");
         assert!(read > 0, "the child ended before it wrote: {written:?}");
         written.extend_from_slice(&chunk[..read]);
     }
-    std::thread::sleep(std::time::Duration::from_millis(100));
     rustix::process::kill_process(
         rustix::process::Pid::from_child(&child),
         rustix::process::Signal::TERM,
@@ -300,29 +302,115 @@ fn a_terminating_signal_writes_what_was_left_for_standard_error() {
         Some(SIGTERM)
     );
     assert!(
-        written.ends_with(b"shown\nfarewell\n"),
+        written.ends_with(b"shown\nleft\nfarewell\n"),
         "{}",
         String::from_utf8_lossy(&written)
     );
 }
 
-/// What the child half of [`a_write_nobody_takes_keeps_no_signal_from_ending_the_process`] runs under, named by the variable its parent sets: `true` where a thread meets the signal.
-const SIGNALLED_WRITING: &str = "CURIOS_TEST_SIGNALLED_WRITING";
+/// What the child half of [`nobody_writes_behind_a_farewell`] runs under, named by the variable its parent sets.
+const FAREWELL_LAST: &str = "CURIOS_TEST_FAREWELL_LAST";
 
-/// A terminating signal ends a process whose write on standard error waits for a reader that takes no more, and leaves no farewell: where the thread meets it, as from a program's first release on, and, which is the control, where it keeps its default action.
+/// A farewell is the last thing on standard error, whoever else is writing there as the signal comes, and is written once. Whether a writer comes between the farewell and the end is a race, so the signal is sent to twenty children. One whose writers hold the lock for as long as a farewell waits for it ends with none, so what is held of each is that nothing stands behind one, and of them all that there was one.
 #[test]
-fn a_write_nobody_takes_keeps_no_signal_from_ending_the_process() {
-    if let Some(met) = env::var_os(SIGNALLED_WRITING) {
-        if met == "true" {
-            watching().expect("the thread is had").catch(&REQUESTS);
+fn nobody_writes_behind_a_farewell() {
+    if env::var_os(FAREWELL_LAST).is_some() {
+        for _ in 0..4 {
+            std::thread::spawn(|| {
+                loop {
+                    standard_error_leaving(b"shown\n", b"farewell\n".to_vec());
+                    // So the farewell's own try finds the lock free.
+                    std::thread::sleep(std::time::Duration::from_micros(100));
+                }
+            });
         }
-        // More than a pipe holds.
-        standard_error_leaving(&vec![b'x'; 1 << 20], Vec::new());
+        std::thread::sleep(std::time::Duration::from_secs(30));
 
         return;
     }
 
-    for met in ["false", "true"] {
+    let mut farewells = 0;
+    for _ in 0..20 {
+        let mut child = std::process::Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "os_host::device_tests::nobody_writes_behind_a_farewell",
+                "--nocapture",
+            ])
+            .env(FAREWELL_LAST, "1")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("the test runs again as a child");
+        let mut stderr = child
+            .stderr
+            .take()
+            .expect("the child's standard error is piped");
+        let mut written = vec![0; b"shown\n".len()];
+        stderr.read_exact(&mut written).expect("the child writes");
+        // Read all along, so no write waits for its reader.
+        let reader = std::thread::spawn(move || {
+            stderr
+                .read_to_end(&mut written)
+                .expect("what the child writes");
+
+            written
+        });
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        rustix::process::kill_process(
+            rustix::process::Pid::from_child(&child),
+            rustix::process::Signal::TERM,
+        )
+        .expect("the child is signalled");
+        let status = ended_within(&mut child, std::time::Duration::from_secs(10));
+        let written = reader.join().expect("the reader ends with the child");
+        let written = String::from_utf8_lossy(&written);
+
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(SIGTERM)
+        );
+        let said = written.matches("farewell").count();
+        assert!(
+            said == 0 || said == 1 && written.ends_with("farewell\n"),
+            "{}",
+            &written[written.len().saturating_sub(200)..]
+        );
+        farewells += said;
+    }
+    assert!(farewells > 0, "no child wrote its farewell");
+}
+
+/// What the child half of [`a_write_nobody_takes_keeps_no_signal_from_ending_the_process`] runs under, named by the variable its parent sets: `true` where a thread meets the signal, `left` where the write leaves a farewell as well, and `farewell` where the farewell is what nobody takes.
+const SIGNALLED_WRITING: &str = "CURIOS_TEST_SIGNALLED_WRITING";
+
+/// A terminating signal ends a process whose write on standard error waits for a reader that takes no more: where the thread meets it, whether or not the write leaves a farewell, where it is the farewell that waits, and, which is the control, where the signal keeps its default action. No farewell lands inside the write it was left by.
+#[test]
+fn a_write_nobody_takes_keeps_no_signal_from_ending_the_process() {
+    if let Some(met) = env::var_os(SIGNALLED_WRITING) {
+        // More than a pipe holds.
+        let long = vec![b'x'; 1 << 20];
+        match met.to_str() {
+            Some("left") => standard_error_leaving(&long, b"farewell".to_vec()),
+            Some("farewell") => {
+                // Left ahead of the byte its parent waits for, and again with it.
+                standard_error_leaving(b"", long.clone());
+                standard_error_leaving(b"x", long);
+                std::thread::sleep(std::time::Duration::from_secs(30));
+            }
+            met => {
+                if met == Some("true") {
+                    watching().expect("the thread is had").catch(&REQUESTS);
+                }
+                standard_error_leaving(&long, Vec::new());
+            }
+        }
+
+        return;
+    }
+
+    for met in ["false", "true", "left", "farewell"] {
         let mut child = std::process::Command::new(env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -351,8 +439,11 @@ fn a_write_nobody_takes_keeps_no_signal_from_ending_the_process() {
         assert_eq!(
             std::os::unix::process::ExitStatusExt::signal(&status),
             Some(SIGTERM),
-            "met by the thread: {met}"
+            "{met}"
         );
+        let mut rest = Vec::new();
+        stderr.read_to_end(&mut rest).expect("what the child wrote");
+        assert!(rest.iter().all(|&byte| byte == b'x'), "{met}");
     }
 }
 

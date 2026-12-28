@@ -52,7 +52,7 @@ use {
         },
         slice, str,
         sync::{
-            Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
+            Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError, Weak,
             atomic::{AtomicBool, AtomicUsize, Ordering},
         },
         task::{Context, Poll, Wake, Waker},
@@ -1537,7 +1537,6 @@ struct Endings {
     pending: usize,
     listening: Vec<Weak<Listening>>,
     terminals: Vec<Weak<Mutex<Terminals>>>,
-    farewell: Vec<u8>,
 }
 
 impl Endings {
@@ -1582,12 +1581,11 @@ impl Endings {
     }
 }
 
-/// **Nothing waits for a reader while it is held**, since a signal is met by whoever holds it next, but for what the live drawing writes: a write that leaves a farewell, and the farewell itself. Each waits for as long as standard error takes nothing, a terminal stopped by a key or a pipe that drawing was asked onto, and a signal waits with it. A terminal given back is written to for [`LEAVE_WAIT`] at most.
+/// **Nothing waits for a reader while it is held**, since a signal is met by whoever holds it next: a terminal given back is written to for [`LEAVE_WAIT`] at most, and the farewell for as long again. What the command writes on standard error is written under a lock of its own ([`FAREWELL`]).
 static ENDINGS: Mutex<Endings> = Mutex::new(Endings {
     pending: 0,
     listening: Vec::new(),
     terminals: Vec::new(),
-    farewell: Vec::new(),
 });
 
 /// The terminating signal the runs with a release pending were asked to end by: the process's first that found one, set once.
@@ -1726,31 +1724,90 @@ fn signalled(signal: i32) -> u8 {
     u8::try_from(128 + signal).expect("a terminating signal's number is below 128")
 }
 
-/// Write `shown` on standard error and leave `farewell` as what a terminating signal arriving after it writes there, under the lock that signal's thread takes, so its bytes never land inside a write. A write that leaves nothing, where nothing was left before it, is made with that lock let go of: a signal would write nothing, and is not to wait for a reader that takes no more.
+/// What the last write through [`standard_error_leaving`] left to be written on standard error, held by whoever of the command writes there for as long as the write goes on: a farewell is written behind a whole write or not at all, and never inside one. Taken past a poison, being replaced in one step.
+static FAREWELL: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+/// Write `shown` on standard error and leave `farewell` as what a terminating signal arriving after it writes there (`say_farewell`).
 pub fn standard_error_leaving(shown: &[u8], farewell: Vec<u8>) {
     // A write that leaves nothing needs no signal met. Where the system will not have one met, it ends the process with no farewell written.
     if !farewell.is_empty() {
         let _ = watch_endings();
     }
-    let mut endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-    if farewell.is_empty() && endings.farewell.is_empty() {
-        drop(endings);
-        let _ = std::io::stderr().write_all(shown);
-
-        return;
-    }
-    let _ = std::io::stderr().write_all(shown);
-    endings.farewell = farewell;
+    let mut left = FAREWELL.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = written_whole(stderr(), shown);
+    *left = farewell;
 }
 
 /// Write on standard error, now, what the last write through [`standard_error_leaving`] left there, and leave nothing for a terminating signal after it: what an ending that is no signal, a panic, writes in its place.
 pub fn standard_error_farewell() {
-    let mut endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-    let farewell = mem::take(&mut endings.farewell);
-    // Not asked where nothing was left, as in [`end_by`].
-    if !farewell.is_empty() {
-        let _ = std::io::stderr().write_all(&farewell);
+    let mut left = FAREWELL.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = written_whole(stderr(), &mem::take(&mut *left));
+}
+
+/// Write the farewell, within [`LEAVE_WAIT`] in all: what is being written on standard error is waited for that long, and so is a reader that takes nothing, a terminal stopped by a key or a pipe nobody reads. Past it the process ends with none.
+///
+/// **What it holds is handed back, to be held until the process is gone**: let go sooner, whoever waits to write on standard error writes behind the farewell, a panic the farewell itself once more. `None` where the wait for it ran out.
+///
+/// Its descriptor's flags are another's, so it is asked before each write whether it takes one, and handed no more than a ready pipe is sure to take.
+fn say_farewell() -> Option<MutexGuard<'static, Vec<u8>>> {
+    let deadline = std::time::Instant::now() + LEAVE_WAIT;
+    let left = loop {
+        match FAREWELL.try_lock() {
+            Ok(left) => break left,
+            Err(TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) if std::time::Instant::now() >= deadline => return None,
+            Err(TryLockError::WouldBlock) => std::thread::sleep(SHORT),
+        }
+    };
+    let watched = [Watched {
+        fd: stderr(),
+        asked: PollFlags::OUT,
+        fifo: kind(stderr()) == Some(rustix::fs::FileType::Fifo),
+    }];
+    let mut bytes = left.as_slice();
+    while !bytes.is_empty() && ready(&watched, Some(deadline)).is_ok_and(|ready| !ready.is_empty())
+    {
+        let piece = &bytes[..bytes.len().min(PIPE_BUF)];
+        let wrote = write_once(|| rustix::io::write(stderr(), piece).map_err(std::io::Error::from));
+        let Ok(wrote) = wrote else {
+            break;
+        };
+        bytes = &bytes[wrote..];
     }
+
+    Some(left)
+}
+
+/// Write what `fd` takes of `bytes`, waiting until it takes some.
+///
+/// **A descriptor somebody else made non-blocking is waited for.** Its flags are shared with whoever else holds it, so they are never touched, and it answers that it takes no more now, which a write of `std`'s hands on as a failure with part of the text written.
+fn written_some(fd: BorrowedFd<'_>, bytes: &[u8]) -> std::io::Result<usize> {
+    if bytes.is_empty() {
+        return Ok(0);
+    }
+
+    loop {
+        match write_once(|| rustix::io::write(fd, bytes).map_err(std::io::Error::from)) {
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                let watched = Watched {
+                    fd,
+                    asked: PollFlags::OUT,
+                    fifo: kind(fd) == Some(rustix::fs::FileType::Fifo),
+                };
+                ready(&[watched], None)?;
+            }
+            wrote => return wrote,
+        }
+    }
+}
+
+/// Write the whole of `bytes` on `fd`, waiting for its reader ([`written_some`]).
+fn written_whole(fd: BorrowedFd<'_>, mut bytes: &[u8]) -> std::io::Result<()> {
+    while !bytes.is_empty() {
+        bytes = &bytes[written_some(fd, bytes)?..];
+    }
+
+    Ok(())
 }
 
 /// Held by the thread that meets a terminating signal for as long as it runs: dropped, however the thread ends, a panic's unwinding included, it has each handler take its signal's default action itself ([`handle`]).
@@ -1775,10 +1832,8 @@ fn end_by(endings: &Endings, signal: i32) {
     for held in endings.terminals.iter().filter_map(Weak::upgrade) {
         give_back_all(&held);
     }
-    // Not asked where nothing was left: `std` takes a lock of its own even to write nothing, and whoever writes there holds it for as long as the reader takes.
-    if !endings.farewell.is_empty() {
-        let _ = std::io::stderr().write_all(&endings.farewell);
-    }
+    // Held until the process is gone, so nobody writes behind it.
+    let _held = say_farewell();
     if rustix::process::getpid().is_init() {
         std::process::exit(i32::from(signalled(signal)));
     }
