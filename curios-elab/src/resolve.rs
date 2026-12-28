@@ -696,10 +696,14 @@ pub fn takes_alone(context: &mut Context, head: &Lowered, family: &HeadKey) -> R
     let [written] = written.as_slice() else {
         return Ok(false);
     };
+    // Most of a module takes something else, so what a function answers is read of those alone that take a value of the family.
     let written = reduce_with(context, written)?;
+    if HeadKey::of_whnf(&written).as_ref() != Some(family) {
+        return Ok(false);
+    }
     let answer = reduce_with(context, &answer)?;
 
-    Ok(HeadKey::of_whnf(&written).as_ref() == Some(family) && HeadKey::of_whnf(&answer).is_some())
+    Ok(HeadKey::of_whnf(&answer).is_some())
 }
 
 /// The type of a call of `head` on an action of type `action`, elaborated as the reader's own call is, where it is an action a region of the monad `region` sequences: of that monad, whatever of it the call left open then settled by it, or, with `lift`, of another a declared edge of it carries there. `None` too where that type names the action, which a report spells by no name.
