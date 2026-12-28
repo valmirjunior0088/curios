@@ -50,7 +50,7 @@ const HEADERS: usize = 64;
 /// How long the system is asked again for the thread of a connection before the connection is closed: past what the threads of a page's other files take to end.
 const STARTING: Duration = Duration::from_secs(1);
 
-/// How long is left between two asks for a thread.
+/// How long is left between two asks for a thread, and after a connection the system would not accept.
 const BETWEEN_ASKS: Duration = Duration::from_millis(10);
 
 /// The most a message a runner sends may hold before the run is ended for it: a write arrives in pieces far under it, and an outcome holds the records of one test's failed checks.
@@ -314,11 +314,18 @@ fn serve(
         let mut open = Vec::<Weak<TcpStream>>::new();
         let mut answering = Answering::default();
         let mut refusing = false;
-        // A connection that fails before it is accepted is its client's, and ends nothing else.
-        for stream in listener.incoming().flatten() {
+        for accepted in listener.incoming() {
             if site.complete() {
                 break;
             }
+            let stream = match accepted {
+                Ok(stream) => stream,
+                // One that fails before it is accepted is its client's, and ends nothing else. One the system has no descriptor for stands in the queue still, and is refused again at once, so the next ask waits.
+                Err(_) => {
+                    thread::sleep(BETWEEN_ASKS);
+                    continue;
+                }
+            };
 
             // Held weakly, since a connection closes as the thread answering it lets go of it.
             let stream = Arc::new(stream);
