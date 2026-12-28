@@ -605,12 +605,12 @@ fn computed_case<C: PartialEq>(
     }))
 }
 
-/// The ways the second matches of the attempt under way could be written otherwise, in the order they are attempted in: none where each would write what the attempt wrote. `ran_out` is raised where the budget is why a scrutinee was not computed, whose match is then taken for one that stands.
+/// The ways the matches of the attempt under way could be written otherwise, in the order they are attempted in: none where each would write what the attempt wrote. `refused` says that the attempt was refused, and `ran_out` is raised where the budget is why a scrutinee was not computed, whose match is then taken for one that stands.
 ///
-/// **Apart, where a match on a variable was written at another term's names**, or would be were the variable computed: a call may then hand on a name below the variable. **Computed, where a match left standing would be its arm were its scrutinee computed** ([`computed_case`]): a call may then hand on the part, `k` for the `j` of `match wrap(k) | some(j)`.
+/// **Apart, where a match on a variable was written at another term's names**, or would be were the variable computed: a call may then hand on a name below the variable. Asked of a recursion not shown to end alone, since a match that keeps names of its own says less than one that takes another's. **Computed, where a match left standing would be its arm were its scrutinee computed** ([`computed_case`]): a call may then hand on the part, `k` for the `j` of `match wrap(k) | some(j)`. **Unfolded, where a match on an equation was left at a goal that holds a call** ([`Convoy`]): its arm may then read the side the call computes to, which is not looked for here. Asked of a refusal alone, since what a goal is read at says nothing of how a recursion ends. It is the last, since it refuses an arm that the call as it is written answers.
 ///
 /// Asked once the attempt is over, each scrutinee where its match stood and with nothing else in view. The case is looked for up to what the value is a value of, and not up to whether a program can state it ([`equal_to_value`]): an attempt made for one that cannot is one too many, and nothing more.
-pub fn other_ways(context: &mut Context, ran_out: &mut bool) -> Vec<WrittenAs> {
+pub fn other_ways(context: &mut Context, refused: bool, ran_out: &mut bool) -> Vec<WrittenAs> {
     let standing = context.take_standing_matches();
     let [mut variable, mut call] = [false; 2];
     for StandingMatch {
@@ -631,13 +631,18 @@ pub fn other_ways(context: &mut Context, ran_out: &mut bool) -> Vec<WrittenAs> {
         }
     }
 
-    let apart = context.lends_names() || variable;
+    let apart = context.is_undescended() && (context.lends_names() || variable);
     let computed = variable || call;
+    let unfolded = refused && context.leaves_a_side_unsought();
 
-    [(WrittenAs::Apart, apart), (WrittenAs::Computed, computed)]
-        .into_iter()
-        .filter_map(|(written, otherwise)| otherwise.then_some(written))
-        .collect()
+    [
+        (WrittenAs::Apart, apart),
+        (WrittenAs::Computed, computed),
+        (WrittenAs::Unfolded, unfolded),
+    ]
+    .into_iter()
+    .filter_map(|(written, otherwise)| otherwise.then_some(written))
+    .collect()
 }
 
 /// Whether `scrutinee`, of type `type_`, which nothing says the case of as it is read, computes to one that a match on it could be written as its arm at ([`computed_case`]). An error is the budget's, as [`comes_to_soon`]'s is.

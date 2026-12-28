@@ -46,7 +46,7 @@ pub struct Loop {
 
 /// How an attempt writes a second match, one on a scrutinee whose case is known where the match stands, and what says whether the declaration is to be attempted again with its second matches written otherwise.
 ///
-/// Whether a recursion descends can follow from it, since what names an arm's payload has is what the size order holds below what. So a recursion not shown to end is attempted again with them written otherwise, and stands as it was first written where it is not shown to end so either. So is a declaration that is refused, since what an arm's names are one with is what its claims and its types may rest on.
+/// Whether a recursion descends can follow from it, since what names an arm's payload has is what the size order holds below what. So a recursion not shown to end is attempted again with them written otherwise, and stands as it was first written where it is not shown to end so either. So is a declaration that is refused, since what an arm's names are one with is what its claims and its types may rest on, and so may the side of an equation that a call of a match's goal computes to.
 #[derive(Debug, Default)]
 pub struct SecondMatches {
     pub written: WrittenAs,
@@ -54,6 +54,8 @@ pub struct SecondMatches {
     pub undescended: bool,
     /// Whether a match on a variable was written at the names of an arm on another term, or of what the variable was solved to.
     pub lent: bool,
+    /// Whether a match on an equation was left at a goal that holds a call, which may compute to a term holding the equation's right side ([`WrittenAs::Unfolded`]).
+    pub unsought: bool,
     /// The matches of the attempt left standing with every arm written, whose scrutinee nothing was asked of but what is read. Noted by the first attempt alone.
     pub standing: Vec<StandingMatch>,
 }
@@ -68,6 +70,8 @@ pub enum WrittenAs {
     Apart,
     /// Each as its arm at the case that is read or computed, whichever arms are written.
     Computed,
+    /// As [`WrittenAs::Computed`] has them, and each match on an equation at its goal with every call that computes to a term holding the equation's right side put for that term. An arm that answers with what is stated by such a call is refused so, and one answered by what is known of the side is refused at the goal as it is written, so the text is held to the goal as written first.
+    Unfolded,
 }
 
 /// A match left standing: its scrutinee and the scrutinee's type, in the frames it stood in.

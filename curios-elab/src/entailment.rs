@@ -40,6 +40,7 @@ use hypotheses::*;
 
 mod rewriting;
 use rewriting::*;
+pub use rewriting::{holds_a_call, unfolded_where, unfolding, value_or_closed};
 
 mod proof;
 use proof::*;

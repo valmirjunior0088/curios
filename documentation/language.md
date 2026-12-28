@@ -1576,6 +1576,34 @@ pub def doubled(
     Eq/refl();
 ```
 
+The right side may stand in that type only in what a call it writes computes to, one call deep. The arm is then checked at the type as it is written, and where the declaration is refused so, it is checked once more with each such call put for what it computes to. A proof by induction rests on it. Below, `mirror(mirror(node(l, x, r)))` computes to a `node` that holds `mirror(mirror(l))`, which `twice(l)` says is `l`:
+
+```crs
+use /std/{Eq}
+
+pub induct Tree(T: Type): pub Type
+| leaf()
+| node(l: Tree(T), x: T, r: Tree(T))
+end
+
+pub def mirror(@T: Type, t: Tree(T)) -> Tree(T) =>
+    match t
+    | leaf() => Tree/leaf()
+    | node(l, x, r) => Tree/node(mirror(r), x, mirror(l))
+    end;
+
+pub def twice(@T: Type, t: Tree(T)) -> Eq()(t, mirror(mirror(t))) =>
+    match t
+    | leaf() => Eq/refl()
+    | node(l, _, r) =>
+        let refl() = twice(l);
+        let refl() = twice(r);
+        Eq/refl()
+    end;
+```
+
+A value, or a side that names no variable, is read as the left only where the type writes it: `Holds(b)` is `Eq()(b, true)`, and an equation whose right side is `true` leaves it as it is. The declaration is checked again whole, so one that needs the type of one match as it is written and that of another as it computes is refused, and is written as two.
+
 Only the expected type moves: a hypothesis about `g(n)` is still about `g(n)` in the arm, and `Eq/subst` carries one across. `match Eq/sym(e)` reads the left side as the right. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
 
 `a == b` and `Eq()(a, b)` look like one thing and are two. `a == b` is a `Bool` the program computes as it runs, so it is written only at a type with an `Eql` witness, which says how two of its values are compared. `Eq()(a, b)` is a proposition the compiler checks and erases before the program runs, so nothing is compared at run time and it is stated at any type, functions and types among them. `twice == ((n: Nat) => n + n)` is refused, for want of an `Eql((n: Nat) -> Nat)` witness, yet `Eq/refl()` proves the same two equal, both reducing to one term, and a function may take an equation between two functions as an argument its caller proves:

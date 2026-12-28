@@ -1,6 +1,9 @@
 //! An arm on an equation reads its right side for its left: what the goal of `refl()` names where no variable is solved, what stays as it was written, and where the match is left as it is.
 
-use {super::test_support::*, curios_elab::Error};
+use {
+    super::test_support::*, crate::test_support::*, curios_common::fill,
+    curios_core::DEFAULT_BUDGET, curios_elab::Error,
+};
 
 /// A family of data over a `Nat`, which no program of these opens but by its index.
 const VEC: &str = r#"
@@ -424,6 +427,268 @@ fn a_row_typed_once_reads_the_goal_its_first_case_moved() {
     )
     .refused(&[("| (_, refl()) => q", "| (_, refl()) => p")])
     .by_elaborator_in("/behind", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A side a call of the goal computes to is found there once the goal as it is written is refused, in each call that holds it, `each` naming it through two, and beside the side written out, as `both` has it. The refusal matches an equation whose side none computes to.
+#[test]
+fn a_side_is_found_in_what_a_call_of_the_goal_computes_to() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        def hid(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+        def also(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+
+        def one(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(g(n), f(n))) -> Eq()(hid(f, n), g(n)) =>
+            match e | refl() => Eq/refl() end;
+
+        def each(f: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat, Nat) -> Nat, n: Nat, p: Eq()(g(n), f(n))) -> Eq()(h(hid(f, n), also(f, n)), h(g(n), g(n))) =>
+            match p | refl() => Eq/refl() end;
+
+        def both(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, q: Eq()(g(n), f(n))) -> Eq()(hid(f, n), f(n)) =>
+            match q | refl() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("e: Eq()(g(n), f(n))", "e: Eq()(g(n), f(n + 1))")])
+    .by_elaborator_in("/one", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A proof by induction states its goal at a constructor, and what it knows of the parts stands there only once the function has taken its arm: `twice` matches on the proof for each branch, the second at the goal the first unfolded. One refusal knows less of the branch than the goal asks, and the other matches on the proof of one branch twice.
+#[test]
+fn a_proof_by_induction_meets_its_parts_where_the_function_takes_its_arm() {
+    let mirrored = control(
+        r#"
+        use /std/{Eq}
+
+        induct Tree(T: Type): pub Type
+        | leaf()
+        | node(l: Tree(T), x: T, r: Tree(T))
+        end
+
+        def mirror(@T: Type, t: Tree(T)) -> Tree(T) =>
+            match t
+            | leaf() => Tree/leaf()
+            | node(l, x, r) => Tree/node(mirror(r), x, mirror(l))
+            end;
+
+        def whole(@T: Type, l: Tree(T), x: T, e: Eq()(l, mirror(mirror(l)))) -> Eq()(mirror(mirror(Tree/node(l, x, l))), Tree/node(l, x, l)) =>
+            match e | refl() => Eq/refl() end;
+
+        def twice(@T: Type, t: Tree(T)) -> Eq()(t, mirror(mirror(t))) =>
+            match t
+            | leaf() => Eq/refl()
+            | node(l, x, r) =>
+                let refl() = twice(l);
+                let refl() = twice(r);
+                Eq/refl()
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    mirrored
+        .refused(&[("e: Eq()(l, mirror(mirror(l)))", "e: Eq()(l, mirror(l))")])
+        .by_elaborator_in("/whole", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+    mirrored
+        .refused(&[("let refl() = twice(r);", "let refl() = twice(l);")])
+        .by_elaborator_in("/twice", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+}
+
+// An arm is typed at its goal as the text has it wherever that is accepted, so what is stated by the very call the goal holds answers it, whether or not the call computes to the equation's side, however long it is to compute and whatever a declaration may spend.
+#[test]
+fn what_is_stated_by_a_call_of_the_goal_answers_it_however_long_the_call_is() {
+    for (rounds, side) in [
+        ("1000", "g(n)"),
+        ("2000", "g(n)"),
+        ("3000", "g(n)"),
+        ("1000", "f(n + 1)"),
+    ] {
+        let program = fill!(
+            r#"
+            use /std/{Nat, Eq}
+
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def at(f: (Nat) -> Nat, n: Nat) -> Nat => match slow(${rounds}) | 0 => f(n) | _ + 1 => n end;
+
+            def kept(P: (Nat) -> Prop, f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), ${side}), v: P(at(g, n))) -> P(at(g, n)) =>
+                match e | refl() => v end;
+
+            /std/print("ok")
+            "#,
+            rounds,
+            side
+        );
+        for budget in [10_000, DEFAULT_BUDGET] {
+            assert_eq!(
+                typecheck_within(budget, &program),
+                Ok(()),
+                "{rounds}, {side}, on {budget}"
+            );
+        }
+    }
+}
+
+// The side is looked for in every call of the goal on what the declaration may spend, so one that takes more than that hides the side in every other, and the refusal says that the budget ran out. On a budget that holds it the side is found.
+#[test]
+fn a_call_too_long_for_the_budget_hides_the_side_in_every_other() {
+    const PROGRAM: &str = r#"
+        use /std/{Nat, Bool, Eq}
+
+        def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        def hid(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+
+        def beside(P: (Bool, Nat, Bool) -> Prop, f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), h: P(slow(50000) == n, f(n), slow(50001) == n)) -> P(slow(50000) == n, hid(g, n), slow(50001) == n) =>
+            match e | refl() => h end;
+
+        /std/print("ok")
+        "#;
+
+    assert_eq!(typecheck(PROGRAM), Ok(()));
+    let report = typecheck_within(100_000, PROGRAM).expect_err("the calls take more");
+    assert!(
+        report.contains("type mismatch")
+            && report.contains("this report ran out of its budget, and may leave something out"),
+        "{report}"
+    );
+}
+
+// Whether a side is found decides what an arm is typed at, and rests on nothing the match does not name: a line above may leave the call computed, in whole or in part, and is accepted or refused alike. On a budget the call does not fit in, each is refused for the budget.
+#[test]
+fn a_side_is_found_whatever_the_declaration_computed_before() {
+    let program = |above: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def At(P: (Nat) -> Prop, f: (Nat) -> Nat, n: Nat) -> Prop =>
+                match slow(50000) | 0 => P(f(n)) | _ + 1 => P(n) end;
+
+            def moved(P: (Nat) -> Prop, f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: P(f(n))) -> At(P, g, n) =>
+                ${above}
+                match e | refl() => v end;
+
+            /std/print("ok")
+            "#,
+            above
+        )
+    };
+
+    for above in [
+        "",
+        "let _: Eq()(slow(3), 0) = Eq/refl();",
+        "let _: Eq()(slow(40000), 0) = Eq/refl();",
+        "let _: Eq()(slow(50000), 0) = Eq/refl();",
+    ] {
+        assert_eq!(typecheck(&program(above)), Ok(()), "{above}");
+        let report = typecheck_within(20_000, &program(above)).expect_err("the call takes more");
+        assert!(report.contains("budget spent"), "{above}: {report}");
+    }
+}
+
+// An arm answered at one call of the goal as it is written, and at another by the side that call computes to, is typed at neither goal. It is refused on every budget: on one the search does not fit in, the call it could not compute is not left as it is written.
+#[test]
+fn a_side_looked_for_on_a_small_budget_is_looked_for_alike_on_a_larger() {
+    for rounds in ["3", "1000", "2000"] {
+        let program = fill!(
+            r#"
+            use /std/{Nat, Eq}
+
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def at(f: (Nat) -> Nat, n: Nat) -> Nat => match slow(${rounds}) | 0 => f(n) | _ + 1 => n end;
+            def hid(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+
+            def told(P: (Nat, Nat) -> Prop, f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: P(at(g, n), f(n))) -> P(at(g, n), hid(g, n)) =>
+                match e | refl() => v end;
+
+            /std/print("ok")
+            "#,
+            rounds
+        );
+        for budget in [20_000, DEFAULT_BUDGET] {
+            assert!(
+                typecheck_within(budget, &program).is_err(),
+                "{rounds}, on {budget}"
+            );
+        }
+    }
+}
+
+// A text refused as it is written stands as it is mended, whatever else is so of it: `twice` has a goal left to write, which is what is reported, and `spin` is a function not shown to end, which is accepted as any is.
+#[test]
+fn a_text_mended_by_the_side_it_finds_stands_with_a_goal_or_with_no_end() {
+    let twice = r#"
+        use /std/{Eq}
+
+        induct Tree(T: Type): pub Type
+        | leaf()
+        | node(l: Tree(T), x: T, r: Tree(T))
+        end
+
+        def mirror(@T: Type, t: Tree(T)) -> Tree(T) =>
+            match t
+            | leaf() => Tree/leaf()
+            | node(l, x, r) => Tree/node(mirror(r), x, mirror(l))
+            end;
+
+        def twice(@T: Type, t: Tree(T)) -> Eq()(t, mirror(mirror(t))) =>
+            match t
+            | leaf() => ?
+            | node(l, x, r) =>
+                let refl() = twice(l);
+                let refl() = twice(r);
+                Eq/refl()
+            end;
+
+        /std/print("ok")
+        "#;
+    let report = error(twice);
+    assert!(
+        report.contains("└─ [goal]") && !report.contains("type mismatch"),
+        "{report}"
+    );
+
+    let spin = r#"
+        use /std/{Nat, Eq}
+
+        def hid(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+
+        def spin(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(g(n), f(n)), held: (Eq()(hid(f, n), g(n))) -> Nat) -> Nat =>
+            let a: Eq()(hid(f, n), g(n)) = match e | refl() => Eq/refl() end;
+            held(a) + spin(f, g, n, e, held);
+
+        /std/print("ok")
+        "#;
+    assert_eq!(run(spin), b"ok");
+}
+
+// A value is a side the goal names only where it writes it: `Holds(q)` is `Eq()(q, true)`, and is left as it is by an equation whose right side is `true`, in the attempt that looks into the goal beside it. The refusal writes the equation out, whose `true` is then read as `f(n)`.
+#[test]
+fn a_value_is_not_looked_for_in_what_a_call_computes_to() {
+    control(
+        r#"
+        use /std/{Nat, Bool, Eq}
+        use /std/Bool/{Holds}
+
+        def hid(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+
+        def told(f: (Nat) -> Bool, a: (Nat) -> Nat, b: (Nat) -> Nat, n: Nat, q: Bool, e: Eq()(f(n), true), h: Holds(q), d: Eq()(a(n), b(n))) -> {Holds(q), Eq()(hid(b, n), a(n))} =>
+            (match e | refl() => h end, match d | refl() => Eq/refl() end);
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("-> {Holds(q),", "-> {Eq()(q, true),")])
+    .by_elaborator_in("/told", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
 // Two locals an arm knows each by a value that holds it are two: `a` stands for `node(f(a))` and `c` for `node(f(c))`, so `a` against `c` comes back to itself, which holds nothing. The program runs, with `a` one deep and `c` two. `need` is written with the proof of `c` and not with that of `a`, which stands first. A lambda's written parameter type is held to the expected one and kept in no term, so the elaborator alone refuses `Box(c)` there.

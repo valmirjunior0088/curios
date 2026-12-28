@@ -425,6 +425,16 @@ impl<'s> Context<'s> {
         self.underway.attempt.second_matches.lent
     }
 
+    /// Note that a match on an equation is left at a goal that holds a call, which nothing looked into for the equation's right side.
+    pub(crate) fn note_unsought_side(&mut self) {
+        self.underway.attempt.second_matches.unsought |= !self.in_oracle();
+    }
+
+    /// Whether a match on an equation was left so ([`Context::note_unsought_side`]).
+    pub(crate) fn leaves_a_side_unsought(&self) -> bool {
+        self.underway.attempt.second_matches.unsought
+    }
+
     /// Note that a match on `scrutinee`, of type `type_`, is left standing where the context stands, every arm of it written.
     pub(crate) fn note_standing_match(&mut self, scrutinee: &Term, type_: &Term) {
         if self.in_oracle() {

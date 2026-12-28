@@ -6,7 +6,7 @@
 //!
 //! **An equation is read one way, from the term it is recorded under to what it says that term is**, and a statement is rewritten until none applies or [`REWRITES`] have been made of it: an equation whose case holds what it matched would never end.
 //!
-//! **What stands nowhere in a statement as it is written is looked for in what each call of it computes to** ([`unfoldings`]): `valid(p)`, whose body matches on `p.age`, says nothing of `p.age` in the call.
+//! **What stands nowhere in a statement as it is written is looked for in what each call of it computes to** ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says nothing of `p.age` in the call. A match on an equation looks for its side in its goal by the same question.
 //!
 //! **A rewrite that does not check is not made.** A place whose type holds the term rewritten is stated of it alone, as the type of an argument after it may be, so the function that carries the proof is checked here and the statement left as it was where it is refused.
 
@@ -73,7 +73,7 @@ impl Stated {
             return Ok(None);
         };
         let side = reduce_with(context, side)?;
-        if value_former(&side) || !side.has_local_free() {
+        if value_or_closed(&side) {
             return Ok(None);
         }
 
@@ -234,48 +234,101 @@ pub fn rewritten(
     Ok((statement, made))
 }
 
-/// `statement` with a call it holds put for what it unfolds to, where the side of one of `equations` stands in that, or `None` where none does: `valid(p)`, whose body matches on `p.age`, says of `p.age` what a program that writes the match out would. The two are one by computing, so a proof of either is one of the other.
+/// `statement` with the first call it holds that the side of one of `equations` stands in once unfolded put for what it unfolds to, or `None` where there is none ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says of `p.age` what a program that writes the match out would. One at a time: a recursion's call may come to several more of its own, each holding the side again, and [`REWRITES`] ends what is rewritten and not what is unfolded.
 fn opened(
     context: &mut Context,
     statement: &Term,
     equations: &[&Equation],
 ) -> Result<Option<Term>, Error> {
-    for (call, unfolded) in unfoldings(context, statement)? {
+    let mut met = false;
+
+    unfolded_where(context, statement, |context, call| {
+        if met {
+            return Ok(None);
+        }
+        let Some(unfolded) = unfolding(context, call)? else {
+            return Ok(None);
+        };
         for equation in equations {
             if met_in(context, &unfolded, equation)?.is_some() {
-                let place = context.fresh(None);
-
-                return Ok(Some(
-                    abstract_occurrences(statement, &[(call, place)])
-                        .substitute(&[(place, unfolded)]),
-                ));
+                met = true;
+                return Ok(Some(unfolded));
             }
+        }
+
+        Ok(None)
+    })
+}
+
+/// `term` with each call it holds put for what `opened` answers of it, asked once of each, or `None` where that is nothing of any. What it answers is what the call computes to ([`unfolding`]), so the two are one by computing: what is of one type is of the other, and a proof of either is one of the other. What is put for a call is not looked into: a recursion that goes on beside what is sought would be unfolded for ever.
+pub fn unfolded_where(
+    context: &mut Context,
+    term: &Term,
+    mut opened: impl FnMut(&mut Context, &Term) -> Result<Option<Term>, Error>,
+) -> Result<Option<Term>, Error> {
+    let mut asked = HashSet::new();
+    let mut places = Vec::<(Term, Free)>::new();
+    let mut put = Vec::new();
+    for call in calls(term) {
+        if !asked.insert(call.clone()) {
+            continue;
+        }
+        if let Some(unfolded) = opened(context, &call)? {
+            let place = context.fresh(None);
+            places.push((call, place));
+            put.push((place, unfolded));
         }
     }
 
-    Ok(None)
+    Ok((!places.is_empty()).then(|| abstract_occurrences(term, &places).substitute(&put)))
 }
 
-/// Each call standing in `term`, under no binder of its own, beside what it computes to, past every call reduction keeps, where that is another term.
+/// Whether `side`, one of an equation's, is a value or closed. Put for another it says nothing a term is rewritten by, and what a call computes to may hold it whatever the call is handed: `Holds(b)` is `Eq()(b, true)`.
+pub fn value_or_closed(side: &Term) -> bool {
+    value_former(side) || !side.has_local_free()
+}
+
+/// Whether a call that names a local stands in `term`, under no binder of its own: one that may compute to a term holding a side that names one.
+pub fn holds_a_call(term: &Term) -> bool {
+    calls(term).iter().any(Term::has_local_free)
+}
+
+/// Each call standing in `term`, beside what it computes to, where that is another term ([`unfolding`]).
 pub fn unfoldings(context: &mut Context, term: &Term) -> Result<Vec<(Term, Term)>, Error> {
+    let mut unfoldings = Vec::new();
+    for call in calls(term) {
+        if let Some(unfolded) = unfolding(context, &call)? {
+            unfoldings.push((call, unfolded));
+        }
+    }
+
+    Ok(unfoldings)
+}
+
+/// Each call standing in `term`, under no binder of its own, ahead of the ones it holds.
+fn calls(term: &Term) -> Vec<Term> {
     let mut read = HashSet::new();
     let mut pending = vec![term.clone()];
-    let mut unfoldings = Vec::new();
+    let mut calls = Vec::new();
     while let Some(part) = pending.pop() {
         if !read.insert(part.identity()) {
             continue;
         }
         pending.extend(children(&part));
         if part.reach() == 0 && called(&part).is_some() {
-            let reduced = reduce_with(context, &part)?;
-            let unfolded = unfolded_with(context, &reduced)?;
-            if unfolded != part {
-                unfoldings.push((part, unfolded));
-            }
+            calls.push(part);
         }
     }
 
-    Ok(unfoldings)
+    calls
+}
+
+/// What `call` computes to, past every call reduction keeps, or `None` where that is `call`.
+pub fn unfolding(context: &mut Context, call: &Term) -> Result<Option<Term>, Error> {
+    let reduced = reduce_with(context, call)?;
+    let unfolded = unfolded_with(context, &reduced)?;
+
+    Ok((unfolded != *call).then_some(unfolded))
 }
 
 /// A term standing in `statement`, under no binder of its own, that the side of `equation` is: as it is written or as it computes, universe levels apart, or a call of the same function that converts with it.

@@ -473,6 +473,41 @@ fn a_binder_is_a_proof_by_what_the_arm_in_force_says_of_its_type() {
     }
 }
 
+/// A goal left in a text that its second matches computed would mend is what is reported, and not what the text was refused for as it is written.
+#[test]
+fn a_goal_in_a_text_mended_by_its_second_matches_computed_is_reported() {
+    let program = |answer: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Option, Eq}
+            def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            def again(n: Nat) -> Option(Nat) => Option/some(n);
+            def both(n: Nat) -> Nat =>
+                match wrap(n)
+                | none() => 0
+                | some(w) =>
+                    match again(n)
+                    | none() => 0
+                    | some(u) =>
+                        let _: Eq()(w, u) = Eq/refl();
+                        let x: Nat = ${answer};
+                        x
+                    end
+                end;
+            /std/print(Nat/to_str(both(1)))
+            "#,
+            answer
+        )
+    };
+
+    assert_eq!(run(&program("u")), b"1");
+    let report = error(&program("?"));
+    assert!(
+        report.contains("└─ [goal]") && !report.contains("type mismatch"),
+        "{report}"
+    );
+}
+
 /// What a second match's names are one with is read by computing alone, whichever of its arms are written: the match is written at the case its scrutinee comes to once the declaration that holds it is refused. So it is in a declaration, in a recursion that ends and in a program's entry, for a claim and for a type that reads the value. One refused either way is told as it was written, by the names its author gave.
 #[test]
 fn a_refused_text_is_attempted_again_with_its_second_matches_computed() {

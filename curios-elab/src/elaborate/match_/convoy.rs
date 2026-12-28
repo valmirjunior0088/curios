@@ -10,14 +10,21 @@
 //!
 //! **The goal moves and no local does.** A local keeps the type it was given, so what the arm computes from it, and from a lemma, still meets it. The arm's body is written outside the function and names neither `x` nor `e'`, so neither enters its scope: it is elaborated with `x` read as `s`, which is what the certifier solves it at, over the proofs bound again alone.
 //!
+//! **A side that a call of the goal computes to is looked for by a further attempt alone** ([`WrittenAs::Unfolded`]). `mirror(mirror(node(l, x, r)))` names `mirror(mirror(l))` once `mirror` has taken its arm, and the function is then stated at the goal with each such call put for what it computes to ([`unfolded_where`]), as the prover looks for a side in a statement. The two goals are one by computing, and no arm serves both: one answered by a hypothesis at `At(n)` is refused at the `P(f(n))` which that computes to with the side moved. So the text is typed at the goal as it is written, and only a declaration refused so is attempted at the other.
+//!
+//! **What looking costs is the declaration's own to spend**, since whether the side is found decides what the arm is typed at. What a declaration has computed already is free to compute again, so on an allowance beside the budget a line that has nothing to do with the match would decide whether a call fits. On the budget it only makes the attempt cheaper: one that spends it all stands for nothing, and the refusal of the text as it is written says that the budget ran out. Who pays is a declaration refused as it is written, a budget at most for each further way it is attempted in.
+//!
+//! **Neither a value nor a closed side is looked for so** ([`value_or_closed`]): `Holds(b)` is `Eq()(b, true)`, and after a match on `e : Eq()(f(n), true)` no proof of `Holds(b)` would answer it.
+//!
 //! **It is written only where nothing is lost by it.** Where the case already solves a variable the function would leave unsolved, where the goal does not name the side, and where the goal restated is no type, the match is the one it was.
 
 use {
     super::{NominalSplit, decided, open_payload},
     crate::{
-        Context, Error, KeyHead, PartAtType, abstract_occurrences, arm_spelling, check_is_sort,
-        children, is_proof_of, is_prop, one_once_joined, reduce_with, refine_head,
-        solve_case_indices, with_parts_at_types,
+        Context, Error, KeyHead, PartAtType, WrittenAs, abstract_occurrences, arm_spelling,
+        check_is_sort, children, holds_a_call, is_proof_of, is_prop, one_once_joined, reduce_with,
+        refine_head, solve_case_indices, unfolded_where, unfolding, value_or_closed,
+        with_parts_at_types,
     },
     curios_analysis::Invert,
     curios_common::recurse,
@@ -68,10 +75,22 @@ impl Convoy {
         let Some(mut moving) = Moving::of(context, right, written_right)? else {
             return Ok(None);
         };
-        if !moving.stands_in(context, &goal)? || !keeps_what_is_solved(context, split, left, right)?
-        {
+        let stands = moving.stands_in(context, &goal)?;
+        let sought = moving.is_sought_in_calls(context, &goal);
+        if !stands && !sought {
             return Ok(None);
         }
+        // Asked ahead of what the goal's calls compute to, which may be long.
+        if !keeps_what_is_solved(context, split, left, right)? {
+            return Ok(None);
+        }
+        let goal = match sought {
+            true => moving.unfolded(context, goal)?,
+            false => Some(goal),
+        };
+        let Some(goal) = goal else {
+            return Ok(None);
+        };
 
         let goal = moving.proofs_bound_again(context, &goal)?;
 
@@ -250,6 +269,46 @@ impl Moving {
         }
 
         Ok(one)
+    }
+
+    /// Whether the side is looked for in what the calls of `goal` compute to: never a value nor a closed one ([`value_or_closed`]), and only by an attempt that writes a goal so ([`WrittenAs::Unfolded`]). Any other notes that one may find it there.
+    fn is_sought_in_calls(&self, context: &mut Context, goal: &Term) -> bool {
+        if self.spellings.iter().any(value_or_closed) || !holds_a_call(goal) {
+            return false;
+        }
+        if context.writes_second_matches() == WrittenAs::Unfolded {
+            return true;
+        }
+        context.note_unsought_side();
+
+        false
+    }
+
+    /// `goal` with each call that computes to a term the side stands in put for that term, each spelling the side stands there under met. `None` where it stands in the goal neither so nor as it is written.
+    fn unfolded(&mut self, context: &mut Context, goal: Term) -> Result<Option<Term>, Error> {
+        let unfolded = unfolded_where(context, &goal, |context, call| {
+            Ok(self.opened(context, call).probed()?.flatten())
+        })?;
+        // Read as the goal is: a match the call stood under may be on a value now, and its arm another than the one the side stands in.
+        let goal = match unfolded {
+            Some(unfolded) => decided(&arm_spelling(context, &unfolded)),
+            None => goal,
+        };
+
+        Ok(self.stands_in(context, &goal)?.then_some(goal))
+    }
+
+    /// What `call` computes to, where the side stands in that. A call that is the side is left as it is, and a closed one is not computed: what it comes to names no local, and a side looked for names one.
+    fn opened(&mut self, context: &mut Context, call: &Term) -> Result<Option<Term>, Error> {
+        if !call.has_local_free() || self.is(context, call)? {
+            return Ok(None);
+        }
+        let Some(unfolded) = unfolding(context, call)? else {
+            return Ok(None);
+        };
+        let read = decided(&arm_spelling(context, &unfolded));
+
+        Ok(self.stands_in(context, &read)?.then_some(unfolded))
     }
 
     /// Whether the side stands in `term`, each spelling it stands there under met.

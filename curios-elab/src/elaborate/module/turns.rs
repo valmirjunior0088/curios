@@ -1,6 +1,6 @@
-//! The attempts made at one declaration, or at the entry, for how its second matches are written ([`WrittenAs`]).
+//! The attempts made at one declaration, or at the entry, for how its matches are written ([`WrittenAs`]).
 //!
-//! The first attempt writes each second match as what is read of its scrutinee says. Where that is why a recursion is not shown to end, or may be why a text is refused, it is attempted again with them written otherwise, and what stands is the attempt that was accepted, or the first where none was.
+//! The first attempt writes each second match as what is read of its scrutinee says, and each match on an equation at its goal as the text has it. Where that is why a recursion is not shown to end, or may be why a text is refused, it is attempted again with them written otherwise, and what stands is the attempt that mends it, or the first where none does.
 
 use {
     crate::{Context, Error, WrittenAs, other_ways},
@@ -8,14 +8,14 @@ use {
     curios_tracing::sample,
 };
 
-/// The sample taken of each further attempt at a declaration or at the entry, made with its second matches written otherwise.
+/// The sample taken of each further attempt at a declaration or at the entry, made with its matches written otherwise.
 pub const DEMAND_FURTHER: &str = "demand::further";
 
 /// Which of its attempts an attempt is, where none was void.
 #[derive(Clone, Copy)]
 enum Turn {
     First,
-    /// One that stands only where it is accepted, its recursion, where it is one, shown to end.
+    /// One that stands only where it mends what the first gave way for ([`Turns::give_way`]).
     Further(WrittenAs),
     /// As the first, no further one having stood, so that what stands and what is reported is what the first came to.
     Last,
@@ -34,6 +34,8 @@ pub struct Turns {
     turn: Turn,
     /// The ways it is still to be attempted in, the first of them last.
     ways: Vec<WrittenAs>,
+    /// Whether the first was refused, which a further one mends unless it is refused as well.
+    refused: bool,
     /// Whether the budget is why a further attempt was not made or does not stand, which a refusal that stands says ([`Turns::told`]).
     ran_out: bool,
 }
@@ -44,6 +46,7 @@ impl Turns {
         Self {
             turn: Turn::First,
             ways: Vec::new(),
+            refused: false,
             ran_out: false,
         }
     }
@@ -62,9 +65,11 @@ impl Turns {
 
     /// Whether the attempt under way, which came to `came`, gives way to another, whose turn it then is.
     ///
-    /// **The first gives way where a second match of it can be written otherwise** ([`other_ways`]) and it is a recursion not shown to end, or is refused. One that wrote a goal does not, nor does one that needed a declaration, which is made again whole. Refused, it is attempted again with its matches computed and no other way: a match that keeps names of its own ([`WrittenAs::Apart`]) says less than one that takes another's, and serves how a recursion ends alone. One the budget refused is not, since the budget says nothing of how a match is written.
+    /// **The first gives way where a match of it can be written otherwise** ([`other_ways`]) and it is a recursion not shown to end, or is refused. One that wrote a goal does not, nor does one that needed a declaration, which is made again whole. One the budget refused is not attempted again, since the budget says nothing of how a match is written.
     ///
-    /// **A further one gives way unless it was accepted and its recursion is shown to end**: what it was refused for is no error of the program's.
+    /// **A text that is refused is attempted in one way after another, each keeping what the ones before it changed**: so once for each way, and never for each set of them.
+    ///
+    /// **Whether a further one stands follows from what it is made for.** Made for a refusal, it stands unless it is refused itself: a recursion it accepts may be one not shown to end, as any accepted at first may, and a goal it comes to is what its author has left to write. Made because a recursion is not shown to end, it stands only where it is accepted and its recursion is shown to end. What one was refused for is no error of the program's.
     pub fn give_way(&mut self, context: &mut Context, came: CameTo<'_>) -> bool {
         if !context.needs_nothing() {
             return false;
@@ -78,16 +83,15 @@ impl Turns {
                 return false;
             }
             (Turn::First, _) => {
-                self.ways = other_ways(context, &mut self.ran_out);
-                if !context.is_undescended() {
-                    self.ways.retain(|way| *way == WrittenAs::Computed);
-                }
+                self.refused = matches!(came, CameTo::Refused(_));
+                self.ways = other_ways(context, self.refused, &mut self.ran_out);
                 self.ways.reverse();
                 if self.ways.is_empty() {
                     return false;
                 }
             }
             (Turn::Further(_), CameTo::Refused(error)) => self.ran_out |= error.is_exhausted(),
+            (Turn::Further(_), CameTo::Accepted | CameTo::Goals) if self.refused => return false,
             (Turn::Further(_), CameTo::Accepted | CameTo::Goals) => {}
         }
         // What was asked to answer may itself have read something unfinished, or been overtaken: the attempt is then void.
