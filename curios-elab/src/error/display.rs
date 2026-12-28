@@ -208,6 +208,18 @@ fn uncomputed_said(said: &mut Said, uncomputed: &Uncomputed, write: &str, spelli
     said.stating(write);
 }
 
+/// Say onto `said` which value `matched` around was being computed as a budget ran out, where one was, and the way out beside a larger budget: what needs nothing of its match, asked where nothing asks for the value.
+fn spent_on_said(said: &mut Said, matched: Option<&Reported>, spelling: &Rc<Spelling>) {
+    let Some(matched) = matched else {
+        return;
+    };
+    said.stating(format_args!(
+        "{}, matched around it, was still being computed",
+        Code(matched.spelled(spelling))
+    ));
+    said.stating("move what does not need that match above it");
+}
+
 /// What a report says where its budget was spent before each of its questions had an answer.
 const REPORT_RAN_OUT: &str = "this report ran out of its budget, and may leave something out";
 
@@ -1301,19 +1313,26 @@ impl Displayed<'_> {
         };
         // A term of one type where a carrier's was wanted is a type mismatch, said as one.
         match self.0 {
-            Error::ReduceExhausted { term, refusal } => {
+            Error::ReduceExhausted {
+                term,
+                matched,
+                refusal,
+            } => {
                 f.text("budget spent");
                 f.stating(format_args!("reducing: {}", Code(term.spelled(spelling))));
+                spent_on_said(f, matched.as_deref(), spelling);
                 refusal.say_spent(f);
             }
             Error::ConvertExhausted {
                 this,
                 that,
+                matched,
                 refusal,
             } => {
                 f.text("budget spent");
                 f.stating(format_args!("comparing: {}", Code(this.spelled(spelling))));
                 f.stating(format_args!("with: {}", Code(that.spelled(spelling))));
+                spent_on_said(f, matched.as_deref(), spelling);
                 refusal.say_spent(f);
             }
             Error::NoValue {

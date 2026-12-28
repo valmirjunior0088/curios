@@ -39,11 +39,12 @@ use {
     curios_common::recurse,
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
-        Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
-        Match, Member, Mention, Metavar, Operand, Polarity, Probe, Proj, Quality, RecursionAt,
-        ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term,
-        Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant,
-        accelerable, project_literal, reduce_closed, universe_params, weak_head_value,
+        Demand, Entry, Exhaustion, Free, Func, FuncType, Global, Hearing, InductDecl, InductType,
+        Intrinsic, Match, Member, Mention, Metavar, Operand, Polarity, Probe, Proj, Quality,
+        RecursionAt, ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm,
+        Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes,
+        Variance, Variant, accelerable, project_literal, reduce_closed, universe_params,
+        weak_head_value,
     },
     curios_surface::{
         IntrinsicForm, IntrinsicOperand, Spellable, Spelling, intrinsic_form, intrinsic_global,
@@ -1222,10 +1223,17 @@ fn asked_scrutinee(
 fn settle(context: &mut Context, entry: &EntryName, key: &Term) -> Result<(), ReduceError> {
     let own = context.own_bound(entry);
     let height = context.scrutinee_height();
-    if height <= own {
-        return settle_at(context, entry, key, own);
+    let left = context.remaining_budget();
+    let settled = match height <= own {
+        true => settle_at(context, entry, key, own),
+        false => settle_again(context, entry, key, height),
+    };
+    // What ran out before this settlement began ran out on something else.
+    if left > 0 && settled.as_ref().is_err_and(ReduceError::is_exhausted) {
+        context.note_spent_on(entry);
     }
-    settle_again(context, entry, key, height)
+
+    settled
 }
 
 /// [`settle`] past the entry's own height: kept from the spelling one height down where the height moves nothing of it ([`kept_spelling`]), and otherwise its own spelling reduced on in the view of `height`, its own settled first where no probe has asked for it.

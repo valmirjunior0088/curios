@@ -1173,16 +1173,30 @@ macro_rules! parts {
                 $visit(Part::Term(candidate));
                 $visit(Part::Candidate(error));
             }
-            Self::ReduceExhausted { term, refusal: _ } | Self::UnboundVariable { term, why: _ } => {
+            Self::UnboundVariable { term, why: _ } => {
                 $visit(Part::Term(term));
+            }
+            Self::ReduceExhausted {
+                term,
+                matched,
+                refusal: _,
+            } => {
+                $visit(Part::Term(term));
+                if let Some(matched) = matched {
+                    $visit(Part::Term(matched));
+                }
             }
             Self::ConvertExhausted {
                 this,
                 that,
+                matched,
                 refusal: _,
             } => {
                 $visit(Part::Term(this));
                 $visit(Part::Term(that));
+                if let Some(matched) = matched {
+                    $visit(Part::Term(matched));
+                }
             }
             Self::PostponedConversion {
                 this,
@@ -1827,12 +1841,16 @@ macro_rules! parts {
 pub enum Error {
     ReduceExhausted {
         term: Box<Reported>,
+        /// The value of a match around that was being computed as the budget ran out, where one was (`Spend::note_matched`): what spent it, where `term` is what was asked. Named as the error is settled.
+        matched: Option<Box<Reported>>,
         /// The budget's refusal, kept so a judgment reporting in reduction's terms can hand it on ([`Probe::probed_refusal`](curios_core::Probe::probed_refusal)).
         refusal: ReduceError,
     },
     ConvertExhausted {
         this: Box<Reported>,
         that: Box<Reported>,
+        /// As [`Error::ReduceExhausted`]'s.
+        matched: Option<Box<Reported>>,
         /// As [`Error::ReduceExhausted`]'s.
         refusal: ReduceError,
     },
@@ -2784,6 +2802,7 @@ impl Error {
     pub fn reduce_exhausted<T: Into<Term>>(term: T, refusal: ReduceError) -> Self {
         Self::ReduceExhausted {
             term: Box::new(Reported::from(term)),
+            matched: None,
             refusal,
         }
     }
@@ -2796,6 +2815,7 @@ impl Error {
         Self::ConvertExhausted {
             this: Box::new(Reported::from(this)),
             that: Box::new(Reported::from(that)),
+            matched: None,
             refusal,
         }
     }
@@ -3890,6 +3910,20 @@ impl Error {
         });
     }
 
+    /// Say of the spent budget this error is that `value`, which a match around it is on, was being computed as it ran out.
+    fn spent_on(&mut self, value: &Term) {
+        match self {
+            Self::ReduceExhausted { matched, .. } | Self::ConvertExhausted { matched, .. } => {
+                *matched = Some(Box::new(Reported::from(value.clone())));
+            }
+            _ => self.each_part_mut(&mut |part| {
+                if let Part::Context(error) = part {
+                    error.spent_on(value);
+                }
+            }),
+        }
+    }
+
     /// This error as it is reported: its reports built ([`Error::shown`]), then every term it shows written as a program writes it where its reader stands ([`written`](fn@crate::written)), standing on the frames it arose in, and those frames let go. What a refusal is made into where it is final, before the context it arose in is undone; written after it is built, since what a pending report shows is only a term once it is. A batch is settled member by member, each where its own reader stands.
     pub(crate) fn settled(self, context: &mut Context) -> Self {
         if let Self::Batch(errors) = self {
@@ -3901,7 +3935,13 @@ impl Error {
             );
         }
 
-        let mut error = self.shown(context);
+        let mut error = self;
+        if error.is_only_spent()
+            && let Some(value) = context.spent_on()
+        {
+            error.spent_on(&value);
+        }
+        let mut error = error.shown(context);
         let frames = error
             .reader_scope()
             .and_then(|scope| scope.frames.clone())

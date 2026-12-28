@@ -86,6 +86,7 @@ fn a_spent_budget_is_reported_under_what_was_compared() {
     let error = Error::ConvertExhausted {
         this: Box::new(family("Left", vec![]).into()),
         that: Box::new(family("Right", vec![]).into()),
+        matched: None,
         refusal: ReduceError::exhausted(5, Cost::term(0)),
     };
     let spelling = Rc::new(

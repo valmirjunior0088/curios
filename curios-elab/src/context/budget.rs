@@ -1,7 +1,7 @@
 //! The context's doors to the budget a judgment spends, the trace of what it asks, and the posture it stands in.
 
 use {
-    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, Error, Question},
+    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, EntryName, Error, Question},
     curios_common::Qualifier,
     curios_core::{Cost, Exhaustion, Free, Global, ReduceError, Term, Trace},
     curios_surface::{Minted, island_as_named},
@@ -50,6 +50,25 @@ impl<'s> Context<'s> {
     /// [`Spend::is_spent`](super::Spend::is_spent).
     pub(crate) fn is_spent(&self) -> bool {
         self.typing.spend.is_spent()
+    }
+
+    /// Note that the budget ran out as the guard `entry` names was being computed ([`Spend::note_matched`](super::Spend::note_matched)): the value its match is on, as its author wrote it, and for a key a catch-all passed the value dispatched on, where the test is nobody's.
+    pub(crate) fn note_spent_on(&self, entry: &EntryName) {
+        let matched = self
+            .visible_scrutinee_entries()
+            .find(|(name, _)| name == entry)
+            .map(|(_, held)| match &held.passed {
+                Some((_, passed)) => passed.subject.clone(),
+                None => held.written.0.clone(),
+            });
+        if let Some(matched) = matched {
+            self.typing.spend.note_matched(matched);
+        }
+    }
+
+    /// [`Spend::matched`](super::Spend::matched).
+    pub(crate) fn spent_on(&self) -> Option<Term> {
+        self.typing.spend.matched()
     }
 
     /// [`Spend::enter_level`](super::Spend::enter_level).

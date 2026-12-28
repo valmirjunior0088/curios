@@ -1,6 +1,6 @@
 //! Discharging a bound: by a guard, by evaluation, or not at all.
 
-use {crate::test_support::*, curios_core::DEFAULT_BUDGET};
+use {crate::test_support::*, curios_common::fill, curios_core::DEFAULT_BUDGET};
 
 // The control half of a minimal pair over the unfolding rule. `f`'s base arm returns a literal, so `f(0, n)` reduces to an `Intrinsic`-headed term, `force_rec` keeps that reduct, and the decided bound discharges by reduction. Identical in every other respect to the half below, which differs only in what the base arm returns.
 #[test]
@@ -167,6 +167,56 @@ fn a_bound_on_a_computed_subject_evaluates_it() {
     assert!(
         error.contains("budget spent"),
         "expected a spent-budget refusal, got: {error}"
+    );
+}
+
+// A bound over a local is put to the guards over that local, and a matched value that names it is computed for that: where the budget ends there, what is told is the value and that the bound may stand ahead of its match, where the bound itself is quick. Written so it is accepted, and a budget spent under no match is told with no word of one.
+#[test]
+fn a_bound_the_budget_ends_names_the_matched_value_that_spent_it() {
+    let within = |body: &str| {
+        typecheck_within(
+            1_000_000,
+            &fill!(
+                r#"
+                use /std/{Nat, Eq}
+                let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+                ${body}
+                /std/print("ok")
+                "#,
+                body
+            ),
+        )
+    };
+    let named = "│  `slow(100000000) + x`, matched around it, was still being computed\n│  move what does not need that match above it\n";
+
+    let refused = within(
+        r#"
+        let f(x: Nat) -> Nat =>
+            let a = slow(100000000) + x;
+            match a | 0 => 0 | _ + 1 => match 0 < x | true => 10 / x | false => 0 end end;
+        "#,
+    )
+    .expect_err("the bound asks what `a` comes to");
+    assert!(
+        refused.contains("budget spent") && refused.contains(named),
+        "{refused}"
+    );
+
+    within(
+        r#"
+        let f(x: Nat) -> Nat =>
+            let a = slow(100000000) + x;
+            let r = match 0 < x | true => 10 / x | false => 0 end;
+            match a | 0 => 0 | _ + 1 => r end;
+        "#,
+    )
+    .expect("ahead of the match nothing asks what `a` comes to");
+
+    let alone = within("let told: Eq()(slow(100000000), 0) = Eq/refl();")
+        .expect_err("the side is longer than the budget");
+    assert!(
+        alone.contains("budget spent") && !alone.contains("matched around it"),
+        "{alone}"
     );
 }
 

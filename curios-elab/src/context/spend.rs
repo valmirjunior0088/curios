@@ -4,10 +4,12 @@
 
 use {
     crate::HYPOTHESES_PART,
-    curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption, Cost, ReduceError, TERM_LOOKS},
+    curios_core::{
+        BUDGET_CONSUMED, BUDGET_DEPTH, Consumption, Cost, ReduceError, TERM_LOOKS, Term,
+    },
     curios_tracing::sample,
     std::{
-        cell::Cell,
+        cell::{Cell, RefCell},
         sync::{
             Arc,
             atomic::{AtomicBool, Ordering},
@@ -24,6 +26,8 @@ pub struct Spend {
     remaining: Cell<u64>,
     /// Whether a charge was refused since the budget was last restored ([`Spend::is_spent`]).
     refused: Cell<bool>,
+    /// The value a match around is on that was being computed as the budget ran out, where one was ([`Spend::note_matched`]).
+    matched: RefCell<Option<Term>>,
     /// How many guarded reduction levels are live, and the deepest this declaration has reached. `Cell` for `remaining`'s reason; see [`Spend::enter_level`].
     depth: Cell<usize>,
     peak_depth: Cell<usize>,
@@ -62,6 +66,7 @@ impl Spend {
             budget,
             remaining: Cell::new(budget),
             refused: Cell::new(false),
+            matched: RefCell::new(None),
             depth: Cell::new(0),
             peak_depth: Cell::new(0),
             overtaken: None,
@@ -148,6 +153,7 @@ impl Spend {
     /// Take back what was `held`, and the levels a question that ran out never left. An attempt cut short meanwhile affords nothing more.
     pub fn give_back(&self, held: HeldBack) {
         self.depth.set(held.depth);
+        *self.matched.borrow_mut() = None;
         if !self.is_cut() {
             self.remaining.set(self.remaining.get() + held.units);
         }
@@ -226,6 +232,7 @@ impl Spend {
         }
         self.remaining.set(self.budget);
         self.refused.set(false);
+        *self.matched.borrow_mut() = None;
         self.depth.set(0);
         self.peak_depth.set(0);
     }
@@ -233,6 +240,16 @@ impl Spend {
     /// Whether a charge was refused since the budget was last restored, here or on one set aside from it, for what was left or for its size: what was asked was then not asked to its end.
     pub fn is_spent(&self) -> bool {
         self.refused.get()
+    }
+
+    /// Note that the budget ran out as `matched`, the value of a match around, was being computed. The first noted stands: of several being computed one for another it is the innermost, and what is asked past a spent budget spends nothing.
+    pub fn note_matched(&self, matched: Term) {
+        self.matched.borrow_mut().get_or_insert(matched);
+    }
+
+    /// What was being computed as the budget ran out, where that was the value of a match around ([`Spend::note_matched`]).
+    pub fn matched(&self) -> Option<Term> {
+        self.matched.borrow().clone()
     }
 
     /// The units each declaration may spend.

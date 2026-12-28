@@ -220,6 +220,7 @@ impl<'a> Zonk<'a> {
         let zonked = self.zonk_level(term).map_err(|error| match error {
             Error::ReduceExhausted {
                 term: reported,
+                matched: _,
                 refusal,
             } if !reported.held().closed() => Error::reduce_exhausted(term.clone(), refusal),
             error => error,
