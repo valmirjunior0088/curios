@@ -16,14 +16,14 @@ pub type Table<V> = Sorted<Qualifier, Rc<V>>;
 
 pub struct Scoped<'a, V> {
     /// What each unit already in scope established, in dependency order. Empty when the unit being lowered is the first and there is nothing beneath it.
-    bases: &'a [&'a Table<V>],
+    bases: Vec<&'a Table<V>>,
     own: Table<V>,
 }
 
 impl<V> Default for Scoped<'_, V> {
     fn default() -> Self {
         Self {
-            bases: &[],
+            bases: Vec::new(),
             own: Table::default(),
         }
     }
@@ -31,12 +31,12 @@ impl<V> Default for Scoped<'_, V> {
 
 impl<'a, V: Clone> Scoped<'a, V> {
     /// A map layered over `bases`, in dependency order.
-    pub fn over(bases: &'a [&'a Table<V>]) -> Self {
+    pub fn over(bases: Vec<&'a Table<V>>) -> Self {
         Self::from(bases, Table::new())
     }
 
     /// A map layered over `bases`, in dependency order, its own half `own` to begin with.
-    pub fn from(bases: &'a [&'a Table<V>], own: Table<V>) -> Self {
+    pub fn from(bases: Vec<&'a Table<V>>, own: Table<V>) -> Self {
         Self { bases, own }
     }
 

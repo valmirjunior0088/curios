@@ -6,6 +6,8 @@
 //!
 //! The unit lives here and no stage does: the driver above it runs each stage and interleaves judgment, and a unit is made with the certifier's record, never by this crate's walking anything.
 //!
+//! What a finished unit's interface is, for its consumers, is read here too ([`document_unit`]): the one reading that takes the lowering, the certifier's record and the written tree together.
+//!
 //! # What the predecessors hand to each stage
 //!
 //! Not one merged value. Each stage receives every predecessor *borrowed*, as its own opaque type rather than as anything this crate unpacks: `curios-module`'s resolution state and `curios-erase`'s erased unit keep their fields private, so [`Predecessors`] hands each stage a slice of the type that stage owns and lets it build its own view. Why borrowed and why opaque are `README.md`'s decisions.
@@ -15,6 +17,9 @@ pub use predecessors::Predecessors;
 
 mod unit;
 pub use unit::{ArchivedUnit, Unit};
+
+mod document;
+pub use document::{DOCUMENT, Heading, HeadingMember, document_unit, heading};
 
 mod helpers;
 pub use helpers::{HELPER, certifying_with_helpers, elaborating_with_helpers, helpers_here};

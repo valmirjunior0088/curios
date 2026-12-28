@@ -3,7 +3,7 @@ name = "curios-unit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios compilation unit: what one unit provides to its successors, and the prefix of predecessors each stage is compiled against"
+description = "The Curios compilation unit: what one unit provides to its successors, the prefix of predecessors each stage is compiled against, and the documentation record a finished unit is read for"
 
 [lints]
 workspace = true
@@ -13,9 +13,14 @@ workspace = true
 test-support = []
 
 [dependencies]
+# The names of the host's types, which a `foreign`'s printed head is read by.
+curios-abi = { workspace = true }
 curios-archive = { workspace = true }
 curios-common = { workspace = true }
 curios-core = { workspace = true }
+# The documentation's record, made here of a finished unit, and the printers' marks it is made from.
+curios-document = { workspace = true }
+curios-print = { workspace = true }
 curios-cert = { workspace = true }
 curios-elab = { workspace = true }
 curios-erase = { workspace = true }

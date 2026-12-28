@@ -8,7 +8,7 @@
 //! 4. **Witness names** (`witness`): each witness given the name its signature spells, which is read through the unit's definitions and so only once every item is lowered. The entry's final term is lowered after it.
 //! 5. **Audit** (`audit`, `lint`): what the public interface exposes, and the declarations nothing reaches.
 //!
-//! A unit's documentation record is no pass of these: [`document_unit`] builds it where a command asks for one, from the tables this lowering stored and the surface tree its sources parse to.
+//! A unit's documentation record is no pass of these: `curios-unit` builds it where a command asks for one, asking this lowering through a [`Vantage`] and the surface tree its sources parse to.
 
 mod audit;
 use audit::*;
@@ -48,9 +48,8 @@ pub use references::{
 mod scoped;
 use scoped::*;
 
-mod document;
-use document::*;
-pub use document::{DOCUMENT, Heading, HeadingMember, heading};
+mod vantage;
+pub use vantage::Vantage;
 
 mod head;
 pub use head::*;
@@ -76,7 +75,6 @@ use {
         Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _, Report,
         RootKind, Said, Source, SourceName, Span, grown, recurse,
     },
-    curios_document::Documentation,
     curios_surface::{
         Anchors, Apply, Argument, Compiled, Entrypoint, GroupItem, Import, Imports, Islands,
         KeyedAs, Keying, Label, LineNamed, LineRole, Lint, LintKind, Lowered, Minted, Module,
@@ -584,16 +582,6 @@ impl Loaded {
         Ok(self.tree.get_or_init(|| tree))
     }
 
-    /// The module's tree, handed over.
-    fn into_tree(self) -> Result<Module, Error> {
-        self.tree()?;
-
-        Ok(self
-            .tree
-            .into_inner()
-            .expect("a tree just asked for is in hand"))
-    }
-
     /// What the unit keeps of the module's file for a later lowering: its heads, in the text they were read from, as the baseline kept them where its scan of the very text stood in for parsing. `None` for a module supplied already parsed.
     fn scan(&self) -> Option<HeldScan> {
         if let Some(kept) = &self.kept {
@@ -1015,26 +1003,10 @@ impl PreparedText {
 
     /// The declaration the absolute `path` names for a reader at the root, outside every module, over `predecessors` — the units this one was lowered over — and this unit: the walk a written path takes (`visible_path`), so a path some module exports a declaration at names that declaration. `None` where the path names nothing such a reader sees.
     pub fn named_by(&self, predecessors: &[&PreparedText], path: &Qualifier) -> Option<Qualifier> {
-        let tables = predecessors
-            .iter()
-            .map(|earlier| &earlier.table)
-            .chain([&self.table])
-            .collect::<Vec<_>>();
-        let exports = predecessors
-            .iter()
-            .map(|earlier| &earlier.public)
-            .chain([&self.public])
-            .collect::<Vec<_>>();
         let segments = path.iter().collect::<Vec<_>>();
         let root = Qualifier::empty();
 
-        visible_path(
-            &Scoped::over(&exports),
-            &Scoped::over(&tables),
-            &root,
-            root,
-            &segments,
-        )
+        Vantage::of(self, predecessors).named(&root, root, &segments)
     }
 
     /// Why the absolute `path` names nothing for the reader [`PreparedText::named_by`] asks for: the resolver's own refusal of the step the walk stops at, a module or a name, with the nearest name a reader may write there, as the resolver's own `unresolved` says it. `None` where the path names something such a reader sees.
@@ -1043,60 +1015,12 @@ impl PreparedText {
         predecessors: &[&PreparedText],
         path: &Qualifier,
     ) -> Option<curios_core::Unresolved> {
-        let tables = predecessors
-            .iter()
-            .map(|earlier| &earlier.table)
-            .chain([&self.table])
-            .collect::<Vec<_>>();
-        let exports = predecessors
-            .iter()
-            .map(|earlier| &earlier.public)
-            .chain([&self.public])
-            .collect::<Vec<_>>();
-        let (public, table) = (Scoped::over(&exports), Scoped::over(&tables));
-        let segments = path.iter().collect::<Vec<_>>();
-        let (last, parents) = segments.split_last()?;
-        let root = Qualifier::empty();
-        let mounts = predecessors
-            .iter()
-            .flat_map(|earlier| &earlier.mounts)
-            .chain(&self.mounts)
-            .cloned()
-            .collect::<Vec<_>>();
-        let reach = Reach::over(&mounts, &self.visible);
+        Vantage::of(self, predecessors).unnamed(path)
+    }
 
-        let mut current = root;
-        for segment in parents {
-            match visible_child(&public, &table, &root, &current, segment) {
-                Some(child) => current = child,
-                None => {
-                    return Some(unresolved(
-                        &public,
-                        &table,
-                        reach,
-                        &root,
-                        &current,
-                        segment,
-                        curios_core::Sought::Module,
-                    ));
-                }
-            }
-        }
-        // The last step names a declaration or a module, which a question takes either of.
-        match visible_binding(&public, &table, &root, &current, last)
-            .or_else(|| visible_child(&public, &table, &root, &current, last))
-        {
-            Some(_) => None,
-            None => Some(unresolved(
-                &public,
-                &table,
-                reach,
-                &root,
-                &current,
-                last,
-                curios_core::Sought::Either,
-            )),
-        }
+    /// The mounts this unit may name: the ones it declared a dependency on, or every open one in scope where it declared none, and its own.
+    pub fn visible(&self) -> &[Mount] {
+        &self.visible
     }
 
     /// Whether `name` is written `pub` where this unit declares it, as a binding of its module. `None` for a name no module of the unit binds.
@@ -1469,7 +1393,7 @@ impl<'a> Resolved<'a> {
         source: &UnitSource<'_>,
         root: &[Headed],
         scans: Option<&Scans>,
-        predecessor_tables: &'a [&'a Table<ModuleInfo>],
+        predecessor_tables: Vec<&'a Table<ModuleInfo>>,
         predecessor_mounts: &[Mount],
         own: &[Mount],
         carried: Option<&Table<ModuleInfo>>,
@@ -2182,14 +2106,6 @@ impl<'a> UnitSource<'a> {
             .unwrap_or_default()
     }
 
-    /// The mount this unit documents, with its description, when its resolver marked one. An entry documents nothing: a program has no consumer.
-    fn documented(&self) -> Option<(Qualifier, Option<String>)> {
-        match self.entrypoint {
-            Some(_) => None,
-            None => self.source.documented_mount(),
-        }
-    }
-
     /// The entrypoint this source carries, for the one unit that has one.
     pub fn entrypoint(&self) -> Option<&'a Entrypoint> {
         self.entrypoint
@@ -2394,7 +2310,7 @@ fn into_core_unit_within(
         source,
         &root,
         baseline_scans,
-        &predecessor_tables,
+        predecessor_tables,
         &predecessor_mounts,
         &own,
         baseline.map(|baseline| &baseline.table),
@@ -2445,7 +2361,7 @@ fn into_core_unit_within(
                     reach,
                 },
                 &order,
-                Scoped::from(&predecessor_public, baseline.public.clone()),
+                Scoped::from(predecessor_public, baseline.public.clone()),
                 baseline,
                 &touched,
                 &removed,
@@ -2461,7 +2377,7 @@ fn into_core_unit_within(
                     reach,
                 },
                 &own,
-                Scoped::over(&predecessor_public),
+                Scoped::over(predecessor_public),
             )?,
             None,
         ),
@@ -3307,65 +3223,6 @@ fn into_core_unit_within(
     };
 
     Ok((unit, entry))
-}
-
-/// The interface of the unit `unit` was lowered into from `source`, for its consumers, or `None` where the source marks no mount as documented: an entry program, which has no consumer.
-///
-/// **Built where a command asks for it, and carried by no unit.** Two commands read a record, so no compilation builds one and no image holds one. What a page shows is still read off the compilation that built the library: the direct interface, the export view and what each written name resolved to are the ones `unit`'s lowering stored, and the surface tree is discovery's, read again through `source`, which parses a text once for each thread, so a command that lowered the unit a moment ago parses nothing twice.
-///
-/// `predecessors` are the units `unit` was lowered against, in that order. `definitions` and `certification` are the checked module of `unit` and the certifier's record of it, which say which declarations are proven total: the one thing a page shows that no surface tree states. `records` are the records of the ones this unit adopts a root of — a root a consumer cannot name and this unit can, whose declarations reach a consumer only through it. An adopted root is another unit, read from another source, so its record is made by this door before its adopter's is.
-///
-/// # Panics
-///
-/// Where the unit adopts a root no record of `records` documents: its declarations would be missing from every page that exposes them, with nothing said.
-pub fn document_unit(
-    source: &UnitSource<'_>,
-    unit: &PreparedText,
-    predecessors: &[&PreparedText],
-    records: &[&Documentation],
-    definitions: &curios_core::Definitions,
-    certification: &curios_core::Certification,
-) -> Result<Option<Documentation>, Error> {
-    let Some((prefix, description)) = source.documented() else {
-        return Ok(None);
-    };
-
-    let predecessor_tables = predecessors
-        .iter()
-        .map(|earlier| &earlier.table)
-        .collect::<Vec<_>>();
-    let predecessor_mounts = predecessors
-        .iter()
-        .flat_map(|earlier| earlier.mounts.iter().cloned())
-        .collect::<Vec<_>>();
-    // The surface tree alone is taken of this: the tables are the ones the lowering stored, which the export view's fixed point wrote into after discovery had built them.
-    let Resolved { modules, .. } = Resolved::of(
-        source,
-        &[],
-        None,
-        &predecessor_tables,
-        &predecessor_mounts,
-        &unit.mounts,
-        None,
-    )?;
-    let modules = modules
-        .into_iter()
-        .map(|(module, loaded)| {
-            let loaded = Rc::into_inner(loaded).expect("discovery hands its modules over whole");
-
-            Ok((module, Rc::new(loaded.into_tree()?)))
-        })
-        .collect::<Result<HashMap<_, _>, Error>>()?;
-
-    Ok(Some(document(
-        &modules,
-        &prefix,
-        description,
-        unit,
-        predecessors,
-        records,
-        &Checked::of(definitions, certification),
-    )))
 }
 
 /// Resolve and lower one fixed root once for build-time archival, against the fixed roots already lowered.

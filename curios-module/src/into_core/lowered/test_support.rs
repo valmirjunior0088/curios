@@ -47,8 +47,8 @@ impl PreparedText {
             .iter()
             .map(|unit| &unit.public)
             .collect::<Vec<_>>();
-        let table = Scoped::from(&tables, self.table.clone());
-        let public = Scoped::from(&publics, self.public.clone());
+        let table = Scoped::from(tables, self.table.clone());
+        let public = Scoped::from(publics, self.public.clone());
         let mounts = predecessors
             .iter()
             .flat_map(|unit| unit.mounts.iter().cloned())
@@ -179,8 +179,8 @@ impl Census<'_> {
         }
         let body = self.body_scope(&site.body, first);
         let (table, public) = (
-            Scoped::from(&[], held(table)),
-            Scoped::from(&[], held(public)),
+            Scoped::from(Vec::new(), held(table)),
+            Scoped::from(Vec::new(), held(public)),
         );
         let shared = Shared::new();
         let mut context = within(
@@ -380,8 +380,8 @@ impl Census<'_> {
             }
         }
         let (table, public) = (
-            Scoped::from(&[], held(table)),
-            Scoped::from(&[], held(public)),
+            Scoped::from(Vec::new(), held(table)),
+            Scoped::from(Vec::new(), held(public)),
         );
         let shared = Shared::new();
         let mut context = within(

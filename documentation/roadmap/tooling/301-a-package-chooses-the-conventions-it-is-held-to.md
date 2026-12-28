@@ -35,7 +35,7 @@ A package has no way to ask that its public names be documented, or that what it
 
 ## Open
 
-- **The place it points at.** The record the pages are made of (`curios-document/src/record.rs`) holds each name's prose and not where the name is written. Recommended: `check` reads the public interface where `document_unit` does (`curios-module/src/into_core.rs`), which has the text in hand.
+- **The place it points at.** The record the pages are made of (`curios-document/src/record.rs`) holds each name's prose and not where the name is written. Recommended: `check` reads the public interface where `document_unit` does (`curios-unit/src/document.rs`), which has the text in hand.
 - **Whether the editor shows it.** `unused-dependency` is `check`'s alone. Recommended: the same, until somebody asks.
 - **The name `wide-tuple`.**
 

@@ -14,12 +14,10 @@ test-support = []
 
 [dependencies]
 curios-archive = { workspace = true }
-curios-document = { workspace = true }
 curios-abi = { workspace = true }
 # The Unicode tables `/sys/unicode` bakes.
 curios-common = { workspace = true }
 curios-tracing = { workspace = true }
-curios-print = { workspace = true }
 curios-core = { workspace = true }
 curios-num = { workspace = true }
 curios-surface = { workspace = true }

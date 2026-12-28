@@ -13,11 +13,11 @@ use {
     curios_document::Documentation,
     curios_elab::{Context, Established, Reading, elaborate_and_zonk_unit},
     curios_erase::{ErasedUnit, Erasures, erase_unit},
-    curios_module::{PreparedText, UnitSource, document_unit, prepare_prelude},
+    curios_module::{PreparedText, prepare_prelude},
     curios_surface::{Anchors, Lowered, RootSource, RootSyntax, SYNTAX, Spelling},
     curios_unit::{
-        Predecessors, Record, Unit, certifying_with_helpers, elaborating_with_helpers, framed,
-        packed, recorded,
+        Predecessors, Record, Unit, certifying_with_helpers, document_unit,
+        elaborating_with_helpers, framed, packed, recorded,
     },
     std::{
         collections::BTreeSet,
@@ -103,26 +103,9 @@ fn documented(
     predecessors: &[&Unit],
     records: &[&Documentation],
 ) -> Documentation {
-    let predecessors = predecessors
-        .iter()
-        .map(|unit| lowered(root, unit))
-        .collect::<Vec<_>>();
-    document_unit(
-        &UnitSource::mounted(modules),
-        lowered(root, unit),
-        &predecessors,
-        records,
-        unit.core(),
-        unit.certification(),
-    )
-    .unwrap_or_else(|error| panic!("/{root} failed to document: {}", error.format()))
-    .unwrap_or_else(|| panic!("/{root} marks no mount as documented"))
-}
-
-/// The lowering the unit of a prelude root keeps: each is lowered from text.
-fn lowered<'a>(root: &str, unit: &'a Unit) -> &'a PreparedText {
-    unit.text()
-        .unwrap_or_else(|| panic!("/{root} is documented from a root lowered from text"))
+    document_unit(modules, unit, Predecessors::over(predecessors), records)
+        .unwrap_or_else(|error| panic!("/{root} failed to document: {}", error.format()))
+        .unwrap_or_else(|| panic!("/{root} marks no mount as documented"))
 }
 
 /// What a refusal says of `definitions`, a root's lowered or elaborated module, as `format` renders it, spelled against the roots before it: each one's lexicon is made here, where a root is refused, since a build that refuses stops.

@@ -26,7 +26,7 @@ use {
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
-    curios_module::{Brought, Exposure, Heading, HeadingMember, PreparedText, heading},
+    curios_module::{Brought, Exposure, PreparedText},
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
         spelling_at, spelling_for, with_broken,
@@ -36,7 +36,7 @@ use {
         Spellable, Spelling, Spellings, UnitPaths, carrier_former, spell,
     },
     curios_tracing::profile,
-    curios_unit::Unit,
+    curios_unit::{Heading, HeadingMember, Unit, heading},
     curios_verdict::Verdicts,
     std::{
         cell::RefCell,
@@ -90,7 +90,7 @@ impl Declaration {
         &self.text.source.text()[self.text.start..self.text.end]
     }
 
-    /// The declaration's head as its author wrote it, and the prose above it: read off its own text by the printers a documentation page is printed by (`curios_module::heading`), so it is what a page says of it, and is said of a declaration no page shows. Parsed where it is asked for, the one declaration's text.
+    /// The declaration's head as its author wrote it, and the prose above it: read off its own text by the printers a documentation page is printed by (`curios_unit::heading`), so it is what a page says of it, and is said of a declaration no page shows. Parsed where it is asked for, the one declaration's text.
     pub fn heading(&self) -> Option<Heading> {
         let text = &self.text;
 

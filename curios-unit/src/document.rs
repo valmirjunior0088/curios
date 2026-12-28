@@ -1,6 +1,6 @@
-//! The builder of a unit's [`Documentation`] record — `curios-document`'s plain data: one record per module the unit exposes, each declaration's head printed as the author wrote it with every name it mentions resolved, and the prose attached to each — built where a command asks for it, by `document_unit`, and carried by no unit.
+//! The builder of a unit's [`Documentation`] record — `curios-document`'s plain data: one record per module the unit exposes, each declaration's head printed as the author wrote it with every name it mentions resolved, and the prose attached to each — built where a command asks for it ([`document_unit`]) and carried by no unit.
 //!
-//! **Built from the compilation that builds the unit: the tables its lowering stored.** Which modules and declarations a page shows is the export view resolution built to a fixed point, so a private declaration is absent rather than hidden and a re-export is listed as a link to the declaration it names — unless the declaration's own module has no page, the facade pattern, where the declaration is read off that module and filed under the re-exporting one, since the re-export is the only way it reaches a consumer. A written name's referent is the one the lowering resolved it to, read off the lowered unit at the place it was written ([`crate::Text::mentions`]), and a name the printer wrote, which has no place, is looked up with the visibility functions the lowering resolves a name with, over the same tables — nothing here resolves a name by a rule of its own. Nothing is read from the elaborated module either: every declaration states its signature, so the surface tree the lowering parsed is the whole of what a page prints, and a signature is printed by the printers `curios format` prints it with.
+//! **Built from the compilation that builds the unit: the tables its lowering stored.** Which modules and declarations a page shows is the export view resolution built to a fixed point, so a private declaration is absent rather than hidden and a re-export is listed as a link to the declaration it names — unless the declaration's own module has no page, the facade pattern, where the declaration is read off that module and filed under the re-exporting one, since the re-export is the only way it reaches a consumer. A written name's referent is the one the lowering resolved it to, read off the lowered unit at the place it was written ([`curios_module::Text::mentions`]), and a name the printer wrote, which has no place, is asked of the lowering, by the visibility rule it resolves a name by ([`Vantage::named`]) — nothing here resolves a name by a rule of its own. Of the checked module a page shows only which declarations are proven total: every declaration states its signature, so the surface tree the lowering parsed is the whole of what a page prints, and a signature is printed by the printers `curios format` prints it with.
 //!
 //! **What an item states of a definition is read once** ([`stated`]): its head's printer, its prose and its members. A page shows of it what a consumer sees, and a place in a file is answered with whatever is written there ([`heading`]), from the declaration's own text and the same printers.
 //!
@@ -10,7 +10,7 @@
 mod tests;
 
 use {
-    super::{ModuleInfo, PreparedText, PublicInterface, Scoped, reached_from, visible_path},
+    crate::{Predecessors, Unit},
     curios_abi::{NEVER, WireType},
     curios_common::{
         Class, Keyword, MAX_LINE_WIDTH, Mount, Qualifier, RootKind, Source, SourceName, Span,
@@ -20,25 +20,25 @@ use {
         Cut, Declaration, Documentation, Entry, ExposureLine, Kind, Mark, Marked, Member,
         ModuleDocumentation, Signature, Totality,
     },
+    curios_module::Vantage,
     curios_print::{Annotated, Printer, each_named, render_annotated},
     curios_surface::{
-        DEFAULT_INDENT_WIDTH, Doc, Module, SYNTAX, TopItem, UseGroup, print_concept_block,
-        print_def_head, print_exposure_head, print_foreign_head, print_induct_block,
-        print_induct_head, print_struct_block, print_struct_head, print_test_head,
-        print_witness_head,
+        DEFAULT_INDENT_WIDTH, Doc, Module, ModuleError, RootSource, SYNTAX, TopItem, UseGroup,
+        print_concept_block, print_def_head, print_exposure_head, print_foreign_head,
+        print_induct_block, print_induct_head, print_struct_block, print_struct_head,
+        print_test_head, print_witness_head,
     },
     curios_tracing::profile,
     std::{
         collections::{HashMap, HashSet},
         ops::Range,
         path::PathBuf,
-        rc::Rc,
         sync::Arc,
     },
 };
 
 /// Where a name is written: the name and the file of the source it lies in, and its byte range there — what a name a signature prints is found by among the unit's mentions.
-pub type Written = (Option<SourceName>, Option<PathBuf>, usize, usize);
+type Written = (Option<SourceName>, Option<PathBuf>, usize, usize);
 
 /// The mounts whose declarations reach a consumer only through the documented one.
 ///
@@ -56,75 +56,38 @@ fn adopted_mounts(mounts: &[Mount], documented: &Qualifier) -> Vec<Qualifier> {
 /// The word a page shows on every declaration it adopts. An adopted root is internal ([`adopted_mounts`]), the compiler's own, and what the compiler holds in a root of its own is its intrinsics, so the word is read off the root's kind and no root is named.
 const ADOPTED_CHIP: &str = "intrinsic";
 
-/// What the checks of a unit established of its declarations: its checked module, where each of its items stands in it, and the certifier's record of it. Whether a declaration is proven total is the one thing a page shows that the surface tree does not state.
-pub struct Checked<'a> {
-    definitions: &'a curios_core::Definitions,
-    places: curios_core::Places,
-    certification: &'a curios_core::Certification,
-}
-
-impl<'a> Checked<'a> {
-    /// The checks of the unit whose checked module is `definitions` and whose certifier's record is `certification`.
-    pub fn of(
-        definitions: &'a curios_core::Definitions,
-        certification: &'a curios_core::Certification,
-    ) -> Self {
-        Self {
-            definitions,
-            places: curios_core::Places::of(definitions),
-            certification,
-        }
-    }
-
-    /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Certification::told`]).
-    fn totality(&self, name: &curios_core::Global) -> Option<Totality> {
-        let definition =
-            self.definitions.items[self.places.place(name)?.item()].definition(name)?;
-
-        self.certification
-            .told(&definition)
-            .map(|totality| match totality {
-                curios_core::Totality::Total => Totality::Total,
-                curios_core::Totality::Partial => Totality::Partial,
-                curios_core::Totality::Unfounded => Totality::Unfounded,
-            })
-    }
-}
-
 /// The span over reading a unit's documentation record off its lowering.
 pub const DOCUMENT: &str = "document";
 
-/// The interface of `unit`, mounted at `prefix`, read off the tables its lowering stored and those of `predecessors`, the units it was lowered over: `modules` are the file-backed modules discovery parsed, `records` the records of the units it adopts a root of, and `checked` what the checkers established of its declarations.
+/// The interface of `unit`, compiled from `source`, for its consumers, or `None` where the source marks no mount as documented.
 ///
-/// Infallible, because every module it visits is one discovery loaded a moment ago: a prefix without a module in the map is a broken invariant of this stage, not a condition a caller can meet.
+/// **Built where a command asks for it, and carried by no unit.** Two commands read a record, so no compilation builds one and no image holds one. What a page shows is still read off the compilation that built the library: the export view and what each written name resolved to are the ones the unit's lowering stored, which of its declarations are proven total is what the certifier's record of it says, and the surface tree is the one its source parses to, which parses a text once for each thread, so a command that lowered the unit a moment ago parses nothing twice.
+///
+/// `predecessors` are the units `unit` was compiled against. `records` are the records of the ones this unit adopts a root of — a root a consumer cannot name and this unit can, whose declarations reach a consumer only through it. An adopted root is another unit, read from another source, so its record is made by this door before its adopter's is.
 ///
 /// # Panics
 ///
-/// Where `unit` adopts a root no record of `records` documents.
-pub fn document(
-    modules: &HashMap<Qualifier, Rc<Module>>,
-    prefix: &Qualifier,
-    description: Option<String>,
-    unit: &PreparedText,
-    predecessors: &[&PreparedText],
+/// Where the unit adopts a root no record of `records` documents: its declarations would be missing from every page that exposes them, with nothing said. And where `unit` was read from Curios/Core, which holds no lowering to read a page off.
+pub fn document_unit(
+    source: &RootSource,
+    unit: &Unit,
+    predecessors: Predecessors<'_>,
     records: &[&Documentation],
-    checked: &Checked<'_>,
-) -> Documentation {
+) -> Result<Option<Documentation>, ModuleError> {
+    let Some((prefix, description)) = source.documented_mount() else {
+        return Ok(None);
+    };
+    let text = unit.text().expect(
+        "a unit is documented from a program, and one read from Curios/Core holds no lowering",
+    );
+    let mut modules = HashMap::new();
+    for mount in unit.mounts() {
+        file_modules(source, mount.prefix, &mut modules)?;
+    }
+
     profile!(DOCUMENT);
-    // The unit's own tables as the nearest base, where the lowering held them as the layer it wrote: every read answers alike, since mount sets are disjoint.
-    let tables = predecessors
-        .iter()
-        .map(|earlier| &earlier.table)
-        .chain([&unit.table])
-        .collect::<Vec<_>>();
-    let exports = predecessors
-        .iter()
-        .map(|earlier| &earlier.public)
-        .chain([&unit.public])
-        .collect::<Vec<_>>();
-    let (table, public) = (&Scoped::over(&tables), &Scoped::over(&exports));
     // What each written name resolved to, read off the lowered items as an editor's go-to-definition reads it: the one resolution a page links by.
-    let mentions = &unit
+    let mentions = text
         .texts(None, |_| true)
         .iter()
         .flat_map(|text| text.mentions())
@@ -145,13 +108,7 @@ pub fn document(
             ))
         })
         .collect();
-    let units = &predecessors
-        .iter()
-        .copied()
-        .chain([unit])
-        .collect::<Vec<_>>();
-    let mounts = &unit.visible;
-    let adopted = adopted_mounts(mounts, prefix);
+    let adopted = adopted_mounts(text.visible(), &prefix);
     for root in &adopted {
         assert!(
             records.iter().any(|record| record.prefix == *root),
@@ -160,43 +117,75 @@ pub fn document(
             root.join()
         );
     }
-    let internal = mounts
+    let internal = text
+        .visible()
         .iter()
         .filter(|mount| mount.kind == RootKind::Internal)
         .map(|mount| mount.prefix)
         .collect::<Vec<_>>();
     let mut reader = Reader {
-        modules,
-        table,
-        public,
-        mentions,
-        prefix,
+        modules: &modules,
+        names: Vantage::of(text, &predecessors.text()),
+        mentions: &mentions,
+        prefix: &prefix,
         adopted: &adopted,
         internal: &internal,
         records,
-        units,
-        checked,
+        unit,
         public_names: HashMap::new(),
     };
     // Read before the walk, because a signature anywhere in the unit may name an adopted declaration, and taken through the reader because knowing which modules have pages is its own rule.
     reader.public_names = reader.exposed_names();
 
     let mut pages = Vec::new();
-    reader.visit(*prefix, None, &mut pages);
+    reader.visit(prefix, None, &mut pages);
 
-    Documentation {
-        prefix: *prefix,
+    Ok(Some(Documentation {
+        prefix,
         description,
         modules: pages,
-    }
+    }))
 }
 
-/// The tables a page is read from, and the walk over the unit's modules.
+/// The module `at` and every one a `mod` line below it reads from a file, each into `modules` by its name.
+fn file_modules(
+    source: &RootSource,
+    at: Qualifier,
+    modules: &mut HashMap<Qualifier, Module>,
+) -> Result<(), ModuleError> {
+    let module = source.load(&at)?;
+    declared_files(source, at, &module.items, modules)?;
+    modules.insert(at, module);
+
+    Ok(())
+}
+
+/// The modules the `mod` lines of `items`, written in `at`, read from files, and theirs. With room to recurse: a module is written in a module as deep as its program nests them.
+fn declared_files(
+    source: &RootSource,
+    at: Qualifier,
+    items: &[TopItem],
+    modules: &mut HashMap<Qualifier, Module>,
+) -> Result<(), ModuleError> {
+    for item in items {
+        if let TopItem::Mod(declaration) = item {
+            let child = at.with(&declaration.label);
+            match &declaration.module {
+                Some(inline) => recurse(|| declared_files(source, child, &inline.items, modules))?,
+                None => recurse(|| file_modules(source, child, modules))?,
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// What a page is read from, and the walk over the unit's modules.
 struct Reader<'a> {
-    modules: &'a HashMap<Qualifier, Rc<Module>>,
-    table: &'a Scoped<'a, ModuleInfo>,
-    public: &'a Scoped<'a, PublicInterface>,
-    /// What each name written in the unit resolved to, where it was written: the lowering's own answer, the one an editor's go-to-definition reads ([`crate::Text::mentions`]).
+    modules: &'a HashMap<Qualifier, Module>,
+    /// What each module exposes and what each name is, over the units this one was compiled against: nothing here resolves a name by a rule of its own.
+    names: Vantage<'a>,
+    /// What each name written in the unit resolved to, where it was written: the lowering's own answer, the one an editor's go-to-definition reads ([`curios_module::Text::mentions`]).
     mentions: &'a HashMap<Written, Qualifier>,
     prefix: &'a Qualifier,
     /// The unit's own roots that no consumer may name — its internal mounts. Their declarations reach a consumer only through a `pub use` in the documented mount, so a page shows them and no page names where they were written.
@@ -207,10 +196,8 @@ struct Reader<'a> {
     ///
     /// **An adopted root is a different unit, and a unit keeps no surface tree.** Its declarations are rendered from its own source, by its own record, which is made before this one. So a `pub use` into an adopted root is answered out of that record rather than re-derived from items nothing here can reach; re-derived, the adopted half would go missing silently, because every check of it asserts the absence of a path rather than the presence of an entry.
     records: &'a [&'a Documentation],
-    /// The units this one was lowered over and itself: what says what each declaration a name resolves to is, with nothing read ([`PreparedText::declared_as`]).
-    units: &'a [&'a PreparedText],
-    /// What the unit's checks established of its declarations ([`Checked`]).
-    checked: &'a Checked<'a>,
+    /// The unit, whose checked module and whose certifier's record of it say which of its declarations are proven total: the one thing a page shows that the surface tree does not state.
+    unit: &'a Unit,
     /// What a consumer calls each declaration that no page of its own shows: its declaration site, to the path of the page that exposes it. One entry per declaration a private child or an adopted root holds and a page re-exports.
     public_names: HashMap<Qualifier, Qualifier>,
 }
@@ -221,8 +208,8 @@ impl Reader<'_> {
     /// **A second name is a tie this breaks and does not report.** One declaration exposed under two paths is legal, and both pages document it; what needs a single answer is which page a *mark* naming it links to. The first in path order wins, so the modules are sorted here: a scope hands over the unit's own before those of the units beneath it.
     fn exposed_names(&self) -> HashMap<Qualifier, Qualifier> {
         let mut pages = self
-            .public
-            .iter()
+            .names
+            .interfaces()
             .filter(|(module, _)| self.has_page(module))
             .collect::<Vec<_>>();
         pages.sort_by_key(|(left, _)| *left);
@@ -277,7 +264,7 @@ impl Reader<'_> {
         )
     }
 
-    /// Whether this bundle can render the declarations of `module`: its own, out of the items discovery parsed, or an adopted unit's, out of its record.
+    /// Whether this bundle can render the declarations of `module`: its own, out of the items its source parsed to, or an adopted unit's, out of its record.
     fn has_declarations(&self, module: &Qualifier) -> bool {
         self.items_of(module).is_some() || self.adopted_page(module).is_some()
     }
@@ -369,7 +356,7 @@ impl Reader<'_> {
         out: &mut Vec<ModuleDocumentation>,
     ) {
         let module = self.modules.get(&qualifier).unwrap_or_else(|| {
-            panic!("discovery loaded every module it declared, including {qualifier:?}")
+            panic!("every module a `mod` line reads from a file was read, {qualifier:?} among them")
         });
         self.visit_items(qualifier, prose, &module.items, out);
     }
@@ -425,7 +412,7 @@ impl Reader<'_> {
         }
 
         // What a glob over a module exposed, and anything else resolution reached that no item above placed. A glob writes no order, so these take the one a reader can predict.
-        if let Some(interface) = self.public.get(&qualifier) {
+        if let Some(interface) = self.names.interface(&qualifier) {
             let mut rest = interface
                 .bindings
                 .keys()
@@ -438,7 +425,7 @@ impl Reader<'_> {
 
         out.push(page);
 
-        // An inline module's items are in the tree; a file-backed one's are in the map, where discovery filed them.
+        // An inline module's items are in the tree; a file-backed one's are in the map, by its name.
         for (child, prose, inline) in children {
             match inline {
                 // With room to recurse: a module is written in a module as deep as its program nests them.
@@ -480,8 +467,8 @@ impl Reader<'_> {
             return;
         }
         let Some(entry) = self
-            .public
-            .get(module)
+            .names
+            .interface(module)
             .and_then(|interface| interface.bindings.get(label))
         else {
             return;
@@ -555,21 +542,18 @@ impl Reader<'_> {
     fn is_member(&self, target: &Qualifier) -> bool {
         let name = curios_core::Global::Authored(*target);
 
-        self.units
-            .iter()
-            .find_map(|unit| unit.declared_as(&name))
-            .is_some_and(|declared| {
-                matches!(
-                    declared,
-                    curios_core::Declared::Constructor | curios_core::Declared::Method
-                )
-            })
+        self.names.declared_as(&name).is_some_and(|declared| {
+            matches!(
+                declared,
+                curios_core::Declared::Constructor | curios_core::Declared::Method
+            )
+        })
     }
 
     /// The members a glob written `spelling` in `module` exposes of the declaration it names, in the order that declaration lists them. None where the path names a module, or a declaration with no member a consumer sees.
     fn globbed(&self, module: &Qualifier, spelling: &str) -> Vec<String> {
         let (Some(owner), Some(interface)) =
-            (self.resolve(spelling, module), self.public.get(module))
+            (self.resolve(spelling, module), self.names.interface(module))
         else {
             return Vec::new();
         };
@@ -633,7 +617,7 @@ impl Reader<'_> {
 
     /// How a line of `module` names the declaration a consumer names `owner`: by the name the module exposes it under, and by its whole path where it exposes it under none.
     fn spelled_from(&self, module: &Qualifier, owner: &Qualifier) -> String {
-        let exposed = self.public.get(module).and_then(|interface| {
+        let exposed = self.names.interface(module).and_then(|interface| {
             let mut labels = interface
                 .bindings
                 .iter()
@@ -695,9 +679,7 @@ impl Reader<'_> {
                 members,
                 opaque: stated.opaque,
                 derived: stated.derived,
-                totality: defined
-                    .as_ref()
-                    .and_then(|name| self.checked.totality(name)),
+                totality: defined.as_ref().and_then(|name| self.totality(name)),
                 // A witness has no name, and no mark names one.
                 named: match stated.name.is_empty() {
                     true => *home,
@@ -709,13 +691,27 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether `module` has a page of its own: every hop below the prefix is a `pub mod`. A private module, and every module beneath one, has none.
-    fn has_page(&self, module: &Qualifier) -> bool {
-        module.is_within(self.prefix)
-            && reached_from(self.prefix, module, |module| self.table.get(module))
+    /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Certification::told`]).
+    fn totality(&self, name: &curios_core::Global) -> Option<Totality> {
+        let definition =
+            self.unit.core().items[self.unit.places().place(name)?.item()].definition(name)?;
+
+        self.unit
+            .certification()
+            .told(&definition)
+            .map(|totality| match totality {
+                curios_core::Totality::Total => Totality::Total,
+                curios_core::Totality::Partial => Totality::Partial,
+                curios_core::Totality::Unfounded => Totality::Unfounded,
+            })
     }
 
-    /// The items of `module`: a file-backed module's from the map discovery filed it in, an inline module's from its parent's tree. `None` for a path that names no module — a constructor namespace, say.
+    /// Whether `module` has a page of its own: every hop below the prefix is a `pub mod`. A private module, and every module beneath one, has none.
+    fn has_page(&self, module: &Qualifier) -> bool {
+        module.is_within(self.prefix) && self.names.reached(self.prefix, module)
+    }
+
+    /// The items of `module`: a file-backed module's from the file read for it, an inline module's from its parent's tree. `None` for a path that names no module — a constructor namespace, say.
     fn items_of(&self, module: &Qualifier) -> Option<&[TopItem]> {
         if let Some(file) = self.modules.get(module) {
             return Some(&file.items);
@@ -816,10 +812,7 @@ impl Reader<'_> {
     /// What the declaration at `referent` is painted as, read off what the units in scope outline it as: a name's class is what its declaration states, never where it lives.
     fn class_of(&self, referent: &Qualifier) -> Option<Class> {
         let name = curios_core::Global::Authored(*referent);
-        self.units
-            .iter()
-            .find_map(|unit| unit.declared_as(&name))?
-            .class()
+        self.names.declared_as(&name)?.class()
     }
 
     /// The declaration a name the printer wrote — one with no place, so no mention — names from `module`, by the lowering's visibility functions: an absolute path walks the public tree from the root, and a relative one is the module's own declaration or a path through its own children. No `use` brought it into scope, since nobody wrote it. `None` is a name that does not resolve or is out of view, which a page leaves as plain text.
@@ -833,7 +826,7 @@ impl Reader<'_> {
             .split('/')
             .collect::<Vec<_>>();
 
-        visible_path(self.public, self.table, module, start, &segments)
+        self.names.named(module, start, &segments)
     }
 }
 

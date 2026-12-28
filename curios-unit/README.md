@@ -1,6 +1,6 @@
 # curios-unit
 
-The compilation unit: what one unit hands its successors — one opaque artifact per stage — and the borrowed `Predecessors` each stage is compiled against. A compilation is a set of units folded over a dependency order; the intrinsic root is a unit, the standard library above it is one, a package is one, and the program asked for is the unit with no successors, which is what lets it carry the entry point. What `Unit` and `Predecessors` expose belongs to the crate rustdoc.
+The compilation unit: what one unit hands its successors — one opaque artifact per stage — and the borrowed `Predecessors` each stage is compiled against. A compilation is a set of units folded over a dependency order; the intrinsic root is a unit, the standard library above it is one, a package is one, and the program asked for is the unit with no successors, which is what lets it carry the entry point. It makes the documentation's record of a finished one, too. What `Unit` and `Predecessors` expose belongs to the crate rustdoc.
 
 ## Design
 
@@ -9,6 +9,14 @@ The compilation unit: what one unit hands its successors — one opaque artifact
 **Decision.** `Predecessors` borrows the predecessor units and hands each stage its view as the opaque type that stage owns — one `curios-module` resolution state per unit (`Predecessors::text`), one `curios-core` module per unit (`Predecessors::cores`), and one `curios-erase` erased unit per unit (`Predecessors::erased`) — rather than one merged value or anything this crate unpacks. The certifier's environment is assembled above this crate from the units themselves (`Predecessors::units`), each read where it stands by the places it keeps. A unit is composed of those opaque artifacts rather than flattened into their fields.
 
 **Rationale.** Merging would copy the standard library into every compilation. Widening the stages' internals so a struct here could hold them would export a resolver's internals for no consumer.
+
+### The documentation's record is made of a finished unit
+
+**Decision.** `document_unit` (`src/document.rs`) makes the record `curios-document` renders, of a `Unit`, the predecessors it was compiled against and the source it was read from. It asks the lowering through a `Vantage`, which answers what a module exposes, what a path names and what a name is declared as, by the rule the lowering resolved each name by.
+
+**Rationale.** A page states what the lowering resolved, what the certifier concluded and what the author wrote, and this is the lowest crate that holds the three together. A question keeps the lowering's tables its own, as [the predecessors' decision](#predecessors-are-borrowed-per-stage-as-that-stages-own-type) keeps every stage's.
+
+**Rejected.** The record made by the lowering, which never reads one: it takes the checked module and the certifier's record as parameters that no other step of a lowering has, and it makes every crate that lowers depend on the one that renders pages. The lowering's tables handed out for the walk to read, which states the rule of what a reader sees a second time.
 
 ### The stored-unit format lives below the cabinet
 

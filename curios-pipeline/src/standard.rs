@@ -17,10 +17,10 @@ use {
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
     curios_document::Documentation,
-    curios_module::{PreparedText, UnitSource, document_unit},
+    curios_module::{PreparedText, UnitSource},
     curios_prelude::{root_prefixes, with_prelude},
     curios_surface::{Entrypoint, RootSource, SYNTAX},
-    curios_unit::{Predecessors, Unit},
+    curios_unit::{Predecessors, Unit, document_unit},
     std::sync::Arc,
 };
 
@@ -428,7 +428,7 @@ impl<'a> Fold<'a> {
         then: impl FnOnce(&[&Unit], &[Unit], &Unit) -> Result<T, CompileError>,
     ) -> Result<T, CompileError> {
         self.groundwork(OnTop::Compiled(unit), progress, |groundwork, progress| {
-            let (_, compiled) = self.subject_compiled(groundwork, unit, progress)?;
+            let compiled = self.subject_compiled(groundwork, unit, progress)?;
 
             then(&groundwork.roots, &groundwork.produced, &compiled)
         })
@@ -495,14 +495,7 @@ impl<'a> Fold<'a> {
         progress: &mut dyn FnMut(Progress<'_>),
     ) -> Result<Documentation, CompileError> {
         self.groundwork(OnTop::Compiled(unit), progress, |groundwork, progress| {
-            let (source, compiled) = self.subject_compiled(groundwork, unit, progress)?;
-            let predecessors = groundwork
-                .roots
-                .iter()
-                .copied()
-                .chain(&groundwork.produced)
-                .filter_map(Unit::text)
-                .collect::<Vec<_>>();
+            let compiled = self.subject_compiled(groundwork, unit, progress)?;
             // Of the roots in scope alone: a root this fold withheld is the unit being documented.
             let records = prelude_documentation();
             let records = records
@@ -516,23 +509,16 @@ impl<'a> Fold<'a> {
                 })
                 .collect::<Vec<_>>();
 
-            // A unit read from Curios/Core holds no lowering, which is what a unit is documented from, and a text of Curios/Core is compiled loose, into no fold.
-            let written = compiled
-                .text()
-                .expect("a library is lowered from a program, and no fold holds a unit read from Curios/Core");
-
-            // The unit's checked module and the certifier's record of it say which of its declarations are proven total.
             let documented = document_unit(
-                &source,
-                written,
-                &predecessors,
+                unit,
+                &compiled,
+                Predecessors::over(&groundwork.predecessors()),
                 &records,
-                compiled.core(),
-                compiled.certification(),
             )
             .map_err(|error| CompileError::Failure(vec![error.report()]))?;
 
-            Ok(documented.expect("a fold documents a library, whose source marks its mount documented"))
+            Ok(documented
+                .expect("a fold documents a library, whose source marks its mount documented"))
         })
     }
 
@@ -567,15 +553,15 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// `unit`, the fold's subject, compiled over `groundwork` and told to the fold's listeners, beside the source it was compiled from.
-    fn subject_compiled<'g>(
+    /// `unit`, the fold's subject, compiled over `groundwork` and told to the fold's listeners.
+    fn subject_compiled(
         self,
-        groundwork: &'g Groundwork<'_>,
-        unit: &'g RootSource,
+        groundwork: &Groundwork<'_>,
+        unit: &RootSource,
         progress: &mut dyn FnMut(Progress<'_>),
-    ) -> Result<(UnitSource<'g>, Unit), CompileError> {
+    ) -> Result<Unit, CompileError> {
         let (source, offered) = groundwork.subject(unit);
-        let compiled = compile_subject(
+        compile_subject(
             self.judging,
             Predecessors::over(&groundwork.predecessors()),
             &SYNTAX,
@@ -587,9 +573,7 @@ impl<'a> Fold<'a> {
                 elaborated: self.elaborated,
                 refused: self.refused,
             },
-        )?;
-
-        Ok((source, compiled))
+        )
     }
 
     /// What the fold's subject is compiled over, assembled once: the fixed prelude's roots, then the scope compiled in order against them — what every method here compiles against — handed to `then` with the progress reporter for whatever follows. The one spelling of them this type exists to write once; the methods differ only in what they do with it. The plan it announces is the scope and, where the fold compiles one after it, the unit `on_top` ([`OnTop`]), so a reader's total never moves mid-run; and that unit is the fold's first where the scope is empty.
