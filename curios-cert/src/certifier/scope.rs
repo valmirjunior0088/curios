@@ -290,7 +290,7 @@ impl Scope {
         term.substitute(&values)
     }
 
-    /// `term` as a graded call reads it: [`Scope::by_value`] but for a local an arm's index inversion solved, which stays as written, since the size order reads nothing an inversion concluded, and for a binder of a lambda applied on the spot, which is read as its argument, as the shared walk puts the one for the other. A `let` bound over either reads it so too, its own graded value having kept it.
+    /// `term` as a graded call reads it: [`Scope::by_value`] but for a local an arm's index inversion solved, which stays as written, since the size order reads nothing an inversion concluded, and for a binder of a lambda applied on the spot, which is read as its argument, as the shared walk reads it. A `let` bound over either reads it so too, its own graded value having kept it.
     pub fn graded(&self, term: &Term) -> Term {
         if self.bound == 0 || !term.has_local_free() {
             return term.clone();

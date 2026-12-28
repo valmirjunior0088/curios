@@ -33,7 +33,7 @@ pub use part::{
 };
 
 mod measure;
-use measure::*;
+use measure::Measures;
 
 mod shape;
 use shape::*;
@@ -83,7 +83,7 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect();
     let named = Names::new(opened.members.iter().copied());
-    let measures = part_measures(driver, &opened.parts)?;
+    let measures = Measures::of(driver, &opened.parts)?;
 
     let mut found = Found {
         calls: Vec::new(),
@@ -100,8 +100,8 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
             caller: index,
             params: &part.params,
             types: &part.types,
-            measures: &measures,
-            proofs: proofs(&part.params, &measures[index]).collect(),
+            measures: measures.within(index, &part.params),
+            arguments: HashMap::new(),
             context: SizeContext::default(),
             walked: HashMap::new(),
             calls: Vec::new(),
@@ -176,7 +176,7 @@ fn summaries<D: Driver>(
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect::<Vec<_>>();
     let named = Names::new(members.iter().copied());
-    let measures = part_measures(driver, &parts)?;
+    let measures = Measures::of(driver, &parts)?;
 
     let mut calls = Vec::new();
     let mut uses = Vec::new();
@@ -191,8 +191,8 @@ fn summaries<D: Driver>(
             caller: index,
             params: &part.params,
             types: &part.types,
-            measures: &measures,
-            proofs: proofs(&part.params, &measures[index]).collect(),
+            measures: measures.within(index, &part.params),
+            arguments: HashMap::new(),
             context: SizeContext::default(),
             walked: HashMap::new(),
             calls: Vec::new(),
@@ -473,10 +473,10 @@ struct Walk<'a, D: Driver> {
     params: &'a [Free],
     /// The declared types of the leading lambdas' parameters, the first of `params`.
     types: &'a [Term],
-    /// What each parameter of each of `parts` is measured by.
-    measures: &'a [Vec<Measure>],
-    /// The names whose proofs a size is kept of: this part's own parameters at such a type, and what a case of such a proof hands out at one. A name is minted once, so none is taken back.
-    proofs: HashMap<Free, Measure>,
+    /// What a call keeps a size of, told each name as the walk opens it.
+    measures: Measures,
+    /// What each binder of a lambda applied on the spot is read as where a size is ([`Walk::graded`]): its argument, read so itself. A name is minted once, so none is taken back.
+    arguments: HashMap<Free, Term>,
     /// What the arms enclosing the position being walked have established, entered on the way into an arm and left on the way out.
     context: SizeContext,
     /// The `let` values the walk is past, in a later binding of their `let` or in its tail, each walked where its `let` binds it, and how many `let`s bind each. The walk reads a later binding and the tail with each binder standing for its value, so they hold a copy at every use; a copy is the value's calls again, with the same arguments, and what held where the `let` binds it still holds wherever one stands. So the matrix graded at the binding describes every copy, and a copy is passed over. Scoped to the `let`: past it the same term is another position, read under what holds there.
@@ -496,6 +496,7 @@ impl<D: Driver> Walk<'_, D> {
         arguments: &[Term],
         at: Option<Extent>,
     ) -> Result<(), D::Error> {
+        let sizes = self.all_graded(arguments);
         let call = grade(
             self.driver,
             &mut self.context,
@@ -503,44 +504,52 @@ impl<D: Driver> Walk<'_, D> {
             self.params,
             callee,
             self.arities[callee],
-            arguments,
+            &sizes,
         )?;
-        let call = self.kept(call, arguments);
+        let call = self.measures.kept(call, arguments);
         self.calls.push(call);
         self.places.push(at);
         Ok(())
     }
 
-    /// `call`, whose first columns grade `arguments`, claiming only what a size is kept of ([`measure`]): a datum at a parameter for one, against what its caller holds as one, and a proof at a parameter of the family it is known to prove, against a proof.
-    fn kept(&self, call: Call, arguments: &[Term]) -> Call {
-        let (holds, takes) = (&self.measures[call.caller], &self.measures[call.callee]);
-        let matrix = call
-            .matrix
-            .retained(|row, column| match (&holds[row], &takes[column]) {
-                (Measure::Datum, Measure::Datum) => true,
-                (Measure::Proof(_), Measure::Proof(family)) => arguments
-                    .get(column)
-                    .is_some_and(|argument| self.proves(argument) == Some(*family)),
-                _ => false,
-            });
+    /// Have `binder`, of a lambda applied on the spot, whose type is written `type_`, stand for `argument` where a size is read, and nowhere else.
+    fn stand_for(&mut self, binder: Free, type_: &Term, argument: &Term) -> Result<(), D::Error> {
+        self.measures
+            .stand_for(self.driver, binder, type_, argument)?;
+        let argument = self.graded(argument);
+        self.arguments.insert(binder, argument);
 
-        Call { matrix, ..call }
+        Ok(())
     }
 
-    /// The family `term` is known to prove as it is written: a name's, or what applying a named function answers. A proof written any other way has left the count, one read out of a record, built again or answered by a definition among them.
-    fn proves(&self, term: &Term) -> Option<Global> {
-        let (named, applied) = match &**term {
-            Subterm::Apply(apply) => (&apply.head, true),
-            _ => (term, false),
-        };
-        let Subterm::Var(var) = &**named else {
-            return None;
-        };
-        match self.proofs.get(var.as_free()?)? {
-            Measure::Proof(family) if !applied => Some(*family),
-            Measure::Proofs(family) if applied => Some(*family),
-            _ => None,
+    /// `term` as a size is read off it: each binder of a lambda applied on the spot that it names read as its argument, as the certifier's typing reads one.
+    fn graded(&self, term: &Term) -> Term {
+        if self.arguments.is_empty() || !term.has_local_free() {
+            return term.clone();
         }
+        let arguments = term
+            .mentions()
+            .locals()
+            .filter_map(|name| Some((*name, self.arguments.get(name)?.clone())))
+            .collect::<Vec<_>>();
+
+        term.substitute(&arguments)
+    }
+
+    /// Each of `terms` as a size is read off it ([`Walk::graded`]).
+    fn all_graded(&self, terms: &[Term]) -> Vec<Term> {
+        terms.iter().map(|term| self.graded(term)).collect()
+    }
+
+    /// `steps`, each argument as a size is read off it ([`Walk::graded`]).
+    fn steps_graded(&self, steps: &[Segment]) -> Vec<Segment> {
+        steps
+            .iter()
+            .map(|step| match step {
+                Segment::Arguments(arguments) => Segment::Arguments(self.all_graded(arguments)),
+                Segment::Field(slot) => Segment::Field(*slot),
+            })
+            .collect()
     }
 
     /// Where a walk summarizing its member's parameters keeps a record, the position of `name` among them.
@@ -586,14 +595,15 @@ impl<D: Driver> Walk<'_, D> {
         path: Option<Vec<usize>>,
         arguments: &[Term],
     ) -> Result<(), D::Error> {
+        let sizes = self.all_graded(arguments);
         let graded = grade(
             self.driver,
             &mut self.context,
             self.caller,
             self.params,
             self.caller,
-            arguments.len(),
-            arguments,
+            sizes.len(),
+            &sizes,
         )?;
         self.recorded(position, path, graded.matrix);
         Ok(())
@@ -606,6 +616,7 @@ impl<D: Driver> Walk<'_, D> {
         list: &Term,
         arity: usize,
     ) -> Result<(), D::Error> {
+        let list = self.graded(list);
         let graded = grade(
             self.driver,
             &mut self.context,
@@ -613,7 +624,7 @@ impl<D: Driver> Walk<'_, D> {
             self.params,
             self.caller,
             1,
-            slice::from_ref(list),
+            slice::from_ref(&list),
         )?;
         let mut matrix = CallMatrix::unknown(self.params.len(), arity);
         for row in 0..self.params.len() {
@@ -625,8 +636,7 @@ impl<D: Driver> Walk<'_, D> {
 
     /// Keep `matrix`, an application of the parameter at `position` or of its field at `path`, in the record a summarizing walk keeps, claiming only what stands against a datum: a proof has no size past the member that takes it apart ([`measure`]).
     fn recorded(&mut self, position: usize, path: Option<Vec<usize>>, matrix: CallMatrix) {
-        let holds = &self.measures[self.caller];
-        let matrix = matrix.retained(|row, _| holds[row] == Measure::Datum);
+        let matrix = self.measures.against_data(self.caller, matrix);
         if let Some(tracked) = &mut self.tracked {
             match path {
                 None => tracked.applied[position].push(matrix),
@@ -784,6 +794,7 @@ impl<D: Driver> Walk<'_, D> {
         };
         let applied = &applied.under(&path);
         let base = base_part(self.parts, member);
+        let sizes = self.all_graded(&given);
         let graded = match given.len() {
             0 => None,
             count if count == self.arities[base] => Some(
@@ -794,7 +805,7 @@ impl<D: Driver> Walk<'_, D> {
                     self.params,
                     base,
                     count,
-                    &given,
+                    &sizes,
                 )?
                 .matrix,
             ),
@@ -807,7 +818,7 @@ impl<D: Driver> Walk<'_, D> {
                 callee,
                 matrix,
             };
-            let call = self.kept(call, &given);
+            let call = self.measures.kept(call, &given);
             self.calls.push(call);
             self.places.push(argument.extent());
         }
@@ -838,12 +849,13 @@ impl<D: Driver> Walk<'_, D> {
         let (Subterm::Instance(instance), [Segment::Arguments(_)]) = (&**root, steps) else {
             return self.walk_term(argument);
         };
+        let sizes = self.all_graded(given);
         let Some(within) = handed_within(
             self.driver,
             &mut self.context,
             self.params,
             &instance.name,
-            given,
+            &sizes,
             applied,
         )?
         else {
@@ -854,7 +866,7 @@ impl<D: Driver> Walk<'_, D> {
             &mut self.context,
             self.params,
             &instance.name,
-            steps,
+            &[Segment::Arguments(sizes)],
             Answer::Held,
         )?;
         for ((argument, own), within) in given.iter().zip(own).zip(within) {
@@ -922,7 +934,7 @@ impl<D: Driver> Walk<'_, D> {
             &stored.given,
         )?;
         for call in stored_calls(self.parts, stored, &graded.matrix) {
-            let call = self.kept(call, &stored.given);
+            let call = self.measures.kept(call, &stored.given);
             self.calls.push(call);
             self.places.push(stored.at);
         }
@@ -1109,7 +1121,7 @@ impl<D: Driver> Walk<'_, D> {
         }
     }
 
-    /// Walk a lambda's telescope applied to `arguments`: each entry type, then the body with every binder standing for its argument. A binder past the last argument is minted fresh as `walk_terms` would; an argument past the last binder stays applied to the body, which may be a lambda in its turn.
+    /// Walk a lambda's telescope applied to `arguments`: each entry type, then the body, over a fresh name for each binder, which stands for its argument where a size is read ([`Walk::stand_for`]). A binder past the last argument stands for nothing, as `walk_terms` leaves one; an argument past the last binder stays applied to the body, which may be a lambda in its turn.
     fn walk_redex(
         &mut self,
         telescope: Telescope<Term>,
@@ -1117,18 +1129,12 @@ impl<D: Driver> Walk<'_, D> {
     ) -> Result<(), D::Error> {
         let mut remaining = arguments.iter();
         let mut cursor = telescope.cursor();
-        while let Some(curios_core::Entry {
-            hint,
-            domain: entry,
-            ..
-        }) = cursor.entry()
-        {
+        while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {
             self.walk_term(&entry)?;
-            let argument = match remaining.next() {
-                Some(argument) => argument.clone(),
-                None => Term::free_var(&self.driver.fresh(hint)),
-            };
-            cursor.advance(argument);
+            let binder = cursor.advance_fresh(|hint| self.driver.fresh(hint));
+            if let Some(argument) = remaining.next() {
+                self.stand_for(binder, &entry, argument)?;
+            }
         }
 
         let body = cursor.body().expect("a cursor past every entry");
@@ -1167,7 +1173,10 @@ impl<D: Driver> Walk<'_, D> {
     /// Nothing is read ahead: an arm's guard, shape and binders are taken in the arm's own call, which is the ordering [`Walk::walk_term`] documents.
     ///
     /// **An arm of another case than the one the scrutinee already is holds no call.** No reduction takes it where it stands, so the term makes none of the calls it writes, and the arm is not walked, as the certifier types no such arm. The scrutinee is read as it stands ([`standing`]), so nothing is forced for it; a default arm states no case and is always walked.
-    fn walk_arms(&mut self, head: &Term, cases: &Cases) -> Result<(), D::Error> {
+    ///
+    /// **What an arm establishes is established of the scrutinee as a size is read off it** ([`Walk::graded`]), and whether a proof has a size at all is asked of it as it is `written`.
+    fn walk_arms(&mut self, written: &Term, cases: &Cases) -> Result<(), D::Error> {
+        let head = &self.graded(written);
         let scrutinee = refined_by_arm(head);
         let nominal = matches!(cases, Cases::Induct { .. });
         let stands = standing(&*self.driver, &self.context, head, nominal);
@@ -1211,12 +1220,14 @@ impl<D: Driver> Walk<'_, D> {
                 stated,
             } => {
                 let datum = relevance(&*self.driver, family) == Some(true);
-                let sized = datum || self.proves(head) == Some(*family);
                 for (tag, case) in cases {
                     if !reached(Case::Constructor(*family, tag.clone())) {
                         continue;
                     }
                     let (binders, body) = self.open_many(case.body());
+                    let sized =
+                        self.measures
+                            .takes_apart(self.driver, family, tag, written, &binders)?;
                     if !sized {
                         self.walk_term(&body)?;
                         continue;
@@ -1225,12 +1236,10 @@ impl<D: Driver> Walk<'_, D> {
                         tag_of(&*self.driver, family, tag),
                         binders.iter().map(|b| Shape::Atom(*b)),
                     );
-                    let mut payloads = Vec::new();
-                    if !datum {
-                        let measures = payload_measures(self.driver, family, tag)?;
-                        self.proofs.extend(proofs(&binders, &measures));
-                        payloads = binders.clone();
-                    }
+                    let payloads = match datum {
+                        true => Vec::new(),
+                        false => binders.clone(),
+                    };
                     self.walk_case(head, scrutinee, shape, &binders, payloads, &body)?;
                 }
                 if let Some(default) = default {
@@ -1374,12 +1383,13 @@ impl<D: Driver> Walk<'_, D> {
                 }
                 // A call of a definition, or of a field lambda of the record its leading lambdas answer, that applies a parameter, or a field of one, as its summary states hands each argument there what each application of it establishes ([`Walk::walk_argument`]).
                 if let Subterm::Instance(instance) = &*spine_head {
+                    let sizes = self.steps_graded(&steps);
                     let handed = handed(
                         self.driver,
                         &mut self.context,
                         self.params,
                         &instance.name,
-                        &steps,
+                        &sizes,
                         Answer::Escapes,
                     )?;
                     if handed.iter().any(Option::is_some) {
@@ -1407,10 +1417,10 @@ impl<D: Driver> Walk<'_, D> {
                     self.applied(position, None, &arguments)?;
                     return self.walks(&arguments);
                 }
-                // A lambda at the head of a spine is graded as its contractum: the body is walked with each binder standing for the argument it was applied to, so a call inside reads its arguments as what they are rather than as fresh binders nothing is below. This is what keeps a convoy — an arm generalized over a hypothesis and applied back to it — from hiding the descent it carries. The arguments are walked on their own first, because a binder the body never uses would otherwise drop a call from the walk.
+                // A lambda at the head of a spine is graded at what it is applied to: a call in its body reads the size of each binder as its argument's, rather than as a fresh binder's nothing is below ([`Walk::stand_for`]). This is what keeps a convoy — an arm generalized over a hypothesis and applied back to it — from hiding the descent it carries. The arguments are walked on their own first, because a binder the body never uses would otherwise drop a call from the walk.
                 if let Subterm::Func(Func { telescope, .. }) = &*spine_head {
                     self.walks(&arguments)?;
-                    // Each argument is walked here, once, and a copy of it in the body is passed over as a `let`'s value is in its tail: walked at every copy, a nest of applied lambdas is read in the power of its depth.
+                    // Each argument is walked here, once, and passed over where it is met again, applied past the lambda's own binders: walked at each, a curried spine is read in the power of its length. A binder stands for its argument in no term walked, so whatever a member or a parameter among them is applied to in the body is a use the walk made of it here, claiming nothing.
                     let mut remembered = Vec::new();
                     for argument in arguments.iter() {
                         if self.remember(argument) {
@@ -1509,7 +1519,7 @@ impl<D: Driver> Walk<'_, D> {
                 self.walks(&terms)
             }
 
-            // A binding's type and value, and then the tail, are each walked with every binder before them standing for its value, for the reason an applied lambda is: a `let` is a redex, and a binder aliasing an arm's payload is below the scrutinee exactly as the payload is. Binding `i` is stored under the `i` binders before it, so it is instantiated at the values already in hand before it is walked, as the certifier checks it against the binders before it: a call in a binding's value reads what an earlier binding stands for as a call in the tail does.
+            // A binding's type and value, and then the tail, are each walked with its value put for every binder before them: typing reads a `let`'s binder as its value, where it reads a lambda's as nothing it is applied to ([`Walk::stand_for`]), so a binder aliasing an arm's payload is below the scrutinee exactly as the payload is. Binding `i` is stored under the `i` binders before it, so it is instantiated at the values already in hand before it is walked, as the certifier checks it against the binders before it: a call in a binding's value reads what an earlier binding stands for as a call in the tail does.
             Subterm::Let(block) => {
                 let (bindings, tail) = (block.bindings(), block.tail());
                 let mut values: Vec<Term> = Vec::with_capacity(bindings.len());

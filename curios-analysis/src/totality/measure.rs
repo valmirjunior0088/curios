@@ -4,17 +4,19 @@
 //!
 //! **Why.** Two propositions that imply one another may be one ([Nothing tells two equivalent propositions apart](../../../documentation/design/theory/nothing-tells-two-equivalent-propositions-apart.md)), so what a proof is made of is no fact of what it proves: a proof of `Wrap(Y)` holds one of `Y`, and `Y` may be `Wrap(Y)`. What is counted is the least number of steps a proof takes through the propositions that declarations name, which is one number whatever a parameter stands for. A step to a variable is not counted, and a proof cast to another proposition has left the count, so a proof is asked for its name wherever it is taken apart and wherever it is handed on.
 //!
+//! **A proof is asked for its name as it is written, whatever is put for it.** A function applied where it stands is typed as it is written: its body may take `q: X` apart as a proof of `Deep(n + 1)`, `X` equated with that, where `q` is applied to a proof of `Deep(n)`. So each parameter of such a function keeps a name, measured by the type it is written at over the names before it, and the argument is put for it only where a size is read.
+//!
 //! **A datum keeps its size through any cast.** No proposition stands where a `Type` is wanted, so what a parameter for a datum is handed is one, and no proof in it moves its size.
 
 use {
-    super::{Part, codomain},
+    super::{Call, Part, codomain},
     crate::{Driver, Reducts, forceable, relevance},
     curios_common::recurse,
     curios_core::{
-        Advance, Apply, Atom, Bound, Build, Entry, Free, FuncType, Global, InductType, Instance,
-        Match, Probe, Quality, Sort, StructType, Subterm, Telescope, Term, TupleType,
+        Advance, Apply, Atom, Bound, Build, CallMatrix, Entry, Free, FuncType, Global, InductType,
+        Instance, Match, Probe, Quality, Sort, StructType, Subterm, Telescope, Term, TupleType,
     },
-    std::collections::HashMap,
+    std::{collections::HashMap, rc::Rc},
 };
 
 /// What a value is measured by, read off its type.
@@ -30,25 +32,145 @@ pub(super) enum Measure {
     Nothing,
 }
 
-/// Each of `names` that stands for a proof of a family applied, or for a function that answers one, with its measure.
-pub(super) fn proofs(
-    names: &[Free],
-    measures: &[Measure],
-) -> impl Iterator<Item = (Free, Measure)> {
-    names
-        .iter()
-        .copied()
-        .zip(measures.iter().cloned())
-        .filter(|(_, measure)| matches!(measure, Measure::Proof(_) | Measure::Proofs(_)))
+/// What a call keeps a size of, as one reading of a group's bodies knows it: each parameter of each part by the type it is written at, and each name a proof's size is kept of, told as the reading opens it. A name is minted once, so none is taken back.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Measures {
+    parts: Rc<[Vec<Measure>]>,
+    proofs: HashMap<Free, Measure>,
+}
+
+impl Measures {
+    /// Those of `parts`, no name told yet.
+    pub(super) fn of<D: Driver>(driver: &mut D, parts: &[Part]) -> Result<Self, D::Error> {
+        Ok(Self::over(part_measures(driver, parts)?))
+    }
+
+    /// Those of parts whose parameters are measured by `parts`, no name told yet.
+    pub(super) fn over(parts: Vec<Vec<Measure>>) -> Self {
+        Self {
+            parts: parts.into(),
+            proofs: HashMap::new(),
+        }
+    }
+
+    /// These, `params` standing for the parameters of `part`.
+    pub(super) fn within(&self, part: usize, params: &[Free]) -> Self {
+        let mut within = self.clone();
+        for (position, param) in params.iter().enumerate() {
+            within.bind(part, position, *param);
+        }
+
+        within
+    }
+
+    /// `name` stands for the parameter of `part` at `position`.
+    pub fn bind(&mut self, part: usize, position: usize, name: Free) {
+        if let Some(measure) = self.parts[part].get(position).cloned() {
+            self.keep(name, measure);
+        }
+    }
+
+    /// Whether the case `tag` of `family`, which hands out `binders`, establishes a size: a datum's does, and a proof's where `scrutinee`, as it is written, is known to prove `family`, each of `binders` keeping one where the declaration names what it proves. The case of any other proof establishes none, of the proof or of what it hands out.
+    pub fn takes_apart<D: Driver>(
+        &mut self,
+        driver: &mut D,
+        family: &Global,
+        tag: &Atom,
+        scrutinee: &Term,
+        binders: &[Free],
+    ) -> Result<bool, D::Error> {
+        if relevance(&*driver, family) == Some(true) {
+            return Ok(true);
+        }
+        if self.proves(scrutinee) != Some(*family) {
+            return Ok(false);
+        }
+        for (binder, measure) in binders.iter().zip(payload_measures(driver, family, tag)?) {
+            self.keep(*binder, measure);
+        }
+
+        Ok(true)
+    }
+
+    /// `binder`, of a lambda applied on the spot, is written at `type_` and applied to `argument`.
+    ///
+    /// **The lambda is read as it is typed, whatever it is applied to.** An arm of its body may solve a binder's type by an equation with another proposition, so the binder keeps the size of a proof only where `type_`, over the names of the binders before it, says that it proves what `argument` is known to: `q: X`, applied to a proof of `Deep(n)`, is a proof of nothing with a name, though `X` is applied to `Deep(n)`.
+    pub fn stand_for<D: Driver>(
+        &mut self,
+        driver: &mut D,
+        binder: Free,
+        type_: &Term,
+        argument: &Term,
+    ) -> Result<(), D::Error> {
+        if let Some(measure) = self.measured(argument)
+            && Reader::new(driver).measure(type_)? == measure
+        {
+            self.keep(binder, measure);
+        }
+
+        Ok(())
+    }
+
+    /// `call`, whose first columns grade `arguments`, as they are written, claiming only what a size is kept of: a datum at a parameter for one, against what its caller holds as one, and a proof at a parameter of the family it is known to prove, against a proof.
+    pub fn kept(&self, call: Call, arguments: &[Term]) -> Call {
+        let (holds, takes) = (&self.parts[call.caller], &self.parts[call.callee]);
+        let matrix = call
+            .matrix
+            .retained(|row, column| match (&holds[row], &takes[column]) {
+                (Measure::Datum, Measure::Datum) => true,
+                (Measure::Proof(_), Measure::Proof(family)) => arguments
+                    .get(column)
+                    .is_some_and(|argument| self.proves(argument) == Some(*family)),
+                _ => false,
+            });
+
+        Call { matrix, ..call }
+    }
+
+    /// `matrix`, graded against the parameters of `part`, claiming only what stands against a datum.
+    pub(super) fn against_data(&self, part: usize, matrix: CallMatrix) -> CallMatrix {
+        let holds = &self.parts[part];
+
+        matrix.retained(|row, _| holds[row] == Measure::Datum)
+    }
+
+    /// The family `term` is known to prove as it is written: a name's, or what applying a named function answers. A proof written any other way has left the count, one read out of a record, built again or answered by a definition among them.
+    fn proves(&self, term: &Term) -> Option<Global> {
+        match self.measured(term)? {
+            Measure::Proof(family) => Some(family),
+            _ => None,
+        }
+    }
+
+    /// What `term` is measured by where a proof's size is kept of it as it is written, a function that answers one included.
+    fn measured(&self, term: &Term) -> Option<Measure> {
+        match &**term {
+            Subterm::Var(var) => self.proofs.get(var.as_free()?).cloned(),
+            Subterm::Apply(apply) => {
+                let Subterm::Var(var) = &*apply.head else {
+                    return None;
+                };
+                match self.proofs.get(var.as_free()?)? {
+                    Measure::Proofs(family) => Some(Measure::Proof(*family)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Keep a size of what `name` stands for, where `measure` is a proof's or a function's that answers one.
+    fn keep(&mut self, name: Free, measure: Measure) {
+        if matches!(measure, Measure::Proof(_) | Measure::Proofs(_)) {
+            self.proofs.insert(name, measure);
+        }
+    }
 }
 
 /// What each parameter of each of `parts` is measured by.
 ///
 /// A held or a stored part keeps no type of its own parameters, and each is taken for a datum's here: such a part only hands it on, to a member's parameter or to a definition that states how it applies its own, and it is measured there.
-pub(super) fn part_measures<D: Driver>(
-    driver: &mut D,
-    parts: &[Part],
-) -> Result<Vec<Vec<Measure>>, D::Error> {
+fn part_measures<D: Driver>(driver: &mut D, parts: &[Part]) -> Result<Vec<Vec<Measure>>, D::Error> {
     let mut reader = Reader::new(driver);
     let mut measured = Vec::with_capacity(parts.len());
     for part in parts {
@@ -69,7 +191,7 @@ pub(super) fn part_measures<D: Driver>(
 }
 
 /// What each payload of the case `tag` of `family` is measured by, as the declaration writes it: over parameters of its own, so a payload at one is measured by nothing, whatever stands for it where the case is met.
-pub(super) fn payload_measures<D: Driver>(
+fn payload_measures<D: Driver>(
     driver: &mut D,
     family: &Global,
     tag: &Atom,

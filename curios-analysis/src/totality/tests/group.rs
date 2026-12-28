@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    crate::totality::*,
+    crate::totality::{measure::Measure, *},
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Applications, Atom, CallMatrix, Free, Global, Intrinsic, Names, PartApplications, Size,
@@ -63,8 +63,8 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
         caller: 0,
         params: &params,
         types: &[],
-        measures: &measures,
-        proofs: HashMap::new(),
+        measures,
+        arguments: HashMap::new(),
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
@@ -88,11 +88,10 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
 }
 
 /// Every parameter of parts of these `arities` measured as a datum.
-fn data(arities: &[usize]) -> Vec<Vec<Measure>> {
-    arities
-        .iter()
-        .map(|arity| vec![Measure::Datum; *arity])
-        .collect()
+fn data(arities: &[usize]) -> Measures {
+    let parts = arities.iter().map(|arity| vec![Measure::Datum; *arity]);
+
+    Measures::over(parts.collect())
 }
 
 /// The parts of a group of one member taking one parameter, whose body is no record.
@@ -275,8 +274,8 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
         caller: 0,
         params: &params,
         types: &[],
-        measures: &measures,
-        proofs: HashMap::new(),
+        measures,
+        arguments: HashMap::new(),
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
@@ -496,8 +495,8 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
         caller: 0,
         params: &params,
         types: &[],
-        measures: &measures,
-        proofs: HashMap::new(),
+        measures,
+        arguments: HashMap::new(),
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
