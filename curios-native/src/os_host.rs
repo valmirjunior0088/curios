@@ -812,7 +812,7 @@ pub struct OsHost {
     signals: OnceLock<()>,
     /// What the run over this host has to release, while which a terminating signal asks it to end.
     releases: Releases,
-    /// The writes of its files that have begun, waited for as the last to hold this lets go of it, which is this host where nobody asked for it ([`OsHost::last_writes`]). A field, so it goes after everything [`Drop`] does.
+    /// The writes and the closes of its files that have begun, waited for as the last to hold this lets go of it, which is this host where nobody asked for it ([`OsHost::last_writes`]). A field, so it goes after everything [`Drop`] does.
     writes: Arc<LastWrites>,
     /// The children the run's last wait was for that talk to their user, whose the keys are while one runs.
     listening: Arc<Listening>,
@@ -846,7 +846,7 @@ impl OsHost {
         )
     }
 
-    /// The wait for the writes this host's files have begun, which whoever holds it last makes as they let go of it. Who has something to say of a run asks for it ahead of the run and lets go of it once that is said, so a disk that holds a write up holds up nothing said of the run.
+    /// The wait for the writes and the closes this host's files have begun, which whoever holds it last makes as they let go of it. Who has something to say of a run asks for it ahead of the run and lets go of it once that is said, so a disk that holds one up holds up nothing said of the run.
     pub fn last_writes(&self) -> Arc<LastWrites> {
         Arc::clone(&self.writes)
     }
@@ -1332,7 +1332,7 @@ pub fn standard_error_size() -> Option<(u16, u16)> {
         .map(|size| (size.ws_col, size.ws_row))
 }
 
-/// Hand on what the host still holds of the standard streams' writes and give back every terminal still taken. The writes of files that have begun are waited for after, by whoever lets go of [`OsHost::last_writes`] last, which a disk may hold for as long as it likes: a signal ends the process there, nothing of the run being pending any more. A run drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten that its reader would still take, and each terminal as the program found it, whether or not the program's own scope ran. What the run left unreleased is let go of first, since handing on may wait for a reader, and nothing is left to hear a signal that comes meanwhile.
+/// Hand on what the host still holds of the standard streams' writes and give back every terminal still taken. The writes and the closes of files that have begun are waited for after, by whoever lets go of [`OsHost::last_writes`] last, which a disk may hold for as long as it likes: a signal ends the process there, nothing of the run being pending any more. A run drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten that its reader would still take, and each terminal as the program found it, whether or not the program's own scope ran. What the run left unreleased is let go of first, since handing on may wait for a reader, and nothing is left to hear a signal that comes meanwhile.
 impl Drop for OsHost {
     fn drop(&mut self) {
         self.releases.abandoned();

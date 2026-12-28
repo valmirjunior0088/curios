@@ -1,13 +1,15 @@
 //! A regular file or a directory, open: read, written and closed off the host's thread, since nothing says how long the disk, or whoever serves it, will take.
 //!
-//! **One operation at a time, in the order they are asked.** A file has one place its reads and its writes share, so each operation stands in a queue from where it is asked until its reply is its call's or its call is cut ([`Standing`]), and has the file while it stands first. What waits so holds no thread. A close stands last, its handle naming nothing from then on, so it is the close that closes the file and never whatever let go of it last.
+//! **One operation at a time, in the order they are asked.** A file has one place its reads and its writes share, so each operation stands in a queue from where it is asked until its reply is its call's or its call is cut ([`Standing`]), and has the file while it stands first. What waits so holds no thread. A close stands last, its handle naming nothing from then on, and answers once the file is closed.
 //!
 //! **A write that has begun is written whole, unless a signal ends the process first.** A cut waits for it, and so does the end of a run that stopped with no cancel, as by a panic ([`LastWrites`]), since a process that ends stops its threads where they are.
+//!
+//! **A file is closed on a thread however it is let go of**: by its close, as its handle is collected, or at the end of a run nothing cancelled. A file system a program answers is asked at every close, so whoever lets go of a file last never closes it itself (`Drop` for [`DiskFile`]), and the end of a run waits for that as for a write.
 //!
 //! **A read asks memory first.** The bytes of a file are most often in memory already, and Linux answers those without waiting (`preadv2` with `RWF_NOWAIT`), on the thread that asks. A file system that cannot promise it refuses to, as tmpfs does, so only what needs the disk is handed to a thread. A write has no such door that opens: `pwritev2` with the same flag was refused at every write on btrfs and is not known to tmpfs, on Linux 7.3.
 
 use {
-    super::{failure_from_error, read_outcome, worked, write_once},
+    super::{Promised, failure_from_error, promised, read_outcome, worked, write_once},
     curios_abi::{Answered, Failure, Later, Told},
     std::{
         collections::VecDeque,
@@ -24,12 +26,24 @@ type Found = Option<Box<[u8]>>;
 
 /// A file open, with the operations asked of it that are not over.
 pub struct DiskFile {
-    file: std::fs::File,
+    /// There until this is dropped, which has it closed.
+    open: Option<Open>,
+    /// The reply that comes once the file is closed, until its close takes it.
+    closed: Mutex<Option<Later<std::io::Result<()>>>>,
     queue: Mutex<Queue>,
     writes: Arc<Writes>,
 }
 
-/// How many writes have begun and are not over, among the files of one host.
+/// What a file is until it is closed: itself, and what closing it answers.
+struct Open {
+    file: std::fs::File,
+    closing: Promised<()>,
+}
+
+/// Why a file is there wherever one is asked for.
+const OPEN: &str = "a file is open until the last to hold it lets go";
+
+/// How many writes and closes have begun and are not over, among the files of one host.
 #[derive(Default)]
 pub struct Writes {
     begun: Mutex<usize>,
@@ -40,7 +54,7 @@ pub struct Writes {
 /// Why the lock of a host's count of writes is never poisoned.
 const WRITES: &str = "no thread panics while it counts a write";
 
-/// A write that has begun, over as this is dropped.
+/// A write or a close that has begun, over as this is dropped.
 struct Begun(Arc<Writes>);
 
 impl Drop for Begun {
@@ -54,14 +68,14 @@ impl Drop for Begun {
 }
 
 impl Writes {
-    /// One more write, which has begun.
+    /// One more write or close, which has begun.
     fn begin(self: Arc<Self>) -> Begun {
         *self.begun.lock().expect(WRITES) += 1;
 
         Begun(self)
     }
 
-    /// Wait until every write that has begun is over. None begins meanwhile, since a write begins where its call is looked at, and the run that looks at them is over.
+    /// Wait until every write and every close that has begun is over. None begins meanwhile but the close of a file whose open or read is under way, which has nothing left to write: a write begins where its call is looked at, and a close where a file is let go of, and the run that did either is over.
     fn ended(&self) {
         let begun = self.begun.lock().expect(WRITES);
 
@@ -73,7 +87,7 @@ impl Writes {
     }
 }
 
-/// The wait for the writes a host's files have begun, made as the last to hold this lets go of it: the host, or whoever ran it and asked for this first ([`OsHost::last_writes`](crate::OsHost::last_writes)). So nobody has to remember to wait.
+/// The wait for the writes and the closes a host's files have begun, made as the last to hold this lets go of it: the host, or whoever ran it and asked for this first ([`OsHost::last_writes`](crate::OsHost::last_writes)). So nobody has to remember to wait.
 #[derive(Default)]
 pub struct LastWrites(Arc<Writes>);
 
@@ -104,7 +118,21 @@ const QUEUE: &str = "no thread panics while it holds a file's queue";
 
 impl AsFd for DiskFile {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.file.as_fd()
+        self.file().as_fd()
+    }
+}
+
+/// Have the file closed on a thread, whoever lets go of it last and wherever. The disk may have writes to take back, and a file system a program answers is asked and waited for whether or not the file was written. A system that gives no thread for it has it closed as the work is dropped, on this one.
+impl Drop for DiskFile {
+    fn drop(&mut self) {
+        let Open { file, closing } = self.open.take().expect(OPEN);
+        let begun = Arc::clone(&self.writes).begin();
+
+        closing.kept(move || {
+            let _over_with_this = begun;
+
+            drop(file);
+        });
     }
 }
 
@@ -121,7 +149,7 @@ impl Drop for Standing {
         if self.untaken > 0 {
             // What has no place to go back to, as the kernel's log, hands its bytes over once, to whoever asked.
             let _ = rustix::fs::seek(
-                &self.file.file,
+                self.file.file(),
                 rustix::fs::SeekFrom::Current(-self.untaken),
             );
         }
@@ -187,7 +215,7 @@ impl Standing {
         /// The offset that asks for the file's own place, as a read asks for it.
         const ITS_PLACE: u64 = u64::MAX;
 
-        let file = &self.file.file;
+        let file = self.file.file();
         let mut buffer = vec![0; length];
         let read = rustix::io::preadv2(
             file,
@@ -218,7 +246,7 @@ impl Standing {
     /// Up to `length` bytes from the file's place, waiting for the disk, beside this operation: what it read is nobody's until its call takes it.
     fn read(mut self, length: usize) -> (Self, std::io::Result<Found>) {
         let mut buffer = vec![0; length];
-        let read = (&self.file.file).read(&mut buffer);
+        let read = self.file.file().read(&mut buffer);
         if let Ok(read) = read {
             self.untaken =
                 i64::try_from(read).expect("a buffer in memory has a length the system counts");
@@ -231,7 +259,7 @@ impl Standing {
     fn write(self, bytes: &[u8]) -> std::io::Result<()> {
         let mut left = bytes;
         while !left.is_empty() {
-            let wrote = write_once(|| (&self.file.file).write(left))?;
+            let wrote = write_once(|| self.file.file().write(left))?;
             left = &left[wrote..];
         }
 
@@ -240,13 +268,21 @@ impl Standing {
 }
 
 impl DiskFile {
-    /// `file`, of which nothing has been asked, its writes counted among `writes`.
+    /// `file`, of which nothing has been asked, its writes and its close counted among `writes`.
     pub fn new(file: std::fs::File, writes: Arc<Writes>) -> Self {
+        let (closing, closed) = promised();
+
         Self {
-            file,
+            open: Some(Open { file, closing }),
+            closed: Mutex::new(Some(closed)),
             queue: Mutex::default(),
             writes,
         }
+    }
+
+    /// The file itself.
+    fn file(&self) -> &std::fs::File {
+        &self.open.as_ref().expect(OPEN).file
     }
 
     /// The last place in the queue.
@@ -303,10 +339,19 @@ impl DiskFile {
         })
     }
 
-    /// Close this file once what was asked of it is over. The disk may have writes to take back, and a file system a program answers is asked and waited for whether or not the file was written. A system that gives no thread for it has it closed as the work is dropped, on this one.
+    /// Let go of this file once what was asked of it is over, and answer once it is closed, whoever held it last.
     pub fn close(self: Arc<Self>) -> Later<()> {
-        Later::after(Told::default(), self.stand().first(), |standing| {
-            worked(move || drop(standing)).map(drop)
+        let closed = self
+            .closed
+            .lock()
+            .expect("no thread panics while it holds a file's last reply")
+            .take()
+            .expect("a file is closed once, by what takes it from its handle");
+
+        Later::after(Told::default(), self.stand().first(), move |standing| {
+            drop(standing);
+
+            closed.map(drop)
         })
     }
 }

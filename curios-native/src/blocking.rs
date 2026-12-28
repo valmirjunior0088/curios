@@ -60,23 +60,45 @@ pub fn left<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Lat
     Later::new(LEFT.start(work))
 }
 
+/// Work asked for ahead of there being any, and its reply, which comes once [`Promised::kept`] has run it: for a reply one place hands over and another's work brings.
+pub fn promised<T: Send + 'static>() -> (Promised<T>, Later<io::Result<T>>) {
+    let outcome = Outcome::to_come();
+
+    (
+        Promised(Arc::clone(&outcome)),
+        Later::worked(Blocking(outcome)),
+    )
+}
+
+/// The place of the work [`promised`] is a reply of.
+pub struct Promised<T>(Arc<Mutex<Outcome<T>>>);
+
+impl<T: Send + 'static> Promised<T> {
+    /// Run `work` off the thread that asks, as [`worked`] does: its reply is the one promised, whether or not anybody waits for it.
+    pub fn kept(self, work: impl FnOnce() -> T + Send + 'static) {
+        WORKED.run(delivering(self.0, work));
+    }
+}
+
 /// The job that runs `work`, or is refused, and the future that answers what came of it.
 fn handed<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> (Job, Blocking<T>) {
-    let outcome = Arc::new(Mutex::new(Outcome {
-        value: None,
-        waker: None,
-    }));
-    let delivered = Arc::clone(&outcome);
+    let outcome = Outcome::to_come();
 
-    let job: Job = Box::new(move |thread: io::Result<()>| {
+    (delivering(Arc::clone(&outcome), work), Blocking(outcome))
+}
+
+/// The job that runs `work`, or is refused, and leaves what came of it in `outcome`.
+fn delivering<T: Send + 'static>(
+    outcome: Arc<Mutex<Outcome<T>>>,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Job {
+    Box::new(move |thread: io::Result<()>| {
         let value = thread.map(|()| panic::catch_unwind(AssertUnwindSafe(work)));
-        let mut outcome = delivered.lock().expect(OUTCOME);
+        let mut outcome = outcome.lock().expect(OUTCOME);
         outcome.value = Some(value);
 
         outcome.waker.take()
-    });
-
-    (job, Blocking(outcome))
+    })
 }
 
 /// What a piece of blocking work returns, once it has: private, since dropping it does not end the work, which only the [`Later`] made of it says.
@@ -86,6 +108,16 @@ struct Blocking<T>(Arc<Mutex<Outcome<T>>>);
 struct Outcome<T> {
     value: Option<io::Result<thread::Result<T>>>,
     waker: Option<Waker>,
+}
+
+impl<T> Outcome<T> {
+    /// What nothing has come of yet, and nobody waits for.
+    fn to_come() -> Arc<Mutex<Self>> {
+        Arc::new(Mutex::new(Self {
+            value: None,
+            waker: None,
+        }))
+    }
 }
 
 impl<T> Future for Blocking<T> {

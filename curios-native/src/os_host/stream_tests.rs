@@ -376,6 +376,81 @@ fn a_host_ends_once_the_writes_that_have_begun_have() {
     assert_eq!(std::fs::metadata(&path).unwrap().len(), length as u64);
 }
 
+/// A socket whose close waits, for up to a minute, until its peer, the first of the two, has read what was written to it: what a test holds a file's close by, since a disk that keeps one waiting is not to be had.
+fn lingering() -> (std::net::TcpStream, OwnedFd) {
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let address = listener.local_addr().expect("its address");
+    let mut near = std::net::TcpStream::connect(address).expect("the peer connects");
+    let (peer, _) = listener.accept().expect("its connection");
+
+    near.set_nonblocking(true).expect("its writes do not wait");
+    while near.write(&[0; 1 << 16]).is_ok() {}
+    near.set_nonblocking(false).expect("its close waits");
+    socket2::SockRef::from(&near)
+        .set_linger(Some(std::time::Duration::from_secs(60)))
+        .expect("it lingers");
+
+    (peer, near.into())
+}
+
+/// A file let go of with no close asked, as by a run a panic stopped, is closed on another thread than the one that lets go of it, and waited for with the last writes.
+#[test]
+fn a_file_nobody_closed_is_closed_off_the_thread_that_lets_go_of_it() {
+    let long = std::time::Duration::from_secs(10);
+    let (mut peer, file) = lingering();
+    let host = OsHost::with_args(vec![]);
+    let last_writes = host.last_writes();
+    let file = mint(OsResource::File(Arc::new(DiskFile::new(
+        std::fs::File::from(file),
+        last_writes.counted(),
+    ))));
+
+    let (over, told) = std::sync::mpsc::channel();
+    let host_over = over.clone();
+    std::thread::spawn(move || {
+        drop(file);
+        drop(host);
+        host_over.send(())
+    });
+    assert_eq!(told.recv_timeout(long), Ok(()), "nothing waits for a close");
+
+    std::thread::spawn(move || {
+        drop(last_writes);
+        over.send(())
+    });
+    assert_eq!(
+        told.recv_timeout(std::time::Duration::from_millis(50)),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout),
+        "the file is being closed"
+    );
+    peer.read_to_end(&mut Vec::new()).expect("the peer reads");
+    assert_eq!(told.recv_timeout(long), Ok(()), "the file is closed");
+}
+
+/// A close answers once the file is closed, and not as it is handed to the thread that closes it.
+#[test]
+fn a_close_answers_once_the_file_is_closed() {
+    let (mut peer, file) = lingering();
+    let host = OsHost::with_args(vec![]);
+    let file = mint(OsResource::File(Arc::new(DiskFile::new(
+        std::fs::File::from(file),
+        host.last_writes().counted(),
+    ))));
+
+    let Answered::Later(close) = host.handle_close(file) else {
+        panic!("a close of a file is answered later");
+    };
+    let token = host
+        .later(close.erased())
+        .expect_err("the peer has read nothing");
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(host.handle_ready(vec![token.clone()]).is_empty());
+
+    std::thread::spawn(move || peer.read_to_end(&mut Vec::new()));
+    host.wait(vec![token.clone()]).expect("the wait ends");
+    read::<()>(&host, &token);
+}
+
 /// No reply is given to a run asked to end, though it is there already: the call is left to wait, which is where the run is told, and has its reply after.
 #[test]
 fn a_run_asked_to_end_waits_for_a_reply_that_is_there() {
