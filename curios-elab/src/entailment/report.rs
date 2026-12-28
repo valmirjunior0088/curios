@@ -1172,7 +1172,7 @@ fn untaught(context: &mut Context, decision: &Term) -> Option<Term> {
         .is_ok_and(|reduced| matches!(&*reduced, Subterm::Intrinsic(Intrinsic::Bool(_))));
     let recorded = context.certifier_spelling(decision);
 
-    (!decided && !Context::records_of(&recorded)).then_some(recorded)
+    (!decided && !context.records_of(&recorded)).then_some(recorded)
 }
 
 /// Whether a program is sure to take `values`, what a counterexample gives its atoms: each is an integer, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.

@@ -8,7 +8,7 @@
 //!
 //! # What the machine refuses to see
 //!
-//! The entry gate is [`accelerable`] — no local frees and no metavariables, two bits cached per node — and nothing else: an arm's case equation is no reason to stand aside. Both checkers record an equation only under a spelling that names a local (`curios_analysis::records_case_equation`) and probe one only at a stuck form that names a local, so no equation answers a term the machine takes, and the hosts run it on a closed term wherever the term stands. That is also what gives a closed term one reduct: evaluated by the machine inside an arm and by the recursive strategy outside it, it would reach the same value spelled two ways, and a remembered reduct, or a solution spelled from one, would follow which of the two was asked first. A term that fails the gate takes the ordinary recursive strategy, unchanged.
+//! The entry gate is [`accelerable`] — no local frees and no metavariables, two bits cached per node — and, of its hosts, whether an equation in view may answer the term. The machine reads no equation. Both checkers record one only under a spelling that names a local or a loop, a recursion not shown to end (`curios_analysis::records_case_equation`), and each host runs the machine on a closed term wherever it stands but for one that names a loop while an equation in view speaks of one, which is the recursive strategy's there. Which of the two takes a term follows from the term and the view alone, and that is also what gives a closed term one reduct in a view: evaluated by the machine inside an arm and by the recursive strategy outside it, it would reach the same value spelled two ways, and a remembered reduct, or a solution spelled from one, would follow which of the two was asked first. A term that fails the gate takes the ordinary recursive strategy, unchanged.
 //!
 //! # How the machine differs from the recursive strategy, and why each difference is safe
 //!
@@ -204,12 +204,12 @@ fn remember<H: ClosedHost>(host: &mut H, key: Term, value: Term, demand: Demand)
     }
 }
 
-/// Whether an answer about `term` can be the definition store's alone: it names no local, no metavariable and no universe metavariable. A host may rewrite a level or unwind a solution in place, and reads a local through its scope, so an answer naming none of them is one no change of scope reaches.
+/// Whether an answer about `term` can be the definition store's alone: it names no local, no metavariable and no universe metavariable. A host may rewrite a level or unwind a solution in place, and reads a local through its scope, so an answer naming none of them is one no change of scope reaches, but for one of a term that names a loop, which an arm's equation may answer: a host files such a one apart while an equation in view speaks of a loop.
 pub fn lasting(term: &Term) -> bool {
     !term.has_local_free() && !term.has_metavar() && !term.has_universe_meta()
 }
 
-/// Whether `term` is in the machine's domain: closed, and holding no local free and no metavariable, read off the per-node cached bits in O(1). It is the whole gate, an arm's equations included: see the module documentation.
+/// Whether `term` is in the machine's domain: closed, and holding no local free and no metavariable, read off the per-node cached bits in O(1). It is the gate on the term; what an arm's equation may answer of it is its host's to ask: see the module documentation.
 ///
 /// Closedness is part of the gate and not an assumption about the caller. The machine evaluates by looking a variable up — a definition for a free one, nothing for a local — and an index with no binder is neither: it denotes whatever the depth a reader meets it at gives it, so the machine would have to answer about a term that is not the one it was handed. A term carrying one is refused where a module enters ([`unfinished_of`](crate::unfinished_of)), and this is what keeps that the only place it has to be: declining it here hands it to the host's own reduction, which stops on it as on any variable it cannot resolve, rather than to a walk that would assert.
 pub fn accelerable(term: &Term) -> bool {

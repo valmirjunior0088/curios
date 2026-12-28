@@ -31,10 +31,11 @@ impl<'s> Context<'s> {
     ///
     /// **A universe metavariable in the term does not exclude it.** Reduction is parametric in levels — no rule reads one, `Type u` being a payload and not a scrutinee, and an instantiation substitutes a parameter with whatever level stands in the instance, a metavariable included — so a reduct is the same function of its term whether the metas in it are solved or not, and the in-place rewrites that do change what a level *spells* (defaulting, finalization, an instance pinned to its goal) clear the cache where they happen. Excluding one would remember nothing of a web of universe-polymorphic definitions inside the declaration that instantiates them, whose occurrences all carry that declaration's level metas, and a reduct shared as a graph would be re-derived once per occurrence — the `2^n` the bench's `scrutinee_refinement_measurements` times under `numeric, proved`.
     pub(crate) fn cached_reduced(&mut self, term: &Term) -> Option<Term> {
-        let (reduct, footing) = self
-            .typing
-            .caches
-            .reduction_get(term, self.typing.asking.plain())?;
+        let of_the_scope = self.of_the_scope(term);
+        let (reduct, footing) =
+            self.typing
+                .caches
+                .reduction_get(term, self.typing.asking.plain(), of_the_scope)?;
         let Some(footing) = footing else {
             return Some(reduct);
         };
@@ -78,10 +79,12 @@ impl<'s> Context<'s> {
 
     /// File `result` as the reduct of `term` under the reduction in progress, resting on `footing`.
     fn file_reduct(&mut self, term: Term, result: &Term, footing: Option<Footing>) {
+        let of_the_scope = self.of_the_scope(&term);
         self.typing.caches.reduction_insert(
             term,
             result.clone(),
             self.typing.asking.plain(),
+            of_the_scope,
             footing,
         );
     }
@@ -102,7 +105,7 @@ impl<'s> Context<'s> {
     pub(crate) fn cached_forced(&self, term: &Term) -> Option<Term> {
         self.typing
             .caches
-            .forced_get(term, self.typing.asking.plain())
+            .forced_get(term, self.typing.asking.plain(), self.of_the_scope(term))
     }
 
     /// Record that `term` is forced to `value`: [`Context::reduce`] for the forced demand, of a value that waits on no metavariable.
@@ -110,9 +113,13 @@ impl<'s> Context<'s> {
         let cacheable = term.closed() && !self.any_unsolved([value]);
 
         if cacheable {
-            self.typing
-                .caches
-                .forced_insert(term, value.clone(), self.typing.asking.plain());
+            let of_the_scope = self.of_the_scope(&term);
+            self.typing.caches.forced_insert(
+                term,
+                value.clone(),
+                self.typing.asking.plain(),
+                of_the_scope,
+            );
         }
     }
 
@@ -473,17 +480,42 @@ impl<'s> Context<'s> {
         })
     }
 
+    /// Whether `term` is the scope's: whether an equation in view may answer it, or a part of it. One that names a local is, and one that names a loop while an equation in view speaks of one ([`Context::names_a_loop_in_view`]). What it reduces to is remembered for as long as the equations stand and no longer, and the closed machine, which reads no equation, does not take it. Any other is the declaration's.
+    ///
+    /// The certifier's rule (`Certifier::of_the_scope`), on this checker's equations and its verdicts.
+    pub(crate) fn of_the_scope(&self, term: &Term) -> bool {
+        term.has_local_free() || self.names_a_loop_in_view(term)
+    }
+
+    /// Whether `term` names a loop and an equation in view speaks of one, reading the frame of that equation where both hold.
+    pub(crate) fn names_a_loop_in_view(&self, term: &Term) -> bool {
+        let Some(depth) = self.typing.frames.speaks_of_a_loop() else {
+            return false;
+        };
+        let named = self.names_a_loop(term);
+        if named {
+            self.typing.frames.read_frame(depth);
+        }
+
+        named
+    }
+
+    /// Whether an equation in view speaks of a loop ([`Frames::speaks_of_a_loop`](super::Frames::speaks_of_a_loop)).
+    pub(crate) fn speaks_of_a_loop(&self) -> bool {
+        self.typing.frames.speaks_of_a_loop().is_some()
+    }
+
     /// Whether reduction is plain: it asks the elaborator's conversion nothing ([`Context::plainly`]).
     pub(crate) fn plain(&self) -> bool {
         self.typing.asking.plain()
     }
 
-    /// What a climb of `recursion` found earlier in this declaration, where the caches keep it: it named no local and held no metavariable (`curios_analysis::held_pairs`).
+    /// What a climb of `recursion` found earlier in this declaration, where the caches keep it: it was the declaration's and held no metavariable (`curios_analysis::held_pairs`).
     pub(crate) fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.typing.caches.held_kept(recursion)
     }
 
-    /// Keep what a climb of `recursion`, one naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
+    /// Keep what a climb of `recursion`, one of the declaration's holding no metavariable, found, for as long as the lasting reducts stand.
     pub(crate) fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         self.typing.caches.keep_held(recursion, held);
     }

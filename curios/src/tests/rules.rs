@@ -24,6 +24,7 @@ mod inversion;
 mod irrelevance;
 mod kept_call;
 mod large_elimination;
+mod loop_;
 mod metavariable;
 mod mutation;
 mod nominal;

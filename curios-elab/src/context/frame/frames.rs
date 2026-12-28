@@ -1066,12 +1066,41 @@ impl<'s> Frames<'s> {
 
     /// The entries of `frame` a scan reads, in the order they were registered: no alias, and none withheld or set aside.
     fn shown<'a>(&'a self, frame: &'a Frame) -> impl Iterator<Item = (i64, &'a ScrutineeEntry)> {
+        self.answering(frame).filter(|(_, entry)| !entry.alias)
+    }
+
+    /// The entries of `frame` a probe may be answered by, an alias among them, in the order they were registered: none withheld or set aside.
+    fn answering<'a>(
+        &'a self,
+        frame: &'a Frame,
+    ) -> impl Iterator<Item = (i64, &'a ScrutineeEntry)> {
         frame.refinement_scrutinees.iter().filter(|(_, entry)| {
-            !entry.alias
-                && !entry.withheld
+            !entry.withheld
                 && !self.withholds(frame.depth, entry)
                 && !self.withheld_inside(frame.depth, &entry.key)
         })
+    }
+
+    /// The depth of the innermost frame whose equations in view one that speaks of a loop is among ([`ScrutineeEntry::of_a_loop`]), where one is.
+    ///
+    /// **To ask counts no read.** It is asked of every term reduction looks up, and what it answers is nothing to one that names no loop: counted here, a settlement would rest on each frame in view whatever it reduced. A term it decides something of reads that frame, which its asker counts ([`Frames::read_frame`]).
+    pub fn speaks_of_a_loop(&self) -> Option<usize> {
+        if self.equations_withheld || !self.has_scrutinee_refinements() {
+            return None;
+        }
+        let partly = self.upto.and_then(|(frame, _)| self.frame_at(frame));
+
+        partly
+            .into_iter()
+            .chain(self.registering_in_view())
+            .filter(|frame| frame.refinement_scrutinees.speaks_of_a_loop())
+            .find(|frame| self.answering(frame).any(|(_, entry)| entry.of_a_loop))
+            .map(|frame| frame.depth)
+    }
+
+    /// Count a read of the frame at `depth`, whose equations decided an answer.
+    pub fn read_frame(&self, depth: usize) {
+        self.count(depth);
     }
 
     /// Whether [`Frames::visible_scrutinee_entries`] lists any entry, with none put in order: asked at every stuck form under a live guard.

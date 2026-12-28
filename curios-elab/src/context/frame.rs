@@ -175,6 +175,8 @@ pub struct ScrutineeEntry {
     pub said_by: u64,
     /// The equation the entry spells, numbered among those its frame registers: an arm registers one equation under every spelling it is met by, and a catch-all one for each key it passed. What a view withholds alone while that equation's spelling is settled again ([`Frames::withhold_equation`](super::Frames::withhold_equation)).
     pub equation: usize,
+    /// Whether the equation speaks of a loop: whether one of its spellings or its value names a definition not shown to end (`Context::names_a_loop`). While one that does is in view, a term that names a loop is the scope's (`Context::of_the_scope`).
+    pub of_a_loop: bool,
     /// The key whose failed test the equation is, where a catch-all passed one: a pattern its author wrote, where the equation spells a comparison nobody did. `None` for a scrutinee's case and a guard's. It stands beside the depth of the frame that catch-all is typed in, which a restatement keeps: a dispatch's keys come ahead of those of one nested in it. Reduction reads nothing of either.
     pub passed: Option<(usize, Passed)>,
 }
@@ -192,6 +194,7 @@ impl PartialEq for ScrutineeEntry {
             restates,
             said_by: _,
             equation,
+            of_a_loop,
             passed: _,
         } = self;
 
@@ -203,6 +206,7 @@ impl PartialEq for ScrutineeEntry {
             && *withheld == other.withheld
             && *restates == other.restates
             && *equation == other.equation
+            && *of_a_loop == other.of_a_loop
     }
 }
 
@@ -516,6 +520,8 @@ pub struct Equations {
     entries: Ordered<ScrutineeEntry>,
     /// The place the next key takes.
     next: i64,
+    /// Whether an entry held here was of an equation that speaks of a loop ([`ScrutineeEntry::of_a_loop`]): what spares a view the reading of the entries of a frame that registers none.
+    of_a_loop: bool,
 }
 
 impl fmt::Debug for Equations {
@@ -530,6 +536,7 @@ impl Equations {
             buckets: Persistent::new(),
             entries: Ordered::new(),
             next: 0,
+            of_a_loop: false,
         }
     }
 
@@ -539,6 +546,11 @@ impl Equations {
 
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// Whether an entry held here was of an equation that speaks of a loop.
+    pub fn speaks_of_a_loop(&self) -> bool {
+        self.of_a_loop
     }
 
     /// The entry at `place`.
@@ -564,6 +576,7 @@ impl Equations {
     ///
     /// **One key is one entry within one equation alone.** Two equations spelled alike are two, as the certifier holds them: the later reads the earlier, and one written between them is settled with the earlier in view. An alias under its equation's own spelling adds nothing, and leaves that one standing.
     fn insert(&mut self, entry: ScrutineeEntry) -> i64 {
+        self.of_a_loop |= entry.of_a_loop;
         let held = self
             .candidates(&entry.key)
             .find(|(_, held)| {

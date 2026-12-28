@@ -174,6 +174,25 @@ impl<'s> Context<'s> {
         self.in_hand(filed).map(Some)
     }
 
+    /// Whether the definition `name` is shown to end. One whose verdict waits on a goal is not, nor one that has not finished, which the attempt under way is recorded to need.
+    fn is_shown_to_end(&self, name: &Global) -> bool {
+        let filed = self.filed_totality(name);
+        if filed.is_none() && !self.typing.program.waits(name) {
+            self.reads_entry(name);
+        }
+
+        filed.is_some_and(Totality::is_total)
+    }
+
+    /// Whether `term` names a loop: a definition not shown to end, a recursion of its own or one it is closed over, or one with no verdict yet. No checker unfolds such a recursion, so a term that names one may be stuck though it names no local, and an arm may know what it is ([`curios_analysis::records_case_equation`]). The certifier asks it of its own verdicts.
+    ///
+    /// Read off the names the term is written with: one a solved metavariable stands for is asked of the term with its solution in place.
+    pub(crate) fn names_a_loop(&self, term: &Term) -> bool {
+        term.mentions()
+            .declarations()
+            .any(|name| !self.is_shown_to_end(name))
+    }
+
     /// The totality filed of the definition `name`, where one is: what a report looks for a definition to blame by, and one with none filed is not blamed.
     pub fn filed_totality(&self, name: &Global) -> Option<Totality> {
         self.asks(name, Question::Totality);

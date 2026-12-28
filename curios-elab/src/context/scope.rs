@@ -562,7 +562,7 @@ impl<'s> Context<'s> {
     ///
     /// **From what the arm wrote, in two passes.** Which term an equation is recorded under is read through the others in force ([`Context::recorded_among`]), and each of those is another at the solution, so the first pass asks it of each in turn over those before it, and the second registers them.
     ///
-    /// An instance that names no local is recorded under itself by neither checker. A further spelling that alone names none is withheld by [`Context::withhold_closed_equations`], which a refinement runs next.
+    /// An instance that names neither a local nor a loop is recorded under itself by neither checker. A further spelling that alone names neither is withheld by [`Context::withhold_closed_equations`], which a refinement runs next.
     fn restate_equations(
         &mut self,
         mut standing: Vec<(usize, ScrutineeEntry)>,
@@ -662,6 +662,9 @@ impl<'s> Context<'s> {
             }
             // Each equation restated is one equation in the arm's frame, all its spellings one number, as they were one where it was registered: the view an equation's spelling is settled again in withholds every spelling of it.
             let equation = self.typing.frames.next_equation();
+            let of_a_loop = held
+                .iter()
+                .any(|entry| self.is_of_a_loop([&entry.key], &entry.value));
             for entry in held {
                 let key = match entry.restates {
                     true => entry.key.clone(),
@@ -670,6 +673,7 @@ impl<'s> Context<'s> {
                 self.typing.frames.refine_scrutinee(ScrutineeEntry {
                     key,
                     equation,
+                    of_a_loop,
                     ..entry
                 });
             }
@@ -701,7 +705,9 @@ impl<'s> Context<'s> {
     ) -> Option<(Term, Term)> {
         let same = |this: &Term, that: &Term| at_one_instance(self, this, that).unwrap_or(false);
 
-        recorded_equation(scrutinee, case, stands, same, |_| false)
+        recorded_equation(scrutinee, case, stands, same, |term| {
+            self.names_a_loop(term)
+        })
     }
 
     /// What the newest of `standing` that is on `term` gives it, `standing` being equations as the certifier spells them, the newest last.
@@ -758,7 +764,8 @@ impl<'s> Context<'s> {
         let scrutinee = self.certifier_spelling(scrutinee);
         let same = |this: &Term, that: &Term| at_one_instance(self, this, that).unwrap_or(false);
 
-        recorded_as_written(&scrutinee, value, same, |_| false).then_some(scrutinee)
+        recorded_as_written(&scrutinee, value, same, |term| self.names_a_loop(term))
+            .then_some(scrutinee)
     }
 
     /// Register an equation the arm wrote as `written` under the term it is recorded under instead, a spelling of the certifier's, and beside it under the scrutinee ([`Context::scrutinee_beside`]), an alias, so a settlement reads the first alone. The caller clears the caches first.
@@ -769,8 +776,13 @@ impl<'s> Context<'s> {
         }
 
         let equation = self.typing.frames.next_equation();
-        for (original, alias) in spellings {
-            let key = self.registered_key(key_spelling(self, &original), equation);
+        let spellings = spellings
+            .into_iter()
+            .map(|(original, alias)| (key_spelling(self, &original), original, alias))
+            .collect::<Vec<_>>();
+        let of_a_loop = self.is_of_a_loop(spellings.iter().map(|(key, ..)| key), &value);
+        for (key, original, alias) in spellings {
+            let key = self.registered_key(key, equation);
             self.typing.frames.refine_scrutinee(ScrutineeEntry {
                 key,
                 original,
@@ -781,9 +793,18 @@ impl<'s> Context<'s> {
                 restates: false,
                 said_by: self.typing.frames.innermost_number(),
                 equation,
+                of_a_loop,
                 passed: None,
             });
         }
+    }
+
+    /// Whether an equation met by `keys` and standing for `value` speaks of a loop ([`ScrutineeEntry::of_a_loop`]), each read as the certifier spells it, as a key is already.
+    ///
+    /// **A value counts.** Under `g(n)` held `found`, a guard on `f(g(n))` is spelled `f(found)`, which that equation alone leads to.
+    fn is_of_a_loop<'t>(&self, keys: impl IntoIterator<Item = &'t Term>, value: &Term) -> bool {
+        keys.into_iter().any(|key| self.names_a_loop(key))
+            || self.names_a_loop(&self.certifier_spelling(value))
     }
 
     /// The key `key` is registered under in the innermost frame: the key of an entry of its own equation the frame holds that `key` is one with now ([`at_one_instance`]), so the two are one entry, as they were where a key was its spelling with its levels left out; and `key` where it holds none, a universe error reading as two.
@@ -813,14 +834,14 @@ impl<'s> Context<'s> {
         self.spelled_as_refined(&zonk_solved_term_metas(self, &by_value))
     }
 
-    /// Whether an arm's equation is recorded under `spelling`, one of the certifier's ([`Context::certifier_spelling`]) or one a dispatch of it resolves to: the shared rule (`curios_analysis::records_case_equation`), under which the elaborator records none of a term that names no local.
-    pub(crate) fn records_of(spelling: &Term) -> bool {
-        records_case_equation(spelling, |_| false)
+    /// Whether an arm's equation is recorded under `spelling`, one of the certifier's ([`Context::certifier_spelling`]) or one a dispatch of it resolves to: the shared rule (`curios_analysis::records_case_equation`), asked of this checker's verdicts ([`Context::names_a_loop`]).
+    pub(crate) fn records_of(&self, spelling: &Term) -> bool {
+        records_case_equation(spelling, |term| self.names_a_loop(term))
     }
 
-    /// Withhold, for as long as the current frame stands, every equation in force whose scrutinee names no local as the certifier spells it now ([`Context::certifier_spelling`]).
+    /// Withhold, for as long as the current frame stands, every equation in force whose scrutinee names neither a local nor a loop as the certifier spells it now ([`Context::certifier_spelling`]).
     ///
-    /// **The recording rule, read where the certifier reads it.** No checker records an equation under a spelling that mentions no local (`curios_analysis::records_case_equation`). The certifier restates the equations in force under an arm's solution, so a guard over a variable an arm inside refines to a closed value is, to the certifier, an equation about a closed term, which it does not record; the elaborator's key still names the variable, and left answering it would accept in that arm a proof the certifier refuses. A closed scrutinee computes, so nothing is lost where the arm is one a value reaches: the fact holds by reduction. Where it computes to another case than its guard assumed the arm is dead, and a proof resting on the guard is refused where it is written.
+    /// **The recording rule, read where the certifier reads it.** No checker records an equation under a spelling that names neither (`curios_analysis::records_case_equation`). The certifier restates the equations in force under an arm's solution, so a guard over a variable an arm inside refines to a closed value is, to the certifier, an equation about a term that computes, which it does not record; the elaborator's key still names the variable, and left answering it would accept in that arm a proof the certifier refuses. Such a scrutinee computes, so nothing is lost where the arm is one a value reaches: the fact holds by reduction. Where it computes to another case than its guard assumed the arm is dead, and a proof resting on the guard is refused where it is written.
     fn withhold_closed_equations(&mut self) {
         if !self.typing.frames.has_scrutinee_refinements() {
             return;
@@ -830,7 +851,7 @@ impl<'s> Context<'s> {
             .frames
             .scrutinee_equations()
             .into_iter()
-            .filter(|(_, entry)| !Self::records_of(&self.certifier_spelling(&entry.original)))
+            .filter(|(_, entry)| !self.records_of(&self.certifier_spelling(&entry.original)))
             .collect::<Vec<_>>();
         for (_, entry) in closed {
             self.typing.frames.withhold_scrutinee(entry);
@@ -922,6 +943,7 @@ impl<'s> Context<'s> {
         self.typing.caches.invalidate_for_refinement();
         // One equation under every spelling: the view its spelling is settled again in withholds them all.
         let equation = self.typing.frames.next_equation();
+        let of_a_loop = self.is_of_a_loop(spellings.iter().map(|(key, _)| key), value);
         for (key, original) in spellings {
             let key = self.registered_key(key, equation);
             self.typing.frames.refine_scrutinee(ScrutineeEntry {
@@ -934,6 +956,7 @@ impl<'s> Context<'s> {
                 restates: false,
                 said_by: self.typing.frames.innermost_number(),
                 equation,
+                of_a_loop,
                 passed: None,
             });
         }

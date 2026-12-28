@@ -139,7 +139,7 @@ impl Parted {
 /// An arm around an error, as the report on the error tells it: what [`Error::InArms`] holds of each.
 #[derive(Clone, Debug)]
 pub enum EnclosingArm {
-    /// An arm that is never taken, with the reason. What the arm rests on fails there: a proof resting on its guard, no checker recording an equation under a spelling that mentions no local, and a fact read off an index its scrutinee does not have, a case whose indices clash being checked with none solved.
+    /// An arm that is never taken, with the reason. What the arm rests on fails there: a proof resting on its guard, no checker recording an equation under a spelling that names neither a local nor a recursion not shown to end, and a fact read off an index its scrutinee does not have, a case whose indices clash being checked with none solved.
     Dead(DeadArm),
     /// An arm of several alternatives, whose body is typed once for each, under that one's cases: the alternative the error was raised under, as it is written, which a reader of the body alone could not tell.
     Alternative(String),

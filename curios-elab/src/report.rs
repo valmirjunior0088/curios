@@ -1538,7 +1538,7 @@ fn resting(reporting: &mut Reporting, report: Error) -> Error {
 
 /// The value that says which type `type_` is, as its reader writes it: what the `match` its unfolding stops at takes apart ([`unfolded_with`]), a variable, a field read or a call alike, since an arm on any of the three is known to be of its case. Where that is a `match` of its own, as a mode chosen by a flag is, it is what the innermost takes apart, whose arm says what the others come to.
 ///
-/// `None` for a type that has a former; for one headed by a variable, which no case says anything of, or by a call of a recursion, of which a case settles one step; for one written as the `match` itself, which shows what it takes apart; for a proposition, whose proof need not go by cases; where the value waits on what nothing inferred, or is not its reader's to write; and where no arm of theirs says which type it is: one of a type with no case, or whose cases are private where they stand, and one on a value that names no local, of which an arm records nothing ([`Context::records_of`]).
+/// `None` for a type that has a former; for one headed by a variable, which no case says anything of, or by a call of a recursion, of which a case settles one step; for one written as the `match` itself, which shows what it takes apart; for a proposition, whose proof need not go by cases; where the value waits on what nothing inferred, or is not its reader's to write; and where no arm of theirs says which type it is: one of a type with no case, or whose cases are private where they stand, and one on a value that names neither a local nor a loop, of which an arm records nothing ([`Context::records_of`]).
 fn rests_on(reporting: &mut Reporting, type_: &Term) -> Option<Term> {
     if matches!(&**type_, Subterm::Match(_)) {
         return None;
@@ -1561,7 +1561,7 @@ fn rests_on(reporting: &mut Reporting, type_: &Term) -> Option<Term> {
     {
         return None;
     }
-    if !Context::records_of(&reporting.certifier_spelling(head)) {
+    if !reporting.records_of(&reporting.certifier_spelling(head)) {
         return None;
     }
 

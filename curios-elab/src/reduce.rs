@@ -85,11 +85,11 @@ impl ClosedHost for Context<'_> {
     }
 }
 
-/// `term` as its solutions spell it, where that is a term the closed machine takes and `term` as written is not: closed, and every metavariable it holds solved.
+/// `term` as its solutions spell it, where that is in the closed machine's domain and `term` as written is not: closed, and every metavariable it holds solved.
 ///
 /// **A solved metavariable is not an open one.** A hidden member unification has solved — the `@A` of `/std/Parse/run`, of `/std/Eq` — is spelled as its metavariable until its declaration is zonked, and the certifier is handed the term with the solution in its place. Asked of the term as written, the gate declines every closed claim that leaves a member to inference: the recursive strategy reduces it from the top, the machine run on each closed piece it meets under a memo of its own, and answers by name where the machine answers by value, a constructor over everything it left unentered, which the solver then commits a metavariable to and re-validation types whole.
 ///
-/// **Substituted only where a run or a remembered reduct follows.** A term over a free variable, or over a metavariable left open, is the recursive strategy's as written, and [`solved_through`] tells before anything is substituted, so the walk that writes the solutions in is paid by a term the machine then takes.
+/// **Substituted only where a run or a remembered reduct follows.** A term over a free variable, or over a metavariable left open, is the recursive strategy's as written, and [`solved_through`] tells before anything is substituted, so the walk that writes the solutions in is paid by a term the machine then takes. One an equation in view may answer is the recursive strategy's ([`Context::of_the_scope`]), and is told to be so by the names its solutions write in.
 fn solved_spelling(context: &Context, term: &Term) -> Option<Term> {
     let closed_but_for_solutions =
         term.has_metavar() && !term.has_local_free() && solved_through(context, term);
@@ -183,9 +183,8 @@ impl ReductionDriver for Context<'_> {
 
 /// What the weak-head loop both checkers run asks of the elaborator ([`WeakHeadHost`]).
 impl WeakHeadHost for Context<'_> {
-    /// What names a local, the elaborator recording no equation of any other term (`Context::records_of`).
     fn of_the_scope(&self, term: &Term) -> bool {
-        term.has_local_free()
+        Context::of_the_scope(self, term)
     }
 
     fn enter_level(&mut self) -> Result<(), ReduceError> {
@@ -622,7 +621,7 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     // A closed term takes the machine at the eliminator's demand; the recursive strategy ([`force`]) is for everything the gate declines.
     //
     // The forced value is remembered apart from the reducts ([`Context::remember_forced`]) unless it is a folded recursive spelling. Plain reduction leaves a recursive call folded where forcing unfolds it, so a plain probe served a forced value would answer by whether a forced demand had run first. Without this store the elaborator would re-run the machine for every position that demands the same closed value — checking, conversion and re-validation each paying a `Str` literal's full scan while the certifier replays its memo.
-    if accelerable(&term) {
+    if accelerable(&term) && !context.of_the_scope(&term) {
         // A forced value answers first. A reduct that is no folded spelling is its own forced form and answers too; one that is has nothing to serve, and the machine runs.
         if let Some(cached) = context.cached_forced(&term).or_else(|| {
             context
@@ -659,7 +658,7 @@ pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceEr
 /// The answer is filed in no table: a closed term has one remembered reduct, the machine's.
 pub fn reduce_by_name(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     let term = solved_spelling(context, &term).unwrap_or(term);
-    if weak_head_value(&term) || !accelerable(&term) {
+    if weak_head_value(&term) || !accelerable(&term) || context.of_the_scope(&term) {
         return reduce_forced(context, term);
     }
     context.enter_level()?;
@@ -837,13 +836,13 @@ pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
 ///
 /// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else conversion holds equal to a reduct is the shared rule's to ask ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The entries are asked in one order, newest first, each settled where its turn comes, until one answers or none is left ([`put_to_spellings`]): a settlement is the one cost here, paid for an entry where a probe first reaches it, and which entries an earlier probe settled moves no answer.
 ///
-/// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local but its key's and those the entries in view bring in among them, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
+/// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local but its key's and those the entries in view bring in among them, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must be the scope's itself, as the certifier's must ([`Context::of_the_scope`]): any other term has nothing an arm's equation could be about that reduction would not already have decided.
 ///
 /// **A local inside a metavariable's spine is none the probe bears, solved or not.** The spine names every local in scope where the metavariable was born, so the filter would admit a form that names a local only there for every entry over those locals, and each would be settled for a form the certifier never probes: the metavariable is the unifier's to solve and no reduct of any key, and a form holding it, as `Option(?A)` is compared while a catch-all's `Option/none()` waits for its type argument, is one the certifier is handed only with the solution in its place. So the form is read as the certifier is handed it, its solved metavariables spelled as their solutions — a filled recursive slot as its member's name — and is probed only where it names a local outside an unsolved one's occurrence (`locals_outside_spines`); where a solution lands, its spelling is reduced again, and probed. A form whose locals all stand in the spines of solved ones names none so read, whether or not a metavariable is left in it: `Le(?T)`, which an operator's witness is resolved at, is `Le(Nat)` once its operands have solved `?T`, and is reduced again at every operator under every arm around it.
 ///
 /// **A settlement that records what it asks records the form** whichever entries are in view (`Frames::begin_probes`): one height up the equation that height adds may be in view where none was, and the form is one the reduction asks it of there. A form whose locals stand only in a metavariable's spine is recorded as asked about, where reduction stopped at it ([`refined_written`]), and put to no reduced spelling at any height.
 fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, ReduceError> {
-    if !context.has_scrutinee_refinements() || !value.has_local_free() {
+    if !context.has_scrutinee_refinements() || !context.of_the_scope(value) {
         return Ok(None);
     }
     let recording = context.records_probes();
@@ -853,7 +852,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     profile!(REDUCE_REFINED_REDUCT);
 
     let probe = reduct_spelling(context, value)?;
-    if locals_outside_spines(&probe).is_empty() {
+    if locals_outside_spines(&probe).is_empty() && !context.names_a_loop_in_view(&probe) {
         return Ok(None);
     }
     // The binders the form names that are proofs, which the filter in front of every entry passes over.
@@ -1272,6 +1271,12 @@ fn kept_spelling(
     let Some(added) = context.added_alone(height) else {
         return Ok(None);
     };
+    // The first equation of a loop in view: one height down a form that names a loop was put to no equation, so none was recorded.
+    if added.iter().any(|(_, entry)| entry.of_a_loop)
+        && !context.settling(entry, below, |context| context.speaks_of_a_loop())
+    {
+        return Ok(None);
+    }
     let Some(spelled) = context.spelled_again(entry, below) else {
         return Ok(None);
     };
@@ -1486,7 +1491,7 @@ fn reduce_within(context: &mut Context, term: Term) -> Result<Term, ReduceError>
     }
 
     // A closed term takes the machine: same rules, same counter, machine depth instead of one native frame per element. Stored under the same cache entry a strategy-derived reduct would be.
-    if accelerable(&term) {
+    if accelerable(&term) && !context.of_the_scope(&term) {
         let entry = term.clone();
         let result = reduce_closed(context, term, Demand::Whnf)?;
         context.reduce(entry, &result);

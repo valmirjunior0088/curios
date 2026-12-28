@@ -6,7 +6,7 @@
 //!
 //! **Within it, an answer is what asking again would give, for as long as what it read stands**, as that decision states: how long a table keeps an answer is a cost, and never what a declaration elaborates to. Under [`Caches::wholesale`] every boundary clears every table, and `curios-pipeline`'s `standard::tests` require each declaration of `/std` to elaborate to one term both ways, save those that spend past the default budget so, which are set aside and named.
 //!
-//! **A reduct has one of two lives within it**, as the certifier's memos have them (`curios-cert`'s `memos` module). One whose term and reduct are both [`lasting`] reads nothing a scope holds: no equation is recorded under a spelling that names no local, reduction puts no question to conversion about a term that names none, and such a term names no local definition and no level a rewrite moves. It stands for the declaration, and only a change to what it may have read clears it: a redefinition, and a rollback of a solution it read, which a definition still being elaborated may hold. Every other reduct goes at each boundary of the scope as well.
+//! **A reduct has one of two lives within it**, as the certifier's memos have them (`curios-cert`'s `memos` module). One whose term and reduct are both [`lasting`] and whose term is not the scope's (`Context::of_the_scope`) reads nothing a scope holds: no equation in view answers such a term, reduction puts no question to conversion about it, and it names no local definition and no level a rewrite moves. A term that names a loop is the scope's while an equation in view speaks of one, and is then looked up and filed with the scope's answers alone. It stands for the declaration, and only a change to what it may have read clears it: a redefinition, and a rollback of a solution it read, which a definition still being elaborated may hold. Every other reduct goes at each boundary of the scope as well.
 //!
 //! **A reduct is filed with when it was filed** ([`Filed`]), of either life, so a rollback keeps every reduct filed before its mark ([`Caches::invalidate_for_rollback`]): the rollback unwinds what was committed after the mark — solutions, links among metavariables, level constraints — and undefines nothing, so a reduct filed before it read nothing it unwinds. One taken across a question declined for a commit is filed with its [`Footing`] besides, and answers only until either solver moves; one that waits on an unsolved metavariable its reduction asked for is filed so as well, and answers only until a solution lands. Whether a binder is a proof is read off its type under the solutions in force, and is filed and kept the same way. What the closed machine's runs answered is filed with no such count of its own, so a rollback keeps it whole where no run filed anything since the mark, and none of it where one did.
 //!
@@ -159,7 +159,7 @@ pub struct WriteStamp {
 pub struct Caches {
     /// Reducts that may read the scope, for as long as it stands as it did: every boundary of the scope clears them. [`Caches::begin_declaration`] clears every table where the budget is restored, so every node one holds was built under that budget, a hit on it is free, and nothing charges an insertion; a table that outlived the declaration would carry across an item boundary what the work after finalization reduced — the witness goals retried and the parked ones drained — and whether a declaration could afford its reductions would depend on that.
     ///
-    /// **One table for each of the two reductions**, as the certifier's local-bearing memos have: the first for a judgment's, which may ask the elaborator's conversion at a missed equation and at a one-arm match of a proposition, and the second for plain reduction, which asks nothing (`Context::plainly`). A term's reduct under one is not its reduct under the other.
+    /// **One table for each of the two reductions**, as the certifier's memos of the scope's terms have: the first for a judgment's, which may ask the elaborator's conversion at a missed equation and at a one-arm match of a proposition, and the second for plain reduction, which asks nothing (`Context::plainly`). A term's reduct under one is not its reduct under the other.
     reduction: [HashMap<Term, Filed>; 2],
     /// The reducts that stand for the declaration: a [`lasting`] term's, where its reduct is lasting too. See the module documentation for what clears them.
     lasting: [HashMap<Term, Filed>; 2],
@@ -172,7 +172,7 @@ pub struct Caches {
     reduction_door: [HashMap<u64, Term>; 2],
     /// What the closed machine's runs have answered ([`ClosedMemo`]), one for each of the two reductions as the reducts have: each answer discarded and kept wherever a reduct of its life is.
     closed: [ClosedMemo; 2],
-    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, which name no local and hold no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
+    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, whose name is the declaration's and holds no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
     held: HashMap<RecursionAt, HeldHeads>,
     /// The sort of each type classified since the context was last written to — `sort_of_in`'s own answer, remembered so that a type whose graph shares a field is classified once per node where the walk alone classifies it once per path.
     ///
@@ -399,21 +399,27 @@ impl Caches {
         self.mutation_stamp == stamp.terms && self.universe_mutation_stamp == stamp.universes
     }
 
-    /// The remembered reduct of `term`, as plain reduction took it where `plain` and as a judgment's did otherwise.
+    /// The remembered reduct of `term`, as plain reduction took it where `plain` and as a judgment's did otherwise. One that is the scope's (`Context::of_the_scope`) is looked up among the scope's answers alone, under its own spelling.
     ///
     /// A hit through the second door is served at the asking spelling's levels and sorts, and is declined where the stored spelling's do not map onto them ([`AcrossUniverses`]).
     ///
     /// A spelling holding a term metavariable, and one whose stored reduct holds one, is answered by the exact table alone: a solution can hold a universe metavariable the key holds too, which carrying would move in the key and not in the solution ([`AcrossUniverses`]).
-    pub fn reduction_get(&mut self, term: &Term, plain: bool) -> Option<(Term, Option<Footing>)> {
+    pub fn reduction_get(
+        &mut self,
+        term: &Term,
+        plain: bool,
+        of_the_scope: bool,
+    ) -> Option<(Term, Option<Footing>)> {
         let plain = usize::from(plain);
         let key = self.key(term);
-        if let Some(reduct) = self.lasting[plain]
-            .get(&key)
-            .or_else(|| self.reduction[plain].get(&key))
-        {
+        let lasting = match of_the_scope {
+            true => None,
+            false => self.lasting[plain].get(&key),
+        };
+        if let Some(reduct) = lasting.or_else(|| self.reduction[plain].get(&key)) {
             return Some((reduct.answer.clone(), reduct.footing.clone()));
         }
-        if term.has_local_free() {
+        if of_the_scope {
             return None;
         }
         let hash = term.hash_up_to_universes();
@@ -449,15 +455,17 @@ impl Caches {
         term: Term,
         reduct: Term,
         plain: bool,
+        of_the_scope: bool,
         footing: Option<Footing>,
     ) {
         let plain = usize::from(plain);
         let term = self.key(&term);
-        let (table, door) = match footing.is_none() && lasting(&term) && lasting(&reduct) {
+        let lasts = !of_the_scope && footing.is_none() && lasting(&term) && lasting(&reduct);
+        let (table, door) = match lasts {
             true => (&mut self.lasting[plain], &mut self.lasting_door[plain]),
             false => (&mut self.reduction[plain], &mut self.reduction_door[plain]),
         };
-        if footing.is_none() && !term.has_local_free() {
+        if footing.is_none() && !of_the_scope {
             door.entry(term.hash_up_to_universes())
                 .or_insert_with(|| term.clone());
         }
@@ -483,20 +491,23 @@ impl Caches {
     }
 
     /// What `term` was forced to, as plain reduction forced it where `plain` and as a judgment's did otherwise ([`Caches::forced`]).
-    pub fn forced_get(&self, term: &Term, plain: bool) -> Option<Term> {
+    pub fn forced_get(&self, term: &Term, plain: bool, of_the_scope: bool) -> Option<Term> {
         let plain = usize::from(plain);
         let key = self.key(term);
+        let lasting = match of_the_scope {
+            true => None,
+            false => self.lasting_forced[plain].get(&key),
+        };
 
-        self.lasting_forced[plain]
-            .get(&key)
+        lasting
             .or_else(|| self.forced[plain].get(&key))
             .map(|forced| forced.answer.clone())
     }
 
-    pub fn forced_insert(&mut self, term: Term, value: Term, plain: bool) {
+    pub fn forced_insert(&mut self, term: Term, value: Term, plain: bool, of_the_scope: bool) {
         let plain = usize::from(plain);
         let term = self.key(&term);
-        let table = match lasting(&term) && lasting(&value) {
+        let table = match !of_the_scope && lasting(&term) && lasting(&value) {
             true => &mut self.lasting_forced[plain],
             false => &mut self.forced[plain],
         };
@@ -809,7 +820,7 @@ impl Caches {
         }
     }
 
-    /// A counterfactual refinement was registered: a refinement key can be a `#`-free stuck application of globals, so it can have influenced any entry that may read the scope — the scoped reducts and the elaborations clear wholesale, and the write is stamped. A lasting reduct stays: no equation answers a term that names no local.
+    /// A counterfactual refinement was registered: a refinement key can be a `#`-free stuck application of globals, so it can have influenced any entry that may read the scope — the scoped reducts and the elaborations clear wholesale, and the write is stamped. A lasting reduct stays: it was of a term no equation in view answered, and a term an equation may answer is looked up among the scoped ones alone.
     pub fn invalidate_for_refinement(&mut self) {
         self.note_write();
         self.proofs.clear();
@@ -1036,7 +1047,7 @@ impl Caches {
         self.clear_elaborations();
     }
 
-    /// Level constraints were withdrawn from a scope in which a judgment's reduction put a question to conversion: a reduct taken there may rest on an answer those constraints gave, so the scoped reducts go. A lasting one asked nothing: reduction puts no question to conversion about a term that names no local. No stamp: the withdrawal itself was stamped.
+    /// Level constraints were withdrawn from a scope in which a judgment's reduction put a question to conversion: a reduct taken there may rest on an answer those constraints gave, so the scoped reducts go. A lasting one asked nothing: reduction puts no question to conversion about a term that is not the scope's. No stamp: the withdrawal itself was stamped.
     pub fn invalidate_for_withdrawn_answers(&mut self) {
         self.withdrawals += 1;
         // How many reducts the clear throws away.

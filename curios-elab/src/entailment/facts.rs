@@ -3367,7 +3367,7 @@ fn negation(decision: Lowered) -> Lowered {
 ///
 /// It is the convoy `((b, on, off) => match b | true => on(True/qed()) | false => off(True/qed()) end)(guard, (case) => holds, (case) => fails)`, `on` a function of `Holds(b)` and `off` one of `Holds(Bool/not(b))`.
 ///
-/// **The match is on a variable, never on `guard`.** An arm of a match on `guard` would know its case by the equation the checkers record there, and a term that names no local is recorded none, so a proof written over `d == 0` in a type would stop checking once a call puts a literal for `d`. Here the case is an argument, and what is put for a local of the guard reaches the proof as one.
+/// **The match is on a variable, never on `guard`.** An arm of a match on `guard` would know its case by the equation the checkers record there, and a term that computes is recorded none, so a proof written over `d == 0` in a type would stop checking once a call puts a literal for `d`. Here the case is an argument, and what is put for a local of the guard reaches the proof as one.
 pub fn split(
     context: &mut Context,
     guard: &Term,
