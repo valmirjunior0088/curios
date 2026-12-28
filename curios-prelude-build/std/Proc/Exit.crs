@@ -1,4 +1,4 @@
-use /std/{Byte, Nat, Show, Fmt}
+use /std/{Byte, Nat, Show, Spell, Fmt}
 use /std/ops/{Eql}
 
 --- An exit code, or the signal that ended the child.
@@ -16,6 +16,10 @@ satisfy Eql(Exit) {
 }
 
 satisfy Eql/Lawful(Exit) {
+    ..
+}
+
+satisfy Spell(Exit) {
     ..
 }
 

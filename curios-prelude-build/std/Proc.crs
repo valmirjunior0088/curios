@@ -9,7 +9,7 @@ pub use Child/{let Child}
 -- The pipe a child's output arrives through, and what a wait for the child holds of it.
 mod Pipe
 
-use /std/{Byte, Bytes, Str, List, Option, Path, Io}
+use /std/{Byte, Bytes, Str, List, Option, Path, Io, Spell}
 use /std/ops/{Eql}
 use /std/internal/{Handle, Status, naming, read_to_end}
 
@@ -71,6 +71,10 @@ satisfy Eql(Outcome) {
 }
 
 satisfy Eql/Lawful(Outcome) {
+    ..
+}
+
+satisfy Spell(Outcome) {
     ..
 }
 

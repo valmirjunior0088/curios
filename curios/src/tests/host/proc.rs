@@ -309,7 +309,7 @@ fn run_captures_both_outputs_and_the_exit() {
     );
 }
 
-// Two runs are compared as one value each: alike where the exit and both outputs are, and apart where one output alone differs.
+// Two runs are compared as one value each: alike where the exit and both outputs are, and apart where one output alone differs. Each is spelled as a program would write it, which a test that finds two apart shows.
 #[test]
 fn what_two_runs_left_is_compared_whole() {
     let source = child_program(
@@ -317,7 +317,10 @@ fn what_two_runs_left_is_compared_whole() {
             let first = Proc/run(Proc/of("greet", []), 0x[])!;
             let again = Proc/run(Proc/of("greet", []), 0x[])!;
             let other = Proc/run(Proc/of("warn", []), 0x[])!;
-            Io/Try/pure(Str/join([/std/Bool/to_str(first == again), /std/Bool/to_str(first == other)], " "))
+            Io/Try/pure(Str/join([
+                /std/Bool/to_str(first == again),
+                /std/Bool/to_str(first == other),
+                /std/Spell/spell(other)], " "))
         "#,
     );
 
@@ -329,7 +332,10 @@ fn what_two_runs_left_is_compared_whole() {
         ])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"true false");
+    assert_eq!(
+        String::from_utf8_lossy(&io.output()),
+        "true false Outcome { exit = Exit/exited(0), stdout = 0x[104, 101, 108, 108, 111, 10], stderr = 0x[119, 97, 114, 110, 10] }"
+    );
 }
 
 // `status` wires every stream as the `Proc` says and reports how the child ended; a signal shows as `signaled`, and a program the host cannot find is `not_found` at its own `run`, as an unknown path is to `open`.
