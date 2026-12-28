@@ -129,9 +129,9 @@ fn a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector() {
     assert_eq!(whole.certification().variances(&held()), irrelevant);
 }
 
-/// No budget opens a window on a loop of whose type no value is built. Acceptance is upward closed in the budget ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s third boundary), so what has to be held is the other direction: a budget too small to judge the group refuses it for the budget, rather than finding nothing to refuse.
+/// No budget opens a window on a loop that states no value of its type. Acceptance is upward closed in the budget ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s third boundary), so what has to be held is the other direction: a budget too small to judge the group refuses it for the budget, rather than finding nothing to refuse.
 ///
-/// [`A_LOOP_WITH_NO_VALUE`] is `rec bad : Absurd = bad`, refused for the value it is asked for. Every budget from one step up must refuse it, and the largest must refuse it by the rule rather than by the budget.
+/// [`A_LOOP_WITH_NO_VALUE`] is `rec bad : Absurd = bad`, refused for the value it does not state. Every budget from one step up must refuse it, and the largest must refuse it by the rule rather than by the budget.
 #[test]
 fn no_budget_accepts_a_loop_at_a_type_with_no_value() {
     let mut by_the_rule = 0;

@@ -390,7 +390,7 @@ let /in_a_test : #NatType =
 (/spin(())).0
 "#;
 
-// Nothing is asked of the positions: the loop answers a type of which no value is built, and is what is refused. `curios`'s `tests::rules::totality_partiality` puts the positions a program writes to both checkers under this name.
+// Nothing is asked of the positions: the loop answers a type that has no value and states none, and is what is refused. `curios`'s `tests::rules::totality_partiality` puts the positions a program writes to both checkers under this name.
 #[test]
 fn a_proof_of_a_falsehood_read_off_a_loop_is_refused_at_the_loop_wherever_it_stands() {
     let verdicts = core_text_refusals(&fill!(

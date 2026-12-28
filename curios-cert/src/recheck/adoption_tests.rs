@@ -348,7 +348,7 @@ let /loop: #{node = InductType} /Absurd() =
 
 /// A unit mounted by a `Certification` no walk filed admits a looping proof of an empty proposition: the mounted record is believed, without the walk that would refuse the unit.
 ///
-/// `loop : Absurd = loop` answers a type of which no value is built, so the walk over its unit refuses it, which the control holds. Mounted by a record that files it `Unfounded`, as a walk files a loop it accepts, nothing judges it again: `Globals::mount` stands a scope entry at its type.
+/// `loop : Absurd = loop` states no value of the type it answers, which has none, so the walk over its unit refuses it, which the control holds. Mounted by a record that files it `Unfounded`, as a walk files a loop it accepts, nothing judges it again: `Globals::mount` stands a scope entry at its type.
 ///
 /// The input is forged, and answers for every name the unit holds, `Absurd`'s vectors among them, as a walk's record does, so this names what the boundary's ground, that a scope entry was judged by the walk that built it, does not itself check: nothing in the record (no digest, no checksum) is consulted to tell a forged one from one a walk filed. A stored unit's slot is guarded by the compiler digest and the verified read-set, which bind the record to this compiler over these inputs, not to a walk having concluded it.
 #[test]

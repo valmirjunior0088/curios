@@ -101,7 +101,7 @@ pub fn check_definition(
 
 /// Check a `foreign` declaration: what a call of it takes and what it answers are types, at every assignment of the sorts it leaves open.
 ///
-/// **That a call answers a description is no question.** The type is made of the two halves with the `Io` put on ([`Foreign::type_`]), so no declaration without a body says otherwise, and one at any such type proves nothing: `Io` has a value at every type, which is what the search for a value takes as given (`witness`).
+/// **That a call answers a description is no question.** The type is made of the two halves with the `Io` put on ([`Foreign::type_`]), so no declaration without a body says otherwise, and one at any such type proves nothing: `Io` has a value at every type, which is what a carrier an inhabitant rests on is taken for (`check_inhabitant`).
 pub fn check_foreign(certifier: &mut Certifier, foreign: &Foreign) -> Result<(), Error> {
     let type_ = foreign.type_();
 
