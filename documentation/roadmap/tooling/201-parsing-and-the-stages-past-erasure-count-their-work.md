@@ -17,6 +17,7 @@
 ## Open
 
 - Whether a count of arena reads repeats from run to run, where an optimizer's order follows a map's.
+- Whether a stage's count takes in what the stage keeps beside the arena. A count of the arena's reads sees a pass that reads the module again, as an analysis that takes a round for each link of a chain of calls does, and is blind to one whose work is over tables of its own: an analysis of what each function hands on (`curios-anf/src/summary.rs`) that found what a closure does anew for each value the closure is handed to would cost the cube of a function's width, and read no block more.
 - Whether the parser's count is of the characters it reads, or of the places its primitives stand at.
 - Whether each count is a tally of its own, or one count of the reads of every representation.
 
