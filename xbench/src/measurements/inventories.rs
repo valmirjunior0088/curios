@@ -303,7 +303,7 @@ pub fn definition_variance_inventory() {
             .flat_map(|root| root.core().items.iter().map(move |item| (root, item)));
         for (root, item) in filed {
             let (name, context) = match item {
-                Item::Let(definition) => (definition.name, &definition.universe_context),
+                Item::Def(definition) => (definition.name, &definition.universe_context),
                 Item::Foreign(foreign) => (foreign.name, &foreign.universe_context),
                 Item::Rec(_) | Item::Nominal(_) => {
                     recursive += item

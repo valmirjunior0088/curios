@@ -438,7 +438,7 @@ impl Census<'_> {
             .filter(|(ours, theirs)| ours != theirs)
             .collect::<BTreeMap<_, _>>();
         rename_witnesses(
-            lowering.items.iter_mut().flat_map(FlatItem::lets_mut),
+            lowering.items.iter_mut().flat_map(FlatItem::defs_mut),
             &mut shared.minted.borrow_mut(),
             &mut shared.imports.borrow_mut(),
             &renames,

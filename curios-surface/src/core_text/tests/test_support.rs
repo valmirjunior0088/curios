@@ -51,7 +51,7 @@ pub fn module(declaration: InductDecl, beside: Vec<Definition>) -> Definitions {
     .chain(
         beside
             .into_iter()
-            .map(|definition| Item::Let(Box::new(definition))),
+            .map(|definition| Item::Def(Box::new(definition))),
     )
     .collect::<Vec<_>>();
 

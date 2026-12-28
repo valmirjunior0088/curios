@@ -107,7 +107,7 @@ impl<'a> Zonk<'a> {
 
     fn zonk_item(&self, item: &Item) -> Result<Item, Error> {
         match item {
-            Item::Let(def) => Ok(Item::Let(Box::new(self.zonk_definition(def)?))),
+            Item::Def(def) => Ok(Item::Def(Box::new(self.zonk_definition(def)?))),
             Item::Foreign(foreign) => {
                 let type_ = self.zonk_term(&foreign.type_())?;
 
@@ -904,7 +904,7 @@ pub fn goals_written(item: &Item<Lowered>) -> BTreeMap<MetavarId, Global> {
     let definitions = item
         .definitions()
         .into_iter()
-        .map(|definition| (definition.name, Item::Let(Box::new(definition))));
+        .map(|definition| (definition.name, Item::Def(Box::new(definition))));
     let entries = item.nominals().into_iter().map(|(name, nominal)| {
         let entry = Nominals::new(vec![(*name, nominal.clone())]);
 

@@ -57,14 +57,14 @@ impl PartialEq for TopMod {
 #[curios_archive::archived]
 pub enum GroupItem {
     Mod(Label),
-    Let(Label),
+    Def(Label),
     Both(Label),
 }
 
 impl GroupItem {
     pub fn label(&self) -> &Label {
         match self {
-            GroupItem::Mod(label) | GroupItem::Let(label) | GroupItem::Both(label) => label,
+            GroupItem::Mod(label) | GroupItem::Def(label) | GroupItem::Both(label) => label,
         }
     }
 }
@@ -79,7 +79,7 @@ impl TopUse {
         if let UseGroup::Named(items) = &mut self.group {
             for item in items {
                 match item {
-                    GroupItem::Mod(label) | GroupItem::Let(label) | GroupItem::Both(label) => {
+                    GroupItem::Mod(label) | GroupItem::Def(label) | GroupItem::Both(label) => {
                         label.rebase(source)
                     }
                 }
@@ -114,7 +114,7 @@ impl PartialEq for TopUse {
 
 /// A top-level `let`, in Curios/Core a member of a group of them too: a plain label, never a destructuring pattern, and a signature whose type annotation the parser makes mandatory at top level.
 #[derive(Debug, Clone, PartialEq)]
-pub struct TopLet<D: Dialect = Program> {
+pub struct TopDef<D: Dialect = Program> {
     pub doc: Option<Doc>,
     pub core: D::Head,
     pub vis_pub: bool,
@@ -303,7 +303,7 @@ pub struct TopTest<D: Dialect = Program> {
 pub enum TopItem {
     Mod(TopMod),
     Use(TopUse),
-    Let(TopLet),
+    Def(TopDef),
     Induct(TopInduct),
     Struct(TopStruct),
     Concept(TopConcept),
@@ -418,7 +418,7 @@ fn broken_within(item: &TopItem, errors: &mut Vec<ParserError>) {
         }),
         TopItem::Mod(TopMod { module: None, .. })
         | TopItem::Use(_)
-        | TopItem::Let(_)
+        | TopItem::Def(_)
         | TopItem::Induct(_)
         | TopItem::Struct(_)
         | TopItem::Concept(_)

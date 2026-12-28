@@ -282,7 +282,7 @@ fn a_file_reads_its_items_and_its_entry() {
         .items
         .iter()
         .map(|item| match item {
-            CoreItem::Let(definition) => format!("def {}", definition.label),
+            CoreItem::Def(definition) => format!("def {}", definition.label),
             CoreItem::Induct(family) => format!("induct {}", family.label),
             CoreItem::Struct(record) => format!("struct {}", record.label),
             CoreItem::Concept(concept) => format!("concept {}", concept.label),
@@ -301,7 +301,7 @@ fn a_file_reads_its_items_and_its_entry() {
             "foreign host_echo",
         ]
     );
-    let CoreItem::Let(read) = &file.items[1] else {
+    let CoreItem::Def(read) = &file.items[1] else {
         panic!("expected a definition")
     };
     let fields = read
@@ -336,7 +336,7 @@ fn a_declaration_of_core_text_is_named_absolutely() {
     let file = "#{kind = Witness}\ndef /witness~/Show(Nat) : /Show(Nat) = x;\n"
         .parse::<CoreFile>()
         .unwrap();
-    let CoreItem::Let(definition) = &file.items[0] else {
+    let CoreItem::Def(definition) = &file.items[0] else {
         panic!("expected a definition")
     };
     assert!(matches!(definition.core.name, Global::Witness(_)));

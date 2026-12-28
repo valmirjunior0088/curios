@@ -572,7 +572,7 @@ impl<'s> Context<'s> {
             self.update_concept(name, concept.clone());
         }
         match &published.item {
-            Item::Let(definition) => {
+            Item::Def(definition) => {
                 let name = definition.name;
                 self.redeclare(&name, &definition.type_);
                 self.define_published(
@@ -723,7 +723,7 @@ impl<'s> Context<'s> {
         }
         // An elaboration assumes each name before it publishes it, which publishing replaces: a definition, or a former as its entry makes it.
         let types = match item {
-            Item::Let(definition) => vec![(definition.name, definition.type_.clone())],
+            Item::Def(definition) => vec![(definition.name, definition.type_.clone())],
             Item::Rec(rec) => rec
                 .exports()
                 .iter()
@@ -787,7 +787,7 @@ impl<'s> Context<'s> {
     /// Enter each witness `item` declares at its key, where nothing here elaborated its signature: at the signature `item` holds, which publishing replaces with the one consed.
     fn register_witnesses(&mut self, item: &Item) {
         let witnesses = match item {
-            Item::Let(definition) => vec![(
+            Item::Def(definition) => vec![(
                 definition.name,
                 definition.universe_context.clone(),
                 definition.type_.clone(),
@@ -845,7 +845,7 @@ impl<'s> Context<'s> {
                     }
                 }
             }
-            Item::Let(_) | Item::Nominal(_) | Item::Foreign(_) => {}
+            Item::Def(_) | Item::Nominal(_) | Item::Foreign(_) => {}
         }
     }
 

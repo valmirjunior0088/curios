@@ -30,7 +30,7 @@ fn a_broken_item_is_skipped_to_the_next_item() {
         "{}",
         first.error.report().message()
     );
-    assert!(matches!(second, TopItem::Let(_)));
+    assert!(matches!(second, TopItem::Def(_)));
 }
 
 /// A line that begins with no head word is skipped without a word: it is part of the broken text, and the next that does is where the loop resumes.
@@ -45,7 +45,7 @@ fn a_line_that_begins_no_item_is_skipped_silently() {
         broken(first).text(),
         "pub def a : Nat = ;\nnot an item\n  neither this\n"
     );
-    assert!(matches!(second, TopItem::Let(_)));
+    assert!(matches!(second, TopItem::Def(_)));
 }
 
 /// What each of `items` declares, a broken one marked and an inline module followed by its own.
@@ -53,7 +53,7 @@ fn declared_by(items: &[TopItem]) -> Vec<String> {
     items
         .iter()
         .map(|item| match item {
-            TopItem::Let(definition) => definition.label.as_str().to_string(),
+            TopItem::Def(definition) => definition.label.as_str().to_string(),
             TopItem::Struct(structure) => structure.label.as_str().to_string(),
             TopItem::Witness(_) => "a witness".to_string(),
             TopItem::Broken(broken) => match &broken.declares {
@@ -227,9 +227,9 @@ fn an_uncommitted_failure_still_ends_the_loop() {
 
 #[test]
 fn a_broken_item_names_what_its_head_declared() {
-    let by_let = items("pub def broken : Nat = ;\n");
+    let by_def = items("pub def broken : Nat = ;\n");
     assert_eq!(
-        broken(&by_let[0])
+        broken(&by_def[0])
             .declares
             .as_ref()
             .map(|label| label.as_str()),
@@ -579,7 +579,7 @@ fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
         let [first, second, third] = items.as_slice() else {
             panic!("three items, got {items:?}");
         };
-        assert!(matches!(first, TopItem::Let(_)));
+        assert!(matches!(first, TopItem::Def(_)));
         let second = broken(second);
         assert_eq!(second.text(), failing);
         assert!(
@@ -591,7 +591,7 @@ fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
             second.declares.as_ref().map(|label| label.as_str()),
             Some("b")
         );
-        assert!(matches!(third, TopItem::Let(_)));
+        assert!(matches!(third, TopItem::Def(_)));
     }
 }
 
@@ -763,7 +763,7 @@ fn a_tail_that_opens_as_a_private_item_does_is_still_a_tail() {
             .unwrap_or_else(|error| panic!("{tail}\n{}", error.report().render()));
 
         assert!(
-            matches!(program.module.items.as_slice(), [TopItem::Let(_)]),
+            matches!(program.module.items.as_slice(), [TopItem::Def(_)]),
             "{tail}"
         );
     }
@@ -791,7 +791,7 @@ fn a_private_concept_broken_past_its_label_costs_one_item() {
         first.declares.as_ref().map(|label| label.as_str()),
         Some("Shape")
     );
-    assert!(matches!(second, TopItem::Let(_)));
+    assert!(matches!(second, TopItem::Def(_)));
 }
 
 /// `concept` stays a contextual word: a program whose tail calls a function of that name holds no broken concept.
@@ -803,6 +803,6 @@ fn a_tail_that_calls_a_function_named_concept_is_still_a_tail() {
 
     assert!(matches!(
         entrypoint.module.items.as_slice(),
-        [TopItem::Let(_)]
+        [TopItem::Def(_)]
     ));
 }

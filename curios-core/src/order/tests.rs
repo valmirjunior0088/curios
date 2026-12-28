@@ -6,7 +6,7 @@ fn authored(name: &str) -> Global {
 
 /// `name`, whose body mentions each of `mentioned`.
 fn reading(name: &str, mentioned: &[&str]) -> Item {
-    Item::Let(Box::new(Definition {
+    Item::Def(Box::new(Definition {
         name: authored(name),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),

@@ -3,10 +3,10 @@
 use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 
 #[test]
-fn top_let_without_pub() {
+fn def_without_pub() {
     assert_eq!(
         "def x : Type = Type;".parse::<Module>().unwrap().items,
-        vec![TopItem::Let(TopLet {
+        vec![TopItem::Def(TopDef {
             core: (),
             doc: None,
             vis_pub: false,
@@ -20,10 +20,10 @@ fn top_let_without_pub() {
 }
 
 #[test]
-fn top_let_with_pub() {
+fn def_with_pub() {
     assert_eq!(
         "pub def x : Type = Type;".parse::<Module>().unwrap().items,
-        vec![TopItem::Let(TopLet {
+        vec![TopItem::Def(TopDef {
             core: (),
             doc: None,
             vis_pub: true,
@@ -169,7 +169,7 @@ fn every_declaration_label_spans_its_word_alone() {
         .items
         .iter()
         .map(|item| match item {
-            TopItem::Let(definition) => crate::parse::test_support::spelled(&definition.label),
+            TopItem::Def(definition) => crate::parse::test_support::spelled(&definition.label),
             TopItem::Mod(item) => crate::parse::test_support::spelled(&item.label),
             TopItem::Induct(family) => crate::parse::test_support::spelled(&family.label),
             TopItem::Struct(structure) => crate::parse::test_support::spelled(&structure.label),

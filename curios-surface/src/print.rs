@@ -21,7 +21,7 @@ use {
         MatchPatternField, MatrixArm, Name, NatLiteral, Nested, NumLit, Operand, Pattern,
         PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit,
         StructField, StructLit, StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term,
-        TopCase, TopConcept, TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest,
+        TopCase, TopConcept, TopDef, TopForeign, TopInduct, TopItem, TopMod, TopStruct, TopTest,
         TopUse, TopWitness, Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup,
         VariantPattern, WitnessField, intrinsic_form, intrinsic_path,
     },
@@ -781,7 +781,7 @@ fn print_pub(vis_pub: bool) -> Printer {
 fn print_group_item(item: &GroupItem) -> String {
     match item {
         GroupItem::Mod(s) => format!("{} {s}", Keyword::Mod.spelling()),
-        GroupItem::Let(s) => format!("{} {s}", Keyword::Def.spelling()),
+        GroupItem::Def(s) => format!("{} {s}", Keyword::Def.spelling()),
         GroupItem::Both(s) => s.to_string(),
     }
 }
@@ -1650,7 +1650,7 @@ impl<D: Layout> TreePrinter<D> {
     }
 
     /// A `def` without the `;` it owes.
-    fn let_member(self, item: TopLet<D>) -> Printer {
+    fn def_member(self, item: TopDef<D>) -> Printer {
         flat([
             print_doc(item.doc),
             D::headed(
@@ -1666,8 +1666,8 @@ impl<D: Layout> TreePrinter<D> {
         ])
     }
 
-    fn top_let(self, item: TopLet<D>) -> Printer {
-        flat([self.let_member(item), indent(ends()), pure(";")])
+    fn top_def(self, item: TopDef<D>) -> Printer {
+        flat([self.def_member(item), indent(ends()), pure(";")])
     }
 
     fn core_foreign(self, item: CoreForeign<D>) -> Printer {
@@ -2216,7 +2216,7 @@ impl<D: CoreWritten> TreePrinter<D> {
     /// One declaration of Curios/Core, closed as a program's is: a `let` by its `;` and a family by its `end`.
     fn core_item(self, item: CoreItem<D>) -> Printer {
         match item {
-            CoreItem::Let(item) => self.top_let(item),
+            CoreItem::Def(item) => self.top_def(item),
             CoreItem::Induct(item) => self.top_induct(item),
             CoreItem::Struct(item) => self.top_struct(item),
             CoreItem::Concept(item) => self.top_concept(item),
@@ -2601,7 +2601,7 @@ pub fn print_top_item(item: &TopItem, flat_match: FlatMatch, sys: &'static str) 
     match item {
         TopItem::Mod(m) => print_top_mod(m, flat_match, sys),
         TopItem::Use(u) => print_top_use(u.clone()),
-        TopItem::Let(l) => printer.top_let(l.clone()),
+        TopItem::Def(l) => printer.top_def(l.clone()),
         TopItem::Induct(i) => printer.top_induct(i.clone()),
         TopItem::Struct(s) => printer.top_struct(s.clone()),
         TopItem::Concept(c) => printer.top_concept(c.clone()),
@@ -2618,7 +2618,7 @@ pub fn print_top_item(item: &TopItem, flat_match: FlatMatch, sys: &'static str) 
 // What a page shows of a declaration: everything before its body, printed from the same tree and by the same printers the formatter uses, so a signature on a page is the signature in the file. Each takes a reference and clones what it prints, since the printers consume what they are handed and a record is built beside the tree rather than from it; and each that prints a term takes the root its intrinsics are written under.
 
 /// The head of a `def`: its visibility, name and signature, without the body.
-pub fn print_let_head(item: &TopLet, sys: &'static str) -> Printer {
+pub fn print_def_head(item: &TopDef, sys: &'static str) -> Printer {
     let printer = program(FlatMatch::DEFAULT, sys);
     let signature = match &item.signature {
         LetSignature::Name {

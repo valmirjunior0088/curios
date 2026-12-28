@@ -2265,7 +2265,7 @@ fn elaborated(source: &str, text: &str) -> Result<(), String> {
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Let(definition) if definition.name == byte => Some(definition.body.clone()),
+            Item::Def(definition) if definition.name == byte => Some(definition.body.clone()),
             _ => None,
         })
         .expect("the text writes the byte row");
@@ -2273,7 +2273,7 @@ fn elaborated(source: &str, text: &str) -> Result<(), String> {
     let mut placed = false;
     let typechecked = typecheck_edited_with_prelude(&Judging::default(), &entrypoint, |program| {
         for item in program.definitions.items.iter_mut() {
-            if let Item::Let(definition) = item
+            if let Item::Def(definition) = item
                 && definition.name == byte
             {
                 definition.body = embed(&body);

@@ -155,7 +155,7 @@ fn parse_witness_item() {
 #[test]
 fn use_parameter_forms() {
     // Two anonymous `use` Π-binders, alongside `@` and plain binders.
-    let TopItem::Let(definition) =
+    let TopItem::Def(definition) =
         &"pub def f(@A : Type, use Show(A), use Equal(A), x : A) -> A => x; u"
             .parse::<Entrypoint>()
             .unwrap()

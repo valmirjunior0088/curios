@@ -13,7 +13,7 @@ use {
 fn a_proofs_body_is_withheld_from_erasures_reader() {
     let p = fresh(Some("P"));
     let proof = fresh(Some("p"));
-    let curios_core::Item::Let(lemma) = definition(
+    let curios_core::Item::Def(lemma) = definition(
         "lemma",
         curios_core::Term::func_type(
             [
@@ -34,7 +34,7 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
     };
     let unit = module(
         vec![
-            curios_core::Item::Let(Box::new(curios_core::Definition {
+            curios_core::Item::Def(Box::new(curios_core::Definition {
                 proof: true,
                 ..*lemma
             })),

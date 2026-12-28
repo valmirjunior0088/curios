@@ -62,7 +62,7 @@ pub enum Head {
     },
     /// A `use`, whole: it is the scope the declarations after it are lowered in.
     Use(TopUse),
-    Let(Labelled),
+    Def(Labelled),
     Induct(Family),
     Struct(Nominal),
     Concept(Interface),
@@ -206,7 +206,7 @@ impl Headed {
                 }
             }
             Head::Use(use_item) => use_item.rebase(source),
-            Head::Let(let_) => let_.label.rebase(source),
+            Head::Def(def) => def.label.rebase(source),
             Head::Induct(family) => {
                 family.label.rebase(source);
                 family.cases.iter_mut().for_each(|case| case.rebase(source));
@@ -252,7 +252,7 @@ impl Head {
                 ..
             } if lost.members => Some(("", label)),
             Head::Use(_)
-            | Head::Let(_)
+            | Head::Def(_)
             | Head::Struct(_)
             | Head::Witness
             | Head::Foreign(_)
@@ -274,9 +274,9 @@ impl Head {
                     .map(|module| recurse(|| Headed::of(module)).into()),
             },
             TopItem::Use(use_item) => Head::Use(use_item.clone()),
-            TopItem::Let(let_) => Head::Let(Labelled {
-                label: let_.label.clone(),
-                vis_pub: let_.vis_pub,
+            TopItem::Def(def) => Head::Def(Labelled {
+                label: def.label.clone(),
+                vis_pub: def.vis_pub,
             }),
             TopItem::Induct(induct) => Head::Induct(Family {
                 label: induct.label.clone(),

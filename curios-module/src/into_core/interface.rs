@@ -1384,7 +1384,7 @@ fn supposed(
 ) -> &'static [Ns] {
     let asked: &[Ns] = match item {
         GroupItem::Mod(_) => &[Ns::Module],
-        GroupItem::Let(_) => &[Ns::Binding],
+        GroupItem::Def(_) => &[Ns::Binding],
         GroupItem::Both(_) => &[Ns::Module, Ns::Binding],
     };
     let label = item.label().as_str();
@@ -1448,7 +1448,7 @@ fn resolvable(
                             out.push((Ns::Module, label.to_string(), entry.target));
                         }
                     }
-                    GroupItem::Let(label) => {
+                    GroupItem::Def(label) => {
                         if let Some(entry) = interface.bindings.get(label.as_str()) {
                             out.push((Ns::Binding, label.to_string(), entry.target));
                         }
@@ -1550,7 +1550,7 @@ fn classify_dead(
                 for item in items {
                     let (label, in_module, in_binding) = match item {
                         GroupItem::Mod(label) => (label, true, false),
-                        GroupItem::Let(label) => (label, false, true),
+                        GroupItem::Def(label) => (label, false, true),
                         GroupItem::Both(label) => (label, true, true),
                     };
 
@@ -1569,7 +1569,7 @@ fn classify_dead(
                             module_held || interface.bindings.contains_key(label.as_str())
                         }
                         GroupItem::Mod(_) => module_ok,
-                        GroupItem::Let(_) => binding_ok,
+                        GroupItem::Def(_) => binding_ok,
                     };
 
                     if !resolved && supposed(public, table, &provider, item).is_empty() {
@@ -1577,7 +1577,7 @@ fn classify_dead(
                         let cyclic = cycles(public, table, reach, pub_uses, &provider, ns, label);
                         let sought = match item {
                             GroupItem::Mod(_) => curios_core::Sought::Module,
-                            GroupItem::Let(_) => curios_core::Sought::Binding,
+                            GroupItem::Def(_) => curios_core::Sought::Binding,
                             GroupItem::Both(_) => curios_core::Sought::Either,
                         };
                         let error = match (unnameable, cyclic) {
@@ -1664,7 +1664,7 @@ fn producer(
             UseGroup::Glob => true,
             UseGroup::Named(items) => items.iter().any(|item| match item {
                 GroupItem::Mod(l) => matches!(ns, Ns::Module) && l == label,
-                GroupItem::Let(l) => matches!(ns, Ns::Binding) && l == label,
+                GroupItem::Def(l) => matches!(ns, Ns::Binding) && l == label,
                 GroupItem::Both(l) => l == label,
             }),
         };

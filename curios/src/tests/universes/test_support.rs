@@ -174,7 +174,7 @@ pub fn definition_variances(source: &str) -> BTreeMap<String, String> {
             .flat_map(|item| {
                 let defined = item.definitions().into_iter().map(|definition| {
                     (
-                        Item::Let(Box::new(definition.clone())).describe(),
+                        Item::Def(Box::new(definition.clone())).describe(),
                         definition.name,
                         definition.universe_context,
                     )

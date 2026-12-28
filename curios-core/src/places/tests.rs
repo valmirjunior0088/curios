@@ -28,7 +28,7 @@ fn definitions(items: Vec<Item>) -> Definitions {
 #[test]
 fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
     let definitions = definitions(vec![
-        Item::Let(Box::new(definition("first"))),
+        Item::Def(Box::new(definition("first"))),
         Item::Rec(RecItem::new(vec![
             (fresh(None), definition("even")),
             (fresh(None), definition("odd")),
@@ -61,7 +61,7 @@ fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
 fn a_place_reads_the_definition_or_the_group_its_item_is() {
     let name = |name: &str| Global::Authored(Qualifier::from([name]));
     let definitions = definitions(vec![
-        Item::Let(Box::new(definition("first"))),
+        Item::Def(Box::new(definition("first"))),
         Item::Rec(RecItem::new(vec![
             (fresh(None), definition("even")),
             (fresh(None), definition("odd")),
@@ -85,7 +85,7 @@ fn a_place_reads_the_definition_or_the_group_its_item_is() {
 #[test]
 fn an_item_alone_holds_its_names_where_a_module_of_it_alone_does() {
     let items = [
-        Item::Let(Box::new(definition("first"))),
+        Item::Def(Box::new(definition("first"))),
         Item::Rec(RecItem::new(vec![
             (fresh(None), definition("even")),
             (fresh(None), definition("odd")),
@@ -108,7 +108,7 @@ fn an_item_alone_holds_its_names_where_a_module_of_it_alone_does() {
 #[should_panic(expected = "a module declares one name twice")]
 fn a_module_declaring_a_name_twice_has_no_places() {
     Places::of(&definitions(vec![
-        Item::Let(Box::new(definition("twice"))),
+        Item::Def(Box::new(definition("twice"))),
         Item::Rec(RecItem::new(vec![
             (fresh(None), definition("other")),
             (fresh(None), definition("twice")),
@@ -121,9 +121,9 @@ fn a_module_declaring_a_name_twice_has_no_places() {
 fn a_version_keeps_the_places_of_what_it_did_not_change() {
     let name = |name: &str| Global::Authored(Qualifier::from([name]));
     let definitions = definitions(vec![
-        Item::Let(Box::new(definition("first"))),
-        Item::Let(Box::new(definition("second"))),
-        Item::Let(Box::new(definition("third"))),
+        Item::Def(Box::new(definition("first"))),
+        Item::Def(Box::new(definition("second"))),
+        Item::Def(Box::new(definition("third"))),
     ]);
     let mut version = Definitions {
         items: definitions.items.version(),
@@ -131,7 +131,7 @@ fn a_version_keeps_the_places_of_what_it_did_not_change() {
     let first = version.items.places().next().expect("an item");
     let between = version
         .items
-        .insert_after(Some(first), Item::Let(Box::new(definition("between"))))
+        .insert_after(Some(first), Item::Def(Box::new(definition("between"))))
         .expect("a place between two");
     let held = Places::of(&version);
     let names = |definitions: &Definitions| {
@@ -176,12 +176,12 @@ fn a_version_keeps_the_places_of_what_it_did_not_change() {
 #[test]
 fn a_version_takes_an_item_before_its_first() {
     let definitions = definitions(vec![
-        Item::Let(Box::new(definition("b"))),
-        Item::Let(Box::new(definition("c"))),
+        Item::Def(Box::new(definition("b"))),
+        Item::Def(Box::new(definition("c"))),
     ]);
     let mut items = definitions.items.version();
 
-    let first = items.insert_after(None, Item::Let(Box::new(definition("a"))));
+    let first = items.insert_after(None, Item::Def(Box::new(definition("a"))));
 
     assert!(first.is_some(), "a place before the first item");
     assert_eq!(first, items.places().next());
@@ -191,17 +191,17 @@ fn a_version_takes_an_item_before_its_first() {
 #[test]
 fn a_version_says_what_it_changed_of_its_items() {
     let definitions = definitions(vec![
-        Item::Let(Box::new(definition("first"))),
-        Item::Let(Box::new(definition("second"))),
-        Item::Let(Box::new(definition("third"))),
+        Item::Def(Box::new(definition("first"))),
+        Item::Def(Box::new(definition("second"))),
+        Item::Def(Box::new(definition("third"))),
     ]);
     let earlier = definitions.items.version();
     let places = earlier.places().collect::<Vec<_>>();
     let mut later = earlier.clone();
-    later.replace(places[1], Item::Let(Box::new(definition("second"))));
+    later.replace(places[1], Item::Def(Box::new(definition("second"))));
     later.remove(places[2]);
     let between = later
-        .insert_after(Some(places[0]), Item::Let(Box::new(definition("between"))))
+        .insert_after(Some(places[0]), Item::Def(Box::new(definition("between"))))
         .expect("a place between two");
 
     let changes = later.changed_since(&earlier).expect("two versions");
@@ -233,10 +233,10 @@ fn a_witness_is_found_at_its_key_until_the_module_forgets_it() {
     let shown_again = witness("Show", HeadKey::Nat, "second", 0);
     let added = witness("Add", HeadKey::Nat, "first", 0);
     let mut places = Places::of(&definitions(vec![
-        Item::Let(Box::new(definition("plain"))),
-        Item::Let(Box::new(shown.clone())),
-        Item::Let(Box::new(added.clone())),
-        Item::Let(Box::new(shown_again.clone())),
+        Item::Def(Box::new(definition("plain"))),
+        Item::Def(Box::new(shown.clone())),
+        Item::Def(Box::new(added.clone())),
+        Item::Def(Box::new(shown_again.clone())),
     ]));
     let at = |places: &Places| {
         places

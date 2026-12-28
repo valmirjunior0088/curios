@@ -12,7 +12,7 @@ use {
     },
     crate::{
         CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, FormScope, LetSignature,
-        Spellable, Spelling, TopConcept, TopLet, TopTest, concept_supers_read_off,
+        Spellable, Spelling, TopConcept, TopDef, TopTest, concept_supers_read_off,
     },
     curios_common::{Span, SyntaxRegistry},
     curios_core::{
@@ -55,16 +55,16 @@ pub fn to_core(
             continue;
         }
         let alone = match item {
-            CoreItem::Let(definition) => {
+            CoreItem::Def(definition) => {
                 let mut fields = Fields::of(&definition.core.fields, definition.label.span())?;
                 let alone = definition_read(definition, &mut fields, &mut reader)?;
                 fields.finish()?;
-                Item::Let(Box::new(alone))
+                Item::Def(Box::new(alone))
             }
             CoreItem::Induct(_) | CoreItem::Struct(_) | CoreItem::Concept(_) => {
                 Item::Nominal(nominals_read(&[item], &mut reader)?)
             }
-            CoreItem::Test(test) => Item::Let(Box::new(test_read(test, &mut reader)?)),
+            CoreItem::Test(test) => Item::Def(Box::new(test_read(test, &mut reader)?)),
             CoreItem::Foreign(foreign) => {
                 Item::Foreign(Box::new(foreign_read(foreign, &mut reader)?))
             }
@@ -168,7 +168,7 @@ fn names_itself(alone: &Item) -> Option<Global> {
 /// The recursion `item` states it is a member of, by the name `#{rec = /even}` gives it, beside where that is stated: a definition's or a nominal declaration's, nothing else being a member of one.
 fn recursion_stated(item: &CoreItem) -> Result<Option<(Global, &CoreValue)>, ReadError> {
     let core = match item {
-        CoreItem::Let(definition) => &definition.core,
+        CoreItem::Def(definition) => &definition.core,
         CoreItem::Induct(family) => &family.core,
         CoreItem::Struct(record) => &record.core,
         CoreItem::Concept(concept) => &concept.core,
@@ -191,7 +191,7 @@ const INHABITANT: &str = "inhabitant";
 /// The name `item` declares, where it is a member of a recursion.
 fn declared_by(item: &CoreItem) -> Option<Global> {
     match item {
-        CoreItem::Let(definition) => Some(definition.core.name),
+        CoreItem::Def(definition) => Some(definition.core.name),
         CoreItem::Induct(family) => Some(family.core.name),
         CoreItem::Struct(record) => Some(record.core.name),
         CoreItem::Concept(concept) => Some(concept.core.name),
@@ -210,7 +210,7 @@ fn recursion_read(members: &[&CoreItem], reader: &mut Reader<'_>) -> Result<Item
     }
 
     match members[0] {
-        CoreItem::Let(_) => definitions_read(members, reader),
+        CoreItem::Def(_) => definitions_read(members, reader),
         _ => Ok(Item::Nominal(nominals_read(members, reader)?)),
     }
 }
@@ -236,7 +236,7 @@ fn definitions_read(members: &[&CoreItem], reader: &mut Reader<'_>) -> Result<It
         members
             .iter()
             .map(|member| match member {
-                CoreItem::Let(definition) => member_read(definition, reader),
+                CoreItem::Def(definition) => member_read(definition, reader),
                 _ => unreachable!("a recursion of definitions holds no other kind"),
             })
             .collect::<Result<Vec<_>, _>>()
@@ -300,7 +300,7 @@ fn definitions_read(members: &[&CoreItem], reader: &mut Reader<'_>) -> Result<It
 
 /// A recursion's member under its decorator, beside what it states as its inhabitant, a term over the whole group as its body is.
 fn member_read(
-    written: &TopLet<CoreText>,
+    written: &TopDef<CoreText>,
     reader: &mut Reader<'_>,
 ) -> Result<(Definition, Option<Term>), ReadError> {
     let mut fields = Fields::of(&written.core.fields, written.label.span())?;
@@ -335,7 +335,7 @@ fn nominals_read(forms: &[&CoreItem], reader: &mut Reader<'_>) -> Result<Nominal
                     concept_read(form, scheme, fields, reader)
                 })
             }
-            CoreItem::Let(_) | CoreItem::Foreign(_) | CoreItem::Test(_) => {
+            CoreItem::Def(_) | CoreItem::Foreign(_) | CoreItem::Test(_) => {
                 unreachable!("a nominal declaration's form")
             }
         })
@@ -351,7 +351,7 @@ fn nominals_read(forms: &[&CoreItem], reader: &mut Reader<'_>) -> Result<Nominal
 /// Where the name `item` declares is written.
 fn written_at(item: &CoreItem) -> Option<&Span> {
     match item {
-        CoreItem::Let(definition) => definition.label.span(),
+        CoreItem::Def(definition) => definition.label.span(),
         CoreItem::Induct(family) => family.label.span(),
         CoreItem::Struct(record) => record.label.span(),
         CoreItem::Concept(concept) => concept.label.span(),
@@ -385,7 +385,7 @@ fn sort_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<Sort, ReadErr
 
 /// One definition by its name, type and body, with what `fields`, its decorator's, state of any definition taken from them.
 fn definition_read(
-    written: &TopLet<CoreText>,
+    written: &TopDef<CoreText>,
     fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
 ) -> Result<Definition, ReadError> {

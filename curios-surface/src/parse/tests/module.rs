@@ -55,9 +55,9 @@ fn parse_module_roundtrip() {
     assert!(matches!(m.items[0], TopItem::Use(_)));
     assert!(matches!(
         m.items[1],
-        TopItem::Let(ref definition) if definition.vis_pub
+        TopItem::Def(ref definition) if definition.vis_pub
     ));
-    assert!(matches!(m.items[2], TopItem::Let(_)));
+    assert!(matches!(m.items[2], TopItem::Def(_)));
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn parse_nested_module() {
             span: None,
             vis_pub: false,
             label: "Inner".into(),
-            module: Some(Module::built(vec![TopItem::Let(TopLet {
+            module: Some(Module::built(vec![TopItem::Def(TopDef {
                 core: (),
                 doc: None,
                 vis_pub: true,
@@ -104,10 +104,10 @@ fn parse_entrypoint_roundtrip() {
     assert_eq!(entrypoint.module.items.len(), 4);
     assert!(matches!(entrypoint.module.items[0], TopItem::Use(_)));
     assert!(matches!(entrypoint.module.items[1], TopItem::Use(_)));
-    assert!(matches!(entrypoint.module.items[2], TopItem::Let(_)));
+    assert!(matches!(entrypoint.module.items[2], TopItem::Def(_)));
     assert!(matches!(
         entrypoint.module.items[3],
-        TopItem::Let(ref definition) if !definition.vis_pub
+        TopItem::Def(ref definition) if !definition.vis_pub
     ));
     assert_eq!(
         entrypoint.tail,
@@ -202,7 +202,7 @@ fn use_brace_group_kinds() {
             name: Name::new(true, Qualifier::from(["std".to_string()])),
             group: UseGroup::Named(vec![
                 GroupItem::Mod("Bin".into()),
-                GroupItem::Let("Nat".into()),
+                GroupItem::Def("Nat".into()),
                 GroupItem::Both("List".into()),
             ]),
         })]

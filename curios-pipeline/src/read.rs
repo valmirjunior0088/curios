@@ -86,7 +86,7 @@ fn anchored(file: &CoreFile, spans: &[Span]) -> Anchors {
 /// The name `item` declares, beside where its label is written.
 fn head(item: &CoreItem) -> (Global, Option<&Span>) {
     match item {
-        CoreItem::Let(definition) => (definition.core.name, definition.label.span()),
+        CoreItem::Def(definition) => (definition.core.name, definition.label.span()),
         CoreItem::Induct(family) => (family.core.name, family.label.span()),
         CoreItem::Struct(record) => (record.core.name, record.label.span()),
         CoreItem::Concept(concept) => (concept.core.name, concept.label.span()),

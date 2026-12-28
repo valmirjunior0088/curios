@@ -722,7 +722,7 @@ def /published: #{level = 7} Type =
         ));
 
         assert_eq!(rechecked.refusals(), Vec::new(), "{said:?}");
-        let Item::Let(definition) = &rechecked.definitions().items[2] else {
+        let Item::Def(definition) = &rechecked.definitions().items[2] else {
             panic!("`published` is the module's third item");
         };
         assert_eq!(definition.name, global("published"));

@@ -18,9 +18,9 @@ use {
         FuncTypeParam, Guard, HeadlessArm, HeadlessMatch, Infix, LambdaSignature, Let, LetBinding,
         LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField, MatrixArm,
         Nested, Pattern, PatternField, Proj, StructField, StructLit, StructLitEntry,
-        StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept, TopInduct, TopItem,
-        TopLet, TopMod, TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern, TupleType,
-        TupleTypeParam, VariantPattern, WitnessField, WrittenIn,
+        StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept, TopDef, TopInduct,
+        TopItem, TopMod, TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern,
+        TupleType, TupleTypeParam, VariantPattern, WitnessField, WrittenIn,
     },
     curios_unit::Unit,
     curios_verdict::Verdicts,
@@ -660,7 +660,7 @@ fn item_held(item: &TopItem) -> Vec<(Place, Node<'_>)> {
                 )
             })
             .collect(),
-        TopItem::Let(TopLet {
+        TopItem::Def(TopDef {
             doc: _,
             core: (),
             vis_pub: _,

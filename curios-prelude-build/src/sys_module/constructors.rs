@@ -7,7 +7,7 @@ use {
     curios_common::{Plicity, SyntaxRegistry},
     curios_surface::{
         Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, LetSignature, Module, Name,
-        Pattern, Term, TopItem, TopLet, TopMod, TopUse, UseGroup,
+        Pattern, Term, TopDef, TopItem, TopMod, TopUse, UseGroup,
     },
     std::convert::Infallible,
 };
@@ -29,7 +29,7 @@ pub struct Parameter {
 
 /// One `/sys` binding, before it is a [`TopItem`].
 ///
-/// **Every field a declaration has is a field here**, so nothing is patched after the build: a gloss, whether it is a constant or a function, a plicity mark and a telescope are stated where the declaration is written rather than written into a finished node afterwards, and a builder that does not take one cannot silently leave it out. The lowering happens once, in [`Decl::into_item`] — the only place a `/sys` `TopItem::Let` is spelled.
+/// **Every field a declaration has is a field here**, so nothing is patched after the build: a gloss, whether it is a constant or a function, a plicity mark and a telescope are stated where the declaration is written rather than written into a finished node afterwards, and a builder that does not take one cannot silently leave it out. The lowering happens once, in [`Decl::into_item`] — the only place a `/sys` `TopItem::Def` is spelled.
 pub struct Decl {
     pub doc: Option<Doc>,
     pub vis_pub: bool,
@@ -65,7 +65,7 @@ impl Decl {
         }
     }
 
-    pub fn into_let(self) -> TopLet {
+    pub fn into_def(self) -> TopDef {
         let Self {
             doc,
             vis_pub,
@@ -75,7 +75,7 @@ impl Decl {
             body,
         } = self;
 
-        TopLet {
+        TopDef {
             core: (),
             doc,
             vis_pub,
@@ -85,7 +85,7 @@ impl Decl {
     }
 
     pub fn into_item(self) -> TopItem {
-        TopItem::Let(self.into_let())
+        TopItem::Def(self.into_def())
     }
 }
 
@@ -94,7 +94,7 @@ pub fn items(decls: Vec<Decl>) -> Vec<TopItem> {
     decls.into_iter().map(Decl::into_item).collect()
 }
 
-pub fn pub_let(label: &str, type_: Term, body: Term) -> Decl {
+pub fn pub_def(label: &str, type_: Term, body: Term) -> Decl {
     Decl {
         doc: None,
         vis_pub: true,
@@ -134,7 +134,7 @@ pub fn pub_use(label: &str) -> TopItem {
         span: None,
         vis_pub: true,
         name: Name::from([label.to_string()]),
-        group: UseGroup::Named(vec![GroupItem::Let(label.into())]),
+        group: UseGroup::Named(vec![GroupItem::Def(label.into())]),
     })
 }
 
@@ -244,7 +244,7 @@ pub fn constant(label: &str, syntax: &SyntaxRegistry, node: Intrinsic) -> Decl {
         );
     };
 
-    pub_let(label, output, intrinsic(node))
+    pub_def(label, output, intrinsic(node))
 }
 
 pub fn unary(label: &str, syntax: &SyntaxRegistry, ctor: impl FnOnce(Term) -> Intrinsic) -> Decl {

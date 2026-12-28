@@ -12,7 +12,7 @@
 
 use {
     super::{
-        Context, FlatForeign, FlatItem, FlatLet, FlatNominal, Journal, LoweredItem, Lowering,
+        Context, FlatDef, FlatForeign, FlatItem, FlatNominal, Journal, LoweredItem, Lowering,
         Resolution, Scan, Step, Table,
     },
     crate::PreparedText,
@@ -615,12 +615,12 @@ impl<'a> Baseline<'a> {
                     .place(name)
                     .expect("a witness the unit declares is placed")
                     .item();
-                let curios_core::Item::Let(definition) = self.unit.lowered_item(place) else {
+                let curios_core::Item::Def(definition) = self.unit.lowered_item(place) else {
                     unreachable!("a witness is lowered to an item of its own, which names no other")
                 };
                 let first = i64::try_from(place).expect("a place is counted in an i64");
                 let passed = Passed {
-                    witness: kept_let(definition, module),
+                    witness: kept_def(definition, module),
                     facts: &self.record(first).facts()[0],
                 };
 
@@ -650,13 +650,13 @@ impl<'a> Baseline<'a> {
             place = items.place_after(at);
             let item = self.unit.lowered_item(at);
             let kept = match item {
-                curios_core::Item::Let(definition) => {
+                curios_core::Item::Def(definition) => {
                     // A kept witness takes its place among its module's, which a witness lowered after it counts.
                     if matches!(definition.kind, curios_core::DefinitionKind::Witness) {
                         context.fresh_witness();
                     }
 
-                    FlatItem::Let(kept_let(definition, context.island()))
+                    FlatItem::Def(kept_def(definition, context.island()))
                 }
                 curios_core::Item::Rec(rec) => FlatItem::Kept(rec.clone()),
                 // What is read of where its name was written was taken where it was lowered, as a former's is.
@@ -702,13 +702,13 @@ impl<'a> Baseline<'a> {
 
 /// A witness of a module a walk passed unentered ([`Baseline::passed_witnesses`]): as the walk holds one it kept, beside what was taken of it where it was lowered.
 pub struct Passed<'a> {
-    pub witness: FlatLet,
+    pub witness: FlatDef,
     pub facts: &'a LoweredItem,
 }
 
 /// One definition of a kept item as the walk holds one it lowered, written in `island`: a witness under the name the baseline gives it, until every witness is named.
-fn kept_let(definition: &curios_core::Definition<Lowered>, island: Qualifier) -> FlatLet {
-    FlatLet {
+fn kept_def(definition: &curios_core::Definition<Lowered>, island: Qualifier) -> FlatDef {
+    FlatDef {
         name: definition.name,
         kind: definition.kind.clone(),
         // What is read of where it was written was taken where it was lowered.

@@ -115,7 +115,7 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
     profile!("classify_totality");
     let definitions = item.definitions();
     let group = match item {
-        Item::Let(_) | Item::Nominal(_) | Item::Foreign(_) => Totality::Total,
+        Item::Def(_) | Item::Nominal(_) | Item::Foreign(_) => Totality::Total,
         Item::Rec(rec) => {
             let graded = graded(context, rec.group())?;
             let totality = graded.totality();

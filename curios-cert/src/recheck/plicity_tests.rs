@@ -154,7 +154,7 @@ fn an_applied_eta_form_is_typed_by_its_formers_parameter_and_not_its_binder() {
             .items
             .iter()
             .find_map(|item| match item {
-                Item::Let(definition) if definition.name == global("held") => Some(definition),
+                Item::Def(definition) if definition.name == global("held") => Some(definition),
                 _ => None,
             })
             .expect("the module defines `held`");

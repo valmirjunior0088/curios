@@ -47,7 +47,7 @@ pub fn declarations(names: &[Global]) -> Declarations {
     let items = names
         .iter()
         .map(|name| {
-            Item::Let(Box::new(Definition {
+            Item::Def(Box::new(Definition {
                 name: *name,
                 kind: DefinitionKind::Authored,
                 universe_context: UniverseContext::empty(),

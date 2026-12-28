@@ -17,7 +17,7 @@ use {
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
-        Label, LetSignature, ReaderPosition, Spellable, Spelling, TopItem, TopLet, TopMod,
+        Label, LetSignature, ReaderPosition, Spellable, Spelling, TopDef, TopItem, TopMod,
         build_rename, display_names, spell,
     },
     curios_unit::{Predecessors, Unit},
@@ -574,27 +574,27 @@ fn library_files() -> Vec<(PathBuf, Qualifier, String)> {
 }
 
 /// Write after every `let` of `items`, the items of `module`, the `let`s `added` answers for it, those of a module written inline among them.
-fn add_beside_each_let(
+fn add_beside_each_def(
     items: &mut Vec<TopItem>,
     module: &Qualifier,
-    added: &mut dyn FnMut(&Qualifier, &TopLet) -> Vec<TopLet>,
+    added: &mut dyn FnMut(&Qualifier, &TopDef) -> Vec<TopDef>,
 ) {
     let mut index = 0;
     while index < items.len() {
         let beside = match &mut items[index] {
-            TopItem::Let(definition) => added(module, definition),
+            TopItem::Def(definition) => added(module, definition),
             TopItem::Mod(TopMod {
                 label,
                 module: Some(inline),
                 ..
             }) => {
-                add_beside_each_let(&mut inline.items, &module.with(label.as_str()), added);
+                add_beside_each_def(&mut inline.items, &module.with(label.as_str()), added);
                 Vec::new()
             }
             _ => Vec::new(),
         };
         let count = beside.len();
-        items.splice(index + 1..index + 1, beside.into_iter().map(TopItem::Let));
+        items.splice(index + 1..index + 1, beside.into_iter().map(TopItem::Def));
         index += 1 + count;
     }
 }
@@ -642,7 +642,7 @@ const UNPROVED: [&str; 0] = [];
 /// The `let`s of the library whose printed form or whose proof elaboration accepts and the certifier refuses: none.
 const UNCERTIFIED: [&str; 0] = [];
 
-/// One `#[test]` per part the library is read back in, and the number of parts [`lets_in_runs`] cuts the library's `let`s into, declared from one list so the two cannot disagree.
+/// One `#[test]` per part the library is read back in, and the number of parts [`defs_in_runs`] cuts the library's `let`s into, declared from one list so the two cannot disagree.
 macro_rules! read_back_in_parts {
     ($($part:ident),* $(,)?) => {
         const PARTS: &[&str] = &[$(stringify!($part)),*];
@@ -655,7 +655,7 @@ macro_rules! read_back_in_parts {
                     .position(|name| *name == stringify!($part))
                     .expect("a part is one of the list it is declared in");
 
-                every_let_of_the_library_reads_back_as_a_report_prints_it(part);
+                every_def_of_the_library_reads_back_as_a_report_prints_it(part);
             }
         )*
     };
@@ -681,13 +681,13 @@ read_back_in_parts! {
 }
 
 /// Each `let` of `trees` under the part it is read back in: the library's `let`s in the order of their files and of each file's items, cut into as many runs as there are parts, each as heavy as another to within one `let`. A `let` weighs what the read-back does with it, printing its elaborated type and body and elaborating them again, so it weighs the distinct nodes of those two, where a file's bytes say little of it: `/std/Map/internal/Node` is a tenth of the library's text and the most of its proofs. A run of neighbouring `let`s holds few files, so a part lowers, elaborates and walks over the archive little more than the files it writes beside; and the cut is made from the library as it stands, so the parts stay level as it grows.
-fn lets_in_runs(
+fn defs_in_runs(
     trees: &[(&PathBuf, &Qualifier, curios_surface::Module)],
     definitions: &BTreeMap<Global, Definition>,
 ) -> BTreeMap<Global, usize> {
     let mut weighed = Vec::new();
     for (_, module, tree) in trees {
-        add_beside_each_let(&mut tree.items.clone(), module, &mut |module, member| {
+        add_beside_each_def(&mut tree.items.clone(), module, &mut |module, member| {
             let name = Global::Authored(module.with(member.label.as_str()));
             let weight = definitions.get(&name).map_or(1, |definition| {
                 definition.type_.distinct_nodes() + definition.body.distinct_nodes()
@@ -717,8 +717,8 @@ fn lets_in_runs(
 ///
 /// A `let` the translation declines, one naming what its module cannot among them, has nothing written beside it, and each is listed ([`DECLINED`]). One refused as printed, or whose proof is, is found by leaving it out and compiling again, so every `let` that does not read back is named, and not the first alone ([`REFUSED`], [`UNPROVED`]); and the proofs the certifier refuses are listed with the `let`s they are of ([`UNCERTIFIED`]).
 ///
-/// **In parts, and once.** Read back whole the library is one test several times the length of any other, so it is read back a part at a time, its `let`s cut into runs of equal weight ([`lets_in_runs`]), a `#[test]` each ([`read_back_in_parts`]), and the parts run side by side; what a part writes beside its `let`s is elaborated over the archive, which keeps every declaration the source wrote. And a `let` listed as refused or as unproved is left out before the first compile, so a library nothing has changed in is elaborated once: the listed ones are then written alone, where what is refused of them is what is still to be listed.
-fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
+/// **In parts, and once.** Read back whole the library is one test several times the length of any other, so it is read back a part at a time, its `let`s cut into runs of equal weight ([`defs_in_runs`]), a `#[test]` each ([`read_back_in_parts`]), and the parts run side by side; what a part writes beside its `let`s is elaborated over the archive, which keeps every declaration the source wrote. And a `let` listed as refused or as unproved is left out before the first compile, so a library nothing has changed in is elaborated once: the listed ones are then written alone, where what is refused of them is what is still to be listed.
+fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
     let files = library_files();
     // Every file of the library, parsed once: a round writes beside the `let`s of a copy.
     let every = files
@@ -763,7 +763,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .flat_map(Item::definitions)
             .map(|definition| (definition.name, definition))
             .collect::<BTreeMap<_, _>>();
-        let own = lets_in_runs(&every, &definitions)
+        let own = defs_in_runs(&every, &definitions)
             .into_iter()
             .filter(|(_, at)| *at == part)
             .map(|(name, _)| name)
@@ -773,7 +773,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .iter()
             .filter(|(_, module, tree)| {
                 let mut holds = false;
-                add_beside_each_let(&mut tree.items.clone(), module, &mut |module, member| {
+                add_beside_each_def(&mut tree.items.clone(), module, &mut |module, member| {
                     holds |= own.contains(&Global::Authored(module.with(member.label.as_str())));
                     Vec::new()
                 });
@@ -835,7 +835,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 .iter()
                 .map(|(path, module, tree)| {
                     let mut tree = tree.clone();
-                    add_beside_each_let(&mut tree.items, module, &mut |module, member| {
+                    add_beside_each_def(&mut tree.items, module, &mut |module, member| {
                         let label = member.label.as_str();
                         let name = Global::Authored(module.with(label));
                         let definition = definitions.get(&name).unwrap_or_else(|| {
@@ -880,7 +880,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             ),
                             false => (type_.clone(), parsed(label, name)),
                         };
-                        let declared = |label: String, type_, body| TopLet {
+                        let declared = |label: String, type_, body| TopDef {
                             doc: None,
                             core: (),
                             vis_pub: false,

@@ -291,7 +291,7 @@ fn rec_is_an_ordinary_identifier() {
     // `rec` is no keyword, so it names a binding like any other word.
     let entrypoint = "def rec : Type = Type;\nrec".parse::<Entrypoint>().unwrap();
     assert!(
-        matches!(&entrypoint.module.items[0], TopItem::Let(definition) if definition.label == "rec")
+        matches!(&entrypoint.module.items[0], TopItem::Def(definition) if definition.label == "rec")
     );
 }
 
@@ -302,7 +302,7 @@ fn a_letter_the_pinned_database_adds_names_a_binding() {
         .parse::<Entrypoint>()
         .expect("U+0558 is a letter");
     assert!(
-        matches!(&entrypoint.module.items[0], TopItem::Let(definition) if definition.label == "a\u{558}")
+        matches!(&entrypoint.module.items[0], TopItem::Def(definition) if definition.label == "a\u{558}")
     );
 }
 

@@ -23,9 +23,9 @@ use {
     },
     curios_print::{Annotated, Printer, each_named, render_annotated},
     curios_surface::{
-        DEFAULT_INDENT_WIDTH, Doc, Module, TopItem, UseGroup, print_concept_block,
+        DEFAULT_INDENT_WIDTH, Doc, Module, TopItem, UseGroup, print_concept_block, print_def_head,
         print_exposure_head, print_foreign_head, print_induct_block, print_induct_head,
-        print_let_head, print_struct_block, print_struct_head, print_test_head, print_witness_head,
+        print_struct_block, print_struct_head, print_test_head, print_witness_head,
     },
     curios_tracing::profile,
     std::{
@@ -914,13 +914,13 @@ fn stated(item: &TopItem) -> Vec<Stated<'_>> {
     let sys = SYNTAX.roots.sys;
     match item {
         TopItem::Mod(_) | TopItem::Use(_) | TopItem::Broken(_) => Vec::new(),
-        TopItem::Let(member) => vec![{
+        TopItem::Def(member) => vec![{
             Stated::plain(
                 member.label.to_string(),
                 member.label.span(),
                 Kind::Definition,
                 member.vis_pub,
-                print_let_head(member, sys),
+                print_def_head(member, sys),
                 &member.doc,
             )
         }],
@@ -1171,7 +1171,7 @@ pub fn heading(declaration: &str, label: usize) -> Option<Heading> {
 fn declares(item: &TopItem, label: &str) -> bool {
     let named = |vis_pub: bool, declared: &str| vis_pub && declared == label;
     match item {
-        TopItem::Let(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
+        TopItem::Def(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
         TopItem::Induct(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
         TopItem::Struct(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
         TopItem::Concept(declaration) => named(declaration.vis_pub, declaration.label.as_str()),

@@ -382,7 +382,7 @@ fn a_family_refused_at_a_case_is_kept_under_its_name() {
     ))
     .expect("a module recovers past an item");
 
-    let [TopItem::Broken(broken), TopItem::Let(_)] = module.items.as_slice() else {
+    let [TopItem::Broken(broken), TopItem::Def(_)] = module.items.as_slice() else {
         panic!("a refused family and a definition, got {:?}", module.items);
     };
     assert_eq!(

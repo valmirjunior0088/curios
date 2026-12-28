@@ -286,7 +286,7 @@ fn revised_paths(
 
 /// Every absolute path a unit gives a global, made where a report first asks and kept ([`PreparedText::paths`]): whole, off the unit's tables and audiences ([`writable_paths`]), or as the paths of the unit it was lowered over revised at the names whose audience or exports its lowering read again ([`revised_paths`]).
 ///
-/// **Shared with the units lowered over it.** A unit lowered over another holds that one's cell, so a report over any of them makes the earlier unit's paths once, kept where that unit is, and each later unit revises them: a session that reports at every keystroke over one baseline makes its paths once. A unit whose earlier one made no paths holds what that one would have revised from, with both units' names, so a cell holds at most one earlier cell, and lets it go once its own paths are made.
+/// **Shared with the units lowered over it.** A unit lowered over another holds that one's cell, so a report over any of them makes the earlier unit's paths once, kept where that unit is, and each later unit revises them: a session that reports at every keystroke over one baseline makes its paths once. A unit whose earlier one made no paths holds what that one would have revised from, with both units' names, so a cell holds at most one earlier cell, and defs it go once its own paths are made.
 struct PathsCell {
     table: Table<ModuleInfo>,
     public: Table<PublicInterface>,
@@ -1601,8 +1601,8 @@ fn scan_module_info(heads: &[Headed]) -> Result<ModuleInfo, Error> {
     for headed in heads {
         match &headed.head {
             Head::Mod { label, vis_pub, .. } => info.insert_child(label, *vis_pub)?,
-            Head::Let(let_) => {
-                info.insert_binding(&let_.label, let_.vis_pub)?;
+            Head::Def(def) => {
+                info.insert_binding(&def.label, def.vis_pub)?;
             }
             Head::Induct(induct) => {
                 info.insert_induct_child(&induct.label, induct.vis_pub, induct.rep_pub)?;
@@ -1643,7 +1643,7 @@ fn scan_module_info(heads: &[Headed]) -> Result<ModuleInfo, Error> {
 //
 // **The head holds where it was written**, as a name written as a term does: what the lowering resolved at a place is read off the variable it lowers to.
 //
-// **Spanned over the written `C(args)`, because this is the only thing a `satisfy` refusal can point at.** A witness is anonymous, so nothing else in its declaration names it: `elaborate_module_let` locates a registration failure with `error.at_opt(def.type_.extent())`, and this synthesized node is that type. Left spanless, every duplicate, orphan, unkeyable and irregular-premise refusal would arrive with no line at all — and a duplicate between two witnesses of one module would name that module twice and nothing else, which a reader cannot act on. `written` is the head as the parser read it, through the parenthesis that closes its arguments; `Term::with_span` keeps an innermost span already present, so the arguments are untouched.
+// **Spanned over the written `C(args)`, because this is the only thing a `satisfy` refusal can point at.** A witness is anonymous, so nothing else in its declaration names it: `elaborate_module_def` locates a registration failure with `error.at_opt(def.type_.extent())`, and this synthesized node is that type. Left spanless, every duplicate, orphan, unkeyable and irregular-premise refusal would arrive with no line at all — and a duplicate between two witnesses of one module would name that module twice and nothing else, which a reader cannot act on. `written` is the head as the parser read it, through the parenthesis that closes its arguments; `Term::with_span` keeps an innermost span already present, so the arguments are untouched.
 fn witness_concept_application(
     concept: &Name,
     args: Option<&[Argument]>,
@@ -1674,7 +1674,7 @@ fn anchored(head: &Head, context: &Context) -> Option<curios_core::Anchored> {
     let named = |label: &Label| curios_core::Anchored::Declaration(context.prefixed(label));
 
     match head {
-        Head::Let(let_) => Some(named(&let_.label)),
+        Head::Def(def) => Some(named(&def.label)),
         Head::Induct(induct) => Some(named(&induct.label)),
         Head::Struct(struct_) => Some(named(&struct_.label)),
         Head::Concept(concept) => Some(named(&concept.label)),
@@ -1786,11 +1786,11 @@ fn process_items(
                     )?;
                 }
             }
-            Head::Let(let_) => {
+            Head::Def(def) => {
                 context.insert_binding(
-                    let_.label.to_string(),
-                    let_.label.span(),
-                    context.prefixed(&let_.label),
+                    def.label.to_string(),
+                    def.label.span(),
+                    context.prefixed(&def.label),
                 )?;
             }
             Head::Induct(induct) => {
@@ -1923,7 +1923,7 @@ fn process_items(
                                 GroupItem::Mod(_) => {
                                     context.resolve_module_use(&full)?;
                                 }
-                                GroupItem::Let(_) => {
+                                GroupItem::Def(_) => {
                                     context.resolve_binding_use(&full)?;
                                 }
                                 GroupItem::Both(_) => {
@@ -2301,7 +2301,7 @@ fn broken_in(
                 recurse(|| broken_in(heads, &module, modules, broken));
             }
             Head::Use(_)
-            | Head::Let(_)
+            | Head::Def(_)
             | Head::Induct(_)
             | Head::Struct(_)
             | Head::Concept(_)
@@ -2669,7 +2669,7 @@ fn into_core_unit_within(
         witness_names(
             flat_items
                 .iter()
-                .flat_map(FlatItem::lets)
+                .flat_map(FlatItem::defs)
                 .chain(passed.values().map(|passed| &passed.witness)),
             &own,
             predecessors,
@@ -2678,7 +2678,7 @@ fn into_core_unit_within(
     rename_witnesses(
         flat_items
             .iter_mut()
-            .flat_map(FlatItem::lets_mut)
+            .flat_map(FlatItem::defs_mut)
             .chain(passed.values_mut().map(|passed| &mut passed.witness)),
         &mut shared.minted.borrow_mut(),
         &mut shared.imports.borrow_mut(),
@@ -3015,7 +3015,7 @@ fn into_core_unit_within(
                 .into_iter()
                 .map(|(place, passed)| {
                     let definition = Box::new(passed.witness.into_core());
-                    (place, curios_core::Item::Let(definition))
+                    (place, curios_core::Item::Def(definition))
                 })
                 .collect::<Vec<_>>();
             let revised = revise(

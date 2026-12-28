@@ -586,7 +586,7 @@ fn a_programs_entry_is_sealed_under_the_empty_context() {
         curios_core::Term::type_at(parameter(1)),
         curios_core::Term::type_at(parameter(0)),
     );
-    let curios_core::Item::Let(definition) = &mut held else {
+    let curios_core::Item::Def(definition) = &mut held else {
         unreachable!("a definition is a `let`");
     };
     definition.universe_context = curios_core::UniverseContext {

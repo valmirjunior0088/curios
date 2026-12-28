@@ -83,7 +83,7 @@ fn a_stated_value_sort_is_read_by_nothing() {
             stated
         ));
         assert_eq!(rechecked.refusals(), Vec::new(), "{said}");
-        let Item::Let(definition) = &rechecked.definitions().items[0] else {
+        let Item::Def(definition) = &rechecked.definitions().items[0] else {
             panic!("the module holds one definition");
         };
         assert_eq!(

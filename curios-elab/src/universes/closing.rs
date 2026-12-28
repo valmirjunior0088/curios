@@ -190,7 +190,7 @@ fn closed_scheme(
     context.finalize_universe_metas(&BTreeSet::from([*name]), interface, internal, compared)
 }
 
-/// `term`, of the declaration `name`, at the levels `scheme` settled: a declaration's own nominal forms, in its signature and its body, denote its own instance; a witness whose body names itself names it by the local its group of one closes over — see `elaborate_module_let`.
+/// `term`, of the declaration `name`, at the levels `scheme` settled: a declaration's own nominal forms, in its signature and its body, denote its own instance; a witness whose body names itself names it by the local its group of one closes over — see `elaborate_module_def`.
 fn at_scheme(
     context: &Context,
     name: &Global,

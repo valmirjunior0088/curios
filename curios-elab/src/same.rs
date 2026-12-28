@@ -57,7 +57,7 @@ impl Same {
             ..Self::default()
         };
         match (made.item, held.item) {
-            (Item::Let(made), Item::Let(held)) => Self::of_definition(made, held, classified),
+            (Item::Def(made), Item::Def(held)) => Self::of_definition(made, held, classified),
             (Item::Rec(made), Item::Rec(held)) => Self::of_member(made, held, name, classified),
             (Item::Foreign(made), Item::Foreign(held)) => Self::of_foreign(made, held, classified),
             (Item::Nominal(_), Item::Nominal(_)) => {

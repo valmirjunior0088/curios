@@ -461,7 +461,7 @@ fn stated_value_sort(rechecked: &Rechecked<Definitions>, name: &str) -> Option<T
         .item();
 
     match &rechecked.definitions().items[place] {
-        Item::Let(definition) => definition.value_sort.clone().map(curios_core::Sort::term),
+        Item::Def(definition) => definition.value_sort.clone().map(curios_core::Sort::term),
         Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => None,
     }
 }
@@ -704,7 +704,7 @@ fn a_stored_mark_stands_only_while_what_it_was_read_off_does() {
         let rechecked = walked_among(definitions, &baseline, data.certification(), Some(&shelf));
         assert_eq!(rechecked.refusals(), Vec::new());
         match rechecked.definitions().items.iter().find(declares("kept")) {
-            Some(Item::Let(kept)) => match &*kept.body {
+            Some(Item::Def(kept)) => match &*kept.body {
                 Subterm::Func(Func { telescope }) => telescope.proofs(),
                 other => panic!("not a function literal: {other:?}"),
             },

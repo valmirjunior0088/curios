@@ -53,7 +53,7 @@ fn a_member_nothing_names_holds_no_name() {
 /// A definition's premise has no binder in the tree and its plain and `@` members each have one: a `_` the author wrote is a binder that binds nothing.
 #[test]
 fn a_definitions_member_is_a_premise_or_has_a_binder() {
-    let TopItem::Let(definition) =
+    let TopItem::Def(definition) =
         &"def f(n : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; u"
             .parse::<Entrypoint>()
             .unwrap()

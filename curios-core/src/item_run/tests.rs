@@ -7,7 +7,7 @@ use {
 
 /// A definition `name` of the ground type, whose body is `body`.
 fn item(name: &str, body: Term) -> Item {
-    Item::Let(Box::new(Definition {
+    Item::Def(Box::new(Definition {
         name: Global::Authored(Qualifier::from([name])),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),

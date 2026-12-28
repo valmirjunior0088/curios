@@ -66,7 +66,7 @@ fn a_unit_is_elaborated_as_the_certifier_states_it() {
             (false, false, false, false, false);
         for item in &stated.items {
             match item {
-                Item::Let(definition) => {
+                Item::Def(definition) => {
                     sort |= definition.value_sort.is_some();
                     proof |= definition.proof;
                     binder |= matches!(

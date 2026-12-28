@@ -14,7 +14,7 @@
 mod tests;
 
 use {
-    crate::{FuncType, Label, StrLit, Term, TopConcept, TopInduct, TopLet, TopStruct, TopTest},
+    crate::{FuncType, Label, StrLit, Term, TopConcept, TopDef, TopInduct, TopStruct, TopTest},
     curios_common::Span,
     curios_core::{Global, LevelHead, WitnessId},
     std::{fmt, path::Path},
@@ -473,7 +473,7 @@ pub struct CoreForeign<D: Dialect = CoreText> {
 /// One declaration of Curios/Core. The members of a recursion stand together, each a declaration whose decorator names the recursion, `#{rec = /even}`, and are one item of the module a file writes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoreItem<D: Dialect = CoreText> {
-    Let(TopLet<D>),
+    Def(TopDef<D>),
     Induct(TopInduct<D>),
     Struct(TopStruct<D>),
     Concept(TopConcept<D>),

@@ -15,7 +15,7 @@ fn name() -> Global {
 
 /// `stated : Nat = <body>`, marked a proof where `proof`: the parts compared are read off the record, whatever a checker would make of the mark.
 fn stated(body: usize, proof: bool) -> Item {
-    Item::Let(Box::new(Definition {
+    Item::Def(Box::new(Definition {
         name: name(),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
@@ -70,7 +70,7 @@ fn a_definition_whose_mark_moved_unfolds_to_something_else() {
 
 /// `stated(1, false)` under a scheme of one constraint, `0 ≤ upper`.
 fn constrained(upper: usize) -> Item {
-    Item::Let(Box::new(Definition {
+    Item::Def(Box::new(Definition {
         universe_context: UniverseContext {
             parameter_count: 3,
             quality_count: 0,
@@ -80,7 +80,7 @@ fn constrained(upper: usize) -> Item {
             }],
         },
         ..match stated(1, false) {
-            Item::Let(definition) => *definition,
+            Item::Def(definition) => *definition,
             Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => {
                 unreachable!("a definition of its own")
             }
@@ -122,7 +122,7 @@ fn named(path: &str) -> Global {
 /// The group of `first : Nat = 0` and `second : Nat = 1`, under the names given.
 fn paired(first: &str, second: &str) -> Item {
     let member = |index: u8, path: &str| match stated(index.into(), false) {
-        Item::Let(definition) => (
+        Item::Def(definition) => (
             Free::local(index.into(), Some(path)),
             Definition {
                 name: named(path),

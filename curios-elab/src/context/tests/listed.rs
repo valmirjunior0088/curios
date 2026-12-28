@@ -15,7 +15,7 @@ fn name(path: &str) -> Global {
 }
 
 fn natural(path: &str) -> Item {
-    Item::Let(Box::new(Definition {
+    Item::Def(Box::new(Definition {
         name: name(path),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),

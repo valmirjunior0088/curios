@@ -630,7 +630,7 @@ pub fn reuses_body(baseline: &Unit, unit: &Unit, name: &str) -> bool {
                 })
             })
             .and_then(|item| match item {
-                Item::Let(definition) => Some(Held::Body(definition.body.clone())),
+                Item::Def(definition) => Some(Held::Body(definition.body.clone())),
                 Item::Nominal(nominals) => Some(Held::Entry(Rc::clone(&nominals.entries()[0].1))),
                 Item::Rec(_) | Item::Foreign(_) => None,
             })
@@ -665,7 +665,7 @@ pub fn keeps_lowered(baseline: &Unit, unit: &Unit, name: &str) -> bool {
             .expect("a program's unit holds its lowering")
             .lowered(&declared)
         {
-            Some(Item::Let(definition)) => definition.body.clone(),
+            Some(Item::Def(definition)) => definition.body.clone(),
             _ => panic!("{name} is a let item of the unit"),
         }
     };
@@ -701,7 +701,7 @@ pub fn placed(unit: &Unit, name: &str) -> Vec<(usize, String)> {
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Let(definition)
+            Item::Def(definition)
                 if definition
                     .name
                     .faithful()

@@ -86,7 +86,7 @@ fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
     vec![
         documented(
             &["The proposition that always holds."],
-            pub_let(
+            pub_def(
                 "True",
                 prop(),
                 holding(syntax, intrinsic(Intrinsic::Bool(true))),
@@ -102,7 +102,7 @@ fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
         ),
         documented(
             &["The proposition with no proof, which anything may be concluded from."],
-            pub_let(
+            pub_def(
                 "False",
                 prop(),
                 holding(syntax, intrinsic(Intrinsic::Bool(false))),
@@ -839,9 +839,9 @@ fn code_modules() -> Vec<SysModule> {
             let minted = set
                 .codes
                 .iter()
-                .map(|code| pub_let(code.guest, nat(), nat_lit(code.value)));
+                .map(|code| pub_def(code.guest, nat(), nat_lit(code.value)));
             let failures = (set.name == "status").then(|| {
-                pub_let(
+                pub_def(
                     "failures",
                     intrinsic(Intrinsic::ListType(nat())),
                     intrinsic(Intrinsic::List {
@@ -869,27 +869,27 @@ fn unicode_modules() -> Vec<SysModule> {
         .into_iter()
         .chain(packed_mappings())
         .chain(packed_normalization())
-        .map(|table| pub_let(table.name, bytes(), bytes_lit(table.bytes)))
+        .map(|table| pub_def(table.name, bytes(), bytes_lit(table.bytes)))
         .chain([
-            pub_let("run", nat(), nat_lit(run)),
-            pub_let("conjunct", nat(), nat_lit(u64::from(PACKED_CONJUNCT))),
-            pub_let(
+            pub_def("run", nat(), nat_lit(run)),
+            pub_def("conjunct", nat(), nat_lit(u64::from(PACKED_CONJUNCT))),
+            pub_def(
                 "pictographic",
                 nat(),
                 nat_lit(u64::from(PACKED_PICTOGRAPHIC)),
             ),
-            pub_let("record", nat(), nat_lit(record)),
-            pub_let("entry", nat(), nat_lit(entry)),
-            pub_let("composite", nat(), nat_lit(composite)),
+            pub_def("record", nat(), nat_lit(record)),
+            pub_def("entry", nat(), nat_lit(entry)),
+            pub_def("composite", nat(), nat_lit(composite)),
         ])
         .collect();
     let codes = class_codes().into_iter().map(|set| {
         let named = set
             .codes
             .iter()
-            .map(|&(name, code)| pub_let(name, nat(), nat_lit(u64::from(code))));
-        let missing = pub_let("missing", nat(), nat_lit(u64::from(set.missing)));
-        let every = pub_let(
+            .map(|&(name, code)| pub_def(name, nat(), nat_lit(u64::from(code))));
+        let missing = pub_def("missing", nat(), nat_lit(u64::from(set.missing)));
+        let every = pub_def(
             "codes",
             intrinsic(Intrinsic::ListType(nat())),
             intrinsic(Intrinsic::List {

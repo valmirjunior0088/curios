@@ -823,7 +823,7 @@ impl<D: Dialect> FuncSugarParam<D> {
     }
 }
 
-/// The right-hand side shared by every `let`-like binding site (local [`Let`], top-level [`TopLet`](crate::TopLet)): a plain annotated body, or the function-definition sugar `f(x : T, …) -> R => body`, kept verbatim so the printer round-trips it. Lowering undoes the sugar — the type becomes a Π-type, the body a lambda binding every parameter — over one set of binders, so a parameter is the same binder in both; the `type_()`/`body()` accessors spell the two halves as surface terms for a site that lowers them apart.
+/// The right-hand side shared by every `let`-like binding site (local [`Let`], top-level [`TopDef`](crate::TopDef)): a plain annotated body, or the function-definition sugar `f(x : T, …) -> R => body`, kept verbatim so the printer round-trips it. Lowering undoes the sugar — the type becomes a Π-type, the body a lambda binding every parameter — over one set of binders, so a parameter is the same binder in both; the `type_()`/`body()` accessors spell the two halves as surface terms for a site that lowers them apart.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LetSignature<D: Dialect = Program> {
     Name {

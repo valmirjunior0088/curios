@@ -439,7 +439,7 @@ fn left_open(item: &curios_core::Item) -> usize {
 /// The universe context `item` is judged under.
 fn universe_context(item: &curios_core::Item) -> &curios_core::UniverseContext {
     match item {
-        curios_core::Item::Let(definition) => &definition.universe_context,
+        curios_core::Item::Def(definition) => &definition.universe_context,
         curios_core::Item::Rec(rec) => rec.universe_context(),
         curios_core::Item::Nominal(nominals) => nominals.universe_context(),
         curios_core::Item::Foreign(foreign) => &foreign.universe_context,
@@ -454,7 +454,7 @@ fn at_sorts(item: &curios_core::Item, sorts: Sorts) -> Cow<'_, curios_core::Item
     let qualities = sorts.qualities();
 
     Cow::Owned(match item {
-        curios_core::Item::Let(definition) => curios_core::Item::Let(Box::new(
+        curios_core::Item::Def(definition) => curios_core::Item::Def(Box::new(
             definition_at_sorts(curios_core::Definition::clone(definition), sorts),
         )),
         curios_core::Item::Rec(rec) => {
@@ -549,7 +549,7 @@ fn erase_item(
     let at = at_sorts(item, sorts);
     reader.assume_universes(universe_context(&at));
     match &*at {
-        curios_core::Item::Let(definition) => lowering.erase_definition(reader, definition)?,
+        curios_core::Item::Def(definition) => lowering.erase_definition(reader, definition)?,
         curios_core::Item::Rec(rec) => lowering.erase_rec_item(reader, rec)?,
         curios_core::Item::Foreign(foreign) => lowering.erase_foreign(reader, foreign)?,
         // A former is a type, which erases to nothing a term holds.

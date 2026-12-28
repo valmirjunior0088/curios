@@ -107,8 +107,8 @@ pub use format::{
 mod print;
 use print::*;
 pub use print::{
-    Printed, print_concept_block, print_exposure_head, print_foreign_head, print_induct_block,
-    print_induct_head, print_let_head, print_struct_block, print_struct_head, print_test_head,
+    Printed, print_concept_block, print_def_head, print_exposure_head, print_foreign_head,
+    print_induct_block, print_induct_head, print_struct_block, print_struct_head, print_test_head,
     print_witness_head,
 };
 
@@ -125,6 +125,6 @@ use module::*;
 pub use module::{
     ArchivedGroupItem, ArchivedTopUse, ArchivedUseGroup, CasePayloadParam, ConceptField, Doc,
     ENTRYPOINT, Entrypoint, Form, GroupItem, Module, StructField, TopBroken, TopCase, TopConcept,
-    TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness, Unread,
+    TopDef, TopForeign, TopInduct, TopItem, TopMod, TopStruct, TopTest, TopUse, TopWitness, Unread,
     UseGroup, WitnessField,
 };

@@ -112,7 +112,7 @@ pub fn state_proof_binders(context: &mut Context, published: &mut Published) -> 
     context.restore_budget();
 
     match &mut published.item {
-        Item::Let(definition) => {
+        Item::Def(definition) => {
             definition.type_ = stated(context, &definition.type_, &[])?;
             definition.body = stated(context, &definition.body, &[])?;
             definition.proof = proves(context, &definition.kind, &definition.type_)?;

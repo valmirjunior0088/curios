@@ -154,7 +154,7 @@ entry
 fn a_row_is_registered_by_the_item_that_declares_it() {
     let mut induct_decls = BTreeMap::new();
     induct_decls.insert(nominal("Opt"), opt_induct());
-    let former = curios_core::Item::Let(Box::new(curios_core::Definition {
+    let former = curios_core::Item::Def(Box::new(curios_core::Definition {
         name: nominal("Opt"),
         kind: curios_core::DefinitionKind::Authored,
         universe_context: curios_core::UniverseContext::empty(),

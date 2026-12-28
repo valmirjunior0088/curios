@@ -13,7 +13,7 @@ use {
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
         GroupItem, InductIndex, Label, Module, Name, Program, Slot, StructField, Term, TopCase,
-        TopConcept, TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse,
+        TopConcept, TopDef, TopForeign, TopInduct, TopItem, TopMod, TopStruct, TopTest, TopUse,
         TopWitness, UseGroup, WitnessField, WordAt, into_module, left_open, one_of, parse_body,
         parse_declared_label, parse_doc, parse_identifier_raw, parse_term, parse_whitespace,
         parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after, wire_words,
@@ -103,12 +103,12 @@ pub fn parse_test_member<'a, D: Grammar>(fields: D::Fields) -> impl Parser<'a, T
 }
 
 /// A `let` past its word: its name and its signature.
-pub fn parse_let_member<'a, D: Grammar>(
+pub fn parse_def_member<'a, D: Grammar>(
     doc: Option<Doc>,
     fields: D::Fields,
     vis_pub: bool,
-) -> impl Parser<'a, TopLet<D>> {
-    D::declaring(fields, parse_let_signature::<D>).map(move |((core, label), signature)| TopLet {
+) -> impl Parser<'a, TopDef<D>> {
+    D::declaring(fields, parse_let_signature::<D>).map(move |((core, label), signature)| TopDef {
         doc: doc.clone(),
         core,
         vis_pub,
@@ -130,11 +130,11 @@ fn refuse_nameless_definition<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 }
 
 // A top-level `let` item, closed by its `;`.
-pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
+pub fn parse_top_def<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
         refuse_nameless_definition
             .and_keep(
-                parse_let_member::<Program>(doc.clone(), (), vis_pub)
+                parse_def_member::<Program>(doc.clone(), (), vis_pub)
                     .or(refuse_past_a_name::<_, Program>),
             )
             .flat_map(|item| {
@@ -147,7 +147,7 @@ pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, Top
                 )
                 .map(move |()| item.clone())
             })
-            .map(TopItem::Let)
+            .map(TopItem::Def)
             .parse(state)
     }
 }
@@ -503,7 +503,7 @@ pub fn parse_group_item<'a>(state: ParserState<'a>) -> Parsed<'a, GroupItem> {
         .or(parse_keyword(Keyword::Def)
             .or(parse_keyword(Keyword::Let))
             .and_keep(parse_declared_label)
-            .map(GroupItem::Let))
+            .map(GroupItem::Def))
         .or(parse_declared_label.map(GroupItem::Both))
         .parse(state)
 }
@@ -1210,8 +1210,8 @@ fn parse_item_within<'a>(within: usize, state: ParserState<'a>) -> Parsed<'a, To
                             (false, false) => parse_top_test(vis_pub, word).boxed(),
                         }
                         .boxed(),
-                        Some(Keyword::Def) => commit(parse_top_let(doc, vis_pub)).boxed(),
-                        Some(Keyword::Let) => fallible(parse_top_let(doc, vis_pub).boxed()),
+                        Some(Keyword::Def) => commit(parse_top_def(doc, vis_pub)).boxed(),
+                        Some(Keyword::Let) => fallible(parse_top_def(doc, vis_pub).boxed()),
                         _ => {
                             return fallible(
                                 fail_from(

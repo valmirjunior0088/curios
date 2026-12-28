@@ -44,7 +44,7 @@ fn string_literal_machinery_is_monomorphic() {
         let mut parameters = std::collections::BTreeMap::new();
         for item in items(prelude) {
             match item {
-                Item::Let(definition) => {
+                Item::Def(definition) => {
                     parameters.insert(
                         definition.name.faithful().to_string(),
                         definition.universe_context.parameter_count,

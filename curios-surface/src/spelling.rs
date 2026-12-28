@@ -4,7 +4,7 @@ use {
     crate::{
         CoreEntry, CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, Decoration,
         DecoratorField, FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable,
-        ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, TopLet, TopTest, WordAt,
+        ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, TopDef, TopTest, WordAt,
         bracketed, core_written, decoration_fields, escaped, family_declared, from_core,
         level_spelled, named, nested, print_core_entry, print_core_item, print_core_term,
         print_shown, print_shown_entry, print_shown_item, print_term, reader_level,
@@ -2226,7 +2226,7 @@ fn items_written<T: Printable, D: Rendered>(
     };
     for item in definitions.items.iter().filter(|item| written(item)) {
         match item {
-            Item::Let(definition) => {
+            Item::Def(definition) => {
                 if let Some(test) = test_declared(definition, spelling) {
                     each(CoreItem::Test(test))?;
                     continue;
@@ -2238,7 +2238,7 @@ fn items_written<T: Printable, D: Rendered>(
                     recursion: None,
                     inhabitant: None,
                 };
-                each(CoreItem::Let(member.written(spelling)))?;
+                each(CoreItem::Def(member.written(spelling)))?;
             }
             Item::Foreign(foreign) => {
                 each(CoreItem::Foreign(foreign_written(foreign, spelling)))?;
@@ -2268,7 +2268,7 @@ fn items_written<T: Printable, D: Rendered>(
                         recursion: Some(&rec.exports()[0].name),
                         inhabitant: inhabitant.as_ref(),
                     };
-                    each(CoreItem::Let(member.written(spelling)))?;
+                    each(CoreItem::Def(member.written(spelling)))?;
                 }
             }
             Item::Nominal(nominals) => {
@@ -2377,7 +2377,7 @@ struct Member<'a, T: Shaped> {
 
 impl<T: Printable> Member<'_, T> {
     /// This member under its decorator, as a `let`.
-    fn written<D: Rendered>(self, spelling: &Rc<Spelling>) -> TopLet<D> {
+    fn written<D: Rendered>(self, spelling: &Rc<Spelling>) -> TopDef<D> {
         let definition = self.definition;
         let mut fields = definition_fields(
             &definition.kind,
@@ -2394,7 +2394,7 @@ impl<T: Printable> Member<'_, T> {
             fields.push(("inhabitant", value(written(inhabitant))));
         }
 
-        TopLet {
+        TopDef {
             doc: None,
             core: CoreHead {
                 fields: decorated_fields(spelling, fields),
@@ -2460,7 +2460,7 @@ fn nominal_declared<T: Printable, D: Rendered>(
         CoreItem::Induct(form) => form.core.fields = fields,
         CoreItem::Struct(form) => form.core.fields = fields,
         CoreItem::Concept(form) => form.core.fields = fields,
-        CoreItem::Let(_) | CoreItem::Foreign(_) | CoreItem::Test(_) => {
+        CoreItem::Def(_) | CoreItem::Foreign(_) | CoreItem::Test(_) => {
             unreachable!("a nominal declaration's form")
         }
     }

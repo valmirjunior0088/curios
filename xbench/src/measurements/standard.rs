@@ -496,7 +496,7 @@ fn replays(next: &AtomicUsize) -> Share {
                     .take(first)
                     .rev()
                     .filter_map(|item| match item {
-                        Item::Let(definition)
+                        Item::Def(definition)
                             if matches!(definition.kind, DefinitionKind::Authored)
                                 && !reach.contains(&definition.name) =>
                         {

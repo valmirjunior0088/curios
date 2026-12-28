@@ -30,7 +30,7 @@ fn defined(body: &str) -> Item {
 /// The body `item` holds.
 fn body(item: &Item) -> &Term {
     match item {
-        Item::Let(definition) => &definition.body,
+        Item::Def(definition) => &definition.body,
         Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => panic!("a definition of its own"),
     }
 }

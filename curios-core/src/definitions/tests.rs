@@ -105,7 +105,7 @@ fn recursive_members_cannot_silently_discard_different_universe_contexts() {
 /// A module carrying `body` in its one definition.
 fn stored(body: Term) -> Definitions {
     Definitions {
-        items: vec![Item::Let(Box::new(Definition {
+        items: vec![Item::Def(Box::new(Definition {
             name: Global::Authored(Qualifier::from(["held"])),
             kind: DefinitionKind::Authored,
             universe_context: UniverseContext::empty(),
@@ -120,7 +120,7 @@ fn stored(body: Term) -> Definitions {
 
 /// `definitions` declaring `witness`, a definition introduced as a witness.
 fn declaring_witness(mut definitions: Definitions, witness: Global) -> Definitions {
-    definitions.items.push(Item::Let(Box::new(Definition {
+    definitions.items.push(Item::Def(Box::new(Definition {
         name: witness,
         kind: DefinitionKind::Witness,
         ..definition("witness", UniverseContext::empty())
@@ -374,9 +374,9 @@ fn a_struct_declaration_reaches_its_field_types() {
 fn nominal_marks_read_the_type_formers_and_no_other_item() {
     let former = boxed("Box");
     let items = [
-        Item::Let(Box::new(definition("before", UniverseContext::empty()))),
+        Item::Def(Box::new(definition("before", UniverseContext::empty()))),
         former.clone(),
-        Item::Let(Box::new(definition("after", UniverseContext::empty()))),
+        Item::Def(Box::new(definition("after", UniverseContext::empty()))),
     ];
     let unreadable = || Blob::of(b"no item".to_vec());
     let parts = vec![
@@ -410,7 +410,7 @@ fn reading(name: &str, mentioned: &[&str]) -> Item {
             .map(|mentioned| Term::instance(authored(mentioned), Universes::default())),
     );
 
-    Item::Let(Box::new(reading))
+    Item::Def(Box::new(reading))
 }
 
 /// The first name of each item, in the order the module holds them.
@@ -432,7 +432,7 @@ fn a_lexicon_revised_at_what_changed_answers_as_the_whole_one() {
     let nested = |path: &[&str]| {
         let mut definition = definition("placeholder", UniverseContext::empty());
         definition.name = Global::Authored(Qualifier::from(path.to_vec()));
-        Item::Let(Box::new(definition))
+        Item::Def(Box::new(definition))
     };
     let then = over(vec![
         boxed("Box"),
@@ -441,7 +441,7 @@ fn a_lexicon_revised_at_what_changed_answers_as_the_whole_one() {
         nested(&["gone", "shared"]),
     ]);
     let now = over(vec![
-        Item::Let(Box::new(definition("Box", UniverseContext::empty()))),
+        Item::Def(Box::new(definition("Box", UniverseContext::empty()))),
         boxed("Crate"),
         reading("Payload", &[]),
         nested(&["a", "shared"]),

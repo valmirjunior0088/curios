@@ -124,7 +124,7 @@ fn a_unit_in_scope_is_read_as_the_tables_nodes() {
         Term::func_type([(Free::local(0, Some("n")), nat())], nat())
     };
     let constructor = Global::Authored(Qualifier::from(["Family", "case"]));
-    let definition = |path, type_| Item::Let(Box::new(member(path, type_, Term::type_ground())));
+    let definition = |path, type_| Item::Def(Box::new(member(path, type_, Term::type_ground())));
     let scope = Definitions {
         items: vec![definition("plain", plain()), family(), group()].into(),
     };

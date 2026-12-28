@@ -286,7 +286,7 @@ fn sys_spellings() -> Vec<Spelling> {
                 (true, UseGroup::Named(items)) => items
                     .iter()
                     .map(|item| match item {
-                        GroupItem::Mod(label) | GroupItem::Let(label) | GroupItem::Both(label) => {
+                        GroupItem::Mod(label) | GroupItem::Def(label) | GroupItem::Both(label) => {
                             label.to_string()
                         }
                     })

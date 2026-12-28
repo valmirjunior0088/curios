@@ -109,7 +109,7 @@ impl Outlines {
 
         match item {
             Item::Rec(_) => self.group(index),
-            Item::Let(_) => !self.group(index) && !made && !foreign,
+            Item::Def(_) => !self.group(index) && !made && !foreign,
             Item::Nominal(_) => !self.group(index) && made,
             Item::Foreign(_) => !self.group(index) && foreign,
         }
@@ -119,7 +119,7 @@ impl Outlines {
 /// The first name `item` declares.
 fn first_name<T: Shaped>(item: &Item<T>) -> Option<&Global> {
     match item {
-        Item::Let(definition) => Some(&definition.name),
+        Item::Def(definition) => Some(&definition.name),
         Item::Rec(rec) => rec.exports().first().map(|definition| &definition.name),
         Item::Nominal(nominals) => nominals.entries().first().map(|(name, _)| name),
         Item::Foreign(foreign) => Some(&foreign.name),

@@ -15,7 +15,7 @@ fn name(path: &str) -> Global {
 
 /// A `let` whose body is a bare reference to `mentions`. Fixture-only: the closure reads free variables, so one reference is the whole signal.
 fn mentioning(path: &str, mentions: &str) -> Item {
-    Item::Let(Box::new(Definition {
+    Item::Def(Box::new(Definition {
         name: name(path),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
@@ -84,10 +84,10 @@ fn a_definition_that_reads_one_holding_a_goal_waits_with_it() {
             None => context.record_unfilled(&name("held")),
         }
         context.record_definition_totality(&name("partial"), Totality::Partial);
-        let Item::Let(definition) = mentioning("both", "held") else {
+        let Item::Def(definition) = mentioning("both", "held") else {
             panic!("a mention is a `let`");
         };
-        let both = Item::Let(Box::new(Definition {
+        let both = Item::Def(Box::new(Definition {
             type_: Term::instance(name("partial"), Universes::default()),
             ..*definition
         }));
@@ -182,7 +182,7 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
 fn an_unfounded_definition_of_another_unit_unfolds_to_nothing() {
     // A unit's filed verdicts are what a later unit reads its definitions by: one filed `Unfounded` is defined with no value to unfold to, as a proof is, which is what keeps a loop of the prelude folded in a user unit, and one filed `Partial` keeps its value.
     let looping = Free::local(0, Some("looping"));
-    let Item::Let(definition) = mentioning("looping", "looping") else {
+    let Item::Def(definition) = mentioning("looping", "looping") else {
         panic!("a mention is a `let`");
     };
     let recursion = RecItem::try_new(vec![(

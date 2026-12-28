@@ -409,7 +409,7 @@ def /T: Type =
     );
 
     assert_eq!(rechecked.refusals(), Vec::new());
-    let Item::Let(definition) = &rechecked.definitions().items[0] else {
+    let Item::Def(definition) = &rechecked.definitions().items[0] else {
         panic!("the module holds one definition");
     };
     assert_eq!(

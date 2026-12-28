@@ -5,7 +5,7 @@
 use {
     super::{
         DECLARATION_HAS_A_NAME, Grammar, parse_arrow, parse_atomic_term, parse_block_str,
-        parse_concept_member, parse_file_head, parse_identifier_raw, parse_label, parse_let_member,
+        parse_concept_member, parse_def_member, parse_file_head, parse_identifier_raw, parse_label,
         parse_line_str, parse_literal, parse_name, parse_sort, parse_struct_member, parse_term,
         parse_terminator, parse_test_member, parse_top_induct_body, past_signature, undeclarable,
         with_span,
@@ -489,11 +489,11 @@ fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
             })
             .boxed(),
             Some(Keyword::Def | Keyword::Let) => commit(
-                parse_let_member(None, fields, false)
+                parse_def_member(None, fields, false)
                     .and_drop(parse_terminator("a `def`"))
                     .and_drop(parse_whitespace),
             )
-            .map(CoreItem::Let)
+            .map(CoreItem::Def)
             .boxed(),
             Some(Keyword::Induct) => commit(parse_top_induct_body(None, fields, false))
                 .map(CoreItem::Induct)

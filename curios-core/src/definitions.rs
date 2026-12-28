@@ -1315,7 +1315,7 @@ impl<T: Shaped> Foreign<T> {
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub enum Item<T: Shaped = Term> {
-    Let(Box<Definition<T>>),
+    Def(Box<Definition<T>>),
     Rec(RecItem<T>),
     Nominal(Nominals<T>),
     Foreign(Box<Foreign<T>>),
@@ -1402,7 +1402,7 @@ impl<T: Shaped> Item<T> {
     /// The definition this item is, read at the place that states it is one. A place is made of what the item at it declares ([`Places`]), so an item read at another's place is its reader's fault.
     pub fn definition_at(&self, _: LetAt) -> &Definition<T> {
         match self {
-            Item::Let(definition) => definition,
+            Item::Def(definition) => definition,
             Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => {
                 panic!("a definition's place is read at another item")
             }
@@ -1413,7 +1413,7 @@ impl<T: Shaped> Item<T> {
     pub fn group_at(&self, _: GroupAt) -> &RecItem<T> {
         match self {
             Item::Rec(rec) => rec,
-            Item::Let(_) | Item::Nominal(_) | Item::Foreign(_) => {
+            Item::Def(_) | Item::Nominal(_) | Item::Foreign(_) => {
                 panic!("a group's place is read at another item")
             }
         }
@@ -1429,14 +1429,14 @@ impl<T: Shaped> Item<T> {
     pub fn foreign(&self) -> Option<&Foreign<T>> {
         match self {
             Item::Foreign(foreign) => Some(foreign),
-            Item::Let(_) | Item::Rec(_) | Item::Nominal(_) => None,
+            Item::Def(_) | Item::Rec(_) | Item::Nominal(_) => None,
         }
     }
 
     /// Where a module holding this item alone holds `name`: among its definitions, as the `foreign` it is, or as a name its entries make. What is asked of an item in hand, before any module places it.
     pub fn placed_alone(&self, name: &Global) -> Option<Place> {
         let own = match self {
-            Item::Let(definition) => (definition.name == *name).then(Place::alone),
+            Item::Def(definition) => (definition.name == *name).then(Place::alone),
             Item::Rec(rec) => rec
                 .definitions
                 .iter()
@@ -1466,7 +1466,7 @@ impl<T: Shaped> Item<T> {
             },
         };
         match self {
-            Item::Let(definition) => described(&definition.name),
+            Item::Def(definition) => described(&definition.name),
             Item::Foreign(foreign) => described(&foreign.name),
             Item::Rec(rec) => rec
                 .exports()
@@ -1496,7 +1496,7 @@ impl<T: Shaped> Item<T> {
     /// The names this top-level item declares, in declaration order: each of its definitions', each name its declaration declares a former under or a `foreign`'s own, then each constructor of each family it declares, which the family's entry names ([`Item::constructors`]).
     pub fn declared_names(&self) -> Vec<Global> {
         let own = match self {
-            Item::Let(definition) => vec![definition.name],
+            Item::Def(definition) => vec![definition.name],
             Item::Rec(rec) => rec
                 .definitions
                 .iter()
@@ -1518,7 +1518,7 @@ impl<T: Shaped> Item<T> {
                 .map(|(name, entry)| (*name, entry.declared()))
                 .collect(),
             Item::Foreign(foreign) => vec![(foreign.name, Declared::Foreign)],
-            Item::Let(definition) => {
+            Item::Def(definition) => {
                 vec![(definition.name, definition.kind.declared(&definition.type_))]
             }
             Item::Rec(rec) => iter::zip(&rec.definitions, rec.group.iter())
@@ -1622,7 +1622,7 @@ impl<T: Build> Item<T> {
                 .iter()
                 .map(|(name, entry)| (name, &**entry))
                 .collect(),
-            Item::Let(_) | Item::Rec(_) | Item::Foreign(_) => Vec::new(),
+            Item::Def(_) | Item::Rec(_) | Item::Foreign(_) => Vec::new(),
         }
     }
 
@@ -1640,7 +1640,7 @@ impl<T: Build> Item<T> {
     /// Owned rather than borrowed, because a recursive member's [`Definition`] is *materialized* from the group rather than stored — there is nothing to hand a reference to.
     pub fn definitions(&self) -> Vec<Definition<T>> {
         match self {
-            Item::Let(definition) => vec![Definition::clone(definition)],
+            Item::Def(definition) => vec![Definition::clone(definition)],
             Item::Rec(rec) => rec.definitions(),
             Item::Nominal(_) | Item::Foreign(_) => Vec::new(),
         }
@@ -1658,7 +1658,7 @@ impl<T: Build> Item<T> {
     /// **What every check of the levels a declaration mentions is asked over.** A kind of item says here what it states, so a check asks each of them, and one that is new is told by the compiler to answer rather than passed over by a check written for the others.
     pub fn schemes(&self) -> Vec<(Global, UniverseContext, Vec<T>)> {
         match self {
-            Item::Let(definition) => vec![(
+            Item::Def(definition) => vec![(
                 definition.name,
                 definition.universe_context.clone(),
                 vec![definition.type_.clone(), definition.body.clone()],
@@ -1695,7 +1695,7 @@ impl<T: Build> Item<T> {
     /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's type and body and the levels of the sort it publishes, a group's members under its binders, each entry a nominal declaration carries, and a `foreign`'s operands and answer.
     pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Item<T> {
         match self {
-            Item::Let(definition) => Item::Let(Box::new(Definition {
+            Item::Def(definition) => Item::Def(Box::new(Definition {
                 name: definition.name,
                 kind: definition.kind.clone(),
                 universe_context: definition.universe_context.clone(),
@@ -2022,7 +2022,7 @@ impl<T: Shaped> Item<T> {
     /// The top-level names this item reaches — [`Definition::reaches`] for a `let`; for a recursion, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, what its entries reach: a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
     pub fn reaches(&self) -> BTreeSet<Global> {
         match self {
-            Item::Let(definition) => definition.reaches(),
+            Item::Def(definition) => definition.reaches(),
             Item::Foreign(foreign) => foreign.reaches(),
             Item::Rec(rec) => {
                 let mut names = BTreeSet::new();

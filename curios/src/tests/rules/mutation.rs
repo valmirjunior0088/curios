@@ -64,13 +64,13 @@ fn foreign_body() -> Term {
 /// Where `definitions`' `let` items sit.
 ///
 /// Every item is the entry program's own: the prelude reaches a compilation as scope rather than as items copied in front of it, so there is nothing here to filter out.
-fn lets(definitions: &Definitions) -> Vec<usize> {
+fn defs(definitions: &Definitions) -> Vec<usize> {
     definitions
         .items
         .iter()
         .enumerate()
         .filter_map(|(index, item)| match item {
-            Item::Let(_) => Some(index),
+            Item::Def(_) => Some(index),
             Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => None,
         })
         .collect()
@@ -93,13 +93,13 @@ fn every_body_replaced_by_a_foreign_term_is_refused() {
             "{description}: the unmutated subject must be accepted, or every mutant passes for the wrong reason",
         );
 
-        for index in lets(&program.definitions) {
-            let Item::Let(definition) = &program.definitions.items[index] else {
+        for index in defs(&program.definitions) {
+            let Item::Def(definition) = &program.definitions.items[index] else {
                 unreachable!("the index came from a `let`");
             };
 
             let mut mutant: Program = program.clone();
-            let Item::Let(target) = &mut mutant.definitions.items[index] else {
+            let Item::Def(target) = &mut mutant.definitions.items[index] else {
                 unreachable!("the item was a `let` a moment ago");
             };
             target.body = foreign_body();
@@ -137,10 +137,10 @@ fn every_type_replaced_by_another_item_s_is_refused() {
             .unwrap_or_else(|error| panic!("{description}: the subject type-checks:\n{error}"))
             .program;
 
-        let declared = lets(&program.definitions)
+        let declared = defs(&program.definitions)
             .into_iter()
             .map(|index| match &program.definitions.items[index] {
-                Item::Let(definition) => (index, definition.type_.clone()),
+                Item::Def(definition) => (index, definition.type_.clone()),
                 Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => {
                     unreachable!("the index came from a `let`")
                 }
@@ -149,7 +149,7 @@ fn every_type_replaced_by_another_item_s_is_refused() {
 
         for (index, _) in &declared {
             for (other, replacement) in &declared {
-                let Item::Let(definition) = &program.definitions.items[*index] else {
+                let Item::Def(definition) = &program.definitions.items[*index] else {
                     unreachable!("the index came from a `let`");
                 };
                 if other == index || definition.type_ == *replacement {
@@ -157,7 +157,7 @@ fn every_type_replaced_by_another_item_s_is_refused() {
                 }
 
                 let mut mutant: Program = program.clone();
-                let Item::Let(target) = &mut mutant.definitions.items[*index] else {
+                let Item::Def(target) = &mut mutant.definitions.items[*index] else {
                     unreachable!("the item was a `let` a moment ago");
                 };
                 target.type_ = replacement.clone();
@@ -232,7 +232,7 @@ fn a_body_grafted_across_an_index_is_refused() {
             .items
             .iter()
             .find_map(|item| match item {
-                Item::Let(definition)
+                Item::Def(definition)
                     if definition.name.faithful().to_string().ends_with("subject") =>
                 {
                     Some(definition.body.clone())
@@ -252,7 +252,7 @@ fn a_body_grafted_across_an_index_is_refused() {
             .items
             .iter_mut()
             .find_map(|item| match item {
-                Item::Let(definition)
+                Item::Def(definition)
                     if definition.name.faithful().to_string().ends_with("subject") =>
                 {
                     Some(definition)

@@ -3,7 +3,7 @@
 //! Nothing here orders anything. A unit's items leave the lowering as they are written, and which of them elaborates first is elaboration's to say: it asks for each declaration when it is read, and refuses the ones that need one another by name.
 
 use {
-    super::{FlatItem, FlatLet},
+    super::{FlatDef, FlatItem},
     curios_common::{Span, SyntaxRegistry},
     curios_core::Bound,
     curios_surface::{Lowered, Node, Transient},
@@ -66,13 +66,13 @@ impl LoweredItem {
                 .collect::<Vec<_>>();
         reaches.sort();
 
-        let lets = item.lets().iter().map(|let_| Declared {
-            label: let_.span.as_ref().and_then(&placed),
-            signature: match written_under_its_name(let_) {
-                true => globals(&let_.type_.mentions()),
+        let defs = item.defs().iter().map(|def| Declared {
+            label: def.span.as_ref().and_then(&placed),
+            signature: match written_under_its_name(def) {
+                true => globals(&def.type_.mentions()),
                 false => Vec::new(),
             },
-            alias: alias_of(&let_.type_, &let_.body),
+            alias: alias_of(&def.type_, &def.body),
         });
         let foreign = item.foreign().map(|held| Declared {
             label: held.span.as_ref().and_then(&placed),
@@ -91,7 +91,7 @@ impl LoweredItem {
 
         Self {
             reaches,
-            definitions: lets.chain(foreign).chain(formers).collect(),
+            definitions: defs.chain(foreign).chain(formers).collect(),
             members: item
                 .nominals()
                 .iter()
@@ -116,10 +116,10 @@ impl LoweredItem {
 }
 
 /// Whether the source wrote this definition under its own name, in the module that declares it: every one but a witness, which has no authored path.
-fn written_under_its_name(let_: &FlatLet) -> bool {
-    let_.name
+fn written_under_its_name(def: &FlatDef) -> bool {
+    def.name
         .qualifier()
-        .is_some_and(|path| path.without_last() == let_.island)
+        .is_some_and(|path| path.without_last() == def.island)
 }
 
 /// The declarations among `names`. A binder is nobody's dependency: it is introduced and discharged inside the very signature being read.
@@ -153,8 +153,8 @@ pub fn node_reference_names(
 /// **Every name a body *writes*, and nothing it merely dispatches through.** A concept reached by infix operator is not here and must not be: `&&` in the equality body is rebuilt by `elaborate_infix` as a projection off a resolved witness, so it names no global at all.
 fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_core::Global> {
     let mut vocabulary = Vec::new();
-    for let_ in item.lets().iter().filter(|let_| let_.body.has_derive()) {
-        let Some(concept) = witness_concept(let_).and_then(|name| name.qualifier().cloned()) else {
+    for def in item.defs().iter().filter(|def| def.body.has_derive()) {
+        let Some(concept) = witness_concept(def).and_then(|name| name.qualifier().cloned()) else {
             continue;
         };
         let Some(derivation) = syntax
@@ -174,7 +174,7 @@ fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_co
 }
 
 /// The concept a witness row registers into — the head of its signature's terminal concept application, peeled through the premise telescope. Read of the lowered form, where the terminal is a written name or an application of one, and no `StructType` normal form yet.
-fn witness_concept(let_: &FlatLet) -> Option<curios_core::Global> {
+fn witness_concept(def: &FlatDef) -> Option<curios_core::Global> {
     fn head_of(mut term: &Lowered) -> Option<curios_core::Global> {
         loop {
             match &**term {
@@ -192,8 +192,8 @@ fn witness_concept(let_: &FlatLet) -> Option<curios_core::Global> {
         }
     }
 
-    matches!(let_.kind, curios_core::DefinitionKind::Witness)
-        .then(|| head_of(&let_.type_))
+    matches!(def.kind, curios_core::DefinitionKind::Witness)
+        .then(|| head_of(&def.type_))
         .flatten()
 }
 

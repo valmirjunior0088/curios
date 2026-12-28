@@ -760,7 +760,7 @@ fn an_item_made_again_is_handed_back_with_the_baselines_statements_under_its_own
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Let(definition) if definition.name == global("lemma") => {
+            Item::Def(definition) if definition.name == global("lemma") => {
                 Some(definition.body.clone())
             }
             _ => None,
@@ -834,7 +834,7 @@ fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names
             .items
             .iter()
             .find_map(|item| match item {
-                Item::Let(definition) if definition.name == global(name) => {
+                Item::Def(definition) if definition.name == global(name) => {
                     Some(definition.body.clone())
                 }
                 _ => None,

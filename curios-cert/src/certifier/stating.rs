@@ -171,11 +171,11 @@ fn stating_parameters(declaration: InductDecl, proofs: &[bool]) -> InductDecl {
 /// `item` with every binder its terms bind and every payload of the families it declares stating whether it binds a proof, as this certifier reads each under the item's constraints. What it states of each name the item defines is the judgment's ([`check_definition`](super::check_definition), [`check_rec_group`](super::check_rec_group)).
 pub fn stated_marks(certifier: &mut Certifier, item: &Item) -> Item {
     match item {
-        Item::Let(definition) => {
+        Item::Def(definition) => {
             let universes = &definition.universe_context;
             certifier.assume_universes(universes);
 
-            Item::Let(Box::new(Definition {
+            Item::Def(Box::new(Definition {
                 type_: stated_term(certifier, universes, &definition.type_, &[]),
                 body: stated_term(certifier, universes, &definition.body, &[]),
                 ..(**definition).clone()

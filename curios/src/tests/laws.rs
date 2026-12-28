@@ -247,7 +247,7 @@ fn certified(
                 .items
                 .iter()
                 .find_map(|item| match item {
-                    Item::Let(definition) if definition.name == name => Some(definition),
+                    Item::Def(definition) if definition.name == name => Some(definition),
                     _ => None,
                 })
                 .unwrap_or_else(|| panic!("the program defines {}", name.faithful()));
@@ -281,7 +281,7 @@ fn certified(
     program.definitions.items.extend(
         claims
             .into_iter()
-            .map(|definition| Item::Let(Box::new(definition))),
+            .map(|definition| Item::Def(Box::new(definition))),
     );
 
     let verdicts = recheck_with_prelude(&program, &Judging::default());

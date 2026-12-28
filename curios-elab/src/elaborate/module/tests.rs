@@ -74,13 +74,13 @@ fn mention(path: &str) -> Lowered {
 }
 
 /// `let <path> : <type_> = <body>`, as lowering hands a declaration over.
-fn let_item(path: &str, type_: Term, body: Lowered) -> Item<Lowered> {
-    let_named(nominal(path), type_, body)
+fn def_item(path: &str, type_: Term, body: Lowered) -> Item<Lowered> {
+    def_named(nominal(path), type_, body)
 }
 
-/// [`let_item`] under `name`, which a path of one segment does not spell.
-fn let_named(name: Global, type_: Term, body: Lowered) -> Item<Lowered> {
-    Item::Let(Box::new(Definition {
+/// [`def_item`] under `name`, which a path of one segment does not spell.
+fn def_named(name: Global, type_: Term, body: Lowered) -> Item<Lowered> {
+    Item::Def(Box::new(Definition {
         name,
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
@@ -121,9 +121,9 @@ fn refusals(context: &mut Context, definitions: &Definitions<Lowered>) -> Vec<St
 #[test]
 fn two_independent_refusals_are_both_reported_in_item_order() {
     let definitions = definitions(vec![
-        let_item("a", nat(), boolean(true)),
-        let_item("b", nat(), nat_lit(1)),
-        let_item("c", nat(), boolean(false)),
+        def_item("a", nat(), boolean(true)),
+        def_item("b", nat(), nat_lit(1)),
+        def_item("c", nat(), boolean(false)),
     ]);
 
     let reports = refusals(&mut context(), &definitions);
@@ -136,10 +136,10 @@ fn two_independent_refusals_are_both_reported_in_item_order() {
 #[test]
 fn a_dependent_of_a_refused_item_is_withheld_and_reports_nothing() {
     let definitions = definitions(vec![
-        let_item("a", nat(), boolean(true)),
-        let_item("b", nat(), mention("a")),
-        let_item("c", nat(), mention("b")),
-        let_item("d", nat(), nat_lit(1)),
+        def_item("a", nat(), boolean(true)),
+        def_item("b", nat(), mention("a")),
+        def_item("c", nat(), mention("b")),
+        def_item("d", nat(), nat_lit(1)),
     ]);
 
     let reports = refusals(&mut context(), &definitions);
@@ -154,9 +154,9 @@ fn a_name_reported_broken_before_elaboration_withholds_its_dependents_from_the_s
     let mut context = context();
     context.set_broken(BTreeSet::from([nominal("a")]), BTreeSet::new());
     let definitions = definitions(vec![
-        let_item("a", nat(), nat_lit(1)),
-        let_item("b", nat(), mention("a")),
-        let_item("c", nat(), nat_lit(2)),
+        def_item("a", nat(), nat_lit(1)),
+        def_item("b", nat(), mention("a")),
+        def_item("c", nat(), nat_lit(2)),
     ]);
 
     let elaborated =
@@ -203,8 +203,8 @@ fn a_withheld_declaring_item_takes_its_registry_entry_out_of_the_module() {
 #[test]
 fn an_item_written_before_what_it_reads_elaborates_and_is_stored_after_it() {
     let definitions = definitions(vec![
-        let_item("b", nat(), mention("a")),
-        let_item("a", nat(), nat_lit(1)),
+        def_item("b", nat(), mention("a")),
+        def_item("a", nat(), nat_lit(1)),
     ]);
 
     let elaborated =
@@ -226,8 +226,8 @@ fn an_item_written_before_what_it_reads_elaborates_and_is_stored_after_it() {
 fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_are_offered() {
     let crossing = Global::Authored(SYNTAX.eql.lawful.eq.concept.qualifier());
     let definitions = definitions(vec![
-        let_item("a", nat(), nat_lit(1)),
-        let_named(crossing, nat(), nat_lit(2)),
+        def_item("a", nat(), nat_lit(1)),
+        def_named(crossing, nat(), nat_lit(2)),
     ]);
 
     let suffix = grown(|| {
@@ -253,9 +253,9 @@ fn two_items_that_read_each_other_elaborate_as_one_recursion() {
     for written in [["a", "b"], ["b", "a"]] {
         let [first, second] = written;
         let definitions = definitions(vec![
-            let_item(first, nat(), mention(second)),
-            let_item(second, nat(), mention(first)),
-            let_item("c", nat(), mention("a")),
+            def_item(first, nat(), mention(second)),
+            def_item(second, nat(), mention(first)),
+            def_item("c", nat(), mention("a")),
         ]);
 
         let elaborated =
@@ -277,7 +277,7 @@ fn two_items_that_read_each_other_elaborate_as_one_recursion() {
 #[test]
 fn a_refused_item_leaves_no_binding_parked_work_need_or_constraint_behind() {
     let mut context = context();
-    let definitions = definitions(vec![let_item("a", nat(), boolean(true))]);
+    let definitions = definitions(vec![def_item("a", nat(), boolean(true))]);
 
     elaborate_and_zonk_definitions(&mut context, &definitions, &[], &Rc::default())
         .expect_err("refused");
@@ -299,12 +299,12 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
         (proof, Term::free_var(&proposition)),
     ];
     let definitions = definitions(vec![
-        let_item(
+        def_item(
             "same",
             Term::func_type(binders.clone(), Term::free_var(&proposition)),
             embed(&Term::func(binders, Term::free_var(&proof))),
         ),
-        let_item("two", nat(), nat_lit(2)),
+        def_item("two", nat(), nat_lit(2)),
     ]);
 
     let elaborated =

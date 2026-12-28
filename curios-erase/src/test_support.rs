@@ -142,7 +142,7 @@ pub fn definition(
     type_: curios_core::Term,
     body: curios_core::Term,
 ) -> curios_core::Item {
-    curios_core::Item::Let(Box::new(curios_core::Definition {
+    curios_core::Item::Def(Box::new(curios_core::Definition {
         name: curios_core::Global::Authored(Qualifier::from([name])),
         kind: curios_core::DefinitionKind::Authored,
         universe_context: curios_core::UniverseContext::empty(),

@@ -204,7 +204,7 @@ fn a_test_declaration_registers_by_kind_in_declaration_order() {
         .items
         .iter()
         .filter_map(|item| match item {
-            curios_core::Item::Let(def) => Some((def.name, def.kind.clone(), def.type_.clone())),
+            curios_core::Item::Def(def) => Some((def.name, def.kind.clone(), def.type_.clone())),
             curios_core::Item::Rec(_)
             | curios_core::Item::Nominal(_)
             | curios_core::Item::Foreign(_) => None,
@@ -269,7 +269,7 @@ fn a_built_unit_holds_no_test_and_a_tested_one_holds_each() {
         .core()
         .clone()
     };
-    let is_test = |item: &curios_core::Item<Lowered>| matches!(item, curios_core::Item::Let(def) if def.kind == curios_core::DefinitionKind::Test);
+    let is_test = |item: &curios_core::Item<Lowered>| matches!(item, curios_core::Item::Def(def) if def.kind == curios_core::DefinitionKind::Test);
 
     let built = lowered(&crate::RootSource::none());
     assert!(built.tests().is_empty());
@@ -291,8 +291,8 @@ fn a_test_lowers_to_the_thunk_its_surface_no_longer_spells() {
         .items
         .iter()
         .find_map(|item| match item {
-            curios_core::Item::Let(def) if def.name == global_name("t") => Some(def),
-            curios_core::Item::Let(_)
+            curios_core::Item::Def(def) if def.name == global_name("t") => Some(def),
+            curios_core::Item::Def(_)
             | curios_core::Item::Rec(_)
             | curios_core::Item::Nominal(_)
             | curios_core::Item::Foreign(_) => None,

@@ -7,7 +7,7 @@ use {crate::parse::test_support::*, crate::*};
 fn a_documentation_comment_attaches_to_the_declaration_below_it() {
     let source = "--- Doubles.\n---\n--- Twice, that is.\n\n-- plain\npub def double(n: Nat) -> Nat => n + n;";
     let module = source.parse::<Module>().unwrap();
-    let TopItem::Let(definition) = &module.items[0] else {
+    let TopItem::Def(definition) = &module.items[0] else {
         panic!("expected a let item");
     };
     let doc = definition.doc.as_ref().expect("documented");
@@ -66,7 +66,7 @@ fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_let() 
         panic!("expected a foreign item");
     };
     assert_eq!(foreign.doc.as_ref().unwrap().lines, ["Ticks."]);
-    let TopItem::Let(definition) = &module.items[3] else {
+    let TopItem::Def(definition) = &module.items[3] else {
         panic!("expected a let item");
     };
     assert_eq!(definition.doc.as_ref().unwrap().lines, ["The other."]);
@@ -165,7 +165,7 @@ fn a_documentation_comment_after_a_declaration_opens_the_next_item() {
     let module = source.parse::<Module>().unwrap();
     assert_eq!(module.items.len(), 4);
 
-    let TopItem::Let(definition) = &module.items[1] else {
+    let TopItem::Def(definition) = &module.items[1] else {
         panic!("expected the documented let");
     };
     assert_eq!(definition.doc.as_ref().unwrap().lines, ["Next."]);

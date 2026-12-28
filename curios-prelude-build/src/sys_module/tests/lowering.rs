@@ -202,15 +202,15 @@ fn the_sys_io_roster_offers_no_eliminator() {
     }
 
     /// Every `let` in the module tree, flattened — a nested module is walked rather than skipped, so a later `/sys` submodule cannot host an eliminator out of view.
-    fn lets<'a>(items: &'a [TopItem], out: &mut Vec<(&'a str, &'a LetSignature)>) {
+    fn defs<'a>(items: &'a [TopItem], out: &mut Vec<(&'a str, &'a LetSignature)>) {
         for item in items {
             match item {
-                TopItem::Let(definition) => {
+                TopItem::Def(definition) => {
                     out.push((definition.label.as_str(), &definition.signature))
                 }
                 TopItem::Mod(module) => {
                     if let Some(module) = &module.module {
-                        lets(&module.items, out);
+                        defs(&module.items, out);
                     }
                 }
                 _ => {}
@@ -230,7 +230,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
         .expect("/sys declares an Io module");
 
     let mut exported = Vec::new();
-    lets(&io.items, &mut exported);
+    defs(&io.items, &mut exported);
     let names = exported.iter().map(|(label, _)| *label).collect::<Vec<_>>();
     assert_eq!(
         names,
@@ -241,7 +241,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
     );
 
     let mut all = Vec::new();
-    lets(&sys.items, &mut all);
+    defs(&sys.items, &mut all);
     for (label, signature) in all {
         let LetSignature::Func(FuncSignature { params, output, .. }) = signature else {
             continue;

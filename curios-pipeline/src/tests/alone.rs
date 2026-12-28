@@ -94,7 +94,7 @@ fn universe_parameters(definitions: &curios_core::Definitions, name: &str) -> us
         .items
         .iter()
         .find_map(|item| match item {
-            curios_core::Item::Let(definition)
+            curios_core::Item::Def(definition)
                 if definition.name.faithful().to_string() == name =>
             {
                 Some(definition.universe_context.parameter_count)
@@ -138,7 +138,7 @@ fn a_polymorphic_definition_instantiates_at_prop_and_type() {
         .items
         .iter()
         .find_map(|item| match item {
-            curios_core::Item::Let(definition)
+            curios_core::Item::Def(definition)
                 if definition.name.faithful().to_string() == "/id" =>
             {
                 Some(definition)
@@ -232,7 +232,7 @@ fn cumulativity_admits_two_uses_of_a_monomorphic_local() {
         .items
         .iter()
         .find_map(|item| match item {
-            curios_core::Item::Let(definition)
+            curios_core::Item::Def(definition)
                 if definition.name.faithful().to_string() == "/outer" =>
             {
                 Some(definition)
@@ -256,7 +256,7 @@ fn cumulativity_admits_two_uses_of_an_inferred_local_alias() {
         .items
         .iter()
         .find_map(|item| match item {
-            curios_core::Item::Let(definition)
+            curios_core::Item::Def(definition)
                 if definition.name.faithful().to_string() == "/outer" =>
             {
                 Some(definition)
@@ -390,7 +390,7 @@ fn an_unannotated_local_let_is_pinned_through_a_type_alias() {
         definitions
             .items
             .iter()
-            .any(|item| matches!(item, curios_core::Item::Let(d) if d.name.faithful().to_string() == "/outer")),
+            .any(|item| matches!(item, curios_core::Item::Def(d) if d.name.faithful().to_string() == "/outer")),
         "outer elaborated"
     );
 }
@@ -410,7 +410,7 @@ fn module_member_is_not_classified_as_a_generated_nominal_member() {
         .items
         .iter()
         .find_map(|item| match item {
-            curios_core::Item::Let(definition)
+            curios_core::Item::Def(definition)
                 if definition.name.faithful().to_string() == "/Foo/bar" =>
             {
                 Some(definition)

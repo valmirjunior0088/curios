@@ -23,9 +23,9 @@ fn parameters(declaration: &Decl) -> &[Parameter] {
 // What a declaration is, a constant or a function, is what its constructor states and never how many parameters it names: a function of no parameters is a function still, called `f()`, and a constant is written with no parameter list.
 #[test]
 fn a_declaration_is_a_constant_or_a_function_by_what_states_it() {
-    let constant = pub_let("stdin", nat(), nat_lit(0)).into_let().signature;
+    let constant = pub_def("stdin", nat(), nat_lit(0)).into_def().signature;
     let function = pub_fn("now", vec![], nat(), nat_lit(0))
-        .into_let()
+        .into_def()
         .signature;
 
     assert!(
@@ -42,10 +42,10 @@ fn a_declaration_is_a_constant_or_a_function_by_what_states_it() {
 #[test]
 fn an_operation_of_no_parameters_is_a_function_and_a_value_row_a_constant() {
     let performed = operation("handle", &[], &SYNTAX, Intrinsic::HandleType)
-        .into_let()
+        .into_def()
         .signature;
     let named = constant("Handle", &SYNTAX, Intrinsic::HandleType)
-        .into_let()
+        .into_def()
         .signature;
 
     assert!(
@@ -70,7 +70,7 @@ fn a_telescope_lowers_to_the_function_sugar_carrying_every_plicity_mark() {
         name("a"),
     );
 
-    let LetSignature::Func(FuncSignature { params, .. }) = declaration.into_let().signature else {
+    let LetSignature::Func(FuncSignature { params, .. }) = declaration.into_def().signature else {
         panic!("a telescope lowered to a constant");
     };
 

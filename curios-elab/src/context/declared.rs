@@ -24,7 +24,7 @@ pub struct Declared {
 /// The witnesses of the unit being elaborated: which definitions are witness declarations, the ones that have not finished, and the keys refused ones stood at.
 #[derive(Debug, Default)]
 pub struct DeclaredWitnesses {
-    /// The definition names `into_core` marked as witness declarations; each registers into the witness table when its signature elaborates (`elaborate_module_let` → `register_witness`).
+    /// The definition names `into_core` marked as witness declarations; each registers into the witness table when its signature elaborates (`elaborate_module_def` → `register_witness`).
     marked: BTreeSet<Global>,
     /// The witnesses the unit declares that have not finished elaborating, each under the key its signature is spelled at. With the table this is every witness a question about a concept is answered by, whichever of them has elaborated: the table alone holds the ones that have, and an answer read off it would follow the order items elaborate in.
     unfinished: BTreeMap<Global, Declared>,

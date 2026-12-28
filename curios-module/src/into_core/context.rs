@@ -226,7 +226,7 @@ impl Anchoring {
 }
 
 #[derive(Clone)]
-pub struct FlatLet {
+pub struct FlatDef {
     pub name: curios_core::Global,
     pub kind: curios_core::DefinitionKind,
     /// Where the definition's name was written: what the `unused-declaration` lint underlines, and where a report about the definition is placed when it holds no position of its own. A test's is its name, and a witness's the concept application its `satisfy` states. `None` for one that was built rather than written, a `foreign` row the prelude synthesized among them, and for one a later lowering keeps, whose place was taken where it was lowered.
@@ -236,7 +236,7 @@ pub struct FlatLet {
     pub body: Lowered,
 }
 
-impl FlatLet {
+impl FlatDef {
     pub fn into_core(self) -> curios_core::Definition<Lowered> {
         curios_core::Definition {
             name: self.name,
@@ -285,8 +285,8 @@ pub struct FlatForeign {
 
 #[derive(Clone)]
 pub enum FlatItem {
-    Let(FlatLet),
-    Rec(Vec<FlatLet>),
+    Def(FlatDef),
+    Rec(Vec<FlatDef>),
     /// A recursive group taken from a baseline as it was closed: no member's terms are opened again, and what the unit-wide passes read of it was taken where it was lowered.
     Kept(curios_core::RecItem<Lowered>),
     /// A nominal declaration: each name of one `induct`, `struct` or `concept` item with its entry, in declaration order.
@@ -322,7 +322,7 @@ impl FlatItem {
     pub fn nominals(&self) -> &[FlatNominal] {
         match self {
             FlatItem::Nominal(nominals) => nominals,
-            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Kept(_) | FlatItem::Foreign(_) => &[],
+            FlatItem::Def(_) | FlatItem::Rec(_) | FlatItem::Kept(_) | FlatItem::Foreign(_) => &[],
         }
     }
 
@@ -330,34 +330,34 @@ impl FlatItem {
     pub fn foreign(&self) -> Option<&FlatForeign> {
         match self {
             FlatItem::Foreign(foreign) => Some(foreign),
-            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Kept(_) | FlatItem::Nominal(_) => None,
+            FlatItem::Def(_) | FlatItem::Rec(_) | FlatItem::Kept(_) | FlatItem::Nominal(_) => None,
         }
     }
 
     /// Where each name [`FlatItem::declared`] lists of a definition, a `foreign` or a former the walk lowered was written: none of a group kept closed.
     pub fn spans(&self) -> Vec<Option<&Span>> {
-        self.lets()
+        self.defs()
             .iter()
-            .map(|let_| let_.span.as_ref())
+            .map(|def| def.span.as_ref())
             .chain(self.foreign().map(|foreign| foreign.span.as_ref()))
             .chain(self.nominals().iter().map(|nominal| nominal.span.as_ref()))
             .collect()
     }
 
     /// The item's definitions as the walk lowered them: one for a `let`, every one of a group, and none of a group kept closed, of a nominal declaration or of a `foreign`.
-    pub fn lets(&self) -> &[FlatLet] {
+    pub fn defs(&self) -> &[FlatDef] {
         match self {
-            FlatItem::Let(let_) => std::slice::from_ref(let_),
-            FlatItem::Rec(lets) => lets.as_slice(),
+            FlatItem::Def(def) => std::slice::from_ref(def),
+            FlatItem::Rec(defs) => defs.as_slice(),
             FlatItem::Kept(_) | FlatItem::Nominal(_) | FlatItem::Foreign(_) => &[],
         }
     }
 
-    /// [`FlatItem::lets`], to rename a member.
-    pub fn lets_mut(&mut self) -> &mut [FlatLet] {
+    /// [`FlatItem::defs`], to rename a member.
+    pub fn defs_mut(&mut self) -> &mut [FlatDef] {
         match self {
-            FlatItem::Let(let_) => std::slice::from_mut(let_),
-            FlatItem::Rec(lets) => lets.as_mut_slice(),
+            FlatItem::Def(def) => std::slice::from_mut(def),
+            FlatItem::Rec(defs) => defs.as_mut_slice(),
             FlatItem::Kept(_) | FlatItem::Nominal(_) | FlatItem::Foreign(_) => &mut [],
         }
     }
@@ -366,7 +366,7 @@ impl FlatItem {
     pub fn declared(&self) -> impl Iterator<Item = (curios_core::Global, curios_core::Declared)> {
         let kept = match self {
             FlatItem::Kept(rec) => Some(rec),
-            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Nominal(_) | FlatItem::Foreign(_) => {
+            FlatItem::Def(_) | FlatItem::Rec(_) | FlatItem::Nominal(_) | FlatItem::Foreign(_) => {
                 None
             }
         };
@@ -376,9 +376,9 @@ impl FlatItem {
                 .map(|definition| (definition.name, definition.kind.declared(&definition.type_)))
         });
 
-        self.lets()
+        self.defs()
             .iter()
-            .map(|let_| (let_.name, let_.kind.declared(&let_.type_)))
+            .map(|def| (def.name, def.kind.declared(&def.type_)))
             .chain(kept)
             .chain(
                 self.foreign()
@@ -399,9 +399,9 @@ impl FlatItem {
             .map(FlatNominal::former)
             .collect::<Vec<_>>();
 
-        self.lets()
+        self.defs()
             .iter()
-            .map(|let_| (&let_.type_, &let_.body))
+            .map(|def| (&def.type_, &def.body))
             .chain(formers.iter().map(|former| (&former.type_, &former.body)))
             .flat_map(|(type_, body)| type_.reaches().into_iter().chain(body.reaches()))
             .chain(
@@ -415,7 +415,7 @@ impl FlatItem {
     /// The item, a group closed over locals its declaration's lowering never minted, as `minted` records it.
     pub fn into_core(self, minted: &Minted) -> curios_core::Item<Lowered> {
         match self {
-            FlatItem::Let(let_) => curios_core::Item::Let(Box::new(let_.into_core())),
+            FlatItem::Def(def) => curios_core::Item::Def(Box::new(def.into_core())),
             FlatItem::Kept(rec) => curios_core::Item::Rec(rec),
             FlatItem::Foreign(held) => curios_core::Item::Foreign(Box::new(held.foreign)),
             FlatItem::Nominal(nominals) => curios_core::Item::Nominal(curios_core::Nominals::new(
@@ -427,7 +427,7 @@ impl FlatItem {
             FlatItem::Rec(items) => {
                 let floor = items
                     .iter()
-                    .map(|let_| minted.of(&let_.name).binders)
+                    .map(|def| minted.of(&def.name).binders)
                     .max()
                     .unwrap_or(0);
 
@@ -438,14 +438,14 @@ impl FlatItem {
 }
 
 /// The group `items` are. Each member's written name stays as written in its siblings' terms and its own, its place kept for whatever reads the lowered text; elaboration, which knows the group, binds it. So the group's binder is named by nothing yet, and closes over locals counted from `floor`, what the declaration's lowering minted: a name that resolved to nothing lowers to a local below it, which the group would otherwise take for one of its members.
-fn group(items: Vec<FlatLet>, floor: u64) -> curios_core::RecItem<Lowered> {
+fn group(items: Vec<FlatDef>, floor: u64) -> curios_core::RecItem<Lowered> {
     curios_core::RecItem::new(
         items
             .into_iter()
             .zip(floor..)
-            .map(|(let_, index)| {
-                let hint = let_.name.qualifier().map(Qualifier::last);
-                (curios_core::Free::local(index, hint), let_.into_core())
+            .map(|(def, index)| {
+                let hint = def.name.qualifier().map(Qualifier::last);
+                (curios_core::Free::local(index, hint), def.into_core())
             })
             .collect(),
     )

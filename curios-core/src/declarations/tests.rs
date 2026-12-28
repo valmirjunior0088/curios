@@ -7,7 +7,7 @@ fn name(path: &[&str]) -> Global {
 fn written(path: &[&str]) -> Item {
     let name = name(path);
 
-    Item::Let(Box::new(Definition {
+    Item::Def(Box::new(Definition {
         name,
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),

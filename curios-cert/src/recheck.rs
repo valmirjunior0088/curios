@@ -1368,7 +1368,7 @@ pub fn verdicts_visiting<'s>(
 
         // How each name the item declares beside its constructors applies its parameters, stated where its judgment reads it: a former and a refused definition state nothing.
         let (item, unfounded, mut applied) = match marked {
-            Item::Let(definition) => {
+            Item::Def(definition) => {
                 let outcome = check_definition(
                     certifier,
                     &definition.name,
@@ -1424,7 +1424,7 @@ pub fn verdicts_visiting<'s>(
                 };
 
                 let applied = vec![(definition.name, applied)];
-                let item = Item::Let(Box::new(Definition {
+                let item = Item::Def(Box::new(Definition {
                     proof,
                     value_sort,
                     ..*definition
@@ -2308,7 +2308,7 @@ fn take(certifier: &mut Certifier, item: &Item, records: &[(Global, HeldReads)])
     let name = item.declared_names().first().copied();
 
     let refused = match item {
-        Item::Let(definition) => vec![define_as_stated(
+        Item::Def(definition) => vec![define_as_stated(
             certifier,
             &definition.name,
             &definition.type_,

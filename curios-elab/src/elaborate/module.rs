@@ -535,7 +535,7 @@ fn written_head(type_: &Lowered) -> Option<Global> {
 }
 
 /// Type-check a single non-recursive top-level definition, define it among the declarations, and return its rebuilt form. The flat analogue of `elaborate_let`'s per-binding work, minus the `with_frame`/tail recursion: the binding must stay in scope for every later item and the entrypoint body. The *rebuilt* body is `define`d (implicit insertion makes the lowered one no longer interchangeable; see the comment below), and the rebuilt `Definition` flows on to `zonk`/`erase`.
-fn elaborate_module_let(
+fn elaborate_module_def(
     context: &mut Context,
     def: &Definition<Lowered>,
 ) -> Result<Reached, Error> {
@@ -635,7 +635,7 @@ fn elaborate_module_let(
                 .map_err(Error::from)?
                 .with_inhabitants(&[own], vec![inhabitant]),
         ),
-        None => Item::Let(Box::new(definition)),
+        None => Item::Def(Box::new(definition)),
     };
     if context.holds_goals() {
         let types = (!context.is_witness_declaration(&def.name))
@@ -1498,7 +1498,7 @@ fn elaborate_members(
         types.push(type_);
     }
 
-    // A `satisfy … and …` group registers every member's signature before any body elaborates, as `elaborate_module_let` does for one witness: the bodies resolve through one another's entries, and through their own.
+    // A `satisfy … and …` group registers every member's signature before any body elaborates, as `elaborate_module_def` does for one witness: the bodies resolve through one another's entries, and through their own.
     for (def, type_) in defs.iter().zip(&types) {
         if context.is_witness_declaration(&def.name) {
             let module = context.own_island(&def.name);
@@ -1651,7 +1651,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
 
     let reached = match item {
         Item::Nominal(nominals) => elaborate_module_nominal(context, nominals),
-        Item::Let(definition) => elaborate_module_let(context, definition),
+        Item::Def(definition) => elaborate_module_def(context, definition),
         Item::Rec(rec) => elaborate_module_rec(context, rec),
         Item::Foreign(foreign) => elaborate_module_foreign(context, foreign),
     }
@@ -1870,7 +1870,7 @@ fn begun<'d, 's: 'd>(
     demand.reach(context, &vocabulary);
     let held_items = demand.held_items().collect::<Vec<_>>();
 
-    // The concepts the declarations the walk holds declare, each registered under its name with the superclass edges its lowering read off its fields, which hold no term, and the witness markers alongside — witness *table* entries register per item (`elaborate_module_let`), once the elaborated head exists. A family's entry and a record's are registered where their item closes over its members, whole (`elaborate_module_nominal`), and every other declaration's where it is published (`Context::publish_kept`).
+    // The concepts the declarations the walk holds declare, each registered under its name with the superclass edges its lowering read off its fields, which hold no term, and the witness markers alongside — witness *table* entries register per item (`elaborate_module_def`), once the elaborated head exists. A family's entry and a record's are registered where their item closes over its members, whole (`elaborate_module_nominal`), and every other declaration's where it is published (`Context::publish_kept`).
     for (name, nominal) in held_items.iter().flat_map(|item| item.nominals()) {
         if let Some(concept) = nominal.concept() {
             context.register_concept(name, concept.clone())?;

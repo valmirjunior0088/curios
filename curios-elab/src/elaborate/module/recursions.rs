@@ -229,7 +229,7 @@ impl<'a> Recursions<'a> {
                 .iter()
                 .flat_map(|leader| self.items(*leader))
                 .map(|item| match item {
-                    Item::Let(_) | Item::Rec(_) => None,
+                    Item::Def(_) | Item::Rec(_) => None,
                     Item::Nominal(nominals) => Some(nominals.entries()[0].1.declared()),
                     Item::Foreign(_) => Some(curios_core::Declared::Foreign),
                 });
@@ -288,7 +288,7 @@ impl<'a> Recursions<'a> {
         let mut members = Vec::new();
         for item in items {
             match item {
-                Item::Let(definition) => {
+                Item::Def(definition) => {
                     let local = context.fresh(definition.name.qualifier().map(Qualifier::last));
                     members.push((local, *definition));
                 }
@@ -332,7 +332,7 @@ fn in_canonical_order(definitions: &Definitions<Lowered>, members: BTreeSet<usiz
                 names: item.declared_names(),
                 read: match item {
                     Item::Foreign(foreign) => foreign.reaches(),
-                    Item::Let(_) | Item::Rec(_) => item
+                    Item::Def(_) | Item::Rec(_) => item
                         .definitions()
                         .iter()
                         .flat_map(|definition| definition.type_.reaches())

@@ -2,7 +2,7 @@
 
 use {
     super::{
-        Context, FlatForeign, FlatItem, FlatLet, FlatNominal, Lowerer, Lowering, SortSite,
+        Context, FlatDef, FlatForeign, FlatItem, FlatNominal, Lowerer, Lowering, SortSite,
         duplicate_field, telescope_label, witness_concept_application,
     },
     crate::Error,
@@ -23,7 +23,7 @@ fn word(item: &TopItem) -> Option<&Span> {
         TopItem::Test(test) => test.word.span(),
         TopItem::Mod(_)
         | TopItem::Use(_)
-        | TopItem::Let(_)
+        | TopItem::Def(_)
         | TopItem::Induct(_)
         | TopItem::Struct(_)
         | TopItem::Foreign(_)
@@ -45,26 +45,26 @@ pub(super) fn lower_declaration(
             unreachable!("a head stands where its item does")
         }
         // Which declarations need one another is what elaboration finds. A `let` that names itself lowers to a `rec` item of one — read off the lowered terms, so a definition's own name is in scope of its type and body without anything said in the source — and any other to a plain `let` item. The certifier needs the distinction and the programmer does not: a `Rec` binds its member's name, a `Let` does not, so a self-reference lowered as a `Let` would reach the trusted base as a definition that has not been declared.
-        TopItem::Let(let_item) => {
-            let name = curios_core::Global::Authored(context.prefixed(&let_item.label));
+        TopItem::Def(def_item) => {
+            let name = curios_core::Global::Authored(context.prefixed(&def_item.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
-            let signature = lower.signature(&let_item.signature);
+            let signature = lower.signature(&def_item.signature);
             let type_ = context.with_sorts(SortSite::Signature, || {
                 lower.signature_type(&signature, None)
             })?;
-            let let_ = FlatLet {
+            let def = FlatDef {
                 kind: curios_core::DefinitionKind::Authored,
-                span: let_item.label.span().cloned(),
-                name: curios_core::Global::Authored(context.prefixed(&let_item.label)),
+                span: def_item.label.span().cloned(),
+                name: curios_core::Global::Authored(context.prefixed(&def_item.label)),
                 island: context.island(),
                 type_,
                 body: lower.signature_value(&signature, |body| lower.value(body))?,
             };
 
-            lowered.items.push(match let_.mentions_itself() {
-                true => FlatItem::Rec(vec![let_]),
-                false => FlatItem::Let(let_),
+            lowered.items.push(match def.mentions_itself() {
+                true => FlatItem::Rec(vec![def]),
+                false => FlatItem::Def(def),
             });
         }
         // A test takes no parameters, so it is not function sugar — but it lowers to a `() -> Test({})` thunk, because the runner a test program's tail is holds the whole schedule and must force only the one it selected. The output is emitted as core directly off the registry slot, since a synthesized `Var` carries the resolved identity and nothing here depends on the declaration being importable.
@@ -90,7 +90,7 @@ pub(super) fn lower_declaration(
                 None => body,
             };
             let name = curios_core::Global::Authored(context.prefixed(&test.label));
-            lowered.items.push(FlatItem::Let(FlatLet {
+            lowered.items.push(FlatItem::Def(FlatDef {
                 kind: curios_core::DefinitionKind::Test,
                 span: test.label.span().cloned(),
                 name,
@@ -547,7 +547,7 @@ pub(super) fn lower_declaration(
 
             let lower = Lowerer::new(context, Some(name));
             let signature = lower.signature(&signature);
-            lowered.items.push(FlatItem::Let(FlatLet {
+            lowered.items.push(FlatItem::Def(FlatDef {
                 kind: curios_core::DefinitionKind::Witness,
                 span: declared.clone(),
                 name,

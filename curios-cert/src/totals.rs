@@ -84,7 +84,7 @@ impl Certifier<'_> {
                 self.file_totality(&foreign.name, verdict);
                 return;
             }
-            Item::Let(_) | Item::Rec(_) => {}
+            Item::Def(_) | Item::Rec(_) => {}
         }
 
         let definitions = item.definitions();

@@ -227,8 +227,8 @@ fn implicit_marks_on_let_shorthand_and_inductive_params() {
         .parse::<Module>()
         .unwrap();
     match &m.items[0] {
-        TopItem::Let(definition) => {
-            let TopLet {
+        TopItem::Def(definition) => {
+            let TopDef {
                 doc: None,
                 signature: LetSignature::Func(FuncSignature { params, .. }),
                 ..

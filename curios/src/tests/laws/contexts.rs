@@ -629,7 +629,7 @@ fn every_context_places_its_hole_under_the_former_it_names() {
             .items
             .iter()
             .find_map(|item| match item {
-                Item::Let(definition) if definition.name == name => Some(&definition.body),
+                Item::Def(definition) if definition.name == name => Some(&definition.body),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("the program defines {}", name.faithful()));

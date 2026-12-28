@@ -24,7 +24,7 @@ fn nat_lit(n: usize) -> Term {
 fn lowered_definitions(body: Term) -> Definitions {
     declaring(
         Definitions {
-            items: vec![Item::Let(Box::new(Definition {
+            items: vec![Item::Def(Box::new(Definition {
                 name: Global::Authored(Qualifier::from(["held"])),
                 kind: DefinitionKind::Authored,
                 universe_context: UniverseContext::empty(),
