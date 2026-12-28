@@ -317,7 +317,7 @@ impl Semantics {
     pub fn cell(operation: CellOperation) -> LocalBehavior {
         match operation {
             CellOperation::New => LocalBehavior::alloc(Allocation::Mutable),
-            CellOperation::Poll { .. } => LocalBehavior::state_read(),
+            CellOperation::Poll => LocalBehavior::state_read(),
             CellOperation::Fill => LocalBehavior::state_write(),
         }
     }

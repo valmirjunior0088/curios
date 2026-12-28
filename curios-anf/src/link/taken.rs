@@ -12,9 +12,9 @@ mod tests;
 use {
     super::{Landing, Linked, Mark},
     crate::{
-        Atom, BlockId, CellOperation, ConstantId, ConstructorId, FamilyId, ForeignId, FunctionId,
-        Interface, Module, ProductFields, ProductId, ProductSchema, Rhs, Statement, Tables,
-        Terminator, ValueId,
+        Atom, BlockId, ConstantId, ConstructorId, FamilyId, ForeignId, FunctionId, Interface,
+        Module, ProductFields, ProductId, ProductSchema, Rhs, Statement, Tables, Terminator,
+        ValueId,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -101,15 +101,9 @@ impl Named {
                     self.constructor(module, arm.constructor)?;
                 }
             }
-            Rhs::Cell { operation, .. } => match *operation {
-                CellOperation::Poll { some, none } => {
-                    self.constructor(module, some)?;
-                    self.constructor(module, none)?;
-                }
-                CellOperation::New | CellOperation::Fill => {}
-            },
             Rhs::Foreign { foreign, .. } => self.foreigns.note(*foreign),
             Rhs::Alias(_)
+            | Rhs::Cell { .. }
             | Rhs::Box { .. }
             | Rhs::Apply { .. }
             | Rhs::Operation { .. }

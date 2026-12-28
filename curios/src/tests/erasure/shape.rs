@@ -185,3 +185,34 @@ fn a_function_into_the_types_a_list_holds_is_applied_at_a_variable() {
         "#;
     assert_eq!(run(source), b"1");
 }
+
+// Whether a latch is tripped is a `Bool`, which names no family: a program that asks, and reads an option of its own, holds each family it uses once, as the item declaring it registers the row.
+#[test]
+fn a_program_that_asks_a_latch_holds_each_family_once() {
+    let module = anf(r#"
+        use /std/{Io, Nat, Option}
+        let first(o: Option(Nat)) -> Nat => match o | some(n) => n | none() => 0 end;
+        let entry() -> Io({}) =>
+            let l = Io/Latch/new()!;
+            let tripped = Io/Latch/tripped(l)!;
+            let o = match tripped | true => Option/some(1) | false => Option/none() end;
+            /std/print(Nat/to_str(first(o)));
+        entry()
+        "#);
+    let named = |name: &str| {
+        module
+            .families()
+            .iter()
+            .filter(|family| family.debug_name.as_deref() == Some(name))
+            .count()
+    };
+
+    for family in module.families() {
+        let name = family
+            .debug_name
+            .as_deref()
+            .expect("a declared family is named");
+        assert_eq!(named(name), 1, "`{name}` is held more than once");
+    }
+    assert_eq!(named("/sys/Option{Type}"), 1);
+}

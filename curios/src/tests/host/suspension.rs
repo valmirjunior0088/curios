@@ -123,6 +123,63 @@ fn a_program_suspended_on_an_empty_cell_alone_ends_reporting_the_deadlock() {
     );
 }
 
+/// `Io/Latch/tripped(l)` is a question asked each time it is performed: kept as a value and performed again, it answers what the latch is then. The latch outlives the branch that waited on it, so one tripped after that branch was cut is tripped, and one nothing trips is a deadlock where it is waited on.
+#[test]
+fn a_latch_is_asked_each_time_and_outlives_the_branch_that_waited_on_it() {
+    let program = |trip: &str, last: &str| {
+        fill!(
+            r#"
+            use /std/{Io, Bool, Option}
+            use /std/Io/{Latch}
+            use /std/time/{Duration}
+            let say(b: Bool) -> Io({}) => /std/print(match b | true => "yes|" | false => "no|" end);
+            let entry() -> /std/Io({}) =>
+                let l = Latch/new()!;
+                let ask = Latch/tripped(l);
+                let new = ask!;
+                let waited = Io/timeout(Duration/zero, Latch/wait(l))!;
+                let cut = ask!;
+                let () = ${trip}!;
+                let once = ask!;
+                let twice = ask!;
+                let () = say(new)!;
+                let () = say(Option/is_some(waited))!;
+                let () = say(cut)!;
+                let () = say(once)!;
+                let () = say(twice)!;
+                ${last};
+            entry()
+            "#,
+            trip,
+            last
+        )
+    };
+    let nothing = "Io/pure(())";
+
+    let (code, output, _) = ended(&program("Latch/trip(l)", nothing));
+    assert_eq!(
+        (code, output.as_slice()),
+        (0, b"no|no|no|yes|yes|".as_slice())
+    );
+
+    let (code, output, _) = ended(&program(nothing, nothing));
+    assert_eq!(
+        (code, output.as_slice()),
+        (0, b"no|no|no|no|no|".as_slice())
+    );
+
+    let (code, output, _) = ended(&program(nothing, "Latch/wait(l)"));
+    assert_eq!(code, 1);
+    assert_eq!(
+        output,
+        [
+            b"no|no|no|no|no|".as_slice(),
+            curios_abi::DEADLOCK.as_bytes()
+        ]
+        .concat()
+    );
+}
+
 // The host advances a cancel as it does a rest, so what the cancel answers is surfaced the same way: a release that suspends inside a bind keeps the bind's continuation.
 #[test]
 fn a_cancel_that_suspends_part_way_runs_to_its_end() {

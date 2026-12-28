@@ -144,17 +144,12 @@ impl Reach {
                     self.name_constructor(module, arm.constructor);
                 }
             }
-            Rhs::Cell { operation, .. } => {
-                if let CellOperation::Poll { some, none } = operation {
-                    self.name_constructor(module, *some);
-                    self.name_constructor(module, *none);
-                }
-            }
             Rhs::Foreign { foreign, .. } => {
                 self.foreigns.insert(*foreign);
             }
             Rhs::Alias(_)
             | Rhs::Apply { .. }
+            | Rhs::Cell { .. }
             | Rhs::Box { .. }
             | Rhs::Operation { .. }
             | Rhs::Sequence { .. }
@@ -1161,7 +1156,7 @@ fn sequence_name(operation: SequenceOp) -> String {
 fn cell_name(operation: CellOperation) -> &'static str {
     match operation {
         CellOperation::New => "Cell/new",
-        CellOperation::Poll { .. } => "Cell/poll",
+        CellOperation::Poll => "Cell/poll",
         CellOperation::Fill => "Cell/fill",
     }
 }

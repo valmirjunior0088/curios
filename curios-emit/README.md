@@ -8,7 +8,7 @@ The Curios WebAssembly emission: `into_wasm` takes the CPS graph `curios-explica
 
 **Decision.** A write-once cell and a box are each a GC struct of one mutable reference field, a type apiece. A cell's field starts null, which is empty, a successful fill stores a non-null value, and every later fill preserves it. A box is made holding its value, read whole and set whole; its field admits null, as every reference position does.
 
-**Rationale.** Neither object allocates a host handle, and storing one transfers no ownership of its resource. Both complete inline without suspension, and explication builds the ordinary `Option` layout from a poll's private results. A bounded queue is `/std/Channel`'s own, a structure kept in a box, which releases each value as it is taken.
+**Rationale.** Neither object allocates a host handle, and storing one transfers no ownership of its resource. Both complete inline without suspension, and a poll answers whether the cell is filled beside what it holds: a latch reads the first alone, and a knot both. A bounded queue is `/std/Channel`'s own, a structure kept in a box, which releases each value as it is taken.
 
 **Rejected.** A channel as a primitive of its own, a ring buffer of preallocated slots with a head, a count and a closed flag, which a queue kept in a box states in `/std` at an allocation a push.
 

@@ -6,9 +6,9 @@
 
 use {
     crate::{
-        Atom, Block, BlockId, CellOperation, ConstantId, ConstructorId, FamilyId, ForeignId,
-        Function, FunctionId, ProductId, RecGroup, RecGroupId, RecValue, Rhs, Statement,
-        StatementId, Terminator, UnconsSequenceStep, ValueId, VariantArm,
+        Atom, Block, BlockId, ConstantId, ConstructorId, FamilyId, ForeignId, Function, FunctionId,
+        ProductId, RecGroup, RecGroupId, RecValue, Rhs, Statement, StatementId, Terminator,
+        UnconsSequenceStep, ValueId, VariantArm,
     },
     std::{collections::BTreeMap, fmt::Display},
 };
@@ -240,13 +240,7 @@ impl Remap<'_> {
                 operation,
                 operands,
             } => Rhs::Cell {
-                operation: match *operation {
-                    CellOperation::Poll { some, none } => CellOperation::Poll {
-                        some: self.constructor(some),
-                        none: self.constructor(none),
-                    },
-                    operation @ (CellOperation::New | CellOperation::Fill) => operation,
-                },
+                operation: *operation,
                 operands: atoms(operands),
             },
             Rhs::Box {

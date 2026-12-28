@@ -81,8 +81,7 @@ fn force_entry(
         },
     ));
 
-    let polled = lowering.suspended_poll(context)?;
-    Ok(Outcome::Emitted(lowering.yield_to_host(answer, polled)))
+    Ok(Outcome::Emitted(lowering.yield_to_host(answer)))
 }
 
 /// A program erased and linked: one module holding what its entry reaches, and the functions of each linked item's evaluation.

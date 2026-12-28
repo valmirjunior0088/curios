@@ -21,8 +21,8 @@ mod tests;
 
 use {
     super::{
-        Atom, Block, BlockId, Case, CellOperation, Constructor, ConstructorId, FamilyId, Function,
-        FunctionId, Intrinsic, Keys, Module, ProductId, ProductSchema, RecGroup, RecGroupId, Rhs,
+        Atom, Block, BlockId, Case, Constructor, ConstructorId, FamilyId, Function, FunctionId,
+        Intrinsic, Keys, Module, ProductId, ProductSchema, RecGroup, RecGroupId, Rhs,
         SequenceArity, Statement, StatementId, Terminator, ValueId, VariantFamily, spell_function,
         spell_value,
     },
@@ -658,10 +658,6 @@ impl<'m> Verifier<'m> {
                 operation,
                 operands,
             } => {
-                if let CellOperation::Poll { some, none } = operation {
-                    self.holding(some)?;
-                    self.outcome(none, 0)?;
-                }
                 if operands.len() != operation.arity() {
                     return Err(fault(
                         StructuralRule::CellArity,
@@ -1102,31 +1098,6 @@ impl<'m> Verifier<'m> {
             .module
             .constructor_count(id)
             .expect("a live family has a count"))
-    }
-
-    /// An outcome that holds the operation's value: a field for it where its row keeps one, and none where the row keeps none, the value being a proof there.
-    fn holding(&self, id: ConstructorId) -> Result<(), StructuralFault> {
-        let width = self.constructor(id)?.width();
-        if width > 1 {
-            return Err(fault(
-                StructuralRule::ConstructorWidth,
-                format!("operation hands {id} its one value; its payload width is {width}"),
-            ));
-        }
-        Ok(())
-    }
-
-    fn outcome(&self, id: ConstructorId, payload: usize) -> Result<(), StructuralFault> {
-        let width = self.constructor(id)?.width();
-        if width != payload {
-            return Err(fault(
-                StructuralRule::ConstructorWidth,
-                format!(
-                    "operation constructs {id} with {payload} fields; its payload width is {width}"
-                ),
-            ));
-        }
-        Ok(())
     }
 
     fn constructor(&self, id: ConstructorId) -> Result<&'m Constructor, StructuralFault> {

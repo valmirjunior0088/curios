@@ -213,7 +213,7 @@ pub fn sequence_explication(
 pub fn cell_op(operation: curios_anf::CellOperation) -> curios_cps::CellOp {
     match operation {
         curios_anf::CellOperation::New => curios_cps::CellOp::Reserve,
-        curios_anf::CellOperation::Poll { .. } => curios_cps::CellOp::Poll,
+        curios_anf::CellOperation::Poll => curios_cps::CellOp::Poll,
         curios_anf::CellOperation::Fill => curios_cps::CellOp::Fill,
     }
 }

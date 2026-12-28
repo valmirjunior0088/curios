@@ -4,20 +4,7 @@
 //!
 //! The resume loop has no definition a description could name, so it is emitted where it is needed: beside each `Io/advance`, and once beside the entry, which hands the host a suspension it can advance without knowing its frames. A program that never builds a suspension never reaches either, since `curios-anf` takes the value arm of every test in it before anything is optimized.
 
-use {
-    super::Eraser,
-    crate::{Error, Sorts, inferred, reduced},
-    curios_cert::Reader,
-    curios_core::Build,
-};
-
-/// What a latch's poll answers: `/std/Option`'s family, with `some` where the latch is tripped and `none` where it is not.
-#[derive(Debug, Clone, Copy)]
-pub struct Polled {
-    pub family: curios_anf::FamilyId,
-    pub some: curios_anf::ConstructorId,
-    pub none: curios_anf::ConstructorId,
-}
+use super::Eraser;
 
 impl Eraser<'_> {
     /// Bind `rhs` in the innermost open block and hand back its value.
@@ -151,60 +138,17 @@ impl Eraser<'_> {
         )
     }
 
-    /// What the entry hands the host for `answer`, the forced program: its value, or a suspension the host advances without knowing its frames or reading its latches. `polled` is how a latch's poll answers.
-    pub fn yield_to_host(&mut self, answer: curios_anf::Atom, polled: Polled) -> curios_anf::Atom {
+    /// What the entry hands the host for `answer`, the forced program: its value, or a suspension the host advances without knowing its frames or reading its latches.
+    pub fn yield_to_host(&mut self, answer: curios_anf::Atom) -> curios_anf::Atom {
         self.on_suspension(
             answer,
             |lowering| {
                 let resume = lowering.resumption();
-                let surface = lowering.surfacing(resume, polled);
+                let surface = lowering.surfacing(resume);
                 lowering.applied(curios_anf::Atom::Function(surface), vec![answer])
             },
             |_| answer,
         )
-    }
-
-    /// The family `option`, a type of `/sys/Option`, is at the sorts its instance states, and its two constructors: what a latch's poll answers, and what a host call's option crosses as.
-    pub fn polled(
-        &mut self,
-        context: &mut Reader,
-        option: &curios_core::Term,
-    ) -> Result<Polled, Error> {
-        let curios_core::Subterm::InductType(curios_core::InductType {
-            name, universes, ..
-        }) = &**option
-        else {
-            unreachable!("erase: an option is its family at an instance")
-        };
-        let syntax = self.syntax.option;
-        let sorts = Sorts::of(&universes.qualities);
-        Ok(Polled {
-            family: self.induct_family(context, self.named(*name, sorts))?,
-            some: self.outcome_constructor(context, (name, sorts), syntax.some)?,
-            none: self.outcome_constructor(context, (name, sorts), syntax.none)?,
-        })
-    }
-
-    /// What a poll of a latch the entry's suspension waits on answers: the option of `{}`, whose latches `Io/suspend` takes, at the sort the certifier reads `{}` in.
-    pub fn suspended_poll(&mut self, context: &mut Reader) -> Result<Polled, Error> {
-        let unit = curios_core::Term::tuple_type_unit();
-        let sort = inferred(context, &unit)?;
-        let curios_core::Subterm::Sort(curios_core::Sort { quality, level }) =
-            &*reduced(context, &sort)?
-        else {
-            unreachable!("erase: a type's type is a sort")
-        };
-        let option = curios_core::Term::induct_type_at(
-            curios_core::Global::Authored(self.syntax.option.family.qualifier()),
-            curios_core::Universes {
-                levels: vec![level.clone()],
-                qualities: vec![*quality],
-            },
-            vec![unit],
-            Vec::<curios_core::Term>::new(),
-        );
-
-        self.polled(context, &option)
     }
 
     /// `answer`, or where it is a suspension, what `surface` makes of it.
@@ -220,32 +164,16 @@ impl Eraser<'_> {
         )
     }
 
-    /// Whether `latch` is tripped: its poll, read as the option `polled` names and answered as a boolean.
-    pub fn tripped(&mut self, latch: curios_anf::Atom, polled: Polled) -> curios_anf::Atom {
-        let poll = self.let_atom(curios_anf::Rhs::Cell {
-            operation: curios_anf::CellOperation::Poll {
-                some: polled.some,
-                none: polled.none,
-            },
+    /// Whether `latch` is tripped: its poll, which answers whether its cell is filled.
+    pub fn tripped(&mut self, latch: curios_anf::Atom) -> curios_anf::Atom {
+        self.let_atom(curios_anf::Rhs::Cell {
+            operation: curios_anf::CellOperation::Poll,
             operands: vec![latch],
-        });
-        let untripped = self.block(|lowering| lowering.boolean(false));
-        let tripped = self.block(|lowering| lowering.boolean(true));
-
-        self.let_atom(curios_anf::Rhs::MatchVariant {
-            family: polled.family,
-            scrutinee: poll,
-            arms: vec![curios_anf::VariantArm {
-                constructor: polled.none,
-                bindings: Vec::new(),
-                block: untripped,
-            }],
-            default: Some(tripped),
         })
     }
 
     /// Whether a latch of `latches` is tripped: a scan over them, polling each in turn and stopping at the first tripped one.
-    fn any_tripped(&mut self, latches: curios_anf::Atom, polled: Polled) -> curios_anf::Atom {
+    fn any_tripped(&mut self, latches: curios_anf::Atom) -> curios_anf::Atom {
         let scan = self.builder.reserve_function();
         let held = self.builder.value(None);
         let element = self.builder.value(None);
@@ -253,13 +181,7 @@ impl Eraser<'_> {
         let body = self.block(|lowering| {
             let empty = lowering.block(|lowering| lowering.boolean(false));
             let cons = lowering.block(|lowering| {
-                let poll = lowering.let_atom(curios_anf::Rhs::Cell {
-                    operation: curios_anf::CellOperation::Poll {
-                        some: polled.some,
-                        none: polled.none,
-                    },
-                    operands: vec![curios_anf::Atom::Value(element)],
-                });
+                let test = lowering.tripped(curios_anf::Atom::Value(element));
                 let untripped = lowering.block(|lowering| {
                     lowering.applied(
                         curios_anf::Atom::Function(scan),
@@ -267,15 +189,10 @@ impl Eraser<'_> {
                     )
                 });
                 let tripped = lowering.block(|lowering| lowering.boolean(true));
-                lowering.let_atom(curios_anf::Rhs::MatchVariant {
-                    family: polled.family,
-                    scrutinee: poll,
-                    arms: vec![curios_anf::VariantArm {
-                        constructor: polled.none,
-                        bindings: Vec::new(),
-                        block: untripped,
-                    }],
-                    default: Some(tripped),
+                lowering.let_atom(curios_anf::Rhs::SwitchBool {
+                    scrutinee: test,
+                    if_false: untripped,
+                    if_true: tripped,
                 })
             });
             lowering.let_atom(curios_anf::Rhs::UnconsSequence {
@@ -408,17 +325,13 @@ impl Eraser<'_> {
     /// Define `surface(suspension)` in the innermost open block: the suspension around no frames, with a rest that resumes it through `resume` and a cancel that performs its own, each surfacing in turn whatever suspension it answers.
     ///
     /// A suspension whose latch is already tripped is resumed here instead, and what it answers surfaced in turn: the host reads no latch, and the rest can go on at once, so a yield costs no turn of the host. Nothing of the program runs while the host waits, so a latch still empty stays so.
-    fn surfacing(
-        &mut self,
-        resume: curios_anf::FunctionId,
-        polled: Polled,
-    ) -> curios_anf::FunctionId {
+    fn surfacing(&mut self, resume: curios_anf::FunctionId) -> curios_anf::FunctionId {
         let surface = self.builder.reserve_function();
         let suspension = self.builder.value(None);
         let held = curios_anf::Atom::Value(suspension);
         let body = self.block(|lowering| {
             let [on, tripped, cancel] = lowering.waiting(held);
-            let woken = lowering.any_tripped(tripped, polled);
+            let woken = lowering.any_tripped(tripped);
             let waiting = lowering.block(|lowering| {
                 let rest = lowering.description("io/rest", |lowering| {
                     let answer = lowering.applied(curios_anf::Atom::Function(resume), vec![held]);

@@ -7,14 +7,22 @@
 //! The lane is `curios_abi::LANE_IN` and `curios_abi::LANE_OUT`: a call is made with no token, and where it answers a token instead of a reply, its description suspends on the token's handle, asks again with the token once it is ready, and is cancelled by cutting the call with its token through the same row, which answers the token again until what the call asked for has ended. A call that asks again or cuts sends fillers for the row's operands, which its answerer does not read once a token is given. The suspension itself is one shape every row shares ([`curios_anf::SuspensionOperation::Later`]), so all a row defines is its call.
 
 use {
-    super::{Eraser, Outcome, Polled},
-    crate::{Error, advance_assumed, function_type, open_opaque, reduced},
+    super::{Eraser, Outcome},
+    crate::{Error, Sorts, advance_assumed, function_type, open_opaque, reduced},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_cert::Reader,
     curios_core::Build,
     curios_num::{Binary, Floating, Integer, Natural},
     std::sync::Arc,
 };
+
+/// The option a row states in one of its places: `/sys/Option`'s family at the sorts its instance states, and its two constructors.
+#[derive(Debug, Clone, Copy)]
+struct OptionFamily {
+    id: curios_anf::FamilyId,
+    some: curios_anf::ConstructorId,
+    none: curios_anf::ConstructorId,
+}
 
 impl Eraser<'_> {
     /// The description a call of the row `function` over `operands` is, each operand as it crosses ([`Eraser::crossing`]): the performance of a row that returns, or, for a row that does not, a description whose performance ends the program.
@@ -163,23 +171,43 @@ impl Eraser<'_> {
         atom: curios_anf::Atom,
     ) -> Result<curios_anf::Atom, Error> {
         Ok(match self.crossed(context, wire)? {
-            Some(polled) => self.option_crossing(atom, polled),
+            Some(family) => self.option_crossing(atom, family),
             None => atom,
         })
     }
 
     /// How a value of `wire` crosses: as the option the row states, where the wire admits none, read at the instance [`curios_surface::wire_term`] gives it; as itself otherwise.
-    fn crossed(&mut self, context: &mut Reader, wire: &WireType) -> Result<Option<Polled>, Error> {
+    fn crossed(
+        &mut self,
+        context: &mut Reader,
+        wire: &WireType,
+    ) -> Result<Option<OptionFamily>, Error> {
         if !wire.admits_null() {
             return Ok(None);
         }
         let option = curios_surface::wire_term(wire, &self.syntax);
+        let curios_core::Subterm::InductType(curios_core::InductType {
+            name, universes, ..
+        }) = &*option
+        else {
+            unreachable!("erase: an option is its family at an instance")
+        };
+        let syntax = self.syntax.option;
+        let sorts = Sorts::of(&universes.qualities);
 
-        self.polled(context, &option).map(Some)
+        Ok(Some(OptionFamily {
+            id: self.induct_family(context, self.named(*name, sorts))?,
+            some: self.outcome_constructor(context, (name, sorts), syntax.some)?,
+            none: self.outcome_constructor(context, (name, sorts), syntax.none)?,
+        }))
     }
 
     /// The list `option` crosses as: none of a value for `none`, and the one `some` holds.
-    fn option_crossing(&mut self, option: curios_anf::Atom, polled: Polled) -> curios_anf::Atom {
+    fn option_crossing(
+        &mut self,
+        option: curios_anf::Atom,
+        family: OptionFamily,
+    ) -> curios_anf::Atom {
         let value = self.builder.value(None);
         let held = self.block(|lowering| {
             lowering.let_atom(curios_anf::Rhs::Sequence {
@@ -190,10 +218,10 @@ impl Eraser<'_> {
         let empty = self.block(|lowering| lowering.empty_list());
 
         self.let_atom(curios_anf::Rhs::MatchVariant {
-            family: polled.family,
+            family: family.id,
             scrutinee: option,
             arms: vec![curios_anf::VariantArm {
-                constructor: polled.some,
+                constructor: family.some,
                 bindings: vec![value],
                 block: held,
             }],
@@ -202,18 +230,18 @@ impl Eraser<'_> {
     }
 
     /// The option `list`, what one crossed as, reads back as: `none` for an empty list, and `some` of its first value otherwise.
-    fn option_crossed(&mut self, list: curios_anf::Atom, polled: Polled) -> curios_anf::Atom {
+    fn option_crossed(&mut self, list: curios_anf::Atom, family: OptionFamily) -> curios_anf::Atom {
         let element = self.builder.value(None);
         let suffix = self.builder.value(None);
         let empty = self.block(|lowering| {
             lowering.let_atom(curios_anf::Rhs::Construct {
-                constructor: polled.none,
+                constructor: family.none,
                 fields: Vec::new(),
             })
         });
         let held = self.block(|lowering| {
             lowering.let_atom(curios_anf::Rhs::Construct {
-                constructor: polled.some,
+                constructor: family.some,
                 fields: vec![curios_anf::Atom::Value(element)],
             })
         });
@@ -265,7 +293,7 @@ impl Eraser<'_> {
         operands: Vec<curios_anf::Atom>,
         params: &[WireType],
         results: &[WireType],
-        crossed: &[Option<Polled>],
+        crossed: &[Option<OptionFamily>],
         name: &str,
     ) -> curios_anf::Atom {
         let step = self.builder.reserve_function();
@@ -367,16 +395,16 @@ impl Eraser<'_> {
         &mut self,
         reply: curios_anf::Atom,
         results: &[WireType],
-        crossed: &[Option<Polled>],
+        crossed: &[Option<OptionFamily>],
     ) -> curios_anf::Atom {
         let width = results.len() + 1;
         let mut read = Vec::with_capacity(results.len());
 
-        for (index, polled) in crossed.iter().enumerate() {
+        for (index, family) in crossed.iter().enumerate() {
             let field = self.field(reply, width, index);
 
-            read.push(match polled {
-                Some(polled) => self.option_crossed(field, *polled),
+            read.push(match family {
+                Some(family) => self.option_crossed(field, *family),
                 None => field,
             });
         }

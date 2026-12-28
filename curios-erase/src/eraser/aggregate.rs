@@ -43,6 +43,7 @@ impl<'s> Eraser<'s> {
         if let Some(row) = self.imported_struct_row(name) {
             return Ok(row);
         }
+        self.assert_declared_here(name);
         let sorts = self.read_at(name);
         let struct_decl = registered_record(context, &name.0).at_qualities(&sorts.qualities());
         self.in_flight.insert(name);
@@ -177,8 +178,20 @@ impl<'s> Eraser<'s> {
             .expect("erase: a registered row")
     }
 
+    /// Hold `name`, whose row is about to be registered, to be this item's own. A row another item declares is imported from it, and an item that finds none to import was erased ahead of the declaration, by a name of it nothing counts among what the item reaches ([`curios_core::Item::reaches`]): a second row registered here would be read by one half of a program and built by the other.
+    fn assert_declared_here(&self, name: AtSorts) {
+        let (own, _) = &self.own;
+        assert!(
+            name.1.is_none() && own.contains(&name.0),
+            "erase: a row is registered by the item that declares it, and `{}{}` is another item's",
+            name.0.faithful(),
+            name.1,
+        );
+    }
+
     /// Build and register `name`'s row from its declaration, each constructor read where the walk over them stands.
     fn build_induct_row(&mut self, context: &mut Reader, name: AtSorts) -> Result<(), Error> {
+        self.assert_declared_here(name);
         let sorts = self.read_at(name);
         let induct_decl = registered_family(context, &name.0).at_qualities(&sorts.qualities());
         let family = self

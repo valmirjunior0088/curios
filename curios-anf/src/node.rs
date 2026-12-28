@@ -195,16 +195,13 @@ pub struct UnconsSequenceStep {
     pub block: BlockId,
 }
 
-/// A write-once cell operation. `New` has no operands, `Fill` takes the cell then its proposed value, and `Poll` takes the cell and answers `some` or `none`: `some` holding the value where its row keeps a field for it, and nothing where the row keeps none, the value being a proof there.
+/// A write-once cell operation. `New` has no operands, `Fill` takes the cell then its proposed value, and `Poll` takes the cell and answers a `Bool`, whether it is filled: what it was filled with is read by nothing here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum CellOperation {
     New,
     Fill,
-    Poll {
-        some: ConstructorId,
-        none: ConstructorId,
-    },
+    Poll,
 }
 
 impl CellOperation {
@@ -212,7 +209,7 @@ impl CellOperation {
     pub fn arity(self) -> usize {
         match self {
             Self::New => 0,
-            Self::Poll { .. } => 1,
+            Self::Poll => 1,
             Self::Fill => 2,
         }
     }

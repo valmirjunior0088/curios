@@ -376,9 +376,8 @@ impl Eraser<'_> {
             curios_core::Intrinsic::LatchTripped { .. } => {
                 let [latch] = places(computed(intrinsic));
                 let latch = emitted!(self.demanded(context, &latch)?);
-                let polled = self.suspended_poll(context)?;
                 self.thunk(hint.or(Some("io/latch_tripped")), move |lowering| {
-                    Ok(Outcome::Emitted(lowering.tripped(latch, polled)))
+                    Ok(Outcome::Emitted(lowering.tripped(latch)))
                 })
             }
             curios_core::Intrinsic::Box { .. } => {

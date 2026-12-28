@@ -22,14 +22,7 @@ fn traps_and_effects_classify_by_operation() {
     assert!(!Semantics::sequence(SequenceOp::ListLen).is_observable());
     assert!(!Semantics::sequence(SequenceOp::ListAppend).is_observable());
     assert!(Semantics::cell(CellOperation::New).is_observable());
-    assert!(
-        Semantics::cell(CellOperation::Poll {
-            some: ConstructorId(0),
-            none: ConstructorId(1)
-        })
-        .observable
-        .state_read
-    );
+    assert!(Semantics::cell(CellOperation::Poll).observable.state_read);
     assert!(Semantics::cell(CellOperation::Fill).observable.state_write);
 }
 

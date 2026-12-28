@@ -753,21 +753,6 @@ impl Explicator<'_> {
                     .iter()
                     .map(|&atom| self.explication.explicate_atom(atom))
                     .collect();
-                if let curios_anf::CellOperation::Poll { some, none } = operation {
-                    let (join, fresh) = self.open_join(site);
-                    let some = (*some, self.holds_value(*some));
-                    return self.explicate_outcome(
-                        join,
-                        fresh,
-                        2,
-                        &[(*none, false), some],
-                        |return_to| curios_cps::Node::Cell {
-                            op,
-                            args,
-                            return_to,
-                        },
-                    );
-                }
                 self.split(op.result_arity(), site, |return_to| {
                     curios_cps::Node::Cell {
                         op,
@@ -1648,7 +1633,7 @@ impl Explicator<'_> {
 
     // === Effects =========================================================
 
-    /// Explicate a control-splitting statement (an application, a cell, a box, an intrinsic or a host call) returning to a fresh continuation. That continuation receives the statement's results — one for value-producing forms, zero for setting a box, whose bound result is the unit carrier.
+    /// Explicate a control-splitting statement (an application, a cell, a box, an intrinsic or a host call) returning to a fresh continuation. That continuation receives the statement's results — one for value-producing forms, zero for setting a box, whose bound result is the unit carrier, and two for polling a cell, whose bound result is the first, whether it is filled: the second, what it was filled with, is read by nothing.
     ///
     /// The continuation is named after the operation it resumes from, read off the node `make` builds rather than passed in: where a call returns to and where an eliminator's arms converge are different things, and calling both of them `join` would leave most of the hints in a dump saying the wrong one.
     fn split(
@@ -1678,7 +1663,10 @@ impl Explicator<'_> {
             );
             Vec::new()
         } else {
-            vec![self.explication.bind_value(result)]
+            let mut params = vec![self.explication.bind_value(result)];
+            params.extend((1..result_arity).map(|_| self.explication.add_value(None)));
+
+            params
         };
         let body = self.explicate_statements(rest, terminator, target);
         // The node first, so the continuation can be named after it: a caller passing its own role could name a continuation after an operation it did not build.
@@ -1696,88 +1684,6 @@ impl Explicator<'_> {
         );
         self.explication.add_node(curios_cps::Node::LetCont {
             continuations: vec![join],
-            body: node,
-        })
-    }
-
-    /// Whether the outcome `constructor` holds the value its operation answers: where its row keeps a field for it, and not where the row keeps none, the value being a proof there.
-    fn holds_value(&self, constructor: curios_anf::ConstructorId) -> bool {
-        self.source
-            .constructor(constructor)
-            .expect("live constructor")
-            .width()
-            == 1
-    }
-
-    /// Turn the guest operation's private status into an ordinary constructor before delivering its language result.
-    fn explicate_outcome(
-        &mut self,
-        join: curios_cps::ContinuationId,
-        fresh_join: bool,
-        arity: usize,
-        outcomes: &[(curios_anf::ConstructorId, bool)],
-        make: impl FnOnce(curios_cps::ContinuationId) -> curios_cps::Node,
-    ) -> curios_cps::NodeId {
-        let params = (0..arity)
-            .map(|_| self.explication.add_value(None))
-            .collect::<Vec<_>>();
-        let mut arms = Vec::new();
-        let mut cases = BTreeMap::new();
-        for (code, &(constructor, has_payload)) in outcomes.iter().enumerate() {
-            let fields = if has_payload {
-                vec![curios_cps::Atom::Value(params[1])]
-            } else {
-                Vec::new()
-            };
-            let body = if let Some(atom) = self.explication.bare_value(constructor, &fields) {
-                self.explication.jump(join, vec![atom])
-            } else {
-                let value = self.explication.constructor_row(constructor, fields);
-                let result = self.explication.add_value(None);
-                let next = self
-                    .explication
-                    .jump(join, vec![curios_cps::Atom::Value(result)]);
-                self.explication.add_node(curios_cps::Node::LetValue {
-                    result,
-                    value,
-                    next,
-                })
-            };
-            let arm = self.explication.continuation_of(body);
-            arms.push(arm);
-            cases.insert(
-                code as u32,
-                curios_cps::Edge {
-                    target: arm,
-                    args: Vec::new(),
-                },
-            );
-        }
-        let switch = self.explication.add_node(curios_cps::Node::Switch {
-            scrutinee: curios_cps::Atom::Value(params[0]),
-            cases,
-            default: None,
-        });
-        let body = self.explication.add_node(curios_cps::Node::LetCont {
-            continuations: arms,
-            body: switch,
-        });
-        let resume = self.explication.reserve_continuation();
-        self.explication.define_continuation(
-            resume,
-            curios_cps::Continuation {
-                lineage: self.explication.lineage(),
-                debug_name: Some("outcome/resume".into()),
-                params,
-                body,
-                terminates: false,
-            },
-        );
-        let node = self.explication.add_node(make(resume));
-        let mut continuations = if fresh_join { vec![join] } else { Vec::new() };
-        continuations.push(resume);
-        self.explication.add_node(curios_cps::Node::LetCont {
-            continuations,
             body: node,
         })
     }
