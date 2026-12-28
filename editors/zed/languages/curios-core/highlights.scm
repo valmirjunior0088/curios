@@ -7,6 +7,7 @@
 
 ; Keywords, including the contextual ones — the grammar only lexes `concept` and `test` as keywords in their positions. Curios/Core writes no `mod` and no `satisfy`: a module is a path's prefix, and a witness a definition named by its identity.
 [
+  "def"
   "let"
   "use"
   "pub"
@@ -30,7 +31,7 @@
 (held) @punctuation
 
 ; Definitions.
-(let_member name: (identifier) @function)
+(def_member name: (identifier) @function)
 (foreign_item name: (identifier) @function)
 (test_item name: (identifier) @function)
 (let_binding pattern: (identifier) @variable)
@@ -107,7 +108,7 @@
 (maximum) @function.builtin
 
 ; A declaration is named by its absolute path, its last segment the name it declares.
-(let_member name: (path (identifier) @function .))
+(def_member name: (path (identifier) @function .))
 (foreign_item name: (path (identifier) @function .))
 (test_item name: (path (identifier) @function .))
 (induct_body name: (path (identifier) @type .))

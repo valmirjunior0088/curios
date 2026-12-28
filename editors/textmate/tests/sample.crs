@@ -1,20 +1,20 @@
 -- A line comment.
-use /std/{Nat, Option, mod Syntax, let parse}
+use /std/{Nat, Option, mod Syntax, def parse}
 pub use Option/*
 
 --- Nothing yet.
 ---
 --- The additive identity.
-pub let zero: Nat = 0;
+pub def zero: Nat = 0;
 
-pub let map(@A: Type, @B: Type, m: Option(A), f: (A) -> B) -> Option(B) =>
+pub def map(@A: Type, @B: Type, m: Option(A), f: (A) -> B) -> Option(B) =>
     match m | some(a) => Option/some(f(a)) | none() => Option/none() end;
 
-pub let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end;
+pub def even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end;
 
-let odd(n: Nat) -> Bool => even(n);
+def odd(n: Nat) -> Bool => even(n);
 
-pub let and(p: Parse(A), q: Parse(B)) -> Parse({A, B}) => Parse/and(p, q);
+pub def and(p: Parse(A), q: Parse(B)) -> Parse({A, B}) => Parse/and(p, q);
 
 satisfy Show(Nat) {
     show(n) => Nat/to_str(n),

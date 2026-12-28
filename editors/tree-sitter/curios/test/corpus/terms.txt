@@ -513,14 +513,14 @@ match u | () => f(()) end
 A goal, sorts, and a tuple type
 ================================================================================
 
-let compose(@A: Type, f: (A) -> Prop) -> {run(input: Bytes) -> Async(Nat), Nat} => ?;
+def compose(@A: Type, f: (A) -> Prop) -> {run(input: Bytes) -> Async(Nat), Nat} => ?;
 compose
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (parameters
         (parameter
@@ -563,7 +563,7 @@ A hidden payload nothing names, and a lambda holding a witness slot's place
 induct Positive: Type
 | at(n: Nat, @_: Holds(0 < n))
 end
-let f(n: Nat, @_: Holds(0 < n)) -> Nat => n;
+def f(n: Nat, @_: Holds(0 < n)) -> Nat => n;
 let g = (@A, use _, x) => x;
 f
 
@@ -591,8 +591,8 @@ f
                   (number)
                   (path
                     (identifier))))))))))
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (parameters
         (parameter
@@ -685,14 +685,14 @@ Sized { ..base, @_, items = other }
 A sort left to a caller
 ================================================================================
 
-let keep(@A: Sort, a: A) -> A => a;
+def keep(@A: Sort, a: A) -> A => a;
 keep
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (parameters
         (parameter

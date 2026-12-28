@@ -55,7 +55,7 @@ module.exports = grammar(curios, {
       seq(
         optional($.decorator),
         choice(
-          seq("let", $.let_member, ";"),
+          seq("def", $.def_member, ";"),
           seq("induct", $.induct_body, "end"),
           seq("struct", $.struct_member),
           seq("concept", $.concept_member),

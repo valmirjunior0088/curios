@@ -500,7 +500,8 @@ pub fn parse_group_item<'a>(state: ParserState<'a>) -> Parsed<'a, GroupItem> {
     parse_keyword(Keyword::Mod)
         .and_keep(parse_declared_label)
         .map(GroupItem::Mod)
-        .or(parse_keyword(Keyword::Let)
+        .or(parse_keyword(Keyword::Def)
+            .or(parse_keyword(Keyword::Let))
             .and_keep(parse_declared_label)
             .map(GroupItem::Let))
         .or(parse_declared_label.map(GroupItem::Both))
@@ -1106,12 +1107,13 @@ pub fn parse_top_witness<'a>(
 }
 
 /// The words that head a top-level item, in the order a refusal lists them, a `pub` standing before any of them.
-pub const ITEM_HEADS: [Keyword; 9] = [
+pub const ITEM_HEADS: [Keyword; 10] = [
     Keyword::Mod,
     Keyword::Use,
     Keyword::Concept,
     Keyword::Satisfy,
     Keyword::Test,
+    Keyword::Def,
     Keyword::Let,
     Keyword::Induct,
     Keyword::Struct,
@@ -1208,6 +1210,7 @@ fn parse_item_within<'a>(within: usize, state: ParserState<'a>) -> Parsed<'a, To
                             (false, false) => parse_top_test(vis_pub, word).boxed(),
                         }
                         .boxed(),
+                        Some(Keyword::Def) => commit(parse_top_let(doc, vis_pub)).boxed(),
                         Some(Keyword::Let) => fallible(parse_top_let(doc, vis_pub).boxed()),
                         _ => {
                             return fallible(

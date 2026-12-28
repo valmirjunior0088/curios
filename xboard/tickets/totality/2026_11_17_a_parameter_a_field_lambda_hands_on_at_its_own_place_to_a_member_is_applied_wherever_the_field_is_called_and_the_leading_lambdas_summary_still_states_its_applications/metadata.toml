@@ -2,17 +2,17 @@ title = "A parameter a field lambda hands on at its own place to a member is app
 status = "fixed"
 
 [[witness]]
-what = "a recursion through a callback `def`'s field hands on to `app`, graded below its argument by the summary of `def`'s leading lambdas where `h` calls the field"
+what = "a recursion through a callback `pair`'s field hands on to `app`, graded below its argument by the summary of `pair`'s leading lambdas where `h` calls the field"
 source = "a_callback_a_field_hands_on_to_a_member.crs"
 refused = [{ by = "elaborator", error = "NoValue", within = "/spin" }]
 
 [[witness]]
-what = "the same recursion through `spin` handed to `def` bare, graded by `handed_member` off the leading lambdas' summary"
+what = "the same recursion through `spin` handed to `pair` bare, graded by `handed_member` off the leading lambdas' summary"
 source = "a_member_a_field_hands_on_to_a_member.crs"
 refused = [{ by = "elaborator", error = "NoValue", within = "/spin" }]
 
 [[witness]]
-what = "the same recursion through a field of a record `def`'s field hands on to `app`, graded by the leading lambdas' summary of the field"
+what = "the same recursion through a field of a record `pair`'s field hands on to `app`, graded by the leading lambdas' summary of the field"
 source = "a_record_a_field_hands_on_to_a_member.crs"
 refused = [{ by = "elaborator", error = "NoValue", within = "/spin" }]
 

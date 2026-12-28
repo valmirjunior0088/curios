@@ -2,7 +2,7 @@
 
 use {super::test_support::*, curios_common::fill};
 
-// A callback a field lambda hands on to a member at its own place is applied wherever the field is called, as the field's own: `def` applies `f` below `n` in its leading lambdas, and in the control its field hands `app` a lambda of its own, so `spin`, which hands `def` its lambda and lets the record escape to `h`, descends. The loop has the field hand `f` itself on to `app`, which applies it at `n`; read by the leading lambdas' `f(k)` alone, `spin(0)`, which is `h(def(0, …), 0)`, which is `app(0, …)`, would be a total `spin(0)` again.
+// A callback a field lambda hands on to a member at its own place is applied wherever the field is called, as the field's own: `pair` applies `f` below `n` in its leading lambdas, and in the control its field hands `app` a lambda of its own, so `spin`, which hands `pair` its lambda and lets the record escape to `h`, descends. The loop has the field hand `f` itself on to `app`, which applies it at `n`; read by the leading lambdas' `f(k)` alone, `spin(0)`, which is `h(pair(0, …), 0)`, which is `app(0, …)`, would be a total `spin(0)` again.
 #[test]
 fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_called() {
     control(
@@ -10,7 +10,7 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
         use /std/{Nat}
         use /std/Bool/{True}
 
-        let def(n: Nat, f: (Nat) -> True) -> {Nat, (Nat) -> True} =>
+        let pair(n: Nat, f: (Nat) -> True) -> {Nat, (Nat) -> True} =>
             (
                 match n
                 | 0 => 0
@@ -23,7 +23,7 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
             match n
             | 0 => f(n)
             | k + 1 =>
-                let _ = def(k, f);
+                let _ = pair(k, f);
                 f(n)
             end;
 
@@ -31,7 +31,7 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
             r.1(y);
 
         let spin(n: Nat) -> True =>
-            h(def(n, (c) => spin(c)), n);
+            h(pair(n, (c) => spin(c)), n);
 
         /std/print("ok")
         "#,

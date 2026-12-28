@@ -7,6 +7,7 @@
 
 ; Keywords, including the contextual ones — the grammar only lexes `concept`, `satisfy` and `test` as keywords in their positions.
 [
+  "def"
   "let"
   "mod"
   "use"
@@ -33,7 +34,7 @@
 (held) @punctuation
 
 ; Definitions.
-(let_member name: (identifier) @function)
+(def_member name: (identifier) @function)
 (foreign_item name: (identifier) @function)
 (test_item name: (identifier) @function)
 (let_binding pattern: (identifier) @variable)

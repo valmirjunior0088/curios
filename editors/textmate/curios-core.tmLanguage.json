@@ -111,7 +111,7 @@
           }
         },
         {
-          "match": "\\b(let|foreign|test)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
+          "match": "\\b(def|foreign|test)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
           "captures": {
             "1": {
               "name": "keyword.control.curios"
@@ -215,7 +215,7 @@
       "patterns": [
         {
           "name": "keyword.control.curios",
-          "match": "(?<![\\w/])(let|match|end)(?![\\w/])"
+          "match": "(?<![\\w/])(def|let|match|end)(?![\\w/])"
         },
         {
           "name": "keyword.other.curios",

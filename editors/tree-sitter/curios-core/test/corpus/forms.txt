@@ -72,7 +72,7 @@ induct /Box: pub Type
 | box(x: #{node = InductType} /Wit())
 end
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
-let /p : Prop =
+def /p : Prop =
     #{node = InductType}
     /Holds();
 test /held => 1;
@@ -135,7 +135,7 @@ test /held => 1;
                   (number))
                 (level
                   (identifier))))))))
-    (let_member
+    (def_member
       (path
         (identifier))
       (sort)
@@ -167,7 +167,7 @@ concept /C: pub
     Type {
     use o: /Eql(/A)
 }
-let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
+def /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
 /m/witness~/std/ops/Add(Nat)#1
 
 --------------------------------------------------------------------------------
@@ -197,7 +197,7 @@ let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
               (path
                 (identifier))))))))
   (declaration
-    (let_member
+    (def_member
       (witness_name)
       (function_type
         (function_type_parameters

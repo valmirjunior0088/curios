@@ -64,7 +64,7 @@ These words are reserved, and no name may be one, whether a declaration's, a con
 
 | Declaration and expression words | Literal words |
 | --- | --- |
-| `let`, `match`, `mod`, `use`, `pub`, `end`, `induct`, `struct`, `foreign` | `true`, `false` |
+| `def`, `let`, `match`, `mod`, `use`, `pub`, `end`, `induct`, `struct`, `foreign` | `true`, `false` |
 
 `concept`, `satisfy` and `test` are contextual: each is a word only where the grammar uses it, and an ordinary identifier elsewhere. `Type`, `Prop` and `Sort` are sorts where they stand as terms, so no binder may be one, which nothing could read; a path segment or a field's label may still be one.
 

@@ -28,9 +28,6 @@ module.exports = grammar({
     [$.function_type_parameter, $.parenthesized],
     [$.function_type_parameter, $.tuple_field],
     [$.function_type_parameter, $._pattern],
-    [$.let_member, $._binder],
-    // `let name(` opens a function's parameters or a constructor's payloads; the `->` after the list decides.
-    [$.let_member, $._held_constructor, $._binder],
     [$._held_constructor, $._binder],
     // `(name(p, …` opens a field's definition sugar or the constructor a lambda's parameter holds; what follows the list decides.
     [$.sugar_parameter, $._held_argument],
@@ -54,7 +51,7 @@ module.exports = grammar({
 
     _item: ($) =>
       choice(
-        $.let_item,
+        $.def_item,
         $.mod_item,
         $.use_item,
         $.induct_item,
@@ -65,11 +62,10 @@ module.exports = grammar({
         $.test_item,
       ),
 
-    // An annotated top-level `let` is an item; an unannotated one is a local `let` opening the final term (`let_term`). The dynamic precedence settles the case both grammars accept — an annotated binding followed by a term — the way the compiler does, as an item.
-    let_item: ($) =>
-      prec.dynamic(1, seq(optional("pub"), "let", $.let_member, ";")),
+    // A `def` states its type.
+    def_item: ($) => seq(optional("pub"), "def", $.def_member, ";"),
 
-    let_member: ($) => seq(field("name", $._declared_name), $._signature),
+    def_member: ($) => seq(field("name", $._declared_name), $._signature),
 
     // `(params) -> type => body` or `: type = body`: a top-level definition's body, which may be a chain.
     _signature: ($) =>
@@ -109,7 +105,7 @@ module.exports = grammar({
     use_glob: (_) => "/*",
 
     use_entry: ($) =>
-      seq(optional(choice("mod", "let")), field("name", $._name)),
+      seq(optional(choice("mod", "def")), field("name", $._name)),
 
     induct_item: ($) => seq(optional("pub"), "induct", $.induct_body, "end"),
 
@@ -276,7 +272,7 @@ module.exports = grammar({
         ";",
       ),
 
-    // A test declaration: `test name => body;`. Never `pub`, and never parameterized — a claim about every instantiation is a `let` whose type states it, so there is no telescope here to hold.
+    // A test declaration: `test name => body;`. Never `pub`, and never parameterized — a claim about every instantiation is a `def` whose type states it, so there is no telescope here to hold.
     test_item: ($) =>
       seq(
         "test",
@@ -288,7 +284,7 @@ module.exports = grammar({
 
     // ---- Telescopes ----
 
-    // A `let`/`satisfy` telescope: a `use` premise is its type, and a plain or `@` parameter a pattern with its type.
+    // A `def`/`satisfy` telescope: a `use` premise is its type, and a plain or `@` parameter a pattern with its type.
     parameters: ($) => seq("(", commaList($.parameter), ")"),
 
     parameter: ($) =>

@@ -216,7 +216,7 @@ A documentation comment is a comment to the grammar
 --- Nothing yet.
 ---
 --- The additive identity.
-pub let zero: Nat = 0;
+pub def zero: Nat = 0;
 
 --------------------------------------------------------------------------------
 
@@ -224,8 +224,8 @@ pub let zero: Nat = 0;
   (comment)
   (comment)
   (comment)
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (path
         (identifier))

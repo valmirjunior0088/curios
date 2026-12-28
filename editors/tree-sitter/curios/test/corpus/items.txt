@@ -2,21 +2,21 @@
 Definitions with and without sugar
 ================================================================================
 
-pub let zero: Nat = 0;
-let map(@A: Type, @B: Type, m: Option(A), f: (A) -> B) -> Option(B) => m;
+pub def zero: Nat = 0;
+def map(@A: Type, @B: Type, m: Option(A), f: (A) -> B) -> Option(B) => m;
 pub foreign log(Bytes) -> Nat;
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (path
         (identifier))
       (number)))
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (parameters
         (parameter
@@ -67,9 +67,9 @@ Modules and imports
 
 pub mod Nat
 mod Internal {
-    pub let value: Nat = 1;
+    pub def value: Nat = 1;
 }
-use /std/{Nat, mod Syntax, let parse}
+use /std/{Nat, mod Syntax, def parse}
 pub use Option/*
 use /{X}
 
@@ -80,8 +80,8 @@ use /{X}
     (identifier))
   (mod_item
     (identifier)
-    (let_item
-      (let_member
+    (def_item
+      (def_member
         (identifier)
         (path
           (identifier))
@@ -440,18 +440,19 @@ satisfy (@A: Type, use Show(A)) -> Show(List(A)) {
                 (identifier)))))))))
 
 ================================================================================
-An annotated top-level let is an item even when a term follows
+A let opens the final term, whether or not it states its type
 ================================================================================
 
-let x: Nat = 1;
-let y = 2;
-print(y)
+def x: Nat = 1;
+let y: Nat = 2;
+let z = y;
+print(z)
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (path
         (identifier))
@@ -459,14 +460,21 @@ print(y)
   (let_term
     (let_binding
       (identifier)
-      (number))
-    (call
       (path
         (identifier))
-      (arguments
-        (argument
-          (path
-            (identifier)))))))
+      (number))
+    (let_term
+      (let_binding
+        (identifier)
+        (path
+          (identifier)))
+      (call
+        (path
+          (identifier))
+        (arguments
+          (argument
+            (path
+              (identifier))))))))
 
 ================================================================================
 A test declaration
@@ -494,14 +502,14 @@ test the_answer_holds =>
 The test keyword is contextual and stays an ordinary name elsewhere
 ================================================================================
 
-let test: Nat = 1;
+def test: Nat = 1;
 test(test)
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (path
         (identifier))
@@ -601,8 +609,8 @@ end
 satisfy Named(@Nat) {
     name = "nat",
 }
-let box: Box(@Nat) = Box(@Nat) { value = 1 };
-let two: Slot(Nat, use other, Str) = Slot(Nat, use other, Str) { key = 2 };
+def box: Box(@Nat) = Box(@Nat) { value = 1 };
+def two: Slot(Nat, use other, Str) = Slot(Nat, use other, Str) { key = 2 };
 
 --------------------------------------------------------------------------------
 
@@ -659,8 +667,8 @@ let two: Slot(Nat, use other, Str) = Slot(Nat, use other, Str) { key = 2 };
       (field_definition
         (identifier)
         (string))))
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (call
         (path
@@ -680,8 +688,8 @@ let two: Slot(Nat, use other, Str) = Slot(Nat, use other, Str) { key = 2 };
           (field_definition
             (identifier)
             (number))))))
-  (let_item
-    (let_member
+  (def_item
+    (def_member
       (identifier)
       (call
         (path

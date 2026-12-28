@@ -105,7 +105,7 @@
 #                                 ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
 #                                  ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
 #                                   ^ source.curios.core meta.decorator.curios punctuation.definition.decorator.end.curios
->let /p : Prop =
+>def /p : Prop =
 #^^^ source.curios.core keyword.control.curios
 #   ^ source.curios.core
 #    ^ source.curios.core punctuation.separator.path.curios
@@ -132,7 +132,7 @@
 #          ^ source.curios.core punctuation.bracket.curios
 #           ^ source.curios.core punctuation.bracket.curios
 #            ^ source.curios.core punctuation.separator.curios
->let /lemma : (P: Prop, #{proof = true} h: P) -> P =
+>def /lemma : (P: Prop, #{proof = true} h: P) -> P =
 #^^^ source.curios.core keyword.control.curios
 #   ^ source.curios.core
 #    ^ source.curios.core punctuation.separator.path.curios
@@ -225,7 +225,7 @@
 #             ^ source.curios.core
 #              ^ source.curios.core constant.numeric.decimal.curios
 #               ^ source.curios.core punctuation.separator.curios
->let /q : #{level = max(u, v + 1)} Type =
+>def /q : #{level = max(u, v + 1)} Type =
 #^^^ source.curios.core keyword.control.curios
 #   ^ source.curios.core
 #    ^ source.curios.core punctuation.separator.path.curios
@@ -380,7 +380,7 @@
 #                                                          ^^^ source.curios.core keyword.control.curios
 #                                                             ^ source.curios.core punctuation.bracket.curios
 #                                                              ^ source.curios.core punctuation.separator.curios
->let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
+>def /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
 #^^^ source.curios.core keyword.control.curios
 #   ^ source.curios.core
 #    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ source.curios.core variable.other.constant.witness.curios

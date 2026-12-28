@@ -75,7 +75,7 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "let_item"
+          "name": "def_item"
         },
         {
           "type": "SYMBOL",
@@ -111,40 +111,36 @@
         }
       ]
     },
-    "let_item": {
-      "type": "PREC_DYNAMIC",
-      "value": 1,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "STRING",
-                "value": "pub"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          },
-          {
-            "type": "STRING",
-            "value": "let"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "let_member"
-          },
-          {
-            "type": "STRING",
-            "value": ";"
-          }
-        ]
-      }
+    "def_item": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "pub"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "def_member"
+        },
+        {
+          "type": "STRING",
+          "value": ";"
+        }
+      ]
     },
-    "let_member": {
+    "def_member": {
       "type": "SEQ",
       "members": [
         {
@@ -383,7 +379,7 @@
                 },
                 {
                   "type": "STRING",
-                  "value": "let"
+                  "value": "def"
                 }
               ]
             },
@@ -4892,11 +4888,11 @@
               "members": [
                 {
                   "type": "STRING",
-                  "value": "let"
+                  "value": "def"
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "let_member"
+                  "name": "def_member"
                 },
                 {
                   "type": "STRING",
@@ -5807,15 +5803,6 @@
     [
       "function_type_parameter",
       "_pattern"
-    ],
-    [
-      "let_member",
-      "_binder"
-    ],
-    [
-      "let_member",
-      "_held_constructor",
-      "_binder"
     ],
     [
       "_held_constructor",

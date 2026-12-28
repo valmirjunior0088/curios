@@ -508,7 +508,7 @@
 #                    ^ source.curios
 #                     ^^^^^ source.curios variable.other.curios
 #                          ^ source.curios punctuation.separator.curios
->let keep(@A: Sort, a: A) -> A => a;
+>def keep(@A: Sort, a: A) -> A => a;
 #^^^ source.curios keyword.control.curios
 #   ^ source.curios
 #    ^^^^ source.curios entity.name.function.curios

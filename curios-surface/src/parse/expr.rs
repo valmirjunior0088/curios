@@ -778,10 +778,11 @@ pub fn parse_result_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, T
 }
 
 /// The reserved words that begin a declaration and can never begin a term: what [`refuse_declaration_head`] refuses where a term is read, and what begins an item past a `;` on a broken item's own line ([`places_past`](crate::places_past)), written once for both.
-pub const DECLARATION_HEADS: [Keyword; 6] = [
+pub const DECLARATION_HEADS: [Keyword; 7] = [
     Keyword::Mod,
     Keyword::Use,
     Keyword::Pub,
+    Keyword::Def,
     Keyword::Induct,
     Keyword::Struct,
     Keyword::Foreign,

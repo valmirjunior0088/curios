@@ -1,4 +1,4 @@
-//! The language's words: every word the surface grammar reads as itself rather than as a name — the fourteen keywords, each reserved or contextual, and the three sorts — stated once, so the parser, a segment's legality and the tests holding the editors' grammars read one table. The wire words of a `foreign` signature are `curios-abi`'s, which owns the wire.
+//! The language's words: every word the surface grammar reads as itself rather than as a name — the fifteen keywords, each reserved or contextual, and the three sorts — stated once, so the parser, a segment's legality and the tests holding the editors' grammars read one table. The wire words of a `foreign` signature are `curios-abi`'s, which owns the wire.
 //!
 //! Why the words live beside the identity rather than in the parser is `README.md`'s decision.
 
@@ -61,6 +61,7 @@ macro_rules! keywords {
 }
 
 keywords! {
+    Def => "def", Reserved, Keyword;
     Let => "let", Reserved, Keyword;
     Match => "match", Reserved, Keyword;
     Mod => "mod", Reserved, Keyword;

@@ -488,7 +488,7 @@ fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
                 })
             })
             .boxed(),
-            Some(Keyword::Let) => commit(
+            Some(Keyword::Def | Keyword::Let) => commit(
                 parse_let_member(None, fields, false)
                     .and_drop(parse_terminator("a `let`"))
                     .and_drop(parse_whitespace),

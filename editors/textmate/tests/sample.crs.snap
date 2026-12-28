@@ -1,6 +1,6 @@
 >-- A line comment.
 #^^^^^^^^^^^^^^^^^^ source.curios comment.line.double-dash.curios
->use /std/{Nat, Option, mod Syntax, let parse}
+>use /std/{Nat, Option, mod Syntax, def parse}
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^ source.curios punctuation.separator.path.curios
@@ -36,7 +36,7 @@
 #^^^ source.curios comment.line.documentation.curios
 >--- The additive identity.
 #^^^^^^^^^^^^^^^^^^^^^^^^^^ source.curios comment.line.documentation.curios
->pub let zero: Nat = 0;
+>pub def zero: Nat = 0;
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^^^ source.curios keyword.control.curios
@@ -51,7 +51,7 @@
 #                    ^ source.curios constant.numeric.decimal.curios
 #                     ^ source.curios punctuation.separator.curios
 >
->pub let map(@A: Type, @B: Type, m: Option(A), f: (A) -> B) -> Option(B) =>
+>pub def map(@A: Type, @B: Type, m: Option(A), f: (A) -> B) -> Option(B) =>
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^^^ source.curios keyword.control.curios
@@ -143,7 +143,7 @@
 #                                                                     ^^^ source.curios keyword.control.curios
 #                                                                        ^ source.curios punctuation.separator.curios
 >
->pub let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end;
+>pub def even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end;
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^^^ source.curios keyword.control.curios
@@ -192,7 +192,7 @@
 #                                                                      ^^^ source.curios keyword.control.curios
 #                                                                         ^ source.curios punctuation.separator.curios
 >
->let odd(n: Nat) -> Bool => even(n);
+>def odd(n: Nat) -> Bool => even(n);
 #^^^ source.curios keyword.control.curios
 #   ^ source.curios
 #    ^^^ source.curios entity.name.function.curios
@@ -215,7 +215,7 @@
 #                                 ^ source.curios punctuation.bracket.curios
 #                                  ^ source.curios punctuation.separator.curios
 >
->pub let and(p: Parse(A), q: Parse(B)) -> Parse({A, B}) => Parse/and(p, q);
+>pub def and(p: Parse(A), q: Parse(B)) -> Parse({A, B}) => Parse/and(p, q);
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^^^ source.curios keyword.control.curios

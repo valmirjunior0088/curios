@@ -669,7 +669,7 @@ fn text_neither_an_item_nor_the_final_term_opens_with_costs_one_item() {
         ("let mut b = 1;", "b = 1;"),
         ("let b <- read();", "<- read();"),
         ("lett b: Nat = 1;", "b: Nat = 1;"),
-        ("def b(n: Nat) -> Nat => n;", "b(n: Nat) -> Nat => n;"),
+        ("fun b(n: Nat) -> Nat => n;", "b(n: Nat) -> Nat => n;"),
         ("pubb let b: Nat = 1;", "pubb let b: Nat = 1;"),
     ] {
         assert_eq!(
