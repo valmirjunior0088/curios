@@ -92,6 +92,13 @@ impl Measures {
         Ok(true)
     }
 
+    /// `binder`, a `let`'s, stands for `value`, which typing reads it as: a proof of what `value` proves.
+    pub fn bind_value(&mut self, binder: Free, value: &Term) {
+        if let Some(measure) = self.measured(value) {
+            self.keep(binder, measure);
+        }
+    }
+
     /// `binder`, of a lambda applied on the spot, is written at `type_` and applied to `argument`.
     ///
     /// **The lambda is read as it is typed, whatever it is applied to.** An arm of its body may solve a binder's type by an equation with another proposition, so the binder keeps the size of a proof only where `type_`, over the names of the binders before it, says that it proves what `argument` is known to: `q: X`, applied to a proof of `Deep(n)`, is a proof of nothing with a name, though `X` is applied to `Deep(n)`.
@@ -240,12 +247,12 @@ impl<'a, D: Driver> Reader<'a, D> {
         Ok(measure)
     }
 
-    /// [`Reader::measure`] for a type not read yet. It is reduced as an argument is for its size, no recursion opened ([`Driver::reduce_graded`]), so what a type counts to is never worked out to measure a value of it.
+    /// [`Reader::measure`] for a type not read yet. It is reduced as it is written, no recursion opened ([`Driver::reduce_written`]), so what a type counts to is never worked out to measure a value of it, and a binder it names of a lambda applied on the spot stands for itself.
     fn measure_read(&mut self, type_: &Term) -> Result<Measure, D::Error> {
         let reduced = match forceable(type_) {
             true => self
                 .driver
-                .reduce_graded(type_, &mut self.reducts)
+                .reduce_written(type_, &mut self.reducts)
                 .probed()?,
             false => None,
         };

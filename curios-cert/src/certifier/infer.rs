@@ -503,6 +503,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                 goal_sort,
                 &m.cases,
                 Scrutinee {
+                    written: &m.head,
                     typed: &head,
                     sized: &sized,
                 },
@@ -802,9 +803,13 @@ fn check_entered(
         binders,
         false,
         |certifier, expected| {
-            certifier.arm_graded(scrutinee.sized, arm, binders, |certifier| {
-                check(certifier, body, expected)
-            })
+            certifier.arm_graded(
+                scrutinee.written,
+                scrutinee.sized,
+                arm,
+                binders,
+                |certifier| check(certifier, body, expected),
+            )
         },
     )?;
 
@@ -1208,7 +1213,7 @@ fn infer_telescope(
             let binder = certifier.advance_assumed(&mut cursor, &domain);
             // The binder is read as its argument where a call is graded, so what an arm establishes, before or after, of what the argument names is established of the binder.
             if let Some(argument) = arguments.get(entries.len()) {
-                certifier.stand_for(&binder, argument);
+                certifier.stand_for(&binder, &domain, argument)?;
             }
             entries.push((mark, binder, domain));
         }

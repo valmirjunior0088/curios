@@ -40,6 +40,10 @@ impl Driver for Unreducing {
         Ok(term.clone())
     }
 
+    fn reduce_written(&mut self, type_: &Term, _: &mut Reducts) -> Result<Term, Self::Error> {
+        Ok(type_.clone())
+    }
+
     fn assumption(&self, _: &Free) -> Option<&Term> {
         None
     }

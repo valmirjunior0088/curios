@@ -195,6 +195,9 @@ pub trait Driver {
     /// `reducts` is what the walk that grades had reduced so before ([`SizeContext`](crate::SizeContext)): a state is read a field at a time and handed on by many arms, and is worked out once for all of them.
     fn reduce_graded(&mut self, term: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error>;
 
+    /// `type_`, what a name is written at, reduced to read what a value of it is measured by: as [`Driver::reduce_graded`] reduces an argument, but a binder of a lambda applied on the spot stands for itself in it, since such a lambda is typed as it is written, whatever it is applied to. A driver that puts no argument for such a binder answers both alike.
+    fn reduce_written(&mut self, type_: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error>;
+
     /// The member of a declared recursion that `name` is at `universes`, as this checker's reduction is told it ([`curios_core::Reducer::member`]).
     fn member(&self, name: &Global, universes: &Universes) -> Option<Member>;
 

@@ -282,7 +282,7 @@ fn check_group(
         }
 
         // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`).
-        certifier.open_group(group, &names);
+        certifier.open_group(group, &names)?;
         let ends = group_totality(certifier, group)?.is_total();
         if ends {
             certifier.open_recursion(recursion, universes);

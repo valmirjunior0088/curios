@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    super::{Applied, Call},
+    super::{Applied, Call, Measures},
     crate::{Driver, arm_heads},
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -35,12 +35,13 @@ pub struct FieldPlace {
     pub path: Vec<usize>,
 }
 
-/// A group's parts as both checkers read them ([`group_parts`]): each part's shape, in the order both number them, each field that holds a definition applied to every argument its leading lambdas take, whose parts are its own, and each that stores a member of the group, whose parts are the member's.
+/// A group's parts as both checkers read them ([`group_parts`]): each part's shape, in the order both number them, each field that holds a definition applied to every argument its leading lambdas take, whose parts are its own, each that stores a member of the group, whose parts are the member's, and what a call of a part keeps a size of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupParts {
     pub shapes: Vec<PartShape>,
     pub held: Vec<FieldPlace>,
     pub stored: Vec<Stored>,
+    pub measures: Measures,
 }
 
 /// A field that names a member of its group, applied to every argument its leading lambdas take, with fields projected after them or none, or to fewer lists of arguments than they take: what the field stores, read as the parts it would be written out as by eta ([`stored_calls`]).
@@ -474,19 +475,22 @@ pub(super) fn apply_nothing<D: Driver>(driver: &mut D, parts: &[Part]) -> Result
     Ok(true)
 }
 
-/// What a call of `group` is graded over and where a path leads, and what a field of its members' records holds.
-pub fn group_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> GroupParts {
+/// What a call of `group` is graded over and where a path leads, what a field of its members' records holds, and what a call keeps a size of.
+pub fn group_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<GroupParts, D::Error> {
     let Opened {
         parts,
         held,
         stored,
         ..
     } = open_parts(driver, group);
-    GroupParts {
+    let measures = Measures::of(driver, &parts)?;
+
+    Ok(GroupParts {
         shapes: parts.into_iter().map(|part| part.shape).collect(),
         held,
         stored,
-    }
+        measures,
+    })
 }
 
 /// A body's leading lambdas peeled ([`peel`]): a binder minted for each parameter, its mark and its type over the binders before it, and the body under them.

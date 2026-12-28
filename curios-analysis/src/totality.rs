@@ -33,7 +33,7 @@ pub use part::{
 };
 
 mod measure;
-use measure::Measures;
+pub use measure::Measures;
 
 mod shape;
 use shape::*;

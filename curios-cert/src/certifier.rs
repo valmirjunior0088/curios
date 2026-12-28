@@ -1177,6 +1177,7 @@ impl<'s> Certifier<'s> {
     /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
     pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term) {
         self.bind_as(name, type_, value, false);
+        self.calls.bind_value(name, value);
     }
 
     /// [`Certifier::bind`] for a variable an arm's index inversion solved, bound to its solution: typing and reduction read it by its solution, and a graded call as written ([`Certifier::graded`]).

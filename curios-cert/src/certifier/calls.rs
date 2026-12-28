@@ -4,6 +4,8 @@
 //!
 //! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the parameters the value it scrutinizes is at most, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, and the nonzero fact a switch's default arm establishes. A binder of a lambda applied on the spot is no part of it: a graded call reads the binder as its argument ([`Certifier::graded`]). The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
+//! **A proof has a size only by name**, and which call keeps one is the shared [`Measures`]', told each name as typing opens it: read when a call is graded, a name's type may be one an arm's inversion solved.
+//!
 //! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], beside the one the shared walk gave before any was checked: a group that walk shows to end and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group whose members unfold past its check is one both show to end.
 
 #[cfg(test)]
@@ -12,9 +14,10 @@ mod tests;
 use {
     super::{Arm, Certifier, Error},
     curios_analysis::{
-        Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Stored,
-        base_part, binder_bounds, call_path, decide, grade, group_parts, handed, handed_member,
-        handed_within, part_calls, refined_by_arm, relevance, ruled_out, stored_calls,
+        Answer, Applied, Call, FieldPlace, GroupParts, Measures, PartShape, Segment, SizeContext,
+        Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
+        handed_member, handed_within, part_calls, refined_by_arm, relevance, ruled_out,
+        stored_calls,
     },
     curios_core::{Build, Carrier, Free, Global, Intrinsic, Names, Nat, RecGroup, Subterm, Term},
     curios_num::Natural,
@@ -73,6 +76,8 @@ struct Frame {
     held: Vec<FieldPlace>,
     /// The fields of its members' records that store a member ([`GroupParts`]).
     stored: Vec<Stored>,
+    /// What a call keeps a size of ([`Measures`]), told each name as typing opens it.
+    measures: Measures,
     /// The part whose body is being checked, and the parameters its lambdas have bound so far. `None` before the bodies and after them: a member named in a signature is not a call from a body.
     caller: Option<(usize, Vec<Free>)>,
     /// Where in the record its member's leading lambdas answer the check stands: empty but while a field of it is checked.
@@ -337,6 +342,13 @@ impl Calls {
         frame.values.get(index).cloned()
     }
 
+    /// `binder`, a `let`'s, stands for `value`.
+    pub fn bind_value(&mut self, binder: &Free, value: &Term) {
+        if let Some(frame) = &mut self.frame {
+            frame.measures.bind_value(*binder, value);
+        }
+    }
+
     /// Add `calls` to those the group being checked makes.
     fn record(&mut self, calls: impl IntoIterator<Item = Call>) {
         self.frame
@@ -362,13 +374,31 @@ impl Certifier<'_> {
         self.calls.frame.as_ref().expect("a group is open")
     }
 
+    /// Run `read` over what the group being checked keeps a size of, taken out while `read` reduces through this certifier and put back.
+    fn measuring<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self, &mut Measures) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut measures = mem::take(self.measures());
+        let read = read(self, &mut measures);
+        *self.measures() = measures;
+
+        read
+    }
+
+    /// What the group being checked keeps a size of.
+    fn measures(&mut self) -> &mut Measures {
+        &mut self.calls.frame.as_mut().expect("a group is open").measures
+    }
+
     /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_members`] reads it by value.
-    pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) {
+    pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) -> Result<(), Error> {
         let GroupParts {
             shapes,
             held,
             stored,
-        } = group_parts(self, group);
+            measures,
+        } = group_parts(self, group)?;
         assert!(
             self.calls.frame.is_none(),
             "no recursion is checked inside another's bodies"
@@ -381,11 +411,14 @@ impl Certifier<'_> {
             parts: shapes,
             held,
             stored,
+            measures,
             caller: None,
             path: Vec::new(),
             calls: Vec::new(),
             values: Vec::new(),
         });
+
+        Ok(())
     }
 
     /// Read the group's members by value in its bodies, each as its declaration's name in `values` ([`Calls::member_value`]), the group having been shown to end.
@@ -456,10 +489,12 @@ impl Certifier<'_> {
     /// One more parameter of the member whose body is being checked.
     pub(super) fn bind_parameter(&mut self, binder: &Free) {
         if let Some(Frame {
-            caller: Some((_, params)),
+            caller: Some((part, params)),
+            measures,
             ..
         }) = self.calls.frame.as_mut()
         {
+            measures.bind(*part, params.len(), *binder);
             params.push(*binder);
         }
     }
@@ -496,24 +531,16 @@ impl Certifier<'_> {
             .collect::<Vec<_>>();
         for (callee, arity, arguments) in calls {
             // A call is graded on what it passes, and a `let`-bound local passes what it stands for; a variable an arm's index inversion solved passes itself, since the size order reads nothing an inversion concluded, as the elaborator's discovery walk grades it.
-            let arguments = arguments
+            let sizes = arguments
                 .iter()
                 .map(|argument| self.graded(argument))
                 .collect::<Vec<_>>();
 
             // Taken out for the grading and put back: the grader reads the context while reducing through this certifier, and nothing it reduces opens an arm.
             let mut context = mem::take(&mut self.calls.context);
-            let call = grade(
-                self,
-                &mut context,
-                caller,
-                &params,
-                callee,
-                arity,
-                &arguments,
-            );
+            let call = grade(self, &mut context, caller, &params, callee, arity, &sizes);
             self.calls.context = context;
-            let call = call?;
+            let call = self.frame().measures.kept(call?, &arguments);
             // Graded against the parameters the caller part had bound where the call stands, and read over every parameter of the part: a call typed in the type of one of the part's own binders stands before the binders after it, which it hands nothing it is graded against, and the shared walk grades it against all of them, so the two checkers close one set of calls and the closure composes it with the part's other calls.
             self.calls.record([Call {
                 matrix: call.matrix.over(rows),
@@ -669,16 +696,21 @@ impl Certifier<'_> {
             }
             Some(_) => return self.record_call(member, &steps),
         };
-        let parts = &self.frame().parts;
         // What the callee applies is graded against the parameters bound where the call stands, as the member's own arguments are, and read over every parameter of the part.
         let handed = handed.clone().over(rows);
-        let calls = handed_member(parts, callee, rows, graded.as_ref(), &handed);
-        self.calls
-            .record(calls.into_iter().map(|(part, matrix)| Call {
-                caller,
-                callee: part,
-                matrix,
-            }));
+        let frame = self.frame();
+        let calls = handed_member(&frame.parts, callee, rows, graded.as_ref(), &handed)
+            .into_iter()
+            .map(|(part, matrix)| {
+                let call = Call {
+                    caller,
+                    callee: part,
+                    matrix,
+                };
+                frame.measures.kept(call, given.unwrap_or_default())
+            })
+            .collect::<Vec<_>>();
+        self.calls.record(calls);
         Ok(())
     }
 
@@ -696,10 +728,14 @@ impl Certifier<'_> {
         };
         let rows = frame.parts[caller].arity;
         let (_, steps) = call_path(field);
-        // Graded on what each argument passes, as a call is.
         let arguments = steps
             .iter()
             .flat_map(Segment::arguments)
+            .cloned()
+            .collect::<Vec<_>>();
+        // Graded on what each argument passes, as a call is.
+        let sizes = arguments
+            .iter()
             .map(|argument| self.graded(argument))
             .collect::<Vec<_>>();
         let columns = stored.given.len();
@@ -711,11 +747,15 @@ impl Certifier<'_> {
             &params,
             stored.named,
             columns,
-            &arguments,
+            &sizes,
         );
         self.calls.context = context;
         let given = call?.matrix.over(rows);
-        let calls = stored_calls(&self.frame().parts, &stored, &given);
+        let frame = self.frame();
+        let calls = stored_calls(&frame.parts, &stored, &given)
+            .into_iter()
+            .map(|call| frame.measures.kept(call, &arguments))
+            .collect::<Vec<_>>();
         self.calls.record(calls);
         Ok(())
     }
@@ -740,13 +780,14 @@ impl Certifier<'_> {
         judged
     }
 
-    /// Run `judge` over `arm` of a match on `scrutinee`, read as a graded call reads it, with what the arm establishes of a size in force: the case the arm names, its guard, what its `binders` stand below, and past a dispatch's zero that the scrutinee is none. Records no call where the arm is one no reduction takes where it stands ([`ruled_out`]), as the shared walk leaves it.
+    /// Run `judge` over `arm` of a match on `written`, which a graded call reads as `scrutinee`, with what the arm establishes of a size in force: the case the arm names, its guard, what its `binders` stand below, and past a dispatch's zero that the scrutinee is none. Records no call where the arm is one no reduction takes where it stands ([`ruled_out`]), as the shared walk leaves it.
     ///
     /// Asked within the arm, once it is entered ([`enter`](super::enter)), and closed before it is: a size is read with every equation in force withheld and a solved variable as written (`Driver::reduce_graded`), so what the arm put in force for typing changes none of these.
     ///
-    /// On a proposition the payload binders are entered too: an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
+    /// A case of a proof with no size establishes none, of the proof or of what it hands out ([`Measures::takes_apart`]). On a proposition the payload binders are entered too: an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
     pub(super) fn arm_graded<T>(
         &mut self,
+        written: &Term,
         scrutinee: &Term,
         arm: Arm<'_>,
         binders: &[Free],
@@ -768,7 +809,15 @@ impl Certifier<'_> {
         let taken = !size
             .as_ref()
             .is_some_and(|size| ruled_out(&*self, &self.calls.context, scrutinee, size));
-        let proof = matches!(arm, Arm::Constructor { family, .. } if relevance(&*self, &family.name) == Some(false));
+        let sized = match arm {
+            Arm::Constructor { family, tag } => self.measuring(|certifier, measures| {
+                measures.takes_apart(certifier, &family.name, tag, written, binders)
+            })?,
+            _ => true,
+        };
+        let size = size.filter(|_| sized);
+        let proof = sized
+            && matches!(arm, Arm::Constructor { family, .. } if relevance(&*self, &family.name) == Some(false));
 
         let graded = |certifier: &mut Self| {
             certifier.scoped(|certifier| {
@@ -819,11 +868,21 @@ impl Certifier<'_> {
         self.enter_size(Some((*binder, value)), None, Vec::new())
     }
 
-    /// Within the current bracket, `binder`, a lambda's applied on the spot, stands for `argument` wherever a graded call reads it ([`Certifier::graded`]).
-    pub(super) fn stand_for(&mut self, binder: &Free, argument: &Term) {
+    /// Within the current bracket, `binder`, a lambda's applied on the spot, whose type is written `type_`, stands for `argument` wherever a graded call reads it ([`Certifier::graded`]).
+    pub(super) fn stand_for(
+        &mut self,
+        binder: &Free,
+        type_: &Term,
+        argument: &Term,
+    ) -> Result<(), Error> {
         if self.recording() {
+            self.measuring(|certifier, measures| {
+                measures.stand_for(certifier, *binder, type_, argument)
+            })?;
             self.scope.apply(binder, argument);
         }
+
+        Ok(())
     }
 
     /// What an arm that scrutinizes `scrutinee` at `value`, opening `binders`, establishes, within its bracket: the scrutinee, where it is a binder, stands for `value`, the arm's own spelling of the case, and where it is an expression, each of `binders` stands below the parameters the expression is at most ([`SizeContext::enter_below`]).

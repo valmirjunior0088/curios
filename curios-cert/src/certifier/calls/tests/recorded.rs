@@ -47,7 +47,9 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
 
         certifier.assume(&f, &rec.member(0).type_);
         certifier.assume(&n, &self::term("#NatType"));
-        certifier.open_group(rec.group(), &[f]);
+        certifier
+            .open_group(rec.group(), &[f])
+            .expect("the types its parameters are written at are read");
         certifier.begin_member(0);
         certifier.bind_parameter(&n);
         let refused = |certifier: &mut Certifier| {
@@ -82,7 +84,9 @@ fn an_arm_no_reduction_takes_records_no_call() {
         let local = Term::free_var(&f);
         let member = group.iter().next().expect("the group has one member");
         let (body, type_) = (member.body.open(&[&local]), member.type_.open(&[&local]));
-        certifier.open_group(group, &[f]);
+        certifier
+            .open_group(group, &[f])
+            .expect("the types its parameters are written at are read");
         certifier.begin_member(0);
 
         let outcome = check(&mut certifier, &body, &type_);
@@ -102,7 +106,9 @@ fn a_group_with_no_call_closes_to_a_descent() {
     let f = certifier.fresh(Some("f"));
 
     certifier.assume(&f, &rec.member(0).type_);
-    certifier.open_group(rec.group(), &[f]);
+    certifier
+        .open_group(rec.group(), &[f])
+        .expect("the types its parameters are written at are read");
 
     assert!(certifier.close_group());
 }
@@ -179,7 +185,9 @@ fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
         let n = certifier.fresh(Some("n"));
         certifier.assume(&n, &self::term("#NatType"));
         let [less, order] = members;
-        certifier.open_group(group, &members);
+        certifier
+            .open_group(group, &members)
+            .expect("the types its parameters are written at are read");
 
         certifier.begin_member(0);
         let field = certifier.enter_field(0);

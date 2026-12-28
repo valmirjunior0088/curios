@@ -277,6 +277,11 @@ impl Driver for Context<'_> {
         })
     }
 
+    /// [`Driver::reduce_graded`]: the walk the elaborator grades by keeps a name of its own for a binder of a lambda applied on the spot, which this context knows nothing of.
+    fn reduce_written(&mut self, type_: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
+        self.reduce_graded(type_, reducts)
+    }
+
     fn assumption(&self, name: &Free) -> Option<&Term> {
         Context::assumption(self, name)
     }

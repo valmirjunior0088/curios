@@ -52,7 +52,9 @@ pub fn descends(certifier: &mut Certifier, text: &str) -> bool {
         for (member, name) in group.iter().zip(&members) {
             certifier.assume(name, &member.type_.open(&locals));
         }
-        certifier.open_group(group, &members);
+        certifier
+            .open_group(group, &members)
+            .unwrap_or_else(|refused| panic!("{text}: {refused:?}"));
         for (index, member) in group.iter().enumerate() {
             certifier.begin_member(index);
             check(

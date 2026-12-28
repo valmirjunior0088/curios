@@ -76,13 +76,7 @@ impl<'s> Certifier<'s> {
         let equations = self.has_refinements();
 
         self.read_graded([term], |certifier, [term]| {
-            let read = |certifier: &mut ByValue<'_, 's>| {
-                certifier.plainly(|certifier| read(certifier, term))
-            };
-            match equations {
-                true => certifier.withholding(0, read),
-                false => read(certifier),
-            }
+            certifier.under_no_equation(equations, |certifier| read(certifier, term))
         })
     }
 
@@ -302,6 +296,14 @@ impl ByValue<'_, '_> {
         self.plain = outer;
 
         answer
+    }
+
+    /// Run `read` by plain reduction with every equation in force withheld, `equations` saying whether any is.
+    fn under_no_equation<T>(&mut self, equations: bool, read: impl FnOnce(&mut Self) -> T) -> T {
+        match equations {
+            true => self.withholding(0, |certifier| certifier.plainly(read)),
+            false => self.plainly(read),
+        }
     }
 
     /// Whether this reading's reduction is plain ([`ByValue::plainly`]).
@@ -676,6 +678,17 @@ impl Driver for Certifier<'_> {
     fn reduce_graded(&mut self, term: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
         Ok(self.graded_plainly(term, |certifier, term| {
             reduce_folded(certifier, reducts, term)
+        })?)
+    }
+
+    /// By value, which reads a binder of a lambda applied on the spot as itself, where a graded call reads it as its argument ([`Certifier::graded`]).
+    fn reduce_written(&mut self, type_: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
+        let equations = self.has_refinements();
+
+        Ok(self.read_by_value([type_], |certifier, [type_]| {
+            certifier.under_no_equation(equations, |certifier| {
+                reduce_folded(certifier, reducts, type_)
+            })
         })?)
     }
 
