@@ -105,6 +105,8 @@ pub struct Exposed {
     pub opened: OpenedBy,
     /// Where it is written: `None` for a pattern's field that is written with no label.
     pub at: Option<Extent>,
+    /// Where `by` is a witness, which has no name to be seen by: the declarations a reader must see to ask for it, once for each way of writing what it is at, as its author did and as that computes. Whoever sees its concept and every name of either may. Empty for any other declaration.
+    pub askable: Vec<Vec<Global>>,
 }
 
 /// How a term opens a representation: each is refused outside the subtree a kept one is open in.

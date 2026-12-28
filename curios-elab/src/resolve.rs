@@ -2025,6 +2025,7 @@ pub fn register_witness(
     // Termination (Paterson's conditions): every `use` premise is strictly smaller than the concept application it serves — its variables are this witness's own binders, none of them occurs more often than in the head, and it has fewer nodes in all — so resolution through it is structurally decreasing, with no fuel or tabling. A premise may name a constant beside a binder, `Lift(Io, M)` under a head `Lift(Io, (A) => Over(M, E, A))`, which a variables-only rule would refuse for nothing: the constant weighs one node and decreases like any other. A dictionary is weighed on neither side: a goal is looked up by its key, so one that grows there goes on growing however large a dictionary its head holds, and one that shrinks there ends however large a dictionary its premise does.
     let binder_names: BTreeSet<&Free> = binders.iter().map(|(_, n, _)| n).collect();
     let head = reduced_keyed(context, &concept_name, &params)?;
+    context.hold_askable(*name, askable(context, &concept_name, &params, &head));
     let (head_size, head_occurrences) = measure(&head, &binder_names, Side::Head);
     for (parameter, _, type_) in &binders {
         if !matches!(parameter, Parameter::Premise) {
@@ -2169,6 +2170,40 @@ fn reduced_keyed(
             Ok((position, whole))
         })
         .collect()
+}
+
+/// What a reader must see to ask for the witness of `concept` at `params`, in each of the two ways it may be written ([`Exposed::askable`](crate::Exposed::askable)): the declarations the arguments its key reads reach as they are written, and the types declared among `head`, the same arguments reduced at every part ([`reduced_keyed`]).
+///
+/// Of the first what they reach and not what they mention, since a type applied in full is a node, which no reference records. Of the second the types alone, since a value a reader cannot write may be handed to it by a function.
+fn askable(
+    context: &Context,
+    concept: &Global,
+    params: &[Term],
+    head: &[(usize, Term)],
+) -> [Vec<Global>; 2] {
+    let mut written = BTreeSet::new();
+    for (_, param) in keyed(context, concept, params) {
+        written.extend(param.reaches());
+    }
+    let mut types = BTreeSet::new();
+    let mut pending = head.iter().map(|(_, arg)| arg.clone()).collect::<Vec<_>>();
+    while let Some(part) = pending.pop() {
+        match &*part {
+            Subterm::InductType(family) => {
+                types.insert(family.name);
+            }
+            Subterm::StructType(structure) => {
+                types.insert(structure.name);
+            }
+            _ => {}
+        }
+        Bound::any_term(&*part, &mut |child: &Term| {
+            pending.push(child.clone());
+            false
+        });
+    }
+
+    [written, types].map(|names| names.into_iter().collect())
 }
 
 /// Whether `node`, of a term reduced at every part, is a form left standing: an application, a match, a field read, a block, a recursion, or an operation of `/sys` over operands. A type `/sys` forms over another, a list and a number are a value's own shape, and are parts.

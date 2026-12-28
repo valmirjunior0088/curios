@@ -1804,7 +1804,7 @@ fn exposed_representations(lowered: &PreparedText, traces: &Traces) -> Option<cu
         .flat_map(|(_, record)| &record.concluded().exposed)
         .filter_map(|opening| {
             let module = lowered.minted().island(&opening.kept);
-            let seen = lowered.seen_beyond(&opening.by, &module)?;
+            let seen = lowered.seen_beyond(&opening.by, &opening.askable, &module)?;
 
             Some(
                 curios_elab::Error::exposed_representation(

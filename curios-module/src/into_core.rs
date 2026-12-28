@@ -1105,18 +1105,53 @@ impl PreparedText {
             .get_binding(name.last())
     }
 
-    /// The name by which somebody who stands neither in `module` nor beneath it sees `name`, a declaration of this unit: its own, or an alias's that stands for it. `None` where nobody else sees it, a witness among them, which has no path to be named by.
+    /// The name by which somebody who stands neither in `module` nor beneath it sees `name`, a declaration of this unit: its own, or an alias's that stands for it. `None` where nobody else sees it. A witness has no path to be named by, and is seen as itself where somebody there may ask for it: whoever sees its concept and every declaration of one of `askable`, the ways of writing what it is at.
     pub fn seen_beyond(
         &self,
         name: &curios_core::Global,
+        askable: &[Vec<curios_core::Global>],
         module: &Qualifier,
     ) -> Option<curios_core::Global> {
+        if let Some((concept, _)) = name.witness_key() {
+            return askable
+                .iter()
+                .any(|names| self.all_seen_beyond(iter::once(&concept).chain(names), module))
+                .then_some(*name);
+        }
+
         iter::once(*name)
             .chain(self.aliases().reaching(name))
             .find(|by| {
                 by.qualifier().is_some_and(|by| {
                     !Audiences::covers(&self.audiences().binding(by), slice::from_ref(module))
                 })
+            })
+    }
+
+    /// Whether somebody who stands neither in `module` nor beneath it sees every one of `names`, each by its own name or an alias's. One an earlier unit declares is seen by every module of this one.
+    fn all_seen_beyond<'n>(
+        &self,
+        names: impl Iterator<Item = &'n curios_core::Global>,
+        module: &Qualifier,
+    ) -> bool {
+        let audiences = names
+            .filter(|name| self.places().place(name).is_some())
+            .map(|name| {
+                iter::once(*name)
+                    .chain(self.aliases().reaching(name))
+                    .filter_map(|by| Some(self.audiences().binding(by.qualifier()?)))
+                    .flatten()
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+
+        // Two subtrees are apart or one holds the other, so who sees every name stands in a subtree one of them is seen in.
+        audiences.is_empty()
+            || audiences.iter().flatten().any(|root| {
+                !root.is_within(module)
+                    && audiences
+                        .iter()
+                        .all(|audience| Audiences::covers(slice::from_ref(root), audience))
             })
     }
 

@@ -2192,9 +2192,18 @@ impl Displayed<'_> {
                 opened,
             } => {
                 let stands = seen.is_some();
-                let [by, seen] = [by, seen.as_deref().unwrap_or(by)]
-                    .map(|name| format!("`{}`", spelling.symbol(name)));
-                let hidden = format!("make {seen} private");
+                // A witness has no name to be kept private: who asks for it sees its concept and what its head names.
+                let hidden = match by {
+                    Global::Witness(_) => {
+                        "keep its concept or a type its head names private".to_string()
+                    }
+                    Global::Authored(_) => {
+                        let seen = seen.as_deref().unwrap_or(by);
+                        format!("make {} private", reached(seen, spelling))
+                    }
+                };
+                let [by, seen] =
+                    [by, seen.as_deref().unwrap_or(by)].map(|name| reached(name, spelling));
                 let kept = spelling.symbol(kept).to_string();
                 // What the declaration states does, and where its author may do it instead.
                 let (does, instead) = match opened {

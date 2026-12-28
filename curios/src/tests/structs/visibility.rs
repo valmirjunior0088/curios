@@ -561,6 +561,98 @@ fn a_concepts_method_reads_no_field_its_callers_may_not() {
     assert_eq!(typecheck(&source), Ok(()));
 }
 
+/// A witness is handed to whoever sees its concept and what its head names, so a premise it states is held to them, and to nobody where one of the two is private.
+#[test]
+fn a_witness_states_no_private_field_to_who_resolves_it() {
+    for (concept, tag, seen) in [
+        ("pub ", "pub ", true),
+        ("pub ", "", false),
+        ("", "pub ", false),
+    ] {
+        let source = |representation: &str| {
+            let written = fill!(
+                "${concept}concept C(A: Type): pub Type { c() -> Nat }
+                 ${tag}struct Tag(b: Box): pub Type { n: Nat }
+                 satisfy (@b: Box, @_: Holds(b.port.number < 10)) -> C(Tag(b)) { c() => 0 }",
+                concept,
+                tag
+            );
+            beside_a_box(representation, "port: Nat/Below(10)", &written)
+        };
+        assert_eq!(typecheck(&source("pub Type")), Ok(()), "{concept}{tag}");
+        if !seen {
+            assert_eq!(typecheck(&source("Type")), Ok(()), "{concept}{tag}");
+            continue;
+        }
+        let refused = typecheck(&source("Type")).expect_err("the premise reads a private field");
+        for part in [
+            "private field exposed",
+            "what the witness of",
+            "keep its concept or a type its head names private",
+        ] {
+            assert!(refused.contains(part), "{refused}");
+        }
+    }
+}
+
+/// Whoever asks for a witness writes the type it is at, so one at a type that holds a private one, however deep, is asked for by nobody outside, whatever its key's outer name; and one at a type somebody outside can write, by its parts or by a public name that comes to it, is held to them.
+#[test]
+fn a_witness_at_a_type_that_holds_a_private_one_is_asked_for_by_nobody_outside() {
+    for (at, seen) in [
+        ("Tag(b)", false),
+        ("Option(Tag(b))", false),
+        ("/std/List(Tag(b))", false),
+        ("/std/List(Option(Tag(b)))", false),
+        ("{Tag(b), Nat}", false),
+        ("Hidden(b)", false),
+        ("Open(b)", true),
+        ("/std/List(Open(b))", true),
+        ("{Open(b), Nat}", true),
+        // A private name for what anybody can write, a public one for a private type, and one that comes to it.
+        ("Short(b)", true),
+        ("Option(Named(b))", true),
+        ("Pair(b)", true),
+    ] {
+        let source = |representation: &str| {
+            let written = fill!(
+                "pub concept C(A: Type): pub Type { c() -> Nat }
+                 struct Tag(b: Box): pub Type { n: Nat }
+                 struct Under(b: Box): pub Type { n: Nat }
+                 pub struct Open(b: Box): pub Type { n: Nat }
+                 let Hidden(b: Box) -> Type => /std/List(Tag(b));
+                 let Short(b: Box) -> Type => /std/List(Open(b));
+                 pub let Named(b: Box) -> Type => Under(b);
+                 pub let Pair(b: Box) -> Type => {Tag(b), Nat};
+                 satisfy (@b: Box, @_: Holds(b.port.number < 10)) -> C(${at}) { c() => 0 }",
+                at
+            );
+            beside_a_box(representation, "port: Nat/Below(10)", &written)
+        };
+        assert_eq!(typecheck(&source("pub Type")), Ok(()), "{at}");
+        match seen {
+            true => {
+                let refused = typecheck(&source("Type")).expect_err(at);
+                assert!(refused.contains("private field exposed"), "{at}: {refused}");
+            }
+            false => assert_eq!(typecheck(&source("Type")), Ok(()), "{at}"),
+        }
+    }
+
+    // One at a type of nobody's in the module is asked for by whoever sees the concept.
+    let source = |representation: &str| {
+        beside_a_box(
+            representation,
+            "port: Nat/Below(10)",
+            "pub concept C(A: Type): pub Type { c() -> Nat }
+             let one() -> Box => Box { port = Nat/Below/of(3) };
+             satisfy (@_: Holds(one().port.number < 10)) -> C(/std/List(Nat)) { c() => 0 }",
+        )
+    };
+    assert_eq!(typecheck(&source("pub Type")), Ok(()));
+    let refused = typecheck(&source("Type")).expect_err("the premise reads a private field");
+    assert!(refused.contains("private field exposed"), "{refused}");
+}
+
 /// What a definition's body reads is not what it states: a proposition over a private field is stated by its name, proved in the module and carried by whoever may not read the field.
 #[test]
 fn a_proposition_over_a_private_field_is_carried_by_who_may_not_read_it() {

@@ -13,7 +13,7 @@ use {
     curios_surface::{Imports, Lint, Minted},
     std::{
         cell::Cell,
-        collections::{BTreeSet, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap},
         fmt,
         rc::Rc,
     },
@@ -93,6 +93,8 @@ pub struct Underway<'s> {
     pub resolved: Vec<(Extent, Resolved)>,
     /// What opens a kept representation in what the declaration under way states ([`Exposed`]): taken into its record and taken back as `resolved` is.
     pub exposed: Vec<Exposed>,
+    /// What a reader must see to ask for each witness of the declaration under way, in each way it may be written (`Context::hold_askable`): what its openings are completed with where they are taken.
+    pub askable: BTreeMap<Global, [Vec<Global>; 2]>,
     /// The declarations that elaborated, where the walk refused, with the record of each, taken where it ends (`Context::hold_elaborated`): what `Context::observed` hands out beside the lints.
     pub elaborated: Option<(Definitions, Traces)>,
     // Every term elaboration settled, with the type it settled at; see [`CheckedTerms`].
@@ -151,6 +153,7 @@ impl Default for Underway<'_> {
             settled: Vec::new(),
             resolved: Vec::new(),
             exposed: Vec::new(),
+            askable: BTreeMap::new(),
             elaborated: None,
             checked: CheckedTerms::default(),
             posture: Posture::default(),

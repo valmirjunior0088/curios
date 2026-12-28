@@ -522,7 +522,13 @@ impl Context<'_> {
             kept,
             opened,
             at,
+            askable: Vec::new(),
         });
+    }
+
+    /// Hold what a reader must see to ask for `witness`, the declaration under way or a member of it, in each way it may be written ([`Exposed::askable`]).
+    pub(crate) fn hold_askable(&mut self, witness: Global, askable: [Vec<Global>; 2]) {
+        self.underway.askable.insert(witness, askable);
     }
 
     /// The declaration what is being elaborated is stated by, and as what, where a declaration states it.
@@ -542,10 +548,17 @@ impl Context<'_> {
         self.underway.exposed.truncate(mark);
     }
 
-    /// Take the openings of the declaration filed now, each once: a term elaborated again records it again.
+    /// Take the openings of the declaration filed now, each once: a term elaborated again records it again. A witness's says who may ask for it, which is known once its signature is ([`Context::hold_askable`]).
     pub(crate) fn take_exposed(&mut self) -> Vec<Exposed> {
+        let askable = std::mem::take(&mut self.underway.askable);
         let mut exposed = Vec::new();
-        for opening in std::mem::take(&mut self.underway.exposed) {
+        for mut opening in std::mem::take(&mut self.underway.exposed) {
+            if opening.by.witness_key().is_some() {
+                opening.askable = askable
+                    .get(&opening.by)
+                    .expect("a witness whose signature stands is registered")
+                    .to_vec();
+            }
             if !exposed.contains(&opening) {
                 exposed.push(opening);
             }
