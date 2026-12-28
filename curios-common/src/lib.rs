@@ -24,8 +24,8 @@ pub use entropy::{Entropy, Mint};
 mod span;
 pub use span::{
     About, ArchivedLocation, ArchivedNote, ArchivedReport, ArchivedSource, ArchivedSpan, Code,
-    Location, MAX_LINE_WIDTH, Note, OsError, Pane, Report, Said, Source, Span, clusters, drawn,
-    identity,
+    Location, MAX_LINE_WIDTH, Note, OsError, Pane, Report, Said, Source, Span, Unstarted, clusters,
+    drawn, identity,
 };
 
 mod source_name;

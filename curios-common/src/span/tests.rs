@@ -554,6 +554,21 @@ fn an_os_error_is_worded_without_its_number() {
     );
 }
 
+/// A limit and a want of memory are one refusal to whoever asked for a thread or a process, and any other is worded as an operation's is.
+#[test]
+fn a_start_the_system_refuses_is_told_as_no_more_to_be_had() {
+    for kind in [io::ErrorKind::WouldBlock, io::ErrorKind::OutOfMemory] {
+        assert_eq!(
+            Unstarted(&io::Error::from(kind)).to_string(),
+            "the system will start no more threads or processes, since a limit on them is met or no memory is left"
+        );
+    }
+    assert_eq!(
+        Unstarted(&io::Error::from(io::ErrorKind::NotFound)).to_string(),
+        "no such file or directory"
+    );
+}
+
 /// A file that does not exist is spelled by its canonical parent and its name, and a bare name's parent is the current directory — not the empty path, which canonicalizes to nothing and left the relative name as given, so every caller read it as a path with no directory at all.
 #[test]
 fn a_bare_name_the_disk_does_not_hold_is_spelled_under_the_current_directory() {

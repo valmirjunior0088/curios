@@ -1,8 +1,8 @@
 use {
     super::*,
+    crate::test_support::*,
     curios_abi::{Awaited, Ended, Settled},
     curios_common::test_support::*,
-    rustix::process::{Resource, Rlimit, getrlimit, setrlimit},
     std::{
         fs::OpenOptions,
         future,
@@ -230,25 +230,20 @@ fn a_file_is_closed_once_what_was_asked_of_it_is_over() {
 /// A write the system gives no thread for was not made, and is told so: told as a wait, the program would take its bytes as held and never send them again. A read refused so is told too, and not asked again.
 #[test]
 fn an_operation_given_no_thread_is_refused_and_never_told_as_held() {
-    // Linux alone counts a thread against the limit, and root is held to none.
-    if !cfg!(target_os = "linux") || rustix::process::geteuid().is_root() {
-        return;
-    }
     let (dir, file) = holding("no-thread", b"some text");
     let refused = Failure::NoMoreProcesses;
-    let whole = getrlimit(Resource::Nproc);
-    let none = Rlimit {
-        current: Some(0),
-        maximum: whole.maximum,
-    };
 
-    setrlimit(Resource::Nproc, none).expect("the limit is lowered");
-    let wrote = come(Answered::Later(
-        Arc::clone(&file).write(Box::from(*b"SOME")),
-    ));
-    let promised = read_in_memory(file.file(), 4).is_some();
-    let read = come(Arc::clone(&file).read(4));
-    setrlimit(Resource::Nproc, whole).expect("the limit is raised again");
+    let Some((wrote, promised, read)) = starting_no_thread(|| {
+        let wrote = come(Answered::Later(
+            Arc::clone(&file).write(Box::from(*b"SOME")),
+        ));
+        let promised = read_in_memory(file.file(), 4).is_some();
+        let read = come(Arc::clone(&file).read(4));
+
+        (wrote, promised, read)
+    }) else {
+        return;
+    };
 
     assert_eq!(wrote, Err(refused));
     assert_eq!(read.is_err_and(|failure| failure == refused), !promised);

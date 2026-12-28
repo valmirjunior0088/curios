@@ -10,10 +10,11 @@
 mod tests;
 
 use {
+    crate::said,
     curios_browser::{
         ARGUMENT, INDEX_HTML, Posted, Reply, Sent, Step, Stream, content_type, runner,
     },
-    curios_common::{OsError, Report},
+    curios_common::{OsError, Report, Unstarted},
     curios_package::Refused,
     httparse::{EMPTY_HEADER, Error, Status},
     std::{
@@ -45,6 +46,12 @@ const HEAD: usize = 16 * 1024;
 
 /// The most headers a request's head may state before it is refused: far past any a browser sends.
 const HEADERS: usize = 64;
+
+/// How long the system is asked again for the thread of a connection before the connection is closed: past what the threads of a page's other files take to end.
+const STARTING: Duration = Duration::from_secs(1);
+
+/// How long is left between two asks for a thread.
+const BETWEEN_ASKS: Duration = Duration::from_millis(10);
 
 /// The most a message a runner sends may hold before the run is ended for it: a write arrives in pieces far under it, and an outcome holds the records of one test's failed checks.
 const OUTCOME: usize = 16 * 1024 * 1024;
@@ -281,12 +288,12 @@ pub fn port_of(listener: &TcpListener) -> Result<u16, Box<Report>> {
 
 /// Answer every connection `listener` accepts with `served`, each on a thread of its own, until the process is stopped.
 pub fn serve_page(listener: &TcpListener, served: Served) -> Result<(), Box<Report>> {
-    serve(listener, &Site::Page(served))
+    serve(listener, &Site::Page(served), said)
 }
 
 /// Answer every connection `listener` accepts with `run`, each on a thread of its own, until every step of the run is taken and its last reply sent.
 pub fn serve_run(listener: &TcpListener, run: Run<'_>) -> Result<(), Box<Report>> {
-    serve(listener, &Site::Run(run))
+    serve(listener, &Site::Run(run), said)
 }
 
 /// Answer every connection `listener` accepts with `site`, each on a thread of its own, until the site is complete: the socket that takes a run's last step connects back once its reply is sent, so the accept ends.
@@ -294,12 +301,19 @@ pub fn serve_run(listener: &TcpListener, run: Run<'_>) -> Result<(), Box<Report>
 /// **The end waits on no client.** A browser may open a connection ahead of need and ask for nothing over it, so each connection still open once the site is complete has its reading half shut: one waiting for a request reads the end and lets go, and one being answered is answered.
 ///
 /// **A panic on a connection's thread is raised again once the site is complete** ([`Answering`]): the others go on until then, and it was reported on its own thread.
-fn serve(listener: &TcpListener, site: &Site<'_>) -> Result<(), Box<Report>> {
+///
+/// **A connection the system starts no thread for waits for one** ([`insisted`]), since a page that loses a file is a test told as failed. It waits on the accepting thread, which holds up nobody: while no thread is to be had, no other connection could be answered either. Past the wait it is closed unanswered, which `tell` is handed once for as long as it lasts. No answer is written for it: a client slow to ask would then hold the accepting thread from a connection it has a thread for.
+fn serve(
+    listener: &TcpListener,
+    site: &Site<'_>,
+    tell: impl Fn(String),
+) -> Result<(), Box<Report>> {
     let port = port_of(listener)?;
 
     thread::scope(|scope| {
         let mut open = Vec::<Weak<TcpStream>>::new();
         let mut answering = Answering::default();
+        let mut refusing = false;
         // A connection that fails before it is accepted is its client's, and ends nothing else.
         for stream in listener.incoming().flatten() {
             if site.complete() {
@@ -310,10 +324,29 @@ fn serve(listener: &TcpListener, site: &Site<'_>) -> Result<(), Box<Report>> {
             let stream = Arc::new(stream);
             open.retain(|stream| stream.strong_count() > 0);
             open.push(Arc::downgrade(&stream));
-            answering.began(scope.spawn(move || {
-                // A client that goes away mid-reply is no failure of the server's.
-                let _ = answer(&stream, site, port);
-            }));
+            // Held here as well until it has its thread, or is told to have none and closes.
+            let started = insisted(|| {
+                answering.let_go();
+                let stream = Arc::clone(&stream);
+                thread::Builder::new().spawn_scoped(scope, move || {
+                    // A client that goes away mid-reply is no failure of the server's.
+                    let _ = answer(&stream, site, port);
+                })
+            });
+            match started {
+                Ok(thread) => {
+                    refusing = false;
+                    answering.began(thread);
+                }
+                Err(error) => {
+                    if !mem::replace(&mut refusing, true) {
+                        tell(format!(
+                            "a connection was closed unanswered, so reload the page: {}",
+                            Unstarted(&error)
+                        ));
+                    }
+                }
+            }
         }
         for stream in open.iter().filter_map(Weak::upgrade) {
             // One its client has closed already has no half left to shut.
@@ -325,6 +358,18 @@ fn serve(listener: &TcpListener, site: &Site<'_>) -> Result<(), Box<Report>> {
     site.ending()
 }
 
+/// What `start` answers, asked again for as long as it is refused, and its last refusal once that has gone on for [`STARTING`].
+fn insisted<T>(mut start: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let over = Instant::now() + STARTING;
+
+    loop {
+        match start() {
+            Err(_) if Instant::now() < over => thread::sleep(BETWEEN_ASKS),
+            started => return started,
+        }
+    }
+}
+
 /// The threads a site's connections are answered on, each joined, so a scope finds no panic of theirs to raise as one of its own: the first one joined that panicked is raised again as itself, which no hook hears.
 #[derive(Default)]
 struct Answering<'scope> {
@@ -333,9 +378,13 @@ struct Answering<'scope> {
 }
 
 impl<'scope> Answering<'scope> {
-    /// Hold `thread`, and let go of those that have ended: a page is served until the process is stopped, over as many connections as are opened.
-    fn began(&mut self, thread: ScopedJoinHandle<'scope, ()>) {
+    /// Let go of the threads that have ended, and of the stack each holds until it is joined: a page is served until the process is stopped, over as many connections as are opened, and one that waits for a thread may be waiting for the room.
+    fn let_go(&mut self) {
         self.join(ScopedJoinHandle::is_finished);
+    }
+
+    /// Hold `thread` until it has ended.
+    fn began(&mut self, thread: ScopedJoinHandle<'scope, ()>) {
         self.threads.push(thread);
     }
 
@@ -446,7 +495,7 @@ fn drive(
     let mut reply = run.reply(&mut sent);
     // When this socket was sent the step in hand, which is when its page began to load: a step handed over again, to a page reloaded or opened in another's place, is run again from its start, and timed from there.
     let mut handed = Instant::now();
-    socket.send(said(&reply))?;
+    socket.send(message_of(&reply))?;
 
     while reply.next.is_some() {
         let read = match socket.read() {
@@ -471,7 +520,7 @@ fn drive(
                 run.reported(&outcome, handed.elapsed());
                 reply = run.reply(&mut sent);
                 handed = Instant::now();
-                socket.send(said(&reply))?;
+                socket.send(message_of(&reply))?;
 
                 Ok(())
             }
@@ -493,7 +542,7 @@ fn drive(
 }
 
 /// `reply` as the socket carries it.
-fn said(reply: &Reply) -> Message {
+fn message_of(reply: &Reply) -> Message {
     Message::text(String::from_utf8(reply.render()).expect("a reply renders as JSON"))
 }
 

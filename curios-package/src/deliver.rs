@@ -18,7 +18,7 @@ use {
         Address, Cabinet, FileHash, PRODUCTS, REPOSITORY_SIGNS, Refused, Row, Target, TreeHash,
         TreeHashing, masked, plain,
     },
-    curios_common::{Code, OsError, Report, Unfed, open_file},
+    curios_common::{Code, OsError, Report, Unfed, Unstarted, open_file},
     curios_unicode::{canonical_decomposition, case_folding},
     std::{
         collections::{BTreeMap, BTreeSet, btree_map},
@@ -230,7 +230,7 @@ fn attempted(
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => Some(Err(Refused::of("fetcher not run")
             .stating(format_args!("`{program}` could not be run"))
-            .stating(OsError(&error)))),
+            .stating(Unstarted(&error)))),
         Ok(output) if output.status.success() => Some(Ok(())),
         Ok(output) => Some(Err(Refused::of("fetch failed")
             .stating(format_args!(
@@ -642,11 +642,20 @@ impl Git {
 
         // `git` answers as it is asked, so the asking runs beside the reading: written whole first, a tree larger than the pipe holds would leave each waiting on the other.
         let read = thread::scope(|scope| {
-            let asking = scope.spawn(move || {
-                files
-                    .iter()
-                    .try_for_each(|file| writeln!(asked, "{}", file.blob))
-            });
+            // Where it is not started its end of the pipe goes with it, so `git` reads an end and is waited for below.
+            let asking = thread::Builder::new()
+                .spawn_scoped(scope, move || {
+                    files
+                        .iter()
+                        .try_for_each(|file| writeln!(asked, "{}", file.blob))
+                })
+                .map_err(|error| {
+                    Stopped::Refused(
+                        Refused::of("fetch failed")
+                            .stating("`git cat-file --batch` could not be asked for the files of the tree")
+                            .stating(Unstarted(&error)),
+                    )
+                })?;
             let mut answered = BufReader::new(answered);
 
             let mut folded = start;
@@ -886,7 +895,7 @@ fn not_run(spelled: &str, error: &io::Error) -> Refused {
             .stating("a package's tree is fetched with `git`, which is not on `PATH`"),
         _ => Refused::of("fetcher not run")
             .stating(format_args!("`git {spelled}` could not be run"))
-            .stating(OsError(error))
+            .stating(Unstarted(error))
             .stating("a delivery asks the `git` on this machine for a package's tree"),
     }
 }

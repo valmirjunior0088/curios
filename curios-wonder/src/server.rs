@@ -35,7 +35,9 @@ use {
         Answer, Asked, Declaration, Diagnosed, Diagnosis, Ended, Origin, Placed, Severity, Silent,
         Stands, Telling,
     },
-    curios_common::{Class, CompilerFault, Report, Source, Span, Style, grown, is_identifier_char},
+    curios_common::{
+        Class, CompilerFault, Report, Source, Span, Style, Unstarted, grown, is_identifier_char,
+    },
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
@@ -109,7 +111,7 @@ pub fn serve(
     input: impl Read + Send + 'static,
     output: impl Write + Send + 'static,
 ) -> Result<(), String> {
-    let (connection, io) = carried(input, output);
+    let (connection, io) = carried(input, output)?;
 
     let capabilities = ServerCapabilities {
         // In full rather than by the bare kind, which says nothing of a save: Zed's client then sends none.
@@ -185,7 +187,9 @@ pub fn serve(
             },
         };
         // On one segment of its own: a spawned thread's stack is smaller than the reserve a guarded walk keeps, so each would map a segment for itself.
-        thread::spawn(curios_tracing::heard(move || grown(|| analyst.run(&inbox))))
+        thread::Builder::new()
+            .spawn(curios_tracing::heard(move || grown(|| analyst.run(&inbox))))
+            .map_err(unstarted)?
     };
 
     let mut server = Server {
@@ -285,36 +289,48 @@ impl Carriers {
     }
 }
 
-/// The session's connection over `input` and `output`, as `lsp-server`'s own transport carries one over the process's standard streams: a thread reading each message off `input` up to the end of the stream or the `exit` that ends the session, and one writing each message the session sends to `output`, each flushed as it is written, until every sender is dropped.
+/// What a session ends with where the system starts it no thread, `error` being what the system said.
+fn unstarted(error: io::Error) -> String {
+    format!(
+        "no thread could be started for the session: {}",
+        Unstarted(&error)
+    )
+}
+
+/// The session's connection over `input` and `output`, as `lsp-server`'s own transport carries one over the process's standard streams: a thread reading each message off `input` up to the end of the stream or the `exit` that ends the session, and one writing each message the session sends to `output`, each flushed as it is written, until every sender is dropped. The writer is started first: where the system starts no other, it ends with the channel it reads, and a reader would wait on the editor.
 fn carried(
     input: impl Read + Send + 'static,
     output: impl Write + Send + 'static,
-) -> (Connection, Carriers) {
+) -> Result<(Connection, Carriers), String> {
     let (session, editor) = Connection::memory();
     let Connection { sender, receiver } = editor;
-    let reader = thread::spawn(move || {
-        let mut input = BufReader::new(input);
-        while let Some(message) = Message::read(&mut input)? {
-            let exit = match &message {
-                Message::Notification(notification) => notification.method == Exit::METHOD,
-                _ => false,
-            };
-            sender.send(message).map_err(io::Error::other)?;
-            if exit {
-                break;
+    let writer = thread::Builder::new()
+        .spawn(move || {
+            let mut output = output;
+            receiver
+                .into_iter()
+                .try_for_each(|message| message.write(&mut output))
+        })
+        .map_err(unstarted)?;
+    let reader = thread::Builder::new()
+        .spawn(move || {
+            let mut input = BufReader::new(input);
+            while let Some(message) = Message::read(&mut input)? {
+                let exit = match &message {
+                    Message::Notification(notification) => notification.method == Exit::METHOD,
+                    _ => false,
+                };
+                sender.send(message).map_err(io::Error::other)?;
+                if exit {
+                    break;
+                }
             }
-        }
 
-        Ok(())
-    });
-    let writer = thread::spawn(move || {
-        let mut output = output;
-        receiver
-            .into_iter()
-            .try_for_each(|message| message.write(&mut output))
-    });
+            Ok(())
+        })
+        .map_err(unstarted)?;
 
-    (session, Carriers { reader, writer })
+    Ok((session, Carriers { reader, writer }))
 }
 
 /// Whether the client takes progress the server begins, which is what a check's narration is sent as.

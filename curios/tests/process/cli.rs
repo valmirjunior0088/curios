@@ -2,7 +2,7 @@
 
 use {
     curios::CABINET,
-    curios_native::test_support::{far_end, pseudo_terminal, read_until},
+    curios_native::test_support::{far_end, pseudo_terminal, read_until, starting_no_thread},
     std::{
         io::{Read, Write},
         os::{fd::OwnedFd, unix},
@@ -146,6 +146,58 @@ fn narrated(args: &[&str], named: Option<&str>) -> Output {
         .expect("the program is written to the command");
 
     child.wait_with_output().expect("the compiler exits")
+}
+
+/// What the compiler does of `args`, given `stdin`, where the system starts it no thread: `None` where the limit does not hold it ([`starting_no_thread`]), which holds this process and the one it starts alike.
+fn started_no_thread(args: &[&str], stdin: &[u8]) -> Option<Output> {
+    starting_no_thread(|| ())?;
+    // By `bash`, since a `sh` need not know the limit.
+    let mut child = Command::new("bash")
+        .args(["-c", r#"ulimit -u 0; exec "$0" "$@""#])
+        .arg(env!("CARGO_BIN_EXE_curios"))
+        .args(args)
+        .env_remove(CABINET)
+        .env_remove(PROGRESS)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run the compiler");
+    // One that is refused before it reads takes none of it.
+    let _ = child
+        .stdin
+        .take()
+        .expect("the command's stream is piped")
+        .write_all(stdin);
+
+    Some(child.wait_with_output().expect("the compiler exits"))
+}
+
+/// A live drawing goes on without its clock where the system starts it no thread, and the program is checked.
+#[test]
+fn a_live_drawing_given_no_thread_checks_the_program() {
+    let Some(checked) =
+        started_no_thread(&["--progress", "live", "check", "-"], b"/std/print(\"\")\n")
+    else {
+        return;
+    };
+
+    assert!(checked.status.success(), "{checked:?}");
+}
+
+/// The editor's server says what it was refused, and nothing of a defect of the compiler's.
+#[test]
+fn an_editors_server_given_no_thread_says_what_it_was_refused() {
+    let Some(refused) = started_no_thread(&["wonder", "--server"], b"") else {
+        return;
+    };
+    let said = String::from_utf8_lossy(&refused.stderr);
+
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(
+        said.contains("the system will start no more threads or processes"),
+        "{said}"
+    );
 }
 
 /// A pipe is drawn plain, a line as each step begins and as it ends, unless `--progress` asks for the tree or `CURIOS_PROGRESS` names it; the flag stands over the variable, and a name that spells no drawing is refused as a flag's value is.

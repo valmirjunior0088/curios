@@ -430,6 +430,21 @@ impl fmt::Display for OsError<'_> {
     }
 }
 
+/// What the system said as it started no thread or no process, worded as [`OsError`] words any other refusal: a limit is told by `WouldBlock`, which of anything else would say to wait, and a want of memory by either of the two.
+#[derive(Debug, Clone, Copy)]
+pub struct Unstarted<'a>(pub &'a io::Error);
+
+impl fmt::Display for Unstarted<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0.kind() {
+            io::ErrorKind::WouldBlock | io::ErrorKind::OutOfMemory => {
+                formatter.write_str("the system will start no more threads or processes, since a limit on them is met or no memory is left")
+            }
+            _ => OsError(self.0).fmt(formatter),
+        }
+    }
+}
+
 /// What a report says before it stands anywhere, as whoever says it builds it: a tag, and each fact beneath it. The first line begun is the tag, and every one begun after it a fact, so which is which is how it was built and nothing reads it back out of text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[curios_archive::archived]

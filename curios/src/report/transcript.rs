@@ -183,14 +183,15 @@ fn held() -> MutexGuard<'static, Transcript> {
     TRANSCRIPT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Make the transcript in `drawing` from here on. Chosen once, as the command starts, before anything is written; a live drawing starts its clock, which redraws the status as running nodes' times move, and has a panic write what the drawing's finish would, ahead of what the panic says.
+/// Make the transcript in `drawing` from here on. Chosen once, as the command starts, before anything is written; a live drawing starts its clock, where the system starts a thread for it, which redraws the status as running nodes' times move, and has a panic write what the drawing's finish would, ahead of what the panic says.
 pub fn transcribe(drawing: Drawing) {
     held().drawer = match drawing {
         Drawing::Plain => Drawer::Lines(Lines::new()),
         Drawing::Live => Drawer::Live(Live::new(Instant::now())),
     };
     if drawing == Drawing::Live {
-        thread::spawn(clock);
+        // With no thread to be had for the clock, the status is drawn again as events come and not between them.
+        let _ = thread::Builder::new().spawn(clock);
         // The farewell the last frame left is written, never one drawn now: a panic inside a frame holds the transcript's lock.
         let said = panic::take_hook();
         panic::set_hook(Box::new(move |panicked| {

@@ -1,6 +1,7 @@
 use {
     super::*,
-    std::io::Read,
+    curios_native::test_support::*,
+    std::{io::Read, sync::mpsc},
     tungstenite::{Error, stream::MaybeTlsStream},
 };
 
@@ -66,6 +67,56 @@ fn the_root_answers_the_page_and_a_path_its_file() {
     let (status, _, body) = get(port, "/web/a%20b.js?v=1");
     assert_eq!(status, "HTTP/1.1 200 OK");
     assert_eq!(body, b"export {};");
+}
+
+/// A connection the system starts no thread for is closed with nothing written over it, two in a row are told as one refusal, and the server answers the next one it can.
+#[test]
+fn connections_given_no_thread_are_told_once_and_the_next_is_answered() {
+    let listener = bound(0).expect("a port of loopback's own");
+    let port = port_of(&listener).expect("the port is read");
+    let (tell, told) = mpsc::channel();
+    thread::spawn(move || {
+        let site = Site::Page(page("<!doctype html>", b"\0asm"));
+
+        serve(&listener, &site, |text| {
+            let _ = tell.send(text);
+        })
+    });
+    assert_eq!(get(port, "/").0, "HTTP/1.1 200 OK");
+
+    let Some(refused) = starting_no_thread(|| {
+        [(); 2].map(|()| {
+            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            let mut reply = Vec::new();
+
+            stream.read_to_end(&mut reply).map(|_| reply)
+        })
+    }) else {
+        return;
+    };
+
+    for reply in refused {
+        assert_eq!(reply.expect("the connection is closed in order"), b"");
+    }
+    assert_eq!(get(port, "/").0, "HTTP/1.1 200 OK");
+    let told = told.try_iter().collect::<Vec<_>>();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("reload the page"), "{told:?}");
+}
+
+/// A thread refused for a moment is had once the system has one again: a page's file waits for it, and is not lost.
+#[test]
+fn a_start_refused_for_a_moment_is_asked_again() {
+    let mut refusals = 3;
+    let started = insisted(|| match refusals {
+        0 => Ok("started"),
+        _ => {
+            refusals -= 1;
+            Err(io::Error::from(io::ErrorKind::WouldBlock))
+        }
+    });
+
+    assert_eq!(started.expect("the fourth ask is answered"), "started");
 }
 
 /// `index.html` is the page's own name for its document, so a request by that name is a request for the root.

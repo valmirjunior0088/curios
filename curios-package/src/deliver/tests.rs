@@ -46,6 +46,27 @@ fn a_path_met_twice_is_refused_as_the_trees() {
     }
 }
 
+/// A fetcher the system will not start is told as one there is no room for, and never as a stream that would have to wait; one that is not installed settles nothing, so the next is tried.
+#[test]
+fn a_fetcher_the_system_will_not_start_is_told_as_no_more_to_be_had() {
+    let address = Address::parse("https://example.com/lib.wasm").unwrap();
+    let attempt = |kind| {
+        let refused = io::Error::from(kind);
+
+        attempted("curl", Err(refused), "a module", &address)
+    };
+
+    let refused = attempt(io::ErrorKind::WouldBlock)
+        .expect("a refused start settles the fetch")
+        .expect_err("nothing was fetched");
+    let refusal = Report::of(None, refused.said).render();
+    assert!(
+        refusal.contains("the system will start no more threads or processes"),
+        "{refusal}"
+    );
+    assert!(attempt(io::ErrorKind::NotFound).is_none());
+}
+
 /// The repository a delivery fetches into, made in `staging`, and a tree's one commit in it on no branch and under no tag: its hash, asked of a repository that is its own remote.
 fn unnamed_commit(staging: &Path) -> (Git, String) {
     fs::create_dir_all(staging).expect("the staging's directory is made");

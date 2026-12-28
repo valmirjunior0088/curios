@@ -16,6 +16,8 @@
 //!
 //! And a terminal as a drawing that redraws in place writes to one, [`Screen`]: what the command line's live transcript is checked against, frame by frame and over a whole run.
 //!
+//! And a machine that starts no thread, [`starting_no_thread`], for what the host and the command line do on one.
+//!
 //! And a pseudo-terminal, [`pseudo_terminal`], which a test types on and reads as a terminal's window does.
 
 #[cfg(test)]
@@ -36,7 +38,11 @@ use {
     super::*,
     curios_abi::HostOps,
     log::{LevelFilter, Log, Metadata, Record, set_logger, set_max_level},
-    std::sync::{Mutex, Once},
+    rustix::process::{Resource, Rlimit, getrlimit, setrlimit},
+    std::{
+        sync::{Mutex, Once},
+        thread,
+    },
     wasmtime::{Engine, Instance, Linker, Memory, Store, Val},
 };
 
@@ -44,6 +50,22 @@ use {
 pub fn start_test_engine() {
     start_engine(GuestMap::Unwritten)
         .expect("every test starts the engine without the guest's map, so none is refused");
+}
+
+/// What `work` answers while the system starts this process no thread, or `None`, `work` not run, where the limit does not hold it: a system may count no thread against it, and a user may be held to none. Which is asked of the system, by a thread, and not guessed from its name and the user's, since a user who is not root may be held to none as well. The limit is the whole process's, so nothing else a test needs a thread for runs beside `work`.
+pub fn starting_no_thread<T>(work: impl FnOnce() -> T) -> Option<T> {
+    let whole = getrlimit(Resource::Nproc);
+    let none = Rlimit {
+        current: Some(0),
+        maximum: whole.maximum,
+    };
+
+    setrlimit(Resource::Nproc, none).expect("the limit is lowered");
+    let held = thread::Builder::new().spawn(|| ()).is_err();
+    let answered = held.then(work);
+    setrlimit(Resource::Nproc, whole).expect("the limit is raised again");
+
+    answered
 }
 
 /// The engine as a test asks for it, started as [`start_test_engine`] starts it: what a test hands what builds on the engine.
