@@ -1,7 +1,7 @@
 use {
     super::{
-        Fill, Misaligned, align, called_at, check_witness_domain, insert_implicit_argument,
-        insert_witness_argument, stands_at,
+        Fill, Misaligned, align, called_at, check_witness_domain, flexible,
+        insert_implicit_argument, insert_witness_argument, stands_at,
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
@@ -924,7 +924,9 @@ fn note_embedding_site(context: &mut Context, wrapped: &Lowered, site: Embedding
 
 /// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and handed on to stand in its place ([`Context::handed_on`]), wrapped in `Monad/lift` where it is an action of a monad ([`is_action`]) that is not the region's ([`monads_differ`]): `None` where the region's monad is not read ([`monad_of`]), and the action is checked in it as written. Nothing is rolled back but the comparison: the action is elaborated once whichever way it is decided.
 ///
-/// **One whose type has no head a monad could be known by ([`MonadHead`]) is read again**, at the bind, since what is due there may say more of the action than its own type does: a `match` whose type is stuck on what it matches is of the region's monad arm by arm.
+/// **One whose type is still open at its head ([`flexible`]) is handed on as well**, as `Monad/pure(1)` is, of type `?M(Nat)`: it is no action of another monad yet, so nothing wraps it, and the bind holds its type to the region's, which solves the monad as reading the action there would.
+///
+/// **One whose type has a head that is neither that nor a monad's ([`MonadHead`]) is read again**, at the bind, since what is due there may say more of the action than its own type does: a `match` whose type is stuck on what it matches is of the region's monad arm by arm.
 fn elaborated_action(
     context: &mut Context,
     action: &Lowered,
@@ -937,9 +939,9 @@ fn elaborated_action(
     };
     let (elaborated, written_action) = elaborate(context, action, Mode::Infer)?;
     let type_ = reduce_with(context, &written_action)?;
-    let handed = match MonadHead::of_whnf(&type_) {
-        Some(_) => context.handed_on(elaborated, written_action.clone()),
-        None => elaborated,
+    let handed = match MonadHead::of_whnf(&type_).is_some() || flexible(context, &type_) {
+        true => context.handed_on(elaborated, written_action.clone()),
+        false => elaborated,
     };
     let handed = match action.extent().or(fallback) {
         Some(extent) => Lowered::placed(extent, embed(&handed)),

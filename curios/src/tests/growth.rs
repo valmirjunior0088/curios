@@ -279,6 +279,44 @@ fn arms_and_matches_nested_in_them_check_in_their_size() {
     }
 }
 
+/// A block of `size` lines, each a pair of the line before it twice over, in a callback of an action whose monad nothing in it says: `Monad/pure(1)` ends the block, and the `!` that runs the action gives the monad.
+fn tower_in_an_open_action(size: usize) -> String {
+    let lines = (1..size)
+        .map(|line| format!("let x{line} = (x{0}, x{0});\n", line - 1))
+        .collect::<String>();
+
+    fill!(
+        r#"
+        use /std/{Io, Nat, print}
+        use /std/ops/{Monad}
+        let run(@M: (Type) -> Type, @A: Type, body: () -> M(A)) -> M(A) => body();
+        let go() -> Io({}) =>
+            let n = run(() =>
+                let x0 = (1, 1);
+                ${lines}
+                Monad/pure(1))!;
+            print(Nat/to_str(n));
+        go()
+        "#,
+        lines
+    )
+}
+
+/// An action whose monad only its `!` gives is elaborated once: a block of sixteen lines, whose types double with each, is looked at fewer than four times as often as one of eight. Read again at the bind, each line's type would be read as the tree it is, a shared part once for each path to it.
+#[test]
+fn an_action_whose_monad_is_open_is_elaborated_once() {
+    let [fewer, more] = [8, 16].map(|size| {
+        let [elaborated, _] = looks_checking(&tower_in_an_open_action(size));
+
+        elaborated
+    });
+
+    assert!(
+        more < fewer * 4,
+        "the elaborator looked at {more} nodes at 16 lines and {fewer} at 8"
+    );
+}
+
 /// A recursion of `size` functions and the one that calls each of them in turn, which they each call back.
 fn dispatcher(size: usize) -> String {
     let calls = joined((0..size).map(|index| format!("g{index}(p)")), " + ");
