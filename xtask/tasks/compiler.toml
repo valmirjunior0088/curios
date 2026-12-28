@@ -22,11 +22,12 @@ partition.else = []
 what = "Build the slim launcher in a cargo invocation of its own and file it where the compiler embeds it: the one build of the launcher's crate as it ships, handing rustc the target directory, Cargo's home and the toolchain's root remapped, so no directory of the machine it is built on is in an executable it is part of"
 # A cargo of its own, so workspace feature unification cannot give the launcher what the compiler turns on, and its own target directory, so the two builds of `curios-native` never overwrite each other. The copies keep cargo's times, which move only when cargo built it again, so the compiler that embeds it is not built again for nothing; `curios/build.rs` reads the dep-info beside it to warn when the launcher is older than its sources.
 # It ships without its symbol table, the names of its own functions, which is a quarter of it and stands in every executable it is part of. The code is the same bytes either way: to read a full backtrace or a profile of an executable by those names, take the setting out, run the step, and look the addresses up in the launcher it makes.
+# It is optimized for size and linked as one unit, as Wasmtime's guide to a small embedding has it, since every executable is a copy of it: what a program computes is compiled apart, by Cranelift, and is no slower. One unit is what keeps the host's own calls, a print's above all, as fast as the size alone would not, and it is why an edit of the launcher takes most of a minute to link.
 produces.binary = "curios/.artifacts/{!host_triple}"
 produces.dep-info = "curios/.artifacts/{!host_triple}.d"
 run = [
     {
-        env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}", CARGO_PROFILE_RELEASE_STRIP = "symbols" },
+        env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}", CARGO_PROFILE_RELEASE_STRIP = "symbols", CARGO_PROFILE_RELEASE_OPT_LEVEL = "s", CARGO_PROFILE_RELEASE_LTO = "fat", CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "1" },
         do = ["cargo", "build", "--release", "--package", "curios-native", "--target", "{!host_triple}", "--keep-going"],
     },
     ["mkdir", "-p", "curios/.artifacts"],

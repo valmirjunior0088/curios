@@ -23,10 +23,10 @@ fn the_embedded_launcher_carries_no_native_backend() {
 
 /// The size backstop, independent of whether the profile retains any string at all.
 ///
-/// The ceiling is calibrated against a *Cranelift-linked launcher*, not against the `curios` binary — that distinction is the whole point of the number. `curios` is 132 MiB because it also carries Binaryen and the compiler, and a ceiling drawn from it sits above the 16 MiB a Cranelift-linked launcher weighs, so it would never fire.
+/// The ceiling is calibrated against a *Cranelift-linked launcher*, not against the `curios` binary — that distinction is the whole point of the number. `curios` is 132 MiB because it also carries Binaryen and the compiler, and a ceiling drawn from it sits above what a Cranelift-linked launcher weighs, so it would never fire. It stands midway between the launcher as it ships, 3.8 MB on 2026-12-28, and the same launcher with Cranelift linked, 9.0 MB.
 #[test]
 fn the_embedded_launcher_stays_slim() {
-    const CEILING: usize = 8 * 1024 * 1024;
+    const CEILING: usize = 6_400_000;
 
     assert!(
         LAUNCHER.len() < CEILING,
