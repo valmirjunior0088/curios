@@ -88,6 +88,11 @@ impl<'s> Context<'s> {
         self.typing.spend.budget()
     }
 
+    /// [`Spend::remaining`](super::Spend::remaining).
+    pub(crate) fn remaining_budget(&self) -> u64 {
+        self.typing.spend.remaining()
+    }
+
     /// What a guard may spend the first time it is read or asked: [`DEAD_ARM_ALLOWANCE`], or the whole budget where that is less.
     pub(crate) fn first_allowance(&self) -> u64 {
         DEAD_ARM_ALLOWANCE.min(self.budget())

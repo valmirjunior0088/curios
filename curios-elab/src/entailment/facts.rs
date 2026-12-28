@@ -551,7 +551,8 @@ pub struct Guards {
     allowance: u64,
     /// Whether what ran out is read again on more: not where whoever asks reads again itself, or asks once.
     more: bool,
-    passed: Vec<EntryName>,
+    /// The equation of each guard passed over, by the depth of its frame and its number there. The spellings of one equation are one guard, and what is too long to compute in one is so in the other.
+    passed: Vec<(usize, usize)>,
     uncomputed: Option<Uncomputed>,
 }
 
@@ -576,7 +577,7 @@ impl Guards {
 
     /// Whether the search goes on without the guard `name` names.
     fn passes(&self, name: &EntryName) -> bool {
-        self.passed.contains(name)
+        self.passed.contains(&(name.depth(), name.equation()))
     }
 
     /// What `read` makes of the guard `name` names, `written` as its arm wrote it: `None` where it ran out, the guard passed over from here on and nothing it solved left behind.
@@ -601,21 +602,14 @@ impl Guards {
             return Err(error);
         };
         sample!("entailment::guard_passed_over", self.allowance);
-        // The spellings of one equation are one guard, named by the first that ran out.
-        let spelled_before = self
-            .passed
-            .iter()
-            .any(|passed| (passed.depth(), passed.equation()) == (name.depth(), name.equation()));
-        self.passed.push(name.clone());
-        if !spelled_before {
-            self.uncomputed
-                .get_or_insert_with(|| Uncomputed {
-                    guards: Vec::new(),
-                    refusal: Box::new(refusal),
-                })
-                .guards
-                .push(written.clone().into());
-        }
+        self.passed.push((name.depth(), name.equation()));
+        self.uncomputed
+            .get_or_insert_with(|| Uncomputed {
+                guards: Vec::new(),
+                refusal: Box::new(refusal),
+            })
+            .guards
+            .push(written.clone().into());
 
         Ok(None)
     }
@@ -2208,7 +2202,9 @@ fn conjuncts_of_guard(
     let stated = match stated_by {
         StatedBy::Heads => {
             let own = context.own_bound(name);
-            let reached = context.settling(name, own, |context| reached(context, &written))?;
+            let reached = context.reading_guard(name, own, true, &written, |context| {
+                reached(context, &written)
+            })?;
             match standing(context, reached)? {
                 Some(Opened::Conjunction(first, second)) => Some((first, second)),
                 _ => None,
@@ -2905,7 +2901,7 @@ impl GuardRead {
         written: &Term,
         height: Height,
     ) -> Result<Self, Error> {
-        context.settling(name, height, |context| {
+        context.reading_guard(name, height, false, written, |context| {
             let reduced = reduce_with(context, written)?;
 
             Ok(Self {

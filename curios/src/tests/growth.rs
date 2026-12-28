@@ -513,6 +513,77 @@ fn a_guards_operators_put_nothing_to_the_guards_above_it() {
     assert_eq!(elaborates_within(&range_guards(160), 100_000), Ok(()));
 }
 
+/// How many nodes the elaborator looks at over `source`, accepted or refused, where a declaration may spend three million units, and a guard as much at its last reading.
+fn looks_elaborating(source: &str) -> u64 {
+    // The prelude is restored once a thread, and its restore is no part of the count.
+    assert_eq!(elaborates(&grown(Growth::Matches, 1)), Ok(()));
+    let before = looks();
+    let _verdict = elaborates_within(source, 3_000_000);
+
+    looks() - before
+}
+
+/// `f`, whose arm on `slow(1000000000) + x <= 3` holds `lines` and answers `answer`: a guard that says nothing of what they claim, and never ends.
+fn under_an_endless_guard(lines: &str, answer: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Bool, List, print}
+        use /std/Bool/{Holds}
+        let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        let need(n: Nat, m: Nat, @_p: Holds(n <= m)) -> Nat => n;
+        let f(x: Nat, y: Nat, _q: Holds(y <= 50)) -> Nat =>
+            match slow(1000000000) + x <= 3
+            | true =>
+                ${lines}
+                ${answer}
+            | false => 0
+            end;
+        print("ok")
+        "#,
+        lines,
+        answer
+    )
+}
+
+/// A guard that never ends is read as far once for all the bounds in its scope, however many they are and however often one is asked: eight bounds that a hypothesis proves cost less than twice what two do, and so does a bound nothing proves, asked again as each of eight lists beside it is given its type.
+#[test]
+fn an_endless_guard_is_paid_for_once_by_all_the_bounds_in_its_scope() {
+    let many_bounds = |size: usize| {
+        let lines = (0..size)
+            .map(|k| format!("let r{k} = need(y, {});\n", 100 + k))
+            .collect::<String>();
+
+        under_an_endless_guard(&lines, &joined((0..size).map(|k| format!("r{k}")), " + "))
+    };
+    let one_bound_asked_often = |size: usize| {
+        let open = (0..size)
+            .map(|k| format!("let a{k} = [];\n"))
+            .collect::<String>();
+        let given = (0..size)
+            .map(|k| format!("let b{k} = [..a{k}, y];\n"))
+            .collect::<String>();
+        let lengths = joined((0..size).map(|k| format!("List/length(b{k})")), " + ");
+
+        under_an_endless_guard(
+            &format!("{open}let r = need(y, 10);\n{given}"),
+            &format!("r + {lengths}"),
+        )
+    };
+
+    assert_eq!(elaborates_within(&many_bounds(2), 3_000_000), Ok(()));
+    let refused =
+        elaborates_within(&one_bound_asked_often(2), 3_000_000).expect_err("no fact proves it");
+    assert!(refused.contains("Bound"), "{refused}");
+    for source in [
+        &many_bounds as &dyn Fn(usize) -> String,
+        &one_bound_asked_often,
+    ] {
+        let [two, eight] = [2, 8].map(|size| looks_elaborating(&source(size)));
+
+        assert!(eight < two * 2, "{two} for two, {eight} for eight");
+    }
+}
+
 /// Ten thousand one hundred `+` in one function are emitted as a module the engine validates, written in one expression and as a `let` chain: each operator's value dies where the next is written, so the emitter folds their locals by liveness onto a few, where a local apiece would pass the engine's fifty thousand.
 #[test]
 fn ten_thousand_operators_in_one_function_fit_the_engine_s_locals() {

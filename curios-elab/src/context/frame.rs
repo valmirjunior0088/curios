@@ -18,7 +18,8 @@ use {
     crate::DeadArm,
     curios_common::{Ordered, Persistent, Qualifier},
     curios_core::{
-        DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, Subterm, Term,
+        DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, ReduceError, Subterm,
+        Term,
     },
     curios_surface::{Lowered, embed},
     std::{
@@ -317,6 +318,19 @@ impl EntryName {
 pub struct EntryAt {
     pub entry: EntryName,
     pub height: Height,
+}
+
+/// A reading of a guard that ran out ([`Frame::ran_out`]).
+#[derive(Debug, Clone)]
+pub struct RanOut {
+    /// The guard as it was read, by value and with what was solved put in: one a solution has moved since is spelled otherwise, and is read again.
+    pub read: Term,
+    /// What there was to spend as the reading began.
+    pub spent: u64,
+    /// The refusal it ended in.
+    pub refusal: ReduceError,
+    /// What it rests on beyond that spelling and its frames: the definitions in view, which change at once where a judgment stands on frames that define a name otherwise, and at the end of a report, nothing of which answers after it (`Context::reporting`).
+    pub footing: Footing,
 }
 
 /// What a settlement of an entry's spelling again, at a height past its own, left: its spelling there, beside the entry's own spelling it was reduced on from.
@@ -708,6 +722,10 @@ pub struct Frame {
     ///
     /// **It lives as long as this frame registers nothing more.** It rests on the refinements of this frame and the frames beneath, which hold still until this one registers another, and it is forgotten there; otherwise it stands while its [`Footing`] does, as an entry's own spelling does.
     spellings_again: RefCell<[HashMap<EntryAt, SpelledAgain>; 2]>,
+    /// Each guard whose reading for the facts its arm states ran out in a view this frame ends ([`Height::ends_at`]), by the guard, the height and whether its heads alone were opened (`Context::reading_guard`), whichever of the two reductions read it, since a proof is sought under the one: every bound in the guard's scope would read it as far again.
+    ///
+    /// **It says that so much is not enough, and nothing of what the guard comes to**: with more to spend the guard is read, and what is noted then is the more. It rests on this frame and the frames beneath as [`Frame::spellings_again`] does, and goes with it.
+    ran_out: RefCell<HashMap<(EntryAt, bool), RanOut>>,
     /// What the last settlement made under this frame's refinements remembered, of each of the two reductions: the settlement of an entry registered in a frame this is the nearest one beneath to register a refinement, or, kept by the base frame, of one no frame beneath refines. The next settlement made under them starts from it (`Caches::enter_window`).
     ///
     /// **It rests on the refinements it read, and on the deepest frame it read.** Every settlement of such an entry withholds the frames from its entry's inwards and reads the refinements of this frame and the frames beneath, which hold still while this one registers nothing more: a registration, and an equation withheld, land in the innermost frame and forget what is kept here. But what a settlement remembers is not its key's alone: a stuck form put to an entry is the probe's, and names what the frames inside stand for, a local definition under a label another frame may define again among them. So the window is filed with the deepest frame it read ([`Prefix`], `Frames::begin_reads`) and answers only while that frame still stands, and with a footing that reads every part, since its reducts are many.
@@ -771,6 +789,7 @@ impl Frame {
                 unrecorded: Default::default(),
                 scrutinee_spellings: Default::default(),
                 spellings_again: Default::default(),
+                ran_out: Default::default(),
                 settled_windows: Default::default(),
                 filter_windows: Default::default(),
                 dead_arm: None,
@@ -824,6 +843,7 @@ impl Frame {
             unrecorded: Rc::clone(&beneath.unrecorded),
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
+            ran_out: Default::default(),
             settled_windows: Default::default(),
             filter_windows: Default::default(),
             dead_arm: beneath.dead_arm.clone(),

@@ -1924,6 +1924,38 @@ fn a_guard_past_the_first_reading_still_proves_its_bound() {
     );
 }
 
+/// A guard past the first reading, passed over by a bound proved without it, still proves the next one, which needs it: that so much was not enough is all that is remembered of it. The control's guard states less than the second bound.
+#[test]
+fn a_guard_passed_over_for_one_bound_still_proves_the_next() {
+    let program = |stated: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print, prove}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let small(n: Nat) -> Bool => match slow(20000) | 0 => n < ${stated} | _ + 1 => false end;
+            let f(n: Nat, m: Nat, p: Holds(m < 3)) -> Nat =>
+                match small(n)
+                | true =>
+                    let _: Holds(m < 4) = prove();
+                    let _: Holds(n < 9) = prove();
+                    0
+                | false => 1
+                end;
+            print("ok")
+            "#,
+            stated
+        )
+    };
+
+    assert_eq!(typecheck(&program("5")), Ok(()));
+    let refused = typecheck(&program("12")).expect_err("the guard states less than the bound");
+    assert!(
+        refused.contains("undischarged bound") && !refused.contains("too long to compute"),
+        "{refused}"
+    );
+}
+
 /// A guard past the first reading that states a bound outright proves it as one within it does: beside a hypothesis too long to compute, which the bound does not need, and of an equation at `Bool`, whose own decision nothing proves. The controls' guard ends within the first reading.
 #[test]
 fn a_guard_past_the_first_reading_still_states_its_bound() {

@@ -6,8 +6,8 @@ use {
     curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
     curios_core::{
         Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, GroundSort,
-        HeadKey, InductDecl, Instance, Intrinsic, Level, StructDecl, Subterm, Telescope, Term,
-        UniverseContext, Universes, WitnessKey, WitnessOrigin, WitnessRole,
+        HeadKey, InductDecl, Instance, Intrinsic, Level, ReduceError, StructDecl, Subterm,
+        Telescope, Term, UniverseContext, Universes, WitnessKey, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, embed},
     std::{
@@ -421,6 +421,39 @@ fn what_a_report_unfolded_first_is_a_read_of_the_judgment_after_it() {
         let body = (Question::Body(alias), Answered::Part);
         assert!(context.take_trace().asked().contains(&body), "{reported}");
     }
+}
+
+/// A guard whose reading ran out in a report is read by the judgment after it: passed over, what the reading asks of the declarations around it would be in no trace. The judgment's own reading is noted, and the next one passes the guard over.
+#[test]
+fn a_guard_that_ran_out_in_a_report_is_read_by_the_judgment_after_it() {
+    let mut context = context();
+    let function = context.fresh(Some("f"));
+    let guard = Term::apply(Term::free_var(&function), [nat()]);
+
+    context.with_frame(|context| {
+        let truth = Term::intrinsic(Intrinsic::Bool(true));
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
+        let entry = context
+            .visible_scrutinee_entries()
+            .map(|(entry, _)| entry)
+            .next()
+            .expect("the guard is in view");
+        let height = context.own_bound(&entry);
+        let read = |context: &mut Context| {
+            let mut runs = 0;
+            let answered = context.reading_guard(&entry, height, false, &guard, |_| {
+                runs += 1;
+                let refusal = ReduceError::exhausted(1, Cost::STEP);
+                Err::<(), _>(Error::reduce_exhausted(guard.clone(), refusal))
+            });
+            assert!(answered.is_err());
+
+            runs
+        };
+
+        let runs = [context.reporting(read), read(context), read(context)];
+        assert_eq!(runs, [1, 1, 0]);
+    });
 }
 
 /// An attempt another overtook affords nothing from then on, on a budget restored for a judgment of its own too, and may not stand though it needed nothing. The next begins as any does.

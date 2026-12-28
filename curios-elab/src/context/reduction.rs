@@ -1,14 +1,16 @@
 //! The context's doors to reduction's caches and to the protocol by which reduction asks conversion.
 
 use {
-    super::{EntryName, Footing, Height, Probes, SpelledAgain, Spelling, Stuck},
+    super::{EntryAt, EntryName, Footing, Height, Probes, RanOut, SpelledAgain, Spelling, Stuck},
     crate::{
-        AskedAt, Context, Conversion, Converted, Opened, ScrutineeEntry, Settled,
-        UniverseStateToken,
+        AskedAt, Context, Conversion, Converted, Error, Opened, ScrutineeEntry, Settled,
+        UniverseStateToken, zonk_solved_term_metas,
     },
     curios_analysis::HeldHeads,
     curios_common::Keyed,
-    curios_core::{Bound, ClosedMemo, Free, Level, RecursionAt, ReduceError, Sort, Term},
+    curios_core::{
+        Bound, ClosedMemo, Exhaustion, Free, Level, RecursionAt, ReduceError, Sort, Term,
+    },
     curios_surface::{Lowered, Node, Transient},
 };
 
@@ -271,6 +273,58 @@ impl<'s> Context<'s> {
         self.typing
             .frames
             .settle_spelling_again(entry, self.typing.asking.plain(), height, again);
+    }
+
+    /// What `read` makes of the guard `entry` names, `written` as its arm spells it, in the view of `height` ([`Context::settling`]), `heads` where it opens the guard's heads alone; or the refusal the same reading ended in before, where it had as much to spend as there is now, or more.
+    ///
+    /// **A reading of the guard, with no bound in it**: what it costs is the guard's, so one bound is told what another found out. What a bound is then compared with it for is no part of the reading, and is noted nowhere.
+    ///
+    /// **One that asked something of a solver is not noted.** An answer conversion gave may be withdrawn and a metavariable met may be solved, and the reading may then end. What the guard itself holds of them is in the spelling the note is held against.
+    pub(crate) fn reading_guard<R>(
+        &mut self,
+        entry: &EntryName,
+        height: Height,
+        heads: bool,
+        written: &Term,
+        read: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        let spent = self.remaining_budget();
+        let spelled = self.by_value(&zonk_solved_term_metas(self, written));
+        let at = EntryAt {
+            entry: entry.clone(),
+            height,
+        };
+        let caches = &self.typing.caches;
+        let ran_out = self
+            .typing
+            .frames
+            .ran_out(at.clone(), heads, &spelled, spent, |footing| {
+                caches.counts_stand(footing)
+            });
+        if let Some(refusal) = ran_out {
+            // It spends nothing, and whoever asks is told all the same that something ran out, as the reading itself tells it.
+            self.typing.spend.recall(true);
+
+            return Err(Error::reduce_exhausted(spelled, refusal));
+        }
+
+        let asked = (self.questions(), self.declined(), self.unsolved_met());
+        let answered = self.settling(entry, height, read);
+        if let Err(error) = &answered
+            && let Some(refusal) = error.refusal()
+            && (self.questions(), self.declined(), self.unsolved_met()) == asked
+        {
+            let ran_out = RanOut {
+                read: spelled,
+                spent,
+                refusal: refusal.clone(),
+                // No solver was asked, and what the guard holds of a solution is in how it is spelled.
+                footing: self.footing(false, None, false, false),
+            };
+            self.typing.frames.note_ran_out(at, heads, ran_out);
+        }
+
+        answered
     }
 
     /// Begin recording what a settlement puts to the entries in view ([`Frames::begin_probes`](super::Frames::begin_probes)).

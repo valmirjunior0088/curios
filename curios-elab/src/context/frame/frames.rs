@@ -13,8 +13,8 @@
 use {
     super::{
         Binding, DefEntry, EntryAt, EntryName, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
-        MemberUnderway, Passed, Prefix, Probes, Refined, ScrutineeEntry, Settled, SpelledAgain,
-        Spelling, at, refined_apart, refined_through, stand,
+        MemberUnderway, Passed, Prefix, Probes, RanOut, Refined, ScrutineeEntry, Settled,
+        SpelledAgain, Spelling, at, refined_apart, refined_through, stand,
     },
     crate::{
         BirthTelescope, DeadArm, Defined, Established,
@@ -22,7 +22,9 @@ use {
         locals_outside_spines, read_outside_spines,
     },
     curios_common::Persistent,
-    curios_core::{Free, Global, Member, Mention, Recursion, Term, UniverseContext, Universes},
+    curios_core::{
+        Free, Global, Member, Mention, Recursion, ReduceError, Term, UniverseContext, Universes,
+    },
     std::{
         cell::RefCell,
         cmp::Reverse,
@@ -857,6 +859,36 @@ impl<'s> Frames<'s> {
                 .insert(EntryAt { entry, height }, again);
         }
     }
+    /// The refusal the reading `at` ended in, `heads` where it opened the guard's heads alone, where it was of the guard as it is now `read`, had as much to spend as there is now to `spend`, or more, and rests on what `stands` says still does.
+    pub fn ran_out(
+        &self,
+        at: EntryAt,
+        heads: bool,
+        read: &Term,
+        spend: u64,
+        stands: impl FnOnce(&Footing) -> bool,
+    ) -> Option<ReduceError> {
+        let ends = at.height.ends_at()?;
+        self.count(ends);
+        self.named_by_height(ends)
+            .ran_out
+            .borrow()
+            .get(&(at, heads))
+            .filter(|ran_out| ran_out.spent >= spend && ran_out.read == *read)
+            .filter(|ran_out| stands(&ran_out.footing))
+            .map(|ran_out| ran_out.refusal.clone())
+    }
+
+    /// Note that the reading `at` ran out, `heads` where it opened the guard's heads alone: on the frame its view ends at, which every holder of that frame reads.
+    pub fn note_ran_out(&mut self, at: EntryAt, heads: bool, ran_out: RanOut) {
+        if let Some(ends) = at.height.ends_at() {
+            self.named_by_height(ends)
+                .ran_out
+                .borrow_mut()
+                .insert((at, heads), ran_out);
+        }
+    }
+
     /// Forget the settled spellings a fresh definition of `name` can change: the ones naming it, which were stuck on its absence, and the ones that refused. Asked of the frames that stand and of those set aside, where a frame that registers a scrutinee entry is one that registers a refinement: a frame that has left the context names no binder defined since.
     pub fn forget_spellings_naming(&mut self, name: &Mention) {
         for frame in self.refined_everywhere() {
@@ -877,6 +909,10 @@ impl<'s> Frames<'s> {
                         .is_some_and(|settled| !settled.reduct.mentions_name(name))
                 });
             }
+            // A guard is read with its locals by value, so one naming no local `name` read nothing of it. What a declaration's name unfolds to may be met through any other.
+            frame.ran_out.borrow_mut().retain(|_, ran_out| {
+                matches!(name, Mention::Local(_)) && !ran_out.read.mentions_name(name)
+            });
             forget_in_windows(frame, name);
         }
         forget_in_windows(&self.base, name);
@@ -1402,6 +1438,8 @@ fn forget_settled_windows(frame: &Frame) {
     *frame.settled_windows.borrow_mut() = Default::default();
     // A spelling settled again with this frame innermost in view read what the frame registered then.
     *frame.spellings_again.borrow_mut() = Default::default();
+    // So did a reading of a guard that ran out.
+    *frame.ran_out.borrow_mut() = Default::default();
 }
 
 /// Register `entry` in `frame` under its key, keeping what the frame carries of the keys registered through it: which are set aside, and what each is told apart by. What was settled under its refinements goes. The place it takes.

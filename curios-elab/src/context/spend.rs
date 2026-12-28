@@ -165,6 +165,11 @@ impl Spend {
         self.budget
     }
 
+    /// The units left to spend.
+    pub fn remaining(&self) -> u64 {
+        self.remaining.get()
+    }
+
     /// What the declaration being elaborated has consumed so far.
     pub fn consumed(&self) -> Consumption {
         Consumption::new(self.budget - self.remaining.get(), self.peak_depth.get())
