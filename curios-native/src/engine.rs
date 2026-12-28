@@ -1005,6 +1005,7 @@ fn last_output(host: &(dyn HostOps + Send + Sync)) -> Result<u8, Stop> {
             Err(Failure::BrokenPipe) => return Ok(READER_GONE),
             Err(failure) => {
                 let line = format!("{name} could not be written: {failure}\n");
+                // One that is a file is written whether or not its reply is waited for, and what is held of any other is handed on below.
                 let _ = host.handle_write(Handle::Stderr, line.into_bytes().into());
                 let _ = flushed(host, &Handle::Stderr)?;
 

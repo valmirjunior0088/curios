@@ -382,14 +382,20 @@ fn a_scripted_finish_waits_then_ends_the_sending_half() {
         Ok(())
     );
 
-    assert_eq!(host.handle_finish(Handle::Stdin), Err(Failure::NotFound));
     assert_eq!(
-        host.handle_finish(Handle::Held(Arc::new(()))),
+        host.handle_finish(Handle::Stdin).come(&host),
         Err(Failure::NotFound)
     );
-    assert_eq!(host.handle_finish(socket.clone()), Err(Failure::WouldBlock));
+    assert_eq!(
+        host.handle_finish(Handle::Held(Arc::new(()))).come(&host),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.handle_finish(socket.clone()).come(&host),
+        Err(Failure::WouldBlock)
+    );
     assert!(io.socket_events().is_empty());
-    assert_eq!(host.handle_finish(socket.clone()), Ok(()));
+    assert_eq!(host.handle_finish(socket.clone()).come(&host), Ok(()));
     host.handle_close(socket);
     assert_eq!(
         io.socket_events(),
@@ -423,7 +429,7 @@ fn a_waiting_peer_closes_once_this_side_has_finished() {
             .come(&host),
         Ok(())
     );
-    assert_eq!(host.handle_finish(conn.clone()), Ok(()));
+    assert_eq!(host.handle_finish(conn.clone()).come(&host), Ok(()));
     assert!(reading());
     assert_eq!(host.handle_read(conn.clone(), 8).come(&host), Ok(None));
     host.handle_close(conn);
@@ -450,7 +456,7 @@ fn an_open_peer_stays_open_once_this_side_has_finished() {
         host.handle_read(conn.clone(), 8).come(&host),
         Ok(Some(Box::from(*b"ping")))
     );
-    assert_eq!(host.handle_finish(conn.clone()), Ok(()));
+    assert_eq!(host.handle_finish(conn.clone()).come(&host), Ok(()));
     assert_eq!(
         host.handle_read(conn.clone(), 8).come(&host),
         Err(Failure::WouldBlock)
@@ -596,13 +602,16 @@ fn a_closed_standard_stream_names_nothing() {
             .come(&host),
         Ok(())
     );
-    assert_eq!(host.handle_finish(Handle::Stderr), Ok(()));
+    assert_eq!(host.handle_finish(Handle::Stderr).come(&host), Ok(()));
     assert_eq!(
         host.handle_write(Handle::Stderr, Box::from(*b"lost"))
             .come(&host),
         Err(Failure::Closed)
     );
-    assert_eq!(host.handle_finish(Handle::Stderr), Err(Failure::Closed));
+    assert_eq!(
+        host.handle_finish(Handle::Stderr).come(&host),
+        Err(Failure::Closed)
+    );
     assert_eq!(io.output(), b"kept");
 }
 
@@ -655,7 +664,7 @@ fn a_finished_connection_takes_no_write() {
             .come(&host),
         Ok(())
     );
-    assert_eq!(host.handle_finish(conn.clone()), Ok(()));
+    assert_eq!(host.handle_finish(conn.clone()).come(&host), Ok(()));
     assert_eq!(
         host.handle_write(conn.clone(), Box::from(*b"late"))
             .come(&host),

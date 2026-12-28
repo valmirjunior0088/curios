@@ -162,6 +162,48 @@ fn two_writes_of_one_file_are_each_whole() {
     assert!(second.iter().all(|byte| *byte == b'b'));
 }
 
+/// A close whose reply nobody has looked at holds up nothing behind it, as a print on standard error does behind the finish of a standard output that is the same file: the end of a run waits for the print, on the one thread that would look.
+#[test]
+fn a_close_nobody_looks_at_holds_up_no_write_behind_it() {
+    let (dir, file) = holding("close-unlooked", b"");
+    let own = file
+        .as_fd()
+        .try_clone_to_owned()
+        .expect("a descriptor of it");
+    let other = DiskFile::new(own.into(), Arc::clone(&file.writes)).in_turn_with(&file);
+    let writes = Arc::clone(&file.writes);
+
+    let closed = file.close();
+    let wrote = Arc::new(other).write(Box::from(*b"behind"));
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        writes.ended();
+        tell.send(())
+    });
+    told.recv_timeout(Duration::from_secs(10))
+        .expect("the writes end");
+
+    assert_eq!(std::fs::read(dir.join("f")).unwrap(), b"behind");
+    drop((closed, wrote));
+}
+
+/// A write is written though its reply is let go of before its turn comes, each in the order it was asked, and the end of a run waits for them all: a program that stops with two prints under way has printed both.
+#[test]
+fn a_write_nobody_waits_for_is_written_in_its_turn() {
+    let (dir, file) = holding("left-behind", b"");
+    let first = Arc::clone(&file).stand();
+    let writes = Arc::clone(&file.writes);
+
+    drop(Arc::clone(&file).write(Box::from(*b"one ")));
+    drop(Arc::clone(&file).write(Box::from(*b"two")));
+    drop(file);
+    assert_eq!(std::fs::read(dir.join("f")).unwrap(), b"");
+
+    drop(first);
+    writes.ended();
+    assert_eq!(std::fs::read(dir.join("f")).unwrap(), b"one two");
+}
+
 /// A close waits for what was asked of the file before it, and closes it itself: nothing that had it lets go of it later.
 #[test]
 fn a_file_is_closed_once_what_was_asked_of_it_is_over() {
@@ -172,8 +214,8 @@ fn a_file_is_closed_once_what_was_asked_of_it_is_over() {
     let mut closing = Awaited::new(file.close().erased());
     let mut context = Context::from_waker(Waker::noop());
     assert!(!closing.look(&mut context));
-    assert_eq!(over(read, false), Some(Ok(Some(Box::from(*b"some")))));
     assert!(open.upgrade().is_some());
+    assert_eq!(over(read, false), Some(Ok(Some(Box::from(*b"some")))));
 
     let (ring, rung) = mpsc::channel();
     let waker = Waker::from(Arc::new(Bell(ring)));

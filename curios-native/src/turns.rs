@@ -6,7 +6,7 @@ use {
         collections::VecDeque,
         future,
         sync::{Arc, Mutex},
-        task::{Context, Poll, Waker},
+        task::{Context, Poll, Wake, Waker},
     },
 };
 
@@ -36,6 +36,48 @@ impl Turns {
         Turn {
             turns: Arc::clone(self),
             number,
+        }
+    }
+
+    /// Run `then` with the last place in the queue once the turn is its own: here where it is now, and otherwise wherever the turn before it is let go of, whether or not anybody looks.
+    pub fn once_first(self: &Arc<Self>, then: impl FnOnce(Turn) + Send + 'static) {
+        let turn = self.stand();
+        let number = turn.number;
+        let begins = Waker::from(Arc::new(Begins(Mutex::new(Some(Box::new(move || {
+            then(turn);
+        }))))));
+
+        if self
+            .poll_first(number, &Context::from_waker(&begins))
+            .is_ready()
+        {
+            begins.wake();
+        }
+    }
+
+    /// Whether the turn is that of the operation numbered `number`, `context`'s waker woken once it is where it is not.
+    fn poll_first(&self, number: u64, context: &Context<'_>) -> Poll<()> {
+        let mut queue = self.0.lock().expect(QUEUE);
+        for (place, (standing, waker)) in queue.standing.iter_mut().enumerate() {
+            if *standing == number && place > 0 {
+                *waker = Some(context.waker().clone());
+
+                return Poll::Pending;
+            }
+        }
+
+        Poll::Ready(())
+    }
+}
+
+/// What an operation does once its turn comes, done as it is woken, once.
+struct Begins(Mutex<Option<Box<dyn FnOnce() + Send>>>);
+
+impl Wake for Begins {
+    fn wake(self: Arc<Self>) {
+        let begin = self.0.lock().expect(QUEUE).take();
+        if let Some(begin) = begin {
+            begin();
         }
     }
 }
@@ -71,30 +113,11 @@ impl Turn {
         matches!(queue.standing.front(), Some((number, _)) if *number == self.number)
     }
 
-    /// Whether the turn is this operation's, `context`'s waker woken once it may be where it is not.
-    fn poll_first(&self, context: &Context<'_>) -> Poll<()> {
-        let mut queue = self.turns.0.lock().expect(QUEUE);
-        for (place, (number, waker)) in queue.standing.iter_mut().enumerate() {
-            if *number == self.number && place > 0 {
-                *waker = Some(context.waker().clone());
-
-                return Poll::Pending;
-            }
-        }
-
-        Poll::Ready(())
-    }
-
-    /// Wait for the turn, which a cut waits for too.
-    pub async fn comes(&self) {
-        future::poll_fn(|context| self.poll_first(context)).await;
-    }
-
     /// Wait for the turn, and say whether it came before `told` was told of a cut.
     pub async fn comes_unless(&self, told: &Told) -> bool {
         future::poll_fn(|context| match told.cut() {
             true => Poll::Ready(false),
-            false => self.poll_first(context).map(|()| true),
+            false => self.turns.poll_first(self.number, context).map(|()| true),
         })
         .await
     }

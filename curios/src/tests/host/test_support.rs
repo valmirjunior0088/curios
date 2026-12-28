@@ -64,7 +64,7 @@ impl HostFront for Failing {
         HandleRead: fn handle_read(h: Handle, n: u64) -> Answered<Result<Option<Box<[u8]>>, Failure>>;
         HandleWrite: fn handle_write(h: Handle, b: Box<[u8]>) -> Answered<Result<(), Failure>>;
         HandleFlush: fn handle_flush(h: Handle) -> Result<(), Failure>;
-        HandleFinish: fn handle_finish(h: Handle) -> Result<(), Failure>;
+        HandleFinish: fn handle_finish(h: Handle) -> Answered<Result<(), Failure>>;
         FileOpen: fn file_open(path: Box<[u8]>, mode: Mode) -> Later<Result<Handle, Failure>>;
         FileStat: fn file_stat(path: Box<[u8]>) -> Later<Result<FileStat, Failure>>;
         FileRemove: fn file_remove(path: Box<[u8]>) -> Later<Result<(), Failure>>;

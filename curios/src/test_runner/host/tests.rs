@@ -88,6 +88,19 @@ fn an_empty_line_and_a_line_written_over_keep_the_frame() {
     );
 }
 
+/// A test's line on a stream that is a file is framed alike, and answered later as the file is.
+#[test]
+fn a_line_on_a_stream_that_is_a_file_is_framed_and_answered_later() {
+    let frame = Arc::new(Frame::of(Opened::minted()));
+    let (host, io) = MockHost::builder().output_is_a_file().build();
+    let host = TestHost::new(host, Arc::clone(&frame));
+
+    let reply = HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"one\ntwo\n"));
+    assert!(matches!(reply, Answered::Later(_)));
+    assert_eq!(frame.wrote(), Wrote::Lines);
+    assert_eq!(io.output(), "│  > one\n│  > two\n".as_bytes());
+}
+
 /// A host in front of the system's, whose standard output is a pipe, and the pipe's far end.
 fn piped() -> (TestHost<OsHost>, PipeReader) {
     let null = || File::open("/dev/null").expect("the null device opens");

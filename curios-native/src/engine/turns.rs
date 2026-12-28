@@ -76,7 +76,7 @@ pub fn run_turns(
         store.data_mut().ask_exit(code);
         finish(store, &advance, cancel, host)?;
         if deadlocked {
-            // The report is the host's last word on the run, and a stream that refuses it leaves nothing to say why.
+            // The report is the host's last word on the run, and a stream that refuses it leaves nothing to say why. One that is a file is written whether or not its reply is waited for.
             let _ = host.handle_write(Handle::Stderr, DEADLOCK.as_bytes().into());
         }
 

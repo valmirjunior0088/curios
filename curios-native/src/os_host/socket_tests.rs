@@ -468,7 +468,7 @@ fn a_tls_stream_ended_without_its_alert_reads_as_a_failure() {
         host.tls_start(client.clone(), Box::from(*b"localhost")),
         Ok(())
     );
-    assert_eq!(host.handle_finish(server.clone()), Ok(()));
+    assert_eq!(host.handle_finish(server.clone()).come(&host), Ok(()));
 
     // Driven as a program drives it: with the client hello still unsent, a watch to read wakes on the socket's writability as well, so a read can come before the peer's end has arrived and answer `WouldBlock`, and the program waits again.
     let read = loop {
@@ -573,7 +573,7 @@ fn read_of_a_peer(
         .handle_write(server.clone(), Box::from(*b"hello"))
         .come(&host);
     let mut told = match finished {
-        true => host.handle_finish(client.clone()),
+        true => host.handle_finish(client.clone()).come(&host),
         false => Ok(()),
     };
     let mut bytes = Vec::new();
@@ -595,10 +595,10 @@ fn read_of_a_peer(
         }
         assert!(any_awaited(&host, watches));
         if said == Err(Failure::WouldBlock) {
-            said = host.handle_finish(server.clone());
+            said = host.handle_finish(server.clone()).come(&host);
         }
         if telling {
-            told = host.handle_finish(client.clone());
+            told = host.handle_finish(client.clone()).come(&host);
         }
     };
 
@@ -796,10 +796,16 @@ fn a_finished_socket_ends_for_its_peer_and_still_reads() {
     let host = OsHost::with_args(vec![]);
     let (listener, client, server) = loopback_pair(&host);
 
-    assert_eq!(host.handle_finish(Handle::Stdin), Err(Failure::NotFound));
-    assert_eq!(host.handle_finish(listener.clone()), Err(Failure::NotFound));
     assert_eq!(
-        host.handle_finish(Handle::Held(Arc::new(()))),
+        host.handle_finish(Handle::Stdin).come(&host),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.handle_finish(listener.clone()).come(&host),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        host.handle_finish(Handle::Held(Arc::new(()))).come(&host),
         Err(Failure::NotFound)
     );
 
@@ -808,7 +814,7 @@ fn a_finished_socket_ends_for_its_peer_and_still_reads() {
             .come(&host),
         Ok(())
     );
-    assert_eq!(host.handle_finish(server.clone()), Ok(()));
+    assert_eq!(host.handle_finish(server.clone()).come(&host), Ok(()));
     assert_eq!(read_to_the_end(&host, &client), b"done");
 
     assert_eq!(
@@ -839,7 +845,10 @@ fn a_finish_after_a_reset_says_that_the_reader_has_gone() {
     host.handle_close(client);
     assert!(awaited(&host, &server, true, false));
 
-    assert_eq!(host.handle_finish(server.clone()), Err(Failure::BrokenPipe));
+    assert_eq!(
+        host.handle_finish(server.clone()).come(&host),
+        Err(Failure::BrokenPipe)
+    );
 
     host.handle_close(server);
     host.handle_close(listener);

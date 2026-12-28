@@ -78,6 +78,7 @@ impl<H: HostOps> HostFront for TestHost<H> {
                 // Told to wait, the test has written all of it: the host holds what the stream has yet to take.
                 reply @ Answered::Now(Err(Failure::WouldBlock)) => Ok(Taken { reply, held: true }),
                 Answered::Now(Err(failure)) => Err(failure),
+                // One answered later is written to a regular file, where no status is drawn: nothing of it is held that one could stand over.
                 reply => Ok(Taken { reply, held: false }),
             },
         )

@@ -2,7 +2,7 @@
 //!
 //! **One operation at a time, in the order they are asked.** A file has one place its reads and its writes share, so each operation stands in a queue from where it is asked until its reply is its call's or its call is cut ([`Standing`]), and has the file while it stands first. What waits so holds no thread. A close stands last, its handle naming nothing from then on, and answers once the file is closed.
 //!
-//! **A write that has begun is written whole, unless a signal ends the process first.** A cut waits for it, and so does the end of a run that stopped with no cancel, as by a panic ([`LastWrites`]), since a process that ends stops its threads where they are.
+//! **A write that was asked is written whole, unless a signal ends the process first.** It is handed to its thread as its turn comes, whether or not anybody looks at its reply ([`Turns::once_first`]). A cut waits for it, and so does the end of a run that stopped with no cancel, as by a panic ([`LastWrites`]), since a process that ends stops its threads where they are.
 //!
 //! **A file is closed on a thread however it is let go of**: by its close, as its handle is collected, or at the end of a run nothing cancelled. A file system a program answers is asked at every close, so whoever lets go of a file last never closes it itself (`Drop` for [`DiskFile`]), and the end of a run waits for that as for a write.
 //!
@@ -29,6 +29,8 @@ pub struct DiskFile {
     open: Option<Open>,
     /// The reply that comes once the file is closed, until its close takes it.
     closed: Mutex<Option<Later<std::io::Result<()>>>>,
+    /// What is let go of with the file, ahead of it.
+    beside: Mutex<Option<Box<dyn Send>>>,
     turns: Arc<Turns>,
     writes: Arc<Writes>,
 }
@@ -42,7 +44,10 @@ struct Open {
 /// Why a file is there wherever one is asked for.
 const OPEN: &str = "a file is open until the last to hold it lets go";
 
-/// How many writes and closes have begun and are not over, among the files of one host.
+/// Why the lock of what is let go of with a file is never poisoned.
+const BESIDE: &str = "no thread panics while it holds what goes with a file";
+
+/// How many writes were asked and closes have begun that are not over, among the files of one host.
 #[derive(Default)]
 pub struct Writes {
     begun: Mutex<usize>,
@@ -53,7 +58,7 @@ pub struct Writes {
 /// Why the lock of a host's count of writes is never poisoned.
 const WRITES: &str = "no thread panics while it counts a write";
 
-/// A write or a close that has begun, over as this is dropped.
+/// A write that was asked or a close that has begun, over as this is dropped.
 struct Begun(Arc<Writes>);
 
 impl Drop for Begun {
@@ -67,14 +72,14 @@ impl Drop for Begun {
 }
 
 impl Writes {
-    /// One more write or close, which has begun.
+    /// One more write, which was asked, or close, which has begun.
     fn begin(self: Arc<Self>) -> Begun {
         *self.begun.lock().expect(WRITES) += 1;
 
         Begun(self)
     }
 
-    /// Wait until every write and every close that has begun is over. None begins meanwhile but the close of a file whose open or read is under way, which has nothing left to write: a write begins where its call is looked at, and a close where a file is let go of, and the run that did either is over.
+    /// Wait until every write that was asked and every close that has begun is over. None comes meanwhile but the close of a file whose open or read is under way, which has nothing left to write: a write is counted where it is asked, and a close where a file is let go of, and the run that did either is over or waits here.
     fn ended(&self) {
         let begun = self.begun.lock().expect(WRITES);
 
@@ -95,11 +100,16 @@ impl LastWrites {
     pub(crate) fn counted(&self) -> Arc<Writes> {
         Arc::clone(&self.0)
     }
+
+    /// Wait for them now.
+    pub(crate) fn ended(&self) {
+        self.0.ended();
+    }
 }
 
 impl Drop for LastWrites {
     fn drop(&mut self) {
-        self.0.ended();
+        self.ended();
     }
 }
 
@@ -113,11 +123,13 @@ impl AsFd for DiskFile {
 impl Drop for DiskFile {
     fn drop(&mut self) {
         let Open { file, closing } = self.open.take().expect(OPEN);
+        let beside = self.beside.get_mut().expect(BESIDE).take();
         let begun = Arc::clone(&self.writes).begin();
 
         closing.kept(move || {
             let _over_with_this = begun;
 
+            drop(beside);
             drop(file);
         });
     }
@@ -148,13 +160,6 @@ impl Standing {
     /// This operation once the file is its own, or nothing where `told` of a cut before then.
     async fn first_unless(self, told: Told) -> Option<Self> {
         self.turn.comes_unless(&told).await.then_some(self)
-    }
-
-    /// This operation once the file is its own, which a cut waits for.
-    async fn first(self) -> Option<Self> {
-        self.turn.comes().await;
-
-        Some(self)
     }
 
     /// Up to `length` bytes from the file's place, waiting for the disk, beside this operation: what it read is nobody's until its call takes it.
@@ -222,9 +227,22 @@ impl DiskFile {
         Self {
             open: Some(Open { file, closing }),
             closed: Mutex::new(Some(closed)),
+            beside: Mutex::default(),
             turns: Arc::default(),
             writes,
         }
+    }
+
+    /// This file, what is asked of it standing in one queue with what is asked of `other`: two descriptors of one file are written in the order the program asked.
+    pub fn in_turn_with(mut self, other: &Self) -> Self {
+        self.turns = Arc::clone(&other.turns);
+
+        self
+    }
+
+    /// Have `beside` let go of with this file, ahead of it and on the thread that closes it.
+    pub fn closing_with(&self, beside: Box<dyn Send>) {
+        *self.beside.lock().expect(BESIDE) = Some(beside);
     }
 
     /// The file itself.
@@ -263,21 +281,30 @@ impl DiskFile {
         }))
     }
 
-    /// Write the whole of `bytes`, which a cut waits for, since a write that is cut has given the file all of them.
+    /// Write the whole of `bytes`, which a cut waits for, since a write that is cut has given the file all of them. They are written though the reply is let go of unread.
     pub fn write(self: Arc<Self>, bytes: Box<[u8]>) -> Later<Result<(), Failure>> {
-        Later::after(Told::default(), self.stand().first(), move |standing| {
-            let begun = Arc::clone(&standing.file.writes).begin();
+        let (writing, written) = promised();
+        let begun = Arc::clone(&self.writes).begin();
+        let turns = Arc::clone(&self.turns);
 
-            worked(move || {
+        turns.once_first(move |turn| {
+            let standing = Standing {
+                turn,
+                file: self,
+                untaken: 0,
+            };
+
+            writing.kept(move || {
                 let _over_with_this = begun;
 
                 standing.write(&bytes)
-            })
-            .map(|wrote| wrote.flatten().map_err(failure_from_error))
-        })
+            });
+        });
+
+        written.map(|wrote| wrote.flatten().map_err(failure_from_error))
     }
 
-    /// Let go of this file once what was asked of it is over, and answer once it is closed, whoever held it last.
+    /// Let go of this file once what was asked of it is over, whether or not anybody looks, and answer once it is closed, whoever held it last. What stands behind it, as a print on the other of two streams that are one file, waits for nobody to look either.
     pub fn close(self: Arc<Self>) -> Later<()> {
         let closed = self
             .closed
@@ -286,11 +313,17 @@ impl DiskFile {
             .take()
             .expect("a file is closed once, by what takes it from its handle");
 
-        Later::after(Told::default(), self.stand().first(), move |standing| {
-            drop(standing);
+        let turns = Arc::clone(&self.turns);
 
-            closed.map(drop)
-        })
+        turns.once_first(move |turn| {
+            drop(Standing {
+                turn,
+                file: self,
+                untaken: 0,
+            });
+        });
+
+        closed.map(drop)
     }
 }
 

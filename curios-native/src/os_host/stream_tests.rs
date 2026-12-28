@@ -761,7 +761,7 @@ fn a_host_handed_its_standard_streams_moves_bytes_through_them_alone() {
     let mut out = Vec::new();
     output.read_to_end(&mut out).expect("the output ends");
     assert_eq!(out, b"out");
-    assert_eq!(host.handle_finish(Handle::Stderr), Ok(()));
+    assert_eq!(host.handle_finish(Handle::Stderr).come(&host), Ok(()));
     let mut err = Vec::new();
     error.read_to_end(&mut err).expect("the error ends");
     assert_eq!(err, b"err");
@@ -783,7 +783,7 @@ fn a_standard_input_that_is_a_file_is_read_at_the_place_it_shares() {
     };
 
     let host = over(handed.try_clone().expect("a descriptor of it").into());
-    assert!(host.input_file().unwrap().is_some());
+    assert!(host.standard_file(0).unwrap().is_some());
     assert_eq!(
         host.handle_read(Handle::Stdin, 4).come(&host),
         Ok(Some(Box::from(*b"some")))
@@ -799,7 +799,176 @@ fn a_standard_input_that_is_a_file_is_read_at_the_place_it_shares() {
     );
 
     let (input, _feed) = std::io::pipe().expect("a pipe");
-    assert!(over(input.into()).input_file().unwrap().is_none());
+    assert!(over(input.into()).standard_file(0).unwrap().is_none());
+}
+
+/// A file at a fresh path of the test called `name`, and a host whose standard output and standard error are both it, as `program > file 2>&1` hands them.
+fn printing_to_a_file(name: &str) -> (Temporary, std::path::PathBuf, OsHost) {
+    let dir = Temporary::new("os-host", name);
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    let path = dir.join("f");
+    let file = std::fs::File::create(&path).expect("the file is made");
+    let null = std::fs::File::open("/dev/null").expect("the null device");
+    let errors = file.try_clone().expect("a descriptor of it");
+
+    (
+        dir,
+        path,
+        OsHost::with_streams(vec![], [null.into(), file.into(), errors.into()]),
+    )
+}
+
+/// What is printed to a file is written off the thread, in the order it was asked, whichever of the two streams it was printed on and whichever reply is waited for first. A finish stands behind it, and closes the one stream alone.
+#[test]
+fn an_output_that_is_a_file_is_written_off_the_thread_in_the_order_asked() {
+    let (_dir, path, host) = printing_to_a_file("file-output");
+    let long = "x".repeat(16 << 20);
+    let asked = [
+        (Handle::Stdout, long.as_str()),
+        (Handle::Stderr, "two "),
+        (Handle::Stdout, "three"),
+    ]
+    .map(|(stream, text)| host.handle_write(stream, Box::from(text.as_bytes())));
+    assert!(
+        asked
+            .iter()
+            .all(|reply| matches!(reply, Answered::Later(_)))
+    );
+    let finished = host.handle_finish(Handle::Stdout);
+
+    assert_eq!(finished.come(&host), Ok(()));
+    for reply in asked.into_iter().rev() {
+        assert_eq!(reply.come(&host), Ok(()));
+    }
+    let write = |stream| host.handle_write(stream, Box::from(*b"!")).come(&host);
+    assert_eq!(write(Handle::Stdout), Err(Failure::Closed));
+    assert_eq!(write(Handle::Stderr), Ok(()));
+    assert!(std::fs::read(&path).unwrap() == [long.as_bytes(), b"two three!"].concat());
+}
+
+/// What was printed to a file as a run stopped is there once its host has ended, though nobody read a reply.
+#[test]
+fn a_host_ends_once_what_was_printed_to_a_file_is_there() {
+    let (_dir, path, host) = printing_to_a_file("file-output-left");
+    let long = vec![b'x'; 16 << 20];
+
+    drop(host.handle_write(Handle::Stdout, long.clone().into()));
+    drop(host.handle_write(Handle::Stderr, Box::from(*b"why")));
+    drop(host);
+
+    assert!(std::fs::read(&path).unwrap() == [long.as_slice(), b"why"].concat());
+}
+
+/// A print a file will not take is told at the print, by the system's own word.
+#[test]
+fn a_print_a_file_refuses_is_told_at_the_print() {
+    let (_dir, path, host) = printing_to_a_file("file-output-refused");
+    drop(host);
+    let read = || OwnedFd::from(std::fs::File::open(&path).expect("the file opens to be read"));
+    let host = OsHost::with_streams(vec![], [read(), read(), read()]);
+
+    assert_eq!(
+        host.handle_write(Handle::Stdout, Box::from(*b"lost"))
+            .come(&host),
+        Err(bad_descriptor())
+    );
+}
+
+/// This test's own binary run again, for the half of the test called `name` that `half` names, which must be the process's alone.
+fn again(name: &str, half: &str, value: &std::ffi::OsStr) -> std::process::Command {
+    let mut command = std::process::Command::new(env::current_exe().unwrap());
+    command
+        .args([
+            "--exact",
+            &format!("os_host::stream_tests::{name}"),
+            "--nocapture",
+        ])
+        .env(half, value)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+
+    command
+}
+
+/// What the child half of [`a_standard_error_that_is_a_file_is_finished_as_any_other`] runs under.
+const FINISHED_FILE: &str = "CURIOS_TEST_FINISHED_FILE";
+
+/// The process's own standard error, where it is a file, is finished with the null device in its place, so nothing opened after is written through its number.
+#[test]
+fn a_standard_error_that_is_a_file_is_finished_as_any_other() {
+    if env::var_os(FINISHED_FILE).is_some() {
+        let host = OsHost::with_args(vec![]);
+        let write = || {
+            host.handle_write(Handle::Stderr, Box::from(*b"one"))
+                .come(&host)
+        };
+        assert_eq!(write(), Ok(()));
+        assert_eq!(kind(stderr()), Some(rustix::fs::FileType::RegularFile));
+        assert_eq!(host.handle_finish(Handle::Stderr).come(&host), Ok(()));
+        assert_eq!(kind(stderr()), Some(rustix::fs::FileType::CharacterDevice));
+        assert_eq!(write(), Err(Failure::Closed));
+
+        return;
+    }
+
+    let dir = Temporary::new("os-host", "finished-file");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    let path = dir.join("f");
+    let status = again(
+        "a_standard_error_that_is_a_file_is_finished_as_any_other",
+        FINISHED_FILE,
+        "1".as_ref(),
+    )
+    .stderr(std::fs::File::create(&path).expect("the file is made"))
+    .status()
+    .expect("the test runs again as a child");
+
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "one");
+    assert!(status.success());
+}
+
+/// What the child half of [`a_signal_that_ends_a_run_waits_for_what_it_printed_to_a_file`] runs under, holding the file's path.
+const ENDED_PRINTING: &str = "CURIOS_TEST_ENDED_PRINTING";
+
+/// A signal that asked a run to end, and ends the process as the run's last release has run, stops no print to a file that is under way or stands behind one.
+#[test]
+fn a_signal_that_ends_a_run_waits_for_what_it_printed_to_a_file() {
+    const LENGTH: usize = 32 << 20;
+    if let Some(path) = env::var_os(ENDED_PRINTING) {
+        let null = || OwnedFd::from(std::fs::File::open("/dev/null").expect("the null device"));
+        let output = std::fs::File::create(path).expect("the file is made");
+        let host = OsHost::with_streams(vec![], [null(), output.into(), null()]);
+        host.releases_pending(true);
+        rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
+            .expect("the process signals itself");
+        while !host.releases.ending() {
+            std::thread::yield_now();
+        }
+
+        for _ in 0..2 {
+            drop(host.handle_write(Handle::Stdout, vec![b'x'; LENGTH].into()));
+        }
+        host.releases_pending(false);
+        panic!("the signal ends the process");
+    }
+
+    let dir = Temporary::new("os-host", "ended-printing");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    let path = dir.join("f");
+    let status = again(
+        "a_signal_that_ends_a_run_waits_for_what_it_printed_to_a_file",
+        ENDED_PRINTING,
+        path.as_os_str(),
+    )
+    .status()
+    .expect("the test runs again as a child");
+
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&status),
+        Some(SIGTERM)
+    );
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), 2 * LENGTH as u64);
 }
 
 /// What the child half of [`a_standard_output_the_system_will_not_let_go_of_is_not_finished`] runs under, named by the variable its parent sets.
@@ -824,15 +993,18 @@ fn a_standard_output_the_system_will_not_let_go_of_is_not_finished() {
 
         setrlimit(Resource::Nofile, full).expect("the limit is lowered");
         assert_eq!(
-            host.handle_finish(Handle::Stderr),
+            host.handle_finish(Handle::Stderr).come(&host),
             Err(Failure::TooManyFiles)
         );
         assert_eq!(write(b"two"), Ok(()));
 
         setrlimit(Resource::Nofile, room).expect("the limit is raised again");
-        assert_eq!(host.handle_finish(Handle::Stderr), Ok(()));
+        assert_eq!(host.handle_finish(Handle::Stderr).come(&host), Ok(()));
         assert_eq!(write(b"lost"), Err(Failure::Closed));
-        assert_eq!(host.handle_finish(Handle::Stderr), Err(Failure::Closed));
+        assert_eq!(
+            host.handle_finish(Handle::Stderr).come(&host),
+            Err(Failure::Closed)
+        );
         std::io::stdin()
             .read_to_end(&mut Vec::new())
             .expect("the input ends");

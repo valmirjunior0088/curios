@@ -271,8 +271,25 @@ fn held_stream(slot: &Mutex<Option<Arc<OwnedFd>>>) -> MutexGuard<'_, Option<Arc<
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Why the lock of standard input's file is never poisoned.
-const INPUT: &str = "no thread panics while it holds standard input's file";
+/// Why the lock of a standard stream's file is never poisoned.
+const FILES: &str = "no thread panics while it holds a standard stream's file";
+
+/// The number of one of the process's own standard streams, let go of as this is dropped, by the null device taking it: which may ask the disk, where the stream is a file.
+struct Replaced {
+    place: usize,
+    null: OwnedFd,
+}
+
+impl Drop for Replaced {
+    fn drop(&mut self) {
+        // Both descriptors are open, which is all the system asks of the one and the other.
+        let _ = match self.place {
+            0 => dup2_stdin(&self.null),
+            1 => dup2_stdout(&self.null),
+            _ => dup2_stderr(&self.null),
+        };
+    }
+}
 
 /// A standard stream's place among input, output and error, or none for any other handle.
 fn standard(handle: &Handle) -> Option<usize> {
@@ -821,8 +838,8 @@ pub struct OsHost {
     signals: OnceLock<()>,
     /// What the run over this host has to release, while which a terminating signal asks it to end.
     releases: Releases,
-    /// Standard input as an open file, where it is a regular one, until the program closes it ([`OsHost::input_opened`]), or what the system refused it with, which every read of it then says. Ahead of the last writes, which wait for its close.
-    input: Mutex<Result<Option<Arc<DiskFile>>, Failure>>,
+    /// Each standard stream as an open file, by its place among input, output and error, where it is a regular one, until the program closes it ([`OsHost::file_opened`]), or what the system refused it with, which every read or write of it then says. Ahead of the last writes, which wait for their closes.
+    files: [Mutex<Result<Option<Arc<DiskFile>>, Failure>>; 3],
     /// The writes and the closes of its files that have begun, waited for as the last to hold this lets go of it, which is this host where nobody asked for it ([`OsHost::last_writes`]). A field, so it goes after everything [`Drop`] does.
     writes: Arc<LastWrites>,
     /// The children the run's last wait was for that talk to their user, whose the keys are while one runs.
@@ -873,7 +890,11 @@ impl OsHost {
             listening: Arc::new(Listening::default()),
             keys: OnceLock::new(),
             kinds: [OnceLock::new(), OnceLock::new(), OnceLock::new()],
-            input: Mutex::new(Ok(None)),
+            files: [
+                Mutex::new(Ok(None)),
+                Mutex::new(Ok(None)),
+                Mutex::new(Ok(None)),
+            ],
             closed: [
                 AtomicBool::new(false),
                 AtomicBool::new(false),
@@ -881,7 +902,16 @@ impl OsHost {
             ],
             outbound: [Mutex::new(VecDeque::new()), Mutex::new(VecDeque::new())],
         };
-        host.input = Mutex::new(host.input_opened());
+        let [input, output, errors] = [0, 1, 2].map(|place| host.file_opened(place));
+        // As in `program > file 2>&1`, whose lines stand in the order the program wrote them.
+        let errors = match (&output, errors) {
+            (Ok(Some(output)), Ok(Some(errors))) if is_one_file(output.as_fd(), errors.as_fd()) => {
+                Ok(Some(errors.in_turn_with(output)))
+            }
+            (_, errors) => errors,
+        };
+        host.files =
+            [input, output, errors].map(|opened| Mutex::new(opened.map(|file| file.map(Arc::new))));
 
         host
     }
@@ -1010,30 +1040,27 @@ impl OsHost {
         self.standard_kind(place, fd) == Some(rustix::fs::FileType::Fifo)
     }
 
-    /// Standard input as an open file, where it is a regular one, as in `program < file`: read as any file the program opened is, since its disk may be as long in answering.
+    /// The standard stream at `place` as an open file, where it is a regular one, as in `program < file > other`: read and written as any file the program opened is, since its disk may be as long in answering.
     ///
-    /// It is read through a descriptor of the host's own, taken as the host is made, while the program has yet to take one. That shares its place with whoever handed the stream over, so whoever reads it next goes on where the program stopped, and a read under way keeps it should the program close the stream meanwhile. Two things may leave the place past bytes nobody took: a panic beside a read under way, and another process that reads the stream beside a read of ours that is cut, whose bytes are put back by their count.
-    fn input_opened(&self) -> Result<Option<Arc<DiskFile>>, Failure> {
-        let Some(input) = self.standard_stream(0) else {
+    /// It is reached through a descriptor of the host's own, taken as the host is made, while the program has yet to take one. That shares its place with whoever handed the stream over, so whoever reads or writes it next goes on where the program stopped, a child among them, and what is under way keeps it should the program close the stream meanwhile. Two things may leave the place of an input past bytes nobody took: a panic beside a read under way, and another process that reads the stream beside a read of ours that is cut, whose bytes are put back by their count.
+    fn file_opened(&self, place: usize) -> Result<Option<DiskFile>, Failure> {
+        let Some(stream) = self.standard_stream(place) else {
             return Ok(None);
         };
-        if self.standard_kind(0, input.fd()) != Some(rustix::fs::FileType::RegularFile) {
+        if self.standard_kind(place, stream.fd()) != Some(rustix::fs::FileType::RegularFile) {
             return Ok(None);
         }
-        let own = input
+        let own = stream
             .fd()
             .try_clone_to_owned()
             .map_err(failure_from_error)?;
 
-        Ok(Some(Arc::new(DiskFile::new(
-            own.into(),
-            self.writes.counted(),
-        ))))
+        Ok(Some(DiskFile::new(own.into(), self.writes.counted())))
     }
 
-    /// The file standard input is ([`OsHost::input_opened`]), where it is one the program has not closed.
-    fn input_file(&self) -> Result<Option<Arc<DiskFile>>, Failure> {
-        self.input.lock().expect(INPUT).clone()
+    /// The file the standard stream at `place` is ([`OsHost::file_opened`]), where it is one the program has not closed.
+    fn standard_file(&self, place: usize) -> Result<Option<Arc<DiskFile>>, Failure> {
+        self.files[place].lock().expect(FILES).clone()
     }
 
     /// Give back the terminal `io` names, what is `held` of its writes handed on ahead of its leave bytes, so none of it reaches a terminal already given back. Its record is held for as long, so a signal that ends the process meanwhile waits for it.
@@ -1065,18 +1092,10 @@ impl OsHost {
         }
     }
 
-    /// Let go of the standard stream at `place`: its reader reads the end, its writer meets a broken pipe, once nothing else holds it. One the host was handed is dropped, once every wait polling it has woken; the process's own is replaced by the null device at its number, which keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. Where the system refuses that, as it refuses the null device to a process that can open nothing more, the stream is as it was.
-    fn let_go_standard(&self, place: usize) -> Result<(), rustix::io::Errno> {
-        if place == 0 {
-            *self.input.lock().expect(INPUT) = Ok(None);
-        }
-
+    /// What the standard stream at `place` is let go of by, as it is dropped: its reader reads the end, its writer meets a broken pipe, once nothing else holds it. One the host was handed goes itself, once every wait polling it has woken; the process's own is replaced by the null device at its number, which keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. Where the system refuses that, as it refuses the null device to a process that can open nothing more, the stream is as it was.
+    fn let_go_standard(&self, place: usize) -> Result<Box<dyn Send>, rustix::io::Errno> {
         match &self.streams {
-            Streams::Handed(handed) => {
-                drop(held_stream(&handed[place]).take());
-
-                Ok(())
-            }
+            Streams::Handed(handed) => Ok(Box::new(held_stream(&handed[place]).take())),
             Streams::Process => {
                 let access = match place {
                     0 => rustix::fs::OFlags::RDONLY,
@@ -1088,13 +1107,30 @@ impl OsHost {
                     rustix::fs::Mode::empty(),
                 )?;
 
-                match place {
-                    0 => dup2_stdin(&null),
-                    1 => dup2_stdout(&null),
-                    _ => dup2_stderr(&null),
-                }
+                Ok(Box::new(Replaced { place, null }))
             }
         }
+    }
+
+    /// Close the standard stream at `place`, which `io` names, to the program, and let go of it by `leaving`, or keep it to the process's end where the system gave nothing to let go of it by. A file's is let go of once what was asked of it is over, off this thread, since its disk may be asked at every close.
+    fn closed_standard(
+        &self,
+        io: &Handle,
+        place: usize,
+        leaving: Option<Box<dyn Send>>,
+    ) -> Answered<()> {
+        self.close_standard(io, place);
+
+        // One the system refused as the host was made leaves no file to close.
+        let file = mem::replace(&mut *self.files[place].lock().expect(FILES), Ok(None));
+        let Ok(Some(file)) = file else {
+            return Answered::Now(());
+        };
+        if let Some(leaving) = leaving {
+            file.closing_with(leaving);
+        }
+
+        Answered::Later(file.close())
     }
 
     /// Hand on what is held of the standard output stream's writes, output's or error's as `stream` says, as [`Held::handed_on`] hands on any other's. It is written through its raw descriptor, never `std`'s own buffer, which would hold what the guest wrote where neither the other stream's writes nor a flush can reach it.
@@ -1112,7 +1148,7 @@ impl OsHost {
 
     /// The writes of [`OsHost::standard_handed_on`], gated as standard input's read is.
     ///
-    /// The descriptor is shared with whatever else writes to it, the process's own or what its caller handed, so its flags are never touched: a zero-timeout poll asks before each write whether it would take bytes now, and `WouldBlock` answers where it would not. A ready pipe or socket is only sure to take `PIPE_BUF` bytes without blocking, so each write to one hands it at most that; a terminal or a file takes the whole.
+    /// The descriptor is shared with whatever else writes to it, the process's own or what its caller handed, so its flags are never touched: a zero-timeout poll asks before each write whether it would take bytes now, and `WouldBlock` answers where it would not. A ready pipe or socket is only sure to take `PIPE_BUF` bytes without blocking, so each write to one hands it at most that; a terminal takes the whole. A regular file's writes are its own ([`OsHost::standard_file`]), and none are ever held here.
     fn hand_on_standard(
         &self,
         stream: usize,
@@ -2341,9 +2377,9 @@ impl HostOps for OsHost {
                 if let Some(stream) = place.checked_sub(1) {
                     *self.outbound(stream) = VecDeque::new();
                 }
-                self.close_standard(&io, place);
+
                 // A close answers no failure: a stream the system will not let go of is held until the process exits, its handle naming nothing all the same.
-                let _ = self.let_go_standard(place);
+                return self.closed_standard(&io, place, self.let_go_standard(place).ok());
             }
             None => {
                 // A terminal still taken is given back while its descriptor still reaches it, and what is held of its writes is dropped before, as a close drops any stream's.
@@ -2415,7 +2451,9 @@ impl HostOps for OsHost {
         let file = match &io {
             _ if count == 0 || self.releases.ending() => Ok(None),
             Handle::Stdin if self.closed(&io) => Ok(None),
-            Handle::Stdin => self.input_file(),
+            Handle::Stdin => self.standard_file(0),
+            // Neither is open to be read, which its stream says.
+            Handle::Stdout | Handle::Stderr => Ok(None),
             _ => Ok(disk_file(&io)),
         };
 
@@ -2427,9 +2465,19 @@ impl HostOps for OsHost {
     }
 
     fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Answered<Result<(), Failure>> {
-        match disk_file(&io) {
-            Some(file) if !bytes.is_empty() => Answered::Later(file.write(bytes)),
-            _ => Answered::Now(self.stream_write(io, bytes)),
+        let file = match &io {
+            _ if bytes.is_empty() => Ok(None),
+            // Not open to be written, which its stream says.
+            Handle::Stdin => Ok(None),
+            Handle::Stdout => self.standard_file(1),
+            Handle::Stderr => self.standard_file(2),
+            _ => Ok(disk_file(&io)),
+        };
+
+        match file {
+            Ok(Some(file)) => Answered::Later(file.write(bytes)),
+            Ok(None) => Answered::Now(self.stream_write(io, bytes)),
+            Err(failure) => Answered::Now(Err(failure)),
         }
     }
 
@@ -2447,26 +2495,33 @@ impl HostOps for OsHost {
         }
     }
 
-    fn handle_finish(&self, io: Handle) -> Result<(), Failure> {
+    fn handle_finish(&self, io: Handle) -> Answered<Result<(), Failure>> {
         match standard(&io) {
-            Some(_) if self.closed(&io) => return Err(Failure::Closed),
+            Some(_) if self.closed(&io) => return Answered::Now(Err(Failure::Closed)),
             // Input has no sending half.
-            Some(0) => return Err(Failure::NotFound),
-            // Let go of before it is closed to the program, so one the system refuses is still the program's to write and to finish again.
+            Some(0) => return Answered::Now(Err(Failure::NotFound)),
+            // What it is let go of by is had before it is closed to the program, so one the system refuses is still the program's to write and to finish again.
             Some(place) => {
                 let stream = place - 1;
-                let mut held = self.outbound(stream);
-                self.standard_handed_on(stream, &mut held)?;
-                self.let_go_standard(place)
-                    .map_err(|errno| failure_from_error(std::io::Error::from(errno)))?;
-                self.close_standard(&io, place);
+                let leaving = self
+                    .standard_handed_on(stream, &mut self.outbound(stream))
+                    .and_then(|()| {
+                        self.let_go_standard(place)
+                            .map_err(|errno| failure_from_error(std::io::Error::from(errno)))
+                    });
 
-                return Ok(());
+                return match leaving {
+                    Ok(leaving) => match self.closed_standard(&io, place, Some(leaving)) {
+                        Answered::Now(()) => Answered::Now(Ok(())),
+                        Answered::Later(closed) => Answered::Later(closed.map(Ok)),
+                    },
+                    Err(failure) => Answered::Now(Err(failure)),
+                };
             }
             None => {}
         }
 
-        found(&io, |held| {
+        Answered::Now(found(&io, |held| {
             // Only a connected stream has a sending half of its own, and only once what is held of its writes is handed on is it ended.
             let finishes = matches!(
                 held.resource,
@@ -2487,7 +2542,7 @@ impl HostOps for OsHost {
                 Some(OsResource::ServerTls { conn, socket }) => finish_tls(conn, socket),
                 _ => Err(Failure::NotFound),
             }
-        })
+        }))
     }
 
     fn clock_wall(&self) -> Result<ClockReading, Refusal> {
@@ -2501,7 +2556,11 @@ impl HostOps for OsHost {
     fn releases_pending(&self, pending: bool) {
         match pending {
             true => self.releases.filed(),
-            false => self.releases.emptied(|| self.hand_on_standard_at_end()),
+            // What was printed to a file is under way on a thread, which the signal would stop where it is.
+            false => self.releases.emptied(|| {
+                self.hand_on_standard_at_end();
+                self.writes.ended();
+            }),
         }
     }
 
@@ -3089,6 +3148,27 @@ fn kind(fd: BorrowedFd<'_>) -> Option<rustix::fs::FileType> {
     fstat(fd)
         .ok()
         .map(|stat| rustix::fs::FileType::from_raw_mode(stat.st_mode))
+}
+
+/// Whether `one` and `other` are open on one file. Two whose file cannot be told are taken to be apart. Asked as [`kind`] asks, of what the system knows already.
+fn is_one_file(one: BorrowedFd<'_>, other: BorrowedFd<'_>) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let known = |fd: BorrowedFd<'_>| {
+            let known = rustix::fs::AtFlags::EMPTY_PATH | rustix::fs::AtFlags::STATX_DONT_SYNC;
+
+            rustix::fs::statx(fd, c"", known, rustix::fs::StatxFlags::INO)
+                .ok()
+                .map(|stat| (stat.stx_dev_major, stat.stx_dev_minor, stat.stx_ino))
+        };
+        if let Some(one) = known(one) {
+            return known(other) == Some(one);
+        }
+    }
+
+    let told = |fd: BorrowedFd<'_>| fstat(fd).ok().map(|stat| (stat.st_dev, stat.st_ino));
+
+    told(one).is_some_and(|one| told(other) == Some(one))
 }
 
 /// Whether a descriptor of this `kind` is a pipe or a socket, of which a ready poll promises only `PIPE_BUF` bytes of room; one whose kind cannot be told is taken to be one, which only bounds its writes.

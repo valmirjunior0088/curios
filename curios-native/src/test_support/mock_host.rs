@@ -811,6 +811,8 @@ pub struct MockHost {
     output: Arc<Mutex<Vec<u8>>>,
     /// The stderr half alone, written beside `output` rather than instead of it. Shared with [`MockIo::errors`]: a program that reports a failure on one stream and its result on the other is only pinned by a fixture that can tell them apart.
     errors: Arc<Mutex<Vec<u8>>>,
+    /// Whether the two output streams are files, whose writes and closes are answered later.
+    output_is_a_file: bool,
     /// The in-memory filesystem backing `file_open`/`handle_read`/`handle_write`/`handle_close`. Shared with [`MockIo::file`].
     files: MockFileSystem,
     /// Every handle the host has answered, in the order it made them. Shared with [`MockIo::held`], which reads which of them still name something.
@@ -1427,21 +1429,22 @@ impl HostOps for MockHost {
         })))
     }
 
-    fn handle_finish(&self, io: Handle) -> Result<(), Failure> {
+    fn handle_finish(&self, io: Handle) -> Answered<Result<(), Failure>> {
         match standard(&io) {
-            Some(_) if self.closed(&io) => return Err(Failure::Closed),
+            Some(_) if self.closed(&io) => return Answered::Now(Err(Failure::Closed)),
             // Input has no sending half.
-            Some(0) => return Err(Failure::NotFound),
+            Some(0) => return Answered::Now(Err(Failure::NotFound)),
             // An output is ended by being closed, as the native host ends one.
             Some(_) => {
-                self.handle_close(io);
-
-                return Ok(());
+                return match self.handle_close(io) {
+                    Answered::Now(()) => Answered::Now(Ok(())),
+                    Answered::Later(closed) => Answered::Later(closed.map(Ok)),
+                };
             }
             None => {}
         }
 
-        found(&io, |resource| {
+        Answered::Now(found(&io, |resource| {
             let stream = match resource {
                 Some(MockResource::Inbound(conn)) => &mut conn.bytes,
                 Some(MockResource::Outbound(stream)) => stream,
@@ -1464,7 +1467,7 @@ impl HostOps for MockHost {
                 .push(SocketEvent::Finished);
 
             Ok(())
-        })
+        }))
     }
 
     fn handle_flush(&self, io: Handle) -> Result<(), Failure> {
@@ -1638,9 +1641,13 @@ impl HostOps for MockHost {
 
     fn handle_close(&self, io: Handle) -> Answered<()> {
         if let Some(place) = standard(&io) {
-            self.closed.lock().expect(UNPOISONED)[place] = true;
+            let was_closed =
+                std::mem::replace(&mut self.closed.lock().expect(UNPOISONED)[place], true);
 
-            return Answered::Now(());
+            return match self.output_is_a_file && place > 0 && !was_closed {
+                true => Answered::Later(Looked::worked(&Told::default(), ())),
+                false => Answered::Now(()),
+            };
         }
 
         // A terminal still taken is given back before its handle goes, as the native host gives it back while the descriptor still reaches it.
@@ -1652,11 +1659,9 @@ impl HostOps for MockHost {
                 let turn = open.turns.stand();
                 let told = Told::default();
                 let looking = told.clone();
-                let first = async move {
-                    turn.comes().await;
-
-                    Some(turn)
-                };
+                // A close that is cut is made all the same, so nothing tells its turn of one.
+                let first =
+                    async move { turn.comes_unless(&Told::default()).await.then_some(turn) };
 
                 Answered::Later(Later::after(told, first, move |turn| {
                     Looked::worked(&looking, ()).map(move |()| drop(turn))
@@ -1709,7 +1714,15 @@ impl HostOps for MockHost {
 
     fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Answered<Result<(), Failure>> {
         let Some(open) = open_file(&io).filter(|_| !bytes.is_empty()) else {
-            return Answered::Now(self.stream_write(io, bytes));
+            let is_filed = self.output_is_a_file
+                && !bytes.is_empty()
+                && matches!(io, Handle::Stdout | Handle::Stderr);
+            let wrote = self.stream_write(io, bytes);
+
+            return match is_filed {
+                true => Answered::Later(Looked::worked(&Told::default(), wrote)),
+                false => Answered::Now(wrote),
+            };
         };
 
         let open_for = self.stream(&io, Direction::Write);
@@ -1717,13 +1730,9 @@ impl HostOps for MockHost {
         let turn = open.turns.stand();
         let told = Told::default();
         let looking = told.clone();
-        let first = async move {
-            turn.comes().await;
+        let first = async move { turn.comes_unless(&Told::default()).await.then_some(turn) };
 
-            Some(turn)
-        };
-
-        // Written as its turn comes, which a cut waits for, as the native host writes it; and the file is the next one's once it is written, whenever the reply is read.
+        // Written as its turn comes, a cut or not, as the native host writes it; and the file is the next one's once it is written, whenever the reply is read.
         Answered::Later(Later::after(told, first, move |turn| {
             let wrote = open_for.map(|()| open.write(&files, &bytes));
             drop(turn);
@@ -2258,12 +2267,20 @@ pub struct MockHostBuilder {
     env: HashMap<Vec<u8>, Vec<u8>>,
     tty_sizes: VecDeque<(u64, u64)>,
     dirs: BTreeSet<Vec<u8>>,
+    output_is_a_file: bool,
     cwd: Option<Vec<u8>>,
     children: HashMap<Vec<u8>, MockChildScript>,
     serial_devices: HashMap<Vec<u8>, Vec<Vec<u8>>>,
 }
 
 impl MockHostBuilder {
+    /// Script standard output and standard error as one file, as `program > file 2>&1` makes them: each write is written as it is asked and answered later, as the native host answers a file's.
+    pub fn output_is_a_file(mut self) -> Self {
+        self.output_is_a_file = true;
+
+        self
+    }
+
     /// Script the children `proc_spawn` can start: `(program, stdout, stderr, exit)`. Spawning an unscripted program is `NotFound`.
     pub fn children<P, O, E, I>(mut self, children: I) -> Self
     where
@@ -2665,6 +2682,7 @@ impl MockHostBuilder {
             input: Mutex::new(Chunked::new(stdin_script(self.input, self.input_chunks))),
             output,
             errors,
+            output_is_a_file: self.output_is_a_file,
             files,
             minted,
             endpoints: self.endpoints,
