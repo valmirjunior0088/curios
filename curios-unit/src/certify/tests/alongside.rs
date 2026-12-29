@@ -1,13 +1,11 @@
 //! What a walk takes of the verdicts reached beside it, what it tells of its own, and what a walk run beside another leaves it.
 
 use {
-    super::{
-        Alongside, CertifiedBaseline, Settling, certify_ahead, certify_declarations,
-        test_support::*,
-    },
-    crate::*,
+    super::test_support::*,
+    crate::{test_support::*, *},
+    curios_cert::{Refusal, test_support::*},
     curios_common::fill,
-    curios_core::{Certification, Certified, Declarations, Global, HeldReads, Places, Reads},
+    curios_core::{Declarations, Global, Places},
     std::{
         cell::{Cell, RefCell},
         collections::BTreeSet,
@@ -159,7 +157,7 @@ fn stated(declarations: &Declarations) -> Declarations {
 fn recursions() -> Declarations {
     let recursions = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "0");
 
-    stated(&core_text_module(&fill!(
+    stated(&read_module(&fill!(
         "${recursions}${ONE_FUNCTION}",
         recursions,
         ONE_FUNCTION
@@ -182,15 +180,17 @@ fn a_verdict_whose_reads_stand_is_taken_over_no_baseline() {
 
 /// `written` with `alias` spelled otherwise, and a cabinet holding a record of `written` that says `five` unfolded `alias`: a verdict that does not stand of the module.
 fn respelled() -> (Declarations, Shelf) {
-    let unfolding = doctored(walked(&written()).certification(), "five", |certified| {
-        Certified {
+    let unfolding = doctored(
+        walked(&written()).certification(),
+        &global("five"),
+        |certified| Certified {
             reads: Reads {
                 bodies: BTreeSet::from([global("alias")]),
                 ..certified.reads
             },
             ..certified
-        }
-    });
+        },
+    );
 
     (
         stated(&reading_declarations("((t: Type) => t)(#NatType)", "x")),
@@ -350,7 +350,7 @@ fn a_refused_item_is_told_of_to_nobody() {
 #[test]
 fn an_item_refused_at_the_boundary_is_told_of_to_nobody() {
     let module = |context: &str| {
-        core_text_module(&fill!(
+        read_module(&fill!(
             "def /sound: #NatType = 1;\n${context}\ndef /held: #NatType = 0;",
             context
         ))

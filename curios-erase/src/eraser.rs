@@ -69,7 +69,7 @@ pub struct Eraser<'s> {
     syntax: SyntaxRegistry,
     /// The names the item declares, and the sorts this form of it is read at: an occurrence of one at those sorts is the item's own, bound in this fragment at none.
     own: (Vec<curios_core::Global>, Sorts),
-    /// Whether judging the item withdrew a refused arm ([`curios_core::Certification::withdrew`]): each arm is then asked, before it is read, whether it is one.
+    /// Whether judging the item withdrew a refused arm ([`CertifiedUnit::withdrew`](crate::CertifiedUnit::withdrew)): each arm is then asked, before it is read, whether it is one.
     withdrew: bool,
     /// The name and sorts each value the fragment imports stands for, in the order the builder minted them.
     values: Vec<AtSorts>,

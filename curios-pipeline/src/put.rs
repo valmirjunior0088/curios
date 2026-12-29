@@ -12,11 +12,10 @@ use {
         CompileError, EntryTail, Judging, Made, Refused, Refuted, examine_entrypoint, globals,
         program_refusal, read_core_text,
     },
-    curios_cert::certify_program,
     curios_common::{About, Kind, Report, Said, Source, Style, Variants},
     curios_core::{Build, Global, Program, Term, Universes},
     curios_surface::{Entrypoint, FormScope, RootSource, Spelling, SyntaxRegistry},
-    curios_unit::Predecessors,
+    curios_unit::{Predecessors, certify_program},
     std::{fmt, sync::Arc},
 };
 

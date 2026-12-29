@@ -691,7 +691,7 @@ impl Reader<'_> {
         }
     }
 
-    /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Certification::told`]).
+    /// What the certifier concluded of `name`'s termination, where a reader is told it ([`crate::Certification::told`]).
     fn totality(&self, name: &curios_core::Global) -> Option<Totality> {
         let definition =
             self.unit.core().items[self.unit.places().place(name)?.item()].definition(name)?;

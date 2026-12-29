@@ -4,7 +4,7 @@
 //!
 //! # What stands is held in one order
 //!
-//! **Every read of every verdict, one kept as well as one made, names an item that stood earlier.** A judgment is answered nothing of a name that does not stand, whatever the environment would say of it, and a verdict is kept only where each name it read stands. So no two declarations rest on each other: `a : P := b` kept and `b : P := a` made anew would each be right of the other's word, and `P` may since have become `False`. The names are all that is held for it, by this module alone, so nothing the lender gets wrong can put two in a ring.
+//! **Every read of every verdict, one kept as well as one made, names an item that stood earlier.** A judgment is answered nothing of a name that does not stand, whatever the environment would say of it, and a verdict is kept only where each name it read stands. So no two declarations rest on each other: `a : P := b` kept and `b : P := a` made anew would each be right of the other's word, and `P` may since have become `False`. The names are all that is held for it, by this module alone. Which names a kept verdict read, and which are a believed unit's, is the lender's word.
 //!
 //! A name of a unit in scope stands on the word of the walk that accepted the unit whole, which the environment gives ([`Environment::believed`]), asked of the names a judgment meets and of no other, so a program does not pay for the library's names.
 //!
@@ -32,7 +32,7 @@ use {
     },
     curios_core::{
         Bound, Build, Cases, Declarations, Definition, Enter, Entrypoint, Field, Foreign, Global,
-        InductDecl, InductType, Instance, Item, Level, Made, Match, Notation, Probe, Proj, Reads,
+        InductDecl, InductType, Instance, Item, Level, Made, Match, Notation, Probe, Proj,
         StructDecl, StructType, Subterm, Term, Unfinished, Variance, open_quality,
         rewrite_universe_levels, unfinished_of, universe_metas,
     },
@@ -220,31 +220,29 @@ impl Standing {
         }
     }
 
-    /// Keep the verdict an earlier judgment made of an item, on the word of whoever hands it over: `kept` is each name the item declares with what that judgment read, by names that each stand. Refused for a name that stands already, and for a read of one that does not, and the item then stands at nothing.
+    /// Keep the verdict an earlier judgment made of an item, on the word of whoever hands it over: the item declares `names`, and that judgment read `reads`, which each stand. Refused for a name that stands already, and for a read of one that does not, under the first of `names`, and the item then stands at nothing.
     ///
     /// **What it says is believed, and that it stands is not.** That the item is the one judged, and that what it read is what was read then, is the lender's to have found. The order is held here, over every verdict kept, so it does not rest on the lender having found every reader of what an edit moved.
     pub fn keep(
         &mut self,
-        kept: &[(Global, &Reads)],
+        names: &[Global],
+        reads: impl IntoIterator<Item = Global>,
         environment: &dyn Environment,
     ) -> Result<(), Box<Refusal>> {
-        let names = kept.iter().map(|(name, _)| *name).collect::<Vec<_>>();
-        if let Some(redeclared) = self.redeclared(&names, environment) {
+        if let Some(redeclared) = self.redeclared(names, environment) {
             return Err(Box::new(redeclared));
         }
-        for (name, reads) in kept {
-            for read in reads.signatures.iter().chain(&reads.bodies) {
-                if self.accepted.contains(read) {
-                    continue;
-                }
-                if !environment.believed(read) {
-                    return Err(Box::new(Refusal {
-                        name: Some(*name),
-                        error: Error::Undeclared(*read),
-                    }));
-                }
-                self.accepted.insert(*read);
+        for read in reads {
+            if self.accepted.contains(&read) {
+                continue;
             }
+            if !environment.believed(&read) {
+                return Err(Box::new(Refusal {
+                    name: names.first().copied(),
+                    error: Error::Undeclared(read),
+                }));
+            }
+            self.accepted.insert(read);
         }
         self.accepted.extend(names);
 
@@ -981,12 +979,12 @@ fn declare_entries(
         .collect()
 }
 
-/// Bring `foreign` into scope at the type it states, with nothing to unfold to: how a declaration the walk judges and one whose verdict it takes both stand.
+/// Bring `foreign` into scope at the type it states, with nothing to unfold to.
 fn declare_foreign(certifier: &mut Certifier, foreign: &Foreign) -> Result<(), Error> {
     certifier.declare(&foreign.name, &foreign.type_(), &foreign.universe_context)
 }
 
-/// Define each of `made`, the formers or the constructors of a declaration, as its entry makes it, beside what any is refused for, told under `item`. Nothing judges one apart from its entry, so a declaration the walk judges and one whose verdict it takes define them alike, here.
+/// Define each of `made`, the formers or the constructors of a declaration, as its entry makes it, beside what any is refused for, told under `item`. Nothing judges one apart from its entry.
 fn define_made(certifier: &mut Certifier, made: &[Made], item: Option<Global>) -> Vec<Refusal> {
     made.iter()
         .filter_map(|made| {

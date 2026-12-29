@@ -3,8 +3,8 @@
 //! [`Globals`] is how an already-certified module reaches a later walk: its definitions at their declared types with their real bodies, the entries its items hold with the formers and constructors made of them, and the certifier's record of its definitions' totality and of its families' polarity vectors. Nothing of a unit is brought in. A name is answered by reference into the unit that holds it, by the places the unit keeps for its names (`curios_core::Places`), so what a walk costs of its scope is what its judgments read. A caller that has units hands them to [`certify_declarations`](crate::certify_declarations) and the walk judges the module it is handed against them. A name is one declaration: an item is refused for a name a unit here declares, whatever it declares under it (`Globals::in_scope`), and nothing about that question identifies an item by where it sits.
 
 use {
-    super::{Body, Environment, Signature},
-    crate::Filed,
+    super::Filed,
+    curios_cert::{Body, Environment, Signature},
     curios_core::{
         Declarations, Global, Place, Places, Recursion, Sort, Term, Totality, UniverseContext,
     },
@@ -184,7 +184,7 @@ impl<'s> Globals<'s> {
 
     /// Say of each unit mounted so far, in the order they were mounted, whether it is the compiler's own (`fixed`), and whether it is other than the unit the walk of a baseline read (`moved`): one whose contents changed since, or one that walk was never handed.
     ///
-    /// **What a walk over a baseline does with each.** A read of a unit that did not move stands as the baseline's record has it. A read of one that moved stands where the part read digests now to what that record holds of it, by the certifier's own digest of the terms in its scope and of its verdict on them (`Filed`). Nothing is recorded of a fixed unit: a baseline is offered by the compiler that made it, so a constant of the compiler is the one every baseline's walk read.
+    /// **What a walk over a baseline does with each.** A read of a unit that did not move stands as the baseline's record has it. A read of one that moved stands where the part read digests now to what that record holds of it, by the walk's own digest of the terms in its scope and of the certifier's verdict on them ([`Filed`]). Nothing is recorded of a fixed unit: a baseline is offered by the compiler that made it, so a constant of the compiler is the one every baseline's walk read.
     pub fn standing(&mut self, fixed: &[bool], moved: &[bool]) {
         assert!(
             fixed.len() == self.mounted.len() && moved.len() == self.mounted.len(),

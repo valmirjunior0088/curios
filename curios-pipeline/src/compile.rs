@@ -6,10 +6,7 @@ pub mod test_support;
 use {
     super::{DumpScope, Judging, Over, Stage},
     curios_abi::{ForeignFunction, ForeignStore, test_report},
-    curios_cert::{
-        Accepted, Alongside, Globals, Rechecked, Records, Refusal, certify_declarations,
-        certify_program,
-    },
+    curios_cert::Refusal,
     curios_common::{
         About, Candidates, CompilerFault, DEFECT_LINE, Kind, Location, Qualifier, Report, Said,
         Style, recurse,
@@ -36,7 +33,10 @@ use {
         in_module_of, spell,
     },
     curios_tracing::profile,
-    curios_unit::{Predecessors, Unit, certifying_with_helpers, elaborating_with_helpers},
+    curios_unit::{
+        Accepted, Alongside, Globals, Predecessors, Rechecked, Records, Unit, certify_declarations,
+        certify_program, certifying_with_helpers, elaborating_with_helpers,
+    },
     std::{cell::LazyCell, collections::BTreeSet, fmt, io, rc::Rc, sync::Arc},
 };
 
@@ -124,7 +124,7 @@ pub struct Checked {
 #[derive(Debug)]
 pub struct CheckedProgram {
     pub program: curios_core::Program,
-    pub certification: curios_core::Certification,
+    pub certification: curios_unit::Certification,
 }
 
 /// A compile failure, split for process-level reporting: a written-goal batch is *incomplete* development state, everything else a hard *failure*, and hard failures beside written goals are *mixed*. The CLI maps them to exit codes — 2 for incomplete, 1 for the other two, since a refusal is one whatever stands beside it — so tooling can distinguish "here is your goal batch" from "something is wrong" without parsing stderr.
@@ -2569,7 +2569,7 @@ pub type ReadElaborated<'a> = &'a dyn Fn(
     &curios_core::Declarations,
     &Traces,
     &Concluded,
-    Option<&curios_core::Certification>,
+    Option<&curios_unit::Certification>,
 );
 
 /// What a fold's subject unit is compiled telling ([`compile_subject`]): its lowering as soon as it is made or restored, its declarations as elaboration established them, and its findings where it is refused.

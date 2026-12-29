@@ -3,11 +3,11 @@
 use {
     super::Heaviest,
     crate::{Measure, phase, read},
-    curios_cert::{Alongside, certify_declarations},
     curios_core::{Cost, DEFAULT_BUDGET, Item},
     curios_erase::{Erasures, certified_units, erase_unit},
     curios_prelude::{test_support::*, with_prelude},
     curios_surface::SYNTAX,
+    curios_unit::{Alongside, certify_declarations},
     std::thread,
 };
 

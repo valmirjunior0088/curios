@@ -54,10 +54,7 @@ fn a_narrowing_and_a_division_past_their_domains_are_stuck_under_hypotheses_stat
         PAST_THEIR_DOMAINS
     ));
 
-    assert_eq!(
-        fixture_refusals(&module, BUDGET, &Globals::default()),
-        Vec::new()
-    );
+    assert_eq!(fixture_refusals(&module, BUDGET), Vec::new());
 }
 
 /// A description that waits on a handle no host gave and goes on as a call that answers whatever its caller wants, here `False`, as one of a `foreign` that does not return does.

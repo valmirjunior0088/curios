@@ -2,7 +2,7 @@
 //!
 //! **Found by the item it erased.** A completed record is named by the item's identity ([`curios_core::ItemRun::identity`]), which says what the item means and nothing of where it was written, so an item elaborated again to what it was, or taken from a cabinet, finds the records of every erasure of it.
 //!
-//! **Taken where every part it read digests as it did.** An item's erased form is a function of its item and of what its erasure read ([`ErasedOver`]): the parts of the declarations around it, how each name it uses is bound in the erased form that declares it, and the forms its evaluation ran, whole. A completed record holds a digest of each, as the certifier's holds one of each part its judgment read (`curios_core::Concluded`), so it is told standing by what is erased now and never by what its erasure read then.
+//! **Taken where every part it read digests as it did.** An item's erased form is a function of its item and of what its erasure read ([`ErasedOver`]): the parts of the declarations around it, how each name it uses is bound in the erased form that declares it, and the forms its evaluation ran, whole. A completed record holds a digest of each, as the certifier's holds one of each part its judgment read (`curios_unit::Concluded`), so it is told standing by what is erased now and never by what its erasure read then.
 
 use {
     crate::{

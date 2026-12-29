@@ -5,14 +5,13 @@
 use {
     super::test_support::*,
     crate::{compile::test_support::*, *},
-    curios_cert::Rechecked,
     curios_common::fill,
     curios_core::Places,
     curios_erase::{Erasures, certified_units, erase_program},
     curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_surface::{RootSource, SYNTAX},
-    curios_unit::{Predecessors, Unit},
+    curios_unit::{Predecessors, Rechecked, Unit},
     std::fmt::Write,
 };
 
@@ -134,7 +133,7 @@ fn erases(source: &str, budget: u64) -> bool {
         )
         .expect("the program elaborates");
         let globals = crate::globals(predecessors);
-        let (rechecked, lender) = curios_cert::certify_program(&program, budget, None, &globals);
+        let (rechecked, lender) = curios_unit::certify_program(&program, budget, None, &globals);
         let Rechecked::Accepted(program) = rechecked else {
             return false;
         };

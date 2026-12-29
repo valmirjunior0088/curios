@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 # `test_support`: the scope a root is certified over and the items the roots hold, which this crate's suites and the bench's measurements of the prelude read. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. **Never add this to `default`.**
-test-support = ["dep:curios-cert", "dep:curios-core"]
+test-support = ["dep:curios-core"]
 
 [dependencies]
 curios-archive = { workspace = true }
@@ -19,8 +19,7 @@ curios-common = { workspace = true }
 curios-tracing = { workspace = true }
 curios-document = { workspace = true }
 curios-unit = { workspace = true }
-# The certifier's environment and the items a root holds, for the test support alone.
-curios-cert = { workspace = true, optional = true }
+# The items a root holds, for the test support alone.
 curios-core = { workspace = true, optional = true }
 
 # The digests the script holds the images and their sources to, and nothing of the front end that makes them, which would be compiled again for the script and once more for Clippy.
@@ -40,6 +39,8 @@ curios-pipeline = { workspace = true }
 # Where `/std` is authored, its source as a package and `/sys`'s roster, which the suites hold the sources and the archived units to.
 curios-prelude-build = { workspace = true }
 curios-surface = { workspace = true }
+# A share of a unit judged alone, by which the certifier's memos are held to change no verdict.
+curios-unit = { workspace = true, features = ["test-support"] }
 # The scratch cabinet the claims file what they compiled into.
 curios-verdict = { workspace = true }
 # The diagnostics `curios check` reports of a package, which the test modules are held lint clean by.

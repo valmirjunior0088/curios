@@ -2,9 +2,9 @@
 
 use {
     super::test_support::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::{Declarations, Global, Places},
+    curios_core::Global,
     curios_surface::SYNTAX,
 };
 
@@ -22,9 +22,9 @@ fn redeclares(verdicts: &[Refusal], name: &Global) -> bool {
     )
 }
 
-/// What the walk says of `text` over [`JUDGED_ENVIRONMENT`], in scope as a unit no walk filed a record for.
-fn over_the_environment(text: &str) -> Rechecked<Declarations> {
-    text_certified_over(text, &already_judged(&judged_environment()).globals())
+/// What the walk says of `text` over [`JUDGED_ENVIRONMENT`], judged before it.
+fn over_the_environment(text: &str) -> Answered {
+    text_certified_over(text, &judged_environment())
 }
 
 /// `shadowed : Bool = true`, and `reader : Nat = shadowed`.
@@ -102,11 +102,11 @@ induct /Outer: pub Type
 end
 "#;
 
-/// What the walk says of [`STORED_IN_THE_WRAPPER`] over [`WRAPPER`] at `held`, a unit well formed on its own, in scope as the walk over it filed it.
+/// What the walk says of [`STORED_IN_THE_WRAPPER`] over [`WRAPPER`] at `held`, a unit well formed on its own, judged before it.
 fn stored_refusals(held: &str) -> Vec<Refusal> {
     let unit = core_text_module(&fill!(WRAPPER, held));
 
-    text_refusals_over(STORED_IN_THE_WRAPPER, &already_judged(&unit).globals())
+    text_refusals_over(STORED_IN_THE_WRAPPER, &unit)
 }
 
 /// Whether `Outer` was refused as negative in itself.
@@ -118,11 +118,11 @@ fn outer_not_positive(verdicts: &[Refusal]) -> bool {
 
 /// The polarity vector a walk composes through is the one the certifier filed for the family, never the one its entry carries.
 ///
-/// `Wrapper(A)` holds a function out of `A`, and its entry is stamped `Strict` in `A`: elaboration's vector, and here a lie. `Outer` stores a `Wrapper(Outer)`, so it reaches itself to the left of an arrow and is refused. The walk over `Outer` is handed `Wrapper`'s unit as the walk over it filed it, whose record files the vector that walk computed. Believing the stamp accepts `Outer`, a family negative in itself.
+/// `Wrapper(A)` holds a function out of `A`, and its entry is stamped `Strict` in `A`: elaboration's vector, and here a lie. `Outer` stores a `Wrapper(Outer)`, so it reaches itself to the left of an arrow and is refused. What the judgment of `Outer` is lent of `Wrapper` is the vector `Wrapper`'s own judgment computed. Believing the stamp accepts `Outer`, a family negative in itself.
 ///
-/// The control is the same with `Wrapper` holding an `A`: the stamp is then the truth and `Outer` is accepted, so the refusal is the vector's and not that of every family storing itself in a mounted one.
+/// The control is the same with `Wrapper` holding an `A`: the stamp is then the truth and `Outer` is accepted, so the refusal is the vector's and not that of every family storing itself in another.
 #[test]
-fn a_mounted_familys_vector_is_the_certifiers_and_not_its_entrys() {
+fn a_judged_familys_vector_is_the_certifiers_and_not_its_entrys() {
     let verdicts = stored_refusals("(taken: A) -> #NatType");
     assert!(
         outer_not_positive(&verdicts),
@@ -138,7 +138,7 @@ fn a_mounted_familys_vector_is_the_certifiers_and_not_its_entrys() {
 
 /// The same lie told of a carrier: `Wrapper(A)` holds its parameter in a box, which is read and written and so invariant, or a function out of it in a list or a description, which are covariant and keep the arrow's left where it stands, and its entry is stamped `Strict` in `A` all the same. The walk reads an intrinsic carrier's parameter by its own rule and files that vector, so `Outer`, storing a `Wrapper(Outer)`, is refused.
 #[test]
-fn a_mounted_familys_carrier_is_read_by_the_certifier_and_not_by_its_entry() {
+fn a_judged_familys_carrier_is_read_by_the_certifier_and_not_by_its_entry() {
     let carriers = [
         ("a box", "#BoxType(A)"),
         (
@@ -346,93 +346,6 @@ fn a_name_under_a_family_and_a_record_is_refused() {
     );
 }
 
-/// A driver mounts a unit once. Mounting one twice is a construction bug, a family's unit as much as a definition's.
-#[test]
-#[should_panic(expected = "a mounted unit redeclared a name already in scope")]
-fn a_registry_entry_mounted_twice_is_a_construction_bug() {
-    let unit = core_text_module(&fill!(SHADOWING_FAMILY, domain = "#NatType"));
-    let judged = already_judged(&unit);
-    let walked = walked(&unit);
-    let places = Places::of(walked.declarations());
-    let mut globals = judged.globals();
-
-    globals.mount(Filed {
-        declarations: walked.declarations(),
-        places: &places,
-        certification: walked.certification(),
-    });
-}
-
-/// `alias : Type = Nat`, as a unit in scope holds it, with `${decorator}` stating its mark and the sort its value inhabits.
-const ALIAS: &str = r#"
-${decorator}
-def /alias: Type =
-    #NatType;
-"#;
-
-/// What the walk says of `text` over [`ALIAS`] at `decorator`, mounted beside the record a walk over the undecorated unit files: what `decorator` states of the alias is bytes no walk wrote, mounted as a forger would, so what the mount reads of a mark is seen.
-fn over_the_alias(text: &str, decorator: &str) -> Vec<Refusal> {
-    let unit = core_text_module(&fill!(ALIAS, decorator));
-    let record = walked(&core_text_module(&fill!(ALIAS, decorator = "")))
-        .certification()
-        .clone();
-
-    text_refusals_over(text, &AlreadyJudged::with(&unit, &record).globals())
-}
-
-/// Whether `verdicts` is `symbol`'s refusal as a mismatch, and nothing else.
-fn only_mismatched(verdicts: &[Refusal], symbol: &str) -> bool {
-    matches!(
-        verdicts,
-        [Refusal { name: Some(refused), error: Error::Mismatch { .. } }] if *refused == global(symbol)
-    )
-}
-
-/// `three : alias = 3`.
-const THREE: &str = r#"
-def /three: /alias =
-    3;
-"#;
-
-/// A definition's mark is read where its unit is mounted, as it is where a walk brings the definition into scope. `alias : Type = Nat` is no proof, and a walk over its unit refuses the mark; mounted by hand with the mark on, it is a constant, and `three : alias = 3` is refused where the unmarked unit has it accepted. The lie is what makes the reading visible: of a real proof no judgment asks anything its body would answer.
-#[test]
-fn a_mounted_definition_marked_a_proof_unfolds_to_nothing() {
-    assert_eq!(over_the_alias(THREE, ""), Vec::new());
-
-    let verdicts = over_the_alias(THREE, "#{proof = true}");
-    assert!(
-        only_mismatched(&verdicts, "three"),
-        "a mounted definition marked a proof was unfolded: {verdicts:?}",
-    );
-}
-
-/// `Idx : (i : alias) -> Type 0` with no constructor, since the coercion needs the comparison of two indices and no inhabitant, and `coerce : (x : alias, y : alias, v : Idx(y)) -> Idx(x) = (x, y, v) => v`.
-const COERCE: &str = r#"
-induct /Idx: (i: /alias) -> pub Type
-end
-
-def /coerce: (x: /alias, y: /alias, v: #{node = InductType} /Idx()(y)) ->
-    #{node = InductType}
-    /Idx()(x) =
-    (x: /alias, y: /alias, v: #{node = InductType} /Idx()(y)) => v;
-"#;
-
-/// A definition's mark withholds the sort its value inhabits with its body, as `define_as_stated` writes the two together: a reader that took one and not the other would hold a definition in scope otherwise than the walk that judged it.
-///
-/// `alias : Type = Nat` carries `Prop 0` as the sort its value inhabits, which no walk over its unit states, the walk stating the sort its own reading of the value finds — the forgery that makes the reading visible, since of an honest statement the published sort is the one reduction reaches anyway. Published, it makes `alias` a proposition to the irrelevance gate (`declared_into_prop`), and `coerce` is admitted, two inhabitants of `Nat` being one. Marked a proof, the definition publishes no sort, so `alias` reads at `Type 0` and the coercion is the `Mismatch` it should be — as it is where the unit states no sort at all.
-#[test]
-fn a_mounted_definition_marked_a_proof_publishes_no_value_sort() {
-    assert_eq!(over_the_alias(COERCE, "#{value_sort = Prop}"), Vec::new());
-
-    for withheld in ["#{proof = true, value_sort = Prop}", ""] {
-        let verdicts = over_the_alias(COERCE, withheld);
-        assert!(
-            only_mismatched(&verdicts, "coerce"),
-            "a mounted definition published a value sort no reader may have: {verdicts:?}",
-        );
-    }
-}
-
 /// The reflection a library states its bounds in, declared again under the name the registry knows it by and true of every decision, and the reflection again under a name of the module's own, `/G`, by which every byte is below 256 with nothing written: were a bound stated by that name, a byte narrowed from 300 would carry its own by `qed`, and `/G` at it is `/G(300 < 256)`, which is `False`.
 const HOLDS_RESTATED_TO_GAUGE_A_BYTE: &str = r#"
 def /sys/Bool/Holds : (b: #BoolType) -> Prop =
@@ -464,10 +377,7 @@ def /G : (b2: #BoolType) -> Prop =
 #[test]
 fn the_registrys_reflection_is_not_declared_again() {
     let environment = core_text_module(PROPOSITIONS);
-    let verdicts = core_text_refusals_over(
-        HOLDS_RESTATED_TO_GAUGE_A_BYTE,
-        &already_judged(&environment).globals(),
-    );
+    let verdicts = core_text_refusals_over(HOLDS_RESTATED_TO_GAUGE_A_BYTE, &environment);
     let holds = Global::Authored(SYNTAX.proof.holds.qualifier());
 
     assert!(redeclares(&verdicts, &holds), "{verdicts:?}");

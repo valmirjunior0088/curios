@@ -4,7 +4,6 @@
 
 use {
     crate::{std_source, sys_source},
-    curios_cert::{Accepted, Globals, Rechecked, certify_declarations},
     curios_common::{Qualifier, Report, Source, digest},
     curios_core::{
         Build, DEFAULT_BUDGET, Declarations, Global, Item, Order, Places, Sharing, method_labels,
@@ -16,8 +15,8 @@ use {
     curios_lower::{PreparedText, prepare_prelude},
     curios_surface::{Anchors, Lowered, RootSource, RootSyntax, SYNTAX, Spelling},
     curios_unit::{
-        Predecessors, Record, Unit, certifying_with_helpers, document_unit,
-        elaborating_with_helpers, framed, packed, recorded,
+        Accepted, Globals, Predecessors, Rechecked, Record, Unit, certify_declarations,
+        certifying_with_helpers, document_unit, elaborating_with_helpers, framed, packed, recorded,
     },
     std::{
         collections::BTreeSet,

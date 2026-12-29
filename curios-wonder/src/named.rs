@@ -21,8 +21,8 @@ use {
     },
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
-        Binds, Build, Certification, Declarations, Declared, Entrypoint, Free, Global, HeadKey,
-        Item, Lexicon, Places, StructDecl, Term, Totality, Unresolved, WitnessKey, WrittenBinder,
+        Binds, Build, Declarations, Declared, Entrypoint, Free, Global, HeadKey, Item, Lexicon,
+        Places, StructDecl, Term, Totality, Unresolved, WitnessKey, WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Concluded, Resolved, Traces},
@@ -36,7 +36,7 @@ use {
         Spellable, Spelling, Spellings, UnitPaths, carrier_former, spell,
     },
     curios_tracing::profile,
-    curios_unit::{Heading, HeadingMember, Unit, heading},
+    curios_unit::{Certification, Heading, HeadingMember, Unit, heading},
     curios_verdict::Verdicts,
     std::{
         cell::RefCell,

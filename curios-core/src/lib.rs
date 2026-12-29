@@ -35,19 +35,14 @@ pub use items::{
 mod item_run;
 pub use item_run::{ArchivedItemRun, ItemRun};
 
-mod read_table;
-pub use read_table::{ArchivedReadTable, ReadEntry, ReadTable};
-
 mod declarations;
 pub use declarations::{
-    ArchivedCertification, ArchivedCertified, ArchivedDeclarations, ArchivedDeclared,
-    ArchivedDefinition, ArchivedDefinitionKind, ArchivedForeign, ArchivedItem, ArchivedNominal,
-    ArchivedNominals, ArchivedParameterField, ArchivedRead, ArchivedReads, ArchivedRecDefinition,
-    ArchivedRecItem, ArchivedTotality, Certification, Certified, Concluded, Declarations, Declared,
-    Definition, DefinitionKind, Entrypoint, Foreign, HeldReads, Item, Made, MadeKind, Nominal,
-    Nominals, ParameterField, Positional, Program, Read, ReadBy, ReadRecord, Reads, RecDefinition,
-    RecItem, Revision, Totality, Unfinished, foreign_type, former_marks, former_spelling,
-    unfinished_of, validate_stored_identities,
+    ArchivedDeclarations, ArchivedDeclared, ArchivedDefinition, ArchivedDefinitionKind,
+    ArchivedForeign, ArchivedItem, ArchivedNominal, ArchivedNominals, ArchivedParameterField,
+    ArchivedRecDefinition, ArchivedRecItem, ArchivedTotality, Declarations, Declared, Definition,
+    DefinitionKind, Entrypoint, Foreign, Item, Made, MadeKind, Nominal, Nominals, ParameterField,
+    Positional, Program, RecDefinition, RecItem, Totality, Unfinished, foreign_type, former_marks,
+    former_spelling, unfinished_of, validate_stored_identities,
 };
 
 mod places;

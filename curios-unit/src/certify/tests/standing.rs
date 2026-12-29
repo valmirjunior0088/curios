@@ -2,15 +2,13 @@
 
 use {
     super::test_support::*,
-    crate::*,
-    curios_common::fill,
-    curios_common::{Candidates, Facet},
-    curios_core::{
-        Certification, Certified, Declarations, Func, Item, ItemRun, Places, Reads, Subterm, Term,
-        Totality,
-    },
+    crate::{certify::read_digest, test_support::*, *},
+    curios_cert::{Error, test_support::*},
+    curios_common::{Candidates, Facet, fill},
+    curios_core::{Declarations, Func, Item, ItemRun, Places, Subterm, Term, Totality},
     std::collections::BTreeSet,
 };
+
 /// A signature read stands through an edit to the body behind it: `identity` returns `7` where it returned its argument, at the type it had, so it is judged and `five`, which typed it and unfolded nothing, is adopted.
 #[test]
 fn a_signature_read_stands_through_an_edit_to_the_body_behind_it() {
@@ -39,12 +37,14 @@ const APPLIED_NAT: &str = "((t: Type) => t)(#NatType)";
 #[test]
 fn a_body_read_falls_with_an_edit_to_the_body() {
     let baseline = written();
-    let certification = doctored(walked(&baseline).certification(), "three", |certified| {
-        Certified {
+    let certification = doctored(
+        walked(&baseline).certification(),
+        &global("three"),
+        |certified| Certified {
             totality: Totality::Partial,
             ..certified
-        }
-    });
+        },
+    );
     let edited = reading_declarations(APPLIED_NAT, "x");
 
     let rechecked = walked_over(&edited, &baseline, &certification);
@@ -87,14 +87,14 @@ fn proving_declarations(proof: &str, written: bool) -> Declarations {
         false => "#{kind = Witness}",
     };
 
-    core_text_module(&fill!(PROVING, mark, proof))
+    read_module(&fill!(PROVING, mark, proof))
 }
 
 /// A record of `declarations` in which `corollary` asked for `lemma`'s body: its reads hold `spare`'s signature, which no judgment of `corollary` reads, so a walk that hands the entry back adopted it.
 fn asking(declarations: &Declarations) -> Certification {
     doctored(
         walked(declarations).certification(),
-        "corollary",
+        &global("corollary"),
         |certified| Certified {
             reads: Reads {
                 signatures: BTreeSet::from([global("lemma"), global("spare")]),
@@ -180,15 +180,17 @@ fn a_declaration_to_judge_takes_a_stores_verdict_where_every_part_it_read_stands
 /// A cabinet's verdict whose reads moved is passed over: the record of `five` says it unfolded `alias`, which is respelled as an application that reduces to `Nat`, so `five`, written back, is judged and files its own reads, as a walk over every declaration does.
 #[test]
 fn a_stores_verdict_that_read_a_part_since_moved_is_passed_over() {
-    let unfolding = doctored(walked(&written()).certification(), "five", |certified| {
-        Certified {
+    let unfolding = doctored(
+        walked(&written()).certification(),
+        &global("five"),
+        |certified| Certified {
             reads: Reads {
                 signatures: BTreeSet::from([global("identity")]),
                 bodies: BTreeSet::from([global("alias")]),
             },
             ..certified
-        }
-    });
+        },
+    );
     let store = Shelf::filed(&written(), &unfolding);
     let baseline = edited_five();
     let certification = walked(&baseline).certification().clone();
@@ -219,7 +221,7 @@ fn a_stores_verdict_that_compared_two_recursions_is_passed_over_where_a_sibling_
     let recursions = |zero: &str| fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero);
     let module = |zero: &str| {
         let recursions = recursions(zero);
-        core_text_module(&fill!(
+        read_module(&fill!(
             "${recursions}${ONE_FUNCTION}",
             recursions,
             ONE_FUNCTION
@@ -228,7 +230,7 @@ fn a_stores_verdict_that_compared_two_recursions_is_passed_over_where_a_sibling_
     let filed = module("0");
     let store = Shelf::filed(&filed, walked(&filed).certification());
     let refused = |zero: &str| {
-        let baseline = core_text_module(&recursions(zero));
+        let baseline = read_module(&recursions(zero));
         let certification = walked(&baseline).certification().clone();
         let now = module(zero);
         let place = Places::of(&now)
@@ -256,12 +258,16 @@ fn a_stores_verdict_that_compared_two_recursions_is_passed_over_where_a_sibling_
 /// A cabinet's verdict that read a name nothing in scope holds is passed over: no part of that name can be held to what the record read, so `five`, written back, is judged as a walk with no cabinet judges it.
 #[test]
 fn a_stores_verdict_that_read_a_name_nothing_holds_is_passed_over() {
-    let naming = doctored(walked(&written()).certification(), "five", |certified| {
-        let mut reads = certified.reads.clone();
-        reads.signatures.insert(global("ghost"));
+    let naming = doctored(
+        walked(&written()).certification(),
+        &global("five"),
+        |certified| {
+            let mut reads = certified.reads.clone();
+            reads.signatures.insert(global("ghost"));
 
-        Certified { reads, ..certified }
-    });
+            Certified { reads, ..certified }
+        },
+    );
     let store = Shelf::filed(&written(), &naming);
     let baseline = edited_five();
     let certification = walked(&baseline).certification().clone();
@@ -293,7 +299,7 @@ def /D: (x: /G) -> /G =
 
 /// [`VALUE_SORTS`]' module at `h_body`, `h` and `g`.
 fn value_sort_declarations(h_body: &str, h: &str, g: &str) -> Declarations {
-    core_text_module(&fill!(VALUE_SORTS, h_body, h, g))
+    read_module(&fill!(VALUE_SORTS, h_body, h, g))
 }
 
 /// `${name} : Type 5 = ${body}`, stating the sort `${sort}` its value inhabits.
@@ -372,7 +378,7 @@ fn a_reader_of_a_moved_value_sort_is_judged_again() {
 fn a_read_of_a_members_body_digests_its_whole_recursion() {
     let digest = |text: &str, body: bool| {
         read_digest(
-            &already_judged(&core_text_module(text)).globals(),
+            &already_judged(&read_module(text)).globals(),
             &global("f2"),
             body,
         )
@@ -421,7 +427,7 @@ def /${sibling}: (n: #NatType) -> #NatType =
     };
     let digest = |sibling: &str| {
         read_digest(
-            &already_judged(&core_text_module(&recursion(sibling))).globals(),
+            &already_judged(&read_module(&recursion(sibling))).globals(),
             &global("f"),
             true,
         )
@@ -431,7 +437,7 @@ def /${sibling}: (n: #NatType) -> #NatType =
     assert_ne!(digest("g"), digest("h"));
 }
 
-/// The sort the walk states a definition's value inhabits ([`Answered::definitions`]), where it states one.
+/// The sort the walk states a definition's value inhabits ([`AsAccepted::definitions`]), where it states one.
 fn stated_value_sort(rechecked: &Rechecked<Declarations>, name: &str) -> Option<Term> {
     let place = Places::of(rechecked.declarations())
         .place(&global(name))
@@ -483,7 +489,7 @@ fn a_later_walk_states_an_alias_the_sort_its_value_inhabits() {
     let record = walked(&honest).certification().clone();
     let stated = walked(&honest).declarations().clone();
     let scope = AlreadyJudged::with(&stated, &record);
-    let later = text_certified_over(A_LATER_ALIAS, &scope.globals());
+    let later = certified(&read_module(A_LATER_ALIAS), &scope.globals());
 
     assert_eq!(later.refusals(), Vec::new());
     assert_eq!(stated_value_sort(&later, "M"), Some(type_at(5)));
@@ -517,25 +523,27 @@ def /reader: #NatType =
 fn a_record_is_taken_at_a_budget_that_would_not_judge_its_item() {
     const SHORT: u64 = 20_000;
 
-    let filed = core_text_module(A_TYPE_COSTLY_TO_READ);
-    let record = doctored(walked(&filed).certification(), "slow", |certified| {
-        Certified {
+    let filed = read_module(A_TYPE_COSTLY_TO_READ);
+    let record = doctored(
+        walked(&filed).certification(),
+        &global("slow"),
+        |certified| Certified {
             totality: Totality::Partial,
             ..certified
-        }
-    });
+        },
+    );
     let shelf = Shelf::filed(&filed, &record);
     let baseline = written();
     let certification = walked(&baseline).certification().clone();
-    let read = core_text_module(&fill!(
+    let read = read_module(&fill!(
         "${costly}${reader}",
         costly = A_TYPE_COSTLY_TO_READ,
         reader = ITS_READER
     ));
     let walk = |store| {
-        crate::test_support::Put {
+        Walks {
             budget: SHORT,
-            ..put()
+            ..walks()
         }
         .over(&read, &baseline, &certification, store)
     };
@@ -577,14 +585,14 @@ def /reader: #NatType =
 
 /// [`HOLDING`]'s module at `held` and `reader`.
 fn holding_declarations(held: &str, reader: &str) -> Declarations {
-    core_text_module(&fill!(HOLDING, held, reader))
+    read_module(&fill!(HOLDING, held, reader))
 }
 
 /// What stating a taken item again read and recorded is no later judgment's: `held`, edited and written back, is taken from a cabinet's record, the mark with it, and `reader`, judged next, files what a walk with no cabinet files of it.
 #[test]
 fn what_stating_a_taken_item_reads_is_filed_under_no_later_item() {
     let first = walked(&holding_declarations("3", "5"));
-    let marked = doctored(first.certification(), "held", |certified| {
+    let marked = doctored(first.certification(), &global("held"), |certified| {
         let mut reads = certified.reads.clone();
         reads.signatures.insert(global("spare"));
         Certified { reads, ..certified }
@@ -615,20 +623,20 @@ fn what_stating_a_taken_item_reads_is_filed_under_no_later_item() {
 /// A group is found in a cabinet by all its walk stated of it, its proofs among it, and is taken so at whatever budget: each here is under a third of what judging the group costs. The same group arriving with no member stated a proof is another item, which no record is of, so nothing is taken on what a module says of itself: it is judged, and refused for the budget.
 #[test]
 fn a_group_is_taken_from_a_store_as_its_walk_stated_it_and_no_other_way() {
-    let module = core_text_module(A_PROOF_BESIDE_A_COSTLY_MEMBER);
-    let filed = crate::test_support::Put {
+    let module = read_module(A_PROOF_BESIDE_A_COSTLY_MEMBER);
+    let filed = Walks {
         budget: 4 * BUDGET,
-        ..put()
+        ..walks()
     }
-    .module(&module, None);
+    .module(&module);
     assert_eq!(filed.refusals(), Vec::new());
     let stated = filed.declarations();
     let store = Shelf::filed(stated, filed.certification());
-    let baseline = walked(&core_text_module("def /five: #NatType = 5;"));
+    let baseline = walked(&read_module("def /five: #NatType = 5;"));
 
     for budget in (0..8).map(|doubling| 250 << doubling) {
         let walk = |module: &Declarations| {
-            crate::test_support::Put { budget, ..put() }.over(
+            Walks { budget, ..walks() }.over(
                 module,
                 baseline.declarations(),
                 baseline.certification(),
@@ -663,7 +671,7 @@ def /kept: (h: /Shown) -> #NatType =
 /// What a certifier stated of an item stands while what it read does. A cabinet holds `kept` judged where `Shown` is a proposition, `h` a proof. Handed so over a baseline where `Shown` is `Nat`, `kept` is judged and `h` is no proof; with `Shown` a proposition again, `h` is one.
 #[test]
 fn a_stored_mark_stands_only_while_what_it_was_read_off_does() {
-    let module = |sort: &str, shown: &str| walked(&core_text_module(&fill!(SHOWN, sort, shown)));
+    let module = |sort: &str, shown: &str| walked(&read_module(&fill!(SHOWN, sort, shown)));
     let proposition = module("Prop", "#{node = InductType} /Vouched()");
     let data = module("Type", "#NatType");
     let shelf = Shelf::filed(proposition.declarations(), proposition.certification());
@@ -695,4 +703,95 @@ fn a_stored_mark_stands_only_while_what_it_was_read_off_does() {
     let arrived = replaced(&baseline, "kept", stated("kept"));
     assert_eq!(binds(&arrived), [false]);
     assert_eq!(binds(&replaced(&arrived, "Shown", stated("Shown"))), [true]);
+}
+
+/// `/f(k: Nat) -> ${answer}`, which only calls itself, stating `inhabitant`.
+fn a_loop_stating(answer: &str, inhabitant: &str) -> String {
+    fill!(
+        r#"
+#{rec = /f, inhabitant = ${inhabitant}}
+def /f: (k: #NatType) -> ${answer} =
+    (k: #NatType) => /f(k);
+"#,
+        answer,
+        inhabitant
+    )
+}
+
+/// What an error is held to.
+type Refused<'a> = &'a dyn Fn(&Error) -> bool;
+
+/// A name nothing has declared where it is read: the member's own, one after it, or a definition after the recursion.
+fn names(name: &str) -> impl Fn(&Error) -> bool {
+    move |error| matches!(error, Error::Undeclared(named) if *named == global(name))
+}
+
+/// An inhabitant names `/base`, and an edit takes `/base` away or puts it at another type; and one is itself what an edit moves, to `/later` among others, which stands after the loop and is in the baseline too. The rest of the loop's text stands, and its verdict over the baseline stands with it only where a value is still stated.
+#[test]
+fn an_inhabitant_is_typed_again_where_it_or_what_it_names_has_changed() {
+    let base = |type_: &str, body: &str| {
+        fill!(
+            "def /base: (k: #NatType) -> ${type_} = (k: #NatType) => ${body};",
+            type_,
+            body
+        )
+    };
+    let baseline = versioned(read_module(&fill!(
+        "${base}\n${f}\ndef /later: (k: #NatType) -> #NatType = (k: #NatType) => 0;",
+        base = base("#NatType", "0"),
+        f = a_loop_stating("#NatType", "() => /base")
+    )));
+    let certification = walked(&baseline).certification().clone();
+    let undeclared = names("base");
+    let later = names("later");
+
+    for (told, replaced_name, item, name, refused) in [
+        ("another body", "base", base("#NatType", "1"), "base", None),
+        (
+            "another type",
+            "base",
+            base("#BoolType", "true"),
+            "base",
+            Some((&|error: &Error| matches!(error, Error::Mismatch { .. })) as Refused<'_>),
+        ),
+        (
+            "another name",
+            "base",
+            "def /other: (k: #NatType) -> #NatType = (k: #NatType) => 0;".to_string(),
+            "other",
+            Some(&undeclared as Refused<'_>),
+        ),
+        (
+            "another inhabitant",
+            "f",
+            a_loop_stating("#NatType", "() => (k: #NatType) => 0"),
+            "f",
+            None,
+        ),
+        (
+            "a definition after it",
+            "f",
+            a_loop_stating("#NatType", "() => /later"),
+            "f",
+            Some(&later),
+        ),
+        (
+            "an inhabitant that is none",
+            "f",
+            a_loop_stating("#NatType", "() => (k: #NatType) => true"),
+            "f",
+            Some(&|error: &Error| matches!(error, Error::Mismatch { .. })),
+        ),
+    ] {
+        let edited = replaced(&baseline, replaced_name, declared_item(&item, name));
+        let rechecked = walked_over(&edited, &baseline, &certification);
+        match refused {
+            None => assert_eq!(rechecked.refusals(), Vec::new(), "{told}"),
+            Some(refused) => assert!(
+                refuses(rechecked.refusals(), Some("f"), refused),
+                "{told}: {:?}",
+                rechecked.refusals()
+            ),
+        }
+    }
 }

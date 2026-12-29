@@ -1,34 +1,69 @@
-//! What another crate's suite reads of the certifier and no judgment does: its errors by name, which the soundness board's records name a refusal by, a walk with its memos off, what a walk concluded of a program it refused, and the one door a candidate is put to the certifier through ([`Put`]).
+//! What another crate's suite reads of the certifier and no judgment does: its errors by name, which the soundness board's records name a refusal by, a certifier that remembers nothing, and the one door this crate's suites put a candidate through ([`Put`]).
 //!
 //! Behind the `test-support` feature, so no build that ships holds it, and compiled for this crate's own tests.
 
 use {
-    crate::{
-        Certifier, Error, Filed, Globals, Making, Rechecked, Refusal, certify_declarations,
-        check_rec_group,
-        recheck::{
-            Alongside, CertifiedBaseline, Changed, Visiting, refusals_from, verdicts_visiting,
-        },
-    },
-    curios_common::{Candidates, Digest, Facet, fill, grown},
+    crate::{Certifier, Environment, Error, Making, Recheck, Refusal, check_rec_group},
+    curios_common::{Qualifier, fill},
     curios_core::{
-        Build, Certification, Declarations, Entry, Entrypoint, Free, Global, Item, Places, Program,
-        Recursion, Subterm, Term, Totality, UniverseContext, Universes,
+        Build, Declarations, Entry, Entrypoint, Free, Global, Item, Recursion, Subterm, Term,
+        Totality, UniverseContext, Universes, Variance,
     },
     curios_surface::{CoreFile, FormScope, ReadError, SYNTAX, SyntaxRegistry, to_core, to_core_at},
-    std::collections::BTreeSet,
 };
 
-/// What a candidate is put to the certifier under: the forms its text is read against, the units in scope, the registry its text names the compiler's declarations through, and the budget each judgment is restored to.
-///
-/// **One door for every attack on Core.** The soundness board puts a ticket's module through here and this crate's suites put theirs, so a ticket's record and a test's text are two ways of writing one candidate for one walk: what the board says of a ticket is what a suite would say of its text.
+/// What a candidate is put to the certifier under: the module in scope, the registry its text names the compiler's declarations through, and the budget each judgment is restored to.
 pub struct Put<'a> {
-    /// What a text's forms are made against, where it is read over units in scope.
-    pub scope: Option<&'a FormScope>,
-    /// The units in scope, read where they stand; none where nothing is in scope.
-    pub globals: Option<&'a Globals<'a>>,
+    /// The module judged before the candidate, whose names it reads: `None` where nothing is in scope.
+    pub scope: Option<&'a Declarations>,
     pub syntax: SyntaxRegistry,
     pub budget: u64,
+}
+
+/// What a walk from nothing left of a module put to it: every refusal, the module as the certifier states it where there is none, and the verdict on each name, a refused item's among them.
+pub struct Answered {
+    recheck: Recheck,
+    /// The module as stated, where the walk refused nothing of its items.
+    stated: Option<Declarations>,
+    refusals: Vec<Refusal>,
+}
+
+impl Answered {
+    /// Every refusal: none where the module and its closing term are accepted.
+    pub fn refusals(&self) -> &[Refusal] {
+        &self.refusals
+    }
+
+    /// [`Answered::refusals`], kept.
+    pub fn into_refusals(self) -> Vec<Refusal> {
+        self.refusals
+    }
+
+    /// The module as the walk stated it.
+    ///
+    /// # Panics
+    ///
+    /// Where the walk refused an item of it.
+    pub fn declarations(&self) -> &Declarations {
+        self.stated
+            .as_ref()
+            .unwrap_or_else(|| panic!("the walk refused the module: {:?}", self.refusals))
+    }
+
+    /// The verdict on `name`, where its item was judged, refused or not.
+    pub fn totality(&self, name: &Global) -> Option<Totality> {
+        Some(self.recheck.signature(name)?.totality)
+    }
+
+    /// The variance vector the walk computed for the registry entry `name`, where it accepted one.
+    pub fn variances(&self, name: &Global) -> Option<&[Variance]> {
+        self.recheck.signature(name)?.variances
+    }
+
+    /// Whether judging the item that declares `name` withdrew a refused arm.
+    pub fn withdrew(&self, name: &Global) -> bool {
+        self.recheck.withdrew(name)
+    }
 }
 
 /// Why a text put to the certifier wrote no module for it to walk.
@@ -41,26 +76,17 @@ pub enum Unread {
 }
 
 impl Put<'_> {
-    /// `read` handed what a text's forms are made against: [`Put::scope`], or an empty scope of [`Put::syntax`] where nothing is in scope.
-    fn over_scope<R>(&self, read: impl FnOnce(&FormScope) -> R) -> R {
-        match self.scope {
-            Some(scope) => read(scope),
-            None => read(&FormScope::over(self.syntax, [])),
-        }
-    }
-
-    /// What `text` writes, Curios/Core read against [`Put::scope`]: the module, and the term it closes with where it closes with one.
+    /// What `text` writes, Curios/Core read with nothing in scope: the module, and the term it closes with where it closes with one.
     pub fn read(&self, text: &str) -> Result<(Declarations, Option<Entrypoint>), Unread> {
         let file = text
             .parse::<CoreFile>()
             .map_err(|error| Unread::Text(error.format()))?;
 
-        self.over_scope(|scope| to_core(&file, scope))
-            .map_err(Unread::Read)
+        to_core(&file, &FormScope::over(self.syntax, [])).map_err(Unread::Read)
     }
 
     /// What the walk says of `text` put as a proof of `False`: Curios/Core closing with a term put at the `False` the registry names, which the text states no other type for, by the reader's rule ([`to_core_at`]).
-    pub fn core_text(&self, text: &str) -> Result<Rechecked<Declarations>, Unread> {
+    pub fn core_text(&self, text: &str) -> Result<Answered, Unread> {
         let file = text
             .parse::<CoreFile>()
             .map_err(|error| Unread::Text(error.format()))?;
@@ -68,84 +94,61 @@ impl Put<'_> {
             Global::Authored(self.syntax.proof.false_type.qualifier()),
             Universes::default(),
         );
-        let (declarations, entry) = self
-            .over_scope(|scope| to_core_at(&file, scope, &empty, &self.syntax))
-            .map_err(Unread::Read)?;
+        let scope = FormScope::over(self.syntax, []);
+        let (declarations, entry) =
+            to_core_at(&file, &scope, &empty, &self.syntax).map_err(Unread::Read)?;
         let entry =
             entry.ok_or_else(|| Unread::Text("the text closes with no term to put".to_string()))?;
 
         Ok(self.module(&declarations, Some(&entry)))
     }
 
-    /// What the walk says of `declarations`, and of `entry` where the module closes with one: the walk a compilation certifies a unit or a program by, answered as the module it accepted, its closing term checked among it.
-    pub fn module(
+    /// What the walk says of `declarations`, and of `entry` where the module closes with one.
+    pub fn module(&self, declarations: &Declarations, entry: Option<&Entrypoint>) -> Answered {
+        self.made(declarations, entry, Making::within(self.budget))
+    }
+
+    /// [`Put::module`], each judgment made as `making` says.
+    pub fn made(
         &self,
         declarations: &Declarations,
         entry: Option<&Entrypoint>,
-    ) -> Rechecked<Declarations> {
-        self.under(|globals| {
-            refusals_from(
-                Making::within(self.budget),
-                declarations,
-                entry,
-                globals,
-                None,
-                Alongside::default(),
-            )
-            .0
-            .module()
-        })
-    }
-
-    /// [`Put::module`] over `baseline` as `certification` records it, taking what it can from what `store` holds: the walk a recompilation certifies a unit by.
-    pub fn over(
-        &self,
-        declarations: &Declarations,
-        baseline: &Declarations,
-        certification: &Certification,
-        store: Option<&dyn Candidates>,
-    ) -> Rechecked<Declarations> {
-        let (places, now) = (Places::of(baseline), Places::of(declarations));
-        let baseline = Filed {
-            declarations: baseline,
-            places: &places,
-            certification,
+        making: Making<'_>,
+    ) -> Answered {
+        let mut recheck = Recheck::default();
+        if let Some(scope) = self.scope {
+            recheck
+                .judge(scope, making)
+                .unwrap_or_else(|refused| panic!("a scope is accepted: {refused:?}"));
+        }
+        let (stated, mut refusals) = match recheck.judge(declarations, making) {
+            Ok(stated) => (Some(stated), Vec::new()),
+            Err(refused) => (None, refused),
         };
-        let records = store.map(|store| |item: &Digest| store.candidates(Facet::Judgment, item));
+        if let Some(Err(refused)) = entry.map(|entry| recheck.close(entry, making)) {
+            refusals.extend(refused);
+        }
 
-        self.under(|globals| {
-            certify_declarations(
-                declarations,
-                self.budget,
-                None,
-                globals,
-                Some(CertifiedBaseline {
-                    baseline,
-                    places: &now,
-                }),
-                Alongside {
-                    records: &records
-                        .iter()
-                        .map(|records| records as _)
-                        .collect::<Vec<_>>(),
-                    settling: None,
-                },
-            )
-            .0
-        })
+        Answered {
+            recheck,
+            stated,
+            refusals,
+        }
     }
+}
 
-    /// `walk` run over the units in scope.
-    fn under<R>(&self, walk: impl FnOnce(&Globals) -> R) -> R {
-        match self.globals {
-            Some(globals) => walk(globals),
-            None => walk(&Globals::default()),
+impl Making<'static> {
+    /// Each judgment within `budget`, by a certifier that remembers nothing ([`Certifier::forgetful`]).
+    pub fn forgetful(budget: u64) -> Self {
+        Self {
+            certifier: &|budget, lent| Certifier::over(budget, lent).forgetful(),
+            ..Self::within(budget)
         }
     }
 }
 
 /// What `text` writes, Curios/Core read with nothing in scope, panicking where it does not read.
-fn read_alone(text: &str) -> (Declarations, Option<Entrypoint>) {
+pub fn read_alone(text: &str) -> (Declarations, Option<Entrypoint>) {
     let file = text
         .parse::<CoreFile>()
         .unwrap_or_else(|error| panic!("{}", error.format()));
@@ -377,69 +380,46 @@ pub fn doubled(node: &str, base: &str, depth: usize, keys: usize) -> String {
     })
 }
 
-/// Every refusal a walk over `program` reached, beside what it concluded of each definition, which a walk that refused anything files nowhere ([`Rechecked::Refused`]): where a suite reads the verdict on a recursion of a program refused for reaching it.
-pub fn concluded<'s>(
-    program: &Program,
-    budget: u64,
-    globals: &'s Globals<'s>,
-) -> (Vec<Refusal>, Certification) {
-    refusals_from(
-        Making::within(budget),
-        &program.declarations,
-        Some(&program.entrypoint),
-        globals,
-        None,
-        Alongside::default(),
-    )
-    .0
-    .concluded()
-}
+/// `Q(0)`, a proposition, in a group of `P(n) = Q(0)`, `lemma(n) : P(n)`, a proof whose type only a sibling's unfolding shows to be one, and `pad`, which costs twenty thousand of `count`'s unfoldings to judge.
+pub const A_PROOF_BESIDE_A_COSTLY_MEMBER: &str = r#"
+induct /Q: (i: #NatType) -> pub Prop
+| q(): (0)
+end
 
-/// The certifier's verdicts on the items of `declarations` at `chosen` alone, with its evaluation memos on or off (`memoized`), every other item standing on `baseline`'s record of it as a walk over a baseline leaves what it does not visit: a whole unit's walk made a share at a time, each share judged in the environment the whole walk gives it. An item outside the share that read one refused here is not kept over it, which says nothing of the share and is left out.
-///
-/// For `curios-prelude`'s `memo_parity_in`, which puts the prelude to the certifier both ways, a share to a test.
-pub fn refusals_of_chosen<'s>(
-    declarations: &Declarations,
-    chosen: &BTreeSet<usize>,
-    memoized: bool,
-    budget: u64,
-    globals: &'s Globals<'s>,
-    (baseline, places): (Filed<'s>, &'s Places),
-) -> Vec<Refusal> {
-    let changed = Changed {
-        items: chosen.clone(),
-        lost: Vec::new(),
-        visited: curios_core::Visited::of(chosen.clone()),
-    };
-    let making = match memoized {
-        true => Making::within(budget),
-        false => Making::forgetful(budget),
-    };
-    let over = CertifiedBaseline { baseline, places };
-    let visiting = Visiting {
-        changed: Some(changed),
-        ..Visiting::default()
-    };
+induct /Seven: (i: #NatType) -> pub Prop
+| seven(): (7)
+end
 
-    grown(|| {
-        verdicts_visiting(
-            making,
-            declarations,
-            None,
-            globals,
-            Some(over),
-            Alongside::default(),
-            visiting,
-        )
-    })
-    .0
-    .module()
-    .into_refusals()
-    .into_iter()
-    .filter(|refusal| {
-        let place = refusal.name.and_then(|name| places.place(&name));
+#{rec = /count}
+def /count: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 7 | k + 1 => /count(k) end;
 
-        place.is_none_or(|place| chosen.contains(&place.item()))
-    })
-    .collect()
+#{rec = /P}
+def /P: (n: #NatType) -> Prop =
+    (n: #NatType) => #{node = InductType} /Q()(0);
+#{rec = /P}
+def /lemma: (n: #NatType) -> /P(n) =
+    (n: #NatType) => #{node = Variant} /Q/q();
+#{rec = /P}
+def /pad: #{node = InductType} /Seven()(/count(20000)) =
+    #{node = Variant} /Seven/seven();
+"#;
+
+/// Which of the members of the group declaring `symbol` the walk states proofs.
+pub fn member_proofs(declarations: &Declarations, symbol: &str) -> Vec<bool> {
+    declarations
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Rec(rec)
+                if rec
+                    .exports()
+                    .iter()
+                    .any(|member| member.name == Global::Authored(Qualifier::from([symbol]))) =>
+            {
+                Some(rec.exports().iter().map(|member| member.proof).collect())
+            }
+            _ => None,
+        })
+        .expect("the module holds the group")
 }

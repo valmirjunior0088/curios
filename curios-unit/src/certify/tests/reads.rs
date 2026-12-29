@@ -1,10 +1,8 @@
 //! What each judged definition's record says it read of other items.
 
 use {
-    super::test_support::*,
-    curios_common::Qualifier,
-    curios_core::{Global, Reads},
-    std::collections::BTreeSet,
+    super::test_support::*, crate::*, curios_cert::test_support::*, curios_common::Qualifier,
+    curios_core::Global, std::collections::BTreeSet,
 };
 
 /// `alias : Type = Nat`, `three : alias = 3`, `identity : (Nat) -> Nat = (x) => x`, `five : Nat = identity(5)`, and `four : Nat = 4`.
@@ -28,7 +26,7 @@ def /four: #NatType =
 /// A definition's record holds what judging it read, of the kind it read, and nothing another judgment did. `five` applies `identity`, which types the head — its signature — and unfolds nothing. `three`'s declared type is `alias`, which is typed as written, so `alias`'s signature is read, and checking `3` against it unfolds it, so its body is read too. `four` names nothing, and `alias` reads nothing of its own.
 #[test]
 fn a_definition_reads_the_signature_it_types_and_the_body_it_unfolds() {
-    let rechecked = text_certified(READING);
+    let rechecked = certified(&read_module(READING), &Globals::default());
     assert_eq!(rechecked.refusals(), Vec::new());
     let reads = |symbol: &str| {
         rechecked
@@ -88,7 +86,7 @@ end
 /// A registry entry is accepted as part of its item's judgment, so each name the item declares, a former or a constructor, holds what accepting the entry read beside what typing the item did: checking the index target `3` against `alias` unfolds it.
 #[test]
 fn each_name_of_a_family_holds_what_accepting_its_entry_read() {
-    let rechecked = text_certified(COUNTING);
+    let rechecked = certified(&read_module(COUNTING), &Globals::default());
     assert_eq!(rechecked.refusals(), Vec::new());
 
     for name in [
@@ -110,12 +108,15 @@ fn each_name_of_a_family_holds_what_accepting_its_entry_read() {
 /// A record holds what its item read of other items, and nothing of itself: `W`'s one constructor holds a `W`, so typing its payload reads `W`'s own entry, which is no read, the item being judged again whenever it changes.
 #[test]
 fn a_record_holds_no_read_of_its_own_item() {
-    let rechecked = text_certified(
-        r#"
+    let rechecked = certified(
+        &read_module(
+            r#"
 induct /W: pub Type
 | sup(w: #{node = InductType} /W())
 end
 "#,
+        ),
+        &Globals::default(),
     );
     assert_eq!(rechecked.refusals(), Vec::new());
     let w = global("W");

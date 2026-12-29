@@ -2,10 +2,11 @@
 
 use {
     crate::{Measure, read},
-    curios_cert::{Alongside, Error, certify_declarations},
+    curios_cert::Error,
     curios_core::{DEFAULT_BUDGET, Global, Item, Polarity, Term, Variance},
     curios_prelude::{test_support::*, with_prelude},
     curios_surface::{Faithful, FaithfulUniverse, SYNTAX},
+    curios_unit::{Alongside, certify_declarations},
     std::collections::BTreeMap,
 };
 
@@ -40,7 +41,7 @@ fn class(error: &Error) -> String {
     }
 }
 
-/// Every item the certifier refuses across the whole fixed prelude, by class: the inventory beside the build's own walk, which panics on the first refusal. A walk that stopped at the first refusal would say nothing of what lies past it; this one walks to the end with each verdict independent of the others (`curios_cert::certify_declarations`), each root against the roots before it, the environment it was elaborated in, so the classes are counted rather than met one build at a time.
+/// Every item the certifier refuses across the whole fixed prelude, by class: the inventory beside the build's own walk, which panics on the first refusal. A walk that stopped at the first refusal would say nothing of what lies past it; this one walks to the end with each verdict independent of the others (`curios_unit::certify_declarations`), each root against the roots before it, the environment it was elaborated in, so the classes are counted rather than met one build at a time.
 ///
 /// The restored image is the subject, named directly: a compiled module carries only its own items, so no program reaches the standard library by compiling. An abort rather than a tally is a finding: nothing here is wrapped in a catch, a certifier that aborts being one to fix.
 ///

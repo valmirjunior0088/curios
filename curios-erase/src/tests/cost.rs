@@ -4,7 +4,7 @@ use {
     crate::eraser::test_support::*,
     crate::test_support::*,
     crate::*,
-    curios_cert::{Alongside, Certifier, Globals, certify_declarations},
+    curios_cert::Certifier,
     curios_common::{Plicity, grown},
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
@@ -37,20 +37,10 @@ fn chain_cost(
     .declarations;
     // On a grown stack, as every entry point erases: a chain this deep is walked a frame a level.
     grown(|| {
-        let globals = Globals::default();
-        let (rechecked, lender) = certify_declarations(
-            &unit,
-            DEFAULT_BUDGET,
-            None,
-            &globals,
-            None,
-            Alongside::default(),
-        );
-        let accepted = accepted(rechecked);
-        let places = curios_core::Places::of(accepted.as_declarations());
-        let noting = Noting::over(&lender);
+        let judged = Judged::unit(&unit);
+        let noting = Noting::over(judged.environment());
         Certifier::over(DEFAULT_BUDGET, &noting).read(|reader| {
-            erase_through((reader, &noting), &accepted.filed(&places)).expect("the unit erases");
+            erase_through((reader, &noting), &judged).expect("the unit erases");
 
             reader.consumed().units()
         })
@@ -213,17 +203,9 @@ fn erasure_answers_a_doubling_term_in_its_own_size() {
 #[test]
 fn an_erasure_out_of_budget_is_refused_in_erasures_words() {
     let unit = module(Vec::new(), nat_lit(0)).declarations;
-    let globals = Globals::default();
-    let (_, lender) = certify_declarations(
-        &unit,
-        DEFAULT_BUDGET,
-        None,
-        &globals,
-        None,
-        Alongside::default(),
-    );
+    let judged = Judged::unit(&unit);
     let sum = curios_core::Term::intrinsic(curios_core::Intrinsic::nat_add(nat_lit(2), nat_lit(3)));
-    let error = Certifier::over(DEFAULT_BUDGET, &lender).read(|reader| {
+    let error = Certifier::over(DEFAULT_BUDGET, judged.environment()).read(|reader| {
         // The whole budget spent, as a reading that ran out of it leaves it.
         reader.restore_budget();
         reader

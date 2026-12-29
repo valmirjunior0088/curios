@@ -2,12 +2,10 @@
 
 use {
     super::test_support::*,
-    crate::{test_support::refusals_of_chosen, *},
+    crate::{test_support::*, *},
+    curios_cert::{Error, Refusal, test_support::*},
     curios_common::fill,
-    curios_core::{
-        Abroad, Applications, Certification, Certified, Declarations, Func, Item, Places, Reads,
-        Subterm, Totality,
-    },
+    curios_core::{Abroad, Applications, Declarations, Func, Item, Places, Subterm, Totality},
 };
 
 /// A share of a unit walked alone judges the items it is handed and only those, every other item standing on the baseline's record of it: `identity` returning a type where a `Nat` is due is refused where the share holds it, with the memos on and off alike, and stands on the record where the share holds only `five`, which reads it. What `curios-prelude`'s memo parity puts the prelude to the certifier by, a share to a test.
@@ -126,7 +124,7 @@ fn a_declaration_whose_read_moved_past_it_is_judged_again() {
 
     for (after, unbound) in [("five", vec![Some(global("five"))]), ("alias", Vec::new())] {
         let edited = relocated(after);
-        let whole = fixture_certified(&edited, BUDGET, &Globals::default());
+        let whole = certified(&edited, &Globals::default());
         assert_eq!(refused(whole), unbound, "every declaration, after {after}");
         let over = walked_over(&edited, &baseline, &certification);
         assert_eq!(refused(over), unbound, "over the baseline, after {after}");
@@ -136,37 +134,26 @@ fn a_declaration_whose_read_moved_past_it_is_judged_again() {
 /// A declaration a recompile writes under a name a unit in scope declares is refused for the name over a baseline, as over every declaration, though the unit in scope is the one the baseline's walk read: `three` respelled as the environment's `shadowed`, the baseline's other declarations shared.
 #[test]
 fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
-    let environment = already_judged(&judged_environment());
+    let environment = already_judged(&read_module(
+        "def /shadowed: #NatType =
+    0;
+",
+    ));
     let mut globals = environment.globals();
     globals.standing(&[false], &[false]);
     let baseline = versioned(written());
-    let certification = fixture_certified(&baseline, BUDGET, &globals)
-        .certification()
-        .clone();
+    let certification = certified(&baseline, &globals).certification().clone();
     let edited = replaced(
         &baseline,
         "three",
         declared_item("def /shadowed: #NatType = 3;", "shadowed"),
     );
-    let (places, now) = (Places::of(&baseline), Places::of(&edited));
 
-    let rechecked = super::refusals_from(
-        Making::within(BUDGET),
-        &edited,
-        None,
-        &globals,
-        Some(super::CertifiedBaseline {
-            baseline: Filed {
-                declarations: &baseline,
-                places: &places,
-                certification: &certification,
-            },
-            places: &now,
-        }),
-        super::Alongside::default(),
-    )
-    .0
-    .module();
+    let rechecked = Walks {
+        globals: Some(&globals),
+        ..walks()
+    }
+    .over(&edited, &baseline, &certification, None);
 
     assert!(
         matches!(
@@ -196,7 +183,7 @@ def /user: #{level = v} Type =
 #[test]
 fn a_schemes_constraint_strengthened_reaches_the_declaration_that_instantiated_it() {
     let scheme = |offset: usize| fill!(SCHEME, offset);
-    let baseline = versioned(core_text_module(&fill!(
+    let baseline = versioned(read_module(&fill!(
         "${scheme}${USER}",
         scheme = scheme(1),
         USER
@@ -261,7 +248,7 @@ fn an_entry_the_walk_does_not_visit_is_undeclared_before_its_place() {
                 true => fill!("${declared}\n\n${E}\n", declared, E),
                 false => fill!("${E}\n\n${declared}\n", E, declared),
             };
-            let baseline = versioned(core_text_module(&text));
+            let baseline = versioned(read_module(&text));
             let certification = walked(&baseline).certification().clone();
             let edited = replaced(
                 &baseline,
@@ -321,7 +308,7 @@ fn chained_declarations(partial: bool) -> Declarations {
         false => "def /base: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     };
 
-    core_text_module(&fill!(CHAINED, base))
+    read_module(&fill!(CHAINED, base))
 }
 
 /// A verdict that moves reaches what read it through a declaration whose terms stand: `base`, made a recursion that does not descend, is judged and comes out `Unfounded`, `middle`, which read its signature, is judged and comes out partial, and so does `top`, which read `middle` alone and whose terms are the baseline's. `apart` reads nothing that moved and keeps the baseline's verdict.
@@ -355,12 +342,14 @@ fn a_verdict_that_moves_reaches_what_read_it_through_a_declaration_whose_terms_s
 #[test]
 fn an_adopted_verdict_is_the_baselines_partiality_included() {
     let baseline = written();
-    let certification = doctored(walked(&baseline).certification(), "five", |certified| {
-        Certified {
+    let certification = doctored(
+        walked(&baseline).certification(),
+        &global("five"),
+        |certified| Certified {
             totality: Totality::Partial,
             ..certified
-        }
-    });
+        },
+    );
 
     let rechecked = walked_over(&baseline, &baseline, &certification);
 
@@ -388,7 +377,7 @@ def /loop: #{node = InductType} /Absurd() =
 /// The input is forged, and answers for every name the unit holds, `Absurd`'s vectors among them, as a walk's record does, so this names what the boundary's ground, that a scope entry was judged by the walk that built it, does not itself check: nothing in the record (no digest, no checksum) is consulted to tell a forged one from one a walk filed. A stored unit's slot is guarded by the compiler digest and the verified read-set, which bind the record to this compiler over these inputs, not to a walk having concluded it.
 #[test]
 fn a_unit_mounted_by_a_record_no_walk_filed_admits_a_looping_proof() {
-    let mounted = core_text_module(LOOPING);
+    let mounted = read_module(LOOPING);
     let forged = Certification::of(
         mounted
             .items
@@ -427,7 +416,7 @@ fn a_unit_mounted_by_a_record_no_walk_filed_admits_a_looping_proof() {
 
 /// [`walked`] without its assertion, for a module a whole walk refuses.
 fn walked_whole(declarations: &Declarations) -> Rechecked<Declarations> {
-    put().module(declarations, None)
+    walks().module(declarations)
 }
 
 /// `Big : (i: Type 5) -> Type 6` with one case aiming at `${target}`, and `f(X: ${assumed}, b: Big(X)) -> X = match b at X | big() => ${body} end`.
@@ -517,9 +506,9 @@ end
 /// `accept` refuses a carried variance vector claiming an irrelevance the walk denies, and the carried vector is part of what an item is stored as, so an item whose terms are the baseline's and whose vector is not is judged again, and refused, as a walk over every declaration refuses it: whole and baseline walks agree, and a refused walk files no record, so no unit is stored carrying a vector its walk denies, which a later unit's elaborator would compare instances by.
 #[test]
 fn a_carried_variance_the_walk_denies_is_refused_over_its_baseline_as_over_none() {
-    let truthful = versioned(core_text_module(&fill!(LEVELLED, variance = "Invariant")));
+    let truthful = versioned(read_module(&fill!(LEVELLED, variance = "Invariant")));
     let certification = walked(&truthful).certification().clone();
-    let claimed = versioned(core_text_module(&fill!(LEVELLED, variance = "Irrelevant")));
+    let claimed = versioned(read_module(&fill!(LEVELLED, variance = "Irrelevant")));
 
     let whole = walked_whole(&claimed);
     assert!(
@@ -552,7 +541,7 @@ def /A: #{level = v} Type =
 #[test]
 fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_it() {
     let grouped = |constraints: &str| fill!(GROUPED, constraints);
-    let baseline = versioned(core_text_module(&grouped(", constraints = [u + 1 <= v]")));
+    let baseline = versioned(read_module(&grouped(", constraints = [u + 1 <= v]")));
     let certification = walked(&baseline).certification().clone();
     let edited = replaced(&baseline, "A", declared_item(&grouped(""), "A"));
 
@@ -690,7 +679,7 @@ def /paradox: #{node = InductType} /False() =
 #[test]
 fn hurkens_paradox_through_a_group_offered_without_its_context_is_refused() {
     let carrier = |constraints: &str| fill!(CARRIER, constraints);
-    let baseline = versioned(core_text_module(&carrier(
+    let baseline = versioned(read_module(&carrier(
         ", constraints = [u + 1 <= w, v <= w, v + 1 <= x, w + 1 <= x]",
     )));
     let certification = walked(&baseline).certification().clone();
@@ -722,7 +711,7 @@ const DATUM: &str = "def /datum: (A: Type, a: A) -> A = (A: Type, a: A) => a;";
 /// An item is the baseline's own where it is stored byte for byte as the baseline stores it: `lemma` as the baseline's walk stated it is, and as it was written, stating no proof, or as a walk states it with `k` for `h`, it is not.
 #[test]
 fn an_item_is_the_baselines_where_it_is_stored_as_the_baselines_is() {
-    let stated = walked(&core_text_module(LEMMA));
+    let stated = walked(&read_module(LEMMA));
     let declarations = stated.declarations();
     let places = Places::of(declarations);
     let baseline = Filed {
@@ -730,7 +719,7 @@ fn an_item_is_the_baselines_where_it_is_stored_as_the_baselines_is() {
         places: &places,
         certification: stated.certification(),
     };
-    let renamed = walked(&core_text_module(
+    let renamed = walked(&read_module(
         "def /lemma: (P: Prop, k: P) -> P = (P: Prop, k: P) => k;",
     ));
 
@@ -742,7 +731,7 @@ fn an_item_is_the_baselines_where_it_is_stored_as_the_baselines_is() {
 /// An item the elaborator made again, its terms the baseline's but for its binders' names and marks, is handed back with what the baseline's walk stated of it under the names it was written with: `lemma`'s second binder binds a proof, and its binders are `Q` and `k` though the baseline's are `P` and `h`.
 #[test]
 fn an_item_made_again_is_handed_back_with_the_baselines_statements_under_its_own_names() {
-    let stated = walked(&core_text_module(LEMMA));
+    let stated = walked(&read_module(LEMMA));
     let baseline = versioned(stated.declarations().clone());
     let edited = replaced(
         &baseline,
@@ -797,11 +786,7 @@ fn a_module_that_declares_a_name_twice_reaches_no_walk_over_a_baseline() {
 /// Two items the elaborator made again, each standing where the other stood, are handed back with what the baseline's walk stated of the item of their own name, under their own binders' names: `lemma`'s second binder binds a proof and `datum`'s does not, though the module states each the other way round and holds each at the other's place.
 #[test]
 fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names() {
-    let stated = walked(&core_text_module(&fill!(
-        "${LEMMA}\n${DATUM}",
-        LEMMA,
-        DATUM
-    )));
+    let stated = walked(&read_module(&fill!("${LEMMA}\n${DATUM}", LEMMA, DATUM)));
     let baseline = versioned(stated.declarations().clone());
     let places = Places::of(&baseline);
     let at = |name: &str| {
@@ -868,20 +853,18 @@ fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names
 #[test]
 fn a_read_of_a_unit_nothing_was_said_of_is_asked_again() {
     let scope = |alias: &str| {
-        already_judged(&core_text_module(&fill!(
+        already_judged(&read_module(&fill!(
             "def /alias: Type =\n    ${alias};\n",
             alias
         )))
     };
     let (then, now) = (scope("#NatType"), scope("#BoolType"));
-    let module = versioned(core_text_module("def /three: /alias =\n    3;\n"));
-    let certification = fixture_certified(&module, BUDGET, &then.globals())
-        .certification()
-        .clone();
+    let module = versioned(read_module("def /three: /alias =\n    3;\n"));
+    let certification = certified(&module, &then.globals()).certification().clone();
     let refused = |scope: &AlreadyJudged| {
-        crate::test_support::Put {
+        Walks {
             globals: Some(&scope.globals()),
-            ..put()
+            ..walks()
         }
         .over(&module, &module, &certification, None)
         .refusals()
@@ -899,7 +882,7 @@ fn a_read_of_a_unit_nothing_was_said_of_is_asked_again() {
 fn a_judgment_that_compared_two_recursions_is_made_again_where_a_sibling_has_changed() {
     let module = |zero: &str| {
         let recursions = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero);
-        core_text_module(&fill!(
+        read_module(&fill!(
             "${recursions}${ONE_FUNCTION}",
             recursions,
             ONE_FUNCTION
@@ -929,16 +912,14 @@ fn a_judgment_that_compared_two_recursions_is_made_again_where_a_sibling_has_cha
 fn a_judgment_that_compared_two_recursions_of_another_unit_is_made_again_where_a_sibling_has_changed()
  {
     let scope =
-        |zero: &str| already_judged(&core_text_module(&fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero)));
+        |zero: &str| already_judged(&read_module(&fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero)));
     let (then, now) = (scope("0"), scope("1"));
-    let module = versioned(core_text_module(ONE_FUNCTION));
-    let certification = fixture_certified(&module, BUDGET, &then.globals())
-        .certification()
-        .clone();
+    let module = versioned(read_module(ONE_FUNCTION));
+    let certification = certified(&module, &then.globals()).certification().clone();
     let refused = |scope: &AlreadyJudged| {
-        crate::test_support::Put {
+        Walks {
             globals: Some(&scope.globals()),
-            ..put()
+            ..walks()
         }
         .over(&module, &module, &certification, None)
         .refusals()
@@ -949,4 +930,27 @@ fn a_judgment_that_compared_two_recursions_of_another_unit_is_made_again_where_a
 
     assert_eq!(refused(&now), vec![Some(global("same"))]);
     assert_eq!(refused(&then), Vec::new());
+}
+
+/// Two eliminations of `not(true)`, which computes to `false`: `withdrawn`'s `true` arm holds a `Bool` where the result is `Nat`, and `typed`'s a `Nat`.
+const A_WITHDRAWN_ARM_AND_A_TYPED_ONE: &str = r#"
+def /withdrawn: #NatType =
+    #{goal = #NatType} match ((b: #BoolType) => #{goal = #BoolType} match b | false => true | true => false end)(true) | false => 0 | true => false end;
+
+def /typed: #NatType =
+    #{goal = #NatType} match ((b: #BoolType) => #{goal = #BoolType} match b | false => true | true => false end)(true) | false => 0 | true => 1 end;
+"#;
+
+/// The record says of which item judging withdrew a refused arm, and a walk that adopts the verdict files what the walk before it did.
+#[test]
+fn the_record_says_which_item_an_arm_was_withdrawn_in() {
+    let module = read_module(A_WITHDRAWN_ARM_AND_A_TYPED_ONE);
+    let whole = walked(&module);
+    let over = walked_over(&module, &module, whole.certification());
+
+    for rechecked in [&whole, &over] {
+        assert_eq!(rechecked.refusals(), Vec::new());
+        assert!(rechecked.certification().withdrew(&global("withdrawn")));
+        assert!(!rechecked.certification().withdrew(&global("typed")));
+    }
 }

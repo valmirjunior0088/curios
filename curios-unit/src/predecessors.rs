@@ -1,8 +1,7 @@
 //! What earlier units established, as the thing a later one is compiled against.
 
 use {
-    crate::Unit,
-    curios_cert::Filed,
+    crate::{Filed, Unit},
     curios_core::{Declarations, Lexicon},
     curios_elab::Preceding,
     curios_erase::ErasedUnit,

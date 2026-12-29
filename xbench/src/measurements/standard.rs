@@ -5,7 +5,7 @@ use {
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
     curios_common::{Qualifier, digest},
-    curios_core::{Certification, DEFAULT_BUDGET, Declarations, DefinitionKind, Item, Sharing},
+    curios_core::{DEFAULT_BUDGET, Declarations, DefinitionKind, Item, Sharing},
     curios_elab::{Context, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
     curios_lower::{PreparedText, UnitSource, into_core_unit},
@@ -13,7 +13,9 @@ use {
     curios_prelude::with_prelude,
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{Overlay, SYNTAX},
-    curios_unit::{Pack, Predecessors, Unit, apart_parts, halves, packed, test_support::*},
+    curios_unit::{
+        Certification, Pack, Predecessors, Unit, apart_parts, halves, packed, test_support::*,
+    },
     std::{
         collections::BTreeMap,
         fs,

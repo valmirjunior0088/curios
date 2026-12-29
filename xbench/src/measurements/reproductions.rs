@@ -178,7 +178,7 @@ pub fn std_part_digest_census() {
             .filter(|(now, then)| now != then)
             .map(|((question, _), _)| format!("{question:?}"))
             .collect::<Vec<_>>();
-        // The certifier's own digests: each record completed over the unit held in hand and over the one restored, which was stored before either was completed.
+        // The digests of what judging each definition read: each record completed over the unit held in hand and over the one restored, which was stored before either was completed.
         complete_records(&held);
         complete_records(&stored);
         let judgments = |unit: &Unit| {

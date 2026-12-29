@@ -1,10 +1,10 @@
 //! A unit as it is stored: its index, and the blobs the index names, each entry of a kind a member of one run of it where a filing writes it.
 
 use {
-    crate::rerun,
+    crate::{HeldReads, Read, ReadTable, rerun},
     curios_archive::Bytes,
     curios_common::{Blob, Digest, Member, Recorded},
-    curios_core::{Declarations, Global, HeldReads, ItemRun, Read, ReadTable},
+    curios_core::{Declarations, Global, ItemRun},
     curios_elab::{HeldTrace, TraceTable, Traces},
     curios_erase::{AskedItems, AskedTable, HeldAsked},
     curios_lower::PreparedText,
@@ -262,7 +262,7 @@ fn members(
         .collect()
 }
 
-/// What a certified unit stores of what judging its definitions read, `recorded`: its own part and the kind of its entries, what it was restored from where it was and its own otherwise, each definition's reads by the digest they are stored under ([`curios_core::ReadRecord::digest`]).
+/// What a certified unit stores of what judging its definitions read, `recorded`: its own part and the kind of its entries, what it was restored from where it was and its own otherwise, each definition's reads by the digest they are stored under ([`crate::ReadRecord::digest`]).
 pub fn reads_indexed(recorded: &Recorded<Read>) -> Result<(Cow<'_, [u8]>, Kind), String> {
     if let Some((table, entries)) = recorded.as_stored() {
         return Ok((

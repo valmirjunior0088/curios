@@ -4,13 +4,23 @@
 //!
 //! A unit's serialized form is a *stored unit*: a [`Record`] of what it was compiled from, framed ahead of the archived unit in one file. The cabinet keeps a [`Unit`] as an object, and the fixed prelude's build images each of its roots the same way, and the framing lives here because the prelude's build sits below every cabinet — see `stored`.
 //!
-//! The unit lives here and no stage does: the driver above it runs each stage and interleaves judgment, and a unit is made with the certifier's record, never by this crate's walking anything.
+//! The unit lives here and no stage does, but for the certifier's walk over one ([`certify_declarations`]): the certifier judges an item over what it is lent, and what lends it a unit's declarations, notes what it read and decides which verdicts of an earlier build still hold is about units and is no rule of its. The driver above runs each stage and interleaves judgment.
 //!
 //! What a finished unit's interface is, for its consumers, is read here too ([`document_unit`]): the one reading that takes the lowering, the certifier's record and the written tree together.
 //!
 //! # What the predecessors hand to each stage
 //!
 //! Not one merged value. Each stage receives every predecessor *borrowed*, as its own opaque type rather than as anything this crate unpacks: `curios-lower`'s resolution state and `curios-erase`'s erased unit keep their fields private, so [`Predecessors`] hands each stage a slice of the type that stage owns and lets it build its own view. Why borrowed and why opaque are `README.md`'s decisions.
+
+mod certify;
+pub use certify::{
+    Accepted, Alongside, ArchivedCertification, Certification, Certified, CertifiedBaseline,
+    Concluded, Filed, Globals, HeldReads, Lender, Read, ReadBy, ReadEntry, ReadRecord, ReadTable,
+    Reads, Rechecked, Records, Settling, VERDICTS_WITHIN, certify_ahead, certify_declarations,
+    certify_program, complete, lent_digest, part_digest,
+};
+
+mod certified_unit;
 
 mod predecessors;
 pub use predecessors::Predecessors;

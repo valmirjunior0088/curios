@@ -4,10 +4,11 @@ use {
     super::test_support::*,
     crate::verdicts::*,
     curios_common::{Qualifier, identity, test_support::*},
-    curios_core::{Certification, Global},
+    curios_core::Global,
     curios_package::{Governing, Unidentified, order},
     curios_pipeline::{Fold, Judging, Progress},
     curios_surface::{Anchors, open_entrypoint},
+    curios_unit::Certification,
     std::{cell::RefCell, collections::BTreeMap, fs, io, os::unix, path::Path},
 };
 

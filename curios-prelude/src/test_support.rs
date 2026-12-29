@@ -2,7 +2,10 @@
 //!
 //! A namespace rather than a root export, for `curios-native`'s `test_support` reason: a call through `curios_prelude::test_support` says at its use site that the caller reached for scaffolding rather than product API.
 
-use {curios_cert::Globals, curios_core::Item, curios_unit::Unit};
+use {
+    curios_core::Item,
+    curios_unit::{Globals, Unit},
+};
 
 /// The certifier's environment for a root walked after `predecessors`: each read where it stands with the record its unit carries, as the build mounts it.
 pub fn certified<'a>(predecessors: &[&'a Unit]) -> Globals<'a> {

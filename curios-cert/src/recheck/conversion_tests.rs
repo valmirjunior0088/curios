@@ -54,17 +54,7 @@ def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) 
                 false => Making::within(BUDGET),
                 true => Making::forgetful(BUDGET),
             };
-            let verdicts = super::refusals_from(
-                making,
-                declarations,
-                None,
-                &Globals::default(),
-                None,
-                super::Alongside::default(),
-            )
-            .0
-            .module()
-            .into_refusals();
+            let verdicts = put().made(declarations, None, making).into_refusals();
             assert!(
                 refused(&verdicts),
                 "the outer pair asked {asked}, with the memos off: {uncached}, holds: {verdicts:?}",

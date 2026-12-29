@@ -4,7 +4,6 @@ use {
     super::*,
     crate::{test_support::*, tests::test_support::*, *},
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
-    curios_cert::{Alongside, certify_declarations},
     curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{
         Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
@@ -17,7 +16,7 @@ use {
         DefSignature, Label, Overlay, ReaderPosition, RootSource, SYNTAX, Spellable, Spelling,
         SyntaxName, TopDef, TopItem, TopMod, build_rename, display_names, spell,
     },
-    curios_unit::{Predecessors, Unit},
+    curios_unit::{Alongside, Predecessors, Unit, certify_declarations},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet},
@@ -1091,7 +1090,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                     .join("\n")
             ));
         }
-        // An item the certifier states otherwise than elaboration did is judged at every recompile, and no record answers for it ([`curios_cert::Filed::owns`]). Asked of what this walk judged, which it holds both ways.
+        // An item the certifier states otherwise than elaboration did is judged at every recompile, and no record answers for it ([`curios_unit::Filed::owns`]). Asked of what this walk judged, which it holds both ways.
         match judged.accepted() {
             Some(accepted) => {
                 let stated = &accepted.as_declarations().items;

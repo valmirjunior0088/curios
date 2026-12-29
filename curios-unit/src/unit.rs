@@ -2,13 +2,13 @@
 
 use {
     crate::{
-        Indexed, Kind, anchors_indexed, apart_parts, asked_indexed, digests, found, halved, halves,
-        imports_indexed, listed, lowering_indexed, minted_indexed, reads_indexed, traces_indexed,
+        Accepted, Certification, Filed, Indexed, Kind, anchors_indexed, apart_parts, asked_indexed,
+        digests, found, halved, halves, imports_indexed, listed, lowering_indexed, minted_indexed,
+        reads_indexed, traces_indexed,
     },
     curios_archive::{Bytes, joined, parted},
-    curios_cert::{Accepted, Filed},
     curios_common::{Blob, Digest, Mount, Recorded},
-    curios_core::{Certification, Declarations, ItemRun, Lexicon, Places},
+    curios_core::{Declarations, ItemRun, Lexicon, Places},
     curios_elab::{
         Candidating, Classifications, LoweredUnit, Observed, Preceding, Readers, Traces,
     },

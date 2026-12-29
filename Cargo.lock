@@ -723,7 +723,6 @@ name = "curios-cert"
 version = "0.17.2"
 dependencies = [
  "curios-analysis",
- "curios-archive",
  "curios-common",
  "curios-core",
  "curios-num",

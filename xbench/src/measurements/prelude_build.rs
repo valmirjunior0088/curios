@@ -3,13 +3,12 @@
 use {
     crate::{Measure, phase, read, read_span},
     curios::TALLIES,
-    curios_cert::VERDICTS_WITHIN,
     curios_common::test_support::*,
     curios_elab::{DEMAND_TAKEN, ELABORATE_AND_ZONK},
     curios_erase::ERASE_UNIT,
     curios_lower::INTO_CORE_UNIT,
     curios_prelude_build::compile,
-    curios_unit::{DOCUMENT, HELPER},
+    curios_unit::{DOCUMENT, HELPER, VERDICTS_WITHIN},
     std::fs,
 };
 

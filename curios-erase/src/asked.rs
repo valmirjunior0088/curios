@@ -2,7 +2,7 @@
 //!
 //! **Erasure's own record.** An item's erased forms are a function of the item and of what erasing it read: of a declaration around it, its signature and its body as the certifier that certified the unit read them; and of another item's erased forms, how a name is bound in them, or the forms whole where an evaluation ran them ([`Part`]). Each part is noted once as the item is erased ([`Asked`]), and the unit keeps each item's record as its baseline half, with the digest of each part read of a declaration it does not hold ([`AskedItems`]).
 //!
-//! **A part is digested by whoever reads it.** A signature and a body by the certifier's own digest ([`declared_digest`]), so what a recompile compares of a declaration is what the certifier compares of it; a binding and forms whole by erasure's ([`erased_digest`]).
+//! **A part is digested by whoever reads it.** A signature and a body by the digest the certifier's walk compares its reads by ([`declared_digest`]), so a recompile compares one digest of a declaration for both; a binding and forms whole by erasure's ([`erased_digest`]).
 //!
 //! **Completed where it is filed, and found by the item it erased.** A cabinet's filing completes each record with the item's identity, the digest of each part read and the digest of the item's forms ([`Made`]), and names it by those, as the certifier's records are named ([`curios_common::candidate_name`]), so a later erasure of an item of that identity takes its forms out of the cabinet where every part read digests now as it did. A constructive trace, which "additionally stores the resulting value" (Mokhov, Mitchell and Peyton Jones, [Build Systems à la Carte](https://www.microsoft.com/en-us/research/wp-content/uploads/2018/03/build-systems.pdf), section 4.2.3), the value held by its identity in the cabinet beside it.
 
@@ -235,7 +235,7 @@ impl curios_cert::Environment for Noting<'_> {
     }
 }
 
-/// The digest of `part` of `name`, a declaration of `unit`: a signature or a body, by the certifier's own digest. `Ok(None)` where the unit declares no such part, a binding and forms whole being read off its erased forms instead.
+/// The digest of `part` of `name`, a declaration of `unit`: a signature or a body, by the unit's own digest of one ([`CertifiedUnit`]). `Ok(None)` where the unit declares no such part, a binding and forms whole being read off its erased forms instead.
 pub fn declared_digest(
     unit: &dyn CertifiedUnit,
     (name, part): (curios_core::Global, Part),

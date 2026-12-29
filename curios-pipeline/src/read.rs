@@ -7,7 +7,7 @@ use {
         CompileError, DumpScope, Erases, Judging, Made, Placing, Progress, Stage,
         certifier_refusal, erasure_reported, globals, judged,
     },
-    curios_cert::{Alongside, Environment, Rechecked, Refusal, certify_declarations},
+    curios_cert::{Environment, Refusal},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span},
     curios_core::{
         Anchor, Anchored, Build, Declarations, Entrypoint, Global, Intrinsic, Places, Program, Term,
@@ -16,7 +16,7 @@ use {
     curios_surface::{
         Anchors, Compiled, CoreFile, CoreItem, FormScope, ReadError, SyntaxRegistry, to_core_at,
     },
-    curios_unit::{Predecessors, Unit},
+    curios_unit::{Alongside, Predecessors, Rechecked, Unit, certify_declarations},
     std::sync::Arc,
 };
 

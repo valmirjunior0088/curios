@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_common::{Qualifier, fill},
     curios_core::{Cost, Global, ReduceError, Variance},
 };
@@ -110,7 +110,7 @@ fn a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector() {
         Vec::new(),
         "the control stopped holding: the short budget must type the module"
     );
-    assert_eq!(cheap.certification().variances(&held()), irrelevant);
+    assert_eq!(cheap.variances(&held()), irrelevant);
 
     let cut = certified(COSTLY, BETWEEN);
     assert!(
@@ -126,7 +126,7 @@ fn a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector() {
 
     let whole = certified(COSTLY, 1_000_000);
     assert_eq!(whole.refusals(), Vec::new());
-    assert_eq!(whole.certification().variances(&held()), irrelevant);
+    assert_eq!(whole.variances(&held()), irrelevant);
 }
 
 /// No budget opens a window on a loop that states no value of its type. Acceptance is upward closed in the budget ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s third boundary), so what has to be held is the other direction: a budget too small to judge the group refuses it for the budget, rather than finding nothing to refuse.

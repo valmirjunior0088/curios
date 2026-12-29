@@ -3,14 +3,20 @@ name = "curios-unit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios compilation unit: what one unit provides to its successors, the prefix of predecessors each stage is compiled against, and the documentation record a finished unit is read for"
+description = "The Curios compilation unit: what one unit provides to its successors, the prefix of predecessors each stage is compiled against, the certifier run over one with the verdicts it need not reach again, and the documentation record a finished unit is read for"
 
 [lints]
 workspace = true
 
 [features]
-# `test_support`: a record of what was read filed whole, which the bench's measurement of the prelude's image reads. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
-test-support = []
+# `test_support`: a record of what was read filed whole, which the bench's measurement of the prelude's image reads, what the walk concluded of a program it refused, which `curios-pipeline`'s suites read, and a chosen share of a unit judged alone and a record doctored at one name, which `curios-prelude`'s do. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+test-support = ["curios-cert/test-support"]
+
+[dev-dependencies]
+# The reader of Curios/Core and the texts the certifier's suites share (`curios_cert::test_support`), which the everyday walk's suites are written in. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+curios-cert = { workspace = true, features = ["test-support"] }
+# `fill!`, by which a fixture splices a value into text whose own braces stay single. Dev-only for the same reason.
+curios-common = { workspace = true, features = ["test-support"] }
 
 [dependencies]
 # The names of the host's types, which a `foreign`'s printed head is read by.

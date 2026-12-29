@@ -1568,18 +1568,13 @@ def /typed: #NatType =
     #{goal = #NatType} match ((b: #BoolType) => #{goal = #BoolType} match b | false => true | true => false end)(true) | false => 0 | true => 1 end;
 "#;
 
-/// The record says of which item judging withdrew a refused arm, and a walk that adopts the verdict files what the walk before it did.
+/// The walk says of which item judging withdrew a refused arm.
 #[test]
-fn the_record_says_which_item_an_arm_was_withdrawn_in() {
-    let module = core_text_module(A_WITHDRAWN_ARM_AND_A_TYPED_ONE);
-    let whole = walked(&module);
-    let over = walked_over(&module, &module, whole.certification());
+fn an_item_an_arm_was_withdrawn_in_is_told_from_one_whose_arms_type() {
+    let walked = walked(&core_text_module(A_WITHDRAWN_ARM_AND_A_TYPED_ONE));
 
-    for rechecked in [&whole, &over] {
-        assert_eq!(rechecked.refusals(), Vec::new());
-        assert!(rechecked.certification().withdrew(&global("withdrawn")));
-        assert!(!rechecked.certification().withdrew(&global("typed")));
-    }
+    assert!(walked.withdrew(&global("withdrawn")));
+    assert!(!walked.withdrew(&global("typed")));
 }
 
 /// An equation between what a function answers of a value and that value, which holds the function cut down to the types of a lower level, its arm left out.

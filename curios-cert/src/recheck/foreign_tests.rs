@@ -152,7 +152,7 @@ fn a_foreign_is_as_total_as_what_its_type_names() {
 
         assert_eq!(certified.refusals(), Vec::new(), "{index}");
         assert_eq!(
-            certified.certification().totality(&global("asked")),
+            certified.totality(&global("asked")),
             Some(totality),
             "{index}"
         );

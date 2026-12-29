@@ -5,7 +5,7 @@ use {
     crate::test_support::*,
     crate::{Error, Noting},
     curios_abi::{WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_cert::{Alongside, Certifier, Globals, certify_declarations},
+    curios_cert::Certifier,
     curios_common::{Lineage, Plicity, Qualifier},
     curios_core::{Build, DEFAULT_BUDGET},
 };
@@ -429,24 +429,14 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
         .declarations;
 
         let unit = unit;
-        let globals = Globals::default();
-        let (rechecked, lender) = certify_declarations(
-            &unit,
-            DEFAULT_BUDGET,
-            None,
-            &globals,
-            None,
-            Alongside::default(),
-        );
-        let accepted = accepted(rechecked);
-        let places = curios_core::Places::of(accepted.as_declarations());
-        let noting = Noting::over(&lender);
+        let judged = Judged::unit(&unit);
+        let noting = Noting::over(judged.environment());
         Certifier::over(DEFAULT_BUDGET, &noting).read(|reader| {
             for _ in 0..opened {
                 reader.fresh(None);
             }
 
-            erase_through((reader, &noting), &accepted.filed(&places)).expect("the unit erases")
+            erase_through((reader, &noting), &judged).expect("the unit erases")
         })
     };
     let first = erased(0);

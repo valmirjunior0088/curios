@@ -8,7 +8,7 @@
 //! 2. the parameter count;
 //! 3. for an inductive *type* occurrence, the index count.
 //!
-//! Spread over the call sites, that is three things to remember at each of them, and a site that forgets one reaches [`Telescope::open`] — which **asserts** — so an occurrence at the wrong count aborts the walk rather than refusing the item, losing every other verdict in the same run, which is what makes `certify_declarations`' count a count.
+//! Spread over the call sites, that is three things to remember at each of them, and a site that forgets one reaches [`Telescope::open`] — which **asserts** — so an occurrence at the wrong count aborts the walk rather than refusing the item, losing every other verdict in the same run, which is what makes `Recheck::judge`'s count a count.
 //!
 //! So the checks live in the constructor and the answers behind it. A rule that holds an [`InductAt`] or a [`StructAt`] holds proof that all three passed, and it cannot open an arity at parameters other than the ones they were checked against, because the handle carries them and never takes them again.
 //!
@@ -78,7 +78,7 @@ impl InductAt {
         self.arity.open(&self.params.iter().collect::<Vec<_>>())
     }
 
-    /// The declaration as declared, read again without being noted: the read was noted where this handle was made.
+    /// The declaration as declared, read again: the judgment keeps the answer it was given where this handle was made.
     fn declaration<'k>(&self, certifier: &'k Certifier<'_>) -> &'k InductDecl {
         certifier
             .top_level
@@ -138,7 +138,7 @@ impl StructAt {
         self.declaration(certifier).field_count()
     }
 
-    /// The declaration as declared, read again without being noted: the read was noted where this handle was made.
+    /// The declaration as declared, read again: the judgment keeps the answer it was given where this handle was made.
     fn declaration<'k>(&self, certifier: &'k Certifier<'_>) -> &'k StructDecl {
         certifier
             .top_level

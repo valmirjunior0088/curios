@@ -237,14 +237,12 @@ impl Environment for Heard<'_> {
 #[test]
 fn what_a_reader_looks_up_is_asked_once_for_each_declaration_it_reads() {
     let module = read_module(&format!("{IX}\ndef /three: #NatType = 3;"));
-    let globals = Globals::default();
-    let (rechecked, lender) =
-        certify_declarations(&module, 100_000, None, &globals, None, Alongside::default());
-    assert_eq!(rechecked.refusals(), []);
+    let mut recheck = Recheck::default();
+    assert!(recheck.judge(&module, Making::within(100_000)).is_ok());
     let [family, name] = ["Ix", "three"].map(|name| Global::Authored(Qualifier::from([name])));
 
     let heard = Heard {
-        environment: &lender,
+        environment: &recheck,
         asked: RefCell::new(Vec::new()),
     };
     Certifier::over(100_000, &heard).read(|reader| {

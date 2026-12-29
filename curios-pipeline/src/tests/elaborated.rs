@@ -3,12 +3,12 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_core::{Certification, Declarations},
+    curios_core::Declarations,
     curios_elab::{Concluded, Traces},
     curios_lower::{PreparedText, UnitSource},
     curios_prelude::with_prelude,
     curios_surface::{RootSource, SYNTAX},
-    curios_unit::{Predecessors, Unit},
+    curios_unit::{Certification, Predecessors, Unit},
     std::{cell::RefCell, collections::BTreeSet, io},
 };
 

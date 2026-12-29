@@ -25,9 +25,6 @@ pub use convert::{proof_parts, stated_payload, unread_payload};
 mod environment;
 pub use environment::*;
 
-mod globals;
-pub use globals::{Globals, Held, held};
-
 mod infer;
 use infer::*;
 pub use infer::{Arm, Entering, check, enter, infer};
@@ -783,7 +780,7 @@ impl<'e> Certifier<'e> {
     }
 
     /// Hand this walk `hearing`, open while it judges an item declaring the declaration asked, which its reduction answers ([`Reducer::hearing`]).
-    pub(crate) fn hear(&mut self, hearing: Option<Rc<Hearing>>) {
+    pub fn hear(&mut self, hearing: Option<Rc<Hearing>>) {
         self.hearing = hearing;
     }
 
@@ -881,7 +878,7 @@ impl<'e> Certifier<'e> {
         self.top_level.variance(name, index)
     }
 
-    /// File the variance vector the walk computed, or adopted, for the registry entry under `name`: what every later comparison of two of the family's instances reads.
+    /// File the variance vector the walk computed for the registry entry under `name`: what every later comparison of two of the family's instances reads.
     pub(crate) fn file_variances(&mut self, name: &Global, vector: Vec<Variance>) {
         self.top_level.file_variances(name, vector);
     }
@@ -1017,12 +1014,12 @@ impl<'e> Certifier<'e> {
         self.top_level.declare_struct(name, declaration)
     }
 
-    /// File the polarity vector the walk computed, or adopted, for the registry entry under `name`: what every later judgment that composes through the family reads.
+    /// File the polarity vector the walk computed for the registry entry under `name`: what every later judgment that composes through the family reads.
     pub(crate) fn file_polarities(&mut self, name: &Global, vector: Vec<Polarity>) {
         self.top_level.file_polarities(name, vector);
     }
 
-    /// File how the definition `name`, which the walk judged or took, applies its parameters: what every later judgment that hands it a callback reads.
+    /// File how the definition `name`, which was judged here, applies its parameters: what every later judgment that hands it a callback reads.
     pub(crate) fn file_applications(&mut self, name: &Global, applications: Applications) {
         self.top_level.file_applications(name, applications);
     }
@@ -1032,7 +1029,7 @@ impl<'e> Certifier<'e> {
         self.top_level.applications(name).cloned()
     }
 
-    /// File `totality` as the verdict on `name`: what the walk concluded of it, or took on the word of an earlier walk's record.
+    /// File `totality` as the verdict on `name`, a name of the item being judged.
     pub(crate) fn file_totality(&mut self, name: &Global, totality: Totality) {
         self.top_level.file_totality(name, totality);
     }
@@ -1271,7 +1268,7 @@ impl<'e> Certifier<'e> {
     ///
     /// A refusal ordinarily ends the item it is reached in, and the calls it graded on the way go with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
     ///
-    /// **What is not taken back is nothing a later judgment reads as the walk's.** Every memo holds an answer that is true of its terms however the walk around them ended, records nothing, and is cleared where the scope it read moves. The budget spent is spent, which only ever refuses. What was read of the environment is filed for a walk that judged more than it had to, and adoption re-judges on more reads, never fewer.
+    /// **What is not taken back is nothing a later judgment reads as the walk's.** Every memo holds an answer that is true of its terms however the walk around them ended, records nothing, and is cleared where the scope it read moves. The budget spent is spent, which only ever refuses. What was asked of the environment stays asked, so whoever notes it notes more than the verdict rests on, never less.
     pub(crate) fn tried<T>(
         &mut self,
         walk: impl FnOnce(&mut Self) -> Result<T, Error>,

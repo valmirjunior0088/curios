@@ -8,13 +8,12 @@
 //!
 //! What one judgment read of other items is filed in each definition's record as [`Reads`], and is what decides whether the verdict stands over an edit. A judgment reads another item through the environment alone, and the one it is handed notes each question where it answers it ([`Noted`]), one to a judgment, so nothing is read that is not noted, a miss included, and nothing noted is another judgment's.
 //!
-//! **Of other items, so not of itself.** What the item being judged reads of a name it declares — a recursive call's summary, its own family's entry — it reads of itself and asks of nobody (`certifier::top_level`): the item is judged again whenever it changes, and a record that read its own verdict would digest itself.
+//! **Of other items, so not of itself.** What the item being judged reads of a name it declares — a recursive call's summary, its own family's entry — it reads of itself and asks of nobody (`curios_cert::Standing::judge`): the item is judged again whenever it changes, and a record that read its own verdict would digest itself.
 
 use {
-    super::{Body, Declared, Environment, Filed, Globals, Held, Signature, held},
-    curios_core::{
-        Concluded, Declarations, Global, HeldReads, Item, Places, Polarity, Reads, Variance,
-    },
+    super::{Concluded, Filed, Globals, Held, HeldReads, Reads, held},
+    curios_cert::{Body, Declared, Environment, Signature},
+    curios_core::{Declarations, Global, Item, Places, Polarity, Variance},
     std::{
         cell::{OnceCell, RefCell},
         collections::{BTreeMap, HashMap, HashSet},

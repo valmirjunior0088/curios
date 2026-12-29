@@ -1,13 +1,14 @@
 //! What judging definitions read, as a run of the cabinet holds it: every name once, and each definition's reads holding the places of the names it read, a member of the run.
 //!
-//! **Each definition's reads an object.** What judging a definition read is stored as an object of its own, named by its run alone or, completed, by what it judged ([`crate::ReadRecord::digest`]), and the reads a filing writes are the members of one run, so a name two judgments read is written and restored once.
+//! **Each definition's reads an object.** What judging a definition read is stored as an object of its own, named by its run alone or, completed, by what it judged ([`ReadRecord::digest`](super::ReadRecord)), and the reads a filing writes are the members of one run, so a name two judgments read is written and restored once.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    crate::{Applications, Concluded, Global, Polarity, Reads, Totality, Variance},
+    super::{Concluded, Reads},
     curios_common::Digest,
+    curios_core::{Applications, Global, Polarity, Totality, Variance},
     std::collections::HashMap,
 };
 

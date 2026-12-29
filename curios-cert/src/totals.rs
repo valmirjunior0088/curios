@@ -1,4 +1,4 @@
-//! The verdict each definition is filed with, whether it is shown to end ([`Certifier::classify`]), and which half of a program a term at a type belongs to, by what erasure deletes ([`ByValue::erased_half`]).
+//! The verdict on each definition, whether it is shown to end ([`Certifier::classify`]), and which half of a program a term at a type belongs to, by what erasure deletes ([`ByValue::erased_half`]).
 //!
 //! Nothing is asked of a proof or a type for what it reaches. A recursion not shown to end stands for nothing in every judgment and answers a type that has a value, both held where its group is checked (`check_group`), so a proof or a type may name one, or anything that reaches one (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). What reads a verdict is what outlives the judgment: a later unit, which defines an `Unfounded` definition with no value as this walk did, and the back end, which drops a call nothing uses where the function called is `Total`.
 //!
@@ -6,7 +6,7 @@
 //!
 //! # What is already in scope
 //!
-//! A compile judges only the unit's own items, so the classification of what is already in scope arrives rather than being recomputed — as the certifier's own record, filed with each unit by the walk that judged it ([`Certification`](curios_core::Certification)). Trusting it is trusting a verdict this crate already reached about those exact terms, the same structure as the rest of the archive-verdict pattern, and the record answers for every name its unit holds ([`Filed`](crate::Filed)). No [`Definition`](curios_core::Definition) carries elaboration's totality, judged or carried, so every verdict here is this crate's own.
+//! What stands before an item is lent with its verdict ([`Environment`](crate::Environment)), so its classification arrives rather than being recomputed. It is this crate's own: the lender hands on what the judgment of that declaration concluded, and no [`Definition`](curios_core::Definition) carries elaboration's, judged or carried.
 
 use {
     super::{ByValue, Certifier, Error},

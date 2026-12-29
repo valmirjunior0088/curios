@@ -186,7 +186,7 @@ fn an_unfinished_type_the_closing_term_is_put_at_is_refused() {
         ("#{binding = Bound(0)} _", &not_closed),
     ] {
         let program = stated(&placed("0\n: ${residue}", residue));
-        let verdicts = fixture_refusals(&program, BUDGET, &Globals::default());
+        let verdicts = fixture_refusals(&program, BUDGET);
 
         assert!(
             verdicts

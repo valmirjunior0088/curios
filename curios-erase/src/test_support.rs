@@ -8,10 +8,11 @@ use crate::*;
 
 #[cfg(test)]
 use {
-    curios_cert::{Alongside, Globals, certify_declarations, certify_program},
-    curios_common::Qualifier,
+    curios_cert::{Closed, Environment, Making, Recheck},
+    curios_common::{Qualifier, digest},
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
+    std::collections::BTreeSet,
 };
 
 /// A part of the declaration of a name: what a record notes a read as.
@@ -76,39 +77,169 @@ pub fn fresh(hint: Option<&str>) -> curios_core::Free {
     )
 }
 
+/// A unit the certifier judged from nothing and accepted: what a suite erases one through, and the unit erasure is handed.
+#[cfg(test)]
+pub struct Judged {
+    recheck: Recheck,
+    declarations: curios_core::Declarations,
+    places: curios_core::Places,
+    /// The names a suite says an arm was withdrawn in judging ([`Judged::noting`]).
+    noted: BTreeSet<curios_core::Global>,
+}
+
+#[cfg(test)]
+impl Judged {
+    /// `unit`, judged with nothing in scope.
+    ///
+    /// # Panics
+    ///
+    /// Where the certifier refuses it: a fixture is certified, and is erased only as the certifier stated it.
+    pub fn unit(unit: &curios_core::Declarations) -> Self {
+        let mut recheck = Recheck::default();
+        let declarations = recheck
+            .judge(unit, Making::within(DEFAULT_BUDGET))
+            .unwrap_or_else(|refused| panic!("the fixture is certified: {refused:?}"));
+
+        Self {
+            places: curios_core::Places::of(&declarations),
+            recheck,
+            declarations,
+            noted: BTreeSet::new(),
+        }
+    }
+
+    /// `edited`, a version of `earlier`'s module, judged with nothing in scope, each item the two share held where `earlier` holds it: a unit as a recompile over `earlier` leaves it.
+    pub fn over(earlier: &Self, edited: &curios_core::Declarations) -> Self {
+        let mut judged = Self::unit(edited);
+        let changes = edited
+            .items
+            .changed_since(&earlier.declarations.items)
+            .expect("the unit is a version of its baseline's");
+        let mut declarations = edited.clone();
+        for place in changes.replaced.into_iter().chain(changes.inserted) {
+            let stated = judged.declarations.items[place].clone();
+            declarations.items.replace(place, stated);
+        }
+        judged.places = curios_core::Places::of(&declarations);
+        judged.declarations = declarations;
+
+        judged
+    }
+
+    /// The declarations of `program`, judged with nothing in scope, and the term it closes with, judged over them.
+    ///
+    /// # Panics
+    ///
+    /// Where the certifier refuses either.
+    pub fn program(program: &curios_core::Program) -> (Self, Closed) {
+        let judged = Self::unit(&program.declarations);
+        let closed = judged
+            .recheck
+            .close(&program.entrypoint, Making::within(DEFAULT_BUDGET))
+            .unwrap_or_else(|refused| panic!("the fixture is certified: {refused:?}"));
+
+        (judged, closed)
+    }
+
+    /// Everything judged, which each name of the unit is read by.
+    pub fn environment(&self) -> &Recheck {
+        &self.recheck
+    }
+
+    /// The same unit, said to have withdrawn an arm in judging the item that declares `name`, whatever judging it did.
+    pub fn noting(mut self, name: curios_core::Global) -> Self {
+        self.noted.insert(name);
+
+        self
+    }
+
+    /// The digest of what `answer` spells of a name this unit declares.
+    fn digested(
+        &self,
+        name: &curios_core::Global,
+        answer: String,
+    ) -> Result<Option<String>, String> {
+        Ok(self.places.place(name).map(|_| digest(answer.as_bytes())))
+    }
+}
+
+#[cfg(test)]
+impl CertifiedUnit for Judged {
+    fn declarations(&self) -> &curios_core::Declarations {
+        &self.declarations
+    }
+
+    fn places(&self) -> &curios_core::Places {
+        &self.places
+    }
+
+    fn owns(&self, item: &curios_core::Item) -> bool {
+        let held = item
+            .declared_names()
+            .first()
+            .and_then(|name| self.places.place(name))
+            .map(|place| &self.declarations.items[place.item()]);
+
+        held.is_some_and(|held| {
+            curios_core::ItemRun::identity(held) == curios_core::ItemRun::identity(item)
+        })
+    }
+
+    fn withdrew(&self, name: &curios_core::Global) -> bool {
+        self.noted.contains(name) || self.recheck.withdrew(name)
+    }
+
+    fn withdrawing(&self) -> Vec<curios_core::Global> {
+        self.declarations
+            .items
+            .iter()
+            .flat_map(curios_core::Item::declared_names)
+            .filter(|name| self.withdrew(name))
+            .collect()
+    }
+
+    fn is_total(&self, name: &curios_core::Global) -> bool {
+        self.recheck
+            .signature(name)
+            .is_some_and(|signature| signature.totality.is_total())
+    }
+
+    fn signature_digest(&self, name: &curios_core::Global) -> Result<Option<String>, String> {
+        self.digested(name, format!("{:?}", self.recheck.signature(name)))
+    }
+
+    fn body_digest(&self, name: &curios_core::Global) -> Result<Option<String>, String> {
+        self.digested(name, format!("{:?}", self.recheck.body(name)))
+    }
+}
+
 /// `unit` certified with nothing in scope and erased through the environment that accepted it, as the driver erases a unit it compiles.
 #[cfg(test)]
 pub fn erase_alone(unit: &curios_core::Declarations) -> Result<ErasedUnit, Error> {
-    let globals = Globals::default();
-    let (rechecked, lender) = certify_declarations(
-        unit,
-        DEFAULT_BUDGET,
-        None,
-        &globals,
-        None,
-        Alongside::default(),
-    );
-
-    let accepted = accepted(rechecked);
-
-    erase_unit(
-        (&lender, DEFAULT_BUDGET),
-        Erasures::nothing(),
-        &accepted.filed(&curios_core::Places::of(accepted.as_declarations())),
-        None,
-        SYNTAX,
-    )
+    erase_judged(&Judged::unit(unit), None)
 }
 
-/// The module `rechecked` accepted, which a fixture is: it is erased only as the walk stated it.
+/// `unit` erased with nothing in scope, over `baseline` where there is one.
 #[cfg(test)]
-pub fn accepted<T>(rechecked: curios_cert::Rechecked<T>) -> curios_cert::Accepted<T> {
-    match rechecked {
-        curios_cert::Rechecked::Accepted(accepted) => *accepted,
-        curios_cert::Rechecked::Refused(verdicts) => {
-            panic!("the fixture is certified: {verdicts:?}")
-        }
-    }
+pub fn erase_judged(
+    unit: &Judged,
+    baseline: Option<(&Judged, &ErasedUnit)>,
+) -> Result<ErasedUnit, Error> {
+    let dropped = BTreeSet::new();
+
+    erase_unit(
+        (unit.environment(), DEFAULT_BUDGET),
+        Erasures::nothing(),
+        unit,
+        baseline.map(|(certified, erased)| ErasedBaseline {
+            certified,
+            erased,
+            dropped: &dropped,
+            moved: &[],
+            candidates: None,
+        }),
+        SYNTAX,
+    )
 }
 
 /// A reference to the top-level definition `path` names, at no levels: what elaboration leaves for one generalized over none. Fixture-only.
@@ -175,17 +306,12 @@ pub fn try_erase(
     program: &curios_core::Program,
     type_: curios_core::Term,
 ) -> Result<curios_anf::Module, Error> {
-    let program = stating(program, type_);
-    let globals = Globals::default();
-    let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
-
-    let program = accepted(rechecked);
-    let places = curios_core::Places::of(&program.as_program().declarations);
+    let (unit, closed) = Judged::program(&stating(program, type_));
 
     erase_program(
-        (&lender, DEFAULT_BUDGET),
+        (unit.environment(), DEFAULT_BUDGET),
         Erasures::nothing(),
-        (&program.filed(&places), &program.closed()),
+        (&unit, &closed),
         None,
         SYNTAX,
     )

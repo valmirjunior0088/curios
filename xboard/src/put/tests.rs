@@ -3,10 +3,10 @@
 use {
     super::*,
     crate::*,
-    curios_cert::certify_program,
     curios_core::{Build, DEFAULT_BUDGET, Declarations, Entrypoint, Intrinsic, Nat, Program, Term},
     curios_pipeline::{Checker, globals},
     curios_surface::WrittenIn,
+    curios_unit::certify_program,
 };
 
 /// The `Nat` literal zero: a term with a type, and no proof of anything.

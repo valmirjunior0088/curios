@@ -1,17 +1,91 @@
-//! The certifier over the restored prelude: its memos changing no verdict, a declared type typed at each value of a parameter, and no operand of an operation passed over but a proof.
+//! The certifier over the restored prelude: the library judged from nothing coming out as its images hold it, its memos changing no verdict, a declared type typed at each value of a parameter, and no operand of an operation passed over but a proof.
 
 use {
     super::*,
     crate::test_support::*,
-    curios_cert::{
-        Alongside, Certifier, Refusal, certify_declarations, convert, infer, test_support::*,
-    },
+    curios_cert::{Certifier, Making, Recheck, Refusal, convert, infer},
     curios_core::{
         Build, DEFAULT_BUDGET, Declarations, Entry, Exhaustion, Free, FuncType, Global, Intrinsic,
-        Item, Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
+        Item, ItemRun, Nat, Quality, Reducer, Subterm, Telescope, Term, Totality,
+        instantiate_qualities,
+    },
+    curios_unit::{
+        Alongside, Certified, Filed, certify_declarations, lent_digest, part_digest,
+        test_support::{doctored, refusals_of_chosen},
     },
     std::collections::BTreeSet,
 };
+
+/// Whether `unit`'s record says of `name` what `recheck`, which judged the unit, left it at: its signature, with the verdicts on it, its body, and whether judging its item withdrew an arm. A part that will not digest on either side is no agreement.
+fn agrees(recheck: &Recheck, unit: Filed<'_>, name: &Global) -> bool {
+    let alike = |body: bool| {
+        matches!(
+            (lent_digest(recheck, name, body), part_digest(unit, name, body)),
+            (Ok(Some(judged)), Ok(Some(filed))) if judged == filed
+        )
+    };
+
+    alike(false) && alike(true) && recheck.withdrew(name) == unit.certification.withdrew(name)
+}
+
+/// The library judged from nothing, over a map of what was judged and by the certifier's own crate alone, is what its images hold: each item as it is stored, and each name as its record files it.
+///
+/// A build believes the images, and which verdicts of an earlier build still hold is decided above the certifier (`curios_unit::certify_declarations`), so this answers over the library for what that walk lent its judgments and what it took from its helpers: a record that says what no judgment concluded and an item stored otherwise than it was judged each show here. What each record says was read is not compared, since nothing judged from nothing notes it. The images are made over no baseline, so it says nothing of a verdict kept from an earlier build, which `curios-pipeline`'s `tests::incremental_*` hold to the whole compile. A record forged of one name is told from the honest one, at the name.
+#[test]
+fn the_library_judged_from_nothing_is_what_its_images_hold() {
+    with_prelude(|prelude| {
+        let mut recheck = Recheck::default();
+        for root in prelude {
+            let unit = root.filed();
+            let stated = recheck
+                .judge(unit.declarations, Making::within(DEFAULT_BUDGET))
+                .unwrap_or_else(|refused| panic!("the library is refused: {refused:?}"));
+            let items = &unit.declarations.items;
+            let restated = items
+                .places()
+                .filter(|place| {
+                    ItemRun::identity(&items[*place]) != ItemRun::identity(&stated.items[*place])
+                })
+                .flat_map(|place| items.names(place))
+                .collect::<Vec<_>>();
+            assert_eq!(restated, [], "stored otherwise than judged");
+
+            let names = items
+                .places()
+                .flat_map(|place| items.names(place))
+                .collect::<Vec<_>>();
+            let apart = names
+                .iter()
+                .filter(|name| !agrees(&recheck, unit, name))
+                .collect::<Vec<_>>();
+            assert!(apart.is_empty(), "filed otherwise than judged: {apart:?}");
+
+            let honest = unit.certification;
+            let ending = names
+                .iter()
+                .find(|name| honest.totality(name).is_some_and(Totality::is_total))
+                .expect("the root holds a definition shown to end");
+            let forgeries: [fn(Certified) -> Certified; 2] = [
+                |certified| Certified {
+                    totality: Totality::Partial,
+                    ..certified
+                },
+                |certified| Certified {
+                    withdrew: !certified.withdrew,
+                    ..certified
+                },
+            ];
+            for forge in forgeries {
+                let certification = doctored(honest, ending, forge);
+                let lying = Filed {
+                    certification: &certification,
+                    ..unit
+                };
+                assert!(!agrees(&recheck, lying, ending), "a forged record passed");
+            }
+        }
+    });
+}
 
 /// Memoization is an evaluation strategy exactly as long as switching it off changes no *semantic* verdict. Each part below runs its share of the prelude's walk both ways and requires the verdicts alike wherever the memo-free walk reaches one.
 ///

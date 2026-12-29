@@ -4,7 +4,7 @@
 
 ## What is missing
 
-**Both checkers refuse it.** A family's parameters and indices, and a record's or a concept's parameters, name no declaration that holds it ([Strict positivity, modulo polarity](../../design/theory/strict-positivity-modulo-polarity.md)), so `induct Ctx: Type | empty() | ext(g: Ctx, a: Ty(g)) end` beside `induct Ty(g: Ctx): Type | unit() end` is refused at `Ty`. The elaborator refuses a declaration of its recursion (`indexed_by_its_group`, `curios-elab/src/elaborate/module.rs`) and the certifier one of its own item or of an item that reaches it back (`indexed_by_its_cycle`, `curios-cert/src/recheck.rs`), each by `IndexedByItsGroup`, since Curios/Core can declare the two families apart.
+**Both checkers refuse it.** A family's parameters and indices, and a record's or a concept's parameters, name no declaration that holds it ([Strict positivity, modulo polarity](../../design/theory/strict-positivity-modulo-polarity.md)), so `induct Ctx: Type | empty() | ext(g: Ctx, a: Ty(g)) end` beside `induct Ty(g: Ctx): Type | unit() end` is refused at `Ty`. The elaborator refuses a declaration of its recursion (`indexed_by_its_group`, `curios-elab/src/elaborate/module.rs`) and the certifier one of its own item (`indexed_by_itself`, `curios-cert/src/standing.rs`), each by `IndexedByItsGroup`. Where Curios/Core declares the two families apart, the first names one that does not stand yet and is refused as undeclared.
 
 ## What is known
 

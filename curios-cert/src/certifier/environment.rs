@@ -22,7 +22,7 @@ pub trait Environment {
 }
 
 /// What a declaration is to a judgment that does not unfold it: its type and scheme, the registry entry it is the former of, and what the certifier concluded of it.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct Signature<'a> {
     pub type_: &'a Term,
     pub universes: &'a UniverseContext,
@@ -49,7 +49,7 @@ impl<'a> Signature<'a> {
 }
 
 /// What a declaration unfolds to.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct Body<'a> {
     /// `None` for something with a type and no body: a definition marked a proof ([`curios_core::Definition::proof`]), whose body its own check read and no judgment after it does, a definition whose item's recursion does not descend, a `foreign`, and a fixture's opaque head.
     pub value: Option<&'a Term>,

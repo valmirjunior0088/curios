@@ -353,13 +353,13 @@ fn certified_after(declarations: &Declarations, units: &[&Unit]) -> Vec<curios_c
 
         let globals = crate::globals(Predecessors::over(&scope));
 
-        curios_cert::certify_declarations(
+        curios_unit::certify_declarations(
             declarations,
             DEFAULT_BUDGET,
             None,
             &globals,
             None,
-            curios_cert::Alongside::default(),
+            curios_unit::Alongside::default(),
         )
         .0
         .into_refusals()

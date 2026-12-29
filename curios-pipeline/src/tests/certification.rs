@@ -4,10 +4,10 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::Qualifier,
-    curios_core::{Enter, Global, Instance, Reads, Subterm, Term, Totality},
+    curios_core::{Enter, Global, Instance, Subterm, Term, Totality},
     curios_prelude::with_prelude,
     curios_surface::RootSource,
-    curios_unit::Unit,
+    curios_unit::{Reads, Unit},
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 

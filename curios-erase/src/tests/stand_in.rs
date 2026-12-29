@@ -4,7 +4,7 @@ use {
     crate::eraser::test_support::*,
     crate::test_support::*,
     crate::*,
-    curios_cert::{Alongside, Certifier, Globals, certify_declarations},
+    curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
 };
@@ -49,21 +49,8 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
     )
     .declarations;
 
-    let globals = Globals::default();
-    let (rechecked, lender) = certify_declarations(
-        &unit,
-        DEFAULT_BUDGET,
-        None,
-        &globals,
-        None,
-        Alongside::default(),
-    );
-    assert!(
-        rechecked.refusals().is_empty(),
-        "{:?}",
-        rechecked.refusals()
-    );
-    Certifier::over(DEFAULT_BUDGET, &lender).read(|reader| {
+    let judged = Judged::unit(&unit);
+    Certifier::over(DEFAULT_BUDGET, judged.environment()).read(|reader| {
         assert_eq!(reader.head(&reference("lemma")), Ok(reference("lemma")));
         assert_eq!(reader.head(&reference("two")), Ok(nat_lit(2)));
     });
@@ -159,26 +146,15 @@ fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u6
         [],
         [],
     );
-    let globals = Globals::default();
-    let (rechecked, lender) = certify_declarations(
-        &unit,
-        DEFAULT_BUDGET,
-        None,
-        &globals,
-        None,
-        Alongside::default(),
-    );
-    let accepted = accepted(rechecked);
-
-    let places = curios_core::Places::of(accepted.as_declarations());
-    let noting = Noting::over(&lender);
+    let judged = Judged::unit(&unit);
+    let noting = Noting::over(judged.environment());
     let erasing = Certifier::over(DEFAULT_BUDGET, &noting).read(|reader| {
-        erase_through((reader, &noting), &accepted.filed(&places)).expect("the unit erases");
+        erase_through((reader, &noting), &judged).expect("the unit erases");
 
         // The last item is erased on a budget restored for it.
         reader.consumed().units()
     });
-    let reducing = Certifier::over(DEFAULT_BUDGET, &lender).read(|reader| {
+    let reducing = Certifier::over(DEFAULT_BUDGET, judged.environment()).read(|reader| {
         reader.restore_budget();
         crate::reduced(reader, bound).expect("the bound reduces");
         reader.consumed().units()

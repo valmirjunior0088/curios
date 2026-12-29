@@ -1,7 +1,5 @@
 //! A unit as the certifier accepted it, as erasure asks of one.
 
-use curios_cert::{Filed, part_digest};
-
 /// A unit the certifier accepted: its module, where that holds each name, and what of the certifier's verdicts erasure reads — a unit being erased, the baseline it is erased over, and each unit in scope.
 ///
 /// **Only a module the certifier refused nothing of is one.** Erasure reads its terms by the reductions that accepted them, and checks none.
@@ -39,40 +37,4 @@ pub fn certified_units<U: CertifiedUnit>(units: &[U]) -> Vec<&dyn CertifiedUnit>
         .iter()
         .map(|unit| unit as &dyn CertifiedUnit)
         .collect()
-}
-
-impl CertifiedUnit for Filed<'_> {
-    fn declarations(&self) -> &curios_core::Declarations {
-        self.declarations
-    }
-
-    fn places(&self) -> &curios_core::Places {
-        self.places
-    }
-
-    fn owns(&self, item: &curios_core::Item) -> bool {
-        Filed::owns(self, item)
-    }
-
-    fn withdrew(&self, name: &curios_core::Global) -> bool {
-        self.certification.withdrew(name)
-    }
-
-    fn withdrawing(&self) -> Vec<curios_core::Global> {
-        self.certification.withdrawing().copied().collect()
-    }
-
-    fn is_total(&self, name: &curios_core::Global) -> bool {
-        self.certification
-            .totality(name)
-            .is_some_and(curios_core::Totality::is_total)
-    }
-
-    fn signature_digest(&self, name: &curios_core::Global) -> Result<Option<String>, String> {
-        part_digest(*self, name, false)
-    }
-
-    fn body_digest(&self, name: &curios_core::Global) -> Result<Option<String>, String> {
-        part_digest(*self, name, true)
-    }
 }

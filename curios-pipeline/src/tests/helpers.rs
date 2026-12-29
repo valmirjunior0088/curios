@@ -3,9 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_cert::{
-        Alongside, CERTIFY_DECLARATION, CertifiedBaseline, Rechecked, Refusal, certify_declarations,
-    },
+    curios_cert::{CERTIFY_DECLARATION, Refusal},
     curios_common::Digest,
     curios_core::{DEFAULT_BUDGET, Declarations},
     curios_elab::{DEMAND_TAKEN, Walked},
@@ -13,7 +11,10 @@ use {
     curios_prelude::with_prelude,
     curios_profile::{Recorded, test_support::*, trace},
     curios_surface::SYNTAX,
-    curios_unit::{Predecessors, Unit, certifying_with_helpers},
+    curios_unit::{
+        Alongside, CertifiedBaseline, Predecessors, Rechecked, Unit, certify_declarations,
+        certifying_with_helpers,
+    },
     std::{cell::Cell, collections::BTreeSet, thread, time::Duration},
 };
 

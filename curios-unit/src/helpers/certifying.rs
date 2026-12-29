@@ -1,14 +1,16 @@
 //! Threads that judge a unit's items ahead of the certifier's walk over them.
 //!
-//! **A helper judges as the walk does, and the walk takes nothing on its word.** It runs the certifier over the same module and scope, restored from their bytes into a heap of its own, one item at a time, each after what the item reaches. What it leaves of an item it accepted is the record a cabinet would hold of the judgment: what was concluded, and the digest of each part it read. The walk takes one only where each of those parts digests as the walk itself settled it, by the certifier's own digest, as it takes a cabinet's (`curios_cert::Alongside`). An item a helper refuses is left, and the walk judges it and says why.
+//! **A helper judges as the walk does, and the walk takes nothing on its word.** It runs the certifier over the same module and scope, restored from their bytes into a heap of its own, one item at a time, each after what the item reaches. What it leaves of an item it accepted is the record a cabinet would hold of the judgment: what was concluded, and the digest of each part it read. The walk takes one only where each of those parts digests as the walk itself settled it, by the walk's own digest, as it takes a cabinet's (`crate::Alongside`). An item a helper refuses is left, and the walk judges it and says why.
 //!
 //! **The walk waits for a helper that is judging the item it has come to**, where the elaborator's makes the declaration itself beside it: an attempt of the certifier's is not cut short, since the certifier holds nothing that could cut one. A helper waits for nobody while it judges, so no wait closes a cycle, and what the walk waits for is what it would have spent.
 
 use {
     super::{Joining, Module, joined},
-    curios_cert::{Alongside, Filed, Globals, Settling, certify_ahead},
+    crate::{
+        Alongside, Certification, Filed, Globals, HeldReads, ReadTable, Settling, certify_ahead,
+    },
     curios_common::{Blob, Digest, Member},
-    curios_core::{Certification, Declarations, Global, HeldReads, Order, Places, ReadTable},
+    curios_core::{Declarations, Global, Order, Places},
     curios_elab::{Claim, Claimed, Shelf},
     curios_tracing::profile,
     std::{

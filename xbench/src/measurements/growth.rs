@@ -8,7 +8,6 @@ use {
     curios::{LOOKS, TALLIES, optimize, test_support::*},
     curios_anf::ANF_OPTIMIZE,
     curios_binaryen::BINARYEN_OPTIMIZE,
-    curios_cert::VERDICTS_WITHIN,
     curios_cps::CPS_OPTIMIZE,
     curios_cranelift::CRANELIFT_COMPILE,
     curios_elab::ELABORATE_AND_ZONK,
@@ -19,6 +18,7 @@ use {
     curios_native::test_support::*,
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::{ENTRYPOINT, Entrypoint, PARSE, RootSource},
+    curios_unit::VERDICTS_WITHIN,
     std::{array, fmt},
 };
 

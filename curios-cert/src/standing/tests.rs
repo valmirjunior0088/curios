@@ -3,7 +3,7 @@
 use {
     crate::{recheck::test_support::*, *},
     curios_common::fill,
-    curios_core::{Certification, Declarations, Global, Item},
+    curios_core::{Declarations, Global, Item},
     std::{cell::RefCell, collections::BTreeSet},
 };
 
@@ -27,14 +27,14 @@ const PROVED_OTHERWISE: &str = "((u: {}) => #{node = Variant} /P/qed(u))(())";
 
 /// A lender that holds every declaration of a module judged before, whatever stands: of a unit in scope where `scope` says so, and of the module being judged otherwise.
 struct Earlier<'g> {
-    held: Globals<'g>,
+    held: &'g Recheck,
     scope: bool,
     /// Every name it was asked of.
     asked: RefCell<BTreeSet<Global>>,
 }
 
 impl<'g> Earlier<'g> {
-    fn new(held: Globals<'g>, scope: bool) -> Self {
+    fn new(held: &'g Recheck, scope: bool) -> Self {
         Self {
             held,
             scope,
@@ -57,7 +57,7 @@ impl Environment for Earlier<'_> {
     }
 
     fn believed(&self, name: &Global) -> bool {
-        self.scope && self.held.in_scope(name)
+        self.scope && self.held.signature(name).is_some()
     }
 }
 
@@ -75,25 +75,58 @@ fn item<'d>(declarations: &'d Declarations, symbol: &str) -> &'d Item {
         .expect("the fixture declares it")
 }
 
-/// Keep the verdict `certification` holds of `item`.
+/// `module` judged whole and accepted: what an earlier build held of it.
+fn accepted(module: &Declarations) -> Recheck {
+    let mut recheck = Recheck::default();
+    recheck
+        .judge(module, Making::within(BUDGET))
+        .unwrap_or_else(|refused| panic!("the fixture is accepted: {refused:?}"));
+
+    recheck
+}
+
+/// A module judged from nothing is answered item for item: each stands where the module stores it, and none twice.
+#[test]
+fn a_module_judged_from_nothing_is_stated_item_for_item() {
+    let module = proving(QED, "/b");
+    let stated = Recheck::default()
+        .judge(&module, Making::within(BUDGET))
+        .unwrap_or_else(|refused| panic!("the fixture is accepted: {refused:?}"));
+    let names = |module: &Declarations| {
+        module
+            .items
+            .places()
+            .map(|place| (place, module.items.names(place)))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(names(&stated), names(&module));
+}
+
+/// What judging the item of `module` that declares `symbol` read, each item before it accepted first.
+fn reads(module: &Declarations, symbol: &str) -> BTreeSet<Global> {
+    let held = accepted(module);
+    let lent = Earlier::new(&held, false);
+    let mut standing = Standing::default();
+    for item in module.items.iter() {
+        lent.asked.take();
+        assert_eq!(judged(&mut standing, item, &lent), Vec::new());
+        if item.declared_names().contains(&global(symbol)) {
+            return lent.asked.take();
+        }
+    }
+
+    panic!("the fixture declares `{symbol}`")
+}
+
+/// Keep the verdict an earlier judgment that read `reads` made of `item`.
 fn kept(
     standing: &mut Standing,
     item: &Item,
-    certification: &Certification,
+    reads: &BTreeSet<Global>,
     lent: &dyn Environment,
 ) -> Result<(), Box<Refusal>> {
-    let kept = item
-        .declared_names()
-        .into_iter()
-        .map(|name| {
-            (
-                name,
-                certification.reads(&name).expect("a walk files every name"),
-            )
-        })
-        .collect::<Vec<_>>();
-
-    standing.keep(&kept, lent)
+    standing.keep(&item.declared_names(), reads.iter().copied(), lent)
 }
 
 /// The refusals of `item`, none where it is accepted.
@@ -111,23 +144,49 @@ fn undeclared(name: &str, read: &str) -> Refusal {
     }
 }
 
+/// A verdict is kept by the reads it is handed over with, and what a record leaves out is not held: over an edit that makes `b : P = a`, `a : P = b` is kept where its record says nothing of `b`, and each of the two then rests on the other. Said whole, the record is refused.
+#[test]
+fn a_read_a_record_leaves_out_is_held_by_no_order() {
+    let earlier = proving(QED, "/b");
+    let read = reads(&earlier, "a");
+    let short = read
+        .iter()
+        .filter(|name| **name != global("b"))
+        .copied()
+        .collect::<BTreeSet<_>>();
+    assert!(short.len() < read.len(), "`a` read `b`");
+    let held = accepted(&earlier);
+    let lent = Earlier::new(&held, false);
+    let ring = proving("/a", "/b");
+    let keeping = |reads: &BTreeSet<Global>| {
+        let mut standing = Standing::default();
+        assert_eq!(judged(&mut standing, item(&ring, "P"), &lent), Vec::new());
+        let a = kept(&mut standing, item(&ring, "a"), reads, &lent);
+
+        (a, judged(&mut standing, item(&ring, "b"), &lent))
+    };
+
+    assert_eq!(keeping(&short), (Ok(()), Vec::new()));
+    assert_eq!(keeping(&read).0, Err(Box::new(undeclared("a", "b"))));
+}
+
 /// `a : P = b`, judged where `b` was `qed(())`, is kept over an edit that makes `b : P = a`: each would be right of the other's word, and nothing would prove `P`. Whichever is stored first finds the other not standing, so both are refused, where the lender holds both throughout. With `b` proved another way instead, `b` is accepted and `a` kept after it, and not before.
 #[test]
 fn a_verdict_kept_and_one_made_anew_never_rest_on_each_other() {
     let earlier = proving(QED, "/b");
-    let certification = walked(&earlier).certification().clone();
-    let scope = already_judged(&earlier);
-    let lent = Earlier::new(scope.globals(), false);
+    let read = reads(&earlier, "a");
+    let held = accepted(&earlier);
+    let lent = Earlier::new(&held, false);
     let answers = |edited: &Declarations, a_first: bool| {
         let mut standing = Standing::default();
         assert_eq!(judged(&mut standing, item(edited, "P"), &lent), Vec::new());
         let mut a = Ok(());
         if a_first {
-            a = kept(&mut standing, item(edited, "a"), &certification, &lent);
+            a = kept(&mut standing, item(edited, "a"), &read, &lent);
         }
         let b = judged(&mut standing, item(edited, "b"), &lent);
         if !a_first {
-            a = kept(&mut standing, item(edited, "a"), &certification, &lent);
+            a = kept(&mut standing, item(edited, "a"), &read, &lent);
         }
 
         (a, b)
@@ -157,8 +216,8 @@ fn a_verdict_kept_and_one_made_anew_never_rest_on_each_other() {
 #[test]
 fn a_judgment_is_answered_nothing_of_a_name_that_does_not_stand() {
     let module = proving(QED, "/b");
-    let scope = already_judged(&module);
-    let lent = Earlier::new(scope.globals(), false);
+    let held = accepted(&module);
+    let lent = Earlier::new(&held, false);
     let mut standing = Standing::default();
 
     assert_eq!(judged(&mut standing, item(&module, "P"), &lent), Vec::new());
@@ -173,21 +232,14 @@ fn a_judgment_is_answered_nothing_of_a_name_that_does_not_stand() {
 #[test]
 fn a_name_of_a_unit_in_scope_stands_on_the_environments_word() {
     let module = proving(QED, "/b");
-    let certification = walked(&module).certification().clone();
-    let scope = already_judged(&proving(QED, QED));
+    let held = accepted(&proving(QED, QED));
     let later = core_text_module("def /c: #{node = InductType} /P() =\n    /b;\n");
-    let lent = Earlier::new(scope.globals(), true);
+    let lent = Earlier::new(&held, true);
     let mut standing = Standing::default();
 
     assert_eq!(judged(&mut standing, item(&later, "c"), &lent), Vec::new());
     assert_eq!(
-        standing.keep(
-            &[(
-                global("d"),
-                certification.reads(&global("a")).expect("filed")
-            )],
-            &lent,
-        ),
+        standing.keep(&[global("d")], reads(&module, "a"), &lent),
         Ok(()),
     );
 }
@@ -196,14 +248,14 @@ fn a_name_of_a_unit_in_scope_stands_on_the_environments_word() {
 #[test]
 fn a_name_that_stands_is_declared_once() {
     let module = proving(QED, "/b");
-    let certification = walked(&module).certification().clone();
-    let scope = already_judged(&module);
+    let read = reads(&module, "b");
+    let held = accepted(&module);
     let redeclared = |symbol: &str| Refusal {
         name: Some(global(symbol)),
         error: Error::Redeclared(global(symbol)),
     };
 
-    let here = Earlier::new(scope.globals(), false);
+    let here = Earlier::new(&held, false);
     let mut standing = Standing::default();
     assert_eq!(judged(&mut standing, item(&module, "P"), &here), Vec::new());
     assert_eq!(judged(&mut standing, item(&module, "b"), &here), Vec::new());
@@ -212,18 +264,18 @@ fn a_name_that_stands_is_declared_once() {
         vec![redeclared("b")],
     );
     assert_eq!(
-        kept(&mut standing, item(&module, "b"), &certification, &here),
+        kept(&mut standing, item(&module, "b"), &read, &here),
         Err(Box::new(redeclared("b"))),
     );
 
-    let believed = Earlier::new(scope.globals(), true);
+    let believed = Earlier::new(&held, true);
     let mut standing = Standing::default();
     assert_eq!(
         judged(&mut standing, item(&module, "b"), &believed),
         vec![redeclared("b")],
     );
     assert_eq!(
-        kept(&mut standing, item(&module, "b"), &certification, &believed),
+        kept(&mut standing, item(&module, "b"), &read, &believed),
         Err(Box::new(redeclared("b"))),
     );
 }
@@ -232,9 +284,9 @@ fn a_name_that_stands_is_declared_once() {
 #[test]
 fn a_refused_item_is_read_by_what_is_judged_after_it_and_by_no_verdict_kept() {
     let earlier = proving(QED, "/b");
-    let certification = walked(&earlier).certification().clone();
-    let scope = already_judged(&earlier);
-    let lent = Earlier::new(scope.globals(), false);
+    let read = reads(&earlier, "a");
+    let held = accepted(&earlier);
+    let lent = Earlier::new(&held, false);
     let refused = proving("0", "/b");
     let mut standing = Standing::default();
     assert_eq!(
@@ -252,7 +304,7 @@ fn a_refused_item_is_read_by_what_is_judged_after_it_and_by_no_verdict_kept() {
     }));
     assert!(stands.is_some());
     assert_eq!(
-        kept(&mut standing, item(&refused, "a"), &certification, &lent),
+        kept(&mut standing, item(&refused, "a"), &read, &lent),
         Err(Box::new(undeclared("a", "b"))),
     );
     assert_eq!(

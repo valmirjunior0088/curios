@@ -3,7 +3,6 @@
 use {
     crate::{compile::test_support::*, test_support::*, *},
     curios_archive::Bytes,
-    curios_cert::Rechecked,
     curios_common::{Blob, Digest, Report, RootKind, test_support::*},
     curios_core::{DEFAULT_BUDGET, Declarations, Enter, Item, Nominal, Places, Term, Variance},
     curios_elab::DEMAND_VOID,
@@ -12,7 +11,7 @@ use {
     curios_prelude::with_prelude,
     curios_profile::{Recorded, test_support::Capture, trace},
     curios_surface::{Entrypoint, LintKind, RootSource, SYNTAX},
-    curios_unit::{Indexed, Pack, Predecessors, Unit, packed},
+    curios_unit::{Indexed, Pack, Predecessors, Rechecked, Unit, packed},
     std::{
         cell::{Cell, RefCell},
         collections::{BTreeMap, BTreeSet},
@@ -167,7 +166,7 @@ pub fn erase_to_anf(source: &str) -> curios_anf::Module {
         let predecessors = Predecessors::over(prelude);
         let globals = crate::globals(predecessors);
         let (rechecked, lender) =
-            curios_cert::certify_program(&program, DEFAULT_BUDGET, None, &globals);
+            curios_unit::certify_program(&program, DEFAULT_BUDGET, None, &globals);
         let Rechecked::Accepted(program) = rechecked else {
             panic!(
                 "the elaborated program is certified: {:?}",

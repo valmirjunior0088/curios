@@ -248,7 +248,7 @@ pub struct Traces {
 
 /// What elaboration concluded of one definition as it published it, beside its terms: what a declaration reads of the definition that Core holds nothing of.
 ///
-/// **The elaborator's alone.** The certifier classifies each definition it judges for itself, and reads a unit in scope by its own record of it (`curios_core::Certification`), so nothing here is an input to a judgment of the certifier's: a conclusion wrong here costs a certifier refusal and admits nothing ([`curios-cert`'s README](../../curios-cert/README.md)).
+/// **The elaborator's alone.** The certifier classifies each definition it judges for itself, and reads a unit in scope by its own record of it (`curios_unit::Certification`), so nothing here is an input to a judgment of the certifier's: a conclusion wrong here costs a certifier refusal and admits nothing ([`curios-cert`'s README](../../curios-cert/README.md)).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Classified {

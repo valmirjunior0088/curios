@@ -1,6 +1,6 @@
 //! Which of an earlier walk's verdicts a walk adopts.
 //!
-//! A unit compiled over a baseline is judged by a walk that is handed the baseline whole — the module an earlier walk judged and the record it filed — and decides for itself, declaration by declaration, which of that walk's verdicts stand. A verdict is adopted where the declaration's terms are the baseline's and every declaration its own filed reads name stands in the part that was read: a signature, with its scheme, its registry entries and its verdict, or a body. Every other declaration is judged. No caller says which declarations are kept, so the trusted base rests on no closure it did not compute, and the record a verdict is held to is the one this crate filed ([Cached verdicts](../../documentation/design/soundness/cached-verdicts.md)).
+//! A unit compiled over a baseline is judged by a walk that is handed the baseline whole — the module an earlier walk judged and the record it filed — and decides for itself, declaration by declaration, which of that walk's verdicts stand. A verdict is adopted where the declaration's terms are the baseline's and every declaration its own filed reads name stands in the part that was read: a signature, with its scheme, its registry entries and its verdict, or a body. Every other declaration is judged. No caller says which declarations are kept, and the record a verdict is held to is the one a walk noted over the answers it gave ([Cached verdicts](../../../documentation/design/soundness/cached-verdicts.md)). The certifier holds what this could get wrong of the order, keeping a verdict only where every name it read stands (`curios_cert::Standing::keep`).
 //!
 //! **In the order a module is stored.** A declaration follows what it reads, so every name its record holds is settled, adopted or judged, before the declaration is asked about. A read of a name not settled by then is one the order does not account for, and the declaration is judged.
 //!
@@ -11,19 +11,20 @@
 //! **What a declaration's own terms decide is decided of its terms.** Its universe contexts, the levels and binders it mentions and what it spells of elaboration's own syntax are held to their rules by the walk that first met those terms, so a declaration whose terms are the baseline's is passed over by every such check whether or not its verdict is adopted.
 
 use {
-    super::{Body, Environment, Globals, Held, Lender, Signature, held},
+    super::{Certification, Concluded, Globals, Held, Lender, Reads, held},
+    curios_cert::{Body, Environment, Signature},
     curios_common::{Digest, digest, part_bytes},
     curios_core::{
-        Applications, Certification, Concluded, Declarations, Global, InductDecl, InductParts,
-        Item, ItemRun, Places, Polarity, Reads, Sharing, StructDecl, Totality, Variance,
+        Applications, Declarations, Global, InductDecl, InductParts, Item, ItemRun, Places,
+        Polarity, Sharing, StructDecl, Totality, Variance,
     },
     curios_tracing::profile,
     std::collections::HashMap,
 };
 
-/// A unit as its walk filed it: the module the walk accepted, where that module holds each name, and the record the walk filed of it. How the certifier reads a unit it does not judge again: a unit in scope (`Globals::mount`), a baseline a walk over another text of the unit adopts verdicts from, and a unit a stage outside the certifier digests a part of ([`part_digest`]).
+/// A unit as its walk filed it: the module the walk accepted, where that module holds each name, and the record the walk filed of it. How a walk reads a unit it does not judge again: a unit in scope (`Globals::mount`), a baseline a walk over another text of the unit adopts verdicts from, and a unit a stage outside the certifier digests a part of ([`part_digest`]).
 ///
-/// **The record answers for every name the module holds**: a totality for each definition and both vectors for each family and record, as every walk's record does, and a unit is made of its walk's accepted answer whole (`curios_unit::Unit`). So each is read here per name, and a miss is a construction bug of the compiler's own, read as one; bytes no walk wrote, a cabinet's damaged or a forger's, are outside the claim ([the soundness board](../../documentation/design/soundness/the-soundness-board.md)).
+/// **The record answers for every name the module holds**: a totality for each definition and both vectors for each family and record, as every walk's record does, and a unit is made of its walk's accepted answer whole ([`Unit`](crate::Unit)). So each is read here per name, and a miss is a construction bug of the compiler's own, read as one; bytes no walk wrote, a cabinet's damaged or a forger's, are outside the claim ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)).
 #[derive(Clone, Copy)]
 pub struct Filed<'a> {
     pub declarations: &'a Declarations,
@@ -89,12 +90,12 @@ impl<'a> Filed<'a> {
         self.certification.applications(name)
     }
 
-    /// Each of `names`, which one item of this unit declares, with what judging it read: what the item's verdict is kept by ([`Standing::keep`](super::Standing::keep)).
-    pub(crate) fn kept(&self, names: &[Global]) -> Vec<(Global, &'a Reads)> {
+    /// What judging the item of this unit that declares `names` read: what its verdict is kept by (`curios_cert::Standing::keep`).
+    pub(crate) fn read(&self, names: &[Global]) -> impl Iterator<Item = Global> {
         names
             .iter()
-            .map(|name| (*name, self.certification.reads(name).expect(ANSWERS)))
-            .collect()
+            .flat_map(|name| self.certification.reads(name).expect(ANSWERS).names())
+            .copied()
     }
 
     /// Whether this unit holds a family or a record under `name`, whose vectors its record files.
@@ -107,7 +108,7 @@ impl<'a> Filed<'a> {
 
 /// The digest of what a read reads of `name`, a declaration a unit in `globals` holds: of its body where `body` ([`body_digest`]), and otherwise of its signature ([`signature_digest`]). `Ok(None)` where no unit holds the name.
 ///
-/// **The certifier's own, of what [`Stood`] says of a declaration of the walk's unit.** A walk records it of each part it read of another unit, and a walk over that walk's unit as a baseline digests the part again where the unit it reads is not the one that was read: the terms are the ones in its scope and the function is this one, so a verdict adopted across units rests on nothing another component computed.
+/// **One digest, of what [`Stood`] says of a declaration of the walk's unit.** A walk records it of each part it read of another unit, and a walk over that walk's unit as a baseline digests the part again where the unit it reads is not the one that was read: the terms are the ones in its scope and the function is this one, so a verdict adopted across units rests on nothing another component computed.
 pub fn read_digest(
     globals: &Globals<'_>,
     name: &Global,
@@ -119,7 +120,7 @@ pub fn read_digest(
     }
 }
 
-/// The certifier's digest of what a read reads of `name`, a declaration `unit` holds, as its record concludes of it: of its body where `body`, and otherwise of its signature, as a walk digests a part it read of a unit in scope (`read_digest`). It is what a stage that reads declarations through the certifier records of a read and asks the read again by, so what it compares is the certifier's own digest. `Ok(None)` where the unit holds no such name.
+/// The digest of what a read reads of `name`, a declaration `unit` holds, as its record concludes of it: of its body where `body`, and otherwise of its signature, as a walk digests a part it read of a unit in scope (`read_digest`). It is what erasure, which reads declarations through the certifier, records of a read and asks the read again by, so both compare one digest. `Ok(None)` where the unit holds no such name.
 pub fn part_digest(unit: Filed<'_>, name: &Global, body: bool) -> Result<Option<String>, String> {
     if unit.places.place(name).is_none() {
         return Ok(None);
@@ -128,13 +129,13 @@ pub fn part_digest(unit: Filed<'_>, name: &Global, body: bool) -> Result<Option<
     answer_digest(unit.signature(name), unit.body(name), body)
 }
 
-/// The digest of what a walk settled of `name`, or stands on: what `lender` lends of it, its body where `body` and its signature otherwise. `Ok(None)` where it lends nothing of the name.
+/// The digest of what a judgment over `environment` is answered of `name`, its body where `body` and its signature otherwise: of what a walk settled or stands on, asked of its lender. `Ok(None)` where it lends nothing of the name.
 pub fn lent_digest(
-    lender: &Lender<'_>,
+    environment: &dyn Environment,
     name: &Global,
     body: bool,
 ) -> Result<Option<String>, String> {
-    answer_digest(lender.signature(name), lender.body(name), body)
+    answer_digest(environment.signature(name), environment.body(name), body)
 }
 
 fn answer_digest(
@@ -225,7 +226,7 @@ fn signature_digest(signature: Signature<'_>) -> Result<String, String> {
     curios_archive::to_bytes(&part).map(|bytes| digest(&bytes))
 }
 
-/// Complete what judging each definition of `unit` read, held where its places say and concluded as its certification records, where no filing has ([`curios_core::ReadRecord::complete`]): with the identity of the item judged, the certifier's own digest of each part read — of a declaration of the unit, over the unit as it stands, and of another unit's, the digest the walk recorded of it, none of a fixed unit's — and the verdict. What a cabinet's filing asks of the certifier before the unit is filed, so a later walk at its address finds the verdict by the item it judged, and nothing outside the certifier computes any part of what that walk compares.
+/// Complete what judging each definition of `unit` read, held where its places say and concluded as its certification records, where no filing has ([`ReadRecord::complete`](super::ReadRecord)): with the identity of the item judged, the digest of each part read — of a declaration of the unit, over the unit as it stands, and of another unit's, the digest the walk recorded of it, none of a fixed unit's — and the verdict. What a cabinet's filing asks before the unit is filed, so a later walk at its address finds the verdict by the item it judged, and nothing the elaborator computed is any part of what that walk compares.
 pub fn complete(unit: Filed<'_>) {
     profile!("judgments::complete");
     let mut globals = Globals::default();
@@ -297,7 +298,7 @@ impl Completing<'_> {
         })
     }
 
-    /// What a record holds of a read of `read`, its body where `body` and its signature otherwise: of a declaration of the unit, the certifier's digest of it now; of another unit's, the digest the walk recorded; of a fixed unit's, nothing. `None` where it will not digest. A part of any other unit that would not digest is recorded nowhere either, and is spelled the same: no lookup takes such a record, since a walk asked of that name answers a digest or that it cannot tell, and never that nothing is recorded.
+    /// What a record holds of a read of `read`, its body where `body` and its signature otherwise: of a declaration of the unit, the certifier's digest of it now; of another unit's, the digest the walk recorded; of a fixed unit's, nothing. `None` where it will not digest. A part of any other unit that would not digest is recorded nowhere either, and is spelled the same: no lookup takes such a record, since a walk asked of that name answers a digest or that it cannot tell, and never that nothing is recorded. Nor does one take what was recorded of a unit that was fixed then for a unit's that is not: whether a unit is the compiler's own, or stands in for one that is, is part of the address its reader is filed under.
     fn read(&mut self, read: &Global, body: bool) -> Option<Option<Option<[u8; 32]>>> {
         if self.unit.places.place(read).is_some() {
             let globals = &self.globals;
