@@ -40,11 +40,11 @@
 //!
 //! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
 //!
-//! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]). So does what names a member of the recursion it is asked in, and what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
+//! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]), or where a guard's conditions were to be told and no function takes the guard ([`leaves_untold`]). So does what names a member of the recursion it is asked in, and what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
-        Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Refusal, Stated,
+        Again, Carried, Entailed, Equation, OneArm, Origin, Part, REWRITES, Refusal, Stated,
         ToldConditions, Trivial, case_of, converted, elaborates, eliminate, entail, equation_of,
         held_as, holds, judged, leans, one_arm, qed, reflexivity_of, rewritten, said_of_indices,
         stands, stated, submit, trivially_inhabited, truth_value_of, unfoldings,
@@ -126,6 +126,8 @@ pub fn from_hypotheses(
     let recorded = context.checked_mark();
     // Whether a proof was found whose function does not stand ([`Left::Unapplied`]).
     let mut unapplied = false;
+    // Whether a guard's conditions were told to no search ([`leaves_untold`]).
+    let mut untold = false;
     let asked = context.on_hypotheses(|context| {
         let Some(bound) = read_by_value(context, bound)? else {
             return Ok(None);
@@ -216,6 +218,8 @@ pub fn from_hypotheses(
             }
         }
 
+        untold = leaves_untold(context, refusal, &locals)?;
+
         // What the scope's values say of their indices is worked out once all of that has refused the bound: a bound proved without it pays nothing for it, however long one of them is to compute.
         let mut stating = Vec::new();
         for (statement, proof) in said_of_indices(context, &bound)? {
@@ -244,7 +248,7 @@ pub fn from_hypotheses(
             if let Some(Err(left)) = left {
                 refusal.read_again(*left);
             }
-            if unapplied {
+            if unapplied || untold {
                 refusal.name_no_value();
             }
 
@@ -272,6 +276,38 @@ pub fn from_hypotheses(
     context.end_solutions(mark);
 
     asked
+}
+
+/// Whether a guard that the search ending in `refusal` left unread joins a condition to one asked under it ([`leans`]), and names a local that is none of `locals`, as a member of the recursion being elaborated is none: no function takes it, so its conditions are told to no search, and may rule out the values any of them finds.
+///
+/// **One that joins nothing so leaves the values named**, as `odd(m)` beside `f(m) < 5` does where nothing is known of `odd`: it had no condition to be told, and the refusal says that it was not read.
+///
+/// The guard is asked of as the search read it, in the scope as it is: spelled as it was written, its own equation answers it.
+fn leaves_untold(
+    context: &mut Context,
+    refusal: &Refusal,
+    locals: &[(Free, Term)],
+) -> Result<bool, Error> {
+    for (from, _) in refusal.unread() {
+        let Origin::Guard {
+            written,
+            case,
+            reduct,
+        } = from
+        else {
+            continue;
+        };
+        let taken = context
+            .certifier_spelling(written.held())
+            .mentions()
+            .locals()
+            .all(|named| locals.iter().any(|(local, _)| local == named));
+        if !taken && leans(context, reduct.held(), *case)? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 /// The scrutinee and the case of each equation in force, nearest first. Of two under one spelling the inner one alone, which answers for it: the outer is handed over by nothing where the bound stands.

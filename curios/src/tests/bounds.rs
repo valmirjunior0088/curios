@@ -6592,6 +6592,48 @@ fn a_bound_refused_under_a_condition_names_no_value_the_scope_rules_out() {
     );
 }
 
+/// No value is told beside a guard whose conditions no search was told: over a call of the recursion being checked, which no function of the facts names, a second condition that needs the first leaves the guard unread, and a value found without it, `x = 0`, is one it rules out. The bound follows over a function in the place of that call, whose guard is told a condition at a time. A guard over the call that nothing reads, but joins no condition to one it needs, leaves the values named.
+#[test]
+fn a_bound_refused_beside_a_guard_told_to_no_search_names_no_value() {
+    let named = |refused: &str| refused.contains("fails at") || refused.contains("failing at");
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, prove}
+            use /std/Bool/{Holds}
+            ${declared}
+            /std/print("")
+            "#,
+            declared
+        )
+    };
+
+    let recursive = typecheck(&program(
+        "def f(n: Nat, x: Nat) -> Nat => match n | 0 => 1 | m + 1 => match x != 0 && f(m, x) < 5 && 10 / x < 4 | true => let _: Holds(f(m, x) + 10 / x <= 7) = prove(); 1 | false => 0 end end;",
+    ))
+    .expect_err("the facts are over a call of the function itself");
+    assert!(
+        recursive.contains("undischarged bound")
+            && recursive.contains("not read: a guard")
+            && !named(&recursive),
+        "{recursive}"
+    );
+
+    typecheck(&program(
+        "def f(g: (Nat) -> Nat, x: Nat) -> Nat => match x != 0 && g(x) < 5 && 10 / x < 4 | true => let _: Holds(g(x) + 10 / x <= 7) = prove(); 1 | false => 0 end;",
+    ))
+    .unwrap_or_else(|refused| panic!("{refused}"));
+
+    let joins_nothing = typecheck(&program(
+        "def f(n: Nat, odd: (Nat) -> Bool) -> Nat => match n | 0 => 1 | m + 1 => match f(m, odd) < 5 && odd(m) | true => let _: Holds(f(m, odd) <= 3) = prove(); 1 | false => 0 end end;",
+    ))
+    .expect_err("the call may be four");
+    assert!(
+        joins_nothing.contains("not read") && named(&joins_nothing),
+        "{joins_nothing}"
+    );
+}
+
 /// A hypothesis a function takes gives its body each condition as a guard gives its arm, with no arm around: what `x != 0 && 10 / x > 1` asks of a caller is what the body divides by.
 #[test]
 fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
