@@ -53,16 +53,19 @@ fn a_proof_a_proposition_holds_is_taken_out_by_a_match_of_its_own() {
     };
     let way_out = "│  a match that answers one of the proofs it holds is allowed\n│  take out each proof used here by one, in a `let` above";
 
-    typecheck(&program(
+    // An arm `_` alone takes nothing apart, so nothing is matched there.
+    for body in [
         "let inside: Holds(i < List/length(xs)) = match h | both(inside, _) => inside end; List/get(xs, i, @inside)",
-    ))
-    .unwrap_or_else(|refusal| panic!("{refusal}"));
+        "match h | _ => 0 end",
+    ] {
+        typecheck(&program(body)).unwrap_or_else(|refusal| panic!("`{body}`: {refusal}"));
+    }
     for (body, has_one) in [
         (
             "match h | both(inside, _) => List/get(xs, i, @inside) end",
             true,
         ),
-        ("match h | _ => 0 end", false),
+        ("match h | both(_, _) => 0 end", true),
         ("match s | some(n) => n end", false),
     ] {
         let refusal = typecheck(&program(body)).expect_err("a proof is matched into data");

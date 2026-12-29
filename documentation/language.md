@@ -1129,7 +1129,7 @@ end
 
 The outer `pub` exports the family's name. The inner one exports its constructors and every way of taking it apart; without it, building and matching it are kept to the declaring module's subtree.
 
-A match on a proposition answers a proposition. It answers data only where no constructor applies, or where the proposition declares one whose every payload its indices determine, as `Eq` does: which proof was given is not there when the program runs. A proof such a proposition holds is taken out by a match that answers it, and used from there: `let inside: Holds(i < n) = match h | both(inside, _) => inside end;`.
+A match on a proposition answers a proposition. It answers data only where no constructor applies, or where the proposition declares one whose every payload its indices determine, as `Eq` does: which proof was given is not there when the program runs. An arm `_` alone looks at none, so `match h | _ => 0 end` is always allowed. A proof such a proposition holds is taken out by a match that answers it, and used from there: `let inside: Holds(i < n) = match h | both(inside, _) => inside end;`.
 
 Inductives may name one another ([Recursion](#recursion)). A payload may be of the family being declared, or a function that answers it, and never a function that takes it: `mk(f: (Bad) -> Nat)` is refused in `Bad`. Why: [Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md).
 
