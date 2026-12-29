@@ -2532,6 +2532,19 @@ enum ArmSays {
     NoneOf(Rc<[Atom]>),
 }
 
+impl ArmSays {
+    /// Whether one value may be what both say, said of one spelling: not where one is a case the other's catch-all is past.
+    fn agrees_with(&self, other: &Self) -> bool {
+        match (self, other) {
+            (ArmSays::Is(is), ArmSays::NoneOf(named))
+            | (ArmSays::NoneOf(named), ArmSays::Is(is)) => {
+                !matches!(&**is, Subterm::Variant(made) if named.contains(&made.tag))
+            }
+            (ArmSays::Is(_), ArmSays::Is(_)) | (ArmSays::NoneOf(_), ArmSays::NoneOf(_)) => true,
+        }
+    }
+}
+
 /// Whether something in scope that the search read nothing of may rule out `values`, which are taken where nothing else is asked ([`confirmed`]): a value whose type speaks of what they are of, or an arm not seen to be the one taken at them. An arm on a variable says what the variable is, and nothing against them. What the claim's own cases are on, `apart`, is asked of them already. An arm on a call that names none of the values is not asked, though it may be one no value reaches: were it, no claim under an arm on another call would be told as failing.
 ///
 /// **A type is asked as it reduces**, so one that computes past the values says nothing of them, and one over what an arm is on speaks of what the arm's case names. A function's is asked by what it answers. A type a program chooses may be chosen to have a value, and what else names it is then asked as well.
@@ -2656,7 +2669,7 @@ fn may_be_ruled_out(
                 };
                 for (other, other_there, other_says) in &answered {
                     is_taken = is_taken
-                        && (*other == on
+                        && (*other == on && other_says.agrees_with(&says_there)
                             || *other_says == says_there
                             || !may_be_one_call(context, other_there, &there)?);
                 }

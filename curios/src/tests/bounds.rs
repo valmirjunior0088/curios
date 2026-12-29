@@ -4650,6 +4650,7 @@ fn a_bound_is_said_to_fail_only_where_nothing_unread_may_rule_it_out() {
         "induct R(n: Nat): Type | no() | a(s: Small(n)) | b(s: Small(n)) end def f(g: (m: Nat) -> R(m), x: Nat) -> Nat => match g(x) | no() => 0 | _ => let p: Holds(x < 5) = prove(); 0 end;",
         "induct R(n: Nat): Type | no() | a(s: Small(n)) | b(s: Small(n)) end def f(x: Nat, r: R(x)) -> Nat => match r | no() => 0 | _ => let p: Holds(x < 5) = prove(); 0 end;",
         "def f(F: (Nat) -> Type, n: Nat, y: F(n), t: (m: Nat, F(m)) -> Small(m)) -> Holds(n < 5) => prove();",
+        "def f(g: (Nat) -> Kind, x: Nat) -> Nat => match g(x) | low() => 0 | _ => match g(x) | low() => let p: Holds(x < 3) = prove(); 0 | _ => 1 end end;",
         "def f(n: Nat, s: few/Few(n)) -> Holds(n < 5) => prove();",
         "def f(n: Nat, h: (Small(n)) -> Small(9)) -> Holds(5 <= n) => prove();",
     ] {
@@ -4663,6 +4664,7 @@ fn a_bound_is_said_to_fail_only_where_nothing_unread_may_rule_it_out() {
     for declaration in [
         "def f(g: (Nat) -> Option(Nat), x: Nat) -> Nat => match g(x) | some(y) => let p: Holds(y <= 3) = prove(); y | none() => 0 end;",
         "def f(n: Nat, s: Small(3)) -> Holds(n < 5) => prove();",
+        "def f(g: (Nat) -> Kind, x: Nat) -> Nat => match g(x) | low() => 0 | _ => match g(x) | mid() => let p: Holds(x < 3) = prove(); 0 | _ => 1 end end;",
         "def f(n: Nat, s: few/Few(3)) -> Holds(n < 5) => prove();",
         "def f(x: Nat) -> Nat => match kind(x) | low() => 0 | _ => let p: Holds(x <= 2) = prove(); x end;",
         "def f(n: Nat, xs: List/Sized(Nat, n)) -> Holds(n < 2) => prove();",
