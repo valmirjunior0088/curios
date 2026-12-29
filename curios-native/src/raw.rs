@@ -5,9 +5,9 @@
 use {
     super::{Arrays, Guest, array_types, handle_of, handle_ref, raised_defect},
     curios_abi::{
-        AnyCarrier, BytesCarrier, Carried, ClosedCode, ElemsCarrier, F64Carrier, Handle,
-        I32Carrier, I64Carrier, LongsCarrier, Mode, SerialFlow, SerialOp, SerialParity, StdioMode,
-        WireOperand, Wired, WordsCarrier,
+        AnyCarrier, BytesCarrier, Carried, ClosedCode, ElemsCarrier, F64Carrier, FloatsCarrier,
+        Handle, I32Carrier, I64Carrier, LongsCarrier, Mode, SerialFlow, SerialOp, SerialParity,
+        StdioMode, WireOperand, Wired, WordsCarrier,
     },
     wasmtime::{AnyRef, ArrayRef, ArrayRefPre, Caller, GcRef, Rooted, Val, WasmTy},
 };
@@ -188,6 +188,7 @@ crosses_as_arrays!(
     BytesCarrier: bytes, "byte string";
     LongsCarrier: longs, "array of i64";
     WordsCarrier: words, "array of i32";
+    FloatsCarrier: floats, "array of f64";
     ElemsCarrier: elems, "array of references";
 );
 
@@ -477,6 +478,7 @@ macro_rules! within_arrays {
 within_arrays!(
     I64Carrier => LongsCarrier,
     I32Carrier => WordsCarrier,
+    F64Carrier => FloatsCarrier,
     BytesCarrier => ElemsCarrier,
     AnyCarrier => ElemsCarrier,
 );

@@ -1,7 +1,9 @@
-//! The wire-ABI bridge: a tiny GC module giving JavaScript accessors over the compiler's `$bytes` heap type — the flat payload every object-language `Bytes` value crosses the host boundary as — over the `$elems` array a list of references crosses as, and over the `$longs` and `$words` arrays a list of scalars crosses as, one `i64` per `Nat` or `Int` and one word per `Bool`. JS cannot touch wasm-GC arrays directly, so the harness instantiates this module and reads/builds byte strings and lists through its exports. It declares the compiler's own payload shapes (`curios_emit::bytes_sub_type`, `curios_emit::elems_sub_type`, `curios_emit::longs_sub_type`, `curios_emit::words_sub_type`) — wasm-GC canonicalizes structural types, so the refs it produces and consumes are interchangeable with a compiled program's, no matter that the two modules were instantiated separately.
+//! The wire-ABI bridge: a tiny GC module giving JavaScript accessors over the compiler's `$bytes` heap type — the flat payload every object-language `Bytes` value crosses the host boundary as — over the `$elems` array a list of references crosses as, and over the `$longs`, `$words` and `$floats` arrays a list of scalars crosses as, one `i64` per `Nat` or `Int`, one word per `Bool` and one `f64` per `Flt`. JS cannot touch wasm-GC arrays directly, so the harness instantiates this module and reads/builds byte strings and lists through its exports. It declares the compiler's own payload shapes (`curios_emit::bytes_sub_type`, `curios_emit::elems_sub_type`, `curios_emit::longs_sub_type`, `curios_emit::words_sub_type`, `curios_emit::floats_sub_type`) — wasm-GC canonicalizes structural types, so the refs it produces and consumes are interchangeable with a compiled program's, no matter that the two modules were instantiated separately.
 
 use {
-    curios_emit::{bytes_sub_type, elems_sub_type, longs_sub_type, words_sub_type},
+    curios_emit::{
+        bytes_sub_type, elems_sub_type, floats_sub_type, longs_sub_type, words_sub_type,
+    },
     curios_wasm::{
         AbsHeapType, AddressType, BlockType, CompType, Export, Expr, Func, FuncName, FuncType,
         HeapType, Instr, LabelName, Limits, LocalName, MemArg, MemName, MemType, Module, Names,
@@ -79,7 +81,7 @@ fn func_type(
     }
 }
 
-/// The bridge as a `curios_wasm::Module`: the canonical `bytes` type with its four accessor exports (`bytes_len`, `bytes_get`, `bytes_new`, `bytes_set`), the canonical `elems` list type with its four (`list_len`, `list_get`, `list_new`, `list_set`), the canonical `longs` type a list of `Nat` or `Int` crosses as with its four (`longs_len`, `longs_get`, `longs_new`, `longs_set`), the canonical `words` type a list of `Bool` crosses as with its four (`words_len`, `words_get`, `words_new`, `words_set`) — each body its parameters' `local.get`s followed by its ops — and the bulk lane — a memory this module declares and exports, plus `bytes_load`/`bytes_store`, which copy a whole byte string between a `bytes` array and the memory at offset 0 so JS pays one boundary call per string instead of one per byte. The memory is declared here because it is this module's, and nothing in `curios-wasm` supplies one: a compiled program declares none and carries no memory section at all.
+/// The bridge as a `curios_wasm::Module`: the canonical `bytes` type with its four accessor exports (`bytes_len`, `bytes_get`, `bytes_new`, `bytes_set`), the canonical `elems` list type with its four (`list_len`, `list_get`, `list_new`, `list_set`), the canonical `longs` type a list of `Nat` or `Int` crosses as with its four (`longs_len`, `longs_get`, `longs_new`, `longs_set`), the canonical `words` type a list of `Bool` crosses as with its four (`words_len`, `words_get`, `words_new`, `words_set`), the canonical `floats` type a list of `Flt` crosses as with its four (`floats_len`, `floats_get`, `floats_new`, `floats_set`) — each body its parameters' `local.get`s followed by its ops — and the bulk lane — a memory this module declares and exports, plus `bytes_load`/`bytes_store`, which copy a whole byte string between a `bytes` array and the memory at offset 0 so JS pays one boundary call per string instead of one per byte. The memory is declared here because it is this module's, and nothing in `curios-wasm` supplies one: a compiled program declares none and carries no memory section at all.
 pub fn bridge_module() -> Module {
     let mut module = Module::new("bridge");
 
@@ -129,7 +131,18 @@ pub fn bridge_module() -> Module {
         heap_type: HeapType::Concrete(words.clone()),
     });
 
-    let accessors: [Accessor; 16] = [
+    // The list-of-`Flt` payload: one `(mut f64)` per element, matching the codegen's `$floats` and the native adapter's `Arrays::floats`.
+    let floats = TypeName::from("floats");
+
+    module.add_type(floats.clone(), floats_sub_type());
+
+    let floats_ref = ValType::Ref(RefType {
+        is_nullable: false,
+        heap_type: HeapType::Concrete(floats.clone()),
+    });
+    let f64_val = ValType::Num(NumType::F64);
+
+    let accessors: [Accessor; 20] = [
         (
             "bytes_len",
             vec![("b", bytes_ref.clone())],
@@ -264,6 +277,40 @@ pub fn bridge_module() -> Module {
             vec![],
             vec![Instr::ArraySet {
                 type_name: words.clone(),
+            }],
+        ),
+        (
+            "floats_len",
+            vec![("f", floats_ref.clone())],
+            vec![i32_val.clone()],
+            vec![Instr::ArrayLen],
+        ),
+        (
+            "floats_get",
+            vec![("f", floats_ref.clone()), ("i", i32_val.clone())],
+            vec![f64_val.clone()],
+            vec![Instr::ArrayGet {
+                type_name: floats.clone(),
+            }],
+        ),
+        (
+            "floats_new",
+            vec![("n", i32_val.clone())],
+            vec![floats_ref.clone()],
+            vec![Instr::ArrayNewDefault {
+                type_name: floats.clone(),
+            }],
+        ),
+        (
+            "floats_set",
+            vec![
+                ("f", floats_ref.clone()),
+                ("i", i32_val.clone()),
+                ("v", f64_val.clone()),
+            ],
+            vec![],
+            vec![Instr::ArraySet {
+                type_name: floats.clone(),
             }],
         ),
     ];

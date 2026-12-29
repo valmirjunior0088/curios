@@ -272,6 +272,8 @@ pub struct Arrays<T> {
     pub longs: T,
     /// A list of `Bool`, an array of `i32`, a word an element, the guest's `$words`.
     pub words: T,
+    /// A list of `Flt`, an array of `f64`, the guest's `$floats`.
+    pub floats: T,
 }
 
 impl Arrays<ArrayType> {
@@ -285,6 +287,7 @@ impl Arrays<ArrayType> {
             elems: allocator(&self.elems),
             longs: allocator(&self.longs),
             words: allocator(&self.words),
+            floats: allocator(&self.floats),
         }
     }
 }
@@ -304,6 +307,7 @@ pub fn array_types(engine: &Engine) -> &'static Arrays<ArrayType> {
             )))),
             longs: array(StorageType::ValType(ValType::I64)),
             words: array(StorageType::ValType(ValType::I32)),
+            floats: array(StorageType::ValType(ValType::F64)),
         };
 
         (engine.clone(), types)
@@ -345,6 +349,7 @@ pub fn wire_func_type(engine: &Engine, params: &[WireType], results: &[WireType]
         Carrier::Bytes => array_ref(wire_type, &arrays.bytes),
         Carrier::Longs => array_ref(wire_type, &arrays.longs),
         Carrier::Words => array_ref(wire_type, &arrays.words),
+        Carrier::Floats => array_ref(wire_type, &arrays.floats),
         Carrier::Elems => array_ref(wire_type, &arrays.elems),
         Carrier::Any => ValType::Ref(RefType::new(true, HeapType::Any)),
     };

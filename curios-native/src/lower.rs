@@ -4,9 +4,9 @@ use {
         Returned, Single, WasmValue, Within, crossed_as, ending, given_at_once, raised, returning,
     },
     curios_abi::{
-        AfterStatus, AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, F64Carrier, Handle,
-        HandleSlot, Held, I32Carrier, I64Carrier, LongsCarrier, StdioCodes, Termination,
-        WireOperand, WireReply, WireType, WordsCarrier,
+        AfterStatus, AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, F64Carrier,
+        FloatsCarrier, Handle, HandleSlot, Held, I32Carrier, I64Carrier, LongsCarrier, StdioCodes,
+        Termination, WireOperand, WireReply, WireType, WordsCarrier,
     },
     std::{any::Any, slice, sync::Arc},
     wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31, Rooted, Val},
@@ -279,6 +279,7 @@ pub fn filled(
             Carrier::Bytes => BytesCarrier::filler(caller)?.into(),
             Carrier::Longs => LongsCarrier::filler(caller)?.into(),
             Carrier::Words => WordsCarrier::filler(caller)?.into(),
+            Carrier::Floats => FloatsCarrier::filler(caller)?.into(),
             Carrier::Elems => ElemsCarrier::filler(caller)?.into(),
         };
     }

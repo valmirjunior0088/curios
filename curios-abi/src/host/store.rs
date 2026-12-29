@@ -23,6 +23,7 @@ pub enum WireLeaf {
     Nat,
     Int,
     Bool,
+    Flt,
     Bytes,
     Handle,
 }
@@ -51,6 +52,7 @@ impl From<WireLeaf> for WireType {
             WireLeaf::Nat => WireType::Nat,
             WireLeaf::Int => WireType::Int,
             WireLeaf::Bool => WireType::Bool,
+            WireLeaf::Flt => WireType::Flt,
             WireLeaf::Bytes => WireType::Bytes,
             WireLeaf::Handle => WireType::Handle,
         }
@@ -129,6 +131,8 @@ carriers! {
         Longs as LongsCarrier,
         /// An array of `i32`: a list or an option of `Bool`.
         Words as WordsCarrier,
+        /// An array of `f64`: a list or an option of `Flt`.
+        Floats as FloatsCarrier,
         /// An array of references, each what its element crosses as: a list of `Bytes`, its payloads, or of `Handle`, the handles themselves.
         Elems as ElemsCarrier,
         /// An `anyref`, which admits null: a `Handle`, or an option of one.
@@ -192,7 +196,7 @@ wire_table! {
     Int as WireInt: I64Carrier, held: list LongsCarrier, option LongsCarrier;
     Bool as WireBool: I32Carrier, held: list WordsCarrier, option WordsCarrier;
     Byte as WireByte: I32Carrier;
-    Flt as WireFlt: F64Carrier;
+    Flt as WireFlt: F64Carrier, held: list FloatsCarrier, option FloatsCarrier;
     Bytes as WireBytes: BytesCarrier, held: list ElemsCarrier, option BytesCarrier;
     Handle as WireHandle: AnyCarrier, held: list ElemsCarrier, option AnyCarrier;
 }
@@ -292,10 +296,11 @@ impl WireType {
 
 impl WireLeaf {
     /// Every element type, in declaration order.
-    pub const ALL: [WireLeaf; 5] = [
+    pub const ALL: [WireLeaf; 6] = [
         WireLeaf::Nat,
         WireLeaf::Int,
         WireLeaf::Bool,
+        WireLeaf::Flt,
         WireLeaf::Bytes,
         WireLeaf::Handle,
     ];

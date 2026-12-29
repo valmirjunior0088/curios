@@ -112,6 +112,20 @@ def main() -> /std/Io({}) =>
 main()
 `;
 
+const FLOATS = `
+use /std/{Flt, List, Option, Str, print}
+foreign reversed(List(Flt)) -> List(Flt);
+foreign halved(Option(Flt)) -> Option(Flt);
+def said(o: Option(Flt)) -> Str => match o | some(f) => Flt/to_str(f) | none() => "none" end;
+def main() -> /std/Io({}) =>
+    let l = reversed([+0.1, -0.0, -inf.0, +nan.0])!;
+    let empty = reversed([])!;
+    let a = halved(Option/some(+3.0))!;
+    let b = halved(Option/none())!;
+    print(Str/flatten([Str/join(List/map(l, Flt/to_str), ","), " [", Str/join(List/map(empty, Flt/to_str), ","), "] ", said(a), " ", said(b)]));
+main()
+`;
+
 const OPTIONAL_REFERENCES = `
 use /std/{Str, Option, print}
 foreign made(Nat) -> Option(Handle);
@@ -522,6 +536,32 @@ test("an option is handed as its value or null, and answered the same way", asyn
     [5n, null],
     [null, Uint8Array.of(1, 2)],
   ]);
+});
+
+test("a list of floats is an array of numbers both ways, a zero's sign and a NaN kept, and an option of one a number or null", async () => {
+  const handed = [];
+  const foreign = {
+    "/reversed": (floats) => {
+      handed.push(floats);
+
+      return floats.toReversed();
+    },
+    "/halved": (float) => {
+      handed.push(float);
+
+      return float === null ? null : float / 2;
+    },
+  };
+
+  const { stdout } = await execute(FLOATS, { foreign });
+
+  assert.equal(stdout, "+nan,-inf,-0,+0.1 [] +1.5 none");
+  assert.deepEqual(handed, [[0.1, -0, -Infinity, NaN], [], 3, null]);
+  await stopped(
+    FLOATS,
+    { foreign: { ...foreign, "/reversed": () => [1, 2n] } },
+    /the result\[1\] is 2n, not a number/,
+  );
 });
 
 test("an option of a reference is handed as it or null, standard input's 0 and an empty byte string among them", async () => {

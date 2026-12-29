@@ -443,20 +443,7 @@ impl<'a, 'b> Context<'a, 'b> {
             LoadAs::Nat => return self.narrow_instrs(producer, BigHelper::Word),
             LoadAs::WireNat => return self.narrow_instrs(producer, BigHelper::NatWire),
             LoadAs::WireInt => return self.narrow_instrs(producer, BigHelper::IntWire),
-            LoadAs::Flt => {
-                vec![
-                    curios_wasm::Instr::RefCast {
-                        ref_type: curios_wasm::RefType {
-                            is_nullable: false,
-                            heap_type: curios_wasm::HeapType::Concrete(self.table().flt_type()),
-                        },
-                    },
-                    curios_wasm::Instr::StructGet {
-                        type_name: self.table().flt_type(),
-                        field_name: self.table().special_field(),
-                    },
-                ]
-            }
+            LoadAs::Flt => self.table().flt_read_instrs(),
             LoadAs::Bytes | LoadAs::List => vec![rope_read(self.table(), &load_as)],
         };
 
@@ -1138,6 +1125,7 @@ impl<'a, 'b> Context<'a, 'b> {
                 WireLeaf::Nat => self.table().scalars_embed_func(ScalarLeaf::Nat),
                 WireLeaf::Int => self.table().scalars_embed_func(ScalarLeaf::Int),
                 WireLeaf::Bool => self.table().scalars_embed_func(ScalarLeaf::Bool),
+                WireLeaf::Flt => self.table().scalars_embed_func(ScalarLeaf::Flt),
             },
         };
 
@@ -1183,7 +1171,7 @@ impl<'a, 'b> Context<'a, 'b> {
         val_type: curios_wasm::ValType,
     ) -> Vec<curios_wasm::Instr> {
         let held = match leaf {
-            WireLeaf::Nat | WireLeaf::Int | WireLeaf::Bool => {
+            WireLeaf::Nat | WireLeaf::Int | WireLeaf::Bool | WireLeaf::Flt => {
                 let forced = self.push_local("option", val_type.clone());
                 let mut output = vec![set(&forced), get(&forced)];
                 output.extend(null_instrs());
@@ -1448,6 +1436,7 @@ fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
             WireLeaf::Nat => table.scalars_force_func(ScalarLeaf::Nat),
             WireLeaf::Int => table.scalars_force_func(ScalarLeaf::Int),
             WireLeaf::Bool => table.scalars_force_func(ScalarLeaf::Bool),
+            WireLeaf::Flt => table.scalars_force_func(ScalarLeaf::Flt),
         },
     };
 

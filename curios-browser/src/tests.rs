@@ -63,6 +63,10 @@ fn accessors_are_exported_with_their_shapes() {
         ("words_get", 2, 1),
         ("words_new", 1, 1),
         ("words_set", 3, 0),
+        ("floats_len", 1, 1),
+        ("floats_get", 2, 1),
+        ("floats_new", 1, 1),
+        ("floats_set", 3, 0),
     ] {
         let export = module
             .exports()

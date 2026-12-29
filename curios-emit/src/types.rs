@@ -1,4 +1,4 @@
-//! The fixed runtime heap-type shapes every emitted module declares: the data representations (`Flt`, the boxed form of a `Nat` or `Int`, packed binary sequences, `List`, `Cell`) whose structure is program-independent, unlike the per-program rows (`tuple/N`, closures, environments, `func/N`) the emitter derives from the module. Kept in one file so the emitter has one spelling for each shape. curios-browser's bridge declares the flat payloads through the same builders — [`bytes_sub_type`], [`elems_sub_type`], [`longs_sub_type`] and [`words_sub_type`]: wasm-GC canonicalizes structural types, so any module declaring the exact shape can exchange payload refs with a compiled program. curios-native's `host_func_type` mirrors the flat payloads — `$bytes`, `$longs`, `$words` and `$elems` — in wasmtime's type universe; keep that end in sync.
+//! The fixed runtime heap-type shapes every emitted module declares: the data representations (`Flt`, the boxed form of a `Nat` or `Int`, packed binary sequences, `List`, `Cell`) whose structure is program-independent, unlike the per-program rows (`tuple/N`, closures, environments, `func/N`) the emitter derives from the module. Kept in one file so the emitter has one spelling for each shape. curios-browser's bridge declares the flat payloads through the same builders — [`bytes_sub_type`], [`elems_sub_type`], [`longs_sub_type`], [`words_sub_type`] and [`floats_sub_type`]: wasm-GC canonicalizes structural types, so any module declaring the exact shape can exchange payload refs with a compiled program. curios-native's `host_func_type` mirrors the flat payloads — `$bytes`, `$longs`, `$words`, `$floats` and `$elems` — in wasmtime's type universe; keep that end in sync.
 //!
 //! # The rope representation
 //!
@@ -241,6 +241,11 @@ pub fn words_sub_type() -> curios_wasm::SubType {
 /// `$longs` — `array (mut i64)`: the flat payload a list of `Nat` or `Int` crosses the host boundary as, one element per value, each as wide as a lone one crosses. Mutable for the reason `$words` is.
 pub fn longs_sub_type() -> curios_wasm::SubType {
     number_array_sub_type(curios_wasm::NumType::I64)
+}
+
+/// `$floats` — `array (mut f64)`: the flat payload a list of `Flt` crosses the host boundary as, one element per value, as `$longs` is a list of `Nat`'s.
+pub fn floats_sub_type() -> curios_wasm::SubType {
+    number_array_sub_type(curios_wasm::NumType::F64)
 }
 
 fn number_array_sub_type(num_type: curios_wasm::NumType) -> curios_wasm::SubType {

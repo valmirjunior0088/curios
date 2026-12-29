@@ -19,10 +19,12 @@ use force_walk::*;
 
 use super::{
     BigHelper, Chunk, ImmediateLayout, RopeData, ScalarLeaf, Scope, Shape, Table, VersionData,
-    block, br, br_if, branch, call, cast, concrete_val, declare_helper, either, field_get,
-    field_set, get, i32_const, i32_type, i64_const, i64_type, null, null_instrs, repeat, set, tee,
-    when,
+    block, box_instrs, br, br_if, branch, call, cast, concrete_val, declare_helper, either,
+    field_get, field_set, get, i32_const, i32_type, i64_const, i64_type, null, null_instrs, repeat,
+    set, tee, when,
 };
+
+use std::iter;
 
 /// The longest run of bytes an append or a concatenation answers in one piece.
 ///
@@ -1860,6 +1862,9 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         };
         let narrow = match leaf {
             ScalarLeaf::Bool => vec![get(&x), i31(), curios_wasm::Instr::I31GetS],
+            ScalarLeaf::Flt => iter::once(get(&x))
+                .chain(self.table.flt_read_instrs())
+                .collect(),
             ScalarLeaf::Nat => number(BigHelper::NatWire),
             ScalarLeaf::Int => number(BigHelper::IntWire),
         };
@@ -1909,13 +1914,20 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         );
     }
 
-    /// `$list/<leaf>/of_<payload> (ref $<payload>) -> (ref $rope/list)`: a host's list of scalars back as a list, each element boxed as a scalar result is (`Table::box_word_instrs`) into a fresh payload the list's own embed places in a leaf.
+    /// `$list/<leaf>/of_<payload> (ref $<payload>) -> (ref $rope/list)`: a host's list of scalars back as a list, each element boxed as a value a list holds is, by `Table::box_word_instrs` or, of an `Flt`, by `box_instrs` into a fresh payload the list's own embed places in a leaf.
     pub fn emit_scalars_embed_func(&mut self, leaf: ScalarLeaf, func_name: curios_wasm::FuncName) {
         let rope = self.table.list_rope();
         let payload = self.table.scalars_type(leaf);
         let w = curios_wasm::LocalName::from("w");
         let elems = curios_wasm::LocalName::from("elems");
         let i = curios_wasm::LocalName::from("i");
+        // A lone `Flt` stays the number it crossed as, and one a list holds is boxed as any value a list holds is.
+        let boxed = match leaf {
+            ScalarLeaf::Flt => box_instrs(&curios_cps::Repr::Flt, self.table),
+            ScalarLeaf::Nat | ScalarLeaf::Int | ScalarLeaf::Bool => {
+                self.table.box_word_instrs(leaf.scalar())
+            }
+        };
 
         let body = [
             get(&elems),
@@ -1927,7 +1939,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             },
         ]
         .into_iter()
-        .chain(self.table.box_word_instrs(leaf.scalar()))
+        .chain(boxed)
         .chain([curios_wasm::Instr::ArraySet {
             type_name: rope.payload.clone(),
         }])

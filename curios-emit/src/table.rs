@@ -20,6 +20,7 @@ pub enum ScalarLeaf {
     Nat,
     Int,
     Bool,
+    Flt,
 }
 
 impl ScalarLeaf {
@@ -29,6 +30,7 @@ impl ScalarLeaf {
             Self::Nat => "nat",
             Self::Int => "int",
             Self::Bool => "bool",
+            Self::Flt => "flt",
         }
     }
 
@@ -38,6 +40,7 @@ impl ScalarLeaf {
             Self::Nat => WireScalar::Nat,
             Self::Int => WireScalar::Int,
             Self::Bool => WireScalar::Bool,
+            Self::Flt => WireScalar::Flt,
         }
     }
 }
@@ -550,6 +553,7 @@ pub struct Table<'a> {
     big_type: curios_wasm::TypeName,
     words_type: curios_wasm::TypeName,
     longs_type: curios_wasm::TypeName,
+    floats_type: curios_wasm::TypeName,
     bytes_rope_type: curios_wasm::TypeName,
     list_rope_type: curios_wasm::TypeName,
     bytes_type: curios_wasm::TypeName,
@@ -686,6 +690,7 @@ impl<'a> Table<'a> {
             big_type: curios_wasm::TypeName::from("big"),
             words_type: curios_wasm::TypeName::from("words"),
             longs_type: curios_wasm::TypeName::from("longs"),
+            floats_type: curios_wasm::TypeName::from("floats"),
             bytes_rope_type: curios_wasm::TypeName::from("rope/bytes"),
             list_rope_type: curios_wasm::TypeName::from("rope/list"),
             bytes_type: curios_wasm::TypeName::from("bytes"),
@@ -989,6 +994,7 @@ impl<'a> Table<'a> {
             // A list of scalars is one flat element per value, narrowed and boxed by the guest as a scalar is; a list of references is their flat payloads. An option of a scalar rides its element's list, null where it holds none.
             Carrier::Longs => concrete_val(self.longs_type(), wire_type.admits_null()),
             Carrier::Words => concrete_val(self.words_type.clone(), wire_type.admits_null()),
+            Carrier::Floats => concrete_val(self.floats_type(), wire_type.admits_null()),
             Carrier::Elems => concrete_val(self.elems_type(), false),
             Carrier::Any => Table::top_type(true),
         }
@@ -1003,11 +1009,17 @@ impl<'a> Table<'a> {
         self.longs_type.clone()
     }
 
-    /// The flat payload a list of the scalar `leaf` crosses the host boundary as: `$longs` for a `Nat` or `Int`, whose elements cross as a lone one does, and `$words` for a `Bool`.
+    /// `$floats`, the flat payload a list of `Flt` crosses the host boundary as.
+    pub fn floats_type(&self) -> curios_wasm::TypeName {
+        self.floats_type.clone()
+    }
+
+    /// The flat payload a list of the scalar `leaf` crosses the host boundary as: `$longs` for a `Nat` or `Int`, whose elements cross as a lone one does, `$words` for a `Bool` and `$floats` for an `Flt`.
     pub fn scalars_type(&self, leaf: ScalarLeaf) -> curios_wasm::TypeName {
         match leaf {
             ScalarLeaf::Nat | ScalarLeaf::Int => self.longs_type.clone(),
             ScalarLeaf::Bool => self.words_type.clone(),
+            ScalarLeaf::Flt => self.floats_type.clone(),
         }
     }
 
@@ -1439,7 +1451,23 @@ impl<'a> Table<'a> {
         self.scalars_embeds.borrow().clone()
     }
 
-    /// Box one raw scalar the host answered, alone or as a list's element: a `Nat`'s `i64` read unsigned through `big/of_u64` and an `Int`'s read signed through `big/of_i64`, each answering the i31 below `2³⁰` in magnitude and the boxed magnitude past it; a `Bool` is its own i31. An `Flt` stays the raw `f64` the block it resumes into holds at its carrier (`resume_target`, `machine/structurize.rs`), so it has no box.
+    /// The number an `Flt` on the stack holds, where it is known to be one: what crosses to a host, alone or as a list's element.
+    pub fn flt_read_instrs(&self) -> Vec<curios_wasm::Instr> {
+        vec![
+            curios_wasm::Instr::RefCast {
+                ref_type: curios_wasm::RefType {
+                    is_nullable: false,
+                    heap_type: curios_wasm::HeapType::Concrete(self.flt_type()),
+                },
+            },
+            curios_wasm::Instr::StructGet {
+                type_name: self.flt_type(),
+                field_name: self.special_field(),
+            },
+        ]
+    }
+
+    /// Box one raw scalar the host answered, alone or as a list's element: a `Nat`'s `i64` read unsigned through `big/of_u64` and an `Int`'s read signed through `big/of_i64`, each answering the i31 below `2³⁰` in magnitude and the boxed magnitude past it; a `Bool` is its own i31. An `Flt` alone stays the raw `f64` the block it resumes into holds at its carrier (`resume_target`, `machine/structurize.rs`), so it has no box here; one a list holds is boxed by `box_instrs`.
     pub fn box_word_instrs(&self, scalar: WireScalar) -> Vec<curios_wasm::Instr> {
         match scalar {
             WireScalar::Nat => vec![call(&self.big_func(BigHelper::OfU64))],

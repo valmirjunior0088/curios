@@ -81,7 +81,7 @@ use turn_emitter::*;
 
 mod types;
 use types::*;
-pub use types::{bytes_sub_type, elems_sub_type, longs_sub_type, words_sub_type};
+pub use types::{bytes_sub_type, elems_sub_type, floats_sub_type, longs_sub_type, words_sub_type};
 
 #[cfg(test)]
 mod test_support;

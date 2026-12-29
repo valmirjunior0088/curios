@@ -119,7 +119,7 @@ fn a_reference_and_a_code_cross_both_ways() {
     each_comes_back(curios_abi::Mode::CODES.iter().map(|(mode, _)| *mode));
 }
 
-/// A list and an option of each type they hold come back as they were sent, an empty list and `none` among them.
+/// A list and an option of each type they hold come back as they were sent, an empty list and `none` among them, and an `Flt` with the sign of its zero.
 #[test]
 fn a_list_and_an_option_cross_both_ways() {
     each_comes_back([vec![], vec![0u64, u64::MAX]]);
@@ -132,6 +132,16 @@ fn a_list_and_an_option_cross_both_ways() {
     each_comes_back([None, Some(true)]);
     each_comes_back([None, Some(Box::<[u8]>::from(*b"ab"))]);
     each_comes_back([None, Some(Handle::Stdout)]);
+
+    let bits = |floats: Vec<f64>| floats.into_iter().map(f64::to_bits).collect::<Vec<_>>();
+    let floats = vec![0.1, -0.0, f64::MIN_POSITIVE, f64::NEG_INFINITY];
+    assert_eq!(bits(round_trip(floats.clone())), bits(floats));
+    assert_eq!(round_trip(Vec::<f64>::new()), Vec::<f64>::new());
+    assert_eq!(
+        round_trip(Some(-0.0f64)).map(f64::to_bits),
+        Some((-0.0f64).to_bits())
+    );
+    assert_eq!(round_trip(None::<f64>), None);
 }
 
 /// What one call refuses where it reads `T` out of `value`, handed over as an import of `wire` is: the refusal it answers with, the embedding process going on.
@@ -252,7 +262,10 @@ fn fills(wire: WireType, reply: &Val, store: &mut Store<Guest>) -> bool {
         (Carrier::I32, _) => matches!(reply, Val::I32(0)),
         (Carrier::F64, _) => matches!(reply, Val::F64(bits) if *bits == 0f64.to_bits()),
         (Carrier::Any, _) | (_, true) => matches!(reply, Val::AnyRef(None)),
-        (Carrier::Bytes | Carrier::Longs | Carrier::Words | Carrier::Elems, false) => {
+        (
+            Carrier::Bytes | Carrier::Longs | Carrier::Words | Carrier::Floats | Carrier::Elems,
+            false,
+        ) => {
             let array = reply
                 .unwrap_anyref()
                 .expect("an array")

@@ -155,6 +155,7 @@ fn an_option_crosses_as_its_reference_or_as_its_list() {
     for (leaf, crossed) in [
         (WireLeaf::Nat, "(ref null $longs)"),
         (WireLeaf::Bool, "(ref null $words)"),
+        (WireLeaf::Flt, "(ref null $floats)"),
         (WireLeaf::Bytes, "(ref null $bytes)"),
         (WireLeaf::Handle, "(ref null any)"),
     ] {

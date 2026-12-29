@@ -427,6 +427,7 @@ export async function run(config) {
   const lengthOf = {
     longs: bridge.longs_len,
     words: bridge.words_len,
+    floats: bridge.floats_len,
     list: bridge.list_len,
   };
 
@@ -458,6 +459,7 @@ export async function run(config) {
     "List(Int)": (ref) => elements("longs", ref, bridge.longs_get),
     "List(Bool)": (ref, fail) =>
       elements("words", ref, bridge.words_get).map((word) => truth(word, fail)),
+    "List(Flt)": (ref) => elements("floats", ref, bridge.floats_get),
     "List(Bytes)": (ref) =>
       elements("list", ref, bridge.list_get).map(decodeBytes),
     "List(Handle)": (ref, fail) =>
@@ -474,7 +476,7 @@ export async function run(config) {
       ref === null ? null : lifts[leaf](ref, fail);
   }
 
-  for (const leaf of ["Nat", "Int", "Bool"]) {
+  for (const leaf of ["Nat", "Int", "Bool", "Flt"]) {
     lifts[`Option(${leaf})`] = (ref, fail) => {
       if (ref === null) {
         return null;
@@ -538,6 +540,7 @@ export async function run(config) {
     Nat: [bridge.longs_new, bridge.longs_set],
     Int: [bridge.longs_new, bridge.longs_set],
     Bool: [bridge.words_new, bridge.words_set],
+    Flt: [bridge.floats_new, bridge.floats_set],
     Bytes: [bridge.list_new, bridge.list_set],
     Handle: [bridge.list_new, bridge.list_set],
   };

@@ -1557,7 +1557,7 @@ A tuple type's labels are part of it, so nothing is invented, dropped or moved: 
 
 `Never` in place of a result says the call does not return, which differs from returning nothing. It is no type and stands nowhere else. A declaration that states it takes the type its call yields as an implicit argument before its own, so `abort` above is `(@A: Type, Byte) -> Io(A)`, a description that ends the program and so fits a region of any type. That argument joins the operands, so `foreign gone() -> Never;`, of no operand, is `(@A: Type) -> Io(A)` and is called `gone()`.
 
-`List` and `Option` do not nest, and their elements are `Nat`, `Int`, `Bool`, `Bytes` or `Handle`: `List(List(T))`, `List(Flt)`, `List(Byte)` and an `Option` inside a `List` are refused, and a list of bytes is the `Bytes` a row already spells.
+`List` and `Option` do not nest, and their elements are `Nat`, `Int`, `Bool`, `Flt`, `Bytes` or `Handle`: `List(List(T))`, `List(Byte)` and an `Option` inside a `List` are refused, and a list of bytes is the `Bytes` a row already spells.
 
 ## Equality and proofs
 

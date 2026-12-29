@@ -244,11 +244,13 @@ fn each_wire_type_is_carried_as_it_was() {
         (WireType::List(WireLeaf::Nat), Carrier::Longs),
         (WireType::List(WireLeaf::Int), Carrier::Longs),
         (WireType::List(WireLeaf::Bool), Carrier::Words),
+        (WireType::List(WireLeaf::Flt), Carrier::Floats),
         (WireType::List(WireLeaf::Bytes), Carrier::Elems),
         (WireType::List(WireLeaf::Handle), Carrier::Elems),
         (WireType::Option(WireLeaf::Nat), Carrier::Longs),
         (WireType::Option(WireLeaf::Int), Carrier::Longs),
         (WireType::Option(WireLeaf::Bool), Carrier::Words),
+        (WireType::Option(WireLeaf::Flt), Carrier::Floats),
         (WireType::Option(WireLeaf::Bytes), Carrier::Bytes),
         (WireType::Option(WireLeaf::Handle), Carrier::Any),
     ];
@@ -287,6 +289,10 @@ fn each_type_names_the_wire_type_it_crossed_as() {
             WireType::List(WireLeaf::Bool),
         ),
         (
+            <Vec<f64> as WireOperand>::WIRE,
+            WireType::List(WireLeaf::Flt),
+        ),
+        (
             <Vec<Box<[u8]>> as WireOperand>::WIRE,
             WireType::List(WireLeaf::Bytes),
         ),
@@ -305,6 +311,10 @@ fn each_type_names_the_wire_type_it_crossed_as() {
         (
             <Option<bool> as WireOperand>::WIRE,
             WireType::Option(WireLeaf::Bool),
+        ),
+        (
+            <Option<f64> as WireOperand>::WIRE,
+            WireType::Option(WireLeaf::Flt),
         ),
         (
             <Option<Box<[u8]>> as WireOperand>::WIRE,
