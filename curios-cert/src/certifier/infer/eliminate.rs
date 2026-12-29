@@ -35,7 +35,7 @@ mod specialization_tests;
 mod test_support;
 
 use {
-    super::{Arm, check_entered},
+    super::{Arm, Entering, check_entered},
     crate::{Certifier, Counted, Error, InductAt, sort_of},
     curios_analysis::{Invert, another_case, scrutinee_solution, solve_indices, wholly_pinned},
     curios_core::{
@@ -288,12 +288,16 @@ fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(
 ///
 /// **The scrutinee at its case's type, not its own.** A case value is typed at its case's targets, and an index equation the unifier leaves standing — one between forms it does not take apart, as two calls — keeps the scrutinee's own type apart from them: over a case `at(f: (Nat) -> Nat, k: Nat): (f(k))`, `i : V(g(h))` stands for `at(f, k) : V(f(k))`. Bound at the scrutinee's type, the case would be a `let` holding a value of another type; bound at its own, each occurrence is typed as the case substituted in its place was, and the case is typed once.
 ///
+/// **A reader types neither** ([`Entering::Read`]): each was typed where the arm was checked. It binds the scrutinee at `case`, the type of its case's value, and infers what it is only in an arm of no constructor: a literal, a natural's successor or a sequence, over the arm's own binders and the element type as the match writes it.
+///
 /// **Typed recording no call.** A solution is what inversion concluded, read off the scrutinee's type, and no position of the arm: the arm names it by its solved variable, which a call passes as itself, so a call the solution holds is none the body makes, as the shared walk reads the arm as written ([`Certifier::unrecorded`]). Recorded, a member the solution names would be a call the group never makes, and one it names bare a call of each of its parts claiming nothing. The checks come last, so what they typed is remembered for the body: a term that names a member is never remembered, so the body's own typing of it records its calls.
 pub fn bind_solutions(
     certifier: &mut Certifier,
     solutions: &[(Free, Term)],
     indexed: usize,
     fields: &[(Term, Term)],
+    entering: Entering,
+    case: Option<&Term>,
 ) -> Result<(), Error> {
     let (by_index, scrutinee) = solutions.split_at(indexed);
     let mut declared = Vec::with_capacity(by_index.len());
@@ -306,7 +310,10 @@ pub fn bind_solutions(
         declared.push(type_);
     }
     for (name, solution) in scrutinee {
-        let type_ = certifier.unrecorded(|certifier| super::infer(certifier, solution))?;
+        let type_ = match case {
+            Some(case) => case.substitute(solutions),
+            None => certifier.unrecorded(|certifier| super::infer(certifier, solution))?,
+        };
         certifier.bind_solved(name, &type_, solution);
     }
     // Asked by the arm that restated alone: typing a solution may enter an arm that solves nothing, and the equations restated outside it are still to be bound under.
@@ -315,8 +322,10 @@ pub fn bind_solutions(
     }
     assume_fields(certifier, fields)?;
 
-    for ((_, solution), type_) in by_index.iter().zip(&declared) {
-        certifier.unrecorded(|certifier| super::check(certifier, solution, type_))?;
+    if entering == Entering::Check {
+        for ((_, solution), type_) in by_index.iter().zip(&declared) {
+            certifier.unrecorded(|certifier| super::check(certifier, solution, type_))?;
+        }
     }
 
     Ok(())

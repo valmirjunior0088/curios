@@ -715,3 +715,47 @@ fn an_arm_whose_facts_put_a_function_inside_its_answer_is_asked_for() {
     ));
     assert!(refusal.starts_with("missing arm"), "{refusal}");
 }
+
+/// A function applied on the spot is compiled where a match in it, typed over a parameter, is read at an argument that names a value whose case is at another type.
+#[test]
+fn a_function_applied_beside_a_value_matched_is_read_as_it_was_checked() {
+    for (body, printed) in [
+        (
+            "((x: Nat, e: Eq()(x, 0)) => match e | refl() => x + 5 end)(g(xs, s), r)",
+            "5",
+        ),
+        (
+            "((x: Nat, e: Eq()(x, m)) => match e | refl() => x + 6 end)(g(xs, s), q)",
+            "6",
+        ),
+        (
+            "((x: Nat, b: Option(P(x))) => match b | none() => 8 | some(_) => 7 end)(g(xs, s), w)",
+            "7",
+        ),
+        (
+            "((x: Nat, ys: List(P(x))) => match ys | [] => 8 | [_, .._] => 7 end)(g(xs, s), l)",
+            "7",
+        ),
+    ] {
+        let program = closing_with(
+            &format!(
+                "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, P: (Nat) -> Type, m: Nat, v: Vect(List/length(xs)), r: Eq()(g(xs, v), 0), q: Eq()(g(xs, v), m), w: Option(P(g(xs, v))), l: List(P(g(xs, v)))) -> Nat => let s = v; match v | nil() => 1 | cons(k, _) => {body} end;"
+            ),
+            "/std/print(Nat/to_str(f([7], (_, _) => 0, (_) => Nat, 0, Vect/cons(0, Vect/nil()), Eq/refl(), Eq/refl(), Option/some(3), [3])))",
+        );
+
+        assert_eq!(run(&program), printed.as_bytes(), "`{body}`");
+    }
+}
+
+/// A function applied to a second list of arguments is typed at what the first was, so its parameter's type is read by the first's value.
+#[test]
+fn a_function_applied_twice_is_read_at_what_it_was_first_handed() {
+    let program = closing_with(
+        "def Fam(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Option(Nat) end;
+        def h(n: Nat, v: Fam(n)) -> Nat => ((m: Nat) => (w: Fam(m)) => match m | 0 => Nat/max(w, 0) | _ + 1 => match w | none() => 0 | some(x) => Nat/max(x, 0) end end)(n)(v);",
+        "/std/print(Nat/to_str(h(1, Option/some(7))))",
+    );
+
+    assert_eq!(run(&program), b"7");
+}

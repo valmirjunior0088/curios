@@ -28,7 +28,7 @@ pub use globals::{Globals, Held, Unvisited, held};
 
 mod infer;
 use infer::*;
-pub use infer::{Arm, check, enter, infer};
+pub use infer::{Arm, Entering, check, enter, infer};
 
 mod memos;
 use memos::*;

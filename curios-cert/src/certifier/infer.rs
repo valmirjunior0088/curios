@@ -16,7 +16,7 @@ mod eliminate;
 use eliminate::*;
 
 mod arm;
-pub use arm::{Arm, enter};
+pub use arm::{Arm, Entering, enter};
 
 mod intrinsic;
 use intrinsic::*;
@@ -803,7 +803,7 @@ fn check_entered(
         goal,
         arm,
         binders,
-        false,
+        Entering::Check,
         |certifier, expected| {
             certifier.arm_graded(
                 scrutinee.written,

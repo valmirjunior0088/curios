@@ -117,20 +117,29 @@ struct Indexed {
     fields: Vec<(Term, Term)>,
 }
 
+/// Who enters an arm.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Entering {
+    /// The check of the arm, which types each value its case solves a variable to.
+    Check,
+    /// A reader of the checked arm, which types none a constructor's case solves. It may read a function's parameter as what the function is applied to, where the check typed the parameter, and what names a value matched around may by value be no term: `g(xs, cons(k, _))` for `g(xs, v)`. `withdrew` says that the arm may be one the check withdrew.
+    Read { withdrew: bool },
+}
+
 /// Run `read` in the arm `arm` of an elimination of `scrutinee` at `goal`, both by value, with the arm's `binders` assumed and everything the arm knows in force, handing it the goal its body is read at. `None` where no value takes the arm, and `read` is not run or its refusal is withdrawn ([`unless_never_taken`]).
 ///
 /// - **At a case**, the scrutinee is the case's value ([`assume_case_value`]) and the indices its constructor aims at are the scrutinee's own.
 /// - **Past a dispatch's keys**, each key's test failed ([`catch_all_tests`]).
 /// - **At every constructor with no arm**, nothing is known that was not.
 ///
-/// `withdrew` says that an arm at a case may be one the check withdrew, so each is asked before it is entered ([`is_withdrawn`]). The check says so of none, its refusal telling it, and a reader, which refuses nothing, says what the walk noted of the item it reads.
+/// `entering` says who enters. Where a reader says that the arm may be one the check withdrew, as the walk noted of the item it reads, an arm at a case is asked before it is entered ([`is_withdrawn`]). The check asks nothing, its refusal telling it.
 pub fn enter<'s, T>(
     certifier: &mut Certifier<'s>,
     scrutinee: &Term,
     goal: &Term,
     arm: Arm<'_>,
     binders: &[Free],
-    withdrew: bool,
+    entering: Entering,
     read: impl FnOnce(&mut Certifier<'s>, &Term) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
     match arm {
@@ -150,7 +159,7 @@ pub fn enter<'s, T>(
             goal,
             (arm, binders),
             (&[], Indexed::default()),
-            withdrew,
+            entering,
             read,
         ),
         Arm::Generated(carrier) => certifier.scoped(|certifier| {
@@ -166,7 +175,7 @@ pub fn enter<'s, T>(
                 goal,
                 (arm, binders),
                 (&[], Indexed::default()),
-                withdrew,
+                entering,
                 read,
             )
         }),
@@ -208,7 +217,7 @@ pub fn enter<'s, T>(
                 goal,
                 (arm, binders),
                 (&family.indices, indexed),
-                withdrew,
+                entering,
                 read,
             )
         }),
@@ -222,7 +231,7 @@ fn at_case<'s, T>(
     goal: &Term,
     (arm, binders): (Arm<'_>, &[Free]),
     (actual, indexed): (&[Term], Indexed),
-    withdrew: bool,
+    entering: Entering,
     read: impl FnOnce(&mut Certifier<'s>, &Term) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
     let value = arm.value(binders).expect("an arm at a case has its value");
@@ -235,7 +244,7 @@ fn at_case<'s, T>(
         variables: mut solutions,
         fields,
     } = indexed;
-    if withdrew
+    if entering == (Entering::Read { withdrew: true })
         && certifier.on_a_whole_budget(|certifier| {
             is_withdrawn(certifier, (scrutinee, &value), &solutions, &fields, binders)
         })?
@@ -243,12 +252,29 @@ fn at_case<'s, T>(
         return Ok(None);
     }
 
+    // The type of the case's value, which a reader binds the scrutinee at with nothing typed: the family at the targets its constructor aims at.
+    let case = match (entering, arm) {
+        (Entering::Read { .. }, Arm::Constructor { family, .. }) => Some(Term::induct_type_at(
+            family.name,
+            family.universes.clone(),
+            family.params.clone(),
+            targets.clone(),
+        )),
+        _ => None,
+    };
     let mut assumed = Vec::new();
     let indexed = solutions.len();
     let outcome = certifier.tried(|certifier| {
         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
         assumed.extend(fields.iter().cloned());
-        bind_solutions(certifier, &solutions, indexed, &fields)?;
+        bind_solutions(
+            certifier,
+            &solutions,
+            indexed,
+            &fields,
+            entering,
+            case.as_ref(),
+        )?;
 
         read(
             certifier,

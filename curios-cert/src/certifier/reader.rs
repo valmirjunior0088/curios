@@ -13,7 +13,7 @@ mod tests;
 mod test_support;
 
 use {
-    super::{Arm, Certifier, enter},
+    super::{Arm, Certifier, Entering, enter},
     crate::{Error, erased_half, infer},
     curios_analysis::{ArmHeads, Erased, arm_heads},
     curios_core::{
@@ -124,7 +124,7 @@ impl<'s> Reader<'_, 's> {
             &goal,
             arm,
             binders,
-            withdrew,
+            Entering::Read { withdrew },
             |certifier, goal| Ok(read(&mut Reader { certifier }, goal)),
         )
     }
