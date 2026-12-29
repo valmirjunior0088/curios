@@ -30,6 +30,11 @@ pub enum Sought {
 pub enum Missing {
     /// Nothing of that name stands there.
     Absent,
+    /// A `let` further down the block the name is written in binds it, and a `let` is named by what follows it alone.
+    Below {
+        /// Whether it binds a function, which may be one of two that use each other.
+        function: bool,
+    },
     /// It stands there and is not `pub`, and the name was written outside the module that declares it.
     Private,
     /// It is a root only the compiler's own library may name: the step is the root, and the name stands under it for no program to write.
@@ -109,7 +114,7 @@ impl Unresolved {
                 "unknown module",
                 format!("`{}` has no module `{segment}`", module.join()),
             ),
-            (Some(module), Missing::Absent, _) => (
+            (Some(module), Missing::Absent | Missing::Below { .. }, _) => (
                 "unknown name",
                 format!("`{}` has no `{segment}`", module.join()),
             ),
@@ -136,6 +141,13 @@ impl Unresolved {
             said.stating("it is no declared dependency of this unit");
             // A unit no manifest states declares nothing and may name every root in scope, so whoever reads this has the manifest it names.
             said.stating("to name it, give it a `[dependencies]` row in `curios.toml`");
+        }
+        if let Missing::Below { function } = self.missing {
+            said.stating("a `let` below binds it, and only what follows that `let` can use it");
+            said.stating(match function {
+                true => "move it above, or write both with `def` if each uses the other",
+                false => "move that `let` above",
+            });
         }
         if !self.meant.is_empty() {
             let meant = self

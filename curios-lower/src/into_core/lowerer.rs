@@ -175,6 +175,8 @@ pub enum RegionFrame {
 /// A statement's minted names and its context, kept apart so the following statement can be read under those exact names before the context is closed.
 struct LoweredBinding {
     binders: Vec<Binder>,
+    /// Whether what it binds is a function.
+    function: bool,
     frames: Vec<RegionFrame>,
 }
 
@@ -194,6 +196,8 @@ pub struct Lowerer<'a, 'b> {
     noted: RefCell<HashSet<Span>>,
     /// The binder identities some reference resolved to.
     used: RefCell<HashSet<curios_core::Free>>,
+    /// Each bare name nothing in scope answered, with the binder it lowered to, in the order they were read: what a `let` further down a block is held to ([`Self::note_below`]).
+    missed: RefCell<Vec<(String, curios_core::Free)>>,
     /// Whether a written `?` was lowered: a declaration holding one is exempt, its binders being the goal's scope.
     saw_goal: Cell<bool>,
     /// Whether the term in hand is a guard's, where a `!` is refused ([`Error::GuardHoldsAction`]); a lambda inside it lowers its body as a region of its own and clears it.
@@ -311,6 +315,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             lets: RefCell::new(Vec::new()),
             noted: RefCell::new(HashSet::new()),
             used: RefCell::new(HashSet::new()),
+            missed: RefCell::new(Vec::new()),
             saw_goal: Cell::new(false),
             guarding: Cell::new(false),
             alternating: Cell::new(false),
@@ -1103,6 +1108,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         region: bool,
     ) -> Result<Lowered, Error> {
         let mark = self.scope.borrow().len();
+        let missed = self.missed.borrow().len();
         let lowered = (|| {
             let (mut bindings, mut tail) = (bindings, tail);
             loop {
@@ -1111,6 +1117,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         true => self.collect(term, frames),
                         false => self.term(term),
                     })?;
+                    self.note_below(missed, &lowered);
                     frames.extend(lowered.frames);
                     self.scope.borrow_mut().extend(lowered.binders);
                 }
@@ -1126,6 +1133,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })();
         self.scope.borrow_mut().truncate(mark);
         lowered
+    }
+
+    /// Where `binding`, a statement of a block, binds a name that nothing answered since the block began, `since` being how many had been missed by then, say of that name that it is bound below.
+    fn note_below(&self, since: usize, binding: &LoweredBinding) {
+        for (name, missed) in &self.missed.borrow()[since..] {
+            let bound = |(label, _): &Binder| label.as_ref() == Some(name);
+            if binding.binders.iter().any(bound) {
+                self.context.bound_below(missed, binding.function);
+            }
+        }
     }
 
     /// Reads one binding of a block: its actions and its pattern's bindings are the caller's region's, and the names it binds stand for nothing in its own type and value.
@@ -1182,7 +1199,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             &mut frames,
         )?;
 
-        Ok(LoweredBinding { binders, frames })
+        Ok(LoweredBinding {
+            binders,
+            function,
+            frames,
+        })
     }
 
     /// Walks a non-boundary expression, elaborating to core and accumulating each `Bang` into `binds` (in evaluation order) replaced by a fresh variable. Function bodies and branch arms begin regions; ordinary `let` blocks contribute their lexical frames, and match scrutinees contribute their actions, to the enclosing context.
@@ -1561,8 +1582,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     ) -> curios_core::Free {
         let scope = self.scope.borrow();
         let locals = scope.names();
+        let binder = self.context.unbound_bare(written, label, sought, locals);
+        // A structure's head is no binding of a block.
+        if sought == curios_core::Sought::Binding {
+            self.missed.borrow_mut().push((label.to_string(), binder));
+        }
 
-        self.context.unbound_bare(written, label, sought, locals)
+        binder
     }
 
     /// Resolves a pattern's nominal checks while its source scope still stands, and records the bindings its projections introduce in evaluation order.

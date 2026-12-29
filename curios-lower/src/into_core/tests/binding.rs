@@ -159,6 +159,55 @@ fn a_local_binding_that_writes_its_own_name_is_told_what_was_there_to_mean() {
     }
 }
 
+/// A name read above the `let` of its block that binds it is told so, and not offered another name: a value's or a pattern's, one read in a block within, and a function's, which two that use each other are told to be declared for.
+#[test]
+fn a_name_a_let_further_down_its_block_binds_is_told_so() {
+    for (source, function) in [
+        ("let a = b; let b = Type; a", false),
+        ("let a = b; let c = a; let b = Type; c", false),
+        ("(p: Type) => let a = b; let (b, c): Type = p; a", false),
+        ("let a = (() => let c = b; c)(); let b = Type; a", false),
+        (
+            "let a(n: Type) -> Type => b(n); let b(n: Type) -> Type => a(n); a",
+            true,
+        ),
+        ("let a = b; let b = (n: Type) => n; a", true),
+    ] {
+        let report = run_err(source);
+
+        assert!(
+            report.contains("`b` is not in scope\n  a `let` below binds it"),
+            "{source}\n{report}"
+        );
+        assert_eq!(
+            report.contains("write both with `def`"),
+            function,
+            "{source}\n{report}"
+        );
+        assert!(!report.contains("did you mean"), "{source}\n{report}");
+    }
+}
+
+/// What a `let` further down binds is another block's in these, or another name, so the one missed is told as any is; and one a declaration has already is that declaration's, whatever a `let` below it binds.
+#[test]
+fn a_name_no_let_further_down_its_block_binds_is_told_as_any_is() {
+    for source in [
+        "let a = b; a",
+        "let a = b; let c = Type; a",
+        "let a = (() => let b = Type; b)(); let c = b; c",
+        "let a = b; let c = (() => let b = Type; b)(); a",
+    ] {
+        let report = run_err(source);
+
+        assert!(
+            report.contains("`b` is not in scope") && !report.contains("below"),
+            "{source}\n{report}"
+        );
+    }
+
+    run("def b: Type = Type; let a = b; let b = a; b");
+}
+
 /// A nominal head that resolves to a local names no structure, and is filed under a binder of its own rather than under the root-level global its spelling would name.
 ///
 /// Capture is what the binder is for: `Qualifier::from([head])` is exactly what an entry module's `struct Box` lowers to, so a head lowered to its spelling would read that declaration wherever a binder of the name shadows it — one name meaning the parameter to resolution and the structure to the pattern. The second source below declares the structure the capture would reach and is otherwise the first, so the two differ in nothing but whether the capture has a target.

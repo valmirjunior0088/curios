@@ -27,6 +27,22 @@ fn a_name_the_scope_does_not_hold_is_not_in_scope() {
     );
 }
 
+/// A name read above the `let` that binds it is told what a reader may do: a value's is moved up, and a function's may be one of two that use each other, which only declarations do.
+#[test]
+fn a_name_a_let_below_binds_is_told_to_move_it_up() {
+    let told =
+        |function| failed("b", Sought::Binding, None, Missing::Below { function }).to_string();
+
+    assert_eq!(
+        told(false),
+        "unknown name\n  `b` is not in scope\n  a `let` below binds it, and only what follows that `let` can use it\n  move that `let` above"
+    );
+    assert_eq!(
+        told(true),
+        "unknown name\n  `b` is not in scope\n  a `let` below binds it, and only what follows that `let` can use it\n  move it above, or write both with `def` if each uses the other"
+    );
+}
+
 #[test]
 fn a_step_a_module_does_not_hold_names_the_module_it_stopped_in() {
     let binding = failed(

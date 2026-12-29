@@ -23,6 +23,26 @@ fn a_misspelled_binder_is_offered_the_one_it_is_a_swap_from() {
     );
 }
 
+/// Two functions of a block that use each other are told that the second is bound below the first, once, and with the way out.
+#[test]
+fn a_function_read_above_the_let_that_binds_it_is_told_so() {
+    let error = refused(
+        r#"
+        use /std/{Nat, print}
+
+        let a(n: Nat) -> Nat => b(n);
+        let b(n: Nat) -> Nat => n;
+        print(Nat/to_str(a(1)))
+    "#,
+    );
+    assert!(
+        error.contains(
+            "unknown name\n│  `b` is not in scope\n│  a `let` below binds it, and only what follows that `let` can use it\n│  move it above, or write both with `def` if each uses the other\n│\n"
+        ),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_misspelled_declaration_is_offered_its_sibling() {
     let error = refused(

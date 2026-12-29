@@ -1377,6 +1377,17 @@ impl<'a> Context<'a> {
         self.shared.declaring.unbound.borrow().contains_key(binder)
     }
 
+    /// Say of the name `binder` was minted for, which nothing in scope answers, that a `let` further down its block binds it, to a function where `function`. That binding is what was meant, so what was guessed at goes.
+    pub fn bound_below(&self, binder: &curios_core::Free, function: bool) {
+        let mut unbound = self.shared.declaring.unbound.borrow_mut();
+        let failure = unbound
+            .get_mut(binder)
+            .expect("a name nothing answers is filed as its binder is minted");
+        failure.missing = curios_core::Missing::Below { function };
+        failure.meant.clear();
+        failure.elsewhere.clear();
+    }
+
     /// Mint the binder the bare name `label`, written as `written`, lowers to where it names nothing it is sought as, `locals` being the binders in scope where it was written, and file why beside it, as [`Context::unbound`] does. One call, because what the refusal reads of the scope for what the name could have meant is read nowhere a lowering is kept from: the declaration it unbinds is one no later lowering keeps.
     pub fn unbound_bare<'l>(
         &'l self,
