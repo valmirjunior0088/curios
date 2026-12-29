@@ -192,6 +192,34 @@ fn a_private_module_one_declaration_of_which_is_reached_reports_the_others() {
     );
 }
 
+/// A module that hands on a declaration beside it is read through by whatever imports it there, whether or not the declaration bears the module's name: what it holds unused is told, and the module is not.
+#[test]
+fn a_module_that_hands_on_the_declaration_of_its_name_is_not_told_whole() {
+    for beside in ["Internal", "Other"] {
+        assert_eq!(
+            lints(&fill!(
+                r#"
+                pub def ${beside} : Type = Type;
+                mod Internal {
+                    pub use /{def ${beside}}
+                    def unused : Type = Type;
+                }
+                mod Reader {
+                    use /Internal/{def ${beside}}
+                    pub def read : Type = ${beside};
+                }
+                Reader/read
+                "#,
+                beside
+            )),
+            [
+                "unused-declaration: unused declaration\n  `unused` is never used\n  delete it, or name it `_unused` to keep it unused"
+            ],
+            "{beside}"
+        );
+    }
+}
+
 /// A declaration beside a module of its name is none of the module's: it neither keeps the module from being folded nor counts as unused in it, and is reported by itself.
 #[test]
 fn a_declaration_beside_a_module_of_its_name_is_none_of_the_modules() {

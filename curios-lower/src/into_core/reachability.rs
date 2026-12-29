@@ -142,12 +142,16 @@ fn hands_on(public: &Table<PublicInterface>, module: &Qualifier) -> bool {
         let Some(held) = public.get(&at) else {
             continue;
         };
-        if held
+        // A declaration stands in the scope above its name: one beside `module` that bears its name is at its very path, and is none of it.
+        let scope_outside = held
             .children
             .values()
-            .chain(held.bindings.values())
-            .any(|entry| !entry.target.is_within(module))
-        {
+            .any(|entry| !entry.target.is_within(module));
+        let declaration_outside = held
+            .bindings
+            .values()
+            .any(|entry| !entry.target.without_last().is_within(module));
+        if scope_outside || declaration_outside {
             return true;
         }
         pending.extend(held.children.values().map(|entry| entry.target));
