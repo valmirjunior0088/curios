@@ -1357,6 +1357,11 @@ pub fn goal_shown(context: &mut Context, term: &Term) -> Term {
     resolved_for_display(&mut Reporting(context), term)
 }
 
+/// `term`, the bound a refusal is of, as the refusal says it was asked: as it is held, a call its reader may not write among its own, with every redex that unfolds no name contracted ([`held_contracted`]). What it comes to is said beside it, evaluated for that reader ([`evaluated_for_reader`]), so nothing is evaluated here. A law is stated over the methods its witness gives, each a function applied where the law calls it.
+pub fn bound_shown(context: &mut Context, term: &Term) -> Term {
+    held_contracted(&mut Reporting(context), term)
+}
+
 /// The two sides of a conversion the drain keeps for the report a written goal gets, in display form: a goal is always reported, so the drain is where its report is made.
 pub fn obligation_shown(context: &mut Context, this: &Term, that: &Term) -> (Term, Term) {
     let mut reporting = Reporting(context);

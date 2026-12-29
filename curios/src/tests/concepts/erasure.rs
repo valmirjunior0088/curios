@@ -116,3 +116,30 @@ fn a_witness_violating_its_concepts_law_is_rejected() {
     let message = error(source);
     assert!(message.contains("type mismatch"), "{message}");
 }
+
+// A law nothing proves is shown as its author reads it, each method the witness gives at what the law hands it, and not as a function applied where it stands.
+#[test]
+fn a_law_nothing_proves_is_shown_with_its_methods_applied() {
+    let message = error(
+        r#"
+        use /std/{Nat, Eq, prove}
+        concept Merge(A: Type): Type {
+            merge(A, A) -> A,
+            assoc(a: A, b: A, c: A) -> Eq()(merge(merge(a, b), c), merge(a, merge(b, c))),
+        }
+        struct Most: Type { Nat }
+        satisfy Merge(Most) {
+            merge(a, b) => Most { Nat/max(a.0, b.0) },
+            assoc(a, b, c) => prove(),
+        }
+        /std/print("")
+        "#,
+    );
+
+    assert!(
+        message.contains(
+            "nothing discharged `Eq(@Most)(Most { Nat/max(Nat/max(a.0, b.0), c.0) }, Most { Nat/max(a.0, Nat/max(b.0, c.0)) })`"
+        ),
+        "{message}"
+    );
+}
