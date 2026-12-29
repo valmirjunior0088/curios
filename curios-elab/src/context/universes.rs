@@ -215,12 +215,6 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Close every speculative scope a refusal left open, over the levels and over what waits — see [`UniverseSolver::abandon_speculation`] for where that is sound.
-    pub(crate) fn abandon_speculation(&mut self) {
-        self.underway.attempt.universe_solver.abandon_speculation();
-        self.underway.attempt.solutions.abandon_parked();
-    }
-
     /// Close the qualities nothing decided, each as a type's ([`UniverseSolver::default_qualities`]). An item closes them once it has drained what it parked: a problem that waited on a metavariable may be the one that puts a proposition under a sort left to inference, and it is retried after the item's levels have closed.
     pub(crate) fn close_qualities(&mut self) {
         self.closing_universes(UniverseSolver::default_qualities);

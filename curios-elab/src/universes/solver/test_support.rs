@@ -18,10 +18,6 @@ impl UniverseSolver {
         self.constraints.speculation()
     }
 
-    pub fn journal_len(&self) -> usize {
-        self.constraints.journal_len()
-    }
-
     pub fn rewritten(&self) -> u64 {
         self.constraints.rewritten()
     }

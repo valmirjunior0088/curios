@@ -2,7 +2,7 @@
 //!
 //! **A refused item is undone and poisoned; an item that reaches a poisoned name is withheld, and its elaboration reports nothing.** Reaching is [`Item::reaches`]: by mention, by constructing a nominal type and through a registry entry; and three edges no lowered term shows, each met as it is read and answered [`Error::Poisoned`]: a witness a refused or withheld declaration declares, which resolution meets as a poisoned key, the one its signature is spelled at, whether or not it registered; a name the elaboration writes that such a declaration declares, a derivation's helper or a lemma a proof applies, which is met unbound ([`Context::unbound_variable`]); and what a form is read by, an operator's or a numeral's concept ([`Context::withheld_name`]) and the structure of a character or of a string pattern ([`Context::named_structure`]). A bound and a case no arm matches are answered so too where the search for them was denied a refused lemma ([`Refusal::denied`](crate::Refusal::denied)), and neither is what the item would have been refused for after it. The withheld item's report would restate the refusal it depends on, and that is the certifier's precedent: a dependent of a refused declaration says nothing in `curios-cert`'s recheck either.
 //!
-//! **What is undone** is everything another item could read: the item's declarations, its registry entries, its witness-table entries (each key poisoned in its place), what was recorded of each definition it declares ([`Program::forget_definition`](crate::Program::forget_definition)), the parked work it raised, the terms it recorded with what each settled at, the written binders its proofs read, its universe constraints, and every speculative scope its unwinding left open; and the written sites it opened, which the record of the attempt that stands reads its binders and their classes off, each opened at a type of its own attempt's state; and what its record would file of its text: the words resolved, the types its written places settled at, and the rows watched of its matches of one arm. **What is left** is what nothing reads: term metavariables it minted, which only its own terms mention and no module walk reaches; the universe metas beside them; and the caches, cleared wholesale as for a redefinition.
+//! **What is undone** is everything another item could read: the item's declarations, its registry entries, its witness-table entries (each key poisoned in its place), what was recorded of each definition it declares ([`Program::forget_definition`](crate::Program::forget_definition)), the parked work it raised, the terms it recorded with what each settled at, the written binders its proofs read, and its universe constraints; and the written sites it opened, which the record of the attempt that stands reads its binders and their classes off, each opened at a type of its own attempt's state; and what its record would file of its text: the words resolved, the types its written places settled at, and the rows watched of its matches of one arm. **What is left** is what nothing reads: term metavariables it minted, which only its own terms mention and no module walk reaches; the universe metas beside them; and the caches, cleared wholesale as for a redefinition.
 //!
 //! **A void attempt is undone as a refused item is, and poisons nothing.** An attempt that read a declaration not yet elaborated concluded nothing ([`Context::need`]), so it leaves no refusal, no poisoned key and no dependent to withhold: its declaration goes back to what the unit seeded — a concept's edges as lowered, no registry entry of a family or a record, no binding, no table entry, a witness still declared under the key it is spelled at — and is attempted again once what it needed has elaborated.
 
@@ -132,20 +132,14 @@ impl ItemMark {
     pub fn take_out(self, context: &mut Context, declared: &[Global]) {
         self.release(context);
         withdraw(context, declared);
-        Self::close(context);
-    }
-
-    /// Close the universe stores as a successful boundary closes them, then abandon every speculative scope the unwinding left open: the brackets on the resolution cycle release by hand on their success paths, and an error unwinds past every one of them, so this is the one place a scope can be closed with no rollback pending.
-    fn close(context: &mut Context) {
         context.finish_universe_transaction();
-        context.abandon_speculation();
     }
 
     /// Undo what a refused item wrote since [`ItemMark::begin`] and take its declarations out — see the module documentation for what is undone and what is left.
     pub fn undo(self, context: &mut Context, declared: &[Global]) {
         self.unwind(context);
         withdraw(context, declared);
-        Self::close(context);
+        context.finish_universe_transaction();
     }
 
     /// Undo an attempt that read something unfinished: what [`ItemMark::undo`] takes back, with nothing poisoned and the declarations left as `declarations` seeded them, for the attempt to be made again.
@@ -175,7 +169,7 @@ impl ItemMark {
                     .expect("the entry was just taken out");
             }
         }
-        Self::close(context);
+        context.finish_universe_transaction();
     }
 }
 

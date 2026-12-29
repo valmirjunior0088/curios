@@ -1425,18 +1425,12 @@ impl Solutions {
         mark
     }
 
-    /// Close the scope `mark` opened, and any inner one a refusal left open: restored rather than decremented, as a universe scope is.
+    /// Close the scope `mark` opened.
     pub fn end_parked(&mut self, mark: ParkedMark) {
         self.open = mark.open;
         if self.open == 0 {
             self.moved_log.clear();
         }
-    }
-
-    /// Close every scope a refusal left open, where nothing can roll back any more.
-    pub fn abandon_parked(&mut self) {
-        self.open = 0;
-        self.moved_log.clear();
     }
 
     /// Journal a change to what waits, where a scope may undo it.

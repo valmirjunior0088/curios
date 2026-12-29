@@ -43,9 +43,7 @@ pub struct StoreMark {
     epoch: u64,
 }
 
-/// Where a speculative scope began: the position to unwind to, and the depth to *restore* rather than decrement.
-///
-/// Restoring is what makes the depth self-healing. A bracket that returns early without closing leaves its scope open, and a decrementing counter would then stay above zero for the rest of the declaration, silently disarming the journal's one economy. Because closing an enclosing scope assigns the depth outright, any scope left open inside it is closed with it.
+/// Where a speculative scope began: the position to unwind to, and the depth it was opened at, which closing it restores.
 ///
 /// Deliberately not part of [`StoreMark`]: a state token compares marks to decide whether the store changed, and entering a scope is not a change to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,8 +116,6 @@ impl ConstraintStore {
     }
 
     /// End a scope, keeping whatever it left in place. Once nothing is open, the pre-images recorded under the closed scopes can no longer be named and are dropped.
-    ///
-    /// The depth may only ever be wrong in one direction. A bracket that returns without closing leaves it too *high*, so the journal is dropped later than it could be — wasted memory, and an enclosing close restores past it anyway. Forcing it low while a scope is still open is the unsafe direction: the drop below would take pre-images a pending rollback still needs, and that rollback would then silently restore nothing. Nothing resets this counter outright for exactly that reason.
     pub fn commit(&mut self, scope: StoreScope) {
         self.speculation = scope.depth;
         if self.speculation == 0 {
@@ -199,12 +195,6 @@ impl ConstraintStore {
     pub fn clear(&mut self) {
         self.raised.clear();
         self.occurrences.clear();
-        self.rewrites.clear();
-    }
-
-    /// Close every open scope and drop the journal — see `UniverseSolver::abandon_speculation` for where that is sound.
-    pub fn abandon(&mut self) {
-        self.speculation = 0;
         self.rewrites.clear();
     }
 

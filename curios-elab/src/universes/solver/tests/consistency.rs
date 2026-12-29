@@ -1,7 +1,7 @@
-//! Consistency: positive cycles and contradictory bounds refused with the least conflict and the origins that show it, constraints discharged at insertion, a context held to the naturals, and speculation rolled back or abandoned.
+//! Consistency: positive cycles and contradictory bounds refused with the least conflict and the origins that show it, constraints discharged at insertion, a context held to the naturals, and speculation rolled back.
 
 use {
-    crate::universes::solver::*,
+    crate::universes::solver::{test_support::*, *},
     curios_common::{Authored, Plicity, Symbol},
     curios_core::{
         Anchor, Anchored, ArgumentSite, CalleeId, Extent, Global, Mention, SortForm, WrittenSort,
@@ -18,6 +18,38 @@ fn raised_in_a_scheme() -> UniverseContext {
             upper: Level::param(UniverseParam(1)),
         }],
     }
+}
+
+/// An instance one of whose bounds has no level to be raised at leaves nothing of the bounds raised before it, and no scope open: they are an instance's together.
+#[test]
+fn an_instance_a_bound_of_which_overflows_leaves_none_of_its_bounds() {
+    let [first, second] = [0, 1].map(|at| Level::param(UniverseParam(at)));
+    let scheme = UniverseContext {
+        parameter_count: 2,
+        quality_count: 0,
+        constraints: vec![
+            UniverseConstraint {
+                lower: first.clone(),
+                upper: second.clone(),
+            },
+            UniverseConstraint {
+                lower: first.checked_add(u32::MAX).unwrap(),
+                upper: second,
+            },
+        ],
+    };
+    let mut solver = UniverseSolver::new(0);
+    let solved = Level::meta(solver.mint(Provenance::Occurrence, None));
+    let universes = Universes {
+        levels: vec![Level::constant(1), solved],
+        qualities: Vec::new(),
+    };
+
+    let refused = solver.instantiate_at(&scheme, &universes, unwritten_use(), |_| (), |(), _| ());
+
+    assert_eq!(refused, Err(UniverseError::OffsetOverflow));
+    assert_eq!(solver.open_scopes(), 0);
+    assert_eq!(solver.constraint_count(), 0);
 }
 
 /// A constraint an occurrence instantiates is restated where the occurrence is written and names the declaration the occurrence instantiates: the conflict it closes is reported at a term its reader wrote, with whose bound it is.
@@ -663,27 +695,4 @@ fn a_context_is_valid_exactly_where_an_assignment_of_naturals_satisfies_it() {
         answers.iter().all(|count| *count > 0),
         "every one of {sets} contexts was judged alike, so the sweep compared nothing: {answers:?}",
     );
-}
-
-/// A refusal unwinds through brackets that never release, leaving their scopes open and the journal recording pre-images nothing will roll back to; the item boundary closes them all at once.
-#[test]
-fn abandoning_speculation_closes_every_scope_a_refusal_left_open() {
-    let mut solver = UniverseSolver::new(0);
-    let u = solver.fresh(UniverseRole::Flexible, None);
-    let _outer = solver.mark();
-    let _inner = solver.mark();
-    solver
-        .add_leq(
-            Level::zero(),
-            Level::meta(u),
-            UniverseConstraintOrigin::Converted,
-        )
-        .unwrap();
-    solver.solve_flexible().unwrap();
-    assert_eq!(solver.open_scopes(), 2);
-
-    solver.abandon_speculation();
-
-    assert_eq!(solver.open_scopes(), 0);
-    assert_eq!(solver.journal_len(), 0);
 }

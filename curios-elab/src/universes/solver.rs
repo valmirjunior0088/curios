@@ -277,7 +277,23 @@ impl UniverseSolver {
             .and_then(|entry| entry.origin.as_ref())
     }
 
-    /// Open a speculative scope, which [`UniverseSolver::commit`] closes. Paired by `Context::kept_where`.
+    /// What `work` answers, with what it changed kept where `stands` says so of the answer and undone where it does not. The scope it opens is closed on every way out of `work`, a `?` among them.
+    fn kept_where<R>(
+        &mut self,
+        work: impl FnOnce(&mut Self) -> R,
+        stands: impl FnOnce(&R) -> bool,
+    ) -> R {
+        let mark = self.mark();
+        let answered = work(self);
+        if !stands(&answered) {
+            self.rollback(mark);
+        }
+        self.commit(mark);
+
+        answered
+    }
+
+    /// Open a speculative scope, which [`UniverseSolver::commit`] closes. Paired here by [`UniverseSolver::kept_where`], and beside the terms' own by `Context::closing_after`.
     pub fn mark(&mut self) -> UniverseMark {
         UniverseMark {
             constraints: self.constraints.enter(),
@@ -289,7 +305,7 @@ impl UniverseSolver {
         }
     }
 
-    /// End a scope, keeping whatever it left in place. Restoring rather than decrementing, so closing an outer scope also closes any inner one left open.
+    /// End a scope, keeping whatever it left in place.
     pub fn commit(&mut self, mark: UniverseMark) {
         self.constraints.commit(mark.constraints);
     }
@@ -328,11 +344,6 @@ impl UniverseSolver {
         self.constraints.clear();
         self.weak.clear();
         self.equated.clear();
-    }
-
-    /// Close every speculative scope at once and drop the journal. Sound only where no bracket is live: an item boundary a refusal reached by unwinding the recursion the hand-paired brackets sit on, past every `commit` they would have called. Anywhere a scope is still open the journal is what its rollback restores from, which is why this is the one place the depth is reset outright rather than restored.
-    pub fn abandon_speculation(&mut self) {
-        self.constraints.abandon();
     }
 
     pub fn solution(&self, meta: UniverseMetaId) -> Option<&Level> {
@@ -417,30 +428,17 @@ impl UniverseSolver {
         right: Level,
         origin: UniverseConstraintOrigin,
     ) -> Result<Constrained, UniverseError> {
-        // Hand-paired rather than bracketed: conversion reaches this from inside its own recursion, where a closure body is a stack frame per level.
-        let mark = self.mark();
-        if let Err(error) = self.default_shape_equal(&left, &right) {
-            self.rollback(mark);
-            self.commit(mark);
-            return Err(error);
-        }
-        let below = match self.add_leq(left.clone(), right.clone(), origin.clone()) {
-            Ok(below) => below,
-            Err(error) => {
-                self.rollback(mark);
-                self.commit(mark);
-                return Err(error);
-            }
-        };
-        let above = match self.add_leq(right, left, origin) {
-            Ok(above) => above,
-            Err(error) => {
-                self.rollback(mark);
-                self.commit(mark);
-                return Err(error);
-            }
-        };
-        self.commit(mark);
+        let (below, above) = self.kept_where(
+            |solver| {
+                solver.default_shape_equal(&left, &right)?;
+                let below = solver.add_leq(left.clone(), right.clone(), origin.clone())?;
+                let above = solver.add_leq(right, left, origin)?;
+
+                Ok::<_, UniverseError>((below, above))
+            },
+            Result::is_ok,
+        )?;
+
         Ok(match (below, above) {
             (Constrained::Held, Constrained::Held) => Constrained::Held,
             _ => Constrained::Recorded,
@@ -500,22 +498,24 @@ impl UniverseSolver {
         before: Option<&[Vec<Option<u64>>]>,
     ) {
         sample!("universe::weak_run", pairs.len());
-        let mark = self.mark();
-        let joined = pairs.iter().all(|(left, right)| {
-            self.add_eq(
-                left.clone(),
-                right.clone(),
-                UniverseConstraintOrigin::Converted,
-            )
-            .is_ok()
-        }) && self.consistent()
-            && before.is_some_and(|before| self.relations_stand(held, before));
+        let joined = self.kept_where(
+            |solver| {
+                pairs.iter().all(|(left, right)| {
+                    solver
+                        .add_eq(
+                            left.clone(),
+                            right.clone(),
+                            UniverseConstraintOrigin::Converted,
+                        )
+                        .is_ok()
+                }) && solver.consistent()
+                    && before.is_some_and(|before| solver.relations_stand(held, before))
+            },
+            |joined| *joined,
+        );
         if joined {
-            self.commit(mark);
             return;
         }
-        self.rollback(mark);
-        self.commit(mark);
 
         // The empty run is held, so a run that is not holds a pair: alone it is the one dropped.
         if pairs.len() > 1 {
@@ -585,14 +585,10 @@ impl UniverseSolver {
         upper: Level,
         origin: UniverseConstraintOrigin,
     ) -> bool {
-        let mark = self.mark();
-        let held = self.add_leq(lower, upper, origin).is_ok() && self.consistent();
-        if !held {
-            self.rollback(mark);
-        }
-        self.commit(mark);
-
-        held
+        self.kept_where(
+            |solver| solver.add_leq(lower, upper, origin).is_ok() && solver.consistent(),
+            |held| *held,
+        )
     }
 
     /// Default an equation whose zonked sides differ at exactly one meta atom with a shared offset: `max(s, α+k) = max(s, β+k)` pins one meta to the other instead of parking two inequalities the bound propagators cannot decompose. Without this, independently instantiated spellings of one written annotation meet only here, both metas survive to declaration finalization, and the scheme generalizes two parameters where the program wrote one universe.
@@ -922,17 +918,7 @@ impl UniverseSolver {
                 .flat_map(|meta| self.dependents_of(*meta))
                 .collect::<BTreeSet<_>>();
 
-            let mark = self.mark();
-            let committed = floors
-                .into_iter()
-                .try_for_each(|(meta, floor)| self.assign(meta, floor))
-                .is_ok()
-                && self.consistent();
-            if !committed {
-                self.rollback(mark);
-            }
-            self.commit(mark);
-            if committed {
+            if self.assigned(floors) {
                 woken.extend(dependents);
             }
         }
@@ -1128,45 +1114,41 @@ impl UniverseSolver {
     ) -> Result<(), UniverseError> {
         context.check_instance(universes)?;
         let levels = &universes.levels;
-        let mark = self.mark();
-        for constraint in &context.constraints {
-            let substitute = |level: &Level| {
-                level.substitute(|head| match head {
-                    LevelHead::Param(param) if param.0 < context.parameter_count => {
-                        Some(levels[param.0].clone())
-                    }
-                    LevelHead::Param(param) => Some(Level::param(UniverseParam(
-                        param.0 - context.parameter_count,
-                    ))),
-                    LevelHead::Meta(_) => None,
-                })
-            };
-            let instantiated = match (substitute(&constraint.lower), substitute(&constraint.upper))
-            {
-                (Ok(lower), Ok(upper)) => UniverseConstraint { lower, upper },
-                (Err(error), _) | (_, Err(error)) => {
-                    self.commit(mark);
-                    return Err(error);
+        self.kept_where(
+            |solver| {
+                for constraint in &context.constraints {
+                    let substitute = |level: &Level| {
+                        level.substitute(|head| match head {
+                            LevelHead::Param(param) if param.0 < context.parameter_count => {
+                                Some(levels[param.0].clone())
+                            }
+                            LevelHead::Param(param) => Some(Level::param(UniverseParam(
+                                param.0 - context.parameter_count,
+                            ))),
+                            LevelHead::Meta(_) => None,
+                        })
+                    };
+                    let instantiated = UniverseConstraint {
+                        lower: substitute(&constraint.lower)?,
+                        upper: substitute(&constraint.upper)?,
+                    };
+                    // A scheme stores its inequalities alone, so where its declaration raised one is no part of it. A conflict is found once the terms that forced it are checked and left behind, so nothing places it on its way out: the constraint is raised again where the occurrence that instantiates it is written and names the declaration instantiated, and the conflict it closes is reported at a term its reader wrote, with whose bound it is.
+                    let question = asked(&instantiated);
+                    let constrained = solver.add_constraint(
+                        instantiated,
+                        UniverseConstraintOrigin::Restated {
+                            declaration: occurrence.instantiated,
+                            extent: occurrence.extent,
+                        },
+                    );
+                    came_to(question, &constrained);
+                    constrained?;
                 }
-            };
-            // A scheme stores its inequalities alone, so where its declaration raised one is no part of it. A conflict is found once the terms that forced it are checked and left behind, so nothing places it on its way out: the constraint is raised again where the occurrence that instantiates it is written and names the declaration instantiated, and the conflict it closes is reported at a term its reader wrote, with whose bound it is.
-            let question = asked(&instantiated);
-            let constrained = self.add_constraint(
-                instantiated,
-                UniverseConstraintOrigin::Restated {
-                    declaration: occurrence.instantiated,
-                    extent: occurrence.extent,
-                },
-            );
-            came_to(question, &constrained);
-            if let Err(error) = constrained {
-                self.rollback(mark);
-                self.commit(mark);
-                return Err(error);
-            }
-        }
-        self.commit(mark);
-        Ok(())
+
+                Ok(())
+            },
+            Result::is_ok,
+        )
     }
 
     /// Generalize the requested unsolved metas in deterministic id order, rewriting all constraints that mention only those metas into a closed declaration context.
@@ -1306,22 +1288,33 @@ impl UniverseSolver {
     fn settle(&mut self, metas: &BTreeSet<UniverseMetaId>) -> Result<(), UniverseError> {
         profile!("universe::settle");
         loop {
-            let mark = self.mark();
-            let settled = self.settle_round(metas, false)?;
-            if settled == 0 {
-                self.commit(mark);
-                return Ok(());
-            }
-            if self.consistent() {
-                self.commit(mark);
-                continue;
-            }
-            self.rollback(mark);
-            self.commit(mark);
-            if self.settle_round(metas, true)? == 0 {
+            // What a round came to: whether it settled a level, and whether the store stands with what it settled.
+            let (settled, stands) = self.kept_where(
+                |solver| {
+                    let settled = solver.settle_round(metas, false)? > 0;
+
+                    Ok::<_, UniverseError>((settled, !settled || solver.consistent()))
+                },
+                |round| matches!(round, Ok((_, true))),
+            )?;
+            if !settled || (!stands && self.settle_round(metas, true)? == 0) {
                 return Ok(());
             }
         }
+    }
+
+    /// Whether the store stands with each of `levels` assigned: all of them are, or none is.
+    fn assigned(&mut self, levels: impl IntoIterator<Item = (UniverseMetaId, Level)>) -> bool {
+        self.kept_where(
+            |solver| {
+                levels
+                    .into_iter()
+                    .try_for_each(|(meta, level)| solver.assign(meta, level))
+                    .is_ok()
+                    && solver.consistent()
+            },
+            |stands| *stands,
+        )
     }
 
     /// One pass of [`Self::settle`], each level read after the settlements before it, answering how many it settled. `checked` commits a settlement only where the store stays consistent.
@@ -1345,13 +1338,7 @@ impl UniverseSolver {
                 settled += 1;
                 continue;
             }
-            let mark = self.mark();
-            let committed = self.assign(meta, level).is_ok() && self.consistent();
-            if !committed {
-                self.rollback(mark);
-            }
-            self.commit(mark);
-            if committed {
+            if self.assigned([(meta, level)]) {
                 settled += 1;
             }
         }
@@ -1585,16 +1572,8 @@ impl UniverseSolver {
             return Ok(());
         };
 
-        let mark = self.mark();
-        let committed = levels
-            .into_iter()
-            .try_for_each(|(meta, level)| self.assign(meta, level))
-            .is_ok()
-            && self.consistent();
-        if !committed {
-            self.rollback(mark);
-        }
-        self.commit(mark);
+        self.assigned(levels);
+
         Ok(())
     }
 
