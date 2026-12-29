@@ -40,7 +40,7 @@ What the compiler knows about a program, handed out as records: the `wonder` eng
 
 **Decision.** `--false` asks of a subject the question the soundness board asks of every witness, through the pipeline's put ([`curios-pipeline`](../curios-pipeline/README.md#a-term-put-at-false-is-answered-here)), and exits as every query does: 0 once the question is answered, whichever way the checkers went, the verdict the answer's first word.
 
-**Rationale.** A query's exit says whether it was answered, and its answer is on standard output ([`wonder`](../documentation/usage.md#wonder)); a script reads `REFUSED` or `ADMITTED` there as it reads any answer.
+**Rationale.** A query's exit says whether it was answered, and its answer is on standard output ([`wonder`](../documentation/usage.md#wonder)); a script reads `refused` or `admitted` there as it reads any answer.
 
 **Rejected.** A search's exit, 0 where a proof was admitted, and a check's, 0 where both checkers refused, as `coqchk` exits: either makes `--false` the one query whose exit reports its answer.
 

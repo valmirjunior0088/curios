@@ -46,7 +46,7 @@ Curios as written: where a unit's modules lie in files and the reading of each (
 
 ### An optional value belongs to the guest foundation
 
-**Decision.** `/sys/Option` is an ordinary universe-polymorphic inductive, `none` before `some`; `/std/Option` re-exports the family and its constructors, and its functions, witnesses and derivations stay in `/std`. `Result` is `/std/Result`'s own declaration, `failure` before `success`, the failure's type first. The registry names `Option` and its constructors directly, and `Result` only as the family a report's advice offers. The generated declaration keeps source identities for its `Type` occurrences, so its type former and constructor signatures share their sorts.
+**Decision.** `/sys/Option` is an ordinary universe-polymorphic inductive, `none` before `some`; `/std/Option` re-exports the family and its constructors, and its functions, witnesses and derivations stay in `/std`. `Result` is `/std/Result`'s own declaration, `failure` before `success`, the failure's type first. The registry names `Option` and its constructors, and nothing of `Result`. The generated declaration keeps source identities for its `Type` occurrences, so its type former and constructor signatures share their sorts.
 
 **Rationale.** The compiler constructs an `Option` without reaching into `/std`, as erasure reads a latch's poll and a host call's optional answer as one, and `/sys` membership is decided by what `/sys` itself must name; a `Result` is built by programs and by `/std` alone. Anonymous generated occurrences would assign unrelated levels and specialize consumers such as `Cli` wrongly.
 
