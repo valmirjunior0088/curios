@@ -187,6 +187,69 @@ fn a_variable_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
     }
 }
 
+/// `(A: Type 0) => g(A)`, where `g` is declared over `Type 1`, says nothing of `g` past `Type 0`, and reduction leaves it as it is written: met by a variable of its own type it is that variable's value, whole and on either side, and met by another cut down so it solves neither. Two variables of the equation's own type are one.
+#[test]
+fn a_function_cut_down_to_smaller_types_solves_no_function_it_was_cut_from() {
+    let over = |level: u32| {
+        Term::func_type(
+            [(
+                Free::local(801, None),
+                Term::type_at(Level::constant(level)),
+            )],
+            Term::intrinsic(Intrinsic::NatType),
+        )
+    };
+    let cut = |function: &Free| {
+        let parameter = Free::local(802, None);
+        Term::func(
+            [(parameter, Term::type_at(Level::constant(0)))],
+            Term::apply(Term::free_var(function), [Term::free_var(&parameter)]),
+        )
+    };
+    let [f, h, g, k] = [900, 901, 902, 903].map(|id| Free::local(id, None));
+
+    for (label, actual, target, binders, solved) in [
+        (
+            "cut down, against a binder",
+            cut(&g),
+            Term::free_var(&f),
+            vec![f],
+            vec![(f, cut(&g))],
+        ),
+        (
+            "a variable, against one cut down",
+            Term::free_var(&f),
+            cut(&g),
+            vec![g],
+            vec![(f, cut(&g))],
+        ),
+        ("both cut down", cut(&g), cut(&k), vec![k], Vec::new()),
+        (
+            "both of the equation's type",
+            Term::free_var(&f),
+            Term::free_var(&h),
+            vec![h],
+            vec![(f, Term::free_var(&h))],
+        ),
+    ] {
+        let mut certifier = certifier();
+        for (name, level) in [(f, 0), (h, 0), (g, 1), (k, 1)] {
+            certifier.assume(&name, &over(level));
+        }
+        let Invert::Solved { variables, .. } = solve_indices(
+            &mut certifier,
+            &indexed([over(0)]),
+            &[actual],
+            &[target],
+            &binders,
+        )
+        .expect("the certifier answers") else {
+            panic!("{label}: a reachable case was reported unreachable");
+        };
+        assert_eq!(variables, solved, "{label}");
+    }
+}
+
 /// The same bound for a field read, as `field_fits` states it: the value `(_: Nat) => Type 4` met at `a.0` for a record `a` whose one field is declared at `(Nat) -> Type 5`, which holds it, and at `(Nat) -> Type 0`, which does not.
 #[test]
 fn a_field_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {

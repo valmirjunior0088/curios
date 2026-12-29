@@ -506,6 +506,23 @@ fn a_goal_over_a_function_written_through_its_binder_is_one_over_the_function() 
     }
 }
 
+// The same goal in a scope that holds a premise for another function: it waits for the argument there too, and is not given the premise's.
+#[test]
+fn a_goal_written_through_its_binder_is_not_given_the_premise_in_scope() {
+    for function in ["F", "(X: Type) => F(X)"] {
+        let source = families(&fill!(
+            r#"
+            def within(@F: (Type) -> Type, @A: Type, use Monad(${function}), _m: F(A)) -> Nat => 1;
+            def by(@M: (Type) -> Type, @A: Type, use Monad(M), _m: M(A), v: Fwd(Bool, Nat)) -> Nat => within(v);
+            print(Nat/to_str(by(back(), fwd())))
+            "#,
+            function
+        ));
+
+        assert_eq!(run(&source), b"1", "{function}");
+    }
+}
+
 // A function whose goal is over a family beneath a binder too waits for what gives the family, and is guessed at where nothing more can: ahead of a lambda that would be read without it, and at the end of the item, where the report then names the argument nobody gave.
 #[test]
 fn a_function_beside_a_family_nothing_gives_is_guessed_at_last() {

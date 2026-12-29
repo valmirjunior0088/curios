@@ -3,8 +3,8 @@ pub use intrinsic::*;
 
 use {
     super::{
-        Apply, Build, Category, Cost, Field, Free, Func, Global, Hearing, Intrinsic, Keys, Member,
-        Nat, Subterm, Term, UniverseError, Universes,
+        Apply, Build, Category, Cost, Entry, Field, Free, Func, FuncType, Global, Hearing,
+        Intrinsic, Keys, Member, Nat, Subterm, Term, UniverseError, Universes,
     },
     curios_common::Said,
     std::rc::Rc,
@@ -157,7 +157,7 @@ pub trait Reducer {
     /// A saturated cost is refused outright rather than compared, so a size that overflowed can never be handed to an allocator; [`Cost`]'s module documentation carries the argument. Charging nothing is still a call — a site that computes [`Cost::NOTHING`] because it shares rather than builds is saying so, and saying so is what the audit checks.
     fn spend(&mut self, cost: Cost) -> Result<(), ReduceError>;
 
-    /// A fresh binder identity, for a step that must look under a binder to decide: the eta probe of a function, which the closed machine and the weak-head loop take alike ([`eta_head`]). The identity space is the strategy's, since a binder minted here must alias none the lowerer, the elaborator or the archived prelude minted; it is assumed at no type, because what is asked of it is a weak-head reduct and never a judgment.
+    /// A fresh binder identity, for a step that must look under a binder to decide: the eta probe of a function, which the closed machine and the weak-head loop take alike ([`eta_contracted`]). The identity space is the strategy's, since a binder minted here must alias none the lowerer, the elaborator or the archived prelude minted; it is assumed at no type, because what is asked of it is a weak-head reduct and never a judgment.
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free;
 
     /// The hearing the judgment in progress is written through ([`Hearing`]): the checker's own while it judges an item declaring the declaration asked, and `None` anywhere else, and for a strategy no checker judges by. A rule both checkers share writes its judgments through the one its driver answers, so they are written alike whichever checker runs it.
@@ -233,10 +233,93 @@ pub fn switch_arm<'c>(keys: &'c Keys, default: &'c Term, scrutinee: &Term) -> Op
     }
 }
 
+/// What `func` is contracted to by the rule of η for functions, `(x) => f(x)` to `f` (`eta_head`), where reduction takes it: the two spellings then have one normal form, and whoever reads a weak-head form need not know the rule. Both checkers and the closed machine contract a function through here.
+///
+/// **A function that may be over types is left as it is written.** The domain of `(A) => g(A)` may be a sort strictly below `g`'s, and the lambda is then `g` cut down to it. Contracted, the term would leave its type for a wider one, and an equation between two so cut down would say of `g` everywhere what it says at the smaller types alone ([Conversion is one relation in both checkers](../../documentation/design/soundness/conversion-is-one-relation-in-both-checkers.md)). Every other domain is `f`'s own by conversion.
+///
+/// **Whatever it forwards to**, a local, a declaration or a call: what a term stands for may be told later, by an arm or by a solution, and a reduct may have been kept by then; so may what its domain is (`may_answer_a_sort`). A hole nothing has filled is no term yet, and the goal it stands in waits for what fills it by its name, so a function that forwards to one is contracted; one that forwards to a hole's filling is not.
+pub fn eta_contracted(
+    host: &mut (impl Reducer + ?Sized),
+    func: &Func,
+) -> Result<Option<Term>, ReduceError> {
+    let arity = func.telescope.len() as u64;
+    // Three arity-sized vectors — the probe binders, their occurrences, and the refs handed to `open` — plus the opening itself. Charged even though the probe usually fails, because the probe is what allocates.
+    host.spend(
+        Cost::collection(arity)
+            .saturating_mul(3)
+            .saturating_add(Cost::term(1).saturating_mul(arity)),
+    )?;
+    let binders = (0..arity)
+        .map(|_| host.fresh_binder(None))
+        .collect::<Vec<_>>();
+    let Some(head) = eta_head(func, &binders) else {
+        return Ok(None);
+    };
+    let kept = may_be_over_types(host, func, &binders)? && !is_an_open_hole(host, &head)?;
+
+    Ok((!kept).then_some(head))
+}
+
+/// Whether a parameter of `func`, opened at `binders`, may be a type or a function into one: the domains subsumption lets sit strictly below another ([`may_answer_a_sort`]).
+fn may_be_over_types(
+    host: &mut (impl Reducer + ?Sized),
+    func: &Func,
+    binders: &[Free],
+) -> Result<bool, ReduceError> {
+    let mut cursor = func.telescope.cursor();
+    for binder in binders {
+        let Entry { domain, .. } = cursor
+            .entry()
+            .expect("a binder was minted for each parameter");
+        if may_answer_a_sort(host, domain)? {
+            return Ok(true);
+        }
+        cursor.advance(Term::free_var(binder));
+    }
+
+    Ok(false)
+}
+
+/// Whether `type_` may be a sort or a function type whose answer is one: it is, or it is stuck and nothing says what it comes to.
+///
+/// **A stuck type is one that may be**, since an arm further in may say what it is, a hole's solution as well, and a function contracted before it did would stand for its reduct after. A variable is none: no type lies strictly below one, and an arm that solves it puts what it is in its place.
+fn may_answer_a_sort(host: &mut (impl Reducer + ?Sized), type_: Term) -> Result<bool, ReduceError> {
+    let mut type_ = type_;
+    loop {
+        host.spend(Cost::STEP)?;
+        let forced = host.reduce_forced(type_)?;
+        let telescope = match &*forced {
+            Subterm::Sort(_) => return Ok(true),
+            Subterm::FuncType(FuncType { telescope }) => telescope,
+            former => return Ok(!former.is_type_former() && !matches!(former, Subterm::Var(_))),
+        };
+        let mut cursor = telescope.cursor();
+        while cursor.entry().is_some() {
+            let binder = host.fresh_binder(None);
+            cursor.advance(Term::free_var(&binder));
+        }
+        type_ = cursor.body().expect("a cursor past every entry");
+    }
+}
+
+/// Whether `head` is a hole nothing has filled, or one applied.
+fn is_an_open_hole(host: &mut (impl Reducer + ?Sized), head: &Term) -> Result<bool, ReduceError> {
+    Ok(stands_on_a_hole(head) && stands_on_a_hole(&host.reduce(head.clone())?))
+}
+
+/// Whether `term` is a hole as it is written, or one applied.
+fn stands_on_a_hole(term: &Term) -> bool {
+    let head = match &**term {
+        Subterm::Apply(Apply { head, .. }) => head,
+        _ => term,
+    };
+
+    matches!(&**head, Subterm::Metavar(_))
+}
+
 /// What `func` contracts to under η: `f`, where its body opened at `binders` is `f` applied to them in order, each argument under its binder's mark, and `f` mentions none of them. A forwarding across a mark is none: `(@x) => f(x)` is a function at `(@x: A) -> B` and `f` one at `(x: A) -> B`, two types plicity holds apart. `binders` are fresh identities, one per binder, which the caller mints and charges for.
 ///
-/// Both checkers and the closed machine contract a function through here.
-pub fn eta_head(func: &Func, binders: &[Free]) -> Option<Term> {
+fn eta_head(func: &Func, binders: &[Free]) -> Option<Term> {
     let occurrences = binders.iter().map(Term::free_var).collect::<Vec<_>>();
     let refs = occurrences.iter().collect::<Vec<_>>();
 

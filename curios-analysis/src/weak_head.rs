@@ -10,7 +10,7 @@ use {
         Apply, Atom, Bound, Build, Carrier, Cases, ClosedHost, ClosedMemo, Cost, Demand, Free,
         FreeMonoid, Func, Global, Hearing, Instance, Layer, Let, Match, Member, Probe, Proj,
         RecursionAt, ReduceError, Reducer, Subterm, Term, Universes, Variant, Visit, accelerable,
-        eta_head, instantiate_universes, project_literal, reduce_closed, reduce_intrinsic,
+        eta_contracted, instantiate_universes, project_literal, reduce_closed, reduce_intrinsic,
         switch_arm, weak_head_value,
     },
     std::{collections::HashMap, ops::ControlFlow, rc::Rc},
@@ -381,24 +381,9 @@ fn step_proj(host: &mut impl WeakHeadHost, proj: Proj) -> Result<Step, ReduceErr
     })
 }
 
-/// Eta for functions: `(x) => f(x)` is `f`, provided each argument stands under its binder's mark and `f` does not itself mention `x`. Across a mark the two are functions at two types plicity holds apart, so `(@x) => f(x)` stays as written. The loop and the closed machine contract by one statement of the rule, [`eta_head`]; the charge for the probe is the loop's.
-///
-/// Contracting here rather than only at conversion means the two spellings have one normal form, so every consumer of a weak-head normal form sees them as the same term without having to know the rule.
+/// Eta for functions, by the one statement of the rule the closed machine takes as well ([`eta_contracted`]).
 fn step_func(host: &mut impl WeakHeadHost, func: Func) -> Result<Step, ReduceError> {
-    let arity = func.telescope.len();
-
-    // Three arity-sized vectors — the probe binders, their occurrences, and the refs handed to `open` — plus the opening itself. Charged even though the probe usually fails, because the probe is what allocates.
-    host.spend(
-        Cost::collection(arity as u64)
-            .saturating_mul(3)
-            .saturating_add(Cost::term(1).saturating_mul(arity as u64)),
-    )?;
-
-    let binders = (0..arity)
-        .map(|_| host.fresh_binder(None))
-        .collect::<Vec<_>>();
-
-    Ok(match eta_head(&func, &binders) {
+    Ok(match eta_contracted(host, &func)? {
         Some(head) => Step::Continue(head),
         None => Step::Stop(Term::from(Subterm::Func(func))),
     })

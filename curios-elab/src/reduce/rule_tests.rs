@@ -620,18 +620,36 @@ fn does_not_eta_reduce_tuple() {
     assert_eq!(reduce(&mut context, term.clone()), Ok(term));
 }
 
+/// Function η is taken in `reduce` where the function's domains are the lambda's own, so that the term keeps its type: at a domain that is no sort, and onto a hole nothing has filled. A lambda whose domain is a sort, or a function into one, may be `f` cut down to a smaller one, so it stands as it is written, as it does onto a hole filled with `f`.
 #[test]
-fn eta_reduce_func_fires() {
+fn a_function_is_eta_reduced_where_its_type_is_kept() {
     let mut context = context();
     let y = context.fresh(Some("y"));
     let f = context.fresh(Some("f"));
+    let number = Term::intrinsic(Intrinsic::NatType);
+    let into_a_sort = Term::func_type([(context.fresh(None), number.clone())], Term::type_ground());
+    let forwarding = |domain: &Term, head: &Term| -> Term {
+        Term::func(
+            [(y, domain.clone())],
+            Term::apply(head.clone(), [Term::free_var(&y)]),
+        )
+    };
+    let name = Term::free_var(&f);
 
-    let term: Term = Term::func(
-        [(y, Term::type_ground())],
-        Term::apply(Term::free_var(&f), [Term::free_var(&y)]),
-    );
+    let term = forwarding(&number, &name);
+    assert_eq!(reduce(&mut context, term), Ok(name.clone()));
+    for domain in [Term::type_ground(), into_a_sort] {
+        let term = forwarding(&domain, &name);
+        assert_eq!(reduce(&mut context, term.clone()), Ok(term));
+    }
 
-    assert_eq!(reduce(&mut context, term.clone()), Ok(Term::free_var(&f)));
+    // `f` is in the hole's scope, so it may be what fills it.
+    let hole = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![name.clone()]);
+    context.birth_metavar(MetavarId(0), vec![(f, number)], Term::type_ground());
+    let term = forwarding(&Term::type_ground(), &hole);
+    assert_eq!(reduce(&mut context, term.clone()), Ok(hole));
+    context.solve_metavar(MetavarId(0), name);
+    assert_eq!(reduce(&mut context, term.clone()), Ok(term));
 }
 
 #[test]

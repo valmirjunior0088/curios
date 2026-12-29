@@ -93,7 +93,7 @@ pub use consumption::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption};
 
 mod reduce;
 pub use reduce::{
-    Exhaustion, Probe, ReduceError, Reducer, eta_head, nat_product_step, project_literal,
+    Exhaustion, Probe, ReduceError, Reducer, eta_contracted, nat_product_step, project_literal,
     reduce_intrinsic, switch_arm,
 };
 

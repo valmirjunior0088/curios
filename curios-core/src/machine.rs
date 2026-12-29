@@ -20,7 +20,7 @@
 //!
 //! **A match that reads nothing of its scrutinee does not evaluate it.** One arm, no catch-all and no payload named ([`Cases::unread`]): the match is its arm's body, since a closed scrutinee can be no other case. A cast along a proof is written in that form, and the elaborator writes a payload as the index that pins it wherever the arm's equations hold the two one, so such a match runs none of its proof. An arm that still names a payload is bound to what the instance the match states says of it ([`Cases::stated`]), which the host reads the payload off ([`ClosedHost::stated_payload`]). The hosts take the same steps on a closed term, and on an open one fire by that instance's indices, which state the payload.
 //!
-//! **Eta is contracted, with the hosts' own probe.** `(x) => f(x)` steps to `f` exactly as under the strategies, each argument under its binder's mark ([`eta_head`]), through the fresh binder identities [`Reducer::fresh_binder`] mints. Skipping the probe on the theory that conversion decides eta anyway would starve the elaborator's witness keying, which reads rigid heads off weak-head forms and would not find `Option` under `(A) => Option(A)`.
+//! **Eta is contracted, by the hosts' own rule.** `(x) => f(x)` steps to `f` exactly where the strategies take it there ([`eta_contracted`]), through the fresh binder identities [`Reducer::fresh_binder`] mints: skipped here on the theory that conversion decides eta anyway, a closed function would have two weak-head forms, by who reduced it.
 //!
 //! # What a step costs
 //!
@@ -34,8 +34,9 @@ use {
     super::{
         Apply, Argument, Atom, Bound, Carrier, Cases, Cost, Exhaustion, Field, Free, FreeMonoid,
         Func, Global, Hearing, Instance, Intrinsic, Layer, LetBinding, Many, Match, Member,
-        Mention, Proj, ReduceError, Reducer, Scope, Subterm, Telescope, Term, Universes, eta_head,
-        instantiate_universes, project_literal, reduce_intrinsic, settled, switch_arm,
+        Mention, Proj, ReduceError, Reducer, Scope, Subterm, Telescope, Term, Universes,
+        eta_contracted, instantiate_universes, project_literal, reduce_intrinsic, settled,
+        switch_arm,
     },
     crate::Build,
     curios_common::Plicity,
@@ -771,30 +772,17 @@ impl Machine {
                 }
             }
 
-            // Eta for functions, exactly the hosts' probe ([`eta_head`]): `(x) => f(x)` is `f` provided each argument stands under its binder's mark and `f` mentions none of the binders. This is not a normalization nicety — the elaborator's witness keying reads rigid heads off weak-head forms, so `(A) => Option(A)` must contract to `Option` here as it does under the strategy.
-            Subterm::Func(func) => {
-                let arity = func.telescope.len();
-                host.spend(
-                    Cost::collection(arity as u64)
-                        .saturating_mul(3)
-                        .saturating_add(Cost::term(1).saturating_mul(arity as u64)),
-                )?;
-
-                let binders = (0..arity)
-                    .map(|_| host.fresh_binder(None))
-                    .collect::<Vec<_>>();
-
-                match eta_head(&func, &binders) {
-                    Some(head) => Ok(Step::Eval(head, demand)),
-                    None => {
-                        // Remember the probe's negative outcome under the function itself, so a body reached again — a plain definition's, unfolded at every call — pays the eta probe once.
-                        let value = Term::from(Subterm::Func(func));
-                        host.spend(Cost::buffer(2))?;
-                        remember(host, value.clone(), value.clone(), Demand::Whnf);
-                        Ok(Step::Value(value))
-                    }
+            // Eta for functions, by the one statement of the rule the strategies take as well.
+            Subterm::Func(func) => match eta_contracted(host, &func)? {
+                Some(head) => Ok(Step::Eval(head, demand)),
+                None => {
+                    // Remember the probe's negative outcome under the function itself, so a body reached again — a plain definition's, unfolded at every call — pays the eta probe once.
+                    let value = Term::from(Subterm::Func(func));
+                    host.spend(Cost::buffer(2))?;
+                    remember(host, value.clone(), value.clone(), Demand::Whnf);
+                    Ok(Step::Value(value))
                 }
-            }
+            },
 
             value => Ok(Step::Value(Term::from(value))),
         }

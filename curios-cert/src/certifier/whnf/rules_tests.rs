@@ -204,7 +204,7 @@ fn an_eta_probes_argument_may_be_a_bound_index() {
 ///
 /// Across a mark it declines as it does for a local head: `(@x) => f@{3}(x)` is a function at `(@x : Nat) -> …` and `f@{3}` one at a type plicity holds apart.
 ///
-/// Asked of both statements of the rule, which must agree: the forwarding whose domain names an assumed local is one the closed machine's gate declines, so `step_func` decides it, and the local-free one is the machine's own `curios_core::eta_head`.
+/// Asked at both doors to the rule, `curios_core::eta_contracted`: the forwarding whose domain names an assumed local is one the closed machine's gate declines, so `step_func` takes it there, and the local-free one the machine takes itself.
 #[test]
 fn eta_contracts_to_the_instance_the_occurrence_states() {
     let mut certifier = certifier();
@@ -215,7 +215,7 @@ fn eta_contracts_to_the_instance_the_occurrence_states() {
     let at = |level: u32| fill!("(#{universes = {levels = [${level}]}} /f)", level);
 
     // The domain carries the assumed local in the open case, which is what the machine's gate reads, and plays no part in the probe.
-    for (label, domain) in [("open", "#NatAdd(y, 1)"), ("local-free", "#NatType")] {
+    for (label, domain) in [("open", "#ListType(y)"), ("local-free", "#NatType")] {
         let [three, one, bare, across] = under(
             &mut certifier,
             "y: #NatType",
@@ -246,6 +246,37 @@ fn eta_contracts_to_the_instance_the_occurrence_states() {
             certifier.reduce(across.clone()),
             Ok(across),
             "{label}: a forwarding across a mark contracted",
+        );
+    }
+}
+
+/// A forwarding with a type among its parameters, or a function into types, stands as it is written, whatever it forwards to: its domain may be a sort below the one the declaration ranges over, so the declaration is a function of another type.
+///
+/// Asked at both doors, as the rule's other half above is.
+#[test]
+fn a_forwarding_over_types_is_not_contracted() {
+    let mut certifier = certifier();
+    declared(&mut certifier, "def /f: #NatType = #{level = 1} Type;");
+
+    for written in [
+        "(x: #{level = 0} Type) => /f(x)",
+        "(n: #NatType, x: #{level = 0} Type) => /f(n, x)",
+        "(x: (n: #NatType) -> #{level = 0} Type) => /f(x)",
+        "(n: #ListType(t), x: #{level = 0} Type) => /f(n, x)",
+        // A domain nothing says of what it comes to, a type for all this scope knows.
+        "(x: z(1)) => /f(x)",
+        "(x: #{level = 0} Type) => y(x)",
+    ] {
+        let [forwarding] = under(
+            &mut certifier,
+            "t: #{level = 0} Type, y: (x: #{level = 0} Type) -> #NatType, z: (n: #NatType) -> #{level = 1} Type",
+            &fill!("${written},", written),
+        );
+
+        assert_eq!(
+            certifier.reduce(forwarding.clone()),
+            Ok(forwarding),
+            "{written}"
         );
     }
 }

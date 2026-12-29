@@ -445,6 +445,185 @@ fn a_proof_met_against_a_pair_of_proofs_holding_it_is_reachable() {
     }
 }
 
+// Two functions over types that agree on the smaller ones are not one. `C/c` sees a function at the types below `C`, so `h` and `i` say that `g` and `k` agree there, and the control takes that out of them at `Nat`. The refusal has the matches say it at `C`, the type of `x`, which is no such type: with it accepted, function extensionality would be refuted. `g` is cut down by a lambda whose type parameter comes first, comes second, is a function into a type and is named by a definition, as a field of a pair, and as an element of a list, which reduction reduces with the list.
+#[test]
+fn two_functions_that_agree_on_the_smaller_types_are_not_one() {
+    type Cut = fn(&str) -> String;
+    const FIRST: Cut = |of| fill!("(A) => ${of}(A)", of);
+    const SECOND: Cut = |of| fill!("(n, A) => ${of}(n, A)", of);
+    const PART: Cut = |of| fill!("((A) => ${of}.0(A), ${of}.1)", of);
+    const LISTED: Cut = |of| fill!("[(A) => ${of}(A)]", of);
+
+    let whole = "at(1, f)";
+    let element = "match f | [] => 0 | [f, .._] => at(1, f) end";
+    for (function, asked, cut, held, taken) in [
+        ("(A: Type) -> Nat", "q(X)", FIRST, "(A: Type) -> Nat", whole),
+        (
+            "(n: Nat, A: Type) -> Nat",
+            "q(0, X)",
+            SECOND,
+            "(n: Nat, A: Type) -> Nat",
+            whole,
+        ),
+        (
+            "(A: (Nat) -> Type) -> Nat",
+            "q((_) => X)",
+            FIRST,
+            "(A: (Nat) -> Type) -> Nat",
+            whole,
+        ),
+        ("Over(0)", "q(X)", FIRST, "Over(0)", whole),
+        (
+            "{(A: Type) -> Nat, Nat}",
+            "q.0(X)",
+            PART,
+            "{(A: Type) -> Nat, Nat}",
+            whole,
+        ),
+        (
+            "(A: Type) -> Nat",
+            "q(X)",
+            LISTED,
+            "List((A: Type) -> Nat)",
+            element,
+        ),
+    ] {
+        let [g, k] = ["g", "k"].map(cut);
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat, Eq, List}
+
+                def Over(_: Nat) -> Type => (A: Type) -> Nat;
+                induct C: Type | c(f: ${held}) end
+                def at(@X: Type, _: X, q: ${function}) -> Nat => ${asked};
+
+                def agree(
+                    g: ${function},
+                    k: ${function},
+                    x: C,
+                    h: Eq()(x, C/c(${g})),
+                    i: Eq()(x, C/c(${k})),
+                ) -> Eq()(at(1, g), at(1, k)) =>
+                    let _ = [g, k];
+                    let _ = at(x, g);
+                    let first = (z: C) => match z | c(f) => ${taken} end;
+                    Eq/trans(Eq/sym(Eq/cong(first, h)), Eq/cong(first, i));
+
+                /std/print("ok")
+                "#,
+                held,
+                function,
+                asked,
+                g,
+                k,
+                taken,
+            ),
+            b"ok",
+        )
+        .refused(&[
+            (
+                "-> Eq()(at(1, g), at(1, k)) =>",
+                "-> Eq()(at(x, g), at(x, k)) =>",
+            ),
+            (
+                "Eq/trans(Eq/sym(Eq/cong(first, h)), Eq/cong(first, i));",
+                "match h | refl() => match i | refl() => Eq/refl() end end;",
+            ),
+        ])
+        .by_elaborator_in("/agree", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+    }
+}
+
+// The same through a loop, which names no local: an arm on `far(1)` says what `pick(far(1))` is, so the lambda that forwards to it is `g` cut down there, and is no more `g` than one that names it.
+#[test]
+fn a_function_an_arm_finds_behind_a_loop_is_not_the_one_cut_down_from_it() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct C: Type | c(f: (A: Type) -> Nat) end
+        induct D: Type | d(f: (A: Type) -> Nat) end
+        def at(@X: Type, _: X, q: (A: Type) -> Nat) -> Nat => q(X);
+        def pick(s: D) -> (A: Type) -> Nat => match s | d(f) => f end;
+        def far(n: Nat) -> D => match n | 0 => D/d((_) => 0) | k + 1 => far(k + 1) end;
+        def near(n: Nat) -> D => match n | 0 => D/d((_) => 0) | k + 1 => near(k + 1) end;
+
+        def agree(x: C) -> Nat =>
+            match far(1) | d(g) => match near(1) | d(k) =>
+                let _ = (
+                    h: Eq()((x, g, k), (C/c((A) => pick(far(1))(A)), g, k)),
+                    i: Eq()((x, g, k), (C/c((A) => pick(near(1))(A)), g, k)),
+                ) =>
+                    match h | refl() => match i | refl() =>
+                        let _: Eq()(at(x, g), at(x, g)) = Eq/refl();
+                        0
+                    end end;
+                0
+            end end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Eq()(at(x, g), at(x, g))", "Eq()(at(x, g), at(x, k))")])
+    .by_elaborator_in("/agree", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// A function of the case's own type is solved to the one it is cut down from as it is written, a lambda of that type, whichever side it stands on and by an index as by an equation, though `g` ranges over a level above, a declared function as a variable. Two of one type are one.
+#[test]
+fn a_function_is_solved_to_what_it_was_cut_down_from() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct C: Type | c(f: (A: Type, a: A) -> A) end
+        induct D: ((A: Type, a: A) -> A) -> Type | d(f: (A: Type, a: A) -> A): (f) end
+
+        def right(
+            f: (A: Type, a: A) -> A,
+            g: (A: Type, a: A) -> A,
+            h: Eq()(C/c(f), C/c((A, a) => g(A, a))),
+        ) -> Eq()(f(Nat, 1), g(Nat, 1)) =>
+            let _ = g(C, C/c(f));
+            match h | refl() => Eq/refl() end;
+
+        def left(
+            f: (A: Type, a: A) -> A,
+            g: (A: Type, a: A) -> A,
+            h: Eq()(C/c((A, a) => g(A, a)), C/c(f)),
+        ) -> Eq()(f(Nat, 1), g(Nat, 1)) =>
+            let _ = g(C, C/c(f));
+            match h | refl() => Eq/refl() end;
+
+        def id(A: Type, a: A) -> A => a;
+        def declared(f: (A: Type, a: A) -> A) -> Nat =>
+            let g = id;
+            let _ = g(C, C/c(f));
+            let _ = (h: Eq()(C/c(f), C/c((A, a) => g(A, a)))) => match h | refl() => 1 end;
+            0;
+
+        def index(g: (A: Type, a: A) -> A, y: D((A, a) => g(A, a))) -> Nat =>
+            let _ = g(C, C/c((A, a) => g(A, a)));
+            match y | d(f) => f(Nat, 1) end;
+
+        def one(
+            f: (A: Type, a: A) -> A,
+            k: (A: Type, a: A) -> A,
+            h: Eq()(C/c(f), C/c(k)),
+        ) -> Eq()(f(Nat, 1), k(Nat, 1)) =>
+            match h | refl() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+}
+
 // The cycle rule beneath a tuple: `x` is a proper part of `(x, 1)`, and no value is, though what makes the two one type stands undecided. The refusal puts an opaque function's value in its place, which may hold no `x`.
 #[test]
 fn a_value_met_against_a_tuple_holding_it_is_impossible() {
