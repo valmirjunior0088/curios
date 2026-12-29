@@ -1,4 +1,4 @@
--- `List/Sized` beyond its carrier: its list read by `List`'s readers under its count, the list round trip, `replicate`, `zip`, and its witnesses.
+-- `List/Sized` beyond its carrier: its list read by `List`'s readers under its count, the list round trip, `replicate`, `tabulate`, `zip`, and its witnesses.
 use /std/{List, Nat, Str, Bool, Hash, Test}
 
 -- The bound is decided, so a literal index inside the length discharges by reduction, and the count is what carries that bound onto the list underneath.
@@ -27,6 +27,27 @@ test zip_pairs_two_lists_of_one_length_position_by_position =>
     Test/equal(
         List/fold(z.list, "", (p, acc) => Str/flatten([acc, Nat/to_str(p.0), p.1])),
         "1x2x3x");
+
+-- What builds each element is told that its position is below the count, so it reads another list of that count with no proof of its own: here a matrix's rows and columns are exchanged. None at a count of nothing, and as many as asked where they are many.
+def transposed(
+    @n: Nat,
+    @m: Nat,
+    a: List/Sized(List/Sized(Nat, m), n),
+) -> List/Sized(List/Sized(Nat, n), m) =>
+    List/Sized/tabulate(m, (j) =>
+        List/Sized/tabulate(n, (i) => List/Sized/get(List/Sized/get(a, i), j)));
+
+test tabulate_builds_each_element_from_its_position =>
+    let rows: List/Sized(List/Sized(Nat, 3), 2) =
+        List/Sized/of([List/Sized/of([1, 2, 3]), List/Sized/of([4, 5, 6])]);
+    Test/all([
+        Test/equal(
+            List/map(transposed(rows).list, (row: List/Sized(Nat, 2)) => row.list),
+            [[1, 4], [2, 5], [3, 6]]),
+        Test/equal(List/Sized/tabulate(0, (i) => i).list, []),
+        Test/equal(
+            List/fold(List/Sized/tabulate(100000, (i) => i).list, 0, (x, acc) => acc + x),
+            4999950000)]);
 
 -- One compares as its list, and a length past zero makes its first element and `rest` total.
 test a_sized_list_compares_as_its_list_and_a_length_past_zero_is_total =>

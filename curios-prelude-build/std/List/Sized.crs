@@ -74,6 +74,36 @@ def replicate_length(@T: Type, n: Nat, x: T) -> Holds(List/length(List/replicate
 pub def replicate(@T: Type, n: Nat, x: T) -> Sized(T, n) =>
     Sized { list = List/replicate(n, x), @counted = replicate_length(n, x) };
 
+-- The first `k` elements of the list `tabulate` builds. The count goes down, since an index that goes up to `n` is no recursion shown to end.
+def tabulated(
+    @T: Type,
+    @n: Nat,
+    f: (i: Nat, @below: Holds(i < n)) -> T,
+    k: Nat,
+    @within: Holds(k <= n),
+) -> List(T) =>
+    match k | 0 => [] | last + 1 => [..tabulated(f, last), f(last)] end;
+
+-- There are as many as the count they were built from.
+def tabulated_length(
+    @T: Type,
+    @n: Nat,
+    f: (i: Nat, @below: Holds(i < n)) -> T,
+    k: Nat,
+    @within: Holds(k <= n),
+) -> Holds(List/length(tabulated(f, k)) == k) =>
+    match k
+    | 0 => prove()
+    | last + 1 =>
+        let shorter = tabulated_length(f, last);
+        let sum = List/concat/length(tabulated(f, last), [f(last)]);
+        prove()
+    end;
+
+--- The `n` elements `f` answers for the positions `0` up to `n - 1`, each told that it is below `n`: `tabulate(m, (j) => tabulate(n, (i) => get(get(a, i), j)))` is `a`, `n` rows of `m`, with its rows and columns exchanged.
+pub def tabulate(@T: Type, n: Nat, f: (i: Nat, @below: Holds(i < n)) -> T) -> Sized(T, n) =>
+    Sized { list = tabulated(f, n), @counted = tabulated_length(f, n) };
+
 --- Pairs, position by position.
 pub def zip(@A: Type, @B: Type, @n: Nat, v: Sized(A, n), w: Sized(B, n)) -> Sized({A, B}, n) =>
     match n
