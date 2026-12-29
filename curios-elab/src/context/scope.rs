@@ -15,7 +15,7 @@ use {
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse},
     curios_core::{
-        Advance, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
+        Advance, Atom, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
         Mention, Recursion, Subterm, Term, Universes,
     },
     curios_surface::{WrittenAt, WrittenPlace},
@@ -1092,6 +1092,16 @@ impl<'s> Context<'s> {
         &self,
     ) -> impl Iterator<Item = (EntryName, &ScrutineeEntry)> {
         self.typing.frames.visible_scrutinee_entries()
+    }
+
+    /// Keep `on`, what a catch-all is past the constructors `named` of and records nothing of, for as long as the current frame stands.
+    pub(crate) fn pass_over(&mut self, on: Term, named: Rc<[Atom]>) {
+        self.typing.frames.pass_over(on, named);
+    }
+
+    /// What the catch-alls the context stands in are past constructors of, each beside which.
+    pub(crate) fn passed_over(&self) -> impl Iterator<Item = &(Term, Rc<[Atom]>)> {
+        self.typing.frames.passed_over()
     }
 
     /// [`Frames::is_key_set_aside`](super::Frames::is_key_set_aside), of `key`, a probe as its key spells it ([`key_spelling`]), a candidate being registered under `key` where the two could be held at one instance ([`may_be_at_one_instance`]). A universe error reads as two.

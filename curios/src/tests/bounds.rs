@@ -4474,6 +4474,64 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
     }
 }
 
+/// A bound is said to fail at values only where nothing in scope that the search read nothing of may rule them out: a value whose type names what they are of, an arm on a call, or a catch-all past constructors of one. A value whose type names nothing of them, and an arm on a variable, say nothing against them. An arm is computed at the values, so one that is taken there says nothing against them either.
+#[test]
+fn a_bound_is_said_to_fail_only_where_nothing_unread_may_rule_it_out() {
+    let report = |declaration: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, List, Option, prove}
+            use /std/Bool/{Holds}
+            induct Small(n: Nat): Type | small(@ok: Holds(n < 5)) end
+            induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            induct Kind: Type | low() | mid() | high() end
+            def pick(n: Nat) -> Option(Nat) => match n <= 3 | true => Option/some(n) | false => Option/none() end;
+            def first(xs: List(Nat)) -> Option(Nat) => match xs | [] => Option/none() | [x, .._] => Option/some(x) end;
+            def kind(n: Nat) -> Kind => match n <= 3 | true => Kind/mid() | false => Kind/low() end;
+            ${declaration}
+            /std/print("")
+            "#,
+            declaration
+        ))
+    };
+
+    for declaration in [
+        "def f(n: Nat, s: Small(n)) -> Holds(n < 5) => prove();",
+        "def f(x: Nat) -> Nat => match pick(x) | some(y) => let p: Holds(y <= 3) = prove(); y | none() => 0 end;",
+        "def f(xs: List(Nat)) -> Nat => match first(xs) | some(v) => let p: Holds(1 <= List/length(xs)) = prove(); v | none() => 0 end;",
+        "def f(x: Nat) -> Nat => match pick(x) | none() => 0 | _ => let p: Holds(x <= 3) = prove(); x end;",
+        "def f(x: Nat) -> Nat => match kind(x) | low() => 0 | _ => let p: Holds(x <= 3) = prove(); x end;",
+        "def f(n: Nat, v: Vect(n)) -> Holds(n < 2) => prove();",
+        "def f(x: Nat) -> Nat => let r = pick(x); match r | some(y) => let p: Holds(y <= 3) = prove(); y | none() => 0 end;",
+        "def f(g: (Nat) -> Option(Nat), x: Nat, z: Nat, h: Holds(z <= x)) -> Nat => match g(x) | some(_) => match g(z) | none() => let p: Holds(z < x) = prove(); 0 | some(_) => 0 end | none() => 0 end;",
+        "def Good(o: Option(Nat)) -> Type => match o | some(y) => Small(y) | none() => Nat end; def f(g: (Nat) -> Option(Nat), x: Nat, s: Good(g(x))) -> Nat => match g(x) | some(y) => let p: Holds(y < 5) = prove(); 0 | none() => 0 end;",
+        "induct R(n: Nat): Type | no() | a(s: Small(n)) | b(s: Small(n)) end def f(g: (m: Nat) -> R(m), x: Nat) -> Nat => match g(x) | no() => 0 | _ => let p: Holds(x < 5) = prove(); 0 end;",
+        "induct R(n: Nat): Type | no() | a(s: Small(n)) | b(s: Small(n)) end def f(x: Nat, r: R(x)) -> Nat => match r | no() => 0 | _ => let p: Holds(x < 5) = prove(); 0 end;",
+        "def f(F: (Nat) -> Type, n: Nat, y: F(n), t: (m: Nat, F(m)) -> Small(m)) -> Holds(n < 5) => prove();",
+        "def f(n: Nat, h: (Small(n)) -> Small(9)) -> Holds(5 <= n) => prove();",
+    ] {
+        let refused = report(declaration);
+        assert!(
+            refused.contains("the search finds it failing at") && !refused.contains("it fails at"),
+            "{declaration}: {refused}"
+        );
+    }
+
+    for declaration in [
+        "def f(g: (Nat) -> Option(Nat), x: Nat) -> Nat => match g(x) | some(y) => let p: Holds(y <= 3) = prove(); y | none() => 0 end;",
+        "def f(n: Nat, s: Small(3)) -> Holds(n < 5) => prove();",
+        "def f(x: Nat) -> Nat => match kind(x) | low() => 0 | _ => let p: Holds(x <= 2) = prove(); x end;",
+        "def f(n: Nat, xs: List/Sized(Nat, n)) -> Holds(n < 2) => prove();",
+        "def f(o: Option(Nat)) -> Nat => match o | some(y) => let p: Holds(y <= 3) = prove(); y | none() => 0 end;",
+        "def f(n: Nat, at: (Nat/Below(n)) -> Nat) -> Holds(n < 5) => prove();",
+        "def Row(n: Nat) -> Type => List(Nat); def f(n: Nat, r: Row(n)) -> Holds(n < 5) => prove();",
+        "def f(F: (Nat) -> Type, n: Nat, y: F(n)) -> Holds(n < 5) => prove();",
+    ] {
+        let refused = report(declaration);
+        assert!(refused.contains("it fails at"), "{declaration}: {refused}");
+    }
+}
+
 /// A refused bound is told the values of the numbers it names and of those a fact joins to them, one fact leading to the next, a line each where there are several: a fact of one of two joins what both name, and a number written inside another is joined to it. One that nothing joins to it is left out, but where a program would take the values told and is not known to take that one. Where the facts alone are asked of, every value is told.
 #[test]
 fn a_refused_bound_is_told_the_values_of_what_it_names() {

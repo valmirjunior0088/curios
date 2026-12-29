@@ -2849,9 +2849,14 @@ impl NominalSplit {
     pub fn default(
         &self,
         context: &mut Context,
+        named: Rc<[Atom]>,
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
-        context.with_frame(|context| body(context, self.goal.clone()))
+        context.with_frame(|context| {
+            context.pass_over(self.head.clone(), named);
+
+            body(context, self.goal.clone())
+        })
     }
 
     /// The match over `cases`, in the order [`NominalSplit::cases`] gives, and the catch-all where one is written. `undecided` is what [`NominalSplit::admit`] answered, and `term` the match a sort decided here is reported with.
@@ -3094,7 +3099,8 @@ fn elaborate_induct_match(
 
     let default = default
         .map(|default| {
-            split.default(context, |context, expected| {
+            let named = cases.iter().map(|(tag, _)| tag.clone()).collect();
+            split.default(context, named, |context, expected| {
                 check_as(context, default, mode.at(expected))
             })
         })

@@ -243,10 +243,11 @@ fn a_bound_is_proved_alike_whenever_its_scope_is_solved() {
     }
     for program in known_before_and_after(field, "Holds(x < 4)") {
         let report = typecheck(&program).expect_err("the fact leaves `x = 4`");
+        // No more is said of the value: beside `given`, which answers a proof of `x < n` at every `n`, no program takes it.
         assert!(
             report.contains("nothing discharged `Holds(x < 4)`")
                 && report.contains("a proof field, `h.ok`: `x < 5`")
-                && report.contains("it fails at `x = 4`"),
+                && report.contains("the search finds it failing at `x = 4`"),
             "{report}"
         );
     }

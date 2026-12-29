@@ -11,15 +11,15 @@ use {
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
         Reported, Stop, Stopped, Uncomputed, children, evaluated_for_reader, goal_shown, is_prop,
-        locals_outside_spines, normalize, reached_by_name, read_outside_spines,
+        literal_carriers, locals_outside_spines, normalize, reached_by_name, read_outside_spines,
         read_through_unnamed, reader_writes, reduce_by_name, reduce_with, synth_neutral,
         zonk_solved_term_metas,
     },
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{
-        Build, Carrier, Cases, Entry, Field, Free, Global, Intrinsic, Match, Names, Nat, Probe,
-        Proj, ReduceError, Sequence, Subterm, Term,
+        Atom, Build, Carrier, Cases, Entry, Field, Free, FuncType, Global, Intrinsic, Match, Names,
+        Nat, Probe, Proj, ReduceError, Sequence, Subterm, Term,
     },
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
@@ -324,6 +324,8 @@ struct Asks {
     frames: HeldFrames,
     /// The statements the reader passed over that mention a local the bound does, each beside where it came from: which of them are propositions is asked.
     passed: Vec<(Origin, Reported)>,
+    /// The others it passed over, which are told of nowhere: one may still speak of the values found, by what an arm is on or by a type the program chooses ([`may_be_ruled_out`]).
+    aside: Vec<Reported>,
     /// Each reduct an operand was read through, beside the operand as stated: what an atom is written as, and beneath which its other names are looked for ([`names_beneath`]).
     spelled: Vec<[Reported; 2]>,
     /// Each atom a counterexample gives a value of its own, whatever products it values beside them, in the order the atoms were read: two of them apart may be equal by a law of the ring ([`equal_by_a_law`]).
@@ -1156,6 +1158,7 @@ impl Refusal {
                 let Asks {
                     frames: _,
                     passed,
+                    aside,
                     spelled,
                     valued,
                     joining,
@@ -1164,6 +1167,7 @@ impl Refusal {
                 passed
                     .iter_mut()
                     .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
+                    .chain(aside.iter_mut())
                     .chain(spelled.iter_mut().flatten())
                     .chain(valued.iter_mut().map(|(atom, _)| atom))
                     .chain(joining.iter_mut().flat_map(Relevance::terms_mut))
@@ -1225,6 +1229,7 @@ impl Refusal {
             let Asks {
                 frames,
                 passed,
+                aside,
                 spelled,
                 valued,
                 joining: _,
@@ -1236,7 +1241,7 @@ impl Refusal {
             // What was answered before a question ran out stands, and that one did is said by the report this is part of ([`Error::ran_out`]).
             let _spent = context.aside_whole(|context| {
                 context.standing_on(&frames, |context| {
-                    let asked = self.ask(context, passed, &spelled, &valued);
+                    let asked = self.ask(context, passed, aside, &spelled, &valued);
 
                     asked.and(self.tell_through_names(context, &valued))
                 })
@@ -1401,9 +1406,15 @@ impl Refusal {
         &mut self,
         context: &mut Context,
         passed: Vec<(Origin, Reported)>,
+        aside: Vec<Reported>,
         spelled: &[(Term, Term)],
         valued: &[(Reported, Rational)],
     ) -> Result<(), Error> {
+        // What was passed over is the type of a value, or a proposition that names nothing the claim does: either may speak of the values found.
+        let mut typed = aside
+            .into_iter()
+            .map(|statement| statement.held().clone())
+            .collect::<Vec<_>>();
         // Held and not returned on, since the values are written whatever it left unanswered.
         let told = passed.into_iter().try_for_each(|(from, statement)| {
             if is_prop(context, statement.held())
@@ -1411,6 +1422,8 @@ impl Refusal {
                 .unwrap_or(false)
             {
                 self.unread.push((from, statement));
+            } else {
+                typed.push(statement.held().clone());
             }
 
             Ok::<_, Error>(())
@@ -1467,7 +1480,11 @@ impl Refusal {
             Err(error) => Err(error),
         };
         self.taken = matches!(taken, Ok(true));
-        self.confirmed = self.taken && read;
+        let doubted = match self.taken {
+            true => may_be_ruled_out(context, &found, &typed, apart),
+            false => Ok(false),
+        };
+        self.confirmed = self.taken && read && matches!(doubted, Ok(false));
         // Where a program takes the values told, what it is not known to take is among the rest, which is told with them.
         let others = match &taken {
             Ok(false) if values.len() < found.len() => confirmed(context, values, apart),
@@ -1489,6 +1506,7 @@ impl Refusal {
 
         told.and(named.map(drop))
             .and(taken.map(drop))
+            .and(doubted.map(drop))
             .and(others.map(drop))
     }
 
@@ -1627,13 +1645,19 @@ impl Refusal {
                 .chain(valued.iter().map(|(atom, _)| atom.held()))
                 .flat_map(|term| term.mentions().locals().copied().collect::<Vec<_>>()),
         );
-        let passed = facts
+        let (passed, aside) = facts
             .passed()
             .iter()
             .filter(|(origin, _)| origin.is_reported())
             .map(|(origin, statement)| (origin.clone(), zonk_solved_term_metas(context, statement)))
-            .filter(|(_, statement)| statement.mentions_any(&locals))
+            .partition::<Vec<_>, _>(|(_, statement)| statement.mentions_any(&locals));
+        let passed = passed
+            .into_iter()
             .map(|(origin, statement)| (origin, statement.into()))
+            .collect();
+        let aside = aside
+            .into_iter()
+            .map(|(_, statement)| statement.into())
             .collect();
         let conclusion = match outcome {
             SearchOutcome::Counterexample(Some(assignment)) => counterexample(atoms, &assignment),
@@ -1664,6 +1688,7 @@ impl Refusal {
             asks: Some(Box::new(Asks {
                 frames: context.hold_frames(),
                 passed,
+                aside,
                 spelled,
                 valued,
                 joining: None,
@@ -2387,13 +2412,18 @@ fn byte_at(value: &Integer) -> Option<u8> {
     u8::try_from(&count).ok()
 }
 
-/// The carrier `atom` is a number of, read off its type where what it is says one. A spent budget is handed up.
-fn carrier_at(context: &mut Context, atom: &Term) -> Result<Option<Integral>, Error> {
+/// The type `atom`, a local or what is read out of one, is declared at. A spent budget is handed up.
+fn type_of(context: &mut Context, atom: &Term) -> Result<Option<Term>, Error> {
     let type_ = synth_neutral(context, &Binders::default(), &Opened::default(), atom)
         .probed()
-        .map_err(|refusal| Error::reduce_exhausted(atom.clone(), refusal))?
-        .flatten();
-    let Some(type_) = type_ else {
+        .map_err(|refusal| Error::reduce_exhausted(atom.clone(), refusal))?;
+
+    Ok(type_.flatten())
+}
+
+/// The carrier `atom` is a number of, read off its type where what it is says one. A spent budget is handed up.
+fn carrier_at(context: &mut Context, atom: &Term) -> Result<Option<Integral>, Error> {
+    let Some(type_) = type_of(context, atom)? else {
         return Ok(None);
     };
     let carrier = reduce_with(context, &type_).probed()?;
@@ -2491,6 +2521,198 @@ pub fn comes_to(context: &mut Context, closed: &Term, value: &Integer) -> Result
     let reduced = reduce_with(context, closed).probed()?;
 
     Ok(reduced.as_ref().and_then(integer).as_ref() == Some(value))
+}
+
+/// What an arm in scope says of the value it is on.
+#[derive(PartialEq)]
+enum ArmSays {
+    /// That it is the arm's own case.
+    Is(Term),
+    /// That none of these constructors made it, which a catch-all is past.
+    NoneOf(Rc<[Atom]>),
+}
+
+/// Whether something in scope that the search read nothing of may rule out `values`, which are taken where nothing else is asked ([`confirmed`]): a value whose type speaks of what they are of, or an arm not seen to be the one taken at them. An arm on a variable says what the variable is, and nothing against them. What the claim's own cases are on, `apart`, is asked of them already. An arm on a call that names none of the values is not asked, though it may be one no value reaches: were it, no claim under an arm on another call would be told as failing.
+///
+/// **A type is asked as it reduces**, so one that computes past the values says nothing of them, and one over what an arm is on speaks of what the arm's case names. A function's is asked by what it answers. A type a program chooses may be chosen to have a value, and what else names it is then asked as well.
+///
+/// **An arm is computed at the values**, on the budget the report's questions have. One on what a program may answer as it likes ([`any_value`]) is taken, but where another arm says otherwise of what may be the same call, or where it is a catch-all's and the type speaks of the values.
+fn may_be_ruled_out(
+    context: &mut Context,
+    values: &[(Reported, Valued)],
+    typed: &[Term],
+    apart: &[Match],
+) -> Result<bool, Error> {
+    // What the values are of, but for the types among it, which any value of a generic type names.
+    let mut spoken = Vec::new();
+    for (atom, _) in values {
+        for local in atom.held().mentions().locals() {
+            let type_ = context.assumption(local).cloned();
+            let reduced = type_
+                .map(|type_| reduce_with(context, &type_).probed())
+                .transpose()?
+                .flatten();
+            if !reduced.is_some_and(|type_| matches!(&*type_, Subterm::Sort(_))) {
+                spoken.push(*local);
+            }
+        }
+    }
+    let numbers = Names::new(spoken.iter().copied());
+    let names = |term: &Term| term.mentions_any(&numbers);
+
+    // An arm is asked through what each `let` stands for, and once however many spellings its equation has.
+    let apart = apart
+        .iter()
+        .map(|matched| context.by_value(&matched.head))
+        .collect::<Vec<_>>();
+    let mut read = HashSet::new();
+    let mut arms = Vec::new();
+    for (name, entry) in context.visible_scrutinee_entries() {
+        if !entry.withheld
+            && entry.value.as_bool().is_none()
+            && read.insert((name.depth(), name.equation()))
+        {
+            let (on, is) = &entry.written;
+            arms.push((context.by_value(on), ArmSays::Is(context.by_value(is))));
+        }
+    }
+    for (on, named) in context.passed_over() {
+        arms.push((context.by_value(on), ArmSays::NoneOf(Rc::clone(named))));
+    }
+    arms.retain(|(on, says)| {
+        let is = match says {
+            ArmSays::Is(is) => Some(is),
+            ArmSays::NoneOf(_) => None,
+        };
+        let is_solved = is.is_some() && matches!(&**on, Subterm::Var(_));
+
+        !is_solved
+            && !apart.contains(on)
+            && (any_value(context, on) || names(on) || is.is_some_and(names))
+    });
+
+    // What the constructors a catch-all leaves hold is said by the type of what it is on alone.
+    let mut typed = typed.to_vec();
+    for (on, says) in &arms {
+        if matches!(says, ArmSays::NoneOf(_)) && any_value(context, on) {
+            let Some(type_) = type_of(context, on)? else {
+                return Ok(true);
+            };
+            typed.push(type_);
+        }
+    }
+    let mut types = Vec::with_capacity(typed.len());
+    for type_ in &typed {
+        let type_ = context.by_value(type_);
+        types.push(reduce_with(context, &type_).probed()?.unwrap_or(type_));
+    }
+    let mut named = Names::new(spoken.iter().copied());
+    let mut at = 0;
+    while let Some(type_) = types.get(at) {
+        let speaks = type_.mentions_any(&named)
+            || arms.iter().any(|(on, says)| {
+                matches!(says, ArmSays::Is(is) if is.mentions_any(&named))
+                    && type_.mentions_term(on)
+            });
+        if !speaks {
+            at += 1;
+            continue;
+        }
+        let answers = answered_by(context, types.swap_remove(at))?;
+        let chosen = spine(&answers)
+            .0
+            .filter(|head| context.assumption(head).is_some() && any_value(context, &answers));
+        match chosen {
+            // A type passed over may name the one chosen, so each left is asked again.
+            Some(head) if !spoken.contains(&head) => {
+                spoken.push(head);
+                named = Names::new(spoken.iter().copied());
+                at = 0;
+            }
+            Some(_) => {}
+            None if is_the_languages(context, &answers) => {}
+            None => return Ok(true),
+        }
+    }
+
+    let values = values
+        .iter()
+        .filter_map(|(atom, value)| Some((atom.held().clone(), value.integer()?.clone())))
+        .collect::<Vec<_>>();
+    let solutions = variables_at(context, &values)?;
+    let mut answered = Vec::<(Term, Term, ArmSays)>::new();
+    for (on, says) in arms {
+        let there = on.substitute(&solutions);
+        let says_there = match &says {
+            ArmSays::Is(is) => ArmSays::Is(is.substitute(&solutions)),
+            ArmSays::NoneOf(named) => ArmSays::NoneOf(Rc::clone(named)),
+        };
+        let is_taken = match &says_there {
+            _ if any_value(context, &on) => {
+                let mut is_taken = match (&says_there, values.iter().find(|(atom, _)| *atom == on))
+                {
+                    (ArmSays::Is(is), Some((_, value))) => comes_to(context, is, value)?,
+                    _ => true,
+                };
+                for (other, other_there, other_says) in &answered {
+                    is_taken = is_taken
+                        && (*other == on
+                            || *other_says == says_there
+                            || !may_be_one_call(context, other_there, &there)?);
+                }
+
+                is_taken
+            }
+            // Where the values put nothing in either, the arm's own equation would answer for itself.
+            ArmSays::Is(is) => {
+                (there != on || says_there != says) && converted(context, &there, is, is)?
+            }
+            ArmSays::NoneOf(named) => reduce_with(context, &there).probed()?.is_some_and(
+                |made| matches!(&*made, Subterm::Variant(made) if !named.contains(&made.tag)),
+            ),
+        };
+        if !is_taken {
+            return Ok(true);
+        }
+        if any_value(context, &on) {
+            answered.push((on, there, says_there));
+        }
+    }
+
+    Ok(false)
+}
+
+/// `type_` as it reduces, and where that is a function's, what the function answers past its parameters, each a name no scope holds.
+fn answered_by(context: &mut Context, type_: Term) -> Result<Term, Error> {
+    let mut answers = type_;
+    loop {
+        answers = reduce_with(context, &answers).probed()?.unwrap_or(answers);
+        let Subterm::FuncType(FuncType { telescope }) = &*answers else {
+            return Ok(answers);
+        };
+        let parameters = telescope
+            .marks()
+            .iter()
+            .map(|_| Term::free_var(&context.fresh(None)))
+            .collect::<Vec<_>>();
+        answers = telescope.open(&parameters.iter().collect::<Vec<_>>());
+    }
+}
+
+/// Whether `type_`, reduced, is a type of the language's own that has a value whatever else stands: a truth value's, a number's, a text's.
+fn is_the_languages(context: &Context, type_: &Term) -> bool {
+    match &**type_ {
+        Subterm::Intrinsic(
+            Intrinsic::BoolType
+            | Intrinsic::NatType
+            | Intrinsic::IntType
+            | Intrinsic::FltType
+            | Intrinsic::ByteType
+            | Intrinsic::BytesType,
+        ) => true,
+        Subterm::StructType(structure) => literal_carriers(context).contains(&structure.name),
+        _ => false,
+    }
 }
 
 /// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local that is no member of a recursion being checked, whose calls answer what its body does, a call or a field of one, the length of a list that is one, and the number of a byte that is one.

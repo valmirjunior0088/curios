@@ -2532,10 +2532,14 @@ impl<'m> Compiler<'m> {
                 }
 
                 let default = match defaulted {
-                    true => Some(split.default(context, |context, expected| {
-                        let at = self.beneath(&outermost, expected);
-                        self.case(context, rest, binders, at)
-                    })?),
+                    true => Some(split.default(
+                        context,
+                        cases.iter().cloned().collect(),
+                        |context, expected| {
+                            let at = self.beneath(&outermost, expected);
+                            self.case(context, rest, binders, at)
+                        },
+                    )?),
                     false => None,
                 };
                 let (rebuilt, type_) = split.rebuild(context, arms, default, undecided, term)?;

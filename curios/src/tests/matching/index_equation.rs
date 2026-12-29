@@ -89,12 +89,13 @@ fn a_bound_refused_in_an_arm_names_values_its_index_allows() {
         "def f(xs: List(Nat), v: Vect(List/length(xs))) -> Nat => match v | nil() => 0 | cons(k, _) => let _: Holds(k + 2 <= List/length(xs)) = prove(); 1 end;",
     ));
     assert!(
-        alone.contains("it fails at:\n│    `k = 0`\n│    `List/length(xs) = 1`"),
+        alone.contains("the search finds it failing at:\n│    `k = 0`\n│    `List/length(xs) = 1`"),
         "{alone}"
     );
     let guarded = refused("List/length(xs) < 9", "k < 2");
     assert!(
-        guarded.contains("it fails at:\n│    `k = 2`\n│    `List/length(xs) = 3`"),
+        guarded
+            .contains("the search finds it failing at:\n│    `k = 2`\n│    `List/length(xs) = 3`"),
         "{guarded}"
     );
     let told = refused("x != 0 && 10 / x < 4", "k + 2 <= List/length(xs)");

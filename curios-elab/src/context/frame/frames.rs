@@ -23,7 +23,8 @@ use {
     },
     curios_common::{InfixOp, Persistent},
     curios_core::{
-        Free, Global, Member, Mention, Recursion, ReduceError, Term, UniverseContext, Universes,
+        Atom, Free, Global, Member, Mention, Recursion, ReduceError, Term, UniverseContext,
+        Universes,
     },
     curios_surface::WrittenAt,
     std::{
@@ -860,6 +861,21 @@ impl<'s> Frames<'s> {
     pub fn leave_unrecorded(&mut self, written: (Term, Term)) {
         let frame = self.innermost();
         frame.unrecorded = frame.unrecorded.iter().cloned().chain([written]).collect();
+    }
+
+    /// Keep `on`, what a catch-all is past the constructors `named` of, for as long as the current frame stands.
+    pub fn pass_over(&mut self, on: Term, named: Rc<[Atom]>) {
+        let passed_over = &mut self.innermost().passed_over;
+        let place = passed_over.len() as i64;
+        passed_over.insert(place, (on, named));
+    }
+
+    /// What the catch-alls the context stands in are past constructors of, each beside which.
+    pub fn passed_over(&self) -> impl Iterator<Item = &(Term, Rc<[Atom]>)> {
+        self.innermost_frame()
+            .passed_over
+            .iter()
+            .map(|(_, passed)| passed)
     }
 
     /// The entries of the one equation the step from one equation short of `height` up to it brings into view, each by its name beside what it holds: `None` where the step brings more, a frame shown whole that refines a variable besides, or none ([`Frames::one_short`]).

@@ -18,8 +18,8 @@ use {
     crate::DeadArm,
     curios_common::{InfixOp, Ordered, Persistent, Qualifier},
     curios_core::{
-        DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, ReduceError, Subterm,
-        Term,
+        Atom, DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, ReduceError,
+        Subterm, Term,
     },
     curios_surface::{Lowered, WrittenAt, embed},
     std::{
@@ -768,6 +768,8 @@ pub struct Frame {
     refinement_scrutinees: Equations,
     /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, the two being one term already or the case always read through the scrutinee (`curios_analysis::recorded_equation`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
     unrecorded: Rc<[(Term, Term)]>,
+    /// What each catch-all among the local frames through this one is past constructors of, beside which those are, and recorded nothing of.
+    passed_over: Ordered<(Term, Rc<[Atom]>)>,
     /// Each scrutinee entry's *reduced* spelling once a probe has asked for it, by its place — `reduce::refined_reduct`'s memo, the elaborator's copy of the certifier's per-entry reduct.
     ///
     /// **It lives as long as its entry, and is forgotten by what can change what its key reduces to.** A spelling is settled with its entry's frame and every frame inside it withheld, and read only through the window, so it rests on the refinements of the frames outside its entry — which cannot change while the entry stands: a registration lands in the innermost frame, and a frame leaves after every frame inside it — and on what reduction reads of everything else: the definitions, the solutions and the universe levels. So a registration and the exit of an inner frame leave it alone, and it is forgotten with its frame and where its key is registered again; otherwise it stands while what it read of the rest does, which it is filed with ([`Footing`]): the solutions committed when it settled, all of them while it held an unsolved metavariable, the levels where it holds a universe metavariable, the answers it was given where it asked a question, and the definitions in view. A footing is read against the stores rather than walked by them, so a frame only a parked problem holds forgets as the live ones do. A fresh definition forgets the spellings naming it, as it does the reducts.
@@ -857,6 +859,7 @@ impl Frame {
                 refined_variables: Persistent::new(),
                 refinement_scrutinees: Equations::new(),
                 unrecorded: Default::default(),
+                passed_over: Default::default(),
                 scrutinee_spellings: Default::default(),
                 spellings_again: Default::default(),
                 ran_out: Default::default(),
@@ -916,6 +919,7 @@ impl Frame {
             refined_variables: beneath.refined_variables.clone(),
             refinement_scrutinees: Equations::new(),
             unrecorded: Rc::clone(&beneath.unrecorded),
+            passed_over: beneath.passed_over.clone(),
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
             ran_out: Default::default(),
