@@ -83,8 +83,8 @@ use {
     curios_analysis::WeakHeadHost,
     curios_common::{InfixOp, Plicity, Said, recurse},
     curios_core::{
-        Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Names, Probe,
-        Proj, Subterm, Term, Universes,
+        Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Probe, Proj,
+        Subterm, Term, Universes,
     },
     curios_surface::{EqlSyntax, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
@@ -1790,23 +1790,7 @@ fn refusal(
         Goal::Decision(decision) => Some(stated.unwrap_or(decision).clone()),
         Goal::Absurd | Goal::Disjunction(_) => None,
     };
-    // A statement the reader passed over may be named where it mentions a local the bound does: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`. Whether it is a proposition is the report's to ask.
-    let locals = Names::new(
-        zonk_solved_term_metas(context, bound)
-            .mentions()
-            .locals()
-            .copied(),
-    );
-    let mut passed = Vec::new();
-    let passed_over = facts.passed().iter();
-    for (origin, statement) in passed_over.filter(|(origin, _)| origin.is_reported()) {
-        let statement = zonk_solved_term_metas(context, statement);
-        if statement.mentions_any(&locals) {
-            passed.push((origin.clone(), statement.into()));
-        }
-    }
-
-    Refusal::of(context, bound, facts, atoms, outcome, absurd, passed).of_goal(decided)
+    Refusal::of(context, bound, facts, atoms, outcome, absurd).of_goal(decided)
 }
 
 /// What the stages of a bound's search derived.

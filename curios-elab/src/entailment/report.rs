@@ -18,8 +18,8 @@ use {
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{
-        Build, Carrier, Cases, Entry, Field, Free, Global, Intrinsic, Match, Nat, Probe, Proj,
-        ReduceError, Sequence, Subterm, Term,
+        Build, Carrier, Cases, Entry, Field, Free, Global, Intrinsic, Match, Names, Nat, Probe,
+        Proj, ReduceError, Sequence, Subterm, Term,
     },
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
@@ -43,7 +43,9 @@ pub struct Refusal {
     conclusion: Conclusion,
     /// Whether the bound was an empty proposition, which only a contradiction among the facts proves: a counterexample then shows them all holding, not a goal failing.
     absurd: bool,
-    /// Whether the counterexample is one a program is sure to take (`confirmed`): a report states any other, with the heading above it, as what the search found, each atom read as a number of its own.
+    /// Whether the counterexample is one a program is sure to take (`confirmed`): in any other each atom is read as a number of its own, which the report says.
+    taken: bool,
+    /// Whether it settles the bound: a program takes it, with every fact in scope read ([`Refusal::read_every_fact`]). A report states any other, with the heading above it, as what the search found.
     confirmed: bool,
     /// Of a bound that is a conjunction, the conjunct the rest of the refusal is about: the first one not proved, at the depth its conjunction nests it.
     conjunct: Option<Box<Reported>>,
@@ -695,7 +697,7 @@ impl Refusal {
     pub fn unsaid(&self) -> &[Reported] {
         match self.conclusion {
             Conclusion::Counterexample(_) | Conclusion::Undecided | Conclusion::Unvalued
-                if !self.confirmed =>
+                if !self.taken =>
             {
                 &self.unsaid
             }
@@ -840,6 +842,20 @@ impl Refusal {
 
     pub fn confirmed(&self) -> bool {
         self.confirmed
+    }
+
+    /// Whether a program is sure to take the values found, whatever was left unread.
+    pub fn taken(&self) -> bool {
+        self.taken
+    }
+
+    /// Whether every fact in scope was read, so that none is left that may rule out the values a program takes.
+    pub fn read_every_fact(&self) -> bool {
+        self.scope_read
+            && self.unread.is_empty()
+            && self.uncomputed.is_none()
+            && self.calls.is_empty()
+            && self.asks.as_ref().is_none_or(|asks| asks.passed.is_empty())
     }
 
     pub fn conjunct(&self) -> Option<&Reported> {
@@ -1195,7 +1211,7 @@ impl Refusal {
         }
         // Values no program is known to take are told of nothing where what the search did not derive or read may rule them out. Asked before the case is named, which takes the values away.
         if self.capped.may_rule_out()
-            && !self.confirmed
+            && !self.taken
             && matches!(
                 self.conclusion,
                 Conclusion::Counterexample(_) | Conclusion::Undecided
@@ -1298,6 +1314,7 @@ impl Refusal {
             }
         }
 
+        self.taken = false;
         self.confirmed = false;
         if matches!(self.conclusion, Conclusion::Counterexample(_)) {
             self.conclusion = Conclusion::Unvalued;
@@ -1365,6 +1382,8 @@ impl Refusal {
 
             Ok::<_, Error>(())
         });
+        // One the budget ended ahead of asking may be a proposition too.
+        let read = told.is_ok() && self.read_every_fact();
         if valued.is_empty()
             && !matches!(self.conclusion, Conclusion::Counterexample(_))
             && self.capped.division.is_none()
@@ -1414,7 +1433,8 @@ impl Refusal {
             Ok(_) => confirmed(context, &found, apart),
             Err(error) => Err(error),
         };
-        self.confirmed = matches!(taken, Ok(true));
+        self.taken = matches!(taken, Ok(true));
+        self.confirmed = self.taken && read;
         // Where a program takes the values told, what it is not known to take is among the rest, which is told with them.
         let others = match &taken {
             Ok(false) if values.len() < found.len() => confirmed(context, values, apart),
@@ -1423,7 +1443,7 @@ impl Refusal {
         if matches!(others, Ok(true)) {
             *values = found;
         }
-        if self.confirmed {
+        if self.taken {
             leave_out_what_follows(values);
         }
         for (atom, value) in values {
@@ -1564,10 +1584,24 @@ impl Refusal {
         atoms: &Atoms,
         outcome: SearchOutcome,
         absurd: bool,
-        passed: Vec<(Origin, Reported)>,
     ) -> Self {
         let outcome = outcome.factored();
         let valued = valued(atoms, &outcome);
+        // A statement the reader passed over may be named where it mentions a local the bound does, or one the values found are of, which it may rule out: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`. Whether it is a proposition is the report's to ask.
+        let asked = zonk_solved_term_metas(context, bound);
+        let locals = Names::new(
+            iter::once(&asked)
+                .chain(valued.iter().map(|(atom, _)| atom.held()))
+                .flat_map(|term| term.mentions().locals().copied().collect::<Vec<_>>()),
+        );
+        let passed = facts
+            .passed()
+            .iter()
+            .filter(|(origin, _)| origin.is_reported())
+            .map(|(origin, statement)| (origin.clone(), zonk_solved_term_metas(context, statement)))
+            .filter(|(_, statement)| statement.mentions_any(&locals))
+            .map(|(origin, statement)| (origin, statement.into()))
+            .collect();
         let conclusion = match outcome {
             SearchOutcome::Counterexample(Some(assignment)) => counterexample(atoms, &assignment),
             SearchOutcome::Counterexample(None) => Conclusion::Undecided,

@@ -643,7 +643,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 [value] => said.stating(format_args!("{found} {value}")),
                 values => listed(said, &format!("{found}:"), values),
             }
-            if !refusal.confirmed() {
+            if !refusal.taken() {
                 said.stating("each atom is read as a number of its own");
             }
         }
@@ -705,7 +705,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     }
     // Beside values a program takes there is nothing a division's facts could change.
     if let Some(left) = &refusal.capped().division
-        && !refusal.confirmed()
+        && !refusal.taken()
         && matches!(
             refusal.conclusion(),
             Conclusion::Exhausted
@@ -744,11 +744,16 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     if !refusal.unsaid().is_empty() {
         said.stating("a proof of what it comes to, held by a `let`, is read as a fact");
     }
-    if let Some(Again::RanOut(allowance)) = refusal.again() {
+    // Beside values that settle the bound there is nothing another asking could change.
+    if let Some(Again::RanOut(allowance)) = refusal.again()
+        && !refusal.confirmed()
+    {
         said.stating("the search was run again with what is tested around the bound");
         said.stating(format_args!("that one ran out of its {allowance} units"));
     }
-    if let Some(allowance) = refusal.cases_ran_out() {
+    if let Some(allowance) = refusal.cases_ran_out()
+        && !refusal.confirmed()
+    {
         said.stating("the search was run again with the claim taken by cases");
         said.stating(format_args!("that one ran out of its {allowance} units"));
     }

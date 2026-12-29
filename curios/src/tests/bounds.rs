@@ -2825,9 +2825,43 @@ fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {
     let own = refusal(named, "v: Named", "Holds(v.size <= 255)");
     assert!(
         own.contains("not read: a proof field, `v.ok`")
-            && own.contains("it fails at `v.size = 256`"),
+            && own.contains("the search finds it failing at `v.size = 256`"),
         "{own}"
     );
+}
+
+/// Values a program takes are said to fail the bound only where every fact in scope was read. `h` says that `y` is at most 3 and is read by no search, and it names no local of the bound: it is told as not read all the same, naming one the values are of. Without it, and beside one that names neither, the bound does fail at them.
+#[test]
+fn a_bound_is_said_to_fail_where_every_fact_was_read() {
+    let report = |hypothesis: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, prove}
+            use /std/Bool/{Holds}
+            induct Small: (Nat) -> Prop | mk(y: Nat, e: Holds(y <= 3)): (y) end
+            def f(x: Nat, y: Nat, z: Nat, ${hypothesis}p: Holds(x < y)) -> Holds(x < 5) => prove();
+            /std/print("")
+            "#,
+            hypothesis
+        ))
+    };
+
+    let unread = report("h: Small(y), ");
+    assert!(
+        unread.contains("the search finds it failing at")
+            && unread.contains("not read: a hypothesis, `h`")
+            && !unread.contains("it does not follow from"),
+        "{unread}"
+    );
+    for hypothesis in ["", "h: Small(z), "] {
+        let failing = report(hypothesis);
+        assert!(
+            failing.contains("it does not follow from the facts in scope")
+                && failing.contains("it fails at")
+                && !failing.contains("not read"),
+            "`{hypothesis}`: {failing}"
+        );
+    }
 }
 
 /// A proposition in scope the procedure cannot read is named where it mentions a local the bound does, whatever it states: a family's proposition, an equation at a type that is no carrier, and a decision the view does not open alike. An equation over a type parameter, which says nothing of `x`, and a hypothesis that is no proposition are left out.
@@ -7889,7 +7923,9 @@ fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {
     for asked in [conjunct, case, failing] {
         let refusal = error(&program(hidden, asked));
         assert!(
-            refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+            refusal.contains("undischarged bound")
+                && !refusal.contains("a bug of the compiler's")
+                && !refusal.contains("it fails at"),
             "`{asked}` at {hidden}: {refusal}"
         );
     }

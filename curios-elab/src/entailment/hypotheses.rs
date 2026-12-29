@@ -373,7 +373,8 @@ pub fn from_hypotheses(
             if let Some(left) = left {
                 refusal.read_again(*left);
             }
-            if unapplied || untold || naming.ran_out {
+            // A call too long to open over a name may rule the values out only through a fact the search did not read.
+            if unapplied || untold || (naming.ran_out && !refusal.read_every_fact()) {
                 refusal.name_no_value();
             }
 
