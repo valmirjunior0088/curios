@@ -9,7 +9,7 @@
 //!
 //! `x` stands for `n`, so `m` is below it, and `e` makes `m` the `k` its body is typed with it as. Every other arm is the one `e` rules out, whatever its author wrote there, which no run takes. An application and two matches on variables are all either checker meets, so the certifier has no rule of it.
 //!
-//! **It is written only where a recursion is attempted again** ([`WrittenAs::Apart`](crate::WrittenAs::Apart)). `Eq/refl()` proves `Eq()(n, k + 1)` only while `n` is a variable an arm solved: opened at `y + z` the match is no term, and what the elaborator would prove or infer through it is refused. A function written so at first would lose what is read through it today; a recursion not shown to end is opened nowhere, so one that is shown to end by it loses at most a proof that held whatever the recursion answers, and what it costs to compute a call that nothing computed before.
+//! **It is written only where a recursion is attempted again** ([`WrittenAs::Apart`](crate::WrittenAs::Apart)). `Eq/refl()` proves `Eq()(n, k + 1)` only while `n` is a variable an arm solved: opened at `y + z` the match is no term, so what the elaborator would infer through it is refused, and what it would prove is proved over a name for `y + z`, which the prover gives it, or not at all. A function written so at first would lose what is read through it today; a recursion not shown to end is opened nowhere, so one that is shown to end by it loses at most a proof that held whatever the recursion answers, and what it costs to compute a call that nothing computed before.
 
 use {
     crate::{Context, Error, equal_to_value, zonk_solved_term_metas},

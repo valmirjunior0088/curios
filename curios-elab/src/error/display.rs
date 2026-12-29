@@ -657,7 +657,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("the lemmas a proof would use are not in scope here");
         }
         Conclusion::Rejected(checked) => {
-            unchecked_said(said, checked);
+            unchecked_said(said, checked, refusal, spelling);
         }
         Conclusion::Recursive(call) => {
             said.stating("two tests here read a call of a function still being defined");
@@ -755,7 +755,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     if let Some(checked) = refusal.unchecked()
         && !matches!(refusal.conclusion(), Conclusion::Rejected(_))
     {
-        unchecked_said(said, checked);
+        unchecked_said(said, checked, refusal, spelling);
     }
     if let Some(stopped) = refusal.stopped() {
         stopped_stated(said, stopped, spelling);
@@ -857,8 +857,17 @@ fn case_said(said: &mut Said, case: &Case, spelling: &Rc<Spelling>) {
     }
 }
 
-/// What a report says of a proof the search wrote and its check refused, `checked` being what the check said: one fact, its own facts beneath its tag.
-fn unchecked_said(said: &mut Said, checked: &Said) {
+/// What a report says of a proof the search wrote and its check refused, `checked` being what the check said: one fact, its own facts beneath its tag. Where a call it was asked over is opened by no name the search can give, that is why, and its reader has a way round.
+fn unchecked_said(said: &mut Said, checked: &Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
+    if let Some([call, at]) = refusal.unopened() {
+        said.stating("a call here can be opened at a name and not at an expression");
+        said.stating(format_args!("the call: `{}`", call.spelled(spelling)));
+        said.stating(format_args!(
+            "take `{}` as a parameter of a function of its own",
+            at.spelled(spelling)
+        ));
+        return;
+    }
     said.stating("a proof was found and did not check");
     said.stating(checked);
     said.stating(DEFECT_LINE);

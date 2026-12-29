@@ -367,3 +367,29 @@ fn two_conditions_are_asked_for_no_contradiction_of_the_facts() {
         );
     }
 }
+
+/// A condition asked under another is given no name for what it is handed, since it is no term outside that one's arm: a claim beside a division is asked over none, and one that needs a name is.
+#[test]
+fn a_condition_asked_under_another_is_given_no_name() {
+    let vectors = r#"induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+def num(n: Nat, m: Nat, e: /std/Eq()(n, m)) -> Nat => n + m;
+def val(n: Nat, v: Vect(n), s: Nat) -> Nat =>
+    s + (match v | nil() => 0 | cons(k, r) => num(n, k + 1, /std/Eq/refl()) end);"#;
+    let (named, proved) = recorded(
+        "entailment::with_names",
+        vectors,
+        "(y: Nat, z: Nat, v: Vect(y + z), s: Nat) -> Holds(s <= val(y + z, v, s) + s)",
+    );
+    assert!(
+        proved && 0 < named,
+        "a call opened at a sum is read over a name for it"
+    );
+
+    let (named, proved) = recorded(
+        "entailment::with_names",
+        "",
+        "(x: Nat, held: Holds(x != 0 && 10 / x > 1)) -> Holds(x <= 3)",
+    );
+    assert!(!proved, "`x` may be four or five");
+    assert_eq!(named, 0, "askings over a name for `10 / x`");
+}

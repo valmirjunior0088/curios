@@ -5714,6 +5714,87 @@ fn a_condition_is_told_before_the_equations_held_as_proofs() {
     );
 }
 
+/// A call whose body holds a proof only an arm types is no term once it is opened at an expression, and is read over a name for it: in the bound, in a hypothesis, at a constructor the call computes to, through a recursion, and with the equation that says what the name is. A local's type may write the expression at levels of its own. The innermost call is asked first, so that one name opens each that holds it. Where no name helps, the report says what its reader may write.
+#[test]
+fn a_call_opened_at_an_expression_is_read_over_a_name_for_it() {
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            def num(n: Nat, m: Nat, e: Eq()(n, m)) -> Nat => n + m;
+            def val(n: Nat, v: Vect(n), s: Nat) -> Nat =>
+                s + (match v | nil() => 0 | cons(k, r) => num(n, k + 1, Eq/refl()) end);
+            def both(n: Nat, v: Vect(n), s: Nat, t: Nat) -> Bool =>
+                (match v | nil() => true | cons(k, r) => num(n, k + 1, Eq/refl()) != 0 end) && s == t;
+            def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+            def pair(o: Option(Nat), k: (Bool) -> Bool, s: Nat, t: Nat) -> Bool =>
+                k(match o
+                | none() => true
+                | some(w) =>
+                    ((x: Option(Nat), e: Eq()(o, x)) =>
+                        match x
+                        | none() => true
+                        | some(u) =>
+                            let r: Eq()(w, u) = match e | refl() => Eq/refl() end;
+                            match r | refl() => w == u end
+                        end)(o, Eq/refl())
+                end) && s == t;
+            def nought(n: Nat) -> Vect(n) => match n | 0 => Vect/nil() | m + 1 => Vect/cons(m, nought(m)) end;
+            def up(b: Bool, n: Nat, v: Vect(n), s: Nat) -> Nat =>
+                match b
+                | false => s
+                | true => s + (match v | nil() => 0 | cons(k, r) => match n | m + 1 => up(b, m, nought(m), s) end end)
+                end;
+            def dbl(n: Nat) -> Nat => n + n;
+            def twice(b: Bool) -> Bool => b && b;
+            def Joined(y: Nat, z: Nat) -> Type => Vect(y + z);
+            ${declared}
+            "#,
+            declared
+        )
+    };
+    let holds = [
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat, t: Nat, p: Holds(twice(both(y + z, v, s, t)))) -> Holds(s == t) => prove();",
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat) -> Holds(s <= val(y + z, v, s) + s) => prove();",
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat, t: Nat, p: Holds(both(y + z, v, s, t))) -> Holds(s == t) => prove();",
+        "def f(k: (Bool) -> Bool, s: Nat, t: Nat, p: Holds(pair(wrap(3), k, s, t))) -> Holds(s == t) => prove();",
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat) -> Holds(up(true, y + z, v, s) <= up(true, y + z, v, s) + 1) => prove();",
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat, p: Holds(both(y + z, v, s, y + z))) -> Holds(y <= s) => prove();",
+        "def f(xs: /std/List(Nat), v: Vect(/std/List/length(xs)), s: Nat) -> Holds(s <= val(/std/List/length(xs), v, s) + s) => prove();",
+    ]
+    .map(program);
+    let fails = [
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat, t: Nat, p: Holds(twice(both(y + z, v, s, t)))) -> Holds(s == t + 1) => prove();",
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat) -> Holds(s + 1 <= val(y + z, v, s)) => prove();",
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat, t: Nat, p: Holds(both(y + z, v, s, t))) -> Holds(s == t + 1) => prove();",
+        "def f(k: (Bool) -> Bool, s: Nat, t: Nat, p: Holds(pair(wrap(3), k, s, t))) -> Holds(s == 3) => prove();",
+        "def f(y: Nat, z: Nat, v: Vect(y + z), s: Nat, p: Holds(both(y + z, v, s, y + z))) -> Holds(y + 1 <= s) => prove();",
+    ]
+    .map(program);
+
+    assert_told_apart(
+        &holds.each_ref().map(String::as_str),
+        &fails.each_ref().map(String::as_str),
+    );
+
+    // A type that holds the sum under a name of its own takes no name for it, and the report says what to write: of the innermost call, and of the expression that names a local.
+    for (claim, call) in [
+        ("s <= val(y + z, v, s)", "val(y + z, v, s)"),
+        ("s <= dbl(val(y + z, v, s))", "val(y + z, v, s)"),
+        ("s <= up(true, y + z, v, s)", "up(true, y + z, v, s)"),
+    ] {
+        let refusal = error(&over_two(&program(&format!(
+            "def f(y: Nat, z: Nat, v: Joined(y, z), s: Nat) -> Holds({claim}) => prove();"
+        ))));
+        assert!(
+            refusal.contains(&format!(
+                "│  a call here can be opened at a name and not at an expression\n│  the call: `{call}`\n│  take `y + z` as a parameter of a function of its own\n"
+            )) && !refusal.contains(DEFECT_LINE),
+            "`{claim}`: {refusal}"
+        );
+    }
+}
+
 /// Which way round a program writes an equation decides nothing: of a call and a value, of two calls, whichever of the two the claim and the fact are about, and held both ways at once.
 #[test]
 fn an_equation_is_read_alike_whichever_way_round_it_is_written() {
@@ -7757,13 +7838,14 @@ fn a_condition_told_is_rewritten_by_the_facts_beside_it() {
     );
 }
 
-/// A function whose arm proves something of an index it solved, `n` being `k + 1` under `cons(k, r)`, holds a proof of nothing once it is opened at `y + z`, which no arm solves. What it is opened to is then read as no fact: a conjunct, a case or a failing side of it, so a bound the other facts prove is proved by them, and one that needs it is refused as unread and not as a proof the compiler got wrong. At a variable each is read whole, and so it is at a sum where the arm stands in a function of its own, whose call is what is read.
+/// A function whose arm proves something of an index it solved, `n` being `k + 1` under `cons(k, r)`, holds a proof of nothing once it is opened at `y + z`, which no arm solves. Where the value's type writes the sum it is read over a name for it, as at a variable. Where a definition holds the sum, no name stands for it, and what the function is opened to is read as no fact: a conjunct, a case or a failing side of it, so a bound the other facts prove is proved by them, and one that needs it is refused as unread and not as a proof the compiler got wrong. It is read whole there too where the arm stands in a function of its own, whose call is what is read.
 #[test]
 fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {
     let program = |at: &str, asked: &str| {
         let (binders, index) = match at {
             "a variable" => ("n: Nat, v: Vect(n)", "n"),
-            _ => ("y: Nat, z: Nat, v: Vect(y + z)", "y + z"),
+            "a sum" => ("y: Nat, z: Nat, v: Vect(y + z)", "y + z"),
+            _ => ("y: Nat, z: Nat, v: Joined(y, z)", "y + z"),
         };
         let asked = asked.replace("BINDERS", binders).replace("INDEX", index);
 
@@ -7772,6 +7854,7 @@ fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {
             use /std/{Nat, Bool, Eq, prove}
             use /std/Bool/{Holds}
             induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            def Joined(y: Nat, z: Nat) -> Type => Vect(y + z);
             def same(n: Nat, m: Nat, e: Eq()(n, m)) -> Bool => n == m;
             def and(n: Nat, v: Vect(n), s: Nat) -> Bool => ${solved} && s == 1;
             def or(n: Nat, v: Vect(n), s: Nat) -> Bool => (${solved} && 9 < s) || s < 6;
@@ -7792,19 +7875,22 @@ fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {
 
     let named = "def t(BINDERS, s: Nat, p: Holds(named(INDEX, v, s))) -> Holds(s < 6) => prove();";
 
-    for asked in [conjunct, case, failing, beside, named] {
-        typecheck(&program("a variable", asked))
-            .unwrap_or_else(|refusal| panic!("`{asked}` at a variable: {refusal}"));
+    for at in ["a variable", "a sum"] {
+        for asked in [conjunct, case, failing, beside, named] {
+            typecheck(&program(at, asked))
+                .unwrap_or_else(|refusal| panic!("`{asked}` at {at}: {refusal}"));
+        }
     }
+    let hidden = "a sum a definition holds";
     for asked in [beside, named] {
-        typecheck(&program("a sum", asked))
-            .unwrap_or_else(|refusal| panic!("`{asked}` at a sum: {refusal}"));
+        typecheck(&program(hidden, asked))
+            .unwrap_or_else(|refusal| panic!("`{asked}` at {hidden}: {refusal}"));
     }
     for asked in [conjunct, case, failing] {
-        let refusal = error(&program("a sum", asked));
+        let refusal = error(&program(hidden, asked));
         assert!(
             refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
-            "`{asked}` at a sum: {refusal}"
+            "`{asked}` at {hidden}: {refusal}"
         );
     }
 }

@@ -79,6 +79,8 @@ pub struct Refusal {
     cases_ran_out: Option<u64>,
     /// The unknowns of the bound that are a call over a call, and of which no law it read says anything ([`laws()`](super::laws())).
     unsaid: Vec<Reported>,
+    /// The first call standing in what was asked that is no term once it is opened, whatever is given a name, and the expression it is opened at, of which an arm can say nothing ([`from_hypotheses`](super::from_hypotheses)).
+    unopened: Option<Box<[Reported; 2]>>,
 }
 
 /// A case of a claim that is not shown, as its report is to ask of it.
@@ -741,6 +743,16 @@ impl Refusal {
         self.noted.unchecked.as_ref()
     }
 
+    /// Keep the call that no name opens, and the expression it is opened at.
+    pub(super) fn leave_unopened(&mut self, call: [Term; 2]) {
+        self.unopened = Some(Box::new(call.map(Reported::from)));
+    }
+
+    /// The call that no name opens, and the expression it is opened at, where there is one: what a proof written through it is refused for.
+    pub fn unopened(&self) -> Option<&[Reported; 2]> {
+        self.unopened.as_deref()
+    }
+
     /// What the search this one was made inside of is told of it: what this one met, and a proof of its own that did not check.
     pub(super) fn noted_outside(&self) -> Noted {
         let mut noted = (*self.noted).clone();
@@ -1024,6 +1036,7 @@ impl Refusal {
             .chain(self.calls.iter().map(|(call, _)| call))
             .chain(self.case.iter().flat_map(|case| case.terms()))
             .chain(self.unsaid())
+            .chain(self.unopened.iter().flat_map(|call| call.iter()))
             .chain(self.whole.iter().flat_map(|whole| {
                 let terms: Box<dyn Iterator<Item = &Reported>> = Box::new(whole.terms());
 
@@ -1046,6 +1059,7 @@ impl Refusal {
             capped,
             case,
             unsaid,
+            unopened,
             whole,
             ..
         } = self;
@@ -1083,6 +1097,7 @@ impl Refusal {
             .chain(calls.iter_mut().map(|(call, _)| call))
             .chain(case.iter_mut().flat_map(|case| case.terms_mut()))
             .chain(unsaid)
+            .chain(unopened.iter_mut().flat_map(|call| call.iter_mut()))
             .chain(whole.iter_mut().flat_map(|whole| {
                 let terms: Box<dyn Iterator<Item = &mut Reported>> = Box::new(whole.terms_mut());
 

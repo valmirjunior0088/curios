@@ -48,16 +48,24 @@
 //!
 //! The fact is handed over as its arm spells it, as every other is, and from there a structure is one with the literal of its fields. It is asked of an empty proposition alone: what an arm left out asks for, a claim that computes to `false`, and the contradiction asked for in place of a claim the search reads nothing in, once and of the claim whole. Facts no value meets prove a comparison too, which is not asked so, since every refused one would pay for the asking.
 //!
+//! **A claim no asking proved is asked over a name for what a call cannot be opened at** ([`Hypotheses::by_names`]). `val(n, v, s)` matches on `v: Vect(n)`, and an arm of that match says what `n` is, which it can of a variable and not of `y + z`: so `val(y + z, v, s)` is a term, and what it computes to is none. What the search writes through it does not check, and a hypothesis that is such a call is not read. Over a name it is read as any call is:
+//!
+//! ```text
+//! ((m: Nat, e: Eq()(m, y + z), v: Vect(m), s: Nat) -> Holds(s <= val(m, v, s) + s) => proof)(y + z, Eq/refl(), v, s)
+//! ```
+//!
+//! Each parameter that names the expression in its type is taken over the name, and the equation keeps what the name is, as a hypothesis of its own.
+//!
 //! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]), or where the conditions of a guard no function takes, or of a field of a value no local names, were to be told ([`leaves_untold`]). What the scope's values say of their indices may rule them out too, so those of the search asked last with it are told where no condition was told ahead of it, and none where one was, neither search having read all there is. Nor is any told where the asking ran out, a search it was still to make having read more. What names a member of the recursion it is asked in leaves the refusal as it was found too, and so does what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
         Again, Carried, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES, Refusal,
-        Stated, Statement, ToldConditions, Trivial, begun, case_of, converted, elaborates,
+        Stated, Statement, ToldConditions, Trivial, begun, calls, case_of, converted, elaborates,
         eliminate, entail_part, equation_of, field_read, held_as, holds, judged, layout, leans,
         literal_of, one_arm, qed, reduces_to_false, reflexivity_of, rewritten, said_of_indices,
-        settled_first, stands, stated, statements, submit, trivially_inhabited, truth_value_of,
-        unfoldings, written_arm,
+        settled_first, size, stands, stated, statements, submit, trivially_inhabited,
+        truth_value_of, unfolding, unfoldings, written_arm,
     },
     crate::{
         Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children, is_prop,
@@ -67,14 +75,14 @@ use {
     curios_common::{Plicity, recurse},
     curios_core::{
         Atom, Bound, Build, Entry, Exhaustion, Free, Global, Intrinsic, Probe, Proj, Sequence,
-        Subterm, Term, Traverse, Variant, Visit,
+        Subterm, Term, Traverse, Variant, Visit, value_former,
     },
     curios_surface::{Lowered, LoweredElements, LoweredPattern, LoweredSlot, Matrix, embed},
     curios_tracing::profile,
     std::{
         cell::RefCell,
         collections::{HashMap, HashSet},
-        mem,
+        iter, mem,
     },
 };
 
@@ -174,6 +182,8 @@ pub fn from_hypotheses(
     let mut untold = false;
     // The refusal of the search that read the most, where one read more than the search that ended in `refusal`.
     let mut left: Option<Box<Refusal>> = None;
+    // What asking over a name for what a call cannot be opened at came to.
+    let mut naming = Naming::default();
     let asked = context.on_hypotheses(|context| {
         let Some(bound) = read_by_value(context, bound)? else {
             return Ok(None);
@@ -320,6 +330,27 @@ pub fn from_hypotheses(
             }
         }
 
+        // Over names for what the calls standing in all of that cannot be opened at, with every fact and all the scope's values say.
+        let mut stating = said.take();
+        for field in fields.iter() {
+            if !stating.iter().any(|told| told.binder == field.binder) {
+                stating.push(field.clone());
+            }
+        }
+        naming = context.standing_on_nothing(|context| {
+            context.with_frame(|context| {
+                Hypotheses::over(context, &locals, &frames, recorded)?
+                    .saying(context, &stating)?
+                    .by_names(context, &facts, &bound, &unread)
+            })
+        })?;
+        if let Some(proof) = naming.proof.take() {
+            return Ok(Some(proof));
+        }
+        context.rollback_solutions(mark);
+        context.truncate_checked(recorded);
+        unapplied |= naming.unapplied;
+
         // What serves the report alone is asked once nothing is left that may prove the bound, and spends nothing that could. Where it takes more than is left, every search was made all the same, and what was not found out is whether the values are ruled out.
         let ruled_out = left
             .as_mut()
@@ -335,11 +366,14 @@ pub fn from_hypotheses(
     let asked = match asked {
         Ok(Some(proof)) => Ok(Some(proof)),
         Ok(None) => {
-            refusal.asked_again(Again::Refused);
+            refusal.asked_again(match naming.ran_out {
+                true => Again::RanOut(context.first_allowance()),
+                false => Again::Refused,
+            });
             if let Some(left) = left {
                 refusal.read_again(*left);
             }
-            if unapplied || untold {
+            if unapplied || untold || naming.ran_out {
                 refusal.name_no_value();
             }
 
@@ -357,6 +391,9 @@ pub fn from_hypotheses(
         }
         Err(error) => Err(error),
     };
+    if let Some(call) = naming.call {
+        refusal.leave_unopened(call);
+    }
     match &asked {
         // The binders the proof reads are used, though the author wrote no reference to them.
         Ok(Some(proof)) => context.credit(proof),
@@ -732,6 +769,122 @@ enum Left {
     Refused(Box<Refusal>),
     /// A proof whose function does not stand: a condition it names is not proved from its fact, or it calls a member of the recursion being elaborated. The bound follows from the facts all the same, so values another search found for it are ones a fact rules out.
     Unapplied,
+}
+
+/// What asking over a name for each expression a call cannot be opened at came to ([`Hypotheses::by_names`]).
+#[derive(Default)]
+struct Naming {
+    proof: Option<Term>,
+    /// Whether a proof was found whose function does not stand, as [`Left::Unapplied`]'s does not.
+    unapplied: bool,
+    /// The first call no name opens, and the expression it is opened at.
+    call: Option<[Term; 2]>,
+    /// Whether a call was too long to ask of.
+    ran_out: bool,
+}
+
+/// Why a call cannot be opened as it stands ([`Hypotheses::stopped_at`]).
+enum Unopened {
+    /// A name for each expression it is opened at does not help: the one a report names.
+    At(Term),
+    /// It opens over a name for each of these.
+    Over(Vec<Expression>),
+}
+
+/// An argument a call is opened at that is no variable and is built by no constructor, so that an arm of what the call computes to can say nothing of it, and the type it stands at. A number or a text written out is one: an arm it rules out may still hold a proof that does not check there.
+#[derive(Clone)]
+struct Expression {
+    term: Term,
+    type_: Term,
+}
+
+impl Expression {
+    /// Whether the two are one, universe levels apart: two uses of one definition are at levels of their own.
+    fn is(&self, other: &Expression) -> bool {
+        self.term.hash_up_to_universes() == other.term.hash_up_to_universes()
+    }
+}
+
+/// What a function over names puts for what the one around it is handed ([`Hypotheses::over_names`]).
+#[derive(Default)]
+struct Named {
+    /// The name of each expression, by the expression's form, levels apart. Another term under one of them would make a function that does not check.
+    names: HashMap<u64, Term>,
+}
+
+impl Named {
+    /// `term` over the names.
+    fn put(&self, term: &Term) -> Term {
+        if let Some(name) = self.names.get(&term.hash_up_to_universes()) {
+            return name.clone();
+        }
+        let names = self.names.clone();
+
+        term.traverse(&mut Visit::rewriting_shared(Box::new(
+            move |_, part: &Term| names.get(&part.hash_up_to_universes()).cloned(),
+        )))
+    }
+}
+
+/// Whether a match stands anywhere in `term`.
+fn holds_a_match(term: &Term) -> bool {
+    let mut read = HashSet::new();
+    let mut pending = vec![term.clone()];
+    while let Some(part) = pending.pop() {
+        if matches!(&*part, Subterm::Match(_)) {
+            return true;
+        }
+        if read.insert(part.identity()) {
+            pending.extend(children(&part));
+        }
+    }
+
+    false
+}
+
+/// Each argument `call` would be opened at that a name may stand for ([`Expression`]), once each: no proof, any of which is the one value, and no type, which no arm says anything of.
+fn expressions_of(context: &mut Context, call: &Term) -> Result<Vec<Expression>, Error> {
+    let Subterm::Apply(apply) = &**call else {
+        return Ok(Vec::new());
+    };
+    let open = apply
+        .params()
+        .filter(|argument| {
+            !matches!(&***argument, Subterm::Var(_))
+                && !argument.is_literal()
+                && !value_former(argument)
+        })
+        .collect::<Vec<_>>();
+    if open.is_empty() {
+        return Ok(Vec::new());
+    }
+    // One no type is read off is given no name.
+    let typed = context
+        .parts_at_types(call)
+        .probed()
+        .map_err(|refusal| Error::reduce_exhausted(call.clone(), refusal))?
+        .unwrap_or_default();
+    let mut expressions = Vec::<Expression>::new();
+    for term in open {
+        let type_ = typed
+            .iter()
+            .find(|(identity, _)| *identity == term.identity());
+        let Some((_, type_)) = type_ else {
+            continue;
+        };
+        let expression = Expression {
+            term: term.clone(),
+            type_: type_.clone(),
+        };
+        if !matches!(&**type_, Subterm::Sort(_))
+            && !is_prop(context, type_)?
+            && !expressions.iter().any(|known| known.is(&expression))
+        {
+            expressions.push(expression);
+        }
+    }
+
+    Ok(expressions)
 }
 
 /// What the function takes: the locals, each proof put for a variable, and each fact.
@@ -1236,7 +1389,7 @@ impl<'f> Hypotheses<'f> {
         let family = Global::Authored(context.syntax().equality.family.authored());
         let [carrier, ..] = equation_of(family, &reduced).expect("a fact is stated by an equation");
         let carrier = carrier.clone();
-        let argument = self.outside(&reflexivity_of(context, &reduced));
+        let argument = self.applied_to(&reflexivity_of(context, &reduced));
 
         self.assume(context, binder, type_, argument);
 
@@ -1514,6 +1667,215 @@ impl<'f> Hypotheses<'f> {
         })
     }
 
+    /// What a function of these parameters proves of `bound` over a name for each expression a call standing in them cannot be opened at, `facts` taken first as [`Hypotheses::asked`] takes them. `unread` is what a condition at a time is told of, as it is there.
+    ///
+    /// **A call that computes to a term as it stands is given no name**, so a claim every call of which does is asked nothing more.
+    fn by_names(
+        mut self,
+        context: &mut Context,
+        facts: &[Fact],
+        bound: &Term,
+        unread: &HashSet<Free>,
+    ) -> Result<Naming, Error> {
+        for fact in facts {
+            self.take(context, fact)?;
+        }
+        let bound = self.spelled(context, bound)?;
+
+        // The innermost first: a name for what one is opened at opens those that hold it too.
+        let mut sizes = HashMap::new();
+        let mut standing = iter::once(&bound)
+            .chain(self.parameters.iter().map(|parameter| &parameter.type_))
+            .flat_map(calls)
+            .collect::<Vec<_>>();
+        standing.sort_by_cached_key(|call| size(call, &mut sizes));
+        let mut naming = Naming::default();
+        let mut asked = HashSet::new();
+        let mut names = Vec::<Expression>::new();
+        for call in standing {
+            if !asked.insert(call.hash_up_to_universes()) {
+                continue;
+            }
+            // Each on an allowance of its own, so that one long to compute hides no other.
+            let stopped = context
+                .within_first_allowance(&call, |context| self.stopped_at(context, &call, &names))?;
+            match stopped {
+                Some(Some(Unopened::At(at))) if naming.call.is_none() => {
+                    naming.call = Some([&call, &at].map(|term| self.applied_to(term)));
+                }
+                Some(Some(Unopened::Over(named))) => {
+                    for expression in named {
+                        if !names.iter().any(|known| known.is(&expression)) {
+                            names.push(expression);
+                        }
+                    }
+                }
+                Some(Some(Unopened::At(_)) | None) => {}
+                None => naming.ran_out = true,
+            }
+        }
+        if names.is_empty() {
+            return Ok(naming);
+        }
+
+        let asked = self.with_names(context, &names, |context, mut inside, put| {
+            inside.says = true;
+
+            inside.asked(context, &[], &put.put(&bound), Reading::Held, Some(unread))
+        })?;
+        match asked {
+            Ok(proof) => {
+                naming.proof = self.applied(context, bound, proof)?;
+                naming.unapplied = naming.proof.is_none();
+            }
+            Err(Left::Unapplied) => naming.unapplied = true,
+            Err(Left::Refused(_) | Left::Unasked) => {}
+        }
+
+        Ok(naming)
+    }
+
+    /// Why `call` cannot be opened as it stands, where what it computes to is no term: `None` where it is one, where the call computes to nothing else, and where it opens over the names `known`.
+    ///
+    /// **What it computes to is a term wherever no match stands in it.** Each part is then typed by what is put for the parameters it names, and only an arm types a part by more than that.
+    ///
+    /// **A call that is no term where the function stands is given no name.** One in an arm of the statement's own may rest on that arm's case, as `10 / x > 1` does where `x != 0` is `true`. What is proved over a name is handed what the name stands for, and that may be no term there either.
+    ///
+    /// An expression is named only where the call is still not opened with the others named, so that what is proved is said over as few names as it takes.
+    fn stopped_at(
+        &self,
+        context: &mut Context,
+        call: &Term,
+        known: &[Expression],
+    ) -> Result<Option<Unopened>, Error> {
+        let expressions = expressions_of(context, call)?;
+        if expressions.is_empty() {
+            return Ok(None);
+        }
+        let Some(opened) = unfolding(context, call)? else {
+            return Ok(None);
+        };
+        if !holds_a_match(&opened)
+            || elaborates(context, &embed(&opened))?
+            || !elaborates(context, &embed(call))?
+        {
+            return Ok(None);
+        }
+        if !known.is_empty() && self.opens_over(context, call, known)? {
+            return Ok(None);
+        }
+        if !self.opens_over(context, call, &expressions)? {
+            // One that names a local, where one does: a reader takes no number for a parameter.
+            let at = expressions
+                .iter()
+                .find(|expression| expression.term.has_local_free())
+                .unwrap_or(&expressions[0]);
+
+            return Ok(Some(Unopened::At(at.term.clone())));
+        }
+        let mut named = expressions;
+        let mut place = 0;
+        while named.len() > 1 && place < named.len() {
+            let mut fewer = named.clone();
+            fewer.remove(place);
+            match self.opens_over(context, call, &fewer)? {
+                true => named = fewer,
+                false => place += 1,
+            }
+        }
+
+        Ok(Some(Unopened::Over(named)))
+    }
+
+    /// What `ask` answers of the function [`Hypotheses::over_names`] makes for `expressions`, asked with nothing else in scope: a parameter keeps its name there at another type, and what was read of it at this one's is no answer.
+    fn with_names<R>(
+        &self,
+        context: &mut Context,
+        expressions: &[Expression],
+        ask: impl FnOnce(&mut Context, Self, Named) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        profile!("entailment::with_names");
+        context.standing_on_nothing(|context| {
+            context.with_frame(|context| {
+                let (inside, put) = self.over_names(context, expressions)?;
+
+                ask(context, inside, put)
+            })
+        })
+    }
+
+    /// Whether what `call` computes to is a term once each of `expressions` is a name.
+    fn opens_over(
+        &self,
+        context: &mut Context,
+        call: &Term,
+        expressions: &[Expression],
+    ) -> Result<bool, Error> {
+        self.with_names(context, expressions, |context, _, put| {
+            let call = put.put(call);
+            let opened = unfolding(context, &call)?.unwrap_or(call);
+
+            elaborates(context, &embed(&opened))
+        })
+    }
+
+    /// A function handed what this one is and a name for each of `expressions`, with the equation that says what it is, assumed where the context stands: a name ahead of the first parameter whose type holds its expression, which names what the expression does and so stands after it, and last where none does.
+    fn over_names(
+        &self,
+        context: &mut Context,
+        expressions: &[Expression],
+    ) -> Result<(Self, Named), Error> {
+        let mut inside = Self::none(self.around, self.recorded);
+        let mut put = Named::default();
+        let mut left = expressions.iter().collect::<Vec<_>>();
+        for parameter in &self.parameters {
+            let (ahead, behind) = left
+                .into_iter()
+                .partition::<Vec<_>, _>(|named| stands_in(&parameter.type_, &named.term));
+            left = behind;
+            for expression in ahead {
+                inside.name(context, &mut put, expression)?;
+            }
+            let binder = parameter.binder;
+            inside.assume(
+                context,
+                binder,
+                put.put(&parameter.type_),
+                Term::free_var(&binder),
+            );
+            inside.held.push(binder);
+        }
+        for expression in left {
+            inside.name(context, &mut put, expression)?;
+        }
+
+        Ok((inside, put))
+    }
+
+    /// Take a name for `expression`, and the equation that says it is that, `put` holding the names taken so far.
+    fn name(
+        &mut self,
+        context: &mut Context,
+        put: &mut Named,
+        expression: &Expression,
+    ) -> Result<(), Error> {
+        let Expression { term, type_ } = expression;
+        let name = context.fresh(None);
+        let said = put.put(term);
+        self.assume(context, name, put.put(type_), term.clone());
+        self.held.push(name);
+
+        let written = equation(context, &Term::free_var(&name), &said);
+        let equal = context.fresh(None);
+        if self.hold(context, equal, &written)?.is_some() {
+            self.held.push(equal);
+        }
+        put.names
+            .insert(term.hash_up_to_universes(), Term::free_var(&name));
+
+        Ok(())
+    }
+
     /// `value`, of type `type_`, as this function takes it: the literal of its fields where it is among `opened` and of a structure or a tuple, each read off it and taken so in turn, and otherwise a variable handed it. A proposition's proof is one, and stays whole, as does a value whose fields are closed to the declaration under way.
     ///
     /// One no field is read off stays whole too: a fact that puts it in its own value names it as it is, and a structure holds any number of fields that nothing reads.
@@ -1693,17 +2055,6 @@ impl<'f> Hypotheses<'f> {
             argument,
             field: None,
         });
-    }
-
-    /// `term`, over the variables put for proofs, as it reads where the bound stands.
-    fn outside(&self, term: &Term) -> Term {
-        let proofs = self
-            .replaced
-            .iter()
-            .map(|put| (put.binder, put.proof.clone()))
-            .collect::<Vec<_>>();
-
-        term.substitute(&proofs)
     }
 
     /// `term`, over the function's parameters and what is told from them, as it reads where the bound stands and the function is applied. A term a refusal names holds a proof that was put for a variable and no condition, whose local proofs alone name. One a condition holds reads as the condition was written with it: a report asks whether the bound its place states is proved, and never by what.

@@ -391,7 +391,7 @@ pub fn unfoldings(context: &mut Context, term: &Term) -> Result<Vec<(Term, Term)
 }
 
 /// Each call standing in `term`, under no binder of its own, ahead of the ones it holds.
-fn calls(term: &Term) -> Vec<Term> {
+pub fn calls(term: &Term) -> Vec<Term> {
     let mut read = HashSet::new();
     let mut pending = vec![term.clone()];
     let mut calls = Vec::new();
@@ -632,7 +632,7 @@ fn node_text(term: &Term, syntax: &SyntaxRegistry) -> String {
 }
 
 /// How many nodes `term` is written with, each counted where it stands: a node two places share is written twice. `known` keeps what each came to, by its identity, so a node is counted once.
-fn size(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
+pub fn size(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
     if let Some(size) = known.get(&term.identity()) {
         return *size;
     }
