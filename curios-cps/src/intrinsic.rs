@@ -116,7 +116,7 @@ pub enum Repr {
     Nat,
     /// A raw binary64 carrier.
     Flt,
-    /// A raw machine word read unsigned, holding a natural below `2³²`: a sequence's length and the positions and counts a length bounds. A word is one too, every word lying below `2³⁰`; arithmetic that takes an i31 apart takes this boxed, since it may lie past the i31.
+    /// A raw machine word read unsigned, holding a natural below `2³²`: a sequence's length and the positions and counts a length bounds. A word is one too, every word lying below `2³⁰`; arithmetic that takes an i31 apart takes this as it stands below `2³⁰`, and boxed past it.
     Length,
     /// A `Nat` or `Int` operand: a reference in general, and the word it is where the representation analysis holds one there — a small literal, a bounded result, or a parameter every argument reaching it is one of those. A demand, never a carrier: no value is held at it, and a use reading it tests a reference before unboxing and takes a word as it is.
     Number,

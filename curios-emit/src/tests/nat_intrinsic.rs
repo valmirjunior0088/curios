@@ -1,6 +1,9 @@
 //! Every `Nat` intrinsic's emitted shape: the i31 fast path it computes in, the helper it grows through past it, and a literal or shift count past the i31.
 
-use {crate::test_support::*, curios_num::Natural};
+use {
+    crate::test_support::*,
+    curios_num::{Binary, Natural},
+};
 
 // --- Nat ------------------------------------------------------------------
 
@@ -437,4 +440,69 @@ fn a_boxed_shift_count_crosses_as_a_wide_count_in_both_carriers() {
             assert_absent(&wat, "call $refuse/capacity");
         }
     }
+}
+
+/// A length held in a word is compared where it stands: it is held to `2³⁰` first, and the reference a helper takes is made of it on the other side alone, where it lies past the i31.
+#[test]
+fn a_length_in_a_register_is_boxed_for_a_helper_alone() {
+    let mut module = curios_cps::Module::new();
+    let main = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let [bytes, length, byte, short] =
+        ["bytes", "length", "byte", "short"].map(|name| module.add_value(Some(name.into())));
+    let exit = module.add_node(halt(vec![curios_cps::Atom::Value(short)]));
+    let value = curios_cps::Atom::Value;
+    // The read asks for the length as a position, which is what has it held in a word.
+    let read = [
+        (
+            short,
+            curios_cps::Intrinsic::NatLt,
+            vec![value(length), nat(3)],
+        ),
+        (
+            byte,
+            curios_cps::Intrinsic::BytesGet,
+            vec![value(bytes), value(length)],
+        ),
+        (length, curios_cps::Intrinsic::BytesLen, vec![value(bytes)]),
+    ]
+    .into_iter()
+    .fold(exit, |next, (result, op, args)| {
+        module.add_node(curios_cps::Node::LetIntrinsic {
+            result,
+            op,
+            args,
+            next,
+        })
+    });
+    let body = module.add_node(curios_cps::Node::LetValue {
+        result: bytes,
+        value: curios_cps::ValueExpr::Literal(curios_cps::Literal::Bytes(Binary::from_bytes(
+            vec![1, 2, 3, 4],
+        ))),
+        next: read,
+    });
+    module.define_function(
+        main,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+
+    let wat = wat(&module);
+    let (_, compared) = wat
+        .split_once("i32.const 1073741824")
+        .expect("the length is held to the i31's bound");
+    let (small, past) = compared.split_once("else").expect("and split on it");
+    assert_contains(small, "i32.lt_s");
+    assert_absent(small, "call $big/of_u64");
+    assert_contains(past, "call $big/of_u64");
+    assert_eq!(count(&wat, "call $big/of_u64"), 1);
 }

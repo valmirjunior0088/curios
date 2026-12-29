@@ -22,9 +22,13 @@ struct WindowFuncs {
     norm: Option<curios_wasm::FuncName>,
 }
 
-/// One `Nat` or `Int` operand as the inline fast path sees it: a word the representation analysis holds in a register — below `2³⁰`, so small by construction and never tested — or a reference parked in a scratch local, tested before it is unboxed.
+/// One `Nat` or `Int` operand as the inline fast path sees it: a word the representation analysis holds in a register, below `2³⁰`, so small by construction and never tested; a length it holds in a word read unsigned, compared with `2³⁰` where it stands and boxed for a helper alone; or a reference parked in a scratch local, tested before it is unboxed.
 enum Operand {
     Word(Vec<curios_wasm::Instr>),
+    Length {
+        word: Vec<curios_wasm::Instr>,
+        boxed: Vec<curios_wasm::Instr>,
+    },
     Reference(curios_wasm::LocalName),
 }
 
@@ -33,6 +37,13 @@ impl Operand {
     fn test(&self) -> Option<Vec<curios_wasm::Instr>> {
         match self {
             Operand::Word(_) => None,
+            Operand::Length { word, .. } => Some(sequence([
+                word.clone(),
+                vec![
+                    i32_const(1 << (curios_cps::ENVELOPE_BITS - 1)),
+                    curios_wasm::Instr::I32LtU,
+                ],
+            ])),
             Operand::Reference(local) => Some(vec![
                 get(local),
                 curios_wasm::Instr::RefTest {
@@ -45,7 +56,7 @@ impl Operand {
     /// Its value as an `i32`, read once the test has passed.
     fn small(&self) -> Vec<curios_wasm::Instr> {
         match self {
-            Operand::Word(load) => load.clone(),
+            Operand::Word(load) | Operand::Length { word: load, .. } => load.clone(),
             Operand::Reference(local) => vec![
                 get(local),
                 curios_wasm::Instr::RefCast {
@@ -64,6 +75,7 @@ impl Operand {
                 .cloned()
                 .chain([curios_wasm::Instr::RefI31])
                 .collect(),
+            Operand::Length { boxed, .. } => boxed.clone(),
             Operand::Reference(local) => vec![get(local)],
         }
     }
@@ -345,12 +357,16 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         call(&self.context.table().big_func(helper))
     }
 
-    /// Park one `Nat` or `Int` operand for the fast path: a register-held word as its load, anything else in a fresh scratch local.
+    /// Park one `Nat` or `Int` operand for the fast path: a register-held word or length as its load, anything else in a fresh scratch local.
     fn operand(&mut self, name: &EmissionValueName) -> Operand {
         match self.context.table().raw_carrier(name) {
             Some(curios_cps::Repr::Nat) => {
                 Operand::Word(self.context.load_value_instrs(name, LoadAs::Nat))
             }
+            Some(curios_cps::Repr::Length) => Operand::Length {
+                word: self.context.load_value_instrs(name, LoadAs::Nat),
+                boxed: self.context.load_value_instrs(name, LoadAs::Null),
+            },
             _ => {
                 let local = self.context.push_local("operand", Table::top_type(true));
                 self.emit_instrs(self.context.load_value_instrs(name, LoadAs::Null));
@@ -363,7 +379,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
     /// A shift count is exact below `2⁶⁴ - 1` and saturates there, beyond every magnitude the limb array can hold. It is never narrowed through the position's 32-bit word.
     fn shift_count(&self, operand: &Operand) -> Vec<curios_wasm::Instr> {
         match operand {
-            Operand::Word(load) => load
+            Operand::Word(load) | Operand::Length { word: load, .. } => load
                 .iter()
                 .cloned()
                 .chain([curios_wasm::Instr::I64ExtendI32U])
