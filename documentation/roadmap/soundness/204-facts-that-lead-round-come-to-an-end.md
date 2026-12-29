@@ -31,6 +31,8 @@ def size(t: T) -> Nat => match t | leaf() => 0 | node(r) => size(r.t) + 1 end;
 
 Under `s: S(T)` and `h: (r: S(T)) -> Eq()(s, r)`, in the arm `node(r)` of `match s.t` and past `match h(r) | refl()`, the two facts say that `s.t` is `node(r)` and that `r` is `s`, so `size(s.t)` goes round without end: `Eq()(size(s.t), size(r.t) + 1)`, which holds there, spends the budget. Control: the arm is accepted without that claim. No value reaches it.
 
+**Through a value that holds itself.** Shown on 2026-12-29 on `main` at `186bc0f07f`, over the same `S` and `T`: `def f(b: S(T), d: S(T), y: S(T), h: Eq()(T/node(S { q = b.q, t = d.t }), d.t), k: Eq()(y.t, d.t), l: Eq()(d, b)) -> Nat => match h | refl() => match k | refl() => match l end end end;` has no answer in 20 s, and its time grows with the budget: it is told its missing arm in 0.1 s at 100,000 and in 0.5 at 300,000. Controls: 0.3 s without `k`, and `match h end` is accepted at once, since no value reaches past `h`.
+
 ## Context
 
 - **Two rules end a circle today**, both in [Case equations and their key](../../design/soundness/case-equations-and-their-key.md): an answer by a reduced spelling is final, and a run that comes back to where it was takes no equation's answer more. Each is held by one run of `weak_head` (`curios-analysis/src/weak_head.rs`), and `force` and a settlement each begin another.
