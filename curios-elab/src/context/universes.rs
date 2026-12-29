@@ -314,15 +314,15 @@ impl<'s> Context<'s> {
     }
 
     /// Pin the levels a witness's scheme minted at one use to what its goal fixes ([`UniverseSolver::pin_instance`]).
+    ///
+    /// **A pin clears no reduct and no elaboration.** It solves levels still open, as a comparison that joins two does, and writes no term again: an answer that names one names it still, and is read through its solution. What was judged of a sort or a pair goes by the stamp, as at any write.
     pub(crate) fn pin_universe_instance(
         &mut self,
         instance: &[Level],
         determined: &[Level],
     ) -> Result<(), Error> {
         self.closing_universes(|solver| solver.pin_instance(instance, determined))
-            .map_err(Error::from)?;
-        self.typing.caches.invalidate_for_universe_rewrite();
-        Ok(())
+            .map_err(Error::from)
     }
 
     pub(crate) fn zonk_universe_levels<B: Bound>(&self, value: &B) -> Result<B, Error> {

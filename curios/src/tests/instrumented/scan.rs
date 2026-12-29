@@ -2,6 +2,7 @@
 
 use {
     crate::{test_support::*, *},
+    curios_common::fill,
     curios_pipeline::{EntryTail, Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
     curios_surface::{Entrypoint, RootSource},
@@ -39,6 +40,49 @@ fn a_scan_passes_over_the_equations_once() {
             "{checker} made {passes} passes for {probes} stuck forms"
         );
     }
+}
+
+/// A guard's reduced spelling is kept past the lines written after it, though its key names a level still open: over a chain of sixteen guards on `n / d`, each of which resolves the operator and pins its levels, the elaborator settles fewer than three times the spellings it settles over eight, where forgetting every one at each pin settles between three and four times as many.
+#[test]
+fn a_spelling_outlives_the_levels_pinned_after_it() {
+    let settled = |guards: usize| {
+        let arms = (0..guards)
+            .map(|k| fill!("    match n / d != ${k} | false => 0 | true =>\n", k))
+            .collect::<String>();
+        let ends = " end".repeat(guards);
+        let entrypoint = fill!(
+            r#"use /std/{Bool, Io, Nat}
+use /std/Bool/{Holds}
+
+def _chain(n: Nat, d: Nat, @_: Holds(d != 0)) -> Nat =>
+${arms}    1${ends};
+
+Io/pure(())
+"#,
+            arms,
+            ends
+        )
+        .parse::<Entrypoint>()
+        .expect("a chain parses");
+        let capture = Capture::default();
+        let refuted = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+            examine_with_prelude(
+                &Judging::default(),
+                &entrypoint,
+                &RootSource::none(),
+                EntryTail::Program,
+            )
+        })
+        .expect("the chain elaborates");
+        assert!(refuted.is_empty(), "both checkers accept the chain");
+
+        capture.timeline().named("reduce::settle").count()
+    };
+    let (fewer, more) = (settled(8), settled(16));
+    assert!(
+        0 < fewer && more < fewer * 3,
+        "the elaborator settled {more} spellings over sixteen guards and {fewer} over eight"
+    );
 }
 
 /// A question asks no equation of the guard it asks about, and a form is asked of the equation a height adds once however often it was put: a rule asked of sixteen fields makes fewer than five times the scans it makes of eight, in each checker, where doing both again in every question makes between six and seven.
