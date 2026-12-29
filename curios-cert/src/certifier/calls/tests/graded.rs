@@ -94,6 +94,24 @@ fn an_arm_splitting_an_applied_lambdas_binder_splits_what_the_binder_stands_for(
     assert!(descends(&mut certifier(), &group(&body)));
 }
 
+/// What is left of a number once another is taken off it is at most that number: taken off the part an arm hands over it is below what the arm matched, and taken off the whole, by a number nothing holds above zero, it may be all of it.
+#[test]
+fn a_number_less_any_other_is_graded_at_most_itself() {
+    assert!(descends(
+        &mut certifier(),
+        &group(&split("n", "/f(#NatSub(pred, n))"))
+    ));
+
+    for taken in ["n", "#NatSub(1, 1)"] {
+        let body = fill!(
+            "#{goal = Type} match n | 0 => #NatType | _ => /f(#NatSub(n, ${taken})) end",
+            taken
+        );
+
+        assert!(!descends(&mut certifier(), &group(&body)), "{body}");
+    }
+}
+
 /// Zero ruled out of a lambda's binder is ruled out of what it stands for: in `((x) => match x | 0 => … | _ => f(x - 1) end)(n)` the default runs with `x` being `n` and nonzero, so `x - 1` is below `n`, as a default over `n` itself reads it, and a boolean guard's `false` arm over `x == 0` alike.
 #[test]
 fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_for() {

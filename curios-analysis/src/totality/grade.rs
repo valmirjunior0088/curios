@@ -772,6 +772,13 @@ impl<'a, D: Driver> Grader<'a, D> {
                 ..
             }) => self.arithmetic_shape(left, right, &Natural::from(2usize))?,
 
+            // Whatever is taken off a number, what is left is no larger: a right operand that is no literal says no more.
+            Subterm::Intrinsic(Intrinsic::NatSub(left, right))
+                if right.as_nat().and_then(|nat| nat.to_natural()).is_none() =>
+            {
+                Shape::at_most(self.shape_of(left)?)
+            }
+
             Subterm::Intrinsic(Intrinsic::NatSub(left, right)) => {
                 self.arithmetic_shape(left, right, &Natural::from(1usize))?
             }
@@ -801,7 +808,7 @@ impl<'a, D: Driver> Grader<'a, D> {
 
     /// Read `left op right` as below the value `left` is, or at most it.
     ///
-    /// `least` is the smallest literal right-hand operand that makes the operation strictly decreasing: `2` for division, because `n / 1` is `n`, and `1` for subtraction, because `n - 0` is `n`. A non-literal operand or an operand below `least` reads as unread. A left side known nonzero — a binder an arm ruled zero out of, a successor run, or already a decrease — makes a decrease; any other is at most what it was, as a fixed point at zero.
+    /// `least` is the smallest literal right-hand operand that makes the operation strictly decreasing: `2` for division, because `n / 1` is `n`, and `1` for subtraction, because `n - 0` is `n`. An operand below `least` reads as unread, and so does a divisor that is no literal; a subtraction whose right operand is no literal is read before this is asked ([`Grader::shape_read`]). A left side known nonzero — a binder an arm ruled zero out of, a successor run, or already a decrease — makes a decrease; any other is at most what it was, as a fixed point at zero.
     fn arithmetic_shape(
         &mut self,
         left: &Term,

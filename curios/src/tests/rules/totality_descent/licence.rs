@@ -525,3 +525,66 @@ fn a_quotient_an_equation_names_is_below_what_it_divides() {
     })
     .stopping(|stopped| stopped.definition == global("/down"));
 }
+
+/// Whatever number is taken off a value, what is left is at most that value, so a recursion that goes on at `k - m` in the arm `k + 1` descends. Taken off the whole `k + 1` it may leave it as it was, `m` being perhaps zero, and the recursion is a loop; so is one that puts back the one the arm took.
+#[test]
+fn a_number_less_any_other_is_at_most_itself() {
+    let descending = control(
+        r#"
+        use /std/{Nat}
+
+        def Down(n : Nat, m : Nat) -> Type =>
+            match n
+            | 0 => {}
+            | k + 1 => Down(k - m, m)
+            end;
+
+        def held : Down(4, 1) = ();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for loops in [
+        "Down(k + 1 - m, m)",
+        "Down(k - m + 1, m)",
+        "Down((k + 1 + m) - m, m)",
+    ] {
+        descending.loops(
+            "/Down",
+            &[
+                ("Down(k - m, m)", loops),
+                ("def held : Down(4, 1) = ();", ""),
+            ],
+        );
+    }
+}
+
+/// Two arguments that change places, the one less the other, go round for ever at `(0, 1)`: neither is smaller where the two are matched on together. Where the first alone is taken apart, each round leaves the second below what the first was.
+#[test]
+fn two_arguments_that_change_places_descend_only_past_a_layer() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        def Turn(n : Nat, m : Nat) -> Type =>
+            match n
+            | 0 => {}
+            | k + 1 => Turn(m, k - m)
+            end;
+
+        def held : Turn(4, 1) = ();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .loops(
+        "/Turn",
+        &[
+            ("match n\n", "match n + m\n"),
+            ("| k + 1 => Turn(m, k - m)", "| _ => Turn(m, n - m)"),
+            ("def held : Turn(4, 1) = ();", ""),
+        ],
+    );
+}

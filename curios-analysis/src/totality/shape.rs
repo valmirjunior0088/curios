@@ -79,7 +79,7 @@ pub enum Shape {
     ///
     /// It is a claim *about* another shape rather than a shape of its own, so it is inert everywhere the constructor order is read — never equal to anything, never a subterm of anything — and is consulted only by [`Shape::against`].
     Smaller(Rc<Shape>),
-    /// A value at most the value it holds: `f(a)`, which no function answers larger than itself; and, of a `Nat`, `a / k` for a literal `k >= 2`, or `a - k` for a literal `k >= 1`, of an `a` not known nonzero. The two saturate, so at zero the result is `a` itself, and neither grows past `a`.
+    /// A value at most the value it holds: `f(a)`, which no function answers larger than itself; and, of a `Nat`, `a / k` for a literal `k >= 2`, or `a - k` for a literal `k >= 1`, of an `a` not known nonzero, or `a - b` of any `a`, for a `b` that is no literal. The two saturate, so at zero the result is `a` itself, and neither grows past `a`.
     ///
     /// A claim about another shape as [`Shape::Smaller`] is, inert in the constructor order in the same way, and consulted only by [`Shape::against`].
     AtMost(Rc<Shape>),
