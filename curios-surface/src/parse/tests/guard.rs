@@ -133,18 +133,26 @@ fn a_malformed_guard_reports_the_guard() {
     }
 }
 
-// A guard takes no alternatives: the grammar writes no bar inside one, so a bar after a bind's pattern is refused where it stands, as the bind's missing `=`.
+// A guard takes no alternatives: the grammar writes no bar inside one, so a bar after a bind's pattern is refused where it stands, and told what to write.
 #[test]
 fn a_guard_written_with_alternatives_is_refused_at_its_bar() {
-    for source in [
-        "match\n| let some(0) | some(1) = o => 1\n| _ => 0\nend",
-        "match\n| ready, let some(0) | some(1) = o => 1\n| _ => 0\nend",
+    for (source, at) in [
+        (
+            "match\n| let some(0) | some(1) = o => 1\n| _ => 0\nend",
+            "[error] 2:15",
+        ),
+        (
+            "match\n| ready, let some(0) | some(1) = o => 1\n| _ => 0\nend",
+            "[error] 2:22",
+        ),
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains("obtained: `|`\n│  expected: `=`\n"),
+            report.contains("a guard's `let` takes one pattern")
+                && report.contains("write an arm for each pattern"),
             "{source:?} reported {report}"
         );
+        assert!(report.contains(at), "{source:?} reported {report}");
     }
 }
 

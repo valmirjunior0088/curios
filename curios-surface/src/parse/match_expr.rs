@@ -94,11 +94,27 @@ fn parse_holds_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard
         .parse(state)
 }
 
+/// What refuses a bar after a bind guard's pattern.
+const A_GUARD_BINDS_ONE_PATTERN: &[&str] = &[
+    "a guard's `let` takes one pattern",
+    "write an arm for each pattern",
+];
+
+// What follows a bind guard's pattern: nothing of this reader's, save a bar, which opens an alternative after an arm's pattern and nothing here. It is refused where it stands, and the refusal commits, since no reading of the text takes a bar there.
+fn refuse_alternatives<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    mark()
+        .and_drop(take_exact("|"))
+        .flat_map(|start| commit(fail_from(&start, A_GUARD_BINDS_ONE_PATTERN)))
+        .or(pure(()))
+        .parse(state)
+}
+
 // A bind guard `let pattern = value`, a bind from its `let` on, so the pattern grammar keeps its commitments: a pattern it refuses by name, a qualified constructor above all, is the diagnosis.
 fn parse_bind_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<D>> {
     parse_keyword(Keyword::Let)
         .and_keep(commit(
             parse_alternative::<D>
+                .and_drop(refuse_alternatives)
                 .and_drop(parse_binds)
                 .and_drop(parse_whitespace)
                 .and(parse_guard_term::<D>),
