@@ -188,6 +188,25 @@ fn a_version_takes_an_item_before_its_first() {
     assert_eq!(first, items.places().next());
 }
 
+/// An item put in place of another stands where that one did and beside the others, in a version and in a unit that is none.
+#[test]
+fn an_item_put_in_place_of_another_stands_where_it_did() {
+    let made = declarations(vec![
+        Item::Def(Box::new(definition("first"))),
+        Item::Def(Box::new(definition("second"))),
+    ]);
+    let global = |name: &str| Global::Authored(Qualifier::from([name]));
+    for mut items in [made.items.clone(), made.items.version()] {
+        let places = items.places().collect::<Vec<_>>();
+
+        items.replace(places[0], Item::Def(Box::new(definition("other"))));
+
+        assert_eq!(items.places().collect::<Vec<_>>(), places);
+        assert_eq!(items.names(places[0]), [global("other")]);
+        assert_eq!(items.names(places[1]), [global("second")]);
+    }
+}
+
 /// What a version changed of the items it was made from is what it replaced, put between two others and took out, and nothing it shares with them; items that are no version say nothing of what they share.
 #[test]
 fn a_version_says_what_it_changed_of_its_items() {

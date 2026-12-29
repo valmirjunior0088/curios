@@ -519,10 +519,14 @@ impl<T: Shaped> Items<T> {
         Self(Held::Placed(respaced))
     }
 
-    /// `item` at `place`, in place of what this version held there.
+    /// `item` at `place`, in place of what these items held there: a version keeps sharing its others with the one it was made from, and a unit that is no version keeps each at its index.
     pub fn replace(&mut self, place: usize, item: Item<T>) {
-        self.placed()
-            .insert(position(place), Entry::Made(Rc::new(item)));
+        match &mut self.0 {
+            Held::Placed(placed) => {
+                placed.insert(position(place), Entry::Made(Rc::new(item)));
+            }
+            Held::Made(_) | Held::Stored(_) => self[place] = item,
+        }
     }
 
     /// `item` at a place after `after`, or first where it is `None`, and before the place that follows it, or a version's spacing after `after` where none follows: the place given, or `None` where no place lies between the two, and the version is as it was.
