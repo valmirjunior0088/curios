@@ -863,7 +863,7 @@ fn a_loose_modules_namespace_collides_with_a_mounted_prefix() {
         assert_eq!(refused.status.code(), Some(1), "{report}");
         assert!(
             report.starts_with(&format!(
-                "prefix collision\n│  `{item}` at the root collides with `/std`"
+                "prefix collision\n│  `{item}` at the root collides with a prefix already in scope: `/std`"
             )) && report.contains("give it another name")
                 && report.contains(&format!("└─ [error] <stdin>:1:{column}")),
             "{report}"

@@ -87,11 +87,11 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
     for (declaration, refusal) in [
         (
             "def f(i: Int) -> Nat => match i | 1 => 1 | _ => 0 end;",
-            "write `+1`",
+            "is written with its sign: `+1`",
         ),
         (
             "def f(i: Int) -> Nat => match i | 'a' => 1 | _ => 0 end;",
-            "write `+97`",
+            "is written with its sign: `+97`",
         ),
         (
             "def f(i: Int) -> Nat => match i | p + 1 => 1 | _ => 0 end;",

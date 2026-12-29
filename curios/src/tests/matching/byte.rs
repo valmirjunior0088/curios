@@ -72,7 +72,7 @@ fn a_literal_over_an_integer_names_what_a_literal_takes_apart() {
     assert!(
         error.contains("no literal pattern")
             && error.contains("takes a `Nat`, a `Byte` or a `Bool` apart")
-            && error.contains("write `+0`"),
+            && error.contains("is written with its sign: `+0`"),
         "unexpected error: {error}"
     );
 }

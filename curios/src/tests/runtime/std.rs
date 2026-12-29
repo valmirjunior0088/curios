@@ -131,7 +131,10 @@ fn a_handle_wrapper_is_built_only_beneath_its_module() {
         };
 
         let written = forged(literal);
-        assert!(written.contains("is private to"), "{written}");
+        assert!(
+            written.contains("private representation\n│  only the module of `"),
+            "{written}"
+        );
         if let Some(module) = module {
             let named = forged(&format!("{module}/of_handle(h)"));
             assert!(named.contains("has no `of_handle`"), "{named}");
