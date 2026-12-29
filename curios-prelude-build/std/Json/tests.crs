@@ -359,7 +359,7 @@ test every_number_a_parser_may_decide_is_read_exactly =>
             "[-1e9999]|[1.5e9999]|[-1.23123e100005]|[1.23123e100005]|1e400|-1e400|",
             "[100000000000000000000]|true|true"]));
 
--- RFC 8259 leaves open what an object means that writes one key twice, so it is refused, at whatever depth it stands and whatever the values are. The refusal names the key as the document's reader has it, and stands past the key where it is written again, before what is under it is read.
+-- RFC 8259 leaves open what an object means that writes one key twice, so it is refused, at whatever depth it stands and whatever the values are. The refusal names the key as the document's reader has it, and stands at the key where it is written again, before what is under it is read.
 test a_key_written_twice_is_refused_where_it_is_written_again =>
     let refusal(input: Str) -> Str =>
         match Json/decode(input)
@@ -371,8 +371,8 @@ test a_key_written_twice_is_refused_where_it_is_written_again =>
             ["{\"a\": 1, \"b\": 2, \"a\": what}", "[{\"b\": {\"\\u0061\": null, \"a\": null}}]",
                 "{\"a\": 1, \"b\": {\"a\": 1}}", "{\"a\": 1, \"A\": 1, \"\": 1}"],
             refusal),
-        ["the key \"a\" is written twice at line 1, column 21",
-            "the key \"a\" is written twice at line 1, column 28", "{\"a\":1,\"b\":{\"a\":1}}",
+        ["the key \"a\" is written twice at line 1, column 18",
+            "the key \"a\" is written twice at line 1, column 25", "{\"a\":1,\"b\":{\"a\":1}}",
             "{\"a\":1,\"A\":1,\"\":1}"]);
 
 -- A comma or a closing bracket left out is told at the character that stands in its place, past the spaces and the lines before it.

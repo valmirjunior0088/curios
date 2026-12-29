@@ -71,6 +71,12 @@ pub def none(@V: Type) -> Members(V) =>
 pub def has(@V: Type, m: Members(V), key: Str) -> Bool =>
     Set/has(m.keys, key);
 
+--- A key no member of `m` stands under.
+pub struct Fresh(@V: Type, m: Members(V)): pub Type {
+    key: Str,
+    @new: Holds(Bool/not(has(m, key))),
+}
+
 --- `m`, and `value` under a key it does not hold.
 pub def add(
     @V: Type,

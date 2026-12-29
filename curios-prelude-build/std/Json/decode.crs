@@ -151,24 +151,34 @@ def elements() -> Parse(Str, Json) =>
 def object() -> Parse(Str, Json) =>
     bracketed('{', '}', Json/object([]), members_after(members/none()));
 
--- The object of the members `read` and those that follow. RFC 8259 leaves open what an object means that writes one key twice, and RFC 7493 forbids it, so the second is refused once it is read.
+-- The object of the members `read` and those that follow. RFC 8259 leaves open what an object means that writes one key twice, and RFC 7493 forbids it, so the second is refused where it is written.
 def members_after(read: members/Members(Json)) -> Parse(Str, Json) =>
     let () = ws()!;
-    let key = raw_str()!;
-    match members/has(read, key)
-    | true => Parse/fail(Fmt/render("the key % is written twice")(Spell/spell(key)))
-    | false =>
-        let val = member_value()!;
-        let held = members/add(read, key, val);
-        let more = Parse/optional(symbol(','))!;
-        match more
-        | some(_) => members_after(held)
-        | none() =>
-            let () = ws()!;
-            let _ = Parse/label(Parse/str/expect('}'), "expected ',' or '}'")!;
-            Parse/pure(Json/object(held.list, @held.once))
-        end
+    let fresh = fresh_key(read)!;
+    let val = member_value()!;
+    let held = members/add(read, fresh.key, val, @fresh.new);
+    let more = Parse/optional(symbol(','))!;
+    match more
+    | some(_) => members_after(held)
+    | none() =>
+        let () = ws()!;
+        let _ = Parse/label(Parse/str/expect('}'), "expected ',' or '}'")!;
+        Parse/pure(Json/object(held.list, @held.once))
     end;
+
+-- Why a key that a member stands under already is refused.
+def written_twice(key: Str) -> Str =>
+    Fmt/render("the key % is written twice")(Spell/spell(key));
+
+-- A key that no member read so far stands under.
+def fresh_key(read: members/Members(Json)) -> Parse(Str, members/Fresh(read)) =>
+    Parse/try_map(
+        raw_str(),
+        (key) =>
+            match members/has(read, key)
+            | true => Result/failure(written_twice(key))
+            | false => Result/success(members/Fresh { key = key })
+            end);
 
 -- What stands under a key just read.
 def member_value() -> Parse(Str, Json) =>
@@ -182,6 +192,6 @@ def document() -> Parse(Str, Json) =>
     let () = Parse/eof()!;
     Parse/pure(parsed);
 
---- The value `source` writes as a whole document, or the refusal that stopped it. An object that writes one key twice is refused just past the second, which RFC 8259 leaves to each parser.
+--- The value `source` writes as a whole document, or the refusal that stopped it. An object that writes one key twice is refused at the second, which RFC 8259 leaves to each parser.
 pub def decode(source: Str) -> Result(Parse/Error, Json) =>
     Parse/run(document(), source);

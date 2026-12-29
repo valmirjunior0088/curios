@@ -412,7 +412,7 @@ A concept states the operations a form or generic code dispatches through. What 
 
 ### A JSON object holds each key once
 
-**Decision.** `Json/Object` holds an object's members in the order they were written, and the fact that no two stand under one key. The compiler checks it where a program writes the keys out; a program that computes them matches on `Json/Object/each_once` and builds the object in the arm that knows it. `Json/decode` refuses an object that writes a key twice, just past the second. JSONTestSuite has a parser read two such documents, and its step names both as refused.
+**Decision.** `Json/Object` holds an object's members in the order they were written, and the fact that no two stand under one key. The compiler checks it where a program writes the keys out; a program that computes them matches on `Json/Object/each_once` and builds the object in the arm that knows it. `Json/decode` refuses an object that writes a key twice, at the second. JSONTestSuite has a parser read two such documents, and its step names both as refused.
 
 **Rationale.**
 
