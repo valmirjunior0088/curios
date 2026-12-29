@@ -67,6 +67,44 @@ fn indexed_field_store_fuses_to_flat_build() {
     assert_eq!(run(source), b"9\n");
 }
 
+/// A field read by position through a function of the program's own settles as one read directly does, and does not where what the function answers is grown.
+#[test]
+fn a_field_read_through_a_function_settles_where_its_answer_is_indexed() {
+    for (read, settles) in [
+        ("List/try_get(items(boxed), 2)", true),
+        ("List/try_get([..items(boxed), taint], 2)", false),
+    ] {
+        let source = format!(
+            r#"
+            use /std/{{Nat, List, Str, Option, Proc}}
+
+            induct Box: Type
+            | pack(items: List(Nat))
+            end
+
+            def items(boxed: Box) -> List(Nat) => match boxed | pack(held) => held end;
+
+            def entry() -> /std/Io({{}}) =>
+                let taint = List/length(Proc/args()!);
+                let pre = [taint + 1, taint + 2];
+                let boxed = Box/pack([..pre, ..pre, taint + 9]);
+                match {read}
+                | some(v) => /std/print(Str/concat(Nat/to_str(v), "\n"))
+                | none() => /std/print("none\n")
+                end;
+            entry()
+            "#
+        );
+
+        assert_eq!(
+            census_settles(&source, "/Box", "pack", "items"),
+            settles,
+            "{read}"
+        );
+        assert_eq!(run(&source), b"1\n", "{read}");
+    }
+}
+
 /// An anonymous tuple's row is shared by every tuple of its width, so the census keys none of its fields: the list in one triple's first field is measured by index, the scalar in another's is never read, and the scalar is stored as it is rather than settled as a list, which would trap, `wasm unreachable`, where the program has an answer.
 #[test]
 fn a_shared_tuple_field_settles_nothing() {

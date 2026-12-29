@@ -2,12 +2,12 @@
 //!
 //! **A shared product schema is no field at all.** Erasure interns one anonymous tuple row per width, `shared`, and every tuple of that arity answers to it whatever its fields hold — so a key over it is the cross-poisoning the paragraph above describes: a `(List, Nat, Nat)` read by index at one site and a `(Nat, Nat, Nat)` stored at another meet at `(schema, 0)`, and a settle inserted on a shared verdict would wrap the scalar and trap. A projection out of a shared row therefore records no read, and a store into one poisons the value stored, as every other place the census cannot follow per type does.
 //!
-//! The census follows exactly three shapes of indirection and no others: a computation-free alias; an argument of a saturated known call, which fares as the receiving parameter fares — without which every read would be poisoned, since the surface reaches `ListGet` through the `/sys/List/get` wrapper and an `Apply` is what a read looks like at this level — and a store back into a constructor or product field, which is safe exactly when that field is safe, because a persistent rebuild reads a field and stores it unchanged into the fresh construction, and poisoning that move would unmark every functional update in the program. The field dependencies resolve by a greatest fixpoint: every field starts safe, a hard poison demotes its field, and demotion propagates to the fields whose reads flow there, so a value escaping the safe system demotes everything on its path. Everything else — a closure call, a return, a scrutinee — poisons outright, because following it would be the interprocedural demand analysis this fact deliberately is not. Recursion is read coinductively: a value revisited during classification is assumed to hold, the same greatest-fixpoint reading. A field is settled only when it is safe *and* at least one of its own reads carries *list* evidence — a `List`-shaped use — so a field the program never reads is never settled for nothing.
+//! The census follows exactly four shapes of indirection and no others: a computation-free alias; the answer of a block, which fares as what takes it fares, the result of the match it is an arm of or of each call of the function it is the body of, where known calls alone name that function, so that a field read through a function of the program's own is read as the field is; an argument of a saturated known call, which fares as the receiving parameter fares — without which every read would be poisoned, since the surface reaches `ListGet` through the `/sys/List/get` wrapper and an `Apply` is what a read looks like at this level — and a store back into a constructor or product field, which is safe exactly when that field is safe, because a persistent rebuild reads a field and stores it unchanged into the fresh construction, and poisoning that move would unmark every functional update in the program. The field dependencies resolve by a greatest fixpoint: every field starts safe, a hard poison demotes its field, and demotion propagates to the fields whose reads flow there, so a value escaping the safe system demotes everything on its path. Everything else — a closure call, a scrutinee, the answer of a function something holds as a value — poisons outright: where the value goes from there is written nowhere. Recursion is read coinductively: a value revisited during classification is assumed to hold, the same greatest-fixpoint reading. A field is settled only when it is safe *and* at least one of its own reads carries *list* evidence — a `List`-shaped use — so a field the program never reads is never settled for nothing.
 //!
 //! **What a field holds is its declaration's to say, never its reads'.** One field may hold a list at one type and bytes at another — a family's at a type parameter, a structure's whose type another of its fields decides — and a read at one of them says nothing of what is stored at the other. So a field is settled only where erasure recorded it as a list off its type (`FieldShape::List`); the reads say whether settling it pays.
 
 use {
-    curios_common::recurse,
+    curios_common::{ArenaId, recurse},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -181,11 +181,23 @@ pub fn sequence_census(module: &curios_anf::Module) -> SequenceFacts {
         }
     }
 
-    // A block result flows into the statement that owns the block, which the census does not connect; a returned or exited value is poisoned like any other escape.
-    for block in module.blocks().iter().flatten() {
-        let curios_anf::Block { terminator, .. } = block;
+    // A block's answer fares as what takes it; one nothing is known to take, and an exit's operands, are poisoned like any other escape.
+    let takers = takers(module);
+    for (index, block) in module.blocks().iter().enumerate() {
+        let Some(curios_anf::Block { terminator, .. }) = block else {
+            continue;
+        };
         match terminator {
-            curios_anf::Terminator::Return(atom) => record(atom, UseKind::Poison),
+            curios_anf::Terminator::Return(atom) => {
+                match takers.get(&curios_anf::BlockId::from_index(index)) {
+                    Some(takers) => {
+                        for &taker in takers {
+                            record(atom, UseKind::Alias(taker));
+                        }
+                    }
+                    None => record(atom, UseKind::Poison),
+                }
+            }
             curios_anf::Terminator::Halt { operands, .. } => {
                 for atom in operands {
                     record(atom, UseKind::Poison);
@@ -248,6 +260,48 @@ pub fn sequence_census(module: &curios_anf::Module) -> SequenceFacts {
         }
     }
     facts
+}
+
+/// The values that take the answer of each block: the result of the statement the block is an arm of, and, of a function's body, the result of each of its calls. A function an operand or an answer names is held as a value, and may be called where nothing says so, so its body is not here.
+fn takers(module: &curios_anf::Module) -> BTreeMap<curios_anf::BlockId, Vec<curios_anf::ValueId>> {
+    let mut takers = BTreeMap::<_, Vec<_>>::new();
+    let mut answered = BTreeMap::<curios_anf::FunctionId, Vec<_>>::new();
+    let mut held = BTreeSet::new();
+    let mut hold = |atoms: Vec<curios_anf::Atom>| {
+        held.extend(atoms.into_iter().filter_map(|atom| match atom {
+            curios_anf::Atom::Function(function) => Some(function),
+            _ => None,
+        }));
+    };
+    for statement in module.statements().iter().flatten() {
+        let curios_anf::Statement::Let { result, rhs } = statement else {
+            continue;
+        };
+        for block in rhs.sub_blocks() {
+            takers.entry(block).or_default().push(*result);
+        }
+        match rhs {
+            curios_anf::Rhs::Apply {
+                callee: curios_anf::Atom::Function(function),
+                arguments,
+            } => {
+                answered.entry(*function).or_default().push(*result);
+                hold(arguments.clone());
+            }
+            rhs => hold(rhs.operands()),
+        }
+    }
+    for block in module.blocks().iter().flatten() {
+        hold(block.terminator.atoms());
+    }
+    for (function, results) in answered {
+        if !held.contains(&function) {
+            let body = module.function(function).expect("live function").body;
+            takers.entry(body).or_default().extend(results);
+        }
+    }
+
+    takers
 }
 
 /// The shape erasure recorded of the field `key` names, which a linked module holds for every field it reads.
