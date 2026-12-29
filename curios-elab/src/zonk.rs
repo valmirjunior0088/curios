@@ -8,7 +8,7 @@ use {
         reduce_with, reduces_to_false, settle_qualities, slot_of, states_a_told_fact,
         suggest_candidates, written,
     },
-    crate::{Refusal, Reported},
+    crate::{Refusal, Reported, RuledOut},
     curios_common::recurse,
     curios_core::{
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Entrypoint,
@@ -306,9 +306,10 @@ impl<'a> Zonk<'a> {
                     ),
                     false => Error::uninferred_implicit(slot, bound),
                 };
+                // Under one alternative of several the reason is that one's, which this report does not name, and says nothing of the arm.
                 let unsolved = match dead {
-                    Some(dead) => unsolved.in_dead_arm(dead),
-                    None => unsolved,
+                    Some((RuledOut::ARM, dead)) => unsolved.in_dead_arm(RuledOut::ARM, dead),
+                    _ => unsolved,
                 };
                 let unsolved = match entry.ran_out() {
                     true => unsolved.ran_out(),

@@ -26,11 +26,11 @@ use {
     },
     crate::{
         BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, Noted, OpenedBy,
-        ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
-        WrittenLiteral, check, entail, entail_again, entail_within, equal_in_its_arm, expect,
-        expect_as, literal_carriers, locals_outside_spines, overturned, quality_of, read_by_value,
-        reduce_with, stuck_on_metavar, tuple_literal, undetermined_type, written_place,
-        zonk_solved_term_metas,
+        ParkedWork, Passed, PatternShape, Resolved, RuledOut, TupleLiteral, TypedUse, Uncomputed,
+        Unreached, WrittenLiteral, check, entail, entail_again, entail_within, equal_in_its_arm,
+        expect, expect_as, literal_carriers, locals_outside_spines, overturned, quality_of,
+        read_by_value, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type,
+        written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -1217,17 +1217,25 @@ impl<'m> Compiler<'m> {
         self.rows[row]
     }
 
-    /// Whether the row at `row` is one of several alternatives of its arm.
-    fn is_one_of_several(&self, row: usize) -> bool {
-        self.matrix.arms[self.arm_of[row]].alternatives.len() > 1
-    }
-
-    /// `error`, raised where the row at `row` was typed, naming the alternative it is where its arm writes more than one.
-    fn in_alternative(&self, context: &Context, row: usize, error: Error) -> Error {
-        match self.is_one_of_several(row) {
-            true => error.in_alternative(self.written(context, row)),
-            false => error,
+    /// What `read` answers of the body of the row at `row`: where the row is one of several alternatives of its arm, in a frame that says so, and an error of it naming the alternative.
+    fn typed_for<T>(
+        &mut self,
+        context: &mut Context,
+        row: usize,
+        read: impl FnOnce(&mut Self, &mut Context) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        if self.matrix.arms[self.arm_of[row]].alternatives.len() <= 1 {
+            return read(self, context);
         }
+        let entered = self.held.clone();
+
+        context
+            .with_frame(|context| {
+                context.open_one_of_several(&entered);
+
+                read(self, context)
+            })
+            .map_err(|error| error.in_alternative(self.written(context, row)))
     }
 
     /// The row at `row` with nothing of it read: its whole pattern over the scrutinee.
@@ -1992,12 +2000,10 @@ impl<'m> Compiler<'m> {
             && fallthrough.row == row
         {
             let body = self.unfailing(context, row, &fallthrough.pattern)?;
-            let several = self.is_one_of_several(row);
 
-            return typed_apart(context, several, |context| {
+            return self.typed_for(context, row, |_, context| {
                 elaborate(context, &body, at.mode())
-            })
-            .map_err(|error| self.in_alternative(context, row, error));
+            });
         }
 
         match stray {
@@ -2009,12 +2015,10 @@ impl<'m> Compiler<'m> {
                 }
                 self.watch_lone(context, row, &at);
                 let leaf = self.body_of(context, line);
-                let several = self.is_one_of_several(row);
 
-                typed_apart(context, several, |context| {
+                self.typed_for(context, row, |_, context| {
                     elaborate(context, &leaf, at.mode())
                 })
-                .map_err(|error| self.in_alternative(context, row, error))
             }
             Some((expected, outermost)) => Ok((
                 self.walked(context, row, &outermost)?.at(&line.cases, None),
@@ -2167,11 +2171,9 @@ impl<'m> Compiler<'m> {
                 .at(&line.cases, Some(failure)),
             None => {
                 let (failed, chain) = self.failing(context, line);
-                let several = self.is_one_of_several(row);
-                let body = typed_apart(context, several, |context| {
+                let body = self.typed_for(context, row, |_, context| {
                     Self::in_place(context, &failed, &chain, &type_)
-                })
-                .map_err(|error| self.in_alternative(context, row, error))?;
+                })?;
 
                 body.substitute(&[(failed, failure)])
             }
@@ -2217,10 +2219,7 @@ impl<'m> Compiler<'m> {
         if let Some(walked) = &self.walks[row] {
             return Ok(Rc::clone(walked));
         }
-        let walked = Rc::new(
-            self.walk(context, row, outermost)
-                .map_err(|error| self.in_alternative(context, row, error))?,
-        );
+        let walked = Rc::new(self.walk(context, row, outermost)?);
         self.walks[row] = Some(Rc::clone(&walked));
 
         Ok(walked)
@@ -3548,12 +3547,70 @@ impl<'m> Compiler<'m> {
         let held = self.held.clone();
         let line = self.line(row);
         let columns = vec![self.matrix.head.clone()];
-        let several = self.is_one_of_several(row);
 
         context.standing_on(&held, |context| {
-            typed_apart(context, several, |context| {
-                self.alone_over(context, outermost, columns, line, None)
-            })
+            self.alone_over(context, outermost, columns, line, None)
+        })
+    }
+
+    /// The end of a row's own walk, `line` with every column read: its body, under the cases it stated ([`Compiler::alone_over`]).
+    fn alone_at_its_end(
+        &mut self,
+        context: &mut Context,
+        outermost: &Rc<Outermost<'m>>,
+        line: Line<'m>,
+        stated: Option<Expectation>,
+    ) -> Result<Walked, Error> {
+        // A row that states no case at all is read as the row that cannot fail is: against the type the match stands at.
+        let expected = stated.unwrap_or_else(|| self.mode.at(outermost.stands.clone()));
+        let mut binders = line.cases.clone();
+        // A condition alone is split on here, the row's body its true case, and each leaf the row reaches supplies the false one, read where the condition fails ([`Compiler::guarded`]).
+        if line.guarded
+            && let [LoweredGuard::Holds(condition)] = self.row(line.row).guards()
+        {
+            let condition = Self::opened_at(condition, &line);
+            let scrutinee = Scrutinee::read(context, &condition)?;
+            let goal = Lowered::hole(context.mint_metavar());
+            let mode = Mode::Check(expected);
+            let leaf = self.body_of(context, line);
+            let failed = context.fresh(None);
+            binders.push(failed);
+
+            return context.awaiting(|context| {
+                let split = BoolSplit::resolve(context, scrutinee, &goal, &mode)?;
+                let taken = split.arm(context, true, |context, expected| {
+                    let mode = Mode::Check(self.mode.at(expected));
+                    elaborate(context, &leaf, mode).map(|(body, _)| body)
+                })?;
+                let failure = Term::free_var(&failed);
+                let (body, _) = split.rebuild(Some(failure), Some(taken.clone()));
+
+                Ok(Walked {
+                    binders,
+                    body,
+                    split: Some((split, taken)),
+                })
+            });
+        }
+        // A row with any other guards is read over a binder of what its failures take, which each leaf it reaches supplies.
+        if line.guarded {
+            let (failed, chain) = self.failing(context, line);
+            let body = Self::in_place(context, &failed, &chain, &expected.type_)?;
+            binders.push(failed);
+
+            return Ok(Walked {
+                binders,
+                body,
+                split: None,
+            });
+        }
+        let leaf = self.body_of(context, line);
+        let (body, _) = elaborate(context, &leaf, Mode::Check(expected))?;
+
+        Ok(Walked {
+            binders,
+            body,
+            split: None,
         })
     }
 
@@ -3567,56 +3624,8 @@ impl<'m> Compiler<'m> {
         stated: Option<Expectation>,
     ) -> Result<Walked, Error> {
         if columns.is_empty() {
-            // A row that states no case at all is read as the row that cannot fail is: against the type the match stands at.
-            let expected = stated.unwrap_or_else(|| self.mode.at(outermost.stands.clone()));
-            let mut binders = line.cases.clone();
-            // A condition alone is split on here, the row's body its true case, and each leaf the row reaches supplies the false one, read where the condition fails ([`Compiler::guarded`]).
-            if line.guarded
-                && let [LoweredGuard::Holds(condition)] = self.row(line.row).guards()
-            {
-                let condition = Self::opened_at(condition, &line);
-                let scrutinee = Scrutinee::read(context, &condition)?;
-                let goal = Lowered::hole(context.mint_metavar());
-                let mode = Mode::Check(expected);
-                let leaf = self.body_of(context, line);
-                let failed = context.fresh(None);
-                binders.push(failed);
-
-                return context.awaiting(|context| {
-                    let split = BoolSplit::resolve(context, scrutinee, &goal, &mode)?;
-                    let taken = split.arm(context, true, |context, expected| {
-                        let mode = Mode::Check(self.mode.at(expected));
-                        elaborate(context, &leaf, mode).map(|(body, _)| body)
-                    })?;
-                    let failure = Term::free_var(&failed);
-                    let (body, _) = split.rebuild(Some(failure), Some(taken.clone()));
-
-                    Ok(Walked {
-                        binders,
-                        body,
-                        split: Some((split, taken)),
-                    })
-                });
-            }
-            // A row with any other guards is read over a binder of what its failures take, which each leaf it reaches supplies.
-            if line.guarded {
-                let (failed, chain) = self.failing(context, line);
-                let body = Self::in_place(context, &failed, &chain, &expected.type_)?;
-                binders.push(failed);
-
-                return Ok(Walked {
-                    binders,
-                    body,
-                    split: None,
-                });
-            }
-            let leaf = self.body_of(context, line);
-            let (body, _) = elaborate(context, &leaf, Mode::Check(expected))?;
-
-            return Ok(Walked {
-                binders,
-                body,
-                split: None,
+            return self.typed_for(context, line.row, |compiler, context| {
+                compiler.alone_at_its_end(context, outermost, line, stated)
             });
         }
 
@@ -4398,33 +4407,17 @@ fn payload_cells<'m>(
         .collect())
 }
 
-/// What `read` answers of a row's body, in a frame that says so where the row is one of `several` alternatives of its arm.
-fn typed_apart<T>(
-    context: &mut Context,
-    several: bool,
-    read: impl FnOnce(&mut Context) -> Result<T, Error>,
-) -> Result<T, Error> {
-    match several {
-        true => context.with_frame(|context| {
-            context.open_one_of_several();
-
-            read(context)
-        }),
-        false => read(context),
-    }
-}
-
 /// Whether the facts of the innermost arm a reader wrote among `frames`, which the right side of an operator is none, are shown to refute one another, so that a match without the arm asks for none: the question a leaf no arm reaches asks ([`Compiler::unreached`]), put where the arm stands, so nothing that a function within it takes is a fact of it. `None` where the search was cut short, and no where there is no arm among them. A budget spent asking is handed up, and nothing else is.
 ///
-/// **Nothing is shown of an arm by one alternative of several.** The body is typed for each apart, so what the facts refute under one leaves the others to be taken.
+/// **Nothing is shown of an arm by one alternative of several.** A body is typed for each apart, so what the facts refute under one leaves the others to be taken: neither an arm in such a body nor a case of the alternative is asked of.
 pub fn refuted_arm(context: &mut Context, frames: &HeldFrames) -> Result<Option<bool>, Error> {
-    if frames.is_one_of_several() {
-        return Ok(Some(false));
-    }
     let written = |(arm, ..): &(HeldFrames, Term, Term)| arm.right_side_of().is_none();
     let Some((arm, ..)) = frames.arms().into_iter().find(written) else {
         return Ok(Some(false));
     };
+    if frames.ruled_out(&arm) != RuledOut::ARM {
+        return Ok(Some(false));
+    }
 
     let asked = context.standing_alone_on(&arm, |context| {
         context.asking(|context| {

@@ -12,7 +12,9 @@ use {
         RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unread,
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
-    crate::{Again, Answer, Conclusion, Held, OpenedBy, Origin, Refusal, Stopped, Valued},
+    crate::{
+        Again, Answer, Conclusion, Held, OpenedBy, Origin, Refusal, RuledOut, Stopped, Valued,
+    },
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -260,7 +262,7 @@ fn spent_on_said(said: &mut Said, matched: Option<&Reported>, spelling: &Rc<Spel
 const REPORT_RAN_OUT: &str = "this report ran out of its budget, and may leave something out";
 
 /// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. What rules it out by itself also says what to write instead ([`without_the_arm`]). The right side of a `&&` or a `||` is told as that, and its left side as what says so.
-pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
+fn dead_arm_note(said: &mut Said, told: RuledOut, dead: &DeadArm, spelling: &Rc<Spelling>) {
     match dead {
         DeadArm::Guard {
             arm: Whose::RightSide { op, .. },
@@ -273,7 +275,10 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
             "the right side of `{}` is never read",
             op.symbol()
         )),
-        _ => said.stating("this arm is never taken"),
+        _ => said.stating(match told.alternative {
+            true => "no value takes this alternative",
+            false => "this arm is never taken",
+        }),
     }
     match dead {
         DeadArm::Guard {
@@ -292,7 +297,7 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                 Code(guard.spelled(spelling)),
                 Code(case.spelled(spelling)),
             ));
-            without_the_arm(said, *arm, called, spelling);
+            without_the_arm(said, told, *arm, called, spelling);
         }
         DeadArm::Written {
             arm,
@@ -315,11 +320,11 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                     format_args!("in it the scrutinee {scrutinee} is never {asked}"),
                 ),
             }
-            without_the_arm(said, *arm, called, spelling);
+            without_the_arm(said, told, *arm, called, spelling);
         }
         DeadArm::Facts => {
             said.stating("no value meets every fact it stands under");
-            said.stating("the arm may be left out");
+            left_out(said, told);
         }
         DeadArm::Indices { case, scrutinee } => {
             said.stating(format_args!(
@@ -327,18 +332,36 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                 Code(case.spelled(spelling)),
                 Code(scrutinee.spelled(spelling)),
             ));
-            said.stating("the arm may be left out");
+            left_out(said, told);
         }
     }
 }
 
+/// That what no value takes may be left out, where that is so whatever alternative of an arm around it is taken.
+fn left_out(said: &mut Said, told: RuledOut) {
+    match told {
+        RuledOut {
+            under_one: true, ..
+        } => {}
+        RuledOut {
+            alternative: true, ..
+        } => said.stating("the alternative may be left out"),
+        RuledOut { .. } => said.stating("the arm may be left out"),
+    }
+}
+
 /// What may be written in place of an arm that is never taken: the match without it, or, where its own scrutinee holds what a call computes, `called`, a `let` of that and no match, since a match without the arm is refused there. Nothing of an arm that the guards around it rule out only by contradicting one another, which its own match asks for, and nothing of the right side of an operator, which is no arm to leave out.
-fn without_the_arm(said: &mut Said, arm: Whose, called: &[Reported], spelling: &Rc<Spelling>) {
+fn without_the_arm(
+    said: &mut Said,
+    told: RuledOut,
+    arm: Whose,
+    called: &[Reported],
+    spelling: &Rc<Spelling>,
+) {
     match (arm, called) {
         (Whose::Around { excuses: false } | Whose::RightSide { .. }, _) => {}
-        (Whose::Own, []) | (Whose::Around { excuses: true }, _) => {
-            said.stating("the arm may be left out")
-        }
+        _ if told.under_one => {}
+        (Whose::Own, []) | (Whose::Around { excuses: true }, _) => left_out(said, told),
         (Whose::Own, called) => {
             let called = called
                 .iter()
@@ -357,7 +380,7 @@ pub fn arms_note(said: &mut Said, arms: &[EnclosingArm], spelling: &Rc<Spelling>
     let mut explained = false;
     for arm in arms {
         match arm {
-            EnclosingArm::Dead(dead) => dead_arm_note(said, dead, spelling),
+            EnclosingArm::Dead(told, dead) => dead_arm_note(said, *told, dead, spelling),
             EnclosingArm::Alternative(written) => {
                 said.stating(format_args!("under the alternative `{written}`"));
                 if !explained {

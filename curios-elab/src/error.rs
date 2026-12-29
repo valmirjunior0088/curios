@@ -7,7 +7,7 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Stopped,
+        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, RuledOut, Stopped,
         ToldConditions, bound_shown, evaluated_for_reader, goal_shown, made_by_own, reduce_by_name,
         refuted_arm, written,
     },
@@ -140,8 +140,8 @@ impl Parted {
 /// An arm around an error, as the report on the error tells it: what [`Error::InArms`] holds of each.
 #[derive(Clone, Debug)]
 pub enum EnclosingArm {
-    /// An arm that is never taken, with the reason. What the arm rests on fails there: a proof resting on its guard, no checker recording an equation under a spelling that names neither a local nor a recursion not shown to end, and a fact read off an index its scrutinee does not have, a case whose indices clash being checked with none solved.
-    Dead(DeadArm),
+    /// An arm that is never taken, or one alternative of it, with the reason. What the arm rests on fails there: a proof resting on its guard, no checker recording an equation under a spelling that names neither a local nor a recursion not shown to end, and a fact read off an index its scrutinee does not have, a case whose indices clash being checked with none solved.
+    Dead(RuledOut, DeadArm),
     /// An arm of several alternatives, whose body is typed once for each, under that one's cases: the alternative the error was raised under, as it is written, which a reader of the body alone could not tell.
     Alternative(String),
 }
@@ -150,7 +150,7 @@ impl EnclosingArm {
     /// The terms the report shows of it.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
         let dead = match self {
-            Self::Dead(dead) => Some(dead),
+            Self::Dead(_, dead) => Some(dead),
             Self::Alternative(_) => None,
         };
 
@@ -160,7 +160,7 @@ impl EnclosingArm {
     /// [`EnclosingArm::terms`], to be written over.
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let dead = match self {
-            Self::Dead(dead) => Some(dead),
+            Self::Dead(_, dead) => Some(dead),
             Self::Alternative(_) => None,
         };
 
@@ -3833,9 +3833,19 @@ impl Error {
         }
     }
 
+    /// What a reason that no value takes `arm` is told of with this error, by the frames it was raised on, or by the arm's own where it recorded none. `None` where it stands in no such arm.
+    pub fn told_of(&self, arm: &HeldFrames) -> Option<RuledOut> {
+        let frames = self
+            .reader_scope()
+            .and_then(|scope| scope.frames.as_ref())
+            .unwrap_or(arm);
+
+        frames.stand_in(arm).then(|| frames.ruled_out(arm))
+    }
+
     /// Say that the arm this error arose in is dead, for `dead`: a reason known where the arm opens, as its indices' clash is, or one a guard gives, found once an error is raised or a bound given up.
-    pub fn in_dead_arm(self, dead: &DeadArm) -> Self {
-        self.under_arm(EnclosingArm::Dead(dead.clone()))
+    pub fn in_dead_arm(self, told: RuledOut, dead: &DeadArm) -> Self {
+        self.under_arm(EnclosingArm::Dead(told, dead.clone()))
     }
 
     /// Say that this error was raised under `arm`, outside every arm it names already.
@@ -3889,7 +3899,7 @@ impl Error {
         arms.retain(|arm| {
             !matches!(
                 arm,
-                EnclosingArm::Dead(DeadArm::Guard { .. } | DeadArm::Written { .. })
+                EnclosingArm::Dead(_, DeadArm::Guard { .. } | DeadArm::Written { .. })
             )
         });
 
@@ -3933,7 +3943,7 @@ impl Error {
     fn names_dead_arm(&self) -> bool {
         let named = match self {
             Self::InArms { arms, .. } => {
-                arms.iter().any(|arm| matches!(arm, EnclosingArm::Dead(_)))
+                arms.iter().any(|arm| matches!(arm, EnclosingArm::Dead(..)))
             }
             _ => false,
         };
@@ -4159,7 +4169,7 @@ impl Error {
             false => context.reporting(|context| refuted_arm(context, &frames)),
         };
         let mut error = match dead {
-            Ok(Some(true)) => error.in_dead_arm(&DeadArm::Facts),
+            Ok(Some(true)) => error.in_dead_arm(RuledOut::ARM, &DeadArm::Facts),
             Ok(Some(false)) => error,
             // A search cut short, or a budget spent, which is the one error handed up. An error that is a budget's has said already that it may leave something out.
             Ok(None) | Err(_) if error.is_exhausted() => error,

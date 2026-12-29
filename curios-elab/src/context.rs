@@ -29,8 +29,8 @@ use declared::*;
 mod frame;
 use frame::*;
 pub use frame::{
-    EntryName, Height, HeldFrames, KeyHead, Passed, Probes, ScrutineeEntry, Settled, SpelledAgain,
-    Stuck,
+    EntryName, Height, HeldFrames, KeyHead, Passed, Probes, RuledOut, ScrutineeEntry, Settled,
+    SpelledAgain, Stuck,
 };
 
 mod holding;

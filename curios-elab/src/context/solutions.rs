@@ -5,7 +5,7 @@
 //! **Which term awaits a metavariable is kept here, and written at three doors.** A term that reads its parts against types holding metavariables awaits them until it has read them all ([`Solutions::enter_awaiting`]): a metavariable is awaited from its birth by the term being read, and the relation moves only where a link is made — a committed solution holds what it mentions to what it solves, a parked problem holds together what it watches ([`Solutions::birth`], [`Solutions::solve`], [`Solutions::park`]). What links hold together is a class ([`Held`]), joined where the link is made and awaited whole by the outermost standing term that awaited any of it, so a chain of links holds its ends: a numeral under two calls waits for the outer one, which no one link says of it. A term that has completed awaits nothing, which a reader sees without a pass: the record stays and the term no longer stands. So whether a choice may still be informed by what encloses it is read off the metavariable's class, and no pass over the store answers it.
 
 use {
-    super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines, Met, Sought},
+    super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines, Met, RuledOut, Sought},
     crate::{
         DeadArm, Expectation, Problem, QualityMark, Refusal, TupleLiteral, Unreached, tuple_literal,
     },
@@ -46,7 +46,7 @@ pub struct MetaEntry {
     /// Why the procedure that proves a bound from the facts in scope proved nothing, the last time it was asked: the facts it considered and what its search concluded, which the unsolved report states beside the bound and cannot ask for itself.
     refusal: Option<Rc<Refusal>>,
     /// Why the arm the metavariable was born in is never taken, where a guard says so: found where the bound it stands for was given up, since the report of the bound is made once the arm has closed, by a walk that cannot reduce a guard. An arm its scrutinee's indices rule out is the frames' to say ([`HeldFrames::dead_arm`]).
-    dead_arm: Option<Rc<DeadArm>>,
+    dead_arm: Option<(RuledOut, Rc<DeadArm>)>,
     /// Whether that was not found out, the last time it was asked, for the budget it was asked on: the report of the bound says so ([`Error::ran_out`](crate::Error)).
     ran_out: bool,
     /// What the leaf no arm reaches says of itself, where the metavariable is the proof of `False` that leaf waits behind: an unsolved one is reported as the case's refusal, never as an omitted argument.
@@ -100,8 +100,8 @@ impl MetaEntry {
         self.refusal.as_deref()
     }
 
-    pub fn dead_arm(&self) -> Option<&Rc<DeadArm>> {
-        self.dead_arm.as_ref()
+    pub fn dead_arm(&self) -> Option<(RuledOut, &Rc<DeadArm>)> {
+        self.dead_arm.as_ref().map(|(told, dead)| (*told, dead))
     }
 
     pub fn ran_out(&self) -> bool {
@@ -1238,9 +1238,9 @@ impl Solutions {
     }
 
     /// Record why the arm `id` was born in is never taken, for the report the hole becomes.
-    pub fn note_dead_arm(&mut self, id: MetavarId, dead: DeadArm) {
+    pub fn note_dead_arm(&mut self, id: MetavarId, told: RuledOut, dead: DeadArm) {
         if let Some(Some(entry)) = self.entries.get_mut(id.0) {
-            entry.dead_arm = Some(Rc::new(dead));
+            entry.dead_arm = Some((told, Rc::new(dead)));
             entry.ran_out = false;
         }
     }

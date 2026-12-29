@@ -2,7 +2,7 @@ use {
     super::{Fill, Misaligned, align, check_part, method_call},
     crate::{
         BoundAt, Context, DEAD_ARM_ALLOWANCE, DeadArm, Entailed, Error, Expectation, FunctionTyped,
-        HeldFrames, Mode, ParkedWork, Trivial, TypedUse, UnsortedSlot, ask_witness_goal,
+        HeldFrames, Mode, ParkedWork, RuledOut, Trivial, TypedUse, UnsortedSlot, ask_witness_goal,
         attempt_witness_goal, callee, check_is_sort, contradicted_guard, elaborate, entail,
         entail_law, entail_within, expect_elaborated, is_proof_of, is_prop, overruled_guard,
         pending, quality_of, reduce_with, refuted_guard, resolved_for_display, stuck_on_metavar,
@@ -419,19 +419,22 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
 
     let frames = entry.frames().clone();
     match dead_guard(context, &frames) {
-        Ok(Some(dead)) => context.note_dead_arm(slot, dead),
+        Ok(Some((told, dead))) => context.note_dead_arm(slot, told, dead),
         Ok(None) => {}
         Err(_spent) => context.note_ran_out(slot),
     }
 }
 
-/// Why the arm a bound given up under `frames` was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first. Whether its own guard is always another case is asked on the frames beneath the arm ([`refuted_guard`]): the arm restates every equation around it in its own frame, so with that frame withheld none would answer. Whether it contradicts a guard around it is asked on the frames as far as its own ([`contradicted_guard`]). Where no arm says so, whether the guards contradict one another is asked once, on all the frames the slot was born under ([`overruled_guard`]). Each is asked as if no other frame stood ([`Context::standing_alone_on`]), since a guard set aside stands as it is spelled and computes to nothing. The first question that spends its allowance ends the search.
-fn dead_guard(context: &mut Context, frames: &HeldFrames) -> Result<Option<DeadArm>, Error> {
+/// Why the arm a bound given up under `frames` was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first. Whether its own guard is always another case is asked on the frames beneath the arm ([`refuted_guard`]): the arm restates every equation around it in its own frame, so with that frame withheld none would answer. Whether it contradicts a guard around it is asked on the frames as far as its own ([`contradicted_guard`]). Where no arm says so, whether the guards contradict one another is asked once, on all the frames the slot was born under ([`overruled_guard`]). Each is asked as if no other frame stood ([`Context::standing_alone_on`]), since a guard set aside stands as it is spelled and computes to nothing. The first question that spends its allowance ends the search. The reason comes with what it is told of there.
+fn dead_guard(
+    context: &mut Context,
+    frames: &HeldFrames,
+) -> Result<Option<(RuledOut, DeadArm)>, Error> {
     let arms = frames.arms();
     let Some((innermost, ..)) = arms.first() else {
         return Ok(None);
     };
-    let innermost = innermost.right_side_of();
+    let (told, side) = (frames.ruled_out(innermost), innermost.right_side_of());
     for (arm, guard, case) in arms {
         let dead = context.aside(DEAD_ARM_ALLOWANCE, |context| {
             let own = context.standing_alone_on(&arm.outside(), |context| {
@@ -445,14 +448,17 @@ fn dead_guard(context: &mut Context, frames: &HeldFrames) -> Result<Option<DeadA
             }
         })?;
         if let Some(dead) = dead {
-            return Ok(Some(dead.told_after(arm.right_side_of())));
+            return Ok(Some((
+                frames.ruled_out(&arm),
+                dead.told_after(arm.right_side_of()),
+            )));
         }
     }
     let dead = context.aside(DEAD_ARM_ALLOWANCE, |context| {
         context.standing_alone_on(frames, overruled_guard)
     })?;
 
-    Ok(dead.map(|dead| dead.told_after(innermost)))
+    Ok(dead.map(|dead| (told, dead.told_after(side))))
 }
 
 /// Retry a parked discharge standing on the frames it was parked under ([`attempt_discharge`]), parking it again while it still waits.

@@ -330,8 +330,8 @@ impl<'s> Context<'s> {
     }
 
     /// [`Frames::open_one_of_several`](super::Frames::open_one_of_several).
-    pub(crate) fn open_one_of_several(&mut self) {
-        self.typing.frames.open_one_of_several();
+    pub(crate) fn open_one_of_several(&mut self, entered: &HeldFrames) {
+        self.typing.frames.open_one_of_several(entered);
     }
 
     /// [`Frames::open_above_a_match`](super::Frames::open_above_a_match).

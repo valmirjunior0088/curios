@@ -4,7 +4,7 @@
 mod test_support;
 
 use {
-    super::{MetaKind, SharedSpine},
+    super::{MetaKind, RuledOut, SharedSpine},
     crate::{
         BirthMark, BirthTelescope, Context, DeadArm, DomainScope, GoalObligation, HeldFrames,
         MetaEntry, Provenance, Question, Refusal, Restriction, Scoped, SolutionMark, Unreached,
@@ -297,8 +297,11 @@ impl<'s> Context<'s> {
     }
 
     /// [`Solutions::note_dead_arm`](super::Solutions::note_dead_arm).
-    pub(crate) fn note_dead_arm(&mut self, id: MetavarId, dead: DeadArm) {
-        self.underway.attempt.solutions.note_dead_arm(id, dead);
+    pub(crate) fn note_dead_arm(&mut self, id: MetavarId, told: RuledOut, dead: DeadArm) {
+        self.underway
+            .attempt
+            .solutions
+            .note_dead_arm(id, told, dead);
     }
 
     /// [`Solutions::note_ran_out`](super::Solutions::note_ran_out).

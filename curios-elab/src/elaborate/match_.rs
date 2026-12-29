@@ -876,7 +876,7 @@ fn at_parts(body: &Term, labels: &[Free], parts: &[Term]) -> Term {
     Scope::close(Many(labels.len()), &labels, body.clone()).open(&parts)
 }
 
-/// The arm at `value` of a match on `head`, in a frame of its own: `body` opens it and answers it, and says in the reason it is handed where the scrutinee's indices rule the arm out. An error is reported as one in a dead arm where something says the arm is never taken, and as one whose report ran out where asking spent its allowance. The arm's own guard is asked once the frame has closed, since the arm's equation answers for the guard inside it ([`refuted_guard`]); a guard around the arm is asked before, since what contradicts that one is what the arm solved ([`contradicted_guard`]).
+/// The arm at `value` of a match on `head`, in a frame of its own: `body` opens it and answers it, and says in the reason it is handed where the scrutinee's indices rule the arm out. An error is reported as one in a dead arm where something says the arm is never taken, and as one whose report ran out where asking spent its allowance. One that stands on other frames than the arm's is no error of the arm: a row reached at several cases is typed by a walk of its own, and its refusal leaves through the first of them. The arm's own guard is asked once the frame has closed, since the arm's equation answers for the guard inside it ([`refuted_guard`]); a guard around the arm is asked before, since what contradicts that one is what the arm solved ([`contradicted_guard`]).
 fn in_arm<R>(
     context: &mut Context,
     head: &Term,
@@ -885,19 +885,26 @@ fn in_arm<R>(
 ) -> Result<R, Error> {
     let mut ruled_out = None;
     let mut around = Ok(None);
+    let mut told = None;
     let answered = context.with_frame(|context| {
         let answered = body(context, &mut ruled_out);
-        if answered.is_err() && ruled_out.is_none() {
+        if let Err(error) = &answered {
             let arm = context.hold_frames();
-            around = context.aside(DEAD_ARM_ALLOWANCE, |context| {
-                contradicted_guard(context, &arm)
-            });
+            told = error.told_of(&arm);
+            if told.is_some() && ruled_out.is_none() {
+                around = context.aside(DEAD_ARM_ALLOWANCE, |context| {
+                    contradicted_guard(context, &arm)
+                });
+            }
         }
 
         answered
     });
 
     answered.map_err(|error| {
+        let Some(told) = told else {
+            return error;
+        };
         let dead = match ruled_out {
             Some(dead) => Ok(Some(dead)),
             None => around.and_then(|around| {
@@ -909,7 +916,7 @@ fn in_arm<R>(
             }),
         };
         match dead {
-            Ok(Some(dead)) => error.in_dead_arm(&dead),
+            Ok(Some(dead)) => error.in_dead_arm(told, &dead),
             Ok(None) => error,
             // An error that names a guard too long to compute has said already that the budget is why it may leave something out.
             Err(_spent) if error.is_exhausted() => error,

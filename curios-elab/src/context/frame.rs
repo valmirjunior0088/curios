@@ -25,7 +25,7 @@ use {
     std::{
         cell::RefCell,
         collections::{BTreeSet, HashMap, HashSet},
-        fmt,
+        fmt, iter,
         rc::Rc,
     },
 };
@@ -676,6 +676,33 @@ pub enum Stating {
     Representation,
 }
 
+/// What a reason that no value takes an arm is told of, as the refusal it is told with stands ([`HeldFrames::ruled_out`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuledOut {
+    /// Whether it is one alternative of several, the arm being a case that alternative is at, and not the arm its reader wrote.
+    pub alternative: bool,
+    /// Whether it stands in a body typed for one alternative of an arm around it: under another a value may take it, so nothing is said of leaving it out.
+    pub under_one: bool,
+}
+
+impl RuledOut {
+    /// The arm its reader wrote, whatever is matched.
+    pub const ARM: Self = Self {
+        alternative: false,
+        under_one: false,
+    };
+}
+
+/// Where the body of an arm of several alternatives is typed for one of them, which is under that one's cases: what the facts say there they say of that alternative, and not of the arm its reader wrote.
+struct OneOfSeveral {
+    /// The depth of the frames its match was entered over: the arms past it and beneath the body are the alternative's cases.
+    entered: usize,
+    /// The depth of the frame the body is typed in.
+    body: usize,
+    /// The one the match itself stands under, where it stands in the body of another.
+    around: Option<Rc<OneOfSeveral>>,
+}
+
 /// One frame: what the scope it was entered for adds, and the scope through it. See the module documentation.
 #[derive(Clone)]
 pub struct Frame {
@@ -762,12 +789,12 @@ pub struct Frame {
     ///
     /// **It rests on the variables refined, and not on the equations.** The filter reads with every equation withheld, so a frame inside that registers one alone changes nothing it reads, and the variables this frame and the frames beneath refine hold still until this one refines another, which forgets what is kept here. A frame inside that refines a variable is the innermost in its turn and keeps its own. Like a settlement's, it answers only while the deepest frame it read stands and its footing does, and the frame's copies share it.
     filter_windows: Rc<RefCell<[Option<KeptWindow>; 2]>>,
-    /// Why the innermost arm through this frame is never taken, where it is an arm its scrutinee's indices rule out. The reason is known where the arm opens, and an implicit bound nothing discharges under it is reported once the arm has closed, so it is kept here for the metavariable born there to read ([`HeldFrames::dead_arm`]).
-    dead_arm: Option<Rc<DeadArm>>,
+    /// Why the innermost arm through this frame is never taken, where it is an arm its scrutinee's indices rule out. The reason is known where the arm opens, and an implicit bound nothing discharges under it is reported once the arm has closed, so it is kept here for the metavariable born there to read ([`HeldFrames::dead_arm`]), beside the depth of that arm's frame.
+    dead_arm: Option<(usize, Rc<DeadArm>)>,
     /// Whether this frame or one beneath is an arm that holds the value matched to a case at another type than the value's own, an index equation being left standing: `cons(k, _)`, a `Vect(k + 1)`, for `v : Vect(List/length(xs))`. A term that names the value may then be none once the case is read in its place, as the certifier reads it, so what is built on such a term asks there first.
     case_apart: bool,
-    /// Whether this frame or one beneath is where one alternative of an arm of several is typed, under that one's cases: what the facts say there they say of that alternative, and not of the arm its reader wrote.
-    one_of_several: bool,
+    /// The alternatives this frame and those beneath are typed for, innermost first.
+    alternatives: Option<Rc<OneOfSeveral>>,
     /// The frames outside the outermost right side of a `&&` or a `||` this frame stands in, where it stands in one: those a bound asked here is asked on first, where no left side says anything.
     outside_right_sides: Option<HeldFrames>,
     /// The operator the frame is the right side of, where it is one's: the arm it is, its reader wrote none of, and a report tells it by the operator.
@@ -830,7 +857,7 @@ impl Frame {
                 filter_windows: Default::default(),
                 dead_arm: None,
                 case_apart: false,
-                one_of_several: false,
+                alternatives: None,
                 outside_right_sides: None,
                 right_side_of: None,
                 arm: None,
@@ -889,7 +916,7 @@ impl Frame {
             filter_windows: Default::default(),
             dead_arm: beneath.dead_arm.clone(),
             case_apart: beneath.case_apart,
-            one_of_several: beneath.one_of_several,
+            alternatives: beneath.alternatives.clone(),
             outside_right_sides: beneath.outside_right_sides.clone(),
             right_side_of: None,
             arm: None,
@@ -1381,9 +1408,11 @@ impl HeldFrames {
         bound.chain(refined)
     }
 
-    /// Why the innermost arm among the frames is never taken, where its scrutinee's indices rule one out: an implicit born there and never solved is reported with it once the arm has closed.
-    pub fn dead_arm(&self) -> Option<&Rc<DeadArm>> {
-        self.0.as_ref()?.dead_arm.as_ref()
+    /// Why the innermost arm among the frames is never taken, where its scrutinee's indices rule one out: an implicit born there and never solved is reported with it once the arm has closed, beside what it is told of here.
+    pub fn dead_arm(&self) -> Option<(RuledOut, &Rc<DeadArm>)> {
+        let (depth, dead) = self.0.as_ref()?.dead_arm.as_ref()?;
+
+        Some((self.ruled_out_at(*depth), dead))
     }
 
     /// The frames the innermost one held was entered over: for an arm's, those outside the arm.
@@ -1409,9 +1438,37 @@ impl HeldFrames {
             .collect()
     }
 
-    /// Whether the innermost frame held stands where one alternative of an arm of several is typed.
-    pub fn is_one_of_several(&self) -> bool {
-        self.0.as_ref().is_some_and(|frame| frame.one_of_several)
+    /// How deep the innermost frame held is: none is held at the base's.
+    pub(super) fn depth(&self) -> usize {
+        self.0.as_ref().map_or(0, |frame| frame.depth)
+    }
+
+    /// Whether the innermost frame of `arm` is one of these.
+    pub fn stand_in(&self, arm: &HeldFrames) -> bool {
+        let (Some(held), Some(arm)) = (&self.0, &arm.0) else {
+            return false;
+        };
+
+        at(held, arm.depth).is_some_and(|frame| frame.number == arm.number)
+    }
+
+    /// What a reason that no value takes `arm`, an arm these frames stand in, is told of with a refusal that stands on them.
+    pub fn ruled_out(&self, arm: &HeldFrames) -> RuledOut {
+        self.ruled_out_at(arm.depth())
+    }
+
+    fn ruled_out_at(&self, arm: usize) -> RuledOut {
+        let innermost = self
+            .0
+            .as_ref()
+            .and_then(|frame| frame.alternatives.as_deref());
+        let mut told = RuledOut::ARM;
+        for one in iter::successors(innermost, |one| one.around.as_deref()) {
+            told.alternative |= one.entered < arm && arm < one.body;
+            told.under_one |= one.body < arm;
+        }
+
+        told
     }
 
     /// The operator the innermost frame held is the right side of, where it is one's.

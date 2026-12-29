@@ -13,8 +13,8 @@
 use {
     super::{
         Binding, DefEntry, EntryAt, EntryName, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
-        MemberUnderway, Passed, Prefix, Probes, RanOut, Refined, ScrutineeEntry, Settled,
-        SpelledAgain, Spelling, at, refined_apart, refined_through, stand,
+        MemberUnderway, OneOfSeveral, Passed, Prefix, Probes, RanOut, Refined, ScrutineeEntry,
+        Settled, SpelledAgain, Spelling, at, refined_apart, refined_through, stand,
     },
     crate::{
         BirthTelescope, DeadArm, Defined, Established,
@@ -373,7 +373,8 @@ impl<'s> Frames<'s> {
 
     /// Say that the frame being elaborated is an arm that is never taken, for `dead`. The reason leaves with the frame.
     pub fn rule_out(&mut self, dead: Rc<DeadArm>) {
-        self.innermost().dead_arm = Some(dead);
+        let frame = self.innermost();
+        frame.dead_arm = Some((frame.depth, dead));
     }
 
     /// Say that the frame being elaborated is an arm that holds the value matched to a case at another type ([`Frame::case_apart`]).
@@ -381,9 +382,15 @@ impl<'s> Frames<'s> {
         self.innermost().case_apart = true;
     }
 
-    /// Say that the frame being elaborated is where one alternative of an arm of several is typed ([`Frame::one_of_several`]).
-    pub fn open_one_of_several(&mut self) {
-        self.innermost().one_of_several = true;
+    /// Say that the frame being elaborated is where the body of an arm of several alternatives is typed for one of them, its match entered over `entered` (`OneOfSeveral`). It leaves with the frame.
+    pub fn open_one_of_several(&mut self, entered: &HeldFrames) {
+        let entered = entered.depth();
+        let frame = self.innermost();
+        frame.alternatives = Some(Rc::new(OneOfSeveral {
+            entered,
+            body: frame.depth,
+            around: frame.alternatives.take(),
+        }));
     }
 
     /// Whether an arm of the frames being elaborated holds a value to a case at another type.

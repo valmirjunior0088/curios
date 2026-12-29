@@ -916,6 +916,115 @@ fn a_value_matched_twice_is_taken_apart_once() {
     assert_eq!(run(source), b"10 12");
 }
 
+fn beside_a_guard(body: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{Holds}
+        induct C: pub Type | a() | b() | c() end
+        induct Tag: (Nat) -> Type | zero(): (0) | other(n: Nat): (n + 1) end
+        def at(v: C) -> Nat => match v | a() => 0 | b() => 1 | c() => 2 end;
+        def needs(n: Nat, @_: Holds(0 < n)) -> Nat => n;
+        def f(v: C, w: Bool, n: Nat, t: Tag(1)) -> Nat => ${body};
+        /std/print("")
+        "#,
+        body
+    )
+}
+
+/// A reason found where one alternative was typed is told of that alternative, which may be left out, and never of its arm, which a value of another takes: a guard around the match that the alternative contradicts, whether it is reached at one place or at two, and its indices. Beside each, the arm of that alternative alone, which is told, and the match without it, which is accepted.
+#[test]
+fn a_reason_found_under_one_alternative_is_told_of_it_and_not_of_its_arm() {
+    let guarded = |inner: &str| {
+        beside_a_guard(&format!(
+            "match at(v) == 1 | true => 0 | false => {inner} end"
+        ))
+    };
+    let guard = "in it the guard `at(v) == 1` is always `true`";
+    for (several, alone, without, reason) in [
+        (
+            guarded("match v | a() => 1 | b() | c() => \"x\" end"),
+            guarded("match v | a() => 1 | b() => \"x\" | c() => 2 end"),
+            guarded("match v | a() => 1 | c() => 2 end"),
+            guard,
+        ),
+        (
+            guarded(
+                "match (w, v) | (true, a()) => 1 | (_, b()) | (_, c()) => \"x\" | (false, a()) => 0 end",
+            ),
+            guarded(
+                "match (w, v) | (true, a()) => 1 | (_, b()) => \"x\" | (_, c()) => 2 | (false, a()) => 0 end",
+            ),
+            guarded("match (w, v) | (true, a()) => 1 | (_, c()) => 2 | (false, a()) => 0 end"),
+            guard,
+        ),
+        (
+            beside_a_guard("match t | zero() | other(_) => \"x\" end"),
+            beside_a_guard("match t | zero() => \"x\" | other(_) => 2 end"),
+            beside_a_guard("match t | other(_) => 2 end"),
+            "its case has type `Tag(0)` and its scrutinee has type `Tag(1)`",
+        ),
+    ] {
+        let refusal = error(&several);
+        let told = format!(
+            "no value takes this alternative\n│  {reason}\n│  the alternative may be left out"
+        );
+        assert_eq!(refusal.matches(&told).count(), 1, "{refusal}");
+        assert!(!refusal.contains("this arm is never taken"), "{refusal}");
+
+        let refusal = error(&alone);
+        let told = format!("this arm is never taken\n│  {reason}\n│  the arm may be left out");
+        assert_eq!(refusal.matches(&told).count(), 1, "{refusal}");
+        assert_eq!(typecheck(&without), Ok(()));
+    }
+}
+
+/// Under one alternative of an arm around, nothing is said of leaving out what no value takes, since a value of another may take it: neither an arm in the body nor an alternative of a match there. An arm around the whole match is told as ever, with a bound given up in the body too.
+#[test]
+fn what_no_value_takes_under_one_alternative_is_not_said_to_be_left_out() {
+    for (body, told) in [
+        (
+            "match v | a() => 1 | b() | c() => match at(v) == 1 | true => 2 | false => \"x\" end end",
+            "this arm is never taken",
+        ),
+        (
+            "match n | 0 | 1 => match at(v) == n + 1 | true => 0 | false => match v | a() => 1 | b() | c() => \"x\" end end | _ => 2 end",
+            "no value takes this alternative",
+        ),
+    ] {
+        let refusal = error(&beside_a_guard(body));
+        assert!(
+            refusal.contains(told) && !refusal.contains("may be left out"),
+            "{refusal}"
+        );
+    }
+
+    let around = error(&beside_a_guard(
+        "match w | true => match w | true => 0 | false => match v | a() => 1 | b() | c() => needs(0) end end | false => 2 end",
+    ));
+    assert!(
+        around.contains("undischarged bound")
+            && around.contains(
+                "this arm is never taken\n│  its guard `w` is always `true`\n│  the arm may be left out"
+            ),
+        "{around}"
+    );
+}
+
+/// A row reached at several cases is typed once, on its own cases, so what rules out the first case that reached it says nothing of its arm, which a value of another takes.
+#[test]
+fn a_row_reached_at_several_cases_is_not_told_of_the_first_of_them() {
+    for value in ["0", "3"] {
+        let refusal = error(&beside_a_guard(&format!(
+            "match at(v) == {value} | true => 0 | false => match (v, w) | (a(), true) => 1 | (b(), true) => 2 | (c(), true) => 3 | (_, false) => \"x\" end end"
+        )));
+        assert!(
+            refusal.starts_with("type mismatch") && !refusal.contains("never taken"),
+            "{refusal}"
+        );
+    }
+}
+
 /// A refusal names every dead arm around it, innermost first, however deep they nest: they are one wrapper of the refusal, so no walk over it needs room for that depth.
 #[test]
 fn a_refusal_in_a_nest_of_dead_arms_names_each() {
