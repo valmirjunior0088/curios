@@ -124,21 +124,42 @@ pub struct Case {
 pub struct UnshownMember {
     /// What it is called, each member it stands in ahead of it.
     pub path: Vec<MemberName>,
-    /// That it is one in both.
-    pub equation: Reported,
+    pub wanted: MemberWanted<Reported>,
     /// The laws of the two values' own `==`, where it has none: they would prove the equation of the two through that comparison.
     pub laws: Option<Reported>,
 }
 
 impl UnshownMember {
+    /// The equation not proved, where one is between the two.
+    pub fn equation(&self) -> Option<&Reported> {
+        match &self.wanted {
+            MemberWanted::Equation(equation) => Some(equation),
+            MemberWanted::NoEquation(_) => None,
+        }
+    }
+
     fn terms(&self) -> impl Iterator<Item = &Reported> {
-        iter::once(&self.equation).chain(&self.laws)
+        self.equation().into_iter().chain(&self.laws)
     }
 
     /// [`UnshownMember::terms`], to be written over.
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
-        iter::once(&mut self.equation).chain(&mut self.laws)
+        let equation = match &mut self.wanted {
+            MemberWanted::Equation(equation) => Some(equation),
+            MemberWanted::NoEquation(_) => None,
+        };
+
+        equation.into_iter().chain(&mut self.laws)
     }
+}
+
+/// What would show a member to be one in two values.
+#[derive(Clone, Debug)]
+pub enum MemberWanted<T> {
+    /// That it is one in both.
+    Equation(T),
+    /// Nothing: its type names the member this is called, which does not compute to one value in both, so the two are of two types and no equation is between them.
+    NoEquation(MemberName),
 }
 
 /// What a member of a value is called.
@@ -1004,11 +1025,14 @@ impl Refusal {
         self
     }
 
-    /// This refusal, of `equation`, as the refusal of an equation of two values that are one where their members are: the member is the last of `path`, each it stands in ahead of it.
-    pub(super) fn of_member(mut self, path: Vec<MemberName>, equation: Term) -> Self {
+    /// This refusal, of what is `wanted` of a member, as the refusal of an equation of two values that are one where their members are: the member is the last of `path`, each it stands in ahead of it.
+    pub(super) fn of_member(mut self, path: Vec<MemberName>, wanted: MemberWanted<Term>) -> Self {
         self.member = Some(Box::new(UnshownMember {
             path,
-            equation: equation.into(),
+            wanted: match wanted {
+                MemberWanted::Equation(equation) => MemberWanted::Equation(equation.into()),
+                MemberWanted::NoEquation(named) => MemberWanted::NoEquation(named),
+            },
             laws: None,
         }));
         self
@@ -1142,7 +1166,7 @@ impl Refusal {
         let asked = self
             .goal()
             .or(self.conjunct())
-            .or(self.member().map(|member| &member.equation))
+            .or(self.member().and_then(UnshownMember::equation))
             .map_or(bound, Reported::held)
             .clone();
 

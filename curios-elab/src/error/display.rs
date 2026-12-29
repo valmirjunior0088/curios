@@ -13,8 +13,8 @@ use {
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
     crate::{
-        Again, Answer, Case, Conclusion, Held, OpenedBy, Origin, Refusal, RuledOut, Stands,
-        Stopped, UnshownMember, Valued,
+        Again, Answer, Case, Conclusion, Held, MemberWanted, OpenedBy, Origin, Refusal, RuledOut,
+        Stands, Stopped, UnshownMember, Valued,
     },
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
@@ -774,7 +774,7 @@ fn lawless_said(said: &mut Said, wanted: &Reported, spelling: &Rc<Spelling>) {
     said.stating(format_args!("wanted: `{}`", wanted.spelled(spelling)));
 }
 
-/// What a report says of the member two values are not shown to be one in: that the two are one where their members are, which member it is, each it stands in ahead of it, and the equation not proved. The laws that would prove the whole are told first, where the type's `==` has none.
+/// What a report says of the member two values are not shown to be one in: that the two are one where their members are, which member it is, each it stands in ahead of it, and the equation not proved, or the member its type names, where no equation is between the two. The laws that would prove the whole are told first, where the type's `==` has none.
 fn member_said(said: &mut Said, member: &UnshownMember, spelling: &Rc<Spelling>) {
     if let Some(wanted) = &member.laws {
         lawless_said(said, wanted, spelling);
@@ -798,10 +798,21 @@ fn member_said(said: &mut Said, member: &UnshownMember, spelling: &Rc<Spelling>)
             None => format!("{whose} {noun}: the {}", ordinal(called.place)),
         });
     }
-    said.stating(format_args!(
-        "not proved: `{}`",
-        member.equation.spelled(spelling)
-    ));
+    match &member.wanted {
+        MemberWanted::Equation(equation) => {
+            said.stating(format_args!("not proved: `{}`", equation.spelled(spelling)))
+        }
+        MemberWanted::NoEquation(named) => {
+            let named = match &named.name {
+                Some(name) => Code(name).to_string(),
+                None => format!("the {}", ordinal(named.place)),
+            };
+            said.stating(format_args!(
+                "its type names {named}, which does not compute to one value in both"
+            ));
+            said.stating("so the two are of two types, and no equation is between them");
+        }
+    }
 }
 
 /// What a report says of the case a claim is not shown in: the case, by each value it was taken apart at, what the claim asks for there, and, where it turns next on a call that a recursion came to, that it is not opened.

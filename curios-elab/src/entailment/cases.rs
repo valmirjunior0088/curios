@@ -14,9 +14,9 @@
 
 use {
     super::{
-        Decision, Entailed, Half, Layout, MemberName, Origin, Refusal, Unshown, bound, case_of,
-        conjoined, conjunction, converted, decision_of, eliminate, equation_of, field_read, global,
-        halved, held, in_scope, layout, open_step, qed, read_decision, stated,
+        Decision, Entailed, Half, Layout, MemberName, MemberWanted, Origin, Refusal, Unshown,
+        bound, case_of, conjoined, conjunction, converted, decision_of, eliminate, equation_of,
+        field_read, global, halved, held, in_scope, layout, open_step, qed, read_decision, stated,
     },
     crate::{
         Context, Error, Expectation, Mode, Pair, elaborate, equation, is_prop,
@@ -67,8 +67,7 @@ pub struct Splitting {
 #[derive(Clone, Debug)]
 struct Member {
     name: MemberName,
-    /// That it is one in both.
-    equation: Term,
+    wanted: MemberWanted<Term>,
     /// The decision a guard writes to show that, once the equation was asked for as it stands ([`note_decided`]): none where nothing decides it, as nothing compares two functions.
     decided: Option<Term>,
 }
@@ -259,9 +258,14 @@ fn leave_first(context: &mut Context, claim: &Term, mut refusal: Refusal) {
         refusal = refusal.of_goal(decided);
     }
     if let Some(member) = members.last() {
-        let equation = zonk_solved_term_metas(context, &member.equation);
+        let wanted = match &member.wanted {
+            MemberWanted::Equation(equation) => {
+                MemberWanted::Equation(zonk_solved_term_metas(context, equation))
+            }
+            MemberWanted::NoEquation(named) => MemberWanted::NoEquation(named.clone()),
+        };
         let path = members.into_iter().map(|member| member.name).collect();
-        refusal = refusal.of_member(path, equation);
+        refusal = refusal.of_member(path, wanted);
     }
     for matched in &mut apart {
         matched.head = zonk_solved_term_metas(context, &matched.head);
@@ -369,7 +373,7 @@ fn by_cases(context: &mut Context, claim: &Term, refusal: &Refusal) -> Result<Op
         }
     }
 
-    undone_unless_proved(context, |context| by_each_member(context, claim))
+    undone_unless_proved(context, |context| by_each_member(context, claim, refusal))
 }
 
 /// What `ask` answers, with what it solved undone where that is no proof.
@@ -596,7 +600,11 @@ fn each_by_the_other(
 /// A proof of `claim` where it equates two values that are one where their members are ([`Alike`]), joined from a proof that each member is one in both as a derived `Eql/Lawful` joins them ([`matched_over_members`]), each asked here as a claim of its own: one not shown is the claim's refusal ([`Error::CaseNotShown`]). A proof is asked nothing of, two of one proposition being one.
 ///
 /// `None` where it equates none, where two members stand at two types, which no equation is between, and where fewer cases are left than members to ask for.
-fn by_each_member(context: &mut Context, claim: &Term) -> Result<Option<Term>, Error> {
+fn by_each_member(
+    context: &mut Context,
+    claim: &Term,
+    refusal: &Refusal,
+) -> Result<Option<Term>, Error> {
     let Some(alike) = Alike::of(context, claim)? else {
         return Ok(None);
     };
@@ -606,17 +614,27 @@ fn by_each_member(context: &mut Context, claim: &Term) -> Result<Option<Term>, E
     let mut wanted = Vec::<(usize, Term)>::new();
     for (index, (first, second)) in firsts.iter().zip(seconds).enumerate() {
         // One whose type names a member asked for ahead of it stands at two types in the proof that joins them, whatever they compute to at these values. That is found before any is asked for, or the refusal would name a member whose proof changes nothing.
-        let mut is_at_two_types = false;
+        let mut two_types_by = None;
         let type_ = alike
             .members
             .nth(index, |before| {
-                is_at_two_types |= wanted.iter().any(|(asked, _)| *asked == before);
+                if wanted.iter().any(|(asked, _)| *asked == before) {
+                    two_types_by.get_or_insert(before);
+                }
 
                 firsts[before].clone()
             })
             .expect("a shape types each of its members");
         let is_proof = is_prop(context, &type_)?;
-        if is_at_two_types && !is_proof {
+        if let (Some(before), false) = (two_types_by, is_proof) {
+            // Where a guard decides the whole, its own refusal says so. A case of a claim names no member of it.
+            if splitting(context).is_whole() && refusal.goal().is_none() {
+                let wanted = MemberWanted::NoEquation(alike.called(before));
+                on_member(context, alike.called(index), wanted, |context| {
+                    leave_first(context, claim, refusal.clone());
+                });
+            }
+
             return Ok(None);
         }
         if !is_proof && converted(context, first, second, claim)? {
@@ -643,7 +661,8 @@ fn by_each_member(context: &mut Context, claim: &Term) -> Result<Option<Term>, E
     let ask = asking(context);
     let mut equations = Vec::with_capacity(wanted.len());
     for (index, one) in wanted {
-        let came = on_member(context, alike.called(index), &one, |context| {
+        let equation = MemberWanted::Equation(one.clone());
+        let came = on_member(context, alike.called(index), equation, |context| {
             asked(context, &ask, &one)
         });
         let Asked::Proved(proof) = came? else {
@@ -666,11 +685,11 @@ fn by_each_member(context: &mut Context, claim: &Term) -> Result<Option<Term>, E
     })
 }
 
-/// What `ask` answers, asked for `equation`, that the member called `name` is one in two values: noted where those are the values the claim equates, or a member of them, and no case of it stands around, so that a refusal names the member.
+/// What `ask` answers of the member called `name` of two values, `wanted` being what would show it to be one in both: noted where those are the values the claim equates, or a member of them, and no case of it stands around, so that a refusal names the member.
 fn on_member<R>(
     context: &mut Context,
     name: MemberName,
-    equation: &Term,
+    wanted: MemberWanted<Term>,
     ask: impl FnOnce(&mut Context) -> R,
 ) -> R {
     if !splitting(context).is_whole() {
@@ -678,7 +697,7 @@ fn on_member<R>(
     }
     splitting(context).members.push(Member {
         name,
-        equation: equation.clone(),
+        wanted,
         decided: None,
     });
     let answered = ask(context);

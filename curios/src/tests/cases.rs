@@ -382,12 +382,78 @@ fn a_member_refused_after_a_truth_value_is_told_alone() {
     );
 }
 
-/// Two members at two types have no equation between them, and two constructors build no one value, so such a claim is refused with no member named.
+/// Two members at two types have no equation between them. So the claim is refused naming the member, and the one its type names, though that one is itself shown to be one in both. `Eq/cong` over what differs proves the claim.
 #[test]
-fn two_values_with_no_equation_between_their_members_are_refused_whole() {
+fn a_member_with_no_equation_between_the_two_is_told_by_what_its_type_names() {
+    let cells = "Cell { kind = Nat/max(a, b) + 1, value = x }, Cell { kind = Nat/max(b, a) + 1, value = x }";
+    for (claimed, member, named) in [
+        (
+            "(a: Row, b: Row, h: Holds(a.width == b.width)) -> Eq()(a, b)".to_string(),
+            "cells",
+            "width",
+        ),
+        (
+            fill!("(a: Nat, b: Nat, x: Nat) -> Eq()(${cells})", cells),
+            "value",
+            "kind",
+        ),
+    ] {
+        let refusal = refused(&fill!(
+            "${SHAPES} def f${claimed} => prove();",
+            SHAPES,
+            claimed
+        ));
+        for said in [
+            fill!("the field: `${member}`", member),
+            fill!(
+                "its type names `${named}`, which does not compute to one value in both",
+                named
+            ),
+            "write a proof in place of the call".to_string(),
+        ] {
+            assert!(refusal.contains(&said), "`{claimed}`, `{said}`: {refusal}");
+        }
+        assert!(
+            !refusal.contains("guard the call"),
+            "`{claimed}`: {refusal}"
+        );
+    }
+    proved(&fill!(
+        "${SHAPES} def f(a: Nat, b: Nat, x: Nat) -> Eq()(${cells}) => Eq/cong((k: Nat) => Cell { kind = k + 1, value = x }, prove(@Eq()(Nat/max(a, b), Nat/max(b, a))));",
+        SHAPES,
+        cells
+    ));
+}
+
+/// Where the type's own `==` has its laws, one guard decides the whole, whatever its members' types name, so that is what is told.
+#[test]
+fn a_member_with_no_equation_is_not_told_where_a_guard_decides_the_whole() {
+    let tagged = "
+        induct One(n: Nat): pub Type | one() end
+        struct Tagged: pub Type { n: Nat, mark: One(n) }
+        def same(n: Nat, m: Nat, x: One(n), y: One(m), e: Eq()(n, m)) -> Eq()(Tagged { n = n, mark = x }, Tagged { n = m, mark = y }) =>
+            match e | refl() => match x | one() => match y | one() => Eq/refl() end end end;
+        satisfy /std/ops/Eql(Tagged) { eql(a, b) => a.n == b.n }
+        satisfy /std/ops/Eql/Lawful(Tagged) { eq(a, b, h) => same(a.n, b.n, a.mark, b.mark, prove()), refl(a) => prove() }
+    ";
+    let refusal = refused(&fill!(
+        "${tagged} def f(a: Tagged, b: Tagged) -> Eq()(a, b) => prove();",
+        tagged
+    ));
+    assert!(
+        refusal.contains("guard the call with `a == b`") && !refusal.contains("no equation"),
+        "{refusal}"
+    );
+    proved(&fill!(
+        "${tagged} def f(a: Tagged, b: Tagged) -> Nat => match a == b | true => let _: Eq()(a, b) = prove(); 1 | false => 0 end;",
+        tagged
+    ));
+}
+
+/// Two constructors build no one value, so such a claim is refused with no member named.
+#[test]
+fn two_values_of_two_constructors_are_refused_whole() {
     for claimed in [
-        "(a: Row, b: Row, h: Holds(a.width == b.width)) -> Eq()(a, b)",
-        "(a: Nat, b: Nat, x: Nat, y: Nat) -> Eq()(Cell { kind = Nat/max(a, b) + 1, value = x }, Cell { kind = Nat/max(b, a) + 1, value = y })",
         "(a: Nat) -> Eq()(Pick/none(), Pick/both(a, a))",
         "(a: Pick, b: Pick) -> Eq()(a, b)",
     ] {

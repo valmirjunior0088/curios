@@ -63,8 +63,8 @@ use proof::*;
 mod report;
 use report::*;
 pub use report::{
-    Again, Answer, Case, Conclusion, EqualCalls, Half, MemberName, Noted, Refusal, Stands,
-    ToldConditions, UnshownMember, Valued, equal_by_law,
+    Again, Answer, Case, Conclusion, EqualCalls, Half, MemberName, MemberWanted, Noted, Refusal,
+    Stands, ToldConditions, UnshownMember, Valued, equal_by_law,
 };
 
 mod search;

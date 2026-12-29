@@ -1709,7 +1709,7 @@ pub def few(s: Shape) -> Holds(corners(s) <= 4) =>
     prove();
 ```
 
-Two values of a structure or of a tuple type are one where their fields are, and two built by one constructor where its payloads are. So `prove()` shows such an equation member by member, asking nothing of a proof among them, and a refusal names the member that is not shown. A member whose type names another that differs has a type of its own in each value, and no equation is between the two: such a claim is proved by `Eq/cong` over what differs, and so is one of a structure whose fields its author keeps private.
+Two values of a structure or of a tuple type are one where their fields are, and two built by one constructor where its payloads are. So `prove()` shows such an equation member by member, asking nothing of a proof among them, and a refusal names the member that is not shown. A member whose type names another is compared only where that other computes to one value in both. Where it does not, the refusal names the two, and the proof is written by hand, as by `Eq/cong`; so it is for a structure whose fields its author keeps private.
 
 ```crs
 use /std/{Nat, Eq, prove}
