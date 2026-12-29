@@ -346,7 +346,7 @@ fn re_exports_inductive_constructor_by_name() {
         A
     "#);
 
-    // Asserted on the printed term, not on `Debug`: a qualifier's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
+    // Asserted on the printed term, not on `Debug`: a name's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
     assert!(
         term.spelled(&Rc::new(Spelling::new(syntax())))
             .to_string()
@@ -371,7 +371,7 @@ fn re_exports_inductive_constructors_by_glob() {
         A
     "#);
 
-    // Asserted on the printed term, not on `Debug`: a qualifier's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
+    // Asserted on the printed term, not on `Debug`: a name's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
     assert!(
         term.spelled(&Rc::new(Spelling::new(syntax())))
             .to_string()
@@ -471,7 +471,7 @@ fn private_inductive_with_public_representation_can_export_constructor_facade() 
         A
     "#);
 
-    // Asserted on the printed term, not on `Debug`: a qualifier's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
+    // Asserted on the printed term, not on `Debug`: a name's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
     assert!(
         term.spelled(&Rc::new(Spelling::new(syntax())))
             .to_string()

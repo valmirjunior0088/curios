@@ -329,7 +329,7 @@ where
 
 /// A declaration's name: the scope it stands in, a module's or the namespace a family or a concept opens, and its own label there, the last segment of its path.
 ///
-/// **No scope's path, though it is written as one.** A module and a declaration are two namespaces beside each other, so a program's `struct sys` and the module `/sys` are at one path and are two things. What a declaration lies within is asked of the scope it stands in ([`Authored::scope`]): its own path would answer that `struct sys` lies in `/sys`, so this type offers no such question.
+/// **No scope's path, though it is written as one.** A module and a declaration are two namespaces beside each other, so a program's `struct sys` and the module `/sys` are at one path and are two things. What a declaration lies within is asked of the scope it stands in ([`Authored::scope`]): its own path would answer that `struct sys` lies in `/sys`, which [`Authored::below`] does not.
 ///
 /// Held over the one interned path, so it is copied, compared, ordered, hashed and archived as a [`Qualifier`] of the same segments is.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

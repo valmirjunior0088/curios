@@ -57,7 +57,7 @@ fn a_declaration_never_equals_a_local() {
     assert!(declaration.as_declaration().is_some() && declaration.as_local().is_none());
 }
 
-// Identity is the qualifier's segments, not its rendered spelling: `/Foo/bar` and a single segment that happens to contain a slash are different names. Nothing may collapse them by comparing joined text.
+// Identity is the name's segments, not its rendered spelling: `/Foo/bar` and a single segment that happens to contain a slash are different names. Nothing may collapse them by comparing joined text.
 #[test]
 fn segment_structure_decides_identity_not_rendered_text() {
     let two_segments = Global::Authored(Authored::from(["Foo", "bar"]));

@@ -53,7 +53,7 @@ type Located = HashMap<Global, (usize, usize)>;
 
 /// How a lowered definition was introduced.
 ///
-/// This is elaboration metadata, not a fact inferred from the flattened qualified name. In particular, a module and a nominal type may share a qualifier without turning ordinary module members into generated nominal members. A constructor is no kind of definition: an item makes it of its family's entry where it is read ([`Made`]), and holds none.
+/// This is elaboration metadata, not a fact inferred from the flattened qualified name. In particular, a module and a nominal type may stand at one path without turning ordinary module members into generated nominal members. A constructor is no kind of definition: an item makes it of its family's entry where it is read ([`Made`]), and holds none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum DefinitionKind {
