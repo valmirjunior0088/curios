@@ -124,6 +124,56 @@ fn a_condition_that_rests_on_another_is_told_past_its_own_step() {
     );
 }
 
+/// What a bound costs beside a fact whose conditions need one another, over what reading the fact does, grows as the fact: each condition is stated once and proved where the bound's proof names it, and what is left is not read again at each. Twice the conditions take fewer than three times the applications, where a proof for each past every one before it takes well over that. One condition every later one needs, and one pair at the end of a long fact.
+#[test]
+fn a_condition_that_rests_on_another_is_proved_where_a_proof_names_it() {
+    let chain = |count: usize, condition: fn(usize) -> String| {
+        (0..count).map(condition).collect::<Vec<_>>().join(" && ")
+    };
+    let one_index = |count: usize| {
+        (
+            fill!(
+                "xs: List(Nat), i: Nat, p: (Nat) -> Bool, held: Holds(i < List/length(xs) && ${held})",
+                held = chain(count, |at| fill!("p(List/get(xs, i) + ${at})", at))
+            ),
+            fill!("p(List/get(xs, i) + ${last})", last = count - 1),
+        )
+    };
+    let pair_at_the_end = |count: usize| {
+        (
+            fill!(
+                "x: Nat, p: (Nat) -> Bool, held: Holds(${held} && x != 0 && 10 / x > 1)",
+                held = chain(count, |at| fill!("p(${at})", at))
+            ),
+            "10 / x > 1".to_string(),
+        )
+    };
+
+    for fact in [
+        &one_index as &dyn Fn(usize) -> (String, String),
+        &pair_at_the_end,
+    ] {
+        let [fewer, more] = [15, 30].map(|count| {
+            let (binders, bound) = fact(count);
+            let beside = |bound: &str| {
+                elaborated(&fill!(
+                    "(${binders}) -> Holds(${bound})",
+                    binders = binders,
+                    bound
+                ))
+            };
+
+            // The bound names the fact's own terms, so what stating it takes is left in.
+            beside(&bound) - beside("true")
+        });
+        assert!(
+            0 < fewer && more < fewer * 3,
+            "{more} applications elaborated beside 30 conditions and {fewer} beside 15: {}",
+            fact(3).0
+        );
+    }
+}
+
 /// What is left of a fact of many conditions is read once, however many steps take one of them off: twice the conditions take fewer than three times the applications, where reading what is left at each step takes well over three. The last condition of a chain that all hold, by a law and by the facts the search reads, and a bound each of a chain of alternatives gives.
 #[test]
 fn what_is_left_of_a_fact_is_read_once() {

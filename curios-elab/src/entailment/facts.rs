@@ -980,7 +980,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The two parts of a conjunction `proof` holds, each beside what states it and proved from the whole ([`conjunct`]), and in turn those its second joins, where each is known to state something by itself ([`Halves::further`]).
+    /// The two parts of a conjunction `proof` holds, each beside what states it and proved from the whole ([`conjunct`]), and in turn those its second joins, for as long as what is left is known to state something by itself ([`Halves::further`]).
     fn conjunction(
         &mut self,
         context: &mut Context,
@@ -3220,8 +3220,8 @@ enum Opened {
 pub struct Halves {
     pub first: Term,
     pub second: Term,
-    /// Whether each condition the second joins, as it is written, states something by itself ([`each_stands`]).
-    pub apart: bool,
+    /// How many of the conditions the second joins, as it is written, may be taken off it one after another, what is left each time stating something by itself ([`left_standing`]).
+    pub steps: usize,
 }
 
 impl Halves {
@@ -3230,16 +3230,17 @@ impl Halves {
         Self {
             first: first.clone(),
             second: second.clone(),
-            apart: false,
+            steps: 0,
         }
     }
 
-    /// What the second joins in turn, as `joins` reads it, where each of its conditions is known to state something by itself: read off it as it is written, with nothing asked again.
+    /// What the second joins in turn, as `joins` reads it, where what is left past its first condition is known to state something by itself: read off it as it is written, with nothing asked again.
     fn further(&self, joins: fn(&Term) -> Option<[&Term; 2]>) -> Option<Self> {
-        let further = self.apart.then(|| joins(&self.second)).flatten()?;
+        let steps = self.steps.checked_sub(1)?;
+        let further = joins(&self.second)?;
 
         Some(Self {
-            apart: true,
+            steps,
             ..Self::unasked(further)
         })
     }
@@ -3366,7 +3367,7 @@ fn decided(context: &mut Context, decision: &Term) -> Result<Option<bool>, Error
 
 /// `halves`, of the conjunction or the disjunction that `stated`, a decision that stands, is opened or reduced to and `joins` reads, where each of the two states something by itself: where one does not, nothing is read of the decision, since a proof that names the two would not check, whatever it is of.
 ///
-/// **A second that joins others is asked a condition at a time**, each by itself, and is not asked again where what it joins is read ([`Halves::further`]): asked whole at each condition of a chain, the last of `n` would be elaborated `n` times. Where one condition does not stand by itself the second is asked whole, since a condition before it may be what it needs.
+/// **A second that joins others is asked how far it may be taken apart** ([`left_standing`]), and is not asked again where what it joins is read ([`Halves::further`]): asked whole at each condition of a chain, the last of `n` would be elaborated `n` times.
 ///
 /// The second is an arm, which may need the case it is of ([`stands`]). **The first may need what opening the decision took from it**: opened at `y + z`, a function of `v : Vect(n)` whose arm `cons(k, r)` holds `Eq/refl()` as a proof that `n` is `k + 1` holds one of nothing, no arm solving a sum.
 ///
@@ -3380,38 +3381,61 @@ fn each_stands(
     joins: fn(&Term) -> Option<[&Term; 2]>,
 ) -> Result<Option<Halves>, Error> {
     let Halves { first, second, .. } = &halves;
-    let apart = joins(second).is_some() && stands_apart(context, second, joins)?;
-    if !apart && !stands(context, second)? {
+    let Some(steps) = left_standing(context, second, joins)? else {
         return Ok(None);
-    }
+    };
     let first_stands = children(stated).contains(first)
         || context
             .within_first_allowance(first, |context| stands(context, first))?
             .unwrap_or(true);
 
-    Ok(first_stands.then_some(Halves { apart, ..halves }))
+    Ok(first_stands.then_some(Halves { steps, ..halves }))
 }
 
-/// Whether each condition `decision` joins by what `joins` reads, as it is written, stands by itself ([`stands`]). The last is asked first, being the one that may need any of the others.
-fn stands_apart(
+/// How many of the conditions `decision` joins by what `joins` reads, as it is written, may be taken off it one after another, what is left each time standing by itself ([`stands`]); `None` where it does not stand itself.
+///
+/// **Each condition is asked by itself, up to the first that does not stand.** Where all do, so does whatever is left. Where one needs another before it, what is left stands for as long as it holds all that a condition after it needs, and, up to that first one, for no longer: so the last place it stands at is found by halves, and what is left is read a number of times that grows as the logarithm of how many conditions there are, and not once at each.
+fn left_standing(
     context: &mut Context,
     decision: &Term,
     joins: fn(&Term) -> Option<[&Term; 2]>,
-) -> Result<bool, Error> {
-    let mut conditions = Vec::new();
+) -> Result<Option<usize>, Error> {
+    // Each condition beside what is left from it on, which the last is itself.
+    let mut chain = Vec::new();
     let mut rest = decision;
     while let Some([condition, further]) = joins(rest) {
-        conditions.push(condition);
+        chain.push((condition, rest));
         rest = further;
     }
-    conditions.push(rest);
-    for condition in conditions.into_iter().rev() {
+    chain.push((rest, rest));
+
+    let mut leaning = None;
+    for (at, (condition, _)) in chain.iter().enumerate() {
         if !stands(context, condition)? {
-            return Ok(false);
+            leaning = Some(at);
+            break;
+        }
+    }
+    let mut fails = match leaning {
+        None => return Ok(Some(chain.len() - 1)),
+        // The first is asked in no case, so the whole does not stand where it does not.
+        Some(0) => return Ok(None),
+        Some(at) => at,
+    };
+    if !stands(context, decision)? {
+        return Ok(None);
+    }
+    let mut standing = 0;
+    while fails - standing > 1 {
+        let middle = standing + (fails - standing) / 2;
+        let (_, left) = chain[middle];
+        match stands(context, left)? {
+            true => standing = middle,
+            false => fails = middle,
         }
     }
 
-    Ok(true)
+    Ok(Some(standing))
 }
 
 /// Whether the arm `decision` stands outside its match: an arm is elaborated knowing the case it is of, and one that needs it, as `match i < n | true => List/get(xs, i) == x | false => false end` does, states nothing outside it.
