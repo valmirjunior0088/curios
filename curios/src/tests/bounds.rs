@@ -973,6 +973,19 @@ const ROWS: &[Row] = &[
         "Holds(Nat/min(Nat/min(a, b), c) <= a)",
     ),
     claim("n: Int", "Holds(+0 <= Int/max(n, +0))"),
+    // What the decision says by coming out so is a fact of its case, whatever it is of: an equality, whose failing holds the two apart, an operand of two decisions, and one of two, which is a split of that case alone.
+    claim(
+        "x: Nat",
+        "Holds(3 != (match x == 3 | true => 4 | false => x end))",
+    ),
+    claim(
+        "x: Nat, y: Nat",
+        "Holds((match x <= 3 && y <= 2 | true => x + y | false => 0 end) <= 5)",
+    ),
+    claim(
+        "x: Nat",
+        "Holds((match x <= 3 || x == 5 | true => x | false => 0 end) <= 5)",
+    ),
     // One that is a product where chosen, of two numbers no fact names together: the facts on each are multiplied once the value ties them. A disequality ties them so too, in an arm no value reaches.
     claim(
         "i: Nat, x: Nat, m: Nat, p: Holds(i <= 3), q: Holds(x <= 2)",
@@ -3456,6 +3469,11 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
         ("f: (Nat) -> Nat, x: Nat", "f(x) < 1", "`f(x) = 1`"),
         // A value a decision chooses has the value of the arm its case takes, so a program takes it.
         ("x: Nat, y: Nat", "Nat/min(x, y) < x", "`"),
+        (
+            "x: Nat",
+            "4 != (match x == 3 | true => 4 | false => x end)",
+            "`",
+        ),
     ] {
         let refused = refusal(binders, claim);
         assert!(

@@ -435,15 +435,6 @@ pub struct SplitCase {
     pub splits: Vec<Split>,
 }
 
-impl From<Vec<Fact>> for SplitCase {
-    fn from(facts: Vec<Fact>) -> Self {
-        SplitCase {
-            facts,
-            splits: Vec::new(),
-        }
-    }
-}
-
 impl SplitCase {
     /// The splits a path through this case may open: its own, and then `later`, those after its split.
     pub fn ahead_of<'s>(&'s self, later: &[&'s Split]) -> Vec<&'s Split> {
@@ -1053,12 +1044,8 @@ impl<'a> Reader<'a> {
         let left = remaining(context, [&first, &second], holds, proof, shown.clone());
         let mut comes_out = |context: &mut Context, side: &Term, proof: Lowered| {
             let origin = origin.clone();
-            let mut case = self.case(context, |reader, context| match holds {
-                true => {
-                    let stated = held_as(context, side);
-                    reader.decision(context, side, &stated, proof, origin)
-                }
-                false => reader.fails(context, side, proof, origin),
+            let mut case = self.case(context, |reader, context| {
+                reader.comes_out(context, side, holds, proof, origin)
             })?;
             case.tell(&stated);
             Ok::<_, Error>(case)
@@ -1079,6 +1066,24 @@ impl<'a> Reader<'a> {
         self.open(context, first, case, stands, falls)?;
 
         Ok(true)
+    }
+
+    /// What `decision` states by coming out as `holds` says, which `proof` shows it does.
+    fn comes_out(
+        &mut self,
+        context: &mut Context,
+        decision: &Term,
+        holds: bool,
+        proof: Lowered,
+        origin: Origin,
+    ) -> Result<(), Error> {
+        match holds {
+            true => {
+                let stated = held_as(context, decision);
+                self.decision(context, decision, &stated, proof, origin)
+            }
+            false => self.fails(context, decision, proof, origin),
+        }
     }
 
     /// What `read` reads as one case of a split, apart from the scope's: its facts, and as splits of the case what it kept for a later reading, which is read here since nothing after the case may.
@@ -1354,18 +1359,18 @@ impl<'a> Reader<'a> {
         }
         let case = context.fresh(None);
         let proof = Lowered::free_var(&case);
-        let mut holds = self.apart(context, |reader, context| {
+        let mut holds = self.case(context, |reader, context| {
             held(reader, context, ascending, proof.clone())
         })?;
-        let mut fails = self.apart(context, |reader, context| {
+        let mut fails = self.case(context, |reader, context| {
             failed(reader, context, [a, b], proof)
         })?;
         // Neither case's bound is what the scope states: a report names the disequality, once for the two.
         let stated = comparison_of(carrier, Comparison::Unequal, a, b);
-        for fact in holds.iter_mut().chain(&mut fails) {
-            fact.stated = stated.clone();
+        for case in [&mut holds, &mut fails] {
+            case.tell(&stated);
         }
-        self.open(context, loose(a, b), case, holds.into(), fails.into())
+        self.open(context, loose(a, b), case, holds, fails)
     }
 
     /// What the operations the facts and the goal are read over define, until a reading meets no new one: a magnitude's cases hold its operand, which may be a widened truncated subtraction, and a subtraction's cases hold its operands, which may be magnitudes.
@@ -1447,7 +1452,7 @@ impl<'a> Reader<'a> {
         Ok(true)
     }
 
-    /// The two cases of `guard`, each read by `read` under whether the guard holds and a proof of it: as facts where the scope decides the guard, and otherwise as a split the search opens where it needs it.
+    /// The two cases of `guard`, each read by `read` under whether the guard holds and a proof of it: as the scope's where the scope decides the guard, and otherwise as a split the search opens where it needs it.
     fn cases(
         &mut self,
         context: &mut Context,
@@ -1457,16 +1462,22 @@ impl<'a> Reader<'a> {
         match &*reduce_with(context, &guard)? {
             Subterm::Intrinsic(Intrinsic::Bool(holds)) => {
                 let proof = qed(context);
-                read(self, context, *holds, proof)
+                let SplitCase { facts, splits } = self.case(context, |reader, context| {
+                    read(reader, context, *holds, proof)
+                })?;
+                self.read.facts.extend(facts);
+                self.read.splits.extend(splits);
+
+                Ok(())
             }
             _ => {
                 let case = context.fresh(None);
                 let [holds, fails] = [true, false].map(|holds| {
-                    self.apart(context, |reader, context| {
+                    self.case(context, |reader, context| {
                         read(reader, context, holds, Lowered::free_var(&case))
                     })
                 });
-                self.open(context, guard, case, holds?.into(), fails?.into())
+                self.open(context, guard, case, holds?, fails?)
             }
         }
     }
@@ -1528,7 +1539,7 @@ impl<'a> Reader<'a> {
         values
     }
 
-    /// `value` through the two cases of the decision that chooses it, where what it computes to is a match on one: in each, what an order says there, and that `value` is that arm. Whether it is such a value.
+    /// `value` through the two cases of the decision that chooses it, where what it computes to is a match on one: in each, what the decision says by coming out so, and that `value` is that arm. Whether it is such a value.
     ///
     /// It is read off what the value computes to, so `/std/Nat/min` is read as any program's own definition is. A call of a recursion's member stays folded ([`unfolded_with`]), so what opening one hands out is opened in turn and ends.
     ///
@@ -1566,14 +1577,10 @@ impl<'a> Reader<'a> {
         }
 
         self.cases(context, head.clone(), |reader, context, holds, proof| {
-            let origin = Origin::Definition;
-            if let Some((_, Comparison::AtMost | Comparison::Less, ..)) = sides(head) {
-                let (proof, origin) = (proof.clone(), origin.clone());
-                reader.guard(context, head, holds, head, proof, origin)?;
-            }
+            reader.comes_out(context, head, holds, proof.clone(), Origin::Definition)?;
             let arm = arms[usize::from(holds)];
             let equation = taken(context, carrier, head, arms, holds, proof);
-            reader.equation(context, carrier, value, arm, equation, origin)
+            reader.equation(context, carrier, value, arm, equation, Origin::Definition)
         })?;
 
         Ok(true)
@@ -1641,13 +1648,13 @@ impl<'a> Reader<'a> {
                     self.read.common.extend(both);
                     let case = context.fresh(None);
                     let proof = Lowered::free_var(&case);
-                    let holds = self.apart(context, |reader, context| {
+                    let holds = self.case(context, |reader, context| {
                         reader.exact(context, &a, &b, proof.clone())
                     })?;
-                    let fails = self.apart(context, |reader, context| {
+                    let fails = self.case(context, |reader, context| {
                         reader.truncated(context, &a, &b, proof)
                     })?;
-                    self.open(context, guard, case, holds.into(), fails.into())?;
+                    self.open(context, guard, case, holds, fails)?;
                 }
             }
         }
@@ -1814,7 +1821,7 @@ impl<'a> Reader<'a> {
             .collect()
     }
 
-    /// The facts `read` admits, kept apart from the scope's: one case of a split.
+    /// The facts `read` admits, kept apart from the scope's: what both cases of a split state, or the fields of one value. One case of a split is [`Reader::case`]'s.
     fn apart(
         &mut self,
         context: &mut Context,
@@ -2638,18 +2645,18 @@ pub fn rounding(
     let case = context.fresh(None);
     let proof = Lowered::free_var(&case);
     let mut reader = Reader::new(atoms);
-    let holds = reader.apart(context, |reader, context| {
+    let holds = reader.case(context, |reader, context| {
         reader.admit(context, guard.clone(), proof.clone(), Origin::Rounding)
     })?;
-    let fails = reader.apart(context, |reader, context| {
+    let fails = reader.case(context, |reader, context| {
         reader.failed(context, carrier, &low, &high, proof, Origin::Rounding)
     })?;
-    if holds.is_empty() || fails.is_empty() {
+    if holds.is_silent() || fails.is_silent() {
         return Ok(false);
     }
     // The splits already read, so a rounding that is one's comparison joins it.
     reader.read.splits = std::mem::take(&mut facts.splits);
-    reader.open(context, guard, case, holds.into(), fails.into())?;
+    reader.open(context, guard, case, holds, fails)?;
     let read = reader.read;
     facts.splits = read.splits;
     facts.spelled.extend(read.spelled);
