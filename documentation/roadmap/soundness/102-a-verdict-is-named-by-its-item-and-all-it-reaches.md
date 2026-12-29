@@ -24,10 +24,6 @@ A verdict is found by one digest, its item's key: of the item, and of what each 
 - **The elaborator and erasure keep their records.** What elaboration read can leave no name in a term, so no reach covers it, and none of the three proofs was theirs.
 - **The peers part the same way.** GHC fingerprints a declaration with the fingerprints of what it uses ([`GHC.Iface.Recomp`](https://gitlab.haskell.org/ghc/ghc/-/blob/master/compiler/GHC/Iface/Recomp.hs)); rustc records what a query read and asks it again ([Incremental compilation](https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation.html)). The first is taken for the one stage whose mistake is a false verdict.
 
-## Stages
-
-3. **The bench reads the walk as it is.** What a recompile judges again is read off the certifier's spans, since a record no longer says it. *Check:* the measurements run, over a hub that reaches the library.
-
 ## Verification and retirement
 
 The checks above hold on the tree that lands, and the census of a recompile is taken again there. Then [Cached verdicts](../../design/soundness/cached-verdicts.md), [A compile costs what it reads](../../design/compilation/a-compile-costs-what-it-reads.md) and [A stored unit is a baseline for an item-level recompile](../../design/compilation/a-stored-unit-is-a-baseline-for-an-item-level-recompile.md) state the rule, with why the certifier's stage parts from the elaborator's, and this file goes.

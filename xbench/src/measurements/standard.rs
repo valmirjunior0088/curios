@@ -44,7 +44,7 @@ pub fn judged(profile: &Profile) -> Vec<String> {
     judged
 }
 
-/// What a question about the standard library costs after an edit to one declaration: how many names are lowered again and how many elaborated again, and the time each phase takes, for a leaf and for a hub. `cargo xbench measure std_recompile_census` takes it: for each edit, `<edit>/names`, `/lowered again` and `/elaborated again`, and `/lower`, `/elaborate` and `/recompile`, each phase's time, the last lowering, elaborating, judging and erasing.
+/// What a question about the standard library costs after an edit to one declaration: how many names are lowered again, how many elaborated again and how many items judged again, and the time each phase takes, for a leaf and for a hub. `cargo xbench measure std_recompile_census` takes it: for each edit, `<edit>/names`, `/lowered again`, `/elaborated again` and `/judged again`, and `/lower`, `/elaborate` and `/recompile`, each phase's time, the last lowering, elaborating, judging and erasing.
 pub fn std_recompile_census() {
     let directory = std_directory();
 
@@ -87,11 +87,11 @@ pub fn std_recompile_census() {
             });
             elaboration.read(&format!("{label}/elaborate"), None);
             let elaborated = elaboration.answer;
-            phase(&[], || {
+            let recompile = phase(&[], || {
                 recompiled_over(&Judging::default(), predecessors, &unit, std, None)
                     .expect("the edited library recompiles")
-            })
-            .read(&format!("{label}/recompile"), None);
+            });
+            recompile.read(&format!("{label}/recompile"), None);
 
             let names = lowered
                 .core()
@@ -108,6 +108,7 @@ pub fn std_recompile_census() {
                         .recompiled
                         .map_or(0, |recompiled| recompiled.made.len()),
                 ),
+                ("judged again", judged(&recompile.profile).len()),
             ] {
                 read(
                     &format!("{label}/{figure}"),
