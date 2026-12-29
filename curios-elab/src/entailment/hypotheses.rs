@@ -69,14 +69,14 @@ use {
         written_arm,
     },
     crate::{
-        Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children,
+        Binders, Context, Equated, Error, HeldFrames, Mode, Opened, PartAtType, children,
         each_behind_what_it_names, is_prop, keeps_the_type_of, reduce_with, refine_case,
         synth_neutral, with_parts_at_types, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
         Atom, Bound, Build, Entry, Exhaustion, Free, Global, Intrinsic, Probe, Proj, Sequence,
-        Subterm, Term, Traverse, Variant, Visit, value_former,
+        Subterm, Term, Traverse, Visit, value_former,
     },
     curios_surface::{Lowered, LoweredElements, LoweredPattern, LoweredSlot, Matrix, embed},
     curios_tracing::profile,
@@ -2626,53 +2626,56 @@ fn solved_part(
     proved_as(context, statement, matched)
 }
 
-/// A proof of `statement`, that what stands at `part` in the two values `fact` equates is one, by a congruence: the function that reads the part, of the two values. It asks no variable of either, so it serves a part whose name another match took apart since, and it serves none whose type the parts beside it decide, which such a function has no type for, nor one of a structure whose module keeps its fields.
+/// A proof of `statement`, that what stands at `part` in the two values `fact` equates is one, by the function that reads the part, as an arm's steps read one ([`Equated::part`]). It asks no variable of either, so it serves a part whose name another match took apart since, and one whose type the parts beside it decide where those are one.
 ///
-/// The function answers the part of the value the fact is of at every other constructor and for a run with fewer elements, or that run itself where what follows is read.
+/// A run's parts are read each at its place ([`run_part`]), where a step reads the first element and what follows it.
 fn read_part(
     context: &mut Context,
     fact: &Stated,
     statement: &Term,
     part: &Part,
 ) -> Result<Option<Term>, Error> {
-    let equality = context.syntax().equality;
-    if !in_scope(context, &[equality.sym, equality.cong]) {
+    let sym = context.syntax().equality.sym;
+    if !in_scope(context, &[sym]) {
         return Ok(None);
     }
-    let Some((carrier, side)) = fact.built(context)? else {
+    if let Some((carrier, side)) = fact.built(context)?
+        && let Subterm::Intrinsic(run) = &*side
+    {
+        return run_part(context, fact, statement, part, (&carrier, run));
+    }
+
+    let reduced = reduce_with(context, &fact.statement)?;
+    let Some(equated) = Equated::proved_by(context, &fact.proof, &reduced) else {
         return Ok(None);
     };
-    let value = context.fresh(None);
-    let read = match &*side {
-        Subterm::Variant(side) => match read_payload(context, side, part.place, &value) {
-            Some(read) => read,
-            None => return Ok(None),
-        },
-        Subterm::Struct(_) | Subterm::Tuple(_) => {
-            let reduced = reduce_with(context, &carrier)?;
-            let Layout::Fields(fields, structure) = layout(context, &reduced)? else {
-                return Ok(None);
-            };
-            // As of a payload, the function has one type for the part, whatever stands beside it.
-            if fields
-                .entry_type(part.place)
-                .expect("a part stands at a place of its value")
-                .reach()
-                > 0
-            {
-                return Ok(None);
-            }
-
-            embed(&field_read(
-                Term::free_var(&value),
-                structure.as_ref(),
-                part.place,
-            ))
-        }
-        Subterm::Intrinsic(side) => read_run(context, side, part, &value),
-        _ => unreachable!("a built value is a case, a structure's literal, a tuple or a run"),
+    let Some(part) = equated.part(context, part.place)? else {
+        return Ok(None);
     };
-    let read = Lowered::func([(value, embed(&carrier))], read);
+    let (_, proof) = part.into_stated(context);
+    // The fact goes from the value to the arm's case, and the statement from the arm's name to the part.
+    let turned = Lowered::apply(super::global(sym), [embed(&proof)]);
+
+    submit(context, &turned, statement)
+}
+
+/// [`read_part`] of a run, by a congruence: the function that reads the part, of the two values.
+///
+/// The function answers the element the fact's value holds there for a run with fewer, or that run itself where what follows is read.
+fn run_part(
+    context: &mut Context,
+    fact: &Stated,
+    statement: &Term,
+    part: &Part,
+    (carrier, run): (&Term, &Intrinsic),
+) -> Result<Option<Term>, Error> {
+    let equality = context.syntax().equality;
+    if !in_scope(context, &[equality.cong]) {
+        return Ok(None);
+    }
+    let value = context.fresh(None);
+    let read = read_run(context, run, part, &value);
+    let read = Lowered::func([(value, embed(carrier))], read);
     // The fact goes from the value to the arm's case, and the statement from the arm's name to the part.
     let turned = Lowered::apply(super::global(equality.sym), [embed(&fact.proof)]);
     let congruence = Lowered::apply(super::global(equality.cong), [read, turned]);
@@ -2709,55 +2712,6 @@ fn read_run(context: &mut Context, side: &Intrinsic, part: &Part, value: &Free) 
             written_arm(LoweredPattern::WILDCARD, &[], otherwise),
         ],
     })
-}
-
-/// What `value`, of the case `side` is of, holds at `place`: the match on it, which answers the part of `side` at every other case. `None` where the part's type names one before it.
-fn read_payload(
-    context: &mut Context,
-    side: &Variant,
-    place: usize,
-    value: &Free,
-) -> Option<Lowered> {
-    let decl = context
-        .induct_decl(&side.name)
-        .expect("a constructed value's family is declared");
-    let several = decl.constructor_order().count() > 1;
-    let payload = decl
-        .constructor(&side.tag)
-        .expect("a constructed value's constructor is its family's")
-        .open(&side.params);
-    // The function that reads the part has one type for it, whatever stands beside it.
-    if payload
-        .entry_type(place)
-        .expect("a part stands at a place of its payload")
-        .reach()
-        > 0
-    {
-        return None;
-    }
-    let marks = decl
-        .payload_plicities(&side.tag)
-        .expect("a constructed value's constructor is its family's");
-    let binders = marks
-        .iter()
-        .map(|_| context.fresh(None))
-        .collect::<Vec<_>>();
-    let result = Lowered::hole(context.mint_metavar());
-
-    Some(Lowered::induct_match_marked(
-        side.name,
-        Lowered::free_var(value),
-        result,
-        [(
-            side.tag.clone(),
-            marks
-                .into_iter()
-                .zip(binders.iter().copied())
-                .collect::<Vec<_>>(),
-            Lowered::free_var(&binders[place]),
-        )],
-        several.then(|| embed(&side.payload[place])),
-    ))
 }
 
 /// Whether `proof` is one of `statement` where the context stands, with nothing it solves kept: what a proof that stands in an arm of a term's own is asked before it is handed to a function applied outside that arm.

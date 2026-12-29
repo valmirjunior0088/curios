@@ -6519,15 +6519,11 @@ fn a_value_long_to_compute_takes_nothing_from_a_bound() {
     assert!(!error(&over_two(&program("100000000", "g(n + 1)"))).contains("ran out"));
 }
 
-/// A step of a proof that has no statement where it stands is a step not taken, and no mistake of the compiler's: `read(g(n), h)` says nothing of another value in the place of `g(n)`, where `h` is of a type that names `g(n)`, and a part whose type the part beside it decides is read by no function of its own. Each bound is refused as one that nothing discharged.
+/// A step of a proof that has no statement where it stands is a step not taken, and no mistake of the compiler's: `read(g(n), h)` says nothing of another value in the place of `g(n)`, where `h` is of a type that names `g(n)`, and `u`, whose type the part beside it decides, is read beside that one, and says of `z` what it is and nothing of the number after it. Each bound is refused as one that nothing discharged.
 #[test]
 fn a_step_that_states_nothing_is_told_as_no_mistake_of_the_compilers() {
-    for body in [
-        "match g(n) | one() => let _: Holds(read(g(n), h) < 5) = prove(); 1 | two() => 0 end",
-        "match read(g(n), h) < 9 | true => match g(n) | one() => let _: Holds(n < 5) = prove(); 1 | two() => 0 end | false => 2 end",
-        "match make(o(n)) | bag(k, u) => match k | 0 => match u | some(z) => let _: Eq()(o(n), Option/some(z)) = prove(); 1 | none() => 0 end | _ + 1 => 0 end end",
-    ] {
-        let refusal = error(&fill!(
+    let program = |body: &str| {
+        fill!(
             r#"
             use /std/{Nat, Bool, Option, Eq, prove}
             use /std/Bool/{Holds}
@@ -6540,7 +6536,21 @@ fn a_step_that_states_nothing_is_told_as_no_mistake_of_the_compilers() {
             /std/print("")
             "#,
             body
-        ));
+        )
+    };
+    let beside = |claim: &str| {
+        fill!(
+            "match make(o(n)) | bag(k, u) => match k | 0 => match u | some(z) => let _: Eq()(o(n), Option/some(${claim})) = prove(); 1 | none() => 0 end | _ + 1 => 0 end end",
+            claim
+        )
+    };
+
+    for body in [
+        "match g(n) | one() => let _: Holds(read(g(n), h) < 5) = prove(); 1 | two() => 0 end",
+        "match read(g(n), h) < 9 | true => match g(n) | one() => let _: Holds(n < 5) = prove(); 1 | two() => 0 end | false => 2 end",
+        &beside("z + 1"),
+    ] {
+        let refusal = error(&program(body));
         assert!(
             refusal.contains("undischarged bound")
                 && !refusal.contains("did not check")
@@ -6548,37 +6558,43 @@ fn a_step_that_states_nothing_is_told_as_no_mistake_of_the_compilers() {
             "`{body}`: {refusal}"
         );
     }
+
+    assert_eq!(typecheck(&program(&beside("z"))), Ok(()));
 }
 
-/// A field whose type names another is read by no function of the value alone, so a fact between two such structures, or two such pairs, says nothing by it, and that is told as no mistake of the compiler's. One whose type stands by itself is read past it.
+/// A field whose type names another is read beside that one, by a function of the value, so a fact between two such structures, or two such pairs, says that the two are one where the ones they are typed by are. A refusal beside one is told as no mistake of the compiler's, and a field whose type stands by itself is read past it.
 #[test]
 fn a_field_whose_type_another_decides_is_told_as_no_mistake_of_the_compilers() {
-    let program = |fact: &str, bound: &str| {
+    let program = |fact: &str, claim: &str| {
         fill!(
             r#"
             use /std/{Nat, Eq, prove}
             use /std/Bool/{Holds}
             induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
             struct D: Type { n: Nat, m: Nat, v: Vect(n) }
-            def f(g: (Nat) -> Vect(3), q: (Nat) -> Nat, a: Nat, b: Nat, h: ${fact}) -> Holds(${bound}) => prove();
+            def f(g: (Nat) -> Vect(3), q: (Nat) -> Nat, a: Nat, b: Nat, h: ${fact}) -> ${claim} => prove();
             /std/print("")
             "#,
             fact,
-            bound
+            claim
         )
     };
     for fact in [
         "Eq()(D { n = 3, m = q(a), v = g(a) }, D { n = 3, m = q(b), v = g(b) })",
         "Eq(@{n: Nat, m: Nat, Vect(n)})((3, q(a), g(a)), (3, q(b), g(b)))",
     ] {
-        assert_eq!(typecheck(&program(fact, "q(a) <= q(b)")), Ok(()), "{fact}");
-        let refusal = error(&program(fact, "a <= b"));
-        assert!(
-            refusal.contains("undischarged bound")
-                && !refusal.contains("did not check")
-                && !refusal.contains(DEFECT_LINE),
-            "{fact}\n{refusal}"
-        );
+        for claim in ["Holds(q(a) <= q(b))", "Eq()(g(a), g(b))"] {
+            assert_eq!(typecheck(&program(fact, claim)), Ok(()), "{fact} {claim}");
+        }
+        for claim in ["Holds(a <= b)", "Eq()(g(a), g(b + 1))"] {
+            let refusal = error(&program(fact, claim));
+            assert!(
+                refusal.contains("undischarged bound")
+                    && !refusal.contains("did not check")
+                    && !refusal.contains(DEFECT_LINE),
+                "{fact} {claim}\n{refusal}"
+            );
+        }
     }
 }
 

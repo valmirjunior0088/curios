@@ -51,6 +51,15 @@ struct PartRead {
     value: Free,
     type_: Term,
     read: Term,
+    /// Whether it is a part beside the ones its type names, `((n,), v)` of a `v` typed at `n`: a pair is of one type whatever the value is, and `v` is not.
+    beside: bool,
+}
+
+/// An equation of an arm's that is still to be read.
+enum Left {
+    Equation(Equated),
+    /// One of two parts, each beside the ones its type names: it says the parts are one where the ones they are typed by are, and nothing before.
+    Beside(Equated),
 }
 
 /// What two terms are to one another by how they are built.
@@ -159,17 +168,8 @@ impl Equated {
         sides: [Term; 2],
         prove: impl FnOnce(&mut Context, &Universes) -> Term,
     ) -> Result<Option<Self>, Error> {
-        let sort = written_sort_of(context, carrier).map_err(|error| {
-            Error::from_reduce(error, |refusal| {
-                Error::reduce_exhausted(carrier.clone(), refusal)
-            })
-        })?;
-        let Some(sort) = sort else {
+        let Some(universes) = Self::universes_of(context, carrier)? else {
             return Ok(None);
-        };
-        let universes = Universes {
-            levels: vec![sort.level],
-            qualities: vec![sort.quality],
         };
 
         Ok(Some(Self {
@@ -178,6 +178,20 @@ impl Equated {
             carrier: carrier.clone(),
             sides,
             made: false,
+        }))
+    }
+
+    /// What an equation at `carrier` is stated at, or `None` where the sort of `carrier` is not decided yet.
+    fn universes_of(context: &mut Context, carrier: &Term) -> Result<Option<Universes>, Error> {
+        let sort = written_sort_of(context, carrier).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(carrier.clone(), refusal)
+            })
+        })?;
+
+        Ok(sort.map(|sort| Universes {
+            levels: vec![sort.level],
+            qualities: vec![sort.quality],
         }))
     }
 
@@ -240,7 +254,7 @@ impl Equated {
         let [a, b] = &self.sides;
         let at = |side: &Term| part.read.substitute(&[(part.value, side.clone())]);
         let from = reduce_with(context, &at(a))?;
-        let [any, held, payload] = [(); 3].map(|()| context.fresh(None));
+        let [any, held] = [(); 2].map(|()| context.fresh(None));
         let any_term = Term::free_var(&any);
         let held_at = Self::stating_at(context, (&self.universes, &self.carrier), [a, &any_term]);
         let sides = [from.clone(), at(b)];
@@ -248,24 +262,13 @@ impl Equated {
         let equated = Self::of(context, &part.type_, sides, |context, universes| {
             let at_part = (universes, &part.type_);
             let answered = Self::stating_at(context, at_part, [&from, &at(&any_term)]);
-            let arm = InductArm::new(
-                Scope::close(
-                    Many(1),
-                    &[&payload],
-                    Self::reflexive_at(context, at_part, &from),
-                ),
-                vec![Plicity::Implicit],
+            let reflexive = Self::reflexive_at(context, at_part, &from);
+            let matched = Self::matched_reflexive(
+                context,
+                Term::free_var(&held),
+                (answered.clone(), held_at.clone()),
+                reflexive,
             );
-            let matched = Term::from(Subterm::Match(Match {
-                head: Term::free_var(&held),
-                goal: answered.clone(),
-                cases: Cases::Induct {
-                    family: equality(context),
-                    cases: vec![(refl(), arm)],
-                    default: None,
-                    stated: Some(held_at.clone()),
-                },
-            }));
 
             Term::apply(
                 Term::func(
@@ -279,6 +282,150 @@ impl Equated {
         Ok(equated.map(|equated| Self {
             made: true,
             ..equated
+        }))
+    }
+
+    /// The equation of two parts, from this one of the two each beside the ones its type names, or `None` where those are not one yet. With `(c, x)` and `(d, y)` its sides:
+    ///
+    /// ```text
+    /// ((w: P, h: Eq()((c, x), w)) =>
+    ///     let answer: (e: Eq()(c, w.0)) -> Eq()(moved(w.0, e), w.1) = match h | refl() => (e) => Eq/refl() end;
+    ///     answer)((d, y), proof)(Eq/refl())
+    /// moved(m, e) = ((m, e: Eq()(c, m)) => let answer: T(m) = match e | refl() => x end; answer)(m, e)
+    /// ```
+    ///
+    /// Of `x` and `w.1` nothing can be said as they are, being of two types; and `moved(c, e)` is `x` whatever proves `c` itself, two proofs of an equation being one.
+    fn past_what_types_it(&self, context: &mut Context) -> Result<Option<Self>, Error> {
+        let Layout::Fields(telescope, None) = layout(context, &self.carrier)? else {
+            unreachable!("a part beside the ones its type names is of a pair's type");
+        };
+        let pair = entries(context, telescope);
+        let [(ones_name, ones_type), (_, type_)] = pair.as_slice() else {
+            unreachable!("a pair has two parts");
+        };
+        let type_at = |ones_are: Term| type_.substitute(&[(*ones_name, ones_are)]);
+        let mut halves = Vec::with_capacity(self.sides.len());
+        for side in &self.sides {
+            let [ones, part] = [0, 1].map(|place| Term::proj(side.clone(), place));
+            halves.push([reduce_with(context, &ones)?, reduce_with(context, &part)?]);
+        }
+        let [[c, x], [d, y]] = halves.as_slice() else {
+            unreachable!("an equation has two sides");
+        };
+        let one = one_once_joined(context, c, d, false).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(self.stated(context), refusal)
+            })
+        })?;
+        if !one {
+            return Ok(None);
+        }
+        let sides = [c.clone(), d.clone()];
+        let ones = Self::of(context, ones_type, sides, |context, universes| {
+            Self::reflexive_at(context, (universes, ones_type), c)
+        })?;
+        let Some(ones) = ones else {
+            return Ok(None);
+        };
+        let c_is = |context: &Context, other: &Term| {
+            Self::stating_at(context, (&ones.universes, ones_type), [c, other])
+        };
+
+        // The function is of a pair whatever its ones are, so at the level its part is typed at of any, which may stand above the one of `d`.
+        let universes = context.with_frame(|context| {
+            context.assume(ones_name, ones_type);
+
+            Self::universes_of(context, type_)
+        })?;
+        let Some(universes) = universes else {
+            return Ok(None);
+        };
+        let proof = {
+            let universes = &universes;
+            let [any, held, given, moved_to, by, arm_given] = [(); 6].map(|()| context.fresh(None));
+            let [any_ones, any_part] = [0, 1].map(|place| Term::proj(Term::free_var(&any), place));
+            let moved = {
+                let to = Term::free_var(&moved_to);
+                let by_type = c_is(context, &to);
+                let matched = Self::matched_reflexive(
+                    context,
+                    Term::free_var(&by),
+                    (type_at(to.clone()), by_type.clone()),
+                    x.clone(),
+                );
+
+                Term::apply(
+                    Term::func(
+                        vec![(moved_to, ones_type.clone()), (by, by_type)],
+                        stating(context, type_at(to), matched),
+                    ),
+                    [any_ones.clone(), Term::free_var(&given)],
+                )
+            };
+            let any_type = type_at(any_ones.clone());
+            let answered = Term::func_type(
+                [(given, c_is(context, &any_ones))],
+                Self::stating_at(context, (universes, &any_type), [&moved, &any_part]),
+            );
+            let [left, _] = &self.sides;
+            let held_at = Self::stating_at(
+                context,
+                (&self.universes, &self.carrier),
+                [left, &Term::free_var(&any)],
+            );
+            let answer = Term::func(
+                [(arm_given, c_is(context, c))],
+                Self::reflexive_at(context, (universes, &type_at(c.clone())), x),
+            );
+            let matched = Self::matched_reflexive(
+                context,
+                Term::free_var(&held),
+                (answered.clone(), held_at.clone()),
+                answer,
+            );
+            let [_, right] = &self.sides;
+            let past = Term::apply(
+                Term::func(
+                    vec![(any, self.carrier.clone()), (held, held_at)],
+                    stating(context, answered, matched),
+                ),
+                [right.clone(), self.proof.clone()],
+            );
+
+            Term::apply(past, [ones.proof.clone()])
+        };
+
+        Ok(Some(Self {
+            proof,
+            universes,
+            carrier: type_at(d.clone()),
+            sides: [x.clone(), y.clone()],
+            made: true,
+        }))
+    }
+
+    /// The match on `held`, an equation's proof at `stated`, that answers `body` at `goal` in its one arm.
+    fn matched_reflexive(
+        context: &mut Context,
+        held: Term,
+        (goal, stated): (Term, Term),
+        body: Term,
+    ) -> Term {
+        let payload = context.fresh(None);
+        let arm = InductArm::new(
+            Scope::close(Many(1), &[&payload], body),
+            vec![Plicity::Implicit],
+        );
+
+        Term::from(Subterm::Match(Match {
+            head: held,
+            goal,
+            cases: Cases::Induct {
+                family: equality(context),
+                cases: vec![(refl(), arm)],
+                default: None,
+                stated: Some(stated),
+            },
         }))
     }
 
@@ -335,6 +482,39 @@ impl Equated {
             return Ok(Compared::Apart);
         }
 
+        self.taken_apart(context)
+    }
+
+    /// The equation of the parts at `place` of its two sides, one constructor or literal having built both, each as it reduces: `None` where a part is typed by others that are not one, or the sort of its type is not decided yet.
+    pub fn part(self, context: &mut Context, place: usize) -> Result<Option<Self>, Error> {
+        let equated = self.reduced(context)?;
+        let Compared::Parts(parts) = equated.taken_apart(context)? else {
+            return Ok(None);
+        };
+        let part = parts
+            .get(place)
+            .expect("a part stands at a place of its value");
+        let Some(at_part) = equated.at_part(context, part)? else {
+            return Ok(None);
+        };
+
+        match part.beside {
+            true => at_part.past_what_types_it(context),
+            false => Ok(Some(at_part)),
+        }
+    }
+
+    /// The same equation, each side as it reduces.
+    fn reduced(self, context: &mut Context) -> Result<Self, Error> {
+        let [a, b] = &self.sides;
+        let sides = [reduce_with(context, a)?, reduce_with(context, b)?];
+
+        Ok(Self { sides, ..self })
+    }
+
+    /// What its two sides, each as it reduces and no two cases, say of one another: their parts, where one constructor or literal built them.
+    fn taken_apart(&self, context: &mut Context) -> Result<Compared, Error> {
+        let [a, b] = &self.sides;
         match (&**a, &**b) {
             (Subterm::Variant(this), Subterm::Variant(that)) if this.tag == that.tag => {
                 parts_of_payload(context, this)
@@ -345,8 +525,20 @@ impl Equated {
 
                 Ok(match layout(context, &type_)? {
                     Layout::Fields(telescope, structure) => {
-                        Compared::Parts(parts_typed_alone(context, telescope, |value, place| {
-                            field_read(value, structure.as_ref(), place)
+                        let entries = entries(context, telescope);
+                        let value = context.fresh(None);
+                        let reads = entries
+                            .iter()
+                            .enumerate()
+                            .map(|(place, (field, _))| {
+                                let value = Term::free_var(&value);
+
+                                (*field, field_read(value, structure.as_ref(), place))
+                            })
+                            .collect::<Vec<_>>();
+
+                        Compared::Parts(parts_of(context, value, &entries, |_, part| {
+                            part.substitute(&reads)
                         }))
                     }
                     Layout::Whole | Layout::Closed => Compared::Stuck,
@@ -395,27 +587,67 @@ fn record_read(term: &Term) -> Option<Free> {
     }
 }
 
-/// Each entry of `telescope` whose type names none before it, as `read` reads it off a value: one a function of the value has a type for.
-fn parts_typed_alone<B: Bound>(
+/// Each of `entries`, a value's parts in their order, each a variable at its type, which may name the ones before it. `read` reads off `value` a term over them, given its type.
+fn parts_of(
     context: &mut Context,
-    telescope: Telescope<B>,
-    read: impl Fn(Term, usize) -> Term,
+    value: Free,
+    entries: &[(Free, Term)],
+    read: impl Fn(&Term, &Term) -> Term,
 ) -> Vec<PartRead> {
-    let value = context.fresh(None);
-    let mut parts = Vec::with_capacity(telescope.len());
-    let mut cursor = telescope.cursor();
-    let mut place = 0;
-    while let Some(Entry { domain, .. }) = cursor.entry() {
-        let part = read(Term::free_var(&value), place);
-        cursor.advance(part.clone());
-        place += 1;
-        if !domain.mentions_free(&value) {
-            parts.push(PartRead {
-                value,
-                type_: domain,
-                read: part,
-            });
+    let mut parts = Vec::with_capacity(entries.len());
+    for (place, (part, type_)) in entries.iter().enumerate() {
+        let part = Term::free_var(part);
+        // The parts its type names, and the ones their types do.
+        let mut named = Vec::new();
+        for entry in entries[..place].iter().rev() {
+            if type_.mentions_free(&entry.0)
+                || named
+                    .iter()
+                    .any(|(_, type_): &(Free, Term)| type_.mentions_free(&entry.0))
+            {
+                named.push(entry.clone());
+            }
         }
+        named.reverse();
+        let beside = !named.is_empty();
+        let (type_, part) = match beside {
+            false => (type_.clone(), part),
+            true => {
+                let ones = context.fresh(None);
+                let read_off = named
+                    .iter()
+                    .enumerate()
+                    .map(|(place, (name, _))| (*name, Term::proj(Term::free_var(&ones), place)))
+                    .collect::<Vec<_>>();
+                let values = named
+                    .iter()
+                    .map(|(name, _)| Term::free_var(name))
+                    .collect::<Vec<_>>();
+                let itself = context.fresh(None);
+                // A tuple type's binder is a label, by which it is told from another, and the tuple written of these parts has none.
+                let mut unlabelled = Vec::with_capacity(named.len());
+                let mut renamed = Vec::with_capacity(named.len());
+                for (name, type_) in named {
+                    let binder = context.fresh(None);
+                    unlabelled.push((binder, type_.substitute(&renamed)));
+                    renamed.push((name, Term::free_var(&binder)));
+                }
+
+                (
+                    Term::tuple_type([
+                        (ones, Term::tuple_type(unlabelled)),
+                        (itself, type_.substitute(&read_off)),
+                    ]),
+                    Term::tuple([Term::tuple(values), part]),
+                )
+            }
+        };
+        parts.push(PartRead {
+            value,
+            read: read(&type_, &part),
+            type_,
+            beside,
+        });
     }
 
     parts
@@ -445,35 +677,33 @@ fn parts_of_payload(context: &mut Context, side: &Variant) -> Result<Compared, E
         .payload(&side.tag, &side.params)
         .expect("a constructed value's constructor is its family's")
         .map_err(Error::from)?;
-    let binders = payload
-        .marks()
+    let marks = payload.marks();
+    let entries = entries(context, payload);
+    let binders = marks
         .into_iter()
-        .map(|mark| (mark, context.fresh(None)))
+        .zip(entries.iter().map(|(binder, _)| *binder))
         .collect::<Vec<_>>();
-
+    let own = entries
+        .iter()
+        .map(|(binder, _)| *binder)
+        .zip(side.payload.iter().cloned())
+        .collect::<Vec<_>>();
     let value = context.fresh(None);
-    let mut parts = Vec::with_capacity(binders.len());
-    let mut cursor = payload.cursor();
-    for ((_, binder), own) in binders.iter().zip(&side.payload) {
-        let Entry { domain, .. } = cursor.entry().expect("a case has a binder for each part");
-        cursor.advance(Term::free_var(binder));
-        if binders.iter().any(|(_, named)| domain.mentions_free(named)) {
-            continue;
-        }
-        parts.push(PartRead {
-            value,
-            read: Term::induct_match_marked(
+
+    Ok(Compared::Parts(parts_of(
+        context,
+        value,
+        &entries,
+        |type_, part| {
+            Term::induct_match_marked(
                 side.name,
                 Term::free_var(&value),
-                domain.clone(),
-                [(side.tag.clone(), binders.clone(), Term::free_var(binder))],
-                several.then(|| own.clone()),
-            ),
-            type_: domain,
-        });
-    }
-
-    Ok(Compared::Parts(parts))
+                type_.clone(),
+                [(side.tag.clone(), binders.clone(), part.clone())],
+                several.then(|| part.substitute(&own)),
+            )
+        },
+    )))
 }
 
 /// The first element of two words that each open with one, and what follows it, read by a match on the word, which answers the first word's own where there is none.
@@ -518,6 +748,7 @@ fn parts_of_sequence(
             },
         })
         .into(),
+        beside: false,
     };
     let atom_type = element
         .cloned()
@@ -544,6 +775,7 @@ fn past_a_shared_floor(context: &mut Context, type_: &Term, [a, b]: [&Term; 2]) 
             Term::free_var(&value),
             Term::intrinsic(Intrinsic::Nat(Nat::new(shared))),
         )),
+        beside: false,
     }])
 }
 
@@ -658,24 +890,39 @@ impl Steps {
         }
 
         Ok(context
-            .with_frame(|context| Self::worked_out(context, equations.into(), closes))?
+            .with_frame(|context| {
+                let left = equations.into_iter().map(Left::Equation).collect();
+
+                Self::worked_out(context, left, closes)
+            })?
             .without_idle_records())
     }
 
     fn worked_out(
         context: &mut Context,
-        mut left: VecDeque<Equated>,
+        mut left: VecDeque<Left>,
         closes: bool,
     ) -> Result<Self, Error> {
         let mut steps = Self::default();
+        // The parts whose types are not one yet. What is left of them at the end is told by the equation they are read off, which nothing took from the arm.
+        let mut waiting = Vec::new();
         while let Some(next) = left.pop_front() {
-            let [a, b] = &next.sides;
-            let sides = [reduce_with(context, a)?, reduce_with(context, b)?];
+            let next = match next {
+                Left::Equation(equated) => equated,
+                Left::Beside(pair) => match pair.past_what_types_it(context)? {
+                    Some(equated) => equated,
+                    None => {
+                        waiting.push(Left::Beside(pair));
+                        continue;
+                    }
+                },
+            };
+            let read = next.clone().reduced(context)?;
             // Two proofs of one proposition are one value, and an open side is not told apart from anything yet.
-            if context.any_unsolved(&sides) || is_prop(context, &next.carrier)? {
+            if context.any_unsolved(&read.sides) || is_prop(context, &read.carrier)? {
                 continue;
             }
-            let [a, b] = &sides;
+            let [a, b] = &read.sides;
             if one_once_joined(context, a, b, false).map_err(|error| {
                 Error::from_reduce(error, |refusal| {
                     Error::reduce_exhausted(next.stated(context), refusal)
@@ -683,21 +930,17 @@ impl Steps {
             })? {
                 continue;
             }
-            let read = Equated {
-                sides,
-                ..next.clone()
-            };
-
             if let Some((name, value)) = read.solution(context) {
                 context.refine_solved(&[(name, value)]);
                 steps.taken.push_back(StepTaken::Solves(name, read));
                 // What stood is read again where a variable is solved.
-                left.extend(steps.standing.drain(..));
+                left.extend(waiting.drain(..));
+                left.extend(steps.standing.drain(..).map(Left::Equation));
                 continue;
             }
             if let Some(opened) = read.opened(context)? {
                 steps.taken.push_back(StepTaken::Opens(opened));
-                left.push_front(next);
+                left.push_front(Left::Equation(next));
                 continue;
             }
             match read.compared(context)? {
@@ -710,8 +953,11 @@ impl Steps {
                 Compared::Apart => steps.standing.push(read),
                 Compared::Parts(parts) => {
                     for part in parts.iter().rev() {
-                        if let Some(part) = read.at_part(context, part)? {
-                            left.push_front(part);
+                        if let Some(equated) = read.at_part(context, part)? {
+                            left.push_front(match part.beside {
+                                true => Left::Beside(equated),
+                                false => Left::Equation(equated),
+                            });
                         }
                     }
                 }
