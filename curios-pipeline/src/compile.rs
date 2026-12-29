@@ -2438,7 +2438,7 @@ fn held(
     (hit, baseline)
 }
 
-/// The program `source` is, lowered over `earlier`, the unit [`held`] of its declarations with whether the units in scope are the ones it was compiled after: on every compile, over whatever earlier unit there is, the final term being no part of a unit and a declaration whose text and resolutions stand being the earlier one's.
+/// The program `source` is, lowered over `earlier`, the unit [`held`] of its declarations with whether every unit in scope is one it was compiled after: on every compile, over whatever earlier unit there is, the final term being no part of a unit and a declaration whose text and resolutions stand being the earlier one's.
 fn lower_program(
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
@@ -2467,7 +2467,7 @@ pub fn lower_subject<T>(
     then: impl FnOnce(&PreparedText, Option<&curios_core::Entrypoint<Lowered>>) -> T,
 ) -> Result<T, CompileError> {
     let (hit, baseline) = held(source, offered, cache);
-    // Whether the units in scope are the ones `earlier` was compiled after.
+    // Whether every unit in scope is one `earlier` was compiled after.
     let settled = |earlier: &Earlier| {
         predecessors
             .units()

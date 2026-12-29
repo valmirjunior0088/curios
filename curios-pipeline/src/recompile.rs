@@ -23,7 +23,7 @@ pub struct Over<'a> {
 }
 
 impl<'a> Over<'a> {
-    /// Whether no predecessor moved: the units in scope are the ones the baseline was compiled after.
+    /// Whether no predecessor moved: every unit in scope is one the baseline was compiled after. One that has left the scope is not told of here: the lowering compares the mounts a unit may name, and the certifier keeps no verdict on an item that reaches a name nothing declares.
     pub fn settled(&self) -> bool {
         self.moved.iter().all(|moved| !moved)
     }

@@ -763,9 +763,9 @@ fn an_item_made_again_is_handed_back_with_the_baselines_statements_under_its_own
     assert_eq!(telescope.labels(), ["Q", "k"]);
 }
 
-/// A module that declares a name twice reaches no walk over a baseline: `three` respelled as a second `identity`, a name the baseline holds at a place the edit leaves alone and no unit in scope declares, so the clause that would answer is [`declares_a_held_name`]'s reading of the baseline's places.
+/// A module that declares a name twice reaches no walk over a baseline: `three` respelled as a second `identity`, a name the baseline holds at a place the edit leaves alone and no unit in scope declares, so what would answer is the certifier's refusal of a name that stands ([`curios_cert::Standing`]).
 ///
-/// It never gets there. A walk over a baseline is handed where the module holds each name, and `Places::of` asserts a name is declared once, so the duplicate refuses the compilation ahead of the walk's own `Error::Redeclared` — a panic where it refuses, as the soundness board's fourth boundary allows. The whole-module walk, handed no places, is the one `redeclarations` guards, and `xboard`'s admission ticket is its witness.
+/// It never gets there. A walk over a baseline is handed where the module holds each name, and `Places::of` asserts a name is declared once, so the duplicate refuses the compilation ahead of the walk's own `Error::Redeclared` — a panic where it refuses, as the soundness board's fourth boundary allows. A whole walk, handed no places, is the one that refusal guards, and `xboard`'s admission ticket is its witness.
 #[test]
 #[should_panic(expected = "a unit declares one name twice")]
 fn a_module_that_declares_a_name_twice_reaches_no_walk_over_a_baseline() {

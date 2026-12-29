@@ -13,11 +13,12 @@
 //! Not one merged value. Each stage receives every predecessor *borrowed*, as its own opaque type rather than as anything this crate unpacks: `curios-lower`'s resolution state and `curios-erase`'s erased unit keep their fields private, so [`Predecessors`] hands each stage a slice of the type that stage owns and lets it build its own view. Why borrowed and why opaque are `README.md`'s decisions.
 
 mod certify;
+use certify::*;
 pub use certify::{
     Accepted, Alongside, ArchivedCertification, Certification, Certified, CertifiedBaseline,
     Concluded, Filed, Globals, HeldReads, Lender, Read, ReadBy, ReadEntry, ReadRecord, ReadTable,
-    Reads, Rechecked, Records, Settling, VERDICTS_WITHIN, certify_ahead, certify_declarations,
-    certify_program, complete, lent_digest, part_digest,
+    Reads, Rechecked, Records, Settling, VERDICTS_WITHIN, certify_declarations, certify_program,
+    complete, lent_digest, part_digest,
 };
 
 mod certified_unit;

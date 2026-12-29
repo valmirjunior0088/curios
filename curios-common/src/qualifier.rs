@@ -241,7 +241,7 @@ impl Qualifier {
         )
     }
 
-    /// The path as a report or a printed program spells it: `/`-joined with a leading `/`, and the empty string for the root. Rendering alone: a definition is keyed by the qualifier, and nothing reads a path back out of this.
+    /// The path as a report or a printed program spells it: `/`-joined with a leading `/`, and the empty string for the root. Rendering alone: a definition is keyed by its name, and nothing reads a path back out of this.
     pub fn join(&self) -> String {
         // The root joins to the empty string, not a bare `/`, so a name under it still opens with one `/`.
         match self.segments_slice().is_empty() {
