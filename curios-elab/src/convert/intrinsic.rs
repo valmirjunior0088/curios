@@ -169,16 +169,18 @@ impl Convert {
         context: &mut Context,
         Obligation { by, this, that }: &Obligation,
     ) -> Result<Asked, ReduceError> {
-        let mark = context.solution_mark();
         let committed = context.solutions_committed();
-        let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that);
-        let solved = context.solutions_committed() != committed;
-        // Levels joined on the way to a pair that waits go with what it solved: the two need not be one.
-        let stands = !solved && matches!(outcome, Ok(Compared::Converts));
-        if !stands {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let (outcome, stands) = context.kept_where(
+            |context| {
+                let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that);
+                let solved = context.solutions_committed() != committed;
+                // Levels joined on the way to a pair that waits go with what it solved: the two need not be one.
+                let stands = !solved && matches!(outcome, Ok(Compared::Converts));
+
+                (outcome, stands)
+            },
+            |(_, stands)| *stands,
+        );
 
         Ok(match outcome? {
             Compared::Converts if stands => Asked::Stands,

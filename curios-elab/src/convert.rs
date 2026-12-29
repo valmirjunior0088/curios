@@ -197,12 +197,7 @@ fn compared(
     this: &Term,
     that: &Term,
 ) -> Result<Outcome, ReduceError> {
-    let mark = context.solution_mark();
-    let outcome = convert_outcome(context, type_, this, that);
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
-
-    outcome
+    context.retracting(|context| convert_outcome(context, type_, this, that))
 }
 
 /// Whether `this` and `that` convert, compared by a lookup, with no solution and no universe constraint committed: the comparison runs in the bracket a witness probe uses and is rolled back whatever it found, so a pair that would need a metavariable solved is not one, and asking commits nothing. Nor is a level equation tried: two levels the store does not already read as one are withheld ([`Context::withholds`]), so the step that would have joined them does not hold and the pair is read by its value, as the certifier reads two instances it finds apart, by unfolding. Two occurrences of one definition, each at an open level of its own that the value does not read, are one term here whatever the two levels close at. A weak equation the comparison recorded is no commitment: it requires nothing of its two levels, a nominal family being irrelevant in them, and it goes with the bracket. What a classing asks of two atoms (`intrinsic`'s `classes`), and what reduction asks of two stuck forms (`reduce`'s `asked_classes` and `asked_scrutinee`).
@@ -244,26 +239,26 @@ fn found_uncommitted(
     let asked = context.asked_at();
     context.begin_unfolded();
 
-    // Hand-paired rather than bracketed by a closure, as the witness probe's is: this sits on conversion's recursion.
-    let mark = context.solution_mark();
     let solutions = context.solutions_committed();
-    let universes = context.universes().state_token();
-    let outer = context.withhold(Some(false));
-    let asking = context.begin_inner_question();
-    let outcome = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that);
-    context.end_inner_question(asking);
-    let unfolded = context.end_unfolded();
+    let (outcome, unfolded, withheld, solved, constrained) = context.retracting(|context| {
+        let universes = context.universes().state_token();
+        let outer = context.withhold(Some(false));
+        let asking = context.begin_inner_question();
+        let outcome = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that);
+        context.end_inner_question(asking);
+        let unfolded = context.end_unfolded();
+        let withheld = context.withhold(outer) == Some(true);
+        let solved = context.solutions_committed() != solutions;
+        let constrained = !context
+            .universes()
+            .state_token()
+            .requires_the_same_as(&universes);
+
+        (outcome, unfolded, withheld, solved, constrained)
+    });
     let mismatch = matches!(outcome, Ok(Outcome::Mismatch(_)));
     let converts = outcome.map(|outcome| matches!(outcome, Outcome::Converts));
-    let withheld = context.withhold(outer) == Some(true);
-    let solved = context.solutions_committed() != solutions;
-    let constrained = !context
-        .universes()
-        .state_token()
-        .requires_the_same_as(&universes);
     let committed = solved || constrained;
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
     // How many pairs were asked about, and how many of them a solution or a level constraint stood between: an answer of the second kind can change once the solver moves, so whatever reduction is in progress remembers nothing taken across it.
     sample!("convert::same_uncommitted", u64::from(committed));
     // An answer other than yes reached past a withheld level equation can change the same way; a yes reached past one holds at every level.
@@ -336,7 +331,6 @@ fn joined<'t>(
     others: impl IntoIterator<Item = &'t Term>,
     commit: bool,
 ) -> Result<ClassFound, ReduceError> {
-    let mark = context.solution_mark();
     let solutions = context.solutions_committed();
     let universes = context.universes().state_token();
     let waited = (
@@ -345,47 +339,50 @@ fn joined<'t>(
         context.questions(),
     );
     let left_apart = context.left_apart();
-    let outer = context.withhold(None);
-    let asking = context.begin_inner_question();
-    let mut found = Ok(true);
-    let mut apart = None;
-    for (at, other) in others.into_iter().enumerate() {
-        match convert_under(
-            context,
-            &Binders::default(),
-            pairs,
-            &By::Lookup,
-            first,
-            other,
-        ) {
-            Ok(Outcome::Converts) => {}
-            Ok(outcome) => {
-                apart = (at == 0 && matches!(outcome, Outcome::Mismatch(None))).then_some(other);
-                found = Ok(false);
+    let (found, apart, one, modelled) = context.kept_where(
+        |context| {
+            let outer = context.withhold(None);
+            let asking = context.begin_inner_question();
+            let mut found = Ok(true);
+            let mut apart = None;
+            for (at, other) in others.into_iter().enumerate() {
+                match convert_under(
+                    context,
+                    &Binders::default(),
+                    pairs,
+                    &By::Lookup,
+                    first,
+                    other,
+                ) {
+                    Ok(Outcome::Converts) => {}
+                    Ok(outcome) => {
+                        apart = (at == 0 && matches!(outcome, Outcome::Mismatch(None)))
+                            .then_some(other);
+                        found = Ok(false);
+                    }
+                    Err(ReduceError::Universe(_)) => found = Ok(false),
+                    Err(error) => found = Err(error),
+                }
+                if found != Ok(true) {
+                    break;
+                }
             }
-            Err(ReduceError::Universe(_)) => found = Ok(false),
-            Err(error) => found = Err(error),
-        }
-        if found != Ok(true) {
-            break;
-        }
-    }
-    context.end_inner_question(asking);
-    context.withhold(outer);
-    let one = found == Ok(true) && context.solutions_committed() == solutions;
-    let modelled = !one
-        || context
-            .universes()
-            .state_token()
-            .requires_the_same_as(&universes)
-        || context.universes().consistent();
-    let kept = one && modelled && commit;
-    if !kept {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+            context.end_inner_question(asking);
+            context.withhold(outer);
+            let one = found == Ok(true) && context.solutions_committed() == solutions;
+            let modelled = !one
+                || context
+                    .universes()
+                    .state_token()
+                    .requires_the_same_as(&universes)
+                || context.universes().consistent();
+
+            (found, apart, one, modelled)
+        },
+        |(_, _, one, modelled)| *one && *modelled && commit,
+    );
     found?;
-    if kept {
+    if one && modelled && commit {
         context.note_question();
     }
     if let Some(other) = apart
@@ -800,30 +797,32 @@ pub fn hold_spines(
     sought: Sought,
     reading: Spines,
 ) -> Result<Option<HeldConversion>, ReduceError> {
-    let mark = context.solution_mark();
     let committed = context.solutions_committed();
-    let mut run = Convert::new(problem.clone(), false, None, None);
-    let outcome = context.holding_spines(sought, |context| run.outcome(context));
-    let solved = context
-        .solutions_since(committed)
-        .into_iter()
-        .map(|(id, solution)| (id, zonk_solved_term_metas(context, &solution)))
-        .collect::<Vec<_>>();
-    let held = match &outcome {
-        Ok(Outcome::Converts) => Some(HeldConversion {
-            solved,
-            left: Vec::new(),
-        }),
-        Ok(Outcome::Blocked(left)) if !solved.is_empty() => Some(HeldConversion {
-            solved,
-            left: left.clone(),
-        }),
-        _ => None,
-    };
-    if held.is_none() || reading == Spines::Offered {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+    let (outcome, held) = context.kept_where(
+        |context| {
+            let mut run = Convert::new(problem.clone(), false, None, None);
+            let outcome = context.holding_spines(sought, |context| run.outcome(context));
+            let solved = context
+                .solutions_since(committed)
+                .into_iter()
+                .map(|(id, solution)| (id, zonk_solved_term_metas(context, &solution)))
+                .collect::<Vec<_>>();
+            let held = match &outcome {
+                Ok(Outcome::Converts) => Some(HeldConversion {
+                    solved,
+                    left: Vec::new(),
+                }),
+                Ok(Outcome::Blocked(left)) if !solved.is_empty() => Some(HeldConversion {
+                    solved,
+                    left: left.clone(),
+                }),
+                _ => None,
+            };
+
+            (outcome, held)
+        },
+        |(_, held)| held.is_some() && reading != Spines::Offered,
+    );
     outcome?;
 
     Ok(held)
@@ -1283,16 +1282,16 @@ pub fn escape_of(
     let mut run = Convert::new(problem.clone(), false, None, None);
     run.telling = true;
     let heard = context.set_hearing_aside();
-    let mark = context.solution_mark();
-    let outcome = context.holding_spines(Sought::Guess, |context| run.outcome(context));
-    let told = outcome.map(|outcome| match outcome {
-        Outcome::Mismatch(Some(Beside::Escaping(escaping))) => {
-            Some(told_of_the_restricted(context, *escaping))
-        }
-        _ => None,
+    let told = context.retracting(|context| {
+        let outcome = context.holding_spines(Sought::Guess, |context| run.outcome(context));
+
+        outcome.map(|outcome| match outcome {
+            Outcome::Mismatch(Some(Beside::Escaping(escaping))) => {
+                Some(told_of_the_restricted(context, *escaping))
+            }
+            _ => None,
+        })
     });
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
     context.hear(heard);
 
     told
@@ -1742,10 +1741,7 @@ impl Convert {
             relation: Relation::Below,
             flow: None,
         };
-        let mark = context.solution_mark();
-        let outcome = problem_outcome(context, problem, None, None);
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
+        let outcome = context.retracting(|context| problem_outcome(context, problem, None, None));
 
         Ok(!matches!(outcome?, Outcome::Mismatch(_)))
     }
@@ -1850,24 +1846,27 @@ impl Convert {
                 Subterm::Metavar(_)
             )
         });
-        let mark = context.solution_mark();
         let committed = context.solutions_committed();
-        let mut run = Self::under(
-            self.binders.clone(),
-            self.pairs.clone(),
-            self.extent,
-            self.site.clone(),
+        let (outcome, chosen) = context.kept_where(
+            |context| {
+                let mut run = Self::under(
+                    self.binders.clone(),
+                    self.pairs.clone(),
+                    self.extent,
+                    self.site.clone(),
+                );
+                let outcome = match run.compare_apply(context, this, that) {
+                    Ok(true) => run.outcome(context),
+                    Ok(false) => Ok(Outcome::Mismatch(None)),
+                    Err(error) => Err(error),
+                };
+                let chosen =
+                    guessed && !context.imitates() && context.solutions_committed() != committed;
+
+                (outcome, chosen)
+            },
+            |(outcome, chosen)| !chosen && !matches!(outcome, Ok(Outcome::Mismatch(_))),
         );
-        let outcome = match run.compare_apply(context, this, that) {
-            Ok(true) => run.outcome(context),
-            Ok(false) => Ok(Outcome::Mismatch(None)),
-            Err(error) => Err(error),
-        };
-        let chosen = guessed && !context.imitates() && context.solutions_committed() != committed;
-        if chosen || matches!(outcome, Ok(Outcome::Mismatch(_))) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
         self.progress |= !chosen && context.solutions_committed() != committed;
         match outcome? {
             Outcome::Converts if !chosen => {}
@@ -1907,18 +1906,16 @@ impl Convert {
             return Ok(Settled::Decided(false));
         }
 
-        let mark = context.solution_mark();
         let committed = context.solutions_committed();
-        let outcome = match run.settle_intrinsics(context, former, read) {
-            Ok(Settled::Decided(true)) => run.outcome(context),
-            Ok(Settled::Decided(false)) => Ok(Outcome::Mismatch(None)),
-            Ok(Settled::Waits) => Ok(Outcome::Blocked(Vec::new())),
-            Err(error) => Err(error),
-        };
-        if matches!(outcome, Ok(Outcome::Mismatch(_))) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let outcome = context.kept_where(
+            |context| match run.settle_intrinsics(context, former, read) {
+                Ok(Settled::Decided(true)) => run.outcome(context),
+                Ok(Settled::Decided(false)) => Ok(Outcome::Mismatch(None)),
+                Ok(Settled::Waits) => Ok(Outcome::Blocked(Vec::new())),
+                Err(error) => Err(error),
+            },
+            |outcome| !matches!(outcome, Ok(Outcome::Mismatch(_))),
+        );
         self.progress |= context.solutions_committed() != committed;
         Ok(match outcome? {
             Outcome::Converts => Settled::Decided(true),
@@ -1957,22 +1954,22 @@ impl Convert {
         this: &Member,
         that: &Member,
     ) -> Result<Outcome, ReduceError> {
-        let mark = context.solution_mark();
-        let mut run = Self::under(binders.clone(), pairs.clone(), None, None);
-        let outcome = match run.compare_rec(
-            context,
-            &this.recursion().group(),
-            &that.recursion().group(),
-        )? {
-            true => run.outcome(context)?,
-            false => Outcome::Mismatch(None),
-        };
-        if !matches!(outcome, Outcome::Converts) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        context.kept_where(
+            |context| {
+                let mut run = Self::under(binders.clone(), pairs.clone(), None, None);
+                let one = run.compare_rec(
+                    context,
+                    &this.recursion().group(),
+                    &that.recursion().group(),
+                )?;
 
-        Ok(outcome)
+                match one {
+                    true => run.outcome(context),
+                    false => Ok(Outcome::Mismatch(None)),
+                }
+            },
+            |outcome| matches!(outcome, Ok(Outcome::Converts) | Err(_)),
+        )
     }
 
     /// Two applications of one global definition decided by their spines, on the spellings before either side is reduced, each read as solved: a side a solved metavariable stands for is the call it was solved to, so the verdict does not follow whether an implicit was stated or inferred. Two calls whose arguments are equal are equal, and reduction, which unfolds a `let`-defined head into its body on both sides, may leave the two where no rule sees it: the calls may run longer than the budget, or the body may put an argument where no type reaches it. A recursive member's application survives reduction as a folded neutral and reaches [`Self::compare_same_rec_apply`], which compares spines before it unfolds and solves nothing by them until its term holds them; this is the same rule for a head that may not survive, so what a program's conversion accepts cannot depend on whether a definition happened to name itself (a fold through `; ih` names nothing, and `/std/Bytes/to_nat` is one). Congruence is sufficient and never necessary: agreeing spines decide the problem, and a spine that mismatches or blocks decides nothing — the problem falls through to the reduced comparison, where a genuinely different argument may still produce the same value.
@@ -2022,18 +2019,21 @@ impl Convert {
             return Ok(apart(context));
         }
 
-        let mark = context.solution_mark();
         let committed = context.solutions_committed();
-        let arguments = arguments_agree(context, binders, pairs, this, that)?;
-        // Agreement reached by solving a metavariable is one answer among those a function that is not injective has, and no verdict of conversion's. It does say the two calls are not apart.
-        let solved = context.solutions_committed() != committed;
-        let converts = arguments != Arguments::Differ
-            && !solved
-            && Self::one_instance(context, this_term, that_term)?;
-        if !converts {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let spun = context.kept_where(
+            |context| {
+                let arguments = arguments_agree(context, binders, pairs, this, that)?;
+                // Agreement reached by solving a metavariable is one answer among those a function that is not injective has, and no verdict of conversion's. It does say the two calls are not apart.
+                let solved = context.solutions_committed() != committed;
+                let converts = arguments != Arguments::Differ
+                    && !solved
+                    && Self::one_instance(context, this_term, that_term)?;
+
+                Ok::<_, ReduceError>((arguments, solved, converts))
+            },
+            |spun| !matches!(spun, Ok((_, _, false))),
+        );
+        let (arguments, solved, converts) = spun?;
 
         // Past an open slot the spines have decided nothing of the pair.
         Ok(match arguments {
@@ -2086,63 +2086,58 @@ impl Convert {
         let param_types = apply_param_types(context, &self.binders, &this.head, &this.arguments)?;
         let this_params = this.params().cloned().collect::<Vec<_>>();
         let that_params = that.params().cloned().collect::<Vec<_>>();
-        let mark = context.solution_mark();
         let committed = context.solutions_committed();
-        let mut blocked = false;
-        for (index, (a, b)) in this_params.iter().zip(&that_params).enumerate() {
-            let argument = argument_by(param_types.as_deref(), index);
-            match convert_under(context, &self.binders, &self.pairs, &argument, a, b) {
-                Ok(Outcome::Converts) => {}
-                Ok(Outcome::Blocked(_)) => blocked = true,
-                Ok(Outcome::Mismatch(_)) => {
-                    context.rollback_solutions(mark);
-                    context.end_solutions(mark);
-                    let (this_head, that_head) = (this.head.clone(), that.head.clone());
-                    let held = self
-                        .pairs
-                        .hold(&this_head, &that_head)
-                        .then(|| (this.clone(), that.clone()));
-                    let this = unfold_rec_apply(context, this)?;
-                    let that = unfold_rec_apply(context, that)?;
-                    return Ok(Settled::Decided(match (this, that) {
-                        (Some(this), Some(that)) => {
-                            // A pair of calls met again inside its own unfolding is apart where both unfoldings re-stick: unfolded again it poses what its first unfolding posed one binder further in. Where one takes its match apart, the unfolding is taken again.
-                            let apart = match &held {
-                                Some((this_call, that_call)) => {
-                                    both_restuck(context, [(this_call, &this), (that_call, &that)])?
-                                }
-                                None => false,
-                            };
-                            if apart {
-                                context.note_apart();
-                            } else {
-                                self.unfolded(context, Some(&this_head), Some(&that_head));
-                                self.enqueue(by, this, that);
+        let compared = context.kept_where(
+            |context| {
+                let mut blocked = false;
+                for (index, (a, b)) in this_params.iter().zip(&that_params).enumerate() {
+                    let argument = argument_by(param_types.as_deref(), index);
+                    match convert_under(context, &self.binders, &self.pairs, &argument, a, b)? {
+                        Outcome::Converts => {}
+                        Outcome::Blocked(_) => blocked = true,
+                        Outcome::Mismatch(_) => return Ok(None),
+                    }
+                }
+                // Agreement reached by solving a metavariable, or spines that wait on one, is one answer among those a recursion that is not injective has: no verdict of conversion's, until the pair's term holds its spines.
+                let solved = context.solutions_committed() != committed;
+
+                Ok::<_, ReduceError>(Some((blocked, holding || !(blocked || solved))))
+            },
+            |compared| !matches!(compared, Ok(None | Some((_, false)))),
+        );
+        match compared? {
+            Some((true, true)) => Ok(Settled::Decided(self.compare_apply(context, this, that)?)),
+            Some((false, true)) => Ok(Settled::Decided(true)),
+            Some((_, false)) => self.open_rec_apply(context, this, that, by, relation),
+            None => {
+                let (this_head, that_head) = (this.head.clone(), that.head.clone());
+                let held = self
+                    .pairs
+                    .hold(&this_head, &that_head)
+                    .then(|| (this.clone(), that.clone()));
+                let this = unfold_rec_apply(context, this)?;
+                let that = unfold_rec_apply(context, that)?;
+                Ok(Settled::Decided(match (this, that) {
+                    (Some(this), Some(that)) => {
+                        // A pair of calls met again inside its own unfolding is apart where both unfoldings re-stick: unfolded again it poses what its first unfolding posed one binder further in. Where one takes its match apart, the unfolding is taken again.
+                        let apart = match &held {
+                            Some((this_call, that_call)) => {
+                                both_restuck(context, [(this_call, &this), (that_call, &that)])?
                             }
-                            !apart
+                            None => false,
+                        };
+                        if apart {
+                            context.note_apart();
+                        } else {
+                            self.unfolded(context, Some(&this_head), Some(&that_head));
+                            self.enqueue(by, this, that);
                         }
-                        _ => false,
-                    }));
-                }
-                Err(error) => {
-                    context.end_solutions(mark);
-                    return Err(error);
-                }
+                        !apart
+                    }
+                    _ => false,
+                }))
             }
         }
-
-        // Agreement reached by solving a metavariable, or spines that wait on one, is one answer among those a recursion that is not injective has: no verdict of conversion's, until the pair's term holds its spines.
-        let solved = context.solutions_committed() != committed;
-        if holding || !(blocked || solved) {
-            context.end_solutions(mark);
-            return Ok(Settled::Decided(match blocked {
-                true => self.compare_apply(context, this, that)?,
-                false => true,
-            }));
-        }
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
-        self.open_rec_apply(context, this, that, by, relation)
     }
 
     /// Two calls of one recursive member whose spines may yet agree, decided by their one symmetric delta step as a run of its own, as an open pair of a global definition's calls is decided by what it reduces to: what the step forces is solved, and where it leaves the pair undecided the pair waits whole, for the term that awaits it to hold its spines. Spines that agree by what a solution would give, or that wait on one, are equal at some solution, so where the step finds the two apart the refusal is reduction's, which reads a recursion stuck on `?a % 3` as no `1`, and the pair waits the same way; and so does a pair met again inside its own unfolding, which a metavariable keeps undecided where it would otherwise be apart.
@@ -2166,22 +2161,23 @@ impl Convert {
             return Ok(Settled::Waits);
         };
 
-        let mark = context.solution_mark();
         let committed = context.solutions_committed();
-        let opened = Problem {
-            by,
-            this,
-            that,
-            binders: self.binders.clone(),
-            pairs,
-            relation,
-            flow: None,
-        };
-        let outcome = remembered_run(context, opened, false, self.extent, self.site.clone());
-        if matches!(outcome, Ok(Outcome::Mismatch(_))) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let outcome = context.kept_where(
+            |context| {
+                let opened = Problem {
+                    by,
+                    this,
+                    that,
+                    binders: self.binders.clone(),
+                    pairs,
+                    relation,
+                    flow: None,
+                };
+
+                remembered_run(context, opened, false, self.extent, self.site.clone())
+            },
+            |outcome| !matches!(outcome, Ok(Outcome::Mismatch(_))),
+        );
         self.progress |= context.solutions_committed() != committed;
         Ok(match outcome? {
             Outcome::Converts => Settled::Decided(true),
@@ -2986,18 +2982,17 @@ impl Convert {
                 })
                 .collect::<Option<Vec<_>>>();
             if let Some(restrictions) = restrictions {
-                let mark = context.solution_mark();
-                for (other, provenance, restriction) in restrictions {
-                    context.restrict_metavar(other, provenance, restriction, Some(metavar));
-                }
-                let retried = self.solve(context, metavar, t);
-                let committed = matches!(retried, Ok(Solved::Done));
-                if !committed {
-                    context.rollback_solutions(mark);
-                }
-                context.end_solutions(mark);
-                retried?;
-                if committed {
+                let retried = context.kept_where(
+                    |context| {
+                        for (other, provenance, restriction) in restrictions {
+                            context.restrict_metavar(other, provenance, restriction, Some(metavar));
+                        }
+
+                        self.solve(context, metavar, t)
+                    },
+                    |retried| matches!(retried, Ok(Solved::Done)),
+                );
+                if matches!(retried?, Solved::Done) {
                     return Ok(Candidacy::solved());
                 }
             }
@@ -3201,7 +3196,6 @@ impl Convert {
         // Re-validation: the (inverted) candidate must *check* against the metavariable's frozen result type, under its birth context Γ and the refinements it was born under — nothing of an arm it is solved in, all of the arm it was born in — as an *oracle* (`Context::with_oracle`). Stable definitions are kept. Checking (rather than synthesizing then converting) admits candidates that are checkable but not inferable — a bare lambda whose domain only `result` knows, an unannotated tuple — which are still the correct solution at the frozen type. What is committed is the term the check rebuilt, as everywhere elaboration checks a term: the check compares a lambda's annotation with the domain it is checked at by subsumption and rebuilds the lambda at that domain, while the certifier compares the two by conversion, so a candidate committed as it came keeps an annotation the certifier refuses — `(T: Type 0) => Io(T)`, the reduct of `Io` at one instance, standing where `(Type 1) -> Type 1` is wanted — and which side of a problem solved the metavariable would decide whether the program certifies. The validation run itself can solve *other* metavariables (inference may mint and pin fresh implicits); the mark/rollback bracket unwinds those if the candidate is rejected, so a failed oracle leaves no fingerprints.
         //
         // **A candidate refused with a guard set aside is asked again with none in sight.** The key of a guard set aside stands as it is spelled, so that a spelling committed there is one the guard can answer; a check commits none, and a type it reads may rest on what the call computes to whatever the guard says, as `Slot(next(n))` rests on `next(n)` being a successor. So the second reading is the certifier's, which sets no guard aside, and it is asked where the first refused alone. Its other answers stand as any check's do: a candidate it leaves undecided waits, and a budget it spends is the refusal, since whether the candidate fits was not found out.
-        let mark = context.solution_mark();
         let revalidate = |context: &mut Context| {
             context.with_frame(|context| {
                 context.assume_birth_scope(&telescope, scoped, &born);
@@ -3227,48 +3221,46 @@ impl Convert {
                 })
             })
         };
-        let revalidated = match context.at_birth(&born, revalidate) {
-            Ok(Revalidated::Refused(error)) if context.has_scrutinee_refinements() => {
-                context.rollback_solutions(mark);
-                match context.standing_alone_on(&born, revalidate) {
-                    Ok(Revalidated::Refused(_)) => Ok(Revalidated::Refused(error)),
-                    alone => alone,
-                }
-            }
-            revalidated => revalidated,
-        };
-        let revalidated = match revalidated {
-            Ok(revalidated) => revalidated,
-            Err(spent) => {
-                context.rollback_solutions(mark);
-                context.end_solutions(mark);
-                return Err(spent);
-            }
-        };
+        let validated = context.kept_where(
+            |context| {
+                let revalidated = context.kept_where(
+                    |context| context.at_birth(&born, revalidate),
+                    |revalidated| !matches!(revalidated, Ok(Revalidated::Refused(_))),
+                )?;
+                let revalidated = match revalidated {
+                    Revalidated::Refused(error) if context.has_scrutinee_refinements() => {
+                        match context.standing_alone_on(&born, revalidate)? {
+                            Revalidated::Refused(_) => Revalidated::Refused(error),
+                            alone => alone,
+                        }
+                    }
+                    revalidated => revalidated,
+                };
+                let Revalidated::Fits(rebuilt) = revalidated else {
+                    return Ok(revalidated);
+                };
 
-        let solved = match revalidated {
-            Revalidated::Fits(rebuilt) => {
                 // The check writes a match on a value whose case it reads as that case's arm, `match n + 1 | 0 => 0 | p + 1 => p end` as `n`, which an arm around the problem may not say it is: under one that takes `n + 1` for `j + 1` the match is `j`. The candidate is then committed as it was checked.
                 let stands = match rebuilt == inverted {
-                    true => Ok(true),
+                    true => true,
                     false => {
                         let binders = telescope.iter().map(|(name, _)| name).collect::<Vec<_>>();
                         let entries = metavar.spine.iter().collect::<Vec<_>>();
                         let read = rebuilt.capture(&binders).instantiate(&entries);
 
-                        stands_here(context, &born, t, &read)
+                        stands_here(context, &born, t, &read)?
                     }
                 };
-                let solution = match stands {
-                    Ok(true) => rebuilt,
-                    Ok(false) => inverted,
-                    Err(spent) => {
-                        context.rollback_solutions(mark);
-                        context.end_solutions(mark);
-                        return Err(spent);
-                    }
-                };
-                context.end_solutions(mark);
+
+                Ok::<_, ReduceError>(Revalidated::Fits(match stands {
+                    true => rebuilt,
+                    false => inverted.clone(),
+                }))
+            },
+            |validated| matches!(validated, Ok(Revalidated::Fits(_))),
+        );
+        let solved = match validated? {
+            Revalidated::Fits(solution) => {
                 context.solve_metavar(id, solution);
                 self.progress = true;
                 return Ok(Candidacy::solved());
@@ -3283,8 +3275,6 @@ impl Convert {
                 Solved::Failed
             }
         };
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
         Ok(Candidacy::checked(solved, "re-validation"))
     }
 
@@ -3377,29 +3367,30 @@ impl Convert {
         };
 
         // The body at levels of its own where the pair is asked at below, as a bare metavariable's candidate is ([`Self::sorts_of_its_own`]), minted in the transaction that offers it.
-        let mark = context.solution_mark();
-        let own = match standing {
-            Some(standing) => self.sorts_of_its_own(context, &metavar, rigid, standing),
-            None => Ok(None),
-        };
-        let solved = own.and_then(|own| {
-            let binders = domains
-                .iter()
-                .map(|(_, binder, _)| Term::free_var(binder))
-                .collect::<Vec<_>>();
-            let body = own
-                .as_ref()
-                .unwrap_or(rigid)
-                .capture(&variables.iter().collect::<Vec<_>>())
-                .instantiate(&binders.iter().collect::<Vec<_>>());
-            let candidate = Term::func_marked(domains, body);
+        let solved = context.kept_where(
+            |context| {
+                let own = match standing {
+                    Some(standing) => self.sorts_of_its_own(context, &metavar, rigid, standing),
+                    None => Ok(None),
+                };
 
-            self.solve(context, &metavar, &candidate)
-        });
-        if !matches!(solved, Ok(Solved::Done)) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+                own.and_then(|own| {
+                    let binders = domains
+                        .iter()
+                        .map(|(_, binder, _)| Term::free_var(binder))
+                        .collect::<Vec<_>>();
+                    let body = own
+                        .as_ref()
+                        .unwrap_or(rigid)
+                        .capture(&variables.iter().collect::<Vec<_>>())
+                        .instantiate(&binders.iter().collect::<Vec<_>>());
+                    let candidate = Term::func_marked(domains, body);
+
+                    self.solve(context, &metavar, &candidate)
+                })
+            },
+            |solved| matches!(solved, Ok(Solved::Done)),
+        );
 
         solved.map(Some)
     }
@@ -3436,12 +3427,10 @@ impl Convert {
         }
 
         // One transaction: what the goals' witnesses are opened at, the instance the candidate stands at and its equations go with a candidate that is not committed, `solve` bracketing its own re-validation alone.
-        let mark = context.solution_mark();
-        let imitated = self.imitated(context, &metavar, &flex, &rigid, rigid_raw);
-        if !matches!(imitated, Ok(true)) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let imitated = context.kept_where(
+            |context| self.imitated(context, &metavar, &flex, &rigid, rigid_raw),
+            |imitated| matches!(imitated, Ok(true)),
+        );
 
         match imitated? {
             true => Ok(true),
@@ -3598,34 +3587,28 @@ impl Convert {
         candidate: &Term,
         standing: Option<Standing>,
     ) -> Result<Solved, ReduceError> {
-        let mark = context.solution_mark();
-        let own = match standing {
-            Some(standing) => self.sorts_of_its_own(context, metavar, candidate, standing),
-            None => Ok(None),
-        };
-        let own = match own {
-            Ok(None) => Self::family_at_its_own_occurrence(context, candidate),
-            decided => decided,
-        };
-        let own = match own {
-            Ok(Some(own)) => own,
-            Ok(None) => {
-                context.end_solutions(mark);
-                return self.solve(context, metavar, candidate);
-            }
-            Err(spent) => {
-                context.rollback_solutions(mark);
-                context.end_solutions(mark);
-                return Err(spent);
-            }
-        };
+        let solved = context.kept_where(
+            |context| {
+                let own = match standing {
+                    Some(standing) => {
+                        self.sorts_of_its_own(context, metavar, candidate, standing)?
+                    }
+                    None => None,
+                };
+                let own = match own {
+                    Some(own) => Some(own),
+                    None => Self::family_at_its_own_occurrence(context, candidate)?,
+                };
 
-        let solved = self.solve(context, metavar, &own);
-        if !matches!(solved, Ok(Solved::Done)) {
-            context.rollback_solutions(mark);
+                own.map(|own| self.solve(context, metavar, &own))
+                    .transpose()
+            },
+            |solved| matches!(solved, Ok(Some(Solved::Done) | None)),
+        );
+        match solved? {
+            Some(solved) => Ok(solved),
+            None => self.solve(context, metavar, candidate),
         }
-        context.end_solutions(mark);
-        solved
     }
 
     /// `term` with the sort it ends in at a level of its own, where it ends in one: a `Type` or a `Prop`, or a function type whose codomain ends in one, each read forced as the relation reads it. `None` where it ends in anything else, and the candidate is then the term as it stands.
@@ -4176,49 +4159,47 @@ impl Convert {
         if let Some(solvable) = open
             && (this != this_raw || that != that_raw)
         {
-            let mark = context.solution_mark();
             let committed = context.solutions_committed();
-            let reduced = Problem {
-                by: by.clone(),
-                this,
-                that,
-                binders: posed.clone(),
-                pairs: posed_pairs.clone(),
-                relation,
-                flow: None,
-            };
-            let mut run = Convert::new(reduced, false, self.extent, self.site.clone());
-            run.telling = self.telling;
-            // A comparison asked again follows its route into the run the reduced pair is handed to, which the step in hand posed, and is back at that step where the run ends ([`parted`]).
-            let in_hand = self.route.as_ref().and_then(|route| route.now);
-            if let (Some(step), Some(route)) = (in_hand, &mut self.route) {
-                route.posed_by(step, &run.pending);
-            }
-            run.route = self.route.take();
-            let outcome = run.outcome(context);
-            self.route = run.route.take();
-            if let Some(route) = &mut self.route {
-                route.now = in_hand;
-            }
-            // A mismatch a later solution may yet undo waits as a blocked pair does, what it solved rolled back.
-            let outcome = match outcome {
-                Ok(Outcome::Mismatch(_)) if solvable => {
-                    context.rollback_solutions(mark);
-                    Ok(Outcome::Blocked(Vec::new()))
-                }
-                outcome => outcome,
-            };
-            context.end_solutions(mark);
+            let outcome = context.kept_where(
+                |context| {
+                    let reduced = Problem {
+                        by: by.clone(),
+                        this,
+                        that,
+                        binders: posed.clone(),
+                        pairs: posed_pairs.clone(),
+                        relation,
+                        flow: None,
+                    };
+                    let mut run = Convert::new(reduced, false, self.extent, self.site.clone());
+                    run.telling = self.telling;
+                    // A comparison asked again follows its route into the run the reduced pair is handed to, which the step in hand posed, and is back at that step where the run ends ([`parted`]).
+                    let in_hand = self.route.as_ref().and_then(|route| route.now);
+                    if let (Some(step), Some(route)) = (in_hand, &mut self.route) {
+                        route.posed_by(step, &run.pending);
+                    }
+                    run.route = self.route.take();
+                    let outcome = run.outcome(context);
+                    self.route = run.route.take();
+                    if let Some(route) = &mut self.route {
+                        route.now = in_hand;
+                    }
+
+                    outcome
+                },
+                // A mismatch a later solution may yet undo waits as a blocked pair does, what it solved rolled back.
+                |outcome| !(solvable && matches!(outcome, Ok(Outcome::Mismatch(_)))),
+            );
             self.progress |= context.solutions_committed() != committed;
             match outcome? {
                 Outcome::Converts => return Ok(true),
-                Outcome::Blocked(_) => {
-                    self.blocked.push(raw_problem(&by));
-                    return Ok(true);
-                }
-                Outcome::Mismatch(beside) => {
+                Outcome::Mismatch(beside) if !solvable => {
                     self.refused_beside(beside);
                     return Ok(false);
+                }
+                Outcome::Blocked(_) | Outcome::Mismatch(_) => {
+                    self.blocked.push(raw_problem(&by));
+                    return Ok(true);
                 }
             }
         }

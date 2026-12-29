@@ -728,14 +728,13 @@ fn a_reduct_taken_by_a_join_goes_with_the_scope_that_held_it() {
         context.refine_scrutinee_spellings(vec![(key, scrutinee.clone())], &nat(0));
 
         let before = context.universes().state_token();
-        let mark = context.solution_mark();
-        assert_eq!(
-            reduce(context, respelled.clone()),
-            Ok(nat(0)),
-            "the two open levels are joined"
-        );
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
+        context.retracting(|context| {
+            assert_eq!(
+                reduce(context, respelled.clone()),
+                Ok(nat(0)),
+                "the two open levels are joined"
+            );
+        });
         assert!(
             context
                 .universes()
@@ -951,18 +950,17 @@ fn a_reduct_answered_at_levels_a_scope_made_one_goes_with_the_scope() {
         context.refine_scrutinee_spellings(vec![(key, scrutinee.clone())], &nat(0));
 
         let before = context.universes().state_token();
-        let mark = context.solution_mark();
-        context
-            .universes_mut()
-            .add_eq(
-                this.clone(),
-                that.clone(),
-                UniverseConstraintOrigin::Converted,
-            )
-            .expect("two open levels may be one");
-        assert_eq!(reduce(context, call.clone()), Ok(nat(0)));
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
+        context.retracting(|context| {
+            context
+                .universes_mut()
+                .add_eq(
+                    this.clone(),
+                    that.clone(),
+                    UniverseConstraintOrigin::Converted,
+                )
+                .expect("two open levels may be one");
+            assert_eq!(reduce(context, call.clone()), Ok(nat(0)));
+        });
 
         assert_eq!(reduce(context, call.clone()), Ok(nat(0)));
         assert!(

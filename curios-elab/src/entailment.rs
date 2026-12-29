@@ -317,7 +317,6 @@ fn by_a_contradiction(
     }
 
     let around = context.set_noted(Noted::default());
-    let mark = context.solution_mark();
     let ask = |context: &mut Context| {
         let refuted = match contradiction(context)? {
             Entailed::Proved(refuted) => refuted,
@@ -331,11 +330,10 @@ fn by_a_contradiction(
         })
     };
     let in_a_case = context.splitting().is_some();
-    let proved = beside_the_budget(context, ask);
-    if !matches!(proved, Ok(Entailed::Proved(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+    let proved = context.kept_where(
+        |context| beside_the_budget(context, ask),
+        |proved| matches!(proved, Ok(Entailed::Proved(_))),
+    );
     let mut entailed = match proved {
         Ok(Entailed::Refused(searched)) => {
             refusal.leave_cut_short(*searched);
@@ -448,31 +446,40 @@ fn proved_or_refused(
     profile!("entailment::entail");
     let entailment = context.open_entailment(bound);
     let around = context.set_noted(Noted::default());
-    let mark = context.solution_mark();
     // Whoever reads the guards again itself asks the bound again itself.
     let asks_again = guards.reads_to_the_last();
     let mut entailed = loop {
-        let (searched, left) = context.reading_calls(guards.allowance(), |context| {
-            searched(context, bound, reduced, &mut guards)
-        });
-        guards.leave_calls(left);
-        if !matches!(searched, Ok(Entailed::Refused(_))) || !guards.read_on_more(context) {
-            break searched;
+        // `None` where the guards are to be read on more, nothing this reading solved left behind.
+        let read = context.kept_where(
+            |context| {
+                let (searched, left) = context.reading_calls(guards.allowance(), |context| {
+                    searched(context, bound, reduced, &mut guards)
+                });
+                guards.leave_calls(left);
+                let mut refusal = match searched? {
+                    Entailed::Refused(refusal) => refusal,
+                    proved => return Ok(Some(proved)),
+                };
+                if guards.read_on_more(context) {
+                    return Ok(None);
+                }
+                refusal.leave_calls(guards.take_calls());
+                if let Some(uncomputed) = guards.take_uncomputed() {
+                    refusal.leave_uncomputed(uncomputed);
+                }
+                // A fact and an atom are written as the statement they were read from states them, where a metavariable elaboration has since solved may still stand — an operator's witness in a local definition's annotation among them: substituted, as it is in the bound the report names above it.
+                for term in refusal.terms_mut() {
+                    term.rewrite(|held| zonk_solved_term_metas(context, held));
+                }
+
+                Ok(Some(Entailed::Refused(refusal)))
+            },
+            |read| matches!(read, Ok(Some(Entailed::Proved(_))) | Err(_)),
+        );
+        if let Some(entailed) = read.transpose() {
+            break entailed;
         }
-        context.rollback_solutions(mark);
     };
-    if let Ok(Entailed::Refused(refusal)) = &mut entailed {
-        refusal.leave_calls(guards.take_calls());
-        if let Some(uncomputed) = guards.uncomputed() {
-            refusal.leave_uncomputed(uncomputed);
-        }
-        // A fact and an atom are written as the statement they were read from states them, where a metavariable elaboration has since solved may still stand — an operator's witness in a local definition's annotation among them: substituted, as it is in the bound the report names above it.
-        for term in refusal.terms_mut() {
-            term.rewrite(|held| zonk_solved_term_metas(context, held));
-        }
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
     if by_this_law && matches!(entailed, Ok(Entailed::Refused(_))) {
         match asked_last(context, bound) {
             Ok(Some(proof)) => entailed = Ok(Entailed::Proved(proof)),
@@ -631,14 +638,10 @@ fn half_proved(
 ///
 /// **Asked after everything else.** Read so, `odd(n) == yes(0)` is `odd(n)`, and a fact that states it whole, whose own arms nothing computes, states no `odd(n)`. So the bound is first asked as it stands in every way there is of asking it. An equation proved through its decision has ways of its own, which come after this one and are left what it did not spend.
 fn by_its_arms(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
-    let mark = context.solution_mark();
-    let entailed = as_computed(context, bound);
-    if !matches!(entailed, Ok(Some(Entailed::Proved(_)))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    entailed
+    context.kept_where(
+        |context| as_computed(context, bound),
+        |entailed| matches!(entailed, Ok(Some(Entailed::Proved(_)))),
+    )
 }
 
 /// [`by_its_arms`], with what it solved left in place.
@@ -1123,20 +1126,18 @@ enum LawOf {
 ///
 /// **Only by the law `of` names**, `None` where the one found is another's. An answer of `None` leaves nothing solved behind, as a refused search leaves nothing ([`entail`]).
 fn equal_to_itself(context: &mut Context, bound: &Term, of: LawOf) -> Result<Option<Term>, Error> {
-    let mark = context.solution_mark();
-    let proof = reflexivity(context, bound).map(|proof| {
-        proof.filter(|proof| {
-            let own = read_through_a_member(context, proof);
+    context.kept_where(
+        |context| {
+            reflexivity(context, bound).map(|proof| {
+                proof.filter(|proof| {
+                    let own = read_through_a_member(context, proof);
 
-            own == (of == LawOf::ThisRecursion)
-        })
-    });
-    if !matches!(proof, Ok(Some(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    proof
+                    own == (of == LawOf::ThisRecursion)
+                })
+            })
+        },
+        |proof| matches!(proof, Ok(Some(_))),
+    )
 }
 
 /// Whether the dictionary `proof`, a call of a method, reads its method off names a member of the recursion being elaborated, as its witness or as a premise of it. What the method is handed is not asked: a value may name a member under another declaration's law.
@@ -1235,26 +1236,26 @@ fn as_spelled(
     candidate: &Lowered,
     bound: &Term,
 ) -> Result<Option<Term>, Error> {
-    let mark = context.solution_mark();
-    let inferred = context
-        .with_oracle(|context| elaborate(context, candidate, Mode::Infer))
-        .probed();
-    let verdict = match inferred {
-        Ok(Some((proof, type_))) => convert(context, &Term::type_ground(), &type_, bound)
-            .map(|one| one.then_some(proof))
-            .map_err(|error| {
-                Error::from_reduce(error, |refusal| {
-                    Error::convert_exhausted(type_.clone(), bound.clone(), refusal)
-                })
-            }),
-        Ok(None) => Ok(None),
-        Err(error) => Err(error),
-    };
-    if !matches!(verdict, Ok(Some(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-    verdict
+    context.kept_where(
+        |context| {
+            let inferred = context
+                .with_oracle(|context| elaborate(context, candidate, Mode::Infer))
+                .probed();
+
+            match inferred {
+                Ok(Some((proof, type_))) => convert(context, &Term::type_ground(), &type_, bound)
+                    .map(|one| one.then_some(proof))
+                    .map_err(|error| {
+                        Error::from_reduce(error, |refusal| {
+                            Error::convert_exhausted(type_.clone(), bound.clone(), refusal)
+                        })
+                    }),
+                Ok(None) => Ok(None),
+                Err(error) => Err(error),
+            }
+        },
+        |verdict| matches!(verdict, Ok(Some(_))),
+    )
 }
 
 /// Whether [`crossed`] may be written: `Eql/Lawful` is a declaration the proof may name.
@@ -1271,14 +1272,14 @@ fn stated(context: &mut Context, written: &Lowered) -> Result<Option<Term>, Erro
 
 /// [`stated`], beside its type.
 fn inferred(context: &mut Context, written: &Lowered) -> Result<Option<(Term, Term)>, Error> {
-    let mark = context.solution_mark();
-    let result = context.with_oracle(|context| elaborate(context, written, Mode::Infer));
-    let verdict = result.probed();
-    if !matches!(verdict, Ok(Some(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-    verdict
+    context.kept_where(
+        |context| {
+            let result = context.with_oracle(|context| elaborate(context, written, Mode::Infer));
+
+            result.probed()
+        },
+        |verdict| matches!(verdict, Ok(Some(_))),
+    )
 }
 
 /// Whether `written` elaborates where it stands ([`stated`]), with nothing left of the types its parts settled at: the statement goes nowhere, so nothing reads them, and a fact taken apart asks this of all that is left of it at every step.
@@ -1418,12 +1419,10 @@ fn linear(
     guards: &mut Guards,
 ) -> Result<Linear, Error> {
     loop {
-        let mark = context.solution_mark();
-        let answered = linear_over(context, goal, stated, bound, guards);
-        if matches!(answered, Ok(None)) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let answered = context.kept_where(
+            |context| linear_over(context, goal, stated, bound, guards),
+            |answered| !matches!(answered, Ok(None)),
+        );
         if let Some(linear) = answered? {
             return Ok(linear);
         }
@@ -2092,19 +2091,16 @@ fn answered(
     context: &mut Context,
     question: impl FnOnce(&mut Context) -> Result<Term, Error>,
 ) -> Result<Result<Term, Said>, Error> {
-    let mark = context.solution_mark();
-    let verdict = match context.with_oracle(question) {
-        Ok(proof) => Ok(Ok(proof)),
-        Err(refusal) if refusal.is_exhausted() => Err(refusal),
-        Err(refusal) => Ok(Err(refusal
-            .shown(context)
-            .faithfully_said(&context.syntax()))),
-    };
-    if !matches!(verdict, Ok(Ok(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-    verdict
+    context.kept_where(
+        |context| match context.with_oracle(question) {
+            Ok(proof) => Ok(Ok(proof)),
+            Err(refusal) if refusal.is_exhausted() => Err(refusal),
+            Err(refusal) => Ok(Err(refusal
+                .shown(context)
+                .faithfully_said(&context.syntax()))),
+        },
+        |verdict| matches!(verdict, Ok(Ok(_))),
+    )
 }
 
 /// That `bound`, a local of type `type_` that stands for `term`, is `value`, the equation as a program states it, and the proof of it that computes, both read beneath `bound`. `None` where the two do not convert.

@@ -389,10 +389,7 @@ fn diagnose_at_key(context: &mut Reporting, goal: &Term) -> Option<Box<AtKey>> {
         positions.push(position);
     }
     let witness = context.witness(&concept, &WitnessKey::from(heads))?;
-    let mark = context.solution_mark();
-    let apart = apart_in(context, &witness, &params, &positions);
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+    let apart = context.retracting(|context| apart_in(context, &witness, &params, &positions));
     let open = apart.is_none() && context.any_unsolved([&goal]);
 
     Some(Box::new(AtKey {
@@ -1053,6 +1050,16 @@ pub enum Probe {
     Undecided,
 }
 
+impl From<Outcome> for Probe {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
+            Outcome::Converts => Self::Yes,
+            Outcome::Mismatch(_) => Self::No,
+            Outcome::Blocked(_) => Self::Undecided,
+        }
+    }
+}
+
 impl Probe {
     /// What two questions held together come to: apart where one is, and undecided where one is and neither is apart.
     fn and(self, other: Self) -> Self {
@@ -1066,55 +1073,32 @@ impl Probe {
 
 /// Whether `candidate` converts with `goal`, *without* committing: solutions the comparison lands are rolled back regardless of the verdict. Used to test every same-depth superclass projection before committing the unique match.
 fn probe_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<Probe, Error> {
-    // Hand-paired rather than bracketed by a closure: this sits on the witness-resolution recursion, where a closure body costs a stack frame per nested premise.
-    let mark = context.solution_mark();
-    let outcome = match convert_outcome(context, &Term::type_ground(), candidate, goal) {
-        Ok(outcome) => outcome,
-        Err(error) => {
-            context.end_solutions(mark);
-            return Err(Error::from_reduce(error, |refusal| {
-                Error::convert_exhausted(candidate.clone(), goal.clone(), refusal)
-            }));
-        }
-    };
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+    let outcome = context.kept_where(
+        |context| convert_outcome(context, &Term::type_ground(), candidate, goal),
+        Result::is_err,
+    );
+    let outcome = outcome.map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::convert_exhausted(candidate.clone(), goal.clone(), refusal)
+        })
+    })?;
 
-    Ok(match outcome {
-        Outcome::Converts => Probe::Yes,
-        Outcome::Mismatch(_) => Probe::No,
-        Outcome::Blocked(_) => Probe::Undecided,
-    })
+    Ok(Probe::from(outcome))
 }
 
 /// Like [`probe_match`], but a positive verdict keeps its solutions — the unification is what pins the goal's open parameters to the candidate's.
 fn commit_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<Probe, Error> {
-    // Hand-paired for the same reason as [`probe_match`]: this is on the recursion.
-    let mark = context.solution_mark();
-    let outcome = match convert_outcome(context, &Term::type_ground(), candidate, goal) {
-        Ok(outcome) => outcome,
-        Err(error) => {
-            context.end_solutions(mark);
-            return Err(Error::from_reduce(error, |refusal| {
-                Error::convert_exhausted(candidate.clone(), goal.clone(), refusal)
-            }));
-        }
-    };
+    let outcome = context.kept_where(
+        |context| convert_outcome(context, &Term::type_ground(), candidate, goal),
+        |outcome| matches!(outcome, Ok(Outcome::Converts) | Err(_)),
+    );
+    let outcome = outcome.map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::convert_exhausted(candidate.clone(), goal.clone(), refusal)
+        })
+    })?;
 
-    let probe = match outcome {
-        Outcome::Converts => Probe::Yes,
-        Outcome::Mismatch(_) => {
-            context.rollback_solutions(mark);
-            Probe::No
-        }
-        Outcome::Blocked(_) => {
-            context.rollback_solutions(mark);
-            Probe::Undecided
-        }
-    };
-    context.end_solutions(mark);
-
-    Ok(probe)
+    Ok(Probe::from(outcome))
 }
 
 /// Whether an argument of a concept's application is open at its head, or stuck on what is: it has nothing to be keyed by yet, and a premise matched with it would give the whole of it.
@@ -1671,8 +1655,19 @@ fn instantiate(
     goal: &Term,
     origin: &Lowered,
 ) -> Result<Resolution, Error> {
-    // Hand-paired for the same reason as [`probe_match`]: this is the recursion, one level per nested premise, and this body is large.
-    let mark = context.solution_mark();
+    context.kept_where(
+        |context| instantiated(context, witness, goal, origin),
+        |resolution| matches!(resolution, Ok(Resolution::Solved(_)) | Err(_)),
+    )
+}
+
+/// [`instantiate`], with what it solved left in place.
+fn instantiated(
+    context: &mut Context,
+    witness: &Witness,
+    goal: &Term,
+    origin: &Lowered,
+) -> Result<Resolution, Error> {
     let OpenedWitness {
         head,
         minted,
@@ -1698,13 +1693,9 @@ fn instantiate(
     match commit_match(context, &terminal, goal)? {
         Probe::Yes => {}
         Probe::No => {
-            context.rollback_solutions(mark);
-            context.end_solutions(mark);
             return Ok(Resolution::NoMatch);
         }
         Probe::Undecided => {
-            context.rollback_solutions(mark);
-            context.end_solutions(mark);
             return Ok(Resolution::Flex);
         }
     }
@@ -1738,7 +1729,6 @@ fn instantiate(
         false => Term::apply_marked(head, args),
     };
 
-    context.end_solutions(mark);
     Ok(Resolution::Solved(term))
 }
 
@@ -2280,40 +2270,37 @@ fn left_open(
     binders: &[(Parameter, Free, Term)],
     itself: &Term,
 ) -> Result<Option<Free>, Error> {
-    let mark = context.solution_mark();
-    let left = context.with_frame(|context| {
-        for (_, binder, type_) in binders {
-            context.assume(binder, type_);
-        }
-        let OpenedWitness {
-            args,
-            bounds,
-            terminal,
-            ..
-        } = open_witness(context, witness, None)?;
-        convert_outcome(context, &Term::type_ground(), &terminal, itself).map_err(|error| {
-            Error::from_reduce(error, |refusal| {
-                Error::convert_exhausted(terminal.clone(), itself.clone(), refusal)
-            })
-        })?;
+    context.retracting(|context| {
+        context.with_frame(|context| {
+            for (_, binder, type_) in binders {
+                context.assume(binder, type_);
+            }
+            let OpenedWitness {
+                args,
+                bounds,
+                terminal,
+                ..
+            } = open_witness(context, witness, None)?;
+            convert_outcome(context, &Term::type_ground(), &terminal, itself).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::convert_exhausted(terminal.clone(), itself.clone(), refusal)
+                })
+            })?;
 
-        Ok(binders
-            .iter()
-            .zip(&args)
-            .find_map(|((parameter, binder, _), (_, argument))| {
-                let Subterm::Metavar(hole) = &**argument else {
-                    return None;
-                };
-                let asked = *parameter == Parameter::Implicit
-                    && bounds.iter().all(|(bound, ..)| *bound != hole.id);
+            Ok(binders
+                .iter()
+                .zip(&args)
+                .find_map(|((parameter, binder, _), (_, argument))| {
+                    let Subterm::Metavar(hole) = &**argument else {
+                        return None;
+                    };
+                    let asked = *parameter == Parameter::Implicit
+                        && bounds.iter().all(|(bound, ..)| *bound != hole.id);
 
-                (asked && context.metavar_solution(hole.id).is_none()).then_some(*binder)
-            }))
-    });
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
-
-    left
+                    (asked && context.metavar_solution(hole.id).is_none()).then_some(*binder)
+                }))
+        })
+    })
 }
 
 /// Which side of a witness is weighed ([`measure`]). The search ends where every premise is smaller than its head however the witness's parameters are filled, so the two are held to opposite bounds.

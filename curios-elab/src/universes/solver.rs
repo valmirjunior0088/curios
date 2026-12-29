@@ -277,7 +277,7 @@ impl UniverseSolver {
             .and_then(|entry| entry.origin.as_ref())
     }
 
-    /// Open a speculative scope, which [`UniverseSolver::commit`] closes. Paired by hand at every site — see `Context::solution_mark` for why a closure bracket is not used here.
+    /// Open a speculative scope, which [`UniverseSolver::commit`] closes. Paired by `Context::kept_where`.
     pub fn mark(&mut self) -> UniverseMark {
         UniverseMark {
             constraints: self.constraints.enter(),

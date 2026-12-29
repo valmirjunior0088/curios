@@ -476,34 +476,32 @@ fn agrees(
     expected: &Term,
     given: &BTreeSet<MetavarId>,
 ) -> Result<bool, Error> {
-    let mark = context.solution_mark();
-    let written = context
-        .with_oracle(|context| check_is_sort(context, annotation))
-        .probed();
-    let agreed = written.and_then(|written| {
-        let Some((written, _)) = written else {
-            return Ok(false);
-        };
-        let outcome = convert_outcome(context, &Term::type_ground(), &written, expected).map_err(
-            |error| {
-                Error::from_reduce(error, |refusal| {
-                    Error::convert_exhausted(written.clone(), expected.clone(), refusal)
-                })
-            },
-        )?;
+    context.kept_where(
+        |context| {
+            let written = context
+                .with_oracle(|context| check_is_sort(context, annotation))
+                .probed();
 
-        Ok(matches!(outcome, Outcome::Converts)
-            && !context.any_unsolved([&written])
-            && given
-                .iter()
-                .any(|id| context.metavar_solution(*id).is_some()))
-    });
-    if !matches!(agreed, Ok(true)) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+            written.and_then(|written| {
+                let Some((written, _)) = written else {
+                    return Ok(false);
+                };
+                let outcome = convert_outcome(context, &Term::type_ground(), &written, expected)
+                    .map_err(|error| {
+                        Error::from_reduce(error, |refusal| {
+                            Error::convert_exhausted(written.clone(), expected.clone(), refusal)
+                        })
+                    })?;
 
-    agreed
+                Ok(matches!(outcome, Outcome::Converts)
+                    && !context.any_unsolved([&written])
+                    && given
+                        .iter()
+                        .any(|id| context.metavar_solution(*id).is_some()))
+            })
+        },
+        |agreed| matches!(agreed, Ok(true)),
+    )
 }
 
 /// Whether `annotation` leaves out a part of `expected`, the type its parameter is expected at, that what the term awaiting the lambda has yet to read may give ([`Context::may_be_given`]): the element of `Run()` opposite `Run(@?A)`. The two are read side by side as [`given_by_an_annotation`] reads them. An annotation spelled another way leaves out all that stands open in `expected` where it holds a hole, and nothing where it holds none.
@@ -1957,12 +1955,11 @@ fn unfit_argument(
     let mut cursor = function.telescope.cursor();
     for &argument in arguments {
         let domain = cursor.entry()?.domain;
-        let mark = context.solution_mark();
-        let checked = context.with_frame(|context| {
-            context.with_oracle(|context| check(context, &embed(argument), domain.clone()))
+        let checked = context.retracting(|context| {
+            context.with_frame(|context| {
+                context.with_oracle(|context| check(context, &embed(argument), domain.clone()))
+            })
         });
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
         if let Err(error) = checked {
             let refused = error.refusal().is_none() && !error.is_undecided();
             return refused.then(|| (argument.clone(), domain));

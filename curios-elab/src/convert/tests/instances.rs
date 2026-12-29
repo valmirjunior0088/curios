@@ -322,12 +322,11 @@ fn a_rollback_forgets_two_uses_told_apart_since_its_mark() {
     let [this, that] = [Term::hole(0), bool_type()]
         .map(|held| Term::apply(w.clone(), [wrapped(&mut context, held)]));
 
-    let mark = context.solution_mark();
-    context.solve_metavar(MetavarId(0), nat_type());
-    assert_eq!(once_joined(&mut context, &this, &that), ClassFound::Apart);
-    assert!(context.knows_apart());
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+    context.retracting(|context| {
+        context.solve_metavar(MetavarId(0), nat_type());
+        assert_eq!(once_joined(context, &this, &that), ClassFound::Apart);
+        assert!(context.knows_apart());
+    });
     assert!(!context.knows_apart());
 
     assert_eq!(conv(&mut context, &this, &that), Ok(true));

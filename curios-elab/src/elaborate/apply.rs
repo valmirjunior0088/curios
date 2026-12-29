@@ -219,33 +219,32 @@ fn proved_outside(context: &mut Context, bound: &Term) -> Result<Option<Term>, E
         return Ok(None);
     }
 
-    let mark = context.solution_mark();
-    let proved = context.within_first_allowance(&bound, |context| {
-        let found = context.standing_alone_on(&outside, |context| {
-            let reduced = match trivially_inhabited(context, &bound)? {
-                Trivial::Proof(proof) => return Ok(Some(proof)),
-                Trivial::Reduct(reduced) => reduced,
-            };
-            let allowance = context.first_allowance();
+    context.kept_where(
+        |context| {
+            context
+                .within_first_allowance(&bound, |context| {
+                    let found = context.standing_alone_on(&outside, |context| {
+                        let reduced = match trivially_inhabited(context, &bound)? {
+                            Trivial::Proof(proof) => return Ok(Some(proof)),
+                            Trivial::Reduct(reduced) => reduced,
+                        };
+                        let allowance = context.first_allowance();
 
-            Ok::<_, Error>(match entail_within(context, &bound, &reduced, allowance)? {
-                Entailed::Proved(proof) => Some(proof),
-                Entailed::Refused(_) => None,
-            })
-        })?;
-        let Some(proof) = found else {
-            return Ok(None);
-        };
+                        Ok::<_, Error>(match entail_within(context, &bound, &reduced, allowance)? {
+                            Entailed::Proved(proof) => Some(proof),
+                            Entailed::Refused(_) => None,
+                        })
+                    })?;
+                    let Some(proof) = found else {
+                        return Ok(None);
+                    };
 
-        Ok(proved_as(context, &bound, embed(&proof))?.map(|_| proof))
-    });
-    let proved = proved.map(Option::flatten);
-    if !matches!(proved, Ok(Some(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    proved
+                    Ok(proved_as(context, &bound, embed(&proof))?.map(|_| proof))
+                })
+                .map(Option::flatten)
+        },
+        |proved| matches!(proved, Ok(Some(_))),
+    )
 }
 
 /// Fill an omitted `@` slot: a fresh metavariable, or the proof of a bound the facts in scope already decide. An omitted `use` slot is [`insert_witness_argument`]'s, and a plain slot of a call is never omitted. A structure's parameters are: a literal under a bare name leaves out the plain ones with the `@` ones, as its constructor would, so `site` holds the slot's own mark. `origin` is the application node — the extent anchor.

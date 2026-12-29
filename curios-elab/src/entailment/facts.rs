@@ -796,12 +796,10 @@ impl Guards {
         written: &Term,
         read: impl FnOnce(&mut Context) -> Result<R, Error>,
     ) -> Result<Option<R>, Error> {
-        let mark = context.solution_mark();
-        let answered = context.aside(self.allowance, read);
-        if answered.is_err() {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let answered = context.kept_where(
+            |context| context.aside(self.allowance, read),
+            |answered| answered.is_ok(),
+        );
         let error = match answered {
             Ok(answer) => return Ok(Some(answer)),
             Err(error) => error,
@@ -839,9 +837,9 @@ impl Guards {
         true
     }
 
-    /// The guards passed over, where any was.
-    pub fn uncomputed(self) -> Option<Uncomputed> {
-        self.uncomputed
+    /// The guards passed over, where any was, taken.
+    pub fn take_uncomputed(&mut self) -> Option<Uncomputed> {
+        self.uncomputed.take()
     }
 }
 

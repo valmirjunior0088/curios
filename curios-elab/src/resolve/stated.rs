@@ -297,12 +297,7 @@ impl PartsGiven {
         if self.families.is_empty() && self.literals.is_empty() {
             return Ok(false);
         }
-        let mark = context.solution_mark();
-        let refused = self.refused(context, type_, goal);
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
-
-        refused
+        context.retracting(|context| self.refused(context, type_, goal))
     }
 
     /// [`Self::refuse`], with what it solves left standing: the families are held to the dictionary with the goal ([`held_whole`]), and each literal is then asked at the type that gives it.
@@ -548,16 +543,13 @@ impl FunctionAsked {
             }
         }
 
-        let mark = context.solution_mark();
-        let fits = all_convert(context, &pairs).and_then(|own| match (own, goal) {
-            (Probe::No, _) => Ok(Probe::No),
-            (own, None) => Ok(own),
-            (own, Some(goal)) => self.holds_whole(context, goal, type_, own),
-        });
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
-
-        fits
+        context.retracting(|context| {
+            all_convert(context, &pairs).and_then(|own| match (own, goal) {
+                (Probe::No, _) => Ok(Probe::No),
+                (own, None) => Ok(own),
+                (own, Some(goal)) => self.holds_whole(context, goal, type_, own),
+            })
+        })
     }
 
     /// Whether `goal`, whose holes came to `own` at the functions of the dictionary `type_`, is that type whole, and whether what its other families are given agrees ([`held_whole`]). What a family is given asks of it what is asked here of the function, so it is held only once the function is solved: a question inside another has one hole fewer to ask of.
@@ -777,10 +769,8 @@ pub fn guess_refused(
         return Ok(None);
     };
 
-    let mark = context.solution_mark();
-    let answered = answered_but_at(context, &concept, &params, position);
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+    let answered =
+        context.retracting(|context| answered_but_at(context, &concept, &params, position));
     if !answered? {
         return Ok(None);
     }
@@ -875,18 +865,15 @@ fn answers_but_at(
         .filter(|(at, _)| *at != position)
         .map(|(_, pair)| pair)
         .collect::<Vec<_>>();
-    let mark = context.solution_mark();
-    let answers = all_convert(context, &beside).and_then(|held| {
-        Ok(matches!(held, Probe::Yes)
-            && matches!(
-                commit_match(context, &own[position], &params[position])?,
-                Probe::No
-            ))
-    });
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
-
-    answers
+    context.retracting(|context| {
+        all_convert(context, &beside).and_then(|held| {
+            Ok(matches!(held, Probe::Yes)
+                && matches!(
+                    commit_match(context, &own[position], &params[position])?,
+                    Probe::No
+                ))
+        })
+    })
 }
 
 /// Whether each of `pairs` converts, held together: what one solves the next is asked under. Undecided where one is and none is apart.
@@ -1018,14 +1005,10 @@ pub fn last_arguments(arguments: usize, values: &[(Plicity, Free)]) -> Option<Ve
 ///
 /// **It reads a region whose value is still unsolved**, which is not a region with no monad. A lambda handed to a parameter at `(Nat) -> Try(Io/Error, A)`, `A` the caller's implicit, has the region `Try(Io/Error, ?)`: only the value the `!` itself will solve is open. Conversion, which `region_monad` asks, leaves both the abstracted slot and the argument flexible and declines, and the region is read here instead, so annotating the enclosing type changes nothing.
 pub fn monad_of(context: &mut Context, type_: &Term, sort: &Term) -> Result<Option<Term>, Error> {
-    let mark = context.solution_mark();
-    let read = read_monad(context, type_, sort);
-    if !matches!(read, Ok(Some(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    read
+    context.kept_where(
+        |context| read_monad(context, type_, sort),
+        |read| matches!(read, Ok(Some(_))),
+    )
 }
 
 /// [`monad_of`] inside its transaction.

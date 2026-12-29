@@ -1049,14 +1049,10 @@ fn held_by_form(
         Answered::Silent => return Ok(false),
         Answered::Asked => {}
     }
-    let mark = context.solution_mark();
-    let held = held_at_their_types(context, term, key, kept);
-    if held != Ok(true) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    held
+    context.kept_where(
+        |context| held_at_their_types(context, term, key, kept),
+        |held| *held == Ok(true),
+    )
 }
 
 /// Whether conversion holds `term` and `key` one, and their types with them, what it joined on the way to a no still standing.

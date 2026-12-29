@@ -57,6 +57,13 @@ impl<'s> DerefMut for Reporting<'_, 's> {
     }
 }
 
+impl<'s> Reporting<'_, 's> {
+    /// [`Context::retracting`], of work that makes a part of the report.
+    pub(crate) fn retracting<R>(&mut self, work: impl FnOnce(&mut Reporting<'_, 's>) -> R) -> R {
+        self.0.retracting(|context| work(&mut Reporting(context)))
+    }
+}
+
 /// How a pending report is built, out of what its raise held.
 type Deferred = Box<dyn for<'r, 's> FnOnce(&mut Reporting<'r, 's>) -> Error>;
 

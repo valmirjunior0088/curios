@@ -174,7 +174,6 @@ pub fn from_hypotheses(
     }
 
     profile!("entailment::from_hypotheses");
-    let mark = context.solution_mark();
     let recorded = context.checked_mark();
     // Whether a proof was found whose function does not stand ([`Left::Unapplied`]).
     let mut unapplied = false;
@@ -184,7 +183,7 @@ pub fn from_hypotheses(
     let mut left: Option<Box<Refusal>> = None;
     // What asking over a name for what a call cannot be opened at came to.
     let mut naming = Naming::default();
-    let asked = context.on_hypotheses(|context| {
+    let ask_again = |context: &mut Context| {
         let Some(bound) = read_by_value(context, bound)? else {
             return Ok(None);
         };
@@ -199,15 +198,19 @@ pub fn from_hypotheses(
                    facts: &[Fact],
                    reading: Reading,
                    unread: Option<&HashSet<Free>>| {
-            let asked = context.standing_on_nothing(|context| {
-                context.with_frame(|context| {
-                    Hypotheses::over(context, &locals, &frames, recorded)?
-                        .saying(context, &said.borrow())?
-                        .asked(context, facts, &bound, reading, unread)
-                })
-            })?;
+            let asked = context.kept_where(
+                |context| {
+                    context.standing_on_nothing(|context| {
+                        context.with_frame(|context| {
+                            Hypotheses::over(context, &locals, &frames, recorded)?
+                                .saying(context, &said.borrow())?
+                                .asked(context, facts, &bound, reading, unread)
+                        })
+                    })
+                },
+                |asked| !matches!(asked, Ok(Err(_))),
+            )?;
             if asked.is_err() {
-                context.rollback_solutions(mark);
                 context.truncate_checked(recorded);
             }
 
@@ -337,17 +340,21 @@ pub fn from_hypotheses(
                 stating.push(field.clone());
             }
         }
-        naming = context.standing_on_nothing(|context| {
-            context.with_frame(|context| {
-                Hypotheses::over(context, &locals, &frames, recorded)?
-                    .saying(context, &stating)?
-                    .by_names(context, &facts, &bound, &unread)
-            })
-        })?;
+        naming = context.kept_where(
+            |context| {
+                context.standing_on_nothing(|context| {
+                    context.with_frame(|context| {
+                        Hypotheses::over(context, &locals, &frames, recorded)?
+                            .saying(context, &stating)?
+                            .by_names(context, &facts, &bound, &unread)
+                    })
+                })
+            },
+            |naming| !matches!(naming, Ok(naming) if naming.proof.is_none()),
+        )?;
         if let Some(proof) = naming.proof.take() {
             return Ok(Some(proof));
         }
-        context.rollback_solutions(mark);
         context.truncate_checked(recorded);
         unapplied |= naming.unapplied;
 
@@ -377,7 +384,11 @@ pub fn from_hypotheses(
         }
 
         Ok::<_, Error>(None)
-    });
+    };
+    let asked = context.kept_where(
+        |context| context.on_hypotheses(ask_again),
+        |asked| matches!(asked, Ok(Some(_))),
+    );
     let asked = match asked {
         Ok(Some(proof)) => Ok(Some(proof)),
         Ok(None) => {
@@ -413,12 +424,8 @@ pub fn from_hypotheses(
     match &asked {
         // The binders the proof reads are used, though the author wrote no reference to them.
         Ok(Some(proof)) => context.credit(proof),
-        Ok(None) | Err(_) => {
-            context.rollback_solutions(mark);
-            context.truncate_checked(recorded);
-        }
+        Ok(None) | Err(_) => context.truncate_checked(recorded),
     }
-    context.end_solutions(mark);
 
     asked
 }
@@ -528,12 +535,10 @@ fn read_within(
     part: u64,
     equation: &(Term, Term),
 ) -> Result<Option<Fact>, Error> {
-    let mark = context.solution_mark();
-    let fact = context.on_part(part, |context| read(context, equation));
-    if fact.is_err() {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+    let fact = context.kept_where(
+        |context| context.on_part(part, |context| read(context, equation)),
+        |fact| fact.is_ok(),
+    );
 
     match fact {
         Ok(fact) => Ok(Some(fact)),

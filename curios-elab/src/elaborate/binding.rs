@@ -1032,12 +1032,10 @@ fn held_to_the_region(context: &mut Context, action: Term, monad: &Term) -> Resu
     let answered = context.fresh_hole_metavar(sort, action.extent());
     let due = reduce_with(context, &Term::apply(monad.clone(), [answered]))?;
 
-    let mark = context.solution_mark();
-    let read = context.with_oracle(|context| check(context, &embed(&action), due.clone()));
-    if read.is_err() {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+    let read = context.kept_where(
+        |context| context.with_oracle(|context| check(context, &embed(&action), due.clone())),
+        |read| read.is_ok(),
+    );
 
     Ok(match read.probed()? {
         Some(held) => context.handed_on(held, due),

@@ -381,14 +381,7 @@ fn undone_unless_proved(
     context: &mut Context,
     ask: impl FnOnce(&mut Context) -> Result<Option<Term>, Error>,
 ) -> Result<Option<Term>, Error> {
-    let mark = context.solution_mark();
-    let proved = ask(context);
-    if !matches!(proved, Ok(Some(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    proved
+    context.kept_where(ask, |proved| matches!(proved, Ok(Some(_))))
 }
 
 /// A proof of `claim` where it is a conjunction, joined from a proof of each half as the search joins them ([`conjoined`], and [`halved`] where the second needs the first), each asked here as a claim of its own and so by cases where nothing else proves it: a half not shown is the claim's refusal ([`Error::CaseNotShown`]). `None` where it is none, and where the two proofs are not joined here.
@@ -499,30 +492,29 @@ pub fn written_arm(pattern: LoweredPattern, binders: &[&Free], body: Lowered) ->
 
 /// What `written` elaborates to where `claim` is made, by its author's own right to see what it names. One that is refused for anything but a case is no match its author could write there, and leaves nothing behind.
 fn asked(context: &mut Context, written: &Lowered, claim: &Term) -> Result<Asked, Error> {
-    let mark = context.solution_mark();
-    let answered = context.with_oracle_here(|context| {
-        let (proof, _) = elaborate(
-            context,
-            written,
-            Mode::Check(Expectation::own(claim.clone())),
-        )?;
+    context.kept_where(
+        |context| {
+            let answered = context.with_oracle_here(|context| {
+                let (proof, _) = elaborate(
+                    context,
+                    written,
+                    Mode::Check(Expectation::own(claim.clone())),
+                )?;
 
-        Ok(proof)
-    });
-    let came = match answered {
-        // A case whose claim waits was asked nothing, and its slot is left open.
-        Ok(proof) if context.any_unsolved([&proof]) => Ok(Asked::Refused),
-        Ok(proof) => Ok(Asked::Proved(proof)),
-        Err(error) if error.is_exhausted() => Err(error),
-        Err(error) if matches!(error.raised(), Error::CaseNotShown) => Ok(Asked::Refused),
-        Err(_) => Ok(Asked::Unwritten),
-    };
-    if !matches!(came, Ok(Asked::Proved(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+                Ok(proof)
+            });
 
-    came
+            match answered {
+                // A case whose claim waits was asked nothing, and its slot is left open.
+                Ok(proof) if context.any_unsolved([&proof]) => Ok(Asked::Refused),
+                Ok(proof) => Ok(Asked::Proved(proof)),
+                Err(error) if error.is_exhausted() => Err(error),
+                Err(error) if matches!(error.raised(), Error::CaseNotShown) => Ok(Asked::Refused),
+                Err(_) => Ok(Asked::Unwritten),
+            }
+        },
+        |came| matches!(came, Ok(Asked::Proved(_))),
+    )
 }
 
 /// The two decisions `claim` equates, and that they are one, from what shows each where the other holds: `((x, y, there: (Holds(x)) -> Holds(y), back: (Holds(y)) -> Holds(x)) => match x | …)(a, b, (_) => prove(), (_) => prove())`. `None` where it equates no two decisions, or one of them is a truth value.

@@ -227,8 +227,7 @@ pub fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
     if !matches!(is_prop(context, goal_type), Ok(true)) {
         return None;
     }
-    let mark = context.solution_mark();
-    let answer = (|| -> Result<Option<Answer>, Error> {
+    let answer = context.retracting(|context| {
         if let Trivial::Reduct(reduced) = trivially_inhabited(context, goal_type)? {
             match entail(context, goal_type, &reduced)? {
                 Entailed::Proved(_) => {}
@@ -238,10 +237,9 @@ pub fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
                 Entailed::Refused(_) => return Ok(None),
             }
         }
-        Ok(Some(Answer::Follows(facts_in_scope(context)?)))
-    })();
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+        Ok::<_, Error>(Some(Answer::Follows(facts_in_scope(context)?)))
+    });
+
     answer.ok().flatten()
 }
 
@@ -670,61 +668,62 @@ fn constructor_fits(
                 else {
                     continue;
                 };
-                let mark = context.solution_mark();
-                // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
-                let (labels, targets, inverted) = context.with_frame(|context| {
-                    let (labels, targets) = open_payload(context, ctor_telescope);
-                    let inverted =
-                        invert_indices(context, Some(&telescope), indices, &targets, &labels);
+                let (refused, candidate) = context.retracting(|context| {
+                    // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
+                    let (labels, targets, inverted) = context.with_frame(|context| {
+                        let (labels, targets) = open_payload(context, ctor_telescope);
+                        let inverted =
+                            invert_indices(context, Some(&telescope), indices, &targets, &labels);
 
-                    (labels, targets, inverted)
-                });
-                let mut refused = None;
-                let candidate = match inverted {
-                    Ok(Invert::Solved {
-                        variables: solutions,
-                        ..
-                    }) => {
-                        let solutions: BTreeMap<Free, Term> = solutions.into_iter().collect();
-                        // An index the constructor states as a payload alone is that payload, as the goal spells it: inversion reads it reduced, and a call of the constructor, which the later pools try, is solved to the goal's spelling.
-                        let spelled = |label: &Free| {
-                            targets
+                        (labels, targets, inverted)
+                    });
+                    let mut refused = None;
+                    let candidate = match inverted {
+                        Ok(Invert::Solved {
+                            variables: solutions,
+                            ..
+                        }) => {
+                            let solutions: BTreeMap<Free, Term> = solutions.into_iter().collect();
+                            // An index the constructor states as a payload alone is that payload, as the goal spells it: inversion reads it reduced, and a call of the constructor, which the later pools try, is solved to the goal's spelling.
+                            let spelled = |label: &Free| {
+                                targets
+                                    .iter()
+                                    .position(|target| *target == Term::free_var(label))
+                                    .map(|at| &indices[at])
+                            };
+                            // Explicit slots only: a pasted candidate re-infers its implicits, exactly as a written one would. A slot inversion left unsolved becomes a hole.
+                            let mut holes = 0usize;
+                            let payload: Vec<Lowered> = labels
                                 .iter()
-                                .position(|target| *target == Term::free_var(label))
-                                .map(|at| &indices[at])
-                        };
-                        // Explicit slots only: a pasted candidate re-infers its implicits, exactly as a written one would. A slot inversion left unsolved becomes a hole.
-                        let mut holes = 0usize;
-                        let payload: Vec<Lowered> = labels
-                            .iter()
-                            .zip(&plicities)
-                            .filter(|(_, plicity)| **plicity == Plicity::Explicit)
-                            .map(|(label, _)| match solutions.get(label) {
-                                Some(solution) => embed(&zonk_solved_term_metas(
-                                    context,
-                                    spelled(label).unwrap_or(solution),
-                                )),
-                                None => {
-                                    holes += 1;
-                                    hole.clone()
-                                }
-                            })
-                            .collect();
-                        let constructor =
-                            Lowered::written(Global::Authored(family.member(&tag.as_string())));
-                        let built = Lowered::apply(constructor.clone(), payload);
-                        // Inversion *refuses* positions it cannot decide (metavariable-headed or opaque indices), so `Solved` alone is not a fit. A fully-spelled candidate must survive the definitive gate — a sandboxed check against the goal — which is also what makes the paste-and-recheck promise a machine guarantee. A candidate with visible holes is an advisory refinement and rides on `Impossible` filtering alone.
-                        if holes > 0 || verifies(context, &built, goal_type) {
-                            Some((built, holes))
-                        } else {
-                            refused = Some(constructor);
-                            None
+                                .zip(&plicities)
+                                .filter(|(_, plicity)| **plicity == Plicity::Explicit)
+                                .map(|(label, _)| match solutions.get(label) {
+                                    Some(solution) => embed(&zonk_solved_term_metas(
+                                        context,
+                                        spelled(label).unwrap_or(solution),
+                                    )),
+                                    None => {
+                                        holes += 1;
+                                        hole.clone()
+                                    }
+                                })
+                                .collect();
+                            let constructor =
+                                Lowered::written(Global::Authored(family.member(&tag.as_string())));
+                            let built = Lowered::apply(constructor.clone(), payload);
+                            // Inversion *refuses* positions it cannot decide (metavariable-headed or opaque indices), so `Solved` alone is not a fit. A fully-spelled candidate must survive the definitive gate — a sandboxed check against the goal — which is also what makes the paste-and-recheck promise a machine guarantee. A candidate with visible holes is an advisory refinement and rides on `Impossible` filtering alone.
+                            if holes > 0 || verifies(context, &built, goal_type) {
+                                Some((built, holes))
+                            } else {
+                                refused = Some(constructor);
+                                None
+                            }
                         }
-                    }
-                    Ok(Invert::Impossible) | Err(_) => None,
-                };
-                context.rollback_solutions(mark);
-                context.end_solutions(mark);
+                        Ok(Invert::Impossible) | Err(_) => None,
+                    };
+
+                    (refused, candidate)
+                });
 
                 let candidate = candidate.or_else(|| {
                     let head = refused?;

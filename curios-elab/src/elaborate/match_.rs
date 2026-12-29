@@ -17,9 +17,9 @@ use {
     },
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, Given, HeldFrames,
-        InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark,
-        SortReader, StandingMatch, TypedUse, WrittenAs, called_for, check, check_as, check_is_sort,
-        comes_to, contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
+        InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SortReader,
+        StandingMatch, TypedUse, WrittenAs, called_for, check, check_as, check_is_sort, comes_to,
+        contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
         equal_to_value, expect, hold_at_one_instance, hold_prop, holding, in_scope, is_prop,
         locals_outside_spines, matched_on, may_be_at_one_instance, mismatch, one_once_joined,
         pending, quality_of, read_outside_spines, read_through_unnamed, read_through_unnamed_but,
@@ -791,10 +791,7 @@ fn names_around(
 ///
 /// The lookup is taken back: an equation answers by holding the two occurrences at one instance, and a match that takes nothing off it asks nothing of the levels they are at.
 fn known_as(context: &mut Context, spelled: &Term) -> Term {
-    let mark = context.solution_mark();
-    let answered = context.scrutinee_reduct(spelled);
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+    let answered = context.retracting(|context| context.scrutinee_reduct(spelled));
 
     match answered {
         Some(value) => context.certifier_spelling(&value),
@@ -930,70 +927,49 @@ fn states_its_goal(goal: &Lowered) -> bool {
     !matches!(&**goal, Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole())
 }
 
-/// An arm of a match elaboration built, beside where the solvers stood before it is checked again: what leaving it as it stands takes ([`or_as_built`]).
-struct AsBuilt {
-    arm: Term,
-    mark: SolutionMark,
-}
-
-impl AsBuilt {
-    /// `arm` of a match at the written `goal`, which is `result` elaborated: `None` where the match was not built, and where, outside an oracle, the arm or the goal holds an unsolved metavariable, which an arm left unchecked would leave to nothing.
-    fn of(context: &mut Context, goal: &Lowered, result: &Term, arm: &Lowered) -> Option<Self> {
-        if !states_its_goal(goal) {
-            return None;
-        }
-        let arm = arm.core()?;
-        let open = arm.metavars().into_iter().chain(result.metavars());
-        if !context.in_oracle() && !context.unsolved_among(open).is_empty() {
-            return None;
-        }
-
-        Some(Self {
-            arm,
-            mark: context.solution_mark(),
-        })
+/// The arm of a match elaboration built, `written` at the written `goal`, which is `result` elaborated: `None` where the match was not built, and where, outside an oracle, the arm or the goal holds an unsolved metavariable, which an arm left unchecked would leave to nothing.
+fn as_built(context: &Context, goal: &Lowered, result: &Term, written: &Lowered) -> Option<Term> {
+    if !states_its_goal(goal) {
+        return None;
     }
+    let arm = written.core()?;
+    let open = arm.metavars().into_iter().chain(result.metavars());
+
+    (context.in_oracle() || context.unsolved_among(open).is_empty()).then_some(arm)
 }
 
-/// `checked`, what an arm's check answered, or the arm as it was built where it was refused and is never taken, which `dead` says with the arm's frame closed: the certifier's rule, which types no arm a reduction never takes.
+/// What `check` answers of the arm `written` of a match at `goal`, or the arm as it was built ([`as_built`]) where it was refused and is never taken, which `dead` says with the arm's frame closed: the certifier's rule, which types no arm a reduction never takes.
 ///
 /// A type the elaborator derived puts a value where a variable stood, so an arm typed under an equation over the variable is met where nothing records it. An arm a reader wrote is no such arm and stays refused. A spent budget, a question that would have waited and a read of a declaration withheld or unfinished are no refusals of the arm, and are handed on.
+///
+/// Asked again once what the check solved is undone, so the answer rests on nothing a refused arm solved.
 fn or_as_built<T>(
     context: &mut Context,
-    built: Option<AsBuilt>,
-    checked: Result<T, Error>,
+    [goal, written]: [&Lowered; 2],
+    result: &Term,
+    check: impl FnOnce(&mut Context) -> Result<T, Error>,
     dead: impl Fn(&mut Context) -> Result<bool, Error>,
     rebuild: impl FnOnce(Term) -> T,
 ) -> Result<T, Error> {
-    let Some(AsBuilt { arm, mark }) = built else {
-        return checked;
+    let Some(arm) = as_built(context, goal, result, written) else {
+        return check(context);
     };
-    let answer = match checked {
-        // The refusal may be that of a problem that stood before the arm was checked and that a solution of the arm's woke: it waits again once the arm is undone, and is refused where it is retried.
-        Err(error) if refuses_the_arm(&error) => match left_out(context, mark, dead) {
-            Ok(true) => Ok(rebuild(arm)),
-            Ok(false) => Err(error),
-            Err(spent) => Err(spent),
+    let checked = context.kept_where(
+        |context| match check(context) {
+            Err(error) if refuses_the_arm(&error) && dead(context)? => Ok(Err(error)),
+            checked => checked.map(Ok),
         },
-        checked => checked,
-    };
-    context.end_solutions(mark);
+        |checked| !matches!(checked, Ok(Err(_))),
+    )?;
 
-    answer
-}
-
-/// Whether the arm is never taken, what its check solved undone where it is. Asked again once that is undone, so the answer rests on nothing a refused arm solved.
-fn left_out(
-    context: &mut Context,
-    mark: SolutionMark,
-    dead: impl Fn(&mut Context) -> Result<bool, Error>,
-) -> Result<bool, Error> {
-    if !dead(context)? {
-        return Ok(false);
+    match checked {
+        Ok(checked) => Ok(checked),
+        // The refusal may be that of a problem that stood before the arm was checked and that a solution of the arm's woke: it waits again once the arm is undone, and is refused where it is retried.
+        Err(refusal) => match dead(context)? {
+            true => Ok(rebuild(arm)),
+            false => Err(refusal),
+        },
     }
-    context.rollback_solutions(mark);
-
-    dead(context)
 }
 
 /// Whether `error` judges the arm it was raised in. A case that is not shown does not: what the facts say was searched for a contradiction already.
@@ -1216,14 +1192,15 @@ fn elaborate_nat_match(
 ) -> Result<(Term, Term), Error> {
     let split = NatSplit::resolve(context, scrutinee, goal, &mode)?;
     let value = NatSplit::zero_value();
-    let built = AsBuilt::of(context, goal, &split.goal, zero_case);
-    let checked = split.zero(context, |context, expected| {
-        check_as(context, zero_case, mode.at(expected))
-    });
     let zero = or_as_built(
         context,
-        built,
-        checked,
+        [goal, zero_case],
+        &split.goal,
+        |context| {
+            split.zero(context, |context, expected| {
+                check_as(context, zero_case, mode.at(expected))
+            })
+        },
         |context| guarded_out(context, &split.head, &value),
         |arm| arm,
     )?;
@@ -1231,14 +1208,15 @@ fn elaborate_nat_match(
     let predecessor = context.fresh_from(succ_case.label(0));
     let body = succ_case.open(&[&Lowered::free_var(&predecessor)]);
     let value = NatSplit::successor_value(&predecessor);
-    let built = AsBuilt::of(context, goal, &split.goal, &body);
-    let checked = split.successor(context, &predecessor, |context, expected| {
-        check_as(context, &body, mode.at(expected))
-    });
     let successor = or_as_built(
         context,
-        built,
-        checked,
+        [goal, &body],
+        &split.goal,
+        |context| {
+            split.successor(context, &predecessor, |context, expected| {
+                check_as(context, &body, mode.at(expected))
+            })
+        },
         |context| guarded_out(context, &split.head, &value),
         |arm| arm,
     )?;
@@ -1551,14 +1529,15 @@ fn elaborate_sequence_match(
 ) -> Result<(Term, Term), Error> {
     let split = SequenceSplit::resolve(context, sequence, scrutinee, goal, &mode)?;
     let value = split.empty_value();
-    let built = AsBuilt::of(context, goal, &split.goal, empty_case);
-    let checked = split.empty(context, |context, expected| {
-        check_as(context, empty_case, mode.at(expected))
-    });
     let empty = or_as_built(
         context,
-        built,
-        checked,
+        [goal, empty_case],
+        &split.goal,
+        |context| {
+            split.empty(context, |context, expected| {
+                check_as(context, empty_case, mode.at(expected))
+            })
+        },
         |context| guarded_out(context, &split.head, &value),
         |arm| arm,
     )?;
@@ -1570,14 +1549,15 @@ fn elaborate_sequence_match(
     let [atom, tail] = &binders;
     let body = cons_case.open(&[&Lowered::free_var(atom), &Lowered::free_var(tail)]);
     let (_, value) = split.cons_value(&binders);
-    let built = AsBuilt::of(context, goal, &split.goal, &body);
-    let checked = split.cons(context, &binders, |context, expected| {
-        check_as(context, &body, mode.at(expected))
-    });
     let cons = or_as_built(
         context,
-        built,
-        checked,
+        [goal, &body],
+        &split.goal,
+        |context| {
+            split.cons(context, &binders, |context, expected| {
+                check_as(context, &body, mode.at(expected))
+            })
+        },
         |context| guarded_out(context, &split.head, &value),
         |arm| arm,
     )?;
@@ -1741,14 +1721,15 @@ fn elaborate_switch(
 
     // Elaborating an arm rewrites its body, never its key.
     let keys = keys.try_map_at(|literal, body| {
-        let built = AsBuilt::of(context, goal, &split.goal, body);
-        let checked = split.arm(context, literal.clone(), |context, expected| {
-            check_as(context, body, mode.at(expected))
-        });
         or_as_built(
             context,
-            built,
-            checked,
+            [goal, body],
+            &split.goal,
+            |context| {
+                split.arm(context, literal.clone(), |context, expected| {
+                    check_as(context, body, mode.at(expected))
+                })
+            },
             |context| guarded_out(context, &split.head, &literal),
             |arm| arm,
         )
@@ -1768,23 +1749,24 @@ fn stands_at_its_goal(
     goal: &Term,
     expected: &Expectation,
 ) -> Result<bool, Error> {
-    let mark = context.solution_mark();
     let solutions = context.solutions_committed();
-    let stands = subsume_outcome(
-        context,
-        goal,
-        &expected.type_,
-        term.extent(),
-        expected.site.as_ref(),
-    )
-    .probed()
-    .map(|outcome| {
-        matches!(outcome, Some(Outcome::Converts)) && context.solutions_committed() == solutions
-    });
-    if !matches!(stands, Ok(true)) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+    let stands = context.kept_where(
+        |context| {
+            subsume_outcome(
+                context,
+                goal,
+                &expected.type_,
+                term.extent(),
+                expected.site.as_ref(),
+            )
+            .probed()
+            .map(|outcome| {
+                matches!(outcome, Some(Outcome::Converts))
+                    && context.solutions_committed() == solutions
+            })
+        },
+        |stands| matches!(stands, Ok(true)),
+    );
 
     stands.map_err(|error| {
         Error::from_reduce(error, |refusal| {
@@ -2093,26 +2075,28 @@ fn elaborate_bool_match(
     let split = BoolSplit::resolve(context, scrutinee, goal, &mode)?;
     let [no, yes] = [false, true].map(|value| Term::intrinsic(Intrinsic::Bool(value)));
 
-    let built = AsBuilt::of(context, goal, &split.goal, false_case);
-    let checked = split.arm(context, false, |context, expected| {
-        check_as(context, false_case, mode.at(expected))
-    });
     let false_case = or_as_built(
         context,
-        built,
-        checked,
+        [goal, false_case],
+        &split.goal,
+        |context| {
+            split.arm(context, false, |context, expected| {
+                check_as(context, false_case, mode.at(expected))
+            })
+        },
         |context| guarded_out(context, &split.head, &no),
         |arm| arm,
     )?;
 
-    let built = AsBuilt::of(context, goal, &split.goal, true_case);
-    let checked = split.arm(context, true, |context, expected| {
-        check_as(context, true_case, mode.at(expected))
-    });
     let true_case = or_as_built(
         context,
-        built,
-        checked,
+        [goal, true_case],
+        &split.goal,
+        |context| {
+            split.arm(context, true, |context, expected| {
+                check_as(context, true_case, mode.at(expected))
+            })
+        },
         |context| guarded_out(context, &split.head, &yes),
         |arm| arm,
     )?;
@@ -2353,12 +2337,10 @@ impl NominalSplit {
 
     /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left. Where it is left as it was, what looking for the side solved or joined is undone.
     pub fn written_as_a_function(mut self, context: &mut Context) -> Result<Self, Error> {
-        let mark = context.solution_mark();
-        let convoy = Convoy::of(context, &self);
-        if !matches!(convoy, Ok(Some(_))) {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let convoy = context.kept_where(
+            |context| Convoy::of(context, &self),
+            |convoy| matches!(convoy, Ok(Some(_))),
+        );
         self.convoy = convoy?;
 
         Ok(self)
@@ -2464,19 +2446,17 @@ impl NominalSplit {
             return Ok(self);
         }
 
-        let mark = context.solution_mark();
-        let turned = self
-            .turned_round(context, goal, mode, vacuous)?
-            .written_as_a_function(context)?;
-        let stands = turned.convoy.is_none();
-        if stands {
-            context.rollback_solutions(mark);
-        }
-        context.end_solutions(mark);
+        let turned = context.kept_where(
+            |context| {
+                self.turned_round(context, goal, mode, vacuous)?
+                    .written_as_a_function(context)
+            },
+            |turned| !matches!(turned, Ok(turned) if turned.convoy.is_none()),
+        )?;
 
-        Ok(match stands {
-            true => self,
-            false => turned,
+        Ok(match turned.convoy {
+            None => self,
+            Some(_) => turned,
         })
     }
 
@@ -3087,14 +3067,15 @@ fn elaborate_induct_match(
         let body = scope.open(&written);
         let marks = payload.marks();
         let value = split.case_value(tag, &labels);
-        let built = AsBuilt::of(context, goal, &split.goal, &body);
-        let checked = split.arm(context, tag, payload, &labels, |context, expected| {
-            check_as(context, &body, mode.at(expected))
-        });
         cases_elaborated.push(or_as_built(
             context,
-            built,
-            checked,
+            [goal, &body],
+            &split.goal,
+            |context| {
+                split.arm(context, tag, payload, &labels, |context, expected| {
+                    check_as(context, &body, mode.at(expected))
+                })
+            },
             |context| {
                 Ok(split.ruled_out(context, tag)? || guarded_out(context, &split.head, &value)?)
             },

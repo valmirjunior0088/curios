@@ -134,21 +134,21 @@ pub fn hold_at_one_instance(
 
     // How many pairs a key's hit commits, per hit that commits any.
     sample!("identify::key", compared.len() + sorts.len());
-    let mark = context.solution_mark();
-    let held = sorts.into_iter().all(|(this_sort, that_sort)| {
-        context
-            .universes_mut()
-            .unify_qualities(this_sort, that_sort, None)
-    }) && compared.into_iter().all(|(this_level, that_level)| {
-        context
-            .universes_mut()
-            .add_eq(this_level, that_level, UniverseConstraintOrigin::Converted)
-            .is_ok()
-    });
-    if !held {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
+    let held = context.kept_where(
+        |context| {
+            sorts.into_iter().all(|(this_sort, that_sort)| {
+                context
+                    .universes_mut()
+                    .unify_qualities(this_sort, that_sort, None)
+            }) && compared.into_iter().all(|(this_level, that_level)| {
+                context
+                    .universes_mut()
+                    .add_eq(this_level, that_level, UniverseConstraintOrigin::Converted)
+                    .is_ok()
+            })
+        },
+        |held| *held,
+    );
 
     Ok(held)
 }

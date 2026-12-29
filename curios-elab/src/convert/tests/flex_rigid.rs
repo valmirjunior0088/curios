@@ -255,10 +255,7 @@ fn rollback_solutions_unwinds_to_the_mark() {
     context.birth_metavar(MetavarId(1), vec![(a, nat_type())], nat_type());
 
     context.solve_metavar(MetavarId(0), nat(1));
-    let mark = context.solution_mark();
-    context.solve_metavar(MetavarId(1), nat(2));
-
-    context.rollback_solutions(mark);
+    context.retracting(|context| context.solve_metavar(MetavarId(1), nat(2)));
 
     // The solution past the mark is unwound; the one before it survives. This is the bracket `solve` wraps around re-validation, so a rejected candidate's nested solves leave no fingerprints.
     assert_eq!(context.metavar_solution(MetavarId(0)), Some(&nat(1)));

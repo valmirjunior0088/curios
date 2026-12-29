@@ -307,11 +307,10 @@ impl Context<'_> {
         let typed = match carried {
             Some(type_) => Ok(zonk_solved_term_metas(self, type_)),
             None => self.aside(LINT_ALLOWANCE, |context| {
-                let mark = context.solution_mark();
-                let typed = elaborate(context, column, Mode::Infer)
-                    .map(|(_, type_)| zonk_solved_term_metas(context, &type_));
-                context.rollback_solutions(mark);
-                context.end_solutions(mark);
+                let typed = context.retracting(|context| {
+                    elaborate(context, column, Mode::Infer)
+                        .map(|(_, type_)| zonk_solved_term_metas(context, &type_))
+                });
                 sample!(SITES_COLUMN, context.typing.spend.consumed().units());
 
                 typed
@@ -769,19 +768,19 @@ impl Context<'_> {
         sequences: bool,
     ) -> Option<SiteClass> {
         self.aside(LINT_ALLOWANCE, |context| {
-            let mark = context.solution_mark();
-            let type_ = zonk_solved_term_metas(context, type_);
-            let region = region.map(|region| zonk_solved_term_metas(context, region));
-            let class = match context.classify(&type_, region.as_ref()) {
-                Some(SiteClass::Action)
-                    if !sequences || context.strands(&type_, region.as_ref()) =>
-                {
-                    Some(SiteClass::Stranded)
+            let class = context.retracting(|context| {
+                let type_ = zonk_solved_term_metas(context, type_);
+                let region = region.map(|region| zonk_solved_term_metas(context, region));
+
+                match context.classify(&type_, region.as_ref()) {
+                    Some(SiteClass::Action)
+                        if !sequences || context.strands(&type_, region.as_ref()) =>
+                    {
+                        Some(SiteClass::Stranded)
+                    }
+                    class => class,
                 }
-                class => class,
-            };
-            context.rollback_solutions(mark);
-            context.end_solutions(mark);
+            });
             sample!(SITES_CLASSIFY, context.typing.spend.consumed().units());
 
             class
@@ -839,17 +838,15 @@ impl Context<'_> {
     /// Whether `part`, a local or a field read off one, is a proof, as far as [`LINT_ALLOWANCE`] tells.
     fn is_a_proof(&mut self, part: &Term) -> bool {
         self.aside(LINT_ALLOWANCE, |context| {
-            let mark = context.solution_mark();
-            let opened = crate::Opened::default();
-            let type_ = synth_neutral(context, &Binders::default(), &opened, part);
-            let proof = match type_ {
-                Ok(Some(type_)) => matches!(is_prop(context, &type_), Ok(true)),
-                Ok(None) | Err(_) => false,
-            };
-            context.rollback_solutions(mark);
-            context.end_solutions(mark);
+            context.retracting(|context| {
+                let opened = crate::Opened::default();
+                let type_ = synth_neutral(context, &Binders::default(), &opened, part);
 
-            proof
+                match type_ {
+                    Ok(Some(type_)) => matches!(is_prop(context, &type_), Ok(true)),
+                    Ok(None) | Err(_) => false,
+                }
+            })
         })
     }
 

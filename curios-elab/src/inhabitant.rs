@@ -126,14 +126,7 @@ pub fn kept_where_found<T>(
     context: &mut Context,
     find: impl FnOnce(&mut Context) -> Result<Option<T>, Error>,
 ) -> Result<Option<T>, Error> {
-    let mark = context.solution_mark();
-    let found = find(context);
-    if !matches!(found, Ok(Some(_))) {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    found
+    context.kept_where(find, |found| matches!(found, Ok(Some(_))))
 }
 
 /// What a search is within, as [`Search::entered`] holds it.
@@ -1354,15 +1347,15 @@ fn continuation(context: &Context, call: &Term) -> Option<Telescope<Term>> {
 /// The instance of its family that `head`, what a match takes apart, stands at: `None` where typing it alone does not say, a name an arm binds among what it holds.
 fn taken_apart(context: &mut Context, head: &Term) -> Result<Option<InductType>, Error> {
     let head = embed(&zonk_solved_term_metas(context, head));
-    let mark = context.solution_mark();
-    let typed = context.with_oracle(|context| elaborate(context, &head, Mode::Infer));
-    let type_ = match typed {
-        Ok((_, type_)) => Ok(Some(zonk_solved_term_metas(context, &type_))),
-        Err(refusal) if refusal.is_exhausted() => Err(refusal),
-        Err(_) => Ok(None),
-    };
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+    let type_ = context.retracting(|context| {
+        let typed = context.with_oracle(|context| elaborate(context, &head, Mode::Infer));
+
+        match typed {
+            Ok((_, type_)) => Ok(Some(zonk_solved_term_metas(context, &type_))),
+            Err(refusal) if refusal.is_exhausted() => Err(refusal),
+            Err(_) => Ok(None),
+        }
+    });
     let Some(type_) = type_?.filter(|type_| !type_.has_metavar()) else {
         return Ok(None);
     };

@@ -156,16 +156,16 @@ fn a_form_read_beside_an_open_spelling_is_remembered_until_a_solution_lands() {
         );
 
         // A solution of another hole moves nothing of the spelling, and is not told apart.
-        let mark = context.solution_mark();
-        context.solve_metavar(MetavarId(1), nat(7));
-        assert_eq!(context.cached_reduced(&below), None, "a solution landed");
-        assert_eq!(super::reduce(context, below.clone()), Ok(below.clone()));
-        context.rollback_solutions(mark);
+        context.retracting(|context| {
+            context.solve_metavar(MetavarId(1), nat(7));
+            assert_eq!(context.cached_reduced(&below), None, "a solution landed");
+            assert_eq!(super::reduce(context, below.clone()), Ok(below.clone()));
+        });
 
-        let mark = context.solution_mark();
-        context.solve_metavar(MetavarId(0), nat(5));
-        assert_eq!(super::reduce(context, below.clone()), Ok(truth()));
-        context.rollback_solutions(mark);
+        context.retracting(|context| {
+            context.solve_metavar(MetavarId(0), nat(5));
+            assert_eq!(super::reduce(context, below.clone()), Ok(truth()));
+        });
         assert_eq!(
             super::reduce(context, below.clone()),
             Ok(below.clone()),
@@ -533,17 +533,16 @@ fn a_rollback_forgets_only_the_spellings_settled_past_what_it_unwinds() {
             &Term::apply(Term::free_var(&small), [Term::free_var(&n)]),
             carrier(Term::free_var(&n)),
         );
-        let mark = context.solution_mark();
-        context.solve_metavar(MetavarId(0), nat(1));
         context.with_frame(|context| {
-            let after = settle(
-                context,
-                &Term::apply(Term::free_var(&small), [later.clone()]),
-                carrier(later),
-            );
+            let after = context.retracting(|context| {
+                context.solve_metavar(MetavarId(0), nat(1));
 
-            context.rollback_solutions(mark);
-            context.end_solutions(mark);
+                settle(
+                    context,
+                    &Term::apply(Term::free_var(&small), [later.clone()]),
+                    carrier(later),
+                )
+            });
 
             assert!(settled(context, &before), "settled before the mark");
             assert!(

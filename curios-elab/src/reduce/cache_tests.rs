@@ -142,11 +142,10 @@ fn a_rollback_takes_back_a_reduct_that_waited_on_a_hole() {
         Term::intrinsic(Intrinsic::NatType),
     );
 
-    let mark = context.solution_mark();
-    context.solve_metavar(MetavarId(1), nat(2));
-    assert_eq!(reduce(&mut context, open.clone()), Ok(open.clone()));
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
+    context.retracting(|context| {
+        context.solve_metavar(MetavarId(1), nat(2));
+        assert_eq!(reduce(context, open.clone()), Ok(open.clone()));
+    });
 
     context.solve_metavar(MetavarId(0), nat(9));
     assert_eq!(reduce(&mut context, open), Ok(nat(2)));
