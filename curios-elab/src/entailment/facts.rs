@@ -3849,7 +3849,7 @@ fn value_of(context: &mut Context, arm: &Term) -> Result<Option<bool>, Error> {
         });
         let next = match taken {
             Some(taken) => Some(taken),
-            None => open_layer(context, &current)?,
+            None => open_step(context, &current)?,
         };
         match next {
             Some(next) => current = next,
@@ -3975,34 +3975,11 @@ pub fn leans(context: &mut Context, decision: &Term, holds: bool) -> Result<bool
     Ok(false)
 }
 
-/// The match on a truth value the heads of `decision` open it to, or `None` where opening stops first.
-///
-/// **A `let` on the way is read as its values**, as reduction reads one ([`step_let`]). A row of several guards is written behind one: what a value takes where any of them fails is a function of no argument, bound once and called from each, and [`value_of`] opens the call.
+/// The match on a truth value the heads of `decision` open it to ([`open_until`]), or `None` where opening stops first.
 fn opened_to_a_match(context: &mut Context, decision: &Term) -> Result<Option<Term>, Error> {
-    let mut current = decision.clone();
-    for _ in 0..RESOLVED_SPELLING_LAYERS {
-        if arms(&current).is_some() {
-            return Ok(Some(current));
-        }
-        let next = match &*current {
-            Subterm::Let(let_) => {
-                let read = step_let(context, let_.clone()).map_err(|error| {
-                    Error::from_reduce(error, |refusal| {
-                        Error::reduce_exhausted(current.clone(), refusal)
-                    })
-                })?;
-
-                Some(read)
-            }
-            _ => open_layer(context, &current)?,
-        };
-        match next {
-            Some(next) => current = next,
-            None => return Ok(None),
-        }
-    }
-
-    Ok(None)
+    open_until(context, decision, |term| {
+        arms(term).is_some().then(|| term.clone())
+    })
 }
 
 /// The conjuncts of `reduced`, the reduct of the decision `stated`, where it is a conjunction each operand of which stands by itself.
@@ -4210,22 +4187,44 @@ fn names(head: &Term, name: Global) -> bool {
     matches!(&**head, Subterm::Instance(instance) if instance.name == name)
 }
 
-/// What `found` answers of `term` or of the first layer opening its heads reaches that it answers of, or `None` where opening stops first. Bounded as the resolved spelling is: each step opens one application layer. A term that is a metavariable elaboration has solved is opened as its solution, so the statement `prove()` leaves implicit is read as the same statement written is, and a proof of it names what it names.
+/// `term` opened one step by its head, or `None` where that opens no further. Whoever reads a term as it is written goes by this step, so that what one of them sees through each does.
+///
+/// - **A call** is opened one application layer, as the resolved spelling opens one ([`open_layer`]).
+/// - **A `let`** is read as its values, as reduction reads one ([`step_let`]). A row of several guards is written behind one: what a value takes where any of them fails is a function of no argument, bound once and called from each.
+/// - **A metavariable** elaboration has solved is its solution, so the statement `prove()` leaves implicit is read as the same statement written is, and a proof of it names what it names.
+fn open_step(context: &mut Context, term: &Term) -> Result<Option<Term>, Error> {
+    match &**term {
+        Subterm::Let(let_) => {
+            let read = step_let(context, let_.clone()).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::reduce_exhausted(term.clone(), refusal)
+                })
+            })?;
+
+            Ok(Some(read))
+        }
+        Subterm::Metavar(_) => {
+            let solved = zonk_solved_term_metas(context, term);
+
+            Ok((solved != *term).then_some(solved))
+        }
+        _ => open_layer(context, term),
+    }
+}
+
+/// What `found` answers of `term` or of the first it is opened to a step at a time ([`open_step`]) that it answers of, or `None` where opening stops first. Bounded as the resolved spelling is.
 fn open_until<T>(
     context: &mut Context,
     term: &Term,
     found: impl Fn(&Term) -> Option<T>,
 ) -> Result<Option<T>, Error> {
-    let mut current = match &**term {
-        Subterm::Metavar(_) => zonk_solved_term_metas(context, term),
-        _ => term.clone(),
-    };
+    let mut current = term.clone();
     for _ in 0..RESOLVED_SPELLING_LAYERS {
         if let Some(answer) = found(&current) {
             return Ok(Some(answer));
         }
-        match open_layer(context, &current)? {
-            Some(layer) => current = layer,
+        match open_step(context, &current)? {
+            Some(opened) => current = opened,
             None => return Ok(None),
         }
     }
