@@ -775,3 +775,28 @@ fn a_field_read_off_a_declaration_is_answered_for_by_each_signature_that_writes_
     assert!(refused.contains("second"), "{refused}");
     assert_eq!(typecheck(&within("pub Type")), Ok(()));
 }
+
+/// A re-export's refusal spells what it names as a module that re-exports it writes it, and not by an import of the program's own body, which that module does not have.
+#[test]
+fn a_re_exports_refusal_spells_by_no_import_of_the_programs_body() {
+    let source = r#"
+        use outer/{a}
+        mod outer {
+            pub mod a {
+                mod kept {
+                    pub struct Tag: pub Type { n: /std/Nat }
+                    pub def Open: Type = /std/Option(Tag);
+                }
+                pub mod shown { pub use /outer/a/kept/{Open} }
+            }
+        }
+        /std/Io/pure(())
+    "#;
+
+    let error = error(source);
+
+    assert!(
+        error.contains("the public `/outer/a/shown/Open` names `/outer/a/kept/Tag`"),
+        "{error}"
+    );
+}

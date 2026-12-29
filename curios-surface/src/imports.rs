@@ -48,7 +48,7 @@ pub struct Imports {
     /// Each module body's imports, in the order its `use` declarations bring them in, by the body. A body that imports nothing holds none.
     #[archived_skip]
     bodies: Sorted<Qualifier, Rc<Filed<Vec<Import>>>>,
-    /// Per definition, where it was written.
+    /// Per name the unit's items declare, where its declaration was written, a constructor's as its family's.
     #[archived_with(InKeyOrder)]
     by_item: Sorted<Global, InScope>,
     /// Where the entrypoint tail was written: the end of the root body.
@@ -145,11 +145,19 @@ pub struct InScope {
 }
 
 impl Imports {
-    /// The imports in scope at `owner`'s definition, or at the entrypoint tail for a goal no definition owns, in the order they were written. A definition the lowering never snapshotted — one it synthesized, which no written goal can sit in — falls back to the tail's view.
+    /// Where `owner`'s declaration was written, or the entrypoint tail for a goal no declaration owns. `None` for a name no declaration of the unit declares, as a re-export's is: nothing says what its reader has in scope.
+    fn scope_of(&self, owner: Option<&Global>) -> Option<&InScope> {
+        match owner {
+            Some(owner) => self.by_item.get(owner),
+            None => Some(&self.tail),
+        }
+    }
+
+    /// The imports in scope at `owner`'s declaration, or at the entrypoint tail for a goal no declaration owns, in the order they were written: none for a name with no scope of its own ([`Imports::scope_of`]), whose reader writes a path.
     fn at(&self, owner: Option<&Global>) -> &[Import] {
-        let in_scope = owner
-            .and_then(|owner| self.by_item.get(owner))
-            .unwrap_or(&self.tail);
+        let Some(in_scope) = self.scope_of(owner) else {
+            return &[];
+        };
         let body = self
             .bodies
             .get(&in_scope.body)
@@ -247,10 +255,7 @@ impl Imports {
 
     /// The name of the `use` line that brought the binding `label` into scope at `owner`'s definition, or at the entrypoint tail: the selection, or the glob's module, whose imports hold the binding a bare `label` resolves to there ([`LineRole::Brings`]). `None` where no `use` line of the body brought one.
     pub fn bringing(&self, owner: Option<&Global>, label: &str) -> Option<&LineName> {
-        let body = owner
-            .and_then(|owner| self.by_item.get(owner))
-            .unwrap_or(&self.tail)
-            .body;
+        let body = self.scope_of(owner)?.body;
         let index = self.at(owner).iter().position(
             |import| matches!(import, Import::Binding { spelling, .. } if spelling == label),
         )?;
