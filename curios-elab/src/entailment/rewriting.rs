@@ -22,12 +22,14 @@ use {
     curios_analysis::another_case,
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Nat, Subterm, Term, value_former,
+        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Nat, Subterm, Term, Traverse, Visit,
+        value_former,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{Lowered, Spellable, Spelling, SyntaxRegistry, embed},
     std::{
         cmp::Ordering,
         collections::{HashMap, HashSet},
+        rc::Rc,
     },
 };
 
@@ -86,7 +88,7 @@ impl Stated {
             return Ok(None);
         }
         let (from, to) = (reduce_with(context, left)?, reduce_with(context, right)?);
-        let Some(turned) = turned(&from, &to) else {
+        let Some(turned) = turned(context, &from, &to) else {
             return Ok(None);
         };
         if !turned {
@@ -434,7 +436,7 @@ fn met_in(
 /// Whether an equation of `left` and `right`, each as it computes, is read with `right` the side replaced, or `None` where neither is.
 ///
 /// A value replaces and is never replaced, and what names no local is as good as one. Of two others the one that holds the other is replaced, since the rewrite would lead back to itself the other way round, and where neither does the one that comes after ([`order`]). Two it tells nothing between are no equation to rewrite by: read as each is written, two such equations would undo each other.
-fn turned(left: &Term, right: &Term) -> Option<bool> {
+fn turned(context: &Context, left: &Term, right: &Term) -> Option<bool> {
     match (value_or_closed(left), value_or_closed(right)) {
         (true, true) => None,
         (true, false) => Some(true),
@@ -443,7 +445,7 @@ fn turned(left: &Term, right: &Term) -> Option<bool> {
             (true, true) => None,
             (true, false) => Some(false),
             (false, true) => Some(true),
-            (false, false) => match order(left, right) {
+            (false, false) => match order(left, right, &context.syntax()) {
                 Ordering::Less => Some(true),
                 Ordering::Equal => None,
                 Ordering::Greater => Some(false),
@@ -452,17 +454,18 @@ fn turned(left: &Term, right: &Term) -> Option<bool> {
     }
 }
 
-/// Which of two terms comes after the other: the larger, of two as large the one that does at the first place they differ, and of two names there the local bound later or the declaration later in the alphabet.
+/// Which of two terms comes after the other: the larger, of two as large the one that does at the first place they differ, and of two names there the local bound later or the declaration later in the alphabet. Where the two there differ in no part, as `n + k` and `n * k` do, it is the one Curios/Core writes later in the alphabet ([`node_text`]).
 ///
 /// The order of Knuth and Bendix, over terms with no variable to put anything for: a local is a name here.
 ///
 /// **It is read off what a program writes**, never off how a term is held or numbered beyond that, so an edit elsewhere turns no equation round; and what stands around two terms keeps it, `f(a)` coming after `f(b)` where `a` does after `b`, so two equations do not rewrite a statement back and forth. Two that differ in nothing it reads it tells nothing between.
 ///
 /// **A pair of nodes is read once.** The first difference ends the walk, so a pair it comes to again is one that told nothing. Without it, two graphs that differ in nothing the order reads would be walked as the trees they stand for.
-fn order(this: &Term, that: &Term) -> Ordering {
+fn order(this: &Term, that: &Term, syntax: &SyntaxRegistry) -> Ordering {
     fn ordered(
         this: &Term,
         that: &Term,
+        syntax: &SyntaxRegistry,
         sizes: &mut HashMap<usize, u64>,
         read: &mut HashSet<(usize, usize)>,
     ) -> Ordering {
@@ -488,7 +491,7 @@ fn order(this: &Term, that: &Term) -> Ordering {
             if this.hash_up_to_universes() == that.hash_up_to_universes() {
                 continue;
             }
-            let order = recurse(|| ordered(this, that, sizes, read));
+            let order = recurse(|| ordered(this, that, syntax, sizes, read));
             if order.is_ne() {
                 return order;
             }
@@ -519,9 +522,21 @@ fn order(this: &Term, that: &Term) -> Ordering {
                 },
                 _ => Ordering::Equal,
             })
+            .then_with(|| node_text(this, syntax).cmp(&node_text(that, syntax)))
     }
 
-    ordered(this, that, &mut HashMap::new(), &mut HashSet::new())
+    ordered(this, that, syntax, &mut HashMap::new(), &mut HashSet::new())
+}
+
+/// The node `term` is, as Curios/Core writes it with one word for each of its parts: which operation it is, whose type, or what a match asks for. The parts are left out because a part two places share would be written twice, and what they are is read before this.
+fn node_text(term: &Term, syntax: &SyntaxRegistry) -> String {
+    let node: Subterm = (**term).traverse(&mut Visit::rewriting(Box::new(|_, _| {
+        Some(Term::type_ground())
+    })));
+
+    Term::from(node)
+        .spelled(&Rc::new(Spelling::core_text(syntax)))
+        .to_string()
 }
 
 /// How many nodes `term` is written with, each counted where it stands: a node two places share is written twice. `known` keeps what each came to, by its identity, so a node is counted once.

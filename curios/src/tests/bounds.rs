@@ -5648,13 +5648,15 @@ fn an_equation_is_read_alike_whichever_way_round_it_is_written() {
     );
 }
 
-/// Two sides that are one call of two values a program writes, two numbers, two sums, two constructors or two truth values, are read one way however the equation is written, so one that states each way undoes nothing.
+/// Two sides that are one call of two values a program writes, two numbers, two sums, two operations on the same numbers, two constructors, two truth values or two types, are read one way however the equation is written, so one that states each way undoes nothing.
 #[test]
 fn an_equation_between_calls_of_two_values_is_read_one_way() {
     for (of, one, two) in [
         ("Nat", "1", "2"),
         ("Nat", "9", "10"),
         ("Nat", "n + 1", "n + 2"),
+        ("Nat", "n + m", "n * m"),
+        ("Type", "Nat", "Two"),
         ("Two", "Two/one()", "Two/two()"),
         ("Bool", "true", "false"),
         ("Flt", "+1.0", "+2.0"),
@@ -5665,7 +5667,7 @@ fn an_equation_between_calls_of_two_values_is_read_one_way() {
         for equations in [there.clone(), back.clone(), format!("{there}{back}")] {
             let program = |fact: &str, claim: &str| {
                 format!(
-                    "def f(n: Nat, g: ({of}) -> Two, F: (Two) -> Prop, {equations}w: F(g({fact}))) -> F({claim}) => prove();"
+                    "def f(n: Nat, m: Nat, g: ({of}) -> Two, F: (Two) -> Prop, {equations}w: F(g({fact}))) -> F({claim}) => prove();"
                 )
             };
             assert_told_apart(
@@ -5679,9 +5681,9 @@ fn an_equation_between_calls_of_two_values_is_read_one_way() {
     }
 }
 
-/// Two sides are ordered in the size of their graphs where nothing the order reads tells them apart: thirty pairs, each of the one before it twice, over a sum and over the product of the same two numbers, and over two floats. The control's are told apart at the first truth value.
+/// Two sides are ordered in the size of their graphs: thirty pairs, each of the one before it twice, over a sum and over the product of the same two numbers, over two floats, and over two truth values. Written out, each would be a tree of a thousand million leaves.
 #[test]
-fn two_sides_that_differ_in_nothing_an_order_reads_are_ordered_in_their_size() {
+fn two_sides_that_share_their_parts_are_ordered_in_the_size_of_their_graphs() {
     for (of, one, two) in [
         ("Nat", "z + z", "z * z"),
         ("Flt", "+1.0", "+2.0"),
