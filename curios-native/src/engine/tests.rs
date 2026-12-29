@@ -8,11 +8,12 @@ use {
         WireType,
     },
     curios_tracing::{Instrument, Origin, Recorder, Values, heard_by, profile},
+    curios_wasm::Envelope,
     std::sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
-    wasmtime::Linker,
+    wasmtime::{Linker, ResourceLimiter},
 };
 
 /// A module exporting a memory as `memory` and a function answering an `i32` as `one`, whose body is `code`.
@@ -29,6 +30,14 @@ fn exporting(code: &[u8]) -> Vec<u8> {
         code,
     ]
     .concat()
+}
+
+/// A module is held to as many tables as a store takes, the fewest any engine states: the figure is a default of the engine's, which a release of it may move.
+#[test]
+fn a_store_takes_the_tables_a_module_is_held_to() {
+    let guest = Guest::bounded(GUEST_HEAP);
+
+    assert_eq!(guest.limits.tables(), Envelope::ENGINES.tables);
 }
 
 /// The array types are registered with the process's one engine, and asking for them by another is a defect, stopped where it is asked: a type of one engine is none of the other's.

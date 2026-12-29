@@ -870,6 +870,7 @@ dependencies = [
  "curios-common",
  "curios-native",
  "curios-tracing",
+ "curios-wasm",
  "dns-lookup",
  "getrandom 0.4.3",
  "log",
