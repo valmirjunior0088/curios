@@ -914,9 +914,12 @@ impl<'a> Reader<'a> {
 
             return recurse(|| self.one_of(context, &reduced, false, stated, proof, origin));
         }
+        // Asked of the decision and not of the statement that it holds, whose one part is all of it.
+        let written = held(context, stated)?;
+        let written = written.as_ref().unwrap_or(stated);
         let parts = match holds {
-            true => disjoined_in(context, stated, decision)?,
-            false => conjoined_in(context, stated, decision)?,
+            true => disjoined_in(context, written, decision)?,
+            false => conjoined_in(context, written, decision)?,
         };
         match parts {
             Some((first, second)) => self.read.one_of.push(OneOf {
