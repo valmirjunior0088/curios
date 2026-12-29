@@ -1,6 +1,6 @@
 mod demand;
 use demand::*;
-pub use demand::{Ahead, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, Helping};
+pub use demand::{DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, Helping, SharedTasks};
 
 mod own_method;
 use own_method::*;
@@ -1933,14 +1933,14 @@ fn begun<'d, 's: 'd>(
     Ok((demand, vocabulary))
 }
 
-/// Finish declarations of a unit ahead of the walk that `ahead` is shared with, until it closes the shelf: what a helper does, on a thread and in a `context` of its own, over the scope and the lowering that walk is handed, each its own copy. A unit whose walk cannot begin is the walk's to refuse.
+/// Finish declarations of a unit ahead of the walk that holds `shared` too, until that walk closes the shelf: what a helper does, on a thread and in a `context` of its own, over the scope and the lowering that walk is handed, each its own copy. A unit whose walk cannot begin is the walk's to refuse.
 pub fn elaborate_ahead<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     declarations: &Declarations<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
-    ahead: &Ahead,
+    shared: &SharedTasks,
 ) {
     profile!("elaborate_ahead");
     let places = Places::of(declarations);
@@ -1952,7 +1952,7 @@ pub fn elaborate_ahead<'s>(
         &places,
         minted,
     ) {
-        demand.help(context, &vocabulary, ahead);
+        demand.help(context, &vocabulary, shared);
     }
 }
 

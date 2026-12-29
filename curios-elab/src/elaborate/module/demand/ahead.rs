@@ -57,7 +57,7 @@ pub struct Crossing {
 ///
 /// **A recursion its declarations' texts show is one task.** Declarations whose lowered items reach one another are one recursion whatever they turn out to read, so a helper ties them and makes them as one. A cycle closed through a witness no text shows: its tasks wait for each other, no helper is handed one of them, and the walk ties them and leaves the recursion here for them all.
 #[derive(Debug)]
-pub struct Ahead {
+pub struct SharedTasks {
     shelf: Shelf<Crossing>,
     /// The tasks each task's lowered items reach.
     needs: Vec<BTreeSet<usize>>,
@@ -68,7 +68,7 @@ pub struct Ahead {
     offered: AtomicBool,
 }
 
-impl Ahead {
+impl SharedTasks {
     /// The tasks `declarations` make, each known to need the ones its lowered items reach: over a baseline, those of what `undecided` holds, since the walk makes no other.
     pub(super) fn of(
         declarations: &Declarations<Lowered>,
@@ -168,7 +168,7 @@ impl Ahead {
 }
 
 /// What starts a walk's helpers, asked each time the walk is about to make a declaration: told how many it has made and how many it knows it is to make, those among them, and handed what makes the shelf they share, it answers with that shelf once they are beside it.
-type Joining<'a> = &'a dyn Fn(usize, usize, &dyn Fn() -> Ahead) -> Option<Arc<Ahead>>;
+type Joining<'a> = &'a dyn Fn(usize, usize, &dyn Fn() -> SharedTasks) -> Option<Arc<SharedTasks>>;
 
 /// A walk's helpers as the walk knows them. Whether any starts, and when, is their host's to decide, and no part of what the walk concludes.
 #[derive(Clone, Copy)]
@@ -205,9 +205,9 @@ impl<'a> Demand<'a> {
     /// The shelf the walk shares with its helpers, asked for where it is about to make a declaration: `None` while there is none beside it. As they join, it is told of everything the walk has finished, and what they may take.
     ///
     /// **Over a baseline they join once the unit's lemmas are on offer.** Until then the walk is finding which declarations the prover's vocabulary still reads, by asking what each read, and what it has yet to ask of may be kept.
-    pub(super) fn joined(&mut self, context: &Context) -> Option<Arc<Ahead>> {
-        if self.ahead.is_some() {
-            return self.ahead.clone();
+    pub(super) fn joined(&mut self, context: &Context) -> Option<Arc<SharedTasks>> {
+        if self.shared.is_some() {
+            return self.shared.clone();
         }
         let helping = self.helping?;
         if self.over.is_some() && !context.offers_lemmas() {
@@ -225,8 +225,8 @@ impl<'a> Demand<'a> {
                 )
             }
         };
-        let ahead = (helping.joining)(made, of, &|| {
-            Ahead::of(self.declarations, &self.recursions, undecided.as_ref())
+        let shared = (helping.joining)(made, of, &|| {
+            SharedTasks::of(self.declarations, &self.recursions, undecided.as_ref())
         })?;
 
         profile!("demand::joined");
@@ -237,7 +237,7 @@ impl<'a> Demand<'a> {
                 if let Some(leader) = self.recursions.owner(&items.names(place)[0])
                     && !self.held.contains_key(&leader)
                 {
-                    self.shelve(context, &ahead, leader);
+                    self.shelve(context, &shared, leader);
                 }
             }
         }
@@ -248,28 +248,28 @@ impl<'a> Demand<'a> {
             .map(|(leader, _)| *leader)
             .collect::<Vec<_>>();
         for leader in finished {
-            self.shelve(context, &ahead, leader);
+            self.shelve(context, &shared, leader);
         }
-        self.ahead = Some(Arc::clone(&ahead));
+        self.shared = Some(Arc::clone(&shared));
         match context.offers_lemmas() {
             true => self.offer(),
-            false => ahead.ask_through(self.firsts(&self.vocabulary)),
+            false => shared.ask_through(self.firsts(&self.vocabulary)),
         }
 
-        self.ahead.clone()
+        self.shared.clone()
     }
 
     /// Put the declaration led by `leader`, which the walk has finished, on the shelf as it stands, and after it each that waited only for it: as the baseline holds it where it is kept, and as it was made where it is one to hand over, published, holding no goal and breaking no obligation. The walk elaborates over a declaration that holds a goal, which never crosses, so what reads one is the walk's as well.
     ///
     /// **One goes up once everything it rests on has**, so whoever publishes it has all it names. That may be later than the walk finished it: a declaration kept is decided by what it asked, and may name one it asked nothing of.
-    pub(super) fn shelve(&mut self, context: &Context, ahead: &Ahead, leader: usize) {
+    pub(super) fn shelve(&mut self, context: &Context, shared: &SharedTasks, leader: usize) {
         let mut pending = vec![leader];
         while let Some(leader) = pending.pop() {
             let members = self.written_members(leader);
             // One a helper finished is there already.
-            if ahead.finished(&members[0]).is_none() {
-                match self.crossing(context, ahead, leader) {
-                    Ok(crossing) => ahead.settle(crossing),
+            if shared.finished(&members[0]).is_none() {
+                match self.crossing(context, shared, leader) {
+                    Ok(crossing) => shared.settle(crossing),
                     Err(resting) => {
                         if let Some(on) = resting {
                             self.resting.entry(on).or_default().push(leader);
@@ -284,11 +284,11 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// The declaration led by `leader`, which the walk has finished, as it crosses on `ahead`. `Err` is one that does not, with what it rests on that has not finished there, where that is why.
+    /// The declaration led by `leader`, which the walk has finished, as it crosses on `shared`. `Err` is one that does not, with what it rests on that has not finished there, where that is why.
     fn crossing(
         &self,
         context: &Context,
-        ahead: &Ahead,
+        shared: &SharedTasks,
         leader: usize,
     ) -> Result<Crossing, Option<Global>> {
         let first = self.recursions.names(leader)[0];
@@ -306,7 +306,7 @@ impl<'a> Demand<'a> {
 
             return self
                 .crossed(
-                    ahead,
+                    shared,
                     leader,
                     item,
                     reach.names.iter().copied(),
@@ -320,25 +320,25 @@ impl<'a> Demand<'a> {
             .zip(self.traces.held(&first))
             .ok_or(None)?;
 
-        self.made(context, ahead, leader, item, (record, record.concluded()))
+        self.made(context, shared, leader, item, (record, record.concluded()))
             .map_err(Some)
     }
 
     /// The unit's lemmas are on offer, so the helpers beside the walk, where any are, take every declaration it is to make. They are sent home where one of the prover's vocabulary did not cross, since a helper would then be without a lemma the walk's own reports speak of.
     pub(super) fn offer(&mut self) {
-        let Some(ahead) = self.ahead.clone() else {
+        let Some(shared) = self.shared.clone() else {
             return;
         };
         if self
             .firsts(&self.vocabulary)
-            .any(|first| ahead.finished(&first).is_none())
+            .any(|first| shared.finished(&first).is_none())
         {
-            ahead.close();
-            self.ahead = None;
+            shared.close();
+            self.shared = None;
             self.helping = None;
             return;
         }
-        ahead.offered.store(true, Ordering::Release);
+        shared.offered.store(true, Ordering::Release);
         let made = match self.over {
             None => self.in_written_order(),
             Some(_) => self
@@ -348,7 +348,7 @@ impl<'a> Demand<'a> {
                 .flat_map(|(leader, _)| self.recursions.members(*leader))
                 .collect(),
         };
-        ahead.ask(self.firsts(&made));
+        shared.ask(self.firsts(&made));
     }
 
     /// The first name each of `declarations` declares: what the walk and its helpers know a declaration by between them.
@@ -373,20 +373,20 @@ impl<'a> Demand<'a> {
     pub(super) fn claim<'s>(
         &mut self,
         context: &mut Context,
-        ahead: Option<&'s Ahead>,
+        shared: Option<&'s SharedTasks>,
         declaration: usize,
     ) -> Result<Asked<'s>, Cycle> {
-        let Some(ahead) = ahead else {
+        let Some(shared) = shared else {
             return Ok(Asked::Make(Vec::new()));
         };
         let members = self.written_members(declaration);
         let tasks = members
             .iter()
-            .map(|member| ahead.tasks[member])
+            .map(|member| shared.tasks[member])
             .collect::<BTreeSet<_>>();
         let mut claims = Vec::new();
         for task in tasks {
-            match ahead.shelf.claim(task) {
+            match shared.shelf.claim(task) {
                 Claim::Yours(claimed) => claims.push(claimed),
                 Claim::Finished(crossing) => {
                     assert_eq!(
@@ -439,11 +439,11 @@ impl<'a> Demand<'a> {
         Ok(true)
     }
 
-    /// `declaration`, which this compile elaborated to `item`, as it crosses on `ahead`.
+    /// `declaration`, which this compile elaborated to `item`, as it crosses on `shared`.
     fn made(
         &self,
         context: &Context,
-        ahead: &Ahead,
+        shared: &SharedTasks,
         declaration: usize,
         item: &Item,
         record: (&Trace<Question, Answered>, &Concluded),
@@ -451,7 +451,7 @@ impl<'a> Demand<'a> {
         let item = context.carrying(item.clone());
 
         self.crossed(
-            ahead,
+            shared,
             declaration,
             || written(&item),
             item.reaches(),
@@ -459,10 +459,10 @@ impl<'a> Demand<'a> {
         )
     }
 
-    /// `declaration` as it crosses on `ahead`: its `item`, which reaches the names `reached`, with what it asked and what elaboration concluded of it. `Err` is a declaration it rests on that is not finished there.
+    /// `declaration` as it crosses on `shared`: its `item`, which reaches the names `reached`, with what it asked and what elaboration concluded of it. `Err` is a declaration it rests on that is not finished there.
     fn crossed(
         &self,
-        ahead: &Ahead,
+        shared: &SharedTasks,
         declaration: usize,
         item: impl FnOnce() -> Blob,
         reached: impl IntoIterator<Item = Global>,
@@ -479,7 +479,7 @@ impl<'a> Demand<'a> {
         let asked = others(asked_about(trace));
         if let Some(owner) = reached
             .union(&asked)
-            .find(|owner| ahead.finished(owner).is_none())
+            .find(|owner| shared.finished(owner).is_none())
         {
             return Err(*owner);
         }
@@ -496,22 +496,32 @@ impl<'a> Demand<'a> {
     }
 
     /// Make what the shelf hands out, one declaration after another, until the walk closes it.
-    pub fn help(&mut self, context: &mut Context, vocabulary: &BTreeSet<Global>, ahead: &Ahead) {
-        while let Some(claimed) = ahead.shelf.next() {
-            if ahead.offered.load(Ordering::Acquire) && !context.offers_lemmas() {
+    pub fn help(
+        &mut self,
+        context: &mut Context,
+        vocabulary: &BTreeSet<Global>,
+        shared: &SharedTasks,
+    ) {
+        while let Some(claimed) = shared.shelf.next() {
+            if shared.offered.load(Ordering::Acquire) && !context.offers_lemmas() {
                 let vocabulary = self.firsts(&self.declaring(vocabulary)).collect::<Vec<_>>();
-                self.publish_finished(context, ahead, vocabulary);
+                self.publish_finished(context, shared, vocabulary);
                 context.offer_lemmas();
             }
-            self.make_ahead(context, ahead, claimed);
+            self.make_ahead(context, shared, claimed);
         }
     }
 
     /// Make the task `claimed`, and leave it on the shelf: finished, behind what it turned out to need, or to the walk, which refuses several that can be no recursion.
     ///
     /// **A witness is made ahead only where it would register** ([`registers`]). The second at a key is the walk's to refuse, and made here before the first it would answer whoever asks this helper at the key, and what they are finished as would name it.
-    fn make_ahead(&mut self, context: &mut Context, ahead: &Ahead, claimed: Claimed<'_, Crossing>) {
-        let members = self.placed(&ahead.members[claimed.task()]);
+    fn make_ahead(
+        &mut self,
+        context: &mut Context,
+        shared: &SharedTasks,
+        claimed: Claimed<'_, Crossing>,
+    ) {
+        let members = self.placed(&shared.members[claimed.task()]);
         let declared = members
             .iter()
             .flat_map(|member| self.declarations.items.names(*member))
@@ -522,11 +532,11 @@ impl<'a> Demand<'a> {
         let declaration = self.led(&members);
         self.publish_finished(
             context,
-            ahead,
+            shared,
             claimed
                 .needed()
                 .into_iter()
-                .map(|need| ahead.members[need][0]),
+                .map(|need| shared.members[need][0]),
         );
         loop {
             // The shelf was closed: the walk has no use for what would be made here.
@@ -542,7 +552,7 @@ impl<'a> Demand<'a> {
                         Outcome::Kept(item) => self
                             .made(
                                 context,
-                                ahead,
+                                shared,
                                 declaration,
                                 item,
                                 (&stood.trace, &stood.concluded),
@@ -572,15 +582,15 @@ impl<'a> Demand<'a> {
                 .firsts(&self.declaring([&needed]))
                 .next()
                 .expect("an attempt needs what its unit declares");
-            if ahead.finished(&needed).is_none() {
-                claimed.needs([ahead.tasks[&needed]]);
+            if shared.finished(&needed).is_none() {
+                claimed.needs([shared.tasks[&needed]]);
                 // The vocabulary reads it, so it is asked for with the vocabulary. After the offer the walk has asked for all it is to make.
                 if !context.offers_lemmas() {
-                    ahead.ask_through([needed]);
+                    shared.ask_through([needed]);
                 }
                 return;
             }
-            self.publish_finished(context, ahead, [needed]);
+            self.publish_finished(context, shared, [needed]);
         }
     }
 
@@ -588,7 +598,7 @@ impl<'a> Demand<'a> {
     fn publish_finished(
         &mut self,
         context: &mut Context,
-        ahead: &Ahead,
+        shared: &SharedTasks,
         declarations: impl IntoIterator<Item = Global>,
     ) {
         let mut pending = declarations.into_iter().collect::<Vec<_>>();
@@ -598,7 +608,7 @@ impl<'a> Demand<'a> {
                 continue;
             }
             profile!("demand::publish_finished");
-            let crossing = ahead
+            let crossing = shared
                 .finished(&declaration)
                 .expect("a finished declaration names finished ones");
             let leader = self.led(&self.placed(&crossing.members));

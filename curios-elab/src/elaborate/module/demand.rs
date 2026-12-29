@@ -18,7 +18,7 @@
 
 mod ahead;
 use ahead::*;
-pub use ahead::{Ahead, DEMAND_OVERTAKEN, DEMAND_TAKEN, Helping};
+pub use ahead::{DEMAND_OVERTAKEN, DEMAND_TAKEN, Helping, SharedTasks};
 
 use {
     super::{
@@ -215,7 +215,7 @@ pub struct Demand<'a> {
     /// What starts the walk's helpers, where it may have any.
     helping: Option<Helping<'a>>,
     /// The shelf the walk shares with its helpers, once they are beside it.
-    ahead: Option<Arc<Ahead>>,
+    shared: Option<Arc<SharedTasks>>,
 }
 
 /// What a finished walk leaves.
@@ -309,7 +309,7 @@ impl<'a> Demand<'a> {
             vocabulary: BTreeSet::new(),
             resting: HashMap::new(),
             helping: None,
-            ahead: None,
+            shared: None,
         }
     }
 
@@ -516,10 +516,10 @@ impl<'a> Demand<'a> {
     /// The marked declaration to take next, of those nothing undecided holds back ([`Reached`]). Beside helpers, of those to be made, one a helper finished comes before one nobody is making, and one a helper is making last: what the walk decides is what helpers may go on to, and while it makes a declaration it decides nothing.
     fn next_ready(&mut self) -> Option<usize> {
         let ready = &self.reached.as_ref()?.ready;
-        let next = match (*ready.first()?, &self.ahead) {
-            ((true, _), Some(ahead)) => *ready
+        let next = match (*ready.first()?, &self.shared) {
+            ((true, _), Some(shared)) => *ready
                 .iter()
-                .min_by_key(|(_, leader)| ahead.prospect(&self.recursions.names(*leader)[0]))?,
+                .min_by_key(|(_, leader)| shared.prospect(&self.recursions.names(*leader)[0]))?,
             (first, _) => first,
         };
         self.reached.as_mut()?.ready.remove(&next);
@@ -885,9 +885,9 @@ impl<'a> Demand<'a> {
         if marking {
             self.mark();
         }
-        if let Some(ahead) = &self.ahead {
+        if let Some(shared) = &self.shared {
             for leader in made {
-                ahead.ask(self.firsts(&self.recursions.members(leader)));
+                shared.ask(self.firsts(&self.recursions.members(leader)));
             }
         }
     }
@@ -1075,8 +1075,8 @@ impl<'a> Demand<'a> {
         self.held_mut(leader).standing = Standing::Finished;
         self.done += self.recursions.members(leader).len();
         context.finish(&self.recursions.names(leader));
-        if let Some(ahead) = self.ahead.clone() {
-            self.shelve(context, &ahead, leader);
+        if let Some(shared) = self.shared.clone() {
+            self.shelve(context, &shared, leader);
         }
         self.propagated(leader);
         self.tell(context);
@@ -1683,8 +1683,8 @@ impl<'a> Demand<'a> {
     /// Elaborate `declaration`, attempt by attempt, until one reads nothing unfinished.
     fn make(&mut self, context: &mut Context, declaration: usize) -> Result<(), Cycle> {
         let names = self.recursions.names(declaration);
-        let ahead = self.joined(context);
-        let mut claims = match self.claim(context, ahead.as_deref(), declaration)? {
+        let shared = self.joined(context);
+        let mut claims = match self.claim(context, shared.as_deref(), declaration)? {
             Asked::Taken => return Ok(()),
             Asked::Make(claims) => claims,
         };
@@ -1699,7 +1699,7 @@ impl<'a> Demand<'a> {
                     return Ok(());
                 }
                 Err(Void::Overtaken) => {
-                    claims = match self.claim(context, ahead.as_deref(), declaration)? {
+                    claims = match self.claim(context, shared.as_deref(), declaration)? {
                         Asked::Taken => return Ok(()),
                         Asked::Make(claims) => claims,
                     };

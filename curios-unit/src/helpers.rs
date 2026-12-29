@@ -1,6 +1,6 @@
 //! Threads that finish a unit's declarations ahead of the walk over them.
 //!
-//! **A helper is handed bytes and shares nothing else but the shelf.** Every term is counted by one thread alone, so a helper restores the scope and the unit's lowering out of the bytes they are stored as, into a heap of its own, and what it finishes it leaves as bytes ([`Ahead`]). Which declarations a helper finished, and how many helpers there were, is no part of what the walk concludes: the walk makes whatever it does not find.
+//! **A helper is handed bytes and shares nothing else but the shelf.** Every term is counted by one thread alone, so a helper restores the scope and the unit's lowering out of the bytes they are stored as, into a heap of its own, and what it finishes it leaves as bytes ([`SharedTasks`]). Which declarations a helper finished, and how many helpers there were, is no part of what the walk concludes: the walk makes whatever it does not find.
 //!
 //! The threads are here because a unit's stored form is, and both compiles that elaborate one stand on this crate: the pipeline's and the prelude's own.
 
@@ -15,7 +15,7 @@ use {
     curios_common::{Blob, CompilerFault, Mount, Records, grown},
     curios_core::{Declarations, ItemRun, Places, WithoutItems},
     curios_elab::{
-        Ahead, Classifications, Context, Established, Helping, Preceding, elaborate_ahead,
+        Classifications, Context, Established, Helping, Preceding, SharedTasks, elaborate_ahead,
     },
     curios_lower::PreparedText,
     curios_surface::{Islands, Lowered, Minted, SyntaxRegistry},
@@ -171,7 +171,7 @@ impl Restored {
 
 /// Everything a helper begins from, and the shelf it leaves declarations on.
 struct Begun {
-    ahead: Arc<Ahead>,
+    shared: Arc<SharedTasks>,
     scope: Vec<Handed>,
     /// The unit's lowered module, and each of its items' own bytes.
     outlined: Vec<u8>,
@@ -188,12 +188,12 @@ impl Begun {
         predecessors: Predecessors<'_>,
         lowered: &PreparedText,
         (budget, syntax): (u64, SyntaxRegistry),
-        ahead: Ahead,
+        shared: SharedTasks,
     ) -> Result<Self, String> {
         profile!("helpers::begun");
 
         Ok(Self {
-            ahead: Arc::new(ahead),
+            shared: Arc::new(shared),
             scope: predecessors
                 .placed()
                 .iter()
@@ -236,7 +236,7 @@ impl Begun {
             &declarations,
             &mounts,
             &minted,
-            &self.ahead,
+            &self.shared,
         );
 
         Ok(())
@@ -336,7 +336,7 @@ pub fn elaborating_with_helpers<T>(
         (helpers, lowered.core().items.len()),
         &begun,
         Begun::help,
-        |begun| begun.ahead.close(),
+        |begun| begun.shared.close(),
         |joining| {
             walk(Some(Helping {
                 joining: &|done, of, shelf| {
@@ -344,7 +344,7 @@ pub fn elaborating_with_helpers<T>(
                         Begun::of(predecessors, lowered, judged, shelf())
                     });
 
-                    begun.get().map(|begun| Arc::clone(&begun.ahead))
+                    begun.get().map(|begun| Arc::clone(&begun.shared))
                 },
             }))
         },
