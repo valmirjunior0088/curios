@@ -1410,6 +1410,8 @@ fn held(context: &Context, term: &Term) -> Term {
 /// `term` with the solutions that have landed substituted and each local nobody named that stands for a term, a scrutinee computed ahead of its match, read as that term, until it names none: the one spelling its author has for the local.
 ///
 /// It comes to an end since a value names only what was bound ahead of it. A member of a recursive group is read by its own name: what it is defined as while its group is checked is its slot, which is filled with that name.
+///
+/// **Each name's value is read once**, after those its own value names, and written wherever the name stands. Read a layer at a time, the whole would be walked once for each name that stands inside another's value, and a proof that names a chain of conditions holds one for each.
 pub fn read_through_unnamed(context: &Context, term: &Term) -> Term {
     read_through_unnamed_but(context, term, |_| false)
 }
@@ -1420,17 +1422,40 @@ pub fn read_through_unnamed_but(
     term: &Term,
     keeps: impl Fn(&Free) -> bool,
 ) -> Term {
-    let mut read = zonk_solved_term_metas(context, term);
-    loop {
-        let values = locals_outside_spines(&read)
+    let begun = |name: Option<Free>, term: &Term| {
+        let term = zonk_solved_term_metas(context, term);
+        let unnamed = locals_outside_spines(&term)
             .into_iter()
             .filter(|name| !name.nameable() && !context.is_recursive_member(name) && !keeps(name))
             .filter_map(|name| Some((name, context.definition_body(&name)?.clone())))
             .collect::<Vec<_>>();
-        if values.is_empty() {
-            return read;
+
+        (name, term, unnamed)
+    };
+    let mut values = HashMap::<Free, Term>::new();
+    let mut open = Vec::new();
+    let mut reading = begun(None, term);
+    loop {
+        let (name, term, unnamed) = &reading;
+        if let Some((inner, value)) = unnamed.iter().find(|(name, _)| !values.contains_key(name)) {
+            let inner = begun(Some(*inner), value);
+            open.push(mem::replace(&mut reading, inner));
+            continue;
         }
-        read = zonk_solved_term_metas(context, &read_outside_spines(&read, &values));
+
+        let known = unnamed
+            .iter()
+            .map(|(name, _)| (*name, values[name].clone()))
+            .collect::<Vec<_>>();
+        // Both are read through their solutions already, and what a spine keeps is not read.
+        let read = read_outside_spines(term, &known);
+        let Some(name) = *name else {
+            return read;
+        };
+        values.insert(name, read);
+        reading = open
+            .pop()
+            .expect("a name's value is read for the term that names it");
     }
 }
 

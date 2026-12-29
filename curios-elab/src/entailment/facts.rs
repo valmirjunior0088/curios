@@ -3422,7 +3422,7 @@ pub fn disjoins(term: &Term) -> Option<[&Term; 2]> {
 }
 
 /// Whether `term` is `&&`, `||` or `Bool/not`, each as the match it unfolds to.
-fn operates(term: &Term) -> bool {
+pub fn operates(term: &Term) -> bool {
     conjoins(term).is_some() || disjoins(term).is_some() || negation_of(term).is_some()
 }
 
@@ -3829,7 +3829,7 @@ fn computed_value_of(context: &mut Context, arm: &Term) -> Result<Option<bool>, 
 }
 
 /// The scrutinee of a match on a truth value and its arms, at `false` and at `true`.
-fn arms(term: &Term) -> Option<(&Term, [&Term; 2])> {
+pub fn arms(term: &Term) -> Option<(&Term, [&Term; 2])> {
     match &**term {
         Subterm::Match(Match {
             head,

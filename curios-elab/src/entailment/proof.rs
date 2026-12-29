@@ -20,17 +20,23 @@
 
 use {
     super::{
-        Certificate, Disjunction, Fact, Facts, Parts, Respelling, Split, SplitCase, Target,
-        case_of, comparison_of, eliminate, global, in_scope, qed, split,
+        Certificate, Disjunction, Fact, Facts, Parts, Respelling, Split, SplitCase, Target, arms,
+        case_of, comparison_of, conjoins, disjoins, eliminate, global, in_scope, operates, qed,
+        split,
     },
     crate::{
-        Atom, Atoms, Comparison, Context, Error, Integral, Number, Step, answers_guard, solved,
+        Atom, Atoms, Comparison, Context, Error, Integral, Number, Step, answers_guard,
+        negation_of, solved,
     },
     curios_common::recurse,
-    curios_core::{Build, Free, Intrinsic, Probe, Subterm, Term},
+    curios_core::{Bound, Build, Free, Intrinsic, Probe, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{LinearSyntax, Lowered, SyntaxName, embed},
-    std::convert::Infallible,
+    std::{
+        collections::{HashMap, HashSet},
+        convert::Infallible,
+        iter,
+    },
 };
 
 /// What writing a certificate came to.
@@ -39,6 +45,111 @@ pub enum Written {
     Proof(Lowered),
     /// A name the proof applies is not in scope: inside `/std`, an item compiled before the vocabulary.
     Unwritten,
+}
+
+/// `candidate` with each joined condition it writes more than once, `b && c` or `b || c`, bound once at its head and written by name from there on: `let rest: Bool = b && c; …`.
+///
+/// **What joins conditions is a match, and what a checker remembers of a scope goes with each arm opened in it.** A proof that takes a chain of `n` conditions apart writes what is left of it at each step, so each step would read the whole of that again: the square of `n`, in both checkers. A name is read at once, and is opened where it is compared with what it stands for.
+///
+/// **One the proof writes by itself is named, and no other.** What stands inside another alone may need the condition before it, as the read in `i < n && List/get(xs, i) == 3` does, and is left there.
+///
+/// **Every match on a truth value in a proof named here is on a variable the proof binds**, so no arm in it says anything of a condition, and one may be bound at the head. A proof that matches on a condition itself, as `in_its_cases` writes one of the facts of an arm, may write a later condition that needs the arm, and is not to be named.
+pub fn conditions_named(context: &mut Context, candidate: &Lowered) -> Lowered {
+    let mut written = HashSet::new();
+    let mut repeated = HashSet::new();
+    let mut open = Vec::new();
+    let mut walked = HashSet::new();
+    let mut pending = vec![candidate.clone()];
+    while let Some(part) = pending.pop() {
+        let Some(operand) = part.core() else {
+            if walked.insert(part.identity()) {
+                part.any_child_term(&mut |child| {
+                    pending.push(child.clone());
+                    false
+                });
+            }
+            continue;
+        };
+        let mut decision = &operand;
+        while let Some(negated) = negation_of(decision) {
+            decision = negated;
+        }
+        let joined = conjoins(decision).is_some() || disjoins(decision).is_some();
+        if !joined || !decision.closed() {
+            continue;
+        }
+        match written.insert(decision.clone()) {
+            true => open.push(decision.clone()),
+            false => {
+                repeated.insert(decision.clone());
+            }
+        }
+    }
+    while let Some(decision) = open.pop() {
+        for part in operands(&decision) {
+            match written.contains(part) {
+                true => {
+                    repeated.insert(part.clone());
+                }
+                false => open.push(part.clone()),
+            }
+        }
+    }
+    if repeated.is_empty() {
+        return candidate.clone();
+    }
+
+    let mut conditions = Conditions {
+        repeated,
+        names: HashMap::new(),
+        bound: Vec::new(),
+    };
+    let proof = candidate.map_core(|operand| conditions.write(context, operand));
+
+    Lowered::let_block(conditions.bound, proof)
+}
+
+/// What `decision` is a match on and what its two arms are, where it is `&&`, `||` or `Bool/not`, and nothing of any other.
+fn operands(decision: &Term) -> impl Iterator<Item = &Term> {
+    operates(decision)
+        .then(|| arms(decision))
+        .flatten()
+        .into_iter()
+        .flat_map(|(condition, cases)| iter::once(condition).chain(cases))
+}
+
+/// The conditions a proof writes more than once, as [`conditions_named`] binds them.
+struct Conditions {
+    repeated: HashSet<Term>,
+    /// The name of each that is bound.
+    names: HashMap<Term, Free>,
+    /// Each name with its type and what it stands for, after the names that is written with.
+    bound: Vec<(Free, Lowered, Lowered)>,
+}
+
+impl Conditions {
+    /// `decision` as the proof writes it, each part of it that is repeated by its name.
+    fn write(&mut self, context: &mut Context, decision: &Term) -> Lowered {
+        if let Some(name) = self.names.get(decision) {
+            return Lowered::free_var(name);
+        }
+        let parts = operands(decision)
+            .map(|part| recurse(|| self.write(context, part)))
+            .collect::<Vec<_>>();
+        let Ok([condition, fails, holds]) = <[Lowered; 3]>::try_from(parts) else {
+            return embed(decision);
+        };
+        let truth = Lowered::intrinsic(Intrinsic::BoolType);
+        let written = Lowered::bool_match(condition, truth.clone(), fails, holds);
+        if !self.repeated.contains(decision) {
+            return written;
+        }
+        let name = context.fresh(None);
+        self.names.insert(decision.clone(), name);
+        self.bound.push((name, truth, written));
+
+        Lowered::free_var(&name)
+    }
 }
 
 /// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, which where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and where it fails holds the next split, the last of them holding `last`. Each side's decision is a reduct, written through `respelling`.

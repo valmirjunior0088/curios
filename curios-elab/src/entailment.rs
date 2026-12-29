@@ -1692,7 +1692,7 @@ fn applied(
     })
 }
 
-/// Elaborate `candidate` against `bound` as written code is, under the refinements live now ([`judged`]).
+/// Elaborate `candidate` against `bound` as written code is, under the refinements live now ([`judged`]), each condition it writes more than once under a name ([`conditions_named`]).
 ///
 /// Asked as an oracle ([`Context::with_oracle`]), so a candidate that leaves something waiting is refused and leaves none of it behind, and representation privacy is not re-adjudicated for the operands a candidate carries over from the bound and the facts, which elaboration already judged. The fields a fact projects are read only where the item may open them ([`Reader`]).
 fn check(
@@ -1701,10 +1701,11 @@ fn check(
     bound: &Term,
 ) -> Result<Result<Term, Said>, Error> {
     profile!("entailment::check");
+    let candidate = conditions_named(context, candidate);
 
     judged(
         context,
-        candidate,
+        &candidate,
         Mode::Check(Expectation::own(bound.clone())),
     )
 }
