@@ -1352,10 +1352,14 @@ impl Displayed<'_> {
             Error::ReduceExhausted {
                 term,
                 matched,
+                left_out,
                 refusal,
             } => {
                 f.text("budget spent");
                 f.stating(format_args!("reducing: {}", Code(term.spelled(spelling))));
+                if *left_out {
+                    f.stating("a match with an arm for every case does not need it");
+                }
                 spent_on_said(f, matched.as_deref(), spelling);
                 refusal.say_spent(f);
             }

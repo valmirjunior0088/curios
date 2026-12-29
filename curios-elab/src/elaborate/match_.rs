@@ -610,7 +610,7 @@ fn computed_case<C: PartialEq>(
     profile!("match_::computed");
 
     let value = match uncovered {
-        true => comes_to(context, head)?,
+        true => comes_to(context, head).map_err(Error::on_a_case_left_out)?,
         false => match comes_to_soon(context, head) {
             Ok(Some(value)) => value,
             // Nothing it comes to, or the allowance spent first: the match stands, as asked of it where the first attempt ended ([`other_ways`]).

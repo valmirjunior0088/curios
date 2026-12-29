@@ -221,6 +221,7 @@ impl<'a> Zonk<'a> {
             Error::ReduceExhausted {
                 term: reported,
                 matched: _,
+                left_out: _,
                 refusal,
             } if !reported.held().closed() => Error::reduce_exhausted(term.clone(), refusal),
             error => error,

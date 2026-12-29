@@ -1194,6 +1194,7 @@ macro_rules! parts {
             Self::ReduceExhausted {
                 term,
                 matched,
+                left_out: _,
                 refusal: _,
             } => {
                 $visit(Part::Term(term));
@@ -1858,6 +1859,8 @@ pub enum Error {
         term: Box<Reported>,
         /// The value of a match around that was being computed as the budget ran out, where one was (`Spend::note_matched`): what spent it, where `term` is what was asked. Named as the error is settled.
         matched: Option<Box<Reported>>,
+        /// Whether `term` is what a match leaves a case to no arm on, which nothing asks for once every case has one.
+        left_out: bool,
         /// The budget's refusal, kept so a judgment reporting in reduction's terms can hand it on ([`Probe::probed_refusal`](curios_core::Probe::probed_refusal)).
         refusal: ReduceError,
     },
@@ -2819,8 +2822,18 @@ impl Error {
         Self::ReduceExhausted {
             term: Box::new(Reported::from(term)),
             matched: None,
+            left_out: false,
             refusal,
         }
+    }
+
+    /// This error, raised by computing what a match leaves a case to no arm on, saying so where the budget is why.
+    pub fn on_a_case_left_out(mut self) -> Self {
+        if let Self::ReduceExhausted { left_out, .. } = &mut self {
+            *left_out = true;
+        }
+
+        self
     }
 
     pub fn convert_exhausted<T: Into<Term>, U: Into<Term>>(

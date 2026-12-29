@@ -907,6 +907,58 @@ fn a_guard_long_to_compute_rules_its_case_out_within_the_budget() {
     }
 }
 
+// What a match leaves a case out on is computed, since it may rule that case out, and where that takes more than the budget the report says what spares it: an arm for every case, with which nothing computes it.
+#[test]
+fn a_value_too_long_to_compute_is_said_to_be_spared_by_every_arm() {
+    let within = |body: &str| {
+        typecheck_within(
+            100_000,
+            &fill!(
+                r#"
+                use /std/{Nat, Bool, print}
+
+                induct Msg: pub Type | ask() | tell() end
+
+                def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+                def slowly(x: Msg, m: Nat) -> Bool =>
+                    match x
+                    | ask() => match slow(100000000) | 0 => 0 < m | _ + 1 => true end
+                    | tell() => false
+                    end;
+                def f(x: Msg, m: Nat) -> Nat => ${body};
+
+                print("ok")
+                "#,
+                body
+            ),
+        )
+    };
+
+    for (arms, lacking, value) in [
+        (
+            "match x | ask(), slowly(x, m) => 1 | tell() => 2",
+            "| ask() => 3",
+            "slowly(x, m)",
+        ),
+        (
+            "match slow(100000000) | 0 => m",
+            "| _ + 1 => 1",
+            "slow(100000000)",
+        ),
+    ] {
+        within(&format!("{arms} {lacking} end"))
+            .unwrap_or_else(|report| panic!("{value}, every arm written: {report}"));
+
+        let report = within(&format!("{arms} end")).expect_err("the value is past the budget");
+        assert!(
+            report.contains(&format!(
+                "budget spent\n│  reducing: `{value}`\n│  a match with an arm for every case does not need it\n"
+            )),
+            "{value}: {report}"
+        );
+    }
+}
+
 // A guard that never ends keeps none over other names from closing a case. It waits on `n` until an arm inside it puts `0` there, and the one over `x` that rules the case out is computed at the second asking, whichever of the two is written outside. Where the one over `x` holds at the case the arm is missing, and neither is blamed for it: the slow one is over another name, and the report that asked it says that it ran out.
 #[test]
 fn a_guard_that_never_ends_keeps_none_over_other_names_from_closing_a_case() {
