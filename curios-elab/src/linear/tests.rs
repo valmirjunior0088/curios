@@ -193,6 +193,36 @@ fn a_part_is_spelled_as_a_term_that_reads_back_as_it() {
     assert_eq!(atoms.spell(natural, &low), None);
 }
 
+/// Quotients by three literals are three atoms with nothing asked of conversion; by one literal, over three numbers, they are three once compared.
+#[test]
+fn quotients_by_different_literals_are_told_apart_unasked() {
+    let spent = |divisors: [u32; 3]| {
+        let mut context = context();
+        let quotients = (0..)
+            .zip(divisors)
+            .map(|(index, divisor)| {
+                let quotient = Term::intrinsic(Intrinsic::NatDiv {
+                    dividend: sym(index, "x"),
+                    divisor: Integral::Natural.literal(divisor),
+                    non_zero: sym(3, "p"),
+                });
+                (Integral::Natural, quotient)
+            })
+            .collect::<Vec<_>>();
+        let before = context.remaining_budget();
+        let atoms = Classes::default()
+            .join(&mut context, &quotients)
+            .expect("the classing answers");
+        let places = atoms.iter().map(|atom| atom.place()).collect::<Vec<_>>();
+        assert_eq!(places, [0, 1, 2]);
+
+        before - context.remaining_budget()
+    };
+
+    assert_eq!(spent([3, 5, 7]), 0);
+    assert_ne!(spent([7, 7, 7]), 0);
+}
+
 /// A use one with no class as the two stand, which two classes apart would each take once its open level is joined, joins neither, in whichever order the classing meets the three. Under `w`, over `Wrap` invariant in its level, `w(Wrap.{u}(Nat))` beside `w(Wrap.{0}(Nat))` and `w(Wrap.{1}(Nat))` is joined to neither and its level is left open, where joining it to the class met first would part it from the other. The control is the same use beside one class, which it joins in either order.
 #[test]
 fn a_use_two_classes_apart_would_take_once_joined_joins_neither() {

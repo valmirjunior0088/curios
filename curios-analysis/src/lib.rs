@@ -33,8 +33,7 @@ pub use weak_head::{
 };
 
 mod pairing;
-use pairing::*;
-pub use pairing::{Pairing, two_literals};
+pub use pairing::{Pairing, may_be_one, two_literals};
 
 mod conversion;
 use conversion::*;

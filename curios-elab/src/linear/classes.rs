@@ -3,7 +3,7 @@
 use {
     super::{Atom, Integral},
     crate::{ClassAsked, ClassFound, Context, Error, asked_of_atoms},
-    curios_analysis::Pairing,
+    curios_analysis::{Pairing, may_be_one},
     curios_common::recurse,
     curios_core::{Probe, Reducer, Term},
     curios_tracing::profile,
@@ -30,7 +30,7 @@ impl Classes {
         term
     }
 
-    /// The atom each of `terms` is, each beside the carrier it was read at: a term joins the first class whose first term the elaborator's conversion holds it one with, nothing committed, and otherwise opens one. A pair is asked unless the forms of the two say conversion answers no of it ([`Pairing`]).
+    /// The atom each of `terms` is, each beside the carrier it was read at: a term joins the first class whose first term the elaborator's conversion holds it one with, nothing committed, and otherwise opens one. A pair is asked unless the forms of the two say conversion answers no of it ([`may_be_one`]), so two quotients by two literals are never compared.
     ///
     /// **Classes an open level or sort stood between are joined in groups, whole or not at all.** Each written use of a universe-polymorphic definition takes a level of its own, so `size(xs)` written twice is two calls at two open levels, which a comparison that commits nothing holds apart ([`ClassFound::Withheld`]). Once every term is classed as it stands, each two classes withheld from each other are asked whether they would be one once their levels are joined, and those that would be link their classes into groups. A group every two of whose classes would be one is joined, and any other is left as it stands, since which of its pairs to join would be a choice. So the classes depend on no order `terms` stand in, but for which term names each.
     ///
@@ -51,6 +51,9 @@ impl Classes {
             let mut beside = Vec::new();
             for place in self.candidates(key.as_ref(), *carrier) {
                 let (_, first) = &self.opened[place];
+                if !may_be_one(first, term) {
+                    continue;
+                }
                 match asked(context, ClassAsked::One(first, term), term)? {
                     ClassFound::One => {
                         joined = Some(place);
