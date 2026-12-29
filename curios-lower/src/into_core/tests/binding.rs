@@ -159,6 +159,40 @@ fn a_local_binding_that_writes_its_own_name_is_told_what_was_there_to_mean() {
     }
 }
 
+/// A local function written with `=`, its parameters without types, is a constructor's pattern whose names its value writes, and is told that it is one and how a function is written. A pattern that holds another, or a name under a mark, is no head a function has.
+#[test]
+fn a_local_function_written_as_a_pattern_is_told_what_it_wrote() {
+    for (source, written) in [
+        ("(y: Type) => let twice(n) = n; y", "twice(n)"),
+        ("(y: Type) => let first(a, _) = a; y", "first(a, _)"),
+        ("(y: Type) => (n: Type) => let twice(n) = n; y", "twice(n)"),
+        (
+            "(y: Type) => (rest: Type) => let cons(head, rest) = rest; y",
+            "cons(head, rest)",
+        ),
+    ] {
+        let report = run_err(source);
+        assert!(
+            report.contains(&format!("this pattern takes a value apart: `{written}`"))
+                && report.contains(&format!("for a local function, write `let {written} => …`"))
+                && !report.contains("nothing else in scope"),
+            "{source}\n{report}"
+        );
+    }
+
+    for source in [
+        "(y: Type) => let some((a, b)) = a; y",
+        "(y: Type) => let some(@a) = a; y",
+        "(y: Type) => let (a, b) = a; y",
+    ] {
+        let report = run_err(source);
+        assert!(
+            report.contains("binding names itself") && !report.contains("local function"),
+            "{source}\n{report}"
+        );
+    }
+}
+
 /// A name read above the `let` of its block that binds it is told so, and not offered another name: a value's or a pattern's, one read in a block within, and a function's, which two that use each other are told to be declared for.
 #[test]
 fn a_name_a_let_further_down_its_block_binds_is_told_so() {

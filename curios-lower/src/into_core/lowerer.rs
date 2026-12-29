@@ -3,7 +3,7 @@ use match_compile::*;
 
 use {
     super::{Context, Found, SortSite},
-    crate::Error,
+    crate::{AppliedToNames, Error},
     curios_abi::WireSignature,
     curios_common::{Plicity, Qualifier, Span, recurse},
     curios_core::{Build, Shaped},
@@ -20,6 +20,7 @@ use {
     std::{
         cell::{Cell, RefCell},
         collections::{HashMap, HashSet, hash_map::Entry},
+        rc::Rc,
     },
 };
 
@@ -35,13 +36,15 @@ pub type PlacedBinder = (curios_core::Free, WrittenPlace);
 pub type Binder = (Option<String>, curios_core::Free);
 
 /// What a name in lexical scope stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Scoped {
     Binder(curios_core::Free),
     /// Nothing yet: the name a `let` of a block binds, while the type and the value it is bound to are read. It hides what it would name outside, so a value that writes it is refused rather than read as another binding's.
     Unbound {
         /// Whether what the name is bound to is a function, whose own call the name may have been meant as.
         function: bool,
+        /// The pattern that binds it, where it may have been meant as the head of a function ([`applied_to_names`]).
+        applied: Option<Rc<AppliedToNames>>,
     },
 }
 
@@ -66,10 +69,12 @@ impl LexicalScope {
         }
     }
 
-    /// Enter the names of `binders` as standing for nothing yet, `function` being whether a function is what they are bound to.
-    fn withhold(&mut self, binders: &[Binder], function: bool) {
+    /// Enter the names of `binders` as standing for nothing yet, `function` being whether a function is what they are bound to, and `applied` the pattern that binds them where it may have been meant as one's head.
+    fn withhold(&mut self, binders: &[Binder], function: bool, applied: Option<AppliedToNames>) {
+        let applied = applied.map(Rc::new);
         for name in binders.iter().filter_map(|(name, _)| name.clone()) {
-            self.enter(name, Scoped::Unbound { function });
+            let applied = applied.clone();
+            self.enter(name, Scoped::Unbound { function, applied });
         }
     }
 
@@ -98,7 +103,7 @@ impl LexicalScope {
     /// What the innermost binder written `name` stands for.
     fn innermost(&self, name: &str) -> Option<Scoped> {
         let place = self.places.get(name)?.last()?;
-        Some(self.binders[*place].1)
+        Some(self.binders[*place].1.clone())
     }
 
     /// Whether a binder written `name` is in scope, whatever hides it.
@@ -619,14 +624,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         self.entered(|scope| scope.extend(binders.iter().cloned()), body)
     }
 
-    /// Lower `body`, the type and the value `binders` are bound to, where their names stand for nothing yet ([`Scoped::Unbound`]), `function` being whether the value is a function, then restore the previous scope.
+    /// Lower `body`, the type and the value `binders` are bound to by `pattern`, where their names stand for nothing yet ([`Scoped::Unbound`]), `function` being whether the value is a function, then restore the previous scope.
     fn binding<T>(
         &self,
         binders: &[Binder],
+        pattern: &Pattern,
         function: bool,
         body: impl FnOnce() -> Result<T, Error>,
     ) -> Result<T, Error> {
-        self.entered(|scope| scope.withhold(binders, function), body)
+        self.entered(
+            |scope| scope.withhold(binders, function, applied_to_names(pattern)),
+            body,
+        )
     }
 
     fn entered<T>(
@@ -785,13 +794,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 self.note_renaming(id);
                 return Ok(Err(id));
             }
-            Some(Scoped::Unbound { function }) => {
+            Some(Scoped::Unbound { function, applied }) => {
                 let another =
                     self.scope.borrow().binds(name.head()) || self.context.hidden(name).is_some();
                 let error = Error::BindingNamesItself {
                     name: name.head().to_string(),
                     another,
                     function,
+                    applied: applied.map(Rc::unwrap_or_clone),
                 };
                 return Err(match name.span() {
                     Some(span) => error.at(span.clone()),
@@ -1165,22 +1175,24 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         };
         let mut frames = Vec::new();
         let (type_, value) = self.context.with_sorts(SortSite::Local, || {
-            self.binding(&binders, function, || match &binding.signature {
-                LetSignature::Stated(written) => {
-                    let signature = self.signature(written);
-                    let value =
-                        self.signature_value(&signature, |body| lower_value(body, &mut frames))?;
-                    Ok((self.signature_type(&signature, None)?, value))
-                }
-                // A type left out is its value's to give, a hole the elaborator fills.
-                LetSignature::Value(body) => {
-                    let value = lower_value(body, &mut frames)?;
-                    Ok((self.context.hole(), value))
-                }
-                LetSignature::Lambda(function) => {
-                    let lambda = Subterm::Func(function.clone()).into();
-                    let value = lower_value(&lambda, &mut frames)?;
-                    Ok((self.context.hole(), value))
+            self.binding(&binders, &binding.binder, function, || {
+                match &binding.signature {
+                    LetSignature::Stated(written) => {
+                        let signature = self.signature(written);
+                        let value = self
+                            .signature_value(&signature, |body| lower_value(body, &mut frames))?;
+                        Ok((self.signature_type(&signature, None)?, value))
+                    }
+                    // A type left out is its value's to give, a hole the elaborator fills.
+                    LetSignature::Value(body) => {
+                        let value = lower_value(body, &mut frames)?;
+                        Ok((self.context.hole(), value))
+                    }
+                    LetSignature::Lambda(function) => {
+                        let lambda = Subterm::Func(function.clone()).into();
+                        let value = lower_value(&lambda, &mut frames)?;
+                        Ok((self.context.hole(), value))
+                    }
                 }
             })
         })?;
@@ -2118,6 +2130,26 @@ fn pattern_labels(pattern: &Pattern) -> Vec<(Option<String>, Option<Span>)> {
     let mut labels = Vec::new();
     collect_labels(pattern, &mut labels);
     labels
+}
+
+/// `pattern` where it is a constructor over names alone, each under no mark, and what its head and its names are ([`AppliedToNames`]).
+fn applied_to_names(pattern: &Pattern) -> Option<AppliedToNames> {
+    let Pattern::Variant(VariantPattern { tag, args }) = pattern else {
+        return None;
+    };
+    let names = args
+        .iter()
+        .map(|(plicity, arg)| match (plicity, &**arg) {
+            (Plicity::Explicit, Pattern::Binder(name)) => Some(name.to_string()),
+            (Plicity::Explicit, Pattern::Wildcard(_)) => Some("_".to_string()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    Some(AppliedToNames {
+        head: tag.to_string(),
+        names,
+    })
 }
 
 /// Pushes the leaves of `pattern` onto `labels`, the one list of the whole pattern: a list a level would copy each leaf once for every level above it.

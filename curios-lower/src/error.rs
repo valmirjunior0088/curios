@@ -4,6 +4,14 @@ use {
     std::fmt,
 };
 
+/// A constructor pattern over names alone, `double(n)`: what the head of a function whose parameters state no type is written as too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppliedToNames {
+    pub head: String,
+    /// Each name it binds, `_` where it binds none.
+    pub names: Vec<String>,
+}
+
 /// Everything that can go wrong between a parsed surface tree and a core module: module discovery and loading, `use`/name resolution and visibility, and the structural checks `into_core` lowering enforces. As an error propagates it is wrapped in `Located` with the *innermost* relevant span (`at` never overwrites an existing location), which [`Error::format`] renders as a source snippet.
 #[derive(Debug)]
 pub enum Error {
@@ -84,6 +92,8 @@ pub enum Error {
         another: bool,
         /// Whether what the name is bound to is a function, which the reader may have meant to call itself.
         function: bool,
+        /// The pattern that binds the name, where a function's head without its types is written as it is.
+        applied: Option<AppliedToNames>,
     },
     /// A `!` in a match's guard. A guard decides which arm is taken, so it holds no action: one is bound inside the arm that tests it.
     GuardHoldsAction,
@@ -340,6 +350,7 @@ impl Error {
                 name,
                 another,
                 function,
+                applied,
             } => {
                 f.text("binding names itself");
                 f.stating(format_args!(
@@ -355,7 +366,16 @@ impl Error {
                     f.stating("declarations stand above a program's final term");
                     f.stating("give it what it reads here as parameters, facts included");
                 }
-                if !another && !function {
+                if let Some(AppliedToNames { head, names }) = applied {
+                    let written = format!("{head}({})", names.join(", "));
+                    f.stating(format_args!(
+                        "this pattern takes a value apart: `{written}`"
+                    ));
+                    f.stating(format_args!(
+                        "for a local function, write `let {written} => …`"
+                    ));
+                }
+                if !another && !function && applied.is_none() {
                     f.stating(format_args!("nothing else in scope is named `{name}`"));
                 }
             }

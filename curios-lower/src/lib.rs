@@ -12,7 +12,7 @@
 pub mod test_support;
 
 mod error;
-pub use error::{Error, Unlowered};
+pub use error::{AppliedToNames, Error, Unlowered};
 
 mod archive;
 pub use archive::SortedEntries;
