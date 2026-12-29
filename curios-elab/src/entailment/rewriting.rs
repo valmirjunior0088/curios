@@ -4,7 +4,7 @@
 //! ((side: Option(Nat), equal: Eq()(g(y), side), held: Holds(fits(g(y)))) -> Holds(fits(side)) => match equal | refl() => held end)(some(x), e, h)
 //! ```
 //!
-//! **An equation is read one way, from the term it replaces to what it puts for it** ([`Stated::equation`]), an arm's from what it matched to its case, and a statement is rewritten until none applies or [`REWRITES`] have been made of it: an equation whose case holds what it matched would never end.
+//! **An equation is read one way, from the term it replaces to what it puts for it** ([`Stated::equation`]), an arm's from what it matched to its case, and a statement is rewritten until none applies or as many as [`Rewrites`] allows have been made of it. **A value that leads back to what it replaces is counted at each place it is put at**: `n`, equated with `f(n) + 1`, holds one `n` each time, and a `q` equated with `(f(q.0), q.1)` twice as many, so counted as one rewrite each it would be written out until nothing holds it.
 //!
 //! **What stands nowhere in a statement as it is written is looked for in what each call of it computes to** ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says nothing of `p.age` in the call. A match on an equation looks for its side in its goal by the same question.
 //!
@@ -35,7 +35,68 @@ use {
 };
 
 /// How many rewrites are made of one statement, over all it comes to.
-pub const REWRITES: usize = 32;
+const REWRITES: usize = 32;
+
+/// The rewrites made of a statement, over all it came to.
+#[derive(Clone)]
+pub struct Rewrites {
+    left: usize,
+    /// The sides they replaced, each by its hash, universe levels apart, and at how many places it stood the last time.
+    replaced: HashMap<u64, usize>,
+    /// Whether one of those sides came back by way of what was put for it ([`leads_back`]).
+    led_back: bool,
+}
+
+impl Rewrites {
+    pub fn none() -> Self {
+        Self {
+            left: REWRITES,
+            replaced: HashMap::new(),
+            led_back: false,
+        }
+    }
+
+    /// Those of a part of the statement, or `None` where none is left for it. Its taking is one of them where a side came back, and none otherwise.
+    ///
+    /// A part is smaller than the values it is of, and a value that is computed ends, so what both sides write is read to its end however long it is. A `t` that is `up(t)` by way of another fact never ends, and each rewrite writes out twice as much of it as the one before.
+    pub fn of_a_part(&self) -> Option<Self> {
+        let taken = usize::from(self.led_back);
+
+        self.left.checked_sub(taken).map(|left| Self {
+            left,
+            ..self.clone()
+        })
+    }
+
+    /// Those left once `equation`, one of `equations`, has replaced its side at `places` of the statement, or `None` where it asks for more than are left.
+    ///
+    /// It takes one, or one for each place where the side leads back to itself and stands at more than it was last replaced at. `n`, which is `f(n) + 1`, stands where it stood, and each time says more of what it is. A `q` that is `(f(q.0), q.1)` stands at twice as many each time, and thirty-two times would write the value out four thousand million times.
+    fn once_replaced(
+        &self,
+        equations: &[Equation],
+        equation: &Equation,
+        places: usize,
+    ) -> Option<Self> {
+        let side = equation.side.hash_up_to_universes();
+        let before = self.replaced.get(&side);
+        let led_back = before.is_some() && leads_back(equations, side);
+        let taken = match before {
+            Some(before) if led_back && places > *before => places,
+            _ => 1,
+        };
+
+        self.left.checked_sub(taken).map(|left| {
+            let mut replaced = self.replaced.clone();
+            replaced.insert(side, places);
+
+            Self {
+                left,
+                replaced,
+                led_back: self.led_back || led_back,
+            }
+        })
+    }
+}
 
 /// An equation a statement is rewritten by: `side` is `case`, two terms of `carrier`, as `proof` shows.
 pub struct Equation {
@@ -66,13 +127,13 @@ pub struct Part {
     pub part: Term,
 }
 
-/// A fact as it reads so far: what `proof` proves, and how many rewrites it has left.
+/// A fact as it reads so far: what `proof` proves, and the rewrites that led to it.
 #[derive(Clone)]
 pub struct Stated {
     pub of: usize,
     pub statement: Term,
     pub proof: Term,
-    pub left: usize,
+    pub rewrites: Rewrites,
     /// Whether its parts are facts of their own ([`Stated::parts`]), which say all it does.
     pub apart: bool,
 }
@@ -322,19 +383,19 @@ pub enum Carried {
     Back,
 }
 
-/// `statement` rewritten by `equations`, but for those of the fact `own`, which it states, until none applies or none of `left` are, beside the rewrites made, in order. An equation whose rewrite did not check is not tried of the statement again.
+/// `statement` rewritten by `equations`, but for those of the fact `own`, which it states, until none applies or none is left, beside the rewrites made, in order, which `rewrites` counts among those made of it before. An equation whose rewrite did not check is not tried of the statement again.
 pub fn rewritten(
     context: &mut Context,
     equations: &[Equation],
     own: Option<usize>,
     statement: &Term,
     carried: Carried,
-    left: &mut usize,
+    rewrites: &mut Rewrites,
 ) -> Result<(Term, Vec<Rewrite>), Error> {
     let mut statement = statement.clone();
     let mut made = Vec::new();
     let mut refused = HashSet::new();
-    while *left > 0 {
+    while rewrites.left > 0 {
         let untried = equations
             .iter()
             .enumerate()
@@ -349,6 +410,11 @@ pub fn rewritten(
             continue;
         };
         let equation = &equations[by];
+        let Some(counted) = rewrites.once_replaced(equations, equation, places(&statement, &met))
+        else {
+            refused.insert(by);
+            continue;
+        };
         let place = context.fresh(None);
         let motive = abstract_occurrences(&statement, &[(met.clone(), place)]);
         let Some(carry) = carry(context, equation, &met, place, &motive, carried)? else {
@@ -357,10 +423,40 @@ pub fn rewritten(
         };
         statement = motive.substitute(&[(place, equation.case.clone())]);
         made.push(Rewrite { by, carry });
-        *left -= 1;
+        *rewrites = counted;
     }
 
     Ok((statement, made))
+}
+
+/// Whether what `equations` put for `side`, given by its hash, leads back to it: a case of one that replaces it holds it, or holds the side of another whose case does.
+///
+/// It is asked of the side and of no one equation: where `x` is `node(f(b))`, `b` is `c` and `f(c)` holds `x`, the first leads back only once the second has rewritten it, and stands beside what it came to.
+fn leads_back(equations: &[Equation], side: u64) -> bool {
+    let replaces = |equation: &Equation| equation.side.hash_up_to_universes() == side;
+    let mut put = HashSet::new();
+    let mut pending = Vec::new();
+    for (place, equation) in equations.iter().enumerate() {
+        if replaces(equation) {
+            put.insert(place);
+            pending.push(&equation.case);
+        }
+    }
+    while let Some(case) = pending.pop() {
+        for (place, equation) in equations.iter().enumerate() {
+            if !holds(case, &equation.side) && !holds(case, &equation.computed) {
+                continue;
+            }
+            if replaces(equation) {
+                return true;
+            }
+            if put.insert(place) {
+                pending.push(&equation.case);
+            }
+        }
+    }
+
+    false
 }
 
 /// `statement` with what each of `equations` puts in it, over all it comes to, and no proof carried: for asking whether two statements speak of one thing, never for proving either. A side is looked for as it is written and as it computes, and no call is opened or converted for it.
@@ -373,14 +469,27 @@ pub fn put_in(
     if equations.is_empty() {
         return Ok(statement);
     }
-    for _ in 0..REWRITES {
+    let mut rewrites = Rewrites::none();
+    let mut refused = HashSet::new();
+    while rewrites.left > 0 {
         let standing = Standing::of(context, &statement)?;
-        let Some((by, met)) = standing.written(equations.iter().enumerate()) else {
+        let untried = equations
+            .iter()
+            .enumerate()
+            .filter(|(by, _)| !refused.contains(by));
+        let Some((by, met)) = standing.written(untried) else {
             break;
+        };
+        let Some(counted) =
+            rewrites.once_replaced(equations, &equations[by], places(&statement, &met))
+        else {
+            refused.insert(by);
+            continue;
         };
         let place = context.fresh(None);
         statement = abstract_occurrences(&statement, &[(met, place)])
             .substitute(&[(place, equations[by].case.clone())]);
+        rewrites = counted;
     }
 
     Ok(statement)
@@ -723,6 +832,26 @@ pub fn size(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
     known.insert(term.identity(), counted);
 
     counted
+}
+
+/// At how many places `part` stands in `term` as it is written, universe levels apart: one that two places share stands at both.
+fn places(term: &Term, part: &Term) -> usize {
+    fn counted(term: &Term, wanted: u64, known: &mut HashMap<usize, usize>) -> usize {
+        if term.hash_up_to_universes() == wanted {
+            return 1;
+        }
+        if let Some(counted) = known.get(&term.identity()) {
+            return *counted;
+        }
+        let places = children(term).iter().fold(0, |places: usize, child| {
+            places.saturating_add(recurse(|| counted(child, wanted, known)))
+        });
+        known.insert(term.identity(), places);
+
+        places
+    }
+
+    counted(term, part.hash_up_to_universes(), &mut HashMap::new())
 }
 
 /// Whether `part` stands in `term` as it is written, universe levels apart.

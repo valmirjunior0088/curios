@@ -30,7 +30,7 @@
 
 use {
     super::{
-        DIVISIONS, Equation, Goal, REWRITES, Rational, Stated, Undivided, Valued, comes_to,
+        DIVISIONS, Equation, Goal, Rational, Rewrites, Stated, Undivided, Valued, comes_to,
         decision_of, elaborates, global, goal_of, in_scope, may_apply, put_in,
         takes_conjunctions_apart, unfoldings, variables_at,
     },
@@ -3271,7 +3271,7 @@ fn equations_held(context: &mut Context) -> Result<Vec<Equation>, Error> {
             of: equations.len(),
             statement,
             proof: Term::free_var(&name),
-            left: REWRITES,
+            rewrites: Rewrites::none(),
             apart: false,
         };
         let equation = context.within_first_allowance(&type_, |context| fact.equation(context))?;

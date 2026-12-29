@@ -60,8 +60,8 @@
 
 use {
     super::{
-        Again, Carried, Conclusion, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES,
-        Refusal, Stated, Statement, ToldConditions, Trivial, bound, calls, case_of, converted,
+        Again, Carried, Conclusion, Entailed, Equation, Layout, OneArm, Origin, Part, Refusal,
+        Rewrites, Stated, Statement, ToldConditions, Trivial, bound, calls, case_of, converted,
         elaborates, eliminate, entail_part, equation_of, field_read, held_as, holds, in_scope,
         judged, layout, leans, literal_of, negated_by, one_arm, qed, reduces_to_false,
         reflexivity_of, rewritten, said_of_indices, settled_first, size, stands, stated,
@@ -1514,7 +1514,7 @@ impl<'f> Hypotheses<'f> {
                 of: next,
                 statement: told.statement.clone(),
                 proof: Term::free_var(&told.binder),
-                left: REWRITES,
+                rewrites: Rewrites::none(),
                 apart: false,
             });
             next += 1;
@@ -1618,7 +1618,7 @@ impl<'f> Hypotheses<'f> {
                 of: *next,
                 statement,
                 proof: Term::free_var(&binder),
-                left: REWRITES,
+                rewrites: Rewrites::none(),
                 apart: false,
             };
             *next += 1;
@@ -1645,7 +1645,7 @@ impl<'f> Hypotheses<'f> {
 
     /// Each of `facts` rewritten by the others' `equations`, behind those its own leads to ([`settled_first`]). What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to. One taken apart is left as it is: it is no equation, its side being a value, and what it says its parts do.
     ///
-    /// It ends at a proof of `bound` where a fact comes to put a variable in its own value, which refutes the facts. Rewritten by it, the others would hold that value in itself once more with each rewrite they have left.
+    /// It ends at a proof of `bound` where a fact comes to put a variable in its own value, which refutes the facts.
     fn rewrite(
         &mut self,
         context: &mut Context,
@@ -1674,7 +1674,7 @@ impl<'f> Hypotheses<'f> {
                     Some(fact.of),
                     &fact.statement,
                     Carried::Onward,
-                    &mut fact.left,
+                    &mut fact.rewrites,
                 )?;
                 if made.is_empty() {
                     continue;
@@ -1725,8 +1725,15 @@ impl<'f> Hypotheses<'f> {
         facts: &[Stated],
         bound: &Term,
     ) -> Result<Option<Term>, Error> {
-        let mut left = REWRITES;
-        let (asked, made) = rewritten(context, equations, None, bound, Carried::Back, &mut left)?;
+        let mut rewrites = Rewrites::none();
+        let (asked, made) = rewritten(
+            context,
+            equations,
+            None,
+            bound,
+            Carried::Back,
+            &mut rewrites,
+        )?;
         if (!made.is_empty() || self.says_anew(context)?)
             && let Ok(proof) = self.proved(context, &asked)?
         {
@@ -2100,7 +2107,7 @@ impl<'f> Hypotheses<'f> {
                     of: *next,
                     statement,
                     proof: Term::free_var(&binder),
-                    left: fact.left,
+                    rewrites: rewrites.clone(),
                     apart: false,
                 };
                 *next += 1;
@@ -2182,7 +2189,7 @@ impl<'f> Hypotheses<'f> {
                         of,
                         statement: known.type_.clone(),
                         proof: Term::free_var(&known.binder),
-                        left: REWRITES,
+                        rewrites: Rewrites::none(),
                         apart: false,
                     }),
             );

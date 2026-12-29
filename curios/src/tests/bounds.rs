@@ -8467,6 +8467,73 @@ fn two_facts_that_rewrite_each_other_are_asked_to_an_end() {
     let _ended = typecheck(&program("T/two(b.t, b.t)"));
 }
 
+/// A value that names what it replaces is put for it as often as a claim needs, and one that names it twice, which doubles the statement every time, until the places it is put at are as many as a statement has rewrites: `q`, equated with a tuple whose first field matches on `q.0`, is answered at once, and so is a wrong claim. `a`, which is `node(g(a))`, is known to its second layer, and an `n` that is `f(n) + 1` is above zero, by itself and by way of another. A chain that leads back to nothing is followed whole, whatever order it is written in.
+#[test]
+fn a_value_that_leads_back_to_what_it_replaces_is_put_for_it_to_an_end() {
+    let program = |parameters: &str, claim: &str| {
+        fill!(
+            r#"
+            ${header}
+            induct Tree: pub Type | leaf() | node(t: Tree) end
+            induct Two: pub Type | none() | both(l: Two, r: Two) end
+            def g(t: Tree) -> Tree => match t | leaf() => Tree/leaf() | node(_) => Tree/node(Tree/leaf()) end;
+            def layers(t: Tree) -> Nat => match t | leaf() => 0 | node(u) => match u | leaf() => 1 | node(_) => 2 end end;
+            def g2(t: Two) -> Two => match t | none() => Two/none() | both(_, _) => Two/both(Two/none(), Two/none()) end;
+            def layers2(t: Two) -> Nat => match t | none() => 0 | both(u, _) => match u | none() => 1 | both(_, _) => 2 end end;
+            def f(${parameters}) -> ${claim} => prove();
+            Io/pure(())
+            "#,
+            header = HEADER,
+            parameters,
+            claim
+        )
+    };
+    let tuple = "q: {Nat, Nat}, y: Nat, c: Eq()((match q.0 | 0 => 5 | _ + 1 => 6 end, y), q)";
+    let number = "n: Nat, f: (Nat) -> Nat, h: Eq()(n, f(n) + 1)";
+    let two = "a: Nat, b: Nat, f: (Nat) -> Nat, h: Eq()(a, f(b) + 1), k: Eq()(b, f(a) + 1)";
+    let layer = "a: Tree, P: (Nat) -> Prop, e: Eq()(a, Tree/node(g(a))), p: P(2), z: P(1)";
+    let doubled = "a: Two, P: (Nat) -> Prop, e: Eq()(a, Two/both(g2(a), g2(a))), p: P(2), z: P(1)";
+    // Each of five names is two of the next, and the last equation written first brings every name back at twice as many places.
+    let whole = |from: usize| {
+        (from..5).fold("x5".to_owned(), |inner, _| {
+            format!("Two/both({inner}, {inner})")
+        })
+    };
+    let chain = fill!(
+        "P: (Two, Two, Two, Two, Two) -> Prop, x0: Two, x1: Two, x2: Two, x3: Two, x4: Two, x5: Two, ${equations}, p: P(${wholes})",
+        equations = (0..5)
+            .rev()
+            .map(|at| format!(
+                "e{at}: Eq()(x{at}, Two/both(x{next}, x{next}))",
+                next = at + 1
+            ))
+            .collect::<Vec<_>>()
+            .join(", "),
+        wholes = (0..5).map(whole).collect::<Vec<_>>().join(", ")
+    );
+
+    for (parameters, claim, refused) in [
+        (tuple, "Eq()(q.1, y)", "Eq()(q.1, y + 1)"),
+        (number, "Holds(0 < n)", "Holds(1 < n)"),
+        (two, "Holds(1 < a + b)", "Holds(2 < a + b)"),
+        (layer, "P(layers(a))", "P(layers(a) + 1)"),
+        (doubled, "P(layers2(a))", "P(layers2(a) + 1)"),
+        (&chain, "P(x0, x1, x2, x3, x4)", "P(x0, x1, x2, x3, x3)"),
+    ] {
+        assert_eq!(
+            typecheck(&program(parameters, claim)),
+            Ok(()),
+            "`{parameters}`"
+        );
+
+        let refusal = error(&program(parameters, refused));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{parameters}`: {refusal}"
+        );
+    }
+}
+
 /// A condition told is rewritten by the facts beside it as a fact is: `good(o(n), List/get(xs, i))` states nothing of the element until the arm around says that `o(n)` is `some(m)`.
 #[test]
 fn a_condition_told_is_rewritten_by_the_facts_beside_it() {
