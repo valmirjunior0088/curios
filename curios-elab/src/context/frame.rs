@@ -767,7 +767,7 @@ pub struct Frame {
     /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee by value, nothing of it reduced (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
     refinement_scrutinees: Equations,
     /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, the two being one term already or the case always read through the scrutinee (`curios_analysis::recorded_equation`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
-    unrecorded: Rc<[(Term, Term)]>,
+    unrecorded: Ordered<(Term, Term)>,
     /// What each catch-all among the local frames through this one is past constructors of, beside which those are, and recorded nothing of.
     passed_over: Ordered<(Term, Rc<[Atom]>)>,
     /// Each scrutinee entry's *reduced* spelling once a probe has asked for it, by its place — `reduce::refined_reduct`'s memo, the elaborator's copy of the certifier's per-entry reduct.
@@ -918,7 +918,7 @@ impl Frame {
             refinements: Persistent::new(),
             refined_variables: beneath.refined_variables.clone(),
             refinement_scrutinees: Equations::new(),
-            unrecorded: Rc::clone(&beneath.unrecorded),
+            unrecorded: beneath.unrecorded.clone(),
             passed_over: beneath.passed_over.clone(),
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
@@ -1472,7 +1472,7 @@ impl HeldFrames {
     pub(crate) fn unrecorded(&self) -> Vec<(Term, Term)> {
         self.0
             .iter()
-            .flat_map(|frame| frame.unrecorded.iter().cloned())
+            .flat_map(|frame| frame.unrecorded.iter().map(|(_, written)| written.clone()))
             .collect()
     }
 

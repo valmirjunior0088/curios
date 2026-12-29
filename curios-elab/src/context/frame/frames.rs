@@ -859,8 +859,9 @@ impl<'s> Frames<'s> {
 
     /// Keep `written`, a scrutinee and its case that recorded nothing, for as long as the current frame stands.
     pub fn leave_unrecorded(&mut self, written: (Term, Term)) {
-        let frame = self.innermost();
-        frame.unrecorded = frame.unrecorded.iter().cloned().chain([written]).collect();
+        let unrecorded = &mut self.innermost().unrecorded;
+        let place = unrecorded.len() as i64;
+        unrecorded.insert(place, written);
     }
 
     /// Keep `on`, what a catch-all is past the constructors `named` of, for as long as the current frame stands.
