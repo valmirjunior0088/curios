@@ -71,7 +71,7 @@ def _an_intersection_and_a_difference_share_no_element(
     b: Set(K),
     k: K,
 ) -> Eq()(Set/has(Set/intersection(a, b), k) && Set/has(Set/difference(a, b), k), false) =>
-    let apart(x: Bool, y: Bool) -> Eq()(x && y && (x && Bool/not(y)), false) =>
+    let apart(x: Bool, y: Bool) -> Eq()((x && y) && x && Bool/not(y), false) =>
         match x
         | true | false => match y | true | false => Eq/refl() end
         end;
@@ -81,6 +81,6 @@ def _an_intersection_and_a_difference_share_no_element(
             Set/has/of_intersection(a, b, k)),
         Eq/trans(
             Eq/cong(
-                (y: Bool) => Set/has(a, k) && Set/has(b, k) && y,
+                (y: Bool) => (Set/has(a, k) && Set/has(b, k)) && y,
                 Set/has/of_difference(a, b, k)),
             apart(Set/has(a, k), Set/has(b, k))));

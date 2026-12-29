@@ -16,7 +16,7 @@ pub use frames::*;
 use {
     super::{BirthTelescope, Footing, Window},
     crate::DeadArm,
-    curios_common::{Ordered, Persistent, Qualifier},
+    curios_common::{InfixOp, Ordered, Persistent, Qualifier},
     curios_core::{
         DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, ReduceError, Subterm,
         Term,
@@ -463,9 +463,9 @@ pub struct Stuck {
     pub read: Vec<EntryName>,
 }
 
-/// What a term is told apart by before it is keyed and looked up among the entries: its head key; where it has none, its slot, for a projection, or the slot it is called through. Read of a key and of what a probe asks about alike, so an arm on a projection is asked for no more than a guard's head is.
+/// What a term is told apart by before it is keyed and looked up among the entries: its head key; where it has none, its slot, for a projection, or the slot it is called through, or that it is a match. Read of a key and of what a probe asks about alike, so an arm on a projection is asked for no more than a guard's head is.
 ///
-/// **An operator is told by its field's place**, being a call through a field of its witness: the witness stands as a metavariable where the operator is written, and as what solved it in the key.
+/// **An operator is told by its field's place**, being a call through a field of its witness: the witness stands as a metavariable where the operator is written, and as what solved it in the key. `&&` and `||` at `Bool` are matches, and told as one.
 ///
 /// The elaborator's own, since the certifier compares each term it asks about and gates none: [`Term::head_key`] says more than what a probe is gated on, the spelling a dispatch resolves to and the form a settled comparison takes being read off it in both checkers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -474,6 +474,7 @@ pub enum KeyHead {
     Slot(usize),
     /// A call of what the field at this place holds.
     SlotCall(usize),
+    Match,
 }
 
 impl KeyHead {
@@ -487,8 +488,9 @@ impl KeyHead {
             head = &apply.head;
         }
 
-        match &**head {
-            Subterm::Proj(projection) => Some(Self::SlotCall(projection.field.slot())),
+        match (&**term, &**head) {
+            (Subterm::Match(_), _) => Some(Self::Match),
+            (_, Subterm::Proj(projection)) => Some(Self::SlotCall(projection.field.slot())),
             _ => None,
         }
     }
@@ -764,6 +766,10 @@ pub struct Frame {
     dead_arm: Option<Rc<DeadArm>>,
     /// Whether this frame or one beneath is an arm that holds the value matched to a case at another type than the value's own, an index equation being left standing: `cons(k, _)`, a `Vect(k + 1)`, for `v : Vect(List/length(xs))`. A term that names the value may then be none once the case is read in its place, as the certifier reads it, so what is built on such a term asks there first.
     case_apart: bool,
+    /// The frames outside the outermost right side of a `&&` or a `||` this frame stands in, where it stands in one: those a bound asked here is asked on first, where no left side says anything.
+    outside_right_sides: Option<HeldFrames>,
+    /// The operator the frame is the right side of, where it is one's: the arm it is, its reader wrote none of, and a report tells it by the operator.
+    right_side_of: Option<InfixOp>,
     /// The guard and the case of the arm the frame is, where it is an arm that refines its scrutinee to a case — `None` for every other frame. Whether a value reaches such an arm is found by reducing its guard, which nothing does where the arm opens: it is asked where an error leaves the arm, and where a bound nothing discharges under it is given up ([`HeldFrames::arms`]).
     arm: Option<(Term, Term)>,
     /// Whether the arm's match is written at the parts its scrutinee is known to hold, so that the arm gives them no name of its own. A match that looks for the arm that does passes over it, and over any number of such arms at once ([`HeldFrames::naming_arms`]).
@@ -822,6 +828,8 @@ impl Frame {
                 filter_windows: Default::default(),
                 dead_arm: None,
                 case_apart: false,
+                outside_right_sides: None,
+                right_side_of: None,
                 arm: None,
                 at_parts: false,
                 above_a_match: false,
@@ -878,6 +886,8 @@ impl Frame {
             filter_windows: Default::default(),
             dead_arm: beneath.dead_arm.clone(),
             case_apart: beneath.case_apart,
+            outside_right_sides: beneath.outside_right_sides.clone(),
+            right_side_of: None,
             arm: None,
             at_parts: false,
             above_a_match: false,
@@ -1092,6 +1102,7 @@ impl Drop for Frame {
         self.armed_beneath = None;
         self.naming_beneath = None;
         self.refining_beneath = None;
+        self.outside_right_sides = None;
         let mut beneath = self.beneath.take();
         while let Some(frame) = beneath {
             let Ok(mut frame) = Rc::try_unwrap(frame) else {
@@ -1392,6 +1403,11 @@ impl HeldFrames {
             .iter()
             .flat_map(|frame| frame.unrecorded.iter().cloned())
             .collect()
+    }
+
+    /// The operator the innermost frame held is the right side of, where it is one's.
+    pub fn right_side_of(&self) -> Option<InfixOp> {
+        self.0.as_ref()?.right_side_of
     }
 
     /// The arms among the frames that refine a scrutinee to a case, innermost first: each with its guard and its case, and the frames as far as its own, under which a guard around it is read, and its own on those outside ([`HeldFrames::outside`]).

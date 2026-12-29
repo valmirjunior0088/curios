@@ -195,9 +195,25 @@ pub enum Whose {
     Own,
     /// That of an arm around it, whose case the arm contradicts. `excuses` says whether the guard rules the case out by itself, so that the arm may be left out: guards that contradict one another alone leave no arm out.
     Around { excuses: bool },
+    /// The arm is the right side of `op`, a `&&` or a `||`, and its reader wrote none: `own` where the left side says so, and a guard around the operator otherwise.
+    RightSide { op: InfixOp, own: bool },
 }
 
 impl DeadArm {
+    /// The reason, told of the right side of `op` where the arm is that. One its indices rule out is an arm a program wrote, a truth value having none.
+    pub fn told_after(mut self, op: Option<InfixOp>) -> Self {
+        if let Some(op) = op
+            && let Self::Guard { arm, .. } | Self::Written { arm, .. } = &mut self
+        {
+            *arm = Whose::RightSide {
+                op,
+                own: matches!(arm, Whose::Own),
+            };
+        }
+
+        self
+    }
+
     /// The terms the reason shows.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
         let (shown, called) = match self {
@@ -941,7 +957,7 @@ impl Underivable {
     }
 }
 
-/// The part of `parts` a refusal of all of them is about: they are joined leftmost innermost, so each first half refused leaves the parts before the last, and a second half refused is the last of those left. `None` where the refusal is of no one part.
+/// The part of `parts` a refusal of all of them is about: each is joined ahead of those after it, so a first half refused is the first of the parts left, and a second half refused leaves those after it. `None` where the refusal is of no one part.
 fn part_refused(parts: &[String], refusal: &Refusal) -> Option<String> {
     let mut left = parts;
     let mut halves = refusal.halves();
@@ -949,9 +965,9 @@ fn part_refused(parts: &[String], refusal: &Refusal) -> Option<String> {
         match left {
             [] => return None,
             [part] => return Some(part.clone()),
-            [before @ .., last] => match halves.next()? {
-                Half::First => left = before,
-                Half::Second => return Some(last.clone()),
+            [first, after @ ..] => match halves.next()? {
+                Half::First => return Some(first.clone()),
+                Half::Second => left = after,
             },
         }
     }

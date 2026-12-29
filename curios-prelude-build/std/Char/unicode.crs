@@ -151,37 +151,26 @@ def moved(
                 prove(),
                 prove()) };
 
--- What a record that lands among the scalars states of its shape: the conjuncts `shaped` decides, before the last.
+-- What a record that lands among the scalars states of its shape: the conjuncts `shaped` decides, past the first.
 def counted(
     r: Record,
     fact: Holds(lands(r)),
-) -> Holds(r.first <= r.last && 1 <= r.step && 1 <= r.count) =>
-    Bool/and/first(
-        r.first <= r.last && 1 <= r.step && 1 <= r.count,
-        r.count <= 3,
+) -> Holds(1 <= r.step && 1 <= r.count && r.count <= 3) =>
+    Bool/and/second(
+        r.first <= r.last,
+        1 <= r.step && 1 <= r.count && r.count <= 3,
         Bool/and/first(shaped(r), onto_scalars(r), fact));
 
 -- That a record that lands among the scalars steps forward.
 def steps_of(r: Record, fact: Holds(lands(r))) -> Holds(1 <= r.step) =>
-    Bool/and/second(
-        r.first <= r.last,
-        1 <= r.step,
-        Bool/and/first(r.first <= r.last && 1 <= r.step, 1 <= r.count, counted(r, fact)));
+    Bool/and/first(1 <= r.step, 1 <= r.count && r.count <= 3, counted(r, fact));
 
 -- That a record that lands among the scalars makes at least one character.
 def counts_of(r: Record, fact: Holds(lands(r))) -> Holds(1 <= r.count) =>
-    Bool/and/second(r.first <= r.last && 1 <= r.step, 1 <= r.count, counted(r, fact));
-
--- What a record that lands among the scalars states of its first two targets.
-def leading(
-    r: Record,
-    fact: Holds(lands(r)),
-) -> Holds(
-    Valid/scalars(r.target, r.target + (r.last - r.first)) && Valid/scalars(r.second, r.second)) =>
     Bool/and/first(
-        Valid/scalars(r.target, r.target + (r.last - r.first)) && Valid/scalars(r.second, r.second),
-        Valid/scalars(r.third, r.third),
-        Bool/and/second(shaped(r), onto_scalars(r), fact));
+        1 <= r.count,
+        r.count <= 3,
+        Bool/and/second(1 <= r.step, 1 <= r.count && r.count <= 3, counted(r, fact)));
 
 -- That a record's first target, moved as far as the record reaches, stays among the scalars.
 def range_of(
@@ -190,22 +179,32 @@ def range_of(
 ) -> Holds(Valid/scalars(r.target, r.target + (r.last - r.first))) =>
     Bool/and/first(
         Valid/scalars(r.target, r.target + (r.last - r.first)),
-        Valid/scalars(r.second, r.second),
-        leading(r, fact));
+        Valid/scalars(r.second, r.second) && Valid/scalars(r.third, r.third),
+        Bool/and/second(shaped(r), onto_scalars(r), fact));
+
+-- What a record that lands among the scalars states of its last two targets.
+def following(
+    r: Record,
+    fact: Holds(lands(r)),
+) -> Holds(Valid/scalars(r.second, r.second) && Valid/scalars(r.third, r.third)) =>
+    Bool/and/second(
+        Valid/scalars(r.target, r.target + (r.last - r.first)),
+        Valid/scalars(r.second, r.second) && Valid/scalars(r.third, r.third),
+        Bool/and/second(shaped(r), onto_scalars(r), fact));
 
 -- That a record's second target is a scalar value.
 def second_of(r: Record, fact: Holds(lands(r))) -> Valid(r.second) =>
-    Bool/and/second(
-        Valid/scalars(r.target, r.target + (r.last - r.first)),
+    Bool/and/first(
         Valid/scalars(r.second, r.second),
-        leading(r, fact));
+        Valid/scalars(r.third, r.third),
+        following(r, fact));
 
 -- That a record's third target is a scalar value.
 def third_of(r: Record, fact: Holds(lands(r))) -> Valid(r.third) =>
     Bool/and/second(
-        Valid/scalars(r.target, r.target + (r.last - r.first)) && Valid/scalars(r.second, r.second),
+        Valid/scalars(r.second, r.second),
         Valid/scalars(r.third, r.third),
-        Bool/and/second(shaped(r), onto_scalars(r), fact));
+        following(r, fact));
 
 -- The characters a record that lands among the scalars makes of `code`, one it covers: its first target moved as far as `code` is from the record's first, then the others it makes. Each fact is read off `fact` by a lemma of its own rather than proved again here, so that no one declaration's check decides them all.
 def made_by(code: Nat, r: Record, fact: Holds(lands(r)), before: Holds(code <= r.last)) -> Str =>
@@ -269,10 +268,8 @@ def _a_composite_is_nine_bytes: Holds(/sys/unicode/composite == 9) =
 
 -- Whether the three bytes at the `i`th place of `scalars` spell a scalar value.
 def scalar_lands(scalars: Bytes, i: Nat) -> Bool =>
-    match 3 * i + 3 <= Bytes/length(scalars)
-    | true => Valid/scalars(number(scalars, 3 * i), number(scalars, 3 * i))
-    | false => false
-    end;
+    3 * i + 3 <= Bytes/length(scalars)
+        && Valid/scalars(number(scalars, 3 * i), number(scalars, 3 * i));
 
 --- Whether every place of `scalars`, three bytes each, spells a scalar value: decided by reading each, so `Holds(every_scalar_lands(scalars))` at a table `/sys/unicode` holds is discharged by reduction when `/std` is built.
 pub def every_scalar_lands(scalars: Bytes) -> Bool =>
@@ -299,12 +296,9 @@ def scalar_at(
 
 -- Whether the entry of `entries` at `i` names places of `scalars` alone: it starts at one and runs no further than the last.
 def entry_within(entries: Bytes, scalars: Bytes, i: Nat) -> Bool =>
-    match 7 * i + 7 <= Bytes/length(entries)
-    | true =>
-        number(entries, 7 * i + 3) + Byte/to_nat(Bytes/get(entries, 7 * i + 6))
-            <= Bytes/length(scalars) / 3
-    | false => false
-    end;
+    7 * i + 7 <= Bytes/length(entries)
+        && number(entries, 7 * i + 3) + Byte/to_nat(Bytes/get(entries, 7 * i + 6))
+            <= Bytes/length(scalars) / 3;
 
 --- Whether every entry of `entries` names places of `scalars` alone: decided by reading each, so it is discharged by reduction at the tables `/sys/unicode` holds when `/std` is built.
 pub def every_entry_within(entries: Bytes, scalars: Bytes) -> Bool =>
@@ -365,10 +359,8 @@ pub def decomposition(
 
 -- Whether the composite of `table` at `i` is a scalar value.
 def composite_lands(table: Bytes, i: Nat) -> Bool =>
-    match 9 * i + 9 <= Bytes/length(table)
-    | true => Valid/scalars(number(table, 9 * i + 6), number(table, 9 * i + 6))
-    | false => false
-    end;
+    9 * i + 9 <= Bytes/length(table)
+        && Valid/scalars(number(table, 9 * i + 6), number(table, 9 * i + 6));
 
 --- Whether every composite of `table` is a scalar value: decided by reading each, so it is discharged by reduction at the table `/sys/unicode` holds when `/std` is built.
 pub def every_composite_lands(table: Bytes) -> Bool =>

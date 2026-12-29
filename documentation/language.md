@@ -503,17 +503,17 @@ A position that takes a whole term needs no parentheses: a call's argument, a li
 
 ## Operators
 
-Every infix operator needs whitespace on both sides, and associates to the left.
+Every infix operator needs whitespace on both sides. `&&` and `||` associate to the right, `a && b && c` being `a && (b && c)`, and every other to the left. So where `rest` is defined as `b && c`, `a && rest` is that chain, and where `start` is defined as `a && b`, `start && c` is not: it is `(a && b) && c`.
 
 | Precedence | Operators | Concept dispatch |
 | --- | --- | --- |
-| 1, loosest | `\|\|` | `Or` |
-| 2 | `&&` | `And` |
+| 1, loosest | `\|\|` | `Or`, save at `Bool` |
+| 2 | `&&` | `And`, save at `Bool` |
 | 3 | `==`, `!=`, `<`, `>`, `<=`, `>=` | `Eql`, `Cmp` |
 | 4 | `+`, `-` | `Add`, `Sub` |
 | 5, tightest | `*`, `/`, `%` | `Mul`, `Div`, `Rem` |
 
-An operator is a call of its concept's method, resolved as any witness is, intrinsic operands included. `/std` declares the witnesses for the intrinsic types and for some of its own, and a `satisfy` declares one for any other type. Both operands have one type. `+`, `-`, `*`, `/`, `%`, `&&` and `||` answer that type, and `==`, `!=`, `<`, `>`, `<=` and `>=` answer `Bool`.
+An operator is a call of its concept's method, resolved as any witness is, intrinsic operands included; `&&` and `||` at `Bool` alone are not. `/std` declares the witnesses for the intrinsic types and for some of its own, and a `satisfy` declares one for any other type. Both operands have one type. `+`, `-`, `*`, `/`, `%`, `&&` and `||` answer that type, and `==`, `!=`, `<`, `>`, `<=` and `>=` answer `Bool`.
 
 `==` is `Eql`'s method `eql`, and `a != b` is `Bool/not(a == b)`: a witness states equality once, so the two never disagree. A witness of `Eql` proves nothing of its answer. That it is equality is a witness of `Eql/Lawful`, a concept over the `Eql` it is of with two laws: `eq`, that two values `==` holds equal are one, and `refl`, that a value is `==` to itself. A signature that rests on the laws takes both, `use Eql(A), use Eql/Lawful(A)`, and each has a [derived witness](#derived-witnesses).
 
@@ -523,7 +523,16 @@ An operator is a call of its concept's method, resolved as any witness is, intri
 
 `+`, `*` and `-` prove nothing of what they compute either, and no concept states what they hold of one another: what a lawful `+` is differs from one carrier to the next, `Duration` having `+` and no `*` and `Flt`'s `+` not being associative. At `Nat` and `Int` it is stated by lemmas of each operation's subject, as `Nat/add/comm` states that `+` commutes, and a bound a program omits is proved from the facts in scope ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)).
 
-`&&` and `||` are calls of `And/and` and `Or/or`, as `+` is of `Add/add`, and not conditionals: neither operand is a fact in the other. So `x != 0 && 10 / x > 1` is refused, and `match | x != 0, 10 / x > 1 => true | _ => false end` is how a guard reaches the division.
+At `Bool`, `a && b` is `match a | true => b | false => false end`, and `a || b` is `match a | true => true | false => b end`. So the right side runs only where the left leaves the answer open, and it knows what the left came to:
+
+```crs
+use /std/{Bool, List, Nat}
+
+pub def is_three(xs: List(Nat), i: Nat) -> Bool =>
+    i < List/length(xs) && List/get(xs, i) == 3;
+```
+
+The left side knows nothing of the right, so `List/get(xs, i) == 3 && i < List/length(xs)` is refused. A right side holds no `!`, as a guard holds none: its action would run ahead of the whole, whatever the left came to. That is so at every type, also where both sides are read, since where an action stands is settled before a type is known: `mask && Parse/bytes/byte()!` is written `let byte = Parse/bytes/byte()!; mask && byte`. Bound ahead it always runs; at `Bool`, one to run only where the left side leaves the answer open goes in an arm, `match ready | true => ask() | false => Io/pure(false) end`. The type is read off what is expected or off the left side. Where neither has said it, as in `let both = (a) => a && kept(a, prove());`, the operator is the call it is at every other type, of `And/and` or `Or/or`, and its right side is always computed and knows nothing of `a`: write `(a: Bool) =>`. Where the left side is known to be a `Bool` as it is read, each is that match, so a premise `use And(Bool)` answers a call of `And/and` and no `&&`. Why: [Syntax forms are closed, semantics extend by witness](design/surface/syntax-forms-are-closed-semantics-extend-by-witness.md).
 
 `/` and `%` take an implicit proof of the precondition their concept declares, `Ok(divisor)`: on `Nat`, `Nat/NonZero(b)`, which is `Holds(b != 0)`, filled as any omitted bound is ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)).
 
@@ -548,7 +557,7 @@ Several in one statement run in the order they are written.
 
 A `!` stands in a function's body, at any depth there: a declared function's, a local function's, a lambda's or a witness method's, and a test's body and a program's final term, each a function of none the runner calls. A top-level value and a witness's value hold none, and a `!` there is refused: a value that sequences is a function of none, called where its description is needed. The type of the body it stands in is to be known, from the function's result type or from where a lambda stands: `let f = (s: Str) => print(s)!;` states none, and is refused.
 
-A `match` arm keeps a region of its own, a guard holds no `!` ([Guards](#guards)), and a `let`'s value, which is a term and never a chain ([Whole-term forms and operand positions](#whole-term-forms-and-operand-positions)), shares the region around it; no `let !` header or `end` marks a region. Why: [Bang sequencing is governed by the region's type](design/surface/bang-sequencing-is-governed-by-the-regions-type.md).
+A `match` arm keeps a region of its own, a guard holds no `!` ([Guards](#guards)) and neither does what stands after `&&` or `||` ([Operators](#operators)), and a `let`'s value, which is a term and never a chain ([Whole-term forms and operand positions](#whole-term-forms-and-operand-positions)), shares the region around it; no `let !` header or `end` marks a region. Why: [Bang sequencing is governed by the region's type](design/surface/bang-sequencing-is-governed-by-the-regions-type.md).
 
 An action of another monad than its region's is lifted through the `Monad/Lift` witness declared for that pair, and refused where none is ([Lifting between monads](#lifting-between-monads)).
 
@@ -871,7 +880,7 @@ Where a guard fails, the value goes on to the arms after it, in the order they a
 
 `let pattern = term` is one form in a guard and in a body. A body's pattern matches every value: a case its value's type has beside it is one the facts in scope or the value itself rules out ([Irrefutable binder patterns](#irrefutable-binder-patterns)). A guard's can fail: one that matches every value of its type, a name, fields of names, or the one constructor the type or its indices allow, is refused as an `irrefutable pattern`, a binding with no case to test being a `let` of the arm's body. The type alone is asked there, so `let some(x) = o` is a guard even where the facts in scope say that `o` is a `some`. A `=` binds only after `let`: a guard's term that one follows, `| x, n = m =>`, is refused at the `=`, a comparison being written `==`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a lambda or a function type stands in one in parentheses, and a `let` chain in none: what it would name is bound in the arm's body. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
 
-`&&` is no chain of guards: `a && b` evaluates both, and `| a, b =>` evaluates `b` only where `a` holds. Why: [An arm is taken by its patterns, then its guards](design/surface/an-arm-is-taken-by-its-patterns-then-its-guards.md).
+`| a && b =>` and `| a, b =>` take their arm at the same values, and each reads `b` only where `a` holds. The first is one condition, so where it fails the arms after it know that it did, as they do of any lone condition; the second is two guards, and either may be a `let`. Why: [An arm is taken by its patterns, then its guards](design/surface/an-arm-is-taken-by-its-patterns-then-its-guards.md).
 
 ### The arm that cannot fail
 

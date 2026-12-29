@@ -107,7 +107,7 @@ fn a_conversion_parked_under_refinements_notes_the_dependence() {
         "unexpected report: {error}"
     );
     assert!(
-        error.contains("match-arm refinements"),
+        error.contains("what is tested around the goal refines it"),
         "unexpected report: {error}"
     );
 }

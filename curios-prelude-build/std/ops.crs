@@ -64,13 +64,13 @@ pub concept Rem(A: Type): pub Type {
     rem(a: A, b: A, @ok: Ok(b)) -> A,
 }
 
---- Conjunction, which `&&` dispatches through.
+--- Conjunction, which `&&` dispatches through at every type but `Bool`, where it is a match on its left side.
 pub concept And(A: Type): pub Type {
     --- Both.
     and(A, A) -> A,
 }
 
---- Disjunction, which `||` dispatches through.
+--- Disjunction, which `||` dispatches through at every type but `Bool`, where it is a match on its left side.
 pub concept Or(A: Type): pub Type {
     --- Either.
     or(A, A) -> A,

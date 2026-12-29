@@ -206,6 +206,43 @@ fn infix_resolves_against_a_local_use_premise() {
     );
 }
 
+/// `&&` at `Bool` is one thing, whatever premise of `And(Bool)` is in scope: the premise answers a call of `And/and` and no operator.
+#[test]
+fn a_connective_of_bool_asks_no_premise() {
+    assert_eq!(
+        run(r#"
+            use /std/{Bool, Str}
+            use /std/ops/{And}
+            def always: And(Bool) = And { and(_, _) => true };
+            def told(use And(Bool), a: Bool, b: Bool) -> Str =>
+                Str/join([Bool/to_str(a && b), Bool/to_str(And/and(a, b))], " ");
+            /std/print(told(use always, false, true))
+        "#),
+        b"false true"
+    );
+}
+
+/// Where nothing has said the type of the left side as it is read, the operator is the call of its concept's method, whose right side knows nothing of the left. Written with its type, the binder is known there.
+#[test]
+fn a_connective_whose_left_side_has_no_type_yet_is_a_call() {
+    let program = |binder: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, prove}
+            use /std/Bool/{Holds}
+            def kept(a: Bool, _ok: Holds(a)) -> Bool => a;
+            def told() -> Bool => let both = (${binder}) => a && kept(a, prove()); both(true);
+            /std/print(Bool/to_str(told()))
+            "#,
+            binder
+        )
+    };
+
+    assert_eq!(run(&program("a: Bool")), b"true");
+    let refused = error(&program("a"));
+    assert!(refused.contains("undischarged bound"), "{refused}");
+}
+
 // An operator at a type with no witness is a missing-witness diagnostic — the single operator error vocabulary (`operator ... not defined` survives only for the exotic no-prelude embedding, where the concept itself is absent from the context).
 #[test]
 fn infix_without_witness_reports_no_witness() {

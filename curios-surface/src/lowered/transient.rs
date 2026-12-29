@@ -15,7 +15,7 @@ use {
     },
 };
 
-/// An unresolved infix application `left <op> right`. Elaboration infers a shared operand type for the two sides and rebuilds the node as a concept method call (`a + b` ≙ `Add/add(a, b)`, `&&`/`||` included — see `elaborate_infix`); the node never survives elaboration.
+/// An unresolved infix application `left <op> right`. Elaboration infers a shared operand type for the two sides and rebuilds the node as a concept method call, `a + b` as `Add/add(a, b)`, or, for `&&` and `||` at `Bool`, as a match on the first operand (`elaborate_infix`); the node never survives elaboration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct LoweredInfix<T = Lowered> {

@@ -64,12 +64,12 @@ def chains(
         | [y, ..ys] =>
             match c
             | [] =>
-                Bool/or/of_first(
-                    Ordering/is_gt(ord(a, b)) || Ordering/is_gt(ord(b, c)),
-                    ord(a, c) == Ordering/then(ord(a, b), ord(b, c)),
-                    Bool/or/of_second(
-                        Ordering/is_gt(ord(a, b)),
+                Bool/or/of_second(
+                    Ordering/is_gt(ord(a, b)),
+                    Ordering/is_gt(ord(b, c)) || ord(a, c) == Ordering/then(ord(a, b), ord(b, c)),
+                    Bool/or/of_first(
                         Ordering/is_gt(ord(b, c)),
+                        ord(a, c) == Ordering/then(ord(a, b), ord(b, c)),
                         True/qed()))
             | [z, ..zs] => Ordering/chains/then(Ord/chains(x, y, z), (_, _) => chains(xs, ys, zs))
             end

@@ -543,10 +543,10 @@ satisfy (
     eq(a, b, h) => same3(a.0, a.1, a.2, b.0, b.1, b.2, prove(), prove(), prove()),
     refl(a) =>
         Bool/and/both(
-            a.0 == a.0 && a.1 == a.1,
-            a.2 == a.2,
-            Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/Lawful/refl(a.0), Eql/Lawful/refl(a.1)),
-            Eql/Lawful/refl(a.2)),
+            a.0 == a.0,
+            a.1 == a.1 && a.2 == a.2,
+            Eql/Lawful/refl(a.0),
+            Bool/and/both(a.1 == a.1, a.2 == a.2, Eql/Lawful/refl(a.1), Eql/Lawful/refl(a.2))),
 }
 
 satisfy (
@@ -580,14 +580,14 @@ satisfy (
         same4(a.0, a.1, a.2, a.3, b.0, b.1, b.2, b.3, prove(), prove(), prove(), prove()),
     refl(a) =>
         Bool/and/both(
-            a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
-            a.3 == a.3,
+            a.0 == a.0,
+            a.1 == a.1 && a.2 == a.2 && a.3 == a.3,
+            Eql/Lawful/refl(a.0),
             Bool/and/both(
-                a.0 == a.0 && a.1 == a.1,
-                a.2 == a.2,
-                Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/Lawful/refl(a.0), Eql/Lawful/refl(a.1)),
-                Eql/Lawful/refl(a.2)),
-            Eql/Lawful/refl(a.3)),
+                a.1 == a.1,
+                a.2 == a.2 && a.3 == a.3,
+                Eql/Lawful/refl(a.1),
+                Bool/and/both(a.2 == a.2, a.3 == a.3, Eql/Lawful/refl(a.2), Eql/Lawful/refl(a.3)))),
 }
 
 satisfy (
@@ -641,22 +641,22 @@ satisfy (
             prove()),
     refl(a) =>
         Bool/and/both(
-            a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3,
-            a.4 == a.4,
+            a.0 == a.0,
+            a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4,
+            Eql/Lawful/refl(a.0),
             Bool/and/both(
-                a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
-                a.3 == a.3,
+                a.1 == a.1,
+                a.2 == a.2 && a.3 == a.3 && a.4 == a.4,
+                Eql/Lawful/refl(a.1),
                 Bool/and/both(
-                    a.0 == a.0 && a.1 == a.1,
                     a.2 == a.2,
+                    a.3 == a.3 && a.4 == a.4,
+                    Eql/Lawful/refl(a.2),
                     Bool/and/both(
-                        a.0 == a.0,
-                        a.1 == a.1,
-                        Eql/Lawful/refl(a.0),
-                        Eql/Lawful/refl(a.1)),
-                    Eql/Lawful/refl(a.2)),
-                Eql/Lawful/refl(a.3)),
-            Eql/Lawful/refl(a.4)),
+                        a.3 == a.3,
+                        a.4 == a.4,
+                        Eql/Lawful/refl(a.3),
+                        Eql/Lawful/refl(a.4))))),
 }
 
 satisfy (
@@ -718,26 +718,26 @@ satisfy (
             prove()),
     refl(a) =>
         Bool/and/both(
-            a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4,
-            a.5 == a.5,
+            a.0 == a.0,
+            a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5,
+            Eql/Lawful/refl(a.0),
             Bool/and/both(
-                a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3,
-                a.4 == a.4,
+                a.1 == a.1,
+                a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5,
+                Eql/Lawful/refl(a.1),
                 Bool/and/both(
-                    a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
-                    a.3 == a.3,
+                    a.2 == a.2,
+                    a.3 == a.3 && a.4 == a.4 && a.5 == a.5,
+                    Eql/Lawful/refl(a.2),
                     Bool/and/both(
-                        a.0 == a.0 && a.1 == a.1,
-                        a.2 == a.2,
+                        a.3 == a.3,
+                        a.4 == a.4 && a.5 == a.5,
+                        Eql/Lawful/refl(a.3),
                         Bool/and/both(
-                            a.0 == a.0,
-                            a.1 == a.1,
-                            Eql/Lawful/refl(a.0),
-                            Eql/Lawful/refl(a.1)),
-                        Eql/Lawful/refl(a.2)),
-                    Eql/Lawful/refl(a.3)),
-                Eql/Lawful/refl(a.4)),
-            Eql/Lawful/refl(a.5)),
+                            a.4 == a.4,
+                            a.5 == a.5,
+                            Eql/Lawful/refl(a.4),
+                            Eql/Lawful/refl(a.5)))))),
 }
 
 satisfy (
@@ -809,30 +809,30 @@ satisfy (
             prove()),
     refl(a) =>
         Bool/and/both(
-            a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5,
-            a.6 == a.6,
+            a.0 == a.0,
+            a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5 && a.6 == a.6,
+            Eql/Lawful/refl(a.0),
             Bool/and/both(
-                a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4,
-                a.5 == a.5,
+                a.1 == a.1,
+                a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5 && a.6 == a.6,
+                Eql/Lawful/refl(a.1),
                 Bool/and/both(
-                    a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3,
-                    a.4 == a.4,
+                    a.2 == a.2,
+                    a.3 == a.3 && a.4 == a.4 && a.5 == a.5 && a.6 == a.6,
+                    Eql/Lawful/refl(a.2),
                     Bool/and/both(
-                        a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
                         a.3 == a.3,
+                        a.4 == a.4 && a.5 == a.5 && a.6 == a.6,
+                        Eql/Lawful/refl(a.3),
                         Bool/and/both(
-                            a.0 == a.0 && a.1 == a.1,
-                            a.2 == a.2,
+                            a.4 == a.4,
+                            a.5 == a.5 && a.6 == a.6,
+                            Eql/Lawful/refl(a.4),
                             Bool/and/both(
-                                a.0 == a.0,
-                                a.1 == a.1,
-                                Eql/Lawful/refl(a.0),
-                                Eql/Lawful/refl(a.1)),
-                            Eql/Lawful/refl(a.2)),
-                        Eql/Lawful/refl(a.3)),
-                    Eql/Lawful/refl(a.4)),
-                Eql/Lawful/refl(a.5)),
-            Eql/Lawful/refl(a.6)),
+                                a.5 == a.5,
+                                a.6 == a.6,
+                                Eql/Lawful/refl(a.5),
+                                Eql/Lawful/refl(a.6))))))),
 }
 
 satisfy (
@@ -913,35 +913,35 @@ satisfy (
             prove()),
     refl(a) =>
         Bool/and/both(
-            a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5
-                && a.6 == a.6,
-            a.7 == a.7,
+            a.0 == a.0,
+            a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5 && a.6 == a.6
+                && a.7 == a.7,
+            Eql/Lawful/refl(a.0),
             Bool/and/both(
-                a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5,
-                a.6 == a.6,
+                a.1 == a.1,
+                a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5 && a.6 == a.6 && a.7 == a.7,
+                Eql/Lawful/refl(a.1),
                 Bool/and/both(
-                    a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4,
-                    a.5 == a.5,
+                    a.2 == a.2,
+                    a.3 == a.3 && a.4 == a.4 && a.5 == a.5 && a.6 == a.6 && a.7 == a.7,
+                    Eql/Lawful/refl(a.2),
                     Bool/and/both(
-                        a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3,
-                        a.4 == a.4,
+                        a.3 == a.3,
+                        a.4 == a.4 && a.5 == a.5 && a.6 == a.6 && a.7 == a.7,
+                        Eql/Lawful/refl(a.3),
                         Bool/and/both(
-                            a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
-                            a.3 == a.3,
+                            a.4 == a.4,
+                            a.5 == a.5 && a.6 == a.6 && a.7 == a.7,
+                            Eql/Lawful/refl(a.4),
                             Bool/and/both(
-                                a.0 == a.0 && a.1 == a.1,
-                                a.2 == a.2,
+                                a.5 == a.5,
+                                a.6 == a.6 && a.7 == a.7,
+                                Eql/Lawful/refl(a.5),
                                 Bool/and/both(
-                                    a.0 == a.0,
-                                    a.1 == a.1,
-                                    Eql/Lawful/refl(a.0),
-                                    Eql/Lawful/refl(a.1)),
-                                Eql/Lawful/refl(a.2)),
-                            Eql/Lawful/refl(a.3)),
-                        Eql/Lawful/refl(a.4)),
-                    Eql/Lawful/refl(a.5)),
-                Eql/Lawful/refl(a.6)),
-            Eql/Lawful/refl(a.7)),
+                                    a.6 == a.6,
+                                    a.7 == a.7,
+                                    Eql/Lawful/refl(a.6),
+                                    Eql/Lawful/refl(a.7)))))))),
 }
 
 satisfy Cmp({}) {

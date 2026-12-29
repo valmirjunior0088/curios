@@ -441,7 +441,6 @@ fn a_sequence_built_under_its_recursion_is_a_loop() {
         "/std/List/take_while@w(",
         "/std/List/zip@w(",
         "/std/List/range_from@w(",
-        "/std/List/eql@w(",
         "/std/Bytes/from@w(",
         "/twice@w(",
     ] {

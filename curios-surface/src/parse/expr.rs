@@ -25,6 +25,7 @@ use {
         preceded_by_space, production, pure, sep_by0_trailing, spanned, standing, tagging,
         take_exact, take_n, take_while, trivia, uncommit, unseen,
     },
+    std::mem,
 };
 
 /// What refuses a declared function whose parameters no result follows.
@@ -502,7 +503,7 @@ pub fn parse_infix_symbol<'a>(state: ParserState<'a>) -> Parsed<'a, InfixOp> {
         .parse(state)
 }
 
-// Operator precedence: higher binds tighter. Every operator is left-associative. The printer consumes this table too, reinserting exactly the parentheses the climb would need to reparse its output.
+// Operator precedence: higher binds tighter. Which way a chain of one operator nests is [`nests_right`]'s to say. The printer consumes both, reinserting exactly the parentheses the climb would need to reparse its output.
 pub fn op_precedence(op: InfixOp) -> u8 {
     match op {
         InfixOp::Or => 1,
@@ -511,6 +512,11 @@ pub fn op_precedence(op: InfixOp) -> u8 {
         InfixOp::Add | InfixOp::Sub => 4,
         InfixOp::Mul | InfixOp::Div | InfixOp::Rem => 5,
     }
+}
+
+/// Whether a chain of `op` nests to the right, `a && b && c` as `a && (b && c)`: `&&` and `||`, whose left side alone may settle the whole ([`InfixOp::settled_by`]), so that what stands after one is what is left to decide. Every other operator nests to the left. Each of the two has its precedence to itself, so no chain mixes the ways.
+pub fn nests_right(op: InfixOp) -> bool {
+    op.settled_by().is_some()
 }
 
 // At least one whitespace character (then any further whitespace/comments). The trailing-space requirement is what distinguishes the operator `-` in `a - 42` from the glued sign of the literal `-42`.
@@ -562,7 +568,7 @@ pub fn parse_infix_op<'a>(state: ParserState<'a>) -> Parsed<'a, InfixOp> {
         .parse(state)
 }
 
-// Precedence-climbing over applied atoms: parse a left operand, then fold in every following operator whose precedence is at least `min_prec`. The right operand of an operator at precedence `p` is parsed at `p + 1` (left-associativity).
+// Precedence-climbing over applied atoms: parse a left operand, then fold in every following operator whose precedence is at least `min_prec`. The right operand of an operator at precedence `p` is parsed at `p + 1`, so a chain of one operator is read flat, and [`nested`] nests it.
 pub fn parse_infix_expr<'a, D: Grammar>(min_prec: u8) -> impl Parser<'a, Term<D>> {
     move |state: ParserState<'a>| {
         parse_operand
@@ -595,20 +601,45 @@ pub fn parse_infix_rest<'a, D: Grammar>(left: Term<D>, min_prec: u8) -> impl Par
             })
     })
     .and_drop(refuse_asymmetric_operator)
-    // Each operation folded here is spanned from its left operand's start to its right operand's end, as `apply_suffixes` spans a chain's nodes: an operation that is another's operand, `10 / x` in `10 / x > 1`, otherwise carries no span of its own, and an error at it — its operator's bound — is reported at the declaration it stands in.
-    .map(move |pairs| {
-        pairs.into_iter().fold(left, |left, (leave, op, right)| {
-            let span = left
-                .span()
-                .zip(right.span())
-                .map(|(start, end)| Span::new(start.source.clone(), start.start, end.end));
-            let node: Term<D> = Subterm::Infix(D::sugar(leave, Infix { op, left, right })).into();
-            match span {
-                Some(span) => node.with_span(span),
-                None => node,
+    .map(move |pairs| nested(left, pairs)).parse(state)
+}
+
+/// `first` and the operators after it, each with its operand, in the order they are written and none binding tighter than the one before it: folded from the left, a run of an operator that nests to the right ([`nests_right`]) from its last operand.
+fn nested<D: Grammar>(first: Term<D>, rest: Vec<(D::Leave, InfixOp, Term<D>)>) -> Term<D> {
+    let mut rest = rest.into_iter().peekable();
+    let mut left = first;
+    while let Some((leave, op, right)) = rest.next() {
+        left = match nests_right(op) {
+            false => operation(leave, op, left, right),
+            true => {
+                let mut run = vec![(leave, left)];
+                let mut last = right;
+                while let Some((leave, _, right)) = rest.next_if(|(_, next, _)| *next == op) {
+                    run.push((leave, mem::replace(&mut last, right)));
+                }
+
+                run.into_iter().rfold(last, |right, (leave, left)| {
+                    operation(leave, op, left, right)
+                })
             }
-        })
-    }).parse(state)
+        };
+    }
+
+    left
+}
+
+/// `left op right`, spanned from its left operand's start to its right operand's end, as `apply_suffixes` spans a chain's nodes: an operation that is another's operand, `10 / x` in `10 / x > 1`, otherwise carries no span of its own, and an error at it — its operator's bound — is reported at the declaration it stands in.
+fn operation<D: Grammar>(leave: D::Leave, op: InfixOp, left: Term<D>, right: Term<D>) -> Term<D> {
+    let span = left
+        .span()
+        .zip(right.span())
+        .map(|(start, end)| Span::new(start.source.clone(), start.start, end.end));
+    let node: Term<D> = Subterm::Infix(D::sugar(leave, Infix { op, left, right })).into();
+
+    match span {
+        Some(span) => node.with_span(span),
+        None => node,
+    }
 }
 
 // What begins an operand, as far as this probe needs to tell one from punctuation: a name, a literal, a bracket, a plicity mark. `->`, `--` and `<-` all fail it, so a term followed by one keeps its own report.

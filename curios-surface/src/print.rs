@@ -27,7 +27,7 @@ use {
     },
     crate::{
         ELIDED, Entrypoint, FlatMatch, LetBinding, Module, SyntaxRegistry, Writer,
-        level_parts_text, op_precedence, written_intrinsic,
+        level_parts_text, nests_right, op_precedence, written_intrinsic,
     },
     curios_abi::{NEVER, ResultShape, WireResults, WireReturn, WireSignature, WireType},
     curios_common::{InfixOp, Keyword, Plicity, recurse},
@@ -693,6 +693,14 @@ fn decided_by<D: Dialect>(elimination: &Match<D>) -> Option<(D::Leave, Intrinsic
     Some((D::leave_of(scrutinee), form))
 }
 
+/// The operation `term` is where it is one of `op`: the rest of a chain that nests to the right.
+fn continued<D: Dialect>(term: &Term<D>, op: InfixOp) -> Option<Infix<D>> {
+    match term.as_subterm() {
+        Subterm::Infix(infix) if D::sugared(infix).op == op => Some(D::sugared(infix).clone()),
+        _ => None,
+    }
+}
+
 /// The documentation comment above what `doc` documents: every line printed as written, each on a line of its own.
 fn print_doc(doc: Option<Doc>) -> Printer {
     let Some(doc) = doc else {
@@ -1276,7 +1284,7 @@ impl<D: Layout> TreePrinter<D> {
         })
     }
 
-    /// The parentheses the grammar demands and the tree does not record. An infix operand parenthesizes when its own operator binds looser than its position requires — the exact mirror of `op_precedence`'s climb, with the right operand one level up for left-associativity — and any whole-term form (a binding, a lambda, an arrow) parenthesizes unconditionally, since the operand grammar cannot produce it bare. A `match` does not, headed or not: `end` closes it, so it is an atom and prints bare in every position.
+    /// The parentheses the grammar demands and the tree does not record. An infix operand parenthesizes when its own operator binds looser than its position requires — the exact mirror of `op_precedence`'s climb, with the operand on the side its operator does not nest to ([`nests_right`]) one level up — and any whole-term form (a binding, a lambda, an arrow) parenthesizes unconditionally, since the operand grammar cannot produce it bare. A `match` does not, headed or not: `end` closes it, so it is an atom and prints bare in every position.
     fn operand(self, term: Term<D>, min_prec: u8) -> Printer {
         let parenthesized = match term.as_subterm() {
             Subterm::Infix(infix) => op_precedence(D::sugared(infix).op) < min_prec,
@@ -1549,22 +1557,37 @@ impl<D: Layout> TreePrinter<D> {
             Subterm::Bang(term) => {
                 return self.suffix_head(D::into_sugared(term), flat([pure("!"), suffix]));
             }
-            // An overflowing operator chain breaks with the operator leading the continuation line.
-            Subterm::Infix(infix) => {
-                let Infix { op, left, right } = D::into_sugared(infix);
-                let precedence = op_precedence(op);
-                group(flat([
-                    self.operand(left, precedence),
-                    indent(flat([
-                        line(),
-                        pure(format!("{} ", op.symbol())),
-                        self.operand(right, precedence + 1),
-                    ])),
-                ]))
-            }
+            Subterm::Infix(infix) => self.infix(D::into_sugared(infix)),
             Subterm::NumLit(numeral) => pure(spelled_numeral(&numeral)),
         };
         flat([body, suffix])
+    }
+
+    /// An operation. An overflowing chain breaks with the operator leading the continuation line, and every line it breaks to stands at one indent, whichever way the operator nests ([`nests_right`]).
+    fn infix(self, infix: Infix<D>) -> Printer {
+        let Infix { op, left, right } = infix;
+        let precedence = op_precedence(op);
+        let followed = |before: Printer, operand: Printer| {
+            group(flat([
+                before,
+                indent(flat([line(), pure(format!("{} ", op.symbol())), operand])),
+            ]))
+        };
+        if !nests_right(op) {
+            return followed(
+                self.operand(left, precedence),
+                self.operand(right, precedence + 1),
+            );
+        }
+
+        let mut printed = self.operand(left, precedence + 1);
+        let mut rest = right;
+        while let Some(Infix { left, right, .. }) = continued(&rest, op) {
+            printed = followed(printed, self.operand(left, precedence + 1));
+            rest = right;
+        }
+
+        followed(printed, self.operand(rest, precedence + 1))
     }
 
     /// What a definition states before its value or its body: its type alone, or its parameters and its result.

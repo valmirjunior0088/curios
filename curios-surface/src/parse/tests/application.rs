@@ -69,7 +69,7 @@ fn parse_intrinsic() {
 
 #[test]
 fn infix_precedence_and_associativity() {
-    // `a + b * c` → `a + (b * c)` (× binds tighter); `a - b - c` → `(a - b) - c` (left-associative); comparison binds looser than arithmetic.
+    // `a + b * c` → `a + (b * c)` (× binds tighter); `a - b - c` → `(a - b) - c`, where `a && b && c` → `a && (b && c)` and `||` nests as `&&` does; comparison binds looser than arithmetic.
     let name = |n: &str| -> Term { Subterm::Name(Name::from([n.to_string()])).into() };
     let infix = |op, left, right| -> Term { Subterm::Infix(Infix { op, left, right }).into() };
 
@@ -95,6 +95,26 @@ fn infix_precedence_and_associativity() {
             InfixOp::Lt,
             infix(InfixOp::Add, name("a"), name("b")),
             name("c"),
+        )
+    );
+    assert_eq!(
+        "a && b && c".parse::<Term>().unwrap(),
+        infix(
+            InfixOp::And,
+            name("a"),
+            infix(InfixOp::And, name("b"), name("c")),
+        )
+    );
+    assert_eq!(
+        "a && b || c || d && e".parse::<Term>().unwrap(),
+        infix(
+            InfixOp::Or,
+            infix(InfixOp::And, name("a"), name("b")),
+            infix(
+                InfixOp::Or,
+                name("c"),
+                infix(InfixOp::And, name("d"), name("e")),
+            ),
         )
     );
 }

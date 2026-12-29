@@ -1436,17 +1436,18 @@ impl<'c> Compared<'c> {
         self.applied(context, site, self.row.eql, index, vec![this, that])
     }
 
-    /// The first `count` comparisons joined under `&&`, the leftmost innermost, `count` at least one: the spelling [`Compared::joined`] gives the whole, which the laws' proofs take apart and put together a conjunct at a time.
+    /// The comparisons from the one at `from` on, joined under `&&` as a chain a program writes nests, each ahead of those after it: from the first, the spelling [`Compared::joined`] gives the whole, which the laws' proofs take apart and put together a conjunct at a time.
     fn conjunction(
         &self,
         context: &mut Context,
         site: &Site<'_>,
-        count: usize,
+        from: usize,
     ) -> Result<Lowered, Error> {
-        let mut joined = self.comparison(context, site, 0)?;
-        for index in 1..count {
-            let next = self.comparison(context, site, index)?;
-            joined = site.at(Lowered::infix(InfixOp::And, joined, next));
+        let last = self.values.len() - 1;
+        let mut joined = self.comparison(context, site, last)?;
+        for index in (from..last).rev() {
+            let own = self.comparison(context, site, index)?;
+            joined = site.at(Lowered::infix(InfixOp::And, own, joined));
         }
 
         Ok(joined)
@@ -1454,9 +1455,9 @@ impl<'c> Compared<'c> {
 
     /// Every comparison joined, `true` where there is nothing to compare.
     fn joined(&self, context: &mut Context, site: &Site<'_>) -> Result<Lowered, Error> {
-        match self.values.len() {
-            0 => Ok(Lowered::intrinsic(Intrinsic::Bool(true))),
-            count => self.conjunction(context, site, count),
+        match self.values.is_empty() {
+            true => Ok(Lowered::intrinsic(Intrinsic::Bool(true))),
+            false => self.conjunction(context, site, 0),
         }
     }
 }
@@ -1814,7 +1815,7 @@ struct Equations {
 
 /// Each part's equation, in the parts' order, beside the proofs it binds on the way, outermost first: that every comparison of `compared` holds, asked of the hypothesis in scope ([`law`]), and the concept's own law at a part, which gives that part's equation from its comparison.
 ///
-/// **What is asked is taken apart a conjunct at a time.** `eql` joins the comparisons leftmost innermost, so each shorter prefix is the first conjunct of the next, bound once, and a part's own comparison is the second conjunct of its prefix.
+/// **What is asked is taken apart a conjunct at a time.** `eql` joins each comparison ahead of those after it, so a part's own comparison is the first conjunct of what is left from it on, and what is left past it the second, bound once.
 fn equations(
     context: &mut Context,
     site: &Site<'_>,
@@ -1837,35 +1838,35 @@ fn equations(
         .iter()
         .map(|(classified, _)| classified.payload.described.clone())
         .collect();
-    let whole = compared.conjunction(context, site, count)?;
+    let whole = compared.conjunction(context, site, 0)?;
     let holds = site.at(syn_call(context.syntax().proof.holds, [whole]));
     let asked = law(context, site, LawAsked::Parts { of, parts });
     let held = context.fresh(None);
     let mut bound = vec![(held, site.at(Lowered::ascribed(asked, holds)))];
 
-    // `prefixes[n]` proves the first `count - n` comparisons joined.
-    let mut prefixes = vec![held];
-    for length in (1..count).rev() {
-        let longer = Lowered::free_var(&prefixes[prefixes.len() - 1]);
-        let shorter = compared.conjunction(context, site, length)?;
-        let last = compared.comparison(context, site, length)?;
+    // `rests[n]` proves the comparisons from the `n`th on joined.
+    let mut rests = vec![held];
+    for index in 1..count {
+        let longer = Lowered::free_var(&rests[index - 1]);
+        let first = compared.comparison(context, site, index - 1)?;
+        let rest = compared.conjunction(context, site, index)?;
         let binder = context.fresh(None);
         bound.push((
             binder,
-            site.at(syn_call(conjunction.first, [shorter, last, longer])),
+            site.at(syn_call(conjunction.second, [first, rest, longer])),
         ));
-        prefixes.push(binder);
+        rests.push(binder);
     }
 
     let equations = (0..count)
         .map(|index| {
-            let prefix = Lowered::free_var(&prefixes[count - index - 1]);
-            let evidence = match index {
-                0 => prefix,
-                _ => {
-                    let before = compared.conjunction(context, site, index)?;
+            let held = Lowered::free_var(&rests[index]);
+            let evidence = match index + 1 == count {
+                true => held,
+                false => {
                     let own = compared.comparison(context, site, index)?;
-                    site.at(syn_call(conjunction.second, [before, own, prefix]))
+                    let rest = compared.conjunction(context, site, index + 1)?;
+                    site.at(syn_call(conjunction.first, [own, rest, held]))
                 }
             };
             let (this, that) = compared.pair(index);
@@ -2016,14 +2017,14 @@ fn held_of_itself(
         let (this, _) = compared.pair(index);
         compared.applied(context, site, row.lawful.refl, index, vec![this])
     };
-    let mut proof = own(context, 0)?;
-    for index in 1..count {
-        let before = compared.conjunction(context, site, index)?;
-        let last = compared.comparison(context, site, index)?;
-        let next = own(context, index)?;
+    let mut proof = own(context, count - 1)?;
+    for index in (0..count - 1).rev() {
+        let first = compared.comparison(context, site, index)?;
+        let rest = compared.conjunction(context, site, index + 1)?;
+        let held = own(context, index)?;
         proof = site.at(syn_call(
             syntax.conjunction.both,
-            [before, last, proof, next],
+            [first, rest, held, proof],
         ));
     }
     let own = context.fresh(None);

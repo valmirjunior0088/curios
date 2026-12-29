@@ -11,8 +11,7 @@ pub def leads(@T: Type, le: (T, T) -> Bool, a: T, l: List(T)) -> Bool =>
 pub def ordered(@T: Type, l: List(T), le: (T, T) -> Bool) -> Bool =>
     match l
     | [] => true
-    | [h, ..t] =>
-        match leads(le, h, t) | true => ordered(t, le) | false => false end
+    | [h, ..t] => leads(le, h, t) && ordered(t, le)
     end;
 
 --- An element that leads a list in order makes a list in order.

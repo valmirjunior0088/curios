@@ -584,11 +584,7 @@ def percent_encoded(b: Bytes, bare: (Nat) -> Bool) -> Bool =>
         | (some(_), none()) | (none(), _) => false
         end
     | 0x['%', .._] => false
-    | 0x[h, ..t] =>
-        match bare(Byte/to_nat(h))
-        | true => percent_encoded(t, bare)
-        | false => false
-        end
+    | 0x[h, ..t] => bare(Byte/to_nat(h)) && percent_encoded(t, bare)
     end;
 
 --- What a character is written as in a percent-encoded component, when it is not written as itself: each of its UTF-8 bytes as `%XX`, its digits uppercase.

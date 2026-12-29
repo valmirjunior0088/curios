@@ -54,6 +54,41 @@ fn a_method_a_function_type_and_a_lambda_break_their_parameters_as_a_let_does() 
     );
 }
 
+/// A chain past the width keeps on its first line what fits there and gives each operator after that a line, all at one indent, whichever way the operator nests.
+#[test]
+fn a_chain_breaks_at_one_indent_whichever_way_it_nests() {
+    for op in ["&&", "+"] {
+        let first = ["operand_of_the_chain"; 4].join(&format!(" {op} "));
+        let next = format!("        {op} operand_of_the_chain");
+
+        assert_eq!(
+            canonical_within_width(&format!(
+                "def chain() -> Bool =>\n    {first} {op} operand_of_the_chain {op} operand_of_the_chain;\n"
+            )),
+            format!("def chain() -> Bool =>\n    {first}\n{next}\n{next};\n")
+        );
+    }
+}
+
+/// A grouping is written in parentheses where the operator's own nest does not give it, and nowhere else.
+#[test]
+fn a_chain_keeps_the_parentheses_its_operator_does_not_nest_by() {
+    for (written, kept) in [
+        ("a && (b && c)", "a && b && c"),
+        ("(a && b) && c", "(a && b) && c"),
+        ("a || (b || c)", "a || b || c"),
+        ("(a || b) || c", "(a || b) || c"),
+        ("(a - b) - c", "a - b - c"),
+        ("a - (b - c)", "a - (b - c)"),
+        ("(a && b) || (c && d)", "a && b || c && d"),
+    ] {
+        assert_eq!(
+            formatted(&format!("def value: Bool = {written};\n")),
+            format!("def value: Bool =\n    {kept};\n")
+        );
+    }
+}
+
 #[test]
 fn a_wire_literal_packs_byte_runs_and_separates_every_spread() {
     let source = "let wire = 0x[0x00, 0x55, 0xFD, 0xFE, 0x02, 0xFD, 0x55, 0xFE, 0xFD, 0x01, 0x55, 0xFE, ..Bytes/replicate(36, 0), 0x55, 0xFE, 0x03, ..Bytes/drop(fixture, 2), 0xFE, 0x02, ..fixture];\n()\n";

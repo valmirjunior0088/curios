@@ -293,7 +293,7 @@ fn a_missing_arm_names_the_literals_its_value_is_none_of() {
         ),
         (
             "def f(s: Str, n: Nat) -> Nat => match n | j, j == 5 => 1 end;",
-            &["a guard's false arm, `n == 5`: `n != 5`"],
+            &["a guard that failed, `n == 5`: `n != 5`"],
         ),
     ] {
         let error = error(&fill!(

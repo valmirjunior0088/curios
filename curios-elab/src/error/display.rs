@@ -234,24 +234,37 @@ fn uncomputed_said(said: &mut Said, uncomputed: &Uncomputed, write: &str, spelli
     said.stating(write);
 }
 
-/// Say onto `said` which value `matched` around was being computed as a budget ran out, where one was, and the way out beside a larger budget: what needs nothing of its match, asked where nothing asks for the value.
+/// Say onto `said` which value `matched` around was being computed as a budget ran out, where one was, and the way out beside a larger budget: what needs nothing of its test, a match or the operand of an `&&` or an `||`, asked where nothing asks for the value.
 fn spent_on_said(said: &mut Said, matched: Option<&Reported>, spelling: &Rc<Spelling>) {
     let Some(matched) = matched else {
         return;
     };
     said.stating(format_args!(
-        "{}, matched around it, was still being computed",
+        "{}, tested around it, was still being computed",
         Code(matched.spelled(spelling))
     ));
-    said.stating("move what does not need that match above it");
+    said.stating("move what does not need that test above it");
 }
 
 /// What a report says where its budget was spent before each of its questions had an answer.
 const REPORT_RAN_OUT: &str = "this report ran out of its budget, and may leave something out";
 
-/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. What rules it out by itself also says what to write instead ([`without_the_arm`]).
+/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. What rules it out by itself also says what to write instead ([`without_the_arm`]). The right side of a `&&` or a `||` is told as that, and its left side as what says so.
 pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
-    said.stating("this arm is never taken");
+    match dead {
+        DeadArm::Guard {
+            arm: Whose::RightSide { op, .. },
+            ..
+        }
+        | DeadArm::Written {
+            arm: Whose::RightSide { op, .. },
+            ..
+        } => said.stating(format_args!(
+            "the right side of `{}` is never read",
+            op.symbol()
+        )),
+        _ => said.stating("this arm is never taken"),
+    }
     match dead {
         DeadArm::Guard {
             arm,
@@ -260,10 +273,11 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
             called,
         } => {
             said.stating(format_args!(
-                "{} guard {} is always {}",
+                "{} {} is always {}",
                 match arm {
-                    Whose::Own => "its",
-                    Whose::Around { .. } => "in it the",
+                    Whose::Own => "its guard",
+                    Whose::RightSide { own: true, .. } => "its left side",
+                    Whose::Around { .. } | Whose::RightSide { own: false, .. } => "in it the guard",
                 },
                 Code(guard.spelled(spelling)),
                 Code(case.spelled(spelling)),
@@ -284,9 +298,12 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                 Whose::Own => {
                     said.stating(format_args!("its scrutinee is {scrutinee}, never {asked}"))
                 }
-                Whose::Around { .. } => said.stating(format_args!(
-                    "in it the scrutinee {scrutinee} is never {asked}"
-                )),
+                Whose::RightSide { own: true, .. } => {
+                    said.stating(format_args!("its left side is {scrutinee}, never {asked}"))
+                }
+                Whose::Around { .. } | Whose::RightSide { own: false, .. } => said.stating(
+                    format_args!("in it the scrutinee {scrutinee} is never {asked}"),
+                ),
             }
             without_the_arm(said, *arm, called, spelling);
         }
@@ -301,10 +318,10 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
     }
 }
 
-/// What may be written in place of an arm that is never taken: the match without it, or, where its own scrutinee holds what a call computes, `called`, a `let` of that and no match, since a match without the arm is refused there. Nothing of an arm that the guards around it rule out only by contradicting one another, which its own match asks for.
+/// What may be written in place of an arm that is never taken: the match without it, or, where its own scrutinee holds what a call computes, `called`, a `let` of that and no match, since a match without the arm is refused there. Nothing of an arm that the guards around it rule out only by contradicting one another, which its own match asks for, and nothing of the right side of an operator, which is no arm to leave out.
 fn without_the_arm(said: &mut Said, arm: Whose, called: &[Reported], spelling: &Rc<Spelling>) {
     match (arm, called) {
-        (Whose::Around { excuses: false }, _) => {}
+        (Whose::Around { excuses: false } | Whose::RightSide { .. }, _) => {}
         (Whose::Own, []) | (Whose::Around { excuses: true }, _) => {
             said.stating("the arm may be left out")
         }
@@ -583,7 +600,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             unchecked_said(said, checked);
         }
         Conclusion::Recursive(call) => {
-            said.stating("two arms here test a call of a function still being defined");
+            said.stating("two tests here read a call of a function still being defined");
             said.stating(format_args!("it is `{}`", call.spelled(spelling)));
             said.stating("the compiler puts two such tests together only for a parameter");
             said.stating("hand the call to a function, and test its parameter there");
@@ -757,7 +774,7 @@ fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> St
             written,
             case: false,
             ..
-        } => format!("a guard's false arm, `{}`", written.spelled(spelling)),
+        } => format!("a guard that failed, `{}`", written.spelled(spelling)),
         Origin::Key { subject, key, .. } => {
             return keys_said(subject, [key], spelling).concat();
         }
@@ -2737,8 +2754,8 @@ impl Displayed<'_> {
                     supplied(f, watching);
                 }
                 if *under_refinements {
-                    f.stating("the goal sits under match-arm refinements");
-                    f.stating("a solution holding only under them is never committed");
+                    f.stating("what is tested around the goal refines it");
+                    f.stating("a solution holding only under that is never committed");
                 }
             }
             Error::AmbiguousSpines {

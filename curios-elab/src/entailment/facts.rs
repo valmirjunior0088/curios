@@ -851,10 +851,10 @@ impl<'a> Reader<'a> {
                 Some(Opened::Comparison(comparison)) => {
                     return self.comparison(context, &comparison, stated, proof, origin);
                 }
-                Some(Opened::Conjunction(first, second)) => {
-                    let first_stated = held_as(context, &first);
-                    let parts = [(&first, &first_stated), (&second, stated)];
-                    return self.conjunction(context, parts, proof, origin);
+                Some(Opened::Conjunction(halves)) => {
+                    let first_stated = held_as(context, &halves.first);
+                    let states = [&first_stated, stated];
+                    return self.conjunction(context, halves, states, proof, origin);
                 }
                 None => {}
             }
@@ -870,10 +870,10 @@ impl<'a> Reader<'a> {
                     return self.denied(context, sides, proof, origin);
                 }
             }
-            if let Some((first, second)) = conjoined_in(context, decision, &reduced)? {
-                let first_stated = held_as(context, &first);
-                let parts = [(&first, &first_stated), (&second, stated)];
-                return self.conjunction(context, parts, proof, origin);
+            if let Some(halves) = conjoined_in(context, decision, &reduced)? {
+                let first_stated = held_as(context, &halves.first);
+                let states = [&first_stated, stated];
+                return self.conjunction(context, halves, states, proof, origin);
             }
             match &*reduced {
                 Subterm::Intrinsic(Intrinsic::Bool(false)) => {
@@ -951,7 +951,7 @@ impl<'a> Reader<'a> {
             false => conjoined_in(context, written, decision)?,
         };
         match parts {
-            Some((first, second)) => self.read.one_of.push(OneOf {
+            Some(Halves { first, second, .. }) => self.read.one_of.push(OneOf {
                 first,
                 second,
                 holds,
@@ -965,18 +965,38 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The two parts of a conjunction `proof` holds, each stated beside it and proved from the whole ([`conjunct`]).
+    /// The two parts of a conjunction `proof` holds, each beside what states it and proved from the whole ([`conjunct`]), and in turn those its second joins, where each is known to state something by itself ([`Halves::further`]).
     fn conjunction(
         &mut self,
         context: &mut Context,
-        [(first, first_stated), (second, second_stated)]: [(&Term, &Term); 2],
+        mut halves: Halves,
+        [first_stated, second_stated]: [&Term; 2],
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        let first_proof = conjunct(context, [first, second], false, proof.clone());
-        self.decision(context, first, first_stated, first_proof, origin.clone())?;
-        let second_proof = conjunct(context, [first, second], true, proof);
-        self.decision(context, second, second_stated, second_proof, origin)
+        let both = [&halves.first, &halves.second];
+        let first_proof = conjunct(context, both, false, proof.clone());
+        let mut proof = conjunct(context, both, true, proof);
+        self.decision(
+            context,
+            &halves.first,
+            first_stated,
+            first_proof,
+            origin.clone(),
+        )?;
+        while let Some(further) = halves.further(conjoins) {
+            halves = further;
+            let both = [&halves.first, &halves.second];
+            // One the scope holds a fact of states nothing more, and is passed over as it is where a conjunction is opened by its heads ([`reached`]).
+            if decided(context, &halves.first)? != Some(true) {
+                let stated = held_as(context, &halves.first);
+                let first_proof = conjunct(context, both, false, proof.clone());
+                self.decision(context, &halves.first, &stated, first_proof, origin.clone())?;
+            }
+            proof = conjunct(context, both, true, proof);
+        }
+
+        self.decision(context, &halves.second, second_stated, proof, origin)
     }
 
     /// An equation `left = right` at `carrier`, proved by `proof`, as the two bounds it gives.
@@ -1025,16 +1045,20 @@ impl<'a> Reader<'a> {
     fn denied(
         &mut self,
         context: &mut Context,
-        (first, second): (Term, Term),
-        proof: Lowered,
+        mut halves: Halves,
+        mut proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        for (side, at_second) in [(&first, false), (&second, true)] {
-            let proof = disjunct(context, [&first, &second], at_second, proof.clone());
-            self.fails(context, side, proof, origin.clone())?;
+        loop {
+            let both = [&halves.first, &halves.second];
+            let first_proof = disjunct(context, both, false, proof.clone());
+            let second_proof = disjunct(context, both, true, proof);
+            self.fails(context, &halves.first, first_proof, origin.clone())?;
+            match halves.further(disjoins) {
+                Some(further) => (halves, proof) = (further, second_proof),
+                None => return self.fails(context, &halves.second, second_proof, origin),
+            }
         }
-
-        Ok(())
     }
 
     /// What `side` states by failing, which `proof` shows it does: a disjunction, that each of its sides fails, and a comparison as a guard's false arm does.
@@ -1239,10 +1263,10 @@ impl<'a> Reader<'a> {
             None => None,
         };
         match (conjunction, denied) {
-            (Some((first, second)), _) if case => {
+            (Some(halves), _) if case => {
                 let proof = qed(context);
-                let parts = [(&first, &first), (&second, &second)];
-                self.conjunction(context, parts, proof, origin)?;
+                let [first, second] = [halves.first.clone(), halves.second.clone()];
+                self.conjunction(context, halves, [&first, &second], proof, origin)?;
             }
             (_, Some(sides)) => {
                 let proof = qed(context);
@@ -2254,40 +2278,60 @@ pub fn conjuncts(
     statement: &Statement,
     stated_by: StatedBy,
 ) -> Result<Vec<Statement>, Error> {
+    conjuncts_from(context, statement, None, stated_by)
+}
+
+/// [`conjuncts`], `known` being the halves of the conjunction `statement` is, where they are known.
+fn conjuncts_from(
+    context: &mut Context,
+    statement: &Statement,
+    known: Option<Halves>,
+    stated_by: StatedBy,
+) -> Result<Vec<Statement>, Error> {
     if !takes_conjunctions_apart(context) {
         return Ok(Vec::new());
     }
     let conjunction = context.syntax().conjunction;
     let mut found = Vec::new();
-    let mut open = vec![(statement.stated.clone(), statement.proof.clone())];
-    while let Some((stated, proof)) = open.pop() {
-        let decision = match held(context, &stated)? {
-            Some(decision) => decision,
-            None if stated_by == StatedBy::Heads => continue,
+    let mut open = vec![(statement.stated.clone(), statement.proof.clone(), known)];
+    while let Some((stated, proof, known)) = open.pop() {
+        let halves = match known {
+            Some(halves) => halves,
             None => {
-                let reduced = reduce_with(context, &stated)?;
-                let Some(decision) = decision_of(context, &reduced)? else {
+                let decision = match held(context, &stated)? {
+                    Some(decision) => decision,
+                    None if stated_by == StatedBy::Heads => continue,
+                    None => {
+                        let reduced = reduce_with(context, &stated)?;
+                        let Some(decision) = decision_of(context, &reduced)? else {
+                            continue;
+                        };
+                        decision
+                    }
+                };
+                let Some(halves) = conjunction_by(context, &decision, stated_by)? else {
                     continue;
                 };
-                decision
+                halves
             }
         };
-        let Some((first, second)) = conjunction_by(context, &decision, stated_by)? else {
-            continue;
-        };
-        for (lemma, conjunct) in [(conjunction.first, &first), (conjunction.second, &second)] {
+        let parts = [
+            (conjunction.first, &halves.first, None),
+            (conjunction.second, &halves.second, halves.further(conjoins)),
+        ];
+        for (lemma, conjunct, known) in parts {
             let part =
                 holding(context, &stated, conjunct)?.unwrap_or_else(|| held_as(context, conjunct));
             let proof = Lowered::apply(
                 global(lemma),
-                [embed(&first), embed(&second), proof.clone()],
+                [embed(&halves.first), embed(&halves.second), proof.clone()],
             );
             found.push(Statement {
                 stated: part.clone(),
                 proof: proof.clone(),
                 origin: statement.origin.clone(),
             });
-            open.push((part, proof));
+            open.push((part, proof, known));
         }
     }
     Ok(found)
@@ -2345,7 +2389,7 @@ fn conjuncts_of_guard(
                 reached(context, &written)
             })?;
             match standing(context, &written, reached)? {
-                Some(Opened::Conjunction(first, second)) => Some((first, second)),
+                Some(Opened::Conjunction(halves)) => Some(halves),
                 _ => None,
             }
         }
@@ -2360,23 +2404,30 @@ fn conjuncts_of_guard(
             }
         }
     };
-    let Some((first, second)) = stated else {
+    let Some(halves) = stated else {
         return Ok(Vec::new());
     };
     let conjunction = context.syntax().conjunction;
     let mut found = Vec::new();
+    let parts = [
+        (conjunction.first, &halves.first, None),
+        (conjunction.second, &halves.second, halves.further(conjoins)),
+    ];
     // The halves are taken off the guard as it stands: the whole stated again is what the arm's own equation answers.
-    for (lemma, half) in [(conjunction.first, &first), (conjunction.second, &second)] {
+    for (lemma, half, known) in parts {
         let part = Statement {
             stated: held_as(context, half),
-            proof: Lowered::apply(global(lemma), [embed(&first), embed(&second), qed(context)]),
+            proof: Lowered::apply(
+                global(lemma),
+                [embed(&halves.first), embed(&halves.second), qed(context)],
+            ),
             origin: Origin::Guard {
                 written: original.clone().into(),
                 case: true,
                 reduct: written.clone().into(),
             },
         };
-        let further = conjuncts(context, &part, stated_by)?;
+        let further = conjuncts_from(context, &part, known, stated_by)?;
         found.push(part);
         found.extend(further);
     }
@@ -3145,7 +3196,36 @@ enum Opened {
     /// A comparison the fragment reads, over its operands as stated.
     Comparison(Term),
     /// A conjunction, its conjuncts as stated.
-    Conjunction(Term, Term),
+    Conjunction(Halves),
+}
+
+/// The two halves of a conjunction or of a disjunction, as it is stated.
+pub struct Halves {
+    pub first: Term,
+    pub second: Term,
+    /// Whether each condition the second joins, as it is written, states something by itself ([`each_stands`]).
+    pub apart: bool,
+}
+
+impl Halves {
+    /// `first` and `second`, of which nothing has been asked.
+    fn unasked([first, second]: [&Term; 2]) -> Self {
+        Self {
+            first: first.clone(),
+            second: second.clone(),
+            apart: false,
+        }
+    }
+
+    /// What the second joins in turn, as `joins` reads it, where each of its conditions is known to state something by itself: read off it as it is written, with nothing asked again.
+    fn further(&self, joins: fn(&Term) -> Option<[&Term; 2]>) -> Option<Self> {
+        let further = self.apart.then(|| joins(&self.second)).flatten()?;
+
+        Some(Self {
+            apart: true,
+            ..Self::unasked(further)
+        })
+    }
 }
 
 /// What `stated` opens to ([`reached`]), a conjunction only where each operand stands by itself ([`standing`]).
@@ -3162,10 +3242,8 @@ fn standing(
     reached: Option<Opened>,
 ) -> Result<Option<Opened>, Error> {
     match reached {
-        Some(Opened::Conjunction(first, second)) => {
-            let standing = each_stands(context, stated, [&first, &second])?;
-
-            Ok(standing.then_some(Opened::Conjunction(first, second)))
+        Some(Opened::Conjunction(halves)) => {
+            Ok(each_stands(context, stated, halves, conjoins)?.map(Opened::Conjunction))
         }
         reached => Ok(reached),
     }
@@ -3174,15 +3252,15 @@ fn standing(
 /// `stated` opened a layer at a time by its heads alone, as a guard's resolved spelling is, until it is a comparison or a conjunction: `None` where it becomes none of them. What is answered is spelled as the statement spells it, as an arm's key spells a guard: a conjunction's first operand is reduced only to be asked whether the scope decides it.
 fn reached(context: &mut Context, stated: &Term) -> Result<Option<Opened>, Error> {
     let read = open_until(context, stated, |term| match conjoins(term) {
-        Some([first, second]) => Some(Opened::Conjunction(first.clone(), second.clone())),
+        Some(halves) => Some(Opened::Conjunction(Halves::unasked(halves))),
         None => sides(term).map(|_| Opened::Comparison(term.clone())),
     })?;
     match read {
         // The scope decides a match it holds a fact of, and the arm it takes is what is stated.
-        Some(Opened::Conjunction(first, second)) => match decided(context, &first)? {
-            Some(true) => recurse(|| reached(context, &second)),
+        Some(Opened::Conjunction(halves)) => match decided(context, &halves.first)? {
+            Some(true) => recurse(|| reached(context, &halves.second)),
             Some(false) => Ok(None),
-            None => Ok(Some(Opened::Conjunction(first, second))),
+            None => Ok(Some(Opened::Conjunction(halves))),
         },
         read => Ok(read),
     }
@@ -3257,9 +3335,9 @@ fn halves(
     stated: &Term,
     reached: Option<Opened>,
     reduct: &Term,
-) -> Result<Option<(Term, Term)>, Error> {
+) -> Result<Option<Halves>, Error> {
     match standing(context, stated, reached)? {
-        Some(Opened::Conjunction(first, second)) => Ok(Some((first, second))),
+        Some(Opened::Conjunction(halves)) => Ok(Some(halves)),
         _ => conjoined_in(context, stated, reduct),
     }
 }
@@ -3269,29 +3347,54 @@ fn decided(context: &mut Context, decision: &Term) -> Result<Option<bool>, Error
     Ok(reduce_with(context, decision)?.as_bool())
 }
 
-/// Whether each of the operands of what `stated`, a decision that stands, is opened or reduced to, a conjunction or a disjunction, states something by itself: where one does not, nothing is read of the decision, since a proof that names the two would not check, whatever it is of.
+/// `halves`, of the conjunction or the disjunction that `stated`, a decision that stands, is opened or reduced to and `joins` reads, where each of the two states something by itself: where one does not, nothing is read of the decision, since a proof that names the two would not check, whatever it is of.
+///
+/// **A second that joins others is asked a condition at a time**, each by itself, and is not asked again where what it joins is read ([`Halves::further`]): asked whole at each condition of a chain, the last of `n` would be elaborated `n` times. Where one condition does not stand by itself the second is asked whole, since a condition before it may be what it needs.
 ///
 /// The second is an arm, which may need the case it is of ([`stands`]). **The first may need what opening the decision took from it**: opened at `y + z`, a function of `v : Vect(n)` whose arm `cons(k, r)` holds `Eq/refl()` as a proof that `n` is `k + 1` holds one of nothing, no arm solving a sum.
 ///
-/// **So the first is asked only where it is no part of `stated` as that is written.** The first of `a && b && c` is `a && b`, an argument the statement hands on as it stands, and asked again it would be elaborated once at every `&&` after it.
+/// **So the first is asked only where it is no part of `stated` as that is written.** The first of a written `a && b` is, handed on as it stands, and asked again it would be elaborated once more for nothing.
 ///
 /// **And apart from the declaration's budget**, on what a guard may spend the first time it is read: it is asked of each fact in scope, whether or not a proof needs it. One that takes more ([`Context::within_first_allowance`]) is read as one that stands, since only a proof that names it tells, and that proof is checked: a fact's as it is written, and the one that joins a bound's two halves by the certifier alone, the law being handed each half unread ([`applied`](super::applied)).
 fn each_stands(
     context: &mut Context,
     stated: &Term,
-    [first, second]: [&Term; 2],
-) -> Result<bool, Error> {
-    if !stands(context, second)? {
-        return Ok(false);
+    halves: Halves,
+    joins: fn(&Term) -> Option<[&Term; 2]>,
+) -> Result<Option<Halves>, Error> {
+    let Halves { first, second, .. } = &halves;
+    let apart = joins(second).is_some() && stands_apart(context, second, joins)?;
+    if !apart && !stands(context, second)? {
+        return Ok(None);
     }
-    if children(stated).contains(first) {
-        return Ok(true);
+    let first_stands = children(stated).contains(first)
+        || context
+            .within_first_allowance(first, |context| stands(context, first))?
+            .unwrap_or(true);
+
+    Ok(first_stands.then_some(Halves { apart, ..halves }))
+}
+
+/// Whether each condition `decision` joins by what `joins` reads, as it is written, stands by itself ([`stands`]). The last is asked first, being the one that may need any of the others.
+fn stands_apart(
+    context: &mut Context,
+    decision: &Term,
+    joins: fn(&Term) -> Option<[&Term; 2]>,
+) -> Result<bool, Error> {
+    let mut conditions = Vec::new();
+    let mut rest = decision;
+    while let Some([condition, further]) = joins(rest) {
+        conditions.push(condition);
+        rest = further;
+    }
+    conditions.push(rest);
+    for condition in conditions.into_iter().rev() {
+        if !stands(context, condition)? {
+            return Ok(false);
+        }
     }
 
-    match context.within_first_allowance(first, |context| stands(context, first))? {
-        Some(answered) => Ok(answered),
-        None => Ok(true),
-    }
+    Ok(true)
 }
 
 /// Whether the arm `decision` stands outside its match: an arm is elaborated knowing the case it is of, and one that needs it, as `match i < n | true => List/get(xs, i) == x | false => false end` does, states nothing outside it.
@@ -3305,14 +3408,14 @@ fn stands(context: &mut Context, decision: &Term) -> Result<bool, Error> {
 }
 
 /// The two operands of the conjunction `term` is, `match a | true => b | false => false end`: what `a && b` unfolds to, whatever declares it.
-fn conjoins(term: &Term) -> Option<[&Term; 2]> {
+pub fn conjoins(term: &Term) -> Option<[&Term; 2]> {
     let (head, [at_false, at_true]) = arms(term)?;
 
     (at_false.as_bool() == Some(false)).then_some([head, at_true])
 }
 
 /// The two operands of the disjunction `term` is, `match a | true => true | false => b end`: what `a || b` unfolds to, whatever declares it.
-fn disjoins(term: &Term) -> Option<[&Term; 2]> {
+pub fn disjoins(term: &Term) -> Option<[&Term; 2]> {
     let (head, [at_false, at_true]) = arms(term)?;
 
     (at_true.as_bool() == Some(true)).then_some([head, at_false])
@@ -3827,12 +3930,11 @@ fn conjoined_in(
     context: &mut Context,
     stated: &Term,
     reduced: &Term,
-) -> Result<Option<(Term, Term)>, Error> {
-    let Some([first, second]) = conjoins(reduced) else {
-        return Ok(None);
-    };
-
-    Ok(each_stands(context, stated, [first, second])?.then(|| (first.clone(), second.clone())))
+) -> Result<Option<Halves>, Error> {
+    match conjoins(reduced) {
+        Some(halves) => each_stands(context, stated, Halves::unasked(halves), conjoins),
+        None => Ok(None),
+    }
 }
 
 /// What a statement is, opened by its heads.
@@ -3911,16 +4013,15 @@ fn disjoined_in(
     context: &mut Context,
     stated: &Term,
     reduced: &Term,
-) -> Result<Option<(Term, Term)>, Error> {
-    let Some([first, second]) = disjoins(reduced) else {
-        return Ok(None);
-    };
-
-    Ok(each_stands(context, stated, [first, second])?.then(|| (first.clone(), second.clone())))
+) -> Result<Option<Halves>, Error> {
+    match disjoins(reduced) {
+        Some(halves) => each_stands(context, stated, Halves::unasked(halves), disjoins),
+        None => Ok(None),
+    }
 }
 
 /// The two conjuncts of `decision`, where it is a conjunction: as its spelling states them where opening its heads reaches one, and as its reduct does otherwise, as a `Bool` function unfolding to one is.
-pub fn conjunction(context: &mut Context, decision: &Term) -> Result<Option<(Term, Term)>, Error> {
+pub fn conjunction(context: &mut Context, decision: &Term) -> Result<Option<Halves>, Error> {
     conjunction_by(context, decision, StatedBy::Reduct)
 }
 
@@ -3938,9 +4039,9 @@ fn conjunction_by(
     context: &mut Context,
     decision: &Term,
     stated_by: StatedBy,
-) -> Result<Option<(Term, Term)>, Error> {
-    if let Some(Opened::Conjunction(first, second)) = opened(context, decision)? {
-        return Ok(Some((first, second)));
+) -> Result<Option<Halves>, Error> {
+    if let Some(Opened::Conjunction(halves)) = opened(context, decision)? {
+        return Ok(Some(halves));
     }
     if stated_by == StatedBy::Heads {
         return Ok(None);
@@ -3979,25 +4080,36 @@ impl Disjunction {
 
 /// `decision` as the tree of its sides, where it is a disjunction: opened by its heads to a `||` and otherwise read reduced, as [`conjunction`] reads a conjunction, each side read the same way in turn.
 pub fn disjunction(context: &mut Context, decision: &Term) -> Result<Option<Disjunction>, Error> {
-    let read = |term: &Term| disjoins(term).map(|[left, right]| (left.clone(), right.clone()));
+    let read = |term: &Term| disjoins(term).map(Halves::unasked);
     // Its reduct is asked first: a match the scope decides is no disjunction, whatever its heads open to. It is read as failing, which is how a bound that is one is proved.
     let Some(reduct) = read(&read_as(context, decision, false)?) else {
         return Ok(None);
     };
-    let (left, right) = open_until(context, decision, read)?.unwrap_or(reduct);
-    if !each_stands(context, decision, [&left, &right])? {
+    let halves = open_until(context, decision, read)?.unwrap_or(reduct);
+    let Some(halves) = each_stands(context, decision, halves, disjoins)? else {
         return Ok(None);
-    }
+    };
     Ok(Some(Disjunction {
         stated: decision.clone(),
-        parts: either(context, left, right)?,
+        parts: either(context, halves)?,
     }))
 }
 
-/// `left || right`, each side read.
-fn either(context: &mut Context, left: Term, right: Term) -> Result<Parts, Error> {
-    let left = recurse(|| side(context, left))?;
-    let right = recurse(|| side(context, right))?;
+/// `left || right`, each side read, and the right by what it joins in turn, where that is known ([`Halves::further`]) and the scope does not decide it.
+fn either(context: &mut Context, halves: Halves) -> Result<Parts, Error> {
+    let known = match halves.further(disjoins) {
+        Some(further) if decided(context, &halves.second)?.is_none() => Some(further),
+        _ => None,
+    };
+    let Halves { first, second, .. } = halves;
+    let left = recurse(|| side(context, first))?;
+    let right = match known {
+        Some(halves) => Disjunction {
+            stated: second,
+            parts: recurse(|| either(context, halves))?,
+        },
+        None => recurse(|| side(context, second))?,
+    };
     Ok(Parts::Or(Box::new([left, right])))
 }
 

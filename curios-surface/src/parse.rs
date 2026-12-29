@@ -16,7 +16,7 @@ use match_expr::*;
 
 mod expr;
 use expr::*;
-pub use expr::{DECLARATION_HEADS, op_precedence, parse_body, parse_term};
+pub use expr::{DECLARATION_HEADS, nests_right, op_precedence, parse_body, parse_term};
 
 mod top_level;
 use top_level::*;

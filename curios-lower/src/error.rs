@@ -1,5 +1,5 @@
 use {
-    curios_common::{Report, Said, Span},
+    curios_common::{InfixOp, Report, Said, Span},
     curios_surface::ModuleError,
     std::fmt,
 };
@@ -97,6 +97,11 @@ pub enum Error {
     },
     /// A `!` in a match's guard. A guard decides which arm is taken, so it holds no action: one is bound inside the arm that tests it.
     GuardHoldsAction,
+    /// A `!` in the second operand of `op`, which at `Bool` is read only where the first does not come out as `settles` ([`InfixOp::settled_by`]). An action runs ahead of what it stands in, so one there would run whatever the first came out as. It is refused at every type, since where an action stands is settled here, before any type is known.
+    OperandHoldsAction {
+        op: InfixOp,
+        settles: bool,
+    },
     /// A module that was not found, or whose file was not read ([`ModuleError`]).
     Module(ModuleError),
     Located {
@@ -384,6 +389,25 @@ impl Error {
                 f.stating("a guard decides which arm is taken and holds no `!`");
                 f.stating("bind the action inside the arm, and test there what it answers");
                 f.stating("write `| p => let held = action!; match | held => … | _ => … end`");
+            }
+            Error::OperandHoldsAction { op, settles } => {
+                let op = op.symbol();
+                f.text(format_args!("action after `{op}`"));
+                f.stating(format_args!("the right side of `{op}` holds no `!`"));
+                f.stating(format_args!(
+                    "at `Bool` it runs only where its left side is `{}`",
+                    !settles
+                ));
+                f.stating("to run the action only then, write a `match` on the left side");
+                f.stating(match settles {
+                    false => {
+                        "its arms are `| true => let held = action!; …` and `| false => Monad/pure(false)`"
+                    }
+                    true => {
+                        "its arms are `| true => Monad/pure(true)` and `| false => let held = action!; …`"
+                    }
+                });
+                f.stating("to run it always, bind it ahead: `let held = action!;`");
             }
             Error::Module(error) => error.say(f),
             Error::Located { error, .. } => error.say(f),

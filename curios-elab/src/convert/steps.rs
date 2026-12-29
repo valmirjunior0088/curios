@@ -9,14 +9,14 @@ use {
         Binders, Convert, Outcome, Pairs, Problem, Relation, apply_param_types, argument_by,
         argument_converts, asked_once, refused_before,
     },
-    crate::{Context, Conversion, Met, applied_head, reduce_forced, stepped},
+    crate::{Context, Conversion, Met, applied_head, conjoins, disjoins, reduce_forced, stepped},
     curios_analysis::{
         By, Obligation, WeakHeadHost, member_named, step_let, two_literals, written_congruence,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Cost, Instance, Inward, Match, MetavarOrigin, Proj, ReduceError, Reducer, Subterm,
-        Term, instantiate_universes,
+        Apply, Build, Cost, Instance, Intrinsic, Inward, Match, MetavarOrigin, Proj, ReduceError,
+        Reducer, Subterm, Term, instantiate_universes,
     },
     std::mem,
 };
@@ -234,7 +234,7 @@ fn at_steps<'t>(
         .filter_map(move |(down, this)| Some((this, those.get(steps - down)?)))
 }
 
-/// What two forms agree on where they are calls of one head, compared along the whole of their path, or one operation as it is written ([`written_congruence`]). [`Arguments::Differ`] where they are neither, and where the question has asked the two before and they did not agree ([`asked_once`]): a form is met again under each call it stands in.
+/// What two forms agree on where they are calls of one head, compared along the whole of their path, or one operation as it is written ([`written_congruence`], and [`connected`] of `&&` and `||`). [`Arguments::Differ`] where they are neither, and where the question has asked the two before and they did not agree ([`asked_once`]): a form is met again under each call it stands in.
 fn forms_agree(
     context: &mut Context,
     binders: &Binders,
@@ -245,6 +245,12 @@ fn forms_agree(
     let operands = match (&**this, &**that) {
         (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
             let Some(operands) = written_congruence(this, that) else {
+                return Ok(Arguments::Differ);
+            };
+            Some(operands)
+        }
+        (Subterm::Match(_), Subterm::Match(_)) => {
+            let Some(operands) = connected(this, that) else {
                 return Ok(Arguments::Differ);
             };
             Some(operands)
@@ -284,6 +290,24 @@ fn forms_agree(
     )?;
 
     Ok(arguments)
+}
+
+/// The operands of two terms that are both `&&`, or both `||`, each the match it is on its first operand: the first beside the first and the second beside the second. `None` of any other pair.
+fn connected(this: &Term, that: &Term) -> Option<Vec<Obligation>> {
+    let both = |joins: fn(&Term) -> Option<[&Term; 2]>| Some((joins(this)?, joins(that)?));
+    let (these, those) = both(conjoins).or_else(|| both(disjoins))?;
+
+    Some(
+        these
+            .into_iter()
+            .zip(those)
+            .map(|(this, that)| Obligation {
+                by: By::Type(Term::intrinsic(Intrinsic::BoolType)),
+                this: this.clone(),
+                that: that.clone(),
+            })
+            .collect(),
+    )
 }
 
 /// Whether `call` applies a definition's name, and no field of what one answers.
@@ -347,7 +371,7 @@ fn path_agrees(
     parts.agree(context, binders, pairs)
 }
 
-/// The forms `term` passes through as the call at its head is unfolded, the outermost first: each call, and last the operation its unfolding comes to, before any rule rewrites it. They end at a recursive member's call, which is compared as one, since a run of it passes through states nobody wrote; at a type former, whose node keeps its arguments; and where nothing is left to unfold.
+/// The forms `term` passes through as the call at its head is unfolded, the outermost first: each call, and last the operation its unfolding comes to, before any rule rewrites it, `&&` and `||` among them, which are a match. They end at a recursive member's call, which is compared as one, since a run of it passes through states nobody wrote; at a type former, whose node keeps its arguments; and where nothing is left to unfold.
 fn unfolded_forms(context: &mut Context, term: &Term) -> Result<Vec<Term>, ReduceError> {
     let mut forms = Vec::new();
     let mut term = opened(context, term.clone())?;
@@ -356,6 +380,10 @@ fn unfolded_forms(context: &mut Context, term: &Term) -> Result<Vec<Term>, Reduc
             if !intrinsic.is_type_former() {
                 forms.push(term);
             }
+            return Ok(forms);
+        }
+        if conjoins(&term).is_some() || disjoins(&term).is_some() {
+            forms.push(term);
             return Ok(forms);
         }
         let called = match term.called() {
@@ -474,6 +502,8 @@ fn opened(context: &mut Context, mut term: Term) -> Result<Term, ReduceError> {
         };
         match stepped(&read) {
             Some(next) => term = next,
+            // A match that takes no arm is handed back as it is written and not with its scrutinee reduced: what a form's operands solve is what the program wrote.
+            None if matches!(&*read, Subterm::Match(_)) => return Ok(term),
             None => return Ok(read),
         }
     }

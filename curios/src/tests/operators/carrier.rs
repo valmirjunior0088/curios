@@ -264,6 +264,222 @@ fn an_operator_of_bool_is_the_match_a_program_writes() {
     assert!(refused.contains("differ"), "{refused}");
 }
 
+/// What stands after `&&` is read where what stands before it holds, and after `||` where it fails, so a bound there is proved by the left side. With the two swapped nothing has said that the place is inside.
+#[test]
+fn the_right_side_of_a_connective_knows_what_its_left_came_to() {
+    let program = |decided: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, List, Nat}
+            def at(xs: List(Nat), i: Nat) -> Bool => ${decided};
+            /std/print(Bool/to_str(at([1, 3], 1)))
+            "#,
+            decided
+        )
+    };
+
+    for (decided, printed) in [
+        (
+            "i < List/length(xs) && List/get(xs, i) == 3",
+            b"true".as_slice(),
+        ),
+        ("List/length(xs) <= i || List/get(xs, i) == 1", b"false"),
+    ] {
+        assert_eq!(run(&program(decided)), printed, "{decided}");
+    }
+    for swapped in [
+        "List/get(xs, i) == 3 && i < List/length(xs)",
+        "List/get(xs, i) == 1 || List/length(xs) <= i",
+    ] {
+        let refused = error(&program(swapped));
+        assert!(
+            refused.contains("undischarged bound"),
+            "{swapped}: {refused}"
+        );
+    }
+}
+
+/// The right side runs only where the left leaves the answer open. `spin` ends for no number, and overflows the stack where it is run.
+#[test]
+fn the_right_side_of_a_connective_runs_only_where_the_left_leaves_it_open() {
+    assert_eq!(
+        run(r#"
+            use /std/{Bool, List, Nat, Proc, Str}
+            def spin(n: Nat) -> Bool => Bool/not(spin(n + 1));
+            def both(n: Nat) -> Bool => n < 10 && spin(n);
+            def either(n: Nat) -> Bool => 10 <= n || spin(n);
+            def entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!) + 20;
+                /std/print(Str/join([Bool/to_str(both(n)), Bool/to_str(either(n))], " "));
+            entry()
+        "#),
+        b"false true"
+    );
+}
+
+/// A connective is the match on its left side wherever it stands. The second `x` of `x && x && y` is read where `x` holds and is matched all the same, so what follows it is the `x && y` a lemma is handed where nothing is known of `x`.
+#[test]
+fn a_connective_under_its_own_condition_is_the_match_all_the_same() {
+    let program = |rest: &str| {
+        fill!(
+            r#"
+            use /std/{Bool}
+            use /std/Bool/{Holds}
+            def rest(x: Bool, y: Bool, h: Holds(x && x && y)) -> Holds(${rest}) => Bool/and/second(x, ${rest}, h);
+            /std/print("held")
+            "#,
+            rest
+        )
+    };
+
+    assert_eq!(run(&program("x && y")), b"held");
+    let refused = error(&program("y && x"));
+    assert!(refused.contains("type mismatch"), "{refused}");
+}
+
+/// What a lemma's hidden arguments are is read off the condition it is handed, the left side from the left and the right from the right, as a call's operands are. So a lemma that answers the right side is taken twice of a condition that joins three.
+#[test]
+fn a_lemmas_hidden_sides_are_read_off_the_condition_it_is_handed() {
+    let program = |third: &str| {
+        fill!(
+            r#"
+            use /std/{Bool}
+            use /std/Bool/{Holds}
+            def after(@a: Bool, @b: Bool, h: Holds(a && b)) -> Holds(b) => Bool/and/second(a, b, h);
+            def third(x: Bool, y: Bool, z: Bool, h: Holds(x && y && z)) -> Holds(${third}) => after(after(h));
+            /std/print("held")
+            "#,
+            third
+        )
+    };
+
+    assert_eq!(run(&program("z")), b"held");
+    let refused = error(&program("y"));
+    assert!(refused.contains("undecided conversion"), "{refused}");
+}
+
+/// A guard whose right side needs its left tells its arm both, as the two written as guards do. What neither says is refused under each alike.
+#[test]
+fn a_guard_whose_right_side_needs_its_left_tells_its_arm_both() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, List, Nat}
+            def at(xs: List(Nat), i: Nat) -> Nat => ${body};
+            /std/print(Nat/to_str(at([1, 3], 1)))
+            "#,
+            body
+        )
+    };
+
+    for guards in [
+        "i < List/length(xs) && List/get(xs, i) == 3",
+        "i < List/length(xs), List/get(xs, i) == 3",
+    ] {
+        let read = |at: &str| {
+            program(&fill!(
+                "match | ${guards} => List/get(xs, ${at}) | _ => 0 end",
+                guards,
+                at
+            ))
+        };
+
+        assert_eq!(run(&read("i")), b"3", "{guards}");
+        let refused = error(&read("i + 1"));
+        assert!(
+            refused.contains("undischarged bound"),
+            "{guards}: {refused}"
+        );
+    }
+}
+
+/// A refusal inside a connective is told in its reader's words: the left side is a guard, one that failed under `||`, and a term that holds the match is written with the operator.
+#[test]
+fn a_refusal_inside_a_connective_is_told_by_the_operator() {
+    let refused = |declared: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Bool, Eq, List, Nat}
+            ${declared}
+            /std/print("")
+            "#,
+            declared
+        ))
+    };
+
+    for (declared, guard) in [
+        (
+            "def at(xs: List(Nat), i: Nat) -> Bool => i < 3 && List/get(xs, i) == 3;",
+            "a guard, `i < 3`",
+        ),
+        (
+            "def at(xs: List(Nat), i: Nat) -> Bool => 3 <= i || List/get(xs, i) == 3;",
+            "a guard that failed, `3 <= i`",
+        ),
+    ] {
+        let report = refused(declared);
+        assert!(
+            report.contains("undischarged bound") && report.contains(guard),
+            "{declared}: {report}"
+        );
+    }
+
+    let report = refused("def at(x: Nat) -> Eq()(x != 0 && 1 < 10 / x, true) => Eq/refl();");
+    assert!(
+        report.contains("x != 0 && 1 < 10 / x") && !report.contains("| true"),
+        "{report}"
+    );
+}
+
+/// A right side its left never lets be read is told as that, with what the left side always is, and as no arm, which its reader wrote none of. Under a left side that may come out either way nothing is said of it.
+#[test]
+fn a_right_side_never_read_is_told_by_the_operator() {
+    let refused = |decided: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Bool, Nat}
+            use /std/Bool/{Holds}
+            def on: Bool = true;
+            def off: Bool = false;
+            def never(n: Nat, @_: Holds(off)) -> Bool => n == 0;
+            def told(n: Nat, b: Bool) -> Bool => ${decided};
+            /std/print("")
+            "#,
+            decided
+        ))
+    };
+
+    for (decided, said) in [
+        (
+            "off && never(n)",
+            "the right side of `&&` is never read\n│  its left side `off` is always `false`",
+        ),
+        (
+            "on || never(n)",
+            "the right side of `||` is never read\n│  its left side `on` is always `true`",
+        ),
+        (
+            "false && never(n)",
+            "the right side of `&&` is never read\n│  its left side is `false`, never `true`",
+        ),
+    ] {
+        let report = refused(decided);
+        assert!(
+            report.contains("undischarged bound")
+                && report.contains(said)
+                && !report.contains("this arm")
+                && !report.contains("may be left out"),
+            "{decided}: {report}"
+        );
+    }
+
+    let read = refused("b && never(n)");
+    assert!(
+        read.contains("undischarged bound") && !read.contains("never read"),
+        "{read}"
+    );
+}
+
 #[test]
 fn infix_not_equal_on_bool_is_the_negation_of_its_equality() {
     // `bool_ != bool_` is the negation of `Eql(Bool)`'s `eql`, as `!=` is at every carrier: `xor(true == false, true)`, which is `true`.

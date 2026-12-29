@@ -454,7 +454,7 @@ fn a_report_over_a_nest_of_redexes_grows_by_its_levels() {
     }
 }
 
-// `&&`, `||` and `!=` are functions of `/std`, and a term reduced past one is the match it unfolds to: a report writes the match by the operator, a program's own among them, and as a match where its arm needs the case it is of, which the operator's operand would not have.
+// `&&` and `||` are each a match on their left side, and `!=` a function of `/std` that unfolds to one: a report writes the match by the operator, a program's own among them, and one whose arm needs the case it is of too, which the operator's right side has.
 #[test]
 fn a_report_writes_a_match_by_the_operator_that_unfolds_to_it() {
     for (decision, written) in [
@@ -463,7 +463,7 @@ fn a_report_writes_a_match_by_the_operator_that_unfolds_to_it() {
         ("match n == 0 | true => false | false => true end", "n != 0"),
         (
             "match n < List/length(xs) | true => List/get(xs, n) == 0 | false => false end",
-            "match n < List/length(xs) | true => List/get(xs, n) == 0 | false => false end",
+            "n < List/length(xs) && List/get(xs, n) == 0",
         ),
     ] {
         let report = error(&fill!(
@@ -482,7 +482,7 @@ fn a_report_writes_a_match_by_the_operator_that_unfolds_to_it() {
     }
 }
 
-// A comparison goes on through the match an operator unfolds to, which a report writes by the operator, so two conditions that differ in one operand are told by that operand, however deep a predicate that recurses through the operator holds it.
+// A comparison goes on through the match an operator unfolds to, which a report writes by the operator, so two conditions that differ in one operand are told by that operand. A predicate that recurses through the operator is told by its calls at the step after the one written, where a comparison that meets the pair again stops.
 #[test]
 fn a_report_names_the_operand_two_conditions_part_at() {
     for (left, right, parted) in [
@@ -497,7 +497,7 @@ fn a_report_names_the_operand_two_conditions_part_at() {
         (
             "every([1, 2, 3, b], p)",
             "every([1, 2, 3, c], p)",
-            "`b` and `c` differ, with `every` unfolded",
+            "`every([2, 3, b], p)` and `every([2, 3, c], p)` differ, with `every` unfolded",
         ),
     ] {
         let report = error(&fill!(

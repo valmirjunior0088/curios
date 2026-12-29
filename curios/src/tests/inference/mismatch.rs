@@ -160,6 +160,13 @@ fn a_mismatch_names_the_one_function_that_makes_the_type_due() {
             "/std/Json/str",
             "/std/Json",
         ),
+        (
+            "/std/Str",
+            r#""https://a.example/next""#,
+            "/std/http/Url",
+            "/std/http/Url/of_str",
+            "/std/http/Url",
+        ),
     ] {
         let report = error(&handed(held, given, due));
         assert!(
@@ -217,16 +224,20 @@ fn a_numeral_the_one_function_refuses_is_told_of_nothing() {
     assert!(!report.contains("makes it a"), "{report}");
 }
 
-/// A function whose claim about the value takes more than a report may spend is not known to take it or to refuse it, so nothing is named, and the one that would answer a `Result` of a text that is plainly a URL least of all.
+/// A function whose claim about the value takes more than a report may spend is not known to take it or to refuse it, so nothing is named; one whose claim is soon computed is.
 #[test]
 fn a_mismatch_whose_search_ran_out_names_nothing() {
-    let report = error(&handed(
-        "/std/Str",
-        r#""https://a.example/next""#,
-        "/std/http/Url",
-    ));
-    assert!(report.contains("type mismatch"), "{report}");
-    assert!(!report.contains("makes it a"), "{report}");
+    for (steps, named) in [("3", true), ("100000000", false)] {
+        let report = error(&declaring(&fill!(
+            r#"struct Percent: Type { part: Nat }
+        def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        def of(part: Nat, @most: Holds(slow(${steps}) <= part)) -> Percent => Percent { part };
+        def done: Percent = 80;"#,
+            steps
+        )));
+        assert!(report.contains("type mismatch"), "{report}");
+        assert_eq!(report.contains("`of` makes it a"), named, "{report}");
+    }
 }
 
 /// Nothing is named where the reader has several to choose among, none for a question the module of the type held answers of its values, which no function there takes back, none that makes a value of any type at all, as `Parse/fail` does of a text, and none whose bound the value leaves open, as `Status/of` does of a number nothing is known of.

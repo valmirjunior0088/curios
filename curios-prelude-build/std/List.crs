@@ -111,10 +111,7 @@ pub def find_index(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(Nat/Below(
 
 --- Whether `pred` accepts some element.
 pub def any(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
-    match l
-    | [] => false
-    | [h, ..t] => match pred(h) | true => true | false => any(t, pred) end
-    end;
+    match l | [] => false | [h, ..t] => pred(h) || any(t, pred) end;
 
 --- Whether an element is `==` to `x`.
 pub def contains(@T: Type, use Eql(T), l: List(T), x: T) -> Bool =>

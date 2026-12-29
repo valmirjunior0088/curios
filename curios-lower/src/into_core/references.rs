@@ -150,7 +150,7 @@ pub fn node_reference_names(
 
 /// The names a derived witness body will reference once elaboration writes it — the vocabulary of the derivation registered for the concept its signature names, which the `Derive` transient stands for without spelling. References, as the written body's `Var`s would be: a renderer, a concept whose method the body calls or a piece of the string machinery that only a derived witness applies is used. Restricted to the signature's concept so one derivation's names never count for the other's rows, and empty for an item that derives nothing.
 ///
-/// **Every name a body *writes*, and nothing it merely dispatches through.** A concept reached by infix operator is not here and must not be: `&&` in the equality body is rebuilt by `elaborate_infix` as a projection off a resolved witness, so it names no global at all.
+/// **Every name a body *writes*, and nothing it merely dispatches through.** A concept reached by infix operator is not here and must not be: `==` in the equality body is rebuilt by `elaborate_infix` as a projection off a resolved witness, and `&&` as a match, so neither names a global at all.
 fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_core::Global> {
     let mut vocabulary = Vec::new();
     for def in item.defs().iter().filter(|def| def.body.has_derive()) {

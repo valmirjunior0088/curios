@@ -306,7 +306,7 @@ fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
     );
 }
 
-/// Two recursions that conjoin one decision as often, one a step at a time and one two, are one at a number both take apart, whatever joins their conjuncts: a pair met again past an arm of each is unfolded again, the operator and a program's own function alike. At two numbers, and at a variable, which neither takes apart, they stay two.
+/// Two recursions that conjoin one decision as often, one a step at a time and one two, are one at a number both take apart, where a function's call joins their conjuncts, the library's and a program's own alike: a pair met again past an arm of each is unfolded again. At two numbers, and at a variable, which neither takes apart, they stay two.
 #[test]
 fn two_recursions_of_two_strides_are_one_where_both_take_their_number_apart() {
     let program = |joined: fn(&str, &str) -> String, claim: &str| {
@@ -334,7 +334,7 @@ fn two_recursions_of_two_strides_are_one_where_both_take_their_number_apart() {
     };
 
     for joined in [
-        (|a, b| format!("{a} && {b}")) as fn(&str, &str) -> String,
+        (|a, b| format!("Bool/and({a}, {b})")) as fn(&str, &str) -> String,
         |a, b| format!("both({a}, {b})"),
     ] {
         assert_eq!(typecheck(&program(joined, "one(4, q), two(4, q)")), Ok(()));

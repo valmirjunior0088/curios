@@ -187,7 +187,7 @@ fn a_bound_the_budget_ends_names_the_matched_value_that_spent_it() {
             ),
         )
     };
-    let named = "│  `slow(100000000) + x`, matched around it, was still being computed\n│  move what does not need that match above it\n";
+    let named = "│  `slow(100000000) + x`, tested around it, was still being computed\n│  move what does not need that test above it\n";
 
     let refused = within(
         r#"
@@ -215,7 +215,7 @@ fn a_bound_the_budget_ends_names_the_matched_value_that_spent_it() {
     let alone = within("def told: Eq()(slow(100000000), 0) = Eq/refl();")
         .expect_err("the side is longer than the budget");
     assert!(
-        alone.contains("budget spent") && !alone.contains("matched around it"),
+        alone.contains("budget spent") && !alone.contains("tested around it"),
         "{alone}"
     );
 }

@@ -5,7 +5,7 @@ use {
     super::{Context, Found, SortSite},
     crate::{AppliedToNames, Error},
     curios_abi::WireSignature,
-    curios_common::{Plicity, Qualifier, Span, recurse},
+    curios_common::{InfixOp, Plicity, Qualifier, Span, recurse},
     curios_core::{Build, Shaped},
     curios_num::Binary,
     curios_surface::{
@@ -34,6 +34,25 @@ pub type PlacedBinder = (curios_core::Free, WrittenPlace);
 ///
 /// Minted once, where the binder is introduced, and reused everywhere that binder is in scope — a progressively-extended parameter list re-enters the same identities rather than re-minting them, or an earlier domain and the body would disagree about which binder a name meant.
 pub type Binder = (Option<String>, curios_core::Free);
+
+/// A term read only where another comes out one way, where a `!` is refused: its action would run ahead of the term, whichever way that came out.
+#[derive(Debug, Clone, Copy)]
+enum Conditional {
+    /// A match's guard ([`Error::GuardHoldsAction`]).
+    Guard,
+    /// The second operand of `op`, which its first settles by coming out as `settles` ([`Error::OperandHoldsAction`]).
+    After { op: InfixOp, settles: bool },
+}
+
+impl Conditional {
+    /// What refuses a `!` in it.
+    fn refusal(self) -> Error {
+        match self {
+            Conditional::Guard => Error::GuardHoldsAction,
+            Conditional::After { op, settles } => Error::OperandHoldsAction { op, settles },
+        }
+    }
+}
 
 /// What a name in lexical scope stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -205,8 +224,8 @@ pub struct Lowerer<'a, 'b> {
     missed: RefCell<Vec<(String, curios_core::Free)>>,
     /// Whether a written `?` was lowered: a declaration holding one is exempt, its binders being the goal's scope.
     saw_goal: Cell<bool>,
-    /// Whether the term in hand is a guard's, where a `!` is refused ([`Error::GuardHoldsAction`]); a lambda inside it lowers its body as a region of its own and clears it.
-    guarding: Cell<bool>,
+    /// The innermost term around the one in hand that holds no `!`; a lambda inside it lowers its body as a region of its own and clears it.
+    conditional: Cell<Option<Conditional>>,
     /// Whether the pattern in hand is one of several alternatives of an arm ([`Self::alternative`]).
     alternating: Cell<bool>,
     /// Where each name stands that is the whole entry of a structure pattern's field ([`Self::pattern_label`]).
@@ -322,7 +341,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             used: RefCell::new(HashSet::new()),
             missed: RefCell::new(Vec::new()),
             saw_goal: Cell::new(false),
-            guarding: Cell::new(false),
+            conditional: Cell::new(None),
             alternating: Cell::new(false),
             fields: RefCell::new(HashSet::new()),
             renamings: RefCell::new(HashMap::new()),
@@ -746,18 +765,27 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         binders: &[Binder],
         body: &Term,
     ) -> Result<Lowered, Error> {
-        let guarding = self.guarding.replace(false);
+        let conditional = self.conditional.replace(None);
         let body = self.bound(binders, || self.region(body));
-        self.guarding.set(guarding);
+        self.conditional.set(conditional);
         let (params, body) = self.lower_func_params(params, binders, body?)?;
         Ok(Lowered::func_marked(params, body))
     }
 
-    /// What `lower` answers of a guard's term, where a `!` is refused: the flag set while it lowers and put back after it, whatever it answers.
+    /// What `lower` answers of a guard's term, where a `!` is refused.
     pub fn guard<T>(&self, lower: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
-        let guarding = self.guarding.replace(true);
+        self.read_where(Conditional::Guard, lower)
+    }
+
+    /// What `lower` answers of the term `conditional` is, where a `!` is refused: that set while it lowers and put back after it, whatever it answers.
+    fn read_where<T>(
+        &self,
+        conditional: Conditional,
+        lower: impl FnOnce() -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let around = self.conditional.replace(Some(conditional));
         let lowered = lower();
-        self.guarding.set(guarding);
+        self.conditional.set(around);
         lowered
     }
 
@@ -1233,10 +1261,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     fn collect_spine(&self, term: &Term, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         Ok(match term.as_subterm() {
             Subterm::Bang(action) => {
-                if self.guarding.get() {
+                if let Some(conditional) = self.conditional.get() {
+                    let refusal = conditional.refusal();
                     return Err(match term.span() {
-                        Some(span) => Error::GuardHoldsAction.at(span.clone()),
-                        None => Error::GuardHoldsAction,
+                        Some(span) => refusal.at(span.clone()),
+                        None => refusal,
                     });
                 }
                 // The action is itself desugared first, so its inner bangs evaluate before this one (left-to-right).
@@ -1311,12 +1340,19 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
                 self.struct_literal(lit, term.span(), head, spread, entries)?
             }
-            // An infix operator's operands hoist their bangs into this region, exactly like an application's arguments.
-            Subterm::Infix(infix) => Lowered::infix(
-                infix.op,
-                self.collect(&infix.left, binds)?,
-                self.collect(&infix.right, binds)?,
-            ),
+            // An infix operator's operands hoist their bangs into this region, exactly like an application's arguments, save a second operand its first may settle the operator ahead of, which holds none.
+            Subterm::Infix(infix) => {
+                let op = infix.op;
+                let left = self.collect(&infix.left, binds)?;
+                let right = match op.settled_by() {
+                    Some(settles) => self.read_where(Conditional::After { op, settles }, || {
+                        self.collect(&infix.right, binds)
+                    })?,
+                    None => self.collect(&infix.right, binds)?,
+                };
+
+                Lowered::infix(op, left, right)
+            }
             // An `List` literal's elements and spread operands hoist their bangs into this region, like an application's arguments.
             Subterm::Literal(Literal::List(entries)) => Lowered::intrinsic(
                 self.lower_list_literal(term.span(), entries, |term| self.collect(term, binds))?,

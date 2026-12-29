@@ -27,7 +27,7 @@ use {
         stuck_on_metavar, subsume_outcome, undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, wholly_pinned},
-    curios_common::Plicity,
+    curios_common::{InfixOp, Plicity},
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
         InductArm, InductDecl, InductType, Instance, Intrinsic, IntrinsicHead, Keys, Layer, Many,
@@ -2024,6 +2024,43 @@ impl BoolSplit {
 
         (rebuilt, result_type)
     }
+}
+
+/// `op`, `&&` or `||`, at `Bool`: the match on `head`, the first operand, that answers `settles` where `head` comes out as that and `rest`, the second operand, where it does not. `rest` is read in that arm, so it knows what `head` came out as.
+///
+/// **It is the match whatever is known of `head`.** A match a program writes is its arm where its scrutinee is known ([`Known`]). Were this one so, the second `x` of `x && x && y`, read where `x` holds, would leave `y` alone there, and `Bool/and/second(x, x && y, h)`, whose `x && y` is read where nothing is known of `x`, would be a lemma of another term.
+///
+/// **An error in `rest` is told as it stands**, and not as one in an arm never taken ([`in_arm`]), which its reader wrote none of. A bound given up there is told as one of a right side never read, where `head` always settles the operator ([`DeadArm::told_after`]).
+pub fn connective(
+    context: &mut Context,
+    op: InfixOp,
+    head: &Term,
+    settles: bool,
+    rest: impl FnOnce(&mut Context) -> Result<Term, Error>,
+) -> Result<Term, Error> {
+    let truth = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
+    let stands = zonk_solved_term_metas(context, head);
+    let read = read_through_unnamed(context, &stands);
+    let rest = context.with_frame(|context| {
+        context.open_right_side(op);
+        open_arm(context, &read, &truth(!settles))?;
+
+        rest(context)
+    })?;
+    let [false_case, true_case] = match settles {
+        true => [rest, truth(true)],
+        false => [truth(false), rest],
+    };
+
+    Ok(Subterm::Match(Match {
+        head: stands,
+        goal: Term::intrinsic(Intrinsic::BoolType),
+        cases: Cases::Bool {
+            false_case,
+            true_case,
+        },
+    })
+    .into())
 }
 
 fn elaborate_bool_match(

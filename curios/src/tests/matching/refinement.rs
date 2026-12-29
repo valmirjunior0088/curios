@@ -63,25 +63,21 @@ fn an_operator_a_match_is_on_is_its_case_and_is_not_worked_out() {
         assert!(refusal.contains("type mismatch"), "{guard}: {refusal}");
     }
 
-    for operator in ["&&", "||", "=="] {
-        let program = |claim: &str| {
-            fill!(
-                r#"
-                use /std/{Nat, Bool, Eq, Io}
-                def round(p: {Bool, Nat}, q: {Bool, Nat}, b: Bool, a: Eq()(p.0, match q.0 ${operator} b | true => true | false => false end), c: Eq()(p, q)) -> Nat =>
-                    match a | refl() => match q.0 ${operator} b | false => 0 | true => match c | refl() =>
-                        let _p: Eq()(p.0, ${claim}) = Eq/refl(); 1 end end end;
-                Io/pure(())
-                "#,
-                operator,
-                claim
-            )
-        };
-        typecheck(&program("true"))
-            .unwrap_or_else(|error| panic!("`p.0` is `true` by `{operator}`: {error}"));
-        let refusal = error(&program("false"));
-        assert!(refusal.contains("type mismatch"), "{operator}: {refusal}");
-    }
+    let program = |claim: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq, Io}
+            def round(p: {Bool, Nat}, q: {Bool, Nat}, b: Bool, a: Eq()(p.0, match q.0 == b | true => true | false => false end), c: Eq()(p, q)) -> Nat =>
+                match a | refl() => match q.0 == b | false => 0 | true => match c | refl() =>
+                    let _p: Eq()(p.0, ${claim}) = Eq/refl(); 1 end end end;
+            Io/pure(())
+            "#,
+            claim
+        )
+    };
+    typecheck(&program("true")).expect("`p.0` is `true` by `==`");
+    let refusal = error(&program("false"));
+    assert!(refusal.contains("type mismatch"), "{refusal}");
 }
 
 /// An operator matched on is still worked out where a hole born outside the match is checked: `v` fills `@a` from inside an arm of `match k + 1`, and is held to `Bool` where `@a` was born, where `F(k + 1)` is `Bool` by `k + 1` being a successor.

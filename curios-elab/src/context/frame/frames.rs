@@ -21,7 +21,7 @@ use {
         context::{Footing, SharedSpine, Window},
         locals_outside_spines, read_outside_spines,
     },
-    curios_common::Persistent,
+    curios_common::{InfixOp, Persistent},
     curios_core::{
         Free, Global, Member, Mention, Recursion, ReduceError, Term, UniverseContext, Universes,
     },
@@ -400,6 +400,20 @@ impl<'s> Frames<'s> {
     /// Say that the frame being elaborated holds the names a match binds above itself, and none of its cases. It leaves with the frame.
     pub fn open_above_a_match(&mut self) {
         self.innermost().above_a_match = true;
+    }
+
+    /// Say that the frame being elaborated is the right side of `op`, a `&&` or a `||`, read in an arm of the match on the left. It leaves with the frame, and every frame inside it stands in it.
+    pub fn open_right_side(&mut self, op: InfixOp) {
+        let frame = self.innermost();
+        frame.right_side_of = Some(op);
+        if frame.outside_right_sides.is_none() {
+            frame.outside_right_sides = Some(HeldFrames::of(frame.beneath.as_ref()));
+        }
+    }
+
+    /// The frames outside every right side of a `&&` or a `||` the frame being elaborated stands in, where it stands in one.
+    pub fn outside_right_sides(&self) -> Option<&HeldFrames> {
+        self.innermost_frame().outside_right_sides.as_ref()
     }
 
     /// Say that the frame being elaborated is a function's body, and `result` what its author wrote that it answers, where they did. Both leave with the frame.

@@ -330,11 +330,7 @@ pub def permuted(
 def runs_ordered(@T: Type, le: (T, T) -> Bool, stack: List(Option(List(T)))) -> Bool =>
     match stack
     | [] => true
-    | [top, ..rest] =>
-        match List/ordered(held(top), le)
-        | true => runs_ordered(le, rest)
-        | false => false
-        end
+    | [top, ..rest] => List/ordered(held(top), le) && runs_ordered(le, rest)
     end;
 
 def runs_cons(

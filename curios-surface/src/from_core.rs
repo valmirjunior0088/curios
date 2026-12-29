@@ -239,7 +239,7 @@ fn written_disequality(term: &Lowered, spelling: &Spelling) -> Option<(Lowered, 
     }
 }
 
-/// The operator `&&` or `||` and its two sides, where `term` is the match one unfolds to and its second side is written the same outside the arm it stands in ([`stands_outside`]). One that is not says more than the operator, whose sides know nothing of each other, and is written as the match it is.
+/// The operator `&&` or `||` and its two sides, where `term` is the match one is at `Bool` ([`InfixOp::settled_by`]), whoever wrote it. The second side is read there knowing what the first came out as, as the arm is, so a proof its reader is not shown rests on that in both. A match that answers its scrutinee is `a && true`.
 fn written_connective(term: &Lowered) -> Option<(InfixOp, &Lowered, &Lowered)> {
     let Node::Core(curios_core::Subterm::Match(curios_core::Match {
         head,
@@ -252,44 +252,11 @@ fn written_connective(term: &Lowered) -> Option<(InfixOp, &Lowered, &Lowered)> {
     else {
         return None;
     };
-    let (op, second) = match [false_case, true_case].map(literal_bool) {
-        [Some(false), None] => (InfixOp::And, true_case),
-        [None, Some(true)] => (InfixOp::Or, false_case),
-        _ => return None,
-    };
 
-    stands_outside(second, head).then_some((op, head, second))
-}
-
-/// Whether `side`, an arm of a match on `head`, reads the same outside it: a term `head` holds as an operand, a variable, or a call, a field or an operation over those that leaves no proof out. A proof the reader is not shown may rest on the case the arm is of.
-fn stands_outside(side: &Lowered, head: &Lowered) -> bool {
-    if head
-        .as_intrinsic()
-        .is_some_and(|scrutinee| scrutinee.operands().contains(&side))
-    {
-        return true;
-    }
-    let stands = |part: &Lowered| recurse(|| stands_outside(part, head));
-    match &**side {
-        Node::Core(curios_core::Subterm::Var(_)) => true,
-        Node::Core(curios_core::Subterm::Intrinsic(operation)) => {
-            operation.bound().is_none() && operation.operands().into_iter().all(stands)
-        }
-        Node::Core(curios_core::Subterm::Proj(projection)) => stands(&projection.head),
-        Node::Core(curios_core::Subterm::Apply(call)) => {
-            (named_by(&call.head).is_some() || stands(&call.head))
-                && call
-                    .arguments
-                    .iter()
-                    .all(|argument| argument.plicity == Plicity::Explicit && stands(&argument.term))
-        }
-        Node::Core(curios_core::Subterm::Match(_)) => written_connective(side)
-            .is_some_and(|(_, first, second)| stands(first) && stands(second)),
-        // A quotient and a remainder leave the proof of their divisor to the reader's scope.
-        Node::Transient(Transient::Infix(LoweredInfix { op, left, right })) => {
-            !matches!(op, InfixOp::Div | InfixOp::Rem) && stands(left) && stands(right)
-        }
-        _ => false,
+    match [false_case, true_case].map(literal_bool) {
+        [Some(false), _] => Some((InfixOp::And, head, true_case)),
+        [_, Some(true)] => Some((InfixOp::Or, head, false_case)),
+        _ => None,
     }
 }
 

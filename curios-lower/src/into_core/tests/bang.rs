@@ -68,3 +68,59 @@ fn a_guards_action_is_refused_naming_the_explicit_form() {
     }
     let _ = run("match | all((x) => check(x)!) => yes | _ => no end");
 }
+
+/// What stands after `&&` or `||` is read only where what stands before it leaves the answer open, so it holds no action: a `!` there is refused by the operator, with the form that performs the action always and the one that performs it there alone. One before the operator, one after another operator and one inside a lambda stand.
+#[test]
+fn an_action_after_a_connective_is_refused_naming_both_forms() {
+    for (source, told) in [
+        (
+            "() => yes && check!",
+            [
+                "action after `&&`",
+                "`| true => let held = action!; …` and `| false => Monad/pure(false)`",
+            ],
+        ),
+        (
+            "() => yes || check!",
+            [
+                "action after `||`",
+                "`| true => Monad/pure(true)` and `| false => let held = action!; …`",
+            ],
+        ),
+        (
+            "() => yes && (no || check!)",
+            ["action after `||`", "let held = action!;"],
+        ),
+        (
+            "() => yes && one + check!",
+            ["action after `&&`", "bind it ahead: `let held = action!;`"],
+        ),
+        (
+            "() => ready && size()! > 3",
+            [
+                "`| true => let held = action!; …` and `| false => Monad/pure(false)`",
+                "bind it ahead: `let held = action!;`",
+            ],
+        ),
+        (
+            "() => one && check!",
+            [
+                "the right side of `&&` holds no `!`",
+                "at `Bool` it runs only where its left side is `true`",
+            ],
+        ),
+    ] {
+        let refused = run_err_report(source);
+        assert!(
+            told.iter().all(|said| refused.contains(said)),
+            "{source}: {refused}"
+        );
+    }
+    for source in [
+        "() => check! && yes",
+        "() => one + check!",
+        "() => yes && all((x) => check(x)!)",
+    ] {
+        let _ = run(source);
+    }
+}

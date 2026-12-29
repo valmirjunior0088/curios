@@ -76,7 +76,7 @@ let e = ();
                 (number)))))))))
 
 ================================================================================
-Precedence climbs left-associatively
+Precedence climbs
 ================================================================================
 
 a || b && c == d + e * f
@@ -101,6 +101,30 @@ a || b && c == d + e * f
               (identifier))
             (path
               (identifier))))))))
+
+================================================================================
+A chain of `&&` nests to the right, and one of `-` to the left
+================================================================================
+
+a && b && c - d - e
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (binary
+    (path
+      (identifier))
+    (binary
+      (path
+        (identifier))
+      (binary
+        (binary
+          (path
+            (identifier))
+          (path
+            (identifier)))
+        (path
+          (identifier))))))
 
 ================================================================================
 Calls carry implicit and witness arguments

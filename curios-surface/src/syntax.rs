@@ -264,7 +264,7 @@ impl LiftSyntax {
 
 /// The operator→concept table backing `elaborate_infix`: one slot per method the fixed infix operators dispatch through, but `Eql`'s `eql`, which [`SyntaxRegistry::eql`] holds beside the concept's laws; [`SyntaxRegistry::operator_method`] reads both.
 ///
-/// One slot per *method* rather than per concept, because that is the granularity the elaborator asks at — `Cmp`'s `lt` and `le` answer four operators, `>` and `>=` reading them swapped, and `Eql` answers two, and a per-concept grouping would have to reintroduce the method as a positional index into a field list. Every operator, `&&`/`||` included, resolves through a witness projection of its concept; there is no carved-out exception, so there is no operator without a slot.
+/// One slot per *method* rather than per concept, because that is the granularity the elaborator asks at — `Cmp`'s `lt` and `le` answer four operators, `>` and `>=` reading them swapped, and `Eql` answers two, and a per-concept grouping would have to reintroduce the method as a positional index into a field list. Every operator has a slot, `&&` and `||` among them, which are calls at every type but `Bool`.
 #[derive(Debug, Clone, Copy)]
 pub struct OperatorSyntax {
     pub add: ConceptMethod,

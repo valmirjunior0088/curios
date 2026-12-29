@@ -2684,7 +2684,7 @@ fn a_bound_follows_from_what_two_arms_say_of_the_functions_own_call() {
 
     for said in [
         "undischarged bound",
-        "two arms here test a call of a function still being defined\n│  it is `size(t, table, u, e)`",
+        "two tests here read a call of a function still being defined\n│  it is `size(t, table, u, e)`",
         "hand the call to a function, and test its parameter there",
     ] {
         assert!(refused.contains(said), "{said}: {refused}");
@@ -2815,7 +2815,7 @@ fn a_refusal_names_a_recursive_call_the_procedure_unfolded() {
         "the false case is left out",
     );
     assert!(
-        case.contains("a guard's false arm, `double(n + 1) < 3`: `1 <= double(n)`"),
+        case.contains("a guard that failed, `double(n + 1) < 3`: `1 <= double(n)`"),
         "{case}"
     );
     assert!(
@@ -3762,7 +3762,7 @@ fn a_refused_bound_names_each_guard_once_and_a_guard_as_the_way_out() {
     // A false arm is the other comparison, so both are named.
     let dual = index("List/length(xs) < i", "false", "true");
     assert!(
-        dual.contains("    a guard's false arm, `List/length(xs) < i`: `i <= List/length(xs)`\n"),
+        dual.contains("    a guard that failed, `List/length(xs) < i`: `i <= List/length(xs)`\n"),
         "{dual}"
     );
 
@@ -3770,7 +3770,7 @@ fn a_refused_bound_names_each_guard_once_and_a_guard_as_the_way_out() {
     let apart = index("i == List/length(xs)", "false", "true");
     assert!(
         apart.contains(
-            "    a guard's false arm, `i == List/length(xs)`: `i != List/length(xs)`\n│  it fails at `i = 1`, `List/length(xs) = 0`\n"
+            "    a guard that failed, `i == List/length(xs)`: `i != List/length(xs)`\n│  it fails at `i = 1`, `List/length(xs) = 0`\n"
         ),
         "{apart}"
     );
@@ -6442,6 +6442,132 @@ fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
     );
 }
 
+/// What stands after `&&` or `||` is proved from the scope ahead of the condition before it, so that it states something by itself where the scope says what it needs: a bound that joins the two is proved a half at a time, and a fact that does is read as its halves. A half that does not hold is refused, and so is a bound where the scope says too little.
+#[test]
+fn a_condition_rests_on_its_scope_ahead_of_the_condition_before_it() {
+    let program = |binders: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, prove}
+            use /std/Bool/{Holds}
+            def row(${binders}) -> Holds(${asked}) => prove();
+            /std/print("")
+            "#,
+            binders,
+            asked
+        )
+    };
+    let inside = "xs: List(Nat), i: Nat, g: Holds(i < List/length(xs))";
+    let short = "xs: List(Nat), i: Nat, j: Nat, p: Holds(10 <= List/length(xs)), q: Holds(i < 5), r: Holds(j < 5)";
+    let divided = "d: Nat, g: Holds(d != 0)";
+    let read = fill!(
+        "${inside}, h: Holds(i < List/length(xs) && List/get(xs, i) <= 3)",
+        inside
+    );
+    let quotient = fill!("${divided}, h: Holds(d == 0 || 10 / d <= 3)", divided);
+
+    for (binders, asked) in [
+        (
+            inside,
+            "i < List/length(xs) && List/get(xs, i) <= List/get(xs, i)",
+        ),
+        (divided, "d == 0 || 10 / d <= 10 / d"),
+        (
+            short,
+            "i < 5 && j < 5 && List/get(xs, i + j) <= List/get(xs, i + j)",
+        ),
+        (read.as_str(), "List/get(xs, i) <= 4"),
+        (quotient.as_str(), "10 / d <= 3"),
+    ] {
+        typecheck(&program(binders, asked))
+            .unwrap_or_else(|refusal| panic!("`{asked}` from `{binders}`: {refusal}"));
+    }
+
+    for (binders, asked, told) in [
+        (
+            inside,
+            "i < List/length(xs) && List/get(xs, i) < List/get(xs, i)",
+            "its conjunct `List/get(xs, i) < List/get(xs, i)` is not proved",
+        ),
+        (
+            short,
+            "i < 5 && j < 5 && List/get(xs, i + j) < List/get(xs, i + j)",
+            "its conjunct `List/get(xs, i + j) < List/get(xs, i + j)` is not proved",
+        ),
+        (
+            "xs: List(Nat), i: Nat, g: Holds(i <= List/length(xs))",
+            "i < List/length(xs) && List/get(xs, i) <= List/get(xs, i)",
+            "undischarged bound",
+        ),
+        (read.as_str(), "List/get(xs, i) <= 2", "undischarged bound"),
+        (quotient.as_str(), "10 / d <= 2", "undischarged bound"),
+    ] {
+        let refused = error(&program(binders, asked));
+        assert!(
+            refused.contains(told) && !refused.contains("a bug of the compiler's"),
+            "`{asked}` from `{binders}`: {refused}"
+        );
+    }
+}
+
+/// What proves a bound outside a condition's right side proves it where it lands, or the bound is asked there: a match of the right side's own that makes two numbers one says of the one what was proved of the other, and one on a value that is part of another's type types that value again. A false one is refused in its own name, and is no disagreement of the two checkers.
+#[test]
+fn a_proof_found_outside_a_condition_is_held_to_the_bound_where_it_lands() {
+    let twice = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq}
+            use /std/Bool/{Holds}
+            def same(a: Nat, b: Nat, @_: Eq()(a, b)) -> Bool => true;
+            def small(x: Nat, @_: Holds(x <= 5)) -> Bool => true;
+            def f(g: (Nat) -> Nat, n: Nat, m: Nat, e: Eq()(n, m), c: Bool) -> Bool =>
+                match g(n)
+                | 0 => false
+                | u + 1 => match g(m)
+                    | 0 => false
+                    | v + 1 => match u <= 4
+                        | false => false
+                        | true => match v <= 4 | false => false | true => ${body} end
+                        end
+                    end
+                end;
+            /std/print("")
+            "#,
+            body
+        )
+    };
+    let typed = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List}
+            use /std/Bool/{Holds}
+            induct Vect: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            def low(x: Nat, @_: Holds(x <= 4)) -> Bool => true;
+            def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, v: Vect(List/length(xs)), z: Nat, h: Holds(z <= g(xs, v)), k: Holds(g(xs, v) <= 3), c: Bool) -> Bool =>
+                ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+
+    for program in [
+        twice("c && same(g(n), u + 1)"),
+        twice("c && (match e | refl() => small(g(n)) end)"),
+        twice("c && (match e | refl() => same(g(n), u + 1) end)"),
+        typed("c && low(z)"),
+        typed("c && (match v | nil() => low(z) | cons(_, _) => true end)"),
+    ] {
+        typecheck(&program).unwrap_or_else(|refusal| panic!("{program}: {refusal}"));
+    }
+    let program = twice("c && (match e | refl() => same(g(n), u + 2) end)");
+    let refused = error(&program);
+    assert!(
+        refused.contains("undischarged bound") && !refused.contains("certifier refusal"),
+        "{program}: {refused}"
+    );
+}
+
 /// A condition that rests on another is told past the arm its fact's argument takes, of a recursion over a list as of a function of an option. At a variable neither takes an arm, and nothing is told.
 #[test]
 fn a_condition_that_rests_on_another_is_told_past_an_arm() {
@@ -6550,6 +6676,13 @@ fn a_proof_given_in_the_arm_of_a_condition_proves_nothing_outside_it() {
         format!("{sized}, {filled}, k: Holds(first(v) != 1)) -> Nat => 0"),
         format!("{sized}, {filled}) -> Holds(first(v) != 0) => prove()"),
         format!("{handed}, {proved}, k: Holds(g(i, prove()) != 1)) -> Nat => 0"),
+        // As `&&` says it, whose right side is asked under its left.
+        format!(
+            "{sized}, held: Holds(n != 0 && first(v) != 0), k: Holds(first(v) != 1)) -> Nat => 0"
+        ),
+        format!(
+            "{handed}, held: Holds(ok(i) && g(i, prove()) != 0), k: Holds(g(i, prove()) != 1)) -> Nat => 0"
+        ),
         // What asks for no part of the condition again, and what says beforehand what the part needs.
         format!("{sized}, {filled}) -> Nat => 0"),
         format!("{sized}, {filled}, k: Holds(n != 0)) -> Nat => 0"),

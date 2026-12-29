@@ -4,9 +4,9 @@ use {
         BoundAt, Context, DEAD_ARM_ALLOWANCE, DeadArm, Entailed, Error, Expectation, FunctionTyped,
         HeldFrames, Mode, ParkedWork, Trivial, TypedUse, UnsortedSlot, ask_witness_goal,
         attempt_witness_goal, callee, check_is_sort, contradicted_guard, elaborate, entail,
-        entail_law, expect_elaborated, is_prop, overruled_guard, pending, quality_of, reduce_with,
-        refuted_guard, resolved_for_display, stuck_on_metavar, transitively_ground,
-        trivially_inhabited, undetermined_type, zonk_solved_term_metas,
+        entail_law, entail_within, expect_elaborated, is_proof_of, is_prop, overruled_guard,
+        pending, quality_of, reduce_with, refuted_guard, resolved_for_display, stuck_on_metavar,
+        transitively_ground, trivially_inhabited, undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -192,6 +192,60 @@ impl SlotPositions {
     }
 }
 
+/// The proof of `bound`, asked in the right side of a `&&` or a `||`, from what stands outside every such side it is in. `None` where it is in none, where it is no proposition or waits on a metavariable, where it names a local bound inside, and where nothing outside proves it on a first allowance.
+///
+/// **Asked ahead of what the left sides say.** The left of `i < n && …` decides `i < n` by the equation its arm records, and a proof read off that holds in the arm alone, so the condition it stands in states nothing by itself: a fact or a bound that joins it is not read as its halves. Where a hypothesis says as much, the proof is that one, as it would be written, and the condition rests on its left only where nothing else says what it needs.
+///
+/// **Every right side at once**, so a bound is asked twice at the most however many conditions stand before it. And standing outside them, not with their equations withheld where the bound is: a proof may hold a match of its own, whose arms would be withheld as well.
+///
+/// **And held to the bound where it lands** ([`is_proof_of`]): a match of the right side's own may stand between, whose arm computes a term of the bound further, or types a local the proof names at another type. What is no proof there is not kept, and the bound is asked where it stands.
+fn proved_outside(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    let Some(outside) = context.outside_right_sides() else {
+        return Ok(None);
+    };
+    if context.entailing() || !is_prop(context, bound).probed()?.unwrap_or(false) {
+        return Ok(None);
+    }
+    let bound = zonk_solved_term_metas(context, bound);
+    let bound = context.by_value(&bound);
+    let here = context.hold_frames();
+    let names_inside = bound
+        .mentions()
+        .locals()
+        .any(|name| here.binds_locally(name) && !outside.binds_locally(name));
+    if names_inside || context.any_unsolved_past_its_group([&bound]) {
+        return Ok(None);
+    }
+
+    let mark = context.solution_mark();
+    let proved = context.within_first_allowance(&bound, |context| {
+        let found = context.standing_alone_on(&outside, |context| {
+            let reduced = match trivially_inhabited(context, &bound)? {
+                Trivial::Proof(proof) => return Ok(Some(proof)),
+                Trivial::Reduct(reduced) => reduced,
+            };
+            let allowance = context.first_allowance();
+
+            Ok::<_, Error>(match entail_within(context, &bound, &reduced, allowance)? {
+                Entailed::Proved(proof) => Some(proof),
+                Entailed::Refused(_) => None,
+            })
+        })?;
+        let Some(proof) = found else {
+            return Ok(None);
+        };
+
+        Ok(is_proof_of(context, &proof, &bound)?.then_some(proof))
+    });
+    let proved = proved.map(Option::flatten);
+    if !matches!(proved, Ok(Some(_))) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    proved
+}
+
 /// Fill an omitted `@` slot: a fresh metavariable, or the proof of a bound the facts in scope already decide. An omitted `use` slot is [`insert_witness_argument`]'s, and a plain slot of a call is never omitted. A structure's parameters are: a literal under a bare name leaves out the plain ones with the `@` ones, as its constructor would, so `site` holds the slot's own mark. `origin` is the application node — the extent anchor.
 pub fn insert_implicit_argument(
     context: &mut Context,
@@ -202,6 +256,12 @@ pub fn insert_implicit_argument(
     // An obligation already decided in the goal's favour is filled here, because *here* is where the facts that decide it are in scope: a scrutinee refinement lives only inside its arm, so an index guarded by `i < len(b)` has its bound established in the arm the call sits in, and the inhabitant written here sits inside that arm. One that follows from the facts in scope is proved here for the same reason ([`crate::entail`]). A bound not yet decided because its subject still waits on a metavariable — one a later argument or the expectation pins — is parked instead, and filled once the subject is known ([`attempt_discharge`]); one waiting only on a recursive member's slot is asked of that procedure first ([`waits_past_its_group`]).
     //
     // A proof stands however a metavariable is solved, and a refusal does not: the procedure read the scope as well as the bound, so one refused under a scope that still holds an unsolved metavariable is parked too, and asked again as each is solved.
+    let credited = context.credited_mark();
+    if let Some(proof) = proved_outside(context, type_)? {
+        let asked = origin.extent().map(|at| ProofAsked { at, case: false });
+        context.place_credited(credited, asked);
+        return Ok(proof);
+    }
     let reduced = match trivially_inhabited(context, type_)? {
         Trivial::Proof(proof) => return Ok(proof),
         Trivial::Reduct(reduced) => reduced,
@@ -302,6 +362,14 @@ pub fn attempt_discharge(
         .metavar_entry(slot)
         .map(|entry| (entry.frames().clone(), entry.written()))
         .expect("a bound's slot has a birth record");
+    if matches!(at, BoundAt::Argument) {
+        let credited = context.credited_mark();
+        if let Some(proof) = context.at_birth(&birth, |context| proved_outside(context, bound))? {
+            context.place_credited(credited, written.map(|at| ProofAsked { at, case: false }));
+            context.solve_metavar(slot, proof);
+            return Ok(false);
+        }
+    }
     let reduced = match context.at_birth(&birth, |context| trivially_inhabited(context, bound))? {
         Trivial::Proof(proof) => {
             context.solve_metavar(slot, proof);
@@ -360,9 +428,10 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
 /// Why the arm a bound given up under `frames` was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first. Whether its own guard is always another case is asked on the frames beneath the arm ([`refuted_guard`]): the arm restates every equation around it in its own frame, so with that frame withheld none would answer. Whether it contradicts a guard around it is asked on the frames as far as its own ([`contradicted_guard`]). Where no arm says so, whether the guards contradict one another is asked once, on all the frames the slot was born under ([`overruled_guard`]). Each is asked as if no other frame stood ([`Context::standing_alone_on`]), since a guard set aside stands as it is spelled and computes to nothing. The first question that spends its allowance ends the search.
 fn dead_guard(context: &mut Context, frames: &HeldFrames) -> Result<Option<DeadArm>, Error> {
     let arms = frames.arms();
-    if arms.is_empty() {
+    let Some((innermost, ..)) = arms.first() else {
         return Ok(None);
-    }
+    };
+    let innermost = innermost.right_side_of();
     for (arm, guard, case) in arms {
         let dead = context.aside(DEAD_ARM_ALLOWANCE, |context| {
             let own = context.standing_alone_on(&arm.outside(), |context| {
@@ -375,14 +444,15 @@ fn dead_guard(context: &mut Context, frames: &HeldFrames) -> Result<Option<DeadA
                 }
             }
         })?;
-        if dead.is_some() {
-            return Ok(dead);
+        if let Some(dead) = dead {
+            return Ok(Some(dead.told_after(arm.right_side_of())));
         }
     }
-
-    context.aside(DEAD_ARM_ALLOWANCE, |context| {
+    let dead = context.aside(DEAD_ARM_ALLOWANCE, |context| {
         context.standing_alone_on(frames, overruled_guard)
-    })
+    })?;
+
+    Ok(dead.map(|dead| dead.told_after(innermost)))
 }
 
 /// Retry a parked discharge standing on the frames it was parked under ([`attempt_discharge`]), parking it again while it still waits.

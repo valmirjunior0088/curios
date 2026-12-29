@@ -1,6 +1,6 @@
 use {
     super::{
-        Fill, Misaligned, align, called_at, check_witness_domain, flexible,
+        Fill, Misaligned, align, called_at, check_witness_domain, connective, flexible,
         insert_implicit_argument, insert_witness_argument, stands_at,
     },
     crate::{
@@ -1011,9 +1011,9 @@ fn held_to_the_region(context: &mut Context, action: Term, monad: &Term) -> Resu
     })
 }
 
-/// Elaborate an infix operator ([`LoweredInfix`]) as a concept method call. Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, where the operator has a meaning there, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.
+/// Elaborate an infix operator ([`LoweredInfix`]) as a concept method call, or `&&` and `||` at `Bool` as the match they are there ([`connective`]). Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, where the operator has a meaning there, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.
 ///
-/// Dispatch is then **one path**: every operator desugars to a projection of a witness of its `/std/ops` concept ([`SyntaxRegistry::operator_method`](curios_surface::SyntaxRegistry::operator_method)) — `a + b` ≙ `Add/add(a, b)`, intrinsics included, resolved by the same engine that fills `use` slots (so `no witness of Add(Point)` is the single error vocabulary, and what an operator means at a type is entirely a question of which witnesses exist). There are no carved-out operators: `&&`/`||` project `And`/`Or`, and `!=` projects `Eql`'s `eql` and hands it to `/std`'s `Bool/not` ([`OperatorSyntax::not`](curios_surface::OperatorSyntax::not)), read as a name a program writes is, so an item that writes `!=` is elaborated after it. Every result type is read from the declaration. The node never survives elaboration; witness projections over the statically-known intrinsic witnesses collapse back to bare `Intrinsic` code in the backend (`Add(Nat)` to `NatAdd`, `Eql(Nat)` to `NatEql`: see the codegen parity tests).
+/// Dispatch is then **one path**: every other operator desugars to a projection of a witness of its `/std/ops` concept ([`SyntaxRegistry::operator_method`](curios_surface::SyntaxRegistry::operator_method)) — `a + b` ≙ `Add/add(a, b)`, intrinsics included, resolved by the same engine that fills `use` slots (so `no witness of Add(Point)` is the single error vocabulary, and what an operator means at a type is entirely a question of which witnesses exist). `!=` projects `Eql`'s `eql` and hands it to `/std`'s `Bool/not` ([`OperatorSyntax::not`](curios_surface::OperatorSyntax::not)), read as a name a program writes is, so an item that writes `!=` is elaborated after it. Every result type is read from the declaration. The node never survives elaboration; witness projections over the statically-known intrinsic witnesses collapse back to bare `Intrinsic` code in the backend (`Add(Nat)` to `NatAdd`, `Eql(Nat)` to `NatEql`: see the codegen parity tests).
 pub fn elaborate_infix(
     context: &mut Context,
     infix: &LoweredInfix,
@@ -1071,6 +1071,21 @@ pub fn elaborate_infix(
         ))
     };
     let left = elaborate(context, &infix.left, operand(0))?.0;
+
+    // The type is asked once the first operand is read, since the second is read by what the first comes out as. One nothing has said by then leaves the operator the call it is at any other type, though the second should say `Bool`.
+    if let Some(settles) = infix.op.settled_by()
+        && let Subterm::Intrinsic(Intrinsic::BoolType) = &*reduce_with(context, &operand_type)?
+    {
+        let joined = connective(context, infix.op, &left, settles, |context| {
+            elaborate(context, &infix.right, operand(1)).map(|(right, _)| right)
+        })?;
+        if let Mode::Check(expected) = &mode {
+            expect_as(context, term, &operand_type, expected)?;
+        }
+
+        return Ok((joined, operand_type));
+    }
+
     let right = match elaborate(context, &infix.right, operand(1)) {
         Ok((right, _)) => right,
         // Any slot's, and not the operand's own alone: a literal of the first operand, however deep, waits for the type the second gives, and is refused here at the slot it fills.

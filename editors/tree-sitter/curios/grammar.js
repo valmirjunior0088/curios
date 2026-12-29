@@ -411,17 +411,22 @@ module.exports = grammar({
     _infix: ($) => choice($.binary, $._applied),
 
     binary: ($) => {
+      // The way a chain of each nests is `nests_right`'s, `curios-surface/src/parse/expr.rs`.
       const table = [
-        [PRECEDENCE.or, "||"],
-        [PRECEDENCE.and, "&&"],
-        [PRECEDENCE.compare, choice("==", "!=", "<", ">", "<=", ">=")],
-        [PRECEDENCE.add, choice("+", "-")],
-        [PRECEDENCE.multiply, choice("*", "/", "%")],
+        [prec.right, PRECEDENCE.or, "||"],
+        [prec.right, PRECEDENCE.and, "&&"],
+        [
+          prec.left,
+          PRECEDENCE.compare,
+          choice("==", "!=", "<", ">", "<=", ">="),
+        ],
+        [prec.left, PRECEDENCE.add, choice("+", "-")],
+        [prec.left, PRECEDENCE.multiply, choice("*", "/", "%")],
       ];
 
       return choice(
-        ...table.map(([precedence, operator]) =>
-          prec.left(
+        ...table.map(([nested, precedence, operator]) =>
+          nested(
             precedence,
             seq(
               field("left", $._infix),

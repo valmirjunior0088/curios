@@ -13,7 +13,7 @@ use {
     curios_analysis::{
         Graded, recorded_as_written, recorded_equation, records_case_equation, retyped,
     },
-    curios_common::{Plicity, Qualifier},
+    curios_common::{InfixOp, Plicity, Qualifier},
     curios_core::{
         Advance, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
         Mention, Recursion, Subterm, Term, Universes,
@@ -332,6 +332,16 @@ impl<'s> Context<'s> {
     /// [`Frames::open_above_a_match`](super::Frames::open_above_a_match).
     pub(crate) fn open_above_a_match(&mut self) {
         self.typing.frames.open_above_a_match();
+    }
+
+    /// [`Frames::open_right_side`](super::Frames::open_right_side).
+    pub(crate) fn open_right_side(&mut self, op: InfixOp) {
+        self.typing.frames.open_right_side(op);
+    }
+
+    /// [`Frames::outside_right_sides`](super::Frames::outside_right_sides).
+    pub(crate) fn outside_right_sides(&self) -> Option<HeldFrames> {
+        self.typing.frames.outside_right_sides().cloned()
     }
 
     /// [`Frames::open_body`](super::Frames::open_body): say that the frame being elaborated is a function's body, whose result type is the region a `!` there sequences in.
