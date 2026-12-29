@@ -671,6 +671,36 @@ fn a_text_mended_by_the_side_it_finds_stands_with_a_goal_or_with_no_end() {
     assert_eq!(run(spin), b"ok");
 }
 
+// A text refused in every way it is attempted is told of the mistake no attempt mended: the match on `e` is accepted once its side is looked for, and `true` is no `Nat` however the matches are written. The mistake is told alike above the match, where every attempt meets it first.
+#[test]
+fn a_text_mended_up_to_a_later_mistake_is_told_of_that_mistake() {
+    const MATCHED: &str = "let a: Eq()(hid(f, n), g(n)) = match e | refl() => Eq/refl() end;";
+    const MISTAKEN: &str = "let b: Nat = true;";
+
+    for (first, second) in [(MATCHED, MISTAKEN), (MISTAKEN, MATCHED)] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Eq}
+
+            def hid(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+
+            def two(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(g(n), f(n))) -> Nat =>
+                ${first}
+                ${second}
+                b;
+
+            /std/print("ok")
+            "#,
+            first,
+            second
+        ));
+        assert!(
+            report.contains("`/std/Bool`") && !report.contains("differ"),
+            "{first}: {report}"
+        );
+    }
+}
+
 // A value is a side the goal names only where it writes it: `Holds(q)` is `Eq()(q, true)`, and is left as it is by an equation whose right side is `true`, in the attempt that looks into the goal beside it. The refusal writes the equation out, whose `true` is then read as `f(n)`.
 #[test]
 fn a_value_is_not_looked_for_in_what_a_call_computes_to() {

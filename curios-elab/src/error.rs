@@ -4620,7 +4620,7 @@ impl Error {
     /// The innermost extent stamped on this error, looking through both wrappers.
     ///
     /// A universe inconsistency carries its own, from the path its cycle was read off: nothing stamps one on the way out, because the solve that finds the cycle runs after the terms that forced it have been checked and left behind.
-    fn innermost_extent(&self) -> Option<Extent> {
+    pub(crate) fn innermost_extent(&self) -> Option<Extent> {
         match self {
             Self::Located { extent, error } => error.innermost_extent().or(Some(*extent)),
             Self::UniverseInconsistency { path, .. } => inconsistent_at(path),

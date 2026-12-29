@@ -320,6 +320,15 @@ impl<'s> Context<'s> {
         self.underway.checked.mark()
     }
 
+    /// Whether a term elaboration settled holds the place `at`: the text there was read to its end.
+    pub(crate) fn has_settled(&self, at: &Extent) -> bool {
+        self.underway
+            .checked
+            .terms()
+            .iter()
+            .any(|(term, _)| term.extent().is_some_and(|extent| extent.holds(at)))
+    }
+
     /// Forget every term recorded since `mark`: a refused item's, which no obligation may read, or a discarded attempt's.
     pub(crate) fn truncate_checked(&mut self, mark: usize) {
         self.underway.checked.truncate(mark);

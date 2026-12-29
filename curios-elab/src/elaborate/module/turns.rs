@@ -1,10 +1,10 @@
 //! The attempts made at one declaration, or at the entry, for how its matches are written ([`WrittenAs`]).
 //!
-//! The first attempt writes each second match as what is read of its scrutinee says, and each match on an equation at its goal as the text has it. Where that is why a recursion is not shown to end, or may be why a text is refused, it is attempted again with them written otherwise, and what stands is the attempt that mends it, or the first where none does.
+//! The first attempt writes each second match as what is read of its scrutinee says, and each match on an equation at its goal as the text has it. Where that is why a recursion is not shown to end, or may be why a text is refused, it is attempted again with them written otherwise, and what stands is the attempt that mends it. Where none does, what stands is the first, or, of a text that is refused, the attempt that is told (`Told`).
 
 use {
     crate::{Context, Error, WrittenAs, other_ways},
-    curios_core::{Exhaustion, Global},
+    curios_core::{Exhaustion, Extent, Global},
     curios_tracing::sample,
 };
 
@@ -17,8 +17,8 @@ enum Turn {
     First,
     /// One that stands only where it mends what the first gave way for ([`Turns::give_way`]).
     Further(WrittenAs),
-    /// As the first, no further one having stood, so that what stands and what is reported is what the first came to.
-    Last,
+    /// As the one that is told (`Told`), no further one having stood, so that what stands and what is reported is what that one came to.
+    Last(WrittenAs),
 }
 
 /// What an attempt came to, as far as whether another is made follows from it.
@@ -29,9 +29,30 @@ pub enum CameTo<'e> {
     Refused(&'e Error),
 }
 
+/// The attempt that is told where every one is refused: the first, or a further one that got past the place the one told before it stopped at, whose refusal is then of what is left to mend.
+#[derive(Clone, Copy, Default)]
+struct Told {
+    written: WrittenAs,
+    /// The place it was refused at. `None` where the refusal has none, or where the attempt had settled a term that holds it: the refusal then came later than that place, and no attempt that settles the place is known to have mended it.
+    stopped: Option<Extent>,
+}
+
+impl Told {
+    /// The attempt under way, `written` so and refused by `error`.
+    fn of(context: &Context, written: WrittenAs, error: &Error) -> Self {
+        Self {
+            written,
+            stopped: error
+                .innermost_extent()
+                .filter(|at| !context.has_settled(at)),
+        }
+    }
+}
+
 /// The attempts made at one declaration, or at the entry.
 pub struct Turns {
     turn: Turn,
+    told: Told,
     /// The ways it is still to be attempted in, the first of them last.
     ways: Vec<WrittenAs>,
     /// Whether the first was refused, which a further one mends unless it is refused as well.
@@ -45,6 +66,7 @@ impl Turns {
     pub fn new() -> Self {
         Self {
             turn: Turn::First,
+            told: Told::default(),
             ways: Vec::new(),
             refused: false,
             ran_out: false,
@@ -59,7 +81,7 @@ impl Turns {
                 sample!(DEMAND_FURTHER, 1u64);
                 context.attempt_again(written);
             }
-            Turn::Last => context.attempt_again(WrittenAs::default()),
+            Turn::Last(written) => context.attempt_again(written),
         }
     }
 
@@ -69,13 +91,13 @@ impl Turns {
     ///
     /// **A text that is refused is attempted in one way after another, each keeping what the ones before it changed**: so once for each way, and never for each set of them.
     ///
-    /// **Whether a further one stands follows from what it is made for.** Made for a refusal, it stands unless it is refused itself: a recursion it accepts may be one not shown to end, as any accepted at first may, and a goal it comes to is what its author has left to write. Made because a recursion is not shown to end, it stands only where it is accepted and its recursion is shown to end. What one was refused for is no error of the program's.
+    /// **Whether a further one stands follows from what it is made for.** Made for a refusal, it stands unless it is refused itself: a recursion it accepts may be one not shown to end, as any accepted at first may, and a goal it comes to is what its author has left to write. Made because a recursion is not shown to end, it stands only where it is accepted and its recursion is shown to end. What one was refused for is told only where every one is refused and it got furthest (`Told`).
     pub fn give_way(&mut self, context: &mut Context, came: CameTo<'_>) -> bool {
         if !context.needs_nothing() {
             return false;
         }
         match (self.turn, &came) {
-            (Turn::Last, _) | (Turn::First, CameTo::Goals) => return false,
+            (Turn::Last(_), _) | (Turn::First, CameTo::Goals) => return false,
             (_, CameTo::Accepted) if !context.is_undescended() => return false,
             (Turn::First, CameTo::Refused(error))
                 if !context.is_undescended() && error.is_exhausted() =>
@@ -83,14 +105,24 @@ impl Turns {
                 return false;
             }
             (Turn::First, _) => {
-                self.refused = matches!(came, CameTo::Refused(_));
+                if let CameTo::Refused(error) = &came {
+                    self.refused = true;
+                    self.told = Told::of(context, WrittenAs::default(), error);
+                }
                 self.ways = other_ways(context, self.refused, &mut self.ran_out);
                 self.ways.reverse();
                 if self.ways.is_empty() {
                     return false;
                 }
             }
-            (Turn::Further(_), CameTo::Refused(error)) => self.ran_out |= error.is_exhausted(),
+            (Turn::Further(_), CameTo::Refused(error)) if error.is_exhausted() => {
+                self.ran_out = true;
+            }
+            (Turn::Further(written), CameTo::Refused(error)) => {
+                if self.told.stopped.is_some_and(|at| context.has_settled(&at)) {
+                    self.told = Told::of(context, written, error);
+                }
+            }
             (Turn::Further(_), CameTo::Accepted | CameTo::Goals) if self.refused => return false,
             (Turn::Further(_), CameTo::Accepted | CameTo::Goals) => {}
         }
@@ -98,7 +130,10 @@ impl Turns {
         if !context.needs_nothing() || context.is_cut_short() {
             return false;
         }
-        self.turn = self.ways.pop().map_or(Turn::Last, Turn::Further);
+        self.turn = self
+            .ways
+            .pop()
+            .map_or(Turn::Last(self.told.written), Turn::Further);
 
         true
     }
