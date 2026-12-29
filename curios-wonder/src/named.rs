@@ -1401,23 +1401,25 @@ pub fn referent(
         |declaration: &Option<Described>| declaration.as_ref().map(|described| described.name);
     let path = asked.path();
     let name = asked.declaration();
-    let (declaration, module, unnamed) = match subject {
+    let (declaration, module, unnamed, short) = match subject {
         Subject::Unit { scoped } => {
             let scoped = scoped.with_overlay(overlay).tested();
-            let declaration = match &name {
+            let declared = match &name {
                 Some(name)
                     if !undeclared_among(
                         judging,
                         &scoped.scope,
+                        Some(&scoped.unit),
                         name,
                         through,
                         &mut *progress,
                     )? =>
                 {
-                    described_unit(judging, &scoped, name, through, &mut *progress)?
+                    described_unit(judging, &scoped, name, through, &mut *progress)
                 }
-                _ => None,
+                _ => Ok(None),
             };
+            let (declaration, short) = declared_beside(&scoped.scope, path, declared)?;
             let module = match path {
                 Some(path) => exported_among(
                     judging,
@@ -1442,7 +1444,7 @@ pub fn referent(
                 None => None,
             };
 
-            (declaration, module, unnamed)
+            (declaration, module, unnamed, short)
         }
         Subject::Entry {
             units,
@@ -1452,9 +1454,9 @@ pub fn referent(
         } => {
             let (entrypoint, loader) = open(origin, declares, package.as_ref(), overlay)?;
             let (units, loader) = (overlaid(units, overlay), loader.tested());
-            let declaration = match &name {
+            let declared = match &name {
                 Some(name)
-                    if !undeclared_among(judging, &units, name, through, &mut *progress)? =>
+                    if !undeclared_among(judging, &units, None, name, through, &mut *progress)? =>
                 {
                     described_entry(
                         judging,
@@ -1464,10 +1466,11 @@ pub fn referent(
                         name,
                         through,
                         &mut *progress,
-                    )?
+                    )
                 }
-                _ => None,
+                _ => Ok(None),
             };
+            let (declaration, short) = declared_beside(&units, path, declared)?;
             let module = match path {
                 Some(path) => exported_among(
                     judging,
@@ -1495,7 +1498,7 @@ pub fn referent(
                 None => None,
             };
 
-            (declaration, module, unnamed)
+            (declaration, module, unnamed, short)
         }
         Subject::CoreText { origin } => {
             let declaration = match &name {
@@ -1523,15 +1526,19 @@ pub fn referent(
             };
 
             // Curios/Core names its declarations by their paths and no resolver reads it, so a path it names nothing at has no step to refuse.
-            (declaration, module, None)
+            (declaration, module, None, Vec::new())
         }
     };
     let module = module.map_err(of_error)?;
+    if module.is_none() && !short.is_empty() {
+        return Err(short);
+    }
 
     Ok(match declaration.is_some() || module.is_some() {
         true => Ok(Referent {
             declaration,
             module,
+            short,
         }),
         false => Err(unnamed),
     })
@@ -1542,6 +1549,28 @@ pub fn referent(
 pub struct Referent {
     pub declaration: Option<Described>,
     pub module: Option<Exported>,
+    /// What stopped the subject before it said whether it declares the path itself, where the path is another unit's own mount and `module` answers it ([`declared_beside`]).
+    pub short: Vec<Diagnosis>,
+}
+
+/// The declaration's half of an answer about `path`, and what the answer is short of where the subject refused before it said: `declared`, but at the path a unit of `units` or of the prelude is mounted at. That path names the unit's module whatever the subject's check says, and whether it names a declaration as well is the subject's alone to say, so what refuses the subject there is told beside the module rather than instead of it.
+fn declared_beside(
+    units: &[RootSource],
+    path: Option<&Qualifier>,
+    declared: Result<Option<Described>, Vec<Diagnosis>>,
+) -> Result<(Option<Described>, Vec<Diagnosis>), Vec<Diagnosis>> {
+    let mounted = |path: &Qualifier| {
+        mounting(units, None, path).is_some()
+            || prelude_documentation()
+                .iter()
+                .any(|record| record.prefix == *path)
+    };
+
+    match declared {
+        Ok(declaration) => Ok((declaration, Vec::new())),
+        Err(refused) if path.is_some_and(mounted) => Ok((None, refused)),
+        Err(refused) => Err(refused),
+    }
 }
 
 /// What a subject compiles after its scope ([`exported_among`]): a unit of its own, a program on top with the source it loads through, or nothing, for a text of Curios/Core.
@@ -1602,16 +1631,24 @@ fn mounting<'u>(
 }
 
 /// Whether `asked` lies under the mount of a unit of `units` that declares nothing at it, by that unit's lowering over the units before it: asked of no check and of no unit after it, so whether a path names a declaration is answered where either is refused. `false` where no unit of `units` mounts it, and the unit's refusal where it declares nothing there and an item of it was not read ([`read_whole`]).
+///
+/// Nor does any unit declare a name of the compilation root where `subject`, the unit asked beside `units`, is a library: a library declares under its own mount, and only a program or a loose module stands at the root.
 fn undeclared_among(
     judging: &Judging,
     units: &[RootSource],
+    subject: Option<&RootSource>,
     asked: &Global,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<bool, Vec<Diagnosis>> {
+    let library = |unit: &RootSource| unit.mounts().iter().all(|mount| !mount.prefix.is_root());
+    if subject.is_some_and(library) && asked.authored().is_some_and(|name| name.scope().is_root()) {
+        return Ok(true);
+    }
+
     let Some((scope, unit)) = asked
         .authored()
-        .and_then(|name| mounting(units, None, &rooted(&name.opens())?))
+        .and_then(|name| mounting(units, None, &rooted(&name.scope())?))
     else {
         return Ok(false);
     };
@@ -1966,21 +2003,22 @@ fn resolved(scope: &[&Unit], own: &PreparedText, asked: &Global) -> Global {
 /// The scope the declaration `name` stands in, or would.
 fn standing_in(name: &Global) -> Qualifier {
     match name {
-        Global::Authored(name) => name.opens(),
+        Global::Authored(name) => name.scope(),
         Global::Witness(witness) => *witness.module(),
     }
 }
 
-/// That what the lowering `own` holds of the scope `at` is all its unit declares there: the unit's refusal where an item of it was not read, since what that item holds would be told as missing, by a path answered as naming nothing and by a module listed short of it. A scope under the mount of a unit in `scope` is that unit's to answer, whatever `own` could not read.
+/// That what the lowering `own` holds of the scope `at` is all its unit declares there: the unit's refusal where an item of it was not read, since what that item holds would be told as missing, by a path answered as naming nothing and by a module listed short of it. A scope under the mount of a unit in `scope` is that unit's to answer, and one under none of `own`'s is none it declares in, whatever `own` could not read.
 fn read_whole(scope: &[&Unit], own: &PreparedText, at: &Qualifier) -> Result<(), CompileError> {
     let elsewhere = scope
         .iter()
         .flat_map(|unit| unit.mounts())
         .any(|mount| at.is_within(&mount.prefix));
+    let declares_in = own.mounts().iter().any(|mount| at.is_within(&mount.prefix));
 
-    match elsewhere {
-        true => Ok(()),
-        false => with_broken(own.broken(), Ok(())),
+    match declares_in && !elsewhere {
+        true => with_broken(own.broken(), Ok(())),
+        false => Ok(()),
     }
 }
 

@@ -32,9 +32,17 @@ Foundational utilities shared across every pipeline stage: source spans and repo
 
 **Rejected.** The words in the parser, where `curios-package` could not read them. The wire words of a `foreign` signature here: they are `curios-abi`'s, which owns the wire and spells each already.
 
+### A scope and a declaration are named by two types
+
+**Decision.** A `Qualifier` is the path of a scope, a module or the namespace a family or a concept opens for its constructors or methods, or it is a path somebody wrote, which may name a module, a declaration or both until it is resolved. An `Authored` is a declaration's name: the scope it stands in and its label there, held over the same interned path. One is had from the other by a named function alone, `Qualifier::declaring` and those of `Authored`, and none of them says whether a declaration lies in a module: a site asks it of the declaration's scope, `name.scope().is_within(module)`. What a name is a member of is read off its path as a candidate (`Authored::owner`), since a path does not say whether the scope above a label is a module's or a family's: an owner is carried where it was known, and one read off a path is held to what declares it.
+
+**Rationale.** Modules and declarations are two namespaces beside each other, so a program's `struct sys` stands at the very path of the root `/sys` and is none of it. Under one type, every site that compares two paths has to remember which of the two it holds, and one that forgets takes a declaration for the module at its path: a report spells that `struct` as the compiler's own, and an editor paints a program's `def std` as the library's.
+
+**Rejected.** A module and a label held as two fields, whose derived order compares the module first, where every sorted table and report rests on the order of the segments. A third type, for the scope a family opens: a path is walked through it as through a module, it has an audience as a module does, and the lowering says which of the two it reached where that matters (`Reached`). The module a declaration was lowered in, looked up by its name, which keeps no site from comparing the path instead.
+
 ### A mount is a prefix, not an identity beside it
 
-**Decision.** Which mount owns a module is `Mount::owning` over its path, the most specific mounted prefix it lies within, and a declaration is its module's (`Mount::declaring`): a program's `struct json` stands at the prefix a package of that name is mounted at, and is the program's. The only thing carried is the mount list, one per module. No answer is derivable from a name alone, since a leading segment identifies a mount only against the table of what is mounted: a package's prefix and a module the entry declares are the same shape.
+**Decision.** Which mount owns a scope is `Mount::owning` over its path, the most specific mounted prefix it lies within, and a declaration is owned by the mount of the scope it stands in: a program's `struct json` stands at the prefix a package of that name is mounted at, and is the program's. The only thing carried is the mount list, one per module. No answer is derivable from a name alone, since a leading segment identifies a mount only against the table of what is mounted: a package's prefix and a module the entry declares are the same shape.
 
 **Rejected.** A root stamp on each declaration, cached beside the name whose path already determines it, which archived means something only in the compilation that wrote it — the shape rustc pays a `cnum_map` to translate.
 

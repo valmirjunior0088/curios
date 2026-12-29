@@ -25,7 +25,7 @@ impl Severity {
 }
 
 /// One thing the compiler said about a program, where it said it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnosis {
     pub severity: Severity,
     /// The message and its span — `None` for a refusal about the program as a whole or something outside it, such as a manifest or a cabinet.

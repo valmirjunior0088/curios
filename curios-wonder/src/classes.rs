@@ -43,7 +43,7 @@ impl Placed {
             }
             // Each record's span, the whole span it answers over, and the scope what it names stands in where that is a declaration, or the module it is.
             let names = written.names.iter().map(|named| {
-                let scope = named.named.authored().map(Authored::opens);
+                let scope = named.named.authored().map(Authored::scope);
 
                 (last_segment(&named.written), named.written.clone(), scope)
             });

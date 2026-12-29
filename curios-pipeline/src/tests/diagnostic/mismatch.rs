@@ -1212,3 +1212,55 @@ fn a_mismatch_at_a_binder_hiding_a_name_notes_the_binder() {
         "unexpected report: {error}"
     );
 }
+
+/// A program's own type is its own whatever it is named: one that stands at the path of the root the compiler keeps to itself is spelled as one named a letter away is, by the name the program writes, and what stands in its module is looked through for what makes a value of it.
+#[test]
+fn a_programs_own_type_at_the_compilers_path_is_spelled_as_it_is_written() {
+    for name in ["sys", "syt"] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Io}
+
+            struct ${name}: pub Type { n: Nat }
+            def of(n: Nat) -> ${name} => ${name} { n = n };
+            def wrong: ${name} = 3;
+
+            Io/pure(())
+            "#,
+            name,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+
+        assert!(
+            error.contains(&format!("expected: `{name}`"))
+                && error.contains(&format!("`of` makes it a `{name}`"))
+                && !error.contains("in the compiler's form"),
+            "unexpected report: {error}"
+        );
+    }
+}
+
+/// A call of a program's own function is shown as it is written whatever the function is named, one that stands at the path of the root the compiler keeps to itself as one named a letter away, and what it computes is said beside it.
+#[test]
+fn a_call_of_a_programs_own_function_at_the_compilers_path_is_shown_as_the_call() {
+    for name in ["sys", "syt"] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Eq, Io}
+
+            def ${name}(n: Nat) -> Nat => n + 1;
+            def wrong(m: Nat) -> Eq()(${name}(m), 0) => Eq/refl();
+
+            Io/pure(())
+            "#,
+            name,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+
+        assert!(
+            error.contains(&format!("expected: `Eq(@Nat)({name}(m), 0)`"))
+                && error.contains(&format!("with `{name}` unfolded")),
+            "unexpected report: {error}"
+        );
+    }
+}

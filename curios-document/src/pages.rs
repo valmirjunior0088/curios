@@ -15,7 +15,7 @@ use prose::*;
 use {
     crate::{Declaration, Documentation, Entry, Kind, ModuleDocumentation},
     askama::Template,
-    curios_common::{Qualifier, Unwritten, write_beneath},
+    curios_common::{Authored, Qualifier, Unwritten, write_beneath},
     std::{
         borrow::Cow,
         collections::BTreeMap,
@@ -80,10 +80,10 @@ struct Bundle<'a> {
     modules: BTreeMap<Qualifier, &'a ModuleDocumentation>,
     /// The declaration each page opens on, by the page's path: the one the module above exposes under the module's own name. The root has none, which no module is above, and neither has a module that is no declaration.
     subjects: BTreeMap<Qualifier, &'a Declaration>,
-    /// Where a mark's path is found: a module at its page, and a declaration where it is drawn whole, by the path every mark names it by, each of its constructors and methods beneath it. A path that names none of them has no address, and a link to it renders as its name. A field is no path a mark names, since the path of its owner and its label may be a function's, and it has none.
-    addresses: BTreeMap<Qualifier, (String, Option<String>)>,
+    /// Where what a mark names is found: a declaration where it is drawn whole, by the path every mark names it by, and each of its constructors and methods beneath it. A name that is none of them has no address, and a link to it renders as its name. A field is no path a mark names, since the path of its owner and its label may be a function's, and it has none.
+    addresses: BTreeMap<Authored, (String, Option<String>)>,
     /// The path of the page that opens on a declaration, by the path every mark names the declaration by: what a reader holds for it, `/std/Option` of the type the module `/std/Option` declares as `Option`.
-    held: BTreeMap<Qualifier, Qualifier>,
+    held: BTreeMap<Authored, Qualifier>,
 }
 
 impl<'a> Bundle<'a> {
@@ -112,46 +112,47 @@ impl<'a> Bundle<'a> {
             held: BTreeMap::new(),
         };
 
-        // A module is its page, and the declaration the page opens on is whole there: the page is the address of both, where the declaration is the module's own or stands at the page's own path. One another module declares, exposed above a module that merely shares its name, keeps the address its own module's page gives it.
-        for module in &record.modules {
-            let page = bundle.page_path(&module.path);
-            bundle.addresses.insert(module.path, (page, None));
-        }
+        // The declaration a page opens on is whole there, and the page is its address, where it is the module's own or stands at the page's own path. One another module declares, exposed above a module that merely shares its name, keeps the address its own module's page gives it.
         for module in &record.modules {
             if let Some(subject) = bundle.subject(&module.path)
-                && (subject.named == module.path || subject.named.without_last() == module.path)
+                && let Some(named) = subject.named
+                && (named.opens() == module.path || named.scope() == module.path)
             {
-                bundle.address(&module.path, subject, true);
-                bundle.held.entry(subject.named).or_insert(module.path);
+                bundle.address(&module.path, (named, subject), true);
+                bundle.held.entry(named).or_insert(module.path);
             }
         }
         // Any other is whole on the page of the module a consumer finds it in.
         for module in &record.modules {
             for declaration in module.declarations() {
-                let here = declaration.named == module.path.with(&declaration.name);
-                if here && declaration.kind != Kind::Witness {
-                    bundle.address(&module.path, declaration, false);
+                if let Some(named) = declaration.named
+                    && named == module.path.declaring(&declaration.name)
+                {
+                    bundle.address(&module.path, (named, declaration), false);
                 }
             }
         }
         bundle
     }
 
-    /// File where `declaration` is drawn whole, the page of `module`, as what the page opens on or as an entry of it, unless a page already draws it so.
-    fn address(&mut self, module: &Qualifier, declaration: &Declaration, subject: bool) {
+    /// File where `declaration`, which every mark names `named`, is drawn whole, the page of `module`, as what the page opens on or as an entry of it, unless a page already draws it so.
+    fn address(
+        &mut self,
+        module: &Qualifier,
+        (named, declaration): (Authored, &Declaration),
+        subject: bool,
+    ) {
         let page = self.page_path(module);
         for member in &declaration.members {
             if member.name.is_empty() || declaration.kind == Kind::Structure {
                 continue;
             }
-            self.addresses
-                .entry(declaration.named.with(&member.name))
-                .or_insert((
-                    page.clone(),
-                    Some(member_anchor(declaration, member, subject)),
-                ));
+            self.addresses.entry(named.member(&member.name)).or_insert((
+                page.clone(),
+                Some(member_anchor(declaration, member, subject)),
+            ));
         }
-        self.addresses.entry(declaration.named).or_insert((
+        self.addresses.entry(named).or_insert((
             page,
             match subject {
                 true => None,
@@ -171,26 +172,28 @@ impl<'a> Bundle<'a> {
     }
 
     /// The declaration every mark names `named`, as the record first lists it: a type or a concept whose members a line exposes.
-    fn declared(&self, named: &Qualifier) -> Option<&'a Declaration> {
+    fn declared(&self, named: &Authored) -> Option<&'a Declaration> {
         self.record
             .modules
             .iter()
             .flat_map(|module| module.declarations())
-            .find(|declaration| declaration.kind != Kind::Witness && declaration.named == *named)
+            .find(|declaration| declaration.named.as_ref() == Some(named))
     }
 
     /// The path a reader holds for the declaration every mark names `named`: the path of the page that opens on it, and its own where none does.
-    fn held(&self, named: &Qualifier) -> Qualifier {
-        self.held.get(named).copied().unwrap_or(*named)
+    fn held(&self, named: &Authored) -> String {
+        self.held
+            .get(named)
+            .map_or_else(|| named.join(), Qualifier::join)
     }
 
     /// What the page of `module` lists: what the module exposes, in its order, without its witnesses, which a page lists apart, and without the declaration the page opens on, where the module exposes that too.
     fn exposed(&self, module: &'a ModuleDocumentation) -> impl Iterator<Item = &'a Entry> {
-        let subject = self.subject(&module.path).map(|subject| subject.named);
+        let subject = self.subject(&module.path).and_then(|subject| subject.named);
 
         module.entries.iter().filter(move |entry| match entry {
             Entry::Declaration(declaration) => {
-                declaration.kind != Kind::Witness && Some(declaration.named) != subject
+                declaration.kind != Kind::Witness && declaration.named != subject
             }
             Entry::Exposure(_) => true,
         })
@@ -260,7 +263,7 @@ impl<'a> Bundle<'a> {
     }
 
     /// A link from the page at `depth` to `referent`, or `None` when nothing in this bundle is drawn whole at that path.
-    fn href(&self, depth: usize, referent: &Qualifier) -> Option<String> {
+    fn href(&self, depth: usize, referent: &Authored) -> Option<String> {
         let (page, anchor) = self.addresses.get(referent)?;
         let climb = "../".repeat(depth);
         Some(match anchor {

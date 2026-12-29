@@ -238,7 +238,7 @@ pub fn page(bundle: &Bundle<'_>, module: &ModuleDocumentation) -> Page {
             }
             // Each member a line exposes stands where the line does, alone and by its name, as any name the path exposes does.
             Entry::Exposure(line) => {
-                let owner = bundle.declared(&line.owner.opens());
+                let owner = bundle.declared(&line.owner);
                 for (name, alone) in line.names.iter().zip(&line.alone) {
                     let said = owner
                         .and_then(|owner| owner.members.iter().find(|member| member.name == *name))
@@ -359,7 +359,7 @@ fn entry(
         counts: bundle.counts(page),
         href: format!("{}{}", "../".repeat(depth), bundle.page_path(&path)),
     });
-    if door.is_none() && declaration.named == path {
+    if door.is_none() && declaration.named == Some(module.path.declaring(&declaration.name)) {
         return whole(bundle, depth, declaration, false);
     }
 
@@ -367,10 +367,13 @@ fn entry(
         members: members(bundle, depth, declaration, None),
         prose: opening(declaration.prose.as_deref()).into_iter().collect(),
         // The page of the module the name is too is where it is whole; the path that declares it is said where it has no such page.
-        home: door.is_none().then(|| Origin {
-            text: bundle.held(&declaration.named).join(),
-            href: bundle.href(depth, &declaration.named),
-        }),
+        home: declaration
+            .named
+            .filter(|_| door.is_none())
+            .map(|named| Origin {
+                text: bundle.held(&named),
+                href: bundle.href(depth, &named),
+            }),
         door,
         ..whole(bundle, depth, declaration, false)
     }
@@ -707,9 +710,7 @@ fn segments(bundle: &Bundle<'_>, depth: usize, signature: &Signature) -> Vec<Seg
             } => Segment::Marked {
                 class: class.map_or("name", Class::name),
                 text,
-                href: within
-                    .then(|| bundle.href(depth, &referent.opens()))
-                    .flatten(),
+                href: within.then(|| bundle.href(depth, referent)).flatten(),
                 title: None,
             },
         });

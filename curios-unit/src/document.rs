@@ -527,7 +527,7 @@ impl Reader<'_> {
         };
 
         declaration.name = label.to_string();
-        declaration.named = self.public_name(target).opens();
+        declaration.named = Some(self.public_name(target));
         // What the compiler provides has no body an author wrote, so nothing of it could be partial and it states no totality.
         if chip.is_some() {
             declaration.totality = None;
@@ -681,10 +681,7 @@ impl Reader<'_> {
                 derived: stated.derived,
                 totality: defined.as_ref().and_then(|name| self.totality(name)),
                 // A witness has no name, and no mark names one.
-                named: match stated.name.is_empty() {
-                    true => *home,
-                    false => home.with(&stated.name),
-                },
+                named: (!stated.name.is_empty()).then(|| home.declaring(&stated.name)),
                 chip: None,
                 name: stated.name,
             });

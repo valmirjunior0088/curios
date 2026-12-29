@@ -259,3 +259,25 @@ fn a_line_of_a_body_that_declares_nothing_is_classed() {
         ]
     );
 }
+
+/// A program's own declaration is its own whatever it is named: one that stands at the path of a library's root is classed as one named a letter away is, where it is declared and where it is called.
+#[test]
+fn a_programs_own_name_at_a_librarys_path_is_not_the_librarys() {
+    for name in ["std", "stt"] {
+        let own = classes(&format!(
+            "def {name}(n: /std/Nat) -> /std/Nat => n;\n/std/print(/std/Nat/to_str({name}(1)))"
+        ))
+        .expect("the program lowers")
+        .into_iter()
+        .filter(|(written, class, ..)| written == name && *class == "function")
+        .collect::<Vec<_>>();
+
+        assert_eq!(
+            own,
+            [
+                row(name, "function", true, false),
+                row(name, "function", false, false),
+            ]
+        );
+    }
+}

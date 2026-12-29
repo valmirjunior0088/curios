@@ -984,6 +984,7 @@ pub fn wonder_name(
     let Referent {
         declaration,
         module,
+        short,
     } = match named {
         Ok(Ok(named)) => named,
         Ok(Err(unnamed)) => return Err(unknown_declaration(path, unnamed)),
@@ -1020,7 +1021,7 @@ pub fn wonder_name(
         ));
     }
 
-    Ok(declaration.iter().flat_map(short_of).collect())
+    Ok(declaration.iter().flat_map(short_of).chain(short).collect())
 }
 
 /// `wonder --name PATH --witnesses [SUBJECT]`: the witnesses in scope the declaration `path` names takes part in, to stdout — the block `--name` answers with, an entry on it for each witness ([`Report::listing`]): its head as its author wrote it, closed as a block closes a further place, behind `;`, by where it is written, or by the module that declares it where no file holds it. A path that names nothing in scope is refused. What the listing may be short of comes back, for the caller to say beside the answer. `telling` is told as [`check()`](crate::check())'s is.

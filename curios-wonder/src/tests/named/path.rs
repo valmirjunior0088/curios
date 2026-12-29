@@ -558,6 +558,48 @@ fn a_path_answers_the_declaration_and_the_module_it_names() {
     assert_eq!(named("/nowhere"), None);
 }
 
+/// A program's own declaration is answered at its path, and is no declaration of the library mounted there: asked under the library's name, both are answered, and a letter away the declaration alone.
+#[test]
+fn a_programs_own_declaration_is_answered_beside_the_library_at_its_path() {
+    let named = |label: &str| {
+        let named = crate::referent(
+            &Judging::default(),
+            Subject::Entry {
+                units: vec![
+                    RootSource::supplied_module(
+                        "shape",
+                        &Source::held("shape.crs", "pub def message: /std/Str = \"hi\";\n"),
+                    )
+                    .expect("the text is written as a module"),
+                ],
+                origin: Origin::Text {
+                    source: Source::named(
+                        SourceName::stdin(),
+                        format!("def {label}(n: /std/Nat) -> /std/Nat => n;\n/std/print(\"\")"),
+                    ),
+                    written: WrittenIn::Program,
+                },
+                declares: None,
+                package: None,
+            },
+            &Queried::Path(Qualifier::from([label])),
+            &Overlay::default(),
+            None,
+            &mut |_| {},
+        )
+        .unwrap_or_else(|_| panic!("the program checks"))
+        .expect("the program declares it");
+
+        (
+            named.declaration.map(|described| described.declared),
+            named.module.map(|module| module.names),
+        )
+    };
+
+    assert_eq!(named("shape"), (Some(Declared::Function), Some(1)));
+    assert_eq!(named("shapf"), (Some(Declared::Function), None));
+}
+
 /// A loose text written as a module is a unit of its own at the compilation root, and `/` answers the module: read off the lowering, since a loose module documents nothing.
 #[test]
 fn a_loose_modules_own_path_answers_the_module() {
@@ -655,6 +697,88 @@ fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
     assert_eq!(asked_of_beta(REFUSED, ANSWERS, "/alpha/answer"), None);
 }
 
+/// A library is answered at its own mount whatever refuses the units after it, which alone could say that the subject declares that name too: what refused them is told beside the library, and nothing where each of them checks. A path that names something of the subject's own is refused with it.
+#[test]
+fn a_library_is_answered_at_its_mount_whatever_refuses_the_subject() {
+    const ANSWERS: &str = "pub def answer: /std/Nat = 42;\n";
+    const REFUSED: &str = "pub def answer: /std/Nat = \"x\";\n";
+    let library = |mount: &str, text: &str| {
+        RootSource::supplied_module(mount, &Source::held(format!("{mount}.crs"), text))
+            .expect("the text is written as a module")
+    };
+    let asked = |beta: &str, program: &str, path: &str| {
+        crate::referent(
+            &Judging::default(),
+            Subject::Entry {
+                units: vec![library("alpha", ANSWERS), library("beta", beta)],
+                origin: Origin::Text {
+                    source: Source::named(SourceName::stdin(), program),
+                    written: WrittenIn::Program,
+                },
+                declares: None,
+                package: None,
+            },
+            &Queried::Path(qualified(path)),
+            &Overlay::default(),
+            None,
+            &mut |_| {},
+        )
+        .map(|named| {
+            let named = named.unwrap_or_else(|_| panic!("{path} names something"));
+
+            (
+                named.declaration.is_some(),
+                named.module.map(|module| module.names),
+                named
+                    .short
+                    .into_iter()
+                    .map(|told| told.report.headline)
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .ok()
+    };
+    let mismatch = || vec!["type mismatch".to_string()];
+    let refused = format!("def alpha: /std/Nat = \"x\";\n{LIBRARY_USE}");
+
+    assert_eq!(
+        asked(ANSWERS, LIBRARY_USE, "/alpha"),
+        Some((false, Some(1), Vec::new()))
+    );
+    assert_eq!(
+        asked(REFUSED, LIBRARY_USE, "/alpha"),
+        Some((false, Some(1), mismatch()))
+    );
+    assert_eq!(
+        asked(ANSWERS, &refused, "/alpha"),
+        Some((false, Some(1), mismatch()))
+    );
+    assert_eq!(
+        asked(ANSWERS, &refused.replace("alpha", "alphb"), "/alphb"),
+        None
+    );
+
+    // A library stands at its own mount and declares nothing beside another's, so nothing is asked of it or of what it reads.
+    for path in ["/alpha", "/std"] {
+        let named = crate::referent(
+            &Judging::default(),
+            Subject::Unit {
+                scoped: ScopedUnit {
+                    scope: vec![library("alpha", ANSWERS), library("beta", REFUSED)],
+                    unit: library("gamma", ANSWERS),
+                },
+            },
+            &Queried::Path(qualified(path)),
+            &Overlay::default(),
+            None,
+            &mut |_| {},
+        )
+        .unwrap_or_else(|_| panic!("{path} is answered"))
+        .unwrap_or_else(|_| panic!("{path} names something"));
+        assert!(named.module.is_some() && named.short.is_empty(), "{path}");
+    }
+}
+
 /// What an item the parser could not read holds is told as neither missing nor listed short of it: a path that names nothing of its unit and a module of the unit are answered by the item's report, of a module, of a program and of a dependency of either, a module at the path of a name re-exported from another unit among them. What another unit holds is answered as beside a subject read whole, and a unit read whole is told what it lacks.
 #[test]
 fn what_an_unread_item_may_hold_is_answered_by_its_report() {
@@ -718,10 +842,23 @@ pub mod some { pub def z: /std/Nat = 3; }
     };
     for text in [UNREAD, &program] {
         absent(own(text), "/std/Nope");
-        for path in ["/std/Bool/and", "/std/ops"] {
-            let named = asked(own(text), path).unwrap_or_else(|_| panic!("{path} is answered"));
-            assert!(named.is_ok(), "{path}");
+        for (path, short) in [
+            ("/std/Bool/and", 0),
+            ("/std/ops", 0),
+            ("/std", 1),
+            ("/sys", 1),
+        ] {
+            let named = asked(own(text), path)
+                .unwrap_or_else(|_| panic!("{path} is answered"))
+                .unwrap_or_else(|_| panic!("{path} names something"));
+            assert_eq!(named.short.len(), short, "{path}");
         }
+    }
+    for path in ["/alpha", "/std"] {
+        let named = asked(after(WHOLE, UNREAD), path)
+            .unwrap_or_else(|_| panic!("{path} is answered"))
+            .unwrap_or_else(|_| panic!("{path} names something"));
+        assert!(named.module.is_some() && named.short.is_empty(), "{path}");
     }
     absent(after(WHOLE, UNREAD), "/alpha/absent");
     absent(own(WHOLE), "/absent");

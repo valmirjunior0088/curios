@@ -64,7 +64,7 @@ fn the_standard_library_documents_from_the_archive() {
             .flat_map(|unit| unit.core().items.iter())
             .flat_map(|item| item.definitions())
             .filter(|definition| definition.proof)
-            .filter_map(|definition| definition.name.authored().map(Authored::opens))
+            .filter_map(|definition| definition.name.authored().copied())
             .collect::<BTreeSet<_>>()
     });
     let silent = documentation
@@ -76,7 +76,9 @@ fn the_standard_library_documents_from_the_archive() {
                 .filter(|declaration| {
                     declaration.totality.is_none()
                         && declaration.chip.is_none()
-                        && !proofs.contains(&declaration.named)
+                        && !declaration
+                            .named
+                            .is_some_and(|named| proofs.contains(&named))
                 })
                 .map(|declaration| format!("{}/{}", page.path.join(), declaration.name))
         })
@@ -740,7 +742,7 @@ fn a_package_documents_its_interface_for_its_consumers() {
     assert_eq!(token.kind, Kind::Inductive);
     assert_eq!(
         token.named,
-        Qualifier::from(["shapes", "Token"]),
+        Some(Authored::from(["shapes", "Token"])),
         "a private module is not a page to name: every mark names the declaration where this page shows it"
     );
     assert_eq!(token.prose, Some(vec!["A token.".to_string()]));
@@ -836,15 +838,18 @@ fn a_package_documents_its_interface_for_its_consumers() {
         .declarations()
         .find(|declaration| declaration.name == "origin")
         .expect("origin");
-    assert_eq!(exposed.named.join(), "/shapes/geometry/origin");
+    assert_eq!(
+        exposed.named,
+        Some(Authored::from(["shapes", "geometry", "origin"]))
+    );
 
     let facade = library
         .declarations()
         .find(|declaration| declaration.name == "Token")
         .expect("Token");
     assert_eq!(
-        facade.named.join(),
-        "/shapes/Token",
+        facade.named,
+        Some(Authored::from(["shapes", "Token"])),
         "a private module is not a page to name"
     );
 

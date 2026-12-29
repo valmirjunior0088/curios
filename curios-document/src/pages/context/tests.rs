@@ -20,7 +20,7 @@ fn declaration(home: &Qualifier, name: &str, kind: Kind) -> Declaration {
         opaque: false,
         derived: false,
         totality: None,
-        named: home.with(name),
+        named: (!name.is_empty()).then(|| home.declaring(name)),
         chip: None,
     }
 }

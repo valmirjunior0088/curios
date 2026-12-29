@@ -207,12 +207,12 @@ fn a_declaration_of_std_is_listed_on_one_page() {
     let std = records.last().expect("the prelude ends in /std");
     let mut pages = BTreeMap::<String, (String, BTreeSet<Qualifier>)>::new();
     for module in &std.modules {
-        for declaration in module
+        for (declaration, named) in module
             .declarations()
-            .filter(|declaration| !declaration.name.is_empty())
+            .filter_map(|declaration| Some((declaration, declaration.named?)))
         {
             pages
-                .entry(declaration.named.join())
+                .entry(named.join())
                 .or_insert_with(|| (declaration.name.clone(), BTreeSet::new()))
                 .1
                 .insert(module.path);
@@ -240,19 +240,19 @@ fn every_public_name_of_std_carries_its_documentation() {
     let said = |prose: &Option<Vec<String>>| prose.as_ref().is_some_and(|lines| !lines.is_empty());
     let mut silent = BTreeSet::new();
     for module in &std.modules {
-        for declaration in module
+        for (declaration, named) in module
             .declarations()
-            .filter(|declaration| !declaration.name.is_empty())
+            .filter_map(|declaration| Some((declaration, declaration.named?)))
         {
             if !said(&declaration.prose) {
-                silent.insert(declaration.named.join());
+                silent.insert(named.join());
             }
             for member in declaration
                 .members
                 .iter()
                 .filter(|member| !member.name.is_empty() && !said(&member.prose))
             {
-                silent.insert(format!("{}/{}", declaration.named.join(), member.name));
+                silent.insert(format!("{}/{}", named.join(), member.name));
             }
         }
     }

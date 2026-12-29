@@ -1,11 +1,6 @@
 //! The bundle's addressing and what it writes: a declaration is found where it is drawn whole, which for a path that is a module too is the path's own page; the rail lists the root's paths and opens the branch a page is on; and a page opens on the declaration at its path and lists what its module exposes, each thing once.
 
-use {
-    super::*,
-    crate::*,
-    curios_common::{Authored, test_support::*},
-    std::fs,
-};
+use {super::*, crate::*, curios_common::test_support::*, std::fs};
 
 fn signature(text: &str) -> Signature {
     Signature {
@@ -69,13 +64,18 @@ fn declaration(kind: Kind, name: &str, named: &[&str], members: &[&str]) -> Decl
         opaque: false,
         derived: false,
         totality: None,
-        named: Qualifier::from(named.iter().copied()),
+        named: Authored::read(Qualifier::from(named.iter().copied())),
         chip: None,
     }
 }
 
-/// A witness the module `module` declares, written `text`.
-fn witness(module: &[&str], text: &str) -> Declaration {
+/// The declaration at `path`.
+fn named(path: &[&str]) -> Authored {
+    Authored::read(Qualifier::from(path.iter().copied())).expect("a declaration's path")
+}
+
+/// A witness written `text`.
+fn witness(text: &str) -> Declaration {
     Declaration {
         name: String::new(),
         kind: Kind::Witness,
@@ -85,7 +85,7 @@ fn witness(module: &[&str], text: &str) -> Declaration {
         opaque: false,
         derived: false,
         totality: None,
-        named: Qualifier::from(module.iter().copied()),
+        named: None,
         chip: None,
     }
 }
@@ -126,7 +126,7 @@ fn record() -> Documentation {
                         &["shapes", "Area"],
                         &["", "area"],
                     )),
-                    Entry::Declaration(witness(&["shapes"], "satisfy Show(Shape)")),
+                    Entry::Declaration(witness("satisfy Show(Shape)")),
                     // Declared in the private `hidden` and shown here through `pub use hidden/{Token}`, so this page is the name it carries.
                     Entry::Declaration(declaration(
                         Kind::Inductive,
@@ -191,7 +191,7 @@ fn record() -> Documentation {
                         &["shapes", "geometry", "origin"],
                         &[],
                     )),
-                    Entry::Declaration(witness(&["shapes", "geometry"], "satisfy Area(Shape)")),
+                    Entry::Declaration(witness("satisfy Area(Shape)")),
                 ],
             },
         ],
@@ -220,7 +220,7 @@ fn cluster<'a>(page: &'a str, anchor: &str) -> &'a str {
 fn a_referent_is_found_where_it_is_drawn_whole() {
     let record = record();
     let bundle = Bundle::new(&record);
-    let href = |depth, path: &[&str]| bundle.href(depth, &Qualifier::from(path.iter().copied()));
+    let href = |depth, path: &[&str]| bundle.href(depth, &named(path));
 
     // A declaration that is a module too is its path's page, whichever page exposes it, and its constructor is anchored there under a joint, which no entry's anchor begins with.
     assert_eq!(
@@ -231,10 +231,6 @@ fn a_referent_is_found_where_it_is_drawn_whole() {
         href(0, &["shapes", "Shape", "Shape", "circle"]).as_deref(),
         Some("Shape.crs.html#/circle")
     );
-    assert_eq!(
-        href(0, &["shapes", "Shape"]).as_deref(),
-        Some("Shape.crs.html")
-    );
     // Any other is an entry of the page of the module a consumer finds it in, its member beneath it.
     assert_eq!(
         href(0, &["shapes", "Area"]).as_deref(),
@@ -243,10 +239,6 @@ fn a_referent_is_found_where_it_is_drawn_whole() {
     assert_eq!(
         href(0, &["shapes", "Area", "area"]).as_deref(),
         Some("index.html#Area/area")
-    );
-    assert_eq!(
-        href(0, &["shapes", "geometry"]).as_deref(),
-        Some("geometry.crs.html")
     );
     // The root exposes `origin` too, and the link lands where `geometry` draws it whole.
     assert_eq!(
@@ -609,12 +601,11 @@ fn a_witness_says_who_wrote_its_body() {
         .entries
         .push(Entry::Declaration(Declaration {
             derived: true,
-            ..witness(&["shapes", "Shape"], "satisfy Hash(Shape)")
+            ..witness("satisfy Hash(Shape)")
         }));
-    record.modules[1].entries.push(Entry::Declaration(witness(
-        &["shapes", "Shape"],
-        "satisfy Show(Corner)",
-    )));
+    record.modules[1]
+        .entries
+        .push(Entry::Declaration(witness("satisfy Show(Corner)")));
     let shape = pages(&record)("Shape.crs.html");
 
     // One list, in the order the module writes them, whatever each takes part in.
@@ -661,13 +652,11 @@ fn a_witness_says_who_wrote_its_body() {
 fn the_list_of_what_a_page_holds_names_a_witness_by_what_it_witnesses() {
     let mut record = record();
     record.modules[1].entries.push(Entry::Declaration(witness(
-        &["shapes", "Shape"],
         "satisfy (@A: Type, use Show(A)) -> Show(Pair(A))",
     )));
-    record.modules[1].entries.push(Entry::Declaration(witness(
-        &["shapes", "Shape"],
-        "satisfy Hash(Shape)",
-    )));
+    record.modules[1]
+        .entries
+        .push(Entry::Declaration(witness("satisfy Hash(Shape)")));
     let shape = pages(&record)("Shape.crs.html");
 
     // Under the line that leads to the section, a row to each witness: what follows its head's arrow, and its whole head past the keyword where it takes no parameters.
@@ -748,7 +737,7 @@ fn the_list_of_what_a_page_holds_stands_in_view_until_it_is_too_long() {
                         ))
                     })
                     .chain((0..witnesses).map(|index| {
-                        Entry::Declaration(witness(&["many"], &format!("satisfy Show(n{index})")))
+                        Entry::Declaration(witness(&format!("satisfy Show(n{index})")))
                     }))
                     .collect(),
             }],
@@ -829,7 +818,7 @@ fn a_page_opening_on_another_modules_declaration_is_not_its_address() {
         ],
     };
     let bundle = Bundle::new(&record);
-    let href = |path: &[&str]| bundle.href(0, &Qualifier::from(path.iter().copied()));
+    let href = |path: &[&str]| bundle.href(0, &named(path));
 
     // The page of `/r/X` opens on the declaration, as its path names it, and a link to the declaration still lands where its own module draws it.
     assert_eq!(href(&["r", "a", "X"]).as_deref(), Some("a.crs.html#X"));

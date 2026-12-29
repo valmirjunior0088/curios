@@ -1291,7 +1291,9 @@ fn unfolded_name(
     let made = context.constructed(&instance.name).is_some()
         || context.induct_decl(&instance.name).is_some()
         || context.struct_decl(&instance.name).is_some();
-    (!made && name.opens().head() != context.syntax().roots.sys)
+    let sys = Qualifier::from([context.syntax().roots.sys]);
+
+    (!made && !name.scope().is_within(&sys))
         .then(|| Term::instance(instance.name, Universes::default()))
 }
 

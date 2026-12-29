@@ -54,7 +54,7 @@ pub fn in_module_of(spellings: &Spellings, type_: &curios_core::Global) -> InMod
 
             !closed
                 .iter()
-                .any(|closed| written.path.opens().is_within(closed))
+                .any(|closed| written.path.scope().is_within(closed))
         })
         .flat_map(|written| {
             let declared = curios_core::Global::Authored(written.path) == *type_;
@@ -152,7 +152,7 @@ pub fn spellings_reaching(
             !spellings
                 .closed
                 .iter()
-                .any(|prefix| written.path.opens().is_within(prefix))
+                .any(|prefix| written.path.scope().is_within(prefix))
         })
         .collect::<Vec<_>>();
     // A declaration's own path, then each path it is exported at, by path, whichever unit gives it: a reader takes the first of two spellings equally short.
