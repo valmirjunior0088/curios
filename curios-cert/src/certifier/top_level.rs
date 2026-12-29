@@ -24,7 +24,7 @@ use {
     },
     std::{
         cell::RefCell,
-        collections::{HashMap, HashSet},
+        collections::{BTreeMap, HashMap, HashSet},
     },
 };
 
@@ -430,12 +430,12 @@ impl<'e> TopLevel<'e> {
             .and_then(|body| body.value_sort)
     }
 
-    /// Each name `item` declares, as the item's judgment left it: what stands of it from here on.
+    /// Take out each name `item` declares, as the item's judgment left it: what stands of it from here on.
     ///
     /// # Panics
     ///
     /// Where a name of `item` was left undefined or unclassified, which no judgment that ran to its end leaves, a refused one included.
-    pub fn declared(mut self, item: &Item) -> HashMap<Global, Declared> {
+    pub fn declared(&mut self, item: &Item) -> BTreeMap<Global, Declared> {
         item.declared_names()
             .into_iter()
             .map(|name| {

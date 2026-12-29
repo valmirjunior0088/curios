@@ -77,7 +77,11 @@ use {
         instantiate_qualities,
     },
     curios_tracing::Outcome,
-    std::{collections::HashMap, fmt, rc::Rc},
+    std::{
+        collections::{BTreeMap, HashMap},
+        fmt,
+        rc::Rc,
+    },
 };
 
 /// Why the certifier refused a term.
@@ -1104,7 +1108,7 @@ impl<'e> Certifier<'e> {
     }
 
     /// Each name `item`, which was judged here, declares, as its judgment left it ([`TopLevel::declared`]).
-    pub(crate) fn declared(self, item: &Item) -> HashMap<Global, Declared> {
+    pub(crate) fn declared(&mut self, item: &Item) -> BTreeMap<Global, Declared> {
         self.top_level.declared(item)
     }
 

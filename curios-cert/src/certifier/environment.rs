@@ -1,6 +1,6 @@
 //! What a judgment reads of the declarations that stand before it, lent by whoever runs it.
 //!
-//! **Two questions, each by name.** A judgment asks a declaration's signature, or what it unfolds to, and nothing else of any declaration but its own item's. Where a declaration is stored, which build judged it and what it was made from are the lender's to know, and no judgment can ask: the trait has no question for them.
+//! **Two questions, each by name.** A judgment asks a declaration's signature, or what it unfolds to, and nothing else of any declaration but its own item's. A third is the order's ([`Standing`](crate::Standing)) and no judgment's: whether a name is one of a unit accepted before this module. Where a declaration is stored, which build judged it and what it was made from are the lender's to know, and no judgment can ask: the trait has no question for them.
 //!
 //! **Lent, for as long as the judgment lasts.** An answer borrows from the environment, so a judgment reads the one node a declaration holds however often it asks, and whoever lends writes nothing while a judgment reads.
 
@@ -11,11 +11,14 @@ use curios_core::{
 
 /// The declarations a judgment may read, each as the walk that judged it stated it.
 ///
-/// **It answers only for what stands**: a declaration judged before the item in hand, or one of a unit in scope. A name it answers nothing for is undeclared to the judgment, whichever question asked.
+/// It answers for what it holds. Whether a name stands where a judgment asks it is not its to say: the judgment is answered nothing of one that does not ([`Standing`](crate::Standing)), and a name answered nothing for is undeclared to it, whichever question asked.
 pub trait Environment {
     fn signature(&self, name: &Global) -> Option<Signature<'_>>;
 
     fn body(&self, name: &Global) -> Option<Body<'_>>;
+
+    /// Whether a unit an earlier walk accepted whole declares `name`, so that it stands on that walk's word.
+    fn believed(&self, name: &Global) -> bool;
 }
 
 /// What a declaration is to a judgment that does not unfold it: its type and scheme, the registry entry it is the former of, and what the certifier concluded of it.

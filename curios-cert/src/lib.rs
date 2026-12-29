@@ -23,15 +23,18 @@ use lender::Unvisited;
 
 mod recheck;
 pub use recheck::{
-    Accepted, Alongside, CERTIFY_DECLARATION, CertifiedBaseline, Rechecked, Records, Refusal,
-    Settling, VERDICTS_WITHIN, certify_ahead, certify_declarations, certify_program,
+    Accepted, Alongside, CertifiedBaseline, Rechecked, Records, Settling, VERDICTS_WITHIN,
+    certify_ahead, certify_declarations, certify_program,
 };
+
+mod standing;
+pub use standing::{CERTIFY_DECLARATION, Closed, Judged, Making, Refusal, Refused, Standing};
 
 mod certifier;
 use certifier::*;
 pub use certifier::{
-    Arm, Body, ByValue, Certifier, Counted, Environment, Error, Globals, Reader, Signature,
-    WHNF_REFINED_REDUCT, WHNF_SCAN, carries_information, check, convert, infer,
+    Arm, Body, ByValue, Certifier, Counted, Declared, Environment, Error, Globals, Reader,
+    Signature, WHNF_REFINED_REDUCT, WHNF_SCAN, carries_information, check, convert, infer,
 };
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_cert::test_support` says at its use site that the caller reached for scaffolding rather than product API.

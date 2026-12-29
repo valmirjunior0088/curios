@@ -69,20 +69,7 @@ impl<'a> Filed<'a> {
 
     /// What `name` unfolds to, as this unit holds it.
     pub(crate) fn body(&self, name: &Global) -> Option<Body<'a>> {
-        let Held {
-            value,
-            value_sort,
-            recursion,
-            universes,
-            ..
-        } = self.held(name)?;
-
-        Some(Body {
-            value,
-            value_sort,
-            recursion,
-            universes,
-        })
+        self.held(name).map(Held::unfolds)
     }
 
     /// The polarity vector of the family or record this unit holds under `name`: `None` where it holds none there.
@@ -100,6 +87,14 @@ impl<'a> Filed<'a> {
     /// How the definition `name`, which this unit holds, applies its parameters, where it applies one every use of which is seen.
     pub fn applications(&self, name: &Global) -> Option<&'a Applications> {
         self.certification.applications(name)
+    }
+
+    /// Each of `names`, which one item of this unit declares, with what judging it read: what the item's verdict is kept by ([`Standing::keep`](super::Standing::keep)).
+    pub(crate) fn kept(&self, names: &[Global]) -> Vec<(Global, &'a Reads)> {
+        names
+            .iter()
+            .map(|name| (*name, self.certification.reads(name).expect(ANSWERS)))
+            .collect()
     }
 
     /// Whether this unit holds a family or a record under `name`, whose vectors its record files.

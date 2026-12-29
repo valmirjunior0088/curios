@@ -4,11 +4,10 @@
 
 use {
     crate::{
-        Certifier, Error, Filed, Globals, Rechecked, Refusal, certify_declarations,
+        Certifier, Error, Filed, Globals, Making, Rechecked, Refusal, certify_declarations,
         check_rec_group,
         recheck::{
-            Alongside, CertifiedBaseline, Changed, Judging, Visiting, refusals_from,
-            verdicts_visiting,
+            Alongside, CertifiedBaseline, Changed, Visiting, refusals_from, verdicts_visiting,
         },
     },
     curios_common::{Candidates, Digest, Facet, fill, grown},
@@ -86,7 +85,7 @@ impl Put<'_> {
     ) -> Rechecked<Declarations> {
         self.under(|globals| {
             refusals_from(
-                Judging::within(self.budget),
+                Making::within(self.budget),
                 declarations,
                 entry,
                 globals,
@@ -385,7 +384,7 @@ pub fn concluded<'s>(
     globals: &'s Globals<'s>,
 ) -> (Vec<Refusal>, Certification) {
     refusals_from(
-        Judging::within(budget),
+        Making::within(budget),
         &program.declarations,
         Some(&program.entrypoint),
         globals,
@@ -396,7 +395,7 @@ pub fn concluded<'s>(
     .concluded()
 }
 
-/// The certifier's verdicts on the items of `declarations` at `chosen` alone, with its evaluation memos on or off (`memoized`), every other item standing on `baseline`'s record of it as a walk over a baseline leaves what it does not visit: a whole unit's walk made a share at a time, each share judged in the environment the whole walk gives it.
+/// The certifier's verdicts on the items of `declarations` at `chosen` alone, with its evaluation memos on or off (`memoized`), every other item standing on `baseline`'s record of it as a walk over a baseline leaves what it does not visit: a whole unit's walk made a share at a time, each share judged in the environment the whole walk gives it. An item outside the share that read one refused here is not kept over it, which says nothing of the share and is left out.
 ///
 /// For `curios-prelude`'s `memo_parity_in`, which puts the prelude to the certifier both ways, a share to a test.
 pub fn refusals_of_chosen<'s>(
@@ -411,11 +410,10 @@ pub fn refusals_of_chosen<'s>(
         items: chosen.clone(),
         lost: Vec::new(),
         visited: curios_core::Visited::of(chosen.clone()),
-        redeclares: false,
     };
-    let judging = match memoized {
-        true => Judging::within(budget),
-        false => Judging::forgetful(budget),
+    let making = match memoized {
+        true => Making::within(budget),
+        false => Making::forgetful(budget),
     };
     let over = CertifiedBaseline { baseline, places };
     let visiting = Visiting {
@@ -425,7 +423,7 @@ pub fn refusals_of_chosen<'s>(
 
     grown(|| {
         verdicts_visiting(
-            judging,
+            making,
             declarations,
             None,
             globals,
@@ -437,4 +435,11 @@ pub fn refusals_of_chosen<'s>(
     .0
     .module()
     .into_refusals()
+    .into_iter()
+    .filter(|refusal| {
+        let place = refusal.name.and_then(|name| places.place(&name));
+
+        place.is_none_or(|place| chosen.contains(&place.item()))
+    })
+    .collect()
 }

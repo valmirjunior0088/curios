@@ -36,6 +36,16 @@ impl<'a> Held<'a> {
         }
     }
 
+    /// What the name unfolds to.
+    pub fn unfolds(self) -> Body<'a> {
+        Body {
+            value: self.value,
+            value_sort: self.value_sort,
+            recursion: self.recursion,
+            universes: self.universes,
+        }
+    }
+
     /// The name as `totality` has it read: withheld where it is `Unfounded`.
     pub fn by(self, totality: Totality) -> Self {
         match totality.is_unfounded() {
@@ -247,5 +257,9 @@ impl Environment for Globals<'_> {
 
     fn body(&self, name: &Global) -> Option<Body<'_>> {
         self.body(name)
+    }
+
+    fn believed(&self, name: &Global) -> bool {
+        self.in_scope(name)
     }
 }

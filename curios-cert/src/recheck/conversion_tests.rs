@@ -50,12 +50,12 @@ def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) 
 
     for uncached in [false, true] {
         for (asked, declarations) in [("alone", &alone), ("after the inner pair", &after)] {
-            let judging = match uncached {
-                false => super::Judging::within(BUDGET),
-                true => super::Judging::forgetful(BUDGET),
+            let making = match uncached {
+                false => Making::within(BUDGET),
+                true => Making::forgetful(BUDGET),
             };
             let verdicts = super::refusals_from(
-                judging,
+                making,
                 declarations,
                 None,
                 &Globals::default(),

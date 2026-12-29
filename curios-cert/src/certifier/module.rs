@@ -6,7 +6,7 @@
 //!
 //! # This module does not know what a module is
 //!
-//! `Module` is `curios-core`'s, and nothing here names it: what lives here is the *rule* for an item — check, then define — while `recheck.rs` walks the representation and hands each item's parts down. That keeps the rule free of the elaborator's export metadata, islands, and roots, none of which bear on whether a term is well-typed. Whether a recursion ends does bear on it, and is found where the recursion is checked (`check_group`); the verdict each definition is filed with is `totals.rs`'s.
+//! `Module` is `curios-core`'s, and nothing here names it: what lives here is the *rule* for an item — check, then define — while `standing.rs` takes the item apart and hands its parts down. That keeps the rule free of the elaborator's export metadata, islands, and roots, none of which bear on whether a term is well-typed. Whether a recursion ends does bear on it, and is found where the recursion is checked (`check_group`); the verdict each definition is filed with is `totals.rs`'s.
 
 #[cfg(test)]
 mod definition_tests;
@@ -436,7 +436,7 @@ pub fn check_rec_group(
 /// 7. Every constructor states as many index targets as the family declares indices — `check_case_counts`.
 /// 8. Every index target inhabits the index telescope at the family's parameters — `check_constructed`. A target is read by inversion and by the arm rule, so this is the judgment that types it.
 /// 10. The declaration is strictly positive modulo polarity. That one is *deliberately* not here: an occurrence composes along a path across declarations, so it is decided over the whole set at once by [`positivity_vectors`](curios_analysis::positivity_vectors) rather than per entry.
-/// 11. Its variance vector calls no universe level irrelevant that a constructor payload, index target or index type mentions, except through a position itself irrelevant. Not here either, and for clause 10's reason: a level's variance composes through the families a telescope reaches, so a declaration's vectors are computed together by [`variance_vectors`](curios_analysis::variance_vectors) in `recheck`, which files them, compares two instances by them from then on, and refuses a carried vector that claims an irrelevance past them.
+/// 11. Its variance vector calls no universe level irrelevant that a constructor payload, index target or index type mentions, except through a position itself irrelevant. Not here either, and for clause 10's reason: a level's variance composes through the families a telescope reaches, so a declaration's vectors are computed together by [`variance_vectors`](curios_analysis::variance_vectors) where the item is judged (`standing.rs`), which files them, compares two instances by them from then on, and refuses a carried vector that claims an irrelevance past them.
 ///
 /// # What is unspellable rather than checked
 ///
@@ -527,7 +527,7 @@ fn walk_arity<B: Bound>(
     })
 }
 
-/// Each case of `declaration` ends in as many index targets as its family has indices, read off it as it stands: a reader of a case's targets reads one per index, so a walk that judges anything of a module counts its cases first (`recheck`). A case's parameters are its family's by construction ([`InductDecl::new`]).
+/// Each case of `declaration` ends in as many index targets as its family has indices, read off it as it stands: a reader of a case's targets reads one per index, so an item's cases are counted before anything of it is judged (`standing.rs`). A case's parameters are its family's by construction ([`InductDecl::new`]).
 pub fn check_case_counts(declaration: &InductDecl) -> Result<(), Error> {
     let indices = declaration.index_count();
     for constructor in declaration.signatures() {

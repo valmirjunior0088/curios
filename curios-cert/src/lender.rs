@@ -11,11 +11,13 @@
 //! **Of other items, so not of itself.** What the item being judged reads of a name it declares — a recursive call's summary, its own family's entry — it reads of itself and asks of nobody (`certifier::top_level`): the item is judged again whenever it changes, and a record that read its own verdict would digest itself.
 
 use {
-    super::{Body, Certifier, Declared, Environment, Filed, Globals, Signature},
-    curios_core::{Global, Item, Places, Polarity, Reads, Variance},
+    super::{Body, Certifier, Declared, Environment, Filed, Globals, Held, Signature, held},
+    curios_core::{
+        Concluded, Declarations, Global, HeldReads, Item, Places, Polarity, Reads, Variance,
+    },
     std::{
-        cell::RefCell,
-        collections::{HashMap, HashSet},
+        cell::{OnceCell, RefCell},
+        collections::{BTreeMap, HashMap, HashSet},
     },
 };
 
@@ -58,31 +60,41 @@ impl<'s> Unvisited<'s> {
 pub struct Lender<'s> {
     /// What each judgment over this environment may spend.
     budget: u64,
+    /// The module the walk judges, as it was handed.
+    module: &'s Declarations,
+    /// Where the module holds each name, over no baseline: asked for by a verdict taken, and by nothing else.
+    places: OnceCell<Places>,
     /// The units in scope when the walk began.
     scope: &'s Globals<'s>,
     /// The baseline whose verdicts the walk adopts, and the declarations of the module it does not visit, where it walks over one.
     baseline: Option<(Filed<'s>, Unvisited<'s>)>,
     /// The names whose verdict the walk adopted: each is read where the baseline holds it, which is the declaration the walk was handed under that name, term for term.
     adopted: HashSet<Global>,
-    /// What the walk judged, and what it took of a cabinet's record.
+    /// What the walk judged.
     settled: HashMap<Global, Declared>,
+    /// The records the walk took a verdict from, by the name each is of: a name stands as the module it was handed holds it, which is as the certifier stated it, a record being filed by the item as stated.
+    taken: HashMap<Global, HeldReads>,
     /// What was asked since it was last taken.
     reads: RefCell<Reads>,
 }
 
 impl<'s> Lender<'s> {
-    /// What a walk over `scope`, and over `baseline` where there is one, lends before it has settled anything.
+    /// What a walk of `module` over `scope`, and over `baseline` where there is one, lends before it has settled anything.
     pub(crate) fn over(
         budget: u64,
+        module: &'s Declarations,
         scope: &'s Globals<'s>,
         baseline: Option<(Filed<'s>, Unvisited<'s>)>,
     ) -> Self {
         Self {
             budget,
+            module,
+            places: OnceCell::new(),
             scope,
             baseline,
             adopted: HashSet::new(),
             settled: HashMap::new(),
+            taken: HashMap::new(),
             reads: RefCell::new(Reads::default()),
         }
     }
@@ -124,8 +136,34 @@ impl<'s> Lender<'s> {
     }
 
     /// Lend `declared` from here on: what an item's judgment left of the names it declares.
-    pub(crate) fn settle(&mut self, declared: HashMap<Global, Declared>) {
+    pub(crate) fn settle(&mut self, declared: BTreeMap<Global, Declared>) {
         self.settled.extend(declared);
+    }
+
+    /// Stand each name of an item on the verdict `records` hold of it.
+    pub(crate) fn take(&mut self, records: &[(Global, HeldReads)]) {
+        self.taken
+            .extend(records.iter().map(|(name, record)| (*name, record.clone())));
+    }
+
+    /// Where the module holds each name.
+    fn places(&self) -> &Places {
+        match &self.baseline {
+            Some((_, unvisited)) => unvisited.places,
+            None => self.places.get_or_init(|| Places::of(self.module)),
+        }
+    }
+
+    /// What the record of `name` concluded, where the walk took the verdict of one, with what the module holds the name at.
+    fn taken(&self, name: &Global) -> Option<(&Concluded, Held<'_>)> {
+        let made = self
+            .taken
+            .get(name)?
+            .made()
+            .expect("a record taken is complete");
+        let held = held(self.module, self.places(), name).expect("a record is taken of an item");
+
+        Some((made, held.by(made.totality)))
     }
 
     /// The baseline, where `name` is a declaration whose verdict the walk adopted, or one it does not visit and has passed: what it holds and what its record files are read from there on.
@@ -141,6 +179,25 @@ impl<'s> Lender<'s> {
         if let Some(settled) = self.settled.get(name) {
             return Some(settled.signature());
         }
+        if let Some((made, held)) = self.taken(name) {
+            return Some(Signature {
+                type_: held.type_,
+                universes: held.universes,
+                value_sort: held.value_sort,
+                family: self.module.induct_decl(self.places(), name),
+                record: self.module.struct_decl(self.places(), name),
+                totality: made.totality,
+                polarities: made
+                    .vectors
+                    .as_ref()
+                    .map(|(polarities, _)| polarities.as_slice()),
+                variances: made
+                    .vectors
+                    .as_ref()
+                    .map(|(_, variances)| variances.as_slice()),
+                applications: (!made.applications.states_nothing()).then_some(&made.applications),
+            });
+        }
 
         match self.standing(name) {
             Some(baseline) => baseline.signature(name),
@@ -152,6 +209,9 @@ impl<'s> Lender<'s> {
     pub(crate) fn held_body(&self, name: &Global) -> Option<Body<'_>> {
         if let Some(settled) = self.settled.get(name) {
             return Some(settled.body());
+        }
+        if let Some((_, held)) = self.taken(name) {
+            return Some(held.unfolds());
         }
 
         match self.standing(name) {
@@ -183,5 +243,9 @@ impl Environment for Lender<'_> {
         self.reads.borrow_mut().bodies.insert(*name);
 
         self.held_body(name)
+    }
+
+    fn believed(&self, name: &Global) -> bool {
+        self.scope.in_scope(name)
     }
 }

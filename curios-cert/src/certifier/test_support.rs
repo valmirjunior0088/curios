@@ -102,6 +102,10 @@ impl Environment for Nothing {
     fn body(&self, _: &Global) -> Option<Body<'_>> {
         None
     }
+
+    fn believed(&self, _: &Global) -> bool {
+        false
+    }
 }
 
 impl Certifier<'_> {
