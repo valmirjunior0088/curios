@@ -342,7 +342,7 @@ fn given_instead(
     answers(reporting, expected, inferred).then_some(Given::Answer(pure))
 }
 
-/// That what was given is a function, and what was expected is what a call of it answers, each parameter filled by a hole ([`Given::Uncalled`]): with the function, whose call is then written out, where its caller writes no argument of it.
+/// That what was given is a function, and what was expected is what a call of it answers ([`called_for`]).
 ///
 /// Nothing is said where a function was expected, which the two types tell better, nor where the type expected is open at its head, since a call of any function answers one of those.
 fn uncalled(
@@ -351,20 +351,32 @@ fn uncalled(
     [inferred, expected]: [&Term; 2],
 ) -> Option<Given> {
     let function = elaborated?;
-    let given = reduce_forced(reporting, inferred.clone()).ok()?;
-    let Subterm::FuncType(FuncType { telescope }) = &*given else {
-        return None;
-    };
     let due = reduce_forced(reporting, expected.clone()).ok()?;
     if matches!(&*due, Subterm::FuncType(_)) || stuck_on_metavar(reporting, &due) {
         return None;
     }
-    let apart = reporting.asking_comparison(|context| {
+
+    called_for(reporting, [function, inferred], |context, answer| {
+        differ(context, &Term::type_ground(), answer, expected) == Ok(false)
+    })
+}
+
+/// The call of `function`, of the type `type_`, whose answer was wanted where the function was given ([`Given::Uncalled`]): with the function, whose call is then written out, where its caller writes no argument of it. `None` where `type_` is no function's, and where what a call answers, each parameter filled by a hole, is not what is `wanted`.
+pub fn called_for(
+    reporting: &mut Reporting,
+    [function, type_]: [&Term; 2],
+    wanted: impl FnOnce(&mut Context, &Term) -> bool,
+) -> Option<Given> {
+    let type_ = reduce_forced(reporting, type_.clone()).ok()?;
+    let Subterm::FuncType(FuncType { telescope }) = &*type_ else {
+        return None;
+    };
+    let answers = reporting.asking_comparison(|context| {
         let (_, answer) = holes(context, telescope);
 
-        differ(context, &Term::type_ground(), &answer, expected)
+        wanted(context, &answer)
     });
-    if apart != Ok(false) {
+    if !answers {
         return None;
     }
     let takes_written = telescope.marks().contains(&Plicity::Explicit);

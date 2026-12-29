@@ -18,8 +18,8 @@ use {
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, Given, HeldFrames,
         InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark,
-        SortReader, StandingMatch, TypedUse, WrittenAs, check, check_as, check_is_sort, comes_to,
-        contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
+        SortReader, StandingMatch, TypedUse, WrittenAs, called_for, check, check_as, check_is_sort,
+        comes_to, contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
         equal_to_value, expect, hold_at_one_instance, hold_prop, holding, in_scope, is_prop,
         locals_outside_spines, matched_on, may_be_at_one_instance, mismatch, one_once_joined,
         pending, quality_of, read_outside_spines, read_through_unnamed, read_through_unnamed_but,
@@ -173,6 +173,11 @@ impl Scrutinee {
         &self.type_
     }
 
+    /// The value its author matches on.
+    pub fn subject(&self) -> &Term {
+        &self.subject
+    }
+
     /// The type the scrutinee was inferred at, as it was written.
     pub fn written(&self) -> &Term {
         &self.written
@@ -218,7 +223,7 @@ impl Scrutinee {
             false => Err(mismatch(
                 context,
                 &embed(&head),
-                None,
+                Some(&head),
                 &written,
                 &carrier,
                 None,
@@ -227,20 +232,24 @@ impl Scrutinee {
     }
 }
 
-/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown as its reader can write it ([`resolved_for_display`]), and with how what the pattern takes apart is had from the value where it is ([`Error::Instead`]): a `!` where the value is an action, and a `match` where one constructor holds a value whose type, reduced, the pattern `takes` ([`holding`]). Every pattern refused by the type of what it takes apart is refused here but one of truth values or of bytes, whose column is held to its carrier and is told a mismatch as any term is.
+/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown as its reader can write it ([`resolved_for_display`]), and with how what the pattern takes apart is had from the value where it is ([`Error::Instead`]): a `!` where the value is an action, a `match` where one constructor holds a value whose type, reduced, the pattern `takes` ([`holding`]), and a call where the value is a function that answers one ([`called_for`]). Every pattern refused by the type of what it takes apart is refused here but one of truth values or of bytes, whose column is held to its carrier and is told a mismatch as any term is.
 pub fn refused_scrutinee(
     context: &mut Context,
-    [written, reduced]: [&Term; 2],
+    [head, written, reduced]: [&Term; 3],
     takes: impl Fn(&Subterm) -> bool + 'static,
     refuse: impl FnOnce(Term, Term) -> Error + 'static,
 ) -> Error {
     pending(
         context,
-        [written, reduced],
-        move |reporting, [written, reduced]| {
+        [head, written, reduced],
+        move |reporting, [head, written, reduced]| {
             let given = match reporting.holds_an_io(&reduced) {
                 true => Some(Given::Action),
-                false => holding(reporting, &reduced, |_, held| takes(held)),
+                false => holding(reporting, &reduced, |_, held| takes(held)).or_else(|| {
+                    called_for(reporting, [&head, &reduced], |context, answer| {
+                        reduce_with(context, answer).is_ok_and(|answer| takes(&answer))
+                    })
+                }),
             };
             let refused = refuse(
                 resolved_for_display(reporting, &written),
@@ -1287,7 +1296,7 @@ impl SequenceSplit {
                     _ => {
                         return Err(refused_scrutinee(
                             context,
-                            [&written, &head_type],
+                            [&head, &written, &head_type],
                             |type_| matches!(type_, Subterm::Intrinsic(Intrinsic::ListType(_))),
                             Error::not_list_type,
                         ));
@@ -2204,9 +2213,9 @@ impl NominalSplit {
                 };
                 return Err(refused_scrutinee(
                     context,
-                    [&written, &head_type],
-                    // What is refused here is no family, so no constructor of it holds anything.
-                    |_| false,
+                    [&head, &written, &head_type],
+                    // What is refused here is no family, so no constructor of it holds anything, and a function may answer one.
+                    |type_| matches!(type_, Subterm::InductType(_)),
                     move |written, reduced| {
                         Error::not_a_induct_type(written, reduced, vacuous, fields)
                     },

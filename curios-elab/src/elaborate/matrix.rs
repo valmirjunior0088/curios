@@ -1798,7 +1798,7 @@ impl<'m> Compiler<'m> {
         let carriers = literal_carriers(context);
         let refusal = refused_scrutinee(
             context,
-            [scrutinee.written(), scrutinee.type_()],
+            [scrutinee.subject(), scrutinee.written(), scrutinee.type_()],
             move |type_| literal_takes(literal, type_, carriers),
             move |written, reduced| Error::MatrixLiteralColumn {
                 pattern,
@@ -4144,7 +4144,7 @@ fn held_to_structure(
 
             Err(refused_scrutinee(
                 context,
-                [&written, &type_],
+                [&term, &written, &type_],
                 move |type_| matches!(type_, Subterm::StructType(type_) if type_.name == structure),
                 move |written, reduced| Error::MatrixStructHead {
                     head,
@@ -4182,7 +4182,7 @@ fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Resu
             let fields = fields_read_here(context, &type_);
             Err(refused_scrutinee(
                 context,
-                [&inferred, &type_],
+                [&term, &inferred, &type_],
                 move |type_| matches!(type_, Subterm::TupleType(type_) if type_.telescope.len() == written),
                 move |scrutinee, reduced| Error::MatrixTupleArity {
                     written,

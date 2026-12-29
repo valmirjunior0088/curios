@@ -317,6 +317,52 @@ fn a_pattern_held_to_an_action_is_told_what_hands_over_its_answer() {
     }
 }
 
+/// A pattern held to a function is told of the call whose answer it takes apart, as a mismatch is, whether it is of no fields, of a tuple, of a structure, of a constructor, of a number, of a truth value, of a text or of a list; and of no call where the function answers something else.
+#[test]
+fn a_pattern_held_to_a_function_is_told_of_its_call() {
+    let given = "a function was given where what it returns was expected";
+
+    for (answer, pattern) in [
+        ("{}", "()"),
+        ("{Nat, Nat}", "(_, _)"),
+        ("Point", "Point { x = _ }"),
+        ("Option(Nat)", "some(_)"),
+        ("Nat", "0"),
+        ("Bool", "true"),
+        ("Str", "\"a\""),
+        ("List(Nat)", "[]"),
+    ] {
+        for (type_, call) in [
+            (format!("() -> {answer}"), Some("call it: `a()`")),
+            (
+                format!("(Str) -> {answer}"),
+                Some("call it with what it takes"),
+            ),
+            ("() -> Flt".to_string(), None),
+        ] {
+            let source = fill!(
+                r#"
+                use /std/{Nat, Bool, Flt, Str, List, Option, Io}
+
+                struct Point: pub Type { x: Nat }
+                def _f(a: ${type_}) -> Nat => match a | ${pattern} => 0 end;
+
+                Io/pure(())
+                "#,
+                type_,
+                pattern,
+            );
+            let error = compile(&source).map(|_| ()).unwrap_err();
+            let told = call.map(|call| format!("{given}\n│  {call}"));
+            assert!(
+                told.as_ref().is_none_or(|told| error.contains(told))
+                    && error.contains(given) == told.is_some(),
+                "unexpected report of `{pattern}` at `{type_}`: {error}"
+            );
+        }
+    }
+}
+
 /// A pattern held to a value one constructor of whose type holds what the pattern takes apart is told of that constructor, as a mismatch is, whether the pattern is of a tuple, of no fields, of a structure, of a number, of a text or of a list. Nothing is said where what is held is of another shape, and where two constructors hold it.
 #[test]
 fn a_pattern_held_to_what_a_constructor_holds_is_told_to_take_it_out() {
