@@ -38,7 +38,7 @@
 //!
 //! A proof a later condition holds is put for a variable, one for every condition that holds a proof of the same proposition: so the condition stands by itself. It is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), and where a proof names it as well. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well. So is a proof field of a value the scope holds, one level down, each a hypothesis of the function's own ([`leaning_fields`]).
 //!
-//! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
+//! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say and every condition told has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
 //!
 //! **An arm left out is asked for last over the fields of its structures** ([`Hypotheses::by_fields`]). Where an arm's facts say that `s.t` is `node(s)`, no value reaches it, and no two of its facts say so by two cases. With `s` read as the literal of its fields the fact is that `t` is `node(S { q = q, t = t })`, a variable in its own value, which the match on it refutes. So inside the function, where no arm is in force, stands one of the fields:
 //!
@@ -140,6 +140,8 @@ enum Reading {
     Whole,
     /// What they say of the parts of their values too.
     Parts,
+    /// All of that, and once it has refused the bound, what the scope holds as a proof ([`Hypotheses::take_held`]).
+    Held,
     /// That over the fields of each value they read a field off, and nothing else: what the others prove is proved by then.
     Fields,
 }
@@ -183,23 +185,28 @@ pub fn from_hypotheses(
         let locals = locals(context)?;
         let held = any_equation(context, &locals)?;
         let said = RefCell::new(Vec::new());
-        let ask =
-            |context: &mut Context, facts: &[Fact], reading: Reading, unread: &HashSet<Free>| {
-                let asked = context.standing_on_nothing(|context| {
-                    context.with_frame(|context| {
-                        Hypotheses::over(context, &locals, &frames, recorded)?
-                            .saying(context, &said.borrow())?
-                            .asked(context, facts, &bound, reading, unread)
-                    })
-                })?;
-                if asked.is_err() {
-                    context.rollback_solutions(mark);
-                    context.truncate_checked(recorded);
-                }
+        let ask = |context: &mut Context,
+                   facts: &[Fact],
+                   reading: Reading,
+                   unread: Option<&HashSet<Free>>| {
+            let asked = context.standing_on_nothing(|context| {
+                context.with_frame(|context| {
+                    Hypotheses::over(context, &locals, &frames, recorded)?
+                        .saying(context, &said.borrow())?
+                        .asked(context, facts, &bound, reading, unread)
+                })
+            })?;
+            if asked.is_err() {
+                context.rollback_solutions(mark);
+                context.truncate_checked(recorded);
+            }
 
-                Ok::<_, Error>(asked)
-            };
-        let bearing_first = |context: &mut Context, facts: &[Fact], unread: &HashSet<Free>| {
+            Ok::<_, Error>(asked)
+        };
+        let bearing_first = |context: &mut Context,
+                             facts: &[Fact],
+                             reading: Reading,
+                             unread: Option<&HashSet<Free>>| {
             let bearing = bearing_on(facts, &bound);
             if !bearing.is_empty()
                 && bearing.len() < facts.len()
@@ -208,7 +215,12 @@ pub fn from_hypotheses(
                 return Ok(Ok(proof));
             }
 
-            ask(context, facts, Reading::Parts, unread)
+            ask(context, facts, reading, unread)
+        };
+        // What an asking reads that may be the last: the one over the facts quickly read may be, where reading the others spends the allowance.
+        let widest = match held {
+            true => Reading::Held,
+            false => Reading::Parts,
         };
 
         let part = context.first_allowance();
@@ -222,7 +234,7 @@ pub fn from_hypotheses(
         })?;
         if facts.len() < equations.len() {
             if !facts.is_empty()
-                && let Ok(proof) = bearing_first(context, &facts, &HashSet::new())?
+                && let Ok(proof) = bearing_first(context, &facts, widest, None)?
             {
                 return Ok(Some(proof));
             }
@@ -234,8 +246,8 @@ pub fn from_hypotheses(
             })?;
         }
 
-        if in_an_arm || held {
-            match bearing_first(context, &facts, &HashSet::new())? {
+        if in_an_arm {
+            match bearing_first(context, &facts, Reading::Parts, None)? {
                 Ok(proof) => return Ok(Some(proof)),
                 Err(Left::Refused(left)) => {
                     unread = unread
@@ -252,9 +264,15 @@ pub fn from_hypotheses(
         };
         let fields = leaning_fields(context)?;
         unread.extend(fields.iter().map(|field| field.binder));
-        if !unread.is_empty() {
+        // The conditions before any equation held as a proof, of which there may be any number, and one allowance pays for both.
+        if !unread.is_empty() || held {
+            // A field told is held as an equation is, whatever else the scope holds.
+            let reading = match fields.is_empty() {
+                true => widest,
+                false => Reading::Held,
+            };
             said.replace(fields.clone());
-            match bearing_first(context, &facts, &unread)? {
+            match bearing_first(context, &facts, reading, Some(&unread))? {
                 Ok(proof) => return Ok(Some(proof)),
                 Err(Left::Refused(refused)) => left = Some(refused),
                 Err(Left::Unapplied) => unapplied = true,
@@ -276,7 +294,8 @@ pub fn from_hypotheses(
         }
         if !stating.is_empty() {
             said.replace(stating);
-            match bearing_first(context, &facts, &HashSet::new())? {
+            // What an index says is held as an equation is, and rewritten by nowhere else.
+            match bearing_first(context, &facts, Reading::Held, None)? {
                 Ok(proof) => return Ok(Some(proof)),
                 // This one was told no condition, so where the one before it was, neither read all there is.
                 Err(Left::Refused(refused)) => match left.is_none() {
@@ -294,7 +313,7 @@ pub fn from_hypotheses(
             Trivial::Reduct(reduct) => reduces_to_false(context, &reduct),
         };
         if empty {
-            match ask(context, &facts, Reading::Fields, &HashSet::new())? {
+            match ask(context, &facts, Reading::Fields, None)? {
                 Ok(proof) => return Ok(Some(proof)),
                 Err(Left::Unapplied) => unapplied = true,
                 Err(Left::Refused(_) | Left::Unasked) => {}
@@ -866,14 +885,14 @@ impl<'f> Hypotheses<'f> {
         Ok(self)
     }
 
-    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, read as `reading` says; or the refusal of the search over them. Those of `unread` are told a condition at a time first, and where that tells nothing the bound is not asked again. Of a search told so, or of what the scope's values say of their indices ([`Hypotheses::saying`]), the refusal is as it reads where the bound stands ([`Refusal::told_of`]).
+    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, read as `reading` says; or the refusal of the search over them. `unread` is `None` at the first asking, and at one after it the facts to tell a condition at a time first: where that tells nothing, the bound is asked again for what the scope holds as a proof alone. Of a search told so, or of what the scope's values say of their indices ([`Hypotheses::saying`]), the refusal is as it reads where the bound stands ([`Refusal::told_of`]).
     fn asked(
         mut self,
         context: &mut Context,
         facts: &[Fact],
         bound: &Term,
         reading: Reading,
-        unread: &HashSet<Free>,
+        unread: Option<&HashSet<Free>>,
     ) -> Result<Result<Term, Left>, Error> {
         for fact in facts {
             self.take(context, fact)?;
@@ -886,11 +905,16 @@ impl<'f> Hypotheses<'f> {
             });
         }
         let mut whole = HashSet::new();
-        if !unread.is_empty() && !self.tell_conditions(context, unread, &mut whole)? {
+        let told = match unread {
+            Some(unread) => self.tell_conditions(context, unread, &mut whole)?,
+            None => false,
+        };
+        if unread.is_some() && !told && reading != Reading::Held {
             return Ok(Err(Left::Unasked));
         }
-        // With no fact of an arm's, and nothing told nor said of an index, it is the question that was refused.
-        let refused = match facts.is_empty() && unread.is_empty() && !self.says {
+        // With nothing told, nor said of an index, the search is not asked twice: with no fact of an arm's it is the question that was refused, and past the first asking it is the one before this, which leaves what is held to read.
+        let refused_already = !told && !self.says && (facts.is_empty() || unread.is_some());
+        let refused = match refused_already {
             true => Err(None),
             false => self.proved(context, &bound)?.map_err(Some),
         };
@@ -898,7 +922,7 @@ impl<'f> Hypotheses<'f> {
             Ok(proof) => proof,
             Err(refusal) => {
                 // The first asking is read for which hypotheses it left, by the variables they are.
-                let left = refusal.map(|refusal| match unread.is_empty() && !self.says {
+                let left = refusal.map(|refusal| match !told && !self.says {
                     true => refusal,
                     false => {
                         let conditions = self.conditions_told();
@@ -1272,7 +1296,9 @@ impl<'f> Hypotheses<'f> {
             }
         }
 
-        if !self.take_held(context, &mut equations, &mut facts, &mut next)? {
+        if reading != Reading::Held
+            || !self.take_held(context, &mut equations, &mut facts, &mut next)?
+        {
             return Ok(None);
         }
         if let Some(proof) = self.rewrite(context, &mut equations, &mut facts, bound)? {
@@ -1479,7 +1505,7 @@ impl<'f> Hypotheses<'f> {
                 inner.insert(value, read);
             }
             let bound = put_for(&inner, bound);
-            let proof = inside.by_rewriting(context, &bound, Reading::Parts)?;
+            let proof = inside.by_rewriting(context, &bound, Reading::Held)?;
 
             Ok(match proof {
                 Some(proof) => inside.applied(context, bound, proof)?,

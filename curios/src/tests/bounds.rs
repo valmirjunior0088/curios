@@ -5688,6 +5688,32 @@ fn an_equation_held_as_a_proof_is_read_as_an_arms_is() {
     );
 }
 
+/// Each condition of a fact is told before any equation held as a proof is read, of which there may be any number that say nothing of the bound; and a bound that needs such an equation is proved beside a fact that has no condition, and beside one it needs a condition of.
+#[test]
+fn a_condition_is_told_before_the_equations_held_as_proofs() {
+    let chained = (0..200)
+        .map(|at| format!("e{at}: Eq()(g({at}), g({})), ", at + 1))
+        .collect::<String>();
+    let program = |equations: &str, fact: &str, claim: &str| {
+        format!(
+            "def f(g: (Nat) -> Nat, x: Nat, {equations}h: Holds({fact})) -> Holds({claim}) => prove();"
+        )
+    };
+    let one = "e: Eq()(g(0), g(1)), ";
+    assert_told_apart(
+        &[
+            &program(&chained, "x != 0 && 10 / x > 1", "x != 0"),
+            &program(one, "g(0) < 9", "g(1) < 9"),
+            &program(one, "x != 0 && 10 / x > g(0)", "10 / x > g(1)"),
+            "def f(g: (Nat) -> Nat, x: Nat, e: Eq()(g(0), g(1))) -> Nat => match x != 0 && 10 / x > g(0) | true => let _: Holds(10 / x > g(1)) = prove(); 1 | false => 0 end;",
+        ],
+        &[
+            &program(one, "g(0) < 9", "g(1) < 8"),
+            &program(one, "x != 0 && 10 / x > 1", "x != 1"),
+        ],
+    );
+}
+
 /// Which way round a program writes an equation decides nothing: of a call and a value, of two calls, whichever of the two the claim and the fact are about, and held both ways at once.
 #[test]
 fn an_equation_is_read_alike_whichever_way_round_it_is_written() {
