@@ -87,8 +87,8 @@ def past(
     r: Nat,
     joined: Eq()(n, 256 * x + r),
 ) -> {quotient: Eq()(x + r / 256, n / 256), remainder: Eq()(r % 256, n % 256)} =>
-    let euclid = Nat/DivMod/of(r, 256);
-    Nat/DivMod/unique(n, 256, x + r / 256, r % 256, prove(), euclid.bounded);
+    let quotient: Eq()(x + r / 256, n / 256) = prove();
+    (quotient = quotient, remainder = prove());
 
 -- Past a multiple of the power at `w` bytes, those bytes are the ones of what is added to it, and what is left without them is the multiplier.
 def parts(
