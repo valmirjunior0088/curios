@@ -15,10 +15,11 @@ use {
         LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation,
         Reported, RouteStep, Sides, Unasked, answered, applied_head, contracted_at_head,
         contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law, holes, is_action,
-        is_prop, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
-        normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
-        reduce_forced, settle_qualities, slot_of, stuck_on_metavar, takes_alone, unfolded_with,
-        watched, writes_operation, written, written_monad, zonk_solved_term_metas,
+        is_prop, locals_outside_spines, matched_on, may_embed, monad_of, monads_differ, normalize,
+        normalize_for, numeral_default, parted, passages, quality_of, reached_by_name,
+        read_outside_spines, reduce_forced, settle_qualities, slot_of, stuck_on_metavar,
+        takes_alone, unfolded_with, watched, writes_operation, written, written_monad,
+        zonk_solved_term_metas,
     },
     curios_analysis::{By, Undescended},
     curios_common::{Plicity, Qualifier},
@@ -1525,12 +1526,57 @@ pub fn read_through_unnamed_but(
     term: &Term,
     keeps: impl Fn(&Free) -> bool,
 ) -> Term {
+    read_unnamed(context, term, |name| match keeps(name) {
+        true => None,
+        false => context.definition_body(name),
+    })
+}
+
+/// `term` by the names its reader has for its locals, as a report shows it: each one nobody named that stands for a term read as that term, where a `let` says so ([`read_through_unnamed`]) and where an arm in force solved it to one, and each that stands for none written as the variable an arm solved to it. Under `e: Eq()(n, m)` the arm `refl()` holds `n` and `m` both to a variable of the constructor's, and a type there that names it is told of `n`; under `e: Eq()(n, 0)` it is told of `0`.
+///
+/// Of several variables that are the one local, the outermost is taken whose name still reaches ([`reached_by_name`]): one a later binder took is no way to say it. A local no variable is, as the length a list's own is one more than, is left as it is.
+pub fn read_by_name(context: &Context, term: &Term) -> Term {
+    let term = read_unnamed(context, term, |name| {
+        context
+            .definition_body(name)
+            .or_else(|| context.refinement_of(name))
+    });
+    let mut unnamed = locals_outside_spines(&term);
+    unnamed.retain(|local| !local.nameable());
+    if unnamed.is_empty() {
+        return term;
+    }
+
+    let reached = reached_by_name(context, context.local_binders());
+    let mut names = Vec::new();
+    for (name, _) in context.local_binders() {
+        if !reached.contains(name) {
+            continue;
+        }
+        let name = Term::free_var(name);
+        if let Subterm::Var(var) = &*matched_on(context, &name)
+            && let Some(local) = var.as_free()
+            && unnamed.remove(local)
+        {
+            names.push((*local, name));
+        }
+    }
+
+    read_outside_spines(&term, &names)
+}
+
+/// [`read_through_unnamed`], each local nobody named read as the term `stands` answers for it, and left as its name where that is none.
+fn read_unnamed<'c>(
+    context: &'c Context,
+    term: &Term,
+    stands: impl Fn(&Free) -> Option<&'c Term>,
+) -> Term {
     let begun = |name: Option<Free>, term: &Term| {
         let term = zonk_solved_term_metas(context, term);
         let unnamed = locals_outside_spines(&term)
             .into_iter()
-            .filter(|name| !name.nameable() && !context.is_recursive_member(name) && !keeps(name))
-            .filter_map(|name| Some((name, context.definition_body(&name)?.clone())))
+            .filter(|name| !name.nameable() && !context.is_recursive_member(name))
+            .filter_map(|name| Some((name, stands(&name)?.clone())))
             .collect::<Vec<_>>();
 
         (name, term, unnamed)

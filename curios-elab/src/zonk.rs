@@ -5,8 +5,8 @@ use {
     super::{
         Answer, BirthTelescope, Context, Error, GoalReport, Opened, ReaderScope, Suggestions,
         Underivable, asks_for_its_bound, callee, goal_shown, is_proof_in, reached_by_name,
-        read_through_unnamed, reduce_with, reduces_to_false, settle_qualities, slot_of,
-        states_a_told_fact, suggest_candidates, written,
+        read_by_name, reduce_with, reduces_to_false, settle_qualities, slot_of, states_a_told_fact,
+        suggest_candidates, written,
     },
     crate::{Refusal, Reported},
     curios_common::recurse,
@@ -1051,7 +1051,7 @@ pub fn report_goals(
                     }
                 }
                 let context = &*context;
-                let read = |term: &Term| read_through_unnamed(context, term);
+                let read = |term: &Term| read_by_name(context, term);
 
                 (
                     telescope

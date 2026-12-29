@@ -11,7 +11,7 @@ use {
         Binders, Context, Entailed, Error, InductCase, Occurrence, Opened, Outcome, Passed,
         Resolution, ScrutineeCase, SlotPositions, Trivial, convert_outcome, entail,
         enter_catch_all, enter_induct_case, expect, insert_witness_argument, is_prop, method_type,
-        read_through_unnamed, reduce_with, reference, refine_case, resolve_witness, sort_of,
+        read_by_name, reduce_with, reference, refine_case, resolve_witness, sort_of,
         stated_by_a_condition, states_a_fact, synth_neutral, trivially_inhabited,
         zonk_solved_term_metas,
     },
@@ -37,11 +37,11 @@ use {
     },
 };
 
-/// `term` as a program writes it for a reader standing in the frames the context stands in: see the module documentation. A local nobody named that stands for a term is written as that term ([`read_through_unnamed`]). Infallible: a question that cannot be answered leaves its witness as it stands.
+/// `term` as a program writes it for a reader standing in the frames the context stands in: see the module documentation. A local nobody named is written as what its reader has for it, a term or a variable of theirs ([`read_by_name`]). Infallible: a question that cannot be answered leaves its witness as it stands.
 ///
 /// Where the refusal being reported was told conditions of the facts in scope (`Context::told_here`), a proof one of them states is left out with no search made for it.
 pub fn written(context: &mut Context, term: &Term) -> Lowered {
-    let term = read_through_unnamed(context, term);
+    let term = read_by_name(context, term);
     Writing {
         told: context.told_here(),
         entered: Vec::new(),

@@ -759,3 +759,31 @@ fn a_function_applied_twice_is_read_at_what_it_was_first_handed() {
 
     assert_eq!(run(&program), b"7");
 }
+
+/// A type in the arm of a match on an equation is told by what its reader wrote: the constructor's variable as the one the arm solved to it, as the term the arm solved it to where there is one, and by its own name where the pattern gives it one. A name the arm took for another value says nothing of it, and the next that is one with it does.
+#[test]
+fn an_arm_on_an_equation_is_told_by_the_names_its_reader_wrote() {
+    for (equation, arm, told) in [
+        ("Eq()(n, m)", "refl() => Eq/refl()", "n"),
+        ("Eq()(n, 0)", "refl() => Eq/refl()", "0"),
+        ("Eq()(n, g(m))", "refl() => Eq/refl()", "g(m)"),
+        ("Eq()(n, m)", "refl(@z) => Eq/refl()", "z"),
+        ("Eq()(n, m)", "refl() => let n: Nat = 7; Eq/refl()", "m"),
+    ] {
+        let report = error(&over_families(&format!(
+            "def f(g: (Nat) -> Nat, n: Nat, m: Nat, e: {equation}) -> Eq()(n, 1) => match e | {arm} end;"
+        )));
+        assert!(
+            report.contains(&format!("`{told}` and `1` differ")) && !report.contains("?⁰"),
+            "`{equation}`, `{arm}`: {report}"
+        );
+    }
+
+    let goal = error(&over_families(
+        "def f(F: (Nat) -> Type, n: Nat, m: Nat, e: Eq()(n, m)) -> F(m) => match e | refl() => ? end;",
+    ));
+    assert!(
+        goal.contains("`F(n)` expected") && !goal.contains("?⁰"),
+        "{goal}"
+    );
+}
