@@ -649,7 +649,11 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             ),
         ),
         documented(
-            &["Left to right with `f(elem, acc)`: `f(x_n, … f(x_1, init))`."],
+            &[
+                "Left to right with `f(elem, acc)`: `f(x_n, … f(x_1, init))`.",
+                "",
+                "The element comes first, and where it and what is gathered are of one type nothing refuses the two exchanged: texts are joined in their order by `(x, acc) => Str/concat(acc, x)`, and by `Str/concat` itself they are joined backwards.",
+            ],
             operation(
                 "fold",
                 &["T", "A", "l", "init", "f"],

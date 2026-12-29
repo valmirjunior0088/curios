@@ -14,7 +14,7 @@ pub use Eq/{def Eq}
 pub mod Bool
 pub use Bool/{def Bool}
 
---- The three-way answer a comparison gives, with its distinctness proofs.
+--- The three-way answer a comparison gives, its flip, and two taken in turn, with their laws.
 pub mod Ordering
 pub use Ordering/{def Ordering}
 
@@ -105,7 +105,7 @@ pub use Map/{def Map}
 pub mod Set
 pub use Set/{def Set}
 
---- A host path as the host holds it: bytes with `/` as the separator, never decoded on the way. `to_str` is where a program decodes one or refuses it.
+--- A host path as the host holds it: bytes with `/` as the separator, never decoded on the way. `try_to_str` is where a program decodes one or refuses it.
 pub mod Path
 pub use Path/{def Path}
 
@@ -121,7 +121,7 @@ mod internal
 
 --- A description of a computation that touches the host, never its result.
 ---
---- Calling a host operation builds a description; only a program's tail performs one, and nothing takes an `Io(A)` to an `A`. A description that waits suspends, so it holds only the branch it runs in, and the host alone waits: `sleep`, `sleep_until` and `yield` suspend, `both` and `all` run descriptions side by side and answer once all have answered, `select` answers with the first of them to finish and cancels the rest, `timeout` is a `select` against a sleep, and `scope` runs a body with a `Scope`, the children it spawns beside it, joined one by one or all at once, and releases what was opened into it however it ends. A `Future`'s value and a `/std/Channel`'s items are waited on by their own `wait`, `receive` and `send`. `Read` and `Write` are what a stream is read and written through — the concepts a file, a socket, a child's pipe and this process's standard streams satisfy — with `copy` written once over them, `Finish` ends what a stream sends without closing it, and `Close` closes a resource before its scope does; `Reader` is a stream with the bytes read ahead of what was asked of it, kept where a cancel cannot lose them, through which a line, the rest of the stream or any other piece is cut from them. `Error` is the failure every host operation reports and `Chunk` what one read answers with.
+--- Calling a host operation builds a description; only a program's tail performs one, and nothing takes an `Io(A)` to an `A`. A description that waits suspends, so it holds only the branch it runs in, and the host alone waits: `sleep`, `sleep_until` and `yield` suspend, `both` and `all` run descriptions side by side and answer once all have answered, `select` answers with the first of them to finish and cancels the rest, `timeout` is a `select` against a sleep, and `scope` runs a body with a `Scope`, the children it spawns beside it, joined one by one or all at once, and releases what was opened into it however it ends. A `Future`'s value is waited on by its own `wait`, and a `/std/Channel`'s items by its `take` and `push`. `Read` and `Write` are what a stream is read and written through — the concepts a file, a socket, a child's pipe and this process's standard streams satisfy — with `copy` written once over them, `Finish` ends what a stream sends without closing it, and `Close` closes a resource before its scope does; `Reader` is a stream with the bytes read ahead of what was asked of it, kept where a cancel cannot lose them, through which a line, the rest of the stream or any other piece is cut from them. `Error` is the failure every host operation reports and `Chunk` what one read answers with.
 pub mod Io
 pub use Io/{def Io}
 
@@ -129,19 +129,19 @@ pub use Io/{def Io}
 pub mod Channel
 pub use Channel/{def Channel}
 
---- One value kept for whoever holds the box, changed only by a pure function of it.
+--- One value kept for whoever holds the box: read, replaced, or changed by a pure function of it with no wait between.
 pub mod Box
 pub use Box/{def Box}
 
 --- What may close a program.
 ---
---- The concept the compiler executes a program's closing term through, witnessed by a description that yields nothing, by one over `Io` that may fail, and by a `Test`.
+--- The concept the compiler executes a program's closing term through, witnessed by a description that yields nothing, by one that may fail with an error that shows, and by `()`.
 pub mod Program
 pub use Program/{def Program}
 
---- Checks `curios test` runs: the description a `test name = body;` declaration's body builds, with `assert`, `equal`, `all`, `perform` and `try`.
+--- Checks `curios test` runs: the description the body of a `test name => body;` declaration builds, with `assert`, `equal`, `fail`, `try`, `step` and `all`, and with any `Io` action it sequences, one that may fail among them.
 ---
---- A test takes no parameters; a claim about every instantiation is a proof, a `def` whose type states it. `main` is the tail that runs a unit's tests and reports each as passed or failed, and `curios test` reports one that traps or exits as trapped or exited.
+--- A test takes no parameters; a claim about every instantiation is a proof, a `def` whose type states it. `curios test` runs a unit's tests and reports each as passed or failed, and one that traps or exits as trapped or exited.
 pub mod Test
 pub use Test/{def Test}
 
@@ -200,7 +200,7 @@ pub mod tcp
 -- Formats: codecs that reach no host operation.
 --- JSON, decoded from text and encoded as text.
 ---
---- A number is held exactly, whatever its size and precision (`Json/Number`), and a float that is not finite has no JSON value. An object holds each key once (`Json/Object`), so a document that writes a key twice is refused.
+--- A number is held as the decimal the document writes, exactly, whatever its size and precision: a `Json/Number`, which `Json/Number/try_to_int` reads as an integer where it is one of at most 4,300 digits, and `Json/Number/to_flt` as the nearest binary64. One whose exponent has more than 4,300 digits is refused, and a float that is not finite is no number of JSON's. An object holds each key once (`Json/Object`), so a document that writes a key twice is refused.
 pub mod Json
 pub use Json/{def Json}
 
