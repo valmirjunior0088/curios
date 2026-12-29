@@ -375,7 +375,7 @@ impl<'s> Context<'s> {
         self.typing.frames.declare(name, type_);
     }
 
-    /// [`Context::assume`] of each of `bindings` in order, the scope restated once for all of them: an arm's retyped locals, so an elaboration that read one at the type it had goes.
+    /// [`Context::assume`] of each of `bindings` in order, those bound already taken out of the scope together: an arm's retyped locals, so an elaboration that read one at the type it had goes.
     pub(crate) fn assume_all(&mut self, bindings: Vec<(Free, Term)>) {
         if bindings.is_empty() {
             return;

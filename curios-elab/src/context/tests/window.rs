@@ -278,3 +278,51 @@ fn a_settlement_where_a_local_is_bound_again_at_another_type_takes_and_leaves_no
         assert_eq!([first, apart, last], [None, None, Some(number(1))]);
     });
 }
+
+/// A local bound again stands behind every other, at its new type, and those that were not keep their order, in the telescope and in the spine over it. The frame around is as it was.
+#[test]
+fn a_local_bound_again_stands_behind_the_others() {
+    let mut context = context();
+    let [a, b, c, d] = [(); 4].map(|()| context.fresh(None));
+    let int = Term::intrinsic(Intrinsic::IntType);
+    let scope = |context: &Context| {
+        let (telescope, spine) = context.identity_snapshot();
+        let names = telescope
+            .iter()
+            .map(|(name, _)| Term::free_var(name))
+            .collect::<Vec<_>>();
+        assert!(spine.is_identity() && spine.iter().eq(&names));
+
+        telescope.iter().cloned().collect::<Vec<_>>()
+    };
+
+    context.with_frame(|context| {
+        for local in [&a, &b, &c, &d] {
+            context.assume(local, &nat_type());
+        }
+        let around = scope(context);
+        context.with_frame(|context| {
+            context.assume_all(vec![(d, int.clone()), (b, int.clone())]);
+            assert_eq!(
+                scope(context),
+                [
+                    (a, nat_type()),
+                    (c, nat_type()),
+                    (d, int.clone()),
+                    (b, int.clone())
+                ]
+            );
+            context.assume(&c, &int);
+            assert_eq!(
+                scope(context),
+                [
+                    (a, nat_type()),
+                    (d, int.clone()),
+                    (b, int.clone()),
+                    (c, int.clone())
+                ]
+            );
+        });
+        assert_eq!(scope(context), around);
+    });
+}

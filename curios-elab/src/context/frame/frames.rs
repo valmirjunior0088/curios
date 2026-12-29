@@ -493,7 +493,7 @@ impl<'s> Frames<'s> {
             .or_else(|| self.in_scope(name).map(|defined| defined.type_))
     }
 
-    /// [`Frames::assume`] of each of `bindings` in order, the innermost frame restating its scope once for all of them ([`Frame::bind_all`]).
+    /// [`Frames::assume`] of each of `bindings` in order, those bound already taken out of the innermost frame's scope together ([`Frame::bind_all`]).
     pub fn assume_all(&mut self, bindings: Vec<(Free, Term)>) {
         match &mut self.top {
             Some(top) => Rc::make_mut(top).bind_all(bindings),

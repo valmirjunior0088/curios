@@ -36,6 +36,11 @@ impl BirthTelescope {
         let rank = self.0.len() as i64;
         self.0.insert(rank, (name, type_));
     }
+
+    /// The binder bound after every other, taken out.
+    pub(super) fn pop(&mut self) -> Option<(Free, Term)> {
+        self.0.remove(self.0.len() as i64 - 1)
+    }
 }
 
 impl From<Vec<(Free, Term)>> for BirthTelescope {

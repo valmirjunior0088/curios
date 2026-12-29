@@ -206,6 +206,16 @@ impl MetavarSpine {
         self.entries.insert(rank, entry);
     }
 
+    /// The entry after every other, taken out: what a scope that binds a name again takes its spine back by.
+    pub fn pop(&mut self) -> Option<Term> {
+        let rank = self.entries.len() as i64 - 1;
+        let entry = self.entries.remove(rank)?;
+        self.facts.remove(Facts::of(rank, &entry));
+        self.held.remove(&entry);
+
+        Some(entry)
+    }
+
     /// The spine as a walk of a term above Core makes it where it meets one `depth` binders in: each entry with its variables as `var` answers them, asked at the depth each stands at, the walk's and its entry's together, and a spine `var` answers nothing in handed back as it stands. `oldest` is the oldest binder the walk captures, where it is a capture.
     pub fn rebound(
         &self,

@@ -1007,31 +1007,58 @@ impl Frame {
     /// Bind `name` at `type_`, a local after every other.
     pub fn bind(&mut self, name: Free, type_: Term) {
         let again = self.place(name, &type_);
-        match (self.depth > 0, again) {
-            (false, _) => {}
-            (true, false) => {
+        if self.depth == 0 {
+            return;
+        }
+        if again {
+            self.take_out(&HashSet::from([name]));
+        }
+        self.spine.bound(&name);
+        self.telescope.bound(name, type_);
+    }
+
+    /// Bind each of `bindings` in order, as [`Frame::bind`] binds one, those bound already taken out together: what an arm retyping its locals binds.
+    pub fn bind_all(&mut self, bindings: Vec<(Free, Term)>) {
+        let mut again = HashSet::new();
+        let mut innermost = HashMap::with_capacity(bindings.len());
+        for (at, (name, type_)) in bindings.iter().enumerate() {
+            if self.place(*name, type_) && !innermost.contains_key(name) {
+                again.insert(*name);
+            }
+            innermost.insert(*name, at);
+        }
+        if self.depth == 0 {
+            return;
+        }
+        self.take_out(&again);
+        for (at, (name, type_)) in bindings.into_iter().enumerate() {
+            if innermost[&name] == at {
                 self.spine.bound(&name);
                 self.telescope.bound(name, type_);
             }
-            (true, true) => self.restate_scope(),
         }
     }
 
-    /// Bind each of `bindings` in order, as [`Frame::bind`] binds one, with the scope restated once where any is a name bound already rather than once for each: what an arm retyping its locals binds.
-    pub fn bind_all(&mut self, bindings: Vec<(Free, Term)>) {
-        let mut again = false;
-        for (name, type_) in &bindings {
-            again |= self.place(*name, type_);
-        }
-        match (self.depth > 0, again) {
-            (false, _) => {}
-            (true, false) => {
-                for (name, type_) in bindings {
-                    self.spine.bound(&name);
-                    self.telescope.bound(name, type_);
-                }
+    /// Take `names`, each bound already, out of the telescope and the spine, what stood behind them left in its order. Only what stands behind the first of them is read, so an arm that types again what was bound last costs nothing of the scope it stands in.
+    fn take_out(&mut self, names: &HashSet<Free>) {
+        let mut left = names.len();
+        let mut behind = Vec::new();
+        while left > 0 {
+            let (name, type_) = self
+                .telescope
+                .pop()
+                .expect("a name bound already stands in the telescope");
+            self.spine
+                .pop()
+                .expect("the spine holds an entry for each binder of the telescope");
+            match names.contains(&name) {
+                true => left -= 1,
+                false => behind.push((name, type_)),
             }
-            (true, true) => self.restate_scope(),
+        }
+        for (name, type_) in behind.into_iter().rev() {
+            self.spine.bound(&name);
+            self.telescope.bound(name, type_);
         }
     }
 
@@ -1063,7 +1090,7 @@ impl Frame {
         self.retyped_at == Some(self.depth)
     }
 
-    /// The telescope and the spine stated again from the locals, each name at its innermost binding: where a name is bound again or its type replaced, which only an arm retyping its locals does, and which reads the scope as the retyping did.
+    /// The telescope and the spine stated again from the locals, each name at its innermost binding: where the types of binders are replaced at their places ([`Frame::rebind_all`]).
     fn restate_scope(&mut self) {
         let locals = self
             .locals
