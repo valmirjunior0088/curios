@@ -259,9 +259,9 @@ fn a_module_at_a_limit_is_encoded_and_one_past_it_is_refused_by_name() {
     }
 }
 
-/// No program is refused for its size, so the refusal is the compiler's own fault, and says which limit.
+/// A program large enough reaches a limit, so the refusal is the program's, and says which limit.
 #[test]
-fn a_limit_passed_is_reported_as_a_fault_of_the_compilers() {
+fn a_limit_passed_is_reported_as_the_programs_refusal() {
     let module = "(module $m (type $t (func (param i32 i32))))"
         .parse::<Module>()
         .expect("expected a module");

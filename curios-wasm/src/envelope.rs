@@ -4,7 +4,7 @@
 //!
 //! **Each limit is the smallest figure any of them states**, and every module is held to it, whatever engine it is bound for: one module runs on them all, and nothing asks which one will.
 //!
-//! **A module past one is refused by name.** It is a fault of whoever built it, which is why [`Exceeded`] reports a fault of the compiler's: a program is accepted whatever its size, and what grows with it is emitted in a form that stays inside.
+//! **A module past one is refused by name**, and the refusal is the program's ([`Exceeded::report`]): what a program makes long or wide is emitted in a form that stays inside, and what has no such form is counted.
 //!
 //! SpiderMonkey also refuses a function whose native frame passes 512 KiB. The frame is its own compilers' layout, which no count here answers for, so it is not held.
 
