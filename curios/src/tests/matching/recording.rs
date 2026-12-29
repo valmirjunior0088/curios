@@ -759,6 +759,53 @@ fn a_guard_over_a_type_parameter_says_the_arm_it_rules_out_is_never_taken() {
     );
 }
 
+/// An index that reads a field off a literal is shown as what stands there: `p` opened over its fields by a match on `e`, and a `let` of a pair. By value the two are `(q.0, p.1).0` and `(0, 7).0`, which nobody wrote.
+#[test]
+fn a_field_read_off_a_literal_is_shown_as_what_stands_there() {
+    for (declared, read) in [
+        (
+            r#"
+            def dead(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0), g: Eq()(p.0, 3)) -> Nat =>
+                match e
+                | refl() =>
+                    match q.0
+                    | 0 => let refl() = g; let _: Eq()(1, 2) = Eq/refl(); 1
+                    | _ + 1 => 2
+                    end
+                end;
+            "#,
+            "q.0",
+        ),
+        (
+            r#"
+            def dead(q: Nat, k: (z: Nat) -> Eq()(z, 3)) -> Nat =>
+                let r = (q, 7);
+                let g = k(r.0);
+                match q
+                | 0 => let refl() = g; let _: Eq()(1, 2) = Eq/refl(); 1
+                | _ + 1 => 2
+                end;
+            "#,
+            "0",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Eq}
+            ${declared}
+            /std/print("ok")
+            "#,
+            declared
+        ));
+        assert!(
+            report.contains(&format!(
+                "this arm is never taken\n│  its case has type `Eq(@Nat)(?⁰, ?⁰)` and its scrutinee has type `Eq(@Nat)({read}, 3)`"
+            )),
+            "{report}"
+        );
+    }
+}
+
 /// An arm that contradicts a case recorded at another term than its guard still names the guard as it was written. In the second the inner match recorded nothing, `p.0` being `0` there already, so no guard says it: the equation matched in it does, by its two sides, as it does where the two are variables.
 #[test]
 fn a_contradicted_guard_recorded_at_another_term_is_named_as_written() {

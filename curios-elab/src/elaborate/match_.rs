@@ -13,7 +13,7 @@ use own_names::*;
 
 mod steps;
 use steps::*;
-pub use steps::{Equated, stating};
+pub use steps::{Equated, stand_beneath_steps, stating};
 
 use {
     super::{

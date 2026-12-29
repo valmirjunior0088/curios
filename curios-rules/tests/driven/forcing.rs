@@ -1,4 +1,4 @@
-//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two struct literals taken apart, a field read solved, a solution held back while an equation its type names stands, and a literal taken apart against a call.
+//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two struct literals taken apart, and a solution held back while an equation its type names stands.
 
 use {
     super::test_support::*,
@@ -21,63 +21,6 @@ fn indexed(types: impl IntoIterator<Item = Term>) -> Telescope<()> {
             .map(|(id, type_)| (Free::local(id, None), type_)),
         (),
     )
-}
-
-/// The bound `field_fits` states, as `fits_its_variable` states it of a variable: a field read whose field is declared at a sort keeps a value only where the judge holds the value's own sort below that sort.
-///
-/// The value is the literal `Type 4`, whose sort every reader computes as `Type 5`, met at `a.0` for a record `a` whose one field is declared at `Type 5`, which holds it, and at `Type 0`, which does not, and the equation is the one the rule says is dropped.
-#[test]
-fn a_field_at_a_sort_keeps_only_a_value_its_sort_holds() {
-    let target = Term::type_at(Level::constant(4));
-
-    for (declared, held) in [(5, true), (0, false)] {
-        let mut certifier = certifier();
-        let record = Global::Authored(Authored::from(["Any"]));
-        certifier
-            .declare_struct(
-                &record,
-                &StructDecl {
-                    universe_context: UniverseContext::default(),
-                    arity: Telescope::done(Telescope::build(
-                        [(
-                            Free::local(1, Some("T")),
-                            Term::type_at(Level::constant(declared)),
-                        )],
-                        (),
-                    )),
-                    result_sort: GroundSort::Type(Level::constant(declared + 1)),
-                    rep_public: true,
-                    polarities: Vec::new(),
-                    variances: Vec::new(),
-                },
-            )
-            .expect("a name is declared once");
-        let a = Free::local(900, Some("a"));
-        certifier.assume(
-            &a,
-            &Term::from(Subterm::StructType(StructType {
-                name: record,
-                universes: Universes::default(),
-                params: Vec::new(),
-            })),
-        );
-        let read = Term::proj_struct(Term::free_var(&a), record, 0);
-
-        let Invert::Solved { fields, .. } = solve_indices(
-            &mut certifier,
-            &indexed([Term::type_at(Level::constant(5))]),
-            slice::from_ref(&read),
-            slice::from_ref(&target),
-            &[],
-        )
-        .expect("the certifier answers") else {
-            panic!("at Type {declared}: a reachable case was reported unreachable");
-        };
-        match held {
-            true => assert_eq!(fields, vec![(read, target.clone())], "at Type {declared}"),
-            false => assert!(fields.is_empty(), "at Type {declared}: {fields:?}"),
-        }
-    }
 }
 
 /// The bound `fits_its_variable` states, put to the function that states it: a variable assumed at a sort keeps a value only where the judge holds the value's own sort below that sort, an outer variable and a case's binder alike.
@@ -107,18 +50,14 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
             false => ([actual], [case], Vec::new()),
             true => ([case], [actual], vec![variable]),
         };
-        let Invert::Solved {
-            variables: solutions,
-            ..
-        } = solve_indices(
+        let Invert::Solved(solutions) = solve_indices(
             &mut certifier,
             &indexed([Term::type_at(Level::constant(5))]),
             &actuals,
             &targets,
             &binders,
         )
-        .expect("the certifier answers")
-        else {
+        .expect("the certifier answers") else {
             panic!("{label}: a reachable case was reported unreachable");
         };
 
@@ -160,18 +99,14 @@ fn a_variable_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
         let variable = Free::local(900, Some("X"));
         certifier.assume(&variable, &into_type(assumed));
 
-        let Invert::Solved {
-            variables: solutions,
-            ..
-        } = solve_indices(
+        let Invert::Solved(solutions) = solve_indices(
             &mut certifier,
             &indexed([into_type(5)]),
             &[Term::free_var(&variable)],
             slice::from_ref(&target),
             &[],
         )
-        .expect("the certifier answers")
-        else {
+        .expect("the certifier answers") else {
             panic!("at (Nat) -> Type {assumed}: a reachable case was reported unreachable");
         };
         match held {
@@ -237,7 +172,7 @@ fn a_function_cut_down_to_smaller_types_solves_no_function_it_was_cut_from() {
         for (name, level) in [(f, 0), (h, 0), (g, 1), (k, 1)] {
             certifier.assume(&name, &over(level));
         }
-        let Invert::Solved { variables, .. } = solve_indices(
+        let Invert::Solved(variables) = solve_indices(
             &mut certifier,
             &indexed([over(0)]),
             &[actual],
@@ -251,81 +186,21 @@ fn a_function_cut_down_to_smaller_types_solves_no_function_it_was_cut_from() {
     }
 }
 
-/// The same bound for a field read, as `field_fits` states it: the value `(_: Nat) => Type 4` met at `a.0` for a record `a` whose one field is declared at `(Nat) -> Type 5`, which holds it, and at `(Nat) -> Type 0`, which does not.
-#[test]
-fn a_field_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
-    let target = constantly_type(4);
-
-    for (declared, held) in [(5, true), (0, false)] {
-        let mut certifier = certifier();
-        let record = Global::Authored(Authored::from(["Any"]));
-        certifier
-            .declare_struct(
-                &record,
-                &StructDecl {
-                    universe_context: UniverseContext::default(),
-                    arity: Telescope::done(Telescope::build(
-                        [(Free::local(1, Some("F")), into_type(declared))],
-                        (),
-                    )),
-                    result_sort: GroundSort::Type(Level::constant(declared + 1)),
-                    rep_public: true,
-                    polarities: Vec::new(),
-                    variances: Vec::new(),
-                },
-            )
-            .expect("a name is declared once");
-        let a = Free::local(900, Some("a"));
-        certifier.assume(
-            &a,
-            &Term::from(Subterm::StructType(StructType {
-                name: record,
-                universes: Universes::default(),
-                params: Vec::new(),
-            })),
-        );
-        let read = Term::proj_struct(Term::free_var(&a), record, 0);
-
-        let Invert::Solved { fields, .. } = solve_indices(
-            &mut certifier,
-            &indexed([into_type(5)]),
-            slice::from_ref(&read),
-            slice::from_ref(&target),
-            &[],
-        )
-        .expect("the certifier answers") else {
-            panic!("at (Nat) -> Type {declared}: a reachable case was reported unreachable");
-        };
-        match held {
-            true => assert_eq!(
-                fields,
-                vec![(read, target.clone())],
-                "at (Nat) -> Type {declared}"
-            ),
-            false => assert!(fields.is_empty(), "at (Nat) -> Type {declared}: {fields:?}"),
-        }
-    }
-}
-
-/// A variable the judge holds no type for keeps no value, as a field whose type is not read keeps none: whether the value's sort sits below the variable's is a question nothing answers. The value is the literal `Type 4`, met at a binder assumed nowhere.
+/// A variable the judge holds no type for keeps no value: whether the value's sort sits below the variable's is a question nothing answers. The value is the literal `Type 4`, met at a binder assumed nowhere.
 #[test]
 fn a_variable_the_judge_holds_no_type_for_keeps_no_value() {
     let target = Term::type_at(Level::constant(4));
     let mut certifier = certifier();
     let variable = Free::local(900, Some("X"));
 
-    let Invert::Solved {
-        variables: solutions,
-        ..
-    } = solve_indices(
+    let Invert::Solved(solutions) = solve_indices(
         &mut certifier,
         &indexed([Term::type_at(Level::constant(5))]),
         slice::from_ref(&target),
         &[Term::free_var(&variable)],
         slice::from_ref(&variable),
     )
-    .expect("the certifier answers")
-    else {
+    .expect("the certifier answers") else {
         panic!("a reachable case was reported unreachable");
     };
 
@@ -402,16 +277,10 @@ fn a_binder_forced_twice_is_one_equation_between_its_forcings() {
             (Invert::Impossible, _) => panic!(
                 "{label}: a re-forced binder was reported unreachable, which excuses the arm from being checked"
             ),
-            (Invert::Solved { .. }, Verdict::Impossible) => {
+            (Invert::Solved(_), Verdict::Impossible) => {
                 panic!("{label}: two forcings that clash left the case reachable")
             }
-            (
-                Invert::Solved {
-                    variables: solutions,
-                    ..
-                },
-                Verdict::Survives,
-            ) => solutions,
+            (Invert::Solved(solutions), Verdict::Survives) => solutions,
         };
 
         assert_eq!(
@@ -445,7 +314,7 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
     )
     .expect("inversion is a total function of finished terms");
     assert!(
-        matches!(outcome, Invert::Solved { variables: ref solutions, .. } if solutions.is_empty()),
+        matches!(outcome, Invert::Solved(ref solutions) if solutions.is_empty()),
         "a family the registry cannot answer for was decided rather than refused",
     );
 
@@ -490,18 +359,14 @@ fn an_outer_variable_inside_an_index_is_solved() {
             certifier.assume(&n, &Term::intrinsic(Intrinsic::NatType));
         }
 
-        let Invert::Solved {
-            variables: solutions,
-            ..
-        } = solve_indices(
+        let Invert::Solved(solutions) = solve_indices(
             &mut certifier,
             &indexed([Term::intrinsic(Intrinsic::NatType)]),
             slice::from_ref(&actual),
             &[nat(1)],
             &[],
         )
-        .expect("the certifier answers")
-        else {
+        .expect("the certifier answers") else {
             panic!("{label}: a reachable case was reported unreachable");
         };
 
@@ -526,18 +391,14 @@ fn a_case_is_solved_as_one_idempotent_substitution() {
     certifier.assume(&k, &nat_type);
 
     let actual = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), nat(1)));
-    let Invert::Solved {
-        variables: solutions,
-        ..
-    } = solve_indices(
+    let Invert::Solved(solutions) = solve_indices(
         &mut certifier,
         &indexed([nat_type.clone(), nat_type]),
         &[actual.clone(), actual],
         &[Term::free_var(&k), nat(1)],
         slice::from_ref(&k),
     )
-    .expect("the certifier answers")
-    else {
+    .expect("the certifier answers") else {
         panic!("a reachable case was reported unreachable");
     };
 
@@ -848,18 +709,14 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
         ),
         (literal("Q", [nat(1), nat(2)]), Vec::new()),
     ] {
-        let Invert::Solved {
-            variables: solutions,
-            ..
-        } = solve_indices(
+        let Invert::Solved(solutions) = solve_indices(
             &mut certifier,
             &indexed([structure("P")]),
             slice::from_ref(&written),
             slice::from_ref(&target),
             &[],
         )
-        .expect("the certifier answers")
-        else {
+        .expect("the certifier answers") else {
             panic!("a reachable case was reported unreachable");
         };
         assert_eq!(solutions, solved, "against {target:?}");
@@ -978,67 +835,6 @@ fn a_variable_met_against_a_constructor_holding_it_beneath_a_proof_is_no_cycle()
     }
 }
 
-/// The occurs check reads through the field reads equated so far, as it reads through the solutions: actuals `(p.0, q)` against targets `(f(q), g(p))` equate `p.0` with `f(q)`, and `q := g(p)` would then hand `p.0` a value that names its own root, so `q` stays unsolved and the field equation stands as found.
-#[test]
-fn a_variable_is_not_solved_to_a_value_a_field_equation_holds_it_in() {
-    let mut certifier = certifier();
-    let (p, q) = (Free::local(900, Some("p")), Free::local(901, Some("q")));
-    let (f, g) = (Free::local(902, Some("f")), Free::local(903, Some("g")));
-    let nat_type = Term::intrinsic(Intrinsic::NatType);
-    certifier.assume(
-        &p,
-        &Term::tuple_type([(Free::local(904, Some("x")), nat_type.clone())]),
-    );
-    certifier.assume(&q, &nat_type);
-    let read = Term::proj(Term::free_var(&p), 0);
-    let applied = |head: &Free, argument: &Free| {
-        Term::apply(Term::free_var(head), [Term::free_var(argument)])
-    };
-
-    let Invert::Solved { variables, fields } = solve_indices(
-        &mut certifier,
-        &indexed([nat_type.clone(), nat_type]),
-        &[read.clone(), Term::free_var(&q)],
-        &[applied(&f, &q), applied(&g, &p)],
-        &[],
-    )
-    .expect("the certifier answers") else {
-        panic!("a reachable case was reported unreachable");
-    };
-    assert!(variables.is_empty(), "{variables:?}");
-    assert_eq!(fields, vec![(read, applied(&f, &q))]);
-}
-
-/// A root solved after one of its fields turns that field's equation into one between the solution's field and the value: actuals `((p.0, p))` against targets `((3, (5,)))` equate `p.0` with `3`, then solve `p := (5,)`, and `5 ~ 3` clashes, so the case is one no value reaches. The control's literal holds `3`, and the case stands with `p` solved and no field equation left.
-#[test]
-fn a_root_solved_after_its_field_turns_the_fields_equation() {
-    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
-    for (held, impossible) in [(5, true), (3, false)] {
-        let mut certifier = certifier();
-        let p = Free::local(900, Some("p"));
-        let nat_type = Term::intrinsic(Intrinsic::NatType);
-        let inner = Term::tuple_type([(Free::local(901, Some("x")), nat_type.clone())]);
-        certifier.assume(&p, &inner);
-        let actual = Term::tuple([Term::proj(Term::free_var(&p), 0), Term::free_var(&p)]);
-        let target = Term::tuple([nat(3), Term::tuple([nat(held)])]);
-        let outer = Term::tuple_type([
-            (Free::local(902, Some("first")), nat_type),
-            (Free::local(903, Some("second")), inner),
-        ]);
-
-        let outcome = solve_indices(&mut certifier, &indexed([outer]), &[actual], &[target], &[])
-            .expect("the certifier answers");
-        match (outcome, impossible) {
-            (Invert::Impossible, true) => {}
-            (Invert::Solved { variables, fields }, false) => {
-                assert_eq!(variables, vec![(p, Term::tuple([nat(3)]))]);
-                assert!(fields.is_empty(), "{fields:?}");
-            }
-            (_, impossible) => panic!("at ({held},): impossible should be {impossible}"),
-        }
-    }
-}
-
 /// A variable is solved only where its equation is homogeneous: over the indices `(A: Type, a: A, k: Nat)`, actuals `(f(c), m, n)` against targets `(Nat, 0, 1)` leave `f(c) ~ Nat` standing, so `m ~ 0` is between values of two types and `m` stays unsolved, while `n ~ 1`, whose type names nothing, is solved. Over `(A: Type, a: Nat, k: Nat)` the second index names nothing either, and `m` is solved too.
 #[test]
 fn a_standing_equation_holds_back_the_ones_whose_type_names_it() {
@@ -1085,7 +881,7 @@ fn a_standing_equation_holds_back_the_ones_whose_type_names_it() {
             (),
         );
 
-        let Invert::Solved { variables, .. } = solve_indices(
+        let Invert::Solved(variables) = solve_indices(
             &mut certifier,
             &indices,
             &[held.clone(), Term::free_var(&m), Term::free_var(&n)],
@@ -1096,54 +892,6 @@ fn a_standing_equation_holds_back_the_ones_whose_type_names_it() {
             panic!("{label}: a reachable case was reported unreachable");
         };
         assert_eq!(variables, solved, "{label}");
-    }
-}
-
-/// A literal taken apart against a call is one equation per slot, each solved as any is, and a variable at a sort keeps only a value its sort holds there too: `(A) ~ g(c)`, `g` returning a record whose one field is declared at `Type 5`, is `A ~ g(c).0`, whose value's sort is `Type 5`. Assumed at `Type 5`, `A` holds it and is solved; assumed at `Type 0` it does not, and the slot stands.
-#[test]
-fn a_slot_a_literal_is_taken_apart_at_keeps_only_a_value_its_variable_holds() {
-    let (g, c, a) = (
-        Free::local(900, Some("g")),
-        Free::local(901, Some("c")),
-        Free::local(902, Some("A")),
-    );
-    let nat_type = Term::intrinsic(Intrinsic::NatType);
-    let call = Term::apply(Term::free_var(&g), [Term::free_var(&c)]);
-
-    for (declared, solved) in [(5, true), (0, false)] {
-        let mut certifier = certifier();
-        certifier.assume(
-            &g,
-            &Term::func_type(
-                [(Free::local(903, Some("x")), nat_type.clone())],
-                Term::tuple_type([(
-                    Free::local(904, Some("T")),
-                    Term::type_at(Level::constant(5)),
-                )]),
-            ),
-        );
-        certifier.assume(&c, &nat_type);
-        certifier.assume(&a, &Term::type_at(Level::constant(declared)));
-
-        let returned = Term::tuple_type([(
-            Free::local(905, Some("T")),
-            Term::type_at(Level::constant(5)),
-        )]);
-        let Invert::Solved { variables, .. } = solve_indices(
-            &mut certifier,
-            &indexed([returned]),
-            &[Term::tuple([Term::free_var(&a)])],
-            slice::from_ref(&call),
-            &[],
-        )
-        .expect("the certifier answers") else {
-            panic!("at {declared}: a reachable case was reported unreachable");
-        };
-        let expected = match solved {
-            true => vec![(a, Term::proj(call.clone(), 0))],
-            false => Vec::new(),
-        };
-        assert_eq!(variables, expected, "at {declared}");
     }
 }
 
@@ -1189,7 +937,7 @@ fn a_pair_met_again_stands_in_every_equation_that_holds_it() {
             false => (Term::tuple([held.clone()]), Term::tuple([nat_type.clone()])),
         };
 
-        let Invert::Solved { variables, .. } = solve_indices(
+        let Invert::Solved(variables) = solve_indices(
             &mut certifier,
             &indices,
             &[
@@ -1239,7 +987,7 @@ fn an_equation_held_along_many_paths_is_counted_once_a_holder() {
         ]);
     }
 
-    let Invert::Solved { variables, .. } = solve_indices(
+    let Invert::Solved(variables) = solve_indices(
         &mut certifier,
         &indexed([type_, nat_type]),
         &[actual, Term::free_var(&n)],
@@ -1321,7 +1069,7 @@ fn a_variable_an_equation_held_back_leaves_is_solved_by_the_next() {
             )
             .expect("the certifier answers");
             let solved = match outcome {
-                Invert::Solved { variables, .. } => Some(variables),
+                Invert::Solved(variables) => Some(variables),
                 Invert::Impossible => None,
             };
             answers.push((is_shared, last, solved));
@@ -1363,7 +1111,7 @@ fn a_pair_met_again_is_read_once_however_it_was_built() {
         }
         let outcome = invert_indices(&mut certifier, None, actuals, targets, &[])
             .expect("the budget reads the lists");
-        assert!(matches!(outcome, Invert::Solved { .. }));
+        assert!(matches!(outcome, Invert::Solved(_)));
 
         certifier.consumed().units()
     };

@@ -12,14 +12,14 @@ mod tests;
 use {
     super::{
         Answer, Beside, Context, CutShort, CycleMember, Error, Escaping, Expectation, Given,
-        HeldFrames, LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected,
-        Relation, Reported, RouteStep, Sides, Unasked, answered, applied_head, contracted_at_head,
-        contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law, holes, is_action,
-        is_prop, locals_outside_spines, matched_on, may_embed, monad_of, monads_differ, normalize,
-        normalize_for, numeral_default, parted, passages, quality_of, reached_by_name,
-        read_outside_spines, reduce_forced, settle_qualities, slot_of, stuck_on_metavar,
-        takes_alone, unfolded_with, watched, writes_operation, written, written_monad,
-        zonk_solved_term_metas,
+        HYPOTHESES_PART, HeldFrames, LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage,
+        Problem, Rejected, Relation, Reported, RouteStep, Sides, Unasked, answered, applied_head,
+        contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law,
+        holes, is_action, is_prop, locals_outside_spines, matched_on, may_embed, monad_of,
+        monads_differ, normalize, normalize_for, numeral_default, parted, passages, quality_of,
+        reached_by_name, read_outside_spines, reduce_forced, settle_qualities, slot_of,
+        stuck_on_metavar, takes_alone, unfolded_with, watched, writes_operation, written,
+        written_monad, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Qualifier},
     curios_core::{
@@ -414,7 +414,7 @@ fn of_one_type(reporting: &mut Reporting, this: &Term, that: &Term) -> bool {
 ///
 /// Asked of a proof that stands in the text, since the advice is what to write in its place: one the prover wrote to try has none, and asking of it would ask the prover for what it is trying.
 ///
-/// Asked as [`made`] is, on a lint's allowance: one that ran out says nothing.
+/// Asked as [`made`] is, and on a lint's allowance for each of the two that spend: the last step of the procedure, which alone reads what a matched value says of its indices, has a part of what the question has ([`HYPOTHESES_PART`]). One that ran out says nothing.
 fn proved_otherwise(reporting: &mut Reporting, term: &Lowered, expected: &Term) -> Option<Given> {
     let syntax = reporting.syntax();
     let refl = Global::Authored(syntax.equality.refl.authored());
@@ -428,7 +428,7 @@ fn proved_otherwise(reporting: &mut Reporting, term: &Lowered, expected: &Term) 
     }
 
     reporting.reporting(|context| {
-        context.aside(LINT_ALLOWANCE, |context| {
+        context.aside(HYPOTHESES_PART * LINT_ALLOWANCE, |context| {
             let follows = matches!(answered(context, expected), Some(Answer::Follows(_)));
 
             (follows && !context.is_spent()).then_some(Given::Computed(prove))
@@ -1499,8 +1499,8 @@ pub fn goal_shown(context: &mut Context, term: &Term) -> Term {
     resolved_for_display(&mut Reporting(context), term)
 }
 
-/// `term`, the bound a refusal is of, as the refusal says it was asked: as it is held, a call its reader may not write among its own, with every redex that unfolds no name contracted ([`held_contracted`]). What it comes to is said beside it, evaluated for that reader ([`evaluated_for_reader`]), so nothing is evaluated here. A law is stated over the methods its witness gives, each a function applied where the law calls it.
-pub fn bound_shown(context: &mut Context, term: &Term) -> Term {
+/// `term`, the bound a refusal is of or a type an arm's indices rule it out at, as the report says it was asked: as it is held, a call its reader may not write among its own, with every redex that unfolds no name contracted ([`held_contracted`]). What it comes to is said beside it, evaluated for that reader ([`evaluated_for_reader`]), so nothing is evaluated here. A law is stated over the methods its witness gives, each a function applied where the law calls it.
+pub fn asked_shown(context: &mut Context, term: &Term) -> Term {
     held_contracted(&mut Reporting(context), term)
 }
 

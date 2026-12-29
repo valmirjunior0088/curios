@@ -281,11 +281,6 @@ pub trait Judge: Driver {
     /// **Inversion reads by it, and totality does not.** An arm is typed under what its scrutinee's indices are to the arm's typing, which an equation in force answers up to conversion; read plainly, an index that is a guard only up to conversion would be no value the unifier can decide. The size order reads nothing an inversion concluded ([`refined_by_arm`](crate::refined_by_arm)), so the argument [`Driver::force`] states, that totality's reading rests on no verdict of conversion's, still holds.
     fn force_asking(&mut self, term: &Term) -> Result<Term, Self::Error>;
 
-    /// The type a lookup reads for `term`, as this checker's conversion reads one for a side it holds a literal to ([`Subterm::is_literal_of`]): a neutral's, off its head's binder or declaration, and a constructor's value's, off its declaration. `None` where no lookup types it.
-    ///
-    /// **Inversion takes a literal apart against such a side alone** ([`invert_indices`](crate::invert_indices)), as conversion takes a literal's eta against it and against no side by its shape. A lookup, as [`Judge::sort_below`]'s classification is, and no inference.
-    fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
-
     /// Charge `cost` to the judgment in progress, `term` being what a refusal names where this checker's names one: what inversion does that no reduction it asks for counts, what it reads of two sequences and each reading of a side.
     fn charge(&mut self, cost: Cost, term: &Term) -> Result<(), Self::Error>;
 

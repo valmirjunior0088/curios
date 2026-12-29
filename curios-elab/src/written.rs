@@ -12,8 +12,8 @@ use {
         Resolution, ScrutineeCase, SlotPositions, Trivial, convert_outcome, entail,
         enter_catch_all, enter_induct_case, enter_value_case, expect, insert_witness_argument,
         is_prop, method_type, read_by_name, reduce_with, reference, resolve_witness, sort_of,
-        stated_by_a_condition, states_a_fact, synth_neutral, trivially_inhabited,
-        zonk_solved_term_metas,
+        stand_beneath_steps, stated_by_a_condition, states_a_fact, synth_neutral,
+        trivially_inhabited, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Keyed, Plicity, recurse},
     curios_core::{
@@ -1916,7 +1916,13 @@ fn enter_case_of(
     else {
         return false;
     };
-    let Ok(reduced) = reduce_with(context, &type_) else {
+    let entered = reduce_with(context, &type_).and_then(|reduced| {
+        stand_beneath_steps(context, head, &reduced)?;
+
+        // As the match is typed, beneath what is written ahead of it.
+        reduce_with(context, &type_)
+    });
+    let Ok(reduced) = entered else {
         return false;
     };
     let Subterm::InductType(InductType {

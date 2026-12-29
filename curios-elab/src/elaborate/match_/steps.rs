@@ -292,45 +292,40 @@ impl Equated {
         }
     }
 
-    /// The variable it solves, with what it solves it to. One question is asked of the other side: a variable is no part of its own value.
+    /// The variable it solves, with what it solves it to, where the certifier's one rule does ([`is_solved_to`]).
     fn solution(&self, context: &Context) -> Option<(Free, Term)> {
         let [a, b] = &self.sides;
 
         [(a, b), (b, a)].into_iter().find_map(|(side, other)| {
             let name = variable(side)?;
 
-            (context.assumption(&name).is_some()
-                && !reached(context, &context.refined(), other, &name))
-            .then(|| (name, other.clone()))
+            (context.assumption(&name).is_some() && is_solved_to(context, &name, other))
+                .then(|| (name, other.clone()))
         })
     }
 
-    /// The variable of a record a side reads a field of, `q` of `q.0.1`.
-    fn record(&self, context: &Context) -> Option<Free> {
-        self.sides
-            .iter()
-            .find_map(|side| record_read(side).filter(|name| context.assumption(name).is_some()))
-    }
-
-    /// The record a side reads a field of, opened over its fields and put in force as the arm that solves it will have it.
+    /// The first record a side reads a field of that opens, over its fields, put in force as the arm that solves its variable will have it: `q` of `q.0.1`.
+    ///
+    /// A record the literal of its fields reaches opens to nothing the certifier would read, since the step is a match whose case solves the variable ([`is_solved_to`]): `m` of an `M(A)`, in the arm of a match on `remove(@A, m.root)`, whose case may hold `m` and is known of a term that names `A`, as the literal does.
     fn opened(&self, context: &mut Context) -> Result<Option<RecordOpened>, Error> {
-        let Some(name) = self.record(context) else {
-            return Ok(None);
-        };
-        let type_ = context
-            .assumption(&name)
-            .expect("a record is told by a variable in scope")
-            .clone();
-        let type_ = reduce_with(context, &type_)?;
-        let Some(opened) = RecordOpened::of(context, name, &type_)? else {
-            return Ok(None);
-        };
-        for (field, type_) in &opened.fields {
-            context.assume(field, type_);
-        }
-        context.refine_solved(&[(name, opened.by.sides[0].clone())]);
+        for name in self.sides.iter().filter_map(record_read) {
+            let Some(type_) = context.assumption(&name).cloned() else {
+                continue;
+            };
+            let type_ = reduce_with(context, &type_)?;
+            let Some(opened) = RecordOpened::of(context, name, &type_)? else {
+                continue;
+            };
+            let [literal, _] = &opened.by.sides;
+            if !is_solved_to(context, &name, literal) {
+                continue;
+            }
+            opened.put_in_force(context);
 
-        Ok(Some(opened))
+            return Ok(Some(opened));
+        }
+
+        Ok(None)
     }
 
     /// What its two sides, each as it reduces, are to one another.
@@ -375,6 +370,11 @@ impl Equated {
             _ => Ok(Compared::Stuck),
         }
     }
+}
+
+/// Whether the certifier solves `name` to `value`, by the one question it asks of the two: a variable is no part of its own value, read through what is in force ([`reached`]).
+fn is_solved_to(context: &Context, name: &Free, value: &Term) -> bool {
+    !reached(context, &context.refined(), value, name)
 }
 
 fn variable(term: &Term) -> Option<Free> {
@@ -584,6 +584,17 @@ impl RecordOpened {
         }))
     }
 
+    /// The record as the arm that solves its variable has it: each field a variable at its type, which stands for the record's own read, and the record the literal of them.
+    fn put_in_force(&self, context: &mut Context) {
+        for ((field, type_), read) in self.fields.iter().zip(&self.reads) {
+            context.assume(field, type_);
+            context.hand(*field, read.clone());
+        }
+        let [literal, record] = &self.by.sides;
+        let record = variable(record).expect("a record is opened by its variable");
+        context.refine_solved(&[(record, literal.clone())]);
+    }
+
     fn holds(&self, name: &Free) -> bool {
         self.fields.iter().any(|(field, _)| field == name)
     }
@@ -603,6 +614,22 @@ impl RecordOpened {
 }
 
 impl StepTaken {
+    /// What it solves, solved where the context stands, with nothing written.
+    fn put_in_force(&self, context: &mut Context) {
+        match self {
+            Self::Opens(opened) => opened.put_in_force(context),
+            Self::Solves(name, equated) => {
+                let [a, b] = &equated.sides;
+                let value = match variable(a) == Some(*name) {
+                    true => b,
+                    false => a,
+                };
+                context.refine_solved(&[(*name, value.clone())]);
+            }
+            Self::Refutes(_) => {}
+        }
+    }
+
     fn substitute(&self, by: &[(Free, Term)]) -> Self {
         match self {
             Self::Opens(opened) => Self::Opens(opened.substitute(by)),
@@ -722,6 +749,24 @@ impl Steps {
         self.taken = kept;
 
         self
+    }
+
+    /// What the equation `proof` proves at `type_`, as it reduces, comes to, taken apart ahead of the match on it: inside its arm the proof is known to be `refl()` of a value that holds the variable, and no step would solve it. None where the match says as much by itself, or `proof` proves no equation. `closes` says that the match has no arm.
+    fn ahead_of(
+        context: &mut Context,
+        proof: &Term,
+        type_: &Term,
+        closes: bool,
+    ) -> Result<Self, Error> {
+        let Some(equated) = Equated::proved_by(context, proof, type_) else {
+            return Ok(Self::default());
+        };
+        let steps = Self::of(context, vec![equated], closes)?;
+
+        Ok(match steps.is_the_match_itself() {
+            true => Self::default(),
+            false => steps,
+        })
     }
 
     /// Whether nothing is to be written ahead of what the steps stand around.
@@ -859,6 +904,15 @@ impl RecordOpened {
 /// What a match stands for beneath what is written ahead of it: handed its scrutinee as it is read there, and its goal.
 pub type Beneath<'b> = Box<dyn FnOnce(&mut Context, Scrutinee, Term) -> Result<Term, Error> + 'b>;
 
+/// Stand where the match on `proof`, at `type_` as it reduces, stands beneath the steps written ahead of it: what they solve is solved, for a report's writer, which walks the match and is shown none of the steps' own names.
+pub fn stand_beneath_steps(context: &mut Context, proof: &Term, type_: &Term) -> Result<(), Error> {
+    for step in Steps::ahead_of(context, proof, type_, false)?.taken {
+        step.put_in_force(context);
+    }
+
+    Ok(())
+}
+
 impl WrittenAhead {
     /// Whether a variable is solved ahead of the match.
     pub fn solves(&self) -> bool {
@@ -982,7 +1036,7 @@ fn said_past_the_certifier(
             let (labels, targets) = open_payload(context, payload);
             let solution =
                 solve_case_indices(context, &telescope, &family.indices, &targets, &labels)?;
-            let Invert::Solved { variables, .. } = solution else {
+            let Invert::Solved(variables) = solution else {
                 return Ok::<_, Error>(Vec::new());
             };
             context.refine_solved(&variables);
@@ -1041,7 +1095,7 @@ impl Scrutinee {
         context: &mut Context,
         closes: bool,
     ) -> Result<Option<WrittenAhead>, Error> {
-        let steps = self.steps_ahead(context, closes)?;
+        let steps = Steps::ahead_of(context, &self.stands, &self.type_, closes)?;
         if !steps.is_empty() {
             return Ok(Some(WrittenAhead::Steps(steps)));
         }
@@ -1139,19 +1193,6 @@ impl Scrutinee {
                 told: equations.into_iter().map(|(_, equated)| equated).collect(),
             },
         }))
-    }
-
-    /// What the equation this scrutinee proves comes to, taken apart ahead of the match on it: inside its arm the proof is known to be `refl()` of a value that holds the variable, and no step would solve it. None where the match says as much by itself, or the scrutinee proves no equation. `closes` says that the match has no arm.
-    fn steps_ahead(&self, context: &mut Context, closes: bool) -> Result<Steps, Error> {
-        let Some(equated) = Equated::proved_by(context, &self.stands, &self.type_) else {
-            return Ok(Steps::default());
-        };
-        let steps = Steps::of(context, vec![equated], closes)?;
-
-        Ok(match steps.is_the_match_itself() {
-            true => Steps::default(),
-            false => steps,
-        })
     }
 
     /// The scrutinee as it is read where steps ahead of its match have solved what its type names.

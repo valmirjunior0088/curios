@@ -445,15 +445,6 @@ impl Judge for Context<'_> {
         reduce_with(self, term)
     }
 
-    /// Conversion's lookup (`looked_up`), under no binder: the unifier hands closed terms.
-    fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
-        looked_up(self, &Binders::default(), term).map_err(|error| {
-            Error::from_reduce(error, |refusal| {
-                Error::reduce_exhausted(term.clone(), refusal)
-            })
-        })
-    }
-
     /// The declaration's own budget, the refusal naming `term`.
     fn charge(&mut self, cost: Cost, term: &Term) -> Result<(), Self::Error> {
         Context::spend(self, cost).map_err(|error| {

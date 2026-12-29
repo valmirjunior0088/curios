@@ -271,20 +271,11 @@ pub fn assume_case_value(
     Ok(assumed)
 }
 
-/// Assume each field read a case's inversion equated, as an arm on that field read assumes its own case ([`Certifier::refine`]), after the solved variables are bound, so each is keyed by the spelling the readings inside the arm are handed. Nothing is bound and no identity is minted, so a reader of the finished term reads the arm as written; the enclosing `mark`/`retract` bracket retracts each with the arm.
-fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(), Error> {
-    for (read, value) in fields {
-        certifier.refine(read.clone(), value.clone())?;
-    }
-
-    Ok(())
-}
-
 /// Bind each variable the case solves to its solution, as a `let` binds a local, those `standing` has an entry for by the case's index equations and the scrutinee's own after them: the arm is checked as written, typing reads a solved variable at the type it is bound at, and every other reader reads the arm by value, the solution substituted. What the scope held of other locals that names the variable is read again where it is bound ([`Certifier::bind`]), and the enclosing `mark`/`retract` bracket retracts all of it with the arm.
 ///
 /// **An index solution at its variable's type, the solutions substituted in it.** The unifier solves a variable only where its equation is homogeneous and the solution fits it, so the solution is checked there and the variable stays at the type it was declared at: a type inferred for the solution may be narrower, as a tuple's literal is inferred at its components' own sorts, and a call that takes the variable would refuse it.
 ///
-/// **Checked once all of it is in force.** A solution's type may name another solved variable or a field read the case equates, so each is checked after every variable is bound and every field read assumed (`fields`): `x: p.0`, solved to `0` where the case equates `p.0` and `Nat`, is checked at `Nat`.
+/// **Checked once all of it is in force.** A solution's type may name another solved variable, so each is checked after every variable is bound: `x: X`, solved to `0` where the case solves `X` to `Nat`, is checked at `Nat`.
 ///
 /// **An index of the scrutinee's type is not typed again.** It was typed as that type was formed, at its entry of the family's telescope. An arm around may since have put a case there that is at its entry only by an index equation left standing, which holds wherever that arm is reached. What is asked here is whether that entry's type is one the variable's admits (`standing`). Where it is not, as where a case holds a type in a smaller universe than its index is written in, the solution is checked itself. No type read off an entry of the item under judgment comes here, whose indices would not be typed yet: an entry that reads one is refused unjudged (`reads_itself`, `curios-cert/src/standing.rs`).
 ///
@@ -299,7 +290,6 @@ pub fn bind_solutions(
     certifier: &mut Certifier,
     solutions: &[(Free, Term)],
     standing: &[Option<Term>],
-    fields: &[(Term, Term)],
     entering: Entering,
     case: Option<&Term>,
 ) -> Result<(), Error> {
@@ -324,7 +314,6 @@ pub fn bind_solutions(
     if !solutions.is_empty() {
         certifier.settle_anew();
     }
-    assume_fields(certifier, fields)?;
 
     if entering == Entering::Check {
         for (((_, solution), type_), stands) in by_index.iter().zip(&declared).zip(standing) {

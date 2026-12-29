@@ -110,13 +110,12 @@ fn generated_types(carrier: &Carrier) -> Vec<Term> {
     }
 }
 
-/// What a case's index equations settled before its value is put in force: the targets its constructor aims at, the variables they solved, the type each solution stands at already ([`standing`]) and the field reads they equated.
+/// What a case's index equations settled before its value is put in force: the targets its constructor aims at, the variables they solved and the type each solution stands at already ([`standing`]).
 #[derive(Default)]
 struct Indexed {
     targets: Vec<Term>,
     variables: Vec<(Free, Term)>,
     standing: Vec<Option<Term>>,
-    fields: Vec<(Term, Term)>,
 }
 
 /// The type each of `solutions` stands at already, where it is one of `actuals`, the indices the scrutinee's type writes: its entry of `indices`, the family's telescope at the scrutinee's parameters, opened at the indices before it.
@@ -228,7 +227,7 @@ pub fn enter<'s, T>(
             let targets = cursor.body().expect("a cursor past every entry");
 
             // Where the index equations clash no value of the scrutinee's type is this case, so no reduction takes the arm.
-            let Invert::Solved { variables, fields } =
+            let Invert::Solved(variables) =
                 solve_indices(certifier, &at.indices(), &family.indices, &targets, binders)?
             else {
                 return Ok(None);
@@ -239,7 +238,6 @@ pub fn enter<'s, T>(
                 targets,
                 variables,
                 standing,
-                fields,
             };
             at_case(
                 certifier,
@@ -273,11 +271,10 @@ fn at_case<'s, T>(
         targets,
         variables: mut solutions,
         standing,
-        fields,
     } = indexed;
     if entering == (Entering::Read { withdrew: true })
         && certifier.on_a_whole_budget(|certifier| {
-            is_withdrawn(certifier, (scrutinee, &value), &solutions, &fields, binders)
+            is_withdrawn(certifier, (scrutinee, &value), &solutions, binders)
         })?
     {
         return Ok(None);
@@ -296,15 +293,7 @@ fn at_case<'s, T>(
     let mut assumed = Vec::new();
     let outcome = certifier.tried(|certifier| {
         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
-        assumed.extend(fields.iter().cloned());
-        bind_solutions(
-            certifier,
-            &solutions,
-            &standing,
-            &fields,
-            entering,
-            case.as_ref(),
-        )?;
+        bind_solutions(certifier, &solutions, &standing, entering, case.as_ref())?;
 
         read(
             certifier,
@@ -331,13 +320,11 @@ fn is_withdrawn(
     certifier: &mut Certifier,
     (scrutinee, value): (&Term, &Term),
     solutions: &[(Free, Term)],
-    fields: &[(Term, Term)],
     binders: &[Free],
 ) -> Result<bool, Error> {
     let mut solutions = solutions.to_vec();
-    let mut assumed = certifier
+    let assumed = certifier
         .scoped(|certifier| assume_case_value(certifier, scrutinee, value, &mut solutions))?;
-    assumed.extend(fields.iter().cloned());
 
     computes_to_another_case(certifier, &assumed, binders)
 }

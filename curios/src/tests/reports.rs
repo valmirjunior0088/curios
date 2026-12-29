@@ -423,7 +423,7 @@ fn a_report_writes_an_arm_under_what_it_solves_of_a_field() {
     );
 
     assert!(
-        report.contains("match h | refl(@_) => one(k(p)) end\n│      end, 2)"),
+        report.contains("match h | refl(@_) => one(k(p)) end, 2)"),
         "{report}"
     );
 }
@@ -665,7 +665,7 @@ fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
     );
 
     assert!(
-        report.contains("match f(p, q) | refl(@_) => same(p.x, q.x) end\n│      end, 2)"),
+        report.contains("match f(p, q) | refl(@_) => same(p.x, q.x) end, 2)"),
         "{report}"
     );
 }
@@ -762,7 +762,7 @@ fn a_report_writes_a_hidden_argument_a_witness_it_leaves_out_waits_on() {
     assert!(refusal.contains("uninferred argument"), "{refusal}");
 }
 
-// A refused `Eq/refl()` names the call that proves the claim where the compiler finds a proof from the facts in scope: an arm's name for a part of a value, two arms' names for one, and a parameter. A claim that does not hold is told of nothing, and so is a proof that is no `Eq/refl()`.
+// A refused `Eq/refl()` names the call that proves the claim where the compiler finds a proof from the facts in scope: an arm's name for a part of a value, two arms' names for one, a parameter, and what a matched value says of its indices. A claim that does not hold is told of nothing, and so is a proof that is no `Eq/refl()`.
 #[test]
 fn a_refused_proof_by_computing_names_the_proof_the_compiler_finds() {
     let program = |body: &str| {
@@ -772,7 +772,8 @@ fn a_refused_proof_by_computing_names_the_proof_the_compiler_finds() {
             use /std/Bool/{Holds}
             def wrap(n: Nat) -> Option(Nat) => Option/some(n);
             def again(n: Nat) -> Option(Nat) => Option/some(n);
-            def f(g: (Nat) -> Nat, n: Nat, m: Nat, low: Holds(n <= 0), same: Eq()(m, m)) -> Nat => ${body};
+            induct Pair: (Nat, Nat) -> pub Type | pair(k: Nat): (k, k) end
+            def f(g: (Nat) -> Nat, n: Nat, m: Nat, low: Holds(n <= 0), same: Eq()(m, m), next: (k: Nat) -> Pair(g(k), g(k + 1))) -> Nat => ${body};
             /std/print("")
             "#,
             body
@@ -789,6 +790,14 @@ fn a_refused_proof_by_computing_names_the_proof_the_compiler_finds() {
             true,
         ),
         ("let _: Eq()(n, 0) = Eq/refl(); 1", true),
+        (
+            "match next(m) | pair(_) => let _: Eq()(g(m), g(m + 1)) = Eq/refl(); 1 end",
+            true,
+        ),
+        (
+            "match next(m) | pair(_) => let _: Eq()(g(m), g(m + 2)) = Eq/refl(); 1 end",
+            false,
+        ),
         (
             "match wrap(g(n)) | none() => 0 | some(w) => let _: Eq()(w, g(n) + 1) = Eq/refl(); 1 end",
             false,

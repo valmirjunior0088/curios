@@ -1212,7 +1212,7 @@ fn read_alike<B: Bound>(
         let (rights, right_types, right_targets) = read(context)?;
         let parts = parts(context, &lefts)?;
 
-        let Invert::Solved { variables, .. } =
+        let Invert::Solved(variables) =
             solve_case_indices(context, indices, &left_targets, &right_targets, &rights)?
         else {
             return Ok(());

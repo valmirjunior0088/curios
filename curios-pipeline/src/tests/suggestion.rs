@@ -73,6 +73,42 @@ fn a_constructors_binder_at_a_sort_is_offered_the_index_that_solves_it() {
     );
 }
 
+/// What the goal's index says of a constructor's binders is offered, whichever reads it: a record by its fields, `p.0` and `p.1` of an index `(a, b)` at `p`, and a number past what it is added to. A binder nothing says is left open.
+#[test]
+fn a_constructor_is_offered_with_what_the_goals_index_says_of_its_binders() {
+    for (family, goal, offered) in [
+        (
+            "induct Row: ({Nat, Nat}) -> Type | row(a: Nat, b: Nat): ((a, b)) end",
+            "def f(p: {Nat, Nat}) -> Row(p) => ?;",
+            "Row/row(p.0, p.1)",
+        ),
+        (
+            "induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Nat): (k + 1) end",
+            "def f(n: Nat) -> Vect(n + 3) => ?;",
+            "Vect/cons(n + 2, ?)",
+        ),
+        (
+            "induct Held: (Option(Nat)) -> Type | held(k: Nat): (Option/some(k)) end",
+            "def f(n: Nat) -> Held(Option/some(n + 1)) => ?;",
+            "Held/held(n + 1)",
+        ),
+    ] {
+        let error = compile(&format!(
+            "use /std/{{Nat, Option}}
+{family}
+{goal}
+/std/Io/pure(())
+"
+        ))
+        .unwrap_err();
+
+        assert!(
+            error.contains(&format!("? \u{2248} {offered}\n")),
+            "{offered}: {error}"
+        );
+    }
+}
+
 #[test]
 fn a_scope_binder_fitting_the_goal_is_suggested() {
     let source = r#"

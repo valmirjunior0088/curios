@@ -921,7 +921,7 @@ fn a_record_met_against_a_literal_holding_it_is_impossible() {
     });
 }
 
-// A field read an index equation names is solved as a variable is: a struct pattern binds projections, so `a.x` is the only name a field has, and a `refl()` match on `Eq()(a.x, b.x)` refines `b.x` to `a.x` as one on `Eq()(n, m)` refines `m` to `n`. So two records are one by a match for each field, at a struct as at a tuple, a hypothesis that equates a field is used by a match on it, and a field at `Type` takes the type it is equated with. Each refusal drops one match, and what rested on it is refused where it is written.
+// A field read an index equation names is solved as a variable is, its record opened over its fields at the arm's head: a struct pattern binds projections, so `a.x` is the only name a field has, and a `refl()` match on `Eq()(a.x, b.x)` makes the two one as one on `Eq()(n, m)` does `m` and `n`. So two records are one by a match for each field, at a struct as at a tuple, a hypothesis that equates a field is used by a match on it, and a field at `Type` takes the type it is equated with. Each refusal drops one match, and what rested on it is refused where it is written.
 #[test]
 fn a_field_read_an_index_equation_names_is_solved() {
     let control = control(
@@ -988,7 +988,40 @@ fn a_field_read_met_against_a_longer_list_holding_it_is_impossible() {
     });
 }
 
-// A root solved after one of its fields turns that field's equation into one between the solution's field and the value: `p.x` is equated with `3`, then `p` is solved to a literal whose `x` is `5`, and `5 ~ 3` clashes, so the match needs no arm. The refusal's literal holds `3` there, and the case is reachable.
+// A record is opened over its fields where the certifier solves its variable, and is left closed elsewhere. In the arm of the match on `rem(@A, [], m.root, k)` that call is known to be its case, which leads to `m`, and the literal of `m`'s fields names `A` as the call does: so `m` is no variable the literal solves, and the match on `back` says what it does by moving its goal. Where the call names no `A` the record opens, and the program is taken as well. The refusal claims a lower bound.
+#[test]
+fn a_record_what_an_arm_knows_leads_back_to_is_not_opened() {
+    let held = control(
+        r#"
+        use /std/{Nat, List, Eq}
+        use /std/Bool/{Holds}
+
+        induct Gone(n: Nat): Type | gone(k: Nat) | absent(m: Nat, @back: Eq()(m, n)) end
+        struct M(A: Type): Type { root: Nat, @sound: Holds(root <= 9), held: List(A) }
+
+        def rem(@B: Type, xs: List(B), t: Nat, k: Nat) -> Gone(t) => Gone/absent(t, @Eq/refl());
+
+        pub def f(@A: Type, m: M(A), k: Nat) -> Nat =>
+            match rem(@A, [], m.root, k)
+            | gone(_) => 0
+            | absent(n2, @back) =>
+                let s: Holds(n2 <= 9) = match Eq/sym(back) | refl() => m.sound end;
+                1
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    held.edited(&[("rem(@A, [],", "rem(@Nat, [],")], b"ok")
+        .refused(&[("let s: Holds(n2 <= 9) =", "let s: Holds(n2 <= 8) =")])
+        .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
+    held.refused(&[("let s: Holds(n2 <= 9) =", "let s: Holds(n2 <= 8) =")])
+        .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A record known after one of its fields is held to what the field is: `p.x` is `3`, and `p` is then the literal whose `x` is `5`, so `3` is `5` and the match needs no arm. The refusal's literal holds `3` there, and the case is reachable.
 #[test]
 fn a_root_solved_after_its_field_holds_the_literals_field_to_the_value() {
     control(
@@ -1279,7 +1312,7 @@ fn an_index_that_is_a_field_of_another_is_told_apart_from_it() {
     }
 }
 
-// A field equation is assumed in its own arm and read nowhere else: under the `true` arm's match on `h`, `k(p)` reduces to `1` by the equation, and the `false` arm, elaborated after it, reads `k(p)` as no spelling settled and no reduct remembered there left it. The refusal claims the `true` arm's fact in the `false` arm.
+// What an arm says of a field is read in that arm and nowhere else: under the `true` arm's match on `h`, `p` is a literal whose `x` is `3` and `k(p)` reduces to `1`, and the `false` arm, elaborated after it, reads `k(p)` as no spelling settled and no reduct remembered there left it. The refusal claims the `true` arm's fact in the `false` arm.
 #[test]
 fn a_field_equation_is_read_in_its_own_arm_alone() {
     control(
@@ -1311,7 +1344,7 @@ fn a_field_equation_is_read_in_its_own_arm_alone() {
     });
 }
 
-// A recursion whose descent only a field equation shows is not graded as descending: the size order reads what reduction took apart and nothing an inversion concluded, so `p.x`, which the arm's match equates with `j`, is no value below `n`. The control's call names `j` itself. `curios-cert`'s `calls::tests::graded::a_field_read_an_inversion_equated_is_no_descent` holds the certifier's graded reading to the same.
+// A recursion whose descent only an equation on a field shows is not graded as descending: the size order reads what reduction took apart and nothing an inversion concluded, so `p.x`, which is `j` in the arm, is no value below `n`. The control's call names `j` itself.
 #[test]
 fn a_recursion_only_a_field_equation_shows_descending_does_not_descend() {
     control(
@@ -1373,7 +1406,7 @@ fn a_solution_across_a_standing_type_equation_is_not_taken() {
     .by_elaborator_in("/zero", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// A record literal against a side a lookup types at the literal's record is one equation per slot, the literal's field against the side's projection: Agda's `EtaExpandEquation`, taken where conversion takes the literal's eta. So `refl()` over `(m, n) ~ g(c)` teaches `n = g(c).1`, in either orientation and through a nested literal. The refusal claims the other slot.
+// A record literal against a side that is none is one equation for each slot, the literal's field against the side's projection, read off the equation at the arm's head: Agda's `EtaExpandEquation`. So `refl()` over `(m, n) ~ g(c)` teaches `n = g(c).1`, in either orientation and through a nested literal. The refusal claims the other slot.
 #[test]
 fn a_literal_against_a_call_is_solved_by_its_fields() {
     control(
@@ -1432,7 +1465,7 @@ fn a_hidden_field_is_taken_at_its_own_slot() {
     });
 }
 
-// A variable a literal reads is no solution of the literal, which the occurs check refuses, and the literal is taken apart instead: `p ~ (p.0, 5)` is `p.0 ~ p.0`, one term, and `p.1 ~ 5`, a field read solved. The refusal claims `p.0`, which nothing solves.
+// A record a literal reads is no solution of the literal, which the occurs check refuses, and the literal is taken apart instead: `p ~ (p.0, 5)` is `p.0 ~ p.0`, one term, and `p.1 ~ 5`, a field solved. The refusal claims `p.0`, which nothing solves.
 #[test]
 fn a_literal_against_a_variable_it_reaches_is_solved_by_its_fields() {
     control(

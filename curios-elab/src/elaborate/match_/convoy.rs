@@ -23,8 +23,7 @@ use {
     crate::{
         Context, Error, KeyHead, PartAtType, WrittenAs, abstract_occurrences, arm_spelling,
         check_is_sort, children, holds_a_call, is_proof_of, is_prop, one_once_joined, reduce_with,
-        refine_head, solve_case_indices, unfolded_where, unfolding, value_or_closed,
-        with_parts_at_types,
+        solve_case_indices, unfolded_where, unfolding, value_or_closed, with_parts_at_types,
     },
     curios_common::recurse,
     curios_core::{Bound, Build, Entry, Free, Global, InductType, Probe, Subterm, Term},
@@ -412,21 +411,17 @@ fn solved(
     context.with_frame(|context| {
         let (labels, targets) = open_payload(context, payload);
         let sides = [left.clone(), right.clone()];
-        let Invert::Solved { variables, fields } =
+        let Invert::Solved(variables) =
             solve_case_indices(context, &indices, &sides, &targets, &labels)?
         else {
             return Ok(None);
         };
         context.refine_solved(&variables);
-        for (read, value) in &fields {
-            refine_head(context, read, value)?;
-        }
         let apart = !are_one(context, left, right, false)?;
         let read = variables
             .iter()
             .filter(|(name, _)| !labels.contains(name))
             .map(|(name, _)| Term::free_var(name))
-            .chain(fields.into_iter().map(|(read, _)| read))
             .collect();
 
         Ok(Some(Solved { read, apart }))

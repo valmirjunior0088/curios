@@ -2569,7 +2569,7 @@ pub struct EnteredCase {
     pub clash: bool,
 }
 
-/// Enter the arm at `value` of a match on `head`, a value of `family`, in the frame being elaborated: each binder of `labels` entered at its type in `payload` under its mark, the index equations solved, the scrutinee held to the case as `assumed` says, and each field read the equations solve refined as an arm on that field read refines it ([`refine_head`]). Elaboration enters an arm by this, and so does the writer of a report, so the two read one scope. It touches the context and builds nothing.
+/// Enter the arm at `value` of a match on `head`, a value of `family`, in the frame being elaborated: each binder of `labels` entered at its type in `payload` under its mark, the index equations solved, and the scrutinee held to the case as `assumed` says. Elaboration enters an arm by this, and so does the writer of a report, so the two read one scope. It touches the context and builds nothing.
 ///
 /// The index equations are the most-general solution of the actual indices against the case's targets over the arm's binders and the outer variables, by the certifier's own function ([`solve_case_indices`]), asked before the scrutinee is recorded as its case. A definite clash solves nothing. Refinements never justify the typing, which is the goal at the case: they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
 ///
@@ -2603,9 +2603,9 @@ pub fn enter_induct_case(
 
     let indices = family.indices(context)?;
     let inversion = solve_case_indices(context, &indices, family.actual_indices, &targets, labels)?;
-    let (solutions, fields, clash) = match inversion {
-        Invert::Solved { variables, fields } => (variables, fields, false),
-        Invert::Impossible => (Vec::new(), Vec::new(), true),
+    let (solutions, clash) = match inversion {
+        Invert::Solved(variables) => (variables, false),
+        Invert::Impossible => (Vec::new(), true),
     };
 
     // Where an index and the case's target for it are two still, the case is at another type than the scrutinee was declared at, `Vect(k + 1)` and not `Vect(List/length(xs))`, so a type formed over the scrutinee, `Eq()(g(xs, v), 0)`, is none with the case for it. The name above the match is at the type the scrutinee was declared at, and computes to the case. It is right wherever it is put, so the two are asked as they are written, with nothing computed.
@@ -2646,9 +2646,6 @@ pub fn enter_induct_case(
         && (!family.actual_indices.is_empty() || context.of_the_scope(&declared))
     {
         context.assume(&name, &type_.substitute(&solutions));
-    }
-    for (read, value) in &fields {
-        refine_head(context, read, value)?;
     }
 
     Ok(EnteredCase {

@@ -6,9 +6,7 @@
 //!
 //! - **Deletion.** An equation whose sides the walk meets as one value is removed: one term on both sides, a pair the peel answers `Equal`, and two inhabitants of a proposition, at which inversion decides nothing.
 //! - **Solution.** A flexible variable on one side is solved to the other where the equation is homogeneous, no equation its type names standing ([`At`]), the variable is not among the locals that side reaches through what is in force ([`Unifier::reaches`]), and the value fits it ([`fits_its_variable`]). Where both sides are flexible variables the scrutinee's is refined to the case's, the orientation `curios_core::goal_at` reads a variable actual index in, and the case's is solved instead where that does not fit. Every equation after a solution, and every solution before it, is read through it.
-//! - **A field read.** Where neither side is a flexible variable, a field read is solved as a variable is ([`Unifier::field_root`]): a positional projection whose head is a flexible variable or another field read, solved to the other side where the equation is homogeneous, that side does not reach the read's root, and where the value's sort fits the field's at a field that is a type ([`Unifier::solve_field`]). Where both sides are field reads the scrutinee's is refined to the case's, and a field read met against a value that holds it as a proper part is a cycle. A field read is no binder: it is handed back as an equation, which each checker assumes in the arm as an arm on that field read assumes its own, and a root solved after one of its fields turns that field's equation into one between the solution's field and the value.
 //! - **Injectivity.** Two applications of one constructor of a relevant family, two tuples of one arity, two literals of one structure, a pair the peel reduces to another, and two words that each start with a known element ([`Peeled::Heads`]) become an equation per component.
-//! - **Eta.** A tuple or structure literal the rules above leave undecided, against a side a lookup types at the literal's record ([`Judge::looked_up`]), is one equation per slot: the literal's field against the side's projection, a hidden field among them ([`Unifier::take_apart`]).
 //! - **Conflict.** Two constructors of a relevant family under different tags, and a pair the peel answers `Impossible`, make the case unreachable.
 //! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, a struct literal's among them, or as a chunk of a longer word, or under a successor — makes the case unreachable too, no finite value being its own proper part. A proof is met in no cycle, two proofs of one proposition being one value ([`Unifier::cycles`]).
 //! - **Anything else is undecided.** It stands aside without taking its siblings with it and is read again after a later solution; what is still undecided at the end specializes nothing, and keeps the arm mandatory.
@@ -31,8 +29,8 @@ use {
     curios_common::Keyed,
     curios_core::{
         Bound, Build, Cost, Deduction, Enter, Entry, Field, Free, Func, FuncType, Global,
-        Intrinsic, Match, Names, Nat, Peeled, Proj, StructType, Subterm, Telescope, Term,
-        TupleType, Universes, peel_intrinsic, peel_sequence, sequence_contents,
+        Intrinsic, Match, Names, Nat, Peeled, Proj, Subterm, Telescope, Term, TupleType, Universes,
+        peel_intrinsic, peel_sequence, sequence_contents,
     },
     curios_tracing::profile,
     std::{
@@ -113,11 +111,8 @@ pub fn pinned_instance(
 
 /// The outcome of inversion: the solution of a case's index equations, or a definite clash that makes the case unreachable.
 pub enum Invert {
-    /// The equations' most-general solution: `variables`, the flexible variables it solved, as one idempotent substitution, and `fields`, each field read it equated with a value, read through `variables`.
-    Solved {
-        variables: Vec<(Free, Term)>,
-        fields: Vec<(Term, Term)>,
-    },
+    /// The equations' most-general solution: the flexible variables it solved, as one idempotent substitution.
+    Solved(Vec<(Free, Term)>),
     Impossible,
 }
 
@@ -165,7 +160,7 @@ pub fn solve_indices<J: Judge>(
     invert_indices(judge, Some(indices), actuals, targets, &flex)
 }
 
-/// Whether `value` may stand for the variable `name` everywhere `name` stands, held to the variable's own type ([`fits_its_type`]). A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. A variable the judge holds no type for is solved to nothing, as a field whose type is not read is ([`field_fits`]): every caller opens a case with its binders assumed, and where one did not, whether the value fits the variable's type is a question nothing answers.
+/// Whether `value` may stand for the variable `name` everywhere `name` stands, held to the variable's own type ([`fits_its_type`]). A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. A variable the judge holds no type for is solved to nothing: every caller opens a case with its binders assumed, and where one did not, whether the value fits the variable's type is a question nothing answers.
 fn fits_its_variable<J: Judge>(judge: &mut J, name: &Free, value: &Term) -> Result<bool, J::Error> {
     let Some(type_) = judge.assumption(name).cloned() else {
         return Ok(false);
@@ -174,16 +169,7 @@ fn fits_its_variable<J: Judge>(judge: &mut J, name: &Free, value: &Term) -> Resu
     fits_its_type(judge, &type_, value)
 }
 
-/// Whether `value` may stand for the field read `read` everywhere it stands, held to the field's own type ([`fits_its_type`]) as [`fits_its_variable`] holds a variable to its. The field's type is read off its root's, each projection opening the record or the structure it reads at the projections of the same head before it; a field whose type that reading does not reach is solved to nothing.
-fn field_fits<J: Judge>(judge: &mut J, read: &Term, value: &Term) -> Result<bool, J::Error> {
-    let Some(type_) = field_type(judge, read)? else {
-        return Ok(false);
-    };
-
-    fits_its_type(judge, &type_, value)
-}
-
-/// Whether `value` has `type_`, the type a variable or a field read it would be solved for is declared at, where the equation's own type does not say so. The equation is homogeneous, its two sides at one type ([`Unifier::homogeneous`]), and the variable or the read is checked at that type by subsumption, so its own type may sit below it, while the value is typed at it. Subsumption holds a sort below another by its level, and a function type below another by its answer (`documentation/design/theory/subsumption-is-a-relation-not-a-traversal-order.md`), so: where `type_` is a sort, the value is a type whose own sort `type_` may not hold, and it fits only where the judge holds it below; where `type_` is a function type, the value is applied to its parameters, assumed beneath it ([`Judge::under_parameters`]), and fits where what it answers fits the type's answer there. Any other type is the equation's by conversion, which the value inhabits.
+/// Whether `value` has `type_`, the type a variable it would be solved for is declared at, where the equation's own type does not say so. The equation is homogeneous, its two sides at one type ([`Unifier::homogeneous`]), and the variable is checked at that type by subsumption, so its own type may sit below it, while the value is typed at it. Subsumption holds a sort below another by its level, and a function type below another by its answer (`documentation/design/theory/subsumption-is-a-relation-not-a-traversal-order.md`), so: where `type_` is a sort, the value is a type whose own sort `type_` may not hold, and it fits only where the judge holds it below; where `type_` is a function type, the value is applied to its parameters, assumed beneath it ([`Judge::under_parameters`]), and fits where what it answers fits the type's answer there. Any other type is the equation's by conversion, which the value inhabits.
 fn fits_its_type<J: Judge>(judge: &mut J, type_: &Term, value: &Term) -> Result<bool, J::Error> {
     let forced = judge.force(type_)?;
 
@@ -213,58 +199,6 @@ fn fits_its_type<J: Judge>(judge: &mut J, type_: &Term, value: &Term) -> Result<
             })
         }
         _ => Ok(true),
-    }
-}
-
-/// The type `term`, a variable or a positional projection of one, is declared at: a variable's assumption, and a projection's field type in the record or the structure its head's type forces to, opened at the head's projections before it. `None` where the reading reaches no such type.
-fn field_type<J: Judge>(judge: &mut J, term: &Term) -> Result<Option<Term>, J::Error> {
-    let (head, index) = match &**term {
-        Subterm::Var(var) => {
-            return Ok(var
-                .as_free()
-                .and_then(|name| judge.assumption(name).cloned()));
-        }
-        Subterm::Proj(Proj {
-            head,
-            field: Field::Tuple(index) | Field::Struct(_, index),
-        }) => (head, *index),
-        _ => return Ok(None),
-    };
-    let Some(head_type) = field_type(judge, head)? else {
-        return Ok(None);
-    };
-
-    match &*judge.force(&head_type)? {
-        Subterm::TupleType(TupleType { telescope }) => {
-            let mut cursor = telescope.cursor();
-            for position in 0..index {
-                if cursor.entry().is_none() {
-                    return Ok(None);
-                }
-                cursor.advance(Term::proj(head.clone(), position));
-            }
-
-            Ok(cursor.entry().map(|entry| entry.domain))
-        }
-        Subterm::StructType(StructType {
-            name,
-            universes,
-            params,
-        }) => {
-            let Some(fields) = struct_fields(&*judge, name, universes, params) else {
-                return Ok(None);
-            };
-            let mut cursor = fields.cursor();
-            for position in 0..index {
-                if cursor.entry().is_none() {
-                    return Ok(None);
-                }
-                cursor.advance(Term::proj_struct(head.clone(), *name, position));
-            }
-
-            Ok(cursor.entry().map(|entry| entry.domain))
-        }
-        _ => Ok(None),
     }
 }
 
@@ -395,15 +329,13 @@ struct At {
     names: Vec<usize>,
 }
 
-/// One problem's state: the variables it may solve, what the arms in force refine, the solutions found so far, the field reads equated so far with the equation each solved, how many of either the problem has found, the equations set aside, the pairs of terms it has unified, each of which answered `Ok` as the equation it names, and for each equation its holders, the one it is a part of and every later one of its pair, and how many hold it standing: itself where it is set aside, and each equation it holds that stands.
+/// One problem's state: the variables it may solve, what the arms in force refine, the solutions found so far, the equations set aside, the pairs of terms it has unified, each of which answered `Ok` as the equation it names, and for each equation its holders, the one it is a part of and every later one of its pair, and how many hold it standing: itself where it is set aside, and each equation it holds that stands.
 ///
 /// **Solutions are kept as found.** A solution is not substituted through the equations after it: the walk reads a solved variable as its value where it meets one, so a pair once unified stays unified as solutions grow, and an index that holds a term twice is walked once for it and not once per path. A pair is keyed by its two terms, so what a problem reads, and what it spends reading it, is the same whichever of its equal parts are one node. The solutions are made one idempotent substitution at the end.
 struct Unifier<'f> {
     flex: &'f [Free],
     refined: Vec<(Term, Term)>,
     solutions: Vec<(Free, Term)>,
-    fields: Vec<(Term, Term, At)>,
-    found: usize,
     aside: Vec<Equation>,
     unified: HashMap<Keyed<(Term, Term)>, usize>,
     holders: Vec<Vec<usize>>,
@@ -416,8 +348,6 @@ impl<'f> Unifier<'f> {
             flex,
             refined: judge.refined(),
             solutions: Vec::new(),
-            fields: Vec::new(),
-            found: 0,
             aside: Vec::new(),
             unified: HashMap::new(),
             holders: Vec::new(),
@@ -425,7 +355,7 @@ impl<'f> Unifier<'f> {
         }
     }
 
-    /// Every position in order, read at the index telescope, then what was set aside, read again after each pass that solved a variable or a field read until one solves none: each such pass solves one, a field read once solved reading as its value or, its root solved after it, being one no longer, so there are no more of them than there are flexible variables and field reads of them in the problem.
+    /// Every position in order, read at the index telescope, then what was set aside, read again after each pass that solved a variable until one solves none: each such pass solves one, so there are no more of them than there are flexible variables in the problem.
     ///
     /// An equation read again stands until it is: those after it in the pass still name it, so none is solved ahead of an equation its type names.
     fn solve<J: Judge>(
@@ -448,8 +378,8 @@ impl<'f> Unifier<'f> {
         }
 
         let mut read_at = 0;
-        while !self.aside.is_empty() && self.found > read_at {
-            read_at = self.found;
+        while !self.aside.is_empty() && self.solutions.len() > read_at {
+            read_at = self.solutions.len();
             for equation in mem::take(&mut self.aside) {
                 self.stand(equation.at.id, false);
                 if let Step::Clash = self.unify(judge, equation)? {
@@ -458,14 +388,7 @@ impl<'f> Unifier<'f> {
             }
         }
 
-        let fields = mem::take(&mut self.fields);
-        let variables = self.idempotent();
-        let fields = fields
-            .into_iter()
-            .map(|(read, value, _)| (read, value.substitute(&variables)))
-            .collect();
-
-        Ok(Invert::Solved { variables, fields })
+        Ok(Invert::Solved(self.idempotent()))
     }
 
     /// A new equation's identity, a part of `parent` where it is one's.
@@ -571,51 +494,23 @@ impl<'f> Unifier<'f> {
     ) -> Result<Step, J::Error> {
         let actual = self.read(judge, &equation.actual)?;
         let target = self.read(judge, &equation.target)?;
-        let at = &equation.at;
-
-        match self.unify_sides(judge, at, &actual, &target)? {
-            Step::Aside if self.homogeneous(at) => self.take_apart(judge, at, &actual, &target),
-            step => Ok(step),
-        }
-    }
-
-    /// Solution, the field read's, the cycle rule, and deletion, conflict and injectivity, between the two sides of the equation `at` as [`Unifier::read`] reads them.
-    fn unify_sides<J: Judge>(
-        &mut self,
-        judge: &mut J,
-        at: &At,
-        actual: &Term,
-        target: &Term,
-    ) -> Result<Step, J::Error> {
-        let homogeneous = self.homogeneous(at);
+        let homogeneous = self.homogeneous(&equation.at);
 
         // Solution, the scrutinee's side refined to the case's where both are variables, and the case's solved where that refinement does not fit or would reach its own variable.
-        match (self.flexible(actual), self.flexible(target)) {
+        match (self.flexible(&actual), self.flexible(&target)) {
             (Some(this), Some(that)) if this == that => Ok(Step::Ok),
             (Some(this), Some(that)) => Ok(
                 match homogeneous
-                    && (self.solve_one(judge, this, target)?
-                        || self.solve_one(judge, that, actual)?)
+                    && (self.solve_one(judge, this, &target)?
+                        || self.solve_one(judge, that, &actual)?)
                 {
                     true => Step::Ok,
                     false => Step::Aside,
                 },
             ),
-            (Some(this), None) => self.solve_or_cycle(judge, homogeneous, this, target),
-            (None, Some(that)) => self.solve_or_cycle(judge, homogeneous, that, actual),
-            // A field read, where no flexible variable stands on either side, so every equation the variable rule solves is solved as it was.
-            (None, None) => match (self.is_open_read(actual), self.is_open_read(target)) {
-                (false, false) => self.decompose(judge, at, actual, target),
-                _ if actual == target => Ok(Step::Ok),
-                (true, true) => Ok(
-                    match homogeneous && self.solve_field(judge, at, actual, target)? {
-                        true => Step::Ok,
-                        false => Step::Aside,
-                    },
-                ),
-                (true, false) => self.solve_field_or_cycle(judge, at, actual, target),
-                (false, true) => self.solve_field_or_cycle(judge, at, target, actual),
-            },
+            (Some(this), None) => self.solve_or_cycle(judge, homogeneous, this, &target),
+            (None, Some(that)) => self.solve_or_cycle(judge, homogeneous, that, &actual),
+            (None, None) => self.decompose(judge, &equation.at, &actual, &target),
         }
     }
 
@@ -630,70 +525,11 @@ impl<'f> Unifier<'f> {
         if homogeneous && self.solve_one(judge, name, value)? {
             return Ok(Step::Ok);
         }
-        if self.cycles(judge, value, &Term::free_var(&name))? {
+        if self.cycles(judge, value, &name)? {
             return Ok(Step::Clash);
         }
 
         Ok(Step::Aside)
-    }
-
-    /// Solve the field read `read` to `value` where the equation `at` is homogeneous, or, where `value` holds `read` as a proper part, the cycle rule's clash.
-    fn solve_field_or_cycle<J: Judge>(
-        &mut self,
-        judge: &mut J,
-        at: &At,
-        read: &Term,
-        value: &Term,
-    ) -> Result<Step, J::Error> {
-        if self.homogeneous(at) && self.solve_field(judge, at, read, value)? {
-            return Ok(Step::Ok);
-        }
-        if self.cycles(judge, value, read)? {
-            return Ok(Step::Clash);
-        }
-
-        Ok(Step::Aside)
-    }
-
-    /// Solve the field read `read` to `value`, where `value` is no metavariable, does not reach `read`'s root through what is in force and the field reads equated so far, and fits the field ([`field_fits`]). A field read is no binder, so its solution is an equation the arm assumes, handed back beside the variables: read as its value wherever the problem meets it again. It keeps the equation `at` it solved, which its root solved after it turns back into one ([`Unifier::solve_one`]).
-    fn solve_field<J: Judge>(
-        &mut self,
-        judge: &mut J,
-        at: &At,
-        read: &Term,
-        value: &Term,
-    ) -> Result<bool, J::Error> {
-        let root = self
-            .field_root(read)
-            .expect("a field read stands on a flexible root");
-        if matches!(&**value, Subterm::Metavar(_)) || self.reaches(&*judge, value, &root) {
-            return Ok(false);
-        }
-        if !field_fits(judge, read, value)? {
-            return Ok(false);
-        }
-        self.fields.push((read.clone(), value.clone(), at.clone()));
-        self.found += 1;
-
-        Ok(true)
-    }
-
-    /// The root of the field read `term`, where it is one: a positional projection whose head is a flexible variable or, in turn, a field read. A projection by a label is no field read here, since no reader of the finished term spells one. [`Unifier::read`] has already read a solved root's projection as the solution's.
-    fn field_root(&self, term: &Term) -> Option<Free> {
-        let Subterm::Proj(Proj {
-            head,
-            field: Field::Tuple(_) | Field::Struct(..),
-        }) = &**term
-        else {
-            return None;
-        };
-
-        self.flexible(head).or_else(|| self.field_root(head))
-    }
-
-    /// Whether `term` is a field read no value was found for, as [`Unifier::flexible`] answers of a variable.
-    fn is_open_read(&self, term: &Term) -> bool {
-        self.field_solution_of(term).is_none() && self.field_root(term).is_some()
     }
 
     /// The equation `at` between the numbers or words `this` and `that`, `actual` being the first, by what peeling them says.
@@ -834,70 +670,6 @@ impl<'f> Unifier<'f> {
         }
     }
 
-    /// Eta, Agda's `EtaExpandEquation`: a tuple or structure literal on one side of an equation the rules leave undecided, where a lookup types the other at the literal's record ([`Judge::looked_up`]), is one equation per slot, the literal's field against the other side's projection at it, a hidden field among them, each read at the record's entry for the slot. It is conversion's line ([`Subterm::is_literal_of`]): a literal is compared with a side a lookup types at the literal's own type, and no rule takes a literal's eta by its shape, so no projection is written of a side whose type is no such record.
-    ///
-    /// Tried after the rules that stand, as Agda tries it after its solution and injectivity rules, so `p ~ (q, 1)` solves `p` and `p ~ ((p, 1), 2)` clashes, and only of a homogeneous equation, whose solution waits for it whole. It ends: each step takes a strictly smaller part of the literal apart, and the other side is projected, never taken apart. Where a solution leads back to its own variable a literal may hold itself, and the budget ends it.
-    fn take_apart<J: Judge>(
-        &mut self,
-        judge: &mut J,
-        at: &At,
-        actual: &Term,
-        target: &Term,
-    ) -> Result<Step, J::Error> {
-        let record = |term: &Term| matches!(&**term, Subterm::Tuple(_) | Subterm::Struct(_));
-        let (literal, other, scrutinees) = match (record(actual), record(target)) {
-            (true, false) => (actual, target, true),
-            (false, true) => (target, actual, false),
-            _ => return Ok(Step::Aside),
-        };
-        if matches!(&**other, Subterm::Metavar(_)) {
-            return Ok(Step::Aside);
-        }
-        let Some(type_) = judge.looked_up(other)? else {
-            return Ok(Step::Aside);
-        };
-        let type_ = self.read(judge, &type_)?;
-        if !literal.is_literal_of(&type_) {
-            return Ok(Step::Aside);
-        }
-
-        let (fields, telescope, projections) = match (&**literal, &*type_) {
-            (Subterm::Tuple(tuple), Subterm::TupleType(TupleType { telescope })) => {
-                let projections = (0..tuple.fields.len())
-                    .map(|slot| Term::proj(other.clone(), slot))
-                    .collect::<Vec<_>>();
-                (&tuple.fields, telescope.clone(), projections)
-            }
-            (
-                Subterm::Struct(value),
-                Subterm::StructType(StructType {
-                    name,
-                    universes,
-                    params,
-                }),
-            ) => {
-                let Some(fields) = struct_fields(&*judge, name, universes, params) else {
-                    return Ok(Step::Aside);
-                };
-                let projections = (0..value.fields.len())
-                    .map(|slot| Term::proj_struct(other.clone(), *name, slot))
-                    .collect::<Vec<_>>();
-                (&value.fields, fields, projections)
-            }
-            _ => return Ok(Step::Aside),
-        };
-        if telescope.len() != fields.len() {
-            return Ok(Step::Aside);
-        }
-
-        let (actuals, targets) = match scrutinees {
-            true => (fields.clone(), projections),
-            false => (projections, fields.clone()),
-        };
-        let read = components(judge, &telescope, &actuals);
-        self.unify_all(judge, Some(at), &actuals, &targets, read)
-    }
-
     /// The equations of components, each its own: one that stands aside leaves its siblings to be decided, and only a clash ends them. Each is a part of `parent`, where it is one's, read as `read` reads it ([`components`]): at its type, naming what `parent` names and the components before it its entry names. The last is handed back unread ([`Step::Last`]), nothing being left to do here once it is read.
     fn unify_all<J: Judge>(
         &mut self,
@@ -932,14 +704,13 @@ impl<'f> Unifier<'f> {
         Ok(last.map_or(Step::Ok, Step::Last))
     }
 
-    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable or field read it forces to read as its value, forced in turn. **Each solution is followed once**: one may lead back to its own variable ([`Unifier::reaches`]), which then stands as itself, the two being one value in the arm, as a run of reduction that comes back to where it was takes no equation's answer more ([`weak_head`](crate::weak_head())). A field read whose root is solved is read as the solution's field, which reduction takes from there.
+    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable it forces to read as its value, forced in turn. **Each solution is followed once**: one may lead back to its own variable ([`Unifier::reaches`]), which then stands as itself, the two being one value in the arm, as a run of reduction that comes back to where it was takes no equation's answer more ([`weak_head`](crate::weak_head())). A field read whose root is solved is read as the solution's field, which reduction takes from there.
     fn read<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
         let mut followed = Vec::new();
         let mut term = self.forced(judge, term)?;
         while !followed.contains(&term)
             && let Some(value) = self
                 .solution_of(&term)
-                .or_else(|| self.field_solution_of(&term))
                 .or_else(|| self.reads_a_solution(&term).then_some(&term))
         {
             let value = self.forced(judge, value)?;
@@ -980,13 +751,6 @@ impl<'f> Unifier<'f> {
         }
     }
 
-    fn field_solution_of(&self, term: &Term) -> Option<&Term> {
-        self.fields
-            .iter()
-            .find(|(read, ..)| read == term)
-            .map(|(_, value, _)| value)
-    }
-
     fn solution_of(&self, term: &Term) -> Option<&Term> {
         let Subterm::Var(var) = &**term else {
             return None;
@@ -1021,25 +785,11 @@ impl<'f> Unifier<'f> {
             return Ok(false);
         }
         self.solutions.push((name, value.clone()));
-        self.found += 1;
-
-        // A root solved after one of its fields turns that field's equation into one between the solution's field and the value, read again with what is set aside, at what it was read at.
-        let (turned, kept) = mem::take(&mut self.fields)
-            .into_iter()
-            .partition::<Vec<_>, _>(|(read, ..)| read.mentions_free(&name));
-        self.fields = kept;
-        for (read, value, at) in turned {
-            self.set_aside(Equation {
-                actual: self.resolved(&read),
-                target: value,
-                at,
-            });
-        }
 
         Ok(true)
     }
 
-    /// The occurs check, read through what is in force: whether `name` is among the locals `value` reaches — those it names, closed under the solutions found, the definitions in scope ([`Driver::unfold`]), every refinement in force whose refined term names one, its value's locals joining ([`Driver::refined`]), and every field read equated so far that names one, its value's locals joining as well.
+    /// The occurs check, read through what is in force: whether `name` is among the locals `value` reaches — those it names, closed under the solutions found, the definitions in scope ([`Driver::unfold`]), and every refinement in force whose refined term names one, its value's locals joining ([`Driver::refined`]).
     ///
     /// **Where the value takes a local apart, what that local's type names is read too** ([`Driver::named_by_the_type`]), closed under the solutions, the definitions and the types of the locals. Typing goes down its term, and types what is no part of it in one place, the arms of a match, which solve what the scrutinee's type names: with `x` bound to `match a | kept(k) => k end` over `a: Kept(x)`, that match would be typed inside its own typing. A value with no match in it is typed once, whatever the types of its locals name, as `s.x` is over `s: S(x)`. No refinement is followed from a type: a call that takes a type names it beside each value it takes, and would lead from any other value of that type to what the call came to.
     ///
@@ -1051,34 +801,29 @@ impl<'f> Unifier<'f> {
             .solutions
             .iter()
             .map(|(name, value)| (Term::free_var(name), value.clone()));
-        let read = self
-            .fields
-            .iter()
-            .map(|(read, value, _)| (read.clone(), value.clone()));
         let stands_for = self
             .refined
             .iter()
             .cloned()
-            .chain(read)
             .chain(solved)
             .collect::<Vec<_>>();
 
         reached(driver, &stands_for, value, name)
     }
 
-    /// The cycle rule: whether `value`, which `named` — a flexible variable or a field read — was not solved to, holds `named` as a proper part ([`Unifier::holds`]), so that no value of `named` is `value` and the case is unreachable.
+    /// The cycle rule: whether `value`, which the flexible variable `named` was not solved to, holds `named` as a proper part ([`Unifier::holds`]), so that no value of `named` is `value` and the case is unreachable.
     ///
     /// **A proof is met in no cycle.** Two proofs of one proposition are one value, so a proof that holds `h` is `h` wherever their two propositions are one: `(h, h)` and a literal of a structure of proofs as much as `wrap(h)`. The rule is asked where an equation the type names still stands, so `(P, h) ~ ({P, P}, (h, h))`, read as a cycle, would refute that two propositions that imply one another are one. What is asked is the type of `named`: the value it would have to be is at that type, and so is a proof where `named` is one. A type no sort is read of is not known to be data's, and the equation stands undecided.
     fn cycles<J: Judge>(
         &self,
         judge: &mut J,
         value: &Term,
-        named: &Term,
+        named: &Free,
     ) -> Result<bool, J::Error> {
-        if !self.holds(judge, value, named)? {
+        if !self.holds(judge, value, &Term::free_var(named))? {
             return Ok(false);
         }
-        let Some(type_) = field_type(judge, named)? else {
+        let Some(type_) = judge.assumption(named).cloned() else {
             return Ok(false);
         };
 

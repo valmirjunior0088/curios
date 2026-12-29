@@ -633,7 +633,7 @@ fn apply_fit(
     Some((Lowered::apply_marked(head.clone(), kept), holes))
 }
 
-/// Pool 1: constructor fits for an inductive goal, and the literal shape for a struct goal. A constructor the goal's indices spell whole and the gate refuses, as one is whose bound nothing proves there, is read as any call is ([`apply_fit`]), which writes `bound` where the bound is owed.
+/// Pool 1: constructor fits for an inductive goal, and the literal shape for a struct goal. A constructor inversion leaves a hole in, or the gate refuses, as it does one whose bound nothing proves there, is read as any call is too ([`apply_fit`]), which reads a record as its fields and writes `bound` where a bound is owed: of the two, the fit with fewer holes. Such a hole is filled by what the goal says of it and by nothing of the scope, which says nothing of it.
 fn constructor_fits(
     context: &mut Context,
     scope: &[(Free, Term)],
@@ -672,7 +672,7 @@ fn constructor_fits(
                 else {
                     continue;
                 };
-                let (refused, candidate) = context.retracting(|context| {
+                let (left, inverted) = context.retracting(|context| {
                     // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
                     let (labels, targets, inverted) = context.with_frame(|context| {
                         let (labels, targets) = open_payload(context, ctor_telescope);
@@ -681,12 +681,9 @@ fn constructor_fits(
 
                         (labels, targets, inverted)
                     });
-                    let mut refused = None;
-                    let candidate = match inverted {
-                        Ok(Invert::Solved {
-                            variables: solutions,
-                            ..
-                        }) => {
+                    let mut left = None;
+                    let inverted = match inverted {
+                        Ok(Invert::Solved(solutions)) => {
                             let solutions: BTreeMap<Free, Term> = solutions.into_iter().collect();
                             // An index the constructor states as a payload alone is that payload, as the goal spells it: inversion reads it reduced, and a call of the constructor, which the later pools try, is solved to the goal's spelling.
                             let spelled = |label: &Free| {
@@ -716,25 +713,29 @@ fn constructor_fits(
                                 Lowered::written(Global::Authored(family.member(&tag.as_string())));
                             let built = Lowered::apply(constructor.clone(), payload);
                             // Inversion *refuses* positions it cannot decide (metavariable-headed or opaque indices), so `Solved` alone is not a fit. A fully-spelled candidate must survive the definitive gate — a sandboxed check against the goal — which is also what makes the paste-and-recheck promise a machine guarantee. A candidate with visible holes is an advisory refinement and rides on `Impossible` filtering alone.
-                            if holes > 0 || verifies(context, &built, goal_type) {
-                                Some((built, holes))
-                            } else {
-                                refused = Some(constructor);
-                                None
+                            let whole = holes == 0;
+                            let fits = !whole || verifies(context, &built, goal_type);
+                            if !whole || !fits {
+                                let scope = if whole { scope } else { &[] };
+                                left = Some((constructor, scope));
                             }
+                            fits.then_some((built, holes))
                         }
                         Ok(Invert::Impossible) | Err(_) => None,
                     };
 
-                    (refused, candidate)
+                    (left, inverted)
                 });
 
-                let candidate = candidate.or_else(|| {
-                    let head = refused?;
+                let applied = left.and_then(|(head, scope)| {
                     let asked = asked_by(context, &head, Some(reduced))?;
 
                     apply_fit(context, scope, &head, &asked, goal_type, hole, bound)
                 });
+                let candidate = [inverted, applied]
+                    .into_iter()
+                    .flatten()
+                    .min_by_key(|(_, holes)| *holes);
                 if let Some((term, holes)) = candidate {
                     candidates.push(Candidate {
                         term,

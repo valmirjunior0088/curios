@@ -8,7 +8,7 @@ mod tests;
 use {
     super::{
         Answer, Context, CutShort, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Refuted,
-        RuledOut, Stopped, ToldConditions, bound_shown, evaluated_for_reader, goal_shown,
+        RuledOut, Stopped, ToldConditions, asked_shown, evaluated_for_reader, goal_shown,
         made_by_own, reduce_by_name, refuted_arm, written,
     },
     curios_common::{
@@ -4249,7 +4249,7 @@ impl Error {
         }
     }
 
-    /// What the procedure that proves a bound left in this error, shown as every other term of a report is ([`goal_shown`]): a refusal is made while its bound is tried, in an attempt that may be dropped, and a reduct is what reduction answered, so neither was shown where it was made. The bound itself is shown as it was asked ([`bound_shown`]). What the refusal's report asks past them is asked here as well ([`Refusal::show`]).
+    /// What the procedure that proves a bound left in this error, shown as every other term of a report is ([`goal_shown`]): a refusal is made while its bound is tried, in an attempt that may be dropped, and a reduct is what reduction answered, so neither was shown where it was made. The bound itself is shown as it was asked ([`asked_shown`]). What the refusal's report asks past them is asked here as well ([`Refusal::show`]).
     ///
     /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`evaluated_for_reader`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. It is taken by name ([`reduce_by_name`]), so a call the bound was handed is still one its reader wrote. Its parts are evaluated and not the call it is the reduct of, which would stand for it where a part is not the reader's to write. One past the budget, or that comes to no proposition, is left as noted, and so is a decision that fails, noted by its name: evaluated, `False` would read as the equation it stands for.
     fn show_refusals(&mut self, context: &mut Context) {
@@ -4296,7 +4296,17 @@ impl Error {
             _ => {}
         }
         if let Self::UndischargedBound { bound, .. } = self {
-            bound.rewrite(|held| bound_shown(context, held));
+            bound.rewrite(|held| asked_shown(context, held));
+        }
+        // An index is held by value, so it may read a field off the literal that a record an arm opened is, or a `let` names.
+        if let Self::InArms { arms, .. } = self {
+            for arm in arms {
+                if let EnclosingArm::Dead(_, DeadArm::Indices { case, scrutinee }) = arm {
+                    for type_ in [case, scrutinee] {
+                        type_.rewrite(|held| asked_shown(context, held));
+                    }
+                }
+            }
         }
         self.each_part_mut(&mut |part| match part {
             Part::Refusal(refusal) => refusal.show(context),

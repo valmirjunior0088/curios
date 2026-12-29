@@ -335,37 +335,6 @@ fn a_call_is_read_with_no_equation_an_arm_assumes() {
     assert!(descends(&mut certifier, &group(body)));
 }
 
-/// A field read an index inversion equated stands as written where a graded call reads it, as a variable it solved does: under the arm where `n` is not zero, `w(n - 1)`'s inversion equates `p.0` with `n - 1`, and a call on `id(p.0)`, which the size order unfolds, reads a field of `p` and nothing below `n`, so it is refused where the call on `n - 1` descends.
-#[test]
-fn a_field_read_an_inversion_equated_is_no_descent() {
-    let declaring = || {
-        let mut certifier = certifier();
-        declared(
-            &mut certifier,
-            "struct /P: pub Type { x: #NatType }\ninduct /B: (i: #NatType, j: #NatType) -> pub Type\n| b(k: #NatType): (k, k)\nend\ndef /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
-        );
-
-        certifier
-    };
-    let read = "#{field = Struct(/P, 0)} p.0";
-    let group = |call: &str| {
-        fill!(
-            "#{rec = /d, inhabitant = () => (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => {}}\ndef /d: (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) -> Type = (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => #{goal = Type} match #NatEql(n, 0) | false => #{goal = Type, cases = {family = /B}} match w(#NatSub(n, 1)) | b(k) => ${call} end | true => #NatType end;",
-            read,
-            call
-        )
-    };
-
-    assert!(descends(
-        &mut declaring(),
-        &group("/d(#NatSub(n, 1), p, w)")
-    ));
-    assert!(!descends(
-        &mut declaring(),
-        &group(&fill!("/d(/id(${read}), p, w)", read))
-    ));
-}
-
 /// An applied lambda's argument is read where a call names its binder, under every arm around the call: in `((x) => match n | 0 => … | pred + 1 => f(x) end)(n - 1)` the arm makes `n` a successor, so the call on `x`, which is `n - 1`, is below `n`, and not at most `n` as where the lambda is applied. The control hands `n` on.
 #[test]
 fn an_applied_lambdas_argument_is_read_where_a_call_names_its_binder() {
