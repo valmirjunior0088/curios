@@ -2,13 +2,12 @@
 
 The certifier is handed a finished declaration and judges it. It should know nothing of how a declaration is stored, nor that an earlier build judged one. It judges one item at a time over an environment it is lent (`curios-cert/src/standing.rs`), and the walk that decides which earlier verdicts hold still stands beside it, in the trusted base. That walk states no rule, is read by whoever reads the trusted base, and has let a proof of `False` stand by a mistake. Rid of it, the certifier is what judges and nothing else, and a note of what was read cannot leave out what was read.
 
-**Its next step is a delivery**, stage 2. It waits on nothing. The user adopted it on 2026-12-29 and set its scope the same day: the certifier alone. What it leaves in `curios-core` is [a specification of its own](208-a-list-of-declarations-leaves-curios-core.md).
+**Its next step is a delivery**, stage 3. It waits on nothing. The user adopted it on 2026-12-29 and set its scope the same day: the certifier alone. What it leaves in `curios-core` is [a specification of its own](208-a-list-of-declarations-leaves-curios-core.md).
 
 ## What is wrong today
 
 - **The certifier decides which verdicts of an earlier build still hold**, and keeps the notes that takes, in its own crate (`curios-cert/src/recheck.rs`, `baseline.rs`, `lender.rs`). [The ticket of 2026-12-25](../../../xboard/tickets/admission/2026_12_25_a_judgment_that_compares_two_recursions_whole_is_recorded_as_reading_one_member_of_each_so_its_verdict_stands_over_an_edit_to_a_sibling/) stood there: a judgment that compared two recursions whole was noted as reading one member of each, so its verdict stood over an edit to a sibling.
 - **Judging needs none of it.** An item is judged over what it is lent, and nothing under `standing.rs` names a record, a baseline or a store.
-- **Erasure reads the certifier's records too**: what a unit's walk filed, and the digest of a part (`curios-erase/src/asked.rs`, `over.rs`).
 
 ## Goal
 
@@ -31,7 +30,7 @@ Whoever lends the environment loads what is asked, notes what was asked over the
 - **No cycle passes between items, and nothing looks for one.** An item is refused for a name that does not stand, whether it reads the name, mentions it, or names it in an arm no rule types, so in a module with no refusal each item names only earlier ones.
 - **What is asked of a module before any item is asked of each item.** An item refused there, for a name declared twice, a case whose counts are not its family's, what elaboration left, or a universe nothing binds, is never lent, so what names it finds it unbound. An item its judgment refuses is lent as written, with how it stands, so later items are judged on their own; no verdict that read one is kept.
 - **`Environment` and `Standing` are the names.** `Scope` is Core's scope of binders and the certifier's locals in force, and `Settled` an equation's spelling in the certifier.
-- **No crate is new.** The reuse of verdicts goes to `curios-unit`, which already runs the certifier for the helpers. `curios-erase` stands beneath it, so it asks for a part's digest through a trait of its own.
+- **No crate is new.** The reuse of verdicts goes to `curios-unit`, which already runs the certifier for the helpers. `curios-erase` stands beneath it and asks for a part's digest through a trait of its own (`CertifiedUnit`), which whoever holds a unit implements.
 - **How a term becomes bytes stays with the term**: Rust wants the mark beside the type, and no judgment runs it.
 
 ## Measured
@@ -46,7 +45,6 @@ Over `/std`'s 3,839 items, whose verdicts hold 92,601 reads.
 
 ## Stages
 
-2. **Erasure over the same environment.** It reads what stands through the trait, names none of the certifier's records, and asks a part's digest through a trait of its own. Check: every erased form is as before.
 3. **Keeping verdicts leaves the certifier**, for `curios-unit`, with the records a walk files (`curios-core/src/declarations.rs`, `read_table.rs`) and what the helpers hand over. A second lender stays in `curios-cert`, a map of what was judged, which keeps no verdict: a step of the handoff judges the library through it from nothing, and holds the result to the images as filed. Check: that step fails over a forged record; `curios-cert` names no store, no digest and no earlier build.
 
 The branch leaves `main` whole after each.
