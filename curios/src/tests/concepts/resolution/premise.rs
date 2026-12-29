@@ -546,6 +546,135 @@ fn a_premise_answers_ahead_of_what_a_call_would_only_choose() {
     }
 }
 
+fn told_under(body: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Int, Bool, Byte, List, print}
+        use /std/ops/{Number}
+        concept Named(A: Type): pub Type { name: Nat }
+        satisfy (@A: Type) -> Named(List(A)) { name = 1 }
+        concept Kept(A: Type): pub Type { use Named(List(A)), kept: Nat }
+        satisfy Kept(Bool) { kept = 0 }
+        def told(@T: Type, use Named(List(T)), _xs: List(T)) -> Nat => Named/name(@List(T));
+        def bools: Named(List(Bool)) = Named { name = 2 };
+        def ints: Named(List(Int)) = Named { name = 3 };
+        def bytes: Named(List(Byte)) = Named { name = 4 };
+        def nats: Named(List(Nat)) = Named { name = 5 };
+        def pairs: Named(List({Int, Bool})) = Named { name = 6 };
+        ${body}
+        "#,
+        body
+    )
+}
+
+// A literal that waits for its type says what it cannot be: `1` is no `A`, and neither is a character nor a tuple. So the premise that would make it one is passed over, a superclass as the premise itself, and the next premise that fits answers, or the witness registered.
+#[test]
+fn a_premise_that_gives_a_literal_a_type_it_cannot_be_is_passed_over() {
+    for (under, call, printed) in [
+        (
+            "def under(@A: Type, use Named(List(A))) -> Nat => told([1, 2]);",
+            "under(@Bool, use bools)",
+            b"1",
+        ),
+        (
+            "def under(@A: Type, use Named(List(A))) -> Nat => told(['a']);",
+            "under(@Bool, use bools)",
+            b"1",
+        ),
+        (
+            "def under(@A: Type, use Named(List(A))) -> Nat => told([(1, 2)]);",
+            "under(@Bool, use bools)",
+            b"1",
+        ),
+        (
+            "def under(use Named(List(Nat))) -> Nat => told([-1]);",
+            "under(use nats)",
+            b"1",
+        ),
+        (
+            "def under(@A: Type, use Kept(A)) -> Nat => told([1]);",
+            "under(@Bool)",
+            b"1",
+        ),
+        (
+            "def under(@A: Type, use Named(List(Int)), use Named(List(A))) -> Nat => told([1]);",
+            "under(@Bool, use ints, use bools)",
+            b"3",
+        ),
+    ] {
+        let source = told_under(&format!("{under}\nprint(Nat/to_str({call}))"));
+        assert_eq!(run(&source), printed, "{under}");
+    }
+}
+
+// A literal that may be of the type a premise gives leaves the premise its answer, and takes that type for its default's: a number at an `Int`, at a parameter under `Number`, at a type that computes to one, and at a parameter an arm shows to be `Nat`, a character at a `Byte`, a tuple of the premise's fields. A number past the type's range is refused for its value and moves the call to no other dictionary.
+#[test]
+fn a_premise_that_gives_a_literal_a_type_it_may_be_answers() {
+    for (under, call, printed) in [
+        (
+            "def under(use Named(List(Int))) -> Nat => told([1]);",
+            "under(use ints)",
+            b"3",
+        ),
+        (
+            "def under(use Named(List(Byte))) -> Nat => told(['a']);",
+            "under(use bytes)",
+            b"4",
+        ),
+        (
+            "def within(@A: Type, use Number(A), use Named(List(A))) -> Nat => told([1]);
+            def under(use Named(List(Nat))) -> Nat => within(@Nat);",
+            "under(use nats)",
+            b"5",
+        ),
+        (
+            "def under(@A: Type, use Named(List(A)), same: /std/Eq()(A, Nat)) -> Nat => match same | refl() => told([1]) end;",
+            "under(@Nat, use nats, /std/Eq/refl())",
+            b"5",
+        ),
+        (
+            "def Pick(b: Bool) -> Type => match b | true => Nat | false => Bool end;
+            def under(use Named(List(Pick(true)))) -> Nat => told([1]);",
+            "under(use nats)",
+            b"5",
+        ),
+        (
+            "def under(use Named(List({Int, Bool}))) -> Nat => told([(1, true)]);",
+            "under(use pairs)",
+            b"6",
+        ),
+    ] {
+        let source = told_under(&format!("{under}\nprint(Nat/to_str({call}))"));
+        assert_eq!(run(&source), printed, "{under}");
+    }
+
+    let report = error(&told_under(
+        "def under(use Named(List(Byte))) -> Nat => told([300]);\nprint(Nat/to_str(under(use bytes)))",
+    ));
+    assert!(report.contains("literal out of range"), "{report}");
+}
+
+// A method and an operator ask for their dictionary as any call does: under premises at a list of the caller's own type, the caller's list is read by the premises and a list of numbers by the witnesses registered.
+#[test]
+fn a_method_and_an_operator_over_numbers_pass_over_a_premise_at_another_type() {
+    let source = r#"
+        use /std/{Nat, Bool, Str, List, Show, print}
+        use /std/ops/{Eql}
+        def both(@A: Type, use Show(List(A)), use Eql(List(A)), xs: List(A)) -> Str =>
+            Str/join([
+                Show/show(xs),
+                Show/show([1, 2]),
+                Bool/to_str(xs == xs),
+                Bool/to_str([1] == [1]),
+            ], " ");
+        def shown: Show(List(Bool)) = Show { show(_) => "own" };
+        def never: Eql(List(Bool)) = Eql { eql(_, _) => false };
+        print(both(@_, use shown, use never, [true]))
+        "#;
+
+    assert_eq!(run(source), b"own [1, 2] false true");
+}
+
 // What a call gives a function it leaves open is read where the argument that gives it stands: in the arm, `H` is `List` and `make(H)` a `List(Nat)`, so the premise at `List` agrees with it, whether the slot stands before that argument or after.
 #[test]
 fn a_premise_is_held_to_what_an_arm_gives_where_the_arm_stands() {

@@ -416,6 +416,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.conversions_on(id)
     }
 
+    /// [`Solutions::literals_on`](super::Solutions::literals_on).
+    pub(crate) fn literals_on(&self, ids: &BTreeSet<MetavarId>) -> Vec<ParkedChoice> {
+        self.underway.attempt.solutions.literals_on(ids)
+    }
+
     /// [`Solutions::holds_spines`](super::Solutions::holds_spines).
     pub(crate) fn holds_spines(&self) -> bool {
         self.underway.attempt.solutions.holds_spines()

@@ -107,6 +107,34 @@ pub fn tuple_literal(term: &Lowered) -> Option<TupleLiteral<'_>> {
     }
 }
 
+/// Hold a tuple literal of `fields` fields, written with `names`, to the fields of `telescope`, a tuple type's: as many of them, and each label written the one the type has in its place. Reordering is deliberately not supported: in a dependent telescope the written order is the checking order.
+pub fn held_to_fields(
+    fields: usize,
+    names: &[Option<String>],
+    telescope: &Telescope<()>,
+) -> Result<(), Error> {
+    if fields != telescope.len() {
+        return Err(Error::tuple_arity_mismatch(telescope.len(), fields));
+    }
+
+    let labels = telescope.labels();
+    for (position, name) in names.iter().enumerate() {
+        let Some(name) = name else { continue };
+        let expected_label = *labels
+            .get(position)
+            .expect("the fields are counted against the type before their labels are read");
+        if expected_label != name {
+            return Err(Error::tuple_field_name_mismatch(
+                name.clone(),
+                expected_label.to_string(),
+                position,
+            ));
+        }
+    }
+
+    Ok(())
+}
+
 /// A tuple of `fields`, written with `names` where it was written with labels and with none otherwise: checked against the expected type's, and rebuilt without them.
 pub fn elaborate_tuple(
     context: &mut Context,
@@ -167,28 +195,8 @@ pub fn elaborate_tuple(
         }
     };
 
-    if fields.len() != type_telescope.len() {
-        return Err(Error::tuple_arity_mismatch(
-            type_telescope.len(),
-            fields.len(),
-        ));
-    }
-
-    // Written field names are checked positionally against the expected type's labels and then dropped — the rebuilt literal is name-free. Reordering is deliberately not supported: in a dependent telescope the written order is the checking order.
-    let labels = type_telescope.labels();
-    for (position, name) in names.iter().enumerate() {
-        let Some(name) = name else { continue };
-        let expected_label = *labels
-            .get(position)
-            .expect("the fields are counted against the type before their labels are read");
-        if expected_label != name {
-            return Err(Error::tuple_field_name_mismatch(
-                name.clone(),
-                expected_label.to_string(),
-                position,
-            ));
-        }
-    }
+    // The labels are dropped once they are held: the rebuilt literal is name-free.
+    held_to_fields(fields.len(), names, &type_telescope)?;
 
     // A tuple's components are checked at the telescope the tuple type states, of its own making: the slot of no callee.
     let sources: Vec<FieldSource> = fields

@@ -1,6 +1,6 @@
 //! Witness resolution: filling omitted `use`-plicity arguments (instance arguments). A goal is a metavariable standing in a `use` slot together with its (concept application) type. Resolution is deterministic, in strict order:
 //!
-//! 1. **Local scope, direct** — the `use` binders in Γ, innermost-first; first match wins (shadowing, like names). One that disagrees with what a function the goal leaves open beneath a binder is given is no match, here or in step 2 ([`FamiliesGiven`]).
+//! 1. **Local scope, direct** — the `use` binders in Γ, innermost-first; first match wins (shadowing, like names). One that disagrees with what the call gives a part the goal leaves open, a function its type or a type the literal that waits for it, is no match, here or in step 2 ([`PartsGiven`]).
 //! 2. **Local scope, superclass projection** — projections of local `use` binders through the (acyclic) superclass graph, breadth-first by depth; two matches at the same minimal depth are ambiguous.
 //! 3. **Global table** — pure lookup by `(concept, tuple of the rigid heads of every parameter)`; a hit instantiates the witness's telescope (fresh metavariables for `@` binders, recursive goals for `use` premises) and unifies its result type against the goal. No projections here.
 //! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves. A function open so beneath its binder, `(A) => ?F(Bool, A)`, spells no key until what gives `?F` is read, and parks it too. One open in a part alone, `List(?T)`, has a key, and a call asks for it once its arguments are read ([`ask_witness_goal`]), so what a premise gives of it is what they do not say outright. The source of an embedding that no part of the item names is its target ([`OpenEmbedding`]), asked once the item is read whole.
@@ -14,7 +14,7 @@
 //! **Rule 1 beating rule 3 is why a field's own premise cannot state a law about the *registered* witness.** A field whose own telescope takes `use C(A)` states its law over an arbitrary `C` rather than the one the program registered, so no witness can discharge it. What holds of a dictionary is stated over it instead: the concept takes it as a `use` premise, whose slot resolution fills where the concept is named, and a witness at a type is declared at the dictionary resolution finds there.
 
 mod stated;
-use stated::FamiliesGiven;
+use stated::PartsGiven;
 pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments, monad_of};
 
 use {
@@ -1112,8 +1112,8 @@ pub fn resolve_witness(
     let mut seen = HashSet::new();
     binders.retain(|(name, _)| seen.insert(*name));
     let given = match &concept_app {
-        Some((_, _, params)) if !binders.is_empty() => FamiliesGiven::beneath(context, params)?,
-        _ => FamiliesGiven::default(),
+        Some((_, _, params)) if !binders.is_empty() => PartsGiven::beneath(context, params)?,
+        _ => PartsGiven::default(),
     };
     for (name, type_) in binders.iter().rev() {
         if given.refuse(context, type_, &goal_whnf)? {
@@ -1705,7 +1705,7 @@ pub fn attempt_witness_goal(
 
 /// Ask a freshly minted witness goal whose slot nothing later can name. Resolution is the one source the slot has, so the goal is resolved where it stands ([`resolve_witness_goal`]), but where its type holds, beneath the heads it is keyed by, what a standing term has yet to settle: what answers it would give that, and a part of the term still to be read may say it. Such a goal parks for the term, which asks it once its parts are read and ahead of every choice it takes ([`Context::complete`]).
 ///
-/// **What a part says outright comes first, then the nearest premise that agrees with it, or the table, then what is chosen for want of either.** `told(ns)` under a premise at `List(A)` runs at what `ns` holds, whichever stands first in `told`'s telescope. A lambda's body, a match's arms, two calls that agree and a number's default come after the answer, as they do where the goal is resolved where it stands. A goal open at a head has nothing to be keyed by and waits for its turn.
+/// **What a part says outright comes first, then the nearest premise that agrees with it and gives no waiting literal a type it cannot be, or the table, then what is chosen for want of either.** `told(ns)` under a premise at `List(A)` runs at what `ns` holds, whichever stands first in `told`'s telescope. A lambda's body, a match's arms, two calls that agree and a number's default come after the answer, as they do where the goal is resolved where it stands. A goal open at a head has nothing to be keyed by and waits for its turn.
 pub fn ask_witness_goal(
     context: &mut Context,
     slot: MetavarId,

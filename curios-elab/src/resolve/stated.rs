@@ -8,7 +8,10 @@ use {
         flex_head, key_beneath, keyed, open_witness, read_witness_signature,
         superclass_projections, withheld_at,
     },
-    crate::{Context, Error, HeldFrames, reduce_with, stuck_on_metavar, zonk_solved_term_metas},
+    crate::{
+        Context, Error, HeldFrames, ParkedChoice, literal_may_be, reduce_with, stuck_on_metavar,
+        zonk_solved_term_metas,
+    },
     curios_common::Plicity,
     curios_core::{
         Apply, Build, Free, Global, HeadKey, InductType, Intrinsic, MetavarId, StructType, Subterm,
@@ -264,34 +267,69 @@ impl Given {
     }
 }
 
-/// What the functions over types a goal leaves open in a part of a parameter are given, `List(Nat)` for the `G` of `Hom(F, (X) => Option(G(X)))`: what a dictionary in scope has to agree with to answer the goal ([`resolve_witness`](super::resolve_witness)), as it has to where it states `F` ([`FunctionAsked`]).
+/// What the call around a goal gives the parts the goal leaves open: a function over types the type a conversion that waits gives it, `List(Nat)` for the `G` of `Hom(F, (X) => Option(G(X)))`, and a type the literals that wait for it, the `1` of `told([1])` for the `T` of `Named(List(T))`. It is what a dictionary in scope has to agree with to answer the goal ([`resolve_witness`](super::resolve_witness)), as it has to with the first where it states `F` ([`FunctionAsked`]).
 #[derive(Default)]
-pub struct FamiliesGiven(Vec<Given>);
+pub struct PartsGiven {
+    families: Vec<Given>,
+    literals: Vec<ParkedChoice>,
+}
 
-impl FamiliesGiven {
-    /// What the families that `params`, a goal's, leave open are given.
+impl PartsGiven {
+    /// What the parts that `params`, a goal's, leave open are given.
     pub fn beneath(context: &mut Context, params: &[Term]) -> Result<Self, Error> {
-        let mut families = BTreeSet::new();
+        let mut open = BTreeSet::new();
         for param in params {
             let spelled = zonk_solved_term_metas(context, param);
-            families.extend(context.unsolved_among(spelled.metavars()));
+            open.extend(context.unsolved_among(spelled.metavars()));
+        }
+        if open.is_empty() {
+            return Ok(Self::default());
         }
 
-        Given::each(context, families).map(Self)
+        Ok(Self {
+            literals: context.literals_on(&open),
+            families: Given::each(context, open)?,
+        })
     }
 
-    /// Whether a dictionary of `type_` is told apart from `goal` by what they are given ([`held_whole`]). One that would answer the goal were it not for them solves them to what the call then refuses, so nothing is lost by passing it over; one that cannot be told yet to agree is not told apart. What the question solves is undone.
+    /// Whether a dictionary of `type_` is told apart from `goal` by what they are given. One that would answer the goal were it not for them solves them to what the call then refuses, so nothing is lost by passing it over; one that cannot be told yet to agree is not told apart. What the question solves is undone.
     pub fn refuse(&self, context: &mut Context, type_: &Term, goal: &Term) -> Result<bool, Error> {
-        if self.0.is_empty() {
+        if self.families.is_empty() && self.literals.is_empty() {
             return Ok(false);
         }
         let mark = context.solution_mark();
-        let held = held_whole(context, type_, goal, &self.0);
+        let refused = self.refused(context, type_, goal);
         context.rollback_solutions(mark);
         context.end_solutions(mark);
 
-        Ok(matches!(held?, Probe::No))
+        refused
     }
+
+    /// [`Self::refuse`], with what it solves left standing: the families are held to the dictionary with the goal ([`held_whole`]), and each literal is then asked at the type that gives it.
+    fn refused(&self, context: &mut Context, type_: &Term, goal: &Term) -> Result<bool, Error> {
+        if matches!(held_whole(context, type_, goal, &self.families)?, Probe::No) {
+            return Ok(true);
+        }
+        for literal in &self.literals {
+            if !may_stand(context, literal)? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+}
+
+/// Whether `literal` may stand at the type it waits at, as what is solved so far gives it, asked where it waits: `1` is no `A`, and may be one in an arm that shows `A` to be `Nat`. One whose type is open still may.
+fn may_stand(context: &mut Context, literal: &ParkedChoice) -> Result<bool, Error> {
+    context.standing_on(&literal.frames, |context| {
+        let type_ = reduce_with(context, &literal.expected.type_)?;
+        if stuck_on_metavar(context, &type_) {
+            return Ok(true);
+        }
+
+        literal_may_be(context, &literal.written, &type_)
+    })
 }
 
 /// The type formers the conversions that wait give `family`, `Fwd` for `?F(Bool, Nat)` against `Fwd(Bool, Nat)`: the term that awaits the two takes the family from it, and whichever argument the value is, the family applies that former. A variable's application is no such type, since nothing guesses at one.

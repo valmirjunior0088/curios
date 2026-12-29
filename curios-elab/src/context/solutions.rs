@@ -985,6 +985,26 @@ impl Solutions {
         self.take(serial)
     }
 
+    /// The literals that wait for a type one of `ids` stands in, a numeral, a character or a tuple, in the order they were parked: what an answer that solves `ids` may not deny (`PartsGiven`).
+    pub fn literals_on(&self, ids: &BTreeSet<MetavarId>) -> Vec<ParkedChoice> {
+        self.parked
+            .problems()
+            .filter(|parked| {
+                let ParkedWork::Checking { term, .. } = &parked.work else {
+                    return false;
+                };
+
+                matches!(
+                    Waiting::of(term),
+                    Some(Waiting::Numeral(_) | Waiting::Shape(_))
+                ) && !self
+                    .unsolved_among(parked.watching.iter().copied())
+                    .is_disjoint(ids)
+            })
+            .filter_map(ParkedProblem::as_choice)
+            .collect()
+    }
+
     /// The check with a choice of its own parked on the bare metavariable `id`, where one is, with that metavariable as the check's type holds it: the field a part of a shape holds while the shape is being given.
     pub fn choice_waiting_on(&self, id: MetavarId) -> Option<(Metavar, ParkedChoice)> {
         self.parked

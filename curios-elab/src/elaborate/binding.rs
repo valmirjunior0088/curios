@@ -1,22 +1,23 @@
 use {
     super::{
         Fill, Misaligned, align, called_at, check_witness_domain, connective, flexible,
-        insert_implicit_argument, insert_witness_argument, stands_at,
+        held_to_fields, insert_implicit_argument, insert_witness_argument, stands_at,
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         MonadHead, Occurrence, ParkedWork, Provenance, Resolution, Restriction, SlotPositions,
-        annotated, blocked_on_metavar, callee, check, check_as, check_is_sort, convert, differ,
-        elaborate, equate, expect_as, has_witness_at, is_prop, metavar_origins, metavar_spines,
-        mismatch_at, monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
-        resolve_witness, resolve_witness_goal, resolve_witness_goal_or, resolved_for_display,
-        resolves, states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
+        TupleLiteral, Waiting, annotated, blocked_on_metavar, callee, check, check_as,
+        check_is_sort, convert, differ, elaborate, equate, expect_as, has_witness_at, is_prop,
+        metavar_origins, metavar_spines, mismatch_at, monad_of, no_witness_error, pending,
+        read_by_value, reduce_with, reference, resolve_witness, resolve_witness_goal,
+        resolve_witness_goal_or, resolved_for_display, resolves, states_a_type, stuck_on_metavar,
+        written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
-        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Quality, Subterm, Telescope,
-        Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
+        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Quality, StructType, Subterm,
+        Telescope, Term, TupleType, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Natural},
     curios_surface::{
@@ -357,6 +358,39 @@ fn numbered(
         Some(extent) => Lowered::placed(extent, call),
         None => call,
     }))
+}
+
+/// Whether the literal `term`, one that waits for its type ([`Waiting`]), may stand at `type_`, weak-head normal and stuck on nothing: what a type proposed for it is asked ahead of the literal's own check there. A numeral or a character may where it realizes ([`realize`]), a value past the type's range among them, which that check refuses for the value; a character at `/std/Char` too; an unsigned numeral where a witness of `/std/ops/Number` resolves (`numbered`); and a tuple at a tuple type of its fields' count and labels ([`held_to_fields`]), the fields themselves unread, since to read them is to elaborate them. Any other term says nothing here of its type.
+pub fn literal_may_be(context: &mut Context, term: &Lowered, type_: &Term) -> Result<bool, Error> {
+    let num_lit = match Waiting::of(term) {
+        Some(Waiting::Numeral(num_lit)) => num_lit,
+        Some(Waiting::Shape(TupleLiteral { fields, names })) => {
+            return Ok(matches!(
+                &**type_,
+                Subterm::TupleType(TupleType { telescope })
+                    if held_to_fields(fields.len(), names, telescope).is_ok()
+            ));
+        }
+        _ => return Ok(true),
+    };
+    if !matches!(realize(num_lit, type_), Ok(None)) {
+        return Ok(true);
+    }
+
+    match num_lit {
+        LoweredNumLit::Number(Numeral::Natural(natural)) => {
+            Ok(numbered(context, natural, type_, term)?.is_some())
+        }
+        LoweredNumLit::Number(Numeral::Integer(_)) => Ok(false),
+        LoweredNumLit::Character(_) => {
+            let character = Global::Authored(context.syntax().character.character.qualifier());
+
+            Ok(matches!(
+                &**type_,
+                Subterm::StructType(StructType { name, .. }) if *name == character
+            ))
+        }
+    }
 }
 
 /// A numeral's value at the carrier its variant names, the default it takes inferred: an unsigned numeral's at `Nat`, a signed one's at `Int`.

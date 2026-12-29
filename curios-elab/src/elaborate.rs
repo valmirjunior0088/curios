@@ -18,7 +18,7 @@ use struct_::*;
 
 mod binding;
 use binding::*;
-pub use binding::{bang_runs, is_action, monads_differ, numeral_default};
+pub use binding::{bang_runs, is_action, literal_may_be, monads_differ, numeral_default};
 
 mod metavar;
 pub use metavar::waits_as_reference;
