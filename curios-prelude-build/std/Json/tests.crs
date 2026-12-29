@@ -39,7 +39,7 @@ test an_unknown_escape_is_refused_where_it_stands =>
                 | success(_) => "accept"
                 | failure(e) => Parse/Error/to_str(e)
                 end),
-        ["unknown escape at byte 3", "unexpected end of input at byte 3"]);
+        ["unknown escape at line 1, column 4", "unexpected end of input at line 1, column 4"]);
 
 -- A string is read as the text it is: characters of two, three and four bytes stand between the quotes as written, and the pieces on either side of an escape join with the character it names.
 test a_string_holds_multi_byte_characters_as_written =>
@@ -371,8 +371,21 @@ test a_key_written_twice_is_refused_where_it_is_written_again =>
             ["{\"a\": 1, \"b\": 2, \"a\": what}", "[{\"b\": {\"\\u0061\": null, \"a\": null}}]",
                 "{\"a\": 1, \"b\": {\"a\": 1}}", "{\"a\": 1, \"A\": 1, \"\": 1}"],
             refusal),
-        ["the key \"a\" is written twice at byte 20", "the key \"a\" is written twice at byte 27",
-            "{\"a\":1,\"b\":{\"a\":1}}", "{\"a\":1,\"A\":1,\"\":1}"]);
+        ["the key \"a\" is written twice at line 1, column 21",
+            "the key \"a\" is written twice at line 1, column 28", "{\"a\":1,\"b\":{\"a\":1}}",
+            "{\"a\":1,\"A\":1,\"\":1}"]);
+
+-- A comma or a closing bracket left out is told at the character that stands in its place, past the spaces and the lines before it.
+test a_separator_left_out_is_told_at_what_stands_there =>
+    let refusal(input: Str) -> Str =>
+        match Json/decode(input)
+        | success(value) => Json/encode(value)
+        | failure(e) => Parse/Error/to_str(e)
+        end;
+    Test/equal(
+        List/map(["{\"a\": 1\n\n  x}", "[1\n 2]", "[1 2]", "{\"a\": 1"], refusal),
+        ["expected ',' or '}' at line 3, column 3", "expected ',' or ']' at line 2, column 2",
+            "expected ',' or ']' at line 1, column 4", "expected ',' or '}' at line 1, column 8"]);
 
 -- An object built from keys a program computes is asked whether each stands once, and the arm that knows it builds one.
 def of_keys(keys: List(Str)) -> Str =>

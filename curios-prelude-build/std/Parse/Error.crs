@@ -1,12 +1,13 @@
-use /std/{Str, Nat, Show, Spell, Fmt}
+use /std/{Str, Show, Spell, Fmt}
+use /std/Parse/{Place}
 use /std/ops/{Eql}
 
 --- Why a parser refused, and where.
 pub struct Error: pub Type {
     --- What it wanted.
     message: Str,
-    --- The byte offset it stopped at.
-    offset: Nat,
+    --- Where it stopped.
+    place: Place,
 }
 
 satisfy Eql(Error) {
@@ -23,7 +24,7 @@ satisfy Spell(Error) {
 
 --- The refusal as a line: the message, then where.
 pub def to_str(e: Error) -> Str =>
-    Fmt/render("% at byte %")(e.message)(e.offset);
+    Fmt/render("% at %")(e.message)(e.place);
 
 --- Shown as `to_str` spells it.
 satisfy Show(Error) {

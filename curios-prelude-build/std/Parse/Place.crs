@@ -1,0 +1,46 @@
+use /std/{Str, Char, Bytes, Nat, Show, Spell, Fmt}
+use /std/ops/{Eql}
+
+--- Where in its input a parser stopped.
+pub induct Place: pub Type
+--- In bytes: how many stand before it.
+| byte(offset: Nat)
+--- In text: how many bytes stand before it, and its line and its column, each counted from one. A line ends with its newline, and a column is one `Char`: a tab, a combining mark and a wide character are one each.
+| character(offset: Nat, line: Nat, column: Nat)
+end
+
+pub use Place/*
+
+satisfy Eql(Place) {
+    ..
+}
+
+satisfy Eql/Lawful(Place) {
+    ..
+}
+
+satisfy Spell(Place) {
+    ..
+}
+
+--- The place in words: `byte 4`, or `line 3, column 16`.
+pub def to_str(p: Place) -> Str =>
+    match p
+    | byte(offset) => Fmt/render("byte %")(offset)
+    | character(_, line, column) => Fmt/render("line %, column %")(line)(column)
+    end;
+
+--- Shown as `to_str` spells it.
+satisfy Show(Place) {
+    show = to_str,
+}
+
+--- The place in text whose part before it is `before`. A parser run over a piece of a larger text tells the place in the piece, whose first line is line 1. The place in the whole is `after` of the whole up to there: `Str/before(whole, at)`, `at` being where the piece begins and the refusal's `offset` past it.
+pub def after(before: Str) -> Place =>
+    let (line, column) =
+        Str/fold(
+            before,
+            (1, 1),
+            (c: Char, (line, column): {Nat, Nat}) =>
+                match c | '\n' => (line + 1, 1) | _ => (line, column + 1) end);
+    Place/character(Bytes/length(before.bytes), line, column);

@@ -462,7 +462,7 @@ def placed(reference: Str) -> Result(Parse/Error, Url) =>
                 path = without_dots(u.path),
                 query = u.query });
 
---- `reference` read against `base`, as RFC 3986 §5.2 resolves one and a client follows a `Location`: a reference with a scheme of its own is a URL of its own, `//host…` takes `base`'s scheme, a path from `/` takes `base`'s host and port, a relative path is merged with `base`'s directory, and `?…` alone keeps `base`'s path. `.` and `..` segments are removed, a fragment is dropped, and an empty reference is `base`. What it resolves to is read as `try_of_str` reads a URL, so a scheme other than `http` and `https` is refused.
+--- `reference` read against `base`, as RFC 3986 §5.2 resolves one and a client follows a `Location`: a reference with a scheme of its own is a URL of its own, `//host…` takes `base`'s scheme, a path from `/` takes `base`'s host and port, a relative path is merged with `base`'s directory, and `?…` alone keeps `base`'s path. `.` and `..` segments are removed, a fragment is dropped, and an empty reference is `base`. What it resolves to is read as `try_of_str` reads a URL, so a scheme other than `http` and `https` is refused, and a refusal's place is in that whole address, not in `reference`.
 pub def resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
     let r =
         match Str/split_once(reference, "#")

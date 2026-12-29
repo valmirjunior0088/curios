@@ -195,18 +195,20 @@ test a_malformed_document_is_refused_with_its_reason =>
             "invalid time", "invalid offset", "expected end of line", "integer out of range",
             "integer out of range", "integer out of range", "integer out of range"]);
 
--- Each refusal rendered whole by `Toml/Error/to_str`: a syntax refusal names the byte offset the parser stopped at, and a broken construction rule names the key path being applied. `message` is the reason alone, which the reasons test pins.
+-- Each refusal rendered whole by `Toml/Error/to_str`: a syntax refusal names the line and the column the parser stopped at, and a broken construction rule names the key path being applied. `message` is the reason alone, which the reasons test pins.
 test a_refusal_names_where_it_stopped =>
     Test/equal(
         [
             located("i = 1__2"),
             located("x = \"unterminated"),
             located("x = \"\\q\""),
+            located("a = 1\nb = [1 2]\n"),
             located("a = 1\na = 2"),
             located("[t]\nx = 1\n[t]\n"),
             located("[a.b]\nc = 1\n[a]\nb.c = 2\n")],
-        ["malformed underscore at byte 6", "unterminated string at byte 17",
-            "unknown escape at byte 6", "duplicate key at key a",
+        ["malformed underscore at line 1, column 7", "unterminated string at line 1, column 18",
+            "unknown escape at line 1, column 7",
+            "expected ',' or ']' in array at line 2, column 8", "duplicate key at key a",
             "table defined more than once at key t",
             "cannot extend a table defined elsewhere with dotted keys at key b.c"]);
 

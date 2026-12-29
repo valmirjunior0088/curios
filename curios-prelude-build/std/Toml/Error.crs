@@ -74,7 +74,7 @@ def rule_message(r: Rule) -> Str =>
 pub def message(e: Error) -> Str =>
     match e | syntax(p) => p.message | rule(_, r) => rule_message(r) end;
 
---- The reason, then where: the byte offset of a syntax refusal, the key path of a broken rule.
+--- The reason, then where: the line and the column of a syntax refusal, the key path of a broken rule.
 pub def to_str(e: Error) -> Str =>
     match e
     | syntax(p) => Parse/Error/to_str(p)

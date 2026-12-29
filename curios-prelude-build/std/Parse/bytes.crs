@@ -7,6 +7,7 @@ satisfy Input(Bytes) {
     Admits(input, offset) => Holds(offset <= Bytes/length(input)),
     bytes(input) => input,
     start(_) => True/qed(),
+    place(_, offset, _) => Parse/Place/byte(offset),
 }
 
 --- The position past `at`, which holds a byte: still within the input.
@@ -22,7 +23,7 @@ pub def byte() -> Parse(Bytes, Byte) =>
     Of {
         run(input, at) =>
             match Bool/holds(at.offset < Bytes/length(input))
-            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
+            | none() => Result/failure(Parse/declined("unexpected end of input", at))
             | some(ok) => Result/success((step(at, ok), Bytes/get(input, at.offset, @ok)))
             end };
 
@@ -31,12 +32,12 @@ def byte_where(pred: (Byte) -> Bool, message: Str) -> Parse(Bytes, Byte) =>
     Of {
         run(input, at) =>
             match Bool/holds(at.offset < Bytes/length(input))
-            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
+            | none() => Result/failure(Parse/declined("unexpected end of input", at))
             | some(ok) =>
                 let got = Bytes/get(input, at.offset, @ok);
                 match pred(got)
                 | true => Result/success((step(at, ok), got))
-                | false => Result/failure(Parse/declined(message, at.offset))
+                | false => Result/failure(Parse/declined(message, at))
                 end
             end };
 
@@ -49,7 +50,7 @@ pub def peek_byte() -> Parse(Bytes, Byte) =>
     Of {
         run(input, at) =>
             match Bool/holds(at.offset < Bytes/length(input))
-            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
+            | none() => Result/failure(Parse/declined("unexpected end of input", at))
             | some(ok) => Result/success((at, Bytes/get(input, at.offset, @ok)))
             end };
 
@@ -86,7 +87,7 @@ pub def literal(lit: Str) -> Parse(Bytes, {}) =>
         run(_, at) =>
             match literal_past(Str/to_bytes(lit), at)
             | some(stop) => Result/success((stop, ()))
-            | none() => Result/failure(Parse/declined(message, at.offset))
+            | none() => Result/failure(Parse/declined(message, at))
             end };
 
 --- `taken` and how many bytes at the front of `rest` `pred` accepts: a walk over the bytes it reads, which stops at the first one refused.
@@ -140,5 +141,5 @@ pub def take(n: Nat) -> Parse(Bytes, Bytes) =>
                 Result/success((
                     At { offset = at.offset + n, holds = within },
                     Bytes/slice(input, at.offset, n, @within)))
-            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
+            | none() => Result/failure(Parse/declined("unexpected end of input", at))
             end };

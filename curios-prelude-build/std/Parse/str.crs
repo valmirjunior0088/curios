@@ -16,6 +16,11 @@ satisfy Input(Str) {
     start(s) =>
         let first = Str/At/start(s);
         Boundary {},
+    place(input, offset, here) =>
+        let read = Str { bytes = input, @valid = here.valid };
+        let stopped: Str/At(read) =
+            Str/At { offset = offset, @within = here.within, @boundary = here.boundary };
+        Parse/Place/after(Str/before(read, stopped)),
 }
 
 --- The string a text parser's input is, read back out of a position in it.
@@ -35,7 +40,7 @@ pub def char() -> Parse(Str, Char) =>
     Of {
         run(_, at) =>
             match Str/At/try_next(text(at), position(at))
-            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
+            | none() => Result/failure(Parse/declined("unexpected end of input", at))
             | some(n) => Result/success((back(at, n.past), n.char))
             end };
 
@@ -44,11 +49,11 @@ def char_where(pred: (Char) -> Bool, message: Str) -> Parse(Str, Char) =>
     Of {
         run(_, at) =>
             match Str/At/try_next(text(at), position(at))
-            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
+            | none() => Result/failure(Parse/declined("unexpected end of input", at))
             | some(n) =>
                 match pred(n.char)
                 | true => Result/success((back(at, n.past), n.char))
-                | false => Result/failure(Parse/declined(message, at.offset))
+                | false => Result/failure(Parse/declined(message, at))
                 end
             end };
 
@@ -67,7 +72,7 @@ pub def literal(lit: Str) -> Parse(Str, {}) =>
         run(_, at) =>
             match Str/follows(text(at), position(at), lit)
             | some(met) => Result/success((back(at, met.past), ()))
-            | none() => Result/failure(Parse/declined(message, at.offset))
+            | none() => Result/failure(Parse/declined(message, at))
             end };
 
 --- The longest run of characters `pred` accepts, possibly empty, as the piece of the input it is.

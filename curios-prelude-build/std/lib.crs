@@ -111,7 +111,7 @@ pub use Path/{def Path}
 
 --- A parser monad over an input's bytes or its text.
 ---
---- One parser type, `Parse(I, A)`, for either carrier: `Parse(Bytes, A)` reads bytes, and `Parse(Str, A)` reads text, its positions always between characters. The combinators and `run` are shared; each carrier's primitives are under `Parse/bytes` and `Parse/str`. A parser declines input that is not its shape, and `or` then tries the alternative, reporting whichever refusal got further when neither fits; after `commit`, a refusal is final. End with `eof()` to require the whole input. A refusal is a `Parse/Error`: what was expected, and at which byte offset.
+--- One parser type, `Parse(I, A)`, for either carrier: `Parse(Bytes, A)` reads bytes, and `Parse(Str, A)` reads text, its positions always between characters. The combinators and `run` are shared; each carrier's primitives are under `Parse/bytes` and `Parse/str`. A parser declines input that is not its shape, and `or` then tries the alternative, reporting whichever refusal got further when neither fits; after `commit`, a refusal is final. End with `eof()` to require the whole input. A refusal is a `Parse/Error`: what was expected, and where, by line and column in text and by byte in bytes.
 pub mod Parse
 pub use Parse/{def Parse}
 

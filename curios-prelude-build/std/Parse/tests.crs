@@ -1,4 +1,4 @@
--- Parsing through `Parse`: a text parser reads characters and pieces of its input by position, a refusal says the byte offset it stopped at, and of two refusals open to an alternative the one that reached further is reported.
+-- Parsing through `Parse`: a text parser reads characters and pieces of its input by position, a refusal says the line and the column of a text it stopped at, and the byte of bytes, and of two refusals open to an alternative the one that reached further is reported.
 use /std/{Parse, Str, Char, List, Result, Test, Byte, Bytes, Nat}
 
 def shown(@A: Type, r: Result(Parse/Error, A), f: (A) -> Str) -> Str =>
@@ -18,11 +18,40 @@ test a_text_parser_reads_characters_and_pieces =>
         shown(Parse/run(pair(), "héllo wörld"), ((w, r)) => Str/flatten([w, "|", r])),
         "héllo|rld");
 
--- A text refusal is where it stopped as a byte offset into the input: the literal `wö` is wanted after `héllo `, whose `é` is two bytes.
-test a_text_refusal_is_at_a_byte_offset =>
+-- A text refusal is where it stopped, its column in characters: the literal `wö` is wanted after `héllo `, whose `é` is two bytes and one column.
+test a_text_refusal_is_at_a_line_and_a_column =>
     Test/equal(
         shown(Parse/run(pair(), "héllo world"), ((w, r)) => Str/flatten([w, "|", r])),
-        "expected \"wö\" at byte 7");
+        "expected \"wö\" at line 1, column 7");
+
+-- A line ends with its newline, which is the last of it, so what follows one begins the next line, the end of the input as well; a carriage return is a character of its line, and so are a tab, a combining mark and a wide character, one column each. The place holds the offset beside the two, in bytes.
+test a_place_counts_lines_by_their_newlines =>
+    let stopped(input: Str) -> Result(Parse/Place, {}) =>
+        let words =
+            Parse/bind(Parse/str/take_while((c) => c != '!'), (_) => Parse/str/literal("!?"));
+        Result/map_failure(Parse/run(words, input), (e: Parse/Error) => e.place);
+    Test/equal(
+        List/map(["ab!", "ab\n!", "é\r\n\nxy!", "\te\u{301}日!", "ab\n"], stopped),
+        [
+            Result/failure(Parse/Place/character(2, 1, 3)),
+            Result/failure(Parse/Place/character(3, 2, 1)),
+            Result/failure(Parse/Place/character(7, 3, 3)),
+            Result/failure(Parse/Place/character(7, 1, 5)),
+            Result/failure(Parse/Place/character(3, 2, 1))]);
+
+-- A parser run over a piece tells the place in the piece, and the text before both tells it in the whole.
+test a_place_in_a_piece_is_told_in_the_whole =>
+    let whole = "name = 1\nurl = xx\n";
+    let in_whole(begins: Nat) -> Str =>
+        match Parse/run(Parse/str/literal("ok"), "xx")
+        | failure(Parse/Error { message = _, place = character(offset, _, _) }) =>
+            match Str/At/try_of_offset(whole, begins + offset)
+            | some(at) => Parse/Place/to_str(Parse/Place/after(Str/before(whole, at)))
+            | none() => "no such place"
+            end
+        | _ => "read"
+        end;
+    Test/equal([in_whole(15), in_whole(0)], ["line 2, column 7", "line 1, column 1"]);
 
 def two() -> Parse(Str, {Char, Char}) =>
     let a = Parse/str/char()!;
@@ -42,20 +71,20 @@ test a_character_is_refused_at_the_end =>
     Test/all([
         Test/equal(
             shown(Parse/run(two(), "€"), ((_, b)) => Str/of_char(b)),
-            "unexpected end of input at byte 3"),
+            "unexpected end of input at line 1, column 2"),
         Test/equal(shown(Parse/run(peeked(), "€"), (s) => s), "€€")]);
 
--- Of two alternatives that both decline, the refusal reported is the one that reached further into the input, in either order: `ab` then `cd` stops at byte 2, where `x` stopped at the start.
+-- Of two alternatives that both decline, the refusal reported is the one that reached further into the input, in either order: `ab` then `cd` stops past `ab`, where `x` stopped at the start.
 test or_reports_the_refusal_that_reached_further =>
     let far: Parse(Str, {}) = Parse/bind(Parse/str/literal("ab"), (()) => Parse/str/literal("cd"));
     let near: Parse(Str, {}) = Parse/str/literal("x");
     Test/all([
         Test/equal(
             shown(Parse/run(Parse/or(far, near), "abx"), (()) => "ok"),
-            "expected \"cd\" at byte 2"),
+            "expected \"cd\" at line 1, column 3"),
         Test/equal(
             shown(Parse/run(Parse/or(near, far), "abx"), (()) => "ok"),
-            "expected \"cd\" at byte 2")]);
+            "expected \"cd\" at line 1, column 3")]);
 
 -- A bytes parser walks its literal byte by byte, and declines where it started when the input is not it.
 test a_bytes_literal_is_read_byte_by_byte =>
@@ -95,7 +124,7 @@ test a_separator_owes_the_element_after_it =>
                 read(Parse/sep_by1_trailing(digit(), comma()), "1,"),
                 read(Parse/sep_by1_trailing(digit(), comma()), ",")],
             "|"),
-        "[12]|[]|expected a digit at byte 4|[12]|[]|expected a digit at byte 0|[1]|expected a digit at byte 0");
+        "[12]|[]|expected a digit at line 1, column 5|[12]|[]|expected a digit at line 1, column 1|[1]|expected a digit at line 1, column 1");
 
 -- `many1` owes its first value where `many0` answers an empty list.
 test many1_owes_its_first_value =>
@@ -107,7 +136,7 @@ test many1_owes_its_first_value =>
                 read(Parse/many1(digit()), "12"),
                 read(Parse/many1(digit()), "")],
             "|"),
-        "[12]|[]|[12]|expected a digit at byte 0");
+        "[12]|[]|[12]|expected a digit at line 1, column 1");
 
 -- Of two alternatives that decline at one offset, the first's refusal is reported: it is the reading the choice led with.
 test or_reports_the_first_refusal_on_a_tie =>
@@ -115,14 +144,14 @@ test or_reports_the_first_refusal_on_a_tie =>
         shown(
             Parse/run(Parse/or(Parse/str/literal("a"), Parse/str/literal("b")), "x"),
             (()) => "ok"),
-        "expected \"a\" at byte 0");
+        "expected \"a\" at line 1, column 1");
 
 -- A character a predicate refuses is refused where it stands, as `expect` refuses one: of two alternatives that both refuse the first character, the one the choice led with is reported, its label kept.
 test a_refused_character_is_refused_where_it_stands =>
     Test/all([
         Test/equal(
             shown(Parse/run(Parse/str/char_if(Char/is_ascii_digit), "x"), (c) => Str/of_list([c])),
-            "unexpected character at byte 0"),
+            "unexpected character at line 1, column 1"),
         Test/equal(
             shown(
                 Parse/run(
@@ -131,7 +160,7 @@ test a_refused_character_is_refused_where_it_stands =>
                         Parse/str/char_if(Char/is_ascii_digit)),
                     "x"),
                 (c) => Str/of_list([c])),
-            "a one at byte 0")]);
+            "a one at line 1, column 1")]);
 
 -- A byte a predicate refuses is refused where it stands, as `expect` refuses one.
 test a_refused_byte_is_refused_where_it_stands =>
@@ -198,4 +227,4 @@ test a_count_of_digits_reads_as_the_number_they_write =>
                 hex(8, "10000000"),
                 hex(16, "ffffffffffffffff")],
             "|"),
-        "0|123456789|1234567890|12345678900000000001|expected digit at byte 2|268435455|268435456|18446744073709551615");
+        "0|123456789|1234567890|12345678900000000001|expected digit at line 1, column 3|268435455|268435456|18446744073709551615");

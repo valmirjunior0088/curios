@@ -144,7 +144,8 @@ def array() -> Parse(Str, Json) =>
 
 def elements() -> Parse(Str, Json) =>
     let elems = Parse/sep_by1(value(), symbol(','))!;
-    let _ = Parse/label(symbol(']'), "expected ',' or ']'")!;
+    let () = ws()!;
+    let _ = Parse/label(Parse/str/expect(']'), "expected ',' or ']'")!;
     Parse/pure(Json/arr(elems));
 
 def object() -> Parse(Str, Json) =>
@@ -163,7 +164,8 @@ def members_after(read: members/Members(Json)) -> Parse(Str, Json) =>
         match more
         | some(_) => members_after(held)
         | none() =>
-            let _ = Parse/label(symbol('}'), "expected ',' or '}'")!;
+            let () = ws()!;
+            let _ = Parse/label(Parse/str/expect('}'), "expected ',' or '}'")!;
             Parse/pure(Json/object(held.list, @held.once))
         end
     end;
