@@ -577,7 +577,7 @@ pub struct Continuation {
     pub debug_name: Option<String>,
     pub params: Vec<ValueId>,
     pub body: NodeId,
-    /// Whether every run entering this continuation leaves it: set on the loop contification makes of a function that still carries its termination ([`Function::terminates`]), and `false` on every other, the safe reading. A loop so marked whose result nothing reads goes where its body does nothing a run observes (`eliminate_dead_loops`), which no claim stated at the function could say once its calls are jumps.
+    /// Whether every run entering this continuation leaves it, given that each function it is handed, by itself or inside a value, is one the checkers show to end, as [`Function::terminates`] is given: set on the loop contification makes of a function that still carries its termination ([`Function::terminates`]), and `false` on every other, the safe reading. A loop so marked whose result nothing reads goes where its body does nothing a run observes (`eliminate_dead_loops`), which no claim stated at the function could say once its calls are jumps.
     pub terminates: bool,
 }
 
