@@ -14,7 +14,7 @@ Run on 2026-12-29 at `6090e0d8b2`, over `struct S(A: Type): Type { q: Nat, t: A 
 - **The place is there.** A leaf no arm reaches is asked of the prover at `False`, which writes a proof from the facts; the arm is written into the match and certified as one a reader wrote (`unreached`, `curios-elab/src/elaborate/matrix.rs`). It refutes by arithmetic alone.
 - **One pattern proves every circle tried**, by hand: a variable, a field, a pair's half, a function's answer, a list's element, two facts that lead to one another, over a parameter and over an index. The recursion takes the value apart along the circle, carries each equation over to the part it comes back to, and calls itself there. A circle through no smaller step is refused, and so is the pattern over the equation that proved `False`, by its levels.
 - **A recursion is a declaration**, never a term, and the elaborator makes none of its own. A name is one a programmer wrote or a witness's (`Global`).
-- [The unifier's rules leave the certifier](../soundness/203-the-unifiers-rules-leave-the-certifier.md) needs the same proof for the same circles, and so the same declaration.
+- [The unifier's rules leave the certifier](../soundness/100-the-unifiers-rules-leave-the-certifier.md) needs the same proof for the same circles, and so the same declaration.
 
 ## Goal
 
@@ -44,4 +44,4 @@ An arm whose facts make a value smaller than itself may be left out, and a refus
 
 ## Verification and retirement
 
-Each stage's check; `/std` and `programs/` unchanged, and the library's `check` within what it cost. [An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md) states what the compiler proves of an arm left out, `soundness/203` is restated for the stage this does for it, and this file is deleted.
+Each stage's check; `/std` and `programs/` unchanged, and the library's `check` within what it cost. [An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md) states what the compiler proves of an arm left out, `soundness/100` is restated for the stage this does for it, and this file is deleted.
