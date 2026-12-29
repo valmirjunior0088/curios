@@ -68,9 +68,9 @@ use {
         trivially_inhabited, truth_value_of, unfolding, unfoldings, written_arm,
     },
     crate::{
-        Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children, is_prop,
-        keeps_the_type_of, reduce_with, refine_case, synth_neutral, with_parts_at_types,
-        zonk_solved_term_metas,
+        Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children,
+        each_behind_what_it_names, is_prop, keeps_the_type_of, reduce_with, refine_case,
+        synth_neutral, with_parts_at_types, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -676,7 +676,7 @@ fn read_by_value(context: &mut Context, statement: &Term) -> Result<Option<Term>
     Ok(states.then_some(named))
 }
 
-/// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a name that keeps the declared type of a value held to a case at another ([`HeldApart`]), which stands where it is bound itself, ahead of what an arm says of the value, the value being bound again after that, and for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is none ([`Context::locals_past_its_group`]), and a local whose type holds an unsolved metavariable is no hypothesis.
+/// The locals a hypothesis may name, each behind those its type names and otherwise in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a name that keeps the declared type of a value held to a case at another ([`HeldApart`]), which stands where it is bound itself, ahead of what an arm says of the value, the value being bound again after that, and for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is none ([`Context::locals_past_its_group`]), and a local whose type holds an unsolved metavariable is no hypothesis.
 fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
     let apart = held_apart(context)?;
     let mut locals = Vec::new();
@@ -703,7 +703,8 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
         }
     }
 
-    Ok(locals)
+    // An arm binds again what it re-types, behind what already names it, and each name is held here once.
+    Ok(each_behind_what_it_names(locals))
 }
 
 /// Whether one of `locals` is held at an equation.

@@ -532,6 +532,29 @@ fn a_solution_whose_type_is_open_is_judged_once_it_is_known() {
     }
 }
 
+/// A fact an arm does not re-type is one of the arm's still, over what the arm types again: `h` says what `g(s)` is beside the `s` and `g` the arm binds again behind it.
+#[test]
+fn a_claim_is_proved_from_a_fact_over_values_its_arm_types_again() {
+    let program = |at: &str, body: &str| {
+        over_families(&fill!(
+            r#"
+            induct Box: (Nat) -> pub Type | box(n: Nat): (n) end
+            def f(n: Nat, s: Box(n), g: (Box(n)) -> Nat, P: (Nat) -> Prop, h: Eq()(g(s), 0), p: P(${at})) -> Nat => ${body};
+            "#,
+            at,
+            body
+        ))
+    };
+    let claimed = "let _: P(g(s)) = prove(); 0";
+    let beneath = fill!("match n | 0 => 0 | k + 1 => ${claimed} end", claimed);
+    for body in [claimed, beneath.as_str()] {
+        assert_eq!(typecheck(&program("0", body)), Ok(()), "{body}");
+
+        let refusal = error(&program("1", body));
+        assert!(refusal.contains("undischarged bound"), "{body}: {refusal}");
+    }
+}
+
 /// A call matched around is its case too, so an equation of it with a variable would solve the variable by a value at another type where its index is a call, and is refused as a mismatch. Where the case is at the type the call is, a variable for the index or a family with none, the match stands.
 #[test]
 fn a_match_on_an_equation_of_the_call_matched_is_refused_only_where_its_case_is_at_another_type() {

@@ -1270,7 +1270,7 @@ pub fn written_place(label: Option<&Label<WrittenPlace>>) -> Option<u32> {
 }
 
 /// `locals`, each beside its type, so ordered that each stands behind those of them its type names, and otherwise in the order they come.
-fn each_behind_what_it_names(locals: Vec<(Free, Term)>) -> Vec<(Free, Term)> {
+pub fn each_behind_what_it_names(locals: Vec<(Free, Term)>) -> Vec<(Free, Term)> {
     fn place(
         at: usize,
         locals: &[(Free, Term)],
