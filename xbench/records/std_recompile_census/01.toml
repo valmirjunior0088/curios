@@ -1,0 +1,184 @@
+taken = 2026-12-29
+subject = "curios 0.17.2"
+built = "debug"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.9-ogc1.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "52.0.1"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "52.0.1"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "leaf/lower"
+measure = "microseconds"
+readings = [[590535], [420090], [378000], [617108], [1017834]]
+
+[[figures]]
+name = "leaf/lower/calls"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "leaf/lower/allocated"
+measure = "bytes"
+readings = [[77866977], [77861273], [77855969], [77869409], [77869321]]
+
+[[figures]]
+name = "leaf/lower/allocations"
+measure = "allocations"
+readings = [[511071], [511107], [511003], [511199], [511281]]
+
+[[figures]]
+name = "leaf/elaborate"
+measure = "microseconds"
+readings = [[330145], [315957], [356011], [402815], [405877]]
+
+[[figures]]
+name = "leaf/elaborate/calls"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "leaf/elaborate/allocated"
+measure = "bytes"
+readings = [[124569848], [124569848], [124569848], [124569848], [124569848]]
+
+[[figures]]
+name = "leaf/elaborate/allocations"
+measure = "allocations"
+readings = [[407016], [407016], [407016], [407016], [407016]]
+
+[[figures]]
+name = "leaf/recompile"
+measure = "microseconds"
+readings = [[832451], [1094523], [923584], [924568], [1014969]]
+
+[[figures]]
+name = "leaf/recompile/calls"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "leaf/recompile/allocated"
+measure = "bytes"
+readings = [[416284715], [416281763], [416275611], [416288267], [416286531]]
+
+[[figures]]
+name = "leaf/recompile/allocations"
+measure = "allocations"
+readings = [[2080389], [2080459], [2080333], [2080529], [2080587]]
+
+[[figures]]
+name = "leaf/names"
+measure = "count"
+readings = [[4337], [4337], [4337], [4337], [4337]]
+
+[[figures]]
+name = "leaf/lowered again"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "leaf/elaborated again"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "leaf/judged again"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "hub/lower"
+measure = "microseconds"
+readings = [[103513], [130573], [102535], [114495], [139124]]
+
+[[figures]]
+name = "hub/lower/calls"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "hub/lower/allocated"
+measure = "bytes"
+readings = [[15491321], [15486489], [15519057], [15482417], [15479905]]
+
+[[figures]]
+name = "hub/lower/allocations"
+measure = "allocations"
+readings = [[90885], [90805], [90821], [90782], [90841]]
+
+[[figures]]
+name = "hub/elaborate"
+measure = "microseconds"
+readings = [[34695141], [54067924], [75070515], [57614321], [87846323]]
+
+[[figures]]
+name = "hub/elaborate/calls"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "hub/elaborate/allocated"
+measure = "bytes"
+readings = [[26073991141], [26074210437], [26074190581], [26073952709], [26074153957]]
+
+[[figures]]
+name = "hub/elaborate/allocations"
+measure = "allocations"
+readings = [[178416299], [178419268], [178418960], [178415364], [178417545]]
+
+[[figures]]
+name = "hub/recompile"
+measure = "microseconds"
+readings = [[74855850], [74452042], [92215934], [158297813], [124570025]]
+
+[[figures]]
+name = "hub/recompile/calls"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "hub/recompile/allocated"
+measure = "bytes"
+readings = [[42409347571], [42409642723], [42409534787], [42409591315], [42409915515]]
+
+[[figures]]
+name = "hub/recompile/allocations"
+measure = "allocations"
+readings = [[294623508], [294628366], [294625096], [294629171], [294632221]]
+
+[[figures]]
+name = "hub/names"
+measure = "count"
+readings = [[4336], [4336], [4336], [4336], [4336]]
+
+[[figures]]
+name = "hub/lowered again"
+measure = "count"
+readings = [[1], [1], [1], [1], [1]]
+
+[[figures]]
+name = "hub/elaborated again"
+measure = "count"
+readings = [[482], [482], [482], [482], [482]]
+
+[[figures]]
+name = "hub/judged again"
+measure = "count"
+readings = [[2191], [2191], [2191], [2191], [2191]]
