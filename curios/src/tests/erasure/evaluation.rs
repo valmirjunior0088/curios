@@ -198,7 +198,57 @@ fn a_value_carried_along_an_equation_computes_neither_side() {
     );
 }
 
-// A function applied to a side of an equation, its body a match on the equation, is applied to what its arm reads: the side by its parameter, or by the payload its constructor stands at.
+// A match whose arms are told what its value's type says of an index is a function of that index, applied where it stands, and no run computes the index for it: one that need not end is not in the program, whether the value is matched already, is what a definition gives, or is a call an arm closes. It is where the program asks for it.
+#[test]
+fn an_index_a_value_is_matched_at_is_computed_by_nothing() {
+    let source = |shown: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq, Fmt, List, Proc}
+        def spin(n: Nat) -> Nat => spin(n + 1);
+        induct Two: pub Type | pair(a: Nat, c: Nat) end
+        induct On: (Two) -> pub Type | on(b: Nat, c: Nat): (Two/pair(spin(b), c)) end
+        induct At: (Nat, Two) -> pub Type
+        | zero(c: Nat): (0, Two/pair(spin(0), c))
+        | more(k: Nat, c: Nat): (k + 1, Two/pair(spin(k + 1), c))
+        end
+        def again(h: (Nat) -> Nat, x: On(Two/pair(spin(3), h(1)))) -> Nat =>
+            match x | on(_, _) => match x | on(b, c) => b + c end end;
+        def held: On(Two/pair(spin(3), 1 + 0)) = On/on(3, 1 + 0);
+        def given(h: (Nat) -> Nat, g: (Nat) -> On(Two/pair(spin(3), h(1)))) -> Nat =>
+            match g(3) | on(b, c) => b + c end;
+        def at(m: Nat) -> At(m, Two/pair(spin(m), m + m)) =>
+            match m | 0 => At/zero(0) | k + 1 => At/more(k, k + 1 + (k + 1)) end;
+        def closed(m: Nat) -> Nat => match at(m) | zero(c) => c | more(k, c) => c + k end;
+        let n = List/length(Proc/args()!) + 1;
+        Fmt/print("%\n")(${shown})
+        "#,
+            shown
+        )
+    };
+
+    for (shown, printed) in [
+        ("again((m) => m * n, On/on(3, 1 * n))", "4"),
+        ("match held | on(b, c) => b + c + n end", "5"),
+        ("given((m) => m * n, (_) => On/on(3, 1 * n))", "4"),
+        ("closed(n + 3)", "11"),
+    ] {
+        let program = source(shown);
+        let optimized = cps_optm(&program);
+        assert!(!optimized.contains("/spin"), "{shown}:\n{optimized}");
+        assert_eq!(
+            run(&program),
+            format!("{printed}\n").into_bytes(),
+            "{shown}"
+        );
+    }
+    assert!(
+        cps_optm(&source("closed(n + 3) + spin(n)")).contains("/spin"),
+        "a computation the program asks for is in it"
+    );
+}
+
+// A function applied to a side of an equation, its body a match on the equation, is applied to what its arm reads: the side by its parameter, or by the payload its constructor stands at, whichever equation tells the side.
 #[test]
 fn an_arm_that_reads_a_side_of_its_equation_is_handed_it() {
     let source = r#"
@@ -210,11 +260,37 @@ fn an_arm_that_reads_a_side_of_its_equation_is_handed_it() {
         def through(n: Nat, m: Nat, e: Eq()(n, m), p: Eq()(m, n)) -> Nat =>
             ((x: Nat, e: Eq()(n, x), p: Eq()(x, n)) =>
                 match e | refl() => match p | refl(@z) => z end end)(m, e, p);
+        def told(n: Nat, m: Nat, k: Nat, e: Eq()(n, m), p: Eq()(m, k)) -> Nat =>
+            ((x: Nat, y: Nat, e: Eq()(n, x), p: Eq()(x, y)) => match p | refl(@z) => z end)(m, k, e, p);
         let n = List/length(Proc/args()!) + 3;
-        Fmt/print("% % %\n")(named(n, n, Eq/refl()))(pinned(n, n, Eq/refl()))(through(n, n, Eq/refl(), Eq/refl()))
+        Fmt/print("% % % %\n")(named(n, n, Eq/refl()))(pinned(n, n, Eq/refl()))(through(n, n, Eq/refl(), Eq/refl()))(told(n, n, n, Eq/refl(), Eq/refl()))
         "#;
 
-    assert_eq!(run(source), b"3 3 3\n");
+    assert_eq!(run(source), b"3 3 3 3\n");
+}
+
+// An arm that solves a variable to a term that computes reads the variable, which a run has the value of, for a hidden argument its goal gives.
+#[test]
+fn an_arm_computes_no_solution_its_goal_reads() {
+    let source = r#"
+        use /std/{Nat, Eq, Fmt, List, Proc}
+        induct Held: (Nat) -> pub Type | held(@n: Nat): (n) end
+        def slow(n: Nat, a: Nat) -> Nat => match n | 0 => a | k + 1 => slow(k, a + 1) end;
+        def again(k: Nat, n: Nat, e: Eq()(n, slow(k, 0))) -> Held(n) =>
+            match e | refl() => Held/held() end;
+        def read(@n: Nat, h: Held(n)) -> Nat => match h | held(@m) => m end;
+        let k = List/length(Proc/args()!) + 3;
+        let n = slow(k, 0);
+        Fmt/print("%\n")(read(again(k, n, Eq/refl())))
+        "#;
+    let text = anf(source).to_string();
+    let arm = text
+        .split("\nlet ")
+        .find(|declared| declared.contains("$/again(~") && declared.contains("$/Held/held("))
+        .expect("the function is in the program");
+
+    assert!(!arm.contains("/slow("), "{arm}");
+    assert_eq!(run(source), b"3\n");
 }
 
 // The termination verdict reaches the backend through `Function::droppable`: a total call with no observable effects and an unread result may be omitted even when its result is a value rather than a proof.

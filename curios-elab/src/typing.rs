@@ -2557,9 +2557,7 @@ pub enum ScrutineeCase {
 
 /// What entering an inductive arm answers ([`enter_induct_case`]).
 pub struct EnteredCase {
-    /// The case's target indices, over its payload's binders.
-    pub targets: Vec<Term>,
-    /// The type of the case's value: the family at those targets.
+    /// The type of the case's value: the family at the case's targets.
     pub type_: Term,
     /// What a type formed over the scrutinee where the match stands says in its place: the case, or the name that keeps the scrutinee's own type, where the case is at another.
     pub read_as: Term,
@@ -2649,7 +2647,6 @@ pub fn enter_induct_case(
     }
 
     Ok(EnteredCase {
-        targets,
         type_,
         read_as,
         solutions,

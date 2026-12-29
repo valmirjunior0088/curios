@@ -835,7 +835,7 @@ pub fn size(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
 }
 
 /// At how many places `part` stands in `term` as it is written, universe levels apart: one that two places share stands at both.
-fn places(term: &Term, part: &Term) -> usize {
+pub fn places(term: &Term, part: &Term) -> usize {
     fn counted(term: &Term, wanted: u64, known: &mut HashMap<usize, usize>) -> usize {
         if term.hash_up_to_universes() == wanted {
             return 1;

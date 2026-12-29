@@ -40,6 +40,15 @@ struct Parameter {
     argument: Term,
 }
 
+/// Which right sides a match is written as a function of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Moved {
+    /// A term, and no variable, which inversion solves.
+    Term,
+    /// A variable inversion does not solve, the left side holding it.
+    Variable,
+}
+
 /// The function a match on `e : Eq()(s, t)` is the body of.
 pub struct Convoy {
     /// `s`, the side the arm reads for the other.
@@ -56,7 +65,11 @@ pub struct Convoy {
 
 impl Convoy {
     /// The function `split` is written as, where it is a match on an equation whose goal names a right side no variable solves.
-    pub fn of(context: &mut Context, split: &NominalSplit) -> Result<Option<Self>, Error> {
+    pub fn of(
+        context: &mut Context,
+        split: &NominalSplit,
+        moved: Moved,
+    ) -> Result<Option<Self>, Error> {
         let equality = Global::Authored(context.syntax().equality.family.authored());
         if split.name != equality || matches!(&*split.goal, Subterm::Metavar(_)) {
             return Ok(None);
@@ -71,11 +84,11 @@ impl Convoy {
         };
         // Decided where it is read: an index solved since an arm around entered puts its value into the goal, and with it a match on a value.
         let goal = decided(&arm_spelling(context, &split.goal));
-        let Some(mut moving) = Moving::of(context, right, written_right)? else {
+        let Some(mut moving) = Moving::of(context, right, written_right, moved)? else {
             return Ok(None);
         };
         let stands = moving.stands_in(context, &goal)?;
-        let sought = moving.is_sought_in_calls(context, &goal);
+        let sought = moved == Moved::Term && moving.is_sought_in_calls(context, &goal);
         if !stands && !sought {
             return Ok(None);
         }
@@ -232,13 +245,18 @@ struct BoundAgain {
 }
 
 impl Moving {
-    /// `side`, written as `written`, as a goal is read for it: as written, as the certifier spells it, and as it reduces, each with every `match` on a value decided, as the goal is read ([`decided`]). None where it is a variable, which inversion solves.
-    fn of(context: &mut Context, side: &Term, written: &Term) -> Result<Option<Self>, Error> {
+    /// `side`, written as `written`, as a goal is read for it: as written, as the certifier spells it, and as it reduces, each with every `match` on a value decided, as the goal is read ([`decided`]). `None` where it is not what `moved` says.
+    fn of(
+        context: &mut Context,
+        side: &Term,
+        written: &Term,
+        moved: Moved,
+    ) -> Result<Option<Self>, Error> {
         let reduced = reduce_with(context, side).probed()?;
-        if iter::once(side)
+        let is_variable = iter::once(side)
             .chain(&reduced)
-            .any(|spelling| matches!(&**spelling, Subterm::Var(_)))
-        {
+            .any(|spelling| matches!(&**spelling, Subterm::Var(_)));
+        if is_variable != (moved == Moved::Variable) {
             return Ok(None);
         }
         let mut spellings = Vec::new();

@@ -4,11 +4,11 @@
 //!
 //! # The arm rule
 //!
-//! For each constructor, the arm body must inhabit the goal **at that constructor's own index targets**, not at the scrutinee's: each variable actual index stands for its target and a variable scrutinee for the constructed value ([`curios_core::goal_at`]). `Vec/nil` targets index `0` and `Vec/cons` targets `succ(n)`, so the two arms are checked against two different instances of the goal, and that is exactly what makes a dependent elimination worth having. Checking every arm at the scrutinee's indices would be both wrong and useless.
+//! For each constructor, the arm body must inhabit the goal **at that constructor's own index targets**, not at the scrutinee's: a variable scrutinee stands for the constructed value ([`curios_core::goal_at`]), and each variable index the case solves is its target there, bound as the context's specialization below binds it. `Vec/nil` targets index `0` and `Vec/cons` targets `succ(n)`, so the two arms are checked against two different instances of the goal, and that is exactly what makes a dependent elimination worth having. Checking every arm at the scrutinee's indices would be both wrong and useless.
 //!
 //! # Context specialization
 //!
-//! Reading the goal at the case's targets teaches the *goal* the case's equations, and nothing else: the ambient locals, the body's occurrences of outer variables, and the scrutinee variable itself would all stay at their unrefined types. The other half of the rule is the context's: the arm is checked in a context specialized by the most-general solution of `actual indices ~ case targets` (plus `scrutinee ~ constructed value` when the scrutinee is a variable). Definitional K — `Eq : Prop` plus proof irrelevance, recorded permanent in `documentation/design/theory/prop-is-strict-proof-irrelevant-and-definitionally-k.md` — is the license for solving those equations by first-order unification and binding each solved variable to its solution.
+//! The case's equations are the context's, and the goal is read under them as every other type is, the ambient locals' and the body's: the arm is checked in a context specialized by the most-general solution of `actual indices ~ case targets` (plus `scrutinee ~ constructed value` when the scrutinee is a variable). Definitional K — `Eq : Prop` plus proof irrelevance, recorded permanent in `documentation/design/theory/prop-is-strict-proof-irrelevant-and-definitionally-k.md` — is the license for solving those equations by first-order unification and binding each solved variable to its solution.
 //!
 //! The solution is the *shared* unifier's, [`curios_rules::solve_indices`]: the index equations solved as one problem over the arm's binders and the outer variables the scrutinee's indices name, the scrutinee's variable refined to the case's where both sides are variables, and the occurs check, read through the case equations in force, refusing a cycle (`b := b + 1` through a family parameter, or `t := node(p.0)` under an arm that refined `p.0` to `node(t)`). The elaborator calls the same function, handing it the indices as this checker reads them: it records the solution in its counterfactual refinement store, while the certifier binds each solved variable to its solution as a `let` binds a local, so the arm is checked as written and every reader reads it by value ([`bind_solutions`]). Which locals the solution re-types, and at what type, is shared as well ([`curios_rules::retyped`], which [`Certifier::bind`] applies wherever it binds over a local that stood for nothing), and so is the scrutinee's own solution ([`curios_rules::scrutinee_solution`]); the existing `mark`/`retract` bracket scopes the bindings and the re-typed entries exactly to the arm.
 //!
@@ -107,7 +107,7 @@ pub fn check_induct_arms(
     Ok(())
 }
 
-/// One arm: open the constructor's payload under fresh binders at its declared field types, specialize the context by this case's forced equations, then require the body to inhabit the goal at this constructor's index targets and at the value it constructs.
+/// One arm: open the constructor's payload under fresh binders at its declared field types, specialize the context by this case's forced equations, then require the body to inhabit the goal at the value it constructs, read under them.
 fn check_arm(
     certifier: &mut Certifier,
     at: &InductAt,

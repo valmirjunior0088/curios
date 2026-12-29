@@ -185,7 +185,7 @@ pub fn enter<'s, T>(
             scrutinee,
             goal,
             (arm, binders),
-            (&[], Indexed::default()),
+            Indexed::default(),
             entering,
             read,
         ),
@@ -201,7 +201,7 @@ pub fn enter<'s, T>(
                 scrutinee,
                 goal,
                 (arm, binders),
-                (&[], Indexed::default()),
+                Indexed::default(),
                 entering,
                 read,
             )
@@ -234,17 +234,16 @@ pub fn enter<'s, T>(
             };
 
             let standing = standing(&at.indices(), &family.indices, &variables);
-            let indexed = Indexed {
-                targets,
-                variables,
-                standing,
-            };
             at_case(
                 certifier,
                 scrutinee,
                 goal,
                 (arm, binders),
-                (&family.indices, indexed),
+                Indexed {
+                    targets,
+                    variables,
+                    standing,
+                },
                 entering,
                 read,
             )
@@ -258,7 +257,7 @@ fn at_case<'s, T>(
     scrutinee: &Term,
     goal: &Term,
     (arm, binders): (Arm<'_>, &[Free]),
-    (actual, indexed): (&[Term], Indexed),
+    indexed: Indexed,
     entering: Entering,
     read: impl FnOnce(&mut Certifier<'s>, &Term) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
@@ -295,10 +294,7 @@ fn at_case<'s, T>(
         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
         bind_solutions(certifier, &solutions, &standing, entering, case.as_ref())?;
 
-        read(
-            certifier,
-            &goal_at(goal, scrutinee, actual, &targets, &value),
-        )
+        read(certifier, &goal_at(goal, scrutinee, &value))
     });
 
     match outcome {

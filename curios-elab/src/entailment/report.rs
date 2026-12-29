@@ -9,16 +9,16 @@ use {
         read_decision, reduces_to_false, says_nothing, truth_value_of,
     },
     crate::{
-        Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
-        Reported, Stop, Stopped, Uncomputed, children, evaluated_for_reader, goal_shown, is_prop,
-        literal_carriers, locals_outside_spines, normalize, reached_by_name, read_for_a_reader,
-        read_outside_spines, reader_writes, reduce_by_name, reduce_with, synth_neutral,
-        zonk_solved_term_metas,
+        Atoms, Binders, Context, Error, HeldFrames, Integral, LINT_ALLOWANCE, Look, Monomial,
+        Opened, Polynomial, Reported, Stop, Stopped, Uncomputed, children, evaluated_for_reader,
+        goal_shown, is_prop, literal_carriers, locals_outside_spines, normalize, one_once_joined,
+        reached_by_name, read_for_a_reader, read_outside_spines, reader_writes, reduce_by_name,
+        reduce_with, synth_neutral, zonk_solved_term_metas,
     },
     curios_common::{Said, recurse},
     curios_core::{
-        Atom, Build, Carrier, Cases, Entry, Field, Free, FuncType, Global, Intrinsic, Match, Names,
-        Nat, Probe, Proj, ReduceError, Sequence, Subterm, Term,
+        Atom, Build, Carrier, Cases, Entry, Field, Free, FuncType, Global, InductType, Intrinsic,
+        Match, Names, Nat, Probe, Proj, ReduceError, Sequence, Subterm, Term,
     },
     curios_num::{Integer, Natural},
     curios_rules::{Obligation, written_congruence},
@@ -512,6 +512,23 @@ pub enum SearchOutcome {
     Exhausted,
     Unwritten,
     Rejected(Said),
+}
+
+/// Whether `stated` is an equation of a term with itself where it is read, as one is that a match has solved: what its author wrote as `(k, m)` and `(n, 3)` once the arm has the two for one, and what a match written as a function of its value is told of an index. It tells a reader as little as a bound of a term by itself does ([`says_nothing`]), and nothing of it was left unread.
+///
+/// Asked as conversion has it, `code(n)` being one with the value the call constructs, on an allowance of the report's own. One it runs out on is told.
+fn is_taken(context: &mut Context, stated: &Term) -> bool {
+    let Subterm::InductType(InductType { name, indices, .. }) = &**stated else {
+        return false;
+    };
+    let [left, right] = indices.as_slice() else {
+        return false;
+    };
+
+    *name == Global::Authored(context.syntax().equality.family.authored())
+        && context.aside(LINT_ALLOWANCE, |context| {
+            one_once_joined(context, left, right, false) == Ok(true)
+        })
 }
 
 impl Refusal {
@@ -1427,6 +1444,10 @@ impl Refusal {
             .collect::<Vec<_>>();
         // Held and not returned on, since the values are written whatever it left unanswered.
         let told = passed.into_iter().try_for_each(|(from, statement)| {
+            // It holds at every value, so it speaks of none.
+            if is_taken(context, statement.held()) {
+                return Ok(());
+            }
             if is_prop(context, statement.held())
                 .probed()?
                 .unwrap_or(false)
@@ -2605,8 +2626,8 @@ fn may_be_ruled_out(
             && entry.value.as_bool().is_none()
             && read.insert((name.depth(), name.equation()))
         {
-            let (on, is) = &entry.written;
-            arms.push((context.by_value(on), ArmSays::Is(context.by_value(is))));
+            let on = context.by_value(&entry.original);
+            arms.push((on, ArmSays::Is(context.by_value(&entry.value))));
         }
     }
     for (on, named) in context.passed_over() {

@@ -14,21 +14,24 @@
 //!
 //! **What stands is told once.** An equation that stands as it came is no step: the prover reads it off the matched value, or off the proof that states it. One a step made is in the scope of the arm's body, and is a line above it where the body reads it.
 //!
-//! **What no arm holds to its case is handed over.** What a case says of an index is read off the value matched, which the arm holds to its case. It holds a proof to none, any two being one, and to none either a value under which no equation is recorded ([`Context::records_of`]): one that names no local, as a definition gives, which computes, and a variable an arm around has solved to a constructor's value, which is that value already. So where what a case says comes to a step, a match on one is the body of a function that takes it, a variable for each index that is told, and the equation of the two ([`Handed`]).
+//! **What no arm holds to its case is handed over.** What a case says of an index is read off the value matched, which the arm holds to its case. It holds a proof to none, any two being one, and to none either a value under which no equation is recorded ([`Context::records_of`]): one that names no local, as a definition gives, which computes, so does `mk(m)` in an arm that solves `m` to `0`, and a variable an arm around has solved to a constructor's value, which is that value already. One whose parts stand for themselves is its arm at them, and is told nothing ([`Scrutinee::is_read`]). So where what a case says comes to a step, a match on one is the body of a function that takes it, a variable for each index that is told, and the equation of the two ([`Handed`]).
 //!
 //! **Written in Core, at the universe of what is equated.** As surface text a `Type` in a record's field forgets the level it stands at, and the two checkers would read two. And what is written, its text says: a function applied where it stands ends in a line that states the type of what it answers ([`stating`]), nothing names what nothing reads, and a side a step starts from is written as it computes.
 
 use {
-    super::{Front, NominalSplit, Scrutinee, SequenceSplit, absurd, names_read, open_payload},
+    super::{
+        Front, NominalSplit, Scrutinee, SequenceSplit, absurd, names_read, open_payload,
+        over_its_value,
+    },
     crate::{
-        Context, Error, Expectation, Layout, Mode, field_read, is_prop, layout, one_once_joined,
-        reduce_with, solve_case_indices, written_sort_of,
+        Context, Error, Expectation, Layout, Mode, arm_spelling, field_read, is_prop, layout,
+        one_once_joined, reduce_with, solve_case_indices, written_sort_of,
     },
     curios_common::Plicity,
     curios_core::{
         Atom, Bound, Build, Carrier, Cases, Entry, Field, Free, Global, InductArm, InductType,
         Intrinsic, Many, Match, Nat, Proj, Scope, Sort, Subterm, Telescope, Term, Two, Universes,
-        Variant,
+        Variant, goal_at,
     },
     curios_rules::{Driver, Invert, another_case, reached},
     curios_surface::{Lowered, embed},
@@ -111,10 +114,14 @@ pub struct Steps {
 ///     let answer: T = match held | same() => … end;
 ///     answer)(q.1, h, Eq/refl())
 /// ```
+///
+/// A goal over the value is stated over `held`, taken back along the equations to the type the value has ([`taken_back`]): the arms' goals are then over their cases, and the call's is the goal as it was, each by computing.
 pub struct Handed {
     parameters: Vec<(Free, Term)>,
     arguments: Vec<Term>,
     held: Scrutinee,
+    /// Whether it is a proof, any other of which a goal reads as it.
+    is_proof: bool,
 }
 
 /// What is written ahead of a match, for its arms to read what none of them says.
@@ -140,6 +147,11 @@ pub fn stating(context: &mut Context, type_: Term, value: Term) -> Term {
 }
 
 impl Equated {
+    /// Whether `name` is a variable put for an index a value is handed over with, this the equation that tells it.
+    pub fn puts(&self, name: &Free) -> bool {
+        self.sides[1].mentions_free(name)
+    }
+
     /// The equation `proof` proves, `type_` its type as it reduces, or `None` where that is none.
     pub fn proved_by(context: &Context, proof: &Term, type_: &Term) -> Option<Self> {
         let Subterm::InductType(InductType {
@@ -1068,7 +1080,7 @@ impl Steps {
         body: Body<'_>,
     ) -> Result<Term, Error> {
         match self.taken.pop_front() {
-            None => beneath(context, self.standing, expected, body),
+            None => moved(context, self.standing, 0, expected, body),
             Some(StepTaken::Solves(name, equated)) => equated.matched(
                 context,
                 &name,
@@ -1095,7 +1107,7 @@ impl Steps {
 pub type Body<'b> = Box<dyn FnOnce(&mut Context, Term) -> Result<Term, Error> + 'b>;
 
 impl Equated {
-    /// `body` in the one arm of the match on this equation, whose case solves `solved`: the arm's own variable stands for it, and is told as it.
+    /// `body` in the one arm of the match on this equation, whose case solves `solved`: the arm's own variable stands for it, and is told as it. Nobody wrote the match, so the goal is read in it as it stood, by the names its author gave it, each bound there to what it is solved to.
     fn matched(
         &self,
         context: &mut Context,
@@ -1103,6 +1115,24 @@ impl Equated {
         expected: Term,
         body: Body<'_>,
     ) -> Result<Term, Error> {
+        let split = self.resolved(context, expected.clone())?;
+        let itself = Term::free_var(solved);
+        let label = context.fresh(solved.hint());
+
+        in_its_one_arm(
+            context,
+            split,
+            label,
+            Box::new(move |context, _| {
+                context.hand(label, itself);
+
+                body(context, expected)
+            }),
+        )
+    }
+
+    /// The match on this equation at `expected`, before its arm is read.
+    fn resolved(&self, context: &mut Context, expected: Term) -> Result<NominalSplit, Error> {
         let stated = self.stated(context);
         let type_ = reduce_with(context, &stated)?;
         let scrutinee = Scrutinee {
@@ -1117,28 +1147,125 @@ impl Equated {
         };
         let goal = Lowered::hole(context.mint_metavar());
         let mode = Mode::Check(Expectation::own(expected));
-        let split = NominalSplit::resolve(context, scrutinee, &goal, &mode, false)?;
-        let payload = split.payload(context, &refl())?;
-        let label = context.fresh(solved.hint());
-        let itself = Term::free_var(solved);
-        let arm = split.arm(
-            context,
-            &refl(),
-            payload,
-            &[label],
-            false,
-            |context, expected| {
-                context.hand(label, itself);
 
-                body(context, expected)
-            },
-        )?;
-        let term = embed(&self.proof);
-
-        split
-            .rebuild(context, vec![arm], None, false, &term)
-            .map(|(matched, _)| matched)
+        NominalSplit::resolve(context, scrutinee, &goal, &mode, false)
     }
+
+    /// The same equation, its right side its left:
+    ///
+    /// ```text
+    /// ((x: C, e: Eq()(a, x)) => let answer: Eq()(x, a) = match e | refl() => Eq/refl() end; answer)(b, proof)
+    /// ```
+    fn turned(&self, context: &mut Context) -> Self {
+        let [a, b] = &self.sides;
+        let at = (&self.universes, &self.carrier);
+        let [any, held] = [(); 2].map(|()| context.fresh(None));
+        let any_term = Term::free_var(&any);
+        let held_at = Self::stating_at(context, at, [a, &any_term]);
+        let answered = Self::stating_at(context, at, [&any_term, a]);
+        let reflexive = Self::reflexive_at(context, at, a);
+        let matched = Self::matched_reflexive(
+            context,
+            Term::free_var(&held),
+            (answered.clone(), held_at.clone()),
+            reflexive,
+        );
+
+        Self {
+            proof: Term::apply(
+                Term::func(
+                    vec![(any, self.carrier.clone()), (held, held_at)],
+                    stating(context, answered, matched),
+                ),
+                [b.clone(), self.proof.clone()],
+            ),
+            universes: self.universes.clone(),
+            carrier: self.carrier.clone(),
+            sides: [b.clone(), a.clone()],
+            made: true,
+        }
+    }
+
+    /// Whether a side of it is a variable `goal` names. Left standing, its other side holds the variable, so nothing solves it.
+    fn moves(&self, context: &Context, goal: &Term) -> bool {
+        let goal = arm_spelling(context, goal);
+
+        self.sides
+            .iter()
+            .filter_map(variable)
+            .any(|name| goal.mentions_free(&name))
+    }
+
+    /// The match on this equation written as the body of a function of the variable that is a side of it, or `None` where `goal` is not moved so: it does not name the variable, or is no type with another in its place.
+    fn moving(&self, context: &mut Context, goal: &Term) -> Result<Option<NominalSplit>, Error> {
+        if !self.moves(context, goal) {
+            return Ok(None);
+        }
+        let equated = match variable(&self.sides[1]) {
+            Some(_) => self.clone(),
+            None => self.turned(context),
+        };
+        let split = equated
+            .resolved(context, goal.clone())?
+            .moving_its_variable(context)?;
+
+        Ok(split.convoy.is_some().then_some(split))
+    }
+}
+
+/// `arm`, of a match nobody wrote, its variable without a name where the arm does not read it, as an author leaves it: a report shows `refl(@_)`.
+fn named_where_read(context: &mut Context, (tag, arm): (Atom, InductArm)) -> (Atom, InductArm) {
+    if arm.body().uses(0) {
+        return (tag, arm);
+    }
+    let nobody = context.fresh(None);
+    let body = arm.open(&[&Term::free_var(&nobody)]);
+    let body = Scope::close(Many(1), &[&nobody], body);
+
+    (tag, InductArm::new(body, arm.plicities().to_vec()))
+}
+
+/// The match `split` on an equation, `body` in its one arm under `label`, the arm's own variable.
+fn in_its_one_arm(
+    context: &mut Context,
+    split: NominalSplit,
+    label: Free,
+    body: Body<'_>,
+) -> Result<Term, Error> {
+    let payload = split.payload(context, &refl())?;
+    let arm = split.arm(context, &refl(), payload, &[label], false, body)?;
+    let arm = named_where_read(context, arm);
+    let term = embed(&split.stands);
+
+    split
+        .rebuild(context, vec![arm], None, false, &term)
+        .map(|(matched, _)| matched)
+}
+
+/// `body` beneath a match on each equation of `standing`, from the one at `place`, that moves its goal: `h: P(g(n))` answers `P(n)` where the case says that `n` is `g(n)`, which solves nothing. The case is held to what it is all the while, so each equation is moved along once.
+fn moved(
+    context: &mut Context,
+    standing: Vec<Equated>,
+    place: usize,
+    expected: Term,
+    body: Body<'_>,
+) -> Result<Term, Error> {
+    for place in place..standing.len() {
+        if let Some(split) = standing[place].moving(context, &expected)? {
+            let label = context.fresh(None);
+
+            return in_its_one_arm(
+                context,
+                split,
+                label,
+                Box::new(move |context, expected| {
+                    moved(context, standing, place + 1, expected, body)
+                }),
+            );
+        }
+    }
+
+    beneath(context, standing, expected, body)
 }
 
 impl RecordOpened {
@@ -1274,20 +1401,28 @@ impl WrittenAhead {
                     parameters,
                     arguments,
                     held,
+                    is_proof,
                 } = *handed;
-                let written = context.with_frame(|context| {
+                let [over_value, value] = over_its_value(context, &expected, &scrutinee.term);
+                let body = context.with_frame(|context| {
                     for ((name, type_), argument) in parameters.iter().zip(&arguments) {
                         context.assume(name, type_);
                         context.hand(*name, argument.clone());
                     }
+                    let goal = match !is_proof && over_value.mentions_term(&value) {
+                        true => {
+                            let back = taken_back(context, &parameters, &held, &scrutinee.type_)?;
 
-                    matched(context, held, expected.clone())
+                            goal_at(&over_value, &value, &back)
+                        }
+                        false => expected,
+                    };
+                    let written = matched(context, held, goal.clone())?;
+
+                    Ok::<_, Error>(stating(context, goal, written))
                 })?;
 
-                Ok(Term::apply(
-                    Term::func(parameters, stating(context, expected, written)),
-                    arguments,
-                ))
+                Ok(Term::apply(Term::func(parameters, body), arguments))
             }
         }
     }
@@ -1331,6 +1466,36 @@ fn beneath(
     })
 }
 
+/// `held`, what a function of `parameters` matches on, at `type_`, the type of what it is applied to: a match on each equation that is told solves the variable the type of `held` names.
+///
+/// ```text
+/// ((s: Code, held: On(s), e: Eq()(code(h(2)), s)) => match e | refl() => held end)(s, held, e)
+/// ```
+///
+/// **A function, applied where it stands.** The goal it is put in is typed again in each arm, `on(b, w)` for `held`, where nothing in the match on `e` makes `b` the `h(2)` its type is read at. So its body is typed over variables, once, and an arm changes what it is applied to.
+fn taken_back(
+    context: &mut Context,
+    parameters: &[(Free, Term)],
+    held: &Scrutinee,
+    type_: &Term,
+) -> Result<Term, Error> {
+    let itself = held.term.clone();
+    let back = Steps::of(context, held.told.clone(), false)?.around(
+        context,
+        type_.clone(),
+        Box::new(move |_, _| Ok(itself)),
+    )?;
+    let body = stating(context, type_.clone(), back);
+
+    Ok(Term::apply(
+        Term::func(parameters.to_vec(), body),
+        parameters
+            .iter()
+            .map(|(name, _)| Term::free_var(name))
+            .collect::<Vec<_>>(),
+    ))
+}
+
 /// Which of a family's indices a value handed to a function is told the equations of.
 enum Told {
     /// Each by itself, in their order: there may be none.
@@ -1339,8 +1504,15 @@ enum Told {
     Whole,
 }
 
-/// The indices of `family` the certifier leaves standing against those of a case whose arm takes a step of what they say.
-fn said_past_the_certifier(context: &mut Context, family: &InductType) -> Result<Told, Error> {
+/// The indices of `family` the certifier leaves standing against those of a case whose arm takes a step of what they say, or whose `goal` one of them moves ([`Equated::moves`]). None where every such arm holds `value`, what is matched and no proof, to its case, and reads them off it.
+///
+/// **Each case is asked for itself.** Whether an arm records the equation of the value and the case is read once the case's own variables are solved: `mk(m)` names a local, and names none in the arm that solves `m` to `0` ([`Context::records_of`]).
+fn said_past_the_certifier(
+    context: &mut Context,
+    family: &InductType,
+    value: Option<&Term>,
+    goal: Option<&Term>,
+) -> Result<Told, Error> {
     let declaration = context
         .induct_decl(&family.name)
         .expect("a type the scope holds is of a declared family");
@@ -1357,16 +1529,18 @@ fn said_past_the_certifier(context: &mut Context, family: &InductType) -> Result
         .collect::<Result<Vec<_>, _>>()?;
     let entries = entries(context, telescope.clone());
 
-    let mut said = BTreeSet::new();
+    let (mut said, mut said_whole, mut held_in_all) = (BTreeSet::new(), false, true);
     for payload in cases {
-        let of_case = context.with_frame(|context| {
+        let (of_case, held) = context.with_frame(|context| {
             let (labels, targets) = open_payload(context, payload);
             let solution =
                 solve_case_indices(context, &telescope, &family.indices, &targets, &labels)?;
             let Invert::Solved(variables) = solution else {
-                return Ok::<_, Error>(Told::Each(BTreeSet::new()));
+                return Ok::<_, Error>((Told::Each(BTreeSet::new()), true));
             };
             context.refine_solved(&variables);
+            let held =
+                value.is_some_and(|value| context.records_of(&context.certifier_spelling(value)));
 
             let mut standing = Vec::new();
             for (place, (index, target)) in family.indices.iter().zip(&targets).enumerate() {
@@ -1408,29 +1582,41 @@ fn said_past_the_certifier(context: &mut Context, family: &InductType) -> Result
                 }
             }
 
-            Ok(
-                match Steps::of(context, equations, false)?.taken.is_empty() {
-                    true => Told::Each(BTreeSet::new()),
-                    false if whole => Told::Whole,
-                    false => Told::Each(told),
-                },
-            )
+            let steps = Steps::of(context, equations, false)?;
+            let is_moved = goal.is_some_and(|goal| {
+                steps
+                    .standing
+                    .iter()
+                    .any(|equated| equated.moves(context, goal))
+            });
+
+            Ok(match steps.taken.is_empty() && !is_moved {
+                true => (Told::Each(BTreeSet::new()), true),
+                false if whole => (Told::Whole, held),
+                false => (Told::Each(told), held),
+            })
         })?;
+        held_in_all &= held;
         match of_case {
             Told::Each(places) => said.extend(places),
-            Told::Whole => return Ok(Told::Whole),
+            Told::Whole => said_whole = true,
         }
     }
 
-    Ok(Told::Each(said))
+    Ok(match (held_in_all, said_whole) {
+        (true, _) => Told::Each(BTreeSet::new()),
+        (false, true) => Told::Whole,
+        (false, false) => Told::Each(said),
+    })
 }
 
 impl Scrutinee {
-    /// What is written ahead of the match on this scrutinee, or `None` where its arms are told all there is. `closes` says that the match has no arm.
+    /// What is written ahead of the match on this scrutinee, or `None` where its arms are told all there is. `closes` says that the match has no arm, and `goal` is the type expected of it, where one is.
     pub fn ahead(
         &self,
         context: &mut Context,
         closes: bool,
+        goal: Option<&Term>,
     ) -> Result<Option<WrittenAhead>, Error> {
         let steps = Steps::ahead_of(context, &self.stands, &self.type_, closes)?;
         if !steps.is_empty() {
@@ -1438,12 +1624,12 @@ impl Scrutinee {
         }
 
         Ok(self
-            .handed(context)?
+            .handed(context, goal)?
             .map(|handed| WrittenAhead::Handed(Box::new(handed))))
     }
 
-    /// The function a match on this scrutinee is the body of, where no arm holds it to its case and what a case says of its indices comes to a step. An equation is none: what it says is taken apart ahead of its match.
-    fn handed(&self, context: &mut Context) -> Result<Option<Handed>, Error> {
+    /// The function a match on this scrutinee is the body of, where no arm holds it to its case and what a case says of its indices comes to a step, or moves the goal. An equation is none: what it says is taken apart ahead of its match.
+    fn handed(&self, context: &mut Context, goal: Option<&Term>) -> Result<Option<Handed>, Error> {
         let Subterm::InductType(family) = &*self.type_ else {
             return Ok(None);
         };
@@ -1458,12 +1644,12 @@ impl Scrutinee {
         if context.closed_representation(&family.name, representation) {
             return Ok(None);
         }
-        let held_to_its_case = context.records_of(&context.certifier_spelling(&self.stands))
-            && !is_prop(context, &self.type_)?;
-        if held_to_its_case {
+        let is_proof = is_prop(context, &self.type_)?;
+        if !is_proof && (self.is_held_in_every_case(context, family) || self.is_read(context)?) {
             return Ok(None);
         }
-        let told = said_past_the_certifier(context, family)?;
+        let value = (!is_proof).then_some(&self.stands);
+        let told = said_past_the_certifier(context, family, value, goal)?;
         if let Told::Each(places) = &told
             && places.is_empty()
         {
@@ -1552,7 +1738,24 @@ impl Scrutinee {
                 kept: None,
                 told: equations.into_iter().map(|(_, equated)| equated).collect(),
             },
+            is_proof,
         }))
+    }
+
+    /// Whether every arm of the match holds the value to its case, whatever the case solves: a value the recording rule reads as one ([`Context::records_of`]) by a local that no index of `family`, its type, names.
+    fn is_held_in_every_case(&self, context: &Context, family: &InductType) -> bool {
+        let value = context.certifier_spelling(&self.stands);
+        let indices = family
+            .indices
+            .iter()
+            .map(|index| context.certifier_spelling(index))
+            .collect::<Vec<_>>();
+
+        context.records_of(&value)
+            && value
+                .mentions()
+                .locals()
+                .any(|local| !indices.iter().any(|index| index.mentions_free(local)))
     }
 
     /// The scrutinee as it is read where steps ahead of its match have solved what its type names.

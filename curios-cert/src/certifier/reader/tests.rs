@@ -113,7 +113,7 @@ fn a_case_stands_for_its_value_within_its_arm() {
     });
 }
 
-/// An arm is entered as it is checked: the payload under the reader's binders, the goal read at the case's targets and value, the index the case forces solved and the scrutinee standing for the value. An arm whose indices clash is none, and nothing in it is read.
+/// An arm is entered as it is checked: the payload under the reader's binders, the goal as it is written, the index the case forces solved and the scrutinee standing for the value. An arm whose indices clash is none, and nothing in it is read.
 #[test]
 fn a_reader_enters_an_arm_as_it_is_checked() {
     let mut certifier = certifier();
@@ -142,11 +142,7 @@ fn a_reader_enters_an_arm_as_it_is_checked() {
             false,
             |reader, goal| (goal.clone(), reader.head(&b), reader.head(&subject)),
         );
-        let goal = term(&fill!(
-            "#{node = InductType} /Ix()(#Nat(Succ(1, ${q})))",
-            q = named(&q, "q")
-        ));
-        assert_eq!(read, Ok(Some((goal, Ok(successor), Ok(value)))));
+        assert_eq!(read, Ok(Some((at_b.clone(), Ok(successor), Ok(value)))));
 
         let read = reader.arm(
             &five,

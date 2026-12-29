@@ -12,6 +12,7 @@ use {
     curios_cert::Reader,
     curios_common::{Plicity, recurse},
     curios_core::Build,
+    std::slice,
 };
 
 impl Eraser<'_> {
@@ -151,7 +152,7 @@ impl Eraser<'_> {
     ///
     /// **An arm of the body may solve a parameter, as none solves what a definition names.** `match e | refl() => Nat end` at `e: Eq()(Type, g(n))`, whose goal is `g(n)`, is `((X, e') => match e' | refl() => Nat end)(g(n), e)`, and its arm answers a type because the case makes `X` be `Type`. Defined as `g(n)`, `X` is solved by no case, and the arm is walked for a value it does not hold.
     ///
-    /// The one argument not computed is the side a function carrying a value along an equation is applied to ([`Func::kept_side`](curios_core::Func::kept_side)): elaboration writes that function for a match whose goal names the side, and nothing the function answers reads it, whoever wrote it.
+    /// The arguments not computed are those a parameter stands for in types alone ([`sides_in_types_alone`]): the side a function carrying a value along an equation is applied to, and each index a value is handed over with. Elaboration writes such a function for a match, and nothing it answers reads them, whoever wrote it.
     fn erase_redex(
         &mut self,
         context: &mut Reader,
@@ -160,7 +161,7 @@ impl Eraser<'_> {
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
         let equality = curios_core::Global::Authored(self.syntax.equality.family.authored());
-        let carries = func.kept_side(&equality, || context.fresh(None)).is_some();
+        let uncomputed = sides_in_types_alone(func, &equality, || context.fresh(None));
 
         context.scoped(|context| {
             // The domains an argument is erased at, over the arguments, beside those a parameter is assumed at, over the parameters.
@@ -176,7 +177,7 @@ impl Eraser<'_> {
                     .entry()
                     .expect("a lambda applied in full has an entry for each argument");
                 // Left unbound, never bound to a stand-in: a read this missed stops the compiler rather than answering a value the program did not compute.
-                let atom = match carries && position == 0 {
+                let atom = match uncomputed.contains(&position) {
                     true => None,
                     false => {
                         let operand = self.in_hidden(mark != Plicity::Explicit, |eraser| {
@@ -309,4 +310,93 @@ pub fn function_type(
             _ => None,
         },
     )
+}
+
+/// The places of the parameters whose arguments no run computes: each `x` that a later parameter proves to be another term, `e: equality(s, x)`, alone or in a tuple of such, where `func` is a match on a parameter of its own and no arm of it names `x`. `equality` is the family of equations and `fresh` a binder nothing names.
+///
+/// ```text
+/// (x: Code, held: On(x), e: equality(s, x)) => let answer: T = match held | on(b) => … end; answer
+/// ```
+///
+/// Elaboration writes a match as such a function: on an equation whose goal names its side ([`Func::kept_side`](curios_core::Func::kept_side)), and on a value whose arms are to be told its indices. What it puts for them stands in types alone, the later parameters', the goal's and the one the answer is stated at. A match on a proof reads its payload off the instance it states, so it names what that does: an equation's is its left side, the first of the two that gives it, `z` in `match e | refl(@z) => …`.
+fn sides_in_types_alone(
+    func: &curios_core::Func,
+    equality: &curios_core::Global,
+    mut fresh: impl FnMut() -> curios_core::Free,
+) -> Vec<usize> {
+    let mut telescope = func.telescope.cursor();
+    let (mut parameters, mut sides) = (Vec::new(), Vec::new());
+    while let Some(entry) = telescope.entry() {
+        if let curios_core::Subterm::InductType(curios_core::InductType { name, indices, .. }) =
+            &*entry.domain
+            && name == equality
+            && let [left, right] = indices.as_slice()
+        {
+            let put = match &**right {
+                curios_core::Subterm::Tuple(tuple) => tuple.fields.as_slice(),
+                _ => slice::from_ref(right),
+            };
+            sides.extend(
+                put.iter()
+                    .filter(|side| {
+                        matches!(&***side, curios_core::Subterm::Var(var)
+                if var.as_free().is_some_and(|name| !left.mentions_free(name)))
+                    })
+                    .cloned(),
+            );
+        }
+        let parameter = curios_core::Term::free_var(&fresh());
+        telescope.advance(parameter.clone());
+        parameters.push(parameter);
+    }
+    let Some(body) = telescope.body() else {
+        return Vec::new();
+    };
+    let answer = match &*body {
+        curios_core::Subterm::Let(block)
+            if let [binding] = block.bindings()
+                && *block.tail().open(&[&curios_core::Term::prop()])
+                    == *curios_core::Term::prop() =>
+        {
+            binding.value()
+        }
+        _ => &body,
+    };
+    let curios_core::Subterm::Match(curios_core::Match {
+        head,
+        cases:
+            curios_core::Cases::Induct {
+                cases,
+                default,
+                stated,
+                ..
+            },
+        ..
+    }) = &**answer
+    else {
+        return Vec::new();
+    };
+    if !parameters.contains(head) {
+        return Vec::new();
+    }
+    let is_named = |side: &curios_core::Term| {
+        let names = |term: &curios_core::Term| term.mentions_term(side);
+
+        head == side
+            || cases.iter().any(|(_, arm)| names(arm.body().body()))
+            || default.as_ref().is_some_and(names)
+            || stated.as_ref().is_some_and(|stated| match &**stated {
+                curios_core::Subterm::InductType(instance) if instance.name == *equality => {
+                    instance.indices.first().is_some_and(names)
+                }
+                _ => names(stated),
+            })
+    };
+
+    parameters
+        .iter()
+        .enumerate()
+        .filter(|(_, parameter)| sides.contains(parameter) && !is_named(parameter))
+        .map(|(place, _)| place)
+        .collect()
 }

@@ -224,7 +224,7 @@ pub struct Struct<T = Term> {
 
 /// The unified eliminator: every match form shares a scrutinee and a goal and differs only in its [`Cases`] payload.
 ///
-/// The **goal** is what the arms inhabit: the expected type as it stood in the enclosing context, stated once there and inhabited by each arm under that case's specialization — the scrutinee standing for the case's value and each variable index for the case's target ([`goal_at`]). A hypothesis whose type mentions the scrutinee therefore follows it into each arm with no convoy. Elaboration takes the goal from the expected type in a checked position, and in an inferred one from a fresh metavariable the arms solve, so no match states a result beyond the goal's own spelling. A variable scrutinee is substituted for. Over an expression — written so, or reached by substitution, a `let` value into its tail or an argument into a body — the goal's syntactic occurrences of that expression stand for the case instead: the with-abstraction reading, a fixed operation on the spelling rather than a case equation the reducer may or may not meet, with an occurrence the spelling does not show left to the arm's case equation (see `documentation/design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md`).
+/// The **goal** is what the arms inhabit: the expected type as it stood in the enclosing context, stated once there and inhabited by each arm under that case's specialization — the scrutinee standing for the case's value ([`goal_at`]), read under what the case solves of its indices. A hypothesis whose type mentions the scrutinee therefore follows it into each arm with no convoy. Elaboration takes the goal from the expected type in a checked position, and in an inferred one from a fresh metavariable the arms solve, so no match states a result beyond the goal's own spelling. A variable scrutinee is substituted for. Over an expression — written so, or reached by substitution, a `let` value into its tail or an argument into a body — the goal's syntactic occurrences of that expression stand for the case instead: the with-abstraction reading, a fixed operation on the spelling rather than a case equation the reducer may or may not meet, with an occurrence the spelling does not show left to the arm's case equation (see `documentation/design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Match<T: Shaped = Term> {
@@ -233,54 +233,14 @@ pub struct Match<T: Shaped = Term> {
     pub cases: Cases<T>,
 }
 
-/// What one case substitutes in a goal: each *variable* actual index for its target, and a variable scrutinee for the case's value. A repeated index variable takes its first target, exactly as an abstraction label binds it once; an expression index or scrutinee has nothing to substitute and is absent. It states the goal and nothing else: the locals an arm re-types are the ones its case's whole solution reaches, which both checkers compute with `curios_rules::retyped` — this set is narrower, and holds even for a case whose index equations clash, where the solution is empty.
-pub fn case_substitution<'a>(
-    head: &'a Term,
-    actual_indices: &'a [Term],
-    case_indices: &'a [Term],
-    case_value: &'a Term,
-) -> Vec<(&'a Free, &'a Term)> {
-    let mut substitution: Vec<(&Free, &Term)> = Vec::new();
-    for (actual, target) in actual_indices.iter().zip(case_indices) {
-        if let Subterm::Var(var) = &**actual
-            && let Some(name) = var.as_free()
-            && !substitution.iter().any(|(bound, _)| *bound == name)
-        {
-            substitution.push((name, target));
+/// The goal of a match on `head` at one case: the scrutinee standing for the case's value. A variable scrutinee is closed over and opened at the value, which a hole of the goal is then read at too ([`Term::substitute`] leaves it standing there); an expression scrutinee has its syntactic occurrences in the goal replaced by the value, which is what a substitution into the variable form leaves behind and what with-abstraction reads. What the case solves of the scrutinee's indices is in force where the arm is typed, and the goal is read under it as every other type is.
+pub fn goal_at(goal: &Term, head: &Term, case_value: &Term) -> Term {
+    match &**head {
+        Subterm::Var(var) if let Some(name) = var.as_free() => {
+            Scope::close(One, &[name], goal.clone()).open(&[case_value])
         }
-    }
-    if let Subterm::Var(var) = &**head
-        && let Some(name) = var.as_free()
-        && !substitution.iter().any(|(bound, _)| *bound == name)
-    {
-        substitution.push((name, case_value));
-    }
-    substitution
-}
-
-/// The goal of a match on `head` at one case: the scrutinee standing for the case's value and each variable actual index for its target. A variable scrutinee is substituted for; an expression scrutinee has its syntactic occurrences in the goal replaced by the value, which is what a substitution into the variable form leaves behind and what with-abstraction reads. A repeated index variable takes its first target, exactly as an abstraction label binds it once; a non-variable index has nothing to substitute and the goal keeps its spelling there.
-pub fn goal_at(
-    goal: &Term,
-    head: &Term,
-    actual_indices: &[Term],
-    case_indices: &[Term],
-    case_value: &Term,
-) -> Term {
-    let substitution = case_substitution(head, actual_indices, case_indices, case_value);
-    let binders = substitution
-        .iter()
-        .map(|(name, _)| *name)
-        .collect::<Vec<_>>();
-    let values = substitution
-        .iter()
-        .map(|(_, value)| *value)
-        .collect::<Vec<_>>();
-    let goal = match &**head {
-        Subterm::Var(var) if var.as_free().is_some() => goal.clone(),
         _ => goal.replace_term(head, case_value),
-    };
-
-    Scope::close(Many(binders.len()), &binders, goal).open(&values)
+    }
 }
 
 /// One enumerated arm of a [`Cases::Induct`]: the arm body closed over its payload binders, plus a plicity vector paralleling those binders one mark per slot. `plicities.len()` equals `body.arity()`. Before elaboration the marks are the written constructor-pattern plicities; after elaboration they are the constructor's canonical payload plicities. Reduction, erasure and conversion open the body positionally and never read the marks; the certifier holds them to the payload's where it types the arm. Kept beside the body (rather than in a second map) and sealed at the crate boundary behind [`InductArm::new`], so the two can never drift apart.

@@ -716,6 +716,41 @@ def fall(g: (Nat) -> Held, c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, 
         &answer,
         "fall(g, c, x, hx, x, hx, Eq/refl(), n, p)",
     );
+    moved(
+        &format!(
+            "{HELD}{}",
+            r#"
+induct Never: pub Type end
+induct Loop: (Nat) -> pub Prop | loop(@n: Nat, f: (Never) -> Loop(n)): (n) end
+def fall(g: (Nat) -> Held, c: (q: Prop, q, r: Prop, r) -> Eq()(q, r), x: Nat, hx: it(g(x)), y: Nat, hy: it(g(y)), s: Eq()(x, y), n: Nat, h: Loop(n)) -> True =>
+    match h | loop(f) => match g(x) | held(q) => match c(q, hx, (Never) -> Loop(n), f) | refl() =>
+        let r: it(g(x)) = f;
+        match g(y) | held(w) => match c(w, hy, ({}) -> Loop(n), (_) => h) | refl() => match s | refl() =>
+            True/qed() end end end end end end;
+"#
+        ),
+        &answer,
+        "fall(g, c, x, hx, x, hx, Eq/refl(), n, r(()))",
+    );
+    moved(
+        &format!(
+            "{HELD}{}",
+            r#"
+def fall(g: (Nat) -> Held, c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, hx: it(g(x)), y: Nat, hy: it(g(y)), s: Eq()(x, y), n: Nat, h: Deep(n)) -> True =>
+    match g(x) | held(q) => match c(q, hx, n) | refl() =>
+        let r: it(g(x)) = h;
+        match g(y) | held(w) => match c(w, hy, n + 1) | refl() => match s | refl() =>
+            True/qed() end end end end end;
+def lower(g: (Nat) -> Held, c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, hx: it(g(x)), y: Nat, hy: it(g(y)), s: Eq()(x, y), n: Nat, h: Deep(n + 1)) -> True =>
+    match h | succ(p) => fall(g, c, x, hx, y, hy, s, n, p) end;
+"#
+        ),
+        &[
+            ("h: Deep(n)) -> True", "h: Deep(n)) -> False"),
+            ("h: Deep(n + 1)) -> True", "h: Deep(n + 1)) -> False"),
+        ],
+        "lower(g, c, x, hx, x, hx, Eq/refl(), n, r)",
+    );
 }
 
 /// A match on a second name of a proof moves the proof to no other instance: `hx` is `h` by an equation, and what `hx` is taken as in an arm is told of `hx` alone. The control hands on `hx` itself, which is a proof of what is asked.

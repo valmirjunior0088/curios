@@ -430,9 +430,9 @@ fn refining(target: &str, assumed: &str, body: &str) -> String {
     fill!(REFINING, target, assumed, body)
 }
 
-/// The one gate that reads a published level and could admit a term — an index refinement the published sort makes `fits_its_variable` keep — reaches no closed term: the arm is behind a hypothesis the sort the variable is assumed at leaves uninhabited, and the arm's goal, which the publication cannot move, is the case's own target.
+/// An index refinement is kept, and an arm's goal stated at the target, only where the target's sort is below the variable's, read off the target as it is written and off what its declaration published alike. `Type 3` inhabits `Type 4` and `0` does not, and neither inhabits an `X` the goal keeps.
 #[test]
-fn a_kept_index_refinement_above_the_variables_sort_reaches_no_closed_term() {
+fn a_goal_is_stated_at_a_target_only_where_the_variables_sort_holds_it() {
     let honest = chained_sort_declarations(
         "#{level = 4} Type",
         "#{level = 5} Type",
@@ -441,52 +441,39 @@ fn a_kept_index_refinement_above_the_variables_sort_reaches_no_closed_term() {
     );
     let record = walked(&honest).certification().clone();
     let scope = AlreadyJudged::with(&honest, &record);
-    let verdicts = |text: &str| text_refusals_over(text, &scope.globals());
 
-    // The arm's body is typed, so what the goal is decides: a body the refined goal does not admit is refused.
-    let bogus = verdicts(&refining("/L", "Type", "0"));
-    assert!(!bogus.is_empty(), "the arm's body is typed: {bogus:?}");
-
-    // The refinement is kept: `Type 3` inhabits the refined goal.
-    assert_eq!(
-        verdicts(&refining("/L", "Type", "#{level = 3} Type")),
-        Vec::new(),
-        "the arm is admitted",
-    );
-
-    // What the publication cannot move: the arm's goal is the case's target at every sort the variable is assumed at, since `goal_at` reads the goal at the targets and reads no sort. `Type 3` inhabits `Type 4` and `0` does not, whether the rule holds the target's sort below the variable's (`Type 5`) or not (`Type 0`, `Type 1`).
-    for assumed in ["Type", "#{level = 1} Type", "#{level = 5} Type"] {
+    for (target, globals) in [("/L", Some(scope.globals())), ("#{level = 4} Type", None)] {
+        let verdicts = |assumed: &str, body: &str| {
+            let text = refining(target, assumed, body);
+            match &globals {
+                Some(globals) => text_refusals_over(&text, globals),
+                None => text_refusals(&text),
+            }
+        };
+        for assumed in ["Type", "#{level = 1} Type"] {
+            for body in ["#{level = 3} Type", "0"] {
+                assert!(
+                    refuses(&verdicts(assumed, body), Some("f"), |error| matches!(
+                        error,
+                        Error::Mismatch { .. }
+                    )),
+                    "`{body}` at `{target}`, the variable assumed at {assumed}",
+                );
+            }
+        }
         assert_eq!(
-            text_refusals(&refining("#{level = 4} Type", assumed, "#{level = 3} Type")),
+            verdicts("#{level = 5} Type", "#{level = 3} Type"),
             Vec::new(),
-            "the goal is the target with the variable assumed at {assumed}",
+            "the goal is `{target}`",
         );
         assert!(
-            !text_refusals(&refining("#{level = 4} Type", assumed, "0")).is_empty(),
-            "and a body the target does not admit is refused at {assumed}",
+            refuses(&verdicts("#{level = 5} Type", "0"), Some("f"), |error| {
+                matches!(error, Error::Mismatch { .. })
+            }),
+            "a body `{target}` does not admit is refused",
         );
     }
-
-    // The refusal that stops the route: the arm is reachable only through a value of the family at the target, and the target does not inhabit the sort the variable is assumed at, which `subsumes` decides off the declared type and not off any publication.
-    let applied = text_refusals(&fill!(
-        "${refined}${APPLYING}",
-        refined = refining("#{level = 4} Type", "Type", "#{level = 3} Type"),
-        APPLYING
-    ));
-    assert!(
-        applied
-            .iter()
-            .any(|verdict| verdict.name == Some(global("g"))
-                && matches!(verdict.error, Error::Mismatch { .. })),
-        "nothing closed reaches the arm: {applied:?}",
-    );
 }
-
-/// `g : Type 4 = f(Type 4, Big/big())`, beside [`REFINING`]'s family and function: the one call the arm is reachable through.
-const APPLYING: &str = r#"
-def /g: #{level = 4} Type =
-    /f(#{level = 4} Type, #{node = Variant} /Big/big());
-"#;
 
 /// `induct Levelled.{u} : Type.{u + 1} | mk(x: Type.{u}) end`, whose entry carries `${variance}`: a payload's type mentions the level, so the walk computes it invariant.
 const LEVELLED: &str = r#"

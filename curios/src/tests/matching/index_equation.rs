@@ -354,7 +354,7 @@ fn a_value_is_matched_again_at_an_index_its_constructor_computes() {
         let source = |claim: &str| {
             fill!(
                 r#"
-                use /std/{Nat, Eq, List}
+                use /std/{Io, Nat, Eq, List}
                 induct Code: pub Type | code(a: ${payload}) end
                 induct On: (Code) -> pub Type | on(b: ${payload}): (Code/code(b)) end
                 pub def f(${given}x: On(Code/code(${at}))) -> Nat =>
@@ -376,6 +376,279 @@ fn a_value_is_matched_again_at_an_index_its_constructor_computes() {
             assert_eq!(typecheck(&source(claim)), Ok(()), "{claim}");
         }
         let refusal = error(&source("Eq()(1, 2)"));
+        assert!(refusal.starts_with("type mismatch"), "{refusal}");
+    }
+}
+
+/// Two families with a payload their index states and one it does not, of one constructor and of two.
+const STATED_IN_PART: &str = r#"
+    use /std/{Io, Nat, Eq}
+    induct Code: pub Type | code(a: Nat) end
+    induct On: (Code) -> pub Type | on(b: Nat, w: Nat): (Code/code(b)) end
+    induct Two: (Code) -> pub Type
+    | one(b: Nat, w: Nat): (Code/code(b))
+    | two(c: Nat): (Code/code(c))
+    end
+"#;
+
+/// What an arm learns of a value is kept where the value is matched again: the parts no index states, that it is of no other case, and, in an arm of another case that its author writes, what that case's index says.
+#[test]
+fn a_value_matched_again_is_the_case_it_is_known_at() {
+    let again = |arms: &str| {
+        format!(
+            "{STATED_IN_PART}
+            pub def f(n: Nat, x: Two(Code/code(n))) -> Nat =>
+                match x | two(_) => 0 | one(_, u) => match x {arms} end end;
+            Io/pure(())"
+        )
+    };
+    for arms in [
+        "| one(_, w) => let _: Eq()(u, w) = Eq/refl(); w",
+        "| one(_, w) => w | two(c) => let _: Eq()(c, n) = Eq/refl(); c",
+    ] {
+        assert_eq!(typecheck(&again(arms)), Ok(()), "{arms}");
+    }
+    let refusal = error(&again("| one(b, _) => let _: Eq()(u, b) = Eq/refl(); b"));
+    assert!(refusal.starts_with("type mismatch"), "{refusal}");
+}
+
+/// What the two tests below match over: a recursion no checker unfolds, one shown to end, and a pair an arm of a match on `m` reads a number in.
+const LED_BACK: &str = r#"
+    use /std/{Io, Nat, Eq}
+    induct Wrap: pub Type | wrap(n: Nat) end
+    pub def unwrap(w: Wrap) -> Nat => match w | wrap(n) => n end;
+    pub def spin(n: Nat) -> Nat => match n | 0 => spin(1) | k + 1 => spin(k) end;
+    pub def test(n: Nat) -> Nat => match n | 0 => 5 | k + 1 => k end;
+    pub def pred(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+    pub def pick(m: Nat, n: Nat) -> {Nat, Nat} =>
+        match m | 0 => (pred(n), 0) | _ => (0, 0) end;
+"#;
+
+/// A proof matched on is checked where its author wrote it and nowhere else, however many steps its equation comes to. The first solves `b` to a term that is read back to `b` by what the arm around says of the call, so `Eq/refl()` written again past it would be checked of what `b` came to, and prove nothing. The call names no local in the first program, is one an arm around opened in the second, and in the third the way back shows only once `hidden` is computed. What the second equation says is known in each, and nothing else.
+#[test]
+fn a_proof_matched_is_checked_where_it_was_written() {
+    let closed = |side: &str, claim: &str| {
+        format!(
+            "{LED_BACK}
+            pub def hidden(m: Nat) -> {{Nat, Nat}} =>
+                match m | 0 => (pred(spin(3)), 0) | _ => (0, 0) end;
+            pub def f(
+                m: Nat,
+                e: (b: Nat, p: Eq()(spin(3), b + 1)) -> Eq()(({side}, 0), (b, m)),
+            ) -> Nat =>
+                match spin(3)
+                | 0 => 0
+                | b + 1 => match e(b, Eq/refl()) | refl() => {claim} 0 end
+                end;
+            Io/pure(())"
+        )
+    };
+    let opened = |claim: &str| {
+        format!(
+            "{LED_BACK}
+            pub def f(
+                g: (Nat) -> Wrap,
+                y: Nat,
+                m: Nat,
+                e: (x: Nat, b: Nat, p: Eq()(test(x), b + 1)) -> Eq()((pick(m, test(x)).0, 0), (b, m)),
+            ) -> Nat =>
+                match g(y)
+                | wrap(x) =>
+                    match test(unwrap(g(y)))
+                    | 0 => 0
+                    | b + 1 => match e(x, b, Eq/refl()) | refl() => {claim} 0 end
+                    end
+                end;
+            Io/pure(())"
+        )
+    };
+    let says = |number: usize| format!("let _: Eq()(m, {number}) = Eq/refl();");
+
+    assert_eq!(typecheck(&closed("hidden(m).0", "")), Ok(()));
+    let named_by_nobody = |claim: &str| closed("pick(m, spin(3)).0", claim);
+    for program in [&named_by_nobody as &dyn Fn(&str) -> String, &opened] {
+        assert_eq!(typecheck(&program(&says(0))), Ok(()));
+        let refusal = error(&program(&says(1)));
+        assert!(refusal.starts_with("type mismatch"), "{refusal}");
+    }
+}
+
+/// An arm keeps what it says of a call where the number it named comes to be read through the call: `test(x)` is `b + 1`, `b` is solved to a term that reads `test(z)` in an arm of its own, and then `x` to `z`. So it is where the call names no local, and is one from the start. Neither says that the call is `b`.
+#[test]
+fn an_arm_keeps_what_it_says_of_a_call_its_number_is_read_through() {
+    let later = |claimed: &str| {
+        format!(
+            "{LED_BACK}
+            pub def f(m: Nat, x: Nat, z: Nat, e: (b: Nat) -> Eq()(pick(m, test(z)).0, b), k: Eq()(x, z)) -> Nat =>
+                match test(x)
+                | 0 => 0
+                | b + 1 => match e(b) | refl() => match k | refl() =>
+                    let _: Eq()(test(z), {claimed}) = Eq/refl();
+                    0
+                end end
+                end;
+            Io/pure(())"
+        )
+    };
+    let closed = |claimed: &str| {
+        format!(
+            "{LED_BACK}
+            pub def f(m: Nat, e: (b: Nat) -> Eq()(pick(m, spin(3)).0, b)) -> Nat =>
+                match spin(3)
+                | 0 => 0
+                | b + 1 => match e(b) | refl() =>
+                    let _: Eq()(spin(3), {claimed}) = Eq/refl();
+                    0
+                end
+                end;
+            Io/pure(())"
+        )
+    };
+
+    for program in [&later as &dyn Fn(&str) -> String, &closed] {
+        assert_eq!(typecheck(&program("b + 1")), Ok(()));
+        let refusal = error(&program("b"));
+        assert!(refusal.starts_with("type mismatch"), "{refusal}");
+    }
+}
+
+/// A match on a value matched already is written as a function told the value's index, and a report of its arm names no equation of that function's, which is one of a term with itself once the arm has solved it. A hypothesis its author names is told as it stands.
+#[test]
+fn a_report_names_no_equation_a_match_was_told() {
+    let source = |given: &str| {
+        format!(
+            "{STATED_IN_PART}
+            use /std/{{prove}}
+            pub def f(h: (Nat) -> Nat, g: (Nat) -> Code, {given}x: On(Code/code(h(2)))) -> Nat =>
+                match x | on(_, _) => match x | on(b, w) =>
+                    let _: Eq()(b, h(3)) = prove();
+                    w
+                end end;
+            Io/pure(())"
+        )
+    };
+    let refusal = error(&source(""));
+    assert!(refusal.starts_with("undischarged bound"), "{refusal}");
+    assert!(!refusal.contains("not read"), "{refusal}");
+    let refusal = error(&source("e: Eq()(Code/code(h(2)), g(1)), "));
+    assert!(refusal.contains("a hypothesis, `e`"), "{refusal}");
+}
+
+/// A goal over the value matched is one over the case in each arm, however the value is known and whatever its index computes: at first, matched already, or equated with a value written out. A proof of it at another part is refused.
+#[test]
+fn a_goal_over_a_value_is_one_over_its_case_however_the_value_is_known() {
+    for index in ["n", "h(2)", "n / 2", "n + 1"] {
+        for (known, equated) in [
+            ("ARMS", ""),
+            ("match x | on(_, _) => ARMS end", ""),
+            ("let y = x; match y | on(_, _) => ARMS end", ""),
+            (
+                "match e | refl() => ARMS end",
+                ", e: Eq()(x, On/on(INDEX, 5))",
+            ),
+        ] {
+            let source = |part: &str| {
+                let arms = format!("match x | on(b, w) => p(b, {part}) end");
+                format!(
+                    "{STATED_IN_PART}
+                    pub def f(P: (c: Code, On(c)) -> Type,
+                              p: (b: Nat, w: Nat) -> P(Code/code(b), On/on(b, w)),
+                              h: (Nat) -> Nat, n: Nat, x: On(Code/code(INDEX)){equated})
+                        -> P(Code/code(INDEX), x) =>
+                        {known};
+                    Io/pure(())"
+                )
+                .replace("ARMS", &arms)
+                .replace("INDEX", index)
+            };
+            assert_eq!(typecheck(&source("w")), Ok(()), "{index}, {known}");
+            let refusal = error(&source("w + 1"));
+            assert!(refusal.starts_with("type mismatch"), "{refusal}");
+        }
+    }
+}
+
+/// The value a goal is over holds the variables of its own index, and one the case solves is solved in both: `n`, matched again where the other index is the call `h(3)`, which keeps the match standing.
+#[test]
+fn a_goal_over_a_value_is_met_where_the_case_solves_a_variable_of_it() {
+    let source = |part: &str| {
+        format!(
+            "use /std/{{Io, Nat}}
+            induct Pack: (Nat, Nat) -> pub Type | pack(n: Nat, v: Nat, w: Nat): (n, w) end
+            pub def f(P: (a: Nat, b: Nat, x: Pack(a, b)) -> Type,
+                      p: (k: Nat, v: Nat, w: Nat) -> P(k, w, Pack/pack(k, v, w)),
+                      h: (Nat) -> Nat, n: Nat, x: Pack(n, h(3))) -> P(n, h(3), x) =>
+                match x | pack(_, _, _) => match x | pack(k, v, w) => p(k, {part}, w) end end;
+            Io/pure(())"
+        )
+    };
+    assert_eq!(typecheck(&source("v")), Ok(()));
+    let refusal = error(&source("w"));
+    assert!(refusal.starts_with("type mismatch"), "{refusal}");
+}
+
+/// A recursion whose hidden argument its goal gives is on what its author's goal names, past a match that says what that is: `k`, less than the `k + 1` it was entered at, where `k` is `g(j)`, `j` or `j + 1` by an equation some step reads. The argument written is the same one, and another is of another type.
+#[test]
+fn a_recursion_is_on_what_its_goal_names_past_a_step() {
+    let source = |equated: &str, argument: &str| {
+        format!(
+            "use /std/{{Io, Nat, Eq}}
+            induct Down: (Nat) -> pub Type | none(): (0) | more(k: Nat, d: Down(k)): (k + 1) end
+            pub def every(@n: Nat, g: (Nat) -> Nat, j: Nat, h: (k: Nat) -> Eq()({equated})) -> Down(n) =>
+                match n
+                | 0 => Down/none()
+                | k + 1 => Down/more(k, match h(k) | refl() => every({argument}g, j, h) end)
+                end;
+            Io/pure(())"
+        )
+    };
+    for equated in [
+        "(k, 0), (g(j), 0)",
+        "(k, 0), (j, 0)",
+        "(j, 0), (k, 0)",
+        "(k, 0), (j + 1, 0)",
+    ] {
+        for argument in ["", "@k, "] {
+            assert_eq!(typecheck(&source(equated, argument)), Ok(()), "{equated}");
+        }
+        let refusal = error(&source(equated, "@(k + 1), "));
+        assert!(refusal.starts_with("type mismatch"), "{equated}\n{refusal}");
+    }
+}
+
+/// A call names a local where its match stands and may name none in an arm that solves the local: `mk(m)` is `mk(0)` where `m` is `0`. Its arms are told what their indices say all the same, and a goal over it is one over each case, though one of the two still stands on what `k` is.
+#[test]
+fn a_call_an_arm_closes_is_matched_as_one_no_arm_does() {
+    let source = |zero: &str, more: &str| {
+        format!(
+            "use /std/{{Io, Nat, Eq}}
+            induct Code: pub Type | code(a: Nat) end
+            induct At: (Nat, Code) -> pub Type
+            | zero(b: Nat): (0, Code/code(b))
+            | more(k: Nat, b: Nat): (k + 1, Code/code(b))
+            end
+            def dbl(n: Nat) -> Nat => match n | 0 => 7 | _ + 1 => 9 end;
+            def mk(m: Nat) -> At(m, Code/code(dbl(m))) =>
+                match m
+                | 0 => At/zero(dbl(0))
+                | k + 1 => match k | 0 => At/more(0, dbl(1)) | j + 1 => At/more(j + 1, dbl(j + 2)) end
+                end;
+            pub def plain(m: Nat) -> Nat =>
+                match mk(m)
+                | zero(b) => let _: Eq()(b, {zero}) = Eq/refl(); b
+                | more(k, b) => let _: Eq()(b, {more}) = Eq/refl(); b + k
+                end;
+            pub def over(P: (m: Nat, c: Code, At(m, c)) -> Type,
+                         z: (b: Nat) -> P(0, Code/code(b), At/zero(b)),
+                         s: (k: Nat, b: Nat) -> P(k + 1, Code/code(b), At/more(k, b)), m: Nat)
+                -> P(m, Code/code(dbl(m)), mk(m)) =>
+                match mk(m) | zero(b) => z(b) | more(k, b) => s(k, b) end;
+            Io/pure(())"
+        )
+    };
+    assert_eq!(typecheck(&source("dbl(0)", "dbl(k + 1)")), Ok(()));
+    for (zero, more) in [("8", "9"), ("7", "8")] {
+        let refusal = error(&source(zero, more));
         assert!(refusal.starts_with("type mismatch"), "{refusal}");
     }
 }

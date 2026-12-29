@@ -50,6 +50,89 @@ fn a_hypothesis_typed_by_the_scrutinee_needs_no_convoy() {
     assert_eq!(run(source), b"ok");
 }
 
+/// `declared` over families whose cases aim at a type, and at two numbers that are one, in a program that prints `ok`.
+fn over_indices(declared: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Eq}
+        induct Sep: (A: Type, a: A, b: A) -> pub Type | sep(): (Nat, 0, 0) end
+        induct At: (Nat, Nat) -> pub Type | at(k: Nat): (k, k) end
+        induct Proof: (Nat, Nat) -> pub Prop | proof(k: Nat): (k, k) end
+        induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, r: Vec(k)): (k + 1) end
+        induct Beside: (n: Nat, m: Nat, v: Vec(m)) -> pub Type | beside(k: Nat, u: Vec(k)): (k, k, u) end
+        ${declared}
+        /std/print("ok")
+        "#,
+        declared
+    )
+}
+
+// `Sep(g(0), x, y)` against `Sep(Nat, 0, 0)` leaves `x` at `g(0)`, a type no case decides, and `0` is no term of it.
+#[test]
+fn an_index_whose_target_is_at_another_type_keeps_its_name_in_the_goal() {
+    let over = |claim: &str| {
+        over_indices(&fill!(
+            "def f(g: (Nat) -> Type, x: g(0), y: g(0), z: g(0), e: Sep(g(0), x, y)) -> ${claim} => match e | sep() => Eq/refl() end;",
+            claim
+        ))
+    };
+
+    assert_eq!(run(&over("Eq()(x, x)")), b"ok");
+
+    let error = error(&over("Eq()(x, z)"));
+    assert!(error.contains("type mismatch"), "unexpected error: {error}");
+}
+
+// The case solves `k` to `g(n)`, and `n` against `g(n)` is solved by nothing: the elaborator writes a match on that equation, a function of `n`, so `h` answers `P(n)`. So it does for the two indices exchanged, for an equation, for a proof, and where another index is typed by `n`.
+#[test]
+fn an_index_its_own_target_holds_stands_for_the_target_in_the_goal() {
+    for (scrutinee, arm) in [
+        ("At(g(n), n)", "at(_)"),
+        ("At(n, g(n))", "at(_)"),
+        ("Eq()(g(n), n)", "refl()"),
+        ("Proof(g(n), n)", "proof(_)"),
+        ("Beside(g(n), n, x)", "beside(_, _)"),
+    ] {
+        let over = |hypothesis: &str| {
+            over_indices(&fill!(
+                "def f(g: (Nat) -> Nat, P: (Nat) -> Type, n: Nat, x: Vec(n), e: ${scrutinee}, h: P(${hypothesis})) -> P(n) => match e | ${arm} => h end;",
+                scrutinee,
+                hypothesis,
+                arm
+            ))
+        };
+
+        assert_eq!(run(&over("g(n)")), b"ok", "`{scrutinee}`");
+
+        let error = error(&over("0"));
+        assert!(
+            error.contains("type mismatch"),
+            "`{scrutinee}`, unexpected error: {error}"
+        );
+    }
+}
+
+// The goal names `q` in the type of what it equates, and the case says that `q` is `(q.1, 0)`, so `T((q.1, 0))` is the unit, whose every two values are one. The refusal says less of `q`.
+#[test]
+fn a_goal_reads_an_index_as_what_its_equation_comes_to() {
+    let over = |case: &str| {
+        over_indices(&fill!(
+            r#"
+            def T(q: {Nat, Nat}) -> Type => match q.0 | 0 => {} | _ + 1 => Nat end;
+            induct Both: (a: {Nat, Nat}, b: {Nat, Nat}, v: T(a)) -> Type | ${case} end
+            def f(q: {Nat, Nat}, y: T((q.1, 0)), z: T((q.1, 0)), e: Both((q.1, 0), q, y)) -> Eq()(y, z) =>
+                match e | both(_, _) => Eq/refl() end;
+            "#,
+            case
+        ))
+    };
+
+    assert_eq!(run(&over("both(k: {Nat, Nat}, w: T(k)): (k, k, w)")), b"ok");
+
+    let error = error(&over("both(k: {Nat, Nat}, w: T(k)): (k, (k.0, k.0), w)"));
+    assert!(error.contains("type mismatch"), "unexpected error: {error}");
+}
+
 // === Over an expression ======================================================
 //
 // A match over an expression scrutinee takes its goal as a variable's does: the goal as written, its syntactic occurrences of the expression replaced by the case, and the arm's refinement reducing every occurrence the goal reaches only by unfolding. A family solved by occurrence abstraction would see the goal reduced at its root instead, where an occurrence spelled through a `let` escapes the abstraction while the application the refinement is keyed on has been unfolded away — refusing `classify`'s shape, a defined guard behind a `let` after an earlier guard.

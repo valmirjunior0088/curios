@@ -56,7 +56,7 @@ use laws::*;
 
 mod rewriting;
 use rewriting::*;
-pub use rewriting::{holds_a_call, unfolded_where, unfolding, value_or_closed};
+pub use rewriting::{holds_a_call, places, unfolded_where, unfolding, value_or_closed};
 
 mod proof;
 use proof::*;

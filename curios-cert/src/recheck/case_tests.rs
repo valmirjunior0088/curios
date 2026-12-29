@@ -324,7 +324,7 @@ fn an_arm_under_a_call_of_another_constructor_is_not_typed() {
     );
 }
 
-/// `Code`'s case targets `Type`, a term of `Type 1`, and `c2`'s index is `Y`, a `let` whose value is `X : ${sort}`: the index reads by value as `X`, which inversion refines to `Type` where that fits `X`'s own sort, and the arm's `(A: X) => A` inhabits `(a: Type) -> Type` only there.
+/// `Code`'s case targets `Type`, a term of `Type 1`, and `c2`'s index is `Y`, a `let` whose value is `X : ${sort}`: the index reads by value as `X`, which inversion refines to `Type` where that fits `X`'s own sort, and the arm's `(A: Type) => A` inhabits `(a: X) -> X` only there.
 const A_REFINEMENT_THROUGH_A_LET: &str = r#"
 induct /Code: (
     T: #{level = 1} Type
@@ -352,7 +352,7 @@ def /through : (
         ) =>
             #{goal = (a: Y) -> Y, cases = {family = /Code}} match c2
             | big() =>
-                (A: X) => A
+                (A: Type) => A
             end)(c);
 /sys/Bool/False
 "#;
@@ -948,6 +948,48 @@ fn what_is_met_inside_a_pair_that_holds_it_is_no_clash() {
             "{name}: {verdicts:?}"
         );
     }
+}
+
+/// `at` stands at a pair that holds `left`, and the value matched at one that holds `right`, two constructors of a family declared at `${sort}`.
+const A_CASE_APART_INSIDE_A_PAIR: &str = r#"
+induct /Or: pub ${sort}
+| left()
+| right()
+end
+induct /At: (i: {#{node = InductType} /Or(), #NatType}) -> pub Type
+| at(): ((/Or/left(), 1))
+end
+def /inside : (e: #{node = InductType} /At()((/Or/right(), 1))) -> /sys/Bool/False =
+    (e: #{node = InductType} /At()((/Or/right(), 1))) =>
+        #{goal = /sys/Bool/False, cases = {family = /At}} match e end;
+/sys/Bool/False
+"#;
+
+// Two constructors met inside a value rule an arm out where they are data, and not where they are proofs: any two of a proposition are one, so `inside` at `Prop` is a match that leaves out an arm its value takes, and answers `False`.
+#[test]
+fn two_proofs_that_differ_inside_a_value_rule_no_arm_out() {
+    let left_out = |sort: &str| {
+        let verdicts = core_text_refusals(&fill!(
+            "${PROPOSITIONS}\n${case}",
+            PROPOSITIONS,
+            case = fill!(A_CASE_APART_INSIDE_A_PAIR, sort)
+        ));
+
+        verdicts
+            .into_iter()
+            .filter(|verdict| verdict.name == Some(global("inside")))
+            .map(|verdict| verdict.error)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(left_out("Type"), Vec::new());
+    assert_eq!(
+        left_out("Prop"),
+        [Error::MissingArm {
+            family: global("At"),
+            tag: Atom::from("at"),
+        }]
+    );
 }
 
 /// `drain` recurses on the payload of its proof's own case, which the size order reads as structure, at a proposition whose index is a proof: irrelevance makes `Q(v)` and `Q(Wit/s(v))` one type, so the call on the payload types, and `Q/nil()` stands at `Q(Wit/s(Wit/triv()))` for the same reason, so `drain(triv, nil)` closes the module at `False` were `nil`'s arm excused.

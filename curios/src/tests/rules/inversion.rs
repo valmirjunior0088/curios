@@ -1418,6 +1418,35 @@ fn an_index_typed_by_a_field_of_another_is_solved_beside_it() {
     .by_elaborator_in("/last", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
+// Where the record is no index itself, its field is one, which the case's own type solves: `x` and `y`, at `p.0`, are both what the case holds there, of a value and of a proof. The refusals put another number at one of the two.
+#[test]
+fn an_index_typed_by_a_field_the_case_solves_is_solved_after_it() {
+    let control = control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct Apart: (A: Type, b: A, d: A) -> Type | mk(): (Nat, 0, 0) end
+        induct Proof: (A: Type, b: A, d: A) -> Prop | mk(): (Nat, 3, 3) end
+
+        def apart(p: {Type, Nat}, x: p.0, y: p.0, e: Apart(p.0, x, y)) -> Eq()(x, y) =>
+            match e | mk() => Eq/refl() end;
+        def proof(p: {Type, Nat}, x: p.0, y: p.0, e: Proof(p.0, x, y)) -> Eq()(x, y) =>
+            match e | mk() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        ("(Nat, 0, 0) end", "(Nat, 0, 1) end", "/apart"),
+        ("(Nat, 3, 3) end", "(Nat, 3, 4) end", "/proof"),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
 // A value a definition gives names no local, so no arm holds it to its case, and it is matched at its indices all the same: the one case `two` may be is told by them, and the arm knows its payload. The refusal leaves out the case it is.
 #[test]
 fn a_value_a_definition_gives_is_matched_at_its_indices() {

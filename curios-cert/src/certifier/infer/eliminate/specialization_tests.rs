@@ -30,7 +30,7 @@ fn a_forced_index_equation_refines_an_outer_hypothesis() {
     assert_eq!(infer(&mut certifier, &matched), Ok(at_b));
 }
 
-/// A forced equation whose solution would mention its own variable is never substituted. `Cyc(b)` matched against a case aimed at `b + 1` would solve `b := b + 1`: the cycle rule reads the case as one no value reaches, so the arm is typed by no rule and the match stands at its goal. Aimed at `f(b)`, an opaque `f`, which may be `b`, the occurs check leaves the arm unspecialized instead, and the hypothesis at `P(b)` fails the expectation `P(f(b))` — a refusal, never a silent cycle.
+/// A forced equation whose solution would mention its own variable is never substituted. `Cyc(b)` matched against a case aimed at `b + 1` would solve `b := b + 1`: the cycle rule reads the case as one no value reaches, so the arm is typed by no rule and the match stands at its goal. Aimed at `f(b)`, an opaque `f`, which may be `b`, the occurs check leaves the arm unspecialized instead: a hypothesis at `P(b)` is what the goal asks, and one at `P(f(b))` is refused.
 ///
 /// The case's target names the outer `b` by its identity, so the family is declared once `b` is opened.
 #[test]
@@ -42,15 +42,16 @@ fn a_cyclic_index_equation_is_impossible_or_refines_nothing() {
         let mut certifier = certifier();
         opaque(&mut certifier, "P", "(n: #NatType) -> Type");
         opaque(&mut certifier, "f", "(n: #NatType) -> #NatType");
-        let (locals, [matched]) = hypotheses(
+        let (locals, [at_b, at_case]) = hypotheses(
             &mut certifier,
             &fill!(
-                "b: #NatType, w: /P(b), subject: ${cyc}",
+                "b: #NatType, w: /P(b), v: /P(/f(b)), subject: ${cyc}",
                 cyc = family_at("Cyc", "b")
             ),
             &fill!(
-                "${matched},",
-                matched = eliminating("Cyc", "/P(b)", &["mk() => w"])
+                "${at_b}, ${at_case}",
+                at_b = eliminating("Cyc", "/P(b)", &["mk() => w"]),
+                at_case = eliminating("Cyc", "/P(b)", &["mk() => v"])
             ),
         );
         let b = locals[0].index();
@@ -60,7 +61,10 @@ fn a_cyclic_index_equation_is_impossible_or_refines_nothing() {
         };
         declare(&mut certifier, "Cyc", "i: #NatType", "Type", &[&case]);
 
-        let inferred = infer(&mut certifier, &matched);
+        let taken = infer(&mut certifier, &at_b);
+        assert!(taken.is_ok(), "{label}: {taken:?}");
+
+        let inferred = infer(&mut certifier, &at_case);
         match cyclic {
             true => assert!(inferred.is_ok(), "{label}: {inferred:?}"),
             false => assert!(

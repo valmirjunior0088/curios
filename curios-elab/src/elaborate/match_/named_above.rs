@@ -6,7 +6,7 @@ use {
     super::{Scrutinee, SecondName},
     crate::{
         Context, Error, check, elaborate::leaving, equal_by_computing, equates_proofs,
-        locals_outside_spines, read_by_value, zonk_solved_term_metas,
+        locals_outside_spines, places, read_by_value, zonk_solved_term_metas,
     },
     curios_core::{Build, Free, Subterm, Term},
     curios_surface::embed,
@@ -42,6 +42,14 @@ pub fn names_read(context: &Context, part: &Term) -> NamesRead {
             .into_iter()
             .any(|id| context.awaits_a_proof(id)),
     }
+}
+
+/// Whether `part` reads `name` at more places than one.
+fn is_read_again(context: &Context, part: &Term, name: &Free) -> bool {
+    places(
+        &zonk_solved_term_metas(context, part),
+        &Term::free_var(name),
+    ) > 1
 }
 
 impl NamesRead {
@@ -90,17 +98,21 @@ impl NamedAbove {
                     Ok((named.binder, named.type_, named.value))
                 })
                 .collect::<Result<Vec<_>, Error>>()?;
-            let rebuilt = match (self.computed, lines.is_empty()) {
-                // With no name beside it the match stands on the scrutinee as it is written, and so does a proof that read what it came to, in a hole's scope as well.
-                (Some(computed), true) => {
-                    read_by_value(rebuilt, &[(computed.binder, computed.value)])
+            let rebuilt = match lines.is_empty() {
+                true => rebuilt,
+                false => Term::let_block(lines, rebuilt),
+            };
+            let rebuilt = match self.computed {
+                None => rebuilt,
+                // **Written once, it is checked once, where its author wrote it.** Each step ahead of the match reads it, inside the arm of the step before, where a variable it names may be solved: `e(b, refl())` proves of `b` what no line there says of what `b` came to.
+                Some(computed) if is_read_again(context, &rebuilt, &computed.binder) => {
+                    Term::let_block(
+                        vec![(computed.binder, computed.type_, computed.value)],
+                        rebuilt,
+                    )
                 }
-                (None, true) => rebuilt,
-                (Some(computed), false) => Term::let_block(
-                    vec![(computed.binder, computed.type_, computed.value)],
-                    Term::let_block(lines, rebuilt),
-                ),
-                (None, false) => Term::let_block(lines, rebuilt),
+                // Read at one place the match stands on it as it is written, and so does a proof that read what it came to, in a hole's scope as well.
+                Some(computed) => read_by_value(rebuilt, &[(computed.binder, computed.value)]),
             };
 
             Ok((rebuilt, type_))

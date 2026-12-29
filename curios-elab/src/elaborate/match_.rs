@@ -45,6 +45,7 @@ use {
     curios_tracing::profile,
     std::{
         collections::{HashMap, HashSet},
+        mem,
         rc::Rc,
         slice,
     },
@@ -68,6 +69,20 @@ pub struct Scrutinee {
 }
 
 impl Scrutinee {
+    /// Whether a constructor's value is read of it where its match stands ([`read_case`]), which is then its arm at the parts that value holds.
+    fn is_read(&self, context: &mut Context) -> Result<bool, Error> {
+        let Subterm::InductType(family) = &*self.type_ else {
+            return Ok(false);
+        };
+        let read = read_case(
+            context,
+            [&self.term, &self.stands, &self.type_],
+            |context, value| constructor_apart(context, &family.name, value),
+        )?;
+
+        Ok(read.is_some())
+    }
+
     /// `head` elaborated as a scrutinee.
     pub fn read(context: &mut Context, head: &Lowered) -> Result<Self, Error> {
         let (head, head_type) = elaborate(context, head, Mode::Infer)?;
@@ -330,26 +345,55 @@ fn split_arm(
         enter_value_case(context, head, value)?;
         body(
             context,
-            goal_in_arm(&goal, &over, (&[], &[]), (value, value)),
+            goal_in_arm(&goal, &over, [&[], &[]], (value, value)),
         )
     })
 }
 
-/// The type the arm at `value` of a match on `head` at `goal` is typed at ([`goal_at`]), each `match` it holds on a value written as the arm that takes it ([`decided`]).
+/// The type the arm at `value` of a match on `head` at `goal` is typed at: `read_as` where it holds `head`, the case's index for each variable of `named`, and each `match` it holds on a value written as the arm that takes it ([`decided`]).
+///
+/// **What else the case solves keeps its name**, which stands for its solution in the arm and is read so by both checkers. A goal says more than what an arm is held to: a hidden argument is found from it, and a term put for a name there would be computed again by a run that has the name's value, and be no smaller where the name is. `head` alone is looked for as `solutions` have it ([`put_for`]).
 ///
 /// **A goal is written again at every match its arm holds**, so one that restated a decision the case has made would hold every arm of it at each: a derived order's laws, whose goals match both values on every constructor, were the cube of the constructors. The certifier is handed the shorter goal and holds it to its own by conversion. A goal that names nothing the case decides is answered as it stands, and not walked.
 fn goal_in_arm(
     goal: &Term,
     head: &Term,
-    (actual, targets): (&[Term], &[Term]),
+    [named, solutions]: [&[(Free, Term)]; 2],
     (read_as, value): (&Term, &Term),
 ) -> Term {
-    let at_case = goal_at(goal, head, actual, targets, read_as);
+    let at_case = as_solved(&put_for(goal, head, solutions, read_as), named);
 
     match at_case == *goal {
         true => at_case,
         false => decided_at(&at_case, read_as, value),
     }
+}
+
+/// `goal` with `value` for each place it holds `head` at, the two read as `solutions` have them: a value an arm around solved holds the variables of its index, which the goal may name otherwise. What stands around it is as it was written.
+fn put_for(goal: &Term, head: &Term, solutions: &[(Free, Term)], value: &Term) -> Term {
+    if matches!(&**head, Subterm::Var(_)) {
+        return goal_at(goal, head, value);
+    }
+    let sought = head.substitute(solutions);
+    let form = mem::discriminant(&**head);
+    let (solutions, value) = (solutions.to_vec(), value.clone());
+
+    goal.traverse(&mut Visit::rewriting_shared(Box::new(
+        move |_, term: &Term| {
+            (mem::discriminant(&**term) == form && term.substitute(&solutions) == sought)
+                .then(|| value.clone())
+        },
+    )))
+}
+
+/// `term` with each variable of `solutions` read as its solution. Closed over and opened, which reaches the names a hole is read at, as a substitution does not.
+fn as_solved(term: &Term, solutions: &[(Free, Term)]) -> Term {
+    let (names, values): (Vec<_>, Vec<_>) = solutions
+        .iter()
+        .map(|(name, solution)| (name, solution))
+        .unzip();
+
+    Scope::close(Many(names.len()), &names, term.clone()).open(&values)
 }
 
 /// The local an arm around refined that `name` stands for, as the name a match binds above itself does ([`Scrutinee::named_above`]): `name` keeps the type that local was declared at, where the local has its case's.
@@ -362,7 +406,7 @@ pub fn keeps_the_type_of(context: &Context, name: &Free) -> Option<Free> {
     context.refinement_of(&local).is_some().then_some(local)
 }
 
-/// `goal` and `head` as an arm of a match on `head` is typed over them: as they are written, or, where `head` is a local that stands for a value whose match stands ([`called_parts`]) and the goal holds that value, that value for each. The case is then put for the value wherever the goal holds it, whatever name the goal was stated over: under `refl()` of an `Eq()(o, some(f(0)))` an `Is(o)` is stated over the equation's side and names no `o`, and the arm `some(b)` answers an `Is(some(b))` all the same.
+/// `goal` and `head` as an arm of a match on `head` is typed over them: as they are written, or, where `head` is a local that stands for a value whose match stands ([`called_parts`]) or for another local, and the goal holds what it stands for, that for each. The case is then put for the value wherever the goal holds it, whatever name the goal was stated over: under `refl()` of an `Eq()(o, some(f(0)))` an `Is(o)` is stated over the equation's side and names no `o`, and the arm `some(b)` answers an `Is(some(b))` all the same.
 ///
 /// **Of the goal's names, those that hold the value or a part of it are read, and no other**, so a report shows the rest in its author's words. No other is needed: wherever the goal, read whole as the certifier reads it, holds the value, a name of the goal holds all of it, or each name the goal writes it with holds a part. Under `some(w)` of a match on `q`, an `Is(q, o)` is an `Is(some(w), o)`, whose first is the value too once a proof makes `w` be `f(0)`.
 ///
@@ -373,7 +417,8 @@ fn over_its_value(context: &Context, goal: &Term, head: &Term) -> [Term; 2] {
         return as_written;
     }
     let value = context.certifier_spelling(head);
-    if called_parts(context, &value).is_empty() {
+    let is_another_local = matches!(&*value, Subterm::Var(_)) && value != *head;
+    if !is_another_local && called_parts(context, &value).is_empty() {
         return as_written;
     }
 
@@ -550,6 +595,34 @@ fn read_case<C: PartialEq>(
             |own| RebuiltAs::Apart(Box::new(own)),
         ),
     }))
+}
+
+/// The constructor of `family` that `value` is a value of as it stands, with the payload it holds: its node's, or that of a call of it, which takes its family's parameters ahead of its payload. A call is told by its name, so no other function's body is read to learn that it builds nothing.
+fn constructor_apart(
+    context: &Context,
+    family: &Global,
+    value: &Term,
+) -> Option<(Atom, Vec<Term>)> {
+    match &**value {
+        Subterm::Variant(variant) => Some((variant.tag.clone(), variant.payload.clone())),
+        Subterm::Apply(apply) => {
+            let Subterm::Instance(Instance { name, .. }) = &*apply.head else {
+                return None;
+            };
+            let declared = context.induct_decl(family)?;
+            let tag = declared
+                .constructor_order()
+                .find(|tag| family.member(tag.as_str()) == Some(*name))?;
+            let arity = declared.payload_plicities(tag)?.len();
+            let parameters = apply.arguments.len().checked_sub(arity)?;
+
+            Some((
+                tag.clone(),
+                apply.params().skip(parameters).cloned().collect(),
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// The function a match on a scrutinee known to be `value` is written as, `parts` what that holds, where its arm keeps names of its own: `None` where no name of it is another term's to lend, the case holding no part or the scrutinee being no variable, and where the attempt lends them, which is noted ([`WrittenAs`]).
@@ -2321,28 +2394,9 @@ impl NominalSplit {
         Ok(())
     }
 
-    /// The constructor `value` is a value of as it stands, with the payload it holds: its node's, or that of a call of it, which takes its family's parameters ahead of its payload. A call is told by its name, so no other function's body is read to learn that it builds nothing.
+    /// The case `value` is at as it stands, of the family matched on ([`constructor_apart`]).
     fn apart(&self, context: &Context, value: &Term) -> Option<(Atom, Vec<Term>)> {
-        match &**value {
-            Subterm::Variant(variant) => Some((variant.tag.clone(), variant.payload.clone())),
-            Subterm::Apply(apply) => {
-                let Subterm::Instance(Instance { name, .. }) = &*apply.head else {
-                    return None;
-                };
-                let family = self.family(context);
-                let tag = family
-                    .constructor_order()
-                    .find(|tag| self.constructor(tag).as_ref() == Some(name))?;
-                let arity = family.payload_plicities(tag)?.len();
-                let parameters = apply.arguments.len().checked_sub(arity)?;
-
-                Some((
-                    tag.clone(),
-                    apply.params().skip(parameters).cloned().collect(),
-                ))
-            }
-            _ => None,
-        }
+        constructor_apart(context, &self.name, value)
     }
 
     /// The constructor the scrutinee is known to be a value of.
@@ -2364,8 +2418,17 @@ impl NominalSplit {
     }
 
     /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left. Where it is left as it was, what looking for the side solved or joined is undone.
-    pub fn written_as_a_function(mut self, context: &mut Context) -> Result<Self, Error> {
-        let convoy = context.kept_where(|context| Convoy::of(context, &self), Option::is_some);
+    pub fn written_as_a_function(self, context: &mut Context) -> Result<Self, Error> {
+        self.written_as_a_function_of(context, Moved::Term)
+    }
+
+    fn written_as_a_function_of(
+        mut self,
+        context: &mut Context,
+        moved: Moved,
+    ) -> Result<Self, Error> {
+        let convoy =
+            context.kept_where(|context| Convoy::of(context, &self, moved), Option::is_some);
         self.convoy = convoy?;
 
         Ok(self)
@@ -2483,6 +2546,14 @@ impl NominalSplit {
             None => self,
             Some(_) => turned,
         })
+    }
+
+    /// This match on an equation written as the body of a function of its right side where that is a variable its left side holds, which no case solves and the goal names, so that its arm reads the variable as the left side. The last form a match on an equation is asked for: turned round, the arm reads the left side as the variable, which ends ([`NominalSplit::on_its_form`]).
+    pub fn moving_its_variable(self, context: &mut Context) -> Result<Self, Error> {
+        match self.convoy.is_some() {
+            true => Ok(self),
+            false => self.written_as_a_function_of(context, Moved::Variable),
+        }
     }
 
     /// The match's own type: the result at the scrutinee's actual indices and the scrutinee itself.
@@ -2762,11 +2833,23 @@ impl NominalSplit {
         let Some(kept) = &self.kept else {
             return Ok(Steps::default());
         };
-        if self.proposition || self.convoy.is_some() || self.known.is_some() {
+        if self.proposition || self.convoy.is_some() {
             return Ok(Steps::default());
         }
         let Subterm::Variant(case) = &**value else {
             unreachable!("a family's case is a constructed value");
+        };
+        let kept = match &self.known {
+            None => kept.clone(),
+            // The arm's names are the parts.
+            Some(known) if known.case == case.tag => return Ok(Steps::default()),
+            // An arm the known value rules out is in no program, and its author may read its indices as in any other: the name above the match stands for the value known, so its case has one here.
+            Some(_) => {
+                let itself = context.fresh(None);
+                context.define_assuming(&itself, &self.head_type, value);
+
+                Term::free_var(&itself)
+            }
         };
         let family = InductType {
             name: self.name,
@@ -2774,7 +2857,7 @@ impl NominalSplit {
             params: self.params.clone(),
             indices: self.actual_indices.clone(),
         };
-        let said = said_by(context, &family, case, kept, kept)?;
+        let said = said_by(context, &family, case, &kept, &kept)?;
 
         Steps::of(context, said, closes)
     }
@@ -2800,7 +2883,7 @@ impl NominalSplit {
         };
 
         let elsewhere = self.stands_elsewhere(context, tag);
-        let (body, held) = in_arm(context, &head, &ctor_val, |context, ruled_out| {
+        let (body, held, put) = in_arm(context, &head, &ctor_val, |context, ruled_out| {
             let goal = match &self.convoy {
                 None => self.goal.clone(),
                 Some(convoy) => convoy.enter(context),
@@ -2822,12 +2905,15 @@ impl NominalSplit {
                 Some(_) => ScrutineeCase::Unbound,
             };
             let EnteredCase {
-                targets: ix_c,
                 type_: case,
                 read_as,
                 solutions,
                 clash,
             } = enter_induct_case(context, &head, family, &ctor_val, labels, payload, assumed)?;
+            let Subterm::InductType(InductType { indices, .. }) = &*case else {
+                unreachable!("a family's case is typed at the family");
+            };
+            let at_case = indices.clone();
             // An arm whose indices clash is unreachable: it is checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out, or withdrawn with the arm where elaboration built the match ([`or_as_built`]).
             if clash {
                 let scrutinee = Term::induct_type_at(
@@ -2865,15 +2951,20 @@ impl NominalSplit {
                 name_parts(context, (&head, &ctor_val), labels, parts);
             }
 
-            // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee. The goal as it stands where the scrutinee is a value of another.
+            // The goal at this case: its index for each that is a variable it solves, the first of a repeated one, and its value for the scrutinee. One it does not solve is no other term by it, and the equation that stands of it is moved along by itself ([`Steps::around`]). The goal as it stands where the scrutinee is a value of another.
+            let mut named = Vec::<(Free, Term)>::new();
+            for (actual, target) in actual_indices.iter().zip(&at_case) {
+                if let Subterm::Var(var) = &**actual
+                    && let Some(name) = var.as_free()
+                    && solutions.iter().any(|(solved, _)| solved == name)
+                    && !named.iter().any(|(met, _)| met == name)
+                {
+                    named.push((*name, target.clone()));
+                }
+            }
             let expected = match elsewhere {
                 true => goal,
-                false => goal_in_arm(
-                    &stated,
-                    &over,
-                    (&actual_indices, &ix_c),
-                    (&read_as, &ctor_val),
-                ),
+                false => goal_in_arm(&stated, &over, [&named, &solutions], (&read_as, &ctor_val)),
             };
             // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
             let held = solutions
@@ -2881,14 +2972,17 @@ impl NominalSplit {
                 .filter(|(name, solution)| labels.contains(name) && computes_nothing(solution))
                 .cloned()
                 .collect::<Vec<_>>();
+            let put = solutions
+                .into_iter()
+                .filter(|(name, _)| self.told.iter().any(|equated| equated.puts(name)))
+                .collect::<Vec<_>>();
             let steps = self.steps(context, &ctor_val, closes)?;
-            let body = match steps.is_empty() {
-                true => body(context, expected)?,
-                false => steps.around(context, expected, Box::new(body))?,
-            };
+            let body = steps.around(context, expected, Box::new(body))?;
 
-            Ok((body, held))
+            Ok((body, held, put))
         })?;
+        // The variables put for a value's indices are named in no arm, each being the case's index there, so that they stand in types alone and erasure leaves uncomputed what they are put for.
+        let body = as_solved(&body, &put);
 
         // A match on a proposition whose one constructor is wholly pinned writes a payload binder as what the arm's equations hold it to, which is the index that pins it wherever the scrutinee's indices unify with the constructor's. An arm written so names no payload, and on a closed term the match is its body with the proof unreduced. A binder the equations leave open stays named: the arm is typed at it, and reduction binds it to the index when the match fires. So does one held to a term that computes: written at each place the arm names it, what an author wrote once would be computed at each, and erasure binds the name to the index once.
         let body = match self.pinned {
@@ -3103,7 +3197,8 @@ fn elaborate_induct_match(
     let (scrutinee, above) = input.scrutinee.kept_above(context);
 
     above.around(context, |context| {
-        let Some(ahead) = scrutinee.ahead(context, vacuous)? else {
+        let expected = mode.expected();
+        let Some(ahead) = scrutinee.ahead(context, vacuous, expected.as_ref())? else {
             return elaborate_arms(context, InductMatchInput { scrutinee, ..input }, mode);
         };
         let goal = resolve_goal(context, input.goal, &mode)?;

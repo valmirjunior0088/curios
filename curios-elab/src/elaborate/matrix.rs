@@ -2409,7 +2409,8 @@ impl<'m> Compiler<'m> {
                 if moves && !ahead.solves {
                     split = split
                         .written_as_a_function(context)?
-                        .on_its_form(context, &goal, &mode, vacuous)?;
+                        .on_its_form(context, &goal, &mode, vacuous)?
+                        .moving_its_variable(context)?;
                 }
                 // The one constructor left is a case as a named one is, its arm the rows that write a binder. Several left are one arm, which states none of them.
                 let last = match binders.is_empty() {
@@ -2569,7 +2570,8 @@ impl<'m> Compiler<'m> {
         };
 
         above.around(context, |context| {
-            let Some(ahead) = scrutinee.ahead(context, vacuous)? else {
+            let expected = mode.expected();
+            let Some(ahead) = scrutinee.ahead(context, vacuous, expected.as_ref())? else {
                 return arms(context, scrutinee, LeftToArms::default());
             };
             let solves = ahead.solves();

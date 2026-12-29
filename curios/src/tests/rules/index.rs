@@ -719,7 +719,7 @@ fn a_dead_arm_is_typed_by_what_its_indices_solve() {
         .refused(&[("-> Eq()(n, 7) =>", "-> Eq()(n, 8) =>")])
         .by_elaborator_in(
             "/f",
-            |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Nat)(0, 8)"),
+            |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Nat)(n, 8)"),
         );
 }
 
