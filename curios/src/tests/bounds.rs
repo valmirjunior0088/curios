@@ -734,6 +734,36 @@ const ROWS: &[Row] = &[
         "Int",
         "match n <= +0x7F | true => match prove(@False) end | false => +0 end",
     ),
+    // Facts that refute each other prove a claim the search reads nothing in: a truth value, from a guard and from hypotheses; a negation; a conjunction, whichever half is no number's; and an equation, at a type with an `==`, at `Bool` and at one with none.
+    body(
+        "a: Nat, b: Nat, c: Bool, h: Holds(a < b)",
+        "{}",
+        "match b <= a | true => let _: Holds(c) = prove(); () | false => () end",
+    ),
+    claim(
+        "a: Nat, b: Nat, c: Bool, p: Holds(a < b), q: Holds(b <= a)",
+        "Holds(c)",
+    ),
+    claim(
+        "a: Nat, b: Nat, c: Bool, p: Holds(a < b), q: Holds(b <= a)",
+        "Holds(Bool/not(true && c))",
+    ),
+    claim(
+        "a: Nat, b: Nat, c: Bool, p: Holds(a < b), q: Holds(b <= a)",
+        "Holds(a < 3 && c)",
+    ),
+    claim(
+        "a: Nat, b: Nat, x: Option(Nat), p: Holds(a < b), q: Holds(b <= a)",
+        "Eq()(x, Option/none())",
+    ),
+    claim(
+        "a: Nat, b: Nat, c: Bool, d: Bool, p: Holds(a < b), q: Holds(b <= a)",
+        "Eq()(c, d)",
+    ),
+    claim(
+        "a: Nat, b: Nat, f: (Nat) -> Nat, g: (Nat) -> Nat, p: Holds(a < b), q: Holds(b <= a)",
+        "Eq()(f, g)",
+    ),
     // Truncated subtraction, read by the case split its definition makes.
     claim(
         "k: Nat, n: Nat, ok: Holds(k <= n)",
@@ -1256,6 +1286,14 @@ const CONTROLS: &[Row] = &[
     ),
     // A decision no tautology settles, with nothing in scope that could; and a tautology of `Bool`'s, whose connective steps on its first operand alone, so no fold decides it and its law is `/std`'s to prove.
     claim("b: Bool", "Holds(b)"),
+    claim(
+        "a: Nat, b: Nat, c: Bool, p: Holds(a < b), q: Holds(b <= a + 1)",
+        "Holds(c)",
+    ),
+    claim(
+        "a: Nat, b: Nat, x: Option(Nat), p: Holds(a < b), q: Holds(b <= a + 1)",
+        "Eq()(x, Option/none())",
+    ),
     claim("b: Bool", "Holds(b || Bool/not(b))"),
     claim("b: Bool", "Holds(Bool/not(b && Bool/not(b)))"),
     // Past what a side that fails says; and what a conjunction that fails says of either half, which is nothing.
@@ -1893,6 +1931,30 @@ fn a_search_reads_eight_divisions_and_says_that_it_ran_out() {
         assert!(refused.contains(said), "{refused}");
     }
     assert_eq!(halved(9, line), Ok(()));
+}
+
+/// Facts that refute one another prove a claim the search reads nothing in, and where the search for that stops at a bound of its own the refusal says so, as it does of `False`: a truth value, and an equation at a type with no laws of its `==`, which says the laws it wants as well. Eight halvings are read, and nine once a line states the facts of one.
+#[test]
+fn a_search_for_a_contradiction_says_that_it_ran_out() {
+    let claimed = |times: usize, stated: &str, claim: &str| {
+        let halves = " / 2".repeat(times);
+
+        typecheck(&format!(
+            "{HEADER}\ndef row(@A: Type, use /std/ops/Eql(A), a: A, b: A, c: Bool, x: Nat, h: Holds(x < x{halves})) -> {claim} => {stated}prove();\nIo/pure(())"
+        ))
+    };
+    let line = "let split = Nat/DivMod/of(x, 2);";
+
+    for (claim, wanted) in [("False", false), ("Holds(c)", false), ("Eq()(a, b)", true)] {
+        assert_eq!(claimed(8, "", claim), Ok(()), "`{claim}`");
+        assert_eq!(claimed(9, line, claim), Ok(()), "`{claim}`");
+        let refused = claimed(9, "", claim).expect_err("the ninth is left unread");
+        assert!(
+            refused.contains("ran out of its bound of 8 divisions"),
+            "`{claim}`: {refused}"
+        );
+        assert_eq!(refused.contains("wanted: "), wanted, "`{claim}`: {refused}");
+    }
 }
 
 /// `claim` over `x` and `y`, `stated` of them, beside `count` remainders of other numbers, which stand ahead of what is stated or after it.

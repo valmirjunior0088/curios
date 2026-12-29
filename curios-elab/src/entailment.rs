@@ -17,6 +17,7 @@
 //! - Where every one of those leaves one, through the proof fields of the values the bound and the facts are read out of, at any depth, a local's name looked through ([`fields_beneath`]): the whole search again, with them.
 //! - Where that leaves one too, through the statements that one of two decisions comes out one way, `a || b` where it holds and `a && b` where it fails, each a split whose cases the two are ([`disjunctions`]): the whole search again, over them. Asked last of all, since a bound that turns on several is a case for each way they fall. One that runs out of the cap says so: the values found before it may be some the statement rules out.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
+//! - Anything at all where the facts refute each other, by taking apart what they prove of `False` ([`by_a_contradiction`]): asked last and once, of a bound whose refusal says that the facts were not searched.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A term equal to itself, `Holds(a == a)`, by the one `==` its own comes to, as `a.one == a.one` is where the type holds one field, where nothing above proves it ([`by_its_part`]), and then by a law of the recursion being elaborated ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give, or a part's law, is taken ahead of it.
@@ -261,9 +262,90 @@ fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Er
 ///
 /// **A refused search leaves nothing behind.** The statements it elaborates solve metavariables of their own, which a proof is written over and a refusal is not. Kept, they would say that something moved each time a refused bound is asked again, and the drain, which asks until nothing does, would not end. What the refusal shows of them is materialized before they are undone.
 pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
+    match entail_part(context, bound, reduced)? {
+        Entailed::Refused(refusal) => by_a_contradiction(context, bound, refusal),
+        proved => Ok(proved),
+    }
+}
+
+/// [`entail`], of a bound another is proved by: a conjunct, the decision of an equation, a bound as it reads computed or over hypotheses. Whether the scope contradicts itself is asked once, of the bound whole ([`by_a_contradiction`]).
+fn entail_part(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
     let guards = Guards::up_to_the_budget(context);
 
     entailed(context, bound, reduced, true, guards)
+}
+
+/// What the facts in scope contradicting one another makes of `bound`, which the procedure refused with `refusal`: a proof, by taking apart what they prove of `False` ([`contradiction`]), or the refusal. No value reaches such a place, so what is asked there follows whatever it is, a claim the search reads nothing in among them.
+///
+/// - **Asked only where the refusal says that the facts were not searched.** A comparison is proved by refuting its negation beside them, which finds what they refute without it.
+/// - **Asked last, once, and of the bound whole**, so what a fact proves is proved as it was, and the scope, which is one for every part of the bound, is read once more and no oftener.
+/// - **Asked once nothing the bound or its scope holds waits**, a refused bound being asked again as each metavariable is solved, and never inside an asking of the procedure's own.
+/// - **On a budget of its own**, as large as a declaration's, since it only helps. A run out is told ([`Conclusion::Unfinished`]), and so is a bound of its own that the search stopped at ([`Refusal::leave_cut_short`]).
+fn by_a_contradiction(
+    context: &mut Context,
+    bound: &Term,
+    mut refusal: Box<Refusal>,
+) -> Result<Entailed, Error> {
+    let unsearched = matches!(
+        refusal.conclusion(),
+        Conclusion::Unsearched | Conclusion::Lawless(_)
+    );
+    let within = context.entailing() || context.asking_again() || context.is_on_hypotheses();
+    if !unsearched || within {
+        return Ok(Entailed::Refused(refusal));
+    }
+    let frames = context.hold_frames();
+    if context.any_unsolved_past_its_group(frames.terms().chain([bound])) {
+        return Ok(Entailed::Refused(refusal));
+    }
+
+    let around = context.set_noted(Noted::default());
+    let mark = context.solution_mark();
+    let proved = context.aside_whole(|context| {
+        let refuted = match contradiction(context)? {
+            Entailed::Proved(refuted) => refuted,
+            refused => return Ok(refused),
+        };
+        let proof = eliminate(context, embed(&refuted));
+
+        Ok::<_, Error>(match submit(context, &proof, bound)? {
+            Some(proof) => Entailed::Proved(proof),
+            None => Entailed::Refused(Box::default()),
+        })
+    });
+    if !matches!(proved, Ok(Entailed::Proved(_))) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+    let mut entailed = match proved {
+        Ok(Entailed::Refused(searched)) => {
+            refusal.leave_cut_short(*searched);
+
+            Ok(Entailed::Refused(refusal))
+        }
+        Err(error) if error.is_exhausted() => Ok(Entailed::Refused(Box::new(refusal.unfinished()))),
+        proved => proved,
+    };
+    leave_noted(context, around, &mut entailed);
+
+    entailed
+}
+
+/// What asking the facts in scope where the context stands for `False` comes to: a proof of it where they contradict one another, or the search's refusal, which says nothing where `False` is not to be named there.
+fn contradiction(context: &mut Context) -> Result<Entailed, Error> {
+    let unasked = || Ok(Entailed::Refused(Box::default()));
+    let empty = context.syntax().proof.false_type;
+    if !in_scope(context, &[empty]) {
+        return unasked();
+    }
+    let Some(stated) = stated(context, &global(empty))? else {
+        return unasked();
+    };
+    let Trivial::Reduct(reduced) = trivially_inhabited(context, &stated)? else {
+        return unasked();
+    };
+
+    entail_part(context, &stated, &reduced)
 }
 
 /// [`entail`], made once, each guard read on `allowance`, and not asked again with the facts of its arms as hypotheses: for a question whose asker has guards of its own to ask between one search and the next, a case no arm takes, and asks it again after the last ([`entail_again`]).
@@ -443,7 +525,7 @@ fn as_computed(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, 
     let stated = held_as(context, &computed);
     let proof = match trivially_inhabited(context, &stated)? {
         Trivial::Proof(proof) => proof,
-        Trivial::Reduct(reduct) => match entail(context, &stated, &reduct)? {
+        Trivial::Reduct(reduct) => match entail_part(context, &stated, &reduct)? {
             Entailed::Proved(proof) => proof,
             refused => return Ok(Some(refused)),
         },
@@ -494,7 +576,7 @@ fn by_its_part(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
     };
     let proof = match trivially_inhabited(context, &stated)? {
         Trivial::Proof(proof) => proof,
-        Trivial::Reduct(reduct) => match entail(context, &stated, &reduct)? {
+        Trivial::Reduct(reduct) => match entail_part(context, &stated, &reduct)? {
             Entailed::Proved(proof) => proof,
             Entailed::Refused(_) => return Ok(None),
         },
@@ -503,7 +585,7 @@ fn by_its_part(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
     submit(context, &embed(&proof), bound)
 }
 
-/// The search [`entail`] makes, with what it elaborated on the way left in place.
+/// The search [`entail_part`] makes, with what it elaborated on the way left in place.
 fn searched(
     context: &mut Context,
     bound: &Term,
@@ -852,7 +934,7 @@ fn through_its_decision(
     }
     let proof = match trivially_inhabited(context, &decided)? {
         Trivial::Proof(proof) => proof,
-        Trivial::Reduct(reduct) => match entail(context, &decided, &reduct)? {
+        Trivial::Reduct(reduct) => match entail_part(context, &decided, &reduct)? {
             Entailed::Proved(proof) => proof,
             Entailed::Refused(refusal) => return Ok(Some(Entailed::Refused(refusal))),
         },

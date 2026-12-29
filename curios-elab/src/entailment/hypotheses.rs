@@ -46,7 +46,7 @@
 //! ((s: S(T), h: Eq()(s.t, T/node(s))) -> False => ((q: Nat, t: T, h: Eq()(t, T/node(S { q = q, t = t }))) -> False => match h end)(s.q, s.t, h))(s, Eq/refl())
 //! ```
 //!
-//! The fact is handed over as its arm spells it, as every other is, and from there a structure is one with the literal of its fields. It is asked of an empty proposition alone, which is what an arm left out asks for. Facts no value meets prove any other bound too, and every refused one would pay for the asking.
+//! The fact is handed over as its arm spells it, as every other is, and from there a structure is one with the literal of its fields. It is asked of an empty proposition alone: what an arm left out asks for, a claim that computes to `false`, and the contradiction asked for in place of a claim the search reads nothing in, once and of the claim whole. Facts no value meets prove a comparison too, which is not asked so, since every refused one would pay for the asking.
 //!
 //! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]), or where the conditions of a guard no function takes, or of a field of a value no local names, were to be told ([`leaves_untold`]). What the scope's values say of their indices may rule them out too, so those of the search asked last with it are told where no condition was told ahead of it, and none where one was, neither search having read all there is. Nor is any told where the asking ran out, a search it was still to make having read more. What names a member of the recursion it is asked in leaves the refusal as it was found too, and so does what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
@@ -54,7 +54,7 @@ use {
     super::{
         Again, Carried, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES, Refusal,
         Stated, Statement, ToldConditions, Trivial, case_of, converted, elaborates, eliminate,
-        entail, equation_of, field_read, held_as, holds, judged, layout, leans, one_arm, qed,
+        entail_part, equation_of, field_read, held_as, holds, judged, layout, leans, one_arm, qed,
         reduces_to_false, reflexivity_of, rewritten, said_of_indices, stands, stated, statements,
         submit, trivially_inhabited, truth_value_of, unfoldings,
     },
@@ -287,7 +287,7 @@ pub fn from_hypotheses(
             }
         }
 
-        // What a case left to no arm asks for is empty, and it is asked once more over the fields.
+        // What a case left to no arm asks for is empty, as is a claim that computes to `false` and the contradiction asked for in place of one the search reads nothing in, and it is asked once more over the fields.
         let empty = match trivially_inhabited(context, &bound)? {
             Trivial::Proof(_) => false,
             Trivial::Reduct(reduct) => reduces_to_false(context, &reduct),
@@ -946,7 +946,7 @@ impl<'f> Hypotheses<'f> {
         let searched = context.with_asking_again(proofs, |context| {
             Ok::<_, Error>(match trivially_inhabited(context, bound)? {
                 Trivial::Proof(proof) => Ok(proof),
-                Trivial::Reduct(reduced) => match entail(context, bound, &reduced)? {
+                Trivial::Reduct(reduced) => match entail_part(context, bound, &reduced)? {
                     Entailed::Proved(proof) => Ok(proof),
                     Entailed::Refused(refusal) => Err(*refusal),
                 },

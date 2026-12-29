@@ -534,6 +534,26 @@ impl Refusal {
         self.capped = capped;
     }
 
+    /// Say what `searched`, the search for a contradiction among the facts, ran out of, where it was cut short: there may be one all the same, and it would prove the bound. A refusal with no conclusion of its own ends for that, and one that wants the laws of an `==` says both.
+    pub(super) fn leave_cut_short(&mut self, searched: Self) {
+        if !searched.is_cut_short() {
+            return;
+        }
+        if self.conclusion == Conclusion::Unsearched {
+            if searched.capped.rows.is_some() || searched.capped.division.is_some() {
+                self.conclusion = Conclusion::Exhausted;
+            } else if searched.may_be_read_on_more()
+                || searched.conclusion == Conclusion::Unfinished
+            {
+                self.conclusion = Conclusion::Unfinished;
+            }
+        }
+        if let Some(again @ Again::RanOut(_)) = searched.again {
+            self.again = Some(again);
+        }
+        self.capped = searched.capped;
+    }
+
     /// What its search ran out of, whether or not that is why it is refused.
     pub(crate) fn capped(&self) -> &Capped {
         &self.capped

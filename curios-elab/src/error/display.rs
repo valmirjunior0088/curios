@@ -638,13 +638,6 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 said.stating("each atom is read as a number of its own");
             }
         }
-        Conclusion::Exhausted => {
-            if let Some(rows) = refusal.capped().rows {
-                said.stating(format_args!(
-                    "the search for a proof ran out of its bound of {rows} derived rows"
-                ));
-            }
-        }
         Conclusion::Unfinished => {
             said.stating("the search for a proof ran out of its budget");
         }
@@ -685,14 +678,30 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             }
             said.stating("it reads a product of unknowns as an unknown of its own");
         }
-        Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Unvalued => {}
+        Conclusion::Unsearched
+        | Conclusion::Exhausted
+        | Conclusion::Counterexample(_)
+        | Conclusion::Unvalued => {}
+    }
+    if let Some(rows) = refusal.capped().rows
+        && matches!(
+            refusal.conclusion(),
+            Conclusion::Exhausted | Conclusion::Lawless(_)
+        )
+    {
+        said.stating(format_args!(
+            "the search for a proof ran out of its bound of {rows} derived rows"
+        ));
     }
     // Beside values a program takes there is nothing a division's facts could change.
     if let Some(left) = &refusal.capped().division
         && !refusal.confirmed()
         && matches!(
             refusal.conclusion(),
-            Conclusion::Exhausted | Conclusion::Counterexample(_) | Conclusion::Undecided
+            Conclusion::Exhausted
+                | Conclusion::Counterexample(_)
+                | Conclusion::Undecided
+                | Conclusion::Lawless(_)
         )
     {
         let operation = left.operation.spelled(spelling);
