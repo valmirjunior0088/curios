@@ -4532,6 +4532,33 @@ fn a_bound_is_said_to_fail_only_where_nothing_unread_may_rule_it_out() {
     }
 }
 
+/// Two facts that each join alternatives over one comparison are read as one split of it, and what is left of each is cited in the case it fails in: in one case for two that both join it, and in either for one that joins it and one that denies it.
+#[test]
+fn alternatives_of_two_facts_over_one_comparison_are_read_in_one_split() {
+    for (held, bound, less) in [
+        (
+            "p: Holds(x == 1 || y == 1 || y == 2)",
+            ("q: Holds(x == 1 || 5 <= y)", "x <= 1"),
+            "q: Holds(x == 1 || 2 <= y)",
+        ),
+        (
+            "p: Holds(Bool/not(x == 1 && y == 1))",
+            ("q: Holds(x == 1 || y == 5)", "y != 1"),
+            "q: Holds(x == 1 || y == 1)",
+        ),
+    ] {
+        let (beside, claim) = bound;
+        let program = |beside: &str| {
+            typecheck(&format!(
+                "{HEADER}\ndef row(x: Nat, y: Nat, {held}, {beside}) -> Holds({claim}) => prove();\nIo/pure(())"
+            ))
+        };
+        assert_eq!(program(beside), Ok(()), "`{claim}` beside `{held}`");
+        let refused = program(less).expect_err("a value is left to what the claim names");
+        assert!(refused.contains("undischarged bound"), "{refused}");
+    }
+}
+
 /// A refused bound is told the values of the numbers it names and of those a fact joins to them, one fact leading to the next, a line each where there are several: a fact of one of two joins what both name, and a number written inside another is joined to it. One that nothing joins to it is left out, but where a program would take the values told and is not known to take that one. Where the facts alone are asked of, every value is told.
 #[test]
 fn a_refused_bound_is_told_the_values_of_what_it_names() {

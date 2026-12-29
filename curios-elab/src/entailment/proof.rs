@@ -237,7 +237,7 @@ pub fn write(
         matches!(&**asked, Subterm::Intrinsic(operation) if !matches!(operation, Intrinsic::Bool(_)))
     });
     let respelling = facts.respelling();
-    let case = Case {
+    let mut case = Case {
         atoms,
         statement,
         goal,
@@ -245,6 +245,7 @@ pub fn write(
         common: facts.common(),
         asked,
         respelling: &respelling,
+        embedded: Embed::default(),
     };
     let mut arms = Vec::new();
     Ok(
@@ -275,12 +276,14 @@ struct Case<'a> {
     asked: Option<Term>,
     /// What a reading the proof names outside the function of its leaves is written through: a split's guard and the goal's decision, which the search read reduced.
     respelling: &'a Respelling,
+    /// The copies of what the proof names of Core, one table for all its cases.
+    embedded: Embed,
 }
 
 impl Case<'_> {
     /// The proof of one case, over `facts`, the splits its path has not opened in `splits`: a split on the next one's guard, its arms each over its own facts, where the certificate opened it. `arms` is each split its path did open.
     fn write(
-        &self,
+        &mut self,
         context: &mut Context,
         facts: Vec<Fact>,
         splits: &[&Split],
@@ -340,9 +343,9 @@ impl Case<'_> {
                 Ok(Some(opened.proof(
                     context,
                     self.respelling,
+                    &mut self.embedded,
                     self.statement,
-                    fails,
-                    holds,
+                    [fails, holds],
                 )))
             }
         }
@@ -366,7 +369,7 @@ impl Case<'_> {
 
     /// The proof one combination stands for: `multipliers` over `facts`, the negation's last, under the splits `arms` says its path opened.
     fn leaf(
-        &self,
+        &mut self,
         context: &mut Context,
         facts: &[Fact],
         multipliers: &[Natural],
@@ -439,7 +442,7 @@ impl Case<'_> {
     ///
     /// It is `whole(env, facts, left, right, True/qed())` applied to each fact's proof in turn, written over variables ([`Places`]): each fact's sides and the target's read as polynomials over the places of their atoms, each atom put for a variable at its carrier, the environment's leaves those variables, and the check the theorem's own computation, that the facts' sum, each weighed, leaves the target's difference a constant no less than nought. Each fact's proof is a variable too, at the bound between that fact's readings at its own carrier, where its proof proves it, and the theorem's result is stated at the bound between the target's readings: so conversion holds the bound at `Int` between the denotations one with the bound at a fact's or the target's carrier over the variables alone, where a widened variable is no term that computes, and holds the leaves and proofs put back one with the facts and the target as stated. Widened over the leaves, an atom an arm settles the sign of, `Int/to_nat(k)` under `+0 <= k`, would compute to the operand it is, `k`, and no bound at `Nat` would be met again. The function of the variables is applied once to the atoms and the facts' proofs, each written as the scope states it, and nothing else names a term of the program.
     fn proved(
-        &self,
+        &mut self,
         context: &mut Context,
         used: &[(&Fact, &Natural)],
         target: Option<&Target>,
@@ -515,7 +518,6 @@ impl Case<'_> {
             }
             None => body,
         };
-        let mut embedded = Embed::default();
         let (binders, arguments): (Vec<_>, Vec<_>) = places
             .atoms
             .iter()
@@ -526,7 +528,7 @@ impl Case<'_> {
             })
             .chain(hypotheses.into_iter().map(|(variable, stated, proof)| {
                 let proof =
-                    proof.map_core(|operand| embedded.embed(&self.respelling.write(operand)));
+                    proof.map_core(|operand| self.embedded.embed(&self.respelling.write(operand)));
                 ((variable, stated), proof)
             }))
             .unzip();

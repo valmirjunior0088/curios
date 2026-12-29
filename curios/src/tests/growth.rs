@@ -1132,3 +1132,25 @@ fn a_literal_inside_a_literal_an_arm_or_a_loop_holds_its_own_elements() {
         b"ok"
     );
 }
+
+/// The certifier takes a chain of alternatives in its length: what is left of it is named at each, where written out in the last it would name every case around it, and be walked again at each binder on the way.
+#[test]
+fn a_chain_of_alternatives_is_certified_in_its_length() {
+    let chain = |count: usize| {
+        let held = (0..count)
+            .map(|at| fill!("x == ${at}", at))
+            .collect::<Vec<_>>()
+            .join(" || ");
+        fill!(
+            "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\n\ndef f(x: Nat, held: Holds(${held})) -> Holds(x < ${count}) => prove();\n\n/std/print(\"\")\n",
+            held,
+            count
+        )
+    };
+    let [[_, fewer], [_, more]] = [128, 256].map(|count| looks_checking(&chain(count)));
+
+    assert!(
+        more * 20 < fewer * 41,
+        "the certifier looked at {more} nodes at 256 alternatives and {fewer} at 128"
+    );
+}

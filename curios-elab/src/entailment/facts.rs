@@ -623,6 +623,18 @@ pub struct Split {
 pub struct SplitCase {
     pub facts: Vec<Fact>,
     pub splits: Vec<Split>,
+    /// What is left of each chain of alternatives this case takes one off, which its facts and its splits cite by name.
+    pub remaining: Vec<Remaining>,
+}
+
+/// What is left of a chain of alternatives where one of them fails, by the name it is bound under at the head of that case.
+///
+/// **Written out where it is cited, it would name every case around it**, the proof of what is left at one alternative being over the one before, and each binder opened or closed on the way would walk down to it. Under a name, what a case binds is cited in that case alone.
+#[derive(Clone)]
+pub struct Remaining {
+    pub name: Free,
+    pub statement: Lowered,
+    pub proof: Lowered,
 }
 
 impl SplitCase {
@@ -666,6 +678,7 @@ impl SplitCase {
     fn extend(&mut self, other: SplitCase) {
         self.facts.extend(other.facts);
         self.splits.extend(other.splits);
+        self.remaining.extend(other.remaining);
     }
 }
 
@@ -677,16 +690,32 @@ struct Joined {
 }
 
 impl Split {
-    /// The proof of `statement` from a proof in each case, each over the split's variable and those of the guards joined to it, which are the same proof at their own spelling.
+    /// The proof of `statement` from a proof in each case, each over the split's variable, those of the guards joined to it, which are the same proof at their own spelling, and what is left of a chain by its name, respelled and embedded as a leaf's facts are.
     pub fn proof(
         &self,
         context: &mut Context,
         respelling: &Respelling,
+        embedded: &mut Embed,
         statement: &Lowered,
-        fails: Lowered,
-        holds: Lowered,
+        [fails, holds]: [Lowered; 2],
     ) -> Lowered {
-        let [fails, holds] = [(false, fails), (true, holds)].map(|(taken, proof)| {
+        let cases = [(false, &self.fails, fails), (true, &self.holds, holds)];
+        let [fails, holds] = cases.map(|(taken, case, proof)| {
+            let mut respelled = |written: &Lowered| {
+                written.map_core(|operand| embedded.embed(&respelling.write(operand)))
+            };
+            let proof = case.remaining.iter().rev().fold(proof, |proof, left| {
+                match proof.mentions_free(&left.name) {
+                    true => Lowered::let_(
+                        &left.name,
+                        respelled(&left.statement),
+                        respelled(&left.proof),
+                        proof,
+                    ),
+                    false => proof,
+                }
+            });
+
             self.joined.iter().fold(proof, |proof, joined| {
                 let stated = case_of(context, embed(&respelling.write(&joined.guard)), taken);
                 Lowered::let_(&joined.case, stated, Lowered::free_var(&self.case), proof)
@@ -1285,16 +1314,20 @@ impl<'a> Reader<'a> {
         };
         let Halves { first, second, .. } = halves;
         let unread = self.read.unread.len();
-        let case = context.fresh(None);
+        let [case, rest] = [(); 2].map(|()| context.fresh(None));
         let shown = Lowered::free_var(&case);
-        let left = remaining(
-            context,
-            &mut self.embedded,
-            [&first, &second],
-            holds,
-            proof,
-            shown.clone(),
-        );
+        let left = Remaining {
+            name: rest,
+            statement: case_of(context, self.embedded.embed(&second), holds),
+            proof: remaining(
+                context,
+                &mut self.embedded,
+                [&first, &second],
+                holds,
+                proof,
+                shown.clone(),
+            ),
+        };
         let mut comes_out =
             |context: &mut Context, side: &Term, joined: Option<Halves>, proof: Lowered| {
                 let origin = origin.clone();
@@ -1315,13 +1348,14 @@ impl<'a> Reader<'a> {
                 Ok::<_, Error>(case)
             };
         let its = comes_out(context, &first, None, shown)?;
-        let other = comes_out(context, &second, further, left)?;
+        let mut other = comes_out(context, &second, further, Lowered::free_var(&rest))?;
         if its.is_silent() || other.is_silent() {
             self.read.unread.truncate(unread);
             self.read.unread.push((origin, stated));
 
             return Ok(false);
         }
+        other.remaining.push(left);
         let (stands, falls) = match holds {
             true => (its, other),
             false => (other, its),
@@ -1372,6 +1406,7 @@ impl<'a> Reader<'a> {
         let case = SplitCase {
             facts: std::mem::replace(&mut self.read.facts, facts),
             splits: std::mem::replace(&mut self.read.splits, splits),
+            remaining: Vec::new(),
         };
         self.read.kept = kept;
         self.read.one_of = one_of;
@@ -1955,7 +1990,7 @@ impl<'a> Reader<'a> {
         match &*reduce_with(context, &guard)? {
             Subterm::Intrinsic(Intrinsic::Bool(holds)) => {
                 let proof = qed(context);
-                let SplitCase { facts, splits } = self.case(context, |reader, context| {
+                let SplitCase { facts, splits, .. } = self.case(context, |reader, context| {
                     read(reader, context, *holds, proof)
                 })?;
                 self.read.facts.extend(facts);
