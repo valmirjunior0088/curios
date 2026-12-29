@@ -1726,6 +1726,17 @@ pub def moved_back(
     prove();
 ```
 
+What one call over another comes to is known where a package says so. Where a bound turns on `List/length([..xs, x])`, the compiler looks for the public law of the two, `List/concat/length`, and what it states is a fact, with no line that names it. A law is an equation of two numbers, stated by `Eq()(a, b)` or `Holds(a == b)`: on its left one call over one other, the two handed the law's parameters, each value once, on its right arithmetic over numbers, those parameters and calls of them. It is looked for in the package that declares the inner function, and in `/std` for an operation of the language, as a spread is.
+
+```crs
+use /std/{List, Nat}
+
+pub def pushed_last(xs: List(Nat), x: Nat) -> Nat =>
+    List/get([..xs, x], List/length(xs));
+```
+
+Not every law is one of these. A law with a premise of its own, an inequality, as a filtered list is no longer than the list it is of, and every law of the package being compiled are facts once a line names them, `let shorter = kept_length(xs);`. So is a law of a call that only a fact names: `h: Holds(List/length([..xs, x]) <= n)` proves `List/length(xs) < n` once `let longer = List/concat/length(xs, [x]);` stands before it. A function of your own that builds a list of a known length may answer a `List/Sized` instead, whose count is a proof field, and so a fact wherever the value is named. A refused bound says which call the search applied no law to by itself.
+
 A bound the facts do not imply is refused, the report naming the facts it read and, where the search finds some, values under which they hold and the bound fails, and so is a case of a match that neither they nor the matched value itself rules out.
 
 ## Quick reference

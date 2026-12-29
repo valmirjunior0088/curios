@@ -735,6 +735,12 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             left.facts.spelled(spelling)
         ));
     }
+    for call in refusal.unsaid() {
+        said.stating(format_args!(
+            "the search applies no law to `{}` by itself",
+            call.spelled(spelling)
+        ));
+    }
     if let Some(Again::RanOut(allowance)) = refusal.again() {
         said.stating("the search was run again with what is tested around the bound");
         said.stating(format_args!("that one ran out of its {allowance} units"));
@@ -985,6 +991,7 @@ fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> St
         Origin::Key { subject, key, .. } => {
             return keys_said(subject, [key], spelling).concat();
         }
+        Origin::Law(name) => format!("a law, `{}`", spelling.symbol(name)),
         Origin::Certified
         | Origin::Repeated
         | Origin::Natural

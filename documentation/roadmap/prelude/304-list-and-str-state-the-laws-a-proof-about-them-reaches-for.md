@@ -4,7 +4,7 @@
 
 ## What is missing
 
-- **Many of `List`'s functions and nearly all of `Str`'s state no law.** `reverse`, `filter`, `take`, `drop`, `zip`, `range` and `replicate` are among those that carry no theorem, where `concat`, `length`, `get`, `set`, `map`, `fold`, `slice`, `all` and the two sorts each have a module of them, beside `Member`, `Pairwise`, `Permutation` and `ordered` (`curios-prelude-build/std/List/`). `take` and `drop` are slices, so `slice`'s laws reach them once unfolded. `/std/Str` states two, `eq_of_bytes` and `Str/length/concat`. No proof of the library has wanted the rest; a program's would.
+- **Many of `List`'s functions and nearly all of `Str`'s state no law.** `reverse`, `filter`, `take`, `drop`, `zip` and `range` are among those that carry no theorem, where `concat`, `length`, `get`, `set`, `map`, `fold`, `slice`, `replicate`, `all` and the two sorts each have a module of them, beside `Member`, `Pairwise`, `Permutation` and `ordered` (`curios-prelude-build/std/List/`). `take` and `drop` are slices, so `slice`'s laws reach them once unfolded. `/std/Str` states two, `eq_of_bytes` and `Str/length/concat`. No proof of the library has wanted the rest; a program's would.
 
 ## What is known
 

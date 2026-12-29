@@ -1052,6 +1052,20 @@ impl PreparedText {
             })
     }
 
+    /// Whether this unit may name the root the compiler supplies ([`RootKind::Internal`]), whose declarations are the operations of the language: the library over it alone, and the root itself.
+    pub fn may_name_operations(&self) -> bool {
+        self.visible
+            .iter()
+            .any(|mount| mount.kind == RootKind::Internal)
+    }
+
+    /// Whether whoever may name this unit sees `name`, a declaration of it, by its own name or an alias's ([`PreparedText::seen_beyond`]).
+    pub fn is_shown(&self, name: &curios_core::Global) -> bool {
+        name.authored()
+            .and_then(|declared| Mount::owning(&self.mounts, &declared.scope()))
+            .is_some_and(|mount| self.seen_beyond(name, &[], &mount.prefix).is_some())
+    }
+
     /// Whether somebody who stands neither in `module` nor beneath it sees every one of `names`, each by its own name or an alias's. One an earlier unit declares is seen by every module of this one.
     fn all_seen_beyond<'n>(
         &self,

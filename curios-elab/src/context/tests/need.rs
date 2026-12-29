@@ -793,6 +793,7 @@ fn a_question_waits_for_what_its_answer_read() {
         ((Question::Signature(read), Answered::Part), Some(read)),
         ((Question::Body(read), Answered::Part), Some(read)),
         ((Question::Concept(concept), Answered::Part), Some(concept)),
+        ((Question::Laws(read), Answered::Part), Some(read)),
         (found(Some(witness)), Some(witness)),
         (found(None), None),
         (

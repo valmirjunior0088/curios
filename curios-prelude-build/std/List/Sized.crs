@@ -61,18 +61,10 @@ pub def map(@A: Type, @B: Type, @n: Nat, v: Sized(A, n), f: (A) -> B) -> Sized(B
     let kept = List/map/length(v.list, f);
     Sized { list = List/map(v.list, f) };
 
--- A run of one value is as long as the count it was built from, which the recursion's own shape gives.
-def replicate_length(@T: Type, n: Nat, x: T) -> Holds(List/length(List/replicate(n, x)) == n) =>
-    match n
-    | 0 => prove()
-    | k + 1 =>
-        let shorter = replicate_length(k, x);
-        prove()
-    end;
-
 --- `n` copies of `x`.
 pub def replicate(@T: Type, n: Nat, x: T) -> Sized(T, n) =>
-    Sized { list = List/replicate(n, x), @counted = replicate_length(n, x) };
+    let filled = List/replicate/length(n, x);
+    Sized { list = List/replicate(n, x) };
 
 -- The first `k` elements of the list `tabulate` builds. The count goes down, since an index that goes up to `n` is no recursion shown to end.
 def tabulated(

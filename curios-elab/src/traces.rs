@@ -14,7 +14,7 @@
 mod tests;
 
 use {
-    crate::{Answered, Question},
+    crate::{Answered, Called, Law, Question},
     curios_analysis::Graded,
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
@@ -258,6 +258,8 @@ pub struct Classified {
     pub applications: Applications,
     /// Where the definition's universe parameters reach its value ([`Vectors`]).
     pub vectors: Vectors,
+    /// The law its type states, where it states one a search may apply ([`Law::stated`]).
+    pub law: Option<Law>,
 }
 
 /// Where a definition's universe parameters reach its value, as elaboration read it off the definition's final terms: what the elaborator's level alignment compares two instances of the definition by. A vector says something only where it holds an irrelevant level, so one that holds none is filed as none.
@@ -320,9 +322,27 @@ impl Vectors {
 pub struct Classifications {
     #[archived_with(InKeyOrder)]
     concluded: Sorted<Global, Classified>,
+    /// The laws the unit states for the units after it, each beside its name: in the order of the calls each is of ([`Law::calls`]), then of their names.
+    laws: Vec<(Global, Law)>,
 }
 
 impl Classifications {
+    /// The laws the unit states of the two calls `calls`, the inner one first, in the order of their names.
+    pub fn laws(&self, calls: (Called, Called)) -> impl Iterator<Item = &(Global, Law)> {
+        let from = self.laws.partition_point(|(_, law)| law.calls() < calls);
+
+        self.laws[from..]
+            .iter()
+            .take_while(move |(_, law)| law.calls() == calls)
+    }
+
+    /// Every law the unit states of what `inner` calls, whatever is over it.
+    pub fn laws_of(&self, inner: Called) -> impl Iterator<Item = &(Global, Law)> {
+        self.laws
+            .iter()
+            .filter(move |(_, law)| law.calls().0 == inner)
+    }
+
     /// What elaboration concluded of the definition `name` as it published it, where a record of the unit concludes of it.
     pub fn classified(&self, name: &Global) -> Option<&Classified> {
         self.concluded.get(name)
@@ -407,16 +427,34 @@ impl Traces {
         self.declarations.iter().map(|(_, trace)| &****trace)
     }
 
-    /// What the unit's records conclude of each definition, gathered by name: what the unit hands a unit compiled after it ([`Classifications`]).
-    pub fn classifications(&self) -> Classifications {
+    /// What the unit's records conclude of each definition, gathered by name: what the unit hands a unit compiled after it ([`Classifications`]). `shown` answers whether whoever may name the unit sees a definition, and `supplied` says whether the unit may name the root the compiler supplies.
+    ///
+    /// **A law is one for others where they see it and it stands with its function**: one the unit declares, or an operation of the language, which no unit does and whose laws stand in the one unit over its root. A law of another unit's function is filed for nobody, or two packages could each have one.
+    pub fn classifications(
+        &self,
+        shown: impl Fn(&Global) -> bool,
+        supplied: bool,
+    ) -> Classifications {
         let mut concluded = Sorted::new();
+        let mut laws = Vec::new();
         for (definition, _) in self.concluding.iter() {
-            if let Some(classified) = self.classified(definition) {
-                concluded.insert(*definition, classified.clone());
+            let Some(classified) = self.classified(definition) else {
+                continue;
+            };
+            concluded.insert(*definition, classified.clone());
+            if let Some(law) = &classified.law {
+                let stands = match law.calls().0 {
+                    Called::Declared(function) => self.concluding.contains_key(&function),
+                    Called::Operation(_) => supplied,
+                };
+                if stands && shown(definition) {
+                    laws.push((*definition, law.clone()));
+                }
             }
         }
+        laws.sort_by_key(|(name, law)| (law.calls(), *name));
 
-        Classifications { concluded }
+        Classifications { concluded, laws }
     }
 
     /// What elaboration concluded of the definition `name` as it published it, where a record the unit holds concludes of it.
@@ -457,8 +495,9 @@ impl Parts {
     pub const CONCEPT: Parts = Parts(1 << 7);
     pub const SORT: Parts = Parts(1 << 8);
     pub const APPLICATIONS: Parts = Parts(1 << 9);
+    pub const LAWS: Parts = Parts(1 << 10);
     /// Every part: what a declaration made or taken away moves of what it declares.
-    pub const ALL: Parts = Parts((1 << 10) - 1);
+    pub const ALL: Parts = Parts((1 << 11) - 1);
 
     /// The part `question` asks of the name it is about, where it asks one: a witness's key, whether one is declared and whether lemmas are on offer ask none.
     pub fn of(question: &Question) -> Option<Parts> {
@@ -473,6 +512,7 @@ impl Parts {
             Question::Induct(_) => Parts::INDUCT,
             Question::Struct(_) => Parts::STRUCT,
             Question::Concept(_) => Parts::CONCEPT,
+            Question::Laws(_) => Parts::LAWS,
             Question::Witness(..) | Question::WitnessDeclared(..) | Question::Lemmas => {
                 return None;
             }
@@ -492,6 +532,7 @@ impl Parts {
             (Parts::INDUCT, Question::Induct(name)),
             (Parts::STRUCT, Question::Struct(name)),
             (Parts::CONCEPT, Question::Concept(name)),
+            (Parts::LAWS, Question::Laws(name)),
         ]
         .into_iter()
         .filter(move |(part, _)| self.meets(*part))

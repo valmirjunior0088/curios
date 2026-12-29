@@ -15,7 +15,8 @@
 //! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked after them, since each such value doubles the cases.
 //! - Where that leaves one too, through Euclid's two facts of the quotients and remainders met, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s ([`divisions`]): `x % 5 < 5`, and `code / 0x40 < 0x20` where `code < 0x800`. Read of a division whose quotient or remainder the values found give another number than it comes to, those the facts join to the bound first, and of [`DIVISIONS`] at most. By a divisor that is no literal the remainder's bound alone is, the other fact naming a product, and that one an author brings.
 //! - Where every one of those leaves one, through the proof fields of the values the bound and the facts are read out of, at any depth, a local's name looked through ([`fields_beneath`]): the whole search again, with them.
-//! - Where that leaves one too, through the statements that one of two decisions comes out one way, `a || b` where it holds and `a && b` where it fails, each a split whose cases the two are ([`disjunctions`]): the whole search again, over them. Asked last of all, since a bound that turns on several is a case for each way they fall. One that runs out of the cap says so: the values found before it may be some the statement rules out.
+//! - Where that leaves one too, through the statements that one of two decisions comes out one way, `a || b` where it holds and `a && b` where it fails, each a split whose cases the two are ([`disjunctions`]): the whole search again, over them. Asked after all of those, since a bound that turns on several is a case for each way they fall. One that runs out of the cap says so: the values found before it may be some the statement rules out.
+//! - Where that leaves one too, through the laws units publish of the bound's unknowns, each one call over another, `List/length([..xs, x])` ([`laws()`]): the whole search again, with what each says as a fact.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - Anything at all where the facts refute each other, by taking apart what they prove of `False` ([`by_a_contradiction`]): asked last and once, of a bound whose refusal says that the facts were not searched.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]), or, where the second needs the first, by a match on the first ([`halved`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
@@ -48,6 +49,9 @@ pub use hypotheses::{equates_proofs, is_proof_of, proved_as};
 
 mod indexed;
 use indexed::*;
+
+mod laws;
+use laws::*;
 
 mod rewriting;
 use rewriting::*;
@@ -1260,11 +1264,16 @@ fn crossing_in_scope(context: &Context) -> bool {
 
 /// `written`, a proposition or a proof as a program writes it, elaborated as one under the refinements live now: `None` where it does not elaborate, an `==` at a type with no witness among them. What it solved is kept where it elaborates and undone where it does not, as [`check`] keeps a candidate's.
 fn stated(context: &mut Context, written: &Lowered) -> Result<Option<Term>, Error> {
+    let inferred = inferred(context, written)?;
+
+    Ok(inferred.map(|(statement, _)| statement))
+}
+
+/// [`stated`], beside its type.
+fn inferred(context: &mut Context, written: &Lowered) -> Result<Option<(Term, Term)>, Error> {
     let mark = context.solution_mark();
     let result = context.with_oracle(|context| elaborate(context, written, Mode::Infer));
-    let verdict = result
-        .probed()
-        .map(|elaborated| elaborated.map(|(statement, _)| statement));
+    let verdict = result.probed();
     if !matches!(verdict, Ok(Some(_))) {
         context.rollback_solutions(mark);
     }
@@ -1320,7 +1329,7 @@ struct Unchecked {
     facts: Facts,
 }
 
-/// The search `left` made again, with what the values its facts are read out of state by their own proof fields ([`fields_beneath`]), and where that leaves values too, with the cases of what its facts state of one of two decisions ([`disjunctions`]): the proof they give, and otherwise the refusal to report, which is `refused` where there is neither.
+/// The search `left` made again, with what the values its facts are read out of state by their own proof fields ([`fields_beneath`]), and where that leaves values too, with the cases of what its facts state of one of two decisions ([`disjunctions`]), and then with the laws of the bound's unknowns ([`laws()`]): the proof they give, and otherwise the refusal to report, which is `refused` where there is none of them.
 ///
 /// **On a budget of its own**, but in a case of a claim ([`beside_the_budget`]): the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since what is not read may rule out the values found without it. The proof it finds is checked on the declaration's, once the search has closed: the certifier checks every proof of a declaration on one budget, so a declaration that holds more of them than it can pay for is refused here first, as far as the two charge alike.
 fn beneath(
@@ -1337,6 +1346,7 @@ fn beneath(
         mut facts,
     } = left;
     let target = target.as_ref();
+    let mut unsaid = Vec::new();
     let in_a_case = context.splitting().is_some();
     let searched = beside_the_budget(context, |context| {
         let mut searched = None;
@@ -1356,18 +1366,34 @@ fn beneath(
             // The values a case names state facts by their own fields as the scope's do, and those may be of one of two decisions in turn.
             fields_beneath(context, &mut atoms, &mut facts, target)?;
         }
-        if !opened {
+        if opened {
+            let facts = facts.clone();
+            match sought(context, goal, stated, bound, &mut atoms, target, facts)? {
+                Sought::Refused(refusal) if ended_in_values(&refusal) => {
+                    searched = Some(Sought::Refused(refusal));
+                }
+                answered => return Ok(Some(answered)),
+            }
+        }
+        let laws = laws(context, &mut atoms, &mut facts, target)?;
+        unsaid = laws.unsaid;
+        if !laws.read {
             return Ok(searched);
         }
         sought(context, goal, stated, bound, &mut atoms, target, facts).map(Some)
     });
+    let telling = |mut refusal: Box<Refusal>| {
+        refusal.leave_unsaid(unsaid);
+
+        Ok(Entailed::Refused(refusal))
+    };
 
     match searched {
         Ok(Some(Sought::Proof(unchecked))) => {
             checked(context, goal, stated, bound, &atoms, &unchecked)
         }
-        Ok(Some(Sought::Refused(refusal))) => Ok(Entailed::Refused(refusal)),
-        Ok(None) => Ok(Entailed::Refused(refused)),
+        Ok(Some(Sought::Refused(refusal))) => telling(refusal),
+        Ok(None) => telling(refused),
         Err(error) if error.is_exhausted() && !in_a_case => {
             Ok(Entailed::Refused(Box::new(refused.unfinished())))
         }

@@ -78,7 +78,7 @@ fn elaboration_paths(src: &str) -> (Program, Program) {
     let full = elaborate_program(src, &nothing);
     let cached = elaborate_program(
         src,
-        &Established::over(&[(&before, mounts, &traces.classifications())]),
+        &Established::over(&[(&before, mounts, &traces.classifications(|_| true, true))]),
     );
     (full, cached)
 }

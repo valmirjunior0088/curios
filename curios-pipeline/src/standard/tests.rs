@@ -8,7 +8,7 @@ use {
     curios_core::{
         Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
     },
-    curios_elab::{Error, Established, Question, Reading, test_support::*},
+    curios_elab::{Error, Established, Preceding, Question, Reading, test_support::*},
     curios_lower::{PreparedText, UnitSource, into_core_unit, into_core_with_prelude},
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
@@ -818,7 +818,15 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 })
         };
         // A term as a report raised in `owner` prints it, settled where its reader stands and read back as the tree it parses to: `None` where the translation declines it.
-        let established = Established::placed(&[sys.preceding(), std.preceding()]);
+        // Its reader stands in the library, which its own laws are not read in: they are for the units after it.
+        let without_laws = std.traces().classifications(|_| false, false);
+        let established = Established::placed(&[
+            sys.preceding(),
+            Preceding {
+                classifications: &without_laws,
+                ..std.preceding()
+            },
+        ]);
         let written = |term: &Term, owner: Global| {
             let term = &written_for_reader(&established, SYNTAX, term);
             let spelling = unplaced.clone().for_reader(ReaderPosition {

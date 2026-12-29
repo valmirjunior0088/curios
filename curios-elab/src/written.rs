@@ -1630,7 +1630,7 @@ fn local_root(term: &Term) -> Option<&Free> {
 }
 
 /// The proof a call of the operation `intrinsic` is handed for its bound, by the place of the operand it stands for, where the operation holds one. The node holds what `/sys` makes of that proof ([`known_of_holds`](curios_surface::ProofSyntax::known_of_holds)), which no program writes; an operand that is not so made is handed as it stands.
-fn handed(context: &Context, intrinsic: &Intrinsic) -> Option<(usize, Term)> {
+pub fn handed(context: &Context, intrinsic: &Intrinsic) -> Option<(usize, Term)> {
     let known = Global::Authored(context.syntax().proof.known_of_holds.authored());
     let held = intrinsic.bound()?;
     let proof = match &**held {

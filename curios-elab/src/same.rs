@@ -10,7 +10,7 @@
 mod tests;
 
 use {
-    crate::{Classified, Parts, Question},
+    crate::{Classified, Law, Parts, Question},
     curios_common::{Qualifier, digest},
     curios_core::{
         Bound, ConceptDecl, Declarations, Definition, DefinitionKind, Foreign, Global, InductDecl,
@@ -216,7 +216,11 @@ impl Same {
             Question::Induct(_) => self.induct,
             Question::Struct(_) => self.struct_,
             Question::Concept(_) => self.concept,
-            Question::Witness(..) | Question::WitnessDeclared(..) | Question::Lemmas => false,
+            // A unit asks for no law of its own functions.
+            Question::Laws(_)
+            | Question::Witness(..)
+            | Question::WitnessDeclared(..)
+            | Question::Lemmas => false,
         }
     }
 }
@@ -450,8 +454,16 @@ pub fn item_part_digest(
             .and_then(Nominal::concept)
             .map(|concept| sealed(curios_archive::to_bytes(concept)))
             .transpose(),
-        Question::Witness(..) | Question::WitnessDeclared(..) | Question::Lemmas => Ok(None),
+        Question::Laws(_)
+        | Question::Witness(..)
+        | Question::WitnessDeclared(..)
+        | Question::Lemmas => Ok(None),
     }
+}
+
+/// The digest of `laws`, every law a unit states of one of its functions, each beside its name: what a search that asked for them there read ([`Question::Laws`]).
+pub fn laws_digest(laws: Vec<(Global, Law)>) -> Result<String, String> {
+    sealed(curios_archive::to_bytes(&laws))
 }
 
 /// The digest of a part, of the bytes it archived as.

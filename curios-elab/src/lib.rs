@@ -90,6 +90,10 @@ pub use entailment::{
     Refusal, Stands, UnshownMember, Valued,
 };
 
+mod law;
+use law::*;
+pub use law::{ArchivedLaw, Called, Law, RunOperation};
+
 mod established;
 pub use established::{Established, Preceding};
 

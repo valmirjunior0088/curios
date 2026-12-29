@@ -1,0 +1,12 @@
+use /std/{List, Nat, Eq}
+
+--- `n` copies of `x`.
+pub def replicate(@T: Type, n: Nat, x: T) -> List(T) =>
+    match n | 0 => [] | k + 1 => [x, ..replicate(k, x)] end;
+
+--- As many copies as were asked for: `length(replicate(n, x))` is `n`.
+pub def length(@T: Type, n: Nat, x: T) -> Eq()(List/length(replicate(n, x)), n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 => Eq/cong((m: Nat) => m + 1, length(k, x))
+    end;

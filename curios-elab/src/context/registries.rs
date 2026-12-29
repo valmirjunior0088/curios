@@ -1,12 +1,16 @@
 //! The context's doors to the registries: the declarations, concepts and witnesses a unit registers, what is known of each definition, and what a walk needs of a declaration that has not finished.
 
 use {
-    crate::{Answered, Classified, Context, Declared, Error, Noted, Question, Vectors, Witness},
+    crate::{
+        Answered, CallOver, Called, Classified, Context, Declared, Error, Law, Noted, Question,
+        Vectors, Witness,
+    },
     curios_analysis::Graded,
-    curios_common::{Mount, Qualifier, Said},
+    curios_common::{Mount, Qualifier, RootKind, Said},
     curios_core::{
-        Applications, Atom, Build, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
-        StructDecl, Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
+        Applications, Atom, Build, ConceptDecl, Func, Global, HeadKey, InductDecl, ParameterField,
+        Sort, StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
+        WitnessOrigin,
     },
     curios_surface::SyntaxName,
     std::collections::{BTreeMap, BTreeSet},
@@ -264,6 +268,51 @@ impl<'s> Context<'s> {
         self.file_totality(name, classified.totality);
         self.record_definition_applications(name, classified.applications.clone());
         self.record_vectors(name, &classified.vectors);
+        self.typing.program.record_law(name, classified.law.clone());
+    }
+
+    /// File the law the definition `name`, published here, states, where its type states one ([`Law::stated`]).
+    pub(crate) fn record_law(&mut self, name: &Global) {
+        let law = self
+            .typing
+            .frames
+            .declared_type(name)
+            .and_then(|type_| Law::stated(self, type_));
+        self.typing.program.record_law(name, law);
+    }
+
+    /// The laws a search may apply to `over`, each beside its name: what the unit that declares the inner call's function publishes of the two, or, of an operation of the language, what the library over the compiler's own root does.
+    ///
+    /// **None of the unit's own functions.** Its laws are checked in an order of their own, so which of them stood when a bound was asked would decide it, and two that rest on each other would be a circle no author wrote.
+    pub(crate) fn laws(&self, over: &CallOver) -> Vec<(Global, Law)> {
+        if let Called::Declared(function) = over.calls().0 {
+            if self.written_at(&function).is_some() {
+                return Vec::new();
+            }
+            self.asks(&function, Question::Laws);
+        }
+
+        self.typing.program.laws(over.calls())
+    }
+
+    /// Whether a root the compiler supplies declares `name`, whose declarations are the operations of the language and the types they are over.
+    pub(crate) fn is_supplied(&self, name: &Global) -> bool {
+        self.mount_of(name)
+            .is_some_and(|mount| mount.kind == RootKind::Internal)
+    }
+
+    /// The operation of the language, or the type of one, `name` is declared to be, handed `handed`: `None` where the compiler supplies no such declaration. Nothing is noted, what it supplies being one thing under one compiler.
+    pub(crate) fn operation(&self, name: &Global, handed: &[Term]) -> Option<Term> {
+        let supplied = self.typing.program.supplied(name)?;
+        let operation = match &**supplied {
+            Subterm::Func(Func { telescope }) if telescope.len() == handed.len() => {
+                telescope.open(&handed.iter().collect::<Vec<_>>())
+            }
+            _ if handed.is_empty() => supplied.clone(),
+            _ => return None,
+        };
+
+        matches!(&*operation, Subterm::Intrinsic(_)).then_some(operation)
     }
 
     /// [`Program::classified`](crate::Program::classified): read by the walk that files it, so no question is asked.

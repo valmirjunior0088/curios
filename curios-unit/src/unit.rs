@@ -78,13 +78,21 @@ struct Produced {
 
 impl Produced {
     fn new(written: Written, core: Declarations, erased: ErasedUnit, traces: Traces) -> Self {
+        // Read straight from Curios/Core, a unit says of no declaration who sees it.
+        let classifications = match &written {
+            Written::Program { text, .. } => {
+                traces.classifications(|name| text.is_shown(name), text.may_name_operations())
+            }
+            Written::CoreText { .. } => traces.classifications(|_| false, false),
+        };
+
         Self {
             written,
             core: Rc::new(core),
             places: Rc::default(),
             lexicon: Rc::default(),
             erased: Rc::new(erased),
-            classifications: Rc::new(traces.classifications()),
+            classifications: Rc::new(classifications),
             traces: Rc::new(Recorded::held(traces)),
             readers: Rc::default(),
             fixed: false,

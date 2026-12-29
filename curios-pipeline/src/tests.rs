@@ -24,6 +24,7 @@ mod incremental_placement;
 mod incremental_recursion;
 mod inductive;
 mod inference;
+mod law;
 mod lint;
 mod order;
 mod paste_back_module;

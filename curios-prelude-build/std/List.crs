@@ -26,6 +26,10 @@ pub use map/{def map}
 pub mod fold
 pub use fold/{def fold}
 
+--- Copies of one value, by recursion on how many, and its length.
+pub mod replicate
+pub use replicate/{def replicate}
+
 --- A list with one element replaced, with its laws: the length kept, the element written read back, every other read as before.
 pub mod set
 pub use set/{def set}
@@ -209,10 +213,6 @@ def range_from(k: Nat, i: Nat) -> List(Nat) =>
 --- `lo` up to and excluding `hi`; empty when `hi` is not above `lo`.
 pub def range(lo: Nat, hi: Nat) -> List(Nat) =>
     range_from(hi - lo, lo);
-
---- `n` copies of `x`.
-pub def replicate(@T: Type, n: Nat, x: T) -> List(T) =>
-    match n | 0 => [] | k + 1 => [x, ..replicate(k, x)] end;
 
 --- `f` on every element, the results concatenated.
 pub def concat_map(@T: Type, @B: Type, l: List(T), f: (T) -> List(B)) -> List(B) =>

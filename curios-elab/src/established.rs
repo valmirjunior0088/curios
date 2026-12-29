@@ -11,8 +11,8 @@
 //! **A witness in scope is found by its name**, which states its concept and its key (`curios_core::WitnessId`): a unit's witnesses are an ordered set of names, so the witnesses at a concept and a key are the names from there on.
 
 use {
-    super::{Defined, Error, Question, part_digest},
-    crate::Classifications,
+    super::{Defined, Error, Question, laws_digest, part_digest},
+    crate::{Called, Classifications, Law},
     curios_common::{Authored, Mount, OnceMap, Qualifier},
     curios_core::{
         ConceptDecl, Declarations, Global, InductDecl, Item, Made, MemberDefinition, Nominal,
@@ -440,6 +440,15 @@ impl<'a> Established<'a> {
         let Some(unit) = question.subject().and_then(|name| self.declaring(name)) else {
             return Ok(None);
         };
+        if let Question::Laws(function) = question {
+            let laws = unit
+                .classifications
+                .laws_of(Called::Declared(*function))
+                .cloned()
+                .collect();
+
+            return laws_digest(laws).map(Some);
+        }
 
         part_digest(
             unit.declarations,
@@ -479,6 +488,15 @@ impl<'a> Established<'a> {
     /// The last unit answering `asked`: a later unit's answer over an earlier one's, which mount disjointness makes the only one.
     fn find<'s, T>(&'s self, asked: impl Fn(&'s Standing<'a>) -> Option<T>) -> Option<T> {
         self.units.iter().rev().find_map(asked)
+    }
+
+    /// The laws the units in scope file of the two calls `calls`, the inner one first ([`Traces::classifications`](crate::Traces::classifications)): one unit's, which declares the inner call's function or stands over the language's operations. Never the baseline's, which is the unit being compiled.
+    pub(crate) fn laws(&self, calls: (Called, Called)) -> Vec<(Global, Law)> {
+        self.units
+            .iter()
+            .filter(|unit| unit.answering.is_none())
+            .flat_map(|unit| unit.classifications.laws(calls).cloned())
+            .collect()
     }
 
     /// The definition a unit in scope declares under `name`.

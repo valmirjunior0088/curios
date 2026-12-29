@@ -3,9 +3,9 @@
 //! Everything here is registry state — inductive, struct, and concept declarations, the witness table, and per-definition totality verdicts and variance vectors. None of it is lexically scoped: `enter_frame`/`leave_frame` never touch these stores, and entries are only ever added or refined in place, never popped — except a refused declaration's, which the item loop takes out whole (`remove_induct` and its siblings, `remove_witness`, `forget_definition`) so nothing a later item reads was written by an item that failed. The writes that must reach the cache stamps (`insert_witness`, `update_witness_scheme`, the removals) are stamped by the `Context` façade, which alone holds the [`Caches`](super::Caches).
 
 use {
-    crate::{Classified, Error, Established, Vectors, Witness},
+    crate::{Called, Classified, Error, Established, Law, Vectors, Witness},
     curios_analysis::Graded,
-    curios_common::{Mount, Qualifier},
+    curios_common::{Mount, Qualifier, RootKind},
     curios_core::{
         Applications, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort, StructDecl,
         Term, Totality, UniverseContext, Variance, WitnessKey,
@@ -41,6 +41,8 @@ pub struct Program<'s> {
     applications: BTreeMap<Global, Applications>,
     /// Each finished definition's vectors, kept for a definition one of which says something ([`Vectors::saying`]): any other is compared level by level, which is what a name with no entry answers.
     vectors: BTreeMap<Global, Vectors>,
+    /// The law each finished definition of the unit states, where it states one ([`Law::stated`]).
+    laws: BTreeMap<Global, Law>,
     /// Each finished definition whose value is a type, with the sort the value inhabits ([`curios_core::Definition::value_sort`]).
     value_sorts: BTreeMap<Global, Sort>,
     /// Every prefix this compilation mounts — the scope's, then the unit's own. Accumulated as each module is seeded, from the `mounts` that module carries, so the elaborator answers a privilege question out of what was actually mounted rather than out of a stamp copied onto each declaration.
@@ -354,6 +356,7 @@ impl<'s> Program<'s> {
         self.waiting.remove(name);
         self.applications.remove(name);
         self.vectors.remove(name);
+        self.laws.remove(name);
         self.value_sorts.remove(name);
     }
 
@@ -392,6 +395,28 @@ impl<'s> Program<'s> {
             },
             applications: self.applications.get(name).cloned().unwrap_or_default(),
             vectors: self.vectors.get(name).cloned().unwrap_or_default(),
+            law: self.laws.get(name).cloned(),
+        }
+    }
+
+    /// File the law the finished definition `name` states, replacing what an earlier elaboration of the name left.
+    pub fn record_law(&mut self, name: &Global, law: Option<Law>) {
+        match law {
+            Some(law) => self.laws.insert(*name, law),
+            None => self.laws.remove(name),
+        };
+    }
+
+    /// The laws the units in scope state of the two calls `calls`, the inner one first ([`Established::laws`]).
+    pub fn laws(&self, calls: (Called, Called)) -> Vec<(Global, Law)> {
+        self.scope.map_or_else(Vec::new, |scope| scope.laws(calls))
+    }
+
+    /// What `name` stands for, where a root the compiler supplies declares it ([`RootKind::Internal`]): an operation of the language or a type of one.
+    pub fn supplied(&self, name: &Global) -> Option<&Term> {
+        match self.mount_of(name)?.kind {
+            RootKind::Internal => self.scope?.definition(name)?.body,
+            RootKind::Ordinary => None,
         }
     }
 

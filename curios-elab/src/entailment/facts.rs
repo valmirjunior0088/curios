@@ -15,6 +15,7 @@
 //! - Where that leaves one too, Euclid's two facts of the quotients and remainders all of those were read over, of a division the values found break ([`divisions`]): that `x % d` is below `d` and, by a divisor written as a number, that `x` is `x / d * d + x % d`. Then those products once more, with these among them.
 //! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for, and a call to the list's element or the fold it unfolds to.
 //! - Where every one of those does, a statement that one of two decisions comes out one way — `a || b` where it holds, `a && b` where it fails, a hypothesis's, a field's or a guard's — through its two cases, each read as a statement of its own, to any depth ([`disjunctions`]), and with them the proof fields of the values the cases name.
+//! - Where that leaves one too, what a law a unit publishes says of an unknown of the bound that is one call over another, `List/length([..xs, x])` being `List/length(xs) + 1` ([`read_laws`]).
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
@@ -68,6 +69,8 @@ pub enum Origin {
     Certified,
     /// What an arm around a match says, written again above the match for a case to read (`Scrutinee::named_above`): a line its reader did not write, so a report names none. The arm itself is named where it is a guard.
     Repeated,
+    /// What a law of two calls says they come to, by the law's name.
+    Law(Global),
     /// A guard of an arm the hole sits in: as written, the case it took, and the term reduction gives it, which a fact read off the guard as it stands is.
     Guard {
         written: Reported,
@@ -103,6 +106,7 @@ impl Origin {
             Origin::Guard { written: name, .. } | Origin::Key { subject: name, .. } => Some(name),
             Origin::Certified
             | Origin::Repeated
+            | Origin::Law(_)
             | Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
@@ -134,6 +138,7 @@ impl Origin {
             } => (Some(written), Some(reduct)),
             Origin::Certified
             | Origin::Repeated
+            | Origin::Law(_)
             | Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
@@ -2236,19 +2241,24 @@ impl<'a> Reader<'a> {
         if statements.is_empty() || !elaborates(context, &embed(&value))? {
             return Ok(());
         }
-        for Statement {
-            stated: statement,
+        statements
+            .into_iter()
+            .try_for_each(|statement| self.state_once(context, statement))
+    }
+
+    /// The facts `statement` states, but those whose form one held already has.
+    fn state_once(&mut self, context: &mut Context, statement: Statement) -> Result<(), Error> {
+        let Statement {
+            stated,
             proof,
             origin,
-        } in statements
-        {
-            let read = self.apart(context, |reader, context| {
-                reader.proposition(context, &statement, proof, origin)
-            })?;
-            for fact in read {
-                if !self.read.facts.iter().any(|held| held.form == fact.form) {
-                    self.read.facts.push(fact);
-                }
+        } = statement;
+        let read = self.apart(context, |reader, context| {
+            reader.proposition(context, &stated, proof, origin)
+        })?;
+        for fact in read {
+            if !self.read.facts.iter().any(|held| held.form == fact.form) {
+                self.read.facts.push(fact);
             }
         }
         Ok(())
@@ -3037,6 +3047,44 @@ pub fn disjunctions(
         Ok(())
     })?;
     Ok(opened)
+}
+
+/// What the sides of `target` are over: the unknowns they were read as, and the calls and field reads they are written with, a local looked through to what it stands for.
+pub fn over_what(context: &Context, atoms: &mut Atoms, target: &Target) -> (Vec<Term>, Vec<Term>) {
+    let unknowns = Reader::new(atoms).atoms_of(&target.form);
+    let sides = vec![target.left.clone(), target.right.clone()];
+
+    (unknowns, named(sides, &mut HashSet::new(), Some(context)))
+}
+
+/// What `laws` say, each the statement of one, added to `facts`: read by a reader of its own over the same atoms, as [`disequalities`] are, and each told as the one equation it is where its two bounds would be told. What the facts read are over, which is nothing where none was.
+pub fn read_laws(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    target: &Target,
+    laws: Vec<Statement>,
+) -> Result<Vec<Term>, Error> {
+    let mut over = Vec::new();
+    read_late(context, atoms, facts, Some(target), |reader, context| {
+        for law in laws {
+            let read = reader.read.facts.len();
+            reader.state_once(context, law)?;
+            let Some(first) = reader.read.facts.get(read) else {
+                continue;
+            };
+            let equation =
+                comparison_of(first.carrier, Comparison::Equal, &first.left, &first.right);
+            for fact in &mut reader.read.facts[read..] {
+                fact.stated = equation.clone();
+            }
+        }
+        over = reader.operands(0, 0);
+
+        Ok(())
+    })?;
+
+    Ok(over)
 }
 
 /// What `read` reads after a search over `facts`, added to them, with what the operations it meets define.

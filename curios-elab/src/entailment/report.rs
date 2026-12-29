@@ -77,6 +77,8 @@ pub struct Refusal {
     short: bool,
     /// What proving the claim by cases ran out of, where it did.
     cases_ran_out: Option<u64>,
+    /// The unknowns of the bound that are a call over a call, and of which no law it read says anything ([`laws()`](super::laws())).
+    unsaid: Vec<Reported>,
 }
 
 /// A case of a claim that is not shown, as its report is to ask of it.
@@ -682,6 +684,23 @@ impl Refusal {
         self.cases_ran_out = Some(allowance);
     }
 
+    /// Say which unknowns of the bound no law was found to say anything of.
+    pub(super) fn leave_unsaid(&mut self, unsaid: Vec<Term>) {
+        self.unsaid = unsaid.into_iter().map(Reported::from).collect();
+    }
+
+    /// The unknowns of the bound that are a call over a call no law says anything of, where one might have proved it: none where the values found are ones a program takes, under which no law would, nor where the search ended for want of something else.
+    pub fn unsaid(&self) -> &[Reported] {
+        match self.conclusion {
+            Conclusion::Counterexample(_) | Conclusion::Undecided | Conclusion::Unvalued
+                if !self.confirmed =>
+            {
+                &self.unsaid
+            }
+            _ => &[],
+        }
+    }
+
     /// The case it is of, where the values found do not say which.
     pub fn case(&self) -> Option<&Case> {
         self.case.as_deref()
@@ -1004,6 +1023,7 @@ impl Refusal {
             )
             .chain(self.calls.iter().map(|(call, _)| call))
             .chain(self.case.iter().flat_map(|case| case.terms()))
+            .chain(self.unsaid())
             .chain(self.whole.iter().flat_map(|whole| {
                 let terms: Box<dyn Iterator<Item = &Reported>> = Box::new(whole.terms());
 
@@ -1025,6 +1045,7 @@ impl Refusal {
             asks,
             capped,
             case,
+            unsaid,
             whole,
             ..
         } = self;
@@ -1061,6 +1082,7 @@ impl Refusal {
             )
             .chain(calls.iter_mut().map(|(call, _)| call))
             .chain(case.iter_mut().flat_map(|case| case.terms_mut()))
+            .chain(unsaid)
             .chain(whole.iter_mut().flat_map(|whole| {
                 let terms: Box<dyn Iterator<Item = &mut Reported>> = Box::new(whole.terms_mut());
 

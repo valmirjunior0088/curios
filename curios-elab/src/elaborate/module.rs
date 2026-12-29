@@ -1747,6 +1747,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
         if let Some((_, vectors)) = vectors.iter().find(|(name, _)| *name == definition.name) {
             context.record_vectors(&definition.name, vectors);
         }
+        context.record_law(&definition.name);
     }
     for former in published.item.formers() {
         let vectors = former_vectors(context, &former)

@@ -106,5 +106,5 @@ pub fn filed(verdicts: &[(Global, Totality)]) -> Classifications {
         );
     }
 
-    traces.classifications()
+    traces.classifications(|_| true, true)
 }

@@ -158,7 +158,7 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
     let module = declarations(vec![caller.clone()]);
     let mut traces = Traces::default();
     let read = |traces: &Traces| {
-        Established::over(&[(&module, &[], &traces.classifications())])
+        Established::over(&[(&module, &[], &traces.classifications(|_| true, true))])
             .definition(&name("caller"))
             .expect("the unit declares it")
             .totality

@@ -42,6 +42,8 @@ pub enum Question<N = Global, K = WitnessKey> {
     Struct(N),
     /// A concept's registry entry.
     Concept(N),
+    /// The laws the unit that declares a function states of it for others ([`Law`](crate::Law)). Asked of another unit's function alone.
+    Laws(N),
     /// The witness standing at a concept and a key.
     Witness(N, K),
     /// Whether a witness is declared at a concept and a key.
@@ -64,6 +66,7 @@ impl<N, K> Question<N, K> {
             | Question::Induct(name)
             | Question::Struct(name)
             | Question::Concept(name)
+            | Question::Laws(name)
             | Question::Witness(name, _)
             | Question::WitnessDeclared(name, _) => Some(name),
             Question::Lemmas => None,
@@ -87,6 +90,7 @@ impl<N, K> Question<N, K> {
             Question::Induct(subject) => Question::Induct(name(subject)?),
             Question::Struct(subject) => Question::Struct(name(subject)?),
             Question::Concept(subject) => Question::Concept(name(subject)?),
+            Question::Laws(subject) => Question::Laws(name(subject)?),
             Question::Witness(subject, at) => Question::Witness(name(subject)?, key(at)?),
             Question::WitnessDeclared(subject, at) => {
                 Question::WitnessDeclared(name(subject)?, key(at)?)
