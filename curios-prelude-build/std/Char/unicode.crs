@@ -2,6 +2,10 @@ use /std/{Nat, Byte, Bytes, Bool, Char, Option, Str, prove}
 use /std/Char/{Valid}
 use /std/Bool/{True, Holds}
 
+-- A property's table opens with a page, the code of each of its first 259 scalars in a byte, and its runs follow. The page is the room of 37 runs, so the run at place `i`, the page's 37 places counted, begins at the byte `7 * i`.
+def _a_page_is_the_room_of_37_runs: Holds(/sys/unicode/page == 37 * /sys/unicode/run) =
+    True/qed();
+
 -- A run is read as the seven bytes `curios-unicode` packs it in: its first scalar in three, its last in three, least significant first, then its class's code.
 def _a_run_is_seven_bytes: Holds(/sys/unicode/run == 7) =
     True/qed();
@@ -14,6 +18,7 @@ def _a_record_is_seventeen_bytes: Holds(/sys/unicode/record == 17) =
 struct Span(records: Nat): Type {
     lo: Nat,
     hi: Nat,
+    @ordered: Holds(lo <= hi),
     @within: Holds(hi <= records),
 }
 
@@ -22,9 +27,11 @@ def number(t: Bytes, at: Nat, @fits: Holds(at + 3 <= Bytes/length(t))) -> Nat =>
     Byte/to_nat(Bytes/get(t, at)) + 256 * Byte/to_nat(Bytes/get(t, at + 1))
         + 65536 * Byte/to_nat(Bytes/get(t, at + 2));
 
--- The place of the record holding `key`, or `none` where none does: a search by halves over `records` records that ascend and never meet, reading each one's first and last key by `first` and `last` — a scalar, or a pair of them as one number.
+-- The place of the record holding `key`, or `none` where none does, over `records` records that ascend and never meet from the one at `from` on: a search by halves for the last that begins no later than `key`, which reads one key at each middle, and then whether that one reaches it. `first` and `last` read a record's first and last key — a scalar, or a pair of them as one number.
 def find(
     records: Nat,
+    from: Nat,
+    @starts: Holds(from <= records),
     first: (i: Nat/Below(records)) -> Nat,
     last: (i: Nat/Below(records)) -> Nat,
     key: Nat,
@@ -34,36 +41,54 @@ def find(
         (_) => Option(Nat/Below(records)),
         (span, again) =>
             match span.lo < span.hi
-            | false => Option/none()
             | true =>
                 let mid = (span.lo + span.hi) / 2;
                 let split = Nat/DivMod/of(span.lo + span.hi, 2);
-                let place = Nat/Below/of(@records, mid);
-                match
-                | key < first(place) => again(Span(records) { lo = span.lo, hi = mid }, prove())
-                | last(place) < key => again(Span(records) { lo = mid + 1, hi = span.hi }, prove())
-                | _ => Option/some(place)
+                match key < first(Nat/Below/of(@records, mid))
+                | true => again(Span(records) { lo = span.lo, hi = mid }, prove())
+                | false => again(Span(records) { lo = mid + 1, hi = span.hi }, prove())
+                end
+            | false =>
+                match from < span.lo
+                | false => Option/none()
+                | true =>
+                    let place = Nat/Below/of(@records, span.lo - 1);
+                    match last(place) < key
+                    | true => Option/none()
+                    | false => Option/some(place)
+                    end
                 end
             end,
-        Span(records) { lo = 0, hi = records });
+        Span(records) { lo = from, hi = records });
 
---- The code `table`'s run holding `c` gives it, or `missing` where no run does: a search by halves over the runs of a table `/sys/unicode` holds, which ascend and never meet.
-pub def class(table: Bytes, missing: Nat, c: Char) -> Nat =>
-    let runs = Bytes/length(table) / 7;
-    let split = Nat/DivMod/of(Bytes/length(table), 7);
-    match find(
-        runs,
-        (i) => number(table, 7 * i.number),
-        (i) => number(table, 7 * i.number + 3),
-        Char/to_nat(c))
-    | some(found) =>
-        let room: Holds(7 * found.number + 7 <= Bytes/length(table)) = prove();
-        Byte/to_nat(Bytes/get(table, 7 * found.number + 6))
-    | none() => missing
+--- The code `table`, a property's, gives `c`: a character below U+0103 is read off the page the table opens with, and any other is searched for by halves over the runs behind it, which ascend and never meet, and has `missing` where none holds it, the code the page gives a character of its own that the property does not name.
+pub def class(
+    table: Bytes,
+    @paged: Holds(259 <= Bytes/length(table)),
+    missing: Nat,
+    c: Char,
+) -> Nat =>
+    let code = Char/to_nat(c);
+    match code < 259
+    | true => Byte/to_nat(Bytes/get(table, code))
+    | false =>
+        let runs = Bytes/length(table) / 7;
+        let split = Nat/DivMod/of(Bytes/length(table), 7);
+        match find(
+            runs,
+            37,
+            (i) => number(table, 7 * i.number),
+            (i) => number(table, 7 * i.number + 3),
+            code)
+        | some(found) =>
+            let room: Holds(7 * found.number + 7 <= Bytes/length(table)) = prove();
+            Byte/to_nat(Bytes/get(table, 7 * found.number + 6))
+        | none() => missing
+        end
     end;
 
---- Whether a run of `table`, a binary property's, holds `c`: each of its runs has code `1`, and a character no run holds has none.
-pub def held(table: Bytes, c: Char) -> Bool =>
+--- Whether `table`, a binary property's, gives `c` the code `1`: a character it does not name has `0`.
+pub def held(table: Bytes, @paged: Holds(259 <= Bytes/length(table)), c: Char) -> Bool =>
     class(table, 0, c) != 0;
 
 -- A record of a mapping as its seventeen bytes spell it: it covers `first` through `last` stepping by `step`, each scalar becoming `count` characters — the first `target` moved as far as the scalar is from `first`, then `second` and `third`.
@@ -240,6 +265,7 @@ pub def mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char
     let split = Nat/DivMod/of(Bytes/length(table), 17);
     match find(
         records,
+        0,
         (i) => number(table, 17 * i.number),
         (i) => number(table, 17 * i.number + 3),
         Char/to_nat(c))
@@ -332,6 +358,7 @@ pub def decomposition(
     let split = Nat/DivMod/of(Bytes/length(entries), 7);
     match find(
         count,
+        0,
         (i) => number(entries, 7 * i.number),
         (i) => number(entries, 7 * i.number),
         Char/to_nat(c))
@@ -381,6 +408,7 @@ pub def composite(
     let split = Nat/DivMod/of(Bytes/length(table), 9);
     match find(
         count,
+        0,
         (i) => pair_key(table, i.number),
         (i) => pair_key(table, i.number),
         Char/to_nat(a) * 0x110000 + Char/to_nat(b))

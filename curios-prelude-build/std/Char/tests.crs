@@ -54,6 +54,17 @@ test the_case_predicates_are_the_database_s =>
         Test/assert("U+0558 is a letter", Char/is_alpha('\u{558}')),
         Test/assert("1 is no letter", Bool/not(Char/is_alpha('1')))]);
 
+-- A property answers on both sides of the page its table opens with, which ends at U+0102: a run that goes past it, a character no run names on either side, and a table with no run behind its page.
+test a_property_answers_on_both_sides_of_its_page =>
+    Test/all([
+        Test/assert("U+0102 is a letter", Char/is_alpha('\u{102}')),
+        Test/assert("U+0103 is a letter", Char/is_alpha('\u{103}')),
+        Test/assert("U+00F7 is no letter", Bool/not(Char/is_alpha('\u{F7}'))),
+        Test/assert("U+0102 is upper", Char/is_upper('\u{102}')),
+        Test/assert("U+0103 is not upper", Bool/not(Char/is_upper('\u{103}'))),
+        Test/assert("U+009F is a control", Char/is_control('\u{9F}')),
+        Test/assert("U+0103 is no control", Bool/not(Char/is_control('\u{103}')))]);
+
 -- A nibble's digit at both ends of each run.
 test of_hex_digit_spells_a_nibble =>
     Test/equal(

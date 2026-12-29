@@ -1,4 +1,4 @@
-//! The tables as `/sys` carries them: a property's a run of seven bytes a range, the three properties a grapheme cluster reads as one table of such runs, a mapping's a record of seventeen, a decomposition's an entry of seven naming a run of a table of scalars, three bytes each, a composite nine, and each class set the codes its classes are read by.
+//! The tables as `/sys` carries them: a property's a page of the codes of its first scalars and then a run of seven bytes a range, the three properties a grapheme cluster reads as one such table, a mapping's a record of seventeen, a decomposition's an entry of seven naming a run of a table of scalars, three bytes each, a composite nine, and each class set the codes its classes are read by.
 
 use {
     crate::{
@@ -14,6 +14,9 @@ use {
 
 /// How many bytes a run takes packed: its first scalar and its last, three bytes each, least significant first, then its class's code.
 pub const PACKED_RUN: usize = 7;
+
+/// How many scalars, from U+0000 on, the page a property's table opens with gives the code of, a byte each: the room of 37 runs, so that a run stands at [`PACKED_RUN`] times its place in the table, the page counted.
+pub const PACKED_PAGE: u32 = 37 * PACKED_RUN as u32;
 
 /// What a code of `Indic_Conjunct_Break` is counted in where one byte holds a scalar's three classes: past every code of `Grapheme_Cluster_Break`, which is counted in ones.
 pub const PACKED_CONJUNCT: u8 = 16;
@@ -40,7 +43,7 @@ pub const PACKED_COMPOSITE: usize = 9;
 pub struct PackedTable {
     /// The name `/sys/unicode` gives the table.
     pub name: &'static str,
-    /// The table's bytes, its entries in the order of their scalars: a property's runs as [`PACKED_RUN`] bytes each, with none for the class of the scalars no run names, and a binary property's each of code `1`; a mapping's records as [`PACKED_RECORD`] bytes; a decomposition's entries as [`PACKED_ENTRY`], with the scalars they name at three bytes each; and the composites as [`PACKED_COMPOSITE`].
+    /// The table's bytes, its entries in the order of their scalars: a property's page of [`PACKED_PAGE`] codes, then the runs of the scalars past it as [`PACKED_RUN`] bytes each, with none for the class of the scalars no run names, and a binary property's each of code `1`; a mapping's records as [`PACKED_RECORD`] bytes; a decomposition's entries as [`PACKED_ENTRY`], with the scalars they name at three bytes each; and the composites as [`PACKED_COMPOSITE`].
     pub bytes: Vec<u8>,
 }
 
@@ -54,17 +57,29 @@ pub struct ClassCodes {
     pub missing: u8,
 }
 
-fn pack(runs: impl Iterator<Item = (u32, u32, u8)>) -> Vec<u8> {
-    runs.flat_map(|(first, last, code)| {
-        let [first_0, first_1, first_2, _] = first.to_le_bytes();
-        let [last_0, last_1, last_2, _] = last.to_le_bytes();
-        [first_0, first_1, first_2, last_0, last_1, last_2, code]
-    })
-    .collect()
+/// A property's table: the code of every scalar the page holds, `missing` where no run names it, then the runs of the scalars past the page, one that goes past it written from where the page ends.
+fn pack(missing: u8, runs: impl Iterator<Item = (u32, u32, u8)>) -> Vec<u8> {
+    let runs = runs.collect::<Vec<_>>();
+    let page = (0..PACKED_PAGE).map(|scalar| {
+        runs.iter()
+            .find(|&&(first, last, _)| first <= scalar && scalar <= last)
+            .map_or(missing, |&(.., code)| code)
+    });
+    let past = runs
+        .iter()
+        .filter(|&&(_, last, _)| PACKED_PAGE <= last)
+        .flat_map(|&(first, last, code)| {
+            let [first_0, first_1, first_2] = three(first.max(PACKED_PAGE));
+            let [last_0, last_1, last_2] = three(last);
+            [first_0, first_1, first_2, last_0, last_1, last_2, code]
+        });
+
+    page.chain(past).collect()
 }
 
-fn classes<C: Copy>(table: &[(u32, u32, C)], code: impl Fn(C) -> u8) -> Vec<u8> {
+fn classes<C: Copy>(table: &[(u32, u32, C)], missing: C, code: impl Fn(C) -> u8) -> Vec<u8> {
     pack(
+        code(missing),
         table
             .iter()
             .map(|&(first, last, class)| (first, last, code(class))),
@@ -117,7 +132,7 @@ fn clusters() -> Vec<(u32, u32, u8)> {
 }
 
 fn binary(table: &[(u32, u32)]) -> Vec<u8> {
-    pack(table.iter().map(|&(first, last)| (first, last, 1)))
+    pack(0, table.iter().map(|&(first, last)| (first, last, 1)))
 }
 
 /// A scalar, or a place among a table's scalars, in the three bytes a table spells it in, least significant first.
@@ -146,11 +161,15 @@ pub fn packed_tables() -> Vec<PackedTable> {
     vec![
         PackedTable {
             name: "cluster_break",
-            bytes: pack(clusters().into_iter()),
+            bytes: pack(0, clusters().into_iter()),
         },
         PackedTable {
             name: "east_asian_width",
-            bytes: classes(EAST_ASIAN_WIDTH, EastAsianWidth::code),
+            bytes: classes(
+                EAST_ASIAN_WIDTH,
+                EAST_ASIAN_WIDTH_MISSING,
+                EastAsianWidth::code,
+            ),
         },
         PackedTable {
             name: "emoji_presentation",
@@ -205,14 +224,14 @@ fn sequences(table: &[(u32, &[u32])]) -> (Vec<u8>, Vec<u8>) {
     (entries, scalars)
 }
 
-/// Every table normalization reads, packed for `/sys/unicode`: the canonical combining classes as a property's runs, each decomposition as its entries and the scalars they name, and the primary composites in the order of their pairs.
+/// Every table normalization reads, packed for `/sys/unicode`: the canonical combining classes as a property's table, each decomposition as its entries and the scalars they name, and the primary composites in the order of their pairs.
 pub fn packed_normalization() -> Vec<PackedTable> {
     let (canonical, canonical_scalars) = sequences(CANONICAL_DECOMPOSITION);
     let (compatibility, compatibility_scalars) = sequences(COMPATIBILITY_DECOMPOSITION);
     vec![
         PackedTable {
             name: "combining_class",
-            bytes: pack(COMBINING_CLASS.iter().copied()),
+            bytes: pack(0, COMBINING_CLASS.iter().copied()),
         },
         PackedTable {
             name: "canonical_decomposition",

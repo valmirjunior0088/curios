@@ -4,7 +4,7 @@ mod tests
 pub mod Valid
 pub use Valid/{def Valid}
 
---- The tables of the Unicode Character Database the toolchain pins, as `/sys/unicode` holds them: the searches that answer a character's class, its case mapping, its decomposition and the composite of a pair from one.
+--- The tables of the Unicode Character Database the toolchain pins, as `/sys/unicode` holds them: the lookups that answer a character's class, its case mapping, its decomposition and the composite of a pair from one.
 mod unicode
 
 -- The Hangul syllables' decomposition and composition, by arithmetic over their jamo.

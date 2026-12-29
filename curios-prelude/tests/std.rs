@@ -552,7 +552,7 @@ fn database(scalar: char) -> String {
     )
 }
 
-/// `/std/Char` answers every property as `curios-unicode` does at every run's edges.
+/// `/std/Char` answers every property as `curios-unicode` does at every run's edges, and where the page of its table ends, which is one of them: U+0102 is a capital and U+0103 a small letter.
 #[test]
 fn the_library_reads_every_property_as_the_database_does_at_every_run_s_edges() {
     let [head, answer] = PROPERTIES;

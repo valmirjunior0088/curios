@@ -57,7 +57,7 @@ def _every_code_of_indic_conjunct_break_is_a_case: Holds(
         code == /sys/indic_conjunct_break/none || conjunct_of(code) != IndicConjunctBreak/none())) =
     True/qed();
 
---- `c`'s three classes, by one search of the table that holds them together.
+--- `c`'s three classes, by one question of the table that holds them together.
 pub def of(c: Char) -> ClusterBreak =>
     let missing = /sys/grapheme_break/missing + 16 * /sys/indic_conjunct_break/missing;
     let code = unicode/class(/sys/unicode/cluster_break, missing, c);

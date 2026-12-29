@@ -1,4 +1,8 @@
-use crate::{test_support::*, *};
+use crate::{
+    property::{combining_class, held},
+    test_support::*,
+    *,
+};
 
 /// The scalars of a conformance case as the text they spell.
 fn spelled(scalars: &[u32]) -> String {
@@ -137,16 +141,16 @@ fn a_scalar_s_properties_are_the_database_s() {
     assert!(!is_white_space('\u{200B}'));
 }
 
-/// The packed table `/sys/unicode` names `name`, its runs read back from their seven bytes each.
-fn packed_runs(name: &str) -> Vec<(u32, u32, u8)> {
-    let tables = packed_tables();
-    let table = tables
-        .iter()
+/// Holds the packed table `/sys/unicode` names `name` to `code`, what its property gives each scalar, read as `/std` reads it: the byte of the page, and past the page the code of the run that holds the scalar, `missing` where none does. The runs ascend from where the page ends, and none could be one with the next.
+fn check_property(name: &str, missing: u8, code: impl Fn(char) -> u8) {
+    let table = packed_tables()
+        .into_iter()
+        .chain(packed_normalization())
         .find(|table| table.name == name)
         .expect("a packed table of the name");
-
-    table
-        .bytes
+    let (page, runs) = table.bytes.split_at(PACKED_PAGE as usize);
+    assert_eq!(runs.len() % PACKED_RUN, 0, "{name}");
+    let runs = runs
         .chunks(PACKED_RUN)
         .map(|run| {
             (
@@ -155,60 +159,66 @@ fn packed_runs(name: &str) -> Vec<(u32, u32, u8)> {
                 run[6],
             )
         })
-        .collect()
-}
-
-/// A packed table is its runs, seven bytes each, read back as they were written.
-#[test]
-fn a_packed_table_reads_back_as_its_runs() {
-    let tables = packed_tables();
-
+        .collect::<Vec<_>>();
     assert!(
-        tables
-            .iter()
-            .all(|table| table.bytes.len() % PACKED_RUN == 0)
+        runs.iter().all(|&(first, ..)| PACKED_PAGE <= first)
+            && ascend_apart(runs.iter().map(|&(first, last, _)| (first, last))),
+        "{name}"
     );
-    assert_eq!(
-        packed_runs("east_asian_width"),
-        EAST_ASIAN_WIDTH
-            .iter()
-            .map(|&(first, last, class)| (first, last, class.code()))
-            .collect::<Vec<_>>()
-    );
-}
-
-/// The one table the rules of a grapheme cluster read says of every scalar what the three properties' own runs say, and holds no run that could be one with the next.
-#[test]
-fn the_table_of_a_cluster_says_of_every_scalar_what_its_three_properties_do() {
-    let runs = packed_runs("cluster_break");
-
-    assert!(ascend_apart(
-        runs.iter().map(|&(first, last, _)| (first, last))
-    ));
     assert!(
         runs.windows(2)
             .all(|pair| pair[0].1 + 1 < pair[1].0 || pair[0].2 != pair[1].2),
-        "two runs side by side share a code"
+        "{name}: two runs side by side share a code"
     );
 
     let packed = |scalar: char| {
         let scalar = u32::from(scalar);
         let after = runs.partition_point(|&(first, ..)| first <= scalar);
-        runs[..after]
-            .last()
-            .filter(|&&(_, last, _)| scalar <= last)
-            .map_or(0, |&(.., code)| code)
+        page.get(scalar as usize).copied().unwrap_or_else(|| {
+            runs[..after]
+                .last()
+                .filter(|&&(_, last, _)| scalar <= last)
+                .map_or(missing, |&(.., code)| code)
+        })
     };
     let wrong = ('\0'..=char::MAX)
-        .filter(|&scalar| {
-            packed(scalar)
-                != grapheme_break(scalar).code()
-                    + PACKED_CONJUNCT * indic_conjunct_break(scalar).code()
-                    + PACKED_PICTOGRAPHIC * u8::from(is_extended_pictographic(scalar))
-        })
+        .filter(|&scalar| packed(scalar) != code(scalar))
         .map(|scalar| format!("U+{:04X}", u32::from(scalar)))
         .collect::<Vec<_>>();
-    assert!(wrong.is_empty(), "the table says otherwise of {wrong:?}");
+    assert!(
+        wrong.is_empty(),
+        "{name}: the table says otherwise of {wrong:?}"
+    );
+}
+
+/// Every property's packed table says of every scalar what the property's own runs do, on its page and past it, the table of a grapheme cluster what its three properties do.
+#[test]
+fn a_packed_table_says_of_every_scalar_what_its_property_does() {
+    let binary: [(&str, &[(u32, u32)]); 9] = [
+        ("emoji_presentation", EMOJI_PRESENTATION),
+        ("cased", CASED),
+        ("case_ignorable", CASE_IGNORABLE),
+        ("lowercase", LOWERCASE),
+        ("uppercase", UPPERCASE),
+        ("alphabetic", ALPHABETIC),
+        ("white_space", WHITE_SPACE),
+        ("control", CONTROL),
+        ("default_ignorable", DEFAULT_IGNORABLE),
+    ];
+    for (name, runs) in binary {
+        check_property(name, 0, |scalar| u8::from(held(runs, scalar)));
+    }
+    check_property("combining_class", 0, combining_class);
+    check_property(
+        "east_asian_width",
+        EAST_ASIAN_WIDTH_MISSING.code(),
+        |scalar| east_asian_width(scalar).code(),
+    );
+    check_property("cluster_break", 0, |scalar| {
+        grapheme_break(scalar).code()
+            + PACKED_CONJUNCT * indic_conjunct_break(scalar).code()
+            + PACKED_PICTOGRAPHIC * u8::from(is_extended_pictographic(scalar))
+    });
 }
 
 /// What a mapping's records map `scalar` to, read as `/std` reads them: the record covering it, where `scalar` is one of the scalars it steps through, makes it the record's targets with the first moved as far as `scalar` is from the record's first; any other scalar stays itself.
