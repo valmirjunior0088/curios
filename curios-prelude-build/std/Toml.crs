@@ -1,9 +1,5 @@
 mod tests
 
---- Why a document did not decode.
-pub mod Error
-pub use Error/{def Error}
-
 mod build
 
 mod scan

@@ -1,6 +1,5 @@
 use /std/{Str, List, Map, Parse, Toml}
-use /std/Toml/{Error}
-use /std/Toml/build/{inline_fold}
+use /std/Toml/build/{Build, apply_assign, build_empty, root}
 use /std/Toml/scan/{trivia, ws}
 use /std/Toml/strings/{str_basic, str_literal, str_ml_basic, str_ml_literal}
 use /std/Toml/keys/{key_dotted}
@@ -63,13 +62,18 @@ def inline_table_value() -> Parse(Str, Toml) =>
     let empty = Parse/optional(Parse/str/expect('}'))!;
     match empty
     | some(_) => Parse/pure(Toml/table(Map/empty()))
+    | none() => inline_pairs(build_empty)
+    end;
+
+-- The inline table of the pairs `b` holds and those that follow, each applied as it is read.
+def inline_pairs(b: Build) -> Parse(Str, Toml) =>
+    let held = Parse/try_map(inline_pair(), ((path, v)) => apply_assign(b, path, v))!;
+    let comma = Parse/optional(inline_comma())!;
+    match comma
+    | some(()) => inline_pairs(held)
     | none() =>
-        let pairs = Parse/sep_by1(inline_pair(), inline_comma())!;
         let _ = Parse/label(Parse/str/expect('}'), "expected ',' or '}' in inline table")!;
-        match inline_fold(pairs)
-        | success(m) => Parse/pure(Toml/table(m))
-        | failure(e) => Parse/fail(Error/message(e))
-        end
+        Parse/pure(Toml/table(root(held)))
     end;
 
 def inline_pair() -> Parse(Str, {List(Str), Toml}) =>

@@ -1,6 +1,50 @@
 use /std/{Str, List, Map, Result, Toml}
-use /std/Toml/{Error}
-use /std/Toml/Error/{Rule}
+
+-- A rule of table construction a document breaks.
+induct Rule: Type
+-- The key was already given a value here.
+| duplicate_key()
+-- A `[table]` header repeats one already written.
+| table_defined_twice()
+-- A header reaches into a table written inline, which is closed once written.
+| extends_inline_table()
+-- A dotted key reaches into a table another header defined.
+| extends_table_defined_elsewhere()
+-- A header names a table a dotted key already made.
+| redefines_dotted_table()
+-- A `[table]` header names what an array of tables holds.
+| redefines_array_as_table()
+-- An `[[array]]` header names what is already a table.
+| redefines_table_as_array()
+-- An `[[array]]` header names an array written as a value.
+| appends_to_static_array()
+-- A key path reaches into an array written as a value.
+| extends_static_array()
+-- A dotted key reaches into an array of tables.
+| extends_array_with_dotted_keys()
+-- The key path runs through something that is not a table.
+| conflicts_with_value()
+-- The key path names nothing.
+| empty_key_path()
+end
+
+-- The rule in words, as the refusal of the statement that breaks it.
+def reason(r: Rule) -> Str =>
+    match r
+    | duplicate_key() => "duplicate key"
+    | table_defined_twice() => "table defined more than once"
+    | extends_inline_table() => "cannot extend an inline table"
+    | extends_table_defined_elsewhere() =>
+        "cannot extend a table defined elsewhere with dotted keys"
+    | redefines_dotted_table() => "cannot redefine a table created by dotted keys"
+    | redefines_array_as_table() => "cannot redefine an array as a table"
+    | redefines_table_as_array() => "cannot redefine a table as an array of tables"
+    | appends_to_static_array() => "cannot append to a static array"
+    | extends_static_array() => "cannot extend a static array"
+    | extends_array_with_dotted_keys() => "cannot extend an array of tables with dotted keys"
+    | conflicts_with_value() => "key conflicts with an existing value"
+    | empty_key_path() => "empty key path"
+    end;
 
 -- How a table came to be, which decides what may still add to it: a `[table]` header of its own, a header that passed through it on the way to another, or a dotted key.
 induct Origin: Type
@@ -151,33 +195,21 @@ def headed(
         end
     end;
 
---- A key-value pair written under the header in scope, or the rule its path broke.
-pub def apply_assign(b: Build, path: List(Str), v: Toml) -> Result(Error, Build) =>
+--- A key-value pair written under the header in scope, or the rule its path broke, in words.
+pub def apply_assign(b: Build, path: List(Str), v: Toml) -> Result(Str, Build) =>
     match assigned(b.scope, path, v)
     | success(scope) => Result/success(Build { above = b.above, scope = scope })
-    | failure(r) => Result/failure(Error/rule(path, r))
+    | failure(r) => Result/failure(reason(r))
     end;
 
--- The header of `path` walked from the root of what `b` holds, or the rule it broke.
-def apply(b: Build, path: List(Str), opens: Opens) -> Result(Error, Build) =>
-    match headed([], closed(b), path, opens)
-    | success(scoped) => Result/success(scoped)
-    | failure(r) => Result/failure(Error/rule(path, r))
-    end;
+-- The header of `path` walked from the root of what `b` holds, or the rule it broke, in words.
+def apply(b: Build, path: List(Str), opens: Opens) -> Result(Str, Build) =>
+    Result/map_failure(headed([], closed(b), path, opens), reason);
 
---- A `[table]` header: the table at its path becomes the scope later pairs are written into, or the rule it broke.
-pub def apply_header(b: Build, path: List(Str)) -> Result(Error, Build) =>
+--- A `[table]` header: the table at its path becomes the scope later pairs are written into, or the rule it broke, in words.
+pub def apply_header(b: Build, path: List(Str)) -> Result(Str, Build) =>
     apply(b, path, Opens/one());
 
---- A `[[table]]` header: one table is appended to the array at its path and becomes the scope, or the rule it broke.
-pub def apply_aot(b: Build, path: List(Str)) -> Result(Error, Build) =>
+--- A `[[table]]` header: one table is appended to the array at its path and becomes the scope, or the rule it broke, in words.
+pub def apply_aot(b: Build, path: List(Str)) -> Result(Str, Build) =>
     apply(b, path, Opens/another());
-
---- An inline table's pairs as a map, each applied in turn, or the first rule one of them broke.
-pub def inline_fold(pairs: List({List(Str), Toml})) -> Result(Error, Map(Str, Toml)) =>
-    let start: Result(Error, Build) = Result/success(build_empty);
-    let built =
-        List/fold(pairs, start, (pair, acc) =>
-            let b = acc!;
-            apply_assign(b, pair.0, pair.1))!;
-    Result/success(root(built));

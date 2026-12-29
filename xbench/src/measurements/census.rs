@@ -1290,7 +1290,7 @@ def entry() -> /std/Io({}) =>
         | success(s) =>
             match Toml/decode(s)
             | success(m) => /std/print(Nat/to_str(Map/length(m)))
-            | failure(e) => /std/print(Toml/Error/to_str(e))
+            | failure(e) => /std/print(/std/Parse/Error/to_str(e))
             end
         | failure(_) => /std/print("invalid utf-8")
         end

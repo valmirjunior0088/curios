@@ -132,6 +132,26 @@ pub def map(
             | failure(refusal) => Result/failure(refusal)
             end };
 
+--- `f` on the value, which may refuse it: its reason is told where `p` started, where what it refuses begins, and not where `p` stopped.
+pub def try_map(
+    @I: Type,
+    use Input(I),
+    @A: Type,
+    @B: Type,
+    p: Parse(I, A),
+    f: (A) -> Result(Str, B),
+) -> Parse(I, B) =>
+    Of {
+        run(input, at) =>
+            match p.run(input, at)
+            | success((next, a)) =>
+                match f(a)
+                | success(b) => Result/success((next, b))
+                | failure(reason) => Result/failure(declined(reason, at))
+                end
+            | failure(refusal) => Result/failure(refusal)
+            end };
+
 --- `p`, then `f` on its value from where it stopped.
 pub def bind(
     @I: Type,

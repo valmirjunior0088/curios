@@ -1,5 +1,4 @@
 use /std/{Bool, Str, List, Map, Result, Parse, Toml}
-use /std/Toml/{Error}
 use /std/Toml/build/{Build, apply_assign, apply_header, apply_aot, build_empty, root}
 use /std/Toml/scan/{line_end, trivia, ws}
 use /std/Toml/keys/{key_part}
@@ -55,30 +54,26 @@ def stmt() -> Parse(Str, Stmt) =>
         end
     end;
 
-def stmts(acc: List(Stmt)) -> Parse(Str, List(Stmt)) =>
+-- What `s` makes of the document put together so far, or the rule of table construction it breaks.
+def applied(b: Build, s: Stmt) -> Result(Str, Build) =>
+    match s
+    | assign(path, v) => apply_assign(b, path, v)
+    | table_header(path) => apply_header(b, path)
+    | array_header(path) => apply_aot(b, path)
+    end;
+
+-- The document of the statements `b` holds and those that follow. Each is applied as it is read, so one that breaks a rule is refused where it is written, ahead of any mistake below it.
+def stmts(b: Build) -> Parse(Str, Map(Str, Toml)) =>
     let () = trivia()!;
     let done = Parse/optional(Parse/eof())!;
     match done
-    | some(()) => Parse/pure(acc)
+    | some(()) => Parse/pure(root(b))
     | none() =>
-        let s = stmt()!;
+        let held = Parse/try_map(stmt(), (s) => applied(b, s))!;
         let () = line_end()!;
-        stmts([..acc, s])
+        stmts(held)
     end;
 
---- Exactly one whole document as its root table; anything after it is refused, as is a document that breaks the table-construction rules.
-pub def decode(source: Str) -> Result(Error, Map(Str, Toml)) =>
-    match Parse/run(stmts([]), source)
-    | failure(e) => Result/failure(Error/syntax(e))
-    | success(parsed) =>
-        let start: Result(Error, Build) = Result/success(build_empty);
-        let built =
-            List/fold(parsed, start, (s, acc) =>
-                let b = acc!;
-                match s
-                | assign(path, v) => apply_assign(b, path, v)
-                | table_header(path) => apply_header(b, path)
-                | array_header(path) => apply_aot(b, path)
-                end)!;
-        Result/success(root(built))
-    end;
+--- Exactly one whole document as its root table, or the refusal that stopped it. A document that breaks a rule of table construction, a key given twice or a table defined twice among them, is refused where the statement that breaks it begins, or the pair of an inline table.
+pub def decode(source: Str) -> Result(Parse/Error, Map(Str, Toml)) =>
+    Parse/run(stmts(build_empty), source);
