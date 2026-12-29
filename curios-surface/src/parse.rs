@@ -39,8 +39,8 @@ use {
     curios_parse::{
         Breakage, Parsed, Parser, ParserError, ParserState, Recovered, Stated, ahead, commit,
         decline_at, fail, fail_after, fail_at, fail_from, is_blank, kept, look_ahead, many0, mark,
-        miss, not_ahead, placed, pure, recover, run_parser, spanned, tagging, take_eof, take_exact,
-        take_keyword, take_n, take_while, trivia, uncommit,
+        miss, not_ahead, placed, pure, recover, run_parser, spanned, standing, tagging, take_eof,
+        take_exact, take_keyword, take_n, take_while, trivia, uncommit,
     },
     curios_tracing::profile,
     std::{fmt, iter, sync::Arc},
@@ -545,12 +545,40 @@ fn refuse_word<'a, T: 'a>(
     })
 }
 
-/// `items` as a refusal lists what it wanted, `one of a, b or c`: what a message naming the words a position takes spells them by, read from where they are stated.
-pub fn one_of(items: impl IntoIterator<Item = String>) -> String {
-    format!(
-        "one of {}",
-        series(&items.into_iter().collect::<Vec<_>>(), "or")
-    )
+/// The columns a fact is written within: a report's line is at most seventy, and its trunk takes three.
+const FACT_WIDTH: usize = 67;
+
+/// `items` after `lead`, as `one of a, b or c`: what a message naming the words a position takes spells them by, read from where they are stated. A list wider than a fact goes on over the next line past one of its commas.
+pub fn listed(lead: &str, items: impl IntoIterator<Item = String>) -> String {
+    let items = items.into_iter().collect::<Vec<_>>();
+    let mut said = format!("{lead} ");
+    let mut width = said.len();
+    for part in series(&items, "or").split_inclusive(", ") {
+        if width + part.trim_end().len() > FACT_WIDTH {
+            said.truncate(said.trim_end().len());
+            said.push('\n');
+            width = 0;
+        }
+        said.push_str(part);
+        width += part.len();
+    }
+
+    said
+}
+
+/// The token beside a word on its line, `rest` being what stands past the word: empty where the line ends there.
+fn token_beside(rest: &str) -> &str {
+    standing(rest.trim_start_matches([' ', '\t']))
+}
+
+/// Whether a path stands beside a word on its line, `rest` being what stands past the word: a `/` that a blank parts from the word and none from the name after it, where an operator has a blank on either side. No term goes on so.
+fn path_beside(rest: &str) -> bool {
+    let past = rest.trim_start_matches([' ', '\t']);
+
+    past.len() < rest.len()
+        && past
+            .strip_prefix('/')
+            .is_some_and(|name| name.starts_with(is_identifier_start))
 }
 
 pub fn reserved_keyword(word: &str) -> String {

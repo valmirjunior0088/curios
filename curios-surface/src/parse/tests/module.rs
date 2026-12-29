@@ -297,6 +297,27 @@ fn a_head_that_names_no_item_lists_the_heads_that_do() {
     }
 }
 
+/// The heads there are take two lines, each within a report's width, and the wire types as well.
+#[test]
+fn a_list_of_words_goes_on_over_a_second_line() {
+    let heads = "pub wibble x\n".parse::<Module>().unwrap_err().format();
+    assert!(
+        heads.contains("│  expected: a top-level item\n│  a declaration begins with `mod`, `use`, `concept`, `satisfy`,\n│  `test`, `def`, `induct`, `struct` or `foreign`\n"),
+        "{heads}"
+    );
+
+    let wire = "foreign f(Str) -> Nat;"
+        .parse::<Module>()
+        .unwrap_err()
+        .format();
+    assert!(
+        wire.contains(
+            "│  one of Nat, Int, Bool, Byte, Flt, Bytes, Handle,\n│  List(...) or Option(...)\n"
+        ),
+        "{wire}"
+    );
+}
+
 /// Past a program's items stands its final term, so what begins none there is told as a term that is missing, a word that heads no item among it.
 #[test]
 fn what_begins_no_term_past_a_programs_items_is_told_as_a_missing_term() {
@@ -381,7 +402,7 @@ fn a_let_where_an_item_is_due_is_told_the_word_that_declares() {
             "{text}\n{said}"
         );
         assert!(
-            said.contains("a declaration is written `def`"),
+            said.contains("a value or a function is declared by `def`"),
             "{text}\n{said}"
         );
     }
@@ -391,7 +412,7 @@ fn a_let_where_an_item_is_due_is_told_the_word_that_declares() {
         .unwrap_err()
         .format();
     assert!(
-        program.contains("a declaration is written `def`"),
+        program.contains("a value or a function is declared by `def`"),
         "{program}"
     );
 }
@@ -448,6 +469,11 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
         "struct P : Type { /std/Nat }",
         "foreign f() -> /std/Nat;",
         "def y : /std/Nat = 2;",
+        // Names elsewhere, and heads by the name or the path beside them.
+        "satisfy Eql(Side) { eql = (_, _) => true }",
+        "satisfy /std/ops/Eql(Side) { eql = (_, _) => true }",
+        "concept Named(A : Type) : Type { name : A }",
+        "test it_holds => x;",
     ] {
         let source = format!("let x = 1;\n{head}\nx");
         let report = source.parse::<Entrypoint>().unwrap_err().format();
@@ -465,9 +491,24 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
         assert!(report.contains("2 │"), "{source:?} reported {report}");
     }
     // A `use`-headed form is read by its own parser before the term grammar sees the word, so the refusal reaches none of them.
-    for source in ["f(use x)", "P { use w, a = 1 }", "(use _, v) => v"] {
+    for source in [
+        "f(use x)",
+        "P { use w, a = 1 }",
+        "(use _, v) => v",
+        // A word that heads an item is a name where none stands beside it, an arm's `end` being none.
+        "() => let x = 1; test",
+        "() => let x = 1; satisfy(x)",
+        "match 1 | _ => let x = 1; test end",
+    ] {
         assert!(source.parse::<Term>().is_ok(), "{source:?} stopped parsing");
     }
+
+    // Two names side by side under no `let` are a call written without its parentheses.
+    let call = "let x = 1;\nf(test x)"
+        .parse::<Entrypoint>()
+        .unwrap_err()
+        .format();
+    assert!(call.contains("two terms stand side by side"), "{call}");
 }
 
 /// A text that ends on a `let` is told why a term is due and by which word a declaration is written. An arm, a list or a braced form that does is told why alone, and another token where the term is due is told by itself.

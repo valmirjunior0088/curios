@@ -341,7 +341,7 @@ impl TopBroken {
 
 /// An item of a program, where its final term may stand too: a word that heads no item is declined for that term to read, where a module's reading refuses it by name. What wanted an item there would otherwise be told over the term, which is what the program still owes.
 ///
-/// A `let` opens that term, whatever breaks in it. A word that heads no item with a second beside it opens neither ([`parse_opening_word`]), so it is broken where it stands, as any other mistake is, and the items after it are read.
+/// A `let` opens that term, whatever breaks in it. A word that heads no item with a second or a path beside it opens neither ([`parse_opening_word`]), so it is broken where it stands, as any other mistake is, and the items after it are read.
 fn parse_program_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
     const DECLINED: &str = "expected: a top-level item";
 

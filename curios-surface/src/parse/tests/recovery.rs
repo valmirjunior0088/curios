@@ -672,9 +672,10 @@ fn a_definition_broken_before_its_value_or_a_head_misspelt_costs_one_item() {
         ("def my-b: Nat = 1;", "-b: Nat = 1;"),
         ("def mut b = 1;", "b = 1;"),
         ("def b <- read();", "<- read();"),
-        ("deff b: Nat = 1;", "b: Nat = 1;"),
+        ("deff b: Nat = 1;", "deff b: Nat = 1;"),
         ("fun b(n: Nat) -> Nat => n;", "b(n: Nat) -> Nat => n;"),
         ("pubb def b: Nat = 1;", "pubb def b: Nat = 1;"),
+        ("usee /std/{Str}", "usee /std/{Str}"),
     ] {
         assert_eq!(
             told_from(&format!("def a: Nat = 1;\n{failing}\ndef c: Nat = );\n1")),
@@ -682,6 +683,39 @@ fn a_definition_broken_before_its_value_or_a_head_misspelt_costs_one_item() {
             "{failing}"
         );
     }
+}
+
+/// A word that heads no item is told by the head it was written for: `use` where a path stands beside it, and otherwise the one it is near to. A word near none is told as a second term beside the first, and in a module with every head. A quotient spaced on both sides is a term.
+#[test]
+fn a_misspelt_head_is_told_by_the_head_it_was_written_for() {
+    let written_for = |word: &str, head: &str| {
+        format!("`{word}` begins no declaration\n│  did you mean `{head}`?\n")
+    };
+    for (text, word, head) in [
+        ("usee /std/{Str}", "usee", "use"),
+        ("import /std/{Str}", "import", "use"),
+        ("Use /std/{Str}", "Use", "use"),
+        ("deff b: Nat = 1;", "deff", "def"),
+        ("pubb def b: Nat = 1;", "pubb", "pub"),
+        ("pub strcut P: pub Type { Nat }", "strcut", "struct"),
+    ] {
+        let program = text.parse::<Entrypoint>().unwrap_err().format();
+        let module = text.parse::<Module>().unwrap_err().format();
+
+        assert!(program.contains(&written_for(word, head)), "{program}");
+        assert!(module.contains(&written_for(word, head)), "{module}");
+    }
+
+    let far = "fun b(n: Nat) -> Nat => n;";
+    let program = far.parse::<Entrypoint>().unwrap_err().format();
+    let module = far.parse::<Module>().unwrap_err().format();
+    assert!(
+        program.contains("two terms stand side by side"),
+        "{program}"
+    );
+    assert!(module.contains("a declaration begins with"), "{module}");
+
+    assert!("total / count".parse::<Entrypoint>().is_ok());
 }
 
 /// A program with a misspelt head is read past it as past any broken item: the mistake is told once, and the items after it and a final term that opens on a `let` are read.

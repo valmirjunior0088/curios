@@ -7,8 +7,8 @@ use {
         parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refuse_braced_parameter, refuse_equals, refuse_word, refused,
-        reserved_keyword, sugar,
+        parse_written_word_raw, path_beside, refuse_braced_parameter, refuse_equals, refuse_word,
+        refused, reserved_keyword, sugar, token_beside,
     },
     crate::{
         Apply, Argument, DefSignature, Dialect, Field, Func, FuncSignature, FuncSugarParam, Infix,
@@ -16,7 +16,8 @@ use {
         parse_identifier_raw, parse_whitespace,
     },
     curios_common::{
-        InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, is_reserved, recurse,
+        InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, is_identifier_start,
+        is_reserved, recurse,
     },
     curios_parse::{
         Parsed, Parser, ParserState, Stated, ahead, commit, decline_at, fail, fail_at, fail_from,
@@ -233,6 +234,17 @@ const A_LET_DECLARES_NOTHING: [&str; 2] = [
     "if that `let` was meant as a declaration, write it `def`",
 ];
 
+/// What refuses `head`, a word that begins a declaration, where a term is due.
+fn begins_a_declaration(head: &str) -> Vec<String> {
+    let mut said = vec![
+        format!("`{head}` begins a declaration, not a term"),
+        "what stands above it still needs a term to end in".to_string(),
+    ];
+    said.extend(A_LET_DECLARES_NOTHING.map(str::to_string));
+
+    said
+}
+
 /// What closes or parts a form, and so begins no term.
 const CLOSES_OR_PARTS: [char; 6] = [')', ']', '}', ',', ';', '|'];
 
@@ -260,6 +272,25 @@ fn refuse_ended_on_a_let<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
         .parse(state)
 }
 
+// Where the `let`s above owe a term, a word that heads an item and is a name elsewhere, with the name or the path of what it declares beside it on its line: no term goes on so, and what stands there is a declaration below a `let`, told as one whose word is reserved is. Asked here alone, since the two side by side are anywhere else a call written without its parentheses.
+fn refuse_item_past_a_let<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    look_ahead(spanned(take_while(is_identifier_char)).and(ahead()))
+        .flat_map(|((at, head), rest)| {
+            let beside = token_beside(rest);
+            let named = beside.starts_with(is_identifier_start) && !is_reserved(beside);
+
+            match Keyword::read(head) {
+                Some(word)
+                    if word.standing() == Standing::ItemHead && (named || path_beside(rest)) =>
+                {
+                    decline_at(&at, begins_a_declaration(head)).boxed()
+                }
+                _ => pure(()).boxed(),
+            }
+        })
+        .parse(state)
+}
+
 // `let x = e; tail` / `let x : T = e; tail` / `let (x, y) = e; tail` / `let f(p : T, …) -> R => …; tail`. The binder accepts a tuple/struct pattern (see `Pattern`), desugaring at lowering into a fresh binder plus a projection-`let` chain.
 //
 // `many1` parses the whole run of `let` statements in a loop, then the tail once, and they become a single flat `Let` block — one node for the whole run, not a right-nested chain — so nothing downstream (clone, lowering) recurses once per binding. The block is placed whole, from its first `let` to where its tail's text ends.
@@ -269,6 +300,7 @@ pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> 
         placed(
             many1(|| parse_let_binding)
                 .and_drop(refuse_ended_on_a_let)
+                .and_drop(refuse_item_past_a_let)
                 .and(parse_open_body::<D>),
         )
         .map(|(span, (bindings, tail))| {
@@ -774,17 +806,12 @@ pub const DECLARATION_HEADS: [Keyword; 7] = [
     Keyword::Foreign,
 ];
 
-// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above, which would say that a term was expected and not why an item is refused there: a declaration written after the program's tail — after the `let` that opened it, above all — is the mistake. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one. The word is declined where it stands and not read, so a list or a bracket it was written before the end of says that it is not closed.
+// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above, which would say that a term was expected and not why an item is refused there: a declaration written after the program's tail — after the `let` that opened it, above all — is the mistake. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one, and are asked of what is beside them where a `let` stands above ([`refuse_item_past_a_let`]). The word is declined where it stands and not read, so a list or a bracket it was written before the end of says that it is not closed.
 fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     look_ahead(spanned(take_while(is_identifier_char)))
         .flat_map(|(at, head)| match Keyword::read(head) {
             Some(word) if DECLARATION_HEADS.contains(&word) => {
-                let mut said = vec![
-                    format!("`{head}` begins a declaration, not a term"),
-                    "what stands above it still needs a term to end in".to_string(),
-                ];
-                said.extend(A_LET_DECLARES_NOTHING.map(str::to_string));
-                decline_at(&at, said).boxed()
+                decline_at(&at, begins_a_declaration(head)).boxed()
             }
             _ => pure(()).boxed(),
         })

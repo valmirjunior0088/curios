@@ -7,24 +7,24 @@ use {
         parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
         parse_keyword, parse_label, parse_literal, parse_mark, parse_name, parse_named_member,
         parse_named_premise, parse_prop, parse_segments, parse_terminator, parse_type,
-        parse_word_raw, raised, refuse_juxtaposed_term, refuse_past_a_name, refuse_unnameable,
-        sugar,
+        parse_word_raw, path_beside, raised, refuse_juxtaposed_term, refuse_past_a_name,
+        refuse_unnameable, sugar, token_beside,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
         GroupItem, InductIndex, Label, Module, Name, Program, Slot, StructField, Term, TopCase,
         TopConcept, TopDef, TopForeign, TopInduct, TopItem, TopMod, TopStruct, TopTest, TopUse,
-        TopWitness, UseGroup, WitnessField, WordAt, into_module, left_open, one_of, parse_body,
+        TopWitness, UseGroup, WitnessField, WordAt, into_module, left_open, listed, parse_body,
         parse_declared_label, parse_doc, parse_identifier_raw, parse_term, parse_whitespace,
         parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after, wire_words,
     },
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_common::{Keyword, Plicity, Span, is_identifier_char, is_reserved, recurse},
+    curios_common::{Keyword, Plicity, Span, is_identifier_char, is_reserved, nearest, recurse},
     curios_parse::{
-        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Recovered, Stated, ahead, commit,
-        ended, fail, fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise,
-        recover_until, refusal, sep_by0_trailing, sep_by1_trailing, spanned, standing, tagging,
-        take_eof, take_exact, uncommit,
+        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Recovered, ahead, commit, ended,
+        fail, fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise, recover_until,
+        refusal, sep_by0_trailing, sep_by1_trailing, spanned, standing, tagging, take_eof,
+        take_exact, uncommit,
     },
 };
 
@@ -152,7 +152,10 @@ pub fn parse_top_def<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, Top
 
 /// The words a wire type is one of, which the refusal of anything else names.
 fn wire_type_expected() -> Vec<String> {
-    vec!["expected: a wire type".to_string(), one_of(wire_words())]
+    vec![
+        "expected: a wire type".to_string(),
+        listed("one of", wire_words()),
+    ]
 }
 
 /// The words a `List`'s or an `Option`'s element is one of.
@@ -164,7 +167,7 @@ fn wire_leaf_expected() -> Vec<String> {
     let leaves = WireLeaf::ALL.map(|leaf| WireType::from(leaf).word().to_string());
     vec![
         format!("expected: a {} element type", elemented.join(" or ")),
-        one_of(leaves),
+        listed("one of", leaves),
         "neither nests".to_string(),
     ]
 }
@@ -1143,17 +1146,43 @@ pub const ITEM_HEADS: [Keyword; 9] = [
     Keyword::Foreign,
 ];
 
-/// What a head that names no item reports. Lists the heads rather than the offending word alone, because the reader's next question is what they were allowed to write.
+/// The heads there are, told where none is written: the reader's next question is what they were allowed to write.
 fn not_a_top_level_item() -> Vec<String> {
     let heads = ITEM_HEADS.map(|head| format!("`{}`", head.spelling()));
-    vec!["expected: a top-level item".to_string(), one_of(heads)]
+    vec![
+        "expected: a top-level item".to_string(),
+        listed("a declaration begins with", heads),
+    ]
+}
+
+/// The head that `word`, which is none, is nearest to, `pub` among them, which stands before one.
+fn nearest_head(word: &str) -> Option<Keyword> {
+    let heads = ITEM_HEADS.into_iter().chain([Keyword::Pub]);
+
+    nearest(word, heads.map(Keyword::spelling)).and_then(Keyword::read)
+}
+
+/// What `word`, which heads no item, reports, `rest` being what stands past it: the head it was most likely written for, which is `use` where a path stands beside it, since a path follows no other, and the heads there are where none is near.
+fn heads_no_item(word: &str, rest: &str) -> Vec<String> {
+    let meant = match path_beside(rest) {
+        true => Some(Keyword::Use),
+        false => nearest_head(word),
+    };
+
+    match meant {
+        Some(head) => vec![
+            format!("`{word}` begins no declaration"),
+            format!("did you mean `{}`?", head.spelling()),
+        ],
+        None => not_a_top_level_item(),
+    }
 }
 
 /// What a `let` reports where an item is due: which words head one, and what each of the two words is for.
 fn let_declares_nothing() -> Vec<String> {
     let mut said = not_a_top_level_item();
     said.extend([
-        "a declaration is written `def`".to_string(),
+        "a value or a function is declared by `def`".to_string(),
         "a `let` binds a pattern, in a block or in a guard".to_string(),
     ]);
 
@@ -1174,22 +1203,26 @@ fn refuse_let<'a>(start: Mark) -> impl Parser<'a, TopItem> {
     .flat_map(move |name| tagging(name, fail_from(&start, let_declares_nothing())))
 }
 
-/// A word that heads no item, as a program's final term may open with one: refused where a second word stands beside it on its line, since no term goes on so. One that only a declaration opens with says that the first was written for a head; any other stands there as a second term does.
+/// A word that heads no item, as a program's final term may open with one: refused where a second word or a path stands beside it on its line, since no term goes on so. It was written for a head where what is beside it is a path or a word only a declaration opens with, or where it is itself near to one ([`heads_no_item`]); any other word stands there as a second term does.
+///
+/// A final term that opens on a quotient whose divisor touches its `/`, as `total /count`, is told so too: its reader wrote what a path is written like.
 pub fn parse_opening_word<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     mark()
-        .and_drop(parse_word_raw)
+        .and(parse_word_raw)
         .and(ahead())
-        .flat_map(|(start, rest)| {
-            let beside = standing(rest.trim_start_matches([' ', '\t']));
+        .flat_map(|((start, word), rest)| {
+            let beside = token_beside(rest);
+            let named = beside.starts_with(is_identifier_char);
+            let declares =
+                Keyword::read(beside).is_some_and(|word| DECLARATION_HEADS.contains(&word));
+            let headed = path_beside(rest) || declares || named && nearest_head(word).is_some();
 
-            match Keyword::read(beside) {
-                Some(word) if DECLARATION_HEADS.contains(&word) => {
-                    fail_from(&start, not_a_top_level_item()).boxed()
-                }
-                _ if beside.starts_with(is_identifier_char) => parse_whitespace
+            match headed {
+                true => fail_from(&start, heads_no_item(word, rest)).boxed(),
+                false if named => parse_whitespace
                     .and_drop(refuse_juxtaposed_term::<Program>)
                     .boxed(),
-                _ => pure(()).boxed(),
+                false => pure(()).boxed(),
             }
         })
         .parse(state)
@@ -1262,16 +1295,16 @@ fn parse_item_within<'a>(within: usize, state: ParserState<'a>) -> Parsed<'a, To
                         Some(Keyword::Let) => {
                             return fallible(refuse_let(start).boxed());
                         }
+                        _ if documented => {
+                            return fallible(fail_from(&start, DOC_BEFORE_NOTHING).boxed());
+                        }
                         _ => {
                             return fallible(
-                                fail_from(
-                                    &start,
-                                    match documented {
-                                        true => Stated::from(DOC_BEFORE_NOTHING),
-                                        false => Stated::from(not_a_top_level_item()),
-                                    },
-                                )
-                                .boxed(),
+                                ahead()
+                                    .flat_map(move |rest| {
+                                        fail_from(&start, heads_no_item(head, rest))
+                                    })
+                                    .boxed(),
                             );
                         }
                     };

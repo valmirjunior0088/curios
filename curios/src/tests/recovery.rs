@@ -405,6 +405,7 @@ fn a_let_that_states_its_type_is_a_step_of_the_final_term() {
 fn a_misspelt_head_is_the_one_mistake_told() {
     for (item, reads) in [
         ("deff b: Nat = 1;", "Nat/to_str(b)"),
+        ("usee /std/{List}", "Nat/to_str(List/length([1]))"),
         ("fun b(n: Nat) -> Nat => n;", "Nat/to_str(b(1))"),
         ("record P: pub Type { x: Nat }", "Nat/to_str(P { x = 1 }.x)"),
         (
