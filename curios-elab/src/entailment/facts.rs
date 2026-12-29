@@ -330,8 +330,8 @@ struct Kept {
 /// Kept as a [`Kept`] comparison is, and read later still: its cases multiply what every split after it costs. Whether its two decisions state anything the view reads is told by reading them ([`Reader::either`]).
 #[derive(Clone)]
 struct OneOf {
-    first: Term,
-    second: Term,
+    /// The two decisions, and how far the second is known to be taken apart in turn.
+    halves: Halves,
     holds: bool,
     /// What shows it: `Holds(first || second)`, or `Holds(Bool/not(first && second))`.
     proof: Lowered,
@@ -1107,9 +1107,8 @@ impl<'a> Reader<'a> {
             false => conjoined_in(context, written, decision)?,
         };
         match parts {
-            Some(Halves { first, second, .. }) => self.read.one_of.push(OneOf {
-                first,
-                second,
+            Some(halves) => self.read.one_of.push(OneOf {
+                halves,
                 holds,
                 proof,
                 stated: stated.clone(),
@@ -1240,29 +1239,51 @@ impl<'a> Reader<'a> {
     /// The split a statement of one of two decisions is, its cases given by the two where a disequality's are made by the order of its sides ([`Reader::distinct`]): on the first decision, whose case where it comes out as stated reads it so, and whose other case reads the second, which is then the one that does ([`remaining`]). Each is read as a statement of its own, so a side that is one of two in turn, or a disequality, is a split of that case alone. Whether it was opened.
     ///
     /// **One a side of which states nothing the view reads is left unread**, whole: the case of that side would add nothing, and what refutes it would refute the scope with no case opened.
+    ///
+    /// **What the second joins in turn is read as it is written, where that is known to state something by itself** ([`Halves::further`]): read afresh in each case, a chain of `n` alternatives would be asked at every one whether each of those after it does.
     fn either(&mut self, context: &mut Context, one_of: OneOf) -> Result<bool, Error> {
         let OneOf {
-            first,
-            second,
+            halves,
             holds,
             proof,
             stated,
             origin,
         } = one_of;
+        let joins: fn(&Term) -> Option<[&Term; 2]> = match holds {
+            true => disjoins,
+            false => conjoins,
+        };
+        // Where the scope decides the first it joins, it is read as it reduces, past that one.
+        let further = match halves.further(joins) {
+            Some(further) if decided(context, &further.first)?.is_none() => Some(further),
+            _ => None,
+        };
+        let Halves { first, second, .. } = halves;
         let unread = self.read.unread.len();
         let case = context.fresh(None);
         let shown = Lowered::free_var(&case);
         let left = remaining(context, [&first, &second], holds, proof, shown.clone());
-        let mut comes_out = |context: &mut Context, side: &Term, proof: Lowered| {
-            let origin = origin.clone();
-            let mut case = self.case(context, |reader, context| {
-                reader.comes_out(context, side, holds, proof, origin)
-            })?;
-            case.tell(&stated);
-            Ok::<_, Error>(case)
-        };
-        let its = comes_out(context, &first, shown)?;
-        let other = comes_out(context, &second, left)?;
+        let mut comes_out =
+            |context: &mut Context, side: &Term, joined: Option<Halves>, proof: Lowered| {
+                let origin = origin.clone();
+                let mut case = self.case(context, |reader, context| match joined {
+                    Some(halves) => {
+                        reader.read.one_of.push(OneOf {
+                            halves,
+                            holds,
+                            proof,
+                            stated: stated.clone(),
+                            origin,
+                        });
+                        Ok(())
+                    }
+                    None => reader.comes_out(context, side, holds, proof, origin),
+                })?;
+                case.tell(&stated);
+                Ok::<_, Error>(case)
+            };
+        let its = comes_out(context, &first, None, shown)?;
+        let other = comes_out(context, &second, further, left)?;
         if its.is_silent() || other.is_silent() {
             self.read.unread.truncate(unread);
             self.read.unread.push((origin, stated));
@@ -3593,6 +3614,7 @@ enum Opened {
 }
 
 /// The two halves of a conjunction or of a disjunction, as it is stated.
+#[derive(Clone)]
 pub struct Halves {
     pub first: Term,
     pub second: Term,
@@ -3745,7 +3767,9 @@ fn decided(context: &mut Context, decision: &Term) -> Result<Option<bool>, Error
 ///
 /// **A second that joins others is asked how far it may be taken apart** ([`left_standing`]), and is not asked again where what it joins is read ([`Halves::further`]): asked whole at each condition of a chain, the last of `n` would be elaborated `n` times.
 ///
-/// The second is an arm, which may need the case it is of ([`stands`]). **The first may need what opening the decision took from it**: opened at `y + z`, a function of `v : Vect(n)` whose arm `cons(k, r)` holds `Eq/refl()` as a proof that `n` is `k + 1` holds one of nothing, no arm solving a sum.
+/// **A second the statement hands to a call stands where the call does**, an argument being read with no arm opened around it. Of `both(a, both(b, …))`, which opens to `match a | true => both(b, …) | false => false end`, all that is left would otherwise be elaborated at each condition.
+///
+/// Any other is an arm, which may need the case it is of ([`stands`]). **The first may need what opening the decision took from it**: opened at `y + z`, a function of `v : Vect(n)` whose arm `cons(k, r)` holds `Eq/refl()` as a proof that `n` is `k + 1` holds one of nothing, no arm solving a sum.
 ///
 /// **So the first is asked only where it is no part of `stated` as that is written.** The first of a written `a && b` is, handed on as it stands, and asked again it would be elaborated once more for nothing.
 ///
@@ -3757,8 +3781,13 @@ fn each_stands(
     joins: fn(&Term) -> Option<[&Term; 2]>,
 ) -> Result<Option<Halves>, Error> {
     let Halves { first, second, .. } = &halves;
-    let Some(steps) = left_standing(context, second, joins)? else {
-        return Ok(None);
+    let handed = matches!(&**stated, Subterm::Apply(_)) && children(stated).contains(second);
+    let steps = match handed && joins(second).is_none() {
+        true => 0,
+        false => match left_standing(context, second, joins)? {
+            Some(steps) => steps,
+            None => return Ok(None),
+        },
     };
     let first_stands = children(stated).contains(first)
         || context

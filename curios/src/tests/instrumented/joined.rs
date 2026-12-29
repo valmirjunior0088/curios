@@ -31,6 +31,8 @@ def all(n: Nat, b: Bool) -> Bool =>
     match n | 0 => true | k + 1 => b && all(k, b) end;
 def each(n: Nat, p: (Nat) -> Bool) -> Bool =>
     match n | 0 => true | k + 1 => p(k) && each(k, p) end;
+def both(a: Bool, b: Bool) -> Bool =>
+    match a | true => b | false => false end;
 
 ${declared}
 def _counted${counted} => prove();
@@ -260,7 +262,7 @@ fn a_report_looks_for_a_proof_among_what_its_refusal_was_told() {
     assert_eq!(fewer, more, "searches beside 3 indices and beside 6");
 }
 
-/// What is left of a fact of many conditions is read once, however many steps take one of them off: twice the conditions take fewer than three times the applications, where reading what is left at each step takes well over three. The last condition of a chain that all hold, by a law and by the facts the search reads, and a bound each of a chain of alternatives gives.
+/// What is left of a fact of many conditions is read once, however many steps take one of them off: twice the conditions take fewer than three times the applications, where reading what is left at each step takes well over three. The last condition of a chain that all hold, by a law and by the facts the search reads, a bound each of a chain of alternatives gives, and one beside conditions that calls of the program's own join, each handed what is left.
 #[test]
 fn what_is_left_of_a_fact_is_read_once() {
     let chain = |count: usize, joined: &str, condition: fn(usize) -> String| {
@@ -286,12 +288,26 @@ fn what_is_left_of_a_fact_is_read_once() {
             count
         )
     };
+    let called = |count: usize| {
+        let held = (0..count).fold("true".to_string(), |rest, at| {
+            fill!("both(p(${at}), ${rest})", at, rest)
+        });
+        fill!(
+            "(p: (Nat) -> Bool, x: Nat, low: Holds(x <= 2), held: Holds(${held})) -> Holds(x <= 3)",
+            held
+        )
+    };
 
-    for program in [&opaque as &dyn Fn(usize) -> String, &bounds, &one_of] {
-        let [fewer, more] = [30, 60].map(|count| elaborated(&program(count)));
+    for program in [
+        &opaque as &dyn Fn(usize) -> String,
+        &bounds,
+        &one_of,
+        &called,
+    ] {
+        let [fewer, more] = [60, 120].map(|count| elaborated(&program(count)));
         assert!(
             0 < fewer && more < fewer * 3,
-            "{more} applications elaborated for 60 conditions and {fewer} for 30: {}",
+            "{more} applications elaborated for 120 conditions and {fewer} for 60: {}",
             program(3)
         );
     }
