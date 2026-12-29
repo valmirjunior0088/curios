@@ -46,7 +46,6 @@ impl Handling {
             | Intrinsic::NatShl
             | Intrinsic::NatPow
             | Intrinsic::NatShr
-            | Intrinsic::NatEqz
             | Intrinsic::NatToInt
             | Intrinsic::NatToByte
             | Intrinsic::NatToFlt
@@ -64,7 +63,6 @@ impl Handling {
             | Intrinsic::IntAbs
             | Intrinsic::IntShl
             | Intrinsic::IntShr
-            | Intrinsic::IntEqz
             | Intrinsic::IntToNat
             | Intrinsic::IntToFlt
             | Intrinsic::FltAdd

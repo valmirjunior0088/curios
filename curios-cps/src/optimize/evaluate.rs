@@ -62,7 +62,6 @@ pub fn evaluate(op: Intrinsic, args: &[Atom]) -> Option<Literal> {
             nat(0)?.pow_within(nat(1)?, FOLD_ALLOWANCE_BITS)?,
         )),
         Intrinsic::NatShr => Some(Literal::Nat(nat(0)? >> nat(1)?)),
-        Intrinsic::NatEqz => bool_(nat(0)?.is_zero()),
         // Declined past a byte, as the run-time operation refuses there.
         Intrinsic::NatToByte => {
             let value = nat(0)?;
@@ -89,7 +88,6 @@ pub fn evaluate(op: Intrinsic, args: &[Atom]) -> Option<Literal> {
             int(0)?.shl_within(nat(1)?, FOLD_ALLOWANCE_BITS)?,
         )),
         Intrinsic::IntShr => Some(Literal::Int(int(0)? >> nat(1)?)),
-        Intrinsic::IntEqz => bool_(int(0)?.is_zero()),
         Intrinsic::IntToNat => Some(Literal::Nat(Natural::try_from(int(0)?).ok()?)),
         Intrinsic::IntToFlt => flt_(Floating::of_integer(int(0)?)),
         Intrinsic::FltAdd => flt_(flt(0)? + flt(1)?),

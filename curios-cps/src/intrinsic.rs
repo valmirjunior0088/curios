@@ -22,7 +22,6 @@ pub enum Intrinsic {
     NatShl,
     NatPow,
     NatShr,
-    NatEqz,
     NatToInt,
     /// `(nat) -> byte`: the number as the byte it is, refused at run time past `255`, which the proof `Byte/of_nat` takes rules out.
     NatToByte,
@@ -41,7 +40,6 @@ pub enum Intrinsic {
     IntAbs,
     IntShl,
     IntShr,
-    IntEqz,
     IntToNat,
     IntToFlt,
     FltAdd,
@@ -189,7 +187,6 @@ impl Intrinsic {
                 | Self::NatShl
                 | Self::NatPow
                 | Self::NatShr
-                | Self::NatEqz
                 | Self::NatToInt
                 | Self::IntAbs
                 | Self::NatToFlt
@@ -206,7 +203,6 @@ impl Intrinsic {
                 | Self::IntXor
                 | Self::IntShl
                 | Self::IntShr
-                | Self::IntEqz
                 | Self::IntToNat
                 | Self::IntToFlt,
                 _,
@@ -292,11 +288,9 @@ impl Intrinsic {
             Self::NatEql
             | Self::NatLt
             | Self::NatLe
-            | Self::NatEqz
             | Self::IntEql
             | Self::IntLt
             | Self::IntLe
-            | Self::IntEqz
             | Self::FltEql
             | Self::FltLt
             | Self::FltLe
@@ -314,11 +308,9 @@ impl Intrinsic {
             Self::NatEql
             | Self::NatLt
             | Self::NatLe
-            | Self::NatEqz
             | Self::IntEql
             | Self::IntLt
             | Self::IntLe
-            | Self::IntEqz
             | Self::FltEql
             | Self::FltLt
             | Self::FltLe
@@ -441,7 +433,6 @@ impl Intrinsic {
             | Self::NatOr
             | Self::NatXor
             | Self::NatPow
-            | Self::NatEqz
             | Self::NatToInt
             | Self::NatToByte
             | Self::NatToFlt
@@ -449,7 +440,6 @@ impl Intrinsic {
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
-            | Self::IntEqz
             | Self::IntToNat
             | Self::IntToFlt
             | Self::FltAdd
@@ -500,12 +490,10 @@ impl Intrinsic {
     /// **Exhaustive on purpose**, for `Intrinsic::effect`'s reason one accessor over. A wildcard defaulting to `2` would let a row taking any other count inherit it silently — the verifier would catch it, but at the far end of explication rather than at the definition, reporting a shape mismatch against a node whose author was never asked the question. A binary majority is what makes the default tempting and is exactly why it is wrong: the common case is the one nobody checks.
     pub fn arity(self) -> usize {
         match self {
-            Self::NatEqz
-            | Self::NatToInt
+            Self::NatToInt
             | Self::NatToByte
             | Self::IntAbs
             | Self::NatToFlt
-            | Self::IntEqz
             | Self::IntToNat
             | Self::IntToFlt
             | Self::FltNeg
@@ -642,7 +630,6 @@ impl Intrinsic {
             | Self::NatOr
             | Self::NatXor
             | Self::NatShr
-            | Self::NatEqz
             | Self::NatToFlt
             | Self::IntEql
             | Self::IntLt
@@ -651,7 +638,6 @@ impl Intrinsic {
             | Self::IntOr
             | Self::IntXor
             | Self::IntShr
-            | Self::IntEqz
             | Self::IntToFlt
             | Self::FltAdd
             | Self::FltSub

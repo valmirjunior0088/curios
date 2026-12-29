@@ -927,7 +927,6 @@ fn solve(
                         | Intrinsic::NatShl
                         | Intrinsic::NatPow
                         | Intrinsic::NatShr
-                        | Intrinsic::NatEqz
                         | Intrinsic::NatToInt
                         | Intrinsic::NatToByte
                         | Intrinsic::NatToFlt
@@ -945,7 +944,6 @@ fn solve(
                         | Intrinsic::IntAbs
                         | Intrinsic::IntShl
                         | Intrinsic::IntShr
-                        | Intrinsic::IntEqz
                         | Intrinsic::IntToNat
                         | Intrinsic::IntToFlt
                         | Intrinsic::FltAdd

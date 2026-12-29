@@ -618,24 +618,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_settled(dest, &[&operand], fast, Fast::Wide32, slow);
     }
 
-    /// Emit a zero test: an i31 compares, and a boxed value is never zero.
-    fn emit_eqz(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
-        let operand = self.operand(operand);
-        let fast = operand
-            .small()
-            .into_iter()
-            .chain([curios_wasm::Instr::I32Eqz])
-            .collect();
-
-        self.emit_split(
-            &[&operand],
-            curios_wasm::ValType::Num(curios_wasm::NumType::I32),
-            fast,
-            vec![curios_wasm::Instr::I32Const { value: 0 }],
-        );
-        self.emit_store(dest, &curios_cps::Repr::Nat);
-    }
-
     /// Emit a conversion to `Flt`: an i31 converts exactly, and a boxed value through `big/to_f64`, which rounds as the model does.
     fn emit_to_flt(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
         let operand = self.operand(operand);
@@ -2302,9 +2284,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             curios_cps::Intrinsic::NatPow => self.emit_power(dest, &args[0], &args[1]),
             curios_cps::Intrinsic::NatShr | curios_cps::Intrinsic::IntShr => {
                 self.emit_shift_right(dest, &args[0], &args[1])
-            }
-            curios_cps::Intrinsic::NatEqz | curios_cps::Intrinsic::IntEqz => {
-                self.emit_eqz(dest, &args[0])
             }
             // The virtual-window bounds guard, kept at the original evaluation point — the eager trap a physical slice would have performed. Its operands are a start and a *count*, so a reversed range cannot be spelled, and the extent is the count itself rather than a difference. `s > len || n > len - s` rather than `s + n > len`, because the sum is i32 arithmetic and would wrap; the subtraction underflows only in the case the first test has already decided. The words are narrowed, so a count no sequence holds saturates and fails the guard; what passes is handed on as the `Nat` it arrived as.
             curios_cps::Intrinsic::WindowExtent => {
