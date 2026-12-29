@@ -3408,6 +3408,15 @@ fn a_bound_over_a_product_of_unknowns_says_the_search_read_it_as_one() {
             && report.contains("it reads a product of unknowns as an unknown of its own"),
         "{report}"
     );
+    // Beside a fact, whose heading says that the search finds no proof, it says so all the same.
+    let beside = error(
+        "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\ndef f(a: Nat, b: Nat, low: Holds(a * b <= 9)) -> Holds(a * b <= 5) => prove();\n/std/print(\"ok\")",
+    );
+    assert!(
+        beside.contains("the search finds no proof from the facts in scope:")
+            && beside.contains("it reads a product of unknowns as an unknown of its own"),
+        "{beside}"
+    );
     let nought = refusal("a * b != 0");
     assert!(
         nought.contains("it fails at `a = 0`, `b = 0`\n"),

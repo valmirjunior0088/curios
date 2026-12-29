@@ -579,15 +579,14 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             ));
             said.stating("the search then reads that proof as a fact");
         }
-        // A product of unknowns is an unknown of its own to the search, so it may find no proof and no values that break the bound: what it says is that it could not decide. A search that read no atom at all found nothing to say, and says nothing past the headline.
-        Conclusion::Undecided if refusal.considered().is_empty() => {
-            said.stating("the search finds no proof, and no values under which it fails");
+        // A product of unknowns is an unknown of its own to the search, so it may find no proof and no values that break the bound: what it says is that it could not decide. The heading over the facts it read says the first of that already. A search that read no atom at all found nothing to say, and says nothing past the headline.
+        Conclusion::Undecided => {
+            if refusal.considered().is_empty() {
+                said.stating("the search finds no proof, and no values under which it fails");
+            }
             said.stating("it reads a product of unknowns as an unknown of its own");
         }
-        Conclusion::Unsearched
-        | Conclusion::Counterexample(_)
-        | Conclusion::Undecided
-        | Conclusion::Unvalued => {}
+        Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Unvalued => {}
     }
     if let Some(Again::RanOut(allowance)) = refusal.again() {
         said.stating("the search was run again with what is tested around the bound");
