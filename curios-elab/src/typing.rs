@@ -16,8 +16,8 @@ use {
     },
     crate::{
         Passed, Reported, SlotPositions, TupleLiteral, TypedUse, UntypedName, answer_withheld,
-        at_one_instance, called_parts, declared_quality, is_prop_under, key_spelling, method_type,
-        sort_of, sort_of_in, tuple_literal,
+        at_one_instance, called_parts, check_is_sort, declared_quality, is_prop_under,
+        key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
@@ -375,6 +375,13 @@ pub fn states_a_type(domain: &Lowered) -> bool {
     !matches!(&**domain, Node::Core(Subterm::Metavar(_)))
 }
 
+/// Whether `func` writes the type of any parameter of its own: most lambdas write none, and one that writes none has nothing to give.
+fn writes_a_type(func: &Func<Lowered>) -> bool {
+    (0..func.telescope.len())
+        .filter_map(|at| func.telescope.entry_type(at))
+        .any(states_a_type)
+}
+
 /// The domain written of each binder of `func`, in the order they are written: a hole where none is.
 fn annotations(context: &mut Context, func: &Func<Lowered>) -> Vec<Lowered> {
     let mut written = Vec::with_capacity(func.telescope.len());
@@ -417,6 +424,86 @@ fn given_by_an_annotation(
             standing_in(&expected, given);
         }
     }
+}
+
+/// Solve what the annotations of `func`, a lambda that waits at `expected`, give of the types its parameters are expected at ([`given_by_an_annotation`]), and say whether one gave anything.
+fn annotations_give(
+    context: &mut Context,
+    func: &Func<Lowered>,
+    expected: &Term,
+) -> Result<bool, Error> {
+    let reduced = reduce_with(context, expected)?;
+    let Subterm::FuncType(expected) = &*reduced else {
+        return Ok(false);
+    };
+    let marks = expected.plicities();
+    let Ok(fills) = align(&marks, &func.plicities()) else {
+        return Ok(false);
+    };
+
+    context.with_frame(|context| {
+        let mut written = func.telescope.cursor();
+        let mut walk = expected.telescope.cursor();
+        let mut gave = false;
+        for (mark, fill) in marks.into_iter().zip(fills) {
+            let Entry { domain, .. } = walk.entry().expect("a mark stands at an entry");
+            let name = match fill.member() {
+                Some(_) => {
+                    let Entry {
+                        domain: annotation, ..
+                    } = written.entry().expect("a binder was written for this slot");
+                    let domain = reduce_with(context, &domain)?;
+                    let mut given = BTreeSet::new();
+                    given_by_an_annotation(context, &annotation, &domain, &mut given);
+                    gave |= !given.is_empty() && agrees(context, &annotation, &domain, &given)?;
+
+                    written.advance_fresh(|hint| context.fresh(hint))
+                }
+                None => context.fresh(None),
+            };
+            context.enter(&name, &domain, mark);
+            walk.advance(Term::free_var(&name));
+        }
+
+        Ok(gave)
+    })
+}
+
+/// Hold `annotation` to `expected`, the type its parameter is expected at, as its lambda's own reading will, and say whether the two are one and that solved a part of `given`, what the annotation stands opposite, with no part of its own left open. What they solve stands then, and each yes leaves one part fewer to be given, so a term asks as often as it has parts. It is undone otherwise and nothing is said of it here: the lambda is read all the same, and reports it where it stands.
+fn agrees(
+    context: &mut Context,
+    annotation: &Lowered,
+    expected: &Term,
+    given: &BTreeSet<MetavarId>,
+) -> Result<bool, Error> {
+    let mark = context.solution_mark();
+    let written = context
+        .with_oracle(|context| check_is_sort(context, annotation))
+        .probed();
+    let agreed = written.and_then(|written| {
+        let Some((written, _)) = written else {
+            return Ok(false);
+        };
+        let outcome = convert_outcome(context, &Term::type_ground(), &written, expected).map_err(
+            |error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::convert_exhausted(written.clone(), expected.clone(), refusal)
+                })
+            },
+        )?;
+
+        Ok(matches!(outcome, Outcome::Converts)
+            && !context.any_unsolved([&written])
+            && given
+                .iter()
+                .any(|id| context.metavar_solution(*id).is_some()))
+    });
+    if !matches!(agreed, Ok(true)) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    agreed
 }
 
 /// Whether `annotation` leaves out a part of `expected`, the type its parameter is expected at, that what the term awaiting the lambda has yet to read may give ([`Context::may_be_given`]): the element of `Run()` opposite `Run(@?A)`. The two are read side by side as [`given_by_an_annotation`] reads them. An annotation spelled another way leaves out all that stands open in `expected` where it holds a hole, and nothing where it holds none.
@@ -703,12 +790,38 @@ impl Context<'_> {
         }
     }
 
-    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a `use` slot's goal that waited for what the term's parts say outright of its type and for nothing more, answered as where it stands ([`ask_witness_goal`](crate::ask_witness_goal)), then a match whose goal nothing has completed, which is no choice but an argument still to be read, then what two calls of one head agree on in the conversions parked apart, then a lambda whose parameters' types are open in a part alone, which needs no choice either, then a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then whatever else the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. What two calls agree on is what the term's own arguments spell, and each choice after it may read it; a dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what is imitated is one function among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
+    /// Solve what the annotations of a lambda `term` awaits give of the types its parameters are expected at, of the first lambda one of which gives something, and say whether any did.
+    fn read_annotations(&mut self, term: Option<AwaitId>) -> Result<bool, Error> {
+        let (choices, _) = self.choices_awaited_by(term);
+        for choice in &choices {
+            let Some(Waiting::Lambda(func)) = choice.waiting() else {
+                continue;
+            };
+            if !writes_a_type(func) {
+                continue;
+            }
+            let gave = self.standing_on(&choice.frames, |context| {
+                annotations_give(context, func, &choice.expected.type_)
+            })?;
+            if gave {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
+    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: what a lambda that waits writes of its parameters' types ([`Context::read_annotations`]), which is no choice at all, then a `use` slot's goal that waited for what the term's parts say outright of its type and for nothing more, answered as where it stands ([`ask_witness_goal`](crate::ask_witness_goal)), then a match whose goal nothing has completed, which is no choice but an argument still to be read, then what two calls of one head agree on in the conversions parked apart, then a lambda whose parameters' types are open in a part alone, which needs no choice either, then a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then whatever else the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. What two calls agree on is what the term's own arguments spell, and each choice after it may read it; a dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what is imitated is one function among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
     fn take_choice(
         &mut self,
         term: Option<AwaitId>,
         taken: &mut BTreeSet<MetavarId>,
     ) -> Result<bool, Error> {
+        // What a lambda that waits writes of its parameters' types is no choice, and comes ahead of every one: a premise, a default or two calls that agree would give in its place a type its own text denies.
+        if self.read_annotations(term)? {
+            return Ok(true);
+        }
+
         // The parts are read, so what they say outright of a goal's type is said. What answers the goal comes ahead of what would only be chosen for want of it: a lambda is read at the type a premise gives its parameter, and no arm, no two calls that agree and no default gives another in its place.
         if self.answer_witnesses(term, self.witnesses_ahead(term))? {
             return Ok(true);

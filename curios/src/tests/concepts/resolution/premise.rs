@@ -578,6 +578,108 @@ fn a_premise_is_held_to_what_an_arm_gives_where_the_arm_stands() {
     }
 }
 
+/// A premise in scope answers ahead of what a call would only choose, and an annotation is no choice: a lambda that waits for one parameter's type says another's all the same, so the premise at `List(Bool)` is not taken where `_ys` is written a `List(Nat)`. One written a `List(Bool)` takes it, and one that is no list is refused where it stands.
+#[test]
+fn a_waiting_lambdas_annotation_is_read_ahead_of_a_premise() {
+    let source = |lambda: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, print}
+            concept Named(A: Type): pub Type { name: Nat }
+            satisfy (@A: Type) -> Named(List(A)) { name = 1 }
+            def told(@T: Type, @U: Type, use Named(List(U)), _read: (List(T), List(U)) -> Nat) -> Nat =>
+                Named/name(@List(U));
+            def under(use Named(List(Bool))) -> Nat =>
+                told((${lambda}) => match xs | [] => 0 | [x, .._] => Nat/succ(x) end);
+            def other: Named(List(Bool)) = Named { name = 2 };
+            print(Nat/to_str(under(use other)))
+            "#,
+            lambda
+        )
+    };
+
+    for (lambda, printed) in [
+        ("xs, _ys: List(Nat)", "1"),
+        ("xs: List(Nat), _ys: List(Nat)", "1"),
+        ("xs, _ys: List(Bool)", "2"),
+        ("xs, _ys", "2"),
+    ] {
+        assert_eq!(
+            String::from_utf8_lossy(&run(&source(lambda))),
+            printed,
+            "{lambda}"
+        );
+    }
+
+    let report = error(&source("xs, _ys: Nat"));
+    assert!(
+        report.contains("type mismatch") && report.contains("inferred: `Nat`"),
+        "{report}"
+    );
+
+    // A premise a later type of the call names is answered after the call's other choices, and the annotation ahead of them all.
+    let named_after = |lambda: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, print}
+            concept Named(A: Type): pub Type { name: Nat }
+            satisfy (@A: Type) -> Named(List(A)) { name = 1 }
+            struct Slot(K: Type, use Named(K)): pub Type { n: Nat }
+            def told(@T: Type, @U: Type, use Named(List(U)), _read: (T, List(U)) -> Nat, _a: T) -> Slot(List(U)) =>
+                Slot { n = Named/name(@List(U)) };
+            def under(use Named(List(Bool))) -> Nat => told((${lambda}) => 0, 3).n;
+            def other: Named(List(Bool)) = Named { name = 2 };
+            print(Nat/to_str(under(use other)))
+            "#,
+            lambda
+        )
+    };
+    for (lambda, printed) in [
+        ("_x, _ys: List(Nat)", b"1"),
+        ("_x: Nat, _ys: List(Nat)", b"1"),
+        ("_x, _ys", b"2"),
+    ] {
+        assert_eq!(run(&named_after(lambda)), printed, "{lambda}");
+    }
+}
+
+/// So it is ahead of the type a number takes for want of any: `4` is an `Int` beside `_y: Int`, whichever of the two numbers is written first.
+#[test]
+fn a_waiting_lambdas_annotation_is_read_ahead_of_a_numbers_default() {
+    for (parameters, arguments) in [("_b: U, _a: T", "4, 3"), ("_a: T, _b: U", "3, 4")] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Int, Str, Show, print}
+            def told(@T: Type, @U: Type, use Show(U), read: (T, U) -> U, ${parameters}) -> Str => Show/show(read(_a, _b));
+            print(told((_x, y: Int) => y + -5, ${arguments}))
+            "#,
+            parameters,
+            arguments
+        );
+        assert_eq!(run(&source), b"-1", "{parameters}");
+    }
+}
+
+/// An annotation that leaves a part of itself open says that part of nothing, a `let`'s name whose value holds a hole among them, so it ends the asking and the call is read on.
+#[test]
+fn an_annotation_that_solves_nothing_ends_the_asking() {
+    let source = r#"
+        use /std/{Nat, Bool, List, print}
+        struct Run(@A: Type): pub Type { items: List(A) }
+        concept Named(A: Type): pub Type { name: Nat }
+        satisfy (@A: Type) -> Named(List(A)) { name = 1 }
+        def told(@T: Type, @U: Type, use Named(List(T)), _read: (List(T), U) -> Nat) -> Nat => Named/name(@List(T));
+        def under(use Named(List(Bool)), one: Nat) -> Nat =>
+            let S = Run();
+            let n = told((_xs, _ys: S) => 0);
+            let _r: S = Run { items = [one] };
+            n;
+        def other: Named(List(Bool)) = Named { name = 2 };
+        print(Nat/to_str(under(use other, 3)))
+        "#;
+    assert_eq!(run(source), b"2");
+}
+
 // A lambda handed a premise is read once the arguments beside it have said what its concept is applied to, though it is written first: a type a call of its body reads, a numeral's type, and an implicit its body would otherwise settle by itself. What an annotation of its gives needs no waiting for, the parameter's type being the unknown or holding it beneath type formers alone, so a literal beside it is read at that; what an annotation only follows from, or leaves out, `Run()` as `Run(@_)`, is waited for still, and what is written beside a hole is given all the same.
 #[test]
 fn a_lambda_handed_a_premise_waits_for_what_its_concept_is_applied_to() {
