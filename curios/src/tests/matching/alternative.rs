@@ -152,3 +152,44 @@ fn a_refusal_under_one_alternative_names_it() {
         "unexpected error: {error}"
     );
 }
+
+/// A bound nothing proves is reported once its arm has closed, and is told by its place for which alternative it is left open: every one it stands under, since any of them may be the one it fails for. In an arm of one pattern it is told of none.
+#[test]
+fn a_bound_left_open_under_an_alternative_says_where_that_is_written() {
+    let program = |definition: &str| {
+        format!(
+            "use /std/{{Nat}}\nuse /std/Bool/{{Holds}}\ndef needs(n: Nat, @_: Holds(0 < n)) -> Nat => n;\n{definition}\n/std/print(\"\")\n"
+        )
+    };
+    let told = "it fails for the alternative written here";
+
+    let lone = error(&program(
+        "def f(n: Nat) -> Nat => match n | 0 | 1 => needs(n) | _ => 0 end;",
+    ));
+    assert!(lone.contains("undischarged bound"), "{lone}");
+    assert!(lone.contains(&format!("{told}; 4:35")), "{lone}");
+    assert_eq!(lone.matches(told).count(), 1, "{lone}");
+
+    let nested = error(&program(
+        "def g(n: Nat, m: Nat) -> Nat => match n | 0 | 1 => match m | 2 | 3 => needs(n) | _ => 1 end | _ => 0 end;",
+    ));
+    for place in ["4:43", "4:62"] {
+        assert!(nested.contains(&format!("{told}; {place}")), "{nested}");
+    }
+
+    let single = error(&program(
+        "def f(n: Nat) -> Nat => match n | 0 => needs(n) | _ => 0 end;",
+    ));
+    assert!(
+        single.contains("undischarged bound") && !single.contains(told),
+        "{single}"
+    );
+    // What rules the alternative out is told of it, now that the report says which it is.
+    let ruled_out = error(&program(
+        "induct C: pub Type | a() | b() | c() end\ndef at(v: C) -> Nat => match v | a() => 0 | b() => 1 | c() => 2 end;\ndef h(v: C) -> Nat => match at(v) == 1 | true => 0 | false => match v | a() => 1 | b() | c() => needs(0) end end;",
+    ));
+    assert!(
+        ruled_out.contains("no value takes this alternative") && ruled_out.contains(told),
+        "{ruled_out}"
+    );
+}

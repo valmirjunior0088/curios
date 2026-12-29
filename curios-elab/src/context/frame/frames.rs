@@ -25,6 +25,7 @@ use {
     curios_core::{
         Free, Global, Member, Mention, Recursion, ReduceError, Term, UniverseContext, Universes,
     },
+    curios_surface::WrittenAt,
     std::{
         cell::RefCell,
         cmp::Reverse,
@@ -383,10 +384,11 @@ impl<'s> Frames<'s> {
     }
 
     /// Say that the frame being elaborated is where the body of an arm of several alternatives is typed for one of them, its match entered over `entered` (`OneOfSeveral`). It leaves with the frame.
-    pub fn open_one_of_several(&mut self, entered: &HeldFrames) {
+    pub fn open_one_of_several(&mut self, entered: &HeldFrames, at: WrittenAt) {
         let entered = entered.depth();
         let frame = self.innermost();
         frame.alternatives = Some(Rc::new(OneOfSeveral {
+            at,
             entered,
             body: frame.depth,
             around: frame.alternatives.take(),

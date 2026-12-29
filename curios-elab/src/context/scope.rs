@@ -18,7 +18,7 @@ use {
         Advance, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
         Mention, Recursion, Subterm, Term, Universes,
     },
-    curios_surface::WrittenPlace,
+    curios_surface::{WrittenAt, WrittenPlace},
     std::{collections::HashSet, rc::Rc},
 };
 
@@ -330,8 +330,8 @@ impl<'s> Context<'s> {
     }
 
     /// [`Frames::open_one_of_several`](super::Frames::open_one_of_several).
-    pub(crate) fn open_one_of_several(&mut self, entered: &HeldFrames) {
-        self.typing.frames.open_one_of_several(entered);
+    pub(crate) fn open_one_of_several(&mut self, entered: &HeldFrames, at: WrittenAt) {
+        self.typing.frames.open_one_of_several(entered, at);
     }
 
     /// [`Frames::open_above_a_match`](super::Frames::open_above_a_match).

@@ -144,6 +144,8 @@ pub enum EnclosingArm {
     Dead(RuledOut, DeadArm),
     /// An arm of several alternatives, whose body is typed once for each, under that one's cases: the alternative the error was raised under, as it is written, which a reader of the body alone could not tell.
     Alternative(String),
+    /// The same, by the place it is written: what a report made once the arm has closed has of it.
+    AlternativeAt(Extent),
 }
 
 impl EnclosingArm {
@@ -151,7 +153,7 @@ impl EnclosingArm {
     fn terms(&self) -> impl Iterator<Item = &Reported> {
         let dead = match self {
             Self::Dead(_, dead) => Some(dead),
-            Self::Alternative(_) => None,
+            Self::Alternative(_) | Self::AlternativeAt(_) => None,
         };
 
         dead.into_iter().flat_map(DeadArm::terms)
@@ -161,7 +163,7 @@ impl EnclosingArm {
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let dead = match self {
             Self::Dead(_, dead) => Some(dead),
-            Self::Alternative(_) => None,
+            Self::Alternative(_) | Self::AlternativeAt(_) => None,
         };
 
         dead.into_iter().flat_map(DeadArm::terms_mut)
@@ -3986,6 +3988,11 @@ impl Error {
         }
     }
 
+    /// Say that this error, reported once the arms around it have closed, was raised for the alternative written at `at`.
+    pub fn for_alternative_at(self, at: Extent) -> Self {
+        self.under_arm(EnclosingArm::AlternativeAt(at))
+    }
+
     pub fn at(self, extent: Extent) -> Self {
         match self {
             Self::Located { .. } | Self::Batch(_) => self,
@@ -4466,6 +4473,21 @@ impl Error {
             })
             .flat_map(|stopped| loop_notes(stopped, anchors))
             .collect::<Vec<_>>();
+        // For which alternative of an arm of several a refusal stands, where it is told by the place alone.
+        let alternatives = iter::successors(Some(self), |error| error.context())
+            .filter_map(|error| match error {
+                Self::InArms { arms, .. } => Some(arms),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|arm| match arm {
+                EnclosingArm::AlternativeAt(at) => note(
+                    written(&Some(*at)),
+                    "it fails for the alternative written here".to_owned(),
+                ),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
         let about = match self.raised() {
             // Every member but the first, which is where the report itself stands.
             Self::DeclarationCycle { members, .. } => members
@@ -4584,7 +4606,7 @@ impl Error {
             _ => Vec::new(),
         };
 
-        [calls, about].concat()
+        [alternatives, calls, about].concat()
     }
 
     /// Whether this is an oracle's answer that its question still waits, under whatever located or scoped it.

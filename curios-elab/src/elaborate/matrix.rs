@@ -1227,11 +1227,11 @@ impl<'m> Compiler<'m> {
         if self.matrix.arms[self.arm_of[row]].alternatives.len() <= 1 {
             return read(self, context);
         }
-        let entered = self.held.clone();
+        let (entered, at) = (self.held.clone(), self.row(row).at());
 
         context
             .with_frame(|context| {
-                context.open_one_of_several(&entered);
+                context.open_one_of_several(&entered, at);
 
                 read(self, context)
             })

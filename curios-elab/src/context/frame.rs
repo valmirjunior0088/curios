@@ -21,7 +21,7 @@ use {
         DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, ReduceError, Subterm,
         Term,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{Lowered, WrittenAt, embed},
     std::{
         cell::RefCell,
         collections::{BTreeSet, HashMap, HashSet},
@@ -691,10 +691,17 @@ impl RuledOut {
         alternative: false,
         under_one: false,
     };
+
+    /// Whether it stands in the body of an alternative, and is none itself: told ahead of the alternative, as what stands further in is.
+    pub fn stands_inside(self) -> bool {
+        self.under_one && !self.alternative
+    }
 }
 
 /// Where the body of an arm of several alternatives is typed for one of them, which is under that one's cases: what the facts say there they say of that alternative, and not of the arm its reader wrote.
 struct OneOfSeveral {
+    /// Where the alternative is written.
+    at: WrittenAt,
     /// The depth of the frames its match was entered over: the arms past it and beneath the body are the alternative's cases.
     entered: usize,
     /// The depth of the frame the body is typed in.
@@ -1450,6 +1457,16 @@ impl HeldFrames {
         };
 
         at(held, arm.depth).is_some_and(|frame| frame.number == arm.number)
+    }
+
+    /// Where each alternative the frames are typed for is written, innermost first: what a report made once its arm has closed knows of them.
+    pub fn alternatives(&self) -> impl Iterator<Item = WrittenAt> {
+        let innermost = self
+            .0
+            .as_ref()
+            .and_then(|frame| frame.alternatives.as_deref());
+
+        iter::successors(innermost, |one| one.around.as_deref()).map(|one| one.at)
     }
 
     /// What a reason that no value takes `arm`, an arm these frames stand in, is told of with a refusal that stands on them.

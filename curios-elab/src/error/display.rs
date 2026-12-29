@@ -390,6 +390,11 @@ pub fn arms_note(said: &mut Said, arms: &[EnclosingArm], spelling: &Rc<Spelling>
                     explained = true;
                 }
             }
+            EnclosingArm::AlternativeAt(_) if explained => {}
+            EnclosingArm::AlternativeAt(_) => {
+                said.stating("an arm's body is typed for each alternative apart from the others");
+                explained = true;
+            }
         }
     }
 }
