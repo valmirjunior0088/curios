@@ -711,7 +711,7 @@ impl Intrinsic {
         )
     }
 
-    /// Whether a dominated duplicate of this op may reuse the dominating result. Every non-allocating op qualifies, `MayTrap` included: the ops are deterministic, and the dominating occurrence has already produced the identical value or already trapped, so the duplicate can neither observe a different result nor trap differently. Allocating ops are excluded to keep each construction's identity, even though nothing observes it.
+    /// Whether a dominated duplicate of this op may reuse the dominating result. Every non-allocating op qualifies, `MayTrap` included: the ops are deterministic, and the dominating occurrence has already produced the identical value or already trapped, so the duplicate can neither observe a different result nor trap differently. Allocating ops are excluded, since a value is written in place only where nothing else holds it (`rebuild_in_place`): one construction for two uses that each write into it is copied for one of them, and the merge has spared no more than that copy. A call of equal operands is merged all the same (`dedupe_computations`): it spares the work of building as well.
     pub fn cse_eligible(self) -> bool {
         !self.allocates()
     }
