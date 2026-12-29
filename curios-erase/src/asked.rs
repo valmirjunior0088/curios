@@ -233,6 +233,10 @@ impl curios_cert::Environment for Noting<'_> {
     fn believed(&self, name: &curios_core::Global) -> bool {
         self.environment.believed(name)
     }
+
+    fn reached(&self, name: &curios_core::Global) -> Vec<curios_core::Global> {
+        self.environment.reached(name)
+    }
 }
 
 /// The digest of `part` of `name`, a declaration of `unit`: a signature or a body, by the unit's own digest of one ([`CertifiedUnit`]). `Ok(None)` where the unit declares no such part, a binding and forms whole being read off its erased forms instead.

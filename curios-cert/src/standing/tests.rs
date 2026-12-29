@@ -31,6 +31,8 @@ struct Earlier<'g> {
     scope: bool,
     /// Every name it was asked of.
     asked: RefCell<BTreeSet<Global>>,
+    /// A name it says nothing comes to, whatever reaches it.
+    unsaid: Option<Global>,
 }
 
 impl<'g> Earlier<'g> {
@@ -39,6 +41,7 @@ impl<'g> Earlier<'g> {
             held,
             scope,
             asked: RefCell::new(BTreeSet::new()),
+            unsaid: None,
         }
     }
 }
@@ -58,6 +61,13 @@ impl Environment for Earlier<'_> {
 
     fn believed(&self, name: &Global) -> bool {
         self.scope && self.held.signature(name).is_some()
+    }
+
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        let mut reached = self.held.reached(name);
+        reached.retain(|reached| Some(*reached) != self.unsaid);
+
+        reached
     }
 }
 
@@ -342,4 +352,47 @@ fn a_refused_item_is_read_by_what_is_judged_after_it_and_reached_by_no_verdict_k
         Vec::new()
     );
     assert_eq!(kept(&mut standing, &later, "c", &lent), Ok(()));
+}
+
+/// `Inner : Type = Nat` and `Outer : Type = Inner`.
+const COMING_TO: &str = r#"
+def /Inner: Type =
+    #NatType;
+
+def /Outer: Type =
+    /Inner;
+"#;
+
+/// A judgment is answered of what its item reaches and of what each answer opens: `four` unfolds `Outer` and then `Inner`, which it does not name.
+#[test]
+fn a_judgment_comes_to_a_name_through_what_it_was_answered_of() {
+    let held = accepted(&core_text_module(COMING_TO));
+    let lent = Earlier::new(&held, true);
+
+    assert!(!item(&later(), "four").reaches().contains(&global("Inner")));
+    assert_eq!(
+        judged(&mut Standing::default(), item(&later(), "four"), &lent),
+        Vec::new()
+    );
+    assert!(lent.asked.borrow().contains(&global("Inner")));
+}
+
+/// `four : Outer = 4`, a unit after [`COMING_TO`]'s.
+fn later() -> Declarations {
+    core_text_module("def /four: /Outer = 4;")
+}
+
+/// A lender that answers of a name and does not say what was come to through it is caught by the first judgment that asks: `Outer` opens `Inner`, which this one leaves unsaid.
+#[test]
+#[should_panic(
+    expected = "the judgment of `/four` asks for `/Inner`, which nothing it was answered of reaches"
+)]
+fn a_judgment_that_asks_past_what_it_has_come_to_ends_the_walk() {
+    let held = accepted(&core_text_module(COMING_TO));
+    let lent = Earlier {
+        unsaid: Some(global("Inner")),
+        ..Earlier::new(&held, true)
+    };
+
+    judged(&mut Standing::default(), item(&later(), "four"), &lent);
 }

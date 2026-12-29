@@ -262,4 +262,11 @@ impl Environment for Globals<'_> {
     fn believed(&self, name: &Global) -> bool {
         self.in_scope(name)
     }
+
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        match self.holding(name) {
+            Some(unit) => unit.reached(name, self),
+            None => Vec::new(),
+        }
+    }
 }

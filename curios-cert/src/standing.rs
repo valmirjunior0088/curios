@@ -192,7 +192,7 @@ impl Standing {
                 environment,
             };
             let mut certifier = (how.certifier)(how.budget, &stood);
-            certifier.judging(names.clone());
+            certifier.judging(&names, item.reaches());
             let (refused, stands) = judged(&mut certifier, item);
             // This certifier judges nothing more, and what a judgment spent is sampled where it is closed.
             certifier.restore_budget();
@@ -267,7 +267,7 @@ impl Standing {
             environment,
         };
         let mut certifier = (how.certifier)(how.budget, &stood);
-        certifier.judging(Vec::new());
+        certifier.judging(&[], entry.reaches());
         let entrypoint = stated_entrypoint(&mut certifier, entry);
         judge_entry(&mut certifier, &entrypoint)
             .map_err(|error| vec![Refusal { name: None, error }])?;
@@ -320,6 +320,14 @@ impl Environment for Stood<'_> {
 
     fn believed(&self, name: &Global) -> bool {
         self.environment.believed(name)
+    }
+
+    /// Nothing is answered of a name that does not stand, so nothing is come to through one.
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        match self.standing.holds(name, self.environment) {
+            true => self.environment.reached(name),
+            false => Vec::new(),
+        }
     }
 }
 

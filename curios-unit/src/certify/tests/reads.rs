@@ -155,6 +155,10 @@ impl Environment for Unfolding<'_> {
     fn believed(&self, _: &Global) -> bool {
         false
     }
+
+    fn reached(&self, _: &Global) -> Vec<Global> {
+        Vec::new()
+    }
 }
 
 /// A body is handed over at an instance that states its scheme whole and at no other, so two apart in how many levels or how many sorts that is are apart to a reader, whatever they unfold to: a read of one stands over neither of the others.

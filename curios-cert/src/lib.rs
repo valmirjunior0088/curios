@@ -23,7 +23,7 @@ mod certifier;
 use certifier::*;
 pub use certifier::{
     Arm, Body, ByValue, Certifier, Counted, Declared, Environment, Error, Reader, Signature,
-    WHNF_REFINED_REDUCT, WHNF_SCAN, carries_information, check, convert, infer,
+    WHNF_REFINED_REDUCT, WHNF_SCAN, carries_information, check, convert, infer, signature_alone,
 };
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_cert::test_support` says at its use site that the caller reached for scaffolding rather than product API.

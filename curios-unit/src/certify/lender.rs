@@ -11,7 +11,7 @@
 //! **Of other items, so not of itself.** What the item being judged reads of a name it declares — a recursive call's summary, its own family's entry — it reads of itself and asks of nobody (`curios_cert::Standing::judge`): the item is judged again whenever it changes, and a record that read its own verdict would digest itself.
 
 use {
-    super::{Concluded, Filed, Globals, Held, HeldReads, Reads, held},
+    super::{Concluded, Filed, Globals, Held, HeldReads, Reads, held, reached_through},
     curios_cert::{Body, Declared, Environment, Signature},
     curios_core::{Declarations, Global, Item, Places, Polarity, Variance},
     std::{
@@ -71,6 +71,8 @@ pub struct Lender<'s> {
     settled: HashMap<Global, Declared>,
     /// The records the walk took a verdict from, by the name each is of: a name stands as the module it was handed holds it, which is as the certifier stated it, a record being filed by the item as stated.
     taken: HashMap<Global, HeldReads>,
+    /// Where the module holds the item of each name the walk judged or took a verdict on.
+    stands_at: HashMap<Global, usize>,
 }
 
 impl<'s> Lender<'s> {
@@ -88,6 +90,7 @@ impl<'s> Lender<'s> {
             adopted: HashSet::new(),
             settled: HashMap::new(),
             taken: HashMap::new(),
+            stands_at: HashMap::new(),
         }
     }
 
@@ -117,13 +120,17 @@ impl<'s> Lender<'s> {
         self.adopted.extend(item.declared_names());
     }
 
-    /// Lend `declared` from here on: what an item's judgment left of the names it declares.
-    pub(crate) fn settle(&mut self, declared: BTreeMap<Global, Declared>) {
+    /// Lend `declared` from here on: what judging the item at `place` left of the names it declares.
+    pub(crate) fn settle(&mut self, place: usize, declared: BTreeMap<Global, Declared>) {
+        self.stands_at
+            .extend(declared.keys().map(|name| (*name, place)));
         self.settled.extend(declared);
     }
 
-    /// Stand each name of an item on the verdict `records` hold of it.
-    pub(crate) fn take(&mut self, records: &[(Global, HeldReads)]) {
+    /// Stand each name of the item at `place` on the verdict `records` hold of it.
+    pub(crate) fn take(&mut self, place: usize, records: &[(Global, HeldReads)]) {
+        self.stands_at
+            .extend(records.iter().map(|(name, _)| (*name, place)));
         self.taken
             .extend(records.iter().map(|(name, record)| (*name, record.clone())));
     }
@@ -215,6 +222,17 @@ impl Environment for Lender<'_> {
     fn believed(&self, name: &Global) -> bool {
         self.scope.in_scope(name)
     }
+
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        if let Some(place) = self.stands_at.get(name) {
+            return reached_through(&self.module.items, *place, name, self);
+        }
+
+        match self.standing(name) {
+            Some(baseline) => baseline.reached(name, self),
+            None => self.scope.reached(name),
+        }
+    }
 }
 
 /// An environment as one judgment is lent it, each question noted where it is answered: what the judgment read of other items.
@@ -254,5 +272,9 @@ impl Environment for Noted<'_> {
 
     fn believed(&self, name: &Global) -> bool {
         self.environment.believed(name)
+    }
+
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        self.environment.reached(name)
     }
 }

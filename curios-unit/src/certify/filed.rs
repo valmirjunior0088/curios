@@ -12,10 +12,10 @@
 
 use {
     super::{Certification, Concluded, Globals, Held, Lender, Reads, held},
-    curios_cert::{Body, Environment, Signature},
+    curios_cert::{Body, Environment, Signature, signature_alone},
     curios_common::{Digest, digest, part_bytes},
     curios_core::{
-        Applications, Declarations, Global, InductDecl, InductParts, Item, ItemRun, Places,
+        Applications, Declarations, Global, InductDecl, InductParts, Item, ItemRun, Items, Places,
         Polarity, Sharing, StructDecl, Totality, UniverseContext, Variance,
     },
     curios_tracing::profile,
@@ -73,6 +73,14 @@ impl<'a> Filed<'a> {
         self.held(name).map(Held::unfolds)
     }
 
+    /// What a judgment may come to through `name`, by what `lent`, which answers of it by this unit, says of it: nothing where the unit does not hold it.
+    pub(crate) fn reached(&self, name: &Global, lent: &dyn Environment) -> Vec<Global> {
+        match self.places.place(name) {
+            Some(place) => reached_through(&self.declarations.items, place.item(), name, lent),
+            None => Vec::new(),
+        }
+    }
+
     /// The polarity vector of the family or record this unit holds under `name`: `None` where it holds none there.
     pub fn polarities(&self, name: &Global) -> Option<&'a [Polarity]> {
         self.vectored(name)
@@ -95,6 +103,24 @@ impl<'a> Filed<'a> {
         self.declarations
             .nominal(self.places, name)
             .is_some_and(|nominal| nominal.inductive().is_some() || nominal.record().is_some())
+    }
+}
+
+/// What a judgment may come to through `name`, which the item of `items` at `place` declares, by what `lent` answers of it ([`Environment::reached`]).
+pub fn reached_through(
+    items: &Items,
+    place: usize,
+    name: &Global,
+    lent: &dyn Environment,
+) -> Vec<Global> {
+    match signature_alone(lent, name) {
+        Some(signature) => signature.type_.reaches().into_iter().collect(),
+        None => {
+            let mut reached = items.reached(place).into_owned();
+            reached.extend(items.names(place));
+
+            reached
+        }
     }
 }
 

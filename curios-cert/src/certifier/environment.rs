@@ -2,6 +2,8 @@
 //!
 //! **Two questions, each by name.** A judgment asks a declaration's signature, or what it unfolds to, and nothing else of any declaration but its own item's. A third is the order's ([`Standing`](crate::Standing)) and no judgment's: whether a name is one of a unit accepted before this module. Where a declaration is stored, which build judged it and what it was made from are the lender's to know, and no judgment can ask: the trait has no question for them.
 //!
+//! **What a name opens is the lender's to say, and the certifier's to hold a judgment to.** Whoever lends says what a judgment may come to through a name it is answered of ([`Environment::reached`]), by the item that declares it, and a judgment is answered of nothing it has not come to so ([`TopLevel`](super::TopLevel)).
+//!
 //! **Lent, for as long as the judgment lasts.** An answer borrows from the environment, so a judgment reads the one node a declaration holds however often it asks, and whoever lends writes nothing while a judgment reads.
 
 use curios_core::{
@@ -19,6 +21,22 @@ pub trait Environment {
 
     /// Whether a unit an earlier walk accepted whole declares `name`, so that it stands on that walk's word.
     fn believed(&self, name: &Global) -> bool;
+
+    /// The names a judgment may come to through `name`, whichever part of it is asked: what its type reaches, where a signature is all that is answered of it ([`signature_alone`]), and otherwise all that the item declaring it reaches, with the names the item declares. A name nothing is answered for opens nothing.
+    fn reached(&self, name: &Global) -> Vec<Global>;
+}
+
+/// The signature of `name`, where that is all `lent` answers of it: it is the former of nothing, and what it unfolds to is handed to nobody, being a proof's, a recursion's not shown to end or a `foreign`'s. Its type is then all a judgment can come to through it, and nothing else of the item that declares it can reach one.
+pub fn signature_alone<'l>(lent: &'l dyn Environment, name: &Global) -> Option<Signature<'l>> {
+    let (signature, body) = (lent.signature(name)?, lent.body(name)?);
+    let of_no_former = signature.family.is_none()
+        && signature.record.is_none()
+        && signature.polarities.is_none()
+        && signature.variances.is_none();
+    let unfolds_to_nothing =
+        body.value.is_none() && body.value_sort.is_none() && body.recursion.is_none();
+
+    (of_no_former && unfolds_to_nothing).then_some(signature)
 }
 
 /// What a declaration is to a judgment that does not unfold it: its type and scheme, the registry entry it is the former of, and what the certifier concluded of it.

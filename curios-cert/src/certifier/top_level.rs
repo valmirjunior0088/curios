@@ -12,6 +12,10 @@
 //!
 //! What the item in hand has not written of a name it declares, no environment answers for: the item is being judged, so whatever another walk held under the name is another declaration ([`TopLevel::judging`]).
 //!
+//! # A judgment is answered of what it has come to
+//!
+//! What an item's judgments can read, the item says: the names it reaches, and those each answer opens in its turn ([`Environment::reached`]). That is what decides whether a verdict still stands over an edit, so a judgment that asks for any other name asks for what an edit could move with nothing to say so. It is a defect of the compiler's and ends the walk, naming the item and the name, in the first build that makes it ([`TopLevel::judging`]).
+//!
 //! # An answer is asked for once a judgment
 //!
 //! What the environment answers of a name is kept until the next judgment begins ([`TopLevel::begin_judgment`]), a miss as well as an answer. A judgment asks of the few names it holds over and over, and the environment is lent for as long as it lasts, so an answer kept is the answer asking again would give.
@@ -100,11 +104,45 @@ impl Declared {
     }
 }
 
+/// The names the judgments of one item have come to.
+struct ComeTo {
+    /// The item, by the first name it declares: `None` for the term a program closes with, which declares none.
+    item: Option<Global>,
+    /// The names the item reaches, and those each name asked for opened.
+    names: HashSet<Global>,
+    /// The names asked for, each opened once.
+    opened: HashSet<Global>,
+}
+
+impl ComeTo {
+    /// Come to what `name`, which a judgment asks `lent` for, opens.
+    ///
+    /// # Panics
+    ///
+    /// Where the judgment has not come to `name`.
+    fn open(&mut self, name: &Global, lent: &dyn Environment) {
+        assert!(
+            self.names.contains(name),
+            "the judgment of {} asks for `{}`, which nothing it was answered of reaches",
+            match &self.item {
+                Some(item) => format!("`{}`", item.faithful()),
+                None => "the closing term".to_string(),
+            },
+            name.faithful()
+        );
+        if self.opened.insert(*name) {
+            self.names.extend(lent.reached(name));
+        }
+    }
+}
+
 /// What one judgment reads a top-level name from.
 pub struct TopLevel<'e> {
     lent: &'e dyn Environment,
     /// The names the item being judged declares.
     judging: HashSet<Global>,
+    /// What the judgments of that item have come to: `None` where no item is judged, whoever reads a finished declaration being answered of any name.
+    come_to: RefCell<Option<ComeTo>>,
     definitions: HashMap<Global, Definition>,
     /// The members of the recursion whose bodies are being checked, each held under its name for that check and no longer ([`TopLevel::open_recursion`]).
     checking: HashMap<Global, Definition>,
@@ -131,6 +169,7 @@ impl<'e> TopLevel<'e> {
         Self {
             lent,
             judging: HashSet::new(),
+            come_to: RefCell::new(None),
             definitions: HashMap::new(),
             checking: HashMap::new(),
             inducts: HashMap::new(),
@@ -145,11 +184,23 @@ impl<'e> TopLevel<'e> {
         }
     }
 
-    /// Hold `own` as the names of the item being judged, which the environment is asked nothing of from here on.
-    pub fn judging(&mut self, own: impl IntoIterator<Item = Global>) {
+    /// Judge the item declaring `own` from here on, which reaches `reached`: the environment is asked nothing of its names, and of the others only those the item reaches and those each answer opens.
+    pub fn judging(&mut self, own: &[Global], reached: impl IntoIterator<Item = Global>) {
         self.judging.clear();
         self.judging.extend(own);
+        *self.come_to.get_mut() = Some(ComeTo {
+            item: own.first().copied(),
+            names: reached.into_iter().collect(),
+            opened: HashSet::new(),
+        });
         self.begin_judgment();
+    }
+
+    /// Come to `name`, which the item's judgment asks the environment for, where an item is judged.
+    fn come_to(&self, name: &Global) {
+        if let Some(come_to) = &mut *self.come_to.borrow_mut() {
+            come_to.open(name, self.lent);
+        }
     }
 
     /// Ask the environment again from here on.
@@ -166,6 +217,7 @@ impl<'e> TopLevel<'e> {
         if let Some(kept) = self.signatures.borrow().get(name) {
             return *kept;
         }
+        self.come_to(name);
         let answer = self.lent.signature(name);
         self.signatures.borrow_mut().insert(*name, answer);
 
@@ -180,6 +232,7 @@ impl<'e> TopLevel<'e> {
         if let Some(kept) = self.bodies.borrow().get(name) {
             return *kept;
         }
+        self.come_to(name);
         let answer = self.lent.body(name);
         self.bodies.borrow_mut().insert(*name, answer);
 

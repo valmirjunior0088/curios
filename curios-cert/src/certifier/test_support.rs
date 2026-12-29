@@ -106,6 +106,10 @@ impl Environment for Nothing {
     fn believed(&self, _: &Global) -> bool {
         false
     }
+
+    fn reached(&self, _: &Global) -> Vec<Global> {
+        Vec::new()
+    }
 }
 
 impl Certifier<'_> {

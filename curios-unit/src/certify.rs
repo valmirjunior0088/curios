@@ -525,7 +525,7 @@ pub fn verdicts_visiting<'s>(
             }
             && standing.keep(&declarations.items, place, &lender).is_ok()
         {
-            lender.take(&records);
+            lender.take(place, &records);
             for (name, record) in records {
                 let made = record.made().expect("a record taken is complete");
                 match over {
@@ -583,7 +583,7 @@ pub fn verdicts_visiting<'s>(
                 },
             );
         }
-        lender.settle(declared);
+        lender.settle(place, declared);
 
         // How the item came out against the baseline's, for the declarations that read it.
         if let Some(adopting) = &mut adopting {

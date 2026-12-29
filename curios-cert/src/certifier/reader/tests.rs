@@ -231,6 +231,10 @@ impl Environment for Heard<'_> {
     fn believed(&self, name: &Global) -> bool {
         self.environment.believed(name)
     }
+
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        self.environment.reached(name)
+    }
 }
 
 /// The lookups read the environment the certifier is lent: a family's declaration by its signature, and a definition's body where a reduction opens it. Each is asked once for a declaration read, however often it is looked up, and again for the next, so whoever notes what is asked notes what each declaration read, whatever the one before it did.

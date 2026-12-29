@@ -82,9 +82,13 @@ mod variance_tests;
 use {
     super::{
         Body, Closed, Declared, Environment, Judged, Making, Refusal, Refused, Signature, Standing,
+        signature_alone,
     },
     curios_core::{Declarations, Entrypoint, Global},
-    std::collections::{HashMap, HashSet},
+    std::{
+        collections::{HashMap, HashSet},
+        rc::Rc,
+    },
 };
 
 /// The items judged so far, of one module or of several, each over the ones before it. See the module documentation.
@@ -98,6 +102,8 @@ pub struct Recheck {
 #[derive(Default)]
 struct Judgments {
     declared: HashMap<Global, Declared>,
+    /// What the item declaring each name reaches, with the names it declares.
+    reached: HashMap<Global, Rc<[Global]>>,
     withdrew: HashSet<Global>,
 }
 
@@ -132,6 +138,11 @@ impl Recheck {
             if withdrew {
                 self.judged.withdrew.extend(declared.keys());
             }
+            let reached = item.reaches().into_iter().chain(item.declared_names());
+            let reached = reached.collect::<Rc<[_]>>();
+            for name in declared.keys() {
+                self.judged.reached.insert(*name, Rc::clone(&reached));
+            }
             self.judged.declared.extend(declared);
             stated.items.replace(place, item);
         }
@@ -165,6 +176,10 @@ impl Environment for Recheck {
     fn believed(&self, name: &Global) -> bool {
         self.judged.believed(name)
     }
+
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        self.judged.reached(name)
+    }
 }
 
 impl Environment for Judgments {
@@ -178,5 +193,13 @@ impl Environment for Judgments {
 
     fn believed(&self, _: &Global) -> bool {
         false
+    }
+
+    fn reached(&self, name: &Global) -> Vec<Global> {
+        match (signature_alone(self, name), self.reached.get(name)) {
+            (Some(signature), _) => signature.type_.reaches().into_iter().collect(),
+            (None, Some(reached)) => reached.to_vec(),
+            (None, None) => Vec::new(),
+        }
     }
 }

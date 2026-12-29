@@ -75,7 +75,7 @@ use {
     curios_rules::{DeclaredPart, Driver, Judge, MemberLabel, entails, retyped},
     curios_tracing::Outcome,
     std::{
-        collections::{BTreeMap, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap},
         fmt,
         rc::Rc,
     },
@@ -1096,12 +1096,12 @@ impl<'e> Certifier<'e> {
         self.withdrew
     }
 
-    /// Judge the item declaring `own` from here on, none for what is no item: the environment is asked nothing of its names, and the hearing is open where it declares the declaration asked ([`Hearing::open`]).
-    pub(crate) fn judging(&mut self, own: Vec<Global>) {
+    /// Judge the item declaring `own` from here on, none for what is no item, which reaches `reached`: the environment is asked nothing of its names and of no name its judgments have not come to ([`TopLevel::judging`]), and the hearing is open where it declares the declaration asked ([`Hearing::open`]).
+    pub(crate) fn judging(&mut self, own: &[Global], reached: BTreeSet<Global>) {
         if let Some(hearing) = &self.hearing {
-            hearing.open(&own);
+            hearing.open(own);
         }
-        self.top_level.judging(own);
+        self.top_level.judging(own, reached);
     }
 
     /// Each name `item`, which was judged here, declares, as its judgment left it ([`TopLevel::declared`]).
