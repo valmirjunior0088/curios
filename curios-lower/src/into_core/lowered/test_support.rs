@@ -368,13 +368,12 @@ impl Census<'_> {
                     .bindings
                     .insert(last.clone(), exported(target));
             }
-            if let Found::Method(method) = found {
-                let namespace = method.without_last();
+            if let Found::Method { concept, .. } = found {
                 table
-                    .entry(namespace.without_last())
+                    .entry(concept.without_last())
                     .or_insert_with(ModuleInfo::new)
                     .holding(
-                        namespace.last(),
+                        concept.last(),
                         Declares::Child(ChildInfo::ConceptMethods { vis_pub: true }),
                     );
             }

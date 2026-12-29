@@ -921,10 +921,9 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// The term a written name lowers to: the method a door answers it names, and the declaration or binder it resolves to otherwise ([`reference()`]).
     fn term_reference(&self, name: &Name) -> Result<Lowered, Error> {
         Ok(match self.resolve_name(name)? {
-            Ok(Found::Method(target)) => Lowered::method(
-                curios_core::Global::Authored(target.without_last()),
-                target.last(),
-            ),
+            Ok(Found::Method { concept, method }) => {
+                Lowered::method(curios_core::Global::Authored(concept), method.last())
+            }
             Ok(Found::Declaration(target)) => reference(curios_core::Mention::Declaration(
                 curios_core::Global::Authored(target),
             )),

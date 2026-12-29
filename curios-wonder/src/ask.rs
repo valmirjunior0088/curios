@@ -1176,7 +1176,7 @@ fn block(described: &Described, listing: Option<String>) -> Report {
     let about = match described.declaration.as_ref().and_then(Declaration::place) {
         Some(place) => About::Place(place.clone()),
         None if described.adopted() => About::Named(described.asked.clone()),
-        None => About::Named(described.path.clone()),
+        None => About::Named(described.path()),
     };
     let mut report = Report::about(about, Said::line(&described.asked));
 

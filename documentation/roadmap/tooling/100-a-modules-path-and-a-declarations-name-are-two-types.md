@@ -2,7 +2,7 @@
 
 **A bug, and the wart that causes it, on the path of every stage from the lowering to the reports.** A module and a declaration are two namespaces living beside each other, and the compiler writes a name of either as one type, `Qualifier` (`curios-common/src/qualifier.rs`). So a declaration is taken for the module of the same path wherever the code does not stop to ask which one it holds, and nothing refuses the mistake. With a type for each, the comparison that makes it does not compile.
 
-**Its next step is a delivery**, stage 1. It waits on nothing.
+**Its next step is a delivery**, stage 2. It waits on nothing.
 
 ## What is wrong today
 
@@ -19,7 +19,6 @@ Run on 2026-12-29 with the compiler of `91662cf1db`. Each program is answered ri
 - **The type does not carry that module.** `Global::Authored` holds one `Qualifier`, and the module is found by dropping its last segment. That departs from [A name is an identity, not a record](../../../curios-core/README.md#a-name-is-an-identity-not-a-record): a fact known where a name was built is carried as a value, never recovered by taking the name apart.
 - **Dropping the last segment has three meanings**, and `without_last()` is written for each: the module that declares a declaration, the parent of a module, and the family of a constructor or the concept of a method, which is itself a declaration.
 - **The sites that are right are right by hand.** Three places in `spell.rs` and one in `audit.rs` ask whether a path lies within a module "and is not it". Nothing holds the next site to the habit.
-- **An owner is worked out where it was in hand.** Resolution learns that a name is a method by finding its concept, answers the method alone, and the lowering cuts the concept back out of it. The derivations cut the type `Ordering` out of the name of its constructor `lt`.
 
 ## Settled
 
@@ -42,7 +41,7 @@ Run on 2026-12-29 with the compiler of `91662cf1db`. Each program is answered ri
 
 - **Whether a declaration lies in a module is not a question `Authored` answers.** It has no `is_within`. A site asks `name.scope().is_within(module)`, which says what it means.
 
-- **An owner is carried where it was known, and checked where it is worked out.** A path does not say whether the scope above it is a module or a family, so `owner()` answers a candidate. A name resolved to a method holds its concept beside it, `Ordering` has a slot of its own in the registry, and whoever has a name alone asks the family's entry whether it has that constructor, in one function.
+- **An owner is carried where it was known, and checked where it is worked out.** A path does not say whether the scope above it is a module or a family, so `owner()` answers a candidate. A name resolved to a method holds its concept beside it (`Found::Method`), and whoever has a name alone asks the family's entry whether it has that constructor, in one function (`Context::constructed`).
 
 - **The lowering reads its two namespaces by one set of functions.** A label leads to a module or to a binding, and one trait says how each is held. The nine functions told which by a `bool` stay nine, and the type of the answer says which it was.
 
@@ -73,8 +72,7 @@ None of these five works out a declaration's owner from its spelling.
 
 ## Stages
 
-1. **An owner is carried or checked.** On today's types: a method's name holds its concept, `Ordering` has its slot, "the family this is a constructor of" is one function, and what `wonder` says of a declaration holds its name. Check: every program under `programs/` compiles to the same bytes, every page of the library is the same and every name of it is answered alike.
-2. **The type, in every crate.** `Authored` and its functions. `Global`, a witness's concept, the lineage of compiled code and the lowering's tables hold one, `Mount::declaring` goes, and what `--name` asks takes its own type. The four sites above keep asking a declaration's own path, written out as `opens()`, so that nothing answers otherwise yet. Check: stage 1's, the tests pass, changed only in how they write a name, and every call of `owner()` checks its answer against a declaration.
+2. **The type, in every crate.** `Authored` and its functions. `Global`, a witness's concept, the lineage of compiled code and the lowering's tables hold one, `Mount::declaring` goes, and what `--name` asks takes its own type. The four sites above keep asking a declaration's own path, written out as `opens()`, so that nothing answers otherwise yet. Check: every program under `programs/` compiles to the same bytes, every page of the library is the same and every name of it is answered alike; the tests pass, changed only in how they write a name; and every call of `owner()` checks its answer against a declaration.
 3. **What asks where a declaration stands.** Each of the four asks its scope, and a page's record of a witness, which holds its module's path where every other holds its own name, holds none. Check: a test for each of the four, with a name one letter away beside it, seen to fail before the change, and no other answer moves.
 
 The bytes a unit is stored as may change at each stage. No verdict changes at any, and neither does an executable.

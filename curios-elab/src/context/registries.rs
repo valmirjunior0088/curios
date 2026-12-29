@@ -12,6 +12,13 @@ use {
     std::collections::{BTreeMap, BTreeSet},
 };
 
+/// The family a name is a constructor of ([`Context::constructed`]): its name, its entry, and the constructor's tag, a case of that entry.
+pub struct Constructed<'c> {
+    pub family: Global,
+    pub declaration: &'c InductDecl,
+    pub tag: Atom,
+}
+
 impl<'s> Context<'s> {
     /// Offer the lemmas of the unit being elaborated to the proofs the elaborator writes from here on: its walk has elaborated the prover's vocabulary, with every declaration it reads.
     pub(crate) fn offer_lemmas(&mut self) {
@@ -333,6 +340,23 @@ impl<'s> Context<'s> {
         self.asks(name, Question::Induct);
         self.reads_entry(name);
         self.typing.program.induct_decl(name)
+    }
+
+    /// The family `name` is a constructor of, where it is one: the declaration `name` stands in the namespace of, by its path, held to the entry's own cases. A path alone does not say whether what stands above its last segment is a family, a concept or a module.
+    pub(crate) fn constructed(&self, name: &Global) -> Option<Constructed<'_>> {
+        let path = name.qualifier().filter(|path| !path.is_single())?;
+        let family = Global::Authored(path.without_last());
+        let tag = Atom::from(path.last());
+        let declaration = self.induct_decl(&family)?;
+
+        declaration
+            .constructor(&tag)
+            .is_some()
+            .then_some(Constructed {
+                family,
+                declaration,
+                tag,
+            })
     }
 
     pub(crate) fn register_struct(

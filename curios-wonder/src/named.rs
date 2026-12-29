@@ -805,7 +805,7 @@ impl<'s> Saying<'s> {
 
         Some(Described {
             asked,
-            path: declared_at(name),
+            name,
             declared: said.declared,
             public: said.public,
             declaration: said.declaration,
@@ -874,8 +874,8 @@ fn found<'s>(scope: &[&'s Unit], own: &'s PreparedText, name: &Global) -> Option
 pub struct Described {
     /// What it is answered by: the path it was asked by, or the path it is exposed at where a file names it, and for a witness whose text is held its head as its author wrote it.
     pub asked: String,
-    /// The path it is declared at, which is another than the one asked where a module exports it there; for a witness, its name as Curios/Core writes it.
-    pub path: String,
+    /// Its name, whose path is another than the one asked where a module exports it there.
+    pub name: Global,
     pub declared: Declared,
     /// Whether it is written `pub`, where it is a binding of its module.
     pub public: Option<bool>,
@@ -1008,8 +1008,9 @@ impl Described {
             .is_some_and(|declaration| declaration.place().is_some());
         // A witness is answered by its head and declared at no path.
         let pathed = !matches!(self.declared, Declared::Witness);
-        if pathed && self.path != self.asked && adopted.is_none() && placed {
-            facts.push(fact("declared at", vec![Code(&self.path).to_string()]));
+        let path = self.path();
+        if pathed && path != self.asked && adopted.is_none() && placed {
+            facts.push(fact("declared at", vec![Code(&path).to_string()]));
         }
         // A count of none is not said.
         if let Some(count) = self
@@ -1022,6 +1023,14 @@ impl Described {
         }
 
         facts
+    }
+
+    /// The path it is declared at, which a block closes on where no file holds its text: for a witness, its name as Curios/Core writes it, the one it is asked by.
+    pub fn path(&self) -> String {
+        match self.name {
+            Global::Authored(_) => self.name.path(),
+            Global::Witness(_) => self.name.faithful().to_string(),
+        }
     }
 
     /// Whether a root no reader names declares it: nothing then says the path it is declared at, and a block closes on the path it was asked by.
@@ -1347,9 +1356,8 @@ pub fn referent(
         .as_ref()
         .map(|overlaid_verdicts| overlaid_verdicts as &dyn Cache);
 
-    let facade = |declaration: &Option<Described>| {
-        declaration.as_ref().map(|described| described.path.clone())
-    };
+    let facade =
+        |declaration: &Option<Described>| declaration.as_ref().map(|described| described.name);
     // A witness's name is its identity: it names no module, and no resolver walks it.
     let path = asked.qualifier();
     let (declaration, module, unnamed) = match subject {
@@ -1366,7 +1374,7 @@ pub fn referent(
                     &scoped.scope,
                     Atop::Unit(&scoped.unit),
                     path,
-                    facade(&declaration).as_deref(),
+                    facade(&declaration),
                     through,
                     progress,
                 ),
@@ -1413,7 +1421,7 @@ pub fn referent(
                     &units,
                     Atop::Program(&entrypoint, &loader),
                     path,
-                    facade(&declaration).as_deref(),
+                    facade(&declaration),
                     through,
                     progress,
                 ),
@@ -1451,7 +1459,7 @@ pub fn referent(
                     &[],
                     Atop::Nothing,
                     path,
-                    facade(&declaration).as_deref(),
+                    facade(&declaration),
                     through,
                     progress,
                 ),
@@ -1586,7 +1594,7 @@ fn exported_among(
     scope: &[RootSource],
     atop: Atop<'_>,
     asked: &Qualifier,
-    facade: Option<&str>,
+    facade: Option<Global>,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<Exported>, CompileError> {
@@ -1672,7 +1680,7 @@ pub struct Exported {
     pub entries: Vec<String>,
 }
 
-/// What `own`, the lowering that declares the module `asked`, exposes of it over the units in `scope` ([`Exported`]): read off the page `record` shows of the module where a documentation page shows it, and off the lowering where none does ([`PreparedText::exposure`]), what each name is declared as read by `own` and the units in `scope` as [`described`] reads one either way. `facade` is the path of the declaration answered at the module's own path, which stands before the module's answer and in none of its entries. A name an item the parser could not read declared is left out of the lowering's listing, as it is of every answer; beside the listing stands whether a page of its unit would show the module ([`Exposure::reached`]). `None` where `own` declares no such module.
+/// What `own`, the lowering that declares the module `asked`, exposes of it over the units in `scope` ([`Exported`]): read off the page `record` shows of the module where a documentation page shows it, and off the lowering where none does ([`PreparedText::exposure`]), what each name is declared as read by `own` and the units in `scope` as [`described`] reads one either way. `facade` is the declaration answered at the module's own path, which stands before the module's answer and in none of its entries. A name an item the parser could not read declared is left out of the lowering's listing, as it is of every answer; beside the listing stands whether a page of its unit would show the module ([`Exposure::reached`]). `None` where `own` declares no such module.
 ///
 /// # Panics
 ///
@@ -1683,7 +1691,7 @@ fn listed(
     owned: bool,
     asked: &Qualifier,
     record: Option<&Documentation>,
-    facade: Option<&str>,
+    facade: Option<Global>,
 ) -> Option<(bool, Exported)> {
     let exposure = own.exposure(asked)?;
     let page = record.and_then(|record| paged(record, asked));
@@ -1727,10 +1735,10 @@ fn listed(
     };
     // A child module is the line that declares it, with what it exposes: the declaration this module exposes under the child's own name stands above, among the names, and beside what the child exposes.
     entries.extend(children.iter().map(|child| {
-        let beside = named.get(child.last()).map(|(name, _)| name.path());
+        let beside = named.get(child.last()).map(|(name, _)| *name);
         let exposed = own.exposure(child).and_then(|exposure| {
             let page = record.and_then(|record| paged(record, child));
-            let (_, order) = names_of(scope, own, &exposure, page, beside.as_deref());
+            let (_, order) = names_of(scope, own, &exposure, page, beside);
             let modules = match page {
                 Some(page) => page.children.len(),
                 None => exposure.children.len(),
@@ -1757,13 +1765,13 @@ fn listed(
     ))
 }
 
-/// The names `exposure` exposes of a module, each with where it is declared, and their labels in the order a block lists them: as `page` lists them where a documentation page shows the module — a name it documents where its declaration stands, and a member the module exposes beside its owner where the line that does it stands — and as the module's body writes them where none does. The name declared at `facade`, the declaration answered at the module's own path, is in the first and not in the second. A name an item the parser could not read declared is in neither where no page lists it.
+/// The names `exposure` exposes of a module, each with where it is declared, and their labels in the order a block lists them: as `page` lists them where a documentation page shows the module — a name it documents where its declaration stands, and a member the module exposes beside its owner where the line that does it stands — and as the module's body writes them where none does. `facade`, the declaration answered at the module's own path, is in the first and not in the second. A name an item the parser could not read declared is in neither where no page lists it.
 fn names_of<'e, 's>(
     scope: &[&'s Unit],
     own: &'s PreparedText,
     exposure: &'e Exposure,
     page: Option<&'e ModuleDocumentation>,
-    facade: Option<&str>,
+    facade: Option<Global>,
 ) -> (BTreeMap<&'e str, (Global, Found<'s>)>, Vec<&'e str>) {
     let named = exposure
         .names
@@ -1798,7 +1806,7 @@ fn names_of<'e, 's>(
         .filter(|label| {
             named
                 .get(label)
-                .is_none_or(|(name, _)| facade != Some(name.path().as_str()))
+                .is_none_or(|(name, _)| facade != Some(*name))
         })
         .collect();
 
@@ -1915,14 +1923,6 @@ fn read_whole(scope: &[&Unit], own: &PreparedText, asked: &Global) -> Result<(),
     match elsewhere {
         true => Ok(()),
         false => with_broken(own.broken(), Ok(())),
-    }
-}
-
-/// The path `name` is declared at, which a block closes on where no file holds its text: an authored declaration's path, and a witness's name as Curios/Core writes it, the one it is asked by.
-fn declared_at(name: Global) -> String {
-    match name {
-        Global::Authored(_) => name.path(),
-        Global::Witness(_) => name.faithful().to_string(),
     }
 }
 
@@ -2135,7 +2135,7 @@ fn spelled(
         asked: answered_by(name, said.declaration.as_ref(), || {
             asked.faithful().to_string()
         }),
-        path: declared_at(name),
+        name,
         declared: said.declared,
         public: said.public,
         declaration: said.declaration,

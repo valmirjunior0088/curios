@@ -570,7 +570,7 @@ fn a_place_answers_the_declaration_its_name_names() {
 
     assert_eq!(
         (
-            described.path.as_str(),
+            described.path().as_str(),
             described.declared,
             described.public,
             described.totality,

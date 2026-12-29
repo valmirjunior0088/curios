@@ -23,9 +23,9 @@ use {
     curios_analysis::{By, Undescended},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Apply, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, FuncType, Global,
-        HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
-        ReduceError, Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant, Visit,
+        Advance, Apply, Bound, Build, Cases, Enter, Entry, Field, Free, FuncType, Global, HeadKey,
+        Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, ReduceError,
+        Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant, Visit,
         instantiate_universes,
     },
     curios_surface::{
@@ -649,13 +649,10 @@ fn constructs(context: &Context, head: &HeadKey, function: &Global) -> bool {
     let HeadKey::Nominal(family) = head else {
         return false;
     };
-    let (Some(owner), Some(declaration)) = (family.qualifier(), context.induct_decl(family)) else {
-        return false;
-    };
 
-    declaration
-        .constructor_order()
-        .any(|tag| Global::Authored(owner.with(tag.as_str())) == *function)
+    context
+        .constructed(function)
+        .is_some_and(|constructed| constructed.family == *family)
 }
 
 /// What stands in the module of the type `head` keys on ([`Context::in_module_of`]), of what the reader writes. None for a tuple, which has no name.
@@ -1291,11 +1288,7 @@ fn unfolded_name(
     }) {
         return None;
     }
-    let constructor = !path.is_single()
-        && context
-            .induct_decl(&Global::Authored(path.without_last()))
-            .is_some_and(|family| family.constructor(&Atom::from(path.last())).is_some());
-    let made = constructor
+    let made = context.constructed(&instance.name).is_some()
         || context.induct_decl(&instance.name).is_some()
         || context.struct_decl(&instance.name).is_some();
     (!made && path.head() != context.syntax().roots.sys)

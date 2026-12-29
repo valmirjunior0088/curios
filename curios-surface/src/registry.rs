@@ -110,6 +110,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         ord: OrdDerivation {
             ord: field(&[STD, "ops", "Ord", "Ord"], "ord"),
             by_tag: name(&[STD, "ops", "Ord", "by_tag", "by_tag"]),
+            ordering: name(&[STD, "Ordering", "Ordering"]),
             lt: name(&[STD, "Ordering", "Ordering", "lt"]),
             eq: name(&[STD, "Ordering", "Ordering", "eq"]),
             gt: name(&[STD, "Ordering", "Ordering", "gt"]),

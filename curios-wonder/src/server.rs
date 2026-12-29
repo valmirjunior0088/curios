@@ -38,7 +38,7 @@ use {
     curios_common::{
         Class, CompilerFault, Report, Source, Span, Style, Unstarted, grown, is_identifier_char,
     },
-    curios_core::Declared,
+    curios_core::{Declared, Global},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
     curios_pipeline::Judging,
     curios_surface::{Formatted, Overlay, SYNTAX, WrittenIn},
@@ -1265,9 +1265,9 @@ fn outline(buffer: &Source, checked: &Placed) -> Vec<DocumentSymbol> {
                 Declared::Method => (SymbolKind::METHOD, true),
             };
             // A witness is known by its head as written, and every other definition by the last segment of its path.
-            let name = match described.declared {
-                Declared::Witness => described.asked.as_str(),
-                _ => described.path.rsplit('/').next().unwrap_or_default(),
+            let name = match &described.name {
+                Global::Authored(name) => name.last(),
+                Global::Witness(_) => described.asked.as_str(),
             };
             let label = range(&named.written);
 

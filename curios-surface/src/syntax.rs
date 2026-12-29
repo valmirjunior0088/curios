@@ -754,7 +754,9 @@ pub struct CmpDerivation {
 pub struct OrdDerivation {
     pub ord: ConceptMethod,
     pub by_tag: SyntaxName,
-    /// The three answers, which the match taking one answer after another has an arm for each of.
+    /// The family of the three answers, which the match taking one answer after another is over.
+    pub ordering: SyntaxName,
+    /// The three answers, which that match has an arm for each of.
     pub lt: SyntaxName,
     pub eq: SyntaxName,
     pub gt: SyntaxName,
@@ -940,18 +942,24 @@ impl Derivation<'_> {
             Derivation::Ord(&OrdDerivation {
                 ord: _,
                 by_tag,
+                ordering,
                 lt,
                 eq,
                 gt,
                 laws: _,
             }) => [concept]
                 .into_iter()
-                .chain([by_tag, lt, eq, gt].into_iter().map(SyntaxName::qualifier))
+                .chain(
+                    [by_tag, ordering, lt, eq, gt]
+                        .into_iter()
+                        .map(SyntaxName::qualifier),
+                )
                 .collect(),
             // The laws are proved of the order a derivation writes, and the key's `ord`, `lt` and `le` are held to it first, so the body reads `Ord` and `Cmp` as well.
             Derivation::OrdLawful(&OrdDerivation {
                 ord,
                 by_tag,
+                ordering,
                 lt,
                 eq,
                 gt,
@@ -963,6 +971,7 @@ impl Derivation<'_> {
                     .chain(
                         [
                             by_tag,
+                            ordering,
                             lt,
                             eq,
                             gt,
@@ -999,6 +1008,7 @@ impl Derivation<'_> {
                     [
                         then,
                         last,
+                        ord.ordering,
                         ord.lt,
                         ord.eq,
                         ord.gt,
@@ -1030,11 +1040,12 @@ impl Derivation<'_> {
             Derivation::Ord(&OrdDerivation {
                 ord,
                 by_tag,
+                ordering,
                 lt,
                 eq,
                 gt,
                 laws: _,
-            }) => vec![ord.concept, by_tag, lt, eq, gt],
+            }) => vec![ord.concept, by_tag, ordering, lt, eq, gt],
             Derivation::OrdLawful(&OrdDerivation { laws, .. }) => [laws.flips.concept]
                 .into_iter()
                 .chain(laws.lemmas())

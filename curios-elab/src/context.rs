@@ -75,6 +75,7 @@ pub use scope::{member_applied, written_place};
 mod universes;
 
 mod registries;
+pub use registries::Constructed;
 
 mod budget;
 

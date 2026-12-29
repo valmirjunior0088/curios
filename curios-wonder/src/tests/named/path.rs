@@ -183,7 +183,7 @@ fn a_library_definition_is_answered_with_its_type_and_text() {
 
     assert_eq!(
         (
-            described.path.as_str(),
+            described.path().as_str(),
             described.declared,
             described.public,
             described.type_.as_deref(),
@@ -212,7 +212,7 @@ fn a_re_exported_path_answers_the_declaration_behind_it() {
     assert_eq!(
         (
             described.asked.as_str(),
-            described.path.as_str(),
+            described.path().as_str(),
             described.declared,
         ),
         ("/std/Option", "/sys/Option", Declared::Inductive),
@@ -340,7 +340,7 @@ fn a_dependency_named_in_a_refused_file_answers_its_totality() {
     assert_eq!(
         (
             described.asked.as_str(),
-            described.path.as_str(),
+            described.path().as_str(),
             described.totality,
         ),
         ("/std/List/map", "/sys/List/map", Some(Totality::Total)),
@@ -383,7 +383,7 @@ fn the_prelude_alone_answers_the_standard_librarys_declarations_and_nothing_else
     let map = described("/std/List/map").expect("the standard library declares it");
 
     assert_eq!(
-        (map.path.as_str(), map.declared),
+        (map.path().as_str(), map.declared),
         ("/sys/List/map", Declared::Function)
     );
     assert!(described("/app/main").is_none());

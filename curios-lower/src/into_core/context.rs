@@ -497,24 +497,20 @@ pub struct ModuleInfo {
     tests: Vec<String>,
 }
 
-/// The concept and the field `target` names where it is one of a concept's methods: a binding of the namespace the concept's module declares for it ([`ChildInfo::ConceptMethods`]), the module's table read through `module`.
+/// The concept `target` is a method of, where it is one: a binding of the namespace the concept's module declares for it ([`ChildInfo::ConceptMethods`]), the module's table read through `module`.
 pub fn concept_method<'t>(
     target: &Qualifier,
     module: impl Fn(&Qualifier) -> Option<&'t ModuleInfo>,
-) -> Option<(curios_core::Global, String)> {
+) -> Option<Qualifier> {
     // The root is no name, and a name of the root's own is no method: a method stands in its concept's namespace, below the module declaring it.
     if target.is_root() || target.is_single() {
         return None;
     }
     let namespace = target.without_last();
+
     module(&namespace.without_last())?
         .is_concept_child(namespace.last())
-        .then(|| {
-            (
-                curios_core::Global::Authored(namespace),
-                target.last().to_string(),
-            )
-        })
+        .then_some(namespace)
 }
 
 /// Whether what was read of the units in scope declares `target`, a binding where `binding` and a module otherwise, one a unit is mounted at among them, which no line declares: a name nothing declares is one an item the parser could not read may have ([`Held::supposed`]).
@@ -2113,7 +2109,10 @@ impl<'a> Context<'a> {
         let held = self.held(&namespace.without_last(), namespace.last(), false);
 
         match held.declared.is_some_and(Declares::is_concept_methods) {
-            true => Found::Method(target),
+            true => Found::Method {
+                concept: namespace,
+                method: target,
+            },
             false => Found::Declaration(target),
         }
     }

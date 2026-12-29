@@ -498,13 +498,7 @@ fn program_part(
         return Ok(None);
     };
     let loader = loader.built();
-    let declaration = Qualifier::from(
-        described
-            .path
-            .trim_start_matches('/')
-            .split('/')
-            .collect::<Vec<_>>(),
-    );
+    let declaration = *described.name.qualifier().ok_or(PartRefusal::Witness)?;
 
     let reached = Fold::new(judging, &units, through).part(
         &entrypoint,
@@ -546,13 +540,7 @@ fn core_text_part(
     let source = origin
         .read(overlay)
         .map_err(|refusal| PartRefusal::Diagnostics(vec![*refusal]))?;
-    let declaration = Qualifier::from(
-        described
-            .path
-            .trim_start_matches('/')
-            .split('/')
-            .collect::<Vec<_>>(),
-    );
+    let declaration = *described.name.qualifier().ok_or(PartRefusal::Witness)?;
 
     let reached = Fold::new(judging, &[], through)
         .core_text_part(
@@ -604,8 +592,8 @@ fn text_part(described: &Described) -> Result<String, UnitPartRefusal> {
     let Some(declaration) = &described.declaration else {
         return Ok(String::new());
     };
-    let path = Path::new(&described.path);
-    let file = declaration.text.source.file().unwrap_or(path);
+    let path = described.path();
+    let file = declaration.text.source.file().unwrap_or(Path::new(&path));
 
     Module::overlaid(file, declaration.written())
         .map(|module| module.printed(&SYNTAX).to_string())

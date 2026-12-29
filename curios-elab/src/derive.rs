@@ -985,7 +985,7 @@ fn positioned(
         answers.push((Atom::from(answer.qualifier().last()), Vec::new(), law));
     }
     let answered = site.at(Lowered::induct_match_marked(
-        Global::Authored(ord.lt.qualifier().without_last()),
+        Global::Authored(ord.ordering.qualifier()),
         read(context, ord.ord, positions().to_vec())?,
         goal(context),
         answers,
@@ -2203,7 +2203,13 @@ impl<'c> Pieces<'c> {
         count: usize,
         sides: [Side<'_>; 2],
     ) -> Result<Lowered, Error> {
-        let OrdDerivation { lt, eq, gt, .. } = self.row;
+        let OrdDerivation {
+            ordering,
+            lt,
+            eq,
+            gt,
+            ..
+        } = self.row;
         let mut folded = None;
         for index in 0..count {
             let answer = self.piece(context, site, index, sides)?;
@@ -2214,7 +2220,7 @@ impl<'c> Pieces<'c> {
                         |(name, body)| (Atom::from(name.qualifier().last()), Vec::new(), body),
                     );
                     site.at(Lowered::induct_match_marked(
-                        Global::Authored(lt.qualifier().without_last()),
+                        Global::Authored(ordering.qualifier()),
                         before,
                         goal(context),
                         arms,

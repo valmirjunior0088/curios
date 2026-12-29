@@ -5,13 +5,16 @@
 //! The same walk reads a definition, once, where its levels have closed ([`definition_vectors`]): which of them its value holds. A definition whose value is a struct or tuple literal is read a field at a time as well ([`field_variances`]), since a projection of it is that field's value, and one whose value is a field of one of its binders is marked so ([`parameter_field`]), since applied in full it is that field of its argument. Those vectors are the elaborator's alone, since the certifier decides two instances of a definition by unfolding them, so nothing holds them to a second reading.
 
 use {
-    crate::{Context, Error, Opened, Vectors, is_proof_in, reduce_with, zonk_solved_term_metas},
+    crate::{
+        Constructed, Context, Error, Opened, Vectors, is_proof_in, reduce_with,
+        zonk_solved_term_metas,
+    },
     curios_analysis::{
         Analyzed, VarianceVectors, answers_a_type, held_by, held_levels, variance_vectors,
     },
     curios_common::Plicity,
     curios_core::{
-        Atom, Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
+        Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
         ParameterField, Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple,
         UniverseContext, UniverseMetaId, UniverseParam, Variance, rewrite_universe_levels,
         universe_params,
@@ -35,11 +38,15 @@ impl Families for Context<'_> {
 
     fn definition(&self, name: &Global) -> Option<(&[Variance], usize)> {
         self.definition_variances(name).or_else(|| {
-            let path = name.qualifier()?;
-            let family = self.induct_decl(&Global::Authored(path.without_last()))?;
-            let payload = family.payload_plicities(&Atom::from(path.last()))?;
+            let Constructed {
+                declaration, tag, ..
+            } = self.constructed(name)?;
+            let payload = declaration.payload_plicities(&tag)?;
 
-            Some((family.variances(), family.param_count() + payload.len()))
+            Some((
+                declaration.variances(),
+                declaration.param_count() + payload.len(),
+            ))
         })
     }
 

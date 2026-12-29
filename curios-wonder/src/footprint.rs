@@ -14,7 +14,7 @@ use {
         Described, Diagnosis, Origin, Overlaid, Subject, described_core_text, described_entry,
         of_error, open, overlaid,
     },
-    curios_common::Lineage,
+    curios_common::{Lineage, Qualifier},
     curios_core::Global,
     curios_cps::{RefusedWrite, held, rebuilds, refused_writes},
     curios_emit::emitted_functions,
@@ -147,7 +147,7 @@ pub fn footprint(
         return Ok(None);
     };
     let loader = loader.built();
-    let mut seen = Seen::of(&described.path);
+    let mut seen = Seen::of(*described.name.qualifier().ok_or(Unfooted::Witness)?);
     Fold::new(judging, &units, through)
         .compile(
             &entrypoint,
@@ -185,7 +185,7 @@ fn core_text_footprint(
     let source = origin
         .read(overlay)
         .map_err(|refusal| Unfooted::Diagnostics(vec![*refusal]))?;
-    let mut seen = Seen::of(&described.path);
+    let mut seen = Seen::of(*described.name.qualifier().ok_or(Unfooted::Witness)?);
     let compiled = Fold::new(judging, &[], through)
         .compile_core_text(&source, &mut |stage| seen.observe(stage), &mut *progress)
         .map_err(|error| Unfooted::Diagnostics(of_error(error)))?;
@@ -197,9 +197,8 @@ fn core_text_footprint(
 }
 
 /// What each rung of one compilation held of one declaration's functions, by each function's place among the declaration's.
-#[derive(Default)]
 struct Seen {
-    declaration: String,
+    declaration: Qualifier,
     /// At `anf`: the hint of the first function of each lineage.
     erased: BTreeMap<u32, Option<String>>,
     /// At `cps`: the hint of the first function of each lineage, and how many there are.
@@ -228,16 +227,19 @@ struct Emitted {
 }
 
 impl Seen {
-    fn of(declaration: &str) -> Self {
+    fn of(declaration: Qualifier) -> Self {
         Self {
-            declaration: declaration.to_string(),
-            ..Self::default()
+            declaration,
+            erased: BTreeMap::new(),
+            lowered: BTreeMap::new(),
+            optimized: BTreeMap::new(),
+            sizes: HashMap::new(),
         }
     }
 
     /// The function `lineage` names among the declaration's, where it is one of them.
     fn own(&self, lineage: Lineage) -> Option<u32> {
-        (lineage.declaration.join() == self.declaration).then_some(lineage.function)
+        (lineage.declaration == self.declaration).then_some(lineage.function)
     }
 
     fn observe(&mut self, stage: Stage<'_>) {
@@ -312,7 +314,7 @@ impl Seen {
     fn rows(&self) -> Vec<Row> {
         if self.erased.is_empty() {
             return vec![Row {
-                label: Some(self.declaration.clone()),
+                label: Some(self.declaration.join()),
                 fate: Fate::NotLinked,
                 bytes: None,
                 rebuilds: None,

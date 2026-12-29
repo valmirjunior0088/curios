@@ -153,14 +153,17 @@ pub struct Lookup {
 #[curios_archive::archived]
 pub enum Found {
     Declaration(Qualifier),
-    Method(Qualifier),
+    Method {
+        concept: Qualifier,
+        method: Qualifier,
+    },
 }
 
 impl Found {
     /// The path the name resolved to, a method's included.
     pub fn target(&self) -> Qualifier {
         match *self {
-            Found::Declaration(target) | Found::Method(target) => target,
+            Found::Declaration(target) | Found::Method { method: target, .. } => target,
         }
     }
 }
