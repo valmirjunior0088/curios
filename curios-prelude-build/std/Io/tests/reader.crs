@@ -1,5 +1,5 @@
 -- The pieces a reader's named reads ask for, asked over every way their bytes may arrive in two segments, and over every place they may stop.
-use /std/{Str, Bytes, Nat, Bool, List, Spell, Io, Test}
+use /std/{Str, Bytes, Nat, Bool, List, Option, Spell, Io, Test}
 use /std/ops/{Eql}
 use /std/Io/{Reader}
 
@@ -81,19 +81,19 @@ def wanting_at_every_stop(
         (k) => fed(piece, start, 0x[], [front(wire, k)]) == Fed/wanting());
 
 def line(limit: Nat) -> (searched: Nat, held: Bytes) -> Reader/Step(held, Nat, Io/Error, Bytes) =>
-    (searched, held) => Reader/piece/line(limit, searched, held);
+    (searched, held) => Reader/piece/line(Option/some(limit), searched, held);
 
 def field(limit: Nat) -> (searched: Nat, held: Bytes) -> Reader/Step(held, Nat, Io/Error, Bytes) =>
-    (searched, held) => Reader/piece/until(limit, ',', searched, held);
+    (searched, held) => Reader/piece/until(Option/some(limit), ',', searched, held);
 
 def counted(
     limit: Nat,
     n: Nat,
 ) -> (state: {}, held: Bytes) -> Reader/Step(held, {}, Io/Error, Bytes) =>
-    ((), held) => Reader/piece/exactly(limit, n, held);
+    ((), held) => Reader/piece/exactly(Option/some(limit), n, held);
 
 def left(limit: Nat) -> (state: {}, held: Bytes) -> Reader/Step(held, {}, Io/Error, Bytes) =>
-    ((), held) => Reader/piece/rest(limit, held);
+    ((), held) => Reader/piece/rest(Option/some(limit), held);
 
 -- A line is the bytes before its newline, a carriage return that ends them going with it, and what follows is left for the next read, wherever the bytes are cut — between the carriage return and the newline too; short of its newline it wants more.
 test a_line_reads_whole_at_every_cut =>
@@ -173,3 +173,28 @@ test what_is_left_wants_more_up_to_its_bound =>
         Test/equal(
             fed(left(4), (), 0x[], [Str/to_bytes("ab"), Str/to_bytes("cde")]),
             Fed/refused())]);
+
+-- Under no bound no piece is refused for its length: one that is there is read, a count of any size waits for its bytes, and what is left goes on wanting more.
+test a_piece_under_no_bound_is_never_refused =>
+    let wire = Str/to_bytes("abcde\nx");
+    Test/all([
+        Test/equal(
+            fed((searched, held) => Reader/piece/line(Option/none(), searched, held), 0, wire, []),
+            Fed/whole(Str/to_bytes("abcde"), Str/to_bytes("x"))),
+        Test/equal(
+            fed(
+                (searched, held) => Reader/piece/until(Option/none(), 'x', searched, held),
+                0,
+                wire,
+                []),
+            Fed/whole(Str/to_bytes("abcde\n"), 0x[])),
+        Test/equal(
+            fed(
+                ((), held) => Reader/piece/exactly(Option/none(), 1000000000000, held),
+                (),
+                wire,
+                []),
+            Fed/wanting()),
+        Test/equal(
+            fed(((), held) => Reader/piece/rest(Option/none(), held), (), wire, [wire]),
+            Fed/wanting())]);

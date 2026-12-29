@@ -82,15 +82,23 @@ struct Held: Type {
 --- To read on after a failure, make another reader over the stream. `held` answers what this one keeps, which came before the failure, and whether what comes after joins it is the program's to say. A stream that failed for good may answer the new reader an end.
 pub struct Reader(S: Type): Type {
     stream: S,
-    limit: Nat,
+    limit: Option(Nat),
     ahead: Box(Held),
 }
 
---- A reader over `stream` whose named reads refuse a piece past `limit` bytes.
-pub def within(@S: Type, stream: S, limit: Nat) -> Io(Reader(S)) =>
+-- A reader over `stream` that holds nothing yet.
+def over(@S: Type, stream: S, limit: Option(Nat)) -> Io(Reader(S)) =>
     let ahead =
         Box/new(Held { cuts = 0, bytes = 0x[], failed = Option/none(), waiting = Option/none() })!;
     Io/pure(Reader { stream = stream, limit = limit, ahead = ahead });
+
+--- A reader over `stream` whose named reads refuse a piece past `limit` bytes.
+pub def within(@S: Type, stream: S, limit: Nat) -> Io(Reader(S)) =>
+    over(stream, Option/some(limit));
+
+--- A reader over `stream` whose named reads refuse no piece for its length: `rest` over `/std/Proc/stdin` is everything the program is given. What it holds is bounded by memory alone, so a stream whose other end is not trusted is read within a bound.
+pub def unbounded(@S: Type, stream: S) -> Io(Reader(S)) =>
+    over(stream, Option/none());
 
 --- A reader over `stream` whose named reads refuse a piece past 1 MiB.
 pub def new(@S: Type, stream: S) -> Io(Reader(S)) =>

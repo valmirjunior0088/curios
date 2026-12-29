@@ -206,6 +206,36 @@ fn a_refusal_past_the_bound_leaves_the_bytes_held() {
     );
 }
 
+/// Everything a stream yields is read whole through a reader without a bound, however much it is, where one made with the bound of `new` refuses it.
+#[test]
+fn everything_past_the_usual_bound_is_read_by_a_reader_without_one() {
+    let chunk = "a".repeat(700_000);
+    for (reader, expected) in [
+        ("Io/Reader/unbounded", "1400000"),
+        ("Io/Reader/new", "it is longer than the limit"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Bytes, Nat, Show, Io, print, Proc}
+            def entry() -> /std/Io({}) =>
+                let input = ${reader}(Proc/stdin)!;
+                match Io/Try/run(Io/Reader/rest(input))!
+                | success(all) => print(Nat/to_str(Bytes/length(all)))
+                | failure(why) => print(Show/show(why))
+                end;
+            entry()
+            "#,
+            reader
+        );
+        let (system, io) = MockHost::builder()
+            .stdin_chunks(vec![chunk.as_str(), chunk.as_str()])
+            .build();
+
+        run_text(&source, system).expect("the read runs");
+        assert_eq!(String::from_utf8_lossy(&io.output()), expected, "{reader}");
+    }
+}
+
 /// Two branches that read one reader each get a whole line, though one arrival held both and nothing follows it: the branch that takes the arrival cuts its line and leaves the other's held, which wakes the other. In the first row both have searched six bytes for a newline by then, and the second line is searched from its start, where the search made so far would pass its newline by. The program yields twice before the arrival, so both branches wait when it comes: the scope takes them up at the first yield and starts them in the pass after it.
 #[test]
 fn two_branches_on_one_reader_each_get_a_whole_line() {
