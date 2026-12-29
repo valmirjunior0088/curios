@@ -208,7 +208,7 @@ pub fn from_hypotheses(
                         })
                     })
                 },
-                |asked| !matches!(asked, Ok(Err(_))),
+                Result::is_ok,
             )?;
             if asked.is_err() {
                 context.truncate_checked(recorded);
@@ -350,7 +350,7 @@ pub fn from_hypotheses(
                     })
                 })
             },
-            |naming| !matches!(naming, Ok(naming) if naming.proof.is_none()),
+            |naming| naming.proof.is_some(),
         )?;
         if let Some(proof) = naming.proof.take() {
             return Ok(Some(proof));
@@ -385,10 +385,7 @@ pub fn from_hypotheses(
 
         Ok::<_, Error>(None)
     };
-    let asked = context.kept_where(
-        |context| context.on_hypotheses(ask_again),
-        |asked| matches!(asked, Ok(Some(_))),
-    );
+    let asked = context.kept_where(|context| context.on_hypotheses(ask_again), Option::is_some);
     let asked = match asked {
         Ok(Some(proof)) => Ok(Some(proof)),
         Ok(None) => {
@@ -537,7 +534,7 @@ fn read_within(
 ) -> Result<Option<Fact>, Error> {
     let fact = context.kept_where(
         |context| context.on_part(part, |context| read(context, equation)),
-        |fact| fact.is_ok(),
+        |_| true,
     );
 
     match fact {

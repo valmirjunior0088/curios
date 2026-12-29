@@ -167,34 +167,31 @@ impl Convert {
         for steps in 0..these.len() + those.len() {
             for (this, that) in at_steps(&these, &those, steps) {
                 let committed = context.solutions_committed();
-                let (solved, learned, stands) = context.kept_where(
+                let (solved, learned) = context.kept_where(
                     |context| {
                         let arguments = context.proposing(|context| {
                             forms_agree(context, &problem.binders, &problem.pairs, this, that)
                         });
                         let solved = context.solutions_committed() != committed;
-                        let learned = match arguments {
-                            Ok(Arguments::Agree | Arguments::AgreePastSlot) if solved => {
+                        let learned = match arguments? {
+                            Arguments::Agree | Arguments::AgreePastSlot if solved => {
                                 self.asked_again(context, problem)
                             }
                             // Two calls of a definition as they are posed, one by their arguments with nothing to solve: the congruence such a pair is first compared by, in both checkers. A method read off a witness is no such call, the certifier unfolding one.
-                            Ok(Arguments::Agree) if steps == 0 && calls_definition(this) => {
+                            Arguments::Agree if steps == 0 && calls_definition(this) => {
                                 Self::one_instance(context, this, that).map(|one| match one {
                                     true => Learned::Holds,
                                     false => Learned::Nothing,
                                 })
                             }
-                            Ok(_) => Ok(Learned::Nothing),
-                            Err(error) => Err(error),
+                            _ => Ok(Learned::Nothing),
                         };
-                        let stands = matches!(learned, Ok(Learned::Holds | Learned::Waits));
 
-                        (solved, learned, stands)
+                        learned.map(|learned| (solved, learned))
                     },
-                    |(_, _, stands)| *stands,
-                );
-                let learned = learned?;
-                if stands {
+                    |(_, learned)| !matches!(learned, Learned::Nothing),
+                )?;
+                if !matches!(learned, Learned::Nothing) {
                     self.progress |= solved;
                     return Ok(learned);
                 }

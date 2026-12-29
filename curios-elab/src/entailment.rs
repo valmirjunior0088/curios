@@ -332,7 +332,7 @@ fn by_a_contradiction(
     let in_a_case = context.splitting().is_some();
     let proved = context.kept_where(
         |context| beside_the_budget(context, ask),
-        |proved| matches!(proved, Ok(Entailed::Proved(_))),
+        |proved| matches!(proved, Entailed::Proved(_)),
     );
     let mut entailed = match proved {
         Ok(Entailed::Refused(searched)) => {
@@ -474,7 +474,7 @@ fn proved_or_refused(
 
                 Ok(Some(Entailed::Refused(refusal)))
             },
-            |read| matches!(read, Ok(Some(Entailed::Proved(_))) | Err(_)),
+            |read| matches!(read, Some(Entailed::Proved(_))),
         );
         if let Some(entailed) = read.transpose() {
             break entailed;
@@ -640,7 +640,7 @@ fn half_proved(
 fn by_its_arms(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
     context.kept_where(
         |context| as_computed(context, bound),
-        |entailed| matches!(entailed, Ok(Some(Entailed::Proved(_)))),
+        |entailed| matches!(entailed, Some(Entailed::Proved(_))),
     )
 }
 
@@ -1136,7 +1136,7 @@ fn equal_to_itself(context: &mut Context, bound: &Term, of: LawOf) -> Result<Opt
                 })
             })
         },
-        |proof| matches!(proof, Ok(Some(_))),
+        Option::is_some,
     )
 }
 
@@ -1254,7 +1254,7 @@ fn as_spelled(
                 Err(error) => Err(error),
             }
         },
-        |verdict| matches!(verdict, Ok(Some(_))),
+        Option::is_some,
     )
 }
 
@@ -1278,7 +1278,7 @@ fn inferred(context: &mut Context, written: &Lowered) -> Result<Option<(Term, Te
 
             result.probed()
         },
-        |verdict| matches!(verdict, Ok(Some(_))),
+        Option::is_some,
     )
 }
 
@@ -1421,7 +1421,7 @@ fn linear(
     loop {
         let answered = context.kept_where(
             |context| linear_over(context, goal, stated, bound, guards),
-            |answered| !matches!(answered, Ok(None)),
+            Option::is_some,
         );
         if let Some(linear) = answered? {
             return Ok(linear);
@@ -2099,7 +2099,7 @@ fn answered(
                 .shown(context)
                 .faithfully_said(&context.syntax()))),
         },
-        |verdict| matches!(verdict, Ok(Ok(_))),
+        Result::is_ok,
     )
 }
 

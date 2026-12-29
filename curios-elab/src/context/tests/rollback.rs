@@ -32,6 +32,39 @@ fn universe_dependencies_of_a_solved_meta_follow_only_its_materialized_solution(
     assert_eq!(context.universe_metas_in(&Term::hole(0)), [solution].into());
 }
 
+/// An attempt that ends in an error leaves nothing it solved and no scope open, though its answer would have stood: a `?` is a way out as any other is.
+#[test]
+fn an_attempt_that_ends_in_an_error_leaves_nothing_behind_it() {
+    let solved = |ends: Result<(), ()>| {
+        let mut context = context();
+        context.birth_metavar(
+            MetavarId(0),
+            Vec::new(),
+            Term::intrinsic(Intrinsic::NatType),
+        );
+        let answered = context.kept_where(
+            |context| {
+                let zero = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
+                context.solve_metavar(MetavarId(0), zero);
+
+                ends
+            },
+            |_| true,
+        );
+        assert_eq!(answered, ends, "the attempt's own answer is handed back");
+        assert_eq!(
+            context.universes().open_scopes(),
+            0,
+            "the attempt closed what it opened"
+        );
+
+        context.metavar_solution(MetavarId(0)).is_some()
+    };
+
+    assert!(solved(Ok(())));
+    assert!(!solved(Err(())));
+}
+
 /// A rolled-back bracket withdraws the terms it recorded with their types, and what was recorded before it stands: a term settled inside belonged to a candidate that is discarded.
 #[test]
 fn a_rollback_forgets_the_terms_settled_inside_it() {

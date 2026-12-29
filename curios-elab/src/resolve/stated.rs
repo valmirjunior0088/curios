@@ -1005,10 +1005,7 @@ pub fn last_arguments(arguments: usize, values: &[(Plicity, Free)]) -> Option<Ve
 ///
 /// **It reads a region whose value is still unsolved**, which is not a region with no monad. A lambda handed to a parameter at `(Nat) -> Try(Io/Error, A)`, `A` the caller's implicit, has the region `Try(Io/Error, ?)`: only the value the `!` itself will solve is open. Conversion, which `region_monad` asks, leaves both the abstracted slot and the argument flexible and declines, and the region is read here instead, so annotating the enclosing type changes nothing.
 pub fn monad_of(context: &mut Context, type_: &Term, sort: &Term) -> Result<Option<Term>, Error> {
-    context.kept_where(
-        |context| read_monad(context, type_, sort),
-        |read| matches!(read, Ok(Some(_))),
-    )
+    context.kept_where(|context| read_monad(context, type_, sort), Option::is_some)
 }
 
 /// [`monad_of`] inside its transaction.

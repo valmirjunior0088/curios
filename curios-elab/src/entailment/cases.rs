@@ -381,7 +381,7 @@ fn undone_unless_proved(
     context: &mut Context,
     ask: impl FnOnce(&mut Context) -> Result<Option<Term>, Error>,
 ) -> Result<Option<Term>, Error> {
-    context.kept_where(ask, |proved| matches!(proved, Ok(Some(_))))
+    context.kept_where(ask, Option::is_some)
 }
 
 /// A proof of `claim` where it is a conjunction, joined from a proof of each half as the search joins them ([`conjoined`], and [`halved`] where the second needs the first), each asked here as a claim of its own and so by cases where nothing else proves it: a half not shown is the claim's refusal ([`Error::CaseNotShown`]). `None` where it is none, and where the two proofs are not joined here.
@@ -513,7 +513,7 @@ fn asked(context: &mut Context, written: &Lowered, claim: &Term) -> Result<Asked
                 Err(_) => Ok(Asked::Unwritten),
             }
         },
-        |came| matches!(came, Ok(Asked::Proved(_))),
+        |came| matches!(came, Asked::Proved(_)),
     )
 }
 

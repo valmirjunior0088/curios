@@ -815,13 +815,22 @@ impl<'s> Context<'s> {
 
     /// What `work` answers, with everything it solved undone: a question, which leaves nothing behind it.
     pub(crate) fn retracting<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
-        self.kept_where(work, |_| false)
+        self.closing_after(work, |_| false)
     }
 
-    /// What `work` answers, with what it solved kept where `stands` says so of the answer, and undone where it does not.
+    /// What `work` answers, with what it solved kept where `stands` says so of the answer. It is undone where it does not, and wherever `work` ends in an error, which answers nothing that what it solved could belong to.
     ///
     /// **It is the one way to try something and take it back.** The scope it opens on both solvers is closed on every way out of `work`, a `?` among them, so none is left for an outer one to close, with every constraint rewritten since in its journal.
-    pub(crate) fn kept_where<R>(
+    pub(crate) fn kept_where<T, E>(
+        &mut self,
+        work: impl FnOnce(&mut Self) -> Result<T, E>,
+        stands: impl FnOnce(&T) -> bool,
+    ) -> Result<T, E> {
+        self.closing_after(work, |answered| answered.as_ref().is_ok_and(stands))
+    }
+
+    /// `work` between a mark and the end of what it opened, with what it solved undone unless `stands` says otherwise of what it came to.
+    fn closing_after<R>(
         &mut self,
         work: impl FnOnce(&mut Self) -> R,
         stands: impl FnOnce(&R) -> bool,
@@ -844,7 +853,7 @@ impl<'s> Context<'s> {
 
     /// Watermark for [`Context::rollback_solutions`]: how many solutions have been committed so far. Spans both unification stores, which is why it lives here rather than on either.
     ///
-    /// Opens a speculative scope on the universe solver, which [`Context::end_solutions`] closes. The two are paired by [`Context::kept_where`] and by nothing else.
+    /// Opens a speculative scope on the universe solver, which [`Context::end_solutions`] closes. The two are paired by `Context::closing_after` and by nothing else.
     pub(super) fn solution_mark(&mut self) -> SolutionMark {
         SolutionMark {
             term_solution_log_len: self.underway.attempt.solutions.solved_len(),

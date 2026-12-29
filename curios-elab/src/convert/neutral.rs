@@ -134,9 +134,9 @@ pub fn hold_at_one_instance(
 
     // How many pairs a key's hit commits, per hit that commits any.
     sample!("identify::key", compared.len() + sorts.len());
-    let held = context.kept_where(
+    context.kept_where(
         |context| {
-            sorts.into_iter().all(|(this_sort, that_sort)| {
+            Ok(sorts.into_iter().all(|(this_sort, that_sort)| {
                 context
                     .universes_mut()
                     .unify_qualities(this_sort, that_sort, None)
@@ -145,12 +145,10 @@ pub fn hold_at_one_instance(
                     .universes_mut()
                     .add_eq(this_level, that_level, UniverseConstraintOrigin::Converted)
                     .is_ok()
-            })
+            }))
         },
         |held| *held,
-    );
-
-    Ok(held)
+    )
 }
 
 /// Whether two spellings are one universe instance now: apart in nothing but their levels and sorts, each level pair one as the universe solver reads it with nothing committed ([`UniverseSolver::reads_as_one`](crate::UniverseSolver::reads_as_one)) and each sort pair one as far as it is solved ([`UniverseSolver::quality`](crate::UniverseSolver::quality)). It commits nothing: the identity a frame asks of a key registered again and of a spelling an arm restates, and that two spellings of one guard ask before both are recorded, where [`hold_at_one_instance`] is a hit's and commits.

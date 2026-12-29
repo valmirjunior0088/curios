@@ -243,9 +243,9 @@ fn found_uncommitted(
     let (outcome, unfolded, withheld, solved, constrained) = context.retracting(|context| {
         let universes = context.universes().state_token();
         let outer = context.withhold(Some(false));
-        let asking = context.begin_inner_question();
-        let outcome = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that);
-        context.end_inner_question(asking);
+        let outcome = context.inside_question(|context| {
+            convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that)
+        });
         let unfolded = context.end_unfolded();
         let withheld = context.withhold(outer) == Some(true);
         let solved = context.solutions_committed() != solutions;
@@ -339,35 +339,37 @@ fn joined<'t>(
         context.questions(),
     );
     let left_apart = context.left_apart();
-    let (found, apart, one, modelled) = context.kept_where(
+    let (apart, one, modelled) = context.kept_where(
         |context| {
             let outer = context.withhold(None);
-            let asking = context.begin_inner_question();
-            let mut found = Ok(true);
-            let mut apart = None;
-            for (at, other) in others.into_iter().enumerate() {
-                match convert_under(
-                    context,
-                    &Binders::default(),
-                    pairs,
-                    &By::Lookup,
-                    first,
-                    other,
-                ) {
-                    Ok(Outcome::Converts) => {}
-                    Ok(outcome) => {
-                        apart = (at == 0 && matches!(outcome, Outcome::Mismatch(None)))
-                            .then_some(other);
-                        found = Ok(false);
+            let (found, apart) = context.inside_question(|context| {
+                let mut found = Ok(true);
+                let mut apart = None;
+                for (at, other) in others.into_iter().enumerate() {
+                    match convert_under(
+                        context,
+                        &Binders::default(),
+                        pairs,
+                        &By::Lookup,
+                        first,
+                        other,
+                    ) {
+                        Ok(Outcome::Converts) => {}
+                        Ok(outcome) => {
+                            apart = (at == 0 && matches!(outcome, Outcome::Mismatch(None)))
+                                .then_some(other);
+                            found = Ok(false);
+                        }
+                        Err(ReduceError::Universe(_)) => found = Ok(false),
+                        Err(error) => found = Err(error),
                     }
-                    Err(ReduceError::Universe(_)) => found = Ok(false),
-                    Err(error) => found = Err(error),
+                    if found != Ok(true) {
+                        break;
+                    }
                 }
-                if found != Ok(true) {
-                    break;
-                }
-            }
-            context.end_inner_question(asking);
+
+                (found, apart)
+            });
             context.withhold(outer);
             let one = found == Ok(true) && context.solutions_committed() == solutions;
             let modelled = !one
@@ -377,11 +379,10 @@ fn joined<'t>(
                     .requires_the_same_as(&universes)
                 || context.universes().consistent();
 
-            (found, apart, one, modelled)
+            found.map(|_| (apart, one, modelled))
         },
-        |(_, _, one, modelled)| *one && *modelled && commit,
-    );
-    found?;
+        |(_, one, modelled)| *one && *modelled && commit,
+    )?;
     if one && modelled && commit {
         context.note_question();
     }
@@ -798,34 +799,28 @@ pub fn hold_spines(
     reading: Spines,
 ) -> Result<Option<HeldConversion>, ReduceError> {
     let committed = context.solutions_committed();
-    let (outcome, held) = context.kept_where(
+    context.kept_where(
         |context| {
             let mut run = Convert::new(problem.clone(), false, None, None);
-            let outcome = context.holding_spines(sought, |context| run.outcome(context));
+            let outcome = context.holding_spines(sought, |context| run.outcome(context))?;
             let solved = context
                 .solutions_since(committed)
                 .into_iter()
                 .map(|(id, solution)| (id, zonk_solved_term_metas(context, &solution)))
                 .collect::<Vec<_>>();
-            let held = match &outcome {
-                Ok(Outcome::Converts) => Some(HeldConversion {
+            Ok(match outcome {
+                Outcome::Converts => Some(HeldConversion {
                     solved,
                     left: Vec::new(),
                 }),
-                Ok(Outcome::Blocked(left)) if !solved.is_empty() => Some(HeldConversion {
-                    solved,
-                    left: left.clone(),
-                }),
+                Outcome::Blocked(left) if !solved.is_empty() => {
+                    Some(HeldConversion { solved, left })
+                }
                 _ => None,
-            };
-
-            (outcome, held)
+            })
         },
-        |(_, held)| held.is_some() && reading != Spines::Offered,
-    );
-    outcome?;
-
-    Ok(held)
+        |held| held.is_some() && reading != Spines::Offered,
+    )
 }
 
 /// What two answers offered for the metavariable `id` come to, apart where it is a mismatch, as [`differ`] reads one: compared at the type it was born at, under the context and the refinements it was born under, as an oracle.
@@ -1855,20 +1850,19 @@ impl Convert {
                     self.extent,
                     self.site.clone(),
                 );
-                let outcome = match run.compare_apply(context, this, that) {
-                    Ok(true) => run.outcome(context),
-                    Ok(false) => Ok(Outcome::Mismatch(None)),
-                    Err(error) => Err(error),
+                let outcome = match run.compare_apply(context, this, that)? {
+                    true => run.outcome(context)?,
+                    false => Outcome::Mismatch(None),
                 };
                 let chosen =
                     guessed && !context.imitates() && context.solutions_committed() != committed;
 
-                (outcome, chosen)
+                Ok::<_, ReduceError>((outcome, chosen))
             },
-            |(outcome, chosen)| !chosen && !matches!(outcome, Ok(Outcome::Mismatch(_))),
-        );
+            |(outcome, chosen)| !chosen && !matches!(outcome, Outcome::Mismatch(_)),
+        )?;
         self.progress |= !chosen && context.solutions_committed() != committed;
-        match outcome? {
+        match outcome {
             Outcome::Converts if !chosen => {}
             Outcome::Converts | Outcome::Blocked(_) | Outcome::Mismatch(_) => {
                 self.blocked.push(waiting);
@@ -1914,7 +1908,7 @@ impl Convert {
                 Ok(Settled::Waits) => Ok(Outcome::Blocked(Vec::new())),
                 Err(error) => Err(error),
             },
-            |outcome| !matches!(outcome, Ok(Outcome::Mismatch(_))),
+            |outcome| !matches!(outcome, Outcome::Mismatch(_)),
         );
         self.progress |= context.solutions_committed() != committed;
         Ok(match outcome? {
@@ -1968,7 +1962,7 @@ impl Convert {
                     false => Ok(Outcome::Mismatch(None)),
                 }
             },
-            |outcome| matches!(outcome, Ok(Outcome::Converts) | Err(_)),
+            |outcome| matches!(outcome, Outcome::Converts),
         )
     }
 
@@ -2031,7 +2025,7 @@ impl Convert {
 
                 Ok::<_, ReduceError>((arguments, solved, converts))
             },
-            |spun| !matches!(spun, Ok((_, _, false))),
+            |(_, _, converts)| *converts,
         );
         let (arguments, solved, converts) = spun?;
 
@@ -2103,7 +2097,7 @@ impl Convert {
 
                 Ok::<_, ReduceError>(Some((blocked, holding || !(blocked || solved))))
             },
-            |compared| !matches!(compared, Ok(None | Some((_, false)))),
+            |compared| matches!(compared, Some((_, true))),
         );
         match compared? {
             Some((true, true)) => Ok(Settled::Decided(self.compare_apply(context, this, that)?)),
@@ -2176,7 +2170,7 @@ impl Convert {
 
                 remembered_run(context, opened, false, self.extent, self.site.clone())
             },
-            |outcome| !matches!(outcome, Ok(Outcome::Mismatch(_))),
+            |outcome| !matches!(outcome, Outcome::Mismatch(_)),
         );
         self.progress |= context.solutions_committed() != committed;
         Ok(match outcome? {
@@ -2990,7 +2984,7 @@ impl Convert {
 
                         self.solve(context, metavar, t)
                     },
-                    |retried| matches!(retried, Ok(Solved::Done)),
+                    |retried| matches!(retried, Solved::Done),
                 );
                 if matches!(retried?, Solved::Done) {
                     return Ok(Candidacy::solved());
@@ -3225,7 +3219,7 @@ impl Convert {
             |context| {
                 let revalidated = context.kept_where(
                     |context| context.at_birth(&born, revalidate),
-                    |revalidated| !matches!(revalidated, Ok(Revalidated::Refused(_))),
+                    |revalidated| !matches!(revalidated, Revalidated::Refused(_)),
                 )?;
                 let revalidated = match revalidated {
                     Revalidated::Refused(error) if context.has_scrutinee_refinements() => {
@@ -3257,7 +3251,7 @@ impl Convert {
                     false => inverted.clone(),
                 }))
             },
-            |validated| matches!(validated, Ok(Revalidated::Fits(_))),
+            |validated| matches!(validated, Revalidated::Fits(_)),
         );
         let solved = match validated? {
             Revalidated::Fits(solution) => {
@@ -3389,7 +3383,7 @@ impl Convert {
                     self.solve(context, &metavar, &candidate)
                 })
             },
-            |solved| matches!(solved, Ok(Solved::Done)),
+            |solved| matches!(solved, Solved::Done),
         );
 
         solved.map(Some)
@@ -3429,7 +3423,7 @@ impl Convert {
         // One transaction: what the goals' witnesses are opened at, the instance the candidate stands at and its equations go with a candidate that is not committed, `solve` bracketing its own re-validation alone.
         let imitated = context.kept_where(
             |context| self.imitated(context, &metavar, &flex, &rigid, rigid_raw),
-            |imitated| matches!(imitated, Ok(true)),
+            |imitated| *imitated,
         );
 
         match imitated? {
@@ -3603,7 +3597,7 @@ impl Convert {
                 own.map(|own| self.solve(context, metavar, &own))
                     .transpose()
             },
-            |solved| matches!(solved, Ok(Some(Solved::Done) | None)),
+            |solved| matches!(solved, Some(Solved::Done) | None),
         );
         match solved? {
             Some(solved) => Ok(solved),
@@ -4188,7 +4182,7 @@ impl Convert {
                     outcome
                 },
                 // A mismatch a later solution may yet undo waits as a blocked pair does, what it solved rolled back.
-                |outcome| !(solvable && matches!(outcome, Ok(Outcome::Mismatch(_)))),
+                |outcome| !(solvable && matches!(outcome, Outcome::Mismatch(_))),
             );
             self.progress |= context.solutions_committed() != committed;
             match outcome? {

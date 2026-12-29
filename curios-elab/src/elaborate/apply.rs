@@ -243,7 +243,7 @@ fn proved_outside(context: &mut Context, bound: &Term) -> Result<Option<Term>, E
                 })
                 .map(Option::flatten)
         },
-        |proved| matches!(proved, Ok(Some(_))),
+        Option::is_some,
     )
 }
 

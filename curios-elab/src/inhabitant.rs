@@ -126,7 +126,7 @@ pub fn kept_where_found<T>(
     context: &mut Context,
     find: impl FnOnce(&mut Context) -> Result<Option<T>, Error>,
 ) -> Result<Option<T>, Error> {
-    context.kept_where(find, |found| matches!(found, Ok(Some(_))))
+    context.kept_where(find, Option::is_some)
 }
 
 /// What a search is within, as [`Search::entered`] holds it.

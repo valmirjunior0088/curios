@@ -1034,7 +1034,7 @@ fn held_to_the_region(context: &mut Context, action: Term, monad: &Term) -> Resu
 
     let read = context.kept_where(
         |context| context.with_oracle(|context| check(context, &embed(&action), due.clone())),
-        |read| read.is_ok(),
+        |_| true,
     );
 
     Ok(match read.probed()? {

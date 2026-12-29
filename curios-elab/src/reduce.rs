@@ -1051,7 +1051,7 @@ fn held_by_form(
     }
     context.kept_where(
         |context| held_at_their_types(context, term, key, kept),
-        |held| *held == Ok(true),
+        |held| *held,
     )
 }
 

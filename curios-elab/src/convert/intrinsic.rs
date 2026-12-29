@@ -172,17 +172,17 @@ impl Convert {
         let committed = context.solutions_committed();
         let (outcome, stands) = context.kept_where(
             |context| {
-                let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that);
+                let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that)?;
                 let solved = context.solutions_committed() != committed;
                 // Levels joined on the way to a pair that waits go with what it solved: the two need not be one.
-                let stands = !solved && matches!(outcome, Ok(Compared::Converts));
+                let stands = !solved && matches!(outcome, Compared::Converts);
 
-                (outcome, stands)
+                Ok::<_, ReduceError>((outcome, stands))
             },
             |(_, stands)| *stands,
-        );
+        )?;
 
-        Ok(match outcome? {
+        Ok(match outcome {
             Compared::Converts if stands => Asked::Stands,
             Compared::Converts | Compared::Blocked(_) => Asked::Waits,
             Compared::Mismatch(beside) => Asked::Apart(beside),

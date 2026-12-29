@@ -959,7 +959,7 @@ fn or_as_built<T>(
             Err(error) if refuses_the_arm(&error) && dead(context)? => Ok(Err(error)),
             checked => checked.map(Ok),
         },
-        |checked| !matches!(checked, Ok(Err(_))),
+        Result::is_ok,
     )?;
 
     match checked {
@@ -1765,7 +1765,7 @@ fn stands_at_its_goal(
                     && context.solutions_committed() == solutions
             })
         },
-        |stands| matches!(stands, Ok(true)),
+        |stands| *stands,
     );
 
     stands.map_err(|error| {
@@ -2337,10 +2337,7 @@ impl NominalSplit {
 
     /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left. Where it is left as it was, what looking for the side solved or joined is undone.
     pub fn written_as_a_function(mut self, context: &mut Context) -> Result<Self, Error> {
-        let convoy = context.kept_where(
-            |context| Convoy::of(context, &self),
-            |convoy| matches!(convoy, Ok(Some(_))),
-        );
+        let convoy = context.kept_where(|context| Convoy::of(context, &self), Option::is_some);
         self.convoy = convoy?;
 
         Ok(self)
@@ -2451,7 +2448,7 @@ impl NominalSplit {
                 self.turned_round(context, goal, mode, vacuous)?
                     .written_as_a_function(context)
             },
-            |turned| !matches!(turned, Ok(turned) if turned.convoy.is_none()),
+            |turned| turned.convoy.is_some(),
         )?;
 
         Ok(match turned.convoy {

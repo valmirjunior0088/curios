@@ -500,7 +500,7 @@ fn agrees(
                         .any(|id| context.metavar_solution(*id).is_some()))
             })
         },
-        |agreed| matches!(agreed, Ok(true)),
+        |agreed| *agreed,
     )
 }
 

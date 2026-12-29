@@ -1071,17 +1071,21 @@ impl Probe {
     }
 }
 
+/// What comparing `candidate` with `goal` comes to. A comparison that runs out is told over what it had solved, which whoever tried it takes back.
+fn compared(context: &mut Context, candidate: &Term, goal: &Term) -> Result<Outcome, Error> {
+    convert_outcome(context, &Term::type_ground(), candidate, goal).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            let [candidate, goal] =
+                [candidate, goal].map(|side| zonk_solved_term_metas(context, side));
+
+            Error::convert_exhausted(candidate, goal, refusal)
+        })
+    })
+}
+
 /// Whether `candidate` converts with `goal`, *without* committing: solutions the comparison lands are rolled back regardless of the verdict. Used to test every same-depth superclass projection before committing the unique match.
 fn probe_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<Probe, Error> {
-    let outcome = context.kept_where(
-        |context| convert_outcome(context, &Term::type_ground(), candidate, goal),
-        Result::is_err,
-    );
-    let outcome = outcome.map_err(|error| {
-        Error::from_reduce(error, |refusal| {
-            Error::convert_exhausted(candidate.clone(), goal.clone(), refusal)
-        })
-    })?;
+    let outcome = context.retracting(|context| compared(context, candidate, goal))?;
 
     Ok(Probe::from(outcome))
 }
@@ -1089,14 +1093,9 @@ fn probe_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<P
 /// Like [`probe_match`], but a positive verdict keeps its solutions — the unification is what pins the goal's open parameters to the candidate's.
 fn commit_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<Probe, Error> {
     let outcome = context.kept_where(
-        |context| convert_outcome(context, &Term::type_ground(), candidate, goal),
-        |outcome| matches!(outcome, Ok(Outcome::Converts) | Err(_)),
-    );
-    let outcome = outcome.map_err(|error| {
-        Error::from_reduce(error, |refusal| {
-            Error::convert_exhausted(candidate.clone(), goal.clone(), refusal)
-        })
-    })?;
+        |context| compared(context, candidate, goal),
+        |outcome| matches!(outcome, Outcome::Converts),
+    )?;
 
     Ok(Probe::from(outcome))
 }
@@ -1657,7 +1656,7 @@ fn instantiate(
 ) -> Result<Resolution, Error> {
     context.kept_where(
         |context| instantiated(context, witness, goal, origin),
-        |resolution| matches!(resolution, Ok(Resolution::Solved(_)) | Err(_)),
+        |resolution| matches!(resolution, Resolution::Solved(_)),
     )
 }
 

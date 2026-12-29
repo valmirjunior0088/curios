@@ -796,10 +796,7 @@ impl Guards {
         written: &Term,
         read: impl FnOnce(&mut Context) -> Result<R, Error>,
     ) -> Result<Option<R>, Error> {
-        let answered = context.kept_where(
-            |context| context.aside(self.allowance, read),
-            |answered| answered.is_ok(),
-        );
+        let answered = context.kept_where(|context| context.aside(self.allowance, read), |_| true);
         let error = match answered {
             Ok(answer) => return Ok(Some(answer)),
             Err(error) => error,

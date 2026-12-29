@@ -50,7 +50,7 @@ impl HeldSpines {
         }
     }
 
-    /// This question with nothing remembered: what a question asked inside it holds ([`Context::begin_inner_question`](crate::Context::begin_inner_question)).
+    /// This question with nothing remembered: what a question asked inside it holds ([`Context::inside_question`](crate::Context::inside_question)).
     pub fn unremembering(&self) -> Self {
         Self {
             proposes: self.proposes,
