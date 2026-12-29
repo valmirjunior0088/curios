@@ -245,6 +245,68 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
     }
 }
 
+/// A scanner written as a function a state is one loop, each state a continuation its text reaches as a window. `inside` and `quoted` go on in one another and are both entered from `outside`, so the loop they make has no one header.
+#[test]
+fn a_scanner_written_as_three_functions_is_one_loop() {
+    let source = r#"
+        use /std/{Nat, Bytes, Byte, List, Option, Proc}
+        def outside(b: Bytes, n: Nat) -> Nat =>
+            match b
+            | 0x[] => n
+            | 0x[h, ..t] =>
+                match Byte/to_nat(h) | 32 => outside(t, n) | 34 => quoted(t, n + 1) | _ => inside(t, n + 1) end
+            end;
+        def inside(b: Bytes, n: Nat) -> Nat =>
+            match b
+            | 0x[] => n
+            | 0x[h, ..t] =>
+                match Byte/to_nat(h) | 32 => outside(t, n) | 34 => quoted(t, n) | _ => inside(t, n) end
+            end;
+        def quoted(b: Bytes, n: Nat) -> Nat =>
+            match b
+            | 0x[] => n
+            | 0x[h, ..t] => match Byte/to_nat(h) | 34 => inside(t, n) | _ => quoted(t, n) end
+            end;
+        def entry() -> /std/Io({}) =>
+            let arguments = Proc/args()!;
+            let bytes = Option/unwrap_or(List/first(arguments), 0x[]);
+            /std/print(Nat/to_str(outside(bytes, 0)));
+        entry()
+        "#;
+    let entrypoint = source.parse::<Entrypoint>().unwrap();
+    let mut captured = None;
+    let (wasm, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::CpsOptm(module) = stage {
+                captured = Some(module.clone());
+            }
+        },
+    )
+    .expect("the scanner compiles");
+    let module = captured.expect("the pipeline observes cps-optm");
+    for state in ["/outside", "/inside", "/quoted"] {
+        assert_eq!(
+            groups_of(&module, state),
+            [Some(vec![FieldGroup { start: 0, width: 3 }])],
+            "{state} is one continuation, its text a window: {module}"
+        );
+    }
+
+    let compiled = to_compiled(&wasm, foreigns).expect("the scanner compiles to a program");
+    for (argument, expected) in [
+        ("", b"0".as_slice()),
+        ("ab  cd", b"2".as_slice()),
+        ("ab \"c d\" e\"f g\"h", b"3".as_slice()),
+    ] {
+        let (system, io) = MockHost::builder().args(named(&[argument])).build();
+        assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
+        assert_eq!(io.output(), expected);
+    }
+}
+
 /// Each continuation of `module` named `name`, with the field groups it travels in.
 fn groups_of(module: &Module, name: &str) -> Vec<Option<Vec<FieldGroup>>> {
     module

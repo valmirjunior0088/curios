@@ -2,7 +2,7 @@ use {
     super::{SCC_CLONE_WEIGHT_LIMIT, copy_bodies, introducing_letfun},
     crate::{
         CallAnalysis, Callee, Continuation, ContinuationId, CopyPlan, Edge, Function, FunctionId,
-        FunctionIntroduction, KnownCall, Module, Node, function_nodes,
+        FunctionIntroduction, KnownCall, Module, Node, analyze_sccs, function_nodes,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -11,7 +11,7 @@ use {
 ///
 /// A function qualifies when its calls outside itself return to one place, its own tail-recursive self-calls besides. One external call site does, and the function becomes a continuation at that site, returning where the call did. Several do where each is a tail call of the function defining it: they all go on to that function's own return, and the function becomes a continuation over what its binding holds ([`contify_at_binding`]), each site a jump. Any other function with several external call sites returns to several places, and stays a function.
 ///
-/// **A loop its caller defines is that caller's, wherever its step leads.** A callee that reaches its caller through the call graph is refused, the two being a mutual recursion, unless the caller is the function whose body introduces it: a fold through a tree's children is a loop its function defines whose step calls that function. Contifying it moves its body into the caller and copies nothing, so a call it makes back is the caller's own recursion, as it was before the move — see `curios-cps`'s README.
+/// **A loop its caller defines is that caller's, wherever its step leads.** A callee that reaches its caller through the call graph is refused, the two being a mutual recursion ([`contify_groups`] takes one that goes round by tail calls alone), unless the caller is the function whose body introduces it: a fold through a tree's children is a loop its function defines whose step calls that function. Contifying it moves its body into the caller and copies nothing, so a call it makes back is the caller's own recursion, as it was before the move — see `curios-cps`'s README.
 ///
 /// The callee's captures need no check. Its one external site names it, so the `LetFun` binding it encloses that site, and every value the callee mentions without binding is bound before that `LetFun` — in scope at the site by the rule `verify_lexical_scopes` walks. A guard refusing the move unless the owner's own body *mentions* each such value would test the owner's text rather than its scope: a loop capturing an outer binding would stay a function call whenever its caller happens not to name the binding itself.
 ///
@@ -112,6 +112,115 @@ pub fn contify_calls(module: &mut Module) -> bool {
         changed = true;
     }
     changed
+}
+
+/// Make a loop of each group of functions that go on in one another, where one of them alone is entered from outside the group: the others become continuations over that one's body, each call of them a jump, and their calls of it its calls of itself.
+///
+/// `outside` and `inside`, two states of a scanner, say what one function with its state beside it says, and are to run as it does. What is left calls itself by tail calls alone, so [`contify_calls`] makes it its caller's loop and [`separate_loop_entries`] copies it for a further caller, as any other.
+///
+/// **Every call within the group is a tail call.** One that waits for its answer is a recursion, each of whose frames would hold what every member binds.
+///
+/// The captures need no check: one `LetFun` binds the members ([`introducing_letfun`]), so what one names from outside is in scope in the others. One analysis serves every group: a function is in one group alone, and what a rewrite moves into another function stands outside every other group before and after.
+pub fn contify_groups(module: &mut Module) -> bool {
+    let analysis = module.calls();
+    let mut changed = false;
+    for group in tail_groups(module, &analysis) {
+        let Some(entry) = entered_at(module, &analysis, &group) else {
+            continue;
+        };
+        if introducing_letfun(module, &group).is_none() {
+            continue;
+        }
+        contify_group(module, &group, entry);
+        changed = true;
+    }
+    changed
+}
+
+/// The groups of two functions or more that reach each other by tail calls.
+fn tail_groups(module: &Module, analysis: &CallAnalysis) -> Vec<BTreeSet<FunctionId>> {
+    let mut tail_calls = module
+        .live_functions()
+        .map(|(function, _)| (function, BTreeSet::new()))
+        .collect::<BTreeMap<_, _>>();
+    for (&callee, sites) in &analysis.call_sites {
+        for site in sites {
+            let owner = analysis.node_owners[&site.id];
+            if site.return_to == module[owner].return_cont {
+                tail_calls.entry(owner).or_default().insert(callee);
+            }
+        }
+    }
+
+    analyze_sccs(&tail_calls)
+        .members
+        .into_iter()
+        .filter(|members| members.len() > 1)
+        .map(|members| members.into_iter().collect())
+        .collect()
+}
+
+/// The one member of `group` entered otherwise than by a member's call, where it is one and every call within the group is a tail call.
+fn entered_at(
+    module: &Module,
+    analysis: &CallAnalysis,
+    group: &BTreeSet<FunctionId>,
+) -> Option<FunctionId> {
+    let mut entered = None;
+    for &member in group {
+        let mut from_outside = Some(member) == module.entry()
+            || analysis.escaping.contains(&member)
+            || module.is_out_of_line(member);
+        for site in &analysis.call_sites[&member] {
+            let owner = analysis.node_owners[&site.id];
+            if !group.contains(&owner) {
+                from_outside = true;
+            } else if site.return_to != module[owner].return_cont {
+                return None;
+            }
+        }
+        if from_outside && entered.replace(member).is_some() {
+            return None;
+        }
+    }
+    entered
+}
+
+/// Stand every member of `group` but `entry` under a continuation over `entry`'s body, returning where `entry` does.
+fn contify_group(module: &mut Module, group: &BTreeSet<FunctionId>, entry: FunctionId) {
+    // The members are one recursion, so one without a termination leaves the others none ([`Function::terminates`]).
+    let terminates = group.iter().all(|&member| module[member].terminates);
+    let return_to = module[entry].return_cont;
+    let states = group
+        .iter()
+        .filter(|&&member| member != entry)
+        .map(|&member| (member, module.reserve_continuation()))
+        .collect::<BTreeMap<_, _>>();
+    for &member in group {
+        let function = module[member].clone();
+        hand_returns(module, member, &function, &states, return_to);
+    }
+    for (&member, &state) in &states {
+        let function = module[member].clone();
+        module.define_continuation(
+            state,
+            Continuation {
+                lineage: function.lineage,
+                debug_name: function.debug_name,
+                params: function.params,
+                body: function.body,
+                terminates,
+            },
+        );
+        retire(module, member);
+    }
+    let body = module.add_node(Node::LetCont {
+        continuations: states.into_values().collect(),
+        body: module[entry].body,
+    });
+    let definition = &mut module[entry];
+    definition.body = body;
+    definition.terminates = terminates;
 }
 
 /// The weight contification adds beside the copied body: its initial transfer, one node. The call node itself is reused.
@@ -269,7 +378,8 @@ pub fn contify_call(module: &mut Module, call: KnownCall) {
     let function = module[callee].clone();
 
     let loop_cont = module.reserve_continuation();
-    hand_returns(module, callee, &function, loop_cont, return_to);
+    let loops = BTreeMap::from([(callee, loop_cont)]);
+    hand_returns(module, callee, &function, &loops, return_to);
 
     let initial = module.reserve_node();
     module.define_node(
@@ -307,7 +417,8 @@ fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: Vec<KnownC
     let return_to = calls[0].return_to;
 
     let loop_cont = module.reserve_continuation();
-    hand_returns(module, callee, &function, loop_cont, return_to);
+    let loops = BTreeMap::from([(callee, loop_cont)]);
+    hand_returns(module, callee, &function, &loops, return_to);
     for call in calls {
         assert_eq!(
             call.return_to, return_to,
@@ -349,12 +460,12 @@ fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: Vec<KnownC
     retire(module, callee);
 }
 
-/// Hand every transfer to `callee`'s return to `return_to`, and make each of its tail calls to itself a jump to `loop_cont`, the continuation its body is about to stand under: a switch's edge goes as a jump does, since the machine graph gives an edge to a function's return a block of its own, so the call's return may be the caller's.
+/// Hand every transfer to `callee`'s return to `return_to`, and make each of its tail calls to a function of `loops`, itself among them where it is one, a jump to the continuation that function's body is about to stand under: a switch's edge goes as a jump does, since the machine graph gives an edge to a function's return a block of its own, so the call's return may be the caller's.
 fn hand_returns(
     module: &mut Module,
     callee: FunctionId,
     function: &Function,
-    loop_cont: ContinuationId,
+    loops: &BTreeMap<FunctionId, ContinuationId>,
     return_to: ContinuationId,
 ) {
     for node_id in function_nodes(module, callee) {
@@ -364,13 +475,13 @@ fn hand_returns(
                 callee: Callee::Known(target),
                 args,
                 return_to: target_return,
-            } if *target == callee => {
+            } if loops.contains_key(target) => {
                 assert_eq!(
                     *target_return, function.return_cont,
-                    "a call of a function to itself contified is a tail call"
+                    "a call of a function contified with its caller is a tail call"
                 );
                 *node = Node::ApplyCont(Edge {
-                    target: loop_cont,
+                    target: loops[target],
                     args: std::mem::take(args),
                 });
             }

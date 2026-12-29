@@ -232,6 +232,7 @@ impl Rounds {
         let changed = changed
             | inlined
             | placed
+            | pass!("cps::contify_groups", contify_groups(module))
             | pass!("cps::contify_calls", contify_calls(module))
             | pass!(
                 "cps::specialize_scc_calls",

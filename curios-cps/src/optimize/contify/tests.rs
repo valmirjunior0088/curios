@@ -762,6 +762,160 @@ fn does_not_contify_a_function_calling_back_a_caller_that_does_not_define_it() {
     );
 }
 
+/// A continuation of one value, its body the node `body` makes of it.
+fn taking_one(module: &mut Module, body: impl FnOnce(Atom) -> Node) -> ContinuationId {
+    let value = module.add_value(None);
+    let body = module.add_node(body(Atom::Value(value)));
+    module.add_continuation(Continuation {
+        lineage: None,
+        debug_name: None,
+        params: vec![value],
+        body,
+        terminates: false,
+    })
+}
+
+/// Two states that go on in one another. `main` calls `outside(7)` and returns its answer, or, where `both`, hands it to `inside` by a call of its own. Each state returns its number at `0` and otherwise goes on in the other by a tail call, `inside`, where `waits`, by a call whose answer it then returns. `outside` is marked terminating, and `inside` where `marked`.
+fn two_states(both: bool, waits: bool, marked: bool) -> (Module, [FunctionId; 2]) {
+    let mut module = Module::new();
+    let entry = module.reserve_function();
+    let entry_return = module.reserve_continuation();
+    let [outside, inside] = [(); 2].map(|()| module.reserve_function());
+    for (this, next, name, waits, terminates) in [
+        (outside, inside, "outside", false, true),
+        (inside, outside, "inside", waits, marked),
+    ] {
+        let return_cont = module.reserve_continuation();
+        let n = module.add_value(Some("n".into()));
+        let waiting = waits.then(|| {
+            taking_one(&mut module, |answer| {
+                Node::ApplyCont(Edge {
+                    target: return_cont,
+                    args: vec![answer],
+                })
+            })
+        });
+        let mut going_on = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(next),
+            args: vec![Atom::Value(n)],
+            return_to: waiting.unwrap_or(return_cont),
+        });
+        if let Some(waiting) = waiting {
+            going_on = module.add_node(Node::LetCont {
+                continuations: vec![waiting],
+                body: going_on,
+            });
+        }
+        let again = module.add_continuation(Continuation {
+            lineage: None,
+            debug_name: None,
+            params: vec![],
+            body: going_on,
+            terminates: false,
+        });
+        let test = module.add_node(Node::Switch {
+            scrutinee: Atom::Value(n),
+            cases: BTreeMap::from([(
+                0,
+                Edge {
+                    target: return_cont,
+                    args: vec![Atom::Value(n)],
+                },
+            )]),
+            default: Some(Edge {
+                target: again,
+                args: vec![],
+            }),
+        });
+        let body = module.add_node(Node::LetCont {
+            continuations: vec![again],
+            body: test,
+        });
+        module.define_function(
+            this,
+            Function {
+                lineage: None,
+                debug_name: Some(name.into()),
+                params: vec![n],
+                return_cont,
+                body,
+                droppable: Droppable::Never,
+                terminates,
+            },
+        );
+    }
+
+    let second = both.then(|| {
+        taking_one(&mut module, |answer| Node::ApplyFun {
+            callee: Callee::Known(inside),
+            args: vec![answer],
+            return_to: entry_return,
+        })
+    });
+    let mut body = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(outside),
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(7u32)))],
+        return_to: second.unwrap_or(entry_return),
+    });
+    if let Some(second) = second {
+        body = module.add_node(Node::LetCont {
+            continuations: vec![second],
+            body,
+        });
+    }
+    let body = module.add_node(Node::LetFun {
+        functions: vec![outside, inside],
+        body,
+    });
+    module.define_function(
+        entry,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: entry_return,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(entry);
+    module.verify().unwrap();
+    (module, [outside, inside])
+}
+
+/// Two states, one of them alone called from outside, are a loop of that one, and of its caller once it is contified in turn.
+#[test]
+fn two_states_entered_at_one_are_a_loop_of_it() {
+    let (mut module, [outside, inside]) = two_states(false, false, true);
+
+    assert!(contify_groups(&mut module));
+    module.verify().unwrap();
+    assert!(module.function(inside).is_none(), "{module}");
+    assert!(module[outside].terminates);
+
+    assert!(contify_calls(&mut module));
+    module.verify().unwrap();
+    assert!(module.function(outside).is_none(), "{module}");
+}
+
+/// Both stay functions where the second is called from outside too, and where one waits for what the other answers.
+#[test]
+fn two_states_entered_at_both_or_waiting_stay_functions() {
+    for (both, waits) in [(true, false), (false, true)] {
+        let (mut module, _) = two_states(both, waits, true);
+        assert!(!contify_groups(&mut module), "{module}");
+    }
+}
+
+/// A state without a termination leaves none to the one it moves into.
+#[test]
+fn a_state_without_a_termination_takes_the_groups() {
+    let (mut module, [outside, _]) = two_states(false, false, false);
+    assert!(contify_groups(&mut module));
+    assert!(!module[outside].terminates);
+}
+
 /// `owner(y)` defines `step(n) = owner(n)` and calls it from the two arms of a switch on `y`: each a tail call where `both_tail`, and otherwise the first returning to a continuation of `owner`'s own, which hands its argument on to `owner`'s return.
 fn stepped(both_tail: bool) -> (Module, FunctionId, [NodeId; 2]) {
     let mut module = Module::new();
