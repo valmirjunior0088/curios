@@ -6193,6 +6193,38 @@ fn a_lists_first_element_and_its_rest_are_read_as_parts() {
     }
 }
 
+/// A fact of one field of a value says nothing of its others, however many it has: forty equations between the fields of two values are read, and refute nothing, on a hundredth of the default budget. With a comparison that contradicts one of them they prove `False`.
+#[test]
+fn facts_of_the_fields_of_two_wide_values_are_read_each_of_its_own() {
+    let fields = |of: &dyn Fn(usize) -> String| (0..40).map(of).collect::<Vec<_>>().join(", ");
+    let program = |more: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            use /std/Bool/{False, Holds}
+            struct Wide: pub Type { ${fields} }
+            def _f(a: Wide, b: Wide, ${facts}${more}) -> False => prove();
+            /std/print("")
+            "#,
+            fields = fields(&|at| format!("f{at}: Nat")),
+            facts = fields(&|at| format!("h{at}: Eq()(a.f{at}, b.f{at})")),
+            more
+        )
+    };
+
+    assert_eq!(
+        typecheck_within(300_000, &program(", less: Holds(a.f1 < b.f1)")),
+        Ok(())
+    );
+    let refusal = typecheck_within(300_000, &program(", less: Holds(a.f1 <= b.f1)"))
+        .expect_err("the facts refute nothing");
+    assert!(
+        refusal.contains("the facts in scope do not refute each other")
+            && !refusal.contains("ran out"),
+        "{refusal}"
+    );
+}
+
 /// A run is read to the end of what its pattern names, past as many elements as a statement is rewritten times, and so is a value of constructors as deep. The neighbour is refused, and so is a claim beside two calls that each hold the other, whose parts lead back to themselves.
 #[test]
 fn a_long_value_is_read_to_its_last_part() {

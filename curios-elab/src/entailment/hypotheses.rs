@@ -1649,14 +1649,12 @@ impl<'f> Hypotheses<'f> {
                     // One no type is read off stays as it is written, and nothing is said of its fields.
                     if let Some(Some(type_)) = typed {
                         let type_ = put_for(&inner, &type_);
-                        let read = inside.read_as_fields(context, call.clone(), type_, &opened)?;
-                        inner.insert(call.clone(), read);
+                        inside.read_as_fields(context, call.clone(), type_, &opened, &mut inner)?;
                     }
                 }
                 let value = Term::free_var(&parameter.binder);
                 let type_ = put_for(&inner, &parameter.type_);
-                let read = inside.read_as_fields(context, value.clone(), type_, &opened)?;
-                inner.insert(value, read);
+                inside.read_as_fields(context, value, type_, &opened, &mut inner)?;
             }
             let bound = put_for(&inner, bound);
             let proof = inside.by_rewriting(context, &bound, Reading::Held)?;
@@ -1880,12 +1878,15 @@ impl<'f> Hypotheses<'f> {
     /// `value`, of type `type_`, as this function takes it: the literal of its fields where it is among `opened` and of a structure or a tuple, each read off it and taken so in turn, and otherwise a variable handed it. A proposition's proof is one, and stays whole, as does a value whose fields are closed to the declaration under way.
     ///
     /// One no field is read off stays whole too: a fact that puts it in its own value names it as it is, and a structure holds any number of fields that nothing reads.
+    ///
+    /// **Each read is told apart in `inner`, the value's own and every field's beneath it.** So a fact of one field names that field's variable alone. Over the literal it would name every field, each equation of another would rewrite it, and facts of n fields would cost the cube of n.
     fn read_as_fields(
         &mut self,
         context: &mut Context,
         value: Term,
         type_: Term,
         opened: &HashSet<Term>,
+        inner: &mut HashMap<Term, Term>,
     ) -> Result<Term, Error> {
         let layout = match !opened.contains(&value) || is_prop(context, &type_)? {
             true => Layout::Whole,
@@ -1897,21 +1898,25 @@ impl<'f> Hypotheses<'f> {
         };
         let Layout::Fields(telescope, structure) = layout else {
             let binder = context.fresh(None);
-            self.assume(context, binder, type_, value);
+            self.assume(context, binder, type_, value.clone());
             self.held.push(binder);
+            let name = Term::free_var(&binder);
+            inner.insert(value, name.clone());
 
-            return Ok(Term::free_var(&binder));
+            return Ok(name);
         };
         let mut fields = Vec::with_capacity(telescope.len());
         let mut cursor = telescope.cursor();
         while let Some(Entry { domain, .. }) = cursor.entry() {
             let field = field_read(value.clone(), structure.as_ref(), fields.len());
-            let field = recurse(|| self.read_as_fields(context, field, domain, opened))?;
+            let field = recurse(|| self.read_as_fields(context, field, domain, opened, inner))?;
             cursor.advance(field.clone());
             fields.push(field);
         }
+        let literal = literal_of(structure, fields);
+        inner.insert(value, literal.clone());
 
-        Ok(literal_of(structure, fields))
+        Ok(literal)
     }
 
     /// Take apart each of `facts` whose two sides are built alike ([`Stated::parts`]), once each: its parts, facts of their own, told to `equations` and numbered from `next`. A part whose type names another part is no equation where the two are of two types, two proofs are one value and make none worth stating, and one nothing proves is no fact.
