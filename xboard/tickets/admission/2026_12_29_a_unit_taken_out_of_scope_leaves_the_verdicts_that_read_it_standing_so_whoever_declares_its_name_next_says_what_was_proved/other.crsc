@@ -1,0 +1,2 @@
+def /a/Q: Prop =
+    /sys/Bool/True;

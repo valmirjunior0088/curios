@@ -1,0 +1,8 @@
+-- Each item is written as it is stored, marks and all, so that the walk after the unmounting finds nothing of the unit changed.
+#{value_sort = Prop}
+def /b/Held: Prop =
+    /a/Q;
+
+#{proof = true}
+def /b/t: /b/Held =
+    /sys/Bool/True/qed();

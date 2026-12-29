@@ -1,0 +1,12 @@
+title = "A unit taken out of scope leaves the verdicts that read it standing, so whoever declares its name next says what was proved"
+status = "open"
+
+[[witness]]
+what = "`t : Held` proved while `Held` unfolds to another unit's `True`, kept once that unit is unmounted, and read where the program declares the name `False`"
+step = [
+    { mount = "/a", source = "other.crsc" },
+    { mount = "/b", source = "reader.crsc" },
+    { unmount = "/a" },
+    { source = "closing.crsc" },
+]
+refused = [{ by = "certifier", error = "Undeclared", within = "/b/Held" }]
