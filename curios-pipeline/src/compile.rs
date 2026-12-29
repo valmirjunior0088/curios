@@ -12,8 +12,8 @@ use {
         Said, Style, recurse,
     },
     curios_core::{
-        Build, Exhaustion, Free, Func, Global, Intrinsic, Let, Places, Program, Shaped, Subterm,
-        Term, foreign_type,
+        Apply, Bound, Build, Exhaustion, Field, Free, Func, Global, Intrinsic, Let, Mention,
+        Places, Program, Proj, Reducer, Shaped, Subterm, Term, Traverse, Visit, foreign_type,
     },
     curios_elab::{
         Concluded, Context, ElaboratedUnit, Established, InModuleOf, Observed, ReaderWrites,
@@ -37,7 +37,13 @@ use {
         Accepted, Alongside, Globals, Holder, Predecessors, Rechecked, Unit, certify_declarations,
         certify_program, certifying_with_helpers, elaborating_with_helpers,
     },
-    std::{cell::LazyCell, collections::BTreeSet, fmt, io, rc::Rc, sync::Arc},
+    std::{
+        cell::{LazyCell, RefCell},
+        collections::{BTreeSet, HashMap},
+        fmt, io,
+        rc::Rc,
+        sync::Arc,
+    },
 };
 
 /// What a unit's lowering decided beside its module: its lints, and the prefix of every mount some reference of it was written under — see [`Lint`]. Taken off the lowering before elaboration consumes it and credited with the binders elaboration's proofs read however elaboration ended, so a question about a program has them whether or not elaboration accepted it.
@@ -521,7 +527,7 @@ pub fn program_refusal(
     )
 }
 
-/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core, but for a rule it asks alone ([`asked_by_the_certifier_alone`]), which is its author's to mend and is spelled as a report is, but for an operator. Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, and the report closes on where that is reported; a text of Curios/Core is its author's.
+/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core, but for a rule it asks alone ([`asked_by_the_certifier_alone`]), which is its author's to mend and is spelled as a report is, its operators opened ahead of it ([`open_methods`]). Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, and the report closes on where that is reported; a text of Curios/Core is its author's.
 fn reported(
     verdict: &Refusal,
     declarations: &curios_core::Declarations,
@@ -531,7 +537,7 @@ fn reported(
     unnamed: &str,
     made: Made,
 ) -> CompileError {
-    // What is its author's to mend is spelled as the elaborator's reports are, but for an operator, which only its `Context` folds, and what is said about the compiler as the certifier read it.
+    // What is its author's to mend is spelled as the elaborator's reports are, and what is said about the compiler as the certifier read it.
     let mended = matches!(made, Made::Elaborated) && asked_by_the_certifier_alone(&verdict.error);
     let spelling = match mended {
         true => Reading {
@@ -586,6 +592,115 @@ fn asked_by_the_certifier_alone(error: &curios_cert::Error) -> bool {
         curios_cert::Error::AtSorts { refusal, .. } => asked_by_the_certifier_alone(refusal),
         _ => false,
     }
+}
+
+/// Open, in the two propositions of a refusal that is its author's to mend ([`asked_by_the_certifier_alone`]), each call of a witness's method ([`with_methods_opened`]), so that `n + 1` is told as `n + 1` and not as a call of the method of `Add(Nat)`'s witness.
+///
+/// The elaborator writes a method back as its operator before it reports, and is gone where the certifier refuses. No program writes a witness, and a term its reader cannot write is shown by what it comes to ([A diagnostic spells what its reader can write](../../documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md)): read by a certifier made over what the one that refused was `lent`, in no arm, so no arm's equation is read into what is told.
+fn open_methods(budget: u64, lent: &dyn curios_cert::Environment, error: &mut curios_cert::Error) {
+    match error {
+        curios_cert::Error::SizeMoved { kept, taken, .. } => {
+            let mut certifier = curios_cert::Certifier::over(budget, lent);
+            for proposition in [kept, taken] {
+                **proposition = with_methods_opened(&mut certifier, proposition);
+            }
+        }
+        curios_cert::Error::AtSorts { refusal, .. } => open_methods(budget, lent, refusal),
+        _ => {}
+    }
+}
+
+/// `term` with each call of a witness's method in it opened ([`call_opened`]), those that what it comes to holds among them, and everything around one as it is held. One under a binder it names stands whole, no reducer holding its variable, and so does one that opens to nothing, with what it is handed.
+///
+/// Every call is opened before any is put in its place, so which of two that hold one another is met first decides nothing.
+fn with_methods_opened(reducer: &mut impl Reducer, term: &Term) -> Term {
+    let met = Rc::new(RefCell::new(Vec::new()));
+    let kept = Rc::clone(&met);
+    term.traverse(&mut Visit::rewriting_shared(Box::new(
+        move |_, term: &Term| {
+            method_called(term).map(|_| {
+                if term.closed() {
+                    kept.borrow_mut().push(term.clone());
+                }
+                term.clone()
+            })
+        },
+    )));
+
+    let mut opened = HashMap::new();
+    for call in met.take() {
+        if !opened.contains_key(&call)
+            && let Some(value) = call_opened(reducer, &call)
+        {
+            let value = recurse(|| with_methods_opened(reducer, &value));
+            opened.insert(call, value);
+        }
+    }
+    if opened.is_empty() {
+        return term.clone();
+    }
+
+    term.traverse(&mut Visit::rewriting_shared(Box::new(
+        move |_, term: &Term| opened.get(term).cloned(),
+    )))
+}
+
+/// What `call`, a call of a witness's method, is told as: what its witness states of the method, at what it is handed as that is held, so a function its author wrote stays called by its name and nothing is run to tell a sum. A method that takes what it is handed apart is evaluated as the certifier evaluates it, which chooses its case or leaves the call. `None` where the call stands: it comes to nothing else, or the budget is spent, and the held form is the same term, only harder to read.
+fn call_opened(reducer: &mut impl Reducer, call: &Term) -> Option<Term> {
+    match method_opened(reducer, call) {
+        Some(value) if !matches!(&*value, Subterm::Match(_)) => Some(value),
+        _ => reducer
+            .reduce(call.clone())
+            .ok()
+            .filter(|value| value != call),
+    }
+}
+
+/// `call` with its method alone reduced, and applied to what the call hands it: `None` where the method reduces to nothing else, as one of a witness that recurs does.
+fn method_opened(reducer: &mut impl Reducer, call: &Term) -> Option<Term> {
+    let Subterm::Apply(Apply { head, arguments }) = &**call else {
+        return reducer
+            .reduce(call.clone())
+            .ok()
+            .filter(|method| method != call);
+    };
+    let head = method_opened(reducer, head)?;
+
+    Some(match &*head {
+        Subterm::Func(Func { telescope }) if telescope.len() == arguments.len() => telescope.open(
+            &arguments
+                .iter()
+                .map(|argument| &argument.term)
+                .collect::<Vec<_>>(),
+        ),
+        _ => Subterm::Apply(Apply {
+            head,
+            arguments: arguments.clone(),
+        })
+        .into(),
+    })
+}
+
+/// The method `term` is a call of, or is, where it is a witness's: what is projected off its dictionary, through as many superclasses as stand between.
+fn method_called(term: &Term) -> Option<&Term> {
+    let mut method = term;
+    while let Subterm::Apply(Apply { head, .. }) = &**method {
+        method = head;
+    }
+    let mut dictionary = method;
+    while let Subterm::Proj(Proj {
+        head,
+        field: Field::Struct(..),
+    }) = &**dictionary
+    {
+        dictionary = head;
+    }
+    let of_a_witness = matches!(
+        dictionary.head_name(),
+        Some(Mention::Declaration(Global::Witness(_)))
+    );
+
+    (matches!(&**method, Subterm::Proj(_)) && of_a_witness).then_some(method)
 }
 
 /// Where a refusal of `name` stands, as `anchors` say: where its name is written, or, for the term a program closes with, which no name stands for, where that term is.
@@ -1634,7 +1749,9 @@ pub fn judged(
     // The program as the certifier stated it, the one it is erased from: it refused nothing of it, so it accepted it.
     let program = match rechecked {
         Rechecked::Accepted(accepted) => *accepted,
-        Rechecked::Refused(verdicts) => {
+        Rechecked::Refused(mut verdicts) => {
+            open_methods(judging.budget, &lender, &mut verdicts[0].error);
+
             return Err(program_refusal(
                 &verdicts[0],
                 &program.declarations,
@@ -1719,15 +1836,10 @@ pub fn examine_entrypoint(
     let program = elaborated?;
 
     // The independent certifier's second opinion: each predecessor was walked when it was built and arrives here as environment, so only what it does not already answer for is judged.
-    let rechecked = {
+    let globals = globals(predecessors);
+    let (rechecked, lender) = {
         profile!("certify_program");
-        certify_program(
-            &program,
-            judging.budget,
-            judging.hearing(syntax),
-            &globals(predecessors),
-        )
-        .0
+        certify_program(&program, judging.budget, judging.hearing(syntax), &globals)
     };
 
     let anchors = std::iter::once(&own)
@@ -1738,18 +1850,22 @@ pub fn examine_entrypoint(
     Ok(rechecked
         .into_refusals()
         .into_iter()
-        .map(|verdict| Refuted {
-            reported: program_refusal(
-                &verdict,
-                &program.declarations,
-                &lexicons,
-                &anchors,
-                syntax,
-                Made::Elaborated,
-            )
-            .reports()
-            .to_vec(),
-            verdict,
+        .map(|mut verdict| {
+            open_methods(judging.budget, &lender, &mut verdict.error);
+
+            Refuted {
+                reported: program_refusal(
+                    &verdict,
+                    &program.declarations,
+                    &lexicons,
+                    &anchors,
+                    syntax,
+                    Made::Elaborated,
+                )
+                .reports()
+                .to_vec(),
+                verdict,
+            }
         })
         .collect())
 }
@@ -2066,7 +2182,8 @@ pub fn compile_lowered(
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
         Rechecked::Accepted(accepted) => *accepted,
-        Rechecked::Refused(verdicts) => {
+        Rechecked::Refused(mut verdicts) => {
+            open_methods(judging.budget, &lender, &mut verdicts[0].error);
             let refusal = certifier_refusal(
                 &verdicts[0],
                 &core,

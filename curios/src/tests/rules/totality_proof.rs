@@ -790,27 +790,116 @@ def fall(j: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, h: Row(n + 1)(())) -
     }
 }
 
-/// The refusal names the proof, the instance its size is of and the one it is taken at, as a report spells them, and is the program's to mend: `r`, at a type definitions alone reach, whose head an arm equates with another.
+/// The refusal names the proof, the instance its size is of and the one it is taken at, as its author can write them, and is the program's to mend: `r`, at a type definitions alone reach, whose head an arm equates with another. A sum is told as one whatever premise the recursion takes, and `next(n)`, which names no witness, as it is written and not as the sum it comes to.
 #[test]
 fn a_proof_taken_at_another_instance_is_told_with_both() {
-    let report = error(&format!(
-        "{DEEP}{}",
+    for (premise, index, less) in [
+        ("", "n + 1", "n"),
+        ("use /std/Show(Nat), ", "n + 1", "n"),
+        ("", "next(n)", "n"),
+        ("", "next(n + 1)", "n + 1"),
+        ("", "next(n) + 1", "next(n)"),
+        ("", "n + 1 + 1", "n + 1"),
+    ] {
+        let report = error(&format!(
+            "{DEEP}{}",
+            fill!(
+                r#"
+def next(n: Nat) -> Nat => n + 1;
+def fall(${premise}j: (n: Nat) -> Eq()(Deep(n), Deep(${index})), n: Nat, h: Deep(n)) -> False =>
+    ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Row(${index})), d: Eq()(q, (Row(n), 0)), r: Row(n)(())) =>
+        match e | refl() => match d | refl() => match r | succ(p) => fall(j, ${less}, p) end end end)(
+        (Row(n), 0), Eq/cong((P: Prop) => (_: {}) => P, j(n)), Eq/refl(), h);
+print("ok")"#,
+                premise,
+                index,
+                less
+            )
+        ));
+
+        assert!(
+            report.starts_with(&format!(
+                "certifier refusal\n│  refused: `/fall`\n│  `r` has a size as a proof of `Deep(n)`\n│  here it is taken as a proof of `Deep({index})`\n│  so nothing shows that this recursion ends\n│  match `r`, and hand it on, as a proof of `Deep(n)`\n│\n"
+            )) && !report.contains(DEFECT_LINE),
+            "{premise}{index}: {report}"
+        );
+    }
+}
+
+/// Nor is an operator inside a value an index holds: it is evaluated where it stands, and all around it is as its author wrote it.
+#[test]
+fn a_refusal_tells_an_operator_inside_an_index_as_one() {
+    let report = error(
         r#"
-def fall(j: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, h: Deep(n)) -> False =>
+use /std/{Nat, Eq, print}
+use /std/Bool/{False}
+induct Deep: ({Nat, Nat}) -> pub Prop | zero(): ((0, 0)) | succ(@n: Nat, p: Deep((n, 0))): ((n + 1, 0)) end
+def Row(n: Nat) -> ({}) -> Prop => (_) => Deep((n, 0));
+def fall(j: (n: Nat) -> Eq()(Deep((n, 0)), Deep((n + 1, 0))), n: Nat, h: Deep((n, 0))) -> False =>
     ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Row(n + 1)), d: Eq()(q, (Row(n), 0)), r: Row(n)(())) =>
         match e | refl() => match d | refl() => match r | succ(p) => fall(j, n, p) end end end)(
         (Row(n), 0), Eq/cong((P: Prop) => (_: {}) => P, j(n)), Eq/refl(), h);
-print("ok")"#
-    ));
+print("ok")"#,
+    );
 
     assert!(
-        report.starts_with(
-            "certifier refusal\n│  refused: `/fall`\n│  `r` has a size as a proof of `Deep(n)`\n│  here it is taken as a proof of `Deep("
-        ) && report.contains(
-            "(n, 1))`\n│  so nothing shows that this recursion ends\n│  match `r`, and hand it on, as a proof of `Deep(n)`\n│\n"
-        ) && !report.contains(DEFECT_LINE),
+        report.starts_with("certifier refusal\n")
+            && report.contains("here it is taken as a proof of `Deep((n + 1, 0))`\n")
+            && !report.contains(DEFECT_LINE),
         "{report}"
     );
+}
+
+/// An operator is told as one wherever it stands: beside another that holds it, and reached through a superclass of the witness that is named.
+#[test]
+fn a_refusal_tells_an_operator_beside_another_and_through_a_superclass() {
+    for (declared, moved, told) in [
+        (
+            r#"
+induct Deep: (Nat, Nat) -> pub Prop | zero(): (0, 0) | succ(@n: Nat, @m: Nat, p: Deep(n, n)): (n + 1, m) end
+def Row(n: Nat) -> ({}) -> Prop => (_) => Deep(n, n);
+def Up(n: Nat) -> ({}) -> Prop => (_) => Deep(n + 1, n + 1 + 1);
+"#,
+            ("Deep(n, n)", "Deep(n + 1, n + 1 + 1)"),
+            "Deep(n + 1, n + 1 + 1)",
+        ),
+        (
+            r#"
+induct Deep: (Nat) -> pub Prop | zero(): (0) | succ(@n: Nat, p: Deep(n)): (n + 1) end
+concept Count(A: Type): Type { count(a: A) -> Nat, }
+concept Grow(A: Type): Type { use Count(A), more(a: A) -> A, }
+satisfy Count(Nat) { count(n) => n + 1, }
+satisfy Grow(Nat) { more(n) => n, }
+def Row(n: Nat) -> ({}) -> Prop => (_) => Deep(n);
+def Up(@A: Type, use Grow(A), a: A) -> ({}) -> Prop => (_) => Deep(Count/count(a));
+"#,
+            ("Deep(n)", "Deep(n + 1)"),
+            "Deep(n + 1)",
+        ),
+    ] {
+        let (at, next) = moved;
+        let report = error(&fill!(
+            r#"
+use /std/{Nat, Eq, print}
+use /std/Bool/{False}
+${declared}
+def fall(j: (n: Nat) -> Eq()(${at}, ${next}), n: Nat, h: ${at}) -> False =>
+    ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Up(n)), d: Eq()(q, (Row(n), 0)), r: Row(n)(())) =>
+        match e | refl() => match d | refl() => match r | succ(p) => fall(j, n, p) end end end)(
+        (Row(n), 0), Eq/cong((P: Prop) => (_: {}) => P, j(n)), Eq/refl(), h);
+print("ok")"#,
+            declared,
+            at,
+            next,
+        ));
+
+        assert!(
+            report.starts_with("certifier refusal\n")
+                && report.contains(&format!("here it is taken as a proof of `{told}`\n"))
+                && !report.contains(DEFECT_LINE),
+            "{report}"
+        );
+    }
 }
 
 /// A payload at a parameter has no size at any instance, the declaration naming nothing there: `wrap(a: A)` hands out a proof of `T(n)`, taken here for one of `T(n + 1)`.
