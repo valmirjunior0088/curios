@@ -22,8 +22,8 @@ use {
     curios_analysis::another_case,
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Nat, Subterm, Term, Traverse, Visit,
-        value_former,
+        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Layer, Nat, Sequence, Subterm, Term,
+        Traverse, Visit, value_former,
     },
     curios_surface::{Lowered, Spellable, Spelling, SyntaxRegistry, embed},
     std::{
@@ -56,7 +56,7 @@ impl Equation {
     }
 }
 
-/// A part of two values one constructor built, a case's payload, a structure's field or a tuple's slot: the place it stands at, and what stands there in the arm's case and in the value.
+/// A part of two values built alike, a case's payload, a structure's field, a tuple's slot, or a run's first element or what follows it: the place it stands at, and what stands there in the arm's case and in the value.
 pub struct Part {
     pub place: usize,
     pub name: Term,
@@ -125,12 +125,12 @@ impl Stated {
         })
     }
 
-    /// The parts of the two values the fact equates that are not one as written, where one constructor built both: `w` and `n`, of `some(n)` and `some(w)`, what an arm names ahead of what it is, so that an equation of the two puts the value for the name. None of two proofs, which are one value whatever each was built from.
+    /// The parts of the two values the fact equates that are not one as written, where the two are built alike: `w` and `n`, of `some(n)` and `some(w)`, or of `[n]` and `[w, ..t]`, what an arm names ahead of what it is, so that an equation of the two puts the value for the name. None of two proofs, which are one value whatever each was built from.
     pub fn parts(&self, context: &mut Context) -> Result<Vec<Part>, Error> {
         let Some([carrier, side, case]) = self.sides(context)? else {
             return Ok(Vec::new());
         };
-        let Some((held, names)) = held_alike(&side, &case) else {
+        let Some([held, names]) = held_alike(&side, &case) else {
             return Ok(Vec::new());
         };
         if is_prop(context, &carrier)? {
@@ -138,15 +138,11 @@ impl Stated {
         }
 
         Ok(names
-            .iter()
+            .into_iter()
             .zip(held)
             .enumerate()
             .filter(|(_, (name, part))| name != part)
-            .map(|(place, (name, part))| Part {
-                place,
-                name: name.clone(),
-                part: part.clone(),
-            })
+            .map(|(place, (name, part))| Part { place, name, part })
             .collect())
     }
 
@@ -209,19 +205,42 @@ impl Stated {
     }
 }
 
-/// What `this` and `that` hold place by place, where one constructor built both: two values of one case, two literals of one structure, or two tuples.
-fn held_alike<'t>(this: &'t Term, that: &'t Term) -> Option<(&'t [Term], &'t [Term])> {
+/// What `this` and `that` hold place by place, where the two are built alike: two values of one case, two literals of one structure, two tuples, or two runs that each begin with an element, by it and by what follows it ([`begun`]).
+fn held_alike(this: &Term, that: &Term) -> Option<[Vec<Term>; 2]> {
     match (&**this, &**that) {
         (Subterm::Variant(this), Subterm::Variant(that)) if this.tag == that.tag => {
-            Some((&this.payload, &that.payload))
+            Some([this.payload.clone(), that.payload.clone()])
         }
         (Subterm::Struct(this), Subterm::Struct(that)) if this.name == that.name => {
-            Some((&this.fields, &that.fields))
+            Some([this.fields.clone(), that.fields.clone()])
         }
         (Subterm::Tuple(this), Subterm::Tuple(that)) if this.fields.len() == that.fields.len() => {
-            Some((&this.fields, &that.fields))
+            Some([this.fields.clone(), that.fields.clone()])
         }
-        _ => None,
+        _ => {
+            let [(_, this), (_, that)] = [begun(this)?, begun(that)?];
+
+            Some([this.into(), that.into()])
+        }
+    }
+}
+
+/// What `run`, a list or a `Bytes` known to begin with an element, is a run of, and its first element beside what follows it: `n` and `[]` of `[n]`, `w` and `t` of `[w, ..t]`.
+pub fn begun(run: &Term) -> Option<(Sequence, [Term; 2])> {
+    let Subterm::Intrinsic(intrinsic) = &**run else {
+        return None;
+    };
+    let sequence = Sequence::of(intrinsic)?;
+    let read = sequence
+        .carrier()
+        .uncons(Subterm::Intrinsic(intrinsic.clone()));
+
+    match read {
+        Layer::Cons {
+            head: Some(first),
+            tail,
+        } => Some((sequence, [first, tail])),
+        Layer::Cons { head: None, .. } | Layer::Empty | Layer::Stuck(_) => None,
     }
 }
 

@@ -5928,6 +5928,148 @@ fn a_part_is_read_where_its_name_was_taken_apart_since() {
     }
 }
 
+/// What an arm says of a list is read by its first element and by what follows it, as a constructor's value is by its payloads, and of a run of bytes alike: at its first place and past it, where the name was itself taken apart since, and of a list written over a name. The neighbour is refused.
+#[test]
+fn a_lists_first_element_and_its_rest_are_read_as_parts() {
+    let program = |body: &str, bound: &str| {
+        let body = body.replace("ASKED", &format!("let _: {bound} = prove(); 1"));
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Byte, Bytes, List, Eq, prove}
+            use /std/Bool/{Holds}
+            def one(b: Bool, n: Nat) -> List(Nat) => match b | true => [n] | false => [n] end;
+            def two(b: Bool, n: Nat, m: Nat) -> List(Nat) => match b | true => [n, m] | false => [m] end;
+            def ahead(b: Bool, n: Nat, xs: List(Nat)) -> List(Nat) => match b | true => [n, ..xs] | false => xs end;
+            def cut(b: Bool, x: Byte) -> Bytes => match b | true => 0x[x] | false => 0x[] end;
+            def f(b: Bool, g: (Nat) -> Nat, n: Nat, m: Nat, xs: List(Nat), x: Byte, z: Byte) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+
+    for (body, holds, fails) in [
+        (
+            "match one(b, n) | [w, .._] => match b | true => ASKED | false => 0 end | [] => 0 end",
+            ["Eq()(w, n)", "Holds(w <= n)"],
+            ["Eq()(w, m)", "Holds(w < n)"],
+        ),
+        (
+            "match two(b, n, m) | [w, u, .._] => match b | true => ASKED | false => 0 end | _ => 0 end",
+            ["Eq()(u, m)", "Holds(w + u <= n + m)"],
+            ["Eq()(u, n)", "Holds(w + u < n + m)"],
+        ),
+        (
+            "match ahead(b, n, xs) | [w, ..rest] => match b | true => ASKED | false => 0 end | [] => 0 end",
+            [
+                "Eq()(rest, xs)",
+                "Holds(List/length(rest) <= List/length(xs))",
+            ],
+            [
+                "Eq()(rest, [n])",
+                "Holds(List/length(rest) < List/length(xs))",
+            ],
+        ),
+        (
+            "match one(b, g(n)) | [w, .._] => match b | true => match w | 0 => 0 | k + 1 => ASKED end | false => 0 end | [] => 0 end",
+            ["Eq()(g(n), k + 1)", "Holds(k < g(n))"],
+            ["Eq()(g(n), k + 2)", "Holds(g(n) <= k)"],
+        ),
+        (
+            "match cut(b, x) | 0x[y, .._] => match b | true => ASKED | false => 0 end | 0x[] => 0 end",
+            ["Eq()(y, x)", "Holds(Byte/to_nat(y) <= Byte/to_nat(x))"],
+            ["Eq()(y, z)", "Holds(Byte/to_nat(y) < Byte/to_nat(x))"],
+        ),
+    ] {
+        for bound in holds {
+            assert_eq!(
+                typecheck(&program(body, bound)),
+                Ok(()),
+                "`{body}`, `{bound}`"
+            );
+        }
+        for bound in fails {
+            let refusal = error(&program(body, bound));
+            assert!(
+                refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
+                "`{body}`, `{bound}`: {refusal}"
+            );
+        }
+    }
+}
+
+/// A run is read to the end of what its pattern names, past as many elements as a statement is rewritten times, and so is a value of constructors as deep. The neighbour is refused, and so is a claim beside two calls that each hold the other, whose parts lead back to themselves.
+#[test]
+fn a_long_value_is_read_to_its_last_part() {
+    let list = |claim: &str| {
+        let (names, items) = (0..40)
+            .map(|at| (format!("a{at}"), format!("g({at})")))
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Eq, prove}
+            def made(b: Bool, g: (Nat) -> Nat) -> List(Nat) => match b | true => [${items}] | false => [] end;
+            def f(b: Bool, g: (Nat) -> Nat) -> Nat =>
+                match made(b, g)
+                | [${names}, .._] => match b | true => let _: ${claim} = prove(); 1 | false => 0 end
+                | _ => 0
+                end;
+            /std/print("")
+            "#,
+            names = names.join(", "),
+            items = items.join(", "),
+            claim
+        )
+    };
+    let nested = |claim: &str| {
+        let around =
+            |inner: &str| (0..40).fold(inner.to_string(), |held, _| format!("over({held})"));
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq, prove}
+            induct Deep: Type | tip(n: Nat) | over(d: Deep) end
+            use /Deep/{over, tip}
+            def made(b: Bool, n: Nat) -> Deep => match b | true => ${value} | false => tip(0) end;
+            def f(b: Bool, n: Nat) -> Nat =>
+                match made(b, n)
+                | ${pattern} => match b | true => let _: ${claim} = prove(); 1 | false => 0 end
+                | _ => 0
+                end;
+            /std/print("")
+            "#,
+            value = around("tip(n)"),
+            pattern = around("tip(w)"),
+            claim
+        )
+    };
+    for (program, claim) in [
+        (list("Eq()(a39, g(39))"), "the last of the list"),
+        (nested("Eq()(w, n)"), "the innermost of the constructors"),
+    ] {
+        assert_eq!(typecheck(&program), Ok(()), "{claim}");
+    }
+
+    let round = "
+        use /std/{Nat, List, Eq, prove}
+        def f(h: (Nat) -> List(Nat), k: (Nat) -> List(Nat), a: Eq()(h(0), [0, ..h(1)]), b: Eq()(h(1), [0, ..h(0)]), c: Eq()(k(0), [0, ..k(1)]), d: Eq()(k(1), [0, ..k(0)]), e: Eq()(h(0), k(0))) -> Eq()(h(0), []) => prove();
+        /std/print(\"\")
+    ";
+    for (program, claim) in [
+        (list("Eq()(a39, g(38))"), "the last of the list"),
+        (
+            nested("Eq()(w, n + 1)"),
+            "the innermost of the constructors",
+        ),
+        (round.to_string(), "two calls that each hold the other"),
+    ] {
+        let refusal = error(&program);
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
+            "{claim}: {refusal}"
+        );
+    }
+}
+
 /// A part is read beside one that is a type and one that is a proof, which state nothing a bound is proved from: with a variable left to solve, and where its name was itself taken apart since. The neighbour is refused.
 #[test]
 fn a_part_is_read_beside_a_type_and_beside_a_proof() {

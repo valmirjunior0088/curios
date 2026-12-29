@@ -24,7 +24,7 @@
 //!
 //! **What the facts say of one another is asked last.** Where one fact's scrutinee stands in another, or in the bound, `fits(g(y))` beside `g(y)` at `some(x)`, the search reads two unrelated terms. Refused so, the bound is asked once more with each statement rewritten by the others' equations ([`rewritten`]), a fact's proof carried to what it is rewritten to and the bound's back from it. Both are carried inside the function, which is handed the arm's facts and nothing made of them.
 //!
-//! **Where one constructor built both sides of a fact, its parts are facts too** ([`Hypotheses::take_apart`]). Under `match wrap(n) | some(w)`, where `wrap(n)` computes to `some(n)`, the arm says that `w` is `n`: the match on the fact proves it, inside the function, or, where `w` was taken apart since and no variable is left to solve, the function that reads the part; and it is read and rewritten by as any other is. So two matches that name one value are read as naming one, and as naming the value, each fact taken apart as its arm says it and as the others rewrite it. They are asked with once the facts read so far have refused the bound as they stand, since a name put for its value is lost to a hypothesis written over the name; and before one long to compute is read to its end, which may take all there is to spend.
+//! **Where one constructor built both sides of a fact, its parts are facts too** ([`Hypotheses::take_apart`]), and so are the first element of each and what follows it, where the two are lists or runs of bytes that begin with one. Under `match wrap(n) | some(w)`, where `wrap(n)` computes to `some(n)`, the arm says that `w` is `n`: the match on the fact proves it, inside the function, or, where `w` was taken apart since and no variable is left to solve, the function that reads the part; and it is read and rewritten by as any other is. So two matches that name one value are read as naming one, and as naming the value, each fact taken apart as its arm says it and as the others rewrite it. They are asked with once the facts read so far have refused the bound as they stand, since a name put for its value is lost to a hypothesis written over the name; and before one long to compute is read to its end, which may take all there is to spend.
 //!
 //! **A fact with a condition that is asked under another is told a condition at a time** ([`Hypotheses::tell_conditions`]), once all of this has refused the bound, so what is proved without it is proved as it was. The search takes a conjunction apart where each half stands by itself, and in `match x != 0 | true => 10 / x > 1 | false => false end` the second does not, so nothing is read of the two. A fact every half of which does was read, and is told nothing of ([`leans`]); and of a bound that is no comparison the search read no fact at all, so each is looked at ([`Refusal::unread_hypotheses`]). A fact comes out as it did by one arm of each match it is ([`one_arm`]), so each condition on the way, and what the last arm answers, is a fact too, by those matches written out, each with its other arm refuted by the fact:
 //!
@@ -53,10 +53,11 @@
 use {
     super::{
         Again, Carried, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES, Refusal,
-        Stated, Statement, ToldConditions, Trivial, case_of, converted, elaborates, eliminate,
-        entail_part, equation_of, field_read, held_as, holds, judged, layout, leans, literal_of,
-        one_arm, qed, reduces_to_false, reflexivity_of, rewritten, said_of_indices, stands, stated,
-        statements, submit, trivially_inhabited, truth_value_of, unfoldings,
+        Stated, Statement, ToldConditions, Trivial, begun, case_of, converted, elaborates,
+        eliminate, entail_part, equation_of, field_read, held_as, holds, judged, layout, leans,
+        literal_of, one_arm, qed, reduces_to_false, reflexivity_of, rewritten, said_of_indices,
+        stands, stated, statements, submit, trivially_inhabited, truth_value_of, unfoldings,
+        written_arm,
     },
     crate::{
         Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children, is_prop,
@@ -65,10 +66,10 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Atom, Bound, Build, Entry, Exhaustion, Free, Global, Intrinsic, Probe, Proj, Subterm, Term,
-        Traverse, Variant, Visit,
+        Atom, Bound, Build, Entry, Exhaustion, Free, Global, Intrinsic, Probe, Proj, Sequence,
+        Subterm, Term, Traverse, Variant, Visit,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{Lowered, LoweredElements, LoweredPattern, LoweredSlot, Matrix, embed},
     curios_tracing::profile,
     std::{
         cell::RefCell,
@@ -1517,9 +1518,9 @@ impl<'f> Hypotheses<'f> {
         Ok(literal_of(structure, fields))
     }
 
-    /// Take apart each of `facts` whose two sides one constructor built ([`Stated::parts`]), once each: its parts, facts of their own, told to `equations` and numbered from `next`. A part whose type names another part is no equation where the two are of two types, two proofs are one value and make none worth stating, and one nothing proves is no fact.
+    /// Take apart each of `facts` whose two sides are built alike ([`Stated::parts`]), once each: its parts, facts of their own, told to `equations` and numbered from `next`. A part whose type names another part is no equation where the two are of two types, two proofs are one value and make none worth stating, and one nothing proves is no fact.
     ///
-    /// Each is one rewrite further from what the arm said, so a value built of itself is taken apart no more often than a statement is rewritten.
+    /// **Each keeps the rewrites its fact has left, and spends none by being taken.** A part is smaller than the values it is of, and no value goes on without end once it is computed, so only a rewrite can lead back to a value taken apart before: one built of itself through another fact is taken apart as often as it is rewritten to it. So a run is read to the end of what both sides write, however long.
     fn take_apart(
         &mut self,
         context: &mut Context,
@@ -1528,7 +1529,7 @@ impl<'f> Hypotheses<'f> {
         next: &mut usize,
     ) -> Result<Vec<Stated>, Error> {
         let mut taken = Vec::new();
-        for fact in facts.iter_mut().filter(|fact| !fact.apart && fact.left > 0) {
+        for fact in facts.iter_mut().filter(|fact| !fact.apart) {
             let parts = fact.parts(context)?;
             fact.apart = !parts.is_empty();
             for Part { place, name, part } in parts {
@@ -1554,7 +1555,7 @@ impl<'f> Hypotheses<'f> {
                     of: *next,
                     statement,
                     proof: Term::free_var(&binder),
-                    left: fact.left - 1,
+                    left: fact.left,
                     apart: false,
                 };
                 *next += 1;
@@ -2019,7 +2020,7 @@ fn solved_part(
 
 /// A proof of `statement`, that the parts at `place` of the values `fact` equates are one, by a congruence: the function that reads the part, of the two values. It asks no variable of either, so it serves a part whose name another match took apart since, and it serves none whose type the parts beside it decide, which such a function has no type for, nor one of a structure whose module keeps its fields.
 ///
-/// The function answers the part of the value the fact is of at every other constructor, which neither side was built by.
+/// The function answers the part of the value the fact is of at every other constructor, and for a run with no element, which neither side is.
 fn read_part(
     context: &mut Context,
     fact: &Stated,
@@ -2057,7 +2058,8 @@ fn read_part(
                 place,
             ))
         }
-        _ => unreachable!("a built value is a case, a structure's literal or a tuple"),
+        Subterm::Intrinsic(_) => read_run(context, &side, place, &value),
+        _ => unreachable!("a built value is a case, a structure's literal, a tuple or a run"),
     };
     let read = Lowered::func([(value, embed(&carrier))], read);
     // The fact goes from the value to the arm's case, and the statement from the arm's name to the part.
@@ -2065,6 +2067,33 @@ fn read_part(
     let congruence = Lowered::apply(super::global(equality.cong), [read, turned]);
 
     submit(context, &congruence, statement)
+}
+
+/// What `value`, a run that begins with an element as `side` does, holds at `place`, that element or what follows it: the match on it, which answers the part of `side` for a run with none.
+fn read_run(context: &mut Context, side: &Term, place: usize, value: &Free) -> Lowered {
+    let (sequence, parts) = begun(side).expect("a run taken apart begins with an element");
+    let part = context.fresh(None);
+    let (first, rest) = match place {
+        0 => (LoweredPattern::Binder, LoweredSlot::Wildcard),
+        _ => (LoweredPattern::WILDCARD, LoweredSlot::Binder),
+    };
+    let elements = LoweredElements::Open {
+        first: Box::new(first.into()),
+        then: Vec::new(),
+        rest,
+    };
+    let begins = match sequence {
+        Sequence::List(_) => LoweredPattern::List(elements),
+        Sequence::Bytes => LoweredPattern::Bytes(elements),
+    };
+
+    Lowered::matrix(Matrix {
+        head: Lowered::free_var(value),
+        arms: vec![
+            written_arm(begins, &[&part], Lowered::free_var(&part)),
+            written_arm(LoweredPattern::WILDCARD, &[], embed(&parts[place])),
+        ],
+    })
 }
 
 /// What `value`, of the case `side` is of, holds at `place`: the match on it, which answers the part of `side` at every other case. `None` where the part's type names one before it.

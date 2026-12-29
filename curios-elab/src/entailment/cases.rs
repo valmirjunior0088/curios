@@ -476,16 +476,21 @@ fn matching(head: Lowered, arms: impl IntoIterator<Item = (LoweredPattern, Lower
         head,
         arms: arms
             .into_iter()
-            .map(|(pattern, body)| Arm {
-                alternatives: vec![Row::new(
-                    pattern,
-                    Vec::new(),
-                    Scope::constant(Many(0), body),
-                    WrittenAt::default(),
-                )],
-            })
+            .map(|(pattern, body)| written_arm(pattern, &[], body))
             .collect(),
     })
+}
+
+/// `| pattern => body`, `binders` being what the pattern names, in the order it names them.
+pub fn written_arm(pattern: LoweredPattern, binders: &[&Free], body: Lowered) -> Arm {
+    Arm {
+        alternatives: vec![Row::new(
+            pattern,
+            Vec::new(),
+            Scope::close(Many(binders.len()), binders, body),
+            WrittenAt::default(),
+        )],
+    }
 }
 
 /// What `written` elaborates to where `claim` is made, by its author's own right to see what it names. One that is refused for anything but a case is no match its author could write there, and leaves nothing behind.
