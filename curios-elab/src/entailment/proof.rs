@@ -31,7 +31,7 @@ use {
     curios_common::recurse,
     curios_core::{Bound, Build, Free, Intrinsic, Probe, Subterm, Term},
     curios_num::{Integer, Natural},
-    curios_surface::{LinearSyntax, Lowered, SyntaxName, embed},
+    curios_surface::{Embed, LinearSyntax, Lowered, SyntaxName, embed},
     std::{
         collections::{HashMap, HashSet},
         convert::Infallible,
@@ -515,6 +515,7 @@ impl Case<'_> {
             }
             None => body,
         };
+        let mut embedded = Embed::default();
         let (binders, arguments): (Vec<_>, Vec<_>) = places
             .atoms
             .iter()
@@ -524,7 +525,8 @@ impl Case<'_> {
                 ((variable, type_), embed(&value))
             })
             .chain(hypotheses.into_iter().map(|(variable, stated, proof)| {
-                let proof = proof.map_core(|operand| embed(&self.respelling.write(operand)));
+                let proof =
+                    proof.map_core(|operand| embedded.embed(&self.respelling.write(operand)));
                 ((variable, stated), proof)
             }))
             .unzip();

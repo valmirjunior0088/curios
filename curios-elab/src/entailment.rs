@@ -86,7 +86,7 @@ use {
         Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Probe, Proj,
         Subterm, Term, Universes,
     },
-    curios_surface::{EqlSyntax, Lowered, SyntaxName, embed},
+    curios_surface::{Embed, EqlSyntax, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
 };
 
@@ -1746,7 +1746,9 @@ fn sought(
     let candidate = match written {
         // Each operand with the metavariables elaboration has solved substituted, and a recursive member's slot as its name: an operand as stated may still hold the metavariable an operator's witness resolved, and the proof writes its readings as the operands stated beside them where it names them (`Respelling`).
         Written::Proof(candidate) => {
-            candidate.map_core(|operand| embed(&zonk_solved_term_metas(context, operand)))
+            let mut embedded = Embed::default();
+
+            candidate.map_core(|operand| embedded.embed(&zonk_solved_term_metas(context, operand)))
         }
         Written::Unwritten => {
             let outcome = SearchOutcome::Unwritten;
