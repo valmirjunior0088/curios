@@ -936,9 +936,9 @@ fn a_closure_capturing_past_the_engine_s_fields_spills_its_environment() {
     assert_eq!(emits(&source), Ok(()));
 }
 
-/// Closures of a hundred and one arities, each called where it is not known, run, as those of ninety-nine do: an engine takes a hundred tables, and the arities past them share one.
+/// Closures of a hundred and one arities, each called where it is not known, run, as those of ninety-nine do: a module has a table for each arity, and an engine takes ten thousand.
 #[test]
-fn closures_of_more_arities_than_an_engine_has_tables_for_run() {
+fn closures_of_a_hundred_and_one_arities_run() {
     let calling = |arities: usize| {
         let calls = (1..=arities).map(|arity| {
             let arrow = repeated("Nat", arity, ", ");

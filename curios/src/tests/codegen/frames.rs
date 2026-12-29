@@ -409,10 +409,10 @@ fn arities(arities: usize) -> String {
     program(&recursions.collect::<String>(), &total)
 }
 
-/// A recursion through a closure calls it from a table of its arity natively and from another on the heap, so sixty arities are a hundred and twenty tables where an engine takes a hundred: the widest share one, and the program answers what its arithmetic gives on either side.
+/// A recursion through a closure calls it from a table of its arity natively and from another on the heap, so sixty arities are a hundred and twenty tables, beside one for a closure of no argument and one at the arity of the widest heap entry, and the program answers what its arithmetic gives on either side.
 #[test]
-fn closures_of_more_arities_than_an_engine_has_tables_for_answer_alike_on_the_heap() {
-    for (count, tables) in [(40, 82), (60, 100)] {
+fn closures_of_sixty_arities_answer_alike_on_the_heap() {
+    for (count, tables) in [(40, 82), (60, 122)] {
         let (heap, _) = modules(&arities(count));
         let (wasm, _) = curios_emit::into_wasm(&heap, heap.entry_suspension());
         let declared = wasm

@@ -1,6 +1,6 @@
 //! The limits the engines that run a module state, each once, and the count that holds a module to them.
 //!
-//! WebAssembly's validity bounds no count of what a module declares, and each engine refuses a module past limits of its own. They are stated by the JavaScript interface (its section on implementation limits), by V8 (`wasm-limits.h`), SpiderMonkey (`WasmConstants.h`) and JavaScriptCore (`WasmLimits.h`), and by Wasmtime's validator (`wasmparser`'s `limits.rs`). They differ in both directions, so a module one of them takes another may refuse.
+//! WebAssembly's validity bounds no count of what a module declares, and each engine refuses a module past limits of its own. They are stated by the JavaScript interface (its section on implementation limits), by V8 (`wasm-limits.h`), SpiderMonkey (`WasmConstants.h`) and JavaScriptCore (`WasmLimits.h`), and by Wasmtime, whose validator states its own (`wasmparser`'s `limits.rs`) and whose store states how many tables it takes (`DEFAULT_TABLE_LIMIT`). They differ in both directions, so a module one of them takes another may refuse.
 //!
 //! **Each limit is the smallest figure any of them states**, and every module is held to it, whatever engine it is bound for: one module runs on them all, and nothing asks which one will.
 //!
@@ -64,7 +64,7 @@ impl Envelope {
         locals: 50_000,
         code: 7_654_321,
         branches: 65_520,
-        tables: 100,
+        tables: 10_000,
         memories: 100,
         datas: 100_000,
         elems: 100_000,
