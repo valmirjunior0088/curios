@@ -2,7 +2,7 @@
 
 A recursion not shown to end owes a value of what it answers. The compiler searched for one, and read the loop's own branches only where the search found nothing. So a correct loop was refused though a branch of it shows a value. Its branches are read first since stage 1, and a value that decides a `Sort` the signature leaves to a caller is none since stage 2; what is left is a search whose time doubles. Nothing false is accepted, since the certifier types whatever value is found, and nobody is known to meet any of it.
 
-**Its next step is stage 3**, a delivery.
+**Its next step is its retirement**, its three stages having landed.
 
 ## The rule
 

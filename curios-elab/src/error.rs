@@ -1269,6 +1269,17 @@ macro_rules! parts {
                 $visit(Part::Site(&site.callee));
                 $visit(Part::Context(error));
             }
+            Self::SoughtValue {
+                member,
+                answer,
+                error,
+            } => {
+                if let CycleMember::Witness { name: _, type_ } = member {
+                    $visit(Part::Term(type_));
+                }
+                $visit(Part::Term(answer));
+                $visit(Part::Context(error));
+            }
             Self::BeingDeclared { member, error } => {
                 $visit(Part::Local(member));
                 $visit(Part::Context(error));
@@ -1356,6 +1367,7 @@ macro_rules! parts {
                 answer,
                 tying,
                 chosen: _,
+                stopped: _,
                 undescended: _,
             } => {
                 if let CycleMember::Witness { name: _, type_ } = member {
@@ -1999,6 +2011,8 @@ pub enum Error {
         chosen: bool,
         /// A value of it that would hold two of the sorts the declaration leaves to a caller one, where none leaves them as they are.
         tying: Option<Box<Reported>>,
+        /// After how many choices the search for one stopped, where it stopped short of its end.
+        stopped: Option<usize>,
         /// Why the recursion is not shown to end, where the check found why.
         undescended: Option<Box<Undescended>>,
     },
@@ -2684,6 +2698,13 @@ pub enum Error {
         value: Box<Reported>,
         error: Box<Error>,
     },
+    /// A budget spent looking for a value of what `member`, of a recursion not shown to end, answers: the report says what it was spent on, and that an arm would show one, which is read before anything is looked for.
+    SoughtValue {
+        member: CycleMember,
+        /// What the member answers past its parameters.
+        answer: Box<Reported>,
+        error: Box<Error>,
+    },
     /// A refusal that found no cases or fields of `member`, raised inside the item that declares it: the report says the member is being declared there, where it is its item's binder, named as the report names that binder, and nothing reads what it holds.
     BeingDeclared {
         member: Free,
@@ -2828,6 +2849,7 @@ variants!(Error {
     ReportRanOut,
     Instead,
     Resting,
+    SoughtValue,
     BeingDeclared,
     InScope,
     Batch,

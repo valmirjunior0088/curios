@@ -612,6 +612,170 @@ fn a_type_with_no_value_is_asked_once_however_many_paths_reach_it() {
     .for_no_value("/spin");
 }
 
+/// A type of which nothing is made is asked once under functions too: at each of sixty levels, two families each hold a function that answers the one below or the other, so asking it under every function would ask 2⁶⁰ times. A function handed a number brings nothing to make a value of that is not had outside it, so what has none there has none under it. The loop is accepted by the constructor beside them, and refused without that one.
+#[test]
+fn a_type_with_no_value_is_asked_once_under_every_function() {
+    let families = (1..=60)
+        .map(|level| {
+            ["T", "U"]
+                .map(|family| {
+                    fill!(
+                        "induct ${family}${level}: Type | a(f: (Nat) -> T${below}) | b(f: (Nat) -> U${below}) end\n",
+                        family,
+                        level,
+                        below = level - 1
+                    )
+                })
+                .concat()
+        })
+        .collect::<String>();
+
+    control(
+        &fill!(
+            "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct T0: Type { n: Nat, @ok: Holds(n < 0) }\nstruct U0: Type { n: Nat, @ok: Holds(n < 0) }\n${families}induct Top: Type | a(x: T60) | c() end\npub def spin(n: Nat) -> Top => spin(n);\n/std/print(\"spin\")\n",
+            families
+        ),
+        b"spin",
+    )
+    .refused(&[(" | c() end", " end")])
+    .for_no_value("/spin");
+}
+
+/// A function that brings what nothing outside it gives may answer what has no value outside: `Never` is had from the `never` a function is handed, though it was asked first where nothing gives one, and the function that is handed a number instead has none to answer.
+#[test]
+fn a_type_with_no_value_is_asked_again_under_a_function_that_brings_one() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        struct Never: Type { n: Nat, @ok: Holds(n < 0) }
+        induct Top: Type | first(never: Never) | then(f: (Never) -> Never) end
+        pub def spin(n: Nat) -> Top => spin(n);
+
+        /std/print("spin")
+        "#,
+        b"spin",
+    )
+    .refused(&[("f: (Never)", "f: (Nat)")])
+    .for_no_value("/spin");
+}
+
+/// The fields of a parameter are walked once at each type they have: `r` holds two records of the level below at each of sixty levels, and no `A` in any of them, before `a` is reached.
+#[test]
+fn what_a_parameter_holds_is_walked_once_at_each_type() {
+    let records = (1..=60)
+        .map(|level| {
+            fill!(
+                "struct R${level}: Type { left: R${below}, right: R${below} }\n",
+                level,
+                below = level - 1
+            )
+        })
+        .collect::<String>();
+
+    control(
+        &fill!(
+            "use /std/{Nat}\nstruct R0: Type { size: Nat }\n${records}pub def spin(@A: Type, a: A, r: R60, n: Nat) -> A => spin(a, r, n);\n/std/print(\"spin\")\n",
+            records
+        ),
+        b"spin",
+    )
+    .refused(&[("a: A, ", ""), ("spin(a, r", "spin(@A, r")])
+    .for_no_value("/spin");
+}
+
+/// The scope is asked for a value of a type on the way to one, so that `g(f(a))` is had where a proof `p` is about it and nothing else goes with `p`. Without the proof nothing does.
+#[test]
+fn a_value_made_of_another_of_its_type_is_tried() {
+    for (parameters, handed, proved) in [
+        ("a: A, f: (A) -> A, g: (A) -> A, ", "a, f, g, ", "g(f(a))"),
+        ("a: A, f: (A) -> A, g: (A) -> A, ", "a, f, g, ", "f(g(a))"),
+        ("f: (A) -> A, a: A, g: (A) -> A, ", "f, a, g, ", "f(g(a))"),
+        ("g: (A) -> A, f: (A) -> A, a: A, ", "g, f, a, ", "f(a)"),
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+
+                pub def spin(@A: Type, @P: (A) -> Type, ${parameters}p: P(${proved}), n: Nat) -> {x: A, P(x)} =>
+                    spin(@A, @P, ${handed}p, n + 1);
+
+                /std/print("proved")
+                "#,
+                parameters,
+                proved,
+                handed
+            ),
+            b"proved",
+        )
+        .refused(&[(&fill!("p: P(${proved}), n: Nat", proved), "p: Nat, n: Nat")])
+        .for_no_value("/spin");
+    }
+}
+
+/// A function that hands a parameter is built without a value of the parameter's type being looked for: `0` is the first number a search builds a `Ripe` of, whose proof counts down from a hundred million, and no number of its search meets `Six`.
+#[test]
+fn no_value_is_looked_for_of_what_a_function_is_handed() {
+    for (handed, answered, given) in [
+        ("Ripe", "Nat", ""),
+        (
+            "Six",
+            "Between(low, high)",
+            "p: Nat, q: Nat, r: Nat, s: Nat, t: Nat, low: Nat, high: Nat, @order: Holds(low <= high), ",
+        ),
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{Holds}
+
+                def down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => down(k) end;
+                pub struct Ripe: pub Type { n: Nat, @ok: Holds(down(100000000 - n) == 0) }
+                pub struct Six: pub Type { a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, g: Nat, @ok: Holds(a + b + c + d + e + g == 1) }
+                pub struct Between(low: Nat, high: Nat): pub Type { at: Nat, @above: Holds(low <= at), @below: Holds(at <= high) }
+                pub def serve(${given}n: Nat) -> (${handed}) -> ${answered} => serve(${passed}n + 1);
+
+                /std/print("serve")
+                "#,
+                given,
+                handed,
+                answered,
+                passed = match given {
+                    "" => "",
+                    _ => "p, q, r, s, t, low, high, @order, ",
+                }
+            ),
+            b"serve",
+        );
+    }
+}
+
+/// The scope is asked for a value of a type on the way to one a stated number of times: forty functions from `A` to `A` and no `A` are refused, told that the search stopped, where trying them in every order would try more than any budget allows. One is had with an `a: A` beside them, and from a function that is handed one of them.
+#[test]
+fn the_scope_is_asked_so_many_times_on_the_way_to_a_value() {
+    let functions = (0..40)
+        .map(|at| fill!("f${at}: (A) -> A, ", at))
+        .collect::<String>();
+    let handed = (0..40).map(|at| fill!("f${at}, ", at)).collect::<String>();
+    let source = |parameter: &str, name: &str| {
+        fill!(
+            "use /std/{Nat}\npub def spin(@A: Type, ${parameter}${functions}n: Nat) -> A => spin(@A, ${name}${handed}n);\n/std/print(\"spin\")\n",
+            parameter,
+            name,
+            functions,
+            handed
+        )
+    };
+
+    control(&source("a: A, ", "a, "), b"spin")
+        .refused(&[("a: A, ", ""), ("@A, a, ", "@A, ")])
+        .for_no_value("/spin");
+    control(&source("g: ((A) -> A) -> A, ", "g, "), b"spin");
+}
+
 /// What a type lacks while another is being built it may have past it: `X` holds an `A`, so it has no value inside the first constructor of `A`, and has one where `A` is built by its second. A loop answering both is accepted, and refused where that second constructor asks for an `X`.
 #[test]
 fn a_type_with_no_value_inside_another_is_asked_again_past_it() {
@@ -683,6 +847,52 @@ fn a_search_that_chooses_again_stops_short_of_every_choice() {
         "Holds(a + b + c + d + e + g + 1 < a)",
     )])
     .for_no_value("/f");
+}
+
+/// A search that stopped at the choices it may make says so, and one that came to its end does not.
+#[test]
+fn a_search_that_stopped_is_told_as_one_that_did() {
+    let six = "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Six: Type { a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, g: Nat, @ok: Holds(a + b + c + d + e + g + 1 < a) }\npub def f(p: Nat, q: Nat, r: Nat, s: Nat, t: Nat, n: Nat) -> Six => f(p, q, r, s, t, n + 1);\n/std/print(\"six\")\n";
+    let stopped = "│  the search for one stopped after 1024 choices, short of its end\n";
+
+    let report = error(six);
+    assert!(
+        report.starts_with("no value\n│  `f` is not shown to end\n│  no value was found of the type it answers: `Six`\n") && report.contains(stopped),
+        "{report}"
+    );
+    let report = error(
+        &six.replace("p: Nat, q: Nat, r: Nat, s: Nat, t: Nat, ", "")
+            .replace("p, q, r, s, t, ", ""),
+    );
+    assert!(
+        report.starts_with("no value\n") && !report.contains(stopped),
+        "{report}"
+    );
+}
+
+/// A budget spent looking for a value is told with the recursion it was looked for, and that an arm would show one: `wait` answers a `Ripe` in no arm, and the proof that `0` is one counts down from four thousand, which the default budget computes and a smaller does not.
+#[test]
+fn a_budget_spent_on_the_search_is_told_with_what_it_was_for() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        def down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => down(k) end;
+        struct Ripe: Type { n: Nat, @ok: Holds(down(4000 - n) == 0) }
+        pub def wait(n: Nat) -> Ripe => wait(n + 1);
+
+        /std/print("ripe")
+        "#;
+    control(source, b"ripe");
+
+    let report = typecheck_within(20_000, source).expect_err("the proof is past that budget");
+    assert!(
+        report.starts_with("budget spent\n")
+            && report.contains(
+                "│  looking for a value of what `wait` answers, `Ripe`\n│  a recursion not shown to end must answer a type that has a value\n│  an arm that answers one, resting on no guard, would show it\n"
+            ),
+        "{report}"
+    );
 }
 
 // What an arm of a loop answers is a value, one no search builds among them: `Positive { n = 7 }`, whose bound `0` does not meet, and a list of two. Each is refused with that arm taken out. An answer that holds only under its arm's guard is no value, `n` as a `Positive` where `0 < n`, and neither is one that names the loop.

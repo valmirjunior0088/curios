@@ -258,6 +258,12 @@ fn spent_on_said(said: &mut Said, matched: Option<&Reported>, spelling: &Rc<Spel
     said.stating("move what does not need that test above it");
 }
 
+/// What a recursion not shown to end owes, said wherever no value was found for one.
+const MUST_HAVE_A_VALUE: &str = "a recursion not shown to end must answer a type that has a value";
+
+/// What gives such a recursion a value, said beside it.
+const AN_ARM_WOULD_SHOW_IT: &str = "an arm that answers one, resting on no guard, would show it";
+
 /// What a report says where its budget was spent before each of its questions had an answer.
 const REPORT_RAN_OUT: &str = "this report ran out of its budget, and may leave something out";
 
@@ -1540,6 +1546,7 @@ impl Displayed<'_> {
                 answer,
                 tying,
                 chosen,
+                stopped,
                 undescended,
             } => {
                 let answer = Code(answer.spelled(spelling)).to_string();
@@ -1561,17 +1568,20 @@ impl Displayed<'_> {
                         "no value was found of the type it answers: {answer}"
                     )),
                 }
+                if let Some(choices) = stopped {
+                    f.stating(format_args!(
+                        "the search for one stopped after {choices} choices, short of its end"
+                    ));
+                }
                 if let Some(undescended) = undescended {
                     undescended_stated(f, undescended);
                 }
-                f.stating("a recursion not shown to end must answer a type that has a value");
+                f.stating(MUST_HAVE_A_VALUE);
                 match &tying {
                     Some(value) => f.stating(format_args!(
                         "an arm that answers {value} would show it, and make them one"
                     )),
-                    None => {
-                        f.stating("an arm that answers one, resting on no guard, would show it")
-                    }
+                    None => f.stating(AN_ARM_WOULD_SHOW_IT),
                 }
                 if *chosen {
                     f.stating("so would a parameter of that type");
@@ -3845,6 +3855,20 @@ impl Displayed<'_> {
             Error::ReportRanOut { error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
                 f.stating(REPORT_RAN_OUT);
+            }
+            Error::SoughtValue {
+                member,
+                answer,
+                error,
+            } => {
+                Displayed(error, Rc::clone(spelling), anchors).say(f);
+                f.stating(format_args!(
+                    "looking for a value of what {} answers, {}",
+                    member.spelled(spelling),
+                    Code(answer.spelled(spelling))
+                ));
+                f.stating(MUST_HAVE_A_VALUE);
+                f.stating(AN_ARM_WOULD_SHOW_IT);
             }
             Error::BeingDeclared { member, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);

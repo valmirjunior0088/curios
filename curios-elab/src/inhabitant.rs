@@ -23,13 +23,16 @@ use {
     curios_surface::embed,
     curios_tracing::profile,
     std::{
-        collections::{BTreeSet, HashMap},
+        collections::{BTreeSet, HashMap, HashSet},
         mem,
     },
 };
 
 /// How often one search chooses an entry again. A proof that rests on several entries is asked at every choice of them together, `n^k` for `k` entries of `n` values each, so a type that has no value would otherwise spend the declaration's budget before it was refused.
 const CHOSEN_AGAIN: usize = 1024;
+
+/// How often one search asks the scope for a value of a type on the way to one. `f(g(a))` is had so, and is what a proof about it needs; `k` functions from a type to itself and nothing at it would be tried in every order, `k!` of them.
+const ASKED_AGAIN: usize = 256;
 
 /// How a member is asked for a value.
 #[derive(Debug, Clone, Copy)]
@@ -65,8 +68,8 @@ pub enum ValueFrom {
 pub enum Sighted {
     /// A function literal over the carriers of effects the value rests on, elaborated, holding no hole, and naming each other member it rests on.
     Value(Term),
-    /// None was found.
-    Nothing,
+    /// None was found, and after how many choices the search stopped, where it stopped short of its end.
+    Nothing { stopped: Option<usize> },
 }
 
 /// The inhabitant of a member at `type_` of body `body`, as `asking` has it looked for. It names none of `barred`, the member's own local and those of the members with no value it may rest on.
@@ -91,6 +94,8 @@ pub fn inhabitant(
         barren: HashMap::new(),
         kept_out: BTreeSet::new(),
         chosen_again: 0,
+        asked_again: 0,
+        stopped: false,
         unmet: Vec::new(),
     };
     // The carriers the search assumes are the literal's own to bind, so none is in scope past it.
@@ -108,7 +113,11 @@ pub fn inhabitant(
 
     Ok(match found {
         Some(value) => Sighted::Value(value),
-        None => Sighted::Nothing,
+        None => Sighted::Nothing {
+            stopped: search
+                .stopped
+                .then_some(search.chosen_again + search.asked_again),
+        },
     })
 }
 
@@ -127,6 +136,15 @@ pub fn kept_where_found<T>(
     found
 }
 
+/// What a search is within, as [`Search::entered`] holds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Within {
+    /// A family or a structure, being built at an instance.
+    Former(Global),
+    /// The scope, being asked for a value of a type.
+    Scope,
+}
+
 struct Search<'b> {
     asking: ValueAsked,
     /// What the declaration made of the sorts it writes before a value was looked for ([`Search::keeps_the_signature`]).
@@ -139,18 +157,22 @@ struct Search<'b> {
     defined: Vec<(Free, Term, Term)>,
     /// Each carrier of an effect a value rests on, as the local standing for it at its type.
     carriers: Vec<(Plicity, Free, Term)>,
-    /// The families and structures being built, each by its name and the instance asked, entered where none of them keeps it out ([`kept_out_by`]).
-    entered: Vec<(Global, Term)>,
+    /// The families and structures being built, each at the instance asked, and the types the scope is being asked a value of: each entered where none of them keeps it out ([`Search::entering`]).
+    entered: Vec<(Within, Term)>,
     /// The parameters being applied, each set aside while its arguments are built.
     applying: Vec<Free>,
     /// The value made of each type asked so far, those that name a parameter since left dropped as it is.
     made: HashMap<Term, Term>,
-    /// Each type asked so far of which none is made, by the places in `entered` that rests on ([`Search::kept_out`]): dropped as one of them is left, and set aside while the scope is another.
+    /// Each type asked so far of which none is made, by the places in `entered` that rests on ([`Search::kept_out`]): dropped as one of them is left, and set aside while the scope gives what it did not, or gives less.
     barren: HashMap<Term, BTreeSet<usize>>,
     /// The places in `entered` of those that kept a former from being entered, in what is being made.
     kept_out: BTreeSet<usize>,
     /// How often an entry was chosen again, [`CHOSEN_AGAIN`] at most.
     chosen_again: usize,
+    /// How often the scope was asked for a value of a type on the way to one, [`ASKED_AGAIN`] at most.
+    asked_again: usize,
+    /// Whether either count kept something from being tried.
+    stopped: bool,
     /// What the arms being read bind and no value stands for, each a name an answer may not hold.
     unmet: Vec<Free>,
 }
@@ -519,7 +541,14 @@ impl Search<'_> {
                 return Ok(Some(made));
             }
 
-            self.given(context, type_, 0)
+            self.first_given(context, type_)
+        })
+    }
+
+    /// The first value of `type_` the scope gives.
+    fn first_given(&mut self, context: &mut Context, type_: &Term) -> Result<Option<Term>, Error> {
+        self.entering(Within::Scope, type_, |search| {
+            search.given(context, type_, 0)
         })
     }
 
@@ -585,46 +614,42 @@ impl Search<'_> {
     /// A value of `type_`, reduced, built from its formers.
     fn built(&mut self, context: &mut Context, type_: &Term) -> Result<Option<Term>, Error> {
         match &**type_ {
-            Subterm::Intrinsic(carrier) => {
-                let literal = match carrier {
-                    Intrinsic::BoolType => Intrinsic::Bool(false),
-                    Intrinsic::NatType => Intrinsic::Nat(Nat::new(0usize)),
-                    Intrinsic::ByteType => Intrinsic::Byte(0),
-                    Intrinsic::IntType => Intrinsic::Int(0.into()),
-                    Intrinsic::FltType => Intrinsic::Flt(Floating::zero(false)),
-                    Intrinsic::BytesType => Intrinsic::Bytes(Binary::empty()),
-                    Intrinsic::ListType(element) => Intrinsic::List {
-                        element: element.clone(),
-                        items: Vec::new().into(),
-                    },
-                    Intrinsic::IoType(_)
-                    | Intrinsic::BoxType(_)
-                    | Intrinsic::LatchType
-                    | Intrinsic::HandleType => return Ok(Some(self.carrier(context, type_))),
-                    // An operation standing unreduced, a type among them, is no former.
-                    _ => return Ok(None),
-                };
-
-                Ok(Some(Term::intrinsic(literal)))
-            }
+            Subterm::Intrinsic(
+                Intrinsic::IoType(_)
+                | Intrinsic::BoxType(_)
+                | Intrinsic::LatchType
+                | Intrinsic::HandleType,
+            ) => Ok(Some(self.carrier(context, type_))),
+            Subterm::Intrinsic(_) => Ok(first_literal(type_)),
             // `{}` is data, so a value of `Type` alone: one at a sort the declaration leaves to its caller has none at `Prop`.
             Subterm::Sort(sort) if matches!(sort.quality, Quality::Type) => {
                 Ok(Some(Term::tuple_type_unit()))
             }
             Subterm::FuncType(FuncType { telescope }) => {
-                self.function(context, telescope, |search, context, _, answer| {
+                let barren = match self.brings_nothing(context, telescope) {
+                    true => None,
+                    false => Some(mem::take(&mut self.barren)),
+                };
+                let built = self.function(context, telescope, |search, context, _, answer| {
                     search.value(context, answer)
-                })
+                });
+                if let Some(barren) = barren {
+                    self.barren = barren;
+                }
+
+                built
             }
             Subterm::TupleType(TupleType { telescope }) => {
                 Ok(self.entries(context, telescope, None)?.map(Term::tuple))
             }
-            Subterm::InductType(family) => self.entering(family.name, type_, |search| {
-                search.constructed(context, family)
-            }),
+            Subterm::InductType(family) => {
+                self.entering(Within::Former(family.name), type_, |search| {
+                    search.constructed(context, family)
+                })
+            }
             Subterm::StructType(record) => {
                 let fields = fields_of(context, record)?;
-                let built = self.entering(record.name, type_, |search| {
+                let built = self.entering(Within::Former(record.name), type_, |search| {
                     search.entries(context, &fields, None)
                 })?;
 
@@ -641,6 +666,25 @@ impl Search<'_> {
         }
     }
 
+    /// Whether a function over `telescope` hands nothing a value could be made of that is not had outside it: each parameter stands at a type that has a literal, or that a value was made of already, or that a parameter in scope stands at. Under such a function a type that names none of its parameters has a value only where it has one outside, that value standing for the parameter in it: so what has none stays without one under the next, and a type that holds functions at each of sixty levels is asked once at each.
+    ///
+    /// Nothing is looked for to tell. A value of a parameter's type may cost what the budget holds, and no value of the function needs one.
+    fn brings_nothing(&self, context: &mut Context, telescope: &Telescope<Term>) -> bool {
+        let mut nothing = true;
+        let mut cursor = telescope.cursor();
+        while let Some(Entry { domain, .. }) = cursor.entry() {
+            nothing &= first_literal(&domain).is_some()
+                || self.made.contains_key(&domain)
+                || self
+                    .opened
+                    .iter()
+                    .any(|(_, name, own)| *own == domain && !self.applying.contains(name));
+            cursor.advance_fresh(|hint| context.fresh(hint));
+        }
+
+        nothing
+    }
+
     /// A lambda over `telescope`, its parameters given while `build` builds what it answers, handed those and the type.
     fn function(
         &mut self,
@@ -649,7 +693,6 @@ impl Search<'_> {
         build: impl FnOnce(&mut Self, &mut Context, &[&Term], &Term) -> Result<Option<Term>, Error>,
     ) -> Result<Option<Term>, Error> {
         let around = self.opened.len();
-        let barren = mem::take(&mut self.barren);
         let carriers = self.carriers.len();
         let answered = context.with_frame(|context| {
             let mut cursor = telescope.cursor();
@@ -667,17 +710,14 @@ impl Search<'_> {
 
             Ok::<_, Error>(value.map(|value| zonk_solved_term_metas(context, &value)))
         });
-        self.barren = barren;
         // A carrier is closed over the parameters it was met under, so it stands past them.
-        for (_, name, type_) in &self.carriers[carriers..] {
-            context.assume(name, type_);
-        }
+        self.outlive(context, carriers);
         let parameters = self.opened.split_off(around);
-        self.made.retain(|_, made| {
-            !parameters
-                .iter()
-                .any(|(_, binder, _)| made.mentions_free(binder))
-        });
+        let names = parameters
+            .iter()
+            .map(|(_, binder, _)| *binder)
+            .collect::<Vec<_>>();
+        self.forget(&names);
 
         Ok(answered?.map(|value| Term::func_marked(parameters, value)))
     }
@@ -712,20 +752,35 @@ impl Search<'_> {
         value
     }
 
-    /// Build within `former` at `instance`, where it may be entered.
+    /// What `find` finds within `within` at `instance`, where it may be entered: a former where none being built keeps it out ([`kept_out_by`]), and the scope but where it is being asked for a value of that type already, and was so [`ASKED_AGAIN`] times.
     fn entering<T>(
         &mut self,
-        former: Global,
+        within: Within,
         instance: &Term,
-        within: impl FnOnce(&mut Self) -> Result<Option<T>, Error>,
+        find: impl FnOnce(&mut Self) -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
-        if let Some(place) = kept_out_by(&self.entered, former, instance) {
+        let keeps_out = match within {
+            Within::Former(_) => kept_out_by(&self.entered, within, instance),
+            Within::Scope => {
+                let on_the_way = self
+                    .entered
+                    .iter()
+                    .position(|(outer, asked)| *outer == within && asked == instance);
+                let spent = self.asked_again == ASKED_AGAIN;
+                if on_the_way.is_some() {
+                    self.stopped |= spent;
+                    self.asked_again += usize::from(!spent);
+                }
+                on_the_way.filter(|_| spent)
+            }
+        };
+        if let Some(place) = keeps_out {
             self.kept_out.insert(place);
             return Ok(None);
         }
         let place = self.entered.len();
-        self.entered.push((former, instance.clone()));
-        let built = within(self);
+        self.entered.push((within, instance.clone()));
+        let built = find(self);
         self.entered.pop();
         self.barren.retain(|_, rests_on| !rests_on.contains(&place));
 
@@ -883,6 +938,7 @@ impl Search<'_> {
         loop {
             if chosen {
                 if self.chosen_again == CHOSEN_AGAIN {
+                    self.stopped = true;
                     return Ok(Filled::Short(rests_on));
                 }
                 self.chosen_again += 1;
@@ -899,7 +955,8 @@ impl Search<'_> {
                     (_, Some(tried)) => {
                         let value = match solved || (proof && tried > 0) {
                             true => None,
-                            false => self.given(context, &domain, tried)?,
+                            false if tried > 0 => self.given(context, &domain, tried)?,
+                            false => self.first_given(context, &domain)?,
                         };
                         out = value.is_none();
                         value
@@ -964,6 +1021,8 @@ impl Search<'_> {
             let mut reached = Reached {
                 root: name,
                 opened: Vec::new(),
+                walked: HashSet::new(),
+                kept_out: false,
                 path: Vec::new(),
                 past,
                 stuck: false,
@@ -988,6 +1047,10 @@ impl Search<'_> {
     ) -> Result<Option<Term>, Error> {
         recurse(|| {
             step(context, own)?;
+            let once = reached.walks_once(type_);
+            if once && reached.walked.contains(own) {
+                return Ok(None);
+            }
             let itself = kept_where_found(context, |context| {
                 let found = self.fitting(
                     context,
@@ -1004,56 +1067,76 @@ impl Search<'_> {
                 return Ok(itself);
             }
 
-            let own = reduce_with(context, own)?;
-            match &*own {
-                Subterm::StructType(record)
-                    if kept_out_by(&reached.opened, record.name, &own).is_none() =>
-                {
-                    let fields = fields_of(context, record)?;
-                    reached.opened.push((record.name, own.clone()));
-                    let found = self.within(context, reached, &fields, type_, |index| {
-                        (
-                            Step::Field(record.name, index),
-                            Term::proj_struct(part.clone(), record.name, index),
-                        )
-                    });
-                    reached.opened.pop();
-
-                    found
-                }
-                Subterm::TupleType(TupleType { telescope }) => {
-                    self.within(context, reached, telescope, type_, |index| {
-                        (Step::Component(index), Term::proj(part.clone(), index))
-                    })
-                }
-                Subterm::FuncType(FuncType { telescope }) => {
-                    let around = mem::take(&mut reached.stuck);
-                    let (holes, _) = holes(context, telescope);
-                    let mut found =
-                        self.applied(context, reached, &part, telescope, holes, type_)?;
-                    if found.is_none() && reached.stuck {
-                        reached.stuck = false;
-                        found = kept_where_found(context, |context| {
-                            let root = reached.root;
-                            let arguments = self
-                                .beside(root, |search| search.entries(context, telescope, None))?;
-                            let Some(arguments) = arguments else {
-                                return Ok(None);
-                            };
-
-                            self.applied(context, reached, &part, telescope, arguments, type_)
-                        })?;
-                    }
-                    reached.stuck |= around;
-
-                    Ok(found)
-                }
-                _ => {
-                    reached.stuck |= stuck_on_a_hole(&own);
-                    Ok(None)
-                }
+            let around = mem::take(&mut reached.kept_out);
+            let found = self.within_part(context, reached, &part, own, type_)?;
+            if once && found.is_none() && !reached.kept_out {
+                reached.walked.insert(own.clone());
             }
+            reached.kept_out |= around;
+
+            Ok(found)
         })
+    }
+
+    /// [`Search::part`] of what `part`, at `own`, holds or answers.
+    fn within_part(
+        &mut self,
+        context: &mut Context,
+        reached: &mut Reached,
+        part: &Term,
+        own: &Term,
+        type_: &Term,
+    ) -> Result<Option<Term>, Error> {
+        let own = reduce_with(context, own)?;
+        match &*own {
+            Subterm::StructType(record) => {
+                if kept_out_by(&reached.opened, record.name, &own).is_some() {
+                    reached.kept_out = true;
+                    return Ok(None);
+                }
+                let fields = fields_of(context, record)?;
+                reached.opened.push((record.name, own.clone()));
+                let found = self.within(context, reached, &fields, type_, |index| {
+                    (
+                        Step::Field(record.name, index),
+                        Term::proj_struct(part.clone(), record.name, index),
+                    )
+                });
+                reached.opened.pop();
+
+                found
+            }
+            Subterm::TupleType(TupleType { telescope }) => {
+                self.within(context, reached, telescope, type_, |index| {
+                    (Step::Component(index), Term::proj(part.clone(), index))
+                })
+            }
+            Subterm::FuncType(FuncType { telescope }) => {
+                let around = mem::take(&mut reached.stuck);
+                let (holes, _) = holes(context, telescope);
+                let mut found = self.applied(context, reached, part, telescope, holes, type_)?;
+                if found.is_none() && reached.stuck {
+                    reached.stuck = false;
+                    found = kept_where_found(context, |context| {
+                        let root = reached.root;
+                        let arguments =
+                            self.beside(root, |search| search.entries(context, telescope, None))?;
+                        let Some(arguments) = arguments else {
+                            return Ok(None);
+                        };
+
+                        self.applied(context, reached, part, telescope, arguments, type_)
+                    })?;
+                }
+                reached.stuck |= around;
+
+                Ok(found)
+            }
+            _ => {
+                reached.stuck |= stuck_on_a_hole(&own);
+                Ok(None)
+            }
+        }
     }
 
     /// [`Search::part`] of `part`, a function over `telescope`, applied to `arguments`, at what it answers of them.
@@ -1151,6 +1234,10 @@ struct Reached {
     root: Free,
     /// The structures opened on the way, as [`Search::entered`] holds those being built.
     opened: Vec<(Global, Term)>,
+    /// The types walked to their end, each of which gave nothing ([`Reached::walks_once`]).
+    walked: HashSet<Term>,
+    /// Whether a structure was not opened in what is being walked, one of `opened` keeping it out, so that a walk of it elsewhere may give what this one did not.
+    kept_out: bool,
     /// The steps from the parameter to the part.
     path: Vec<Step>,
     /// How many values are still to be passed over.
@@ -1160,6 +1247,16 @@ struct Reached {
 }
 
 impl Reached {
+    /// Whether what a part gives of `type_` is told by the part's type alone, so that a type that gave nothing is not walked again, and a parameter whose fields double at each of sixty levels is walked once a level. It is not where values are being passed over, nor of a part of what a function answers, its type naming what the function is applied to, nor where `type_` names the parameter, one part of which may stand at another's type and not the next's.
+    fn walks_once(&self, type_: &Term) -> bool {
+        self.past == 0
+            && !self
+                .path
+                .iter()
+                .any(|step| matches!(step, Step::Applied(..)))
+            && !type_.mentions_free(&self.root)
+    }
+
     /// Whether the value met here is the one asked for, and no longer one to pass over.
     fn asked(&mut self) -> bool {
         match self.past {
@@ -1204,6 +1301,29 @@ fn payload_of(
         })
         .expect("a family a type names is declared")
         .map_err(Error::from)
+}
+
+/// The first literal of `type_`, where it is a type that has literals.
+fn first_literal(type_: &Term) -> Option<Term> {
+    let Subterm::Intrinsic(type_) = &**type_ else {
+        return None;
+    };
+    let literal = match type_ {
+        Intrinsic::BoolType => Intrinsic::Bool(false),
+        Intrinsic::NatType => Intrinsic::Nat(Nat::new(0usize)),
+        Intrinsic::ByteType => Intrinsic::Byte(0),
+        Intrinsic::IntType => Intrinsic::Int(0.into()),
+        Intrinsic::FltType => Intrinsic::Flt(Floating::zero(false)),
+        Intrinsic::BytesType => Intrinsic::Bytes(Binary::empty()),
+        Intrinsic::ListType(element) => Intrinsic::List {
+            element: element.clone(),
+            items: Vec::new().into(),
+        },
+        // An effect's carrier has none, and an operation standing unreduced, a type among them, is no former.
+        _ => return None,
+    };
+
+    Some(Term::intrinsic(literal))
 }
 
 /// What follows a `!`, where `call` is what one is elaborated as: the function that `/std/ops/Monad`'s `bind` is handed last.
@@ -1295,7 +1415,7 @@ fn spent_comparing(error: ReduceError, one: &Term, another: &Term) -> Error {
 }
 
 /// The place among the `entered` ones of the one that keeps `former` from being entered at `instance` inside them, and `None` where it may be: anywhere where none of them is it, and otherwise at a proper part of the instance it was last entered at, so each former's instances shrink along a path of the search and the search ends. Met again at the same instance it is data that never ends, which has no value.
-fn kept_out_by(entered: &[(Global, Term)], former: Global, instance: &Term) -> Option<usize> {
+fn kept_out_by<F: PartialEq>(entered: &[(F, Term)], former: F, instance: &Term) -> Option<usize> {
     let place = entered.iter().rposition(|(name, _)| *name == former)?;
     let (_, outer) = &entered[place];
 

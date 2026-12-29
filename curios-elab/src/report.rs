@@ -23,10 +23,10 @@ use {
     curios_analysis::{By, Undescended},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Apply, Bound, Build, Cases, Enter, Entry, Field, Free, Func, FuncType, Global,
-        HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
-        ReduceError, Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant, Visit,
-        instantiate_universes,
+        Advance, Apply, Bound, Build, Cases, Enter, Entry, Exhaustion, Field, Free, Func, FuncType,
+        Global, HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj,
+        Quality, ReduceError, Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant,
+        Visit, instantiate_universes,
     },
     curios_surface::{
         InModule, Lowered, Method, Node, Spelling, Transient, carrier_former, embed,
@@ -1317,18 +1317,10 @@ pub fn no_value(
     member: &Global,
     type_: &Term,
     tying: Option<&Term>,
+    stopped: Option<usize>,
     undescended: Option<Undescended>,
 ) -> Error {
-    let mut parameters = Vec::new();
-    let mut answer = type_.clone();
-    while let Subterm::FuncType(FuncType { telescope }) = &*answer {
-        let mut cursor = telescope.cursor();
-        while cursor.entry().is_some() {
-            parameters.push(cursor.advance_fresh(|hint| context.fresh(hint)));
-        }
-        let past = cursor.body().expect("a cursor past every entry");
-        answer = past;
-    }
+    let (parameters, answer) = past_parameters(context, type_);
     let tying = tying.and_then(|inhabitant| value_stated(inhabitant, &parameters));
 
     Error::NoValue {
@@ -1338,7 +1330,22 @@ pub fn no_value(
             .any(|parameter| answer.mentions_free(parameter)),
         answer: Box::new(answer.into()),
         tying: tying.map(|value| Box::new(value.into())),
+        stopped,
         undescended: undescended.map(Box::new),
+    }
+}
+
+/// `error`, met while a value was looked for of what `member` at `type_` answers, told with what the budget was spent on where it is a budget's ([`Error::SoughtValue`]).
+pub fn sought_value(context: &mut Context, member: &Global, type_: &Term, error: Error) -> Error {
+    if !error.is_exhausted() {
+        return error;
+    }
+    let (_, answer) = past_parameters(context, type_);
+
+    Error::SoughtValue {
+        member: member_named(context, member),
+        answer: Box::new(answer.into()),
+        error: Box::new(error),
     }
 }
 
@@ -1361,6 +1368,22 @@ fn value_stated(inhabitant: &Term, parameters: &[Free]) -> Option<Term> {
     }
 
     Some(value)
+}
+
+/// The parameters of a member at `type_`, and what it answers past them.
+fn past_parameters(context: &mut Context, type_: &Term) -> (Vec<Free>, Term) {
+    let mut parameters = Vec::new();
+    let mut answer = type_.clone();
+    while let Subterm::FuncType(FuncType { telescope }) = &*answer {
+        let mut cursor = telescope.cursor();
+        while cursor.entry().is_some() {
+            parameters.push(cursor.advance_fresh(|hint| context.fresh(hint)));
+        }
+        let past = cursor.body().expect("a cursor past every entry");
+        answer = past;
+    }
+
+    (parameters, answer)
 }
 
 /// `beside` with a rejected candidate held as reading the context gives it, so its report shows the solutions that had landed where the mismatch was raised.

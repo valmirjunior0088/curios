@@ -11,7 +11,7 @@ use {
     super::{
         Context, Error, LINT_ALLOWANCE, Opened, SettledPlace, Sighted, SortsMay, ValueAsked,
         ValueFrom, ZonkPass, applied_head, inhabitant, is_proof_in, kept_where_found, no_value,
-        reduce_with, zonk_naming_slots, zonk_solved_term_metas,
+        reduce_with, sought_value, zonk_naming_slots, zonk_solved_term_metas,
     },
     curios_analysis::{Graded, codomain, graded},
     curios_common::{Plicity, recurse, strongly_connected},
@@ -335,6 +335,8 @@ struct Valuing<'s> {
     found: Vec<Option<Term>>,
     /// What the group states as each one's inhabitant.
     stated: Vec<Option<Term>>,
+    /// After how many choices a search for each stopped, where one stopped short of its end.
+    stopped: Vec<Option<usize>>,
     /// Those that have a value, in the order they were given one.
     given: Vec<usize>,
 }
@@ -356,6 +358,7 @@ impl<'s> Valuing<'s> {
             read: named_in_each(bodies),
             found: vec![None; types.len()],
             stated: vec![None; types.len()],
+            stopped: vec![None; types.len()],
             given: Vec::new(),
             types,
         }
@@ -371,16 +374,21 @@ impl<'s> Valuing<'s> {
                 continue;
             }
             let sorts = SortsMay::Stand;
+            let mut stopped = None;
             let found = kept_where_found(context, |context| {
                 match self.look(context, ValueAsked { from, sorts }, member)? {
                     Sighted::Value(value) => {
                         let stated = self.stated(context, member, &value);
                         Ok(stated.map(|stated| (value, stated)))
                     }
-                    Sighted::Nothing => Ok(None),
+                    Sighted::Nothing { stopped: after } => {
+                        stopped = after;
+                        Ok(None)
+                    }
                 }
             })?;
             let Some((value, stated)) = found else {
+                self.stopped[member] = self.stopped[member].or(stopped);
                 continue;
             };
             self.found[member] = Some(value);
@@ -416,14 +424,10 @@ impl<'s> Valuing<'s> {
             .filter(|other| self.found[*other].is_none())
             .map(|other| self.settling.names[other])
             .collect::<Vec<_>>();
+        let type_ = &self.types[member];
 
-        inhabitant(
-            context,
-            asked,
-            &barred,
-            &self.types[member],
-            &self.bodies[member],
-        )
+        inhabitant(context, asked, &barred, type_, &self.bodies[member])
+            .map_err(|error| sought_value(context, &self.settling.declared[member], type_, error))
     }
 
     /// What the group states as the inhabitant of `member`, given `value`: that value, over its carriers, with a `let` ahead of it for each member it rests on that stands after its own. The certifier assumes the members in the order they stand, so one ahead is named and one after it is stated, once, however many of the others name it.
@@ -522,6 +526,7 @@ impl<'s> Valuing<'s> {
             &self.settling.declared[member],
             &self.types[member],
             tying,
+            self.stopped[member],
             graded.undescended(Some(member)),
         )
     }
