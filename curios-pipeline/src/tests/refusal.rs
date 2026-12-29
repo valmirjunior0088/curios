@@ -4,7 +4,7 @@ use {
     crate::{Made, program_refusal},
     curios_cert::{Error, Refusal},
     curios_common::DEFECT_LINE,
-    curios_core::{Cost, Declarations, ReduceError},
+    curios_core::{Build, Cost, Declarations, ReduceError, Term},
     curios_surface::SYNTAX,
 };
 
@@ -46,5 +46,24 @@ fn a_refusal_of_the_certifier_alone_says_where_to_report_it() {
     assert!(
         written.starts_with("certifier refusal\n") && !written.contains(DEFECT_LINE),
         "{written}"
+    );
+}
+
+/// A proof taken at another proposition than the one its size is of is no defect: the elaborator's walk does not compare the two, so what it accepted is the program's to mend, and the report says how.
+#[test]
+fn a_proof_whose_size_moved_is_the_programs_to_mend() {
+    let report = reported(
+        Error::SizeMoved {
+            proof: Box::new(Term::type_ground()),
+            kept: Box::new(Term::prop()),
+            taken: Box::new(Term::type_ground()),
+        },
+        Made::Elaborated,
+    );
+    assert!(
+        report.starts_with(
+            "certifier refusal\n│  refused: the entrypoint\n│  `Type` has a size as a proof of `Prop`\n│  here it is taken as a proof of `Type`\n│  so nothing shows that this recursion ends\n│  match `Type`, and hand it on, as a proof of `Prop`\n"
+        ) && !report.contains(DEFECT_LINE),
+        "{report}"
     );
 }

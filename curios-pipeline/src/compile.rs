@@ -526,7 +526,7 @@ pub fn program_refusal(
     )
 }
 
-/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core. Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, whatever the rule, and the report closes on where that is reported; a text of Curios/Core is its author's.
+/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core, but for a rule it asks alone ([`asked_by_the_certifier_alone`]), which is its author's to mend and is spelled as a report is, but for an operator. Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, and the report closes on where that is reported; a text of Curios/Core is its author's.
 fn reported(
     verdict: &Refusal,
     declarations: &curios_core::Declarations,
@@ -536,7 +536,22 @@ fn reported(
     unnamed: &str,
     made: Made,
 ) -> CompileError {
-    let spelling = Spelling::for_refusal(declarations, scope, syntax);
+    // What is its author's to mend is spelled as the elaborator's reports are, but for an operator, which only its `Context` folds, and what is said about the compiler as the certifier read it.
+    let mended = matches!(made, Made::Elaborated) && asked_by_the_certifier_alone(&verdict.error);
+    let spelling = match mended {
+        true => Reading {
+            declarations,
+            kept: None,
+            scope,
+            syntax,
+            spellings: None,
+            islands: None,
+            minted: None,
+            anchors,
+        }
+        .spelling(),
+        false => Spelling::for_refusal(declarations, scope, syntax),
+    };
 
     let refused = verdict
         .named(declarations, &spelling)
@@ -552,8 +567,10 @@ fn reported(
         None => {
             said.text("certifier refusal");
             said.stating(format_args!("refused: {refused}"));
-            said.stating(verdict.rendered(declarations, &spelling));
-            if matches!(made, Made::Elaborated) {
+            for line in verdict.rendered(declarations, &spelling).lines() {
+                said.stating(line);
+            }
+            if matches!(made, Made::Elaborated) && !mended {
                 said.stating("every declaration is checked twice");
                 said.stating("the two checks disagree on this one");
                 said.stating(DEFECT_LINE);
@@ -565,6 +582,15 @@ fn reported(
         refused_at(anchors, verdict.name.as_ref()),
         said,
     )])
+}
+
+/// Whether `error` is of the one rule the elaborator does not ask, so that a program it accepted is its author's to mend: that a proof is taken at the instance its size is of ([`SizeMoved`](curios_cert::Error::SizeMoved)). Both checkers ask every other.
+fn asked_by_the_certifier_alone(error: &curios_cert::Error) -> bool {
+    match error {
+        curios_cert::Error::SizeMoved { .. } => true,
+        curios_cert::Error::AtSorts { refusal, .. } => asked_by_the_certifier_alone(refusal),
+        _ => false,
+    }
 }
 
 /// Where a refusal of `name` stands, as `anchors` say: where its name is written, or, for the term a program closes with, which no name stands for, where that term is.

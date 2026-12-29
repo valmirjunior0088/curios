@@ -1103,7 +1103,7 @@ pub fn verdicts_visiting<'s>(
             residual.insert(*name);
         }
     }
-    // A former's domains, a family's parameters and indices and a record's or a concept's parameters, name no declaration that reaches it back, itself included: positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits. Over a baseline every item the walk visits is asked, adopted or judged: whether a former's domains name a declaration that reaches it back turns on what the items around it hold, so a step that makes an unchanged family's index hold it moves the answer and not the family's terms.
+    // A former's domains, a family's parameters and indices and a record's or a concept's parameters, name no declaration that reaches it back, itself included: positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits. Termination rests on it as well: a match of a proof into data hands out a proof only where an index is that proof, so such matches go from a family to its index's type and never come round. Over a baseline every item the walk visits is asked, adopted or judged: whether a former's domains name a declaration that reaches it back turns on what the items around it hold, so a step that makes an unchanged family's index hold it moves the answer and not the family's terms.
     let reaching = Reaching::over(declarations);
     for place in walk.iter().copied() {
         for (name, member) in indexed_by_its_cycle(&reaching, place) {

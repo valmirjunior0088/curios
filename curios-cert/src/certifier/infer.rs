@@ -131,7 +131,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
         Subterm::FuncType(_) | Subterm::TupleType(_) => Ok(infer_sort(certifier, term)?.term()),
 
         // λ: check each domain is a type, then the body under those binders. The result is the Π over the same telescope.
-        Subterm::Func(func) => infer_lambda(certifier, func, &[]),
+        Subterm::Func(func) => infer_lambda(certifier, func, &[], &[]),
 
         // Application: the head must be a function of matching arity, each argument checks against its domain, and the result is the codomain with the arguments substituted — which is where dependency lives.
         //
@@ -176,7 +176,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                         )
                         .cloned()
                         .collect::<Vec<_>>();
-                    infer_lambda(certifier, func, &arguments)?
+                    infer_lambda(certifier, func, &arguments, &[])?
                 }
                 Subterm::Apply(_) | Subterm::Proj(_) => {
                     let mut steps = vec![Segment::Arguments(apply.params().cloned().collect())];
@@ -489,6 +489,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
             let head = certifier.by_value(&m.head);
             // What an arm establishes of the scrutinee's size is established of it as a graded call reads it, a local an index inversion solved standing as written, since the size order reads nothing an inversion concluded.
             let sized = certifier.graded(&m.head);
+            let kept = certifier.sized_where_matched(&m.head, &scrutinee_type)?;
             let goal_sort = goal_sort(certifier, &m.goal)?;
             let goal = certifier.by_value(&m.goal);
             let family = match &*scrutinee_type {
@@ -506,6 +507,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                     written: &m.head,
                     typed: &head,
                     sized: &sized,
+                    kept,
                 },
                 &scrutinee_type,
             )?;
@@ -806,6 +808,7 @@ fn check_entered(
             certifier.arm_graded(
                 scrutinee.written,
                 scrutinee.sized,
+                scrutinee.kept,
                 arm,
                 binders,
                 |certifier| check(certifier, body, expected),
@@ -876,6 +879,7 @@ fn under_bindings<T>(
             check(certifier, &value, &type_)?;
             let binder = certifier.fresh(tail.hint(index));
             certifier.bind(&binder, &type_, &value);
+            certifier.stand_for_value(&binder, &value)?;
             binders.push(Term::free_var(&binder));
         }
 
@@ -1186,9 +1190,14 @@ fn check_along<B: Bound>(
     Ok(cursor.body().expect("the caller checked the count"))
 }
 
-/// The Π a λ inhabits, with each binder standing for the corresponding one of `arguments` where the λ is applied on the spot.
-fn infer_lambda(certifier: &mut Certifier, func: &Func, arguments: &[Term]) -> Result<Term, Error> {
-    let telescope = infer_telescope(certifier, func.telescope.clone(), arguments)?;
+/// The Π a λ inhabits, with each binder standing for the corresponding one of `arguments` where the λ is applied on the spot, and `before` pairing with theirs the binders of the λs the same spine applied around it.
+fn infer_lambda(
+    certifier: &mut Certifier,
+    func: &Func,
+    arguments: &[Term],
+    before: &[(Free, Term)],
+) -> Result<Term, Error> {
+    let telescope = infer_telescope(certifier, func.telescope.clone(), arguments, before)?;
 
     Ok(Subterm::FuncType(FuncType { telescope }).into())
 }
@@ -1202,9 +1211,11 @@ fn infer_telescope(
     certifier: &mut Certifier,
     telescope: Telescope<Term>,
     arguments: &[Term],
+    before: &[(Free, Term)],
 ) -> Result<Telescope<Term>, Error> {
     certifier.scoped(|certifier| {
         let mut entries = Vec::new();
+        let mut given = before.to_vec();
         let mut cursor = telescope.cursor();
 
         while let Some(Entry { mark, domain, .. }) = cursor.entry() {
@@ -1213,7 +1224,8 @@ fn infer_telescope(
             let binder = certifier.advance_assumed(&mut cursor, &domain);
             // The binder is read as its argument where a call is graded, so what an arm establishes, before or after, of what the argument names is established of the binder.
             if let Some(argument) = arguments.get(entries.len()) {
-                certifier.stand_for(&binder, &domain, argument)?;
+                certifier.stand_for(&binder, &domain, argument, &given)?;
+                given.push((binder, argument.clone()));
             }
             entries.push((mark, binder, domain));
         }
@@ -1222,7 +1234,7 @@ fn infer_telescope(
         // Arguments past the telescope are what the lambda the body is gets applied to on the spot, its binders standing for them as these do: a curried spine's later lists. Typed as the application's head lambda is, since the memo the ordinary route would consult cannot hold a size fact.
         let rest = arguments.get(entries.len()..).unwrap_or_default();
         let type_ = match &*body {
-            Subterm::Func(func) if !rest.is_empty() => infer_lambda(certifier, func, rest)?,
+            Subterm::Func(func) if !rest.is_empty() => infer_lambda(certifier, func, rest, &given)?,
             _ => infer(certifier, &body)?,
         };
 

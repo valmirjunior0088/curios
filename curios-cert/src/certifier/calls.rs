@@ -6,22 +6,26 @@
 //!
 //! **A proof has a size only by name**, and which call keeps one is the shared [`Measures`]', told each name as typing opens it: read when a call is graded, a name's type may be one an arm's inversion solved.
 //!
+//! **And only at the instance it is of**, which is asked here and nowhere in the shared walk ([`Certifier::sized_at`]). An arm's equations may make a proof of `Deep(n)` read as one of `Deep(n + 1)`, and what is taken out of it there is no smaller than it. So where a match takes a proof apart and where a call hands one on, the instance its size is kept at is compared with the one it is taken at. The comparison can only take a size away.
+//!
 //! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], beside the one the shared walk gave before any was checked: a group that walk shows to end and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group whose members unfold past its check is one both show to end.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    super::{Arm, Certifier, Error},
+    super::{Arm, Certifier, Error, convert, one_instance},
     curios_analysis::{
         Answer, Applied, Call, FieldPlace, GroupParts, Measures, PartShape, Segment, SizeContext,
         Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
         handed_member, handed_within, part_calls, refined_by_arm, relevance, ruled_out,
         stored_calls,
     },
-    curios_core::{Build, Carrier, Free, Global, Intrinsic, Names, Nat, RecGroup, Subterm, Term},
+    curios_core::{
+        Build, Carrier, Free, Global, Intrinsic, Names, Nat, RecGroup, Reducer, Subterm, Term,
+    },
     curios_num::Natural,
-    std::{iter, mem},
+    std::{collections::BTreeSet, iter, mem},
 };
 
 #[derive(Default)]
@@ -83,6 +87,8 @@ struct Frame {
     /// Where in the record its member's leading lambdas answer the check stands: empty but while a field of it is checked.
     path: Vec<usize>,
     calls: Vec<Call>,
+    /// The first proof its bodies take at another instance than the one its size is kept at, as [`Error::SizeMoved`] tells it, where they take one.
+    moved: Option<Error>,
     /// What reduction unfolds each member's local to while the bodies of a group that descends are checked, its name ([`Calls::member_value`]). Empty for any other group, whose members stand for nothing.
     values: Vec<Term>,
 }
@@ -342,13 +348,6 @@ impl Calls {
         frame.values.get(index).cloned()
     }
 
-    /// `binder`, a `let`'s, stands for `value`.
-    pub fn bind_value(&mut self, binder: &Free, value: &Term) {
-        if let Some(frame) = &mut self.frame {
-            frame.measures.bind_value(*binder, value);
-        }
-    }
-
     /// Add `calls` to those the group being checked makes.
     fn record(&mut self, calls: impl IntoIterator<Item = Call>) {
         self.frame
@@ -391,6 +390,109 @@ impl Certifier<'_> {
         &mut self.calls.frame.as_mut().expect("a group is open").measures
     }
 
+    /// Whether the proof `term`, as it is written, has a size where typing takes it at `taken`, a family applied: one is kept of it, at that instance.
+    ///
+    /// **Asked under the equations `term` was typed under**, so of a match before an arm is entered: an arm's own equations may change what a type reads as, and typing took the proof without them.
+    fn sized_at(&mut self, term: &Term, taken: &Term) -> Result<bool, Error> {
+        if !self.applied_as_kept(term)? {
+            return Ok(false);
+        }
+        let Some(kept) = self.frame().measures.proves(term) else {
+            return Ok(false);
+        };
+        let one = one_instance(self, &kept, taken)?;
+        if !one {
+            self.move_size(term.clone(), kept, taken.clone());
+        }
+
+        Ok(one)
+    }
+
+    /// Whether the function `term` applies is typed, where it is applied, as its size is kept: true of a term that applies none.
+    ///
+    /// **Its domains are part of what its size is of.** `(Never) -> Loop(n)` holds a proof of nothing, and is one proposition with `({}) -> Loop(n)`, at which it is applied: what that application answers is below no proof the function came out of. So the type is forced as the application's typing forces it, and compared whole, its answer the instance [`Certifier::sized_at`] compares again by its parts.
+    fn applied_as_kept(&mut self, term: &Term) -> Result<bool, Error> {
+        let Some((function, kept)) = self.frame().measures.applies(term) else {
+            return Ok(true);
+        };
+        let type_ = self
+            .local_type(&function)
+            .cloned()
+            .ok_or(Error::Unbound(function))?;
+        let typed = self.reduce_forced(type_)?;
+        let one = convert(self, &Term::type_ground(), &kept, &typed)?;
+        if !one {
+            self.move_size(Term::free_var(&function), kept, typed);
+        }
+
+        Ok(one)
+    }
+
+    /// Remember that `proof`, its size kept at `kept`, is taken at `taken`, where nothing in the group was so before it.
+    fn move_size(&mut self, proof: Term, kept: Term, taken: Term) {
+        if let Some(frame) = &mut self.calls.frame {
+            frame.moved.get_or_insert_with(|| Error::SizeMoved {
+                proof: Box::new(proof),
+                kept: Box::new(kept),
+                taken: Box::new(taken),
+            });
+        }
+    }
+
+    /// The first proof the group's bodies took at another instance than the one its size is kept at, as its refusal, for a group whose calls do not close to a descent.
+    pub(super) fn moved(&mut self) -> Option<Error> {
+        self.calls.frame.as_mut()?.moved.take()
+    }
+
+    /// Whether a match on `written`, typed at `type_`, may establish a size: of a datum always, and of a proof where it has one at `type_`. Asked before an arm is entered ([`Certifier::sized_at`]), and true where nothing is graded.
+    pub(super) fn sized_where_matched(
+        &mut self,
+        written: &Term,
+        type_: &Term,
+    ) -> Result<bool, Error> {
+        match &**type_ {
+            Subterm::InductType(family)
+                if self.recording() && relevance(&*self, &family.name) == Some(false) =>
+            {
+                self.sized_at(written, type_)
+            }
+            _ => Ok(true),
+        }
+    }
+
+    /// `binder`, a `let`'s, stands for `value`, which is typed already: it keeps the size of the proof `value` is as it is written, and the instance that size is of, whatever type the `let` writes.
+    pub(super) fn stand_for_value(&mut self, binder: &Free, value: &Term) -> Result<(), Error> {
+        if self.recording() && self.applied_as_kept(value)? {
+            self.measures().bind_value(*binder, value);
+        }
+
+        Ok(())
+    }
+
+    /// `call`, which hands `arguments`, claiming what a size is kept of ([`Measures::kept`]), and of a proof only where it has one at the instance the callee's parameter takes it at.
+    ///
+    /// **The parameter's own instance at the arguments**, and never its type read again there, which the equations in force may answer: `Row(n + 1)(())` may read as `Deep(n)` where the call stands, while the callee holds a proof of `Deep(n + 1)`.
+    fn kept_call(&mut self, call: Call, arguments: &[Term]) -> Result<Call, Error> {
+        let call = self.frame().measures.kept(call, arguments);
+        let columns = call
+            .matrix
+            .claimed()
+            .map(|(_, column, _)| column)
+            .collect::<BTreeSet<_>>();
+        let mut moved = BTreeSet::new();
+        for column in columns {
+            let taken = self.frame().measures.takes(call.callee, column, arguments);
+            if let Some(taken) = taken
+                && !self.sized_at(&arguments[column], &taken)?
+            {
+                moved.insert(column);
+            }
+        }
+        let matrix = call.matrix.retained(|_, column| !moved.contains(&column));
+
+        Ok(Call { matrix, ..call })
+    }
+
     /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_members`] reads it by value.
     pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) -> Result<(), Error> {
         let GroupParts {
@@ -398,7 +500,7 @@ impl Certifier<'_> {
             held,
             stored,
             measures,
-        } = group_parts(self, group)?;
+        } = group_parts(self, group, members)?;
         assert!(
             self.calls.frame.is_none(),
             "no recursion is checked inside another's bodies"
@@ -415,6 +517,7 @@ impl Certifier<'_> {
             caller: None,
             path: Vec::new(),
             calls: Vec::new(),
+            moved: None,
             values: Vec::new(),
         });
 
@@ -494,7 +597,7 @@ impl Certifier<'_> {
             ..
         }) = self.calls.frame.as_mut()
         {
-            measures.bind(*part, params.len(), *binder);
+            measures.bind(*part, params, *binder);
             params.push(*binder);
         }
     }
@@ -540,7 +643,7 @@ impl Certifier<'_> {
             let mut context = mem::take(&mut self.calls.context);
             let call = grade(self, &mut context, caller, &params, callee, arity, &sizes);
             self.calls.context = context;
-            let call = self.frame().measures.kept(call?, &arguments);
+            let call = self.kept_call(call?, &arguments)?;
             // Graded against the parameters the caller part had bound where the call stands, and read over every parameter of the part: a call typed in the type of one of the part's own binders stands before the binders after it, which it hands nothing it is graded against, and the shared walk grades it against all of them, so the two checkers close one set of calls and the closure composes it with the part's other calls.
             self.calls.record([Call {
                 matrix: call.matrix.over(rows),
@@ -698,18 +801,16 @@ impl Certifier<'_> {
         };
         // What the callee applies is graded against the parameters bound where the call stands, as the member's own arguments are, and read over every parameter of the part.
         let handed = handed.clone().over(rows);
-        let frame = self.frame();
-        let calls = handed_member(&frame.parts, callee, rows, graded.as_ref(), &handed)
-            .into_iter()
-            .map(|(part, matrix)| {
-                let call = Call {
-                    caller,
-                    callee: part,
-                    matrix,
-                };
-                frame.measures.kept(call, given.unwrap_or_default())
-            })
-            .collect::<Vec<_>>();
+        let parts = handed_member(&self.frame().parts, callee, rows, graded.as_ref(), &handed);
+        let mut calls = Vec::with_capacity(parts.len());
+        for (part, matrix) in parts {
+            let call = Call {
+                caller,
+                callee: part,
+                matrix,
+            };
+            calls.push(self.kept_call(call, given.unwrap_or_default())?);
+        }
         self.calls.record(calls);
         Ok(())
     }
@@ -751,11 +852,10 @@ impl Certifier<'_> {
         );
         self.calls.context = context;
         let given = call?.matrix.over(rows);
-        let frame = self.frame();
-        let calls = stored_calls(&frame.parts, &stored, &given)
-            .into_iter()
-            .map(|call| frame.measures.kept(call, &arguments))
-            .collect::<Vec<_>>();
+        let mut calls = Vec::new();
+        for call in stored_calls(&self.frame().parts, &stored, &given) {
+            calls.push(self.kept_call(call, &arguments)?);
+        }
         self.calls.record(calls);
         Ok(())
     }
@@ -784,11 +884,12 @@ impl Certifier<'_> {
     ///
     /// Asked within the arm, once it is entered ([`enter`](super::enter)), and closed before it is: a size is read with every equation in force withheld and a solved variable as written (`Driver::reduce_graded`), so what the arm put in force for typing changes none of these.
     ///
-    /// A case of a proof with no size establishes none, of the proof or of what it hands out ([`Measures::takes_apart`]). On a proposition the payload binders are entered too: an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
+    /// A case of a proof with no size establishes none, of the proof or of what it hands out ([`Measures::takes_apart`]), and `kept` says whether it has one at the instance the match takes it at ([`Certifier::sized_where_matched`]). On a proposition the payload binders are entered too: an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
     pub(super) fn arm_graded<T>(
         &mut self,
         written: &Term,
         scrutinee: &Term,
+        kept: bool,
         arm: Arm<'_>,
         binders: &[Free],
         judge: impl FnOnce(&mut Self) -> Result<T, Error>,
@@ -810,6 +911,7 @@ impl Certifier<'_> {
             .as_ref()
             .is_some_and(|size| ruled_out(&*self, &self.calls.context, scrutinee, size));
         let sized = match arm {
+            Arm::Constructor { .. } if !kept => false,
             Arm::Constructor { family, tag } => self.measuring(|certifier, measures| {
                 measures.takes_apart(certifier, &family.name, tag, written, binders)
             })?,
@@ -868,21 +970,53 @@ impl Certifier<'_> {
         self.enter_size(Some((*binder, value)), None, Vec::new())
     }
 
-    /// Within the current bracket, `binder`, a lambda's applied on the spot, whose type is written `type_`, stands for `argument` wherever a graded call reads it ([`Certifier::graded`]).
+    /// Within the current bracket, `binder`, a lambda's applied on the spot, whose type is written `type_`, stands for `argument` wherever a graded call reads it ([`Certifier::graded`]), `before` pairing with their arguments the binders opened before it in the same application.
     pub(super) fn stand_for(
         &mut self,
         binder: &Free,
         type_: &Term,
         argument: &Term,
+        before: &[(Free, Term)],
     ) -> Result<(), Error> {
         if self.recording() {
-            self.measuring(|certifier, measures| {
-                measures.stand_for(certifier, *binder, type_, argument)
-            })?;
+            if self.handed_as_kept(type_, argument, before)? {
+                self.measuring(|certifier, measures| {
+                    measures.stand_for(certifier, *binder, type_, argument)
+                })?;
+            }
             self.scope.apply(binder, argument);
         }
 
         Ok(())
+    }
+
+    /// Whether `argument`, handed to a binder of a lambda applied on the spot, is taken there at the instance its size is of, `type_` being what the binder is written at: true of one that has none.
+    ///
+    /// **Asked as a call asks it of a parameter** ([`Certifier::kept_call`]): of the binder's own instance, the arguments put for the binders before it. Typing takes the binder at `Br(x)` where the argument proves `Br(m)`, and that the two are one is said by what `x` is applied to, here and nowhere in the body. So the binder keeps its own instance, and what the body takes it at is compared with that. The binders of this application alone are put so: one of an application around it is a name on both sides, which an arm may have solved, and the argument is kept over it as it stands.
+    fn handed_as_kept(
+        &mut self,
+        type_: &Term,
+        argument: &Term,
+        before: &[(Free, Term)],
+    ) -> Result<bool, Error> {
+        if !self.applied_as_kept(argument)? {
+            return Ok(false);
+        }
+        let handed =
+            self.measuring(|certifier, measures| measures.handed(certifier, type_, argument))?;
+        let Some((kept, own)) = handed else {
+            return Ok(true);
+        };
+        let taken = own.substitute(before);
+        let one = match &*kept {
+            Subterm::FuncType(_) => convert(self, &Term::type_ground(), &kept, &taken)?,
+            _ => one_instance(self, &kept, &taken)?,
+        };
+        if !one {
+            self.move_size(argument.clone(), kept, taken);
+        }
+
+        Ok(one)
     }
 
     /// What an arm that scrutinizes `scrutinee` at `value`, opening `binders`, establishes, within its bracket: the scrutinee, where it is a binder, stands for `value`, the arm's own spelling of the case, and where it is an expression, each of `binders` stands below the parameters the expression is at most ([`SizeContext::enter_below`]).

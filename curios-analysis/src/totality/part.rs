@@ -475,15 +475,23 @@ pub(super) fn apply_nothing<D: Driver>(driver: &mut D, parts: &[Part]) -> Result
     Ok(true)
 }
 
-/// What a call of `group` is graded over and where a path leads, what a field of its members' records holds, and what a call keeps a size of.
-pub fn group_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<GroupParts, D::Error> {
+/// What a call of `group` is graded over and where a path leads, what a field of its members' records holds, and what a call keeps a size of: a proof's at the instance its parameter's type writes, the group's members standing for `names` in it, as they do where the caller reads its bodies.
+pub fn group_parts<D: Driver>(
+    driver: &mut D,
+    group: &RecGroup,
+    names: &[Free],
+) -> Result<GroupParts, D::Error> {
     let Opened {
+        members,
         parts,
         held,
         stored,
-        ..
     } = open_parts(driver, group);
-    let measures = Measures::of(driver, &parts)?;
+    let standing = members
+        .into_iter()
+        .zip(names.iter().map(Term::free_var))
+        .collect::<Vec<_>>();
+    let measures = Measures::of(driver, &parts)?.stated_at(&standing);
 
     Ok(GroupParts {
         shapes: parts.into_iter().map(|part| part.shape).collect(),

@@ -15,7 +15,7 @@ pub use at::*;
 
 mod by_value;
 pub use by_value::{
-    ByValue, as_sort, carries_information, convert, erased_half, looked_up, sort_of,
+    ByValue, as_sort, carries_information, convert, erased_half, looked_up, one_instance, sort_of,
     sort_of_intrinsic, synth_neutral,
 };
 
@@ -206,6 +206,12 @@ pub enum Error {
     MalformedInhabitant,
     /// A recursion the walk both checkers share shows to end, and whose calls, as typing found them, do not descend: `type_` is its first member's. Its bodies were typed over members that unfold, so nothing of it stands.
     DescentUnseen { type_: Box<Term> },
+    /// A recursion the walk both checkers share shows to end, by the size of `proof`, which typing takes at another instance than the one that size is of: kept at `kept` and taken at `taken`, or, of a function that answers a proof, typed so where it is applied. An arm's equations make the two types one, and no size goes with that. Nothing of the recursion stands, its bodies being typed over members that unfold.
+    SizeMoved {
+        proof: Box<Term>,
+        kept: Box<Term>,
+        taken: Box<Term>,
+    },
     /// A declaration that is not strictly positive: `part` of `name` reaches back to `name` at a non-accepting polarity. Without this gate, `induct Bad | c(f : (Bad) -> False) end` inhabits `False` in four lines with no recursion at all.
     NotPositive {
         name: Global,
@@ -265,6 +271,7 @@ variants!(Error {
     NoValue,
     MalformedInhabitant,
     DescentUnseen,
+    SizeMoved,
     NotPositive,
     ReadsRefused,
     HoldsItself,
@@ -523,6 +530,18 @@ impl fmt::Display for Displayed<'_> {
                 write!(
                     formatter,
                     "a call does not descend, in a recursion shown to end: `{type_}`",
+                )
+            }
+            Error::SizeMoved { proof, kept, taken } => {
+                let proof = notation.term(proof);
+                let kept = notation.term(kept);
+                let taken = notation.term(taken);
+                writeln!(formatter, "`{proof}` has a size as a proof of `{kept}`")?;
+                writeln!(formatter, "here it is taken as a proof of `{taken}`")?;
+                writeln!(formatter, "so nothing shows that this recursion ends")?;
+                write!(
+                    formatter,
+                    "match `{proof}`, and hand it on, as a proof of `{kept}`",
                 )
             }
             Error::UntypedEntry => {
@@ -1173,7 +1192,6 @@ impl<'s> Certifier<'s> {
     /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
     pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term) {
         self.bind_as(name, type_, value, false);
-        self.calls.bind_value(name, value);
     }
 
     /// [`Certifier::bind`] for a variable an arm's index inversion solved, bound to its solution: typing and reduction read it by its solution, and a graded call as written ([`Certifier::graded`]).

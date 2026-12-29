@@ -307,11 +307,12 @@ fn check_group(
         for (proof, type_) in proofs.iter_mut().zip(&types) {
             *proof = *proof && !carries_information(certifier, type_)?;
         }
-        // No program is known to reach this: each call typing records is one a body writes, typed as it is written, a type former's parts included (`infer_sort`), so it is graded where the shared walk grades it. It holds the two to one answer all the same.
+        // Each call typing records is one a body writes, typed as it is written, a type former's parts included (`infer_sort`), so it is graded where the shared walk grades it, and the two part where typing takes a proof at another instance than the one its size is of, which the walk does not ask. The group is refused then, and never held as one that does not end: its bodies were typed over members that unfold. No program is known to part them otherwise.
+        let moved = certifier.moved();
         if !certifier.close_group() && ends {
-            return Err(Error::DescentUnseen {
+            return Err(moved.unwrap_or_else(|| Error::DescentUnseen {
                 type_: Box::new(named.member_type(0)),
-            });
+            }));
         }
         Ok(ends)
     })

@@ -2,7 +2,10 @@
 
 use {
     super::test_support::*,
-    crate::totality::{measure::Measure, *},
+    crate::totality::{
+        measure::{Measure, Measured},
+        *,
+    },
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Applications, Atom, CallMatrix, Free, Global, Intrinsic, Names, PartApplications, Size,
@@ -89,7 +92,10 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
 
 /// Every parameter of parts of these `arities` measured as a datum.
 fn data(arities: &[usize]) -> Measures {
-    let parts = arities.iter().map(|arity| vec![Measure::Datum; *arity]);
+    let parts = arities.iter().map(|arity| Measured {
+        names: Vec::new(),
+        measures: vec![Measure::Datum; *arity],
+    });
 
     Measures::over(parts.collect())
 }

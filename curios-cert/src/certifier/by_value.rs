@@ -179,6 +179,13 @@ pub fn convert(
     })
 }
 
+/// Whether `this` and `that`, each a family applied, are one instance of it, each read by value ([`ByValue::one_instance`]).
+pub fn one_instance(certifier: &mut Certifier, this: &Term, that: &Term) -> Result<bool, Error> {
+    certifier.read_by_value([this, that], |certifier, [this, that]| {
+        certifier.one_instance(&this, &that)
+    })
+}
+
 /// Classify `type_`, which the caller must already have checked to be a type, read by value ([`ByValue::sort_of`]).
 pub fn sort_of(certifier: &mut Certifier, type_: &Term) -> Result<GroundSort, Error> {
     certifier.read_by_value([type_], |certifier, [type_]| certifier.sort_of(&type_))

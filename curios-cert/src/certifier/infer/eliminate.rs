@@ -44,12 +44,13 @@ use {
     },
 };
 
-/// The term an elimination takes apart, as it is written, which says whether a proof has a size, and read two ways: by value, as typing reads it, and as a graded call reads it, a local an index inversion solved standing as written (`Certifier::graded`), so what an arm establishes of the scrutinee's size reaches the variable a call names.
+/// The term an elimination takes apart, as it is written, which says whether a proof has a size, and read two ways: by value, as typing reads it, and as a graded call reads it, a local an index inversion solved standing as written (`Certifier::graded`), so what an arm establishes of the scrutinee's size reaches the variable a call names. `kept` is whether a proof it is has a size at the type the elimination takes it at (`Certifier::sized_where_matched`).
 #[derive(Clone, Copy)]
 pub struct Scrutinee<'t> {
     pub written: &'t Term,
     pub typed: &'t Term,
     pub sized: &'t Term,
+    pub kept: bool,
 }
 
 /// Check every arm of an elimination of `scrutinee` at `goal`.

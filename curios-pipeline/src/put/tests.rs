@@ -58,7 +58,7 @@ fn core_text(text: &str) -> Result<Option<Put>, CompileError> {
     })
 }
 
-/// A program the elaborator built a module of, which the certifier refuses, is told as the certifier's refusal alone, by its own error. No program is known to be one, each being a fault of a checker's, so a text the certifier refuses stands for the module of one.
+/// A program the elaborator built a module of, which the certifier refuses, is told as the certifier's refusal alone, by its own error. A program is one by a proof it takes at another instance than the one its size is of (`curios_cert::Error::SizeMoved`), or by a fault of a checker's; a text the certifier refuses stands here for the module of one.
 #[test]
 fn a_program_the_certifier_alone_refuses_names_its_refusal() {
     let put = Put {

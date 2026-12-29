@@ -38,7 +38,7 @@ pub fn refined_by_arm(scrutinee: &Term) -> Option<Free> {
     }
 }
 
-/// The case the scrutinee `head` already is where it stands. A nominal match reads it as a value of its family as written ([`constructed`]), and only at a family whose constructors a value tells apart: at a proposition, irrelevance makes every case one value, and the certifier types each arm of a proposition's match. A binder an enclosing arm refined is read so by no nominal match, which reads a value written where it stands alone. Every other match reads it as the size context does ([`SizeContext::standing_case`]).
+/// The case the scrutinee `head` already is where it stands. A nominal match reads it as a value of its family as written ([`constructed`]), and only at a family whose constructors a value tells apart: at a proposition, irrelevance makes every case one value, and the certifier types each arm of a proposition's match, whose calls therefore count: a proof taken as `succ(p)` may be matched again at another instance, where its arm `zero()` is the one that calls. A binder an enclosing arm refined is read so by no nominal match, which reads a value written where it stands alone. Every other match reads it as the size context does ([`SizeContext::standing_case`]).
 pub fn standing<D: Driver>(
     driver: &D,
     context: &SizeContext,

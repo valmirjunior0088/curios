@@ -56,6 +56,18 @@ impl ByValue<'_, '_> {
     ) -> Result<bool, Error> {
         at_type(self, &mut Pairs::default(), type_, this, that)
     }
+
+    /// Whether `this` and `that`, each a family applied, are one instance of it: one family, at equal levels, parameters and indices.
+    ///
+    /// **Asked of what the family is applied to, and never of the two as types.** Two propositions that imply one another may be one while their proofs differ in size, so an equation between two types says nothing here, and what is one is the arguments, each in its place.
+    pub(crate) fn one_instance(&mut self, this: &Term, that: &Term) -> Result<bool, Error> {
+        match (&**this, &**that) {
+            (Subterm::InductType(this), Subterm::InductType(that)) => {
+                by_instance(self, &mut Pairs::default(), this, that)
+            }
+            _ => Ok(false),
+        }
+    }
 }
 
 /// The pairs of heads conversion is unfolding against each other on the way to the goal in hand.
@@ -869,22 +881,7 @@ fn structural(
         //
         // Each arm takes its left side apart by naming every field, so a field added to one of these forms is compared here or does not compile.
         (Subterm::InductType(left), Subterm::InductType(right)) => {
-            let InductType {
-                name,
-                universes,
-                params,
-                indices,
-            } = left;
-            if *name != right.name || !certifier.instances_eq(name, universes, &right.universes) {
-                return Ok(false);
-            }
-            let arity = induct_params(certifier, name, universes)?;
-            let at = opened(arity.as_ref(), params);
-
-            Ok(
-                compare_fields_at(certifier, pairs, arity, params, &right.params)?
-                    && compare_fields_at(certifier, pairs, at, indices, &right.indices)?,
-            )
+            by_instance(certifier, pairs, left, right)
         }
 
         (Subterm::StructType(left), Subterm::StructType(right)) => {
@@ -1002,7 +999,32 @@ fn struct_params(
         .probed()
 }
 
-/// The same for an inductive family, which a constructor value's parameters are the family's.
+/// Compare `left` and `right`, two families applied, part by part: the family, its levels, its parameters at the declaration's own telescope and its indices at what they open.
+fn by_instance(
+    certifier: &mut ByValue,
+    pairs: &mut Pairs,
+    left: &InductType,
+    right: &InductType,
+) -> Result<bool, Error> {
+    let InductType {
+        name,
+        universes,
+        params,
+        indices,
+    } = left;
+    if *name != right.name || !certifier.instances_eq(name, universes, &right.universes) {
+        return Ok(false);
+    }
+    let arity = induct_params(certifier, name, universes)?;
+    let at = opened(arity.as_ref(), params);
+
+    Ok(
+        compare_fields_at(certifier, pairs, arity, params, &right.params)?
+            && compare_fields_at(certifier, pairs, at, indices, &right.indices)?,
+    )
+}
+
+/// The parameter telescope of an inductive family, which a constructor value's parameters are the family's, as [`struct_params`] reads a struct's.
 fn induct_params(
     certifier: &Certifier,
     name: &Global,

@@ -1,8 +1,36 @@
-//! A proof in size-change: it is below the proof a case takes it out of only where its constructor names what it proves, and it is handed on only at that name. Each recursion here that is not shown to end takes an equation between two propositions that imply one another, or stands beside one that does, and shown to end it would prove `False` of a program that takes any two such as equal.
+//! A proof in size-change: it is below the proof a case takes it out of only where its constructor names what it proves, and it is handed on only at that name, and at the instance its size is of. Each recursion here that is not shown to end takes an equation between two propositions that imply one another, or stands beside one that does, and shown to end it would prove `False` of a program that takes any two such as equal.
 //!
 //! The rule is the totality decision's, *A proposition's own case is structure, at a least derivation* (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`), and what it answers to is `documentation/design/theory/nothing-tells-two-equivalent-propositions-apart.md`.
 
-use {super::test_support::*, curios_common::fill};
+use {
+    super::test_support::*,
+    crate::test_support::*,
+    curios_common::{DEFECT_LINE, fill},
+};
+
+/// What the programs of [`moved`] are written over.
+const DEEP: &str = r#"
+use /std/{Bool, Eq, Nat, print}
+use /std/Bool/{False, True}
+
+induct Deep: (Nat) -> pub Prop | zero(): (0) | succ(@n: Nat, p: Deep(n)): (n + 1) end
+def deep(n: Nat) -> Deep(n) => match n | 0 => Deep/zero() | m + 1 => Deep/succ(deep(m)) end;
+def Row(n: Nat) -> ({}) -> Prop => (_) => Deep(n);
+"#;
+
+/// `program` over [`DEEP`] is taken where it answers `True` and calls itself nowhere, and refused by the certifier with `answers` edited to `False` and `call` made in place of its answer: a proof is taken there at another instance than the one its size is of.
+fn moved(program: &str, answers: &[(&str, &str)], call: &str) {
+    let edits = answers
+        .iter()
+        .copied()
+        .chain([("True/qed()", call)])
+        .collect::<Vec<_>>();
+    control(&format!("{DEEP}{program}\nprint(\"ok\")"), b"ok")
+        .refused(&edits)
+        .by_certifier_in("/fall", |error| {
+            matches!(error, curios_cert::Error::SizeMoved { .. })
+        });
+}
 
 /// What a case takes out of a proof at a variable has no size, whatever the variable is equated with: through a family over its parameter, out of a tuple, with the proof declared at the family and its parameter alone equated, as a function put for the proof it answers, beneath a second family whose own case names the first, and out of a value whose type waits on a case.
 #[test]
@@ -606,6 +634,301 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_as_small_at_its_own_propo
         b"ok",
     )
     .loops("/walk", &[("(r: Even(m))", "(r: X)")]);
+
+    // An equation carried along an index, which an arm solves; a second function handed `r` inside the first, one of `Deep(x)` on both sides; and that function in the arm, `x` solved there.
+    for body in [
+        "match e | refl() => down(f, same, f(k), r) end",
+        "((s: Deep(x)) => down(f, same, x, s))(r)",
+        "match e | refl() => ((s: Deep(x)) => down(f, same, x, s))(r) end",
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Eq, Nat, print}
+            use /std/Bool/{True}
+
+            induct Deep: (Nat) -> pub Prop | zero(): (0) | succ(@n: Nat, p: Deep(n)): (n + 1) end
+
+            def down(f: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), n), n: Nat, h: Deep(n)) -> True =>
+                match h | zero() => True/qed()
+                | succ(@m, p) =>
+                    ((k: Nat, x: Nat, e: Eq()(f(k), x), r: Deep(x)) => ${body})(m, m, same(m), p)
+                end;
+
+            print("ok")
+            "#,
+            body
+        );
+        control(&source, b"ok").loops(
+            "/down",
+            &[("(m, m, same(m), p)", "(m + 1, m + 1, same(m + 1), h)")],
+        );
+    }
+}
+
+/// A proof has no size at another instance of its family, however an arm makes its type read as one: through a `let`, a parameter's type a case computes, a function's domain, a type names alone reach, a second name an equation solves to the proof, with no `let` and across two members, a call an equation answers, the parameter a call hands it to, and a `let` handed there. Each of these goes to `False` from the assumption that two propositions which imply one another are equal, with no `False` in its scope, and the shared walk shows each to end.
+#[test]
+fn a_proof_taken_at_another_instance_has_no_size() {
+    let answer = [("-> True", "-> False")];
+    let held = r#"
+induct Held: pub Type | held(it: Prop) end
+def it(h: Held) -> Prop => match h | held(p) => p end;
+"#;
+    let same = r#"
+struct Held: pub Type { it: Prop }
+induct Same(P: Prop, p: P): (P) -> pub Type | same(): (p) end
+"#;
+
+    moved(
+        &format!(
+            "{held}{}",
+            r#"
+def fall(g: (Nat) -> Held, t: (z: Nat) -> it(g(z)), c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, y: Nat, s: Eq()(x, y), n: Nat, h: Deep(n)) -> True =>
+    match g(x) | held(q) => match c(q, t(x), n) | refl() =>
+        let r: it(g(x)) = h;
+        match g(y) | held(w) => match c(w, t(y), n + 1) | refl() =>
+            match s | refl() => match r | succ(p) => True/qed() end end end end end end;
+"#
+        ),
+        &answer,
+        "fall(g, t, c, x, x, Eq/refl(), n, p)",
+    );
+    moved(
+        &format!(
+            "{held}{}",
+            r#"
+def k(n: Nat) -> Held => Held/held(Deep(n));
+def fall(c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), z: Nat, n: Nat, r: it(k(z))) -> True =>
+    match k(z) | held(q) => match c(q, r, n + 1) | refl() => match r | succ(p) => True/qed() end end end;
+"#
+        ),
+        &answer,
+        "fall(c, n, n, p)",
+    );
+    moved(
+        r#"
+induct Never: pub Type end
+induct Loop: (Nat) -> pub Prop | loop(@n: Nat, f: (Never) -> Loop(n)): (n) end
+def Bare(n: Nat) -> ({}) -> Prop => (_) => (Never) -> Loop(n);
+def Full(n: Nat) -> ({}) -> Prop => (_) => ({}) -> Loop(n);
+def fall(j: (n: Nat) -> Eq()((Never) -> Loop(n), ({}) -> Loop(n)), n: Nat, h: Loop(n)) -> True =>
+    match h | loop(f) =>
+        ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Full(n)), d: Eq()(q, (Bare(n), 0)), g: Bare(n)(())) =>
+            match e | refl() => match d | refl() => True/qed() end end)(
+            (Bare(n), 0), Eq/cong((P: Prop) => (_: {}) => P, j(n)), Eq/refl(), f)
+    end;
+"#,
+        &answer,
+        "fall(j, n, g(()))",
+    );
+    moved(
+        &format!(
+            "{same}{}",
+            r#"
+def fall(c: (X: Prop, Y: Prop, X, Y) -> Eq()(X, Y), x: Held, hx: x.it, y: Held, hy: y.it, xy: Eq()(x, y), n: Nat, h: Deep(n)) -> True =>
+    match c(x.it, Deep(n), hx, h) | refl() =>
+        let r: x.it = h;
+        match c(y.it, Deep(n + 1), hy, Deep/succ(h)) | refl() => match xy | refl() =>
+            match r | succ(_) => match h | succ(p) => True/qed() end end end end end;
+"#
+        ),
+        &answer,
+        "fall(c, x, hx, y, hy, xy, n, p)",
+    );
+    moved(
+        &format!(
+            "{same}{}",
+            r#"
+def equal(P: Prop, p: P, q: P) -> Same(P, p)(q) => Same/same();
+def fall(c: (X: Prop, Y: Prop, X, Y) -> Eq()(X, Y), x: Held, hx: x.it, y: Held, hy: y.it, xy: Eq()(x, y), n: Nat, h: Deep(n)) -> True =>
+    match c(x.it, Deep(n), hx, h) | refl() => match equal(Deep(n), h, hx) | same() =>
+        match c(y.it, Deep(n + 1), hy, Deep/succ(h)) | refl() => match xy | refl() =>
+            match hx | succ(_) => lower(c, x, hx, y, hy, xy, n, h) end end end end end;
+def lower(c: (X: Prop, Y: Prop, X, Y) -> Eq()(X, Y), x: Held, hx: x.it, y: Held, hy: y.it, xy: Eq()(x, y), n: Nat, h: Deep(n + 1)) -> True =>
+    match h | succ(p) => True/qed() end;
+"#
+        ),
+        &[
+            ("h: Deep(n)) -> True", "h: Deep(n)) -> False"),
+            ("h: Deep(n + 1)) -> True", "h: Deep(n + 1)) -> False"),
+        ],
+        "fall(c, x, hx, y, hy, xy, n, p)",
+    );
+    moved(
+        &format!(
+            "{same}{}",
+            r#"
+def pick(b: Bool, n: Nat) -> Prop => match b | true => Deep(n) | false => Deep(0) end;
+def nat(n: Nat) -> Nat => n;
+def fall(c: (X: Prop, Y: Prop, X, Y) -> Eq()(X, Y), x: Held, hx: x.it, y: Held, hy: y.it, xy: Eq()(x, y), b: Bool, n: Nat, q: pick(b, n), h: pick(true, n), tb: Eq()(b, true)) -> True =>
+    match c(x.it, pick(b, n), hx, q) | refl() => match c(y.it, Deep(n + 1), hy, Deep/succ(h)) | refl() =>
+        match b | false => match tb end | true => match xy | refl() =>
+            match h | succ(p) => True/qed() end end end end end;
+"#
+        ),
+        &answer,
+        "fall(c, x, hx, y, hy, xy, b, nat(n), p, p, tb)",
+    );
+    for (bound, call) in [
+        ("True/qed()", "fall(j, n, p)"),
+        ("let r: Row(n + 1)(()) = p; True/qed()", "fall(j, n, r)"),
+    ] {
+        moved(
+            &fill!(
+                r#"
+def fall(j: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, h: Row(n + 1)(())) -> True =>
+    match h | succ(p) =>
+        ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Row(n)), d: Eq()(q, (Row(n + 1), 0))) =>
+            match e | refl() => match d | refl() => ${bound} end end)(
+            (Row(n + 1), 0), Eq/sym(Eq/cong((P: Prop) => (_: {}) => P, j(n))), Eq/refl())
+    end;
+"#,
+                bound,
+            ),
+            &answer,
+            call,
+        );
+    }
+}
+
+/// The refusal names the proof, the instance its size is of and the one it is taken at, as a report spells them, and is the program's to mend: `r`, at a type definitions alone reach, whose head an arm equates with another.
+#[test]
+fn a_proof_taken_at_another_instance_is_told_with_both() {
+    let report = error(&format!(
+        "{DEEP}{}",
+        r#"
+def fall(j: (n: Nat) -> Eq()(Deep(n), Deep(n + 1)), n: Nat, h: Deep(n)) -> False =>
+    ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Row(n + 1)), d: Eq()(q, (Row(n), 0)), r: Row(n)(())) =>
+        match e | refl() => match d | refl() => match r | succ(p) => fall(j, n, p) end end end)(
+        (Row(n), 0), Eq/cong((P: Prop) => (_: {}) => P, j(n)), Eq/refl(), h);
+print("ok")"#
+    ));
+
+    assert!(
+        report.starts_with(
+            "certifier refusal\n│  refused: `/fall`\n│  `r` has a size as a proof of `Deep(n)`\n│  here it is taken as a proof of `Deep("
+        ) && report.contains(
+            "(n, 1))`\n│  so nothing shows that this recursion ends\n│  match `r`, and hand it on, as a proof of `Deep(n)`\n│\n"
+        ) && !report.contains(DEFECT_LINE),
+        "{report}"
+    );
+}
+
+/// A payload at a parameter has no size at any instance, the declaration naming nothing there: `wrap(a: A)` hands out a proof of `T(n)`, taken here for one of `T(n + 1)`.
+#[test]
+fn a_payload_at_a_parameter_has_no_size_at_any_instance() {
+    control(
+        r#"
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{True}
+
+        induct Wrap(A: Prop): pub Prop | wrap(a: A) end
+        induct T: (Nat) -> pub Prop | z(): (0) | t(@n: Nat, w: Wrap(T(n))): (n + 1) end
+        def Row(n: Nat) -> ({}) -> Prop => (_) => T(n);
+        def fall(j: (n: Nat) -> Eq()(T(n), T(n + 1)), n: Nat, h: T(n + 1)) -> True =>
+            match h | t(w) =>
+                ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Row(n + 1)), d: Eq()(q, (Row(n), 0)), v: Wrap(Row(n)(()))) =>
+                    match e | refl() => match d | refl() => match v | wrap(a) => True/qed() end end end)(
+                    (Row(n), 0), Eq/cong((P: Prop) => (_: {}) => P, j(n)), Eq/refl(), w)
+            end;
+
+        print("ok")
+        "#,
+        b"ok",
+    )
+    .loops("/fall", &[("True/qed()", "fall(j, n, a)")]);
+}
+
+/// Nor is an arm of it left out for what an outer match took it as: `h` is taken as `succ`, and `r`, the same proof at another instance, as `zero`, whose arm hands `h` on as it came.
+#[test]
+fn an_arm_of_a_proof_taken_at_another_instance_makes_its_calls() {
+    control(
+        &format!(
+            "{DEEP}{}",
+            r#"
+def fall(j: (n: Nat) -> Eq()(Deep(n + 1), Deep(0)), n: Nat, h: Deep(n + 1)) -> True =>
+    match h | succ(_) =>
+        ((q: {({}) -> Prop, Nat}, e: Eq()(q.0, Row(0)), d: Eq()(q, (Row(n + 1), 0)), r: Row(n + 1)(())) =>
+            match e | refl() => match d | refl() => match r | zero() => True/qed() end end end)(
+            (Row(n + 1), 0), Eq/cong((P: Prop) => (_: {}) => P, j(n)), Eq/refl(), h)
+    end;
+print("ok")"#
+        ),
+        b"ok",
+    )
+    .loops("/fall", &[("True/qed()", "fall(j, n, h)")]);
+}
+
+/// And it keeps its size at its own instance, however the type is written and whatever says that the two are one: at a parameter and at a `let` by another name, at a type a case computes that no arm moves, at an index an equation solves, and at one whose hidden proof is another.
+#[test]
+fn a_proof_keeps_its_size_at_the_instance_it_proves() {
+    for (parameter, matched) in [
+        ("Low(n)", "match h"),
+        ("Deep(n)", "let r: Low(n) = h; match r"),
+        ("it(k(n))", "match h"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, print}
+            use /std/Bool/{True}
+
+            induct Deep: (Nat) -> pub Prop | zero(): (0) | succ(@n: Nat, p: Deep(n)): (n + 1) end
+            induct Held: pub Type | held(it: Prop) end
+            def it(h: Held) -> Prop => match h | held(p) => p end;
+            def k(n: Nat) -> Held => Held/held(Deep(n));
+            def Low(n: Nat) -> Prop => Deep(n);
+            def down(n: Nat, h: ${parameter}) -> True =>
+                ${matched} | zero() => True/qed() | succ(@m, p) => down(m, p) end;
+
+            print("ok")
+            "#,
+            parameter,
+            matched,
+        );
+        control(&source, b"ok").loops("/down", &[("down(m, p)", "down(n, h)")]);
+    }
+
+    control(
+        r#"
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{True}
+
+        induct Deep: (Nat) -> pub Prop | zero(): (0) | succ(@n: Nat, p: Deep(n)): (n + 1) end
+        induct Twin(n: Nat): pub Type | twin(k: Nat, e: Eq()(k, n)) end
+        def down(t: (n: Nat) -> Twin(n), n: Nat, h: Deep(n)) -> True =>
+            match h | zero() => True/qed()
+            | succ(@m, p) => match t(m) | twin(k, e) => match e | refl() => down(t, k, p) end end end;
+
+        print("ok")
+        "#,
+        b"ok",
+    )
+    .loops("/down", &[("down(t, k, p)", "down(t, n, h)")]);
+
+    control(
+        r#"
+        use /std/{Nat, print}
+
+        induct Steps: (Nat, Nat) -> pub Prop
+        | done(@a: Nat): (a, 0)
+        | step(@a: Nat, @b: Nat, @ok: Nat/NonZero(b), rest: Steps(b, a % b)): (a, b)
+        end
+        induct Reach: (Nat, Nat) -> pub Prop
+        | here(@a: Nat): (a, 0)
+        | there(@a: Nat, @b: Nat, @ok: Nat/NonZero(b), rest: Reach(b, a % b)): (a, b)
+        end
+        def walk(a: Nat, b: Nat, s: Steps(a, b)) -> Reach(a, b) =>
+            match b | 0 => Reach/here()
+            | c + 1 => match s | step(rest) => Reach/there(walk(c + 1, a % (c + 1), rest)) end end;
+
+        print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "Reach/there(walk(c + 1, a % (c + 1), rest))",
+        "walk(a, c + 1, s)",
+    )])
+    .for_no_value("/walk");
 }
 
 /// What a match shows of another value through an index is no size of it: `Step(s, m)` says that `s` is `N/suc(m)`, and `Step/step(m)` is a `Step(m, m)` besides, two proofs of `N` being one. Taken for a size, `m` would be below `s` and the round would go down for ever.
