@@ -4884,7 +4884,7 @@ fn a_name_a_match_gives_a_part_is_kept_where_a_hypothesis_is_written_over_it() {
 fn over_two(declared: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Bool, Option, Eq, Map, Str, prove}
+        use /std/{Nat, Bool, Flt, Option, Eq, Map, Str, prove}
         use /std/Bool/{Holds, False}
         induct Two: pub Type | one() | two() end
         def other(t: Two) -> Two => match t | one() => Two/two() | two() => Two/one() end;
@@ -4977,6 +4977,8 @@ fn an_equation_between_calls_of_two_values_is_read_one_way() {
         ("Nat", "n + 1", "n + 2"),
         ("Two", "Two/one()", "Two/two()"),
         ("Bool", "true", "false"),
+        ("Flt", "+1.0", "+2.0"),
+        ("(Nat, Nat) -> Nat", "(a, _) => a", "(_, b) => b"),
     ] {
         let there = format!("h: Eq()(g({one}), g({two})), ");
         let back = format!("i: Eq()(g({two}), g({one})), ");

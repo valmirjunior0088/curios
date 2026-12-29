@@ -438,7 +438,12 @@ fn order(this: &Term, that: &Term) -> Ordering {
             return mine.cmp(&theirs);
         }
         match (&**this, &**that) {
-            (Subterm::Var(this), Subterm::Var(that)) => return this.as_free().cmp(&that.as_free()),
+            (Subterm::Var(this), Subterm::Var(that)) => {
+                return this
+                    .as_free()
+                    .cmp(&that.as_free())
+                    .then_with(|| this.as_bound().cmp(&that.as_bound()));
+            }
             (Subterm::Instance(this), Subterm::Instance(that)) => return this.name.cmp(&that.name),
             _ => {}
         }
@@ -466,6 +471,10 @@ fn order(this: &Term, that: &Term) -> Ordering {
                     (Intrinsic::Bool(this), Intrinsic::Bool(that)) => this.cmp(that),
                     (Intrinsic::Byte(this), Intrinsic::Byte(that)) => this.cmp(that),
                     (Intrinsic::Int(this), Intrinsic::Int(that)) => this.cmp(that),
+                    // By their bits, which tell every two apart, as no comparison of floats does.
+                    (Intrinsic::Flt(this), Intrinsic::Flt(that)) => {
+                        this.to_bits().cmp(&that.to_bits())
+                    }
                     (Intrinsic::Bytes(this), Intrinsic::Bytes(that)) => this.cmp(that),
                     (Intrinsic::Nat(Nat::Succ(this, _)), Intrinsic::Nat(Nat::Succ(that, _))) => {
                         this.cmp(that)
