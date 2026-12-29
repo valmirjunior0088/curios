@@ -1,6 +1,9 @@
 //! Index inversion as one problem: what an arm learns from its index equations, solved in order over one set of flexible variables, and what it may not learn.
 
-use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
+use {
+    super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error,
+    std::iter,
+};
 
 // A variable forced twice is one equation between its two forcings. `refl()` forces its binder at `some(x)` and at `some(y)`, and the second, read through the first, is `some(y) ~ some(x)`, which injectivity takes apart, refining `y` to `x`. The refusal claims `y + 1`, which that solution does not give.
 #[test]
@@ -572,6 +575,154 @@ fn a_function_an_arm_finds_behind_a_loop_is_not_the_one_cut_down_from_it() {
     .by_elaborator_in("/agree", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
+}
+
+// An equation of a function over the smaller types says nothing of the function it was cut from: `i` and `h` make `pick(a)` nought on the types below `p`'s own, and no more. `p.0` stands for the lambda once `p` is known, by itself, in a tuple, under a function or in a list, and conversion, asked whether the term beside it is that one, would compare the two at the term's type.
+#[test]
+fn an_equation_of_a_function_cut_down_answers_for_no_other() {
+    for [held, stands, cut, read, claimed] in [
+        [
+            "(A: Type) -> Nat",
+            "(A) => 0",
+            "(A) => pick(a)(A)",
+            "pick(a)",
+            "0",
+        ],
+        [
+            "{(A: Type) -> Nat, Nat}",
+            "((A) => 0, 0)",
+            "((A) => pick(a)(A), 0)",
+            "first((pick(a), 0))",
+            "0",
+        ],
+        [
+            "(n: Nat) -> (A: Type) -> Nat",
+            "(_) => (_) => 0",
+            "(_) => (A) => pick(a)(A)",
+            "still(a)(0)",
+            "0",
+        ],
+        [
+            "List((A: Type) -> Nat)",
+            "[(A) => 0]",
+            "[(A) => pick(a)(A)]",
+            "front([pick(a)])",
+            "0",
+        ],
+        // One recursion at two levels, which its spine holds one: its levels are its domain's alone.
+        [
+            "(A: Type) -> Nat",
+            "(A) => pick(a)(A)",
+            "walk(m)",
+            "walk(m)",
+            "at(p, pick(a))",
+        ],
+    ] {
+        // The lambda as it forwards, and with `+ 0`, which no step of reduction takes for `pick(a)`.
+        let forwards = "=> pick(a)(A)";
+        for cut in iter::once(cut.to_string()).chain(
+            cut.contains(forwards)
+                .then(|| cut.replace(forwards, "=> pick(a)(A) + 0")),
+        ) {
+            control(
+                &fill!(
+                    r#"
+                    use /std/{Nat, List, Eq}
+
+                    induct D: Type | d(f: (A: Type) -> Nat) end
+                    def pick(s: D) -> (A: Type) -> Nat => match s | d(f) => f end;
+                    def first(q: {(A: Type) -> Nat, Nat}) -> (A: Type) -> Nat => q.0;
+                    def still(s: D) -> (n: Nat) -> (A: Type) -> Nat => (_) => pick(s);
+                    def front(l: List((A: Type) -> Nat)) -> (A: Type) -> Nat =>
+                        match l | [] => (_) => 1 | [f, .._] => f end;
+                    def walk(m: Nat) -> (A: Type) -> Nat =>
+                        (A) => match m | 0 => 0 | k + 1 => walk(k)(A) end;
+                    def at(@X: Type, _: X, q: (A: Type) -> Nat) -> Nat => q(X);
+
+                    def answered(
+                        a: D,
+                        m: Nat,
+                        p: {${held}, Nat},
+                        i: Eq()(p.0, ${stands}),
+                        h: Eq()(p, (${cut}, 0)),
+                    ) -> Eq()(at(p, ${read}), at(p, ${read})) =>
+                        match i | refl() => match h | refl() => Eq/refl() end end;
+
+                    /std/print("ok")
+                    "#,
+                    held,
+                    stands,
+                    cut,
+                    read
+                ),
+                b"ok",
+            )
+            .refused(&[(
+                &fill!("Eq()(at(p, ${read}), at(p, ${read}))", read),
+                &fill!("Eq()(at(p, ${read}), ${claimed})", read, claimed),
+            )])
+            .by_elaborator_in("/answered", |error| {
+                matches!(error, Error::TypeMismatch { .. })
+            });
+        }
+    }
+}
+
+// `cut` is over the smaller types by what `low(s)` is alone. Where the arm on `i` is the outer one, `p.0` is spelled with what `low(s)` is not yet in view, and the lambda is `pick(a)` no more for that: the domain it states is not known to be no type.
+#[test]
+fn a_function_whose_domain_a_later_arm_says_is_a_type_is_not_the_one_cut_down() {
+    for [outer, inner] in [
+        ["i | refl()", "low(s) | true"],
+        ["low(s) | true", "i | refl()"],
+    ] {
+        let rest = |arm: &str| match arm.starts_with("low") {
+            true => " | false => 0",
+            false => "",
+        };
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat, Bool, Eq}
+
+                induct D: Type | d(f: (A: Type) -> Nat) end
+                def pick(s: D) -> (A: Type) -> Nat => match s | d(f) => f end;
+                def at(@X: Type, _: X, q: (A: Type) -> Nat) -> Nat => q(X);
+                def low(n: Nat) -> Bool => match n | 0 => true | _k + 1 => false end;
+                def T(b: Bool) -> Type => match b | true => Type | false => Nat end;
+
+                def agree(
+                    a: D,
+                    b: D,
+                    s: Nat,
+                    p: {(A: Type) -> Nat, Nat},
+                    i: Eq()(p.0, (A) => pick(b)(A)),
+                ) -> Nat =>
+                    match ${outer} => match ${inner} =>
+                        let cut = (A: T(low(s))) => pick(a)(A);
+                        let _ = (h: Eq()(p, (cut, 0))) => match h | refl() =>
+                            let _: Eq()(at(p, pick(a)), at(p, pick(a))) = Eq/refl();
+                            0
+                        end;
+                        0
+                    ${inner_rest} end ${outer_rest} end;
+
+                /std/print("ok")
+                "#,
+                outer,
+                inner,
+                inner_rest = rest(inner),
+                outer_rest = rest(outer)
+            ),
+            b"ok",
+        )
+        .refused(&[(
+            "Eq()(at(p, pick(a)), at(p, pick(a)))",
+            "Eq()(at(p, pick(a)), at(p, pick(b)))",
+        )])
+        .by_elaborator_in("/agree", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+    }
 }
 
 // A function of the case's own type is solved to the one it is cut down from as it is written, a lambda of that type, whichever side it stands on and by an index as by an equation, though `g` ranges over a level above, a declared function as a variable. Two of one type are one.

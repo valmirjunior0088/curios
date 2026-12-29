@@ -1221,7 +1221,7 @@ fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
     let mut certifier = certifier();
     let (locals, [written, at_zero]) = hypotheses(
         &mut certifier,
-        "n: #NatType, f: (x: #NatType) -> #NatType",
+        "n: #NatType, f: (x: #NatType) -> {#NatType, #NatType}",
         "(f(n)).0, (f(0)).0",
     );
 
@@ -1276,7 +1276,7 @@ fn a_projections_equation_answers_another_spelling_of_its_base() {
     let mut certifier = certifier();
     let [written, respelled] = under(
         &mut certifier,
-        "n: #NatType, f: (x: #NatType) -> #NatType",
+        "n: #NatType, f: (x: #NatType) -> {#NatType, #NatType}",
         "(f(n)).0, (f(#NatAdd(n, 0))).0",
     );
 
@@ -1294,7 +1294,7 @@ fn an_equations_filter_reads_with_no_projections_equation_in_force() {
     let mut certifier = certifier();
     let [projection, call, form] = under(
         &mut certifier,
-        "n: #NatType, b: #NatType, c: #NatType, p: (x: #NatType) -> #NatType, f: (x: #NatType) -> #NatType",
+        "n: #NatType, b: #NatType, c: #NatType, p: (x: #NatType) -> {#NatType, #NatType}, f: (x: #NatType) -> #NatType",
         "(p(n)).0, f(b), f(#NatAdd(b, #NatMul((p(n)).0, c)))",
     );
 

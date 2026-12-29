@@ -40,8 +40,8 @@ use {
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
         Demand, Entry, Exhaustion, Free, Func, FuncType, Global, Hearing, InductDecl, InductType,
-        Intrinsic, Match, Member, Mention, Metavar, Operand, Polarity, Probe, Proj, Quality,
-        RecursionAt, ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm,
+        Intrinsic, Match, Member, Mention, Metavar, Operand, Polarity, Probe, Produced, Proj,
+        Quality, RecursionAt, ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm,
         Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes,
         Variance, Variant, accelerable, project_literal, reduce_closed, universe_params,
         weak_head_value,
@@ -1025,18 +1025,91 @@ fn answered(
 
 /// Whether an arm on `key` answers `term`: whether `term` is `key` to the rule a stuck form is answered by (`curios_analysis::answers`), the elaborator's conversion asked where the rule asks it, by plain reduction and with nothing committed. Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm on its own guard has a case no value reaches.
 pub fn answers_guard(context: &mut Context, term: &Term, key: &Term) -> Result<bool, ReduceError> {
-    match answers(term, key) {
-        Answered::Key => Ok(true),
-        Answered::Silent => Ok(false),
-        Answered::Asked => {
-            context.note_question();
-            context.plainly(|context| {
-                Ok(one_once_joined(context, term, key, false)
-                    .probed()?
-                    .unwrap_or(false))
-            })
-        }
+    if matches!(answers(term, key), Answered::Asked) {
+        context.note_question();
     }
+
+    context.plainly(|context| held_by_form(context, term, key, false))
+}
+
+/// Whether `term` is `key`, two forms as reduction leaves them of which nobody has said that they are of one type: the shared rule's answer (`curios_analysis::answers`), and where it has conversion asked, a yes of the elaborator's to the two and to their types ([`formed_type`]), each once its open levels are joined, the joins `kept` where they are asked to be ([`one_once_joined`]). The certifier's function of the same name is this one.
+///
+/// A type a metavariable still stands in is told apart from none: the certifier, handed the finished terms, holds the two to it.
+///
+/// **An answer of no keeps no join.** The two are joined before their types are asked, so a yes to the two that their types deny is withdrawn with the levels it joined: left standing, they would hold a call to the levels of an equation that answers nothing of it.
+fn held_by_form(
+    context: &mut Context,
+    term: &Term,
+    key: &Term,
+    kept: bool,
+) -> Result<bool, ReduceError> {
+    match answers(term, key) {
+        Answered::Key => return Ok(true),
+        Answered::Silent => return Ok(false),
+        Answered::Asked => {}
+    }
+    let mark = context.solution_mark();
+    let held = held_at_their_types(context, term, key, kept);
+    if held != Ok(true) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    held
+}
+
+/// Whether conversion holds `term` and `key` one, and their types with them, what it joined on the way to a no still standing.
+fn held_at_their_types(
+    context: &mut Context,
+    term: &Term,
+    key: &Term,
+    kept: bool,
+) -> Result<bool, ReduceError> {
+    let one = |context: &mut Context, this: &Term, that: &Term| {
+        Ok::<_, ReduceError>(
+            one_once_joined(context, this, that, kept)
+                .probed()?
+                .unwrap_or(false),
+        )
+    };
+    // The types last, since most questions are answered no.
+    if !one(context, term, key)? {
+        return Ok(false);
+    }
+    let (Some(this), Some(that)) = (formed_type(context, term)?, formed_type(context, key)?) else {
+        return Ok(false);
+    };
+    if context.any_unsolved([&this, &that]) {
+        return Ok(true);
+    }
+
+    one(context, &this, &that)
+}
+
+/// The type `term`, as reduction leaves it, states by its form, as the certifier's function of the same name reads it. `None` for a function and a tuple, whose types are their parts' to state.
+fn formed_type(context: &mut Context, term: &Term) -> Result<Option<Term>, ReduceError> {
+    Ok(match &**term {
+        former if former.is_type_former() || matches!(former, Subterm::Sort(_)) => {
+            Some(Term::type_ground())
+        }
+        Subterm::Intrinsic(intrinsic) => match intrinsic.signature().produced {
+            Produced::Fixed(produced) => Some(produced),
+            Produced::Sort => None,
+        },
+        Subterm::Struct(Struct {
+            name,
+            universes,
+            params,
+            ..
+        }) => Some(Term::struct_type_at(
+            *name,
+            universes.clone(),
+            params.clone(),
+        )),
+        _ => looked_up(context, &Binders::default(), term)
+            .probed()?
+            .flatten(),
+    })
 }
 
 /// Whether the equation of the arm on the guard `name` names, in view, is put to `term` at all: whether `term`, as reduction leaves it, could be what that equation answers ([`admitted`]). The filter both checkers keep in front of every equation, asked by the procedure that proves a bound before it writes a proof only that equation makes check.
@@ -1187,6 +1260,8 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
 ///
 /// **The two are put to conversion whole**, as the certifier compares them, and once their open levels are joined ([`one_once_joined`]). The join is `kept` where the answer is taken, as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at; and left where the question is only whether the entry may answer ([`answers_a_probe`]).
 ///
+/// **Each question holds a yes to the types of the two** ([`held_by_form`]), as the certifier's does.
+///
 /// **The key is read as it was settled where that is what reducing it gives** ([`reads_as_settled`]): filed as its own reduct in the question's view, as the certifier files it.
 ///
 /// **Answered no with an equation of a loop in view, it is asked again with those withheld** ([`Context::settling_without_loops`]), of the scrutinee as it was recorded and for the certifier's reason: plain reduction meets an equation by its spelling alone, so one of two spellings of a call an arm knows is its value there and the other the call still.
@@ -1215,9 +1290,7 @@ fn asked_scrutinee(
                 context.reduce(key.clone(), key);
             }
 
-            let held = one_once_joined(context, term, key, kept)
-                .probed()?
-                .unwrap_or(false);
+            let held = held_by_form(context, term, key, kept)?;
             Ok((held, context.speaks_of_a_loop()))
         })?;
         if held || !of_a_loop {
@@ -1225,9 +1298,10 @@ fn asked_scrutinee(
         }
 
         context.settling_without_loops(&entry.name, height, |context| {
-            Ok(one_once_joined(context, term, &entry.key, kept)
-                .probed()?
-                .unwrap_or(false))
+            let term = reduce(context, term.clone())?;
+            let key = reduce(context, entry.key.clone())?;
+
+            held_by_form(context, &term, &key, kept)
         })
     })
 }

@@ -447,6 +447,17 @@ fn function(context: &mut Context, hint: &str) -> Free {
     name
 }
 
+/// A local function of a natural that answers a pair of them, for a projection to read.
+fn pairing(context: &mut Context, hint: &str) -> Free {
+    let name = context.fresh(Some(hint));
+    let [x, first, second] = ["x", "first", "second"].map(|hint| context.fresh(Some(hint)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let pair = Term::tuple_type([(first, nat_type.clone()), (second, nat_type.clone())]);
+    context.assume(&name, &Term::func_type([(x, nat_type)], pair));
+
+    name
+}
+
 /// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. `n + (30 + 34) < b` is assumed `0 + a < b`, which is no key and folds to the key `a < b`, assumed `true`, only where reduction stops. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
 #[test]
 fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
@@ -477,7 +488,7 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
 fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
     let mut context = context();
     let n = natural(&mut context, "n");
-    let f = function(&mut context, "f");
+    let f = pairing(&mut context, "f");
     let at = |argument: Term| Term::proj(applied(&f, argument), 0);
 
     context.with_frame(|context| {
@@ -500,7 +511,7 @@ fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
 fn a_projections_equation_answers_another_spelling_of_its_base() {
     let mut context = context();
     let n = natural(&mut context, "n");
-    let f = function(&mut context, "f");
+    let f = pairing(&mut context, "f");
     let at = |argument: Term| Term::proj(applied(&f, argument), 0);
     let respelled = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), nat(0)));
 
@@ -515,7 +526,8 @@ fn a_projections_equation_answers_another_spelling_of_its_base() {
 fn an_equations_filter_reads_with_no_projections_equation_in_force() {
     let mut context = context();
     let [n, b, c] = ["n", "b", "c"].map(|hint| natural(&mut context, hint));
-    let [p, f] = ["p", "f"].map(|hint| function(&mut context, hint));
+    let p = pairing(&mut context, "p");
+    let f = function(&mut context, "f");
     let projection = Term::proj(applied(&p, Term::free_var(&n)), 0);
     let dropped = Term::intrinsic(Intrinsic::nat_mul(projection.clone(), Term::free_var(&c)));
     let form = applied(

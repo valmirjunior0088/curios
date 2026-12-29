@@ -31,15 +31,15 @@ mod tests;
 use {
     super::{ByValue, Certifier, Converted, Error, InductAt, concluded},
     curios_analysis::{
-        By, case_target_indices, member_named, pinned_instance, reads_as_settled, restuck,
-        unfold_spelling,
+        Answered, By, answers, case_target_indices, member_named, pinned_instance,
+        reads_as_settled, restuck, unfold_spelling,
     },
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global, Hearing,
-        InductType, Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Proj, ReduceError,
-        Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes,
-        Variant, instantiate_universes, keys_paired, paired,
+        InductType, Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Produced, Proj,
+        ReduceError, Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Universes, Variant, instantiate_universes, keys_paired, paired,
     },
     curios_tracing::{judged, profile},
 };
@@ -1636,10 +1636,55 @@ pub fn held_one(certifier: &mut ByValue, this: &Term, that: &Term) -> Result<boo
         .unwrap_or(false))
 }
 
+/// Whether `term` is `key`, two forms as reduction leaves them of which nobody has said that they are of one type: the shared rule's answer ([`answers`]), and where it has conversion asked, a yes to the two and to their types ([`formed_type`]).
+fn held_by_form(certifier: &mut ByValue, term: &Term, key: &Term) -> Result<bool, ReduceError> {
+    match answers(term, key) {
+        Answered::Key => return Ok(true),
+        Answered::Silent => return Ok(false),
+        Answered::Asked => {}
+    }
+    // The types last, since most questions are answered no.
+    if !held_one(certifier, term, key)? {
+        return Ok(false);
+    }
+    let (Some(this), Some(that)) = (formed_type(certifier, term)?, formed_type(certifier, key)?)
+    else {
+        return Ok(false);
+    };
+
+    held_one(certifier, &this, &that)
+}
+
+/// The type `term`, as reduction leaves it, states by its form: what a lookup reads ([`ByValue::looked_up`]), what an operation, a literal among them, produces, a structure's at its parameters, and for a type its sort's kind, two types being one where conversion holds them. `None` for a function and a tuple, whose types are their parts' to state.
+fn formed_type(certifier: &mut ByValue, term: &Term) -> Result<Option<Term>, ReduceError> {
+    Ok(match &**term {
+        former if former.is_type_former() || matches!(former, Subterm::Sort(_)) => {
+            Some(Term::type_ground())
+        }
+        Subterm::Intrinsic(intrinsic) => match intrinsic.signature().produced {
+            Produced::Fixed(produced) => Some(produced),
+            Produced::Sort => None,
+        },
+        Subterm::Struct(Struct {
+            name,
+            universes,
+            params,
+            ..
+        }) => Some(Term::struct_type_at(
+            *name,
+            universes.clone(),
+            params.clone(),
+        )),
+        _ => certifier.looked_up(term).probed_refusal()?.flatten(),
+    })
+}
+
 impl ByValue<'_, '_> {
     /// Whether `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms: one of the two questions a judgment's reduction asks (`documentation/design/soundness/a-question-reduction-asks-is-answered-by-plain-reduction.md`), beside [`unread_payload`].
     ///
     /// Compared in the view the spelling was settled in ([`ByValue::settling`]): under its own equation the key reduces to the case value, and nothing would convert with it.
+    ///
+    /// **Each question holds a yes to the types of the two** ([`held_by_form`]).
     ///
     /// **The two are compared whole**, at the levels they closed at: where the elaborator found two calls one once their open levels were joined, it committed the join.
     ///
@@ -1661,7 +1706,7 @@ impl ByValue<'_, '_> {
                     certifier.whnf_store(key.clone(), false, key.clone());
                 }
 
-                held_one(certifier, term, key)
+                held_by_form(certifier, term, key)
                     .map(|held| (held, certifier.scope.speaks_of_a_loop()))
             })?;
             if held || !of_a_loop {
@@ -1670,7 +1715,10 @@ impl ByValue<'_, '_> {
             let recorded = certifier.scope.equation(index).0.clone();
 
             certifier.settling_without_loops(index, height, |certifier| {
-                held_one(certifier, term, &recorded)
+                let [term, recorded] =
+                    [certifier.reduce(term.clone())?, certifier.reduce(recorded)?];
+
+                held_by_form(certifier, &term, &recorded)
             })
         })
     }

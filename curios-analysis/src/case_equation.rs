@@ -769,6 +769,8 @@ pub enum Answered {
 ///
 /// **One rule, for both reducers.** An equation is a claim about one term, and which terms are that term is conversion's to say: the term is the key, or conversion holds the two one. **What follows from an equation and is not its key is no part of this**: that `b + a < c` is what a guard on `a + b < c` states, and that a failed `a <= b` is `b < a`, are theorems a proof cites, and reduction takes no step by either.
 ///
+/// **Nobody has said that the two are of one type**, and conversion is asked of two terms of one: a function over the smaller types is one with the function it was cut from by eta at the larger type, and a recursion at one level with itself at another by its spine. So where a checker's conversion says yes, the checker holds the types of the two to be one as well, and a form whose type no lookup reads, a function or a tuple, is one with itself alone.
+///
 /// **It calls no judgment**, since it runs inside reduction, and it reads each term's form alone (`may_be_one`): what it answers `Silent` of is what conversion would refuse, so a chain of guards over one variable costs a probe a comparison of literals each.
 pub fn answers(term: &Term, key: &Term) -> Answered {
     match term == key {
