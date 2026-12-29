@@ -27,8 +27,8 @@ use {
     crate::{
         BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, Noted, OpenedBy,
         ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
-        WrittenLiteral, check, entail_again, entail_within, equal_in_its_arm, expect, expect_as,
-        literal_carriers, locals_outside_spines, overturned, quality_of, read_by_value,
+        WrittenLiteral, check, entail, entail_again, entail_within, equal_in_its_arm, expect,
+        expect_as, literal_carriers, locals_outside_spines, overturned, quality_of, read_by_value,
         reduce_with, stuck_on_metavar, tuple_literal, undetermined_type, written_place,
         zonk_solved_term_metas,
     },
@@ -1217,11 +1217,16 @@ impl<'m> Compiler<'m> {
         self.rows[row]
     }
 
+    /// Whether the row at `row` is one of several alternatives of its arm.
+    fn is_one_of_several(&self, row: usize) -> bool {
+        self.matrix.arms[self.arm_of[row]].alternatives.len() > 1
+    }
+
     /// `error`, raised where the row at `row` was typed, naming the alternative it is where its arm writes more than one.
     fn in_alternative(&self, context: &Context, row: usize, error: Error) -> Error {
-        match self.matrix.arms[self.arm_of[row]].alternatives.len() {
-            1 => error,
-            _ => error.in_alternative(self.written(context, row)),
+        match self.is_one_of_several(row) {
+            true => error.in_alternative(self.written(context, row)),
+            false => error,
         }
     }
 
@@ -1987,9 +1992,12 @@ impl<'m> Compiler<'m> {
             && fallthrough.row == row
         {
             let body = self.unfailing(context, row, &fallthrough.pattern)?;
+            let several = self.is_one_of_several(row);
 
-            return elaborate(context, &body, at.mode())
-                .map_err(|error| self.in_alternative(context, row, error));
+            return typed_apart(context, several, |context| {
+                elaborate(context, &body, at.mode())
+            })
+            .map_err(|error| self.in_alternative(context, row, error));
         }
 
         match stray {
@@ -2001,9 +2009,12 @@ impl<'m> Compiler<'m> {
                 }
                 self.watch_lone(context, row, &at);
                 let leaf = self.body_of(context, line);
+                let several = self.is_one_of_several(row);
 
-                elaborate(context, &leaf, at.mode())
-                    .map_err(|error| self.in_alternative(context, row, error))
+                typed_apart(context, several, |context| {
+                    elaborate(context, &leaf, at.mode())
+                })
+                .map_err(|error| self.in_alternative(context, row, error))
             }
             Some((expected, outermost)) => Ok((
                 self.walked(context, row, &outermost)?.at(&line.cases, None),
@@ -2156,8 +2167,11 @@ impl<'m> Compiler<'m> {
                 .at(&line.cases, Some(failure)),
             None => {
                 let (failed, chain) = self.failing(context, line);
-                let body = Self::in_place(context, &failed, &chain, &type_)
-                    .map_err(|error| self.in_alternative(context, row, error))?;
+                let several = self.is_one_of_several(row);
+                let body = typed_apart(context, several, |context| {
+                    Self::in_place(context, &failed, &chain, &type_)
+                })
+                .map_err(|error| self.in_alternative(context, row, error))?;
 
                 body.substitute(&[(failed, failure)])
             }
@@ -3534,9 +3548,12 @@ impl<'m> Compiler<'m> {
         let held = self.held.clone();
         let line = self.line(row);
         let columns = vec![self.matrix.head.clone()];
+        let several = self.is_one_of_several(row);
 
         context.standing_on(&held, |context| {
-            self.alone_over(context, outermost, columns, line, None)
+            typed_apart(context, several, |context| {
+                self.alone_over(context, outermost, columns, line, None)
+            })
         })
     }
 
@@ -4379,6 +4396,53 @@ fn payload_cells<'m>(
         .into_iter()
         .map(|fill| fill.map(|member| (Shape::of(&args[member].1), places[member])))
         .collect())
+}
+
+/// What `read` answers of a row's body, in a frame that says so where the row is one of `several` alternatives of its arm.
+fn typed_apart<T>(
+    context: &mut Context,
+    several: bool,
+    read: impl FnOnce(&mut Context) -> Result<T, Error>,
+) -> Result<T, Error> {
+    match several {
+        true => context.with_frame(|context| {
+            context.open_one_of_several();
+
+            read(context)
+        }),
+        false => read(context),
+    }
+}
+
+/// Whether the facts of the innermost arm a reader wrote among `frames`, which the right side of an operator is none, are shown to refute one another, so that a match without the arm asks for none: the question a leaf no arm reaches asks ([`Compiler::unreached`]), put where the arm stands, so nothing that a function within it takes is a fact of it. `None` where the search was cut short, and no where there is no arm among them. A budget spent asking is handed up, and nothing else is.
+///
+/// **Nothing is shown of an arm by one alternative of several.** The body is typed for each apart, so what the facts refute under one leaves the others to be taken.
+pub fn refuted_arm(context: &mut Context, frames: &HeldFrames) -> Result<Option<bool>, Error> {
+    if frames.is_one_of_several() {
+        return Ok(Some(false));
+    }
+    let written = |(arm, ..): &(HeldFrames, Term, Term)| arm.right_side_of().is_none();
+    let Some((arm, ..)) = frames.arms().into_iter().find(written) else {
+        return Ok(Some(false));
+    };
+
+    let asked = context.standing_alone_on(&arm, |context| {
+        context.asking(|context| {
+            let (bound, reduced) = empty(context)?;
+
+            Ok(match entail(context, &bound, &reduced)? {
+                Entailed::Proved(_) => Some(true),
+                Entailed::Refused(refusal) if refusal.is_cut_short() => None,
+                Entailed::Refused(_) => Some(false),
+            })
+        })
+    });
+
+    // Refused by anything but the budget, the question shows nothing: `False` is not to be named there, or something the scope holds is not settled.
+    Ok(match asked.probed()? {
+        Some(shown) => shown,
+        None => Some(false),
+    })
 }
 
 /// The empty proposition a contradiction proves, as it is referenced and as it reduces.

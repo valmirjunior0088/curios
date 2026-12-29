@@ -9,7 +9,7 @@ use {
     super::{
         Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Stopped,
         ToldConditions, bound_shown, evaluated_for_reader, goal_shown, made_by_own, reduce_by_name,
-        written,
+        refuted_arm, written,
     },
     curios_analysis::{DeclaredPart, Undescended},
     curios_common::{Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, variants},
@@ -187,6 +187,8 @@ pub enum DeadArm {
     },
     /// The arm's case is of type `case` and its scrutinee of type `scrutinee`, one family at indices that clash, so the arm may be left out.
     Indices { case: Reported, scrutinee: Reported },
+    /// No value meets the arm's facts and those of the arms around it together, so the arm may be left out.
+    Facts,
 }
 
 /// Which arm's guard or scrutinee says that an arm is never taken.
@@ -223,14 +225,15 @@ impl DeadArm {
                 guard,
                 case,
                 called,
-            } => ([guard, case], called.as_slice()),
+            } => (vec![guard, case], called.as_slice()),
             Self::Written {
                 arm: _,
                 scrutinee,
                 asked,
                 called,
-            } => ([scrutinee, asked], called.as_slice()),
-            Self::Indices { case, scrutinee } => ([case, scrutinee], Default::default()),
+            } => (vec![scrutinee, asked], called.as_slice()),
+            Self::Indices { case, scrutinee } => (vec![case, scrutinee], Default::default()),
+            Self::Facts => Default::default(),
         };
 
         shown.into_iter().chain(called)
@@ -244,14 +247,15 @@ impl DeadArm {
                 guard,
                 case,
                 called,
-            } => ([guard, case], called.as_mut_slice()),
+            } => (vec![guard, case], called.as_mut_slice()),
             Self::Written {
                 arm: _,
                 scrutinee,
                 asked,
                 called,
-            } => ([scrutinee, asked], called.as_mut_slice()),
-            Self::Indices { case, scrutinee } => ([case, scrutinee], Default::default()),
+            } => (vec![scrutinee, asked], called.as_mut_slice()),
+            Self::Indices { case, scrutinee } => (vec![case, scrutinee], Default::default()),
+            Self::Facts => Default::default(),
         };
 
         shown.into_iter().chain(called)
@@ -3859,6 +3863,18 @@ impl Error {
         }
     }
 
+    /// Whether this error says already of an arm around it that it is never taken.
+    fn names_dead_arm(&self) -> bool {
+        let named = match self {
+            Self::InArms { arms, .. } => {
+                arms.iter().any(|arm| matches!(arm, EnclosingArm::Dead(_)))
+            }
+            _ => false,
+        };
+
+        named || self.context().is_some_and(Self::names_dead_arm)
+    }
+
     /// The arms this error names already, under what else was stamped over them.
     fn arms_mut(&mut self) -> Option<&mut Vec<EnclosingArm>> {
         match self {
@@ -4060,11 +4076,29 @@ impl Error {
         {
             error.spent_on(&value);
         }
-        let mut error = error.shown(context);
+        let error = error.shown(context);
         let frames = error
             .reader_scope()
             .and_then(|scope| scope.frames.clone())
             .unwrap_or_default();
+        // Asked where the refusal stands and is reported, once: an arm asks it of no error on the way out, most of which nobody reads.
+        // A case no arm matches asked it of these facts as it was refused, so it is not asked again on another allowance, which might answer otherwise.
+        let told = error.names_dead_arm()
+            || matches!(
+                error.raised(),
+                Self::MatrixUncovered { .. } | Self::MatrixGuarded { .. }
+            );
+        let dead = match told {
+            true => Ok(Some(false)),
+            false => context.reporting(|context| refuted_arm(context, &frames)),
+        };
+        let mut error = match dead {
+            Ok(Some(true)) => error.in_dead_arm(&DeadArm::Facts),
+            Ok(Some(false)) => error,
+            // A search cut short, or a budget spent, which is the one error handed up. An error that is a budget's has said already that it may leave something out.
+            Ok(None) | Err(_) if error.is_exhausted() => error,
+            Ok(None) | Err(_) => error.ran_out(),
+        };
         let ran_out = context.reporting(|context| {
             context.standing_on(&frames, |context| {
                 error.show_refusals(context);

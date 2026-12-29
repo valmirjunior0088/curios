@@ -381,6 +381,11 @@ impl<'s> Frames<'s> {
         self.innermost().case_apart = true;
     }
 
+    /// Say that the frame being elaborated is where one alternative of an arm of several is typed ([`Frame::one_of_several`]).
+    pub fn open_one_of_several(&mut self) {
+        self.innermost().one_of_several = true;
+    }
+
     /// Whether an arm of the frames being elaborated holds a value to a case at another type.
     pub fn holds_a_case_apart(&self) -> bool {
         self.innermost_frame().case_apart

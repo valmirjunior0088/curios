@@ -329,6 +329,11 @@ impl<'s> Context<'s> {
             .open_arm_at_parts(guard.clone(), case.clone());
     }
 
+    /// [`Frames::open_one_of_several`](super::Frames::open_one_of_several).
+    pub(crate) fn open_one_of_several(&mut self) {
+        self.typing.frames.open_one_of_several();
+    }
+
     /// [`Frames::open_above_a_match`](super::Frames::open_above_a_match).
     pub(crate) fn open_above_a_match(&mut self) {
         self.typing.frames.open_above_a_match();

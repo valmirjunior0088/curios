@@ -130,6 +130,158 @@ fn an_immediate_arm_payload_survives_arithmetic_in_a_loop() {
     assert_eq!(io.output(), b"15");
 }
 
+// A refusal in an arm that its facts and those of the arms around it rule out together says that the arm is never taken, whatever the refusal is: a type that differs, and a claim whose two sides go round until the budget is spent. The arm may then be left out. A claim in an arm a value reaches says nothing of it, nor does one beneath a function whose own parameter no value meets, since the arm is taken all the same.
+#[test]
+fn an_error_in_an_arm_its_facts_rule_out_says_the_arm_may_be_left_out() {
+    let over = |arms: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Bool, Eq}
+        struct S(A: Type): Type { q: Nat, t: A }
+        induct T: Type | leaf() | node(S(T)) end
+        def size(t: T) -> Nat => match t | leaf() => 0 | node(r) => size(r.t) + 1 end;
+        ${arms}
+        /std/print("")
+        "#,
+            arms
+        )
+    };
+    let told = "this arm is never taken\n│  no value meets every fact it stands under\n│  the arm may be left out";
+    let field = |arm: &str| {
+        over(&format!(
+            "def f(s: S(T), h: (r: S(T)) -> Eq()(s, r)) -> Nat => match s.t | leaf() => 0 | node(r) => match h(r) {arm} end end;"
+        ))
+    };
+    for (claim, said) in [
+        ("Eq()(s.q + 1, 7)", "type mismatch"),
+        ("Eq()(size(s.t), 7)", "budget spent"),
+    ] {
+        let refusal = error(&field(&format!(
+            "| refl() => let _: {claim} = Eq/refl(); 1"
+        )));
+        assert!(refusal.starts_with(said), "{claim}\n{refusal}");
+        assert_eq!(refusal.matches(told).count(), 1, "{claim}\n{refusal}");
+    }
+    assert_eq!(typecheck(&field("")), Ok(()));
+
+    let two = |arm: &str| {
+        over(&format!(
+            "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))) -> Nat => match h | refl() => match k {arm} end end;"
+        ))
+    };
+    let refusal = error(&two("| refl() => let _: Eq()(a.q, 7) = Eq/refl(); 1"));
+    assert_eq!(refusal.matches(told).count(), 1, "{refusal}");
+    assert_eq!(typecheck(&two("")), Ok(()));
+
+    // Where the indices of the innermost arm clash, that is the reason told, and once.
+    let clash = error(&over(
+        "def f(n: Nat, a: Eq()(n, 3), b: Eq()(n + 1, 9)) -> Nat => match a | refl() => match b | refl() => let _: Eq()(n, 7) = Eq/refl(); 1 end end;",
+    ));
+    assert_eq!(
+        clash.matches("this arm is never taken").count(),
+        1,
+        "{clash}"
+    );
+
+    // The right side of an operator is no arm a reader wrote: one the facts rule out is told as it stands, and one within an arm they rule out is told of that arm.
+    let right = error(&over(
+        "def f(n: Nat) -> Bool => match n < 3 | true => n > 5 && \"x\" | false => false end;",
+    ));
+    assert!(!right.contains("never taken"), "{right}");
+    let within = error(&two(
+        "| refl() => match a.q < 3 && \"x\" | true => 1 | false => 0 end",
+    ));
+    assert_eq!(within.matches(told).count(), 1, "{within}");
+
+    for taken in [
+        "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b))) -> Nat => match h | refl() => let _: Eq()(a.q, 7) = Eq/refl(); 1 end;",
+        "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b))) -> (Eq()(b.t, T/node(b))) -> Nat => match h | refl() => (k) => let _: Eq()(a.q, 7) = Eq/refl(); 1 end;",
+    ] {
+        let refusal = error(&over(taken));
+        assert!(
+            refusal.starts_with("type mismatch") && !refusal.contains("never taken"),
+            "{taken}\n{refusal}"
+        );
+    }
+}
+
+// A case no arm matches is refused for want of a proof that its facts rule it out, and its report asks that no second time: on another allowance it might find the proof, and say both that the arm is missing and that it may be left out. Whatever the budget, the report says the first alone.
+#[test]
+fn a_missing_arm_is_never_told_as_one_never_taken() {
+    let source = r#"
+        use /std/{Nat, Eq}
+        struct S(A: Type): Type { q: Nat, t: A }
+        induct T: Type | leaf() | node(S(T)) end
+        def f(s: S(T), r: S(T), h: Eq()(s.t, T/node(s)), k: Eq()(r.t, T/node(r))) -> Nat => (match h end) + (match k end);
+        /std/print("")
+        "#;
+    let mut missing = 0;
+    for budget in (16_000..32_000).step_by(1_000) {
+        if let Err(refusal) = typecheck_within(budget, source)
+            && refusal.starts_with("missing arm")
+        {
+            missing += 1;
+            assert!(!refusal.contains("never taken"), "{budget}\n{refusal}");
+        }
+    }
+    assert!(missing > 0);
+    assert_eq!(typecheck(source), Ok(()));
+}
+
+// An arm of several alternatives is typed for each apart, so what rules one out says nothing of the arm: nothing is told of it, whether the refusal is told where it is met or once the arm has closed. Beside each, the arm of that alternative alone, which is told.
+#[test]
+fn an_error_under_one_of_several_alternatives_says_nothing_of_the_arm() {
+    let over = |scrutinee: &str, pattern: &str, body: &str| {
+        error(&fill!(
+            r#"
+        use /std/{Nat, Bool, Eq, Option}
+        use /std/Bool/{Holds}
+        struct S(A: Type): Type { q: Nat, t: A }
+        induct T: Type | leaf() | node(S(T)) end
+        def told(b: Bool, @_: Holds(b)) -> Nat => 1;
+        def pick(s: S(T), a: S(T), i: Nat) -> S(T) => match i | 0 => s | _ => a end;
+        def f(s: S(T), a: S(T), n: Nat, k: Nat, h: (i: Nat) -> Eq()(s.t, T/node(pick(s, a, i)))) -> Nat =>
+            match ${scrutinee} | ${pattern} => match h(k) | refl() => ${body} end | _ => 0 end;
+        def g(n: Nat, k: Nat, h: Holds(1 <= k)) -> Nat => match ${scrutinee} | ${pattern} => "x" | _ => 0 end;
+        /std/print("")
+        "#,
+            scrutinee,
+            pattern,
+            body
+        ))
+    };
+    let told = "no value meets every fact it stands under";
+    for (scrutinee, several, alone) in [
+        ("k", "0 | 1", "0"),
+        // Each alternative reached at two places, so typed by a walk of its own.
+        (
+            "(k, n)",
+            "(3, 0) => 0 | (0, _) | (1, _)",
+            "(3, 0) => 0 | (0, _)",
+        ),
+    ] {
+        for body in [
+            "let _: Eq()(n, 7) = Eq/refl(); 1",
+            "told(n < 3)",
+            "let none = Option/none(); 1",
+        ] {
+            let refusal = over(scrutinee, several, body);
+            assert!(
+                !refusal.contains(told),
+                "{body}
+{refusal}"
+            );
+            let refusal = over(scrutinee, alone, body);
+            assert_eq!(
+                refusal.matches(told).count(),
+                2,
+                "{body}
+{refusal}"
+            );
+        }
+    }
+}
+
 // An error in an arm its scrutinee's indices rule out says the arm is never taken, and that it may be left out. `zero()` is a `Tag(0)` and the scrutinee a `Tag(1)`, so the arm is checked with no index solved and the bound its body needs has nothing behind it: the report keeps what failed and adds the two types that clash. So does the report on an arm that one variable of the indices forced two ways rules out, `Two(n, n)` against `(0, 1)`, whose goal the case would have refined.
 #[test]
 fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {

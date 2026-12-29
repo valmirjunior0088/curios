@@ -138,6 +138,36 @@ fn two_independent_refusals_are_both_reported_in_item_order() {
     assert!(reports[1].starts_with("/c: "), "{reports:?}");
 }
 
+/// Whether the facts of an arm rule it out is asked of a proof of `False`. Where that is not declared the question is not put, which is no budget spent, and the refusal is told as it stands.
+#[test]
+fn a_refusal_in_an_arm_is_told_as_it_stands_where_false_is_not_declared() {
+    let mut context = context();
+    let flag = context.fresh(Some("flag"));
+    let truth = Term::intrinsic(Intrinsic::BoolType);
+    let declarations = declarations(vec![def_item(
+        "f",
+        Term::func_type([(flag, truth.clone())], nat()),
+        embed(&Term::func(
+            [(flag, truth)],
+            Term::bool_match(
+                Term::free_var(&flag),
+                nat(),
+                Term::intrinsic(Intrinsic::Nat(Nat::new(0usize))),
+                Term::intrinsic(Intrinsic::Bool(true)),
+            ),
+        )),
+    )]);
+
+    let reports = refusals(&mut context, &declarations);
+
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert!(reports[0].starts_with("/f: type mismatch"), "{reports:?}");
+    assert!(
+        !reports[0].contains("ran out") && !reports[0].contains("never taken"),
+        "{reports:?}"
+    );
+}
+
 #[test]
 fn a_dependent_of_a_refused_item_is_withheld_and_reports_nothing() {
     let declarations = declarations(vec![

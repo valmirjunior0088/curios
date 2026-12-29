@@ -32,8 +32,8 @@ use match_::*;
 pub use match_::{called_parts, decided_at, open_payload, other_ways};
 
 mod matrix;
-pub use matrix::waits_for_its_goal;
 use matrix::*;
+pub use matrix::{refuted_arm, waits_for_its_goal};
 
 mod module;
 pub use module::*;

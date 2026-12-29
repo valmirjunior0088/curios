@@ -766,6 +766,8 @@ pub struct Frame {
     dead_arm: Option<Rc<DeadArm>>,
     /// Whether this frame or one beneath is an arm that holds the value matched to a case at another type than the value's own, an index equation being left standing: `cons(k, _)`, a `Vect(k + 1)`, for `v : Vect(List/length(xs))`. A term that names the value may then be none once the case is read in its place, as the certifier reads it, so what is built on such a term asks there first.
     case_apart: bool,
+    /// Whether this frame or one beneath is where one alternative of an arm of several is typed, under that one's cases: what the facts say there they say of that alternative, and not of the arm its reader wrote.
+    one_of_several: bool,
     /// The frames outside the outermost right side of a `&&` or a `||` this frame stands in, where it stands in one: those a bound asked here is asked on first, where no left side says anything.
     outside_right_sides: Option<HeldFrames>,
     /// The operator the frame is the right side of, where it is one's: the arm it is, its reader wrote none of, and a report tells it by the operator.
@@ -828,6 +830,7 @@ impl Frame {
                 filter_windows: Default::default(),
                 dead_arm: None,
                 case_apart: false,
+                one_of_several: false,
                 outside_right_sides: None,
                 right_side_of: None,
                 arm: None,
@@ -886,6 +889,7 @@ impl Frame {
             filter_windows: Default::default(),
             dead_arm: beneath.dead_arm.clone(),
             case_apart: beneath.case_apart,
+            one_of_several: beneath.one_of_several,
             outside_right_sides: beneath.outside_right_sides.clone(),
             right_side_of: None,
             arm: None,
@@ -1403,6 +1407,11 @@ impl HeldFrames {
             .iter()
             .flat_map(|frame| frame.unrecorded.iter().cloned())
             .collect()
+    }
+
+    /// Whether the innermost frame held stands where one alternative of an arm of several is typed.
+    pub fn is_one_of_several(&self) -> bool {
+        self.0.as_ref().is_some_and(|frame| frame.one_of_several)
     }
 
     /// The operator the innermost frame held is the right side of, where it is one's.

@@ -558,6 +558,17 @@ impl Refusal {
             && self.noted.unchecked.is_none()
     }
 
+    /// Whether the search was cut short, so that what it did not prove may hold all the same: a stage out of its rows, a guard or a call left for what reading it takes, facts it did not read, or an asking again that ran out.
+    pub fn is_cut_short(&self) -> bool {
+        self.capped
+            || self.may_be_read_on_more()
+            || matches!(self.again, Some(Again::RanOut(_)))
+            || matches!(
+                self.conclusion,
+                Conclusion::Unfinished | Conclusion::Exhausted(_)
+            )
+    }
+
     /// This refusal, of a search whose budget ran out before every fact was read: the values found without them are told of nothing.
     pub(super) fn unfinished(mut self) -> Self {
         self.conclusion = Conclusion::Unfinished;

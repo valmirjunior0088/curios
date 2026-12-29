@@ -317,6 +317,10 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
             }
             without_the_arm(said, *arm, called, spelling);
         }
+        DeadArm::Facts => {
+            said.stating("no value meets every fact it stands under");
+            said.stating("the arm may be left out");
+        }
         DeadArm::Indices { case, scrutinee } => {
             said.stating(format_args!(
                 "its case has type {} and its scrutinee has type {}",
