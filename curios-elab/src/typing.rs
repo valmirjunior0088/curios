@@ -2593,11 +2593,12 @@ pub fn enter_induct_case(
         ScrutineeCase::Whole | ScrutineeCase::Value => {
             context.open_arm(head, value);
             refine_case(context, head, [value, &read_as], &solutions)?;
-            // A `match` on the scrutinee is its case's arm, which the name that keeps the declared type would hide from a reader of the type as it is written.
+            // A `match` on the scrutinee is its case's arm, which the name that keeps the declared type would hide from a reader of the type as it is written. Each local is read once, at its innermost binding: at one an arm typed again since, it is at a type it no longer has.
             if read_as != *value {
                 let case = value.substitute(&solutions);
                 let decided = context
-                    .local_binders()
+                    .birth_telescope()
+                    .iter()
                     .filter_map(|(name, type_)| {
                         let decided = decided_at(type_, &read_as, &case);
                         (decided != *type_).then_some((*name, decided))

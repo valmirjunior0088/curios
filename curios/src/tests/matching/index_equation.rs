@@ -891,3 +891,20 @@ fn an_arm_on_an_equation_is_told_by_the_names_its_reader_wrote() {
         "{goal}"
     );
 }
+
+/// A fact that stands behind a case of another value is read in each arm at the type it has there. An arm around has decided it, and the type it had before that arm names the value matched, which is at its case here and no longer at the type the fact is stated over.
+#[test]
+fn a_fact_an_arm_decided_keeps_the_type_it_has_in_the_next() {
+    let program = |body: &str| {
+        over_families(&format!(
+            "def f(o: Option(Nat), zs: List(Nat), u: Vect(List/length(zs)), xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, v: Vect(List/length(xs)), r: match o | some(_) => Eq()(g(xs, v), 0) | none() => Eq()(0, 0) end) -> Nat => match o | none() => 0 | some(_) => {body} end;"
+        ))
+    };
+    let arm = "match v | nil() => 0 | cons(_, _) => let t = r; 0 end";
+    for body in [
+        arm.to_string(),
+        format!("match u | nil() => 0 | cons(_, _) => {arm} end"),
+    ] {
+        assert_eq!(typecheck(&program(&body)), Ok(()), "`{body}`");
+    }
+}
