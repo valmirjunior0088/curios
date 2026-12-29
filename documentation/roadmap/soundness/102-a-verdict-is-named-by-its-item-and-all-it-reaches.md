@@ -2,46 +2,34 @@
 
 Whether a verdict of an earlier build still stands is decided from a list kept beside it: what its judgment read, and what each of those was. The list is right only while three pieces of code agree on it, and three times it fell behind what it stood for, and a proof of `False` stood. An item says by itself everything its judgment can read. A verdict named by the item and all it reaches has no list to fall behind: where anything beneath it moved it has another name, and is not found.
 
-**Not refined yet.** It waits on nothing. The user adopted it on 2026-12-29, to be done; how is not settled. Its next step is an investigation: what it would judge again over the edits people make, counted as [Open](#open) says, which ends on the figures and on one of the two forms below.
-
 ## What is wrong today
 
 - **What a judgment read is kept in three places.** The record of each definition names its reads (`curios_unit::Certification`), a table beside the records holds the digest of each part read of another unit (`curios_core::Abroad`), and an index holds the records backwards, from what was read to who read it (`curios_unit::ReadBy`). The walk over a baseline finds what an edit reached through all three (`curios-unit/src/certify.rs`).
 - **They have parted three times**, and [the soundness board](../../../xboard/README.md) holds the proof of `False` each time let stand, all three refused now: a record named one member of a recursion that was compared whole, the table kept a digest past the name it was of, and nobody asked again of what a unit since taken out of the fold had declared.
-- **No check covers the three.** The library is judged from nothing over no baseline, so it answers for no verdict kept, and a sample of edits answers for the rest ([Cached verdicts](../../design/soundness/cached-verdicts.md)).
+- **What a read is compared by is chosen field by field** (`curios_unit::lent_digest`), and a field left out keeps a verdict as a missing read does.
+- **No check covers any of it.** The library is judged from nothing over no baseline, so it answers for no verdict kept, and a sample of edits answers for the rest ([Cached verdicts](../../design/soundness/cached-verdicts.md)).
 
 ## Goal
 
-A verdict is found by one digest: of the item, and of what each name it reaches is, taken the same way. Nothing else says whether it stands. The certifier's walk keeps no record of what was read, no table of digests and no index read backwards, and an edit is followed by the digests that moved.
+A verdict is found by one digest, its item's key: of the item, and of what each name it reaches says, taken the same way. Nothing else says whether it stands. The certifier's walk keeps no record of what was read, no table of digests and no index read backwards, and the certifier answers a judgment of no name a key leaves out.
 
-## Known
+## Settled
 
-- **An item reaches everything its judgment reads.** Over `/std`'s 3,839 items, on the tree this was filed on, the records hold 37,367 signatures and 33,538 bodies read of the library's own declarations, and none is of a declaration its reader does not reach (`curios_core::Item::reaches`, followed through each item reached). None leaves out a name its item names itself. Reach was cut at the body of a proof and of a recursion that does not end, which a judgment is never handed.
+- **A key is the digest of the item, byte for byte as a unit stores it, and of what each name it reaches says.** Names stay written in the item, so two members of a recursion that say the same are told apart by whoever names one. A verdict holds its whole key and is held to the whole of it, never to a prefix.
+- **A name whose body is handed on says its item's key**, so an edit to it reaches everything that names it, whatever part was read. **One whose body is handed to nobody**, a proof's or that of a recursion not shown to end, says all that is answered of it, what the certifier concluded among it, and what its type reaches. An edit to a proof moves its own key alone.
+- **One predicate says which of the two a name is**, for the key and for what a judgment may come to through the name. A type former has no body and is answered for by its constructors, so it is of the first kind.
+- **The certifier answers a judgment of nothing it has not come to**: the names the item reaches, then those each answer opens, by the functions a key is made with. A name a key leaves out stops the build that first asks for it, and never keeps a verdict over an edit.
+- **A name of a unit the compiler carries says itself**, a constant of whoever judges. The same name of a package standing in for the library says a digest, so neither is taken for the other.
+- **There is no early cutoff.** An item judged again and found as it was moves its readers all the same. The cost is accepted: it is what naming a verdict by its inputs is.
+- **The elaborator and erasure keep their records.** What elaboration read can leave no name in a term, so no reach covers it, and none of the three proofs was theirs.
+- **The peers part the same way.** GHC fingerprints a declaration with the fingerprints of what it uses ([`GHC.Iface.Recomp`](https://gitlab.haskell.org/ghc/ghc/-/blob/master/compiler/GHC/Iface/Recomp.hs)); rustc records what a query read and asks it again ([Incremental compilation](https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation.html)). The first is taken for the one stage whose mistake is a false verdict.
 
-- **What is cut there still says something.** A reader is told whether a definition ends, which its body decides. So the digest of a definition whose body is handed to nobody holds what the certifier concluded of it beside its type.
+## Stages
 
-- **The order is held apart, and already read off the item.** The certifier keeps a verdict only where each name its item reaches stands (`curios_cert::Standing::keep`), so two verdicts cannot rest on each other whatever decides that one is current.
-
-- **It judges more again.** By the same count, for an edit of one declaration's body, each declaration taken once, the times read on one processor of a shared machine that takes 32 seconds to judge them all:
-
-  | An edit of one declaration | By what was read | By reach |
-  | --- | --- | --- |
-  | Half of them, at most | 1 item, 4 ms | 5 items, 20 ms |
-  | Nine in ten, at most | 12 items, 0.27 s | 92 items, 0.58 s |
-  | Ninety-nine in a hundred, at most | 348 items, 6.6 s | 1,549 items, 22.7 s |
-  | The worst | 1,280 items, 28.6 s | 2,948 items, 31.2 s |
-  | The mean | 11 items, 0.26 s | 57 items, 0.62 s |
-
-- **What it loses is early cutoff**: a declaration judged again and found as it was moves its readers all the same, since their names hold what it is and not what was concluded of it. [A compile costs what it reads](../../design/compilation/a-compile-costs-what-it-reads.md) holds to that cutoff, and [A stored unit is a baseline for an item-level recompile](../../design/compilation/a-stored-unit-is-a-baseline-for-an-item-level-recompile.md) rejects the closure over what an item reaches for the elaborator. Its second reason, a read that leaves no name, is the elaborator's alone: a judgment asks only of names.
-
-## Open
-
-- **Which edits people make.** The count above takes every declaration as often as every other. Taken instead over the edits `/std`'s own history holds, each compiled over the tree before it: the items judged again and the time, by either rule.
-- **What can bring the heavy cases down.** The dearest are what nearly everything uses, `Nat`'s addition and its order among them. Whether a declaration read by its type alone can be named by its type alone, which its readers cannot say ahead of judging, and what else would cut reach where no judgment passes.
-- **The other form: one owner that keeps the cutoff.** Each verdict holds its own reads, each with its digest, and no table or index stands beside them. It judges again what is judged again today, and asks every kept verdict its whole list, or finds its readers by an index made for the walk and never stored. A record that leaves a read out still keeps a false verdict, so it closes the second and the third of the three proofs and not the first.
-- **What becomes of a verdict found in a cabinet**, which is filed under its item and then tried against its reads (`curios_common::candidate_name`): under one digest there is one name to look up and nothing to try.
-- **Whether the elaborator and erasure follow.** Each keeps a list of its own, and none of the three proofs was theirs. This is the certifier's walk alone until it has landed.
+1. **The certifier answers for what a judgment has come to and nothing else.** `curios_cert::Environment` says what may be come to through a name, and the certifier, handed an item, answers within it. No program is accepted or refused otherwise. *Check:* a lender that leaves a name out has the judgment that asks for it stop, naming both; the library is judged from nothing; the board reports what it did.
+2. **The walk finds a verdict by its key.** The keys, the verdicts filed under them and a walk that asks one question of each item, with what the cabinet, the helpers and the pipeline hand it. The record of reads, the table and the index leave the certifier's walk with their code. *Check:* the board's three proofs refused, and its module that declares one name twice still refused by name; a recompile stored as the whole compile of the edited text; for each kind of edit, what reaches it judged and what does not kept.
+3. **The bench reads the walk as it is.** What a recompile judges again is read off the certifier's spans, since a record no longer says it. *Check:* the measurements run, over a hub that reaches the library.
 
 ## Verification and retirement
 
-The three proofs of the board are refused with the records gone; `curios-pipeline`'s `tests::incremental_*` hold a recompile to the whole compile of the edited text; and the count above is taken again on the tree that lands. When it has landed, [Cached verdicts](../../design/soundness/cached-verdicts.md) and the two decisions named above state the rule, and this file goes.
+The checks above hold on the tree that lands, and the census of a recompile is taken again there. Then [Cached verdicts](../../design/soundness/cached-verdicts.md), [A compile costs what it reads](../../design/compilation/a-compile-costs-what-it-reads.md) and [A stored unit is a baseline for an item-level recompile](../../design/compilation/a-stored-unit-is-a-baseline-for-an-item-level-recompile.md) state the rule, with why the certifier's stage parts from the elaborator's, and this file goes.
