@@ -107,3 +107,40 @@ fn a_unit_stepped_from_a_program_to_core_text_is_read_from_its_core_text() {
         "the program's unit was mounted for the Curios/Core step"
     );
 }
+
+/// A dependency taken out of scope is missed by the unit that names it: `/b` is lowered over what it filed while `/a` was mounted, every unit left in scope is one it was compiled after, and its import is resolved again all the same.
+#[test]
+fn a_unit_naming_one_that_was_unmounted_is_refused_for_the_name() {
+    let one = "pub def one: /std/Nat = 1;\n";
+    let two = "use /a/{one}\n\npub def two: /std/Nat = one;\n";
+    let mut history = History::new();
+    history
+        .step("a", WrittenIn::Program, one)
+        .expect("the dependency builds");
+    history
+        .step("b", WrittenIn::Program, two)
+        .expect("its reader builds");
+
+    let alone = history.unmounted("a");
+
+    assert!(
+        matches!(
+            &alone,
+            Err(Stopped { mount, why: Unbuilt::Compiled(CompileError::Failure(reports)) })
+                if mount == "b"
+                    && reports
+                        .iter()
+                        .any(|report| report.message().contains("`/a` names no module"))
+        ),
+        "{alone:?}"
+    );
+
+    // A unit mounted again stands after those still mounted, so the reader is stepped after it.
+    history.unmounted("b").expect("nothing is left to build");
+    history
+        .step("a", WrittenIn::Program, one)
+        .expect("the dependency builds again");
+    history
+        .step("b", WrittenIn::Program, two)
+        .expect("its reader builds over it");
+}
