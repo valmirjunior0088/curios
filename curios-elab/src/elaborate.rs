@@ -29,7 +29,9 @@ use intrinsic::*;
 
 mod match_;
 use match_::*;
-pub use match_::{called_parts, decided_at, keeps_the_type_of, open_payload, other_ways};
+pub use match_::{
+    Equated, called_parts, decided_at, keeps_the_type_of, open_payload, other_ways, stating,
+};
 
 mod matrix;
 use matrix::*;

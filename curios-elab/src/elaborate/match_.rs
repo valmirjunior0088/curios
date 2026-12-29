@@ -6,9 +6,14 @@ mod convoy;
 use convoy::*;
 
 mod named_above;
+use named_above::*;
 
 mod own_names;
 use own_names::*;
+
+mod steps;
+use steps::*;
+pub use steps::{Equated, stating};
 
 use {
     super::{
@@ -23,7 +28,7 @@ use {
         enter_value_case, equal_to_value, expect, hold_at_one_instance, hold_prop, holding,
         in_scope, is_prop, locals_outside_spines, matched_on, may_be_at_one_instance, mismatch,
         one_once_joined, pending, quality_of, read_outside_spines, read_through_unnamed,
-        read_through_unnamed_but, reduce_with, refuted_guard, resolved_for_display,
+        read_through_unnamed_but, reduce_with, refuted_guard, resolved_for_display, said_by,
         solve_case_indices, stuck_on_metavar, subsume_outcome, undetermined_type,
         zonk_solved_term_metas,
     },
@@ -58,6 +63,8 @@ pub struct Scrutinee {
     uncovered: bool,
     /// The name bound above its match that keeps the type it was declared at, where one is ([`Scrutinee::named_above`]).
     kept: Option<Term>,
+    /// The equation of each index with the variable put for it, where the match is the body of a function a proof is handed to ([`WrittenAhead::Handed`]).
+    told: Vec<Equated>,
 }
 
 impl Scrutinee {
@@ -83,6 +90,7 @@ impl Scrutinee {
             written,
             uncovered: false,
             kept: None,
+            told: Vec::new(),
         })
     }
 
@@ -145,6 +153,7 @@ impl Scrutinee {
             type_: code,
             uncovered: self.uncovered,
             kept: None,
+            told: Vec::new(),
         }
     }
 
@@ -165,6 +174,7 @@ impl Scrutinee {
             type_: bytes,
             uncovered: self.uncovered,
             kept: None,
+            told: Vec::new(),
         })
     }
 
@@ -283,7 +293,7 @@ pub fn fields_read_here(context: &Context, type_: &Term) -> Option<Vec<String>> 
 }
 
 /// The goal a match's arms inhabit, `written` being the goal lowering minted or a rebuilt match holds: the expected type where the match is checked, which each arm inhabits at its case with the scrutinee standing for it, and where it is inferred the written goal checked as a type, which the arms then solve. A match whose arms answer types that depend on their case is therefore checked, as a `let` or a signature checks it.
-fn resolve_goal(context: &mut Context, written: &Lowered, mode: &Mode) -> Result<Term, Error> {
+pub fn resolve_goal(context: &mut Context, written: &Lowered, mode: &Mode) -> Result<Term, Error> {
     match mode {
         Mode::Check(expected) => Ok(zonk_solved_term_metas(context, &expected.type_)),
         Mode::Infer => {
@@ -2174,6 +2184,8 @@ pub struct NominalSplit {
     convoy: Option<Convoy>,
     /// The name bound above the match that keeps the type the scrutinee was declared at, where one is ([`Scrutinee::named_above`]).
     kept: Option<Term>,
+    /// What the function a proof is handed to takes of its indices ([`WrittenAhead::Handed`]).
+    told: Vec<Equated>,
 }
 
 impl NominalSplit {
@@ -2191,6 +2203,7 @@ impl NominalSplit {
             written,
             type_: head_type,
             kept,
+            told,
             ..
         } = scrutinee;
 
@@ -2261,6 +2274,7 @@ impl NominalSplit {
             known: None,
             convoy: None,
             kept,
+            told,
         };
         if !split.proposition {
             split.known = read_case(
@@ -2718,13 +2732,41 @@ impl NominalSplit {
                     .is_some_and(|(read, _)| read != *tag))
     }
 
-    /// The case of `tag`, whose `payload` is opened under `labels`, one for each of its binders, each assumed at its declared (dependent) type: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm, which is closed over every payload.
+    /// What the scrutinee's indices leave standing in the arm at `value` comes to ([`Steps`]), read off the name above the match that keeps the type the scrutinee was declared at, or told by the function a proof is handed to. `closes` says that nobody wrote the arm.
+    ///
+    /// Nothing of an equation's own case, which is taken apart ahead of the match on it ([`Scrutinee::ahead`]).
+    fn steps(&self, context: &mut Context, value: &Term, closes: bool) -> Result<Steps, Error> {
+        if !self.told.is_empty() {
+            return Steps::of(context, self.told.clone(), closes);
+        }
+        let Some(kept) = &self.kept else {
+            return Ok(Steps::default());
+        };
+        if self.proposition || self.convoy.is_some() || self.known.is_some() {
+            return Ok(Steps::default());
+        }
+        let Subterm::Variant(case) = &**value else {
+            unreachable!("a family's case is a constructed value");
+        };
+        let family = InductType {
+            name: self.name,
+            universes: self.universes.clone(),
+            params: self.params.clone(),
+            indices: self.actual_indices.clone(),
+        };
+        let said = said_by(context, &family, case, kept, kept)?;
+
+        Steps::of(context, said, closes)
+    }
+
+    /// The case of `tag`, whose `payload` is opened under `labels`, one for each of its binders, each assumed at its declared (dependent) type: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm, which is closed over every payload. `closes` says that nobody wrote the arm, so equations that rule it out are its body.
     pub fn arm(
         &self,
         context: &mut Context,
         tag: &Atom,
         payload: Telescope<Vec<Term>>,
         labels: &[Free],
+        closes: bool,
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<(Atom, InductArm), Error> {
         let arity = payload.len();
@@ -2819,7 +2861,13 @@ impl NominalSplit {
                 .filter(|(name, solution)| labels.contains(name) && computes_nothing(solution))
                 .cloned()
                 .collect::<Vec<_>>();
-            body(context, expected).map(|body| (body, held))
+            let steps = self.steps(context, &ctor_val, closes)?;
+            let body = match steps.is_empty() {
+                true => body(context, expected)?,
+                false => steps.around(context, expected, Box::new(body))?,
+            };
+
+            Ok((body, held))
         })?;
 
         // A match on a proposition whose one constructor is wholly pinned writes a payload binder as what the arm's equations hold it to, which is the index that pins it wherever the scrutinee's indices unify with the constructor's. An arm written so names no payload, and on a closed term the match is its body with the proof unreduced. A binder the equations leave open stays named: the arm is typed at it, and reduction binds it to the index when the match fires. So does one held to a term that computes: written at each place the arm names it, what an author wrote once would be computed at each, and erasure binds the name to the index once.
@@ -3007,8 +3055,43 @@ pub fn payload_fills(
         .map(|fills| fills.into_iter().map(Fill::member).collect())
 }
 
-/// A nominal match written one level deep: each arm is its lowered body under the binders it writes, checked.
+/// A nominal match written one level deep, beneath what is written ahead of it ([`WrittenAhead`]).
+///
+/// One the prover makes is written as it is, and stands nowhere in a program: its proof is finished as it is made, and taken apart again it grows without end.
 fn elaborate_induct_match(
+    context: &mut Context,
+    input: InductMatchInput<'_>,
+    mode: Mode,
+) -> Result<(Term, Term), Error> {
+    if input.term.extent().is_none() {
+        return elaborate_arms(context, input, mode);
+    }
+    let vacuous = input.cases.is_empty() && input.default.is_none();
+    let (scrutinee, above) = input.scrutinee.kept_above(context);
+
+    above.around(context, |context| {
+        let Some(ahead) = scrutinee.ahead(context, vacuous)? else {
+            return elaborate_arms(context, InductMatchInput { scrutinee, ..input }, mode);
+        };
+        let goal = resolve_goal(context, input.goal, &mode)?;
+        let matched = ahead.around(
+            context,
+            scrutinee,
+            goal.clone(),
+            Box::new(|context, scrutinee, expected| {
+                let mode = Mode::Check(mode.at(expected));
+
+                elaborate_arms(context, InductMatchInput { scrutinee, ..input }, mode)
+                    .map(|(matched, _)| matched)
+            }),
+        )?;
+
+        Ok((matched, goal))
+    })
+}
+
+/// The arms of a nominal match written one level deep, each its lowered body under the binders it writes, checked.
+fn elaborate_arms(
     context: &mut Context,
     input: InductMatchInput<'_>,
     mode: Mode,
@@ -3074,9 +3157,14 @@ fn elaborate_induct_match(
             [goal, &body],
             &split.goal,
             |context| {
-                split.arm(context, tag, payload, &labels, |context, expected| {
-                    check_as(context, &body, mode.at(expected))
-                })
+                split.arm(
+                    context,
+                    tag,
+                    payload,
+                    &labels,
+                    false,
+                    |context, expected| check_as(context, &body, mode.at(expected)),
+                )
             },
             |context| {
                 Ok(split.ruled_out(context, tag)? || guarded_out(context, &split.head, &value)?)
@@ -3124,6 +3212,7 @@ pub fn absurd(
                 type_: empty,
                 uncovered: false,
                 kept: None,
+                told: Vec::new(),
             },
             goal: &goal,
             cases: &[],

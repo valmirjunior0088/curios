@@ -85,6 +85,10 @@ pub fn reached_by_name<'t>(
     let mut reached = HashSet::new();
     let mut named = HashMap::new();
     for (name, _) in telescope {
+        // What a function elaboration wrote takes is written by no reader, and takes no name from one.
+        if context.handed(name).is_some() {
+            continue;
+        }
         match context.member_named(name) {
             Some(member) => {
                 if context.reader_writes(member) {

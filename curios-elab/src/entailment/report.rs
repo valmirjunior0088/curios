@@ -11,8 +11,8 @@ use {
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
         Reported, Stop, Stopped, Uncomputed, children, evaluated_for_reader, goal_shown, is_prop,
-        literal_carriers, locals_outside_spines, normalize, reached_by_name, read_outside_spines,
-        read_through_unnamed, reader_writes, reduce_by_name, reduce_with, synth_neutral,
+        literal_carriers, locals_outside_spines, normalize, reached_by_name, read_for_a_reader,
+        read_outside_spines, reader_writes, reduce_by_name, reduce_with, synth_neutral,
         zonk_solved_term_metas,
     },
     curios_common::{Said, recurse},
@@ -1285,6 +1285,7 @@ impl Refusal {
         for term in self.terms_mut() {
             term.rewrite(|held| goal_shown(context, held));
         }
+        self.considered = listed(mem::take(&mut self.considered));
         // Values that settle the claim say more than a case that none settle: that it is false.
         if !self.confirmed
             && let Some(mut whole) = whole
@@ -1927,7 +1928,7 @@ fn named_values(context: &mut Context, kept: &[Free]) -> Vec<(Term, Term)> {
 
 /// `value` with each part nobody named that an arm in force took apart read as the case it is there, until none is but those of `kept`.
 fn taken_apart(context: &Context, value: &Term, kept: &[Free]) -> Term {
-    let mut value = read_through_unnamed(context, value);
+    let mut value = read_for_a_reader(context, value);
     loop {
         let cases = parts(&value)
             .filter(|part| !kept.contains(part))
@@ -2085,10 +2086,22 @@ fn parts(term: &Term) -> impl Iterator<Item = Free> + use<> {
         .filter(|local| !local.nameable())
 }
 
-/// The facts of `facts` a report names, each with where it came from: those a reader can act on, a disequality's two cases, each once, and what a search ran out of its cap over ([`Facts::run_over`]). One that says nothing ([`says_nothing`]) is left out.
+/// `facts` as a report lists them, each once and none that says nothing ([`says_nothing`]): two hypotheses may state one fact, as a structure update's base and the term it stands for do.
+///
+/// Asked of the facts a search considered, and again of those facts as they are shown: `x <= 4` and `y <= 4` may be one to their reader, or `4 <= 4`, once what an arm solved is read.
+fn listed(facts: impl IntoIterator<Item = (Origin, Reported)>) -> Vec<(Origin, Reported)> {
+    let mut listed = Vec::new();
+    for fact in facts {
+        if !says_nothing(fact.1.held()) && !listed.contains(&fact) {
+            listed.push(fact);
+        }
+    }
+
+    listed
+}
+
+/// The facts of `facts` a report names, each with where it came from: those a reader can act on, a disequality's two cases, and what a search ran out of its cap over ([`Facts::run_over`]), as [`listed`] lists them.
 pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
-    // A fact two hypotheses state as one, as a structure update's base and the term it stands for do, is listed once.
-    let mut considered: Vec<(Origin, Reported)> = Vec::new();
     // A disequality read as the two cases its sides' order makes is a fact of neither alone, and is named with the scope's.
     let cases = facts
         .splits()
@@ -2104,17 +2117,13 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
         .iter()
         .filter(|(origin, _)| origin.named().is_some())
         .map(|(origin, stated)| (origin, stated));
-    for (origin, stated) in scope
-        .chain(cases)
-        .map(|fact| (&fact.origin, &fact.stated))
-        .chain(run_over)
-        .filter(|(_, stated)| !says_nothing(stated))
-    {
-        let stated = (origin.clone(), Reported::from(stated.clone()));
-        if !considered.contains(&stated) {
-            considered.push(stated);
-        }
-    }
+    let considered = listed(
+        scope
+            .chain(cases)
+            .map(|fact| (&fact.origin, &fact.stated))
+            .chain(run_over)
+            .map(|(origin, stated)| (origin.clone(), Reported::from(stated.clone()))),
+    );
     // The guards are read innermost first, from the arm the bound stands in outwards; a report names them as the program writes them, outermost first, after the hypotheses.
     let (guards, others): (Vec<_>, Vec<_>) = considered
         .into_iter()
@@ -2148,11 +2157,12 @@ impl Answer {
     pub(crate) fn show(&mut self, context: &mut Context, goal: &Term) {
         match self {
             Answer::Follows(facts) => {
-                for (from, statement) in facts {
+                for (from, statement) in facts.iter_mut() {
                     for term in from.terms_mut().chain([statement]) {
                         term.rewrite(|held| goal_shown(context, held));
                     }
                 }
+                *facts = listed(mem::take(facts));
             }
             Answer::Refused(refusal) => {
                 refusal.look_in(context, goal);

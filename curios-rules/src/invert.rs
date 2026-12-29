@@ -1047,75 +1047,23 @@ impl<'f> Unifier<'f> {
     ///
     /// A solution that reaches its own variable ties a cycle, as `t := node(p.0)` does where an arm refined `p.0` to `node(t)`, which the certifier would read back to `t` by name. The closure reduces nothing, and it may refuse a value naming a local some refined term names without the value naming that term, which leaves an equation undecided and nothing worse.
     fn reaches<D: Driver>(&self, driver: &D, value: &Term, name: &Free) -> bool {
-        let mut pending = value.mentions().locals().copied().collect::<Vec<_>>();
-        let mut seen = BTreeSet::new();
-
-        while let Some(local) = pending.pop() {
-            if local == *name {
-                return true;
-            }
-            if !seen.insert(local) {
-                continue;
-            }
-            for bound in self.bound_to(driver, &local) {
-                pending.extend(bound.mentions().locals().copied());
-            }
-            let fields = self.fields.iter().map(|(read, value, _)| (read, value));
-            for (refined, standing) in self.refined.iter().map(|(a, b)| (a, b)).chain(fields) {
-                if refined.mentions_free(&local) {
-                    pending.extend(standing.mentions().locals().copied());
-                }
-            }
-        }
-
-        // The terms are walked only where the type of a local they name leads there at all.
-        self.typed_over(driver, seen.iter().copied(), name) && {
-            let bound = seen
-                .iter()
-                .flat_map(|local| self.bound_to(driver, local))
-                .chain([value])
-                .flat_map(locals_taken_apart);
-            self.typed_over(driver, bound, name)
-        }
-    }
-
-    /// Whether the type of one of `locals` leads to `name`: whether it is among the locals their types name, closed under the solutions, the definitions and the types of the locals.
-    fn typed_over<D: Driver>(
-        &self,
-        driver: &D,
-        locals: impl Iterator<Item = Free>,
-        name: &Free,
-    ) -> bool {
-        let mut pending = locals.collect::<Vec<_>>();
-        let mut seen = BTreeSet::new();
-        while let Some(local) = pending.pop() {
-            if local == *name {
-                return true;
-            }
-            if seen.insert(local) {
-                for bound in self.bound_to(driver, &local) {
-                    pending.extend(bound.mentions().locals().copied());
-                }
-                pending.extend(driver.named_by_the_type(&local));
-            }
-        }
-
-        false
-    }
-
-    /// What `local` is bound to: its solution, and its definition in scope.
-    fn bound_to<'t, D: Driver>(
-        &'t self,
-        driver: &'t D,
-        local: &Free,
-    ) -> impl Iterator<Item = &'t Term> {
-        let solution = self
+        let solved = self
             .solutions
             .iter()
-            .find(|(solved, _)| solved == local)
-            .map(|(_, solution)| solution);
+            .map(|(name, value)| (Term::free_var(name), value.clone()));
+        let read = self
+            .fields
+            .iter()
+            .map(|(read, value, _)| (read.clone(), value.clone()));
+        let stands_for = self
+            .refined
+            .iter()
+            .cloned()
+            .chain(read)
+            .chain(solved)
+            .collect::<Vec<_>>();
 
-        solution.into_iter().chain(driver.unfold(local))
+        reached(driver, &stands_for, value, name)
     }
 
     /// The cycle rule: whether `value`, which `named` — a flexible variable or a field read — was not solved to, holds `named` as a proper part ([`Unifier::holds`]), so that no value of `named` is `value` and the case is unreachable.
@@ -1227,4 +1175,80 @@ impl<'f> Unifier<'f> {
 
         solutions
     }
+}
+
+/// Whether `name` is among the locals `value` reaches: those it names, closed under the definitions in scope and under `stands_for`, each a term beside what is put for it.
+pub fn reached<D: Driver>(
+    driver: &D,
+    stands_for: &[(Term, Term)],
+    value: &Term,
+    name: &Free,
+) -> bool {
+    let mut pending = value.mentions().locals().copied().collect::<Vec<_>>();
+    let mut seen = BTreeSet::new();
+
+    while let Some(local) = pending.pop() {
+        if local == *name {
+            return true;
+        }
+        if !seen.insert(local) {
+            continue;
+        }
+        if let Some(definition) = driver.unfold(&local) {
+            pending.extend(definition.mentions().locals().copied());
+        }
+        for (term, standing) in stands_for {
+            if term.mentions_free(&local) {
+                pending.extend(standing.mentions().locals().copied());
+            }
+        }
+    }
+
+    // The terms are walked only where the type of a local they name leads there at all.
+    typed_over(driver, stands_for, seen.iter().copied(), name) && {
+        let bound = seen
+            .iter()
+            .flat_map(|local| bound_to(driver, stands_for, local))
+            .chain([value])
+            .flat_map(locals_taken_apart);
+        typed_over(driver, stands_for, bound, name)
+    }
+}
+
+/// Whether the type of one of `locals` leads to `name`: whether it is among the locals their types name, closed under what each is bound to and the types of the locals.
+fn typed_over<D: Driver>(
+    driver: &D,
+    stands_for: &[(Term, Term)],
+    locals: impl Iterator<Item = Free>,
+    name: &Free,
+) -> bool {
+    let mut pending = locals.collect::<Vec<_>>();
+    let mut seen = BTreeSet::new();
+    while let Some(local) = pending.pop() {
+        if local == *name {
+            return true;
+        }
+        if seen.insert(local) {
+            for bound in bound_to(driver, stands_for, &local) {
+                pending.extend(bound.mentions().locals().copied());
+            }
+            pending.extend(driver.named_by_the_type(&local));
+        }
+    }
+
+    false
+}
+
+/// What `local` is bound to: what is put for it, and its definition in scope.
+fn bound_to<'t, D: Driver>(
+    driver: &'t D,
+    stands_for: &'t [(Term, Term)],
+    local: &Free,
+) -> impl Iterator<Item = &'t Term> {
+    let put = stands_for
+        .iter()
+        .find(|(term, _)| matches!(&**term, Subterm::Var(var) if var.as_free() == Some(local)))
+        .map(|(_, standing)| standing);
+
+    put.into_iter().chain(driver.unfold(local))
 }

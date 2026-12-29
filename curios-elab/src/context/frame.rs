@@ -741,6 +741,8 @@ pub struct Frame {
     assumptions: Persistent<Free, Binding>,
     /// Every name the local frames through this one define, at its innermost definition — or the base frame's own.
     definitions: Persistent<Free, DefEntry>,
+    /// What each name the local frames through this one take for a function elaboration writes stands for, as a reader writes it: `q.0` of the parameter a record's first field is ([`Frames::hand`](super::Frames::hand)). A report's alone, since typing knows such a name by its type and by what its arm solves.
+    handed: Persistent<Free, Term>,
     /// Whether this frame defines a name itself, which its leaving reports.
     defines: bool,
     /// The locals of the local frames through this one in binding order, a name bound twice at both places — or the base frame's own.
@@ -873,6 +875,7 @@ impl Frame {
                 arm: None,
                 at_parts: false,
                 above_a_match: false,
+                handed: Persistent::new(),
                 body: false,
                 result: None,
                 member: None,
@@ -933,6 +936,7 @@ impl Frame {
             arm: None,
             at_parts: false,
             above_a_match: false,
+            handed: beneath.handed.clone(),
             body: beneath.body,
             result: beneath.result.clone(),
             member: beneath.member,

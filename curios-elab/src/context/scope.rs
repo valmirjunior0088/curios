@@ -343,6 +343,16 @@ impl<'s> Context<'s> {
         self.typing.frames.open_above_a_match();
     }
 
+    /// [`Frames::hand`](super::Frames::hand).
+    pub(crate) fn hand(&mut self, name: Free, stands_for: Term) {
+        self.typing.frames.hand(name, stands_for);
+    }
+
+    /// [`Frames::handed`](super::Frames::handed).
+    pub(crate) fn handed(&self, name: &Free) -> Option<&Term> {
+        self.typing.frames.handed(name)
+    }
+
     /// [`Frames::open_right_side`](super::Frames::open_right_side).
     pub(crate) fn open_right_side(&mut self, op: InfixOp) {
         self.typing.frames.open_right_side(op);

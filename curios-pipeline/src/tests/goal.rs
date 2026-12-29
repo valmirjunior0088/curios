@@ -141,7 +141,7 @@ fn report_includes_the_local_scope() {
     assert!(error.contains("x : Nat"), "unexpected error: {error}");
 }
 
-/// A goal lists what its reader can use where it stands: each name in scope, and under `_` a proof, one a tuple holds among them, and a premise, which a bound follows from and resolution finds with no name written. A value no name reaches has no line, whether a match opened it to read a pattern, its reader left it blank or a later binder took its name, but where a term shown beside it mentions it.
+/// A goal lists what its reader can use where it stands: each name in scope, and under `_` a proof, one a tuple holds among them, and a premise, which a bound follows from and resolution finds with no name written. A value no name reaches has no line, whether a match opened it to read a pattern, its reader left it blank or a later binder took its name, but where a term shown beside it mentions it. Nor has a name of elaboration's own, as what it writes at the head of an arm to say what the arm's equations say of a field takes: where a term holds one, it is shown as what its reader wrote for it.
 #[test]
 fn a_goal_lists_what_its_reader_can_use() {
     for (item, listed) in [
@@ -180,6 +180,18 @@ fn a_goal_lists_what_its_reader_can_use() {
         (
             "pub def f(xs: List(Nat)) -> Eq()(xs, xs) => match xs | [] => Eq/refl() | [_, ..t] => ? end;",
             &["xs : List(Nat)", "?\u{2070} : Nat", "t : List(Nat)"],
+        ),
+        (
+            "pub def f(xs: List(Nat), u: {Nat, Nat}, e: Eq()(u.1, List/length(xs) + 1)) -> Nat => match e | refl() => ? end;",
+            &[
+                "xs : List(Nat)",
+                "u : {Nat, Nat}",
+                "e : Eq(@Nat)(List/length(xs) + 1, List/length(xs) + 1)",
+            ],
+        ),
+        (
+            "induct Same: (Nat, Nat) -> pub Prop | same(@z: Nat): (z, z) end\npub def f(u: {Nat, Nat}, h: Same(u.0, u.1)) -> Nat => match h | same() => ? end;",
+            &["u : {Nat, Nat}", "h : Same(u.1, u.1)"],
         ),
     ] {
         let error = compile(&fill!(

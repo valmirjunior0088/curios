@@ -41,13 +41,14 @@ pub use cases::{CASES, Splitting};
 
 mod facts;
 use facts::*;
-pub use facts::{Origin, conjoins, disjoins};
+pub use facts::{Layout, Origin, conjoins, disjoins, field_read, layout};
 
 mod hypotheses;
 use hypotheses::*;
 pub use hypotheses::{equates_proofs, is_proof_of, proved_as};
 
 mod indexed;
+pub use indexed::said_by;
 use indexed::*;
 
 mod laws;

@@ -939,7 +939,7 @@ fn a_guard_at_a_case_a_value_could_not_be_is_not_worked_out_for_it() {
     }
 }
 
-// Facts that lead round leave a claim beside them as it is: one made of a term outside the circle, whose first answer is what another of the circle comes to, and one whose circle runs through what a function reads. The refusals claim another number.
+// Facts that lead round leave a claim beside them as it is: one made of a term outside the circle, which is what another of the circle comes to and is proved from the facts, and one whose circle runs through what a function reads. The refusals claim another number.
 #[test]
 fn facts_that_lead_round_are_each_answered_once() {
     control(
@@ -959,7 +959,7 @@ fn facts_that_lead_round_are_each_answered_once() {
         ) -> Nat =>
             match a | refl() => match b | refl() => match c | refl() =>
             match d | refl() => match e | refl() => match i | refl() =>
-                let _: Eq()(x(n), h(n)) = Eq/refl(); 0
+                let _: Eq()(x(n), h(n)) = /std/prove(); 0
             end end end end end end;
 
         def within(
@@ -977,7 +977,7 @@ fn facts_that_lead_round_are_each_answered_once() {
     )
     .refused(&[("let _: Eq()(x(n), h(n)) =", "let _: Eq()(x(n), h(n) + 1) =")])
     .by_elaborator_in("/beside", |error| {
-        matches!(error, Error::TypeMismatch { .. })
+        matches!(error, Error::UndischargedBound { .. })
     });
 }
 

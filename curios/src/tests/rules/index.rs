@@ -695,10 +695,10 @@ fn an_arm_learns_an_outer_variable_inside_an_index() {
     );
 }
 
-// An arm whose index equations clash re-types no local, in either checker. `mk()` targets `(0, 1)` and the scrutinee's indices are `(n, n)`, so the case is unreachable and its written arm is checked as written: its goal is the ambient `Eq()(n, 7)` taken at the case, `Eq()(0, 7)`, and `h` keeps its type `Eq()(n, 7)`. Both re-type by the shared `curios_rules::retyped` over the solution the case actually has, which a clash leaves empty, so the refusal is the elaborator's; re-typing by the goal's own substitution would re-type `h` to `Eq()(0, 7)`, accept the arm, and hand the certifier a program it refuses.
+// An arm no value takes is typed by what its indices say until they say no value takes it. `mk()` targets `(0, 1)`: at `(n, n)` the first solves `n`, so the goal `Eq()(n, 7)` and `h`, which was declared at it, are both `Eq()(0, 7)`, and `h` is taken as it is where a value reaches the arm, at `(n, n + 1)`. The refusal claims another number of the same arm.
 #[test]
-fn a_dead_arm_retypes_no_local() {
-    control(
+fn a_dead_arm_is_typed_by_what_its_indices_solve() {
+    let reached = control(
         r#"
         use /std/{Nat, Eq}
 
@@ -712,14 +712,15 @@ fn a_dead_arm_retypes_no_local() {
         /std/print("ok")
         "#,
         b"ok",
-    )
-    .refused(&[
-        ("Two(n, n + 1)", "Two(n, n)"),
-    ])
-    .by_elaborator_in(
-        "/f",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Nat)(0, 7)"),
     );
+
+    reached
+        .edited(&[("Two(n, n + 1)", "Two(n, n)")], b"ok")
+        .refused(&[("-> Eq()(n, 7) =>", "-> Eq()(n, 8) =>")])
+        .by_elaborator_in(
+            "/f",
+            |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Nat)(0, 8)"),
+        );
 }
 
 // A scrutinee an arm holds at its case's type stays at it under an arm further in, whatever that one solves: over `V(g(h))` and the case `at(f, k) : V(f(k))`, whose equation nothing takes apart, `i` is a `V(f(k))` once `h` is solved too, and no `V(g(0))`, which is the type it was declared at.

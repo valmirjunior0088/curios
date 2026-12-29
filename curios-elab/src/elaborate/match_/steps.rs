@@ -1,0 +1,1164 @@
+//! *Steps*: what an arm's equations say past what the certifier solves, written at the arm's head as matches on equations.
+//!
+//! An arm holds its scrutinee's indices to its case's, and the certifier learns one thing of that: a variable against a term that does not hold it is that term. `Eq()(q.0, 0)` says as much of `q.0`, which is no variable. Taken apart here, it does:
+//!
+//! ```text
+//! ((a: Nat, b: Nat, whole: Eq()((a, b), q)) =>
+//!     let answer: T = match whole | refl() => match e | refl() => body end end;
+//!     answer)(q.0, q.1, Eq/refl())
+//! ```
+//!
+//! The first match solves `q` to `(a, b)`, so that `e` equates `a` with `0`, and the second solves `a`: both checkers read `body` in an arm where the one rule has solved them, and nothing is carried along an equation where it is used.
+//!
+//! **Worked out first, and then written.** [`Steps::of`] solves the equations on terms, each solution in force as the arm it stands for will have it, and writes nothing; [`Steps::around`] writes what a solution or a refutation came of. So a record opened for nothing, or an equation between each two elements of two lists, leaves nothing in the arm.
+//!
+//! **What stands is told once.** An equation that stands as it came is no step: the prover reads it off the matched value, or off the proof that states it. One a step made is in the scope of the arm's body, and is a line above it where the body reads it.
+//!
+//! **A proof is handed over.** An arm holds the value it matches on to its case, and what the case says of an index is read off the two. It holds a proof to none, any two being one, so where what a case says comes to a step, a match on a proof is the body of a function that takes the proof, a variable for each index that is told, and the equation of the two ([`Handed`]).
+//!
+//! **Written in Core, at the universe of what is equated.** As surface text a `Type` in a record's field forgets the level it stands at, and the two checkers would read two. And what is written, its text says: a function applied where it stands ends in a line that states the type of what it answers ([`stating`]), nothing names what nothing reads, and a side a step starts from is written as it computes.
+
+use {
+    super::{Front, NominalSplit, Scrutinee, SequenceSplit, absurd, names_read, open_payload},
+    crate::{
+        Context, Error, Expectation, Layout, Mode, field_read, is_prop, layout, one_once_joined,
+        reduce_with, solve_case_indices, written_sort_of,
+    },
+    curios_common::Plicity,
+    curios_core::{
+        Atom, Bound, Build, Carrier, Cases, Entry, Field, Free, Global, InductArm, InductType,
+        Intrinsic, Many, Match, Nat, Proj, Scope, Sort, Subterm, Telescope, Term, Two, Universes,
+        Variant,
+    },
+    curios_rules::{Driver, Invert, another_case, reached},
+    curios_surface::{Lowered, embed},
+    std::collections::{BTreeSet, VecDeque},
+};
+
+/// Two terms an arm holds a proof are one, at the universe of what they are.
+#[derive(Clone)]
+pub struct Equated {
+    proof: Term,
+    universes: Universes,
+    carrier: Term,
+    sides: [Term; 2],
+    /// Whether a step made it, so that nothing else in the arm tells it.
+    made: bool,
+}
+
+/// A part of a value, read off it: `read`, of type `type_`, over `value`.
+struct PartRead {
+    value: Free,
+    type_: Term,
+    read: Term,
+}
+
+/// What two terms are to one another by how they are built.
+enum Compared {
+    /// Values of two cases, which are never one.
+    Apart,
+    /// One exactly where each of these parts is.
+    Parts(Vec<PartRead>),
+    Stuck,
+}
+
+/// A record solved to the literal of its own fields, each a variable.
+#[derive(Clone)]
+struct RecordOpened {
+    fields: Vec<(Free, Term)>,
+    /// What the fields are where the arm stands: the record's own reads.
+    reads: Vec<Term>,
+    /// The name `by` is held under.
+    whole: Free,
+    /// The equation of the literal with the record, in that order: the arm's own variable is then the literal, and stands for the record in nothing a reader is shown.
+    by: Equated,
+}
+
+/// One thing an arm's equations come to.
+#[derive(Clone)]
+enum StepTaken {
+    Opens(RecordOpened),
+    /// The variable is what the equation holds it to.
+    Solves(Free, Equated),
+    /// The equation is of two values that are never one, so no run comes to the arm.
+    Refutes(Equated),
+}
+
+/// What an arm's equations come to, in the order they are written.
+#[derive(Default)]
+pub struct Steps {
+    taken: VecDeque<StepTaken>,
+    /// What is neither solved nor refuted.
+    standing: Vec<Equated>,
+}
+
+/// The function a match on a proof is the body of:
+///
+/// ```text
+/// ((s: Nat, held: Same(p.0, s), e: Eq()(q.1, s)) =>
+///     let answer: T = match held | same() => … end;
+///     answer)(q.1, h, Eq/refl())
+/// ```
+pub struct Handed {
+    parameters: Vec<(Free, Term)>,
+    arguments: Vec<Term>,
+    held: Scrutinee,
+}
+
+/// What is written ahead of a match, for its arms to read what none of them says.
+pub enum WrittenAhead {
+    /// What the equation its scrutinee proves comes to.
+    Steps(Steps),
+    Handed(Box<Handed>),
+}
+
+fn equality(context: &Context) -> Global {
+    Global::Authored(context.syntax().equality.family.authored())
+}
+
+fn refl() -> Atom {
+    Atom::from("refl")
+}
+
+/// `value` beneath a line that states its type: a function applied where it stands is read for what it answers with nothing expected of it, so its text is to say so.
+pub fn stating(context: &mut Context, type_: Term, value: Term) -> Term {
+    let answer = context.fresh(None);
+
+    Term::let_block(vec![(answer, type_, value)], Term::free_var(&answer))
+}
+
+impl Equated {
+    /// The equation `proof` proves, `type_` its type as it reduces, or `None` where that is none.
+    pub fn proved_by(context: &Context, proof: &Term, type_: &Term) -> Option<Self> {
+        let Subterm::InductType(InductType {
+            name,
+            universes,
+            params,
+            indices,
+        }) = &**type_
+        else {
+            return None;
+        };
+        let ([carrier], [left, right]) = (params.as_slice(), indices.as_slice()) else {
+            return None;
+        };
+
+        (*name == equality(context)).then(|| Self {
+            proof: proof.clone(),
+            universes: universes.clone(),
+            carrier: carrier.clone(),
+            sides: [left.clone(), right.clone()],
+            made: false,
+        })
+    }
+
+    /// The equation of `sides`, terms of `carrier`, that `proof` proves of the two as `prove` writes it, or `None` where the sort of `carrier` is not decided yet, which is what an equation is stated at.
+    pub fn of(
+        context: &mut Context,
+        carrier: &Term,
+        sides: [Term; 2],
+        prove: impl FnOnce(&mut Context, &Universes) -> Term,
+    ) -> Result<Option<Self>, Error> {
+        let sort = written_sort_of(context, carrier).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(carrier.clone(), refusal)
+            })
+        })?;
+        let Some(sort) = sort else {
+            return Ok(None);
+        };
+        let universes = Universes {
+            levels: vec![sort.level],
+            qualities: vec![sort.quality],
+        };
+
+        Ok(Some(Self {
+            proof: prove(context, &universes),
+            universes,
+            carrier: carrier.clone(),
+            sides,
+            made: false,
+        }))
+    }
+
+    /// The sort of an equation at `universes`: `Prop` at the level of its carrier, the one level an equation has.
+    pub fn sort_at(universes: &Universes) -> Term {
+        let [level] = universes.levels.as_slice() else {
+            unreachable!("an equation is at the level of its carrier alone");
+        };
+
+        Sort::prop_at(level.clone()).term()
+    }
+
+    /// `Eq()(left, right)` at `carrier`.
+    pub fn stating_at(
+        context: &Context,
+        (universes, carrier): (&Universes, &Term),
+        [left, right]: [&Term; 2],
+    ) -> Term {
+        Term::induct_type_at(
+            equality(context),
+            universes.clone(),
+            [carrier.clone()],
+            [left.clone(), right.clone()],
+        )
+    }
+
+    /// `refl()` of `value` at `carrier`.
+    pub fn reflexive_at(
+        context: &Context,
+        (universes, carrier): (&Universes, &Term),
+        value: &Term,
+    ) -> Term {
+        Term::variant_at(
+            equality(context),
+            universes.clone(),
+            [carrier.clone()],
+            refl(),
+            [value.clone()],
+        )
+    }
+
+    /// What it proves, as a type.
+    pub fn stated(&self, context: &Context) -> Term {
+        let [left, right] = &self.sides;
+
+        Self::stating_at(context, (&self.universes, &self.carrier), [left, right])
+    }
+
+    /// The statement and its proof.
+    pub fn into_stated(self, context: &Context) -> (Term, Term) {
+        (self.stated(context), self.proof)
+    }
+
+    /// The equation of the two parts `part` reads off its sides, by the function that reads one, or `None` where the sort of the part's type is not decided yet:
+    ///
+    /// ```text
+    /// ((x: C, e: Eq()(a, x)) => let answer: Eq()(part(a), part(x)) = match e | refl() => Eq/refl() end; answer)(b, proof)
+    /// ```
+    fn at_part(&self, context: &mut Context, part: &PartRead) -> Result<Option<Self>, Error> {
+        let [a, b] = &self.sides;
+        let at = |side: &Term| part.read.substitute(&[(part.value, side.clone())]);
+        let from = reduce_with(context, &at(a))?;
+        let [any, held, payload] = [(); 3].map(|()| context.fresh(None));
+        let any_term = Term::free_var(&any);
+        let held_at = Self::stating_at(context, (&self.universes, &self.carrier), [a, &any_term]);
+        let sides = [from.clone(), at(b)];
+
+        let equated = Self::of(context, &part.type_, sides, |context, universes| {
+            let at_part = (universes, &part.type_);
+            let answered = Self::stating_at(context, at_part, [&from, &at(&any_term)]);
+            let arm = InductArm::new(
+                Scope::close(
+                    Many(1),
+                    &[&payload],
+                    Self::reflexive_at(context, at_part, &from),
+                ),
+                vec![Plicity::Implicit],
+            );
+            let matched = Term::from(Subterm::Match(Match {
+                head: Term::free_var(&held),
+                goal: answered.clone(),
+                cases: Cases::Induct {
+                    family: equality(context),
+                    cases: vec![(refl(), arm)],
+                    default: None,
+                    stated: Some(held_at.clone()),
+                },
+            }));
+
+            Term::apply(
+                Term::func(
+                    vec![(any, self.carrier.clone()), (held, held_at)],
+                    stating(context, answered, matched),
+                ),
+                [b.clone(), self.proof.clone()],
+            )
+        })?;
+
+        Ok(equated.map(|equated| Self {
+            made: true,
+            ..equated
+        }))
+    }
+
+    fn substitute(&self, by: &[(Free, Term)]) -> Self {
+        Self {
+            proof: self.proof.substitute(by),
+            universes: self.universes.clone(),
+            carrier: self.carrier.substitute(by),
+            sides: self.sides.each_ref().map(|side| side.substitute(by)),
+            made: self.made,
+        }
+    }
+
+    /// The variable it solves, with what it solves it to. One question is asked of the other side: a variable is no part of its own value.
+    fn solution(&self, context: &Context) -> Option<(Free, Term)> {
+        let [a, b] = &self.sides;
+
+        [(a, b), (b, a)].into_iter().find_map(|(side, other)| {
+            let name = variable(side)?;
+
+            (context.assumption(&name).is_some()
+                && !reached(context, &context.refined(), other, &name))
+            .then(|| (name, other.clone()))
+        })
+    }
+
+    /// The variable of a record a side reads a field of, `q` of `q.0.1`.
+    fn record(&self, context: &Context) -> Option<Free> {
+        self.sides
+            .iter()
+            .find_map(|side| record_read(side).filter(|name| context.assumption(name).is_some()))
+    }
+
+    /// The record a side reads a field of, opened over its fields and put in force as the arm that solves it will have it.
+    fn opened(&self, context: &mut Context) -> Result<Option<RecordOpened>, Error> {
+        let Some(name) = self.record(context) else {
+            return Ok(None);
+        };
+        let type_ = context
+            .assumption(&name)
+            .expect("a record is told by a variable in scope")
+            .clone();
+        let type_ = reduce_with(context, &type_)?;
+        let Some(opened) = RecordOpened::of(context, name, &type_)? else {
+            return Ok(None);
+        };
+        for (field, type_) in &opened.fields {
+            context.assume(field, type_);
+        }
+        context.refine_solved(&[(name, opened.by.sides[0].clone())]);
+
+        Ok(Some(opened))
+    }
+
+    /// What its two sides, each as it reduces, are to one another.
+    fn compared(&self, context: &mut Context) -> Result<Compared, Error> {
+        let [a, b] = &self.sides;
+        if another_case(context, a, b, &[])? || another_case(context, b, a, &[])? {
+            return Ok(Compared::Apart);
+        }
+
+        match (&**a, &**b) {
+            (Subterm::Variant(this), Subterm::Variant(that)) if this.tag == that.tag => {
+                parts_of_payload(context, this)
+            }
+            (Subterm::Tuple(_) | Subterm::Struct(_), _)
+            | (_, Subterm::Tuple(_) | Subterm::Struct(_)) => {
+                let type_ = reduce_with(context, &self.carrier)?;
+
+                Ok(match layout(context, &type_)? {
+                    Layout::Fields(telescope, structure) => {
+                        Compared::Parts(parts_typed_alone(context, telescope, |value, place| {
+                            field_read(value, structure.as_ref(), place)
+                        }))
+                    }
+                    Layout::Whole | Layout::Closed => Compared::Stuck,
+                })
+            }
+            (Subterm::Intrinsic(_), Subterm::Intrinsic(_)) => {
+                let type_ = reduce_with(context, &self.carrier)?;
+                match &*type_ {
+                    Subterm::Intrinsic(Intrinsic::ListType(element)) => {
+                        Ok(parts_of_sequence(context, &type_, Some(element), [a, b]))
+                    }
+                    Subterm::Intrinsic(Intrinsic::BytesType) => {
+                        Ok(parts_of_sequence(context, &type_, None, [a, b]))
+                    }
+                    Subterm::Intrinsic(Intrinsic::NatType) => {
+                        Ok(past_a_shared_floor(context, &type_, [a, b]))
+                    }
+                    _ => Ok(Compared::Stuck),
+                }
+            }
+            _ => Ok(Compared::Stuck),
+        }
+    }
+}
+
+fn variable(term: &Term) -> Option<Free> {
+    match &**term {
+        Subterm::Var(var) => var.as_free().copied(),
+        _ => None,
+    }
+}
+
+/// The variable a chain of field reads stands on.
+fn record_read(term: &Term) -> Option<Free> {
+    match &**term {
+        Subterm::Proj(Proj {
+            head,
+            field: Field::Tuple(_) | Field::Struct(..),
+        }) => variable(head).or_else(|| record_read(head)),
+        _ => None,
+    }
+}
+
+/// Each entry of `telescope` whose type names none before it, as `read` reads it off a value: one a function of the value has a type for.
+fn parts_typed_alone<B: Bound>(
+    context: &mut Context,
+    telescope: Telescope<B>,
+    read: impl Fn(Term, usize) -> Term,
+) -> Vec<PartRead> {
+    let value = context.fresh(None);
+    let mut parts = Vec::with_capacity(telescope.len());
+    let mut cursor = telescope.cursor();
+    let mut place = 0;
+    while let Some(Entry { domain, .. }) = cursor.entry() {
+        let part = read(Term::free_var(&value), place);
+        cursor.advance(part.clone());
+        place += 1;
+        if !domain.mentions_free(&value) {
+            parts.push(PartRead {
+                value,
+                type_: domain,
+                read: part,
+            });
+        }
+    }
+
+    parts
+}
+
+/// The entries of `telescope`, each a variable at its type.
+fn entries<B: Bound>(context: &mut Context, telescope: Telescope<B>) -> Vec<(Free, Term)> {
+    let mut entries = Vec::with_capacity(telescope.len());
+    let mut cursor = telescope.cursor();
+    while let Some(Entry { hint, domain, .. }) = cursor.entry() {
+        let entry = context.fresh(hint);
+        cursor.advance(Term::free_var(&entry));
+        entries.push((entry, domain));
+    }
+
+    entries
+}
+
+/// The parts of a value `side`'s constructor built, each read by a match on the value, which answers `side`'s own at every other case.
+fn parts_of_payload(context: &mut Context, side: &Variant) -> Result<Compared, Error> {
+    let declaration = context
+        .induct_decl(&side.name)
+        .expect("a constructed value's family is declared");
+    let several = declaration.constructor_order().count() > 1;
+    let payload = declaration
+        .at(&side.universes)
+        .payload(&side.tag, &side.params)
+        .expect("a constructed value's constructor is its family's")
+        .map_err(Error::from)?;
+    let binders = payload
+        .marks()
+        .into_iter()
+        .map(|mark| (mark, context.fresh(None)))
+        .collect::<Vec<_>>();
+
+    let value = context.fresh(None);
+    let mut parts = Vec::with_capacity(binders.len());
+    let mut cursor = payload.cursor();
+    for ((_, binder), own) in binders.iter().zip(&side.payload) {
+        let Entry { domain, .. } = cursor.entry().expect("a case has a binder for each part");
+        cursor.advance(Term::free_var(binder));
+        if binders.iter().any(|(_, named)| domain.mentions_free(named)) {
+            continue;
+        }
+        parts.push(PartRead {
+            value,
+            read: Term::induct_match_marked(
+                side.name,
+                Term::free_var(&value),
+                domain.clone(),
+                [(side.tag.clone(), binders.clone(), Term::free_var(binder))],
+                several.then(|| own.clone()),
+            ),
+            type_: domain,
+        });
+    }
+
+    Ok(Compared::Parts(parts))
+}
+
+/// The first element of two words that each open with one, and what follows it, read by a match on the word, which answers the first word's own where there is none.
+fn parts_of_sequence(
+    context: &mut Context,
+    type_: &Term,
+    element: Option<&Term>,
+    [a, b]: [&Term; 2],
+) -> Compared {
+    let (Some((Front::Cons, own)), Some((Front::Cons, _))) =
+        (SequenceSplit::apart(a), SequenceSplit::apart(b))
+    else {
+        return Compared::Stuck;
+    };
+    let [first, rest] = own.as_slice() else {
+        unreachable!("a word that opens with an element has it and what follows it");
+    };
+    let value = context.fresh(None);
+    let [atom, tail] = [(); 2].map(|()| context.fresh(None));
+    let read = |type_: &Term, empty: &Term, binder: &Free| PartRead {
+        value,
+        type_: type_.clone(),
+        read: Subterm::Match(Match {
+            head: Term::free_var(&value),
+            goal: type_.clone(),
+            cases: Cases::FreeMonoid {
+                carrier: {
+                    let empty_case = empty.clone();
+                    let cons_case = Scope::close(Two, &[&atom, &tail], Term::free_var(binder));
+                    match element {
+                        Some(element) => Carrier::List {
+                            elem: element.clone(),
+                            empty_case,
+                            cons_case,
+                        },
+                        None => Carrier::Bytes {
+                            empty_case,
+                            cons_case,
+                        },
+                    }
+                },
+            },
+        })
+        .into(),
+    };
+    let atom_type = element
+        .cloned()
+        .unwrap_or_else(|| Term::intrinsic(Intrinsic::ByteType));
+
+    Compared::Parts(vec![
+        read(&atom_type, first, &atom),
+        read(type_, rest, &tail),
+    ])
+}
+
+/// What two numbers are past the floor the two share, `x` and `2` of `x + 1` and `3`: the subtraction of it.
+fn past_a_shared_floor(context: &mut Context, type_: &Term, [a, b]: [&Term; 2]) -> Compared {
+    let shared = Nat::decompose(a).0.min(Nat::decompose(b).0);
+    if shared.is_zero() {
+        return Compared::Stuck;
+    }
+    let value = context.fresh(None);
+
+    Compared::Parts(vec![PartRead {
+        value,
+        type_: type_.clone(),
+        read: Term::intrinsic(Intrinsic::NatSub(
+            Term::free_var(&value),
+            Term::intrinsic(Intrinsic::Nat(Nat::new(shared))),
+        )),
+    }])
+}
+
+impl RecordOpened {
+    /// `name`, a variable of the record type `type_`, over its fields, or `None` where `type_` is no record's a program may read the fields of here.
+    fn of(context: &mut Context, name: Free, type_: &Term) -> Result<Option<Self>, Error> {
+        let Layout::Fields(telescope, structure) = layout(context, type_)? else {
+            return Ok(None);
+        };
+        let record = Term::free_var(&name);
+        let fields = entries(context, telescope);
+        let values = fields
+            .iter()
+            .map(|(field, _)| Term::free_var(field))
+            .collect::<Vec<_>>();
+        let reads = (0..fields.len())
+            .map(|place| field_read(record.clone(), structure.as_ref(), place))
+            .collect();
+        let literal = match structure {
+            Some(structure) => Term::struct_at(
+                structure.name,
+                structure.universes.clone(),
+                structure.params.clone(),
+                values,
+            ),
+            None => Term::tuple(values),
+        };
+        let whole = context.fresh(None);
+        let by = Equated::of(context, type_, [literal, record], |_, _| {
+            Term::free_var(&whole)
+        })?;
+
+        Ok(by.map(|by| Self {
+            fields,
+            reads,
+            whole,
+            by: Equated { made: true, ..by },
+        }))
+    }
+
+    fn holds(&self, name: &Free) -> bool {
+        self.fields.iter().any(|(field, _)| field == name)
+    }
+
+    fn substitute(&self, by: &[(Free, Term)]) -> Self {
+        Self {
+            fields: self
+                .fields
+                .iter()
+                .map(|(field, type_)| (*field, type_.substitute(by)))
+                .collect(),
+            reads: self.reads.iter().map(|read| read.substitute(by)).collect(),
+            whole: self.whole,
+            by: self.by.substitute(by),
+        }
+    }
+}
+
+impl StepTaken {
+    fn substitute(&self, by: &[(Free, Term)]) -> Self {
+        match self {
+            Self::Opens(opened) => Self::Opens(opened.substitute(by)),
+            Self::Solves(name, equated) => Self::Solves(*name, equated.substitute(by)),
+            Self::Refutes(equated) => Self::Refutes(equated.substitute(by)),
+        }
+    }
+
+    /// Whether it solves a field of `opened`, or opens one in its turn.
+    fn is_of(&self, opened: &RecordOpened) -> bool {
+        match self {
+            Self::Solves(name, _) => opened.holds(name),
+            Self::Opens(inner) => {
+                variable(&inner.by.sides[1]).is_some_and(|name| opened.holds(&name))
+            }
+            Self::Refutes(_) => false,
+        }
+    }
+}
+
+impl Steps {
+    /// What `equations` come to where the context stands, read on terms: nothing is written, and no scope is left changed. `closes` says that nobody wrote the arm, so equations that rule it out close it.
+    pub fn of(context: &mut Context, equations: Vec<Equated>, closes: bool) -> Result<Self, Error> {
+        if equations.is_empty() {
+            return Ok(Self::default());
+        }
+
+        Ok(context
+            .with_frame(|context| Self::worked_out(context, equations.into(), closes))?
+            .without_idle_records())
+    }
+
+    fn worked_out(
+        context: &mut Context,
+        mut left: VecDeque<Equated>,
+        closes: bool,
+    ) -> Result<Self, Error> {
+        let mut steps = Self::default();
+        while let Some(next) = left.pop_front() {
+            let [a, b] = &next.sides;
+            let sides = [reduce_with(context, a)?, reduce_with(context, b)?];
+            // Two proofs of one proposition are one value, and an open side is not told apart from anything yet.
+            if context.any_unsolved(&sides) || is_prop(context, &next.carrier)? {
+                continue;
+            }
+            let [a, b] = &sides;
+            if one_once_joined(context, a, b, false).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::reduce_exhausted(next.stated(context), refusal)
+                })
+            })? {
+                continue;
+            }
+            let read = Equated {
+                sides,
+                ..next.clone()
+            };
+
+            if let Some((name, value)) = read.solution(context) {
+                context.refine_solved(&[(name, value)]);
+                steps.taken.push_back(StepTaken::Solves(name, read));
+                // What stood is read again where a variable is solved.
+                left.extend(steps.standing.drain(..));
+                continue;
+            }
+            if let Some(opened) = read.opened(context)? {
+                steps.taken.push_back(StepTaken::Opens(opened));
+                left.push_front(next);
+                continue;
+            }
+            match read.compared(context)? {
+                Compared::Stuck => steps.standing.push(read),
+                Compared::Apart if closes => {
+                    steps.taken.push_back(StepTaken::Refutes(read));
+
+                    return Ok(steps);
+                }
+                Compared::Apart => steps.standing.push(read),
+                Compared::Parts(parts) => {
+                    for part in parts.iter().rev() {
+                        if let Some(part) = read.at_part(context, part)? {
+                            left.push_front(part);
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(steps)
+    }
+
+    /// The steps without a record opened for nothing, none of whose fields is solved or opened in its turn: what came after reads the record's own fields.
+    fn without_idle_records(mut self) -> Self {
+        let mut kept = VecDeque::<StepTaken>::with_capacity(self.taken.len());
+        while let Some(step) = self.taken.pop_back() {
+            let StepTaken::Opens(opened) = &step else {
+                kept.push_front(step);
+                continue;
+            };
+            if kept.iter().any(|later| later.is_of(opened)) {
+                kept.push_front(step);
+                continue;
+            }
+            let by = opened
+                .fields
+                .iter()
+                .map(|(field, _)| *field)
+                .zip(opened.reads.iter().cloned())
+                .collect::<Vec<_>>();
+            kept = kept.iter().map(|later| later.substitute(&by)).collect();
+            self.standing = self
+                .standing
+                .iter()
+                .map(|equated| equated.substitute(&by))
+                .collect();
+        }
+        self.taken = kept;
+
+        self
+    }
+
+    /// Whether nothing is to be written ahead of what the steps stand around.
+    pub fn is_empty(&self) -> bool {
+        self.taken.is_empty() && !self.standing.iter().any(|equated| equated.made)
+    }
+
+    /// Whether a variable is solved.
+    pub fn solves(&self) -> bool {
+        self.taken
+            .iter()
+            .any(|step| matches!(step, StepTaken::Solves(..)))
+    }
+
+    /// Whether they are what the match on the one equation they are of does by itself: its own case solves the variable, or its two sides leave no case.
+    fn is_the_match_itself(&self) -> bool {
+        match self.taken.front() {
+            Some(StepTaken::Solves(_, equated) | StepTaken::Refutes(equated)) => !equated.made,
+            _ => false,
+        }
+    }
+
+    /// `body` beneath these steps, at `expected`: each is written around the next, and `body` is handed the type it is read at, in a scope where every variable they solve is solved.
+    pub fn around(
+        mut self,
+        context: &mut Context,
+        expected: Term,
+        body: Body<'_>,
+    ) -> Result<Term, Error> {
+        match self.taken.pop_front() {
+            None => beneath(context, self.standing, expected, body),
+            Some(StepTaken::Solves(name, equated)) => equated.matched(
+                context,
+                &name,
+                expected,
+                Box::new(move |context, expected| self.around(context, expected, body)),
+            ),
+            Some(StepTaken::Opens(opened)) => opened.matched(
+                context,
+                expected,
+                Box::new(move |context, expected| self.around(context, expected, body)),
+            ),
+            Some(StepTaken::Refutes(equated)) => {
+                let stated = equated.stated(context);
+                let term = embed(&equated.proof);
+                let mode = Mode::Check(Expectation::own(expected));
+
+                absurd(context, equated.proof, stated, mode, &term).map(|(closed, _)| closed)
+            }
+        }
+    }
+}
+
+/// What steps stand around: handed the type it is read at, in the scope the steps leave.
+pub type Body<'b> = Box<dyn FnOnce(&mut Context, Term) -> Result<Term, Error> + 'b>;
+
+impl Equated {
+    /// `body` in the one arm of the match on this equation, whose case solves `solved`: the arm's own variable stands for it, and is told as it.
+    fn matched(
+        &self,
+        context: &mut Context,
+        solved: &Free,
+        expected: Term,
+        body: Body<'_>,
+    ) -> Result<Term, Error> {
+        let stated = self.stated(context);
+        let type_ = reduce_with(context, &stated)?;
+        let scrutinee = Scrutinee {
+            stands: self.proof.clone(),
+            subject: self.proof.clone(),
+            term: self.proof.clone(),
+            written: stated,
+            type_,
+            uncovered: false,
+            kept: None,
+            told: Vec::new(),
+        };
+        let goal = Lowered::hole(context.mint_metavar());
+        let mode = Mode::Check(Expectation::own(expected));
+        let split = NominalSplit::resolve(context, scrutinee, &goal, &mode, false)?;
+        let payload = split.payload(context, &refl())?;
+        let label = context.fresh(solved.hint());
+        let itself = Term::free_var(solved);
+        let arm = split.arm(
+            context,
+            &refl(),
+            payload,
+            &[label],
+            false,
+            |context, expected| {
+                context.hand(label, itself);
+
+                body(context, expected)
+            },
+        )?;
+        let term = embed(&self.proof);
+
+        split
+            .rebuild(context, vec![arm], None, false, &term)
+            .map(|(matched, _)| matched)
+    }
+}
+
+impl RecordOpened {
+    /// `body` in the arm where the record is the literal of its fields: a function of the fields and of the equation of the two, of the record's own reads.
+    fn matched(self, context: &mut Context, expected: Term, body: Body<'_>) -> Result<Term, Error> {
+        let Self {
+            fields,
+            reads,
+            whole,
+            by,
+        } = self;
+        let record = variable(&by.sides[1]).expect("a record is opened by its variable");
+        let stated = by.stated(context);
+        let itself = Equated::reflexive_at(context, (&by.universes, &by.carrier), &by.sides[1]);
+        let matched = context.with_frame(|context| {
+            for ((field, type_), read) in fields.iter().zip(&reads) {
+                context.assume(field, type_);
+                context.hand(*field, read.clone());
+            }
+            context.assume(&whole, &stated);
+            context.hand(whole, itself.clone());
+
+            by.matched(context, &record, expected.clone(), body)
+        })?;
+        let parameters = fields.into_iter().chain([(whole, stated)]);
+
+        Ok(Term::apply(
+            Term::func(parameters, stating(context, expected, matched)),
+            reads.into_iter().chain([itself]),
+        ))
+    }
+}
+
+/// What a match stands for beneath what is written ahead of it: handed its scrutinee as it is read there, and its goal.
+pub type Beneath<'b> = Box<dyn FnOnce(&mut Context, Scrutinee, Term) -> Result<Term, Error> + 'b>;
+
+impl WrittenAhead {
+    /// Whether a variable is solved ahead of the match.
+    pub fn solves(&self) -> bool {
+        match self {
+            Self::Steps(steps) => steps.solves(),
+            Self::Handed(_) => false,
+        }
+    }
+
+    /// `matched`, a match on `scrutinee` at `expected`, beneath this.
+    pub fn around(
+        self,
+        context: &mut Context,
+        scrutinee: Scrutinee,
+        expected: Term,
+        matched: Beneath<'_>,
+    ) -> Result<Term, Error> {
+        match self {
+            Self::Steps(steps) => steps.around(
+                context,
+                expected,
+                Box::new(|context, expected| {
+                    let scrutinee = scrutinee.read_again(context)?;
+
+                    matched(context, scrutinee, expected)
+                }),
+            ),
+            Self::Handed(handed) => {
+                let Handed {
+                    parameters,
+                    arguments,
+                    held,
+                } = *handed;
+                let written = context.with_frame(|context| {
+                    for ((name, type_), argument) in parameters.iter().zip(&arguments) {
+                        context.assume(name, type_);
+                        context.hand(*name, argument.clone());
+                    }
+
+                    matched(context, held, expected.clone())
+                })?;
+
+                Ok(Term::apply(
+                    Term::func(parameters, stating(context, expected, written)),
+                    arguments,
+                ))
+            }
+        }
+    }
+}
+
+/// `body` with what the equations of `standing` say in scope, and above it a line for each a step made that it reads.
+fn beneath(
+    context: &mut Context,
+    standing: Vec<Equated>,
+    expected: Term,
+    body: Body<'_>,
+) -> Result<Term, Error> {
+    let lines = standing
+        .into_iter()
+        .filter(|equated| equated.made)
+        .map(|equated| {
+            let (stated, proof) = equated.into_stated(context);
+
+            (context.fresh(None), stated, proof)
+        })
+        .collect::<Vec<_>>();
+    if lines.is_empty() {
+        return body(context, expected);
+    }
+    let written = context.with_frame(|context| {
+        for (name, stated, proof) in &lines {
+            context.define_assuming(name, stated, proof);
+        }
+
+        body(context, expected)
+    })?;
+    let read = names_read(context, &written);
+    let lines = lines
+        .into_iter()
+        .filter(|(name, ..)| read.holds(name))
+        .collect::<Vec<_>>();
+
+    Ok(match lines.is_empty() {
+        true => written,
+        false => Term::let_block(lines, written),
+    })
+}
+
+/// The indices of `family` the certifier leaves standing against those of a case whose arm takes a step of what they say, in their order.
+///
+/// An index another's type names is none, the other being of that type, and nor is one whose type names an index that stands, the two sides being of two types.
+fn said_past_the_certifier(
+    context: &mut Context,
+    family: &InductType,
+) -> Result<BTreeSet<usize>, Error> {
+    let declaration = context
+        .induct_decl(&family.name)
+        .expect("a type the scope holds is of a declared family");
+    let instance = declaration.at(&family.universes);
+    let telescope = instance.indices_at(&family.params).map_err(Error::from)?;
+    let cases = declaration
+        .constructor_order()
+        .map(|tag| {
+            instance
+                .payload(tag, &family.params)
+                .expect("a constructor of a family is one of its cases")
+                .map_err(Error::from)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let entries = entries(context, telescope.clone());
+    let actual = entries
+        .iter()
+        .map(|(name, _)| *name)
+        .zip(family.indices.iter().cloned())
+        .collect::<Vec<_>>();
+
+    let mut said = BTreeSet::new();
+    for payload in cases {
+        let of_case = context.with_frame(|context| {
+            let (labels, targets) = open_payload(context, payload);
+            let solution =
+                solve_case_indices(context, &telescope, &family.indices, &targets, &labels)?;
+            let Invert::Solved { variables, .. } = solution else {
+                return Ok::<_, Error>(Vec::new());
+            };
+            context.refine_solved(&variables);
+
+            let named = |place: usize, type_: &Term| type_.mentions_free(&entries[place].0);
+            let (mut standing, mut told) = (Vec::new(), Vec::new());
+            let mut equations = Vec::new();
+            for (place, (index, target)) in family.indices.iter().zip(&targets).enumerate() {
+                let sides = [index.clone(), target.clone()];
+                let open = context.any_unsolved(&sides);
+                let one = !open
+                    && one_once_joined(context, index, target, false).map_err(|error| {
+                        Error::from_reduce(error, |refusal| {
+                            Error::reduce_exhausted(index.clone(), refusal)
+                        })
+                    })?;
+                if one {
+                    continue;
+                }
+                let (_, type_) = &entries[place];
+                let read = !open
+                    && !standing.iter().any(|other| named(*other, type_))
+                    && !entries[place + 1..]
+                        .iter()
+                        .any(|(_, later)| named(place, later));
+                standing.push(place);
+                if !read {
+                    continue;
+                }
+                let proof = context.fresh(None);
+                let type_ = type_.substitute(&actual);
+                let equated = Equated::of(context, &type_, sides, |_, _| Term::free_var(&proof))?;
+                if let Some(equated) = equated {
+                    told.push(place);
+                    equations.push(equated);
+                }
+            }
+
+            Ok(
+                match Steps::of(context, equations, false)?.taken.is_empty() {
+                    true => Vec::new(),
+                    false => told,
+                },
+            )
+        })?;
+        said.extend(of_case);
+    }
+
+    Ok(said)
+}
+
+impl Scrutinee {
+    /// What is written ahead of the match on this scrutinee, or `None` where its arms are told all there is. `closes` says that the match has no arm.
+    pub fn ahead(
+        &self,
+        context: &mut Context,
+        closes: bool,
+    ) -> Result<Option<WrittenAhead>, Error> {
+        let steps = self.steps_ahead(context, closes)?;
+        if !steps.is_empty() {
+            return Ok(Some(WrittenAhead::Steps(steps)));
+        }
+
+        Ok(self
+            .handed(context)?
+            .map(|handed| WrittenAhead::Handed(Box::new(handed))))
+    }
+
+    /// The function a match on this scrutinee is the body of, where it is a proof and what a case says of its indices comes to a step. An equation is none: what it says is taken apart ahead of its match.
+    fn handed(&self, context: &mut Context) -> Result<Option<Handed>, Error> {
+        let Subterm::InductType(family) = &*self.type_ else {
+            return Ok(None);
+        };
+        if family.indices.is_empty() || family.name == equality(context) {
+            return Ok(None);
+        }
+        // A family nobody declared, and one whose cases are not for this reader, are refused where the match is resolved.
+        let Some(declaration) = context.induct_decl(&family.name) else {
+            return Ok(None);
+        };
+        let representation = declaration.rep_public();
+        if context.closed_representation(&family.name, representation)
+            || !is_prop(context, &self.type_)?
+        {
+            return Ok(None);
+        }
+        let said = said_past_the_certifier(context, family)?;
+        if said.is_empty() {
+            return Ok(None);
+        }
+        let telescope = context
+            .induct_decl(&family.name)
+            .expect("the family was found declared")
+            .at(&family.universes)
+            .indices_at(&family.params)
+            .map_err(Error::from)?;
+        let entries = entries(context, telescope);
+
+        let actual = entries
+            .iter()
+            .map(|(name, _)| *name)
+            .zip(family.indices.iter().cloned())
+            .collect::<Vec<_>>();
+        let mut indices = family.indices.clone();
+        let (mut parameters, mut arguments) = (Vec::new(), Vec::new());
+        let (mut equations, mut proofs) = (Vec::new(), Vec::new());
+        for place in said {
+            let index = &family.indices[place];
+            let type_ = entries[place].1.substitute(&actual);
+            let [side, proof] = [(); 2].map(|()| context.fresh(None));
+            let sides = [index.clone(), Term::free_var(&side)];
+            let equated = Equated::of(context, &type_, sides, |_, _| Term::free_var(&proof))?;
+            let Some(equated) = equated else {
+                return Ok(None);
+            };
+            proofs.push(Equated::reflexive_at(
+                context,
+                (&equated.universes, &type_),
+                index,
+            ));
+            indices[place] = Term::free_var(&side);
+            arguments.push(index.clone());
+            parameters.push((side, type_));
+            equations.push((proof, equated));
+        }
+        let held = context.fresh(None);
+        let type_ = Term::induct_type_at(
+            family.name,
+            family.universes.clone(),
+            family.params.clone(),
+            indices,
+        );
+        parameters.push((held, type_.clone()));
+        arguments.push(self.stands.clone());
+        parameters.extend(
+            equations
+                .iter()
+                .map(|(proof, equated)| (*proof, equated.stated(context))),
+        );
+        arguments.extend(proofs);
+        let held = Term::free_var(&held);
+
+        Ok(Some(Handed {
+            parameters,
+            arguments,
+            held: Self {
+                term: held.clone(),
+                stands: held.clone(),
+                subject: held,
+                written: type_.clone(),
+                type_,
+                uncovered: self.uncovered,
+                kept: None,
+                told: equations.into_iter().map(|(_, equated)| equated).collect(),
+            },
+        }))
+    }
+
+    /// What the equation this scrutinee proves comes to, taken apart ahead of the match on it: inside its arm the proof is known to be `refl()` of a value that holds the variable, and no step would solve it. None where the match says as much by itself, or the scrutinee proves no equation. `closes` says that the match has no arm.
+    fn steps_ahead(&self, context: &mut Context, closes: bool) -> Result<Steps, Error> {
+        let Some(equated) = Equated::proved_by(context, &self.stands, &self.type_) else {
+            return Ok(Steps::default());
+        };
+        let steps = Steps::of(context, vec![equated], closes)?;
+
+        Ok(match steps.is_the_match_itself() {
+            true => Steps::default(),
+            false => steps,
+        })
+    }
+
+    /// The scrutinee as it is read where steps ahead of its match have solved what its type names.
+    fn read_again(self, context: &mut Context) -> Result<Self, Error> {
+        Ok(Self {
+            type_: reduce_with(context, &self.written)?,
+            ..self
+        })
+    }
+}

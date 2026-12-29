@@ -417,6 +417,19 @@ impl<'s> Frames<'s> {
         self.innermost().above_a_match = true;
     }
 
+    /// Say what `name`, which a function elaboration writes takes, stands for: the argument the function is applied to, which its reader wrote and the name they did not.
+    pub fn hand(&mut self, name: Free, stands_for: Term) {
+        self.innermost().handed.insert(name, stands_for);
+    }
+
+    /// What `name` stands for as its reader writes it, where a function elaboration wrote takes it ([`Frames::hand`]).
+    pub fn handed(&self, name: &Free) -> Option<&Term> {
+        self.top
+            .as_ref()
+            .and_then(|top| top.handed.get(name))
+            .or_else(|| self.base.handed.get(name))
+    }
+
     /// Say that the frame being elaborated is the right side of `op`, a `&&` or a `||`, read in an arm of the match on the left. It leaves with the frame, and every frame inside it stands in it.
     pub fn open_right_side(&mut self, op: InfixOp) {
         let frame = self.innermost();

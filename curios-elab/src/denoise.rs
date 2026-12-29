@@ -1,4 +1,4 @@
-//! Contracting, for display, each redex of a term that unfolds no name: a lambda applied where it stands, a `match` on a value and a projection of a literal ([`contract_redexes`], [`contracted_redexes`]).
+//! Contracting, for display, each redex of a term that unfolds no name: a lambda applied where it stands, a `match` on a value, a projection of a literal, and a line that only states the type of the value it is ([`contract_redexes`], [`contracted_redexes`]). What elaboration writes ahead of a match it was handed is left out with them: a match its own arm repeats, and a line nobody named that is read once ([`Contractions::as_handed`]).
 //!
 //! No name is given back here, since none is lost: a recursive call stands under its name whatever was unfolded to reach it ([`curios_core::Member`]). How a witness reads — left out where resolution would restore it, a method projected off it spelled as its call or operator — is what resolution answers where the report's reader stands, so it is settled where a report is made, standing there ([`written`](fn@crate::written)).
 
@@ -9,8 +9,9 @@ use {
     super::Context,
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Build, Cost, Enter, Free, Func, Global, Hearing, Intrinsic, Match, Member, NodeMemo,
-        Proj, ReduceError, Reducer, Subterm, Term, Traverse, Universes, Visit, reduce_intrinsic,
+        Apply, Build, Cases, Cost, Enter, Free, Func, Global, Hearing, InductArm, Intrinsic, Match,
+        Member, NodeMemo, Proj, ReduceError, Reducer, Subterm, Term, Traverse, Universes, Visit,
+        reduce_intrinsic,
     },
     curios_rules::contracted,
     std::{
@@ -157,7 +158,10 @@ impl Contractions {
             let beneath = self.beneath(term);
             match stepped(&beneath) {
                 Some(reduct) if !self.copies_a_match(&beneath) => self.of(&reduct),
-                _ => beneath,
+                _ => match self.as_handed(&beneath) {
+                    Some(handed) => self.of(&handed),
+                    None => beneath,
+                },
             }
         });
         let mut known = self.made.borrow_mut();
@@ -167,6 +171,23 @@ impl Contractions {
         }
 
         contracted
+    }
+
+    /// The match elaboration was handed, where `term` is one it wrote ahead of that, to take what an equation says of a part ([`Equated`](crate::Equated)): the arm of a match that the arm repeats ([`repeated_by_its_arm`]), or, for a line that nobody named and one place reads, what follows it with its value there, where that says the same ([`says_the_same_there`]).
+    fn as_handed(&self, term: &Term) -> Option<Term> {
+        let Subterm::Let(block) = &**term else {
+            return repeated_by_its_arm(term);
+        };
+        let [line] = block.bindings() else {
+            return None;
+        };
+        let tail = block.tail();
+        if tail.hint(0).is_some() || !tail.uses(0) {
+            return None;
+        }
+        let read = tail.open(&[&Term::free_var(&self.part)]);
+
+        says_the_same_there(&read, &self.part, line.value()).then(|| tail.open(&[line.value()]))
     }
 
     /// `term` with each of its parts contracted.
@@ -207,7 +228,7 @@ impl Contractions {
     /// It is read off the redex alone, so a contraction made again leaves standing what the first one left. A lambda that takes a `use` copies whatever it is handed: no program writes one applied where it stands, so left standing it would make a term its reader cannot write.
     fn copies_a_match(&self, redex: &Term) -> bool {
         let put_twice = |redex: Subterm| {
-            stepped(&Term::from(redex)).is_some_and(|reduct| in_two_places(&reduct, &self.part))
+            stepped(&Term::from(redex)).is_some_and(|reduct| way_to(&reduct, &self.part).is_none())
         };
         match &**redex {
             Subterm::Apply(Apply { head, arguments }) => {
@@ -274,10 +295,58 @@ impl Contractions {
     }
 }
 
-/// Whether `binder` stands in two places of `term`: read off the names each node keeps, down to the first node two parts of which name it.
-fn in_two_places(term: &Term, binder: &Free) -> bool {
-    let mut at = term.clone();
+/// The one arm of a match that goes on to match what the scrutinee waits on, naming nothing it takes:
+///
+/// ```text
+/// match (match h | refl() => Eq/refl() end) | refl() => match h | refl() => b end end
+/// ```
+///
+/// Both are stuck where `h` is and nowhere else, each match on the way to `h` answering a built value, so the outer says nothing the inner does not. It is what a step is ahead of a match on `h`, which takes a part of the equation `h` proves.
+fn repeated_by_its_arm(term: &Term) -> Option<Term> {
+    let (head, arm) = in_one_arm(term)?;
+    if (0..arm.arity()).any(|place| arm.body().uses(place)) {
+        return None;
+    }
+    let nobody = Term::prop();
+    let body = arm.open(&vec![&nobody; arm.arity()]);
+    let (repeated, _) = in_one_arm(&body)?;
+    let mut waited_on = head;
+    while waited_on != repeated {
+        let (head, arm) = in_one_arm(waited_on)?;
+        if !matches!(&**arm.body().body(), Subterm::Variant(_)) {
+            return None;
+        }
+        waited_on = head;
+    }
+
+    Some(body)
+}
+
+/// The scrutinee of a match on a family and its arm, where it has one and no other.
+fn in_one_arm(term: &Term) -> Option<(&Term, &InductArm)> {
+    match &**term {
+        Subterm::Match(Match {
+            head,
+            cases:
+                Cases::Induct {
+                    cases,
+                    default: None,
+                    ..
+                },
+            ..
+        }) => match cases.as_slice() {
+            [(_, arm)] => Some((head, arm)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The nodes of `term` down to the one place `binder` stands in, itself the last, or `None` where it stands in two: read off the names each node keeps, down to the first node two parts of which name it.
+fn way_to(term: &Term, binder: &Free) -> Option<Vec<Term>> {
+    let mut way = vec![term.clone()];
     loop {
+        let at = way.last().expect("the way begins at a term");
         let mut naming = Vec::new();
         at.any_child_term(&mut |part| {
             if part.mentions_free(binder) {
@@ -286,19 +355,37 @@ fn in_two_places(term: &Term, binder: &Free) -> bool {
             naming.len() == 2
         });
         if naming.len() == 2 {
-            return true;
+            return None;
         }
         match naming.pop() {
-            Some(only) => at = only,
-            None => return false,
+            Some(only) => way.push(only),
+            None => return Some(way),
         }
     }
 }
 
-/// `term` with its own redex contracted, its parts as they stand, where it is one: a lambda applied to every argument it takes, or a redex [`contracted`] knows.
+/// Whether `value` says where `binder` stands in `term` what it says outside it: `binder` stands in one place there, and in no arm of a match on what `value` holds. In the arm of `match e | refl() => b end`, `e` is `refl()`, and what was read off the equation it proved is read off `e` no more.
+fn says_the_same_there(term: &Term, binder: &Free, value: &Term) -> bool {
+    way_to(term, binder).is_some_and(|way| {
+        !way.iter().any(|node| {
+            matches!(&**node, Subterm::Match(on) if !on.head.mentions_free(binder) && value.mentions_term(&on.head))
+        })
+    })
+}
+
+/// `term` with its own redex contracted, its parts as they stand, where it is one: a lambda applied to every argument it takes, a line that is its value, `let answer: T = v; answer`, or a redex [`contracted`] knows.
 pub fn stepped(term: &Term) -> Option<Term> {
-    let Subterm::Apply(Apply { head, arguments }) = &**term else {
-        return contracted(term);
+    let (head, arguments) = match &**term {
+        Subterm::Apply(Apply { head, arguments }) => (head, arguments),
+        Subterm::Let(block) => {
+            let [line] = block.bindings() else {
+                return None;
+            };
+
+            return (block.tail().open(&[line.value()]) == *line.value())
+                .then(|| line.value().clone());
+        }
+        _ => return contracted(term),
     };
     let Subterm::Func(Func { telescope }) = &**head else {
         return None;

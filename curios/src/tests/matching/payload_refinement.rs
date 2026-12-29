@@ -286,7 +286,7 @@ fn an_error_under_one_of_several_alternatives_tells_of_it_and_not_of_its_arm() {
     }
 }
 
-// An error in an arm its scrutinee's indices rule out says the arm is never taken, and that it may be left out. `zero()` is a `Tag(0)` and the scrutinee a `Tag(1)`, so the arm is checked with no index solved and the bound its body needs has nothing behind it: the report keeps what failed and adds the two types that clash. So does the report on an arm that one variable of the indices forced two ways rules out, `Two(n, n)` against `(0, 1)`, whose goal the case would have refined.
+// An error in an arm its scrutinee's indices rule out says the arm is never taken, and that it may be left out. `zero()` is a `Tag(0)` and the scrutinee a `Tag(1)`, so the arm is checked with no index solved and the bound its body needs has nothing behind it: the report keeps what failed and adds the two types that clash. So does the report on an arm that one variable of the indices forced two ways rules out, `Two(n, n)` against `(0, 1)`, whose goal the case refines all the same.
 #[test]
 fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
     let literal = error(
@@ -316,7 +316,7 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
         induct Two: (a: Nat, b: Nat) -> Type
         | mk(): (0, 1)
         end
-        def f(n: Nat, h: Eq()(n, 7), x: Two(n, n)) -> Eq()(n, 7) => match x | mk() => h end;
+        def f(n: Nat, x: Two(n, n)) -> Eq()(n, 7) => match x | mk() => Eq/refl() end;
         /std/print("unreachable")
         "#,
     );

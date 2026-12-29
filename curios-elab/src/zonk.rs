@@ -1036,6 +1036,9 @@ pub fn report_goals(
                 let mut unreached = Vec::new();
                 let mut computed = BTreeSet::new();
                 for (name, type_) in telescope.iter() {
+                    if context.handed(name).is_some() {
+                        computed.insert(*name);
+                    }
                     if !name.nameable()
                         && context.definition_body(name).is_some()
                         && (context.written_of(name).is_none()

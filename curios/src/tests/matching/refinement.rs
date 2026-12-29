@@ -750,9 +750,9 @@ fn a_guard_over_a_value_bounds_what_a_match_on_the_value_binds() {
     assert!(error(&program("told(k < 8)")).contains("undischarged bound"));
 }
 
-/// Beside a fact no arm could record of its scrutinee, a guard answers no claim by computing through a binder an arm inside it brings in. `f(n) <= 9` is `k + 1 <= 9` where `f(n)` is `k + 1`, and a claim of it by `Eq/refl()` stands outside an arm that matches a proof of `u.1` being a list's length and one more, and after that arm. Inside it the claim is refused by the elaborator, whether or not it was made outside first; a bound there is still proved from the arm's facts, and one the guard does not state is refused.
+/// Beside a proof of what a field is, a guard answers a claim by computing through a binder an arm inside it brings in, as it does beside none. `f(n) <= 9` is `k + 1 <= 9` where `f(n)` is `k + 1`, and a claim of it by `Eq/refl()` stands outside an arm that matches a proof of `u.1` being a list's length and one more, after that arm and inside it. A claim the guard does not state is refused there, and so is a bound.
 #[test]
-fn beside_a_fact_no_arm_records_a_guard_answers_no_claim_through_a_binder_brought_in() {
+fn beside_a_proof_of_a_field_a_guard_answers_a_claim_through_a_binder_brought_in() {
     let program = |arm: &str| {
         fill!(
             r#"
@@ -775,12 +775,16 @@ fn beside_a_fact_no_arm_records_a_guard_answers_no_claim_through_a_binder_brough
         format!("{claim} 1"),
         format!("let w: Nat = match e | refl() => 0 end; {claim} 1 + w"),
         "match e | refl() => told(k + 1 <= 9) end".to_owned(),
+        format!("match e | refl() => {claim} 1 end"),
+        format!("{claim} match e | refl() => {claim} 1 end"),
     ] {
         assert_eq!(run(&program(&arm)), b"1", "{arm}");
     }
+
+    let past = "let _: Eq()(k + 1 <= 8, true) = Eq/refl();";
     for arm in [
-        format!("match e | refl() => {claim} 1 end"),
-        format!("{claim} match e | refl() => {claim} 1 end"),
+        format!("match e | refl() => {past} 1 end"),
+        format!("{claim} match e | refl() => {past} 1 end"),
     ] {
         let refused = error(&program(&arm));
         assert!(

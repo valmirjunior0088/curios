@@ -1169,10 +1169,10 @@ fn an_inferred_type_argument_names_no_local_an_arm_solves() {
     }
 }
 
-// Two fields of one root are not solved against each other: the value would name the root its read stands on, which the occurs check refuses, and the equation stands aside, so the arm learns nothing of it. The control reads two records, one field refined to the other. The family is the program's own, since the goal of a match on an `Eq` would be moved instead.
+// Two fields of one record are solved against each other as two variables are, since the record is opened over its fields first: nothing is asked of the other side but that it is not the variable. Refused are a field against a value over that field, which nothing solves, and a claim of another value.
 #[test]
-fn two_fields_of_one_root_stand_aside() {
-    control(
+fn two_fields_of_one_record_are_solved_against_each_other() {
+    let solved = control(
         r#"
         use /std/{Nat, Eq}
 
@@ -1180,21 +1180,103 @@ fn two_fields_of_one_root_stand_aside() {
         | same(@z: Nat): (z, z)
         end
 
-        def apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>
+        def step(n: Nat) -> Nat => match n | 0 => 1 | m + 1 => step(m) end;
+
+        def one(p: {Nat, Nat}, h: Same(p.0, p.1)) -> Eq()(p.0, p.1) =>
             let same() = h;
             Eq/refl();
 
         /std/print("ok")
         "#,
         b"ok",
-    )
-    .refused(&[(
-        "def apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>",
-        "def apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, p.1)) -> Eq()(p.0, p.1) =>",
-    )])
-    .by_elaborator_in("/apart", |error| {
-        matches!(error, Error::TypeMismatch { .. })
-    });
+    );
+
+    for edits in [
+        &[
+            ("h: Same(p.0, p.1)", "h: Same(p.0, step(p.0))"),
+            ("Eq()(p.0, p.1) =>", "Eq()(p.0, step(p.0)) =>"),
+        ][..],
+        &[("Eq()(p.0, p.1) =>", "Eq()(p.0, 0) =>")],
+    ] {
+        solved
+            .refused(edits)
+            .by_elaborator_in("/one", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// What a match says of a record's field is kept where a later one says what the record is, whichever comes first: the field is a variable once the record is opened over its fields, and the later equation is read with it solved. Each refusal claims another number.
+#[test]
+fn what_is_said_of_a_field_is_kept_once_the_record_is_known() {
+    for (first, second) in [("h", "k"), ("k", "h")] {
+        for (claim, other) in [
+            ("m.q, 0", "m.q, 1"),
+            ("d.in.q, 0", "d.in.q, 1"),
+            ("d.in, S { q = 0, t = 1 }", "d.in, S { q = 1, t = 1 }"),
+        ] {
+            control(
+                &fill!(
+                    r#"
+                    use /std/{Nat, Eq}
+
+                    struct S: Type { q: Nat, t: Nat }
+                    struct D: Type { in: S, n: Nat }
+
+                    def f(m: S, d: D, h: Eq()(m.q, d.in.q), k: Eq()(d.in, S { q = 0, t = 1 })) -> Eq()(${claim}) =>
+                        match ${first} | refl() => match ${second} | refl() => Eq/refl() end end;
+
+                    /std/print("ok")
+                    "#,
+                    claim,
+                    first,
+                    second
+                ),
+                b"ok",
+            )
+            .refused(&[(&fill!("Eq()(${claim}) =>", claim), &fill!("Eq()(${other}) =>", other))])
+            .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
+        }
+    }
+}
+
+// An index that is a field of another is read as the field it is, in either order of the two: `q.0` is a pair whose first is `q.0.0`, so a case that puts `two()` in the pair and `one()` beside it is one no value is of, and its arm is left out. Each refusal is over a case a value can be of.
+#[test]
+fn an_index_that_is_a_field_of_another_is_told_apart_from_it() {
+    for (indices, case, reachable, at) in [
+        (
+            "(Two, {Two, Nat})",
+            "(Two/one(), (Two/two(), n))",
+            "(Two/two(), (Two/two(), n))",
+            "Clash(q.0.0, q.0)",
+        ),
+        (
+            "({Two, Nat}, Two)",
+            "((Two/two(), n), Two/one())",
+            "((Two/two(), n), Two/two())",
+            "Clash(q.0, q.0.0)",
+        ),
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{False}
+
+                induct Two: Type | one() | two() end
+                induct Clash: ${indices} -> Type | mk(n: Nat): ${case} end
+
+                def f(q: {{Two, Nat}, Nat}, e: ${at}) -> False => match e end;
+
+                /std/print("ok")
+                "#,
+                indices,
+                case,
+                at
+            ),
+            b"ok",
+        )
+        .refused(&[(case, reachable)])
+        .by_elaborator_in("/f", |error| matches!(error, Error::MatrixUncovered { .. }));
+    }
 }
 
 // A field equation is assumed in its own arm and read nowhere else: under the `true` arm's match on `h`, `k(p)` reduces to `1` by the equation, and the `false` arm, elaborated after it, reads `k(p)` as no spelling settled and no reduct remembered there left it. The refusal claims the `true` arm's fact in the `false` arm.
@@ -1689,7 +1771,7 @@ fn read_in_arms(binders: &str, arms: &[&str], claim: &str) -> String {
     )
 }
 
-// A field equated with a value always read through it is read to one end: a sum over itself, whose other summand is made zero, is a call made zero, or stands, a half of itself, a match on itself, and a sum over itself where it stood for another field already, which an arm then answers. The last two keep what they say of the field: a match that holds it in an arm not taken, and two fields each a sum over the other, one of them matched. The refusals claim another number.
+// A field equated with a value always read through it is read to one end: a sum over itself, whose other summand is made zero, is a call made zero, or stands, a half of itself, a match on itself, and a sum over itself where it stood for another field already, which an arm then answers. The last two keep what they say of the field: a match that holds it in an arm not taken, and two fields each a sum over the other, one of them matched, whose claim is proved from the facts, the equation that closes the circle solving nothing. The refusals claim another number.
 #[test]
 fn a_field_equated_with_a_value_over_itself_is_read_to_one_end() {
     for (binders, arms, claim) in [
@@ -1745,22 +1827,28 @@ fn a_field_equated_with_a_value_over_itself_is_read_to_one_end() {
             ][..],
             "p.0, 5",
         ),
-        (
-            "p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat}, s: {Nat, Nat}, k: Nat, j: Nat, a: Eq()(p.0, q.0 + k), b: Eq()(r.0, s.0 + j), c: Eq()(q, r), d: Eq()(p, s)",
-            &[
-                "a | refl() => ${body}",
-                "b | refl() => ${body}",
-                "c | refl() => ${body}",
-                "d | refl() => ${body}",
-                "p.0 | 0 => ${body} | _ + 1 => 0",
-            ][..],
-            "r.0, j",
-        ),
     ] {
         control(&read_in_arms(binders, arms, claim), b"ok")
             .refused(&[(claim, &format!("{claim} + 1"))])
             .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
     }
+
+    let round = read_in_arms(
+        "p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat}, s: {Nat, Nat}, k: Nat, j: Nat, a: Eq()(p.0, q.0 + k), b: Eq()(r.0, s.0 + j), c: Eq()(q, r), d: Eq()(p, s)",
+        &[
+            "a | refl() => ${body}",
+            "b | refl() => ${body}",
+            "c | refl() => ${body}",
+            "d | refl() => ${body}",
+            "p.0 | 0 => ${body} | _ + 1 => 0",
+        ],
+        "r.0, j",
+    );
+    control(&round.replace("Eq/refl(); 1", "/std/prove(); 1"), b"ok")
+        .refused(&[("r.0, j)", "r.0, j + 1)")])
+        .by_elaborator_in("/read", |error| {
+            matches!(error, Error::UndischargedBound { .. })
+        });
 }
 
 // Beside fields equated with values over themselves a guard hands them no term. `p.0` for `q.0 + k`, `r.0` for `s.0 + j`, `q` for `r` and `p` for `s` say `p.0` of itself, and the arm on `p.0` at `0` breaks the circle; beside them stand a guard `p2.1 < 9` and `p2.1` at `m + 1`, inside those arms or around them. A claim whose two sides hold one match on `m < 8` over `p.1` is one term as it stands: the guard is asked for nothing there, so `p.1` is not read, and a claim whose sides differ, or that `m < 8` is `true`, is refused as a mismatch and by no budget spent. Without those fields the guard answers `m < 8`.
@@ -2229,6 +2317,42 @@ fn a_solved_variable_is_handed_on_at_its_declared_type() {
     )
     .refused(&[("mk(n: Nat): ((Nat, n))", "mk(n: Nat): ((Bool, n))")])
     .by_elaborator_in("/same", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// What an index says of a field that is a type, a function into types or a proposition is written at the level the types stand at, and solved there: a value at `p.0` is taken at `Nat`, or at what another field is. The refusal takes a number at a type nothing equates with its own.
+#[test]
+fn an_equation_between_types_is_written_at_their_level() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        struct Family: Type { fam: (Nat) -> Type, at: Nat }
+        struct Claim: Type { claim: Prop, n: Nat }
+
+        induct Is: (Type) -> Type | is(): (Nat) end
+        induct Always: ((Nat) -> Type) -> Type | always(): ((_) => Nat) end
+        induct Says: (Prop) -> Type | says(): (True) end
+        induct Alike: (Type, Type) -> Type | alike(X: Type): (X, X) end
+
+        def of_type(p: {Type, Nat}, x: p.0, e: Is(p.0)) -> Nat => match e | is() => x end;
+        def of_family(p: Family, x: p.fam(p.at), e: Always(p.fam)) -> Nat =>
+            match e | always() => x end;
+        def of_claim(p: Claim, h: p.claim, e: Says(p.claim)) -> True => match e | says() => h end;
+        def of_two(p: {Type, Type}, x: p.0, e: Alike(p.0, p.1)) -> p.1 =>
+            match e | alike(_) => x end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "def of_two(p: {Type, Type}, x: p.0,",
+        "def of_two(p: {Type, Type}, x: Nat,",
+    )])
+    .by_elaborator_in("/of_two", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
 }
 
 // A variable solved to a type is held to the level the type is written at: `up(true)` is `Nat`, a small type, and `up` answers in `Type`, which is what the certifier checks the solution at. So the declaration has to state that level, at a tuple's component and at a function's answer alike. The refusal asks the solved variable's value for another type.

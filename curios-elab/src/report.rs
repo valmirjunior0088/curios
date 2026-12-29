@@ -1518,7 +1518,7 @@ pub fn obligation_shown(context: &mut Context, this: &Term, that: &Term) -> (Ter
 fn held(context: &Context, term: &Term) -> Term {
     let term = &numerals_at_their_default(context, term);
 
-    settle_qualities(context, &read_through_unnamed(context, term))
+    settle_qualities(context, &read_for_a_reader(context, term))
 }
 
 /// `term` with the solutions that have landed substituted and each local nobody named that stands for a term, a scrutinee computed ahead of its match, read as that term, until it names none: the one spelling its author has for the local.
@@ -1536,20 +1536,26 @@ pub fn read_through_unnamed_but(
     term: &Term,
     keeps: impl Fn(&Free) -> bool,
 ) -> Term {
-    read_unnamed(context, term, |name| match keeps(name) {
+    read_through(context, term, |name| match keeps(name) {
         true => None,
-        false => context.definition_body(name),
+        false => unnamed_as(context, name),
     })
 }
 
-/// `term` by the names its reader has for its locals, as a report shows it: each one nobody named that stands for a term read as that term, where a `let` says so ([`read_through_unnamed`]) and where an arm in force solved it to one, and each that stands for none written as the variable an arm solved to it. Under `e: Eq()(n, m)` the arm `refl()` holds `n` and `m` both to a variable of the constructor's, and a type there that names it is told of `n`; under `e: Eq()(n, 0)` it is told of `0`.
+/// `term` by what its reader has for each local that is none of theirs: one nobody named that stands for a term ([`read_through_unnamed`]), and one a function elaboration wrote takes, which stands for what it is handed ([`Context::hand`]). A judgment reads the first alone.
+pub fn read_for_a_reader(context: &Context, term: &Term) -> Term {
+    read_through(context, term, |name| stands_for(context, name))
+}
+
+/// `term` by the names its reader has for its locals, as a report shows it: each one that is none of theirs read as the term it stands for ([`read_for_a_reader`]), one nobody named that an arm in force solved as what it was solved to, and each that stands for none written as the variable an arm solved to it. Under `e: Eq()(n, m)` the arm `refl()` holds `n` and `m` both to a variable of the constructor's, and a type there that names it is told of `n`; under `e: Eq()(n, 0)` it is told of `0`.
 ///
 /// Of several variables that are the one local, the outermost is taken whose name still reaches ([`reached_by_name`]): one a later binder took is no way to say it. A local no variable is, as the length a list's own is one more than, is left as it is.
 pub fn read_by_name(context: &Context, term: &Term) -> Term {
-    let term = read_unnamed(context, term, |name| {
-        context
-            .definition_body(name)
-            .or_else(|| context.refinement_of(name))
+    let term = read_through(context, term, |name| {
+        stands_for(context, name).or_else(|| match is_unnamed(context, name) {
+            true => context.refinement_of(name),
+            false => None,
+        })
     });
     let mut unnamed = locals_outside_spines(&term);
     unnamed.retain(|local| !local.nameable());
@@ -1575,8 +1581,26 @@ pub fn read_by_name(context: &Context, term: &Term) -> Term {
     read_outside_spines(&term, &names)
 }
 
-/// [`read_through_unnamed`], each local nobody named read as the term `stands` answers for it, and left as its name where that is none.
-fn read_unnamed<'c>(
+/// Whether `name` is a local nobody named: no name a program writes, and no member of a recursion.
+fn is_unnamed(context: &Context, name: &Free) -> bool {
+    !name.nameable() && !context.is_recursive_member(name)
+}
+
+/// The term a `let` says of `name`, a local nobody named.
+fn unnamed_as<'c>(context: &'c Context, name: &Free) -> Option<&'c Term> {
+    match is_unnamed(context, name) {
+        true => context.definition_body(name),
+        false => None,
+    }
+}
+
+/// What `name` stands for to a report's reader ([`read_for_a_reader`]).
+fn stands_for<'c>(context: &'c Context, name: &Free) -> Option<&'c Term> {
+    context.handed(name).or_else(|| unnamed_as(context, name))
+}
+
+/// `term` with the solutions that have landed substituted, and each local `stands` answers for read as its answer, until it names none.
+fn read_through<'c>(
     context: &'c Context,
     term: &Term,
     stands: impl Fn(&Free) -> Option<&'c Term>,
@@ -1585,7 +1609,6 @@ fn read_unnamed<'c>(
         let term = zonk_solved_term_metas(context, term);
         let unnamed = locals_outside_spines(&term)
             .into_iter()
-            .filter(|name| !name.nameable() && !context.is_recursive_member(name))
             .filter_map(|name| Some((name, stands(&name)?.clone())))
             .collect::<Vec<_>>();
 

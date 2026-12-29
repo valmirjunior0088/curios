@@ -400,9 +400,9 @@ fn a_missing_case_reports_the_facts_it_read_and_none_where_it_read_none() {
     );
 }
 
-// A report writes a term inside an arm as a program writes it there, under the field equations the arm assumes: under `h`'s match, `k(p)` reduces to `1` by the field equation `p.x = 3`, which no fact in scope states, so the bound `one` asks is filled again where the reader stands and left out of what the report shows.
+// A report writes a term inside an arm as a program writes it there, under what the arm solves of a field: under `h`'s match, `k(p)` reduces to `1` since `p.x` is `3`, which no fact in scope states, so the bound `one` asks is filled again where the reader stands and left out of what the report shows. The match stands there twice, the outer one what `h` says of `p.x`, written ahead of the program's own.
 #[test]
-fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
+fn a_report_writes_an_arm_under_what_it_solves_of_a_field() {
     let report = error(
         r#"
         use /std/{Nat, Eq}
@@ -423,7 +423,7 @@ fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
     );
 
     assert!(
-        report.contains("match h | refl(@_) => one(k(p)) end, 2)"),
+        report.contains("match h | refl(@_) => one(k(p)) end\n│      end, 2)"),
         "{report}"
     );
 }
@@ -644,7 +644,7 @@ fn a_report_writes_an_operator_anew_under_a_premise() {
     );
 }
 
-// The report re-enters the arm of a match on a call as it was typed: the case is solved before its scrutinee is recorded there too, so `q.x` is `p.x` in the arm on `f(p, q)`, the bound `same` asks is filled again where the reader stands, and the report leaves it out.
+// The report re-enters the arm of a match on a call as it was typed: the case is solved before its scrutinee is recorded there too, so `q.x` is `p.x` in the arm on `f(p, q)`, the bound `same` asks is filled again where the reader stands, and the report leaves it out. The match stands there twice, as it does on a proof with a name.
 #[test]
 fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
     let report = error(
@@ -665,7 +665,7 @@ fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
     );
 
     assert!(
-        report.contains("match f(p, q) | refl(@_) => same(p.x, q.x) end, 2)"),
+        report.contains("match f(p, q) | refl(@_) => same(p.x, q.x) end\n│      end, 2)"),
         "{report}"
     );
 }

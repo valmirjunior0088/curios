@@ -20,17 +20,16 @@ mod tests;
 use {
     super::{
         BoolSplit, Expectation, Front, Mode, NatSplit, NominalSplit, Scrutinee, Sequence,
-        SequenceSplit, SwitchSplit, absurd, elaborate, fields_read_here, leaving, payload_fills,
+        SequenceSplit, SwitchSplit, absurd, elaborate, fields_read_here, payload_fills,
         placed_members, plain_labels, projected_over, realize, realize_truth, record_keyword,
-        reference, refused_scrutinee,
+        reference, refused_scrutinee, resolve_goal,
     },
     crate::{
         BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, Noted, OpenedBy,
         ParkedWork, Passed, PatternShape, Resolved, RuledOut, TupleLiteral, TypedUse, Uncomputed,
         Unreached, WrittenLiteral, check, entail, entail_again, entail_within, equal_in_its_arm,
-        expect, expect_as, literal_carriers, locals_outside_spines, overturned, quality_of,
-        read_by_value, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type,
-        written_place, zonk_solved_term_metas,
+        expect, expect_as, literal_carriers, overturned, quality_of, reduce_with, stuck_on_metavar,
+        tuple_literal, undetermined_type, written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -977,6 +976,15 @@ struct Compiler<'m> {
     births: BirthMark,
     /// Whether the one case the match's one row states is an equation of a term with itself ([`NominalSplit::equates_a_term_with_itself`]), which its body reads nothing of whatever it asks.
     idle: bool,
+}
+
+/// What is written ahead of a match leaves its arms ([`Scrutinee::ahead`]).
+#[derive(Default)]
+struct LeftToArms {
+    /// The goal beneath it, where there is any, which is what the match says that its own case does not.
+    goal: Option<Term>,
+    /// Whether a variable is solved.
+    solves: bool,
 }
 
 /// How many cases of a dispatch are asked after beside the first that no arm matches, to be named with it where none matches them either: a family may declare any number, each is asked of the facts in scope, and a reader is served by a few and the count, three in all as a goal's report offers three fits.
@@ -2386,12 +2394,19 @@ impl<'m> Compiler<'m> {
         let vacuous = groups.is_empty() && binders.is_empty();
         // What an arm types or answers otherwise is named above the match as it stands here, as an author's `let` names it, for a bound of an arm to read.
         let (scrutinee, above) = scrutinee.named_above(context)?;
-        let read = |context: &mut Context| {
+        let arms = |context: &mut Context, scrutinee: Scrutinee, ahead: LeftToArms| {
+            let says = ahead.goal.is_some();
+            let at = match ahead.goal {
+                Some(goal) => self.under(&at, goal),
+                None => at,
+            };
+            let mode = at.mode();
             context.awaiting(|context| {
                 let mut split = NominalSplit::resolve(context, scrutinee, &goal, &mode, vacuous)?;
                 context.opens(split.family_name(), OpenedBy::Matching, term.extent());
                 split = split.on_its_typed_side(context, &goal, &mode, vacuous)?;
-                if moves {
+                // A variable solved ahead of the match is what the goal would be moved for.
+                if moves && !ahead.solves {
                     split = split
                         .written_as_a_function(context)?
                         .on_its_form(context, &goal, &mode, vacuous)?;
@@ -2425,7 +2440,7 @@ impl<'m> Compiler<'m> {
                     && let [row] = self.rows.as_slice()
                     && refutations(row.pattern()) == 1
                 {
-                    self.idle = split.equates_a_term_with_itself(context);
+                    self.idle = !says && split.equates_a_term_with_itself(context);
                 }
                 let outermost = self.outermost(&at, split.result_type(), || {
                     stated
@@ -2494,11 +2509,17 @@ impl<'m> Compiler<'m> {
                                 .map(|(place, _)| *place)
                                 .collect(),
                         );
-                        let arm =
-                            split.arm(context, tag, payload, &binders, |context, expected| {
+                        let arm = split.arm(
+                            context,
+                            tag,
+                            payload,
+                            &binders,
+                            false,
+                            |context, expected| {
                                 let at = self.beneath(&outermost, expected);
                                 self.case(context, columns, lines, at)
-                            });
+                            },
+                        );
                         self.seen[column.seen] = Seen::Any;
                         arms.push(arm?);
                     } else if unnamed.contains(&tag.as_string()) {
@@ -2546,59 +2567,28 @@ impl<'m> Compiler<'m> {
                 self.settled(context, &at, rebuilt, type_)
             })
         };
-        if above.read.is_empty() {
-            return read(context);
-        }
 
-        context.with_frame(|context| {
-            context.open_above_a_match();
-            let named = above.computed.iter().chain(&above.read);
-            for named in named.clone() {
-                context.define_assuming(&named.binder, &named.type_, &named.value);
-            }
-            let (rebuilt, type_) = read(context)?;
-            let values = named
-                .clone()
-                .map(|named| (named.binder, named.value.clone()))
-                .collect::<Vec<_>>();
-            let type_ = leaving(context, type_, &values);
-            for named in named {
-                let by_value = context.by_value(&Term::free_var(&named.binder));
-                context.record_label(named.binder, by_value);
-            }
-
-            // A proof alone names one, so one is bound where a proof does or where one is still to be found, and is checked there as a line of the program. What the match reads is asked with its filled holes put in it: a hole's scope names all that stood there, whether or not what filled it reads any.
-            let filled = zonk_solved_term_metas(context, &rebuilt);
-            let read = locals_outside_spines(&filled);
-            let waits = filled
-                .metavars()
-                .into_iter()
-                .any(|id| context.awaits_a_proof(id));
-            let lines = above
-                .read
-                .into_iter()
-                .filter(|named| waits || read.contains(&named.binder))
-                .map(|named| {
-                    let value = embed(&named.value);
-                    context.with_oracle(|context| check(context, &value, named.type_.clone()))?;
-
-                    Ok((named.binder, named.type_, named.value))
-                })
-                .collect::<Result<Vec<_>, Error>>()?;
-            let rebuilt = match (above.computed, lines.is_empty()) {
-                // With no name beside it the match stands on the scrutinee as it is written, and so does a proof that read what it came to, in a hole's scope as well.
-                (Some(computed), true) => {
-                    read_by_value(rebuilt, &[(computed.binder, computed.value)])
-                }
-                (None, true) => rebuilt,
-                (Some(computed), false) => Term::let_block(
-                    vec![(computed.binder, computed.type_, computed.value)],
-                    Term::let_block(lines, rebuilt),
-                ),
-                (None, false) => Term::let_block(lines, rebuilt),
+        above.around(context, |context| {
+            let Some(ahead) = scrutinee.ahead(context, vacuous)? else {
+                return arms(context, scrutinee, LeftToArms::default());
             };
+            let solves = ahead.solves();
+            let type_ = resolve_goal(context, &goal, &mode)?;
+            let matched = ahead.around(
+                context,
+                scrutinee,
+                type_.clone(),
+                Box::new(|context, scrutinee, expected| {
+                    let left = LeftToArms {
+                        goal: Some(expected),
+                        solves,
+                    };
 
-            Ok((rebuilt, type_))
+                    arms(context, scrutinee, left).map(|(matched, _)| matched)
+                }),
+            )?;
+
+            Ok((matched, type_))
         })
     }
 
@@ -2650,10 +2640,17 @@ impl<'m> Compiler<'m> {
                 .map(|(place, _)| *place)
                 .collect(),
         );
-        let arm = split.arm(context, tag, payload, &binders, |context, expected| {
-            let mode = Mode::Check(self.mode.at(expected));
-            close(self, context, mode).map(|(arm, _)| arm)
-        });
+        let arm = split.arm(
+            context,
+            tag,
+            payload,
+            &binders,
+            true,
+            |context, expected| {
+                let mode = Mode::Check(self.mode.at(expected));
+                close(self, context, mode).map(|(arm, _)| arm)
+            },
+        );
         self.seen[column.seen] = Seen::Any;
 
         arm
@@ -3732,6 +3729,7 @@ impl<'m> Compiler<'m> {
                         variant.tag,
                         payload,
                         &binders,
+                        false,
                         |context, expected| arm(self, context, payloads, line, expected),
                     )
                 })?;

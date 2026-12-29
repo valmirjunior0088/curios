@@ -759,17 +759,19 @@ fn a_guard_over_a_type_parameter_says_the_arm_it_rules_out_is_never_taken() {
     );
 }
 
-/// An arm that contradicts a case recorded at another term than its guard still names the guard as it was written. In the second the inner match recorded nothing, `p.0` being `0` there already.
+/// An arm that contradicts a case recorded at another term than its guard still names the guard as it was written. In the second the inner match recorded nothing, `p.0` being `0` there already, so no guard says it: the equation matched in it does, by its two sides, as it does where the two are variables.
 #[test]
 fn a_contradicted_guard_recorded_at_another_term_is_named_as_written() {
-    for (equated, body) in [
+    for (equated, body, told) in [
         (
             "(q.0, p.0)",
             "match p.0 | 0 => ${contradicted} | _ + 1 => 2 end",
+            "in it the guard `p.0` is always `3`",
         ),
         (
             "(p.0, q.0)",
             "match q.0 | 0 => match p.0 | 0 => ${contradicted} | _ + 1 => 2 end | _ + 1 => 3 end",
+            "its case has type",
         ),
     ] {
         let contradicted = "let refl() = g; let _: Eq()(1, 2) = Eq/refl(); 1";
@@ -786,7 +788,7 @@ fn a_contradicted_guard_recorded_at_another_term_is_named_as_written() {
             body
         ));
         assert!(
-            report.contains("this arm is never taken\n│  in it the guard `p.0` is always `3`"),
+            report.contains(&format!("this arm is never taken\n│  {told}")),
             "{report}"
         );
     }

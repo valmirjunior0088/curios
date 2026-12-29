@@ -9,16 +9,10 @@
 //! The function proves it of any index, by a match on the value, whose arms solve the index and answer by reflexivity. In the arm an arm's own scrutinee is typed as its case, so a match on a value of an indexed family binds a second name for it at the type it has there (`Scrutinee::named_above`, `elaborate/match_/named_above.rs`); a local a program wrote so is read alike.
 
 use {
-    super::{converted, in_scope, stated, submit},
-    crate::{
-        Context, Error, Mode, check_is_sort, elaborate, is_prop, reduce_with,
-        zonk_solved_term_metas,
-    },
+    super::{Layout, converted, field_read, in_scope, layout},
+    crate::{Context, Equated, Error, is_prop, reduce_with, stating},
     curios_common::Plicity,
-    curios_core::{
-        Atom, Build, Entry, Free, Global, InductType, Probe, Subterm, Telescope, Term, Variant,
-    },
-    curios_surface::{Lowered, SyntaxName, embed},
+    curios_core::{Atom, Build, Entry, Free, InductType, Subterm, Telescope, Term, Variant},
 };
 
 /// An index of a family, or a field of one, by the slots that lead to it.
@@ -36,6 +30,34 @@ impl Place {
                 Subterm::Tuple(tuple) => tuple.fields[*slot].clone(),
                 _ => Term::proj(term, *slot),
             })
+    }
+
+    /// The type of what stands there in a value `side` of type `type_`, the place's own index, or `None` where that is a field of what is a record by another field's word alone, `a` of a `{A: Type, a: A}`.
+    fn type_in(
+        &self,
+        context: &mut Context,
+        type_: Term,
+        side: &Term,
+    ) -> Result<Option<Term>, Error> {
+        let mut value = side.clone();
+        let mut type_ = type_;
+        for slot in &self.slots {
+            let reduced = reduce_with(context, &type_)?;
+            let Layout::Fields(fields, structure) = layout(context, &reduced)? else {
+                return Ok(None);
+            };
+            let mut cursor = fields.cursor();
+            for before in 0..*slot {
+                cursor.advance(field_read(value.clone(), structure.as_ref(), before));
+            }
+            type_ = cursor
+                .entry()
+                .expect("a tuple's type has an entry for each of its slots")
+                .domain;
+            value = field_read(value, structure.as_ref(), *slot);
+        }
+
+        Ok(Some(type_))
     }
 }
 
@@ -104,21 +126,17 @@ pub fn said_of_indices(context: &mut Context, bound: &Term) -> Result<Vec<(Term,
         if let Some(Some((type_, case))) = read
             && let (Subterm::InductType(family), Subterm::Variant(case)) = (&*type_, &*case)
         {
-            said.extend(said_by(context, family, case, &value, bound)?);
+            for equated in said_by(context, family, case, &value, bound)? {
+                said.push(equated.into_stated(context));
+            }
         }
     }
 
     Ok(said)
 }
 
-/// What `value`, held at `family` and at `case`, says of its indices.
-fn said_by(
-    context: &mut Context,
-    family: &InductType,
-    case: &Variant,
-    value: &Term,
-    bound: &Term,
-) -> Result<Vec<(Term, Term)>, Error> {
+/// The cases of `family`, each opened over a payload of its own.
+fn cases(context: &mut Context, family: &InductType) -> Result<Vec<Case>, Error> {
     let tags = context
         .induct_decl(&family.name)
         .expect("a type the scope holds is of a declared family")
@@ -147,6 +165,19 @@ fn said_by(
             targets,
         });
     }
+
+    Ok(cases)
+}
+
+/// What `value`, held at `family` and at `case`, says of its indices: the equation of the two at each place where they are not one. `bound` is what they are asked for.
+pub fn said_by(
+    context: &mut Context,
+    family: &InductType,
+    case: &Variant,
+    value: &Term,
+    bound: &Term,
+) -> Result<Vec<Equated>, Error> {
+    let cases = cases(context, family)?;
     let mut parts = case.payload.iter();
     let targets = opened(payload(context, family, &case.tag)?, |_, _| {
         parts
@@ -161,14 +192,12 @@ fn said_by(
         if context.any_unsolved([&here, &there]) || converted(context, &here, &there, bound)? {
             continue;
         }
-        said.extend(equation(
-            context,
+        let of = Held {
             family,
-            &cases,
-            &place,
+            cases: &cases,
             value,
-            [here, there],
-        )?);
+        };
+        said.extend(of.equation(context, &place, [here, there])?);
     }
 
     Ok(said)
@@ -203,95 +232,93 @@ fn opened(
     cursor.body().expect("a cursor past every entry")
 }
 
-/// The equation of `here` and `there`, what stands at `place` of the type `value` is held at and of its case, with its proof. `None` where it has no statement: of any indices, as of a field whose type another decides, or of these, as of `x : a` beside a case's `0`.
-fn equation(
-    context: &mut Context,
-    family: &InductType,
-    cases: &[Case],
-    place: &Place,
-    value: &Term,
-    [here, there]: [Term; 2],
-) -> Result<Option<(Term, Term)>, Error> {
-    let equality = context.syntax().equality;
-    let named = |name: SyntaxName| {
-        Lowered::apply(
-            Lowered::written(Global::Authored(name.authored())),
-            Vec::<Lowered>::new(),
-        )
-    };
-    let equal = |sides: [Lowered; 2]| Lowered::apply(named(equality.family), sides);
-    let Some(statement) = stated(context, &equal([embed(&here), embed(&there)]))? else {
-        return Ok(None);
-    };
+/// A value held at `family`, whose every case is one of `cases`.
+struct Held<'v> {
+    family: &'v InductType,
+    cases: &'v [Case],
+    value: &'v Term,
+}
 
-    // The function's own parameters: any indices, and any value at them.
-    let telescope = context
-        .induct_decl(&family.name)
-        .expect("a type the scope holds is of a declared family")
-        .at(&family.universes)
-        .indices_at(&family.params)
-        .map_err(Error::from)?;
-    let mut cursor = telescope.cursor();
-    let mut parameters = Vec::new();
-    let mut sides = Vec::new();
-    while let Some(Entry { domain, .. }) = cursor.entry() {
-        let side = context.fresh(None);
-        parameters.push((side, embed(&domain)));
-        sides.push(Term::free_var(&side));
-        cursor.advance(Term::free_var(&side));
-    }
-    let any = context.fresh(None);
-    let held = Term::induct_type_at(
-        family.name,
-        family.universes.clone(),
-        family.params.clone(),
-        sides.clone(),
-    );
-    parameters.push((any, embed(&held)));
-
-    let side = embed(&place.of(&sides));
-    let of_each = Lowered::induct_match_marked(
-        family.name,
-        Lowered::free_var(&any),
-        embed(&Term::prop()),
-        cases.iter().map(|case| {
-            let target = embed(&place.of(&case.targets));
-            (
-                case.tag.clone(),
-                case.binders.clone(),
-                equal([side.clone(), target]),
-            )
-        }),
-        None,
-    );
-    let of_any = context.with_frame(|context| {
-        context.with_oracle(|context| {
-            for (name, type_) in &parameters {
-                let (type_, _) = check_is_sort(context, type_)?;
-                context.assume(name, &type_);
-            }
-
-            elaborate(context, &of_each, Mode::Infer)
-        })
-    });
-    let Some((of_any, _)) = of_any.probed()? else {
-        return Ok(None);
-    };
-    let of_any = zonk_solved_term_metas(context, &of_any);
-
-    let proof = Lowered::induct_match_marked(
-        family.name,
-        Lowered::free_var(&any),
-        embed(&of_any),
-        cases
+impl Held<'_> {
+    /// The equation of `here` and `there`, what stands at `place` of the type the value is held at and of its case. `None` where it has no statement of any indices, as of a field whose type another decides, or where the sort of what stands there is not decided yet.
+    fn equation(
+        &self,
+        context: &mut Context,
+        place: &Place,
+        sides: [Term; 2],
+    ) -> Result<Option<Equated>, Error> {
+        let Self {
+            family,
+            cases,
+            value,
+        } = self;
+        // The function's own parameters: any indices, and any value at them.
+        let telescope = context
+            .induct_decl(&family.name)
+            .expect("a type the scope holds is of a declared family")
+            .at(&family.universes)
+            .indices_at(&family.params)
+            .map_err(Error::from)?;
+        let mut cursor = telescope.cursor();
+        let mut parameters = Vec::new();
+        while let Some(Entry { domain, .. }) = cursor.entry() {
+            let side = context.fresh(None);
+            cursor.advance(Term::free_var(&side));
+            parameters.push((side, domain));
+        }
+        let any_indices = parameters
             .iter()
-            .map(|case| (case.tag.clone(), case.binders.clone(), named(equality.refl))),
-        None,
-    );
-    let at_these = Lowered::apply(
-        Lowered::func(parameters, proof),
-        family.indices.iter().chain([value]).map(embed),
-    );
+            .map(|(side, _)| Term::free_var(side))
+            .collect::<Vec<_>>();
+        let index = parameters[place.index].1.clone();
+        let Some(type_) = place.type_in(context, index, &any_indices[place.index])? else {
+            return Ok(None);
+        };
+        if parameters.iter().any(|(side, _)| type_.mentions_free(side)) {
+            return Ok(None);
+        }
 
-    Ok(submit(context, &at_these, &statement)?.map(|proof| (statement, proof)))
+        let any = context.fresh(None);
+        let of_any = Term::induct_type_at(
+            family.name,
+            family.universes.clone(),
+            family.params.clone(),
+            any_indices.clone(),
+        );
+        let side = place.of(&any_indices);
+
+        Equated::of(context, &type_, sides, |context, universes| {
+            let at = (universes, &type_);
+            // The match on the value, at each case what `answer` makes of what stands there.
+            let by_case = |goal: Term, answer: &dyn Fn(&Term) -> Term| {
+                Term::induct_match_marked(
+                    family.name,
+                    Term::free_var(&any),
+                    goal,
+                    cases.iter().map(|case| {
+                        (
+                            case.tag.clone(),
+                            case.binders.clone(),
+                            answer(&place.of(&case.targets)),
+                        )
+                    }),
+                    None,
+                )
+            };
+            let stated = by_case(Equated::sort_at(universes), &|target| {
+                Equated::stating_at(context, at, [&side, target])
+            });
+            let proof = by_case(stated.clone(), &|target| {
+                Equated::reflexive_at(context, at, target)
+            });
+
+            Term::apply(
+                Term::func(
+                    parameters.into_iter().chain([(any, of_any)]),
+                    stating(context, stated, proof),
+                ),
+                family.indices.iter().chain([*value]).cloned(),
+            )
+        })
+    }
 }
