@@ -8,17 +8,17 @@
 //!
 //! The rewrite is three local edits, and the existing chain finishes the job, exactly as `split_returns` works: the parameter list is spliced and the group recorded; the continuation's head rebuilds the aggregate from the new field parameters and every occurrence of the old parameter is redirected to that rebuild; and every incoming edge projects its argument into fields above the jump. Projection forwarding then collapses the inserted reads through the constructions they see, dead-binding elimination removes the constructions nothing reads any more — and the head rebuild survives exactly where a whole-value use survives, which makes it the materialization boundary the cost contract prescribes rather than a leak. For a flow of several widths that materialization is *wider* than the construction that travelled, which is the one place the rewrite spends rather than saves: a surviving whole-value use of a narrow construction gets its widest sibling's object. It is bounded by the same demand condition that admits the region at all — every use a projection or an eligible transfer — so the rebuild survives only where a boundary the region cannot cross keeps it.
 //!
-//! Resume continuations are excluded: their parameter list is the call interface the return protocol owns. Splitting inside an already-recorded group is declined — one aggregate is exposed one level per round at fresh joins, and the growth ceiling is what stops recursive structures from flattening without end.
+//! Resume continuations are excluded: their parameter list is the call interface the return protocol owns. Splitting inside an already-recorded group is declined, so a continuation's parameter is taken apart once and one level deep, and no count holds how wide: a loop's state of sixty fields travels as its fields, as one of six does. A parameter some jump hands on to a call is held to what a call may hand ([`CALL_PARAMETER_LIMIT`]).
 
 #[cfg(test)]
 mod tests;
 
 use {
     crate::{
-        Atom, CallAnalysis, Callee, Continuation, ContinuationId, Demand, Edge, FunctionId,
-        Intrinsic, IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
-        PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, ValueExpr, ValueId, WindowFamily, atoms,
-        demand_of, visit_atoms_mut,
+        Atom, CALL_PARAMETER_LIMIT, CallAnalysis, Callee, Continuation, ContinuationId, Demand,
+        Edge, FunctionId, Intrinsic, IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId,
+        Origin, RowId, Transfer, ValueExpr, ValueId, WindowFamily, atoms, demand_of,
+        visit_atoms_mut,
     },
     curios_common::recurse,
     std::collections::{BTreeMap, BTreeSet},
@@ -30,6 +30,8 @@ struct Split {
     position: usize,
     param: ValueId,
     width: usize,
+    /// Whether a call is handed the parameter whole ([`handed_to_calls`]), which holds the split to [`CALL_PARAMETER_LIMIT`].
+    to_call: bool,
     /// The row, where every flow into the parameter is a variant construction of one. Carried from the same origin fact that gave the width, so the head rebuild and the per-edge projections stay in the vocabulary the reads below them use — a variant rebuilt as a structural tuple would trap at the next exact cast.
     row: Option<RowId>,
 }
@@ -109,9 +111,54 @@ impl EarlyRead {
     }
 }
 
+/// `values`, and each value `sources` brings to one of them, however many steps away.
+fn with_sources(
+    mut values: BTreeSet<ValueId>,
+    sources: &BTreeMap<ValueId, Vec<ValueId>>,
+) -> BTreeSet<ValueId> {
+    let mut work = values.iter().copied().collect::<Vec<_>>();
+    while let Some(value) = work.pop() {
+        for &source in sources.get(&value).map_or(&[][..], Vec::as_slice) {
+            if values.insert(source) {
+                work.push(source);
+            }
+        }
+    }
+
+    values
+}
+
+/// Every value a call is handed whole: each argument of one, and each value a jump hands to a parameter that is itself such a value.
+fn handed_to_calls(module: &Module) -> BTreeSet<ValueId> {
+    let mut sources = BTreeMap::<ValueId, Vec<ValueId>>::new();
+    let mut handed = BTreeSet::new();
+    for (_, node) in module.live_nodes() {
+        if let Node::ApplyFun { args, .. } = node {
+            handed.extend(args.iter().filter_map(|atom| match atom {
+                Atom::Value(value) => Some(*value),
+                Atom::Fun(_) | Atom::Literal(_) | Atom::Filler => None,
+            }));
+        }
+        for edge in edges_of(node) {
+            // A function's return has no parameters here.
+            let Some(target) = module.continuation(edge.target) else {
+                continue;
+            };
+            for (param, atom) in target.params.iter().zip(&edge.args) {
+                if let Atom::Value(value) = atom {
+                    sources.entry(*param).or_default().push(*value);
+                }
+            }
+        }
+    }
+
+    with_sources(handed, &sources)
+}
+
 /// Every admissible split, in deterministic order: continuations by identity, positions ascending within each.
 fn admit(module: &Module, origins: &BTreeMap<ValueId, Origin>) -> Vec<Split> {
     let demands = module.demands();
+    let handed = handed_to_calls(module);
 
     // A resume's parameters are the call interface the return protocol owns, whatever their demand says.
     let resumes = resume_targets(module);
@@ -142,7 +189,8 @@ fn admit(module: &Module, origins: &BTreeMap<ValueId, Origin>) -> Vec<Split> {
             if width == 0 || read.last().is_some_and(|&last| last >= width) {
                 continue;
             }
-            if definition.params.len() - 1 + width > PARAM_SPLIT_GROWTH_LIMIT {
+            let to_call = handed.contains(&param);
+            if to_call && definition.params.len() - 1 + width > CALL_PARAMETER_LIMIT {
                 continue;
             }
             if !incoming
@@ -162,6 +210,7 @@ fn admit(module: &Module, origins: &BTreeMap<ValueId, Origin>) -> Vec<Split> {
                 position,
                 param,
                 width,
+                to_call,
                 row: origins.get(&param).and_then(Origin::row),
             });
         }
@@ -173,7 +222,7 @@ fn admit(module: &Module, origins: &BTreeMap<ValueId, Origin>) -> Vec<Split> {
 ///
 /// The sweep reuses one snapshot for every split, which is `inline_known_calls`' shape, and what keeps that honest is that a fresh value *declines* here where the rewrite below could *assume*. An earlier split's head rebuild is absent from the snapshot. Outside a sweep that absence means a value the fixpoint never reached, and the rewrite reads the region's full width for it; in a sweep the rebuild may be standing on an edge into this very candidate — it stands for the earlier split's parameter once the sweep's edits are made ([`SplitEdits::finish`]), so an edge handing that parameter on is one — at its own region's width rather than this one's, and projecting it at this width would read past a narrower construction. So every incoming argument must be this parameter or a value the snapshot holds a fact for, and whatever an earlier split put there waits for the next round's facts. That wait is the one genuine dependency between two splits, and the only one that costs a round.
 ///
-/// The live parameter list is re-read for the same reason: an earlier split of the same continuation at a higher position has already grown it, and the ceiling is a fact of the list as it stands.
+/// The live parameter list is re-read for the same reason: an earlier split of the same continuation at a higher position has already grown it, and what a call may hand is asked of the list as it stands.
 fn still_admissible(
     module: &Module,
     origins: &BTreeMap<ValueId, Origin>,
@@ -184,7 +233,7 @@ fn still_admissible(
     let definition = module.continuation(split.continuation)?;
     if definition.params.get(split.position) != Some(&split.param)
         || grouped(module, split.continuation, split.position)
-        || definition.params.len() - 1 + split.width > PARAM_SPLIT_GROWTH_LIMIT
+        || split.to_call && definition.params.len() - 1 + split.width > CALL_PARAMETER_LIMIT
     {
         return None;
     }
@@ -273,7 +322,7 @@ impl SplitEdits {
 
 /// Split every admissible continuation parameter into its fields against one forward snapshot, record each group, and leave the cleanup to the chain.
 ///
-/// One split per call would leave region-wide convergence to the optimizer's own fixpoint at one round of every pass per split — this pass firing on nearly every round of a `Toml/decode` compile, with most of the fixpoint's time going to passes that rewrite nothing on any of them, as `fixpoint_pass_measurements` shows. A sweep applies what one snapshot admits and [`still_admissible`] declines what an earlier split in the sweep has since touched, so the rounds that remain are the ones a split genuinely depends on. Determinism is the order below; termination is unchanged, since every split still consumes an unrecorded aggregate parameter under the growth ceiling.
+/// One split per call would leave region-wide convergence to the optimizer's own fixpoint at one round of every pass per split — this pass firing on nearly every round of a `Toml/decode` compile, with most of the fixpoint's time going to passes that rewrite nothing on any of them, as `fixpoint_pass_measurements` shows. A sweep applies what one snapshot admits and [`still_admissible`] declines what an earlier split in the sweep has since touched, so the rounds that remain are the ones a split genuinely depends on. Determinism is the order below; termination is unchanged, since every split still consumes a parameter no group holds and leaves its fields in one, and a copied continuation, which starts with no record, is made within its pass's own allowance.
 pub fn split_parameters(module: &mut Module) -> bool {
     let origins = module.origins();
     let mut admitted = admit(module, &origins);
@@ -388,7 +437,7 @@ fn apply_split(
 //
 // **There is no wrapper, because there are no unknown callers.** A worker/wrapper pair exists to keep a retained ABI for a caller the rewrite cannot see; an escaping function is refused outright here instead, so every call site is a `Known` one the rewrite reaches. That is a narrower mechanism than the precedent's.
 //
-// **The width-two floor is a termination property, not tidiness** — the same one `split_returns` records. A continuation's split is stopped from repeating by the recorded `FieldGroup`; a function carries no such record, so what bounds it is growth: every admitted split adds at least one parameter and `PARAM_SPLIT_GROWTH_LIMIT` caps the total. A width-one split would add none and could be re-admitted forever.
+// **The width-two floor is a termination property, not tidiness** — the same one `split_returns` records. A continuation's split is stopped from repeating by the recorded `FieldGroup`; a function carries no such record, so what bounds it is the count: every admitted split adds at least one parameter and `CALL_PARAMETER_LIMIT` caps the total. A width-one split would add none and could be re-admitted forever.
 
 /// One admitted worker split: which parameter of which known function, and the width its flows travel at.
 struct Worker {
@@ -421,7 +470,7 @@ fn admit_workers(
             };
             if width < 2
                 || read.last().is_some_and(|&last| last >= width)
-                || definition.params.len() - 1 + width > PARAM_SPLIT_GROWTH_LIMIT
+                || definition.params.len() - 1 + width > CALL_PARAMETER_LIMIT
             {
                 continue;
             }
@@ -510,7 +559,7 @@ pub fn split_workers(module: &mut Module) -> bool {
     for worker in workers {
         let definition = &module[worker.function];
         if definition.params.get(worker.position) != Some(&worker.param)
-            || definition.params.len() - 1 + worker.width > PARAM_SPLIT_GROWTH_LIMIT
+            || definition.params.len() - 1 + worker.width > CALL_PARAMETER_LIMIT
         {
             continue;
         }
@@ -686,7 +735,7 @@ impl WindowRegion {
     }
 }
 
-/// The parameter at `position` of `target`, where a window may take its place: no call's result is handed there, no recorded split holds it, and its list has the room.
+/// The parameter at `position` of `target`, where a window may take its place: no call's result is handed there, and no recorded split holds it.
 fn splittable(
     module: &Module,
     resumes: &BTreeSet<ContinuationId>,
@@ -696,10 +745,7 @@ fn splittable(
     if resumes.contains(&target) || grouped(module, target, position) {
         return None;
     }
-    let params = &module.continuation(target)?.params;
-    let param = params.get(position).copied()?;
-
-    (params.len() - 1 + 3 <= PARAM_SPLIT_GROWTH_LIMIT).then_some(param)
+    module.continuation(target)?.params.get(position).copied()
 }
 
 /// The values no region holds for what their uses are: one read whole somewhere, one handed where no window may stand ([`splittable`]), and one a slice of which, or a parameter it is handed to, is such a value. Read in one walk back from the uses, so a chain of slices is walked once and not from each of its links.
@@ -710,7 +756,6 @@ fn held_whole(
 ) -> BTreeSet<ValueId> {
     let mut sources = BTreeMap::<ValueId, Vec<ValueId>>::new();
     let mut whole = BTreeSet::new();
-    let mut work = Vec::new();
     for (&value, uses) in uses {
         for this in uses {
             let onward = match this {
@@ -724,22 +769,12 @@ fn held_whole(
             match onward {
                 Some(onward) => sources.entry(onward).or_default().push(value),
                 None => {
-                    if whole.insert(value) {
-                        work.push(value);
-                    }
+                    whole.insert(value);
                 }
             }
         }
     }
-    while let Some(value) = work.pop() {
-        for &source in sources.get(&value).map_or(&[][..], Vec::as_slice) {
-            if whole.insert(source) {
-                work.push(source);
-            }
-        }
-    }
-
-    whole
+    with_sources(whole, &sources)
 }
 
 /// The slices a region is grown from, in node order: each whose result some region may hold and whose rope none does, a function's parameter, a call's result or a rope something reads whole. A slice of a rope a region may hold is that region's to consume, and seeds none.
@@ -982,16 +1017,6 @@ fn grow_window_region(
     if slices.is_empty() && cut.is_none() {
         return None;
     }
-    // The ceiling is a fact of each continuation's whole list after the split, so a region spanning two of one continuation's parameters is measured with both splits applied: the per-parameter check above admitted each one alone, and let a pair land two past the limit.
-    let mut widened = BTreeMap::<ContinuationId, usize>::new();
-    for &(continuation, ..) in &params {
-        *widened.entry(continuation).or_default() += 2;
-    }
-    if widened.iter().any(|(continuation, growth)| {
-        module[*continuation].params.len() + growth > PARAM_SPLIT_GROWTH_LIMIT
-    }) {
-        return None;
-    }
     let row = row?;
     if !enterable(module, carriers, origins, row, &params, &members) {
         return None;
@@ -1078,7 +1103,7 @@ impl WindowEdits {
 
 /// Virtualize every window region the module admits, the widest first, each as [`split_window`] virtualizes one.
 ///
-/// One region a call would leave the rest to the optimizer's own fixpoint, at a round of every pass for each region and another for the fold its split exposes, which is what [`split_parameters`] sweeps to avoid. The regions are planned off one read of the module, widest first ([`admitted_regions`]), and split in that order while each stands apart from those split before it, as [a pass applies the independent plans its snapshot admits](../../README.md#a-pass-applies-the-independent-plans-its-snapshot-admits). A region sharing a member with one split is passed over: grown again after the split, it would reach a parameter the split grouped and be declined. A region sharing only a continuation with one ahead of it waits, its positions and that continuation's ceiling having moved, and holds back whatever shares with it in turn; the module is read again for those. So each split is the one a read after every split would make, and the module is read as often as regions stand in each other's way rather than once a region. Termination is each split's own: it records a group over a parameter that had none, under the growth ceiling.
+/// One region a call would leave the rest to the optimizer's own fixpoint, at a round of every pass for each region and another for the fold its split exposes, which is what [`split_parameters`] sweeps to avoid. The regions are planned off one read of the module, widest first ([`admitted_regions`]), and split in that order while each stands apart from those split before it, as [a pass applies the independent plans its snapshot admits](../../README.md#a-pass-applies-the-independent-plans-its-snapshot-admits). A region sharing a member with one split is passed over: grown again after the split, it would reach a parameter the split grouped and be declined. A region sharing only a continuation with one ahead of it waits, its positions having moved, and holds back whatever shares with it in turn; the module is read again for those. So each split is the one a read after every split would make, and the module is read as often as regions stand in each other's way rather than once a region. Termination is each split's own: it records a group over a parameter that had none.
 pub fn split_windows(module: &mut Module) -> bool {
     let mut split = false;
     loop {

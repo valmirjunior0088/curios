@@ -74,8 +74,10 @@ pub const MULTI_SITE_INLINE_LIMIT: usize = 24;
 /// What a callee with more than one call site may weigh and be copied into every one of them, however many: the helpers a walk calls per byte, `/std/Nat/in_range` among them, which a large program reaches from hundreds of sites.
 pub const MULTI_SITE_INLINE_FLOOR: usize = 8;
 pub const BRANCH_SPECIALIZATION_GROWTH_LIMIT: usize = 24;
-/// How many parameters a continuation may hold after a fields split. The widest admitted aggregate `curios`'s programs hold is the four-field scan state a walk reading UTF-8 a byte a turn carries beside its loop state (`programs/walk_mirror_baseline.crs`), and its corpus census finds pairs, so sixteen clears every observed candidate with headroom for one level of nesting — while refusing the unbounded flattening a recursive structure's constructions would otherwise invite, which is what makes the split's termination independent of `ROUND_LIMIT`.
-pub const PARAM_SPLIT_GROWTH_LIMIT: usize = 16;
+/// How many parameters a known function may take once one of them is taken apart into its fields ([`split_workers`]), and so how many values a call of it hands over. A continuation's parameter that some jump hands on to a call is held to it as well ([`split_parameters`]): taken apart where the call takes it whole, it would be built again for each call.
+///
+/// A record read at every level of a recursion costs one word a call whole and one a field taken apart, which is why GHC bounds a worker's arguments (`-fmax-worker-args`). The count bounds the module as well: a function's fields are taken apart again where they are structures themselves, and `n` pairs, each of the one before it twice, have `2ⁿ` fields. No measurement has weighed sixteen against another figure.
+pub const CALL_PARAMETER_LIMIT: usize = 16;
 pub const SCC_CLONE_WEIGHT_LIMIT: usize = 256;
 /// Maximum cumulative copying of callees with several call sites into a call that hands them a known function they apply, each copy within [`SCC_CLONE_WEIGHT_LIMIT`].
 pub const KNOWN_FUNCTION_COPY_WEIGHT_LIMIT: usize = 64 * SCC_CLONE_WEIGHT_LIMIT;

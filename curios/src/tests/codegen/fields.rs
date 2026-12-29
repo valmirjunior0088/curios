@@ -655,3 +655,91 @@ fn a_text_a_join_carries_in_a_product_travels_as_its_window() {
         assert_eq!(run_with(&raw, &[]), b"0", "{kind}");
     }
 }
+
+/// The fields `a0` to `a{width - 1}` of a state, each written as `one` writes it, joined by `between`.
+fn each_field(width: usize, between: &str, one: impl Fn(usize) -> String) -> String {
+    (0..width).map(one).collect::<Vec<_>>().join(between)
+}
+
+/// A loop's state travels as its fields however many it has: jumps alone carry it, and nothing is built at a turn.
+#[test]
+fn a_loop_of_jumps_carries_a_state_of_any_width_as_its_fields() {
+    for (width, printed) in [(15, "150"), (16, "168"), (40, "900")] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, List, Proc}
+            struct State: Type { ${fields} }
+            def turn(n: Nat, s: State) -> Nat =>
+                match n
+                | 0 => ${sum}
+                | k + 1 => turn(k, State { ${moved} })
+                end;
+            def entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                /std/print(Nat/to_str(turn(n + 3, State { ${first} })));
+            entry()
+            "#,
+            fields = each_field(width, ", ", |at| format!("a{at}: Nat")),
+            sum = each_field(width, " + ", |at| format!("s.a{at}")),
+            moved = each_field(width, ", ", |at| {
+                format!("a{at} = s.a{} + 1", (at + 1) % width)
+            }),
+            first = each_field(width, ", ", |at| format!("a{at} = n + {at}")),
+        );
+
+        let module = cps_optm_module(&source);
+        assert_eq!(
+            groups_of(&module, "/turn"),
+            [Some(vec![FieldGroup { start: 1, width }])],
+            "the state of {width} fields travels as them: {module}"
+        );
+        assert_eq!(run_with(&compiled_raw(&source), &[]), printed.as_bytes());
+    }
+}
+
+/// A state the loop hands to a call travels as its fields only where the call takes no more than one may be handed: past that the call takes it whole, so a loop that took it apart would build it again for each.
+#[test]
+fn a_state_handed_to_a_call_travels_whole_past_what_a_call_is_handed() {
+    for (width, groups) in [
+        (
+            12,
+            Some(vec![FieldGroup {
+                start: 1,
+                width: 12,
+            }]),
+        ),
+        (20, None),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, List, Proc}
+            struct State: Type { ${fields} }
+            def weigh(s: State, k: Nat) -> Nat => ${weighed};
+            def turn(n: Nat, s: State, acc: Nat) -> Nat =>
+                match n
+                | 0 => acc
+                | k + 1 =>
+                    match k % 2
+                    | 0 => turn(k, s, acc + weigh(s, k))
+                    | _ => turn(k, State { ${moved} }, weigh(s, acc % 100))
+                    end
+                end;
+            def entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                /std/print(Nat/to_str(turn(n + 3, State { ${first} }, 0)));
+            entry()
+            "#,
+            fields = each_field(width, ", ", |at| format!("a{at}: Nat")),
+            weighed = each_field(width, " + ", |at| format!("k * s.a{at}")),
+            moved = each_field(width, ", ", |at| format!("a{at} = s.a{}", (at + 1) % width)),
+            first = each_field(width, ", ", |at| format!("a{at} = n + {at}")),
+        );
+
+        let module = cps_optm_module(&source);
+        assert_eq!(
+            groups_of(&module, "/turn"),
+            [groups],
+            "the state of {width} fields: {module}"
+        );
+    }
+}
