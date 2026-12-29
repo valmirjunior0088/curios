@@ -200,7 +200,7 @@ pub mod tcp
 -- Formats: codecs that reach no host operation.
 --- JSON, decoded from text and encoded as text.
 ---
---- Numbers are binary64 `Flt` and finite: an integer past `2^53` may decode inexactly, a number past binary64's range is refused, and a float that is not finite has no JSON value.
+--- A number is held exactly, whatever its size and precision (`Json/Number`), and a float that is not finite has no JSON value. An object holds each key once (`Json/Object`), so a document that writes a key twice is refused.
 pub mod Json
 pub use Json/{def Json}
 

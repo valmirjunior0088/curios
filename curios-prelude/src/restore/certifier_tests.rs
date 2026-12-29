@@ -5,15 +5,15 @@ use {
     crate::test_support::*,
     curios_cert::{Alongside, Refusal, certify_declarations, convert, infer, test_support::*},
     curios_core::{
-        Build, DEFAULT_BUDGET, Declarations, Entry, Exhaustion, Free, FuncType, Intrinsic, Item,
-        Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
+        Build, DEFAULT_BUDGET, Declarations, Entry, Exhaustion, Free, FuncType, Global, Intrinsic,
+        Item, Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
     },
     std::collections::BTreeSet,
 };
 
 /// Memoization is an evaluation strategy exactly as long as switching it off changes no *semantic* verdict. Each part below runs its share of the prelude's walk both ways and requires the verdicts alike wherever the memo-free walk reaches one.
 ///
-/// **The relation is the memo decision's, exactly.** A term-keyed memo hit spends nothing and mints nothing, so a memo-free walk spends at least as much as the certifier: it may exhaust where the certifier answers, and a binder opened after a hit takes another identity in each; `curios-cert`'s `spend` module argues why that is the whole of what the design gives up. So what the memo-free walk exhausts on is set aside, and every other verdict must agree, the certifier's exhaustion among them, which a walk spending no less shares. Requiring the memo-free walk to finish everywhere would assert what the design gives up, and the library would be written to its budget.
+/// **The relation is the memo decision's, exactly.** A term-keyed memo hit spends nothing and mints nothing, so a memo-free walk spends at least as much as the certifier: it may exhaust where the certifier answers, and a binder opened after a hit takes another identity in each; `curios-cert`'s `spend` module argues why that is the whole of what the design gives up. So what the memo-free walk exhausts on is set aside, with what reaches it, which that walk judges against a declaration it refused ([`resting_on_spent`]), and every other verdict must agree, the certifier's exhaustion among them, which a walk spending no less shares. Requiring the memo-free walk to finish everywhere would assert what the design gives up, and the library would be written to its budget.
 ///
 /// The prelude is the subject because the property needs a large body of real terms to mean anything, and this is the only one the workspace has. It runs with the suite, since the memo decision rests on it and nothing else holds it, a part at a time, a `#[test]` each ([`memo_parity_in_parts`]): `/sys` whole in the first, and `/std`'s items in runs of equal weight ([`runs`]), each run judged both ways where the rest of the unit stands on the archive's record of it, which is the environment the whole walk gives it.
 fn memo_parity_in(part: usize) {
@@ -37,20 +37,52 @@ fn memo_parity_in(part: usize) {
                 )
             };
             let memo_free = walked(false);
-            let spent = memo_free
-                .iter()
-                .filter(|verdict| verdict.error.is_exhausted())
-                .map(|verdict| verdict.name)
-                .collect::<Vec<_>>();
+            let spent = resting_on_spent(declarations, &chosen, &memo_free);
             let judged = |verdicts: Vec<Refusal>| {
                 verdicts
                     .into_iter()
-                    .filter(|verdict| !spent.contains(&verdict.name))
+                    .filter(|verdict| verdict.name.is_none_or(|name| !spent.contains(&name)))
                     .collect::<Vec<_>>()
             };
             assert_eq!(judged(walked(true)), judged(memo_free));
         }
     });
+}
+
+/// The names of the `chosen` items that `verdicts`, a walk's, say nothing of but that its budget ended: each it ended on, and each that reaches one of those, which is read against a declaration the walk refused.
+fn resting_on_spent(
+    declarations: &Declarations,
+    chosen: &BTreeSet<usize>,
+    verdicts: &[Refusal],
+) -> BTreeSet<Global> {
+    let mut spent = verdicts
+        .iter()
+        .filter(|verdict| verdict.error.is_exhausted())
+        .filter_map(|verdict| verdict.name)
+        .collect::<BTreeSet<_>>();
+    if spent.is_empty() {
+        return spent;
+    }
+    let items = chosen
+        .iter()
+        .map(|place| &declarations.items[*place])
+        .map(|item| (item.declared_names(), item.reaches()))
+        .collect::<Vec<_>>();
+    loop {
+        let known = spent.len();
+        for (declared, reached) in &items {
+            if declared
+                .iter()
+                .chain(reached)
+                .any(|name| spent.contains(name))
+            {
+                spent.extend(declared);
+            }
+        }
+        if spent.len() == known {
+            return spent;
+        }
+    }
 }
 
 /// The places of `declarations`' items cut into `parts` runs in the order the module stores them, each as heavy as another to within one item. An item weighs the distinct nodes of its definitions' types and bodies, which what judging it costs grows with, and a run of neighbours keeps a part's walk among the declarations they read.

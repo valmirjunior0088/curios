@@ -1,5 +1,7 @@
 mod tests
 
+mod members
+
 mod encode
 pub use encode/{def encode}
 
@@ -10,7 +12,12 @@ pub use decode/{def decode}
 pub mod Number
 pub use Number/{def Number}
 
+--- An object's members, each key once.
+pub mod Object
+pub use Object/{def Object}
+
 use /std/{Bool, Str, List, Spell}
+use /std/Bool/{Holds}
 use /std/ops/{Eql}
 
 --- A JSON value (RFC 8259): what a document holds, read exactly as it is written.
@@ -25,8 +32,8 @@ pub induct Json: pub Type
 | str(Str)
 --- An array, in order.
 | arr(List(Json))
---- An object: its members, in the order they were written.
-| obj(List({Str, Json}))
+--- An object: its members, in the order they were written, no two under one key.
+| obj(Object(Json))
 end
 
 pub use Json/*
@@ -42,3 +49,7 @@ satisfy Eql/Lawful(Json) {
 satisfy Spell(Json) {
     ..
 }
+
+--- The object of `members`, in their order. Where the keys are written out, the compiler checks that no two are the same. Where they are computed, match on `Object/each_once(members)` and build the object in its `true` arm.
+pub def object(members: List({Str, Json}), @once: Holds(Object/each_once(members))) -> Json =>
+    Json/obj(Object { members });

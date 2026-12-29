@@ -78,10 +78,10 @@ pub def encode(v: Json) -> Str =>
     | num(n) => encode_num(n)
     | str(s) => encode_str(s)
     | arr(xs) => Fmt/render("[%]")(Str/join(List/map(xs, encode), ","))
-    | obj(ps) =>
+    | obj(object) =>
         Fmt/render("{%}")(
             Str/join(
-                List/map(ps, (pair: {Str, Json}) =>
+                List/map(object.members, (pair: {Str, Json}) =>
                     Fmt/render("%:%")(encode_str(pair.0))(encode(pair.1))),
                 ","))
     end;

@@ -5,7 +5,7 @@ what = "The standard library held to what stands outside the tree, each by a Cur
 package = "xtask/tasks/conformance/curios.toml"
 
 [json]
-what = "Decode every document of JSONTestSuite with `Json/decode`, each answered as its name's prefix asks: a `y_` document read, an `n_` one refused, an `i_` one either; fail naming every case answered otherwise"
+what = "Decode every document of JSONTestSuite with `Json/decode`, each answered as its name's prefix asks: a `y_` document read but for the two that write a key twice, an `n_` one refused, an `i_` one either; fail naming every case answered otherwise"
 consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
     ["cargo", "run", "--bin", "curios", "--all-features", "--", "run", "--manifest", "{.conformance.package}", "json", "{.data.json}"],

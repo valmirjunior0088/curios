@@ -24,18 +24,18 @@ def scalar(value: Toml, kind: Str, text: Str) -> Bool =>
 --- Whether `value` is what the tagged JSON `expected` states: a table an object of its keys, an array an array of its elements in order, and a scalar the object toml-test tags it with, its `type` and its `value`.
 def agree(value: Toml, expected: Json) -> Bool =>
     match (value, expected)
-    | (table(entries), obj(members)), Map/length(entries) == List/length(members) =>
+    | (table(entries), obj(object)), Map/length(entries) == List/length(object.members) =>
         List/all(
             Map/to_list(entries),
             (entry: {Str, Toml}) =>
-                match List/find(members, (member: {Str, Json}) => member.0 == entry.0)
+                match List/find(object.members, (member: {Str, Json}) => member.0 == entry.0)
                 | some((_, wanted)) => agree(entry.1, wanted)
                 | none() => false
                 end)
     | (arr(items), arr(wanted)), List/length(items) == List/length(wanted) =>
         List/all(List/zip(items, wanted), (pair: {Toml, Json}) => agree(pair.0, pair.1))
-    | (_, obj(members)) =>
-        match members
+    | (_, obj(object)) =>
+        match object.members
         | [("type", str(kind)), ("value", str(text))] => scalar(value, kind, text)
         | _ => false
         end

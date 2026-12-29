@@ -1,0 +1,32 @@
+use /std/{Str, List, Set, Option, Bool, Spell}
+use /std/ops/{Eql}
+use /std/Bool/{Holds}
+use /std/Json/{members}
+
+--- The first key that `members` writes a second time, or `none` where each stands once.
+pub def repeated(@V: Type, members: List({Str, V})) -> Option(Str) =>
+    members/repeated_from(Set/empty(), members);
+
+--- Whether no two of `members` stand under one key.
+pub def each_once(@V: Type, members: List({Str, V})) -> Bool =>
+    Option/is_none(repeated(members));
+
+--- An object's members, in the order they were written, no two under one key.
+pub struct Object(V: Type): pub Type {
+    --- Each key beside its value.
+    members: List({Str, V}),
+    --- Why no two stand under one key.
+    @once: Holds(each_once(members)),
+}
+
+satisfy (@V: Type, use Eql(V)) -> Eql(Object(V)) {
+    ..
+}
+
+satisfy (@V: Type, use Eql(V), use Eql/Lawful(V)) -> Eql/Lawful(Object(V)) {
+    ..
+}
+
+satisfy (@V: Type, use Spell(V)) -> Spell(Object(V)) {
+    ..
+}

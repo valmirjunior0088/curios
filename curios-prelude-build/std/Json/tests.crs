@@ -359,10 +359,38 @@ test every_number_a_parser_may_decide_is_read_exactly =>
             "[-1e9999]|[1.5e9999]|[-1.23123e100005]|[1.23123e100005]|1e400|-1e400|",
             "[100000000000000000000]|true|true"]));
 
+-- RFC 8259 leaves open what an object means that writes one key twice, so it is refused, at whatever depth it stands and whatever the values are. The refusal names the key as the document's reader has it, and stands past the key where it is written again, before what is under it is read.
+test a_key_written_twice_is_refused_where_it_is_written_again =>
+    let refusal(input: Str) -> Str =>
+        match Json/decode(input)
+        | success(value) => Json/encode(value)
+        | failure(e) => Parse/Error/to_str(e)
+        end;
+    Test/equal(
+        List/map(
+            ["{\"a\": 1, \"b\": 2, \"a\": what}", "[{\"b\": {\"\\u0061\": null, \"a\": null}}]",
+                "{\"a\": 1, \"b\": {\"a\": 1}}", "{\"a\": 1, \"A\": 1, \"\": 1}"],
+            refusal),
+        ["the key \"a\" is written twice at byte 20", "the key \"a\" is written twice at byte 27",
+            "{\"a\":1,\"b\":{\"a\":1}}", "{\"a\":1,\"A\":1,\"\":1}"]);
+
+-- An object built from keys a program computes is asked whether each stands once, and the arm that knows it builds one.
+def of_keys(keys: List(Str)) -> Str =>
+    let members = List/map(keys, (key: Str) => (key, Json/null()));
+    match Json/Object/each_once(members)
+    | true => Json/encode(Json/object(members))
+    | false => "a key stands twice"
+    end;
+
+test an_object_of_computed_keys_is_built_where_each_stands_once =>
+    Test/equal(
+        List/map([[], ["b", "a"], ["b", "a", "b"]], of_keys),
+        ["{}", "{\"b\":null,\"a\":null}", "a key stands twice"]);
+
 -- A document's equality is shown to end, through `List`'s witness applied to the pair's at an object, so a type states that two documents are equal and reduction decides it.
 def _two_documents_are_equal_in_a_type: Holds(
-    Json/obj([("a", Json/arr([Json/null(), Json/bool(true)]))])
-        == Json/obj([("a", Json/arr([Json/null(), Json/bool(true)]))])) =
+    Json/object([("a", Json/arr([Json/null(), Json/bool(true)]))])
+        == Json/object([("a", Json/arr([Json/null(), Json/bool(true)]))])) =
     True/qed();
 
 -- How much longer than its `count` digits a number of so many comes back, decoded and written again, or that it was refused.

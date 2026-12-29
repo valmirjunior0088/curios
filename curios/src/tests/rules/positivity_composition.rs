@@ -52,7 +52,7 @@ fn a_negative_occurrence_under_a_covariant_intrinsic_is_rejected() {
     });
 }
 
-// `Json/obj(List({Str, Json}))`: polarity has to travel through an anonymous tuple type as well as the intrinsic, since a product is as positive as its factors.
+// `Json/Object` holds a `List({Str, V})`: polarity has to travel through an anonymous tuple type as well as the intrinsic, since a product is as positive as its factors.
 #[test]
 fn recursion_through_an_anonymous_tuple_is_admitted() {
     let source = r#"

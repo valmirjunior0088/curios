@@ -2,7 +2,7 @@
 //!
 //! The analysis itself lives in `curios-analysis/src/totality.rs` (see that module for the size-change principle and its rationale) and is run by both checkers; what belongs here is the driving: a group's verdict once its bodies are elaborated, which says whether its members unfold ([`Settling`]), and each definition's as its declaration is published, with the partiality of what it mentions folded in ([`classify_totality`]).
 //!
-//! Rejection is a **classification, not an error**. `/std/Json/decode`'s parsers are nullary and productive; none passes this check and none needs to. A definition not shown to end unfolds nowhere, so a type or a proof may name it. Two things are refused here, and neither for not ending: a loop at a type no value is found of, the value found being the certifier's to type ([`Settling::close`]), and a type or a proof that evaluates itself, which nothing would compute.
+//! Rejection is a **classification, not an error**. `/std/Json/decode`'s parsers are productive; none passes this check and none needs to. A definition not shown to end unfolds nowhere, so a type or a proof may name it. Two things are refused here, and neither for not ending: a loop at a type no value is found of, the value found being the certifier's to type ([`Settling::close`]), and a type or a proof that evaluates itself, which nothing would compute.
 
 #[cfg(test)]
 mod tests;

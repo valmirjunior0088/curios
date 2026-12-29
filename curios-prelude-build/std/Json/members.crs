@@ -1,0 +1,91 @@
+use /std/{Str, List, Set, Option, Bool, Eq}
+use /std/Bool/{True, Holds}
+
+--- The first key of `members` that is one of `seen` or of a member before it, or `none`.
+pub def repeated_from(@V: Type, seen: Set(Str), members: List({Str, V})) -> Option(Str) =>
+    match members
+    | [] => Option/none()
+    | [(key, _), ..rest] =>
+        match Set/has(seen, key)
+        | true => Option/some(key)
+        | false => repeated_from(Set/insert(seen, key), rest)
+        end
+    end;
+
+--- `seen` with the keys of `members`.
+pub def with_keys(@V: Type, seen: Set(Str), members: List({Str, V})) -> Set(Str) =>
+    match members
+    | [] => seen
+    | [(key, _), ..rest] => with_keys(Set/insert(seen, key), rest)
+    end;
+
+-- One more member adds its key, and no other.
+def one_more_key(
+    @V: Type,
+    seen: Set(Str),
+    members: List({Str, V}),
+    key: Str,
+    value: V,
+) -> Eq()(with_keys(seen, [..members, (key, value)]), Set/insert(with_keys(seen, members), key)) =>
+    match members
+    | [] => Eq/refl()
+    | [(first, _), ..rest] => one_more_key(Set/insert(seen, first), rest, key, value)
+    end;
+
+-- One more member whose key is new leaves each key once.
+def one_more_once(
+    @V: Type,
+    seen: Set(Str),
+    members: List({Str, V}),
+    key: Str,
+    value: V,
+    once: Holds(Option/is_none(repeated_from(seen, members))),
+    new: Holds(Bool/not(Set/has(with_keys(seen, members), key))),
+) -> Holds(Option/is_none(repeated_from(seen, [..members, (key, value)]))) =>
+    match members
+    | [] =>
+        match Set/has(seen, key)
+        | true => match new end
+        | false => True/qed()
+        end
+    | [(first, _), ..rest] =>
+        match Set/has(seen, first)
+        | true => match once end
+        | false => one_more_once(Set/insert(seen, first), rest, key, value, once, new)
+        end
+    end;
+
+--- An object's members as far as they are read, with their keys: a key written a second time is met where it is written, and no walk over the members asks it again.
+pub struct Members(V: Type): pub Type {
+    list: List({Str, V}),
+    keys: Set(Str),
+    @known: Eq()(keys, with_keys(Set/empty(), list)),
+    @once: Holds(Option/is_none(repeated_from(Set/empty(), list))),
+}
+
+--- No member yet.
+pub def none(@V: Type) -> Members(V) =>
+    Members { list = [], keys = Set/empty(), @known = Eq/refl() };
+
+--- Whether a member of `m` stands under `key`.
+pub def has(@V: Type, m: Members(V), key: Str) -> Bool =>
+    Set/has(m.keys, key);
+
+--- `m`, and `value` under a key it does not hold.
+pub def add(
+    @V: Type,
+    m: Members(V),
+    key: Str,
+    value: V,
+    @new: Holds(Bool/not(has(m, key))),
+) -> Members(V) =>
+    let known =
+        Eq/trans(
+            Eq/cong((keys: Set(Str)) => Set/insert(keys, key), m.known),
+            Eq/sym(one_more_key(Set/empty(), m.list, key, value)));
+    let unheld = Eq/subst((keys: Set(Str)) => Holds(Bool/not(Set/has(keys, key))), m.known, new);
+    Members {
+        list = [..m.list, (key, value)],
+        keys = Set/insert(m.keys, key),
+        @known,
+        @once = one_more_once(Set/empty(), m.list, key, value, m.once, unheld) };

@@ -1,4 +1,5 @@
-use /std/{Str, Bool, Char, Nat, Parse, List, Option, Result, Json}
+use /std/{Str, Bool, Char, Nat, Parse, List, Option, Result, Json, Fmt, Spell}
+use /std/Json/{members}
 
 def null_value() -> Parse(Str, Json) =>
     Parse/map(Parse/str/literal("null"), (()) => Json/null());
@@ -111,24 +112,6 @@ def peek_char() -> Parse(Str, Char) =>
     | none() => Parse/fail("unexpected end of input")
     end;
 
-def bracketed(
-    @A: Type,
-    open: Char,
-    elem: Parse(Str, A),
-    close: Char,
-    after: Str,
-) -> Parse(Str, List(A)) =>
-    let _ = symbol(open)!;
-    let () = ws()!;
-    let next = peek_char()!;
-    match next == close
-    | true => Parse/map(Parse/str/char(), (_) => [])
-    | false =>
-        let elems = Parse/commit(Parse/sep_by1(elem, symbol(',')))!;
-        let _ = Parse/label(symbol(close), after)!;
-        Parse/pure(elems)
-    end;
-
 def value() -> Parse(Str, Json) =>
     let () = ws()!;
     let next = peek_char()!;
@@ -137,8 +120,8 @@ def value() -> Parse(Str, Json) =>
     | 't' => true_value()
     | 'f' => false_value()
     | '"' => str_value()
-    | '[' => array
-    | '{' => object
+    | '[' => array()
+    | '{' => object()
     | _ =>
         match next == '-' || Char/is_ascii_digit(next)
         | true => number()
@@ -146,21 +129,49 @@ def value() -> Parse(Str, Json) =>
         end
     end;
 
-def array: Parse(Str, Json) =
-    Parse/map(bracketed('[', value(), ']', "expected ',' or ']'"), (elems) => Json/arr(elems));
+-- What `open` begins and `close` ends: `empty` where nothing stands between the two, and otherwise what `filled` reads, `close` included.
+def bracketed(open: Char, close: Char, empty: Json, filled: Parse(Str, Json)) -> Parse(Str, Json) =>
+    let _ = symbol(open)!;
+    let () = ws()!;
+    let next = peek_char()!;
+    match next == close
+    | true => Parse/map(Parse/str/char(), (_) => empty)
+    | false => Parse/commit(filled)
+    end;
 
-def object: Parse(Str, Json) =
-    Parse/map(bracketed('{', member(), '}', "expected ',' or '}'"), (pairs) => Json/obj(pairs));
+def array() -> Parse(Str, Json) =>
+    bracketed('[', ']', Json/arr([]), elements());
 
-def member() -> Parse(Str, {Str, Json}) =>
+def elements() -> Parse(Str, Json) =>
+    let elems = Parse/sep_by1(value(), symbol(','))!;
+    let _ = Parse/label(symbol(']'), "expected ',' or ']'")!;
+    Parse/pure(Json/arr(elems));
+
+def object() -> Parse(Str, Json) =>
+    bracketed('{', '}', Json/object([]), members_after(members/none()));
+
+-- The object of the members `read` and those that follow. RFC 8259 leaves open what an object means that writes one key twice, and RFC 7493 forbids it, so the second is refused once it is read.
+def members_after(read: members/Members(Json)) -> Parse(Str, Json) =>
     let () = ws()!;
     let key = raw_str()!;
-    Parse/commit(member_value(key));
+    match members/has(read, key)
+    | true => Parse/fail(Fmt/render("the key % is written twice")(Spell/spell(key)))
+    | false =>
+        let val = member_value()!;
+        let held = members/add(read, key, val);
+        let more = Parse/optional(symbol(','))!;
+        match more
+        | some(_) => members_after(held)
+        | none() =>
+            let _ = Parse/label(symbol('}'), "expected ',' or '}'")!;
+            Parse/pure(Json/object(held.list, @held.once))
+        end
+    end;
 
-def member_value(key: Str) -> Parse(Str, {Str, Json}) =>
+-- What stands under a key just read.
+def member_value() -> Parse(Str, Json) =>
     let _ = symbol(':')!;
-    let val = value()!;
-    Parse/pure((key, val));
+    value();
 
 -- A whole document, surrounding whitespace included; anything after the value is refused.
 def document() -> Parse(Str, Json) =>
@@ -169,6 +180,6 @@ def document() -> Parse(Str, Json) =>
     let () = Parse/eof()!;
     Parse/pure(parsed);
 
---- The value `source` writes as a whole document, or the refusal that stopped it.
+--- The value `source` writes as a whole document, or the refusal that stopped it. An object that writes one key twice is refused just past the second, which RFC 8259 leaves to each parser.
 pub def decode(source: Str) -> Result(Parse/Error, Json) =>
     Parse/run(document(), source);

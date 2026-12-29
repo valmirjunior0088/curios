@@ -1,20 +1,36 @@
--- JSONTestSuite's documents, decoded by `Json/decode`, each answered as its name's prefix asks: a `y_` document read, an `n_` one refused, and an `i_` one, which a parser is free to decide, either way.
-use /std/{Str, List, Option, Result, Json, Path, fs, Io, Show}
+-- JSONTestSuite's documents, decoded by `Json/decode`, each answered as its name's prefix asks: a `y_` document read, an `n_` one refused, and an `i_` one, which a parser is free to decide, either way. Two `y_` documents are refused on purpose (`writes_a_key_twice`).
+use /std/{Str, List, Bool, Option, Result, Json, Path, fs, Io, Show}
 use /conformance/{directory, document, conclude}
+
+-- The suite's two documents whose object writes one key twice, which it has a parser read since the grammar admits them: `Json/decode` refuses both, `Json/Object` holding each key once.
+def writes_a_key_twice(name: Str) -> Bool =>
+    match name
+    | "y_object_duplicated_key.json" | "y_object_duplicated_key_and_value.json" => true
+    | _ => false
+    end;
 
 --- What is wrong with the case at `path`, or nothing.
 def judged(path: Path) -> Io/Try(Str, Option(Str)) =>
     let name = Show/show(Path/name(path));
     let decoded = Option/bind(document(path)!, (text: Str) => Result/to_option(Json/decode(text)));
     Io/Try/pure(
-        match (Str/split_once(name, "_"), decoded)
-        | (some(("y", _)), none()) =>
-            Option/some(Str/concat(name, " is refused, which a parser must read"))
-        | (some(("n", _)), some(_)) =>
-            Option/some(Str/concat(name, " is read, which a parser must refuse"))
-        | (some(("y", _)), some(_)) | (some(("n", _)), none()) | (some(("i", _)), _) =>
-            Option/none()
-        | _ => Option/some(Str/concat(name, " has no prefix that says what a parser does with it"))
+        match writes_a_key_twice(name)
+        | true =>
+            match decoded
+            | some(_) => Option/some(Str/concat(name, " is read, though it writes a key twice"))
+            | none() => Option/none()
+            end
+        | false =>
+            match (Str/split_once(name, "_"), decoded)
+            | (some(("y", _)), none()) =>
+                Option/some(Str/concat(name, " is refused, which a parser must read"))
+            | (some(("n", _)), some(_)) =>
+                Option/some(Str/concat(name, " is read, which a parser must refuse"))
+            | (some(("y", _)), some(_)) | (some(("n", _)), none()) | (some(("i", _)), _) =>
+                Option/none()
+            | _ =>
+                Option/some(Str/concat(name, " has no prefix that says what a parser does with it"))
+            end
         end);
 
 def execute() -> Io/Try(Str, {}) =>
