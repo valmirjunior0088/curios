@@ -1,0 +1,7 @@
+-- `Q` is this unit's own, and `t` is judged over it.
+def /b/Q: Prop =
+    /sys/Bool/True;
+
+#{proof = true}
+def /b/t: /b/Q =
+    /sys/Bool/True/qed();

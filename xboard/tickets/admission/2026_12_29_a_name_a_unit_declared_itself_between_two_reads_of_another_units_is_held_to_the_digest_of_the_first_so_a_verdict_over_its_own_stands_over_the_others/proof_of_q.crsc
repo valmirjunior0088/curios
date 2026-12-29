@@ -1,0 +1,4 @@
+-- `t` as it was filed, over the `Q` that is `False`.
+#{proof = true}
+def /b/t: /b/Q =
+    /sys/Bool/True/qed();

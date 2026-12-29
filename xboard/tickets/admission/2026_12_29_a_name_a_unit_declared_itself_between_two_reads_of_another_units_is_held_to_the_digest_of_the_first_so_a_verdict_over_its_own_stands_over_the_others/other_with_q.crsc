@@ -1,0 +1,5 @@
+-- `Q` is this unit's, though its name lies under the other's mount.
+def /a/k: #NatType = 0;
+
+def /b/Q: Prop =
+    /sys/Bool/False;
