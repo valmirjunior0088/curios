@@ -239,19 +239,22 @@ fn written_disequality(term: &Lowered, spelling: &Spelling) -> Option<(Lowered, 
     }
 }
 
-/// The operator `&&` or `||` and its two sides, where `term` is the match one is at `Bool` ([`InfixOp::settled_by`]), whoever wrote it. The second side is read there knowing what the first came out as, as the arm is, so a proof its reader is not shown rests on that in both. A match that answers its scrutinee is `a && true`.
+/// The operator `&&` or `||` and its two sides, where `term` is the match one is at `Bool` ([`InfixOp::settled_by`]), whoever wrote it. The second side is read there knowing what the first came out as, as the arm is, so a proof its reader is not shown rests on that in both. A match that answers its scrutinee is `a && true`. One that answers no `Bool`, its arms being of two types, is no operator's, and is written as the match it is.
 fn written_connective(term: &Lowered) -> Option<(InfixOp, &Lowered, &Lowered)> {
     let Node::Core(curios_core::Subterm::Match(curios_core::Match {
         head,
+        goal,
         cases: curios_core::Cases::Bool {
             false_case,
             true_case,
         },
-        ..
     })) = &**term
     else {
         return None;
     };
+    if !matches!(goal.as_intrinsic(), Some(curios_core::Intrinsic::BoolType)) {
+        return None;
+    }
 
     match [false_case, true_case].map(literal_bool) {
         [Some(false), _] => Some((InfixOp::And, head, true_case)),

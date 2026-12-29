@@ -125,6 +125,35 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     );
 }
 
+/// A match on a truth value whose other arm is `false` is `&&` where it answers a `Bool`. Where its arms are of two types it is written as the match it is, since no operator joins a number and a truth value.
+#[test]
+fn a_match_of_two_types_is_not_written_as_an_operator() {
+    let report = |held: &str, over: &str| {
+        refused(&fill!(
+            r#"
+            use /std/{Nat, Bool, Io}
+
+            def F(b: Bool) -> Type => match b | true => Nat | false => Bool end;
+
+            pub def claim(b: Bool, n: ${held}, P: (${over}) -> Prop, p: P(match b | true => n | false => false end)) -> Nat =>
+                p;
+
+            Io/pure(())
+        "#,
+            held,
+            over
+        ))
+    };
+
+    let joined = report("Bool", "Bool");
+    assert!(joined.contains("P(b && n)"), "unexpected report: {joined}");
+    let apart = report("Nat", "F(b)");
+    assert!(
+        apart.contains("match b") && !apart.contains("b && n"),
+        "unexpected report: {apart}"
+    );
+}
+
 /// One call a report holds at two places is written at each by the facts there: under a binder or a `let` that states its bound the proof is left out, and beside it, where nothing proves the bound again, it is stated, whichever place is written first.
 #[test]
 fn a_call_held_at_two_places_states_its_proof_where_nothing_proves_it() {
