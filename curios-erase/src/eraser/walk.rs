@@ -4,9 +4,7 @@
 
 use {
     super::{Eraser, Hidden, Readings},
-    crate::{
-        AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, emitted, unreached,
-    },
+    crate::{AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, unreached},
     curios_cert::Reader,
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{Bound, Build},
@@ -416,7 +414,7 @@ impl<'s> Eraser<'s> {
         Outcome::Emitted(atom)
     }
 
-    /// Erase a let block binding for binding, in written order: each value is erased once (the operand law), defined in the Core context so dependent types reduce through it, and mapped to its operand; then the tail.
+    /// Erase a let block: its bindings ([`bind_let`](Self::bind_let)), then the tail.
     fn erase_let(
         &mut self,
         context: &mut Reader,
@@ -425,31 +423,48 @@ impl<'s> Eraser<'s> {
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
         context.scoped(|context| {
-            let mut label_terms = Vec::<curios_core::Term>::with_capacity(binding.bindings().len());
+            let tail = match self.bind_let(context, binding)? {
+                Ok(tail) => tail,
+                Err(diverged) => return Ok(diverged),
+            };
 
-            for (index, local) in binding.bindings().iter().enumerate() {
-                let (type_, value) = {
-                    let refs = label_terms.iter().collect::<Vec<_>>();
-                    (
-                        local.type_().instantiate(&refs),
-                        local.value().instantiate(&refs),
-                    )
-                };
-
-                // The arena identity uniquifies by index, so the hint stays the source label as it was written; the fresh name is only the Core context's key.
-                let label = binding.tail().hint_iter().nth(index).flatten();
-                let hint = label.map(str::to_string);
-                let name = context.fresh(label);
-                // A binding is a kept slot: a value is erased once and bound, and a proof or a type is bound to its stand-in without being computed (see `kept_operand`). `let _ = /std/Proc/exit(3); …` is neither — an exit is an `Io`, a description, which is built here and performed only where it is bound into the program.
-                let outcome = self.kept_operand(context, &value, &type_, hint.as_deref())?;
-                let atom = emitted!(outcome);
-                context.bind(&name, &type_, &value);
-                self.environment.bind(name, atom);
-                label_terms.push(curios_core::Term::free_var(&name));
-            }
-
-            let tail = binding.tail().open(&label_terms.iter().collect::<Vec<_>>());
             self.walk(context, &tail, expected, hint)
         })
+    }
+
+    /// Bind a let block's values in the caller's scope, in written order, and hand its tail back opened at them: each is erased once (the operand law), defined in the Core context so dependent types reduce through it, and mapped to its operand.
+    pub fn bind_let(
+        &mut self,
+        context: &mut Reader,
+        binding: &curios_core::Let,
+    ) -> Result<Result<curios_core::Term, Outcome>, Error> {
+        let mut label_terms = Vec::<curios_core::Term>::with_capacity(binding.bindings().len());
+
+        for (index, local) in binding.bindings().iter().enumerate() {
+            let (type_, value) = {
+                let refs = label_terms.iter().collect::<Vec<_>>();
+                (
+                    local.type_().instantiate(&refs),
+                    local.value().instantiate(&refs),
+                )
+            };
+
+            // The arena identity uniquifies by index, so the hint stays the source label as it was written; the fresh name is only the Core context's key.
+            let label = binding.tail().hint_iter().nth(index).flatten();
+            let hint = label.map(str::to_string);
+            let name = context.fresh(label);
+            // A binding is a kept slot: a value is erased once and bound, and a proof or a type is bound to its stand-in without being computed (see `kept_operand`). `let _ = /std/Proc/exit(3); …` is neither — an exit is an `Io`, a description, which is built here and performed only where it is bound into the program.
+            let atom = match self.kept_operand(context, &value, &type_, hint.as_deref())? {
+                Outcome::Emitted(atom) => atom,
+                diverged => return Ok(Err(diverged)),
+            };
+            context.bind(&name, &type_, &value);
+            self.environment.bind(name, atom);
+            label_terms.push(curios_core::Term::free_var(&name));
+        }
+
+        Ok(Ok(binding
+            .tail()
+            .open(&label_terms.iter().collect::<Vec<_>>())))
     }
 }

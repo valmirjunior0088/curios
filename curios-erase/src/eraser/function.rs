@@ -114,7 +114,7 @@ impl Eraser<'_> {
         if let curios_core::Subterm::Func(func) = &**head
             && func.telescope.len() == params.len()
         {
-            return self.erase_redex(context, func, &params, expected, hint);
+            return self.erase_redex(context, func, &params, hint);
         }
 
         let head_type = self.type_of(context, head)?;
@@ -147,7 +147,9 @@ impl Eraser<'_> {
         )
     }
 
-    /// Erase a literal lambda applied in full as the `let` it is: each parameter bound to its argument as [`erase_let`](Self::erase_let) binds a value — the argument erased once at the parameter's domain, a proof or a type there as the stand-in, and the parameter defined in the Core context so a dependent type reduces through it — then the body walked at the application's type. No type of the head is asked: a lambda's type is its body's under its binders, so asking it would type the body before walking it, and a chain of applied lambdas, each the body of the one around it, would be typed again at every level of the chain.
+    /// Erase a literal lambda applied in full: at run time the `let` it is, each argument erased once at the domain the arguments before it give it, a proof or a type there as the stand-in, and named by its parameter; and to every type the function it is, each parameter assumed at its declared domain and never defined as its argument, which is how the certifier typed the body.
+    ///
+    /// **An arm of the body may solve a parameter, as none solves what a definition names.** `match e | refl() => Nat end` at `e: Eq()(Type, g(n))`, whose goal is `g(n)`, is `((X, e') => match e' | refl() => Nat end)(g(n), e)`, and its arm answers a type because the case makes `X` be `Type`. Defined as `g(n)`, `X` is solved by no case, and the arm is walked for a value it does not hold.
     ///
     /// The one argument not computed is the side a function carrying a value along an equation is applied to ([`Func::kept_side`](curios_core::Func::kept_side)): elaboration writes that function for a match whose goal names the side, and nothing the function answers reads it, whoever wrote it.
     fn erase_redex(
@@ -155,39 +157,84 @@ impl Eraser<'_> {
         context: &mut Reader,
         func: &curios_core::Func,
         arguments: &[curios_core::Term],
-        expected: &curios_core::Term,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
         let equality = curios_core::Global::Authored(self.syntax.equality.family.authored());
         let carries = func.kept_side(&equality, || context.fresh(None)).is_some();
 
         context.scoped(|context| {
-            let mut cursor = func.telescope.cursor();
+            // The domains an argument is erased at, over the arguments, beside those a parameter is assumed at, over the parameters.
+            let mut given = func.telescope.cursor();
+            let mut assumed = func.telescope.cursor();
             for (position, argument) in arguments.iter().enumerate() {
                 let curios_core::Entry {
                     mark,
                     hint: label,
                     domain,
                     ..
-                } = cursor
+                } = given
                     .entry()
                     .expect("a lambda applied in full has an entry for each argument");
-                let name = context.fresh(label);
                 // Left unbound, never bound to a stand-in: a read this missed stops the compiler rather than answering a value the program did not compute.
-                if !(carries && position == 0) {
-                    let operand = self.in_hidden(mark != Plicity::Explicit, |eraser| {
-                        eraser.kept_operand(context, argument, &domain, label)
-                    })?;
-                    let atom = emitted!(operand);
+                let atom = match carries && position == 0 {
+                    true => None,
+                    false => {
+                        let operand = self.in_hidden(mark != Plicity::Explicit, |eraser| {
+                            eraser.kept_operand(context, argument, &domain, label)
+                        })?;
+                        Some(emitted!(operand))
+                    }
+                };
+                given.advance(argument.clone());
+
+                let curios_core::Entry { domain, .. } = assumed
+                    .entry()
+                    .expect("a lambda applied in full has an entry for each argument");
+                let name = advance_assumed(context, &mut assumed, &domain);
+                if let Some(atom) = atom {
                     self.environment.bind(name, atom);
                 }
-                context.bind(&name, &domain, argument);
-                cursor.advance(curios_core::Term::free_var(&name));
             }
-            let body = cursor.body().expect("a cursor past every entry");
+            let body = assumed.body().expect("a cursor past every entry");
 
-            self.walk(context, &body, expected, hint)
+            self.walk_inferred(context, &body, hint)
         })
+    }
+
+    /// Walk the body of a lambda applied where it stands at the type the certifier inferred of it: the application's own names the arguments, where every type in the body names the parameters.
+    ///
+    /// **The type is asked of what the body ends in, and of nothing on the way there.** A `let` and an applied lambda have the type of their own tail, so a chain of them, each the body of the one around it, is typed once at its end and not again at every level.
+    fn walk_inferred(
+        &mut self,
+        context: &mut Reader,
+        term: &curios_core::Term,
+        hint: Option<&str>,
+    ) -> Result<Outcome, Error> {
+        match &**term {
+            curios_core::Subterm::Let(binding) => recurse(|| {
+                context.scoped(|context| {
+                    let tail = match self.bind_let(context, binding)? {
+                        Ok(tail) => tail,
+                        Err(diverged) => return Ok(diverged),
+                    };
+
+                    self.walk_inferred(context, &tail, hint)
+                })
+            }),
+            curios_core::Subterm::Apply(apply)
+                if let curios_core::Subterm::Func(func) = &*apply.head
+                    && func.telescope.len() == apply.params().count() =>
+            {
+                let arguments = apply.params().cloned().collect::<Vec<_>>();
+
+                recurse(|| self.erase_redex(context, func, &arguments, hint))
+            }
+            _ => {
+                let type_ = self.type_of(context, term)?;
+
+                self.walk(context, term, &type_, hint)
+            }
+        }
     }
 
     /// Erase a value held in a slot. A slot is there whatever it holds, but this instantiation can make what it holds a proof or a type, which carries no runtime content: proof irrelevance fills the slot with a content-free stand-in — the unit constant, or, for a *function* a callee may apply, a function of that type's arity returning it — rather than materializing a witness no runtime code reads.

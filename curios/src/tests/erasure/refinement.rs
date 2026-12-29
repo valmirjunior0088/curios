@@ -245,3 +245,26 @@ fn a_live_match_beside_a_withdrawn_arm_of_a_group_is_erased() {
         assert_eq!(run(&source), printed, "{call}");
     }
 }
+
+// A match on an equation is a function of its right side applied where it stands, `((X, d) => match d | refl() => Nat end)(g(n), e)`, and its arm answers a type because the case makes the parameter `X` be `Type`: read as its argument, `g(n)`, the arm would be walked for a value, and a type holds none. `under` answers a function whose body is such an arm, and `typed` reads a parameter at the type its case gives it.
+#[test]
+fn an_arm_that_makes_a_call_a_type_is_erased_as_one() {
+    let source = r#"
+        use /std/{Nat, Eq, Option}
+
+        def plain(g: (Nat) -> Type, n: Nat, e: Eq()(Type, g(n))) -> g(n) => match e | refl() => Nat end;
+        def under(g: (Nat) -> Type, n: Nat, e: Eq()(Type, g(n))) -> (Nat) -> g(n) =>
+            (_) => match e | refl() => Nat end;
+        def typed(g: (Nat) -> Type, n: Nat, e: Eq()(Option(Nat), g(n))) -> g(n) =>
+            match e | refl() => Option/some(7) end;
+
+        def read(k: (Type) -> Nat, A: Type) -> Nat => k(A);
+
+        let first = read((_) => 1, plain((_) => Type, 0, Eq/refl()));
+        let second = read((_) => 2, under((_) => Type, 0, Eq/refl())(3));
+        let third = match typed((_) => Option(Nat), 0, Eq/refl()) | some(k) => k | none() => 0 end;
+        /std/print(Nat/to_str(first * 100 + second * 10 + third))
+        "#;
+
+    assert_eq!(run(source), b"127");
+}

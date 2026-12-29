@@ -1,4 +1,4 @@
-//! What erasure costs: a projection or call chain in work proportional to its depth, a doubling term in its own size, and a refusal past the budget in erasure's words.
+//! What erasure costs: a chain of projections, of calls or of applied lambdas in work proportional to its depth, a doubling term in its own size, and a refusal past the budget in erasure's words.
 
 use {
     crate::eraser::test_support::*,
@@ -65,6 +65,29 @@ fn a_projection_chain_erases_in_work_proportional_to_its_depth() {
                 ])
             },
             |head| curios_core::Term::proj(head, 0),
+        )
+    };
+    let (short, long) = (cost(256), cost(512));
+
+    assert!(
+        long < 2 * short,
+        "a 512-deep chain spent {long} where a 256-deep one spent {short}",
+    );
+}
+
+/// The same for lambdas applied where they stand, each the body of the one around it: the type each is read at is its innermost body's, read there once and not again at every lambda.
+#[test]
+fn a_chain_of_applied_lambdas_erases_in_work_proportional_to_its_depth() {
+    let cost = |depth| {
+        chain_cost(
+            depth,
+            |domain| domain,
+            |body| {
+                let n = fresh(Some("n"));
+                let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+
+                curios_core::Term::apply(curios_core::Term::func([(n, nat)], body), [nat_lit(1)])
+            },
         )
     };
     let (short, long) = (cost(256), cost(512));
