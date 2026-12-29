@@ -309,6 +309,106 @@ fn a_recursion_on_a_name_a_proof_makes_one_with_another_is_shown_to_end() {
     );
 }
 
+/// A recursion whose first reading is refused in its body, and mended by reading a match at the case it computes to, is then read apart as one accepted at first is: `w` is `m` only as `wrap(m)` computes, and `m` is below `n` only under a name of its own. Its value is then computed in a type, and another number is refused there.
+#[test]
+fn a_recursion_mended_in_its_body_is_shown_to_end_under_names_of_its_own() {
+    control(
+        r#"
+        use /std/{Nat, Option, Eq}
+
+        induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+        def make(n: Nat) -> Vect(n) => match n | 0 => Vect/nil() | k + 1 => Vect/cons(k, make(k)) end;
+        def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+        def p(n: Nat, v: Vect(n)) -> Nat =>
+            match v
+            | nil() => 0
+            | cons(_, _) =>
+                match n
+                | 0 => 0
+                | m + 1 =>
+                    match wrap(m)
+                    | none() => 0
+                    | some(w) =>
+                        let _: Eq()(w, m) = Eq/refl();
+                        p(m, make(m))
+                    end
+                end
+            end;
+        def _none: Eq()(p(1, make(1)), 0) = Eq/refl();
+
+        /std/print(Nat/to_str(p(3, make(3))))
+        "#,
+        b"0",
+    )
+    .refused(&[("Eq()(p(1, make(1)), 0)", "Eq()(p(1, make(1)), 1)")]);
+}
+
+/// A recursion mended in its body that answers what no value is found of is read apart before it is refused for that, since one shown to end needs none: `p` answers a `Q(n)` its caller chooses, which nothing in scope gives at `n`. Where it goes round on `n` itself it is shown to end by no names, and is refused for having no value.
+#[test]
+fn a_recursion_mended_in_its_body_needs_no_value_where_names_of_its_own_show_it_to_end() {
+    control(
+        r#"
+        use /std/{Nat, Option, Eq}
+
+        induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+        def make(n: Nat) -> Vect(n) => match n | 0 => Vect/nil() | k + 1 => Vect/cons(k, make(k)) end;
+        def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+        def p(@Q: (Nat) -> Type, z: Q(0), s: (k: Nat, q: Q(k)) -> Q(k + 1), n: Nat, v: Vect(n)) -> Q(n) =>
+            match v
+            | nil() => z
+            | cons(_, _) =>
+                match n
+                | m + 1 =>
+                    match wrap(m)
+                    | none() => s(m, p(@Q, z, s, m, make(m)))
+                    | some(w) =>
+                        let _: Eq()(w, m) = Eq/refl();
+                        s(m, p(@Q, z, s, m, make(m)))
+                    end
+                end
+            end;
+        def Count(_n: Nat) -> Type => Nat;
+        def next(_k: Nat, q: Nat) -> Nat => q + 1;
+
+        /std/print(Nat/to_str(p(@Count, 0, next, 3, make(3))))
+        "#,
+        b"3",
+    )
+    .refused(&[(
+        "= Eq/refl();\n                        s(m, p(@Q, z, s, m, make(m)))",
+        "= Eq/refl();\n                        p(@Q, z, s, n, make(n))",
+    )])
+    .for_no_value("/p");
+}
+
+/// A name lent only once a call is computed is read apart as well: `w` is `n` as `wrap(n)` computes, and `m` is below it only under a name of its own, `k` being below `v` alone. The recursion is accepted either way, and its value is computed in a type only where it is shown to end.
+#[test]
+fn a_recursion_on_what_a_call_hands_back_is_shown_to_end_under_names_of_its_own() {
+    control(
+        r#"
+        use /std/{Nat, Option, Eq}
+
+        induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+        def make(n: Nat) -> Vect(n) => match n | 0 => Vect/nil() | k + 1 => Vect/cons(k, make(k)) end;
+        def wrap(n: Nat) -> Option(Nat) => Option/some(n);
+        def p(n: Nat, v: Vect(n)) -> Nat =>
+            match v
+            | nil() => 0
+            | cons(_, _) =>
+                match wrap(n)
+                | none() => 0
+                | some(w) => match w | 0 => 0 | m + 1 => p(m, make(m)) end
+                end
+            end;
+        def _none: Eq()(p(1, make(1)), 0) = Eq/refl();
+
+        /std/print(Nat/to_str(p(3, make(3))))
+        "#,
+        b"0",
+    )
+    .refused(&[("Eq()(p(1, make(1)), 0)", "Eq()(p(1, make(1)), 1)")]);
+}
+
 /// What a match written under names of its own would lose, and does not, since it is written so only where a recursion is not shown to end without it. Unfolded at `y + z`, `parts` would hold a proof that `y + z` is `k + 1`, which no arm solves, and neither the prover nor the argument `snd` leaves to inference would read past it. `up` is a recursion that is written so, and what is proved of a call of it at a sum reads the call, which no arm of it takes.
 #[test]
 fn what_is_read_through_a_call_at_a_sum_is_read_past_a_second_match() {

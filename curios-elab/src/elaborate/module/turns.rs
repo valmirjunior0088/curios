@@ -57,6 +57,8 @@ pub struct Turns {
     ways: Vec<WrittenAs>,
     /// Whether the first was refused, which a further one mends unless it is refused as well.
     refused: bool,
+    /// Whether its matches read apart are among the ways: asked of a recursion alone, which a text refused in its body is not known to be until it is mended there.
+    apart: bool,
     /// Whether the budget is why a further attempt was not made or does not stand, which a refusal that stands says ([`Turns::told`]).
     ran_out: bool,
 }
@@ -69,6 +71,7 @@ impl Turns {
             told: Told::default(),
             ways: Vec::new(),
             refused: false,
+            apart: false,
             ran_out: false,
         }
     }
@@ -91,11 +94,16 @@ impl Turns {
     ///
     /// **A text that is refused is attempted in one way after another, each keeping what the ones before it changed**: so once for each way, and never for each set of them.
     ///
-    /// **Whether a further one stands follows from what it is made for.** Made for a refusal, it stands unless it is refused itself: a recursion it accepts may be one not shown to end, as any accepted at first may, and a goal it comes to is what its author has left to write. Made because a recursion is not shown to end, it stands only where it is accepted and its recursion is shown to end. What one was refused for is told only where every one is refused and it got furthest (`Told`).
+    /// **Whether a further one stands follows from what it is made for.** Made for a refusal, it stands unless it is refused itself: a recursion it accepts may be one not shown to end, as any accepted at first may, and a goal it comes to is what its author has left to write. One such is then read apart in its turn, where that is what may show it to end, and stands otherwise; and so is one refused for having no value, which a recursion shown to end needs none of. Made because a recursion is not shown to end, it stands only where it is accepted and its recursion is shown to end; and where it alone lends a name, the recursion is read apart after it. What one was refused for is told only where every one is refused and it got furthest (`Told`).
     pub fn give_way(&mut self, context: &mut Context, came: CameTo<'_>) -> bool {
         if !context.needs_nothing() {
             return false;
         }
+        // Known only now to be a recursion not shown to end, its body having been refused before, or to lend a name, which a call computed for this attempt does: the way that may show it to end was not offered.
+        let apart = matches!(self.turn, Turn::Further(WrittenAs::Computed))
+            && !self.apart
+            && context.is_undescended()
+            && other_ways(context, false, &mut self.ran_out).contains(&WrittenAs::Apart);
         match (self.turn, &came) {
             (Turn::Last(_), _) | (Turn::First, CameTo::Goals) => return false,
             (_, CameTo::Accepted) if !context.is_undescended() => return false,
@@ -110,6 +118,7 @@ impl Turns {
                     self.told = Told::of(context, WrittenAs::default(), error);
                 }
                 self.ways = other_ways(context, self.refused, &mut self.ran_out);
+                self.apart = self.ways.contains(&WrittenAs::Apart);
                 self.ways.reverse();
                 if self.ways.is_empty() {
                     return false;
@@ -123,8 +132,21 @@ impl Turns {
                     self.told = Told::of(context, written, error);
                 }
             }
+            // It takes the first's place: accepted, and not shown to end.
+            (Turn::Further(_), CameTo::Accepted) if apart && self.refused => {
+                self.refused = false;
+                self.told = Told {
+                    written: WrittenAs::Computed,
+                    stopped: None,
+                };
+                self.ways.clear();
+            }
             (Turn::Further(_), CameTo::Accepted | CameTo::Goals) if self.refused => return false,
             (Turn::Further(_), CameTo::Accepted | CameTo::Goals) => {}
+        }
+        if apart {
+            self.apart = true;
+            self.ways.push(WrittenAs::Apart);
         }
         // What was asked to answer may itself have read something unfinished, or been overtaken: the attempt is then void.
         if !context.needs_nothing() || context.is_cut_short() {
