@@ -426,6 +426,21 @@ pub fn unfolded_to(
     }
 }
 
+/// What `call`, a recursion's, comes to once its run has left the recursion: the first form that is no call of it, as that form is written, so `Str` of one that answers the `T` it was handed. `None` where the run stops inside, at a match that waits.
+pub fn run_out(context: &mut Context, call: &Term) -> Result<Option<Term>, ReduceError> {
+    let called = |term: &Term| term.called().map(|called| called.name);
+    let own = called(call);
+    let mut form = call.clone();
+    while called(&form) == own {
+        let Some(unfolded) = root_unfolded(context, &form)? else {
+            return Ok(None);
+        };
+        form = opened(context, unfolded)?;
+    }
+
+    Ok((!matches!(&*form, Subterm::Match(_))).then_some(form))
+}
+
 /// `call` with the definition at the root of its path in place of its name, a recursive member's body for a member, and `None` where the name stands for nothing here.
 fn root_unfolded(context: &Context, call: &Term) -> Result<Option<Term>, ReduceError> {
     Ok(match &**call {

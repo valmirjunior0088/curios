@@ -5,14 +5,14 @@ use {
         HeldFrames, Mode, ParkedWork, RuledOut, Trivial, TypedUse, UnsortedSlot, ask_witness_goal,
         attempt_witness_goal, callee, check_is_sort, contradicted_guard, elaborate, entail,
         entail_law, entail_within, expect_elaborated, is_prop, overruled_guard, pending, proved_as,
-        quality_of, reduce_with, refuted_guard, resolved_for_display, stuck_on_metavar,
+        quality_of, reduce_with, refuted_guard, resolved_for_display, run_out, stuck_on_metavar,
         transitively_ground, trivially_inhabited, undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
         Advance, Apply, ArgumentSite, Bound, Build, CalleeId, Cursor, Entry, Extent, Free, Func,
-        FuncType, InductType, Intrinsic, Level, MetavarId, One, Probe, Quality, Scope, Sort,
-        StructType, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
+        FuncType, InductType, Intrinsic, Level, MetavarId, One, Probe, Quality, Reducer, Scope,
+        Sort, StructType, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, Method, Node, ProofAsked, Transient, embed},
     curios_tracing::profile,
@@ -523,6 +523,25 @@ pub fn called_at(context: &mut Context, called: &Term, written: &Term) -> Result
     ))
 }
 
+/// `output`, what a call answers, past the run its function's type was read by. Where `written`, that type, is a recursion's call, what follows the parameters may be a call of the same recursion, handed what the run had in hand where a function showed: a state nobody wrote, which a solution, a goal or a report would keep as if someone had. So it is run on until it leaves the recursion.
+///
+/// One that comes to a function again stays the call it is, for the next call to be read so too, and so does one that waits.
+fn past_the_run(context: &mut Context, written: &Term, output: Term) -> Result<Term, Error> {
+    let called = |term: &Term| term.called().map(|called| called.name);
+    if context.called_member(written).is_none() || called(written) != called(&output) {
+        return Ok(output);
+    }
+    let run = run_out(context, &output).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(output.clone(), refusal)
+        })
+    })?;
+
+    Ok(run
+        .filter(|run| !matches!(&**run, Subterm::FuncType(_)))
+        .unwrap_or(output))
+}
+
 pub fn elaborate_apply(
     context: &mut Context,
     apply: &Apply<Lowered>,
@@ -706,6 +725,7 @@ pub fn elaborate_apply(
         index += 1;
     }
     let output = cursor.body().expect("a cursor past every entry");
+    let output = past_the_run(context, &written_type, output)?;
 
     // The output carries any parked argument's placeholder, which *blocks* rather than manufacturing a raw substitution's false mismatches — conversion waits on a placeholder, never solving one to what the expectation states in its argument's place — so this turnaround runs unbracketed, a mismatch propagates as genuine, and its pins wake parked checks through the ordinary retry machinery with every discharged obligation's solutions kept.
     let held = |context: &mut Context, call: &Term| match &mode {

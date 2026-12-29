@@ -269,3 +269,46 @@ fn a_runtime_format_string_is_refused_by_its_written_type() {
         "{refused}"
     );
 }
+
+/// The type of a call is worked out past the format it was read by: `Fmt/render("…")(key)` is a `Str`, and a constructor whose parameter it decides is handed that, with nothing left of the format, after one place or two.
+#[test]
+fn a_type_read_off_a_format_keeps_nothing_of_it() {
+    for (format, handed) in [
+        ("the key % is written twice", "(key)"),
+        ("the key % is written % times", "(key)(key)"),
+    ] {
+        let printed = core_elab(&format!(
+            r#"
+            use /std/{{Str, Nat, Result, Fmt, print}}
+
+            def f(key: Str) -> Result(Str, Nat) => Result/failure(Fmt/render("{format}"){handed});
+            print(match f("a") | success(_) => "" | failure(e) => e end)
+            "#
+        ));
+
+        assert!(printed.contains("/std/Fmt/render"), "{printed}");
+        assert!(!printed.contains("format_type_with"), "{format}");
+    }
+}
+
+/// It is worked out no further than the recursion that reads the format: a name handed to that recursion is the name the type keeps.
+#[test]
+fn a_type_read_off_a_recursion_keeps_the_name_it_was_handed() {
+    let printed = core_elab(
+        r#"
+        use /std/{Str, Nat, Result, print}
+
+        def Told: Type = Str;
+        induct Form: Type | done() | part(Form) end
+        def shaped(T: Type, form: Form) -> Type =>
+            match form | done() => T | part(rest) => (Str) -> shaped(T, rest) end;
+        def told(form: Form) -> shaped(Told, form) =>
+            match form | done() => "" | part(rest) => (_) => told(rest) end;
+        def f(key: Str) -> Result(Str, Nat) =>
+            Result/failure(told(Form/part(Form/part(Form/done())))(key)(key));
+        print(match f("a") | success(_) => "" | failure(e) => e end)
+        "#,
+    );
+
+    assert!(printed.contains("@/Told,"), "{printed}");
+}

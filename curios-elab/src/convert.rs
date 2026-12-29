@@ -29,8 +29,8 @@ mod split;
 use split::*;
 
 mod steps;
-pub use steps::unfolded_to;
 use steps::*;
+pub use steps::{run_out, unfolded_to};
 
 #[cfg(test)]
 pub mod test_support;
