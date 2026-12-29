@@ -48,6 +48,8 @@ pub struct Refusal {
     conjunct: Option<Box<Reported>>,
     /// Where that conjunct stands: the half refused of each conjunction it is nested in, the innermost first.
     halves: Vec<Half>,
+    /// Of an equation of two values proved member by member, the member the rest of the refusal is about: the first one not shown to be one in both.
+    member: Option<Box<UnshownMember>>,
     /// The decision the bound asks for, as the bound spells it, where it is one: what a guard that decides the bound writes.
     goal: Option<Box<Reported>>,
     /// What asking again with the facts of the arms as hypotheses came to ([`from_hypotheses`](super::from_hypotheses)), where that was asked of the bound, or of the conjunct of it the refusal is about, which its conjunction is then not asked for.
@@ -89,8 +91,8 @@ pub struct Unshown {
     pub standing: HashSet<Free>,
     /// The two decisions the claim equates, where each was being shown from the other.
     pub sides: Option<[Term; 2]>,
-    /// Whether it is a case of a half of the claim, which is what a guard then has to decide.
-    pub of_a_half: bool,
+    /// Whether it is of a half of the claim, or of a member of the two values it equates, which is what a guard then has to decide.
+    pub of_a_part: bool,
     /// The call the claim turns on there that was not opened, a call of its recursion having come to it.
     pub beyond: Option<Term>,
 }
@@ -108,6 +110,39 @@ pub struct Case {
     pub fails: bool,
     /// The call the claim turns on next, one a recursion came to.
     pub beyond: Option<Reported>,
+}
+
+/// The member two values are not shown to be one in, as a report names it.
+#[derive(Clone, Debug)]
+pub struct UnshownMember {
+    /// What it is called, each member it stands in ahead of it.
+    pub path: Vec<MemberName>,
+    /// That it is one in both.
+    pub equation: Reported,
+    /// The laws of the two values' own `==`, where it has none: they would prove the equation of the two through that comparison.
+    pub laws: Option<Reported>,
+}
+
+impl UnshownMember {
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        iter::once(&self.equation).chain(&self.laws)
+    }
+
+    /// [`UnshownMember::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        iter::once(&mut self.equation).chain(&mut self.laws)
+    }
+}
+
+/// What a member of a value is called.
+#[derive(Clone, Debug)]
+pub struct MemberName {
+    /// Whether it is a payload of a constructor, and otherwise a field.
+    pub is_payload: bool,
+    /// What reads it: its label, or the place a projection has.
+    pub name: Option<String>,
+    /// Its place among all the members, told where nothing reads it.
+    pub place: usize,
 }
 
 /// What a value taken apart is in a case.
@@ -564,13 +599,17 @@ impl Refusal {
     /// Be `first`, the refusal of the first case not shown of the claim this one is of, and say which it is by `unshown`: what was read and found is what was read and found there, and what the claim asks for, for whom and at what depth stays.
     pub(super) fn be_in(&mut self, first: Self, unshown: Unshown) {
         // Of a half refused as it stands, in no case, the search of the whole said as much, asked on more.
-        if unshown.apart.is_empty() && unshown.sides.is_none() && first.halves == self.halves {
+        if unshown.apart.is_empty()
+            && unshown.sides.is_none()
+            && first.member.is_none()
+            && first.halves == self.halves
+        {
             return;
         }
         let whole = mem::replace(self, first);
         self.whole = whole.in_values();
-        // The search of the whole stopped at the first half it did not prove, which its cases may have proved.
-        if !unshown.of_a_half {
+        // The search of the whole stopped at the first half or member it did not prove, which its cases may have proved.
+        if !unshown.of_a_part {
             self.goal = whole.goal;
         }
         self.flow = whole.flow;
@@ -582,6 +621,12 @@ impl Refusal {
             self.halves = whole.halves;
         }
         self.absurd = whole.absurd;
+        // Laws the member's own type is short of are told of it, and those of the whole rest on them.
+        if let (Some(member), Conclusion::Lawless(wanted)) = (&mut self.member, whole.conclusion)
+            && !matches!(self.conclusion, Conclusion::Lawless(_))
+        {
+            member.laws = Some(wanted);
+        }
         self.leave_noted(*whole.noted);
         self.unshown = Some(Box::new(unshown));
     }
@@ -769,6 +814,11 @@ impl Refusal {
         self.conjunct.as_deref()
     }
 
+    /// The member the two values it equates are not shown to be one in.
+    pub fn member(&self) -> Option<&UnshownMember> {
+        self.member.as_deref()
+    }
+
     /// The half refused of each conjunction the bound is, the outermost first.
     pub fn halves(&self) -> impl Iterator<Item = Half> + '_ {
         self.halves.iter().rev().copied()
@@ -812,6 +862,7 @@ impl Refusal {
             && self.unread.is_empty()
             && self.conclusion == Conclusion::Unsearched
             && self.conjunct.is_none()
+            && self.member.is_none()
             && !matches!(self.again, Some(Again::RanOut(_)))
             && self.stopped.is_none()
             && self.noted.unchecked.is_none()
@@ -905,6 +956,16 @@ impl Refusal {
         self
     }
 
+    /// This refusal, of `equation`, as the refusal of an equation of two values that are one where their members are: the member is the last of `path`, each it stands in ahead of it.
+    pub(super) fn of_member(mut self, path: Vec<MemberName>, equation: Term) -> Self {
+        self.member = Some(Box::new(UnshownMember {
+            path,
+            equation: equation.into(),
+            laws: None,
+        }));
+        self
+    }
+
     /// Every term the refusal spells, for the reader's spelling to cover.
     pub fn terms(&self) -> impl Iterator<Item = &Reported> {
         let values = match &self.conclusion {
@@ -932,6 +993,7 @@ impl Refusal {
             .chain(wanted)
             .chain(law)
             .chain(self.conjunct.as_deref())
+            .chain(self.member.iter().flat_map(|member| member.terms()))
             .chain(self.goal.as_deref())
             .chain(self.capped.division.iter().flat_map(|left| left.terms()))
             .chain(
@@ -957,6 +1019,7 @@ impl Refusal {
             calls,
             conclusion,
             conjunct,
+            member,
             goal,
             asks,
             capped,
@@ -987,6 +1050,7 @@ impl Refusal {
             .chain(wanted)
             .chain(law)
             .chain(conjunct.as_deref_mut())
+            .chain(member.iter_mut().flat_map(|member| member.terms_mut()))
             .chain(goal.as_deref_mut())
             .chain(capped.division.iter_mut().flat_map(|left| left.terms_mut()))
             .chain(
@@ -1019,11 +1083,12 @@ impl Refusal {
             }))
     }
 
-    /// [`Refusal::look`] in what `bound` asks for: the decision it is, or the conjunct of it not proved, where it is one of either.
+    /// [`Refusal::look`] in what `bound` asks for: the decision it is, or the conjunct or the member of it not proved, where it is one of these.
     pub(crate) fn look_in(&mut self, context: &mut Context, bound: &Term) {
         let asked = self
             .goal()
             .or(self.conjunct())
+            .or(self.member().map(|member| &member.equation))
             .map_or(bound, Reported::held)
             .clone();
 

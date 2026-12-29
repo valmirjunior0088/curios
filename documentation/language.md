@@ -1676,7 +1676,7 @@ pub def pick(n: Nat, q: Holds(n < 3)) -> Nat =>
     match n | 0 => 10 | 1 => 11 | 2 => 12 end;
 ```
 
-An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, the equation is refused and the refusal names the laws it wants. Two sides that are one, as written or as they reduce, ask for neither: `prove()` is a proof of `Eq()(f, f)` at a function type as at `Nat`. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as one of two texts that a field of a field states.
+An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, what `==` answers proves no equation, and a refusal names the laws that would make it. Two sides that are one, as written or as they reduce, ask for neither: `prove()` is a proof of `Eq()(f, f)` at a function type as at `Nat`. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as one of two texts that a field of a field states.
 
 An equation in scope is a fact as well, at any type and whichever way round it is written: what is claimed or known of one side is read of the other. From `e: Eq()(f(x), y)` and a proof of `P(y)`, `prove()` proves `P(f(x))`, and under `e: Eq()(o, Option/some(3))` a `match o` needs no `none()` arm. Such a claim is proved by `prove()`, or by a proof left out; `Eq/refl()` proves two sides that compute to one, and reads no fact. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
 
@@ -1706,6 +1706,23 @@ pub def corners(s: Shape) -> Nat =>
     match s | dot() => 0 | square(_) => 4 end;
 
 pub def few(s: Shape) -> Holds(corners(s) <= 4) =>
+    prove();
+```
+
+Two values of a structure or of a tuple type are one where their fields are, and two built by one constructor where its payloads are. So `prove()` shows such an equation member by member, asking nothing of a proof among them, and a refusal names the member that is not shown. A member whose type names another that differs has a type of its own in each value, and no equation is between the two: such a claim is proved by `Eq/cong` over what differs, and so is one of a structure whose fields its author keeps private.
+
+```crs
+use /std/{Nat, Eq, prove}
+
+pub struct Span: pub Type {
+    start: Nat,
+    length: Nat,
+}
+
+pub def moved_back(
+    s: Span,
+    k: Nat,
+) -> Eq()(Span { start = s.start + k - k, length = s.length }, s) =>
     prove();
 ```
 

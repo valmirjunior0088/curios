@@ -150,14 +150,19 @@ struct Site<'a> {
 
 impl Site<'_> {
     fn at(&self, term: Lowered) -> Lowered {
-        match &self.extent {
-            Some(extent) => term.with_extent(*extent),
-            None => term,
-        }
+        reported_at(self.extent, term)
     }
 
     fn refuse(&self, reason: Underivable) -> Error {
         Error::underivable(*self.concept, self.key.clone(), reason).at_opt(self.extent)
+    }
+}
+
+/// `term`, reported at `extent` where it has one.
+fn reported_at(extent: Option<Extent>, term: Lowered) -> Lowered {
+    match extent {
+        Some(extent) => term.with_extent(extent),
+        None => term,
     }
 }
 
@@ -969,7 +974,7 @@ fn positioned(
         )
     };
     let equality = context.syntax().equality;
-    let equal = |this: Lowered, that: Lowered| equation(site, equality, [this, that]);
+    let equal = |this: Lowered, that: Lowered| equation(site.extent, equality, [this, that]);
     let [i, j, s, u, p, q] = [(); 6].map(|()| context.fresh(None));
     let positions = || [&i, &j].map(Lowered::free_var);
 
@@ -993,7 +998,7 @@ fn positioned(
     ));
     let proof = matched(
         context,
-        site,
+        site.extent,
         [&p, &q].map(Lowered::free_var).to_vec(),
         answered,
     );
@@ -1070,7 +1075,12 @@ fn paired(
             }
             let apart = constructor_of(family, other, other_signature);
             let payloads = apart.binders(context);
-            facing.push(arm(&apart, other, &payloads, reflexive(context, site)));
+            facing.push(arm(
+                &apart,
+                other,
+                &payloads,
+                reflexive(context, site.extent),
+            ));
         }
         let inner = site.at(Lowered::induct_match_marked(
             *family.0,
@@ -1650,7 +1660,7 @@ fn equal_where_eql(
                 (name, decl, params.as_slice()),
                 [&left, &right],
                 equal,
-            )?
+            )
         }
     };
 
@@ -1706,43 +1716,29 @@ fn equated(
 
     Ok(matched_all(
         context,
-        site,
+        site.extent,
         Vec::new(),
         (values.map(Lowered::free_var), compared.reads),
         equal,
     ))
 }
 
-/// That two values of a structure are one from an equation for each of its fields: [`matched_all`] over a parameter for every field of either value, a proof's among them, given that value's own projections.
-///
-/// **So each match solves a variable, as one of a constructor's does.** An equation between two projections holds two terms that are no variables, so an arm keeps it, and every arm inside enters it again beside its own: the laws of a structure would cost a power of its fields that the laws of a constructor of as many payloads do not.
+/// That two values of a structure are one from an equation for each of its fields: [`matched_over_members`], each field of either value given that value's own projection.
 fn matched_over_fields(
     context: &mut Context,
     site: &Site<'_>,
     (name, decl, params): (&Global, &StructDecl, &[Term]),
     values: [&Free; 2],
-    equal: Equations,
-) -> Result<Lowered, Error> {
-    let telescope = decl.fields_at(params);
-    let mut given = Vec::with_capacity(2 * telescope.len());
-    let mut opened = |context: &mut Context, value: &Free| {
-        let binders = telescope
-            .hints()
-            .into_iter()
-            .map(|hint| context.fresh(hint))
-            .collect::<Vec<_>>();
-        let fields = binders.iter().map(Term::free_var).collect::<Vec<_>>();
-        telescope.clone().walk(&fields, |index, _, type_| {
-            let read = Lowered::proj_struct(Lowered::free_var(value), *name, index);
-            given.push((binders[index], embed(type_), read));
-            Ok::<(), Error>(())
-        })?;
-
-        Ok::<_, Error>(binders)
-    };
-    let left = opened(context, values[0])?;
-    let right = opened(context, values[1])?;
-
+    Equations { bound, equations }: Equations,
+) -> Lowered {
+    let fields = decl.fields_at(params);
+    let pairs = (0..fields.len())
+        .map(|index| {
+            Pair::Two(
+                values.map(|value| Lowered::proj_struct(Lowered::free_var(value), *name, index)),
+            )
+        })
+        .collect();
     let built = |fields: &[Free]| {
         Lowered::struct_(
             *name,
@@ -1750,15 +1746,88 @@ fn matched_over_fields(
             fields.iter().map(Lowered::free_var),
         )
     };
+
+    let proof = matched_over_members(context, site.extent, &fields, &built, pairs, equations);
+
+    bound_around(context, bound, proof)
+}
+
+/// A field or a payload of two values of one shape, as either value has it.
+pub enum Pair {
+    /// One in both.
+    One(Lowered),
+    /// Each value's own.
+    Two([Lowered; 2]),
+}
+
+/// That two values of one shape are one from an equation for some of their members: `matched_all` over a parameter for every member of either value, a proof's among them, and one parameter for a member that is one in both, each given what `pairs` holds of it. `members` types each member over those ahead of it, `built` is the value its members build, and `equations` holds the place of each member that one is given of beside its proof, in the members' order.
+///
+/// A member that is two and that no equation is given of is a proof, two proofs of one proposition being one.
+///
+/// **So each match solves a variable, as one of a constructor's does.** An equation between two projections holds two terms that are no variables, so an arm keeps it, and every arm inside enters it again beside its own: the laws of a structure would cost a power of its fields that the laws of a constructor of as many payloads do not.
+pub fn matched_over_members(
+    context: &mut Context,
+    extent: Option<Extent>,
+    members: &Telescope<()>,
+    built: &dyn Fn(&[Free]) -> Lowered,
+    pairs: Vec<Pair>,
+    equations: Vec<(usize, Lowered)>,
+) -> Lowered {
+    let (firsts, seconds): (Vec<_>, Vec<_>) = pairs
+        .into_iter()
+        .map(|pair| match pair {
+            Pair::One(both) => (both, None),
+            Pair::Two([first, second]) => (first, Some(second)),
+        })
+        .unzip();
+    let left = members
+        .hints()
+        .into_iter()
+        .map(|hint| context.fresh(hint))
+        .collect::<Vec<_>>();
+    let right = members
+        .hints()
+        .into_iter()
+        .zip(&seconds)
+        .zip(&left)
+        .map(|((hint, own), shared)| match own {
+            Some(_) => context.fresh(hint),
+            None => *shared,
+        })
+        .collect::<Vec<_>>();
+    let parameter = |names: &[Free], index: usize, value: Lowered| {
+        let type_ = members
+            .nth(index, |before| Term::free_var(&names[before]))
+            .expect("a shape types each of its members");
+
+        (names[index], embed(&type_), value)
+    };
+    let mut given = Vec::with_capacity(2 * left.len());
+    for (index, value) in firsts.into_iter().enumerate() {
+        given.push(parameter(&left, index, value));
+    }
+    for (index, value) in seconds.into_iter().enumerate() {
+        given.extend(value.map(|value| parameter(&right, index, value)));
+    }
+
+    let whole = [built(&left), built(&right)];
     let reads = |position: usize| {
         (
             Lowered::free_var(&left[position]),
             Lowered::free_var(&right[position]),
         )
     };
-    let whole = [built(&left), built(&right)];
 
-    Ok(matched_all(context, site, given, (whole, &reads), equal))
+    matched_all(
+        context,
+        extent,
+        given,
+        (whole, &reads),
+        Equations {
+            bound: Vec::new(),
+            equations,
+        },
+    )
 }
 
 /// That the two of `values` are one from an equation for each part, in the parts' order, under the proofs `bound` binds: a function of `given`, each a parameter beside its type and what it is given, and of the equations, each matched in turn ([`matched`]) and closed by reflexivity, applied to what each is given and to the proof of each. `reads` is the two terms an equation is between, by its part's position, which with `values` may name the parameters of `given`.
@@ -1768,13 +1837,13 @@ fn matched_over_fields(
 /// **An equation is stated ahead of every match**, so its two sides stand at one type with no part solved, which [`comparable`] holds each part to.
 fn matched_all(
     context: &mut Context,
-    site: &Site<'_>,
+    extent: Option<Extent>,
     given: Vec<(Free, Lowered, Lowered)>,
     (values, reads): ([Lowered; 2], &dyn Fn(usize) -> (Lowered, Lowered)),
     Equations { bound, equations }: Equations,
 ) -> Lowered {
     let equality = context.syntax().equality;
-    let closing = reflexive(context, site);
+    let closing = reflexive(context, extent);
     if equations.is_empty() {
         return bound_around(context, bound, closing);
     }
@@ -1789,20 +1858,23 @@ fn matched_all(
     for (position, proof) in equations {
         let parameter = context.fresh(None);
         named.push(Lowered::free_var(&parameter));
-        parameters.push((parameter, equation(site, equality, reads(position).into())));
+        parameters.push((
+            parameter,
+            equation(extent, equality, reads(position).into()),
+        ));
         arguments.push(proof);
     }
-    let proof = matched(context, site, named, closing);
-    let one = equation(site, equality, values);
+    let proof = matched(context, extent, named, closing);
+    let one = equation(extent, equality, values);
     let function = Lowered::func(parameters, Lowered::ascribed(proof, one));
-    let applied = site.at(Lowered::apply(function, arguments));
+    let applied = reported_at(extent, Lowered::apply(function, arguments));
 
     bound_around(context, bound, applied)
 }
 
 /// `Eq()(this, that)`, the type its sides stand at left to inference.
-fn equation(site: &Site<'_>, equality: EqualitySyntax, sides: [Lowered; 2]) -> Lowered {
-    site.at(Lowered::apply(syn_call(equality.family, []), sides))
+pub fn equation(extent: Option<Extent>, equality: EqualitySyntax, sides: [Lowered; 2]) -> Lowered {
+    reported_at(extent, Lowered::apply(syn_call(equality.family, []), sides))
 }
 
 /// Each part's equation, in the parts' order, beside the proofs bound on the way to them.
@@ -1895,7 +1967,7 @@ fn bound_around(context: &mut Context, bound: Vec<(Free, Lowered)>, body: Lowere
 /// **Each equation is matched to `refl()` in turn, and `closing` closes.** Matching a part's equation solves the second side's part to the first's, and once every part is solved the two sides are one term, which `closing` is checked at. A proof part needs no equation: two proofs of one proposition are one.
 fn matched(
     context: &mut Context,
-    site: &Site<'_>,
+    extent: Option<Extent>,
     equations: Vec<Lowered>,
     closing: Lowered,
 ) -> Lowered {
@@ -1904,25 +1976,28 @@ fn matched(
     for equation in equations.into_iter().rev() {
         // The constructor's one payload is hidden, the value both sides are.
         let payload = context.fresh(None);
-        proof = site.at(Lowered::induct_match_marked(
-            Global::Authored(context.syntax().equality.family.authored()),
-            equation,
-            goal(context),
-            [(
-                Atom::from(same.authored().label()),
-                vec![(Plicity::Implicit, payload)],
-                proof,
-            )],
-            None,
-        ));
+        proof = reported_at(
+            extent,
+            Lowered::induct_match_marked(
+                Global::Authored(context.syntax().equality.family.authored()),
+                equation,
+                goal(context),
+                [(
+                    Atom::from(same.authored().label()),
+                    vec![(Plicity::Implicit, payload)],
+                    proof,
+                )],
+                None,
+            ),
+        );
     }
 
     proof
 }
 
 /// `Eq/refl()`: what a proof that two values are one closes on, once every part's equation is matched.
-fn reflexive(context: &Context, site: &Site<'_>) -> Lowered {
-    site.at(syn_call(context.syntax().equality.refl, []))
+fn reflexive(context: &Context, extent: Option<Extent>) -> Lowered {
+    reported_at(extent, syn_call(context.syntax().equality.refl, []))
 }
 
 /// `refl`: that a value is `eql` to itself, as a function of the value. An inductive is matched once, an arm a constructor; a struct reads its projections.
@@ -2116,7 +2191,7 @@ fn ord_lawful_body(
 
 /// The proof that `<` or `<=` is what `ord` answers, over the two values the law takes: a derived `Cmp` reads `lt` and `le` off `ord` through `is_lt` and `is_le`, so each side of the law is one term.
 fn agreed(context: &mut Context, site: &Site<'_>) -> Lowered {
-    let same = reflexive(context, site);
+    let same = reflexive(context, site.extent);
     ignoring(context, 2, same)
 }
 
@@ -2255,7 +2330,7 @@ impl<'c> Pieces<'c> {
     ) -> Result<Lowered, Error> {
         let count = self.values.len();
         if count == 0 {
-            return Ok(reflexive(context, site));
+            return Ok(reflexive(context, site.extent));
         }
 
         let encoded = |context: &mut Context, index: usize| -> Result<[Lowered; 2], Error> {
@@ -2321,7 +2396,7 @@ impl<'c> Pieces<'c> {
         let laws = self.row.laws;
         let count = self.values.len();
         if count == 0 {
-            return Ok(reflexive(context, site));
+            return Ok(reflexive(context, site.extent));
         }
 
         let own = |context: &mut Context, index: usize| {
@@ -2711,7 +2786,7 @@ fn flipped_with_operands(
                     ([&left, &right], &[&tie]),
                     &mut |context, pieces, sides| pieces.flipped(context, site, sides),
                 )?,
-                false => reflexive(context, site),
+                false => reflexive(context, site.extent),
             };
             let tied = Lowered::func([(tie, Lowered::hole(context.mint_metavar()))], payloads);
             site.at(syn_call(row.laws.by_tag_flips, [tied]))
@@ -2815,7 +2890,7 @@ fn equal_where_tied(
                 (name, decl, params.as_slice()),
                 [&left, &right],
                 equal,
-            )?
+            )
         }
         Subject::Induct { name, decl, params } => {
             let family = (name, decl, params.as_slice());
@@ -2840,7 +2915,7 @@ fn equal_where_tied(
 
                     Ok(matched_all(
                         context,
-                        site,
+                        site.extent,
                         Vec::new(),
                         (values, &reads),
                         equal,

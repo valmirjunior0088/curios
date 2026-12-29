@@ -129,7 +129,7 @@ fn a_law_nothing_proves_is_shown_with_its_methods_applied() {
         }
         struct Most: Type { Nat }
         satisfy Merge(Most) {
-            merge(a, b) => Most { Nat/max(a.0, b.0) },
+            merge(a, b) => Most { Nat/gcd(a.0, b.0) },
             assoc(a, b, c) => prove(),
         }
         /std/print("")
@@ -138,7 +138,7 @@ fn a_law_nothing_proves_is_shown_with_its_methods_applied() {
 
     assert!(
         message.contains(
-            "nothing discharged `Eq(@Most)(Most { Nat/max(Nat/max(a.0, b.0), c.0) }, Most { Nat/max(a.0, Nat/max(b.0, c.0)) })`"
+            "nothing discharged `Eq(@Most)(Most { Nat/gcd(Nat/gcd(a.0, b.0), c.0) }, Most { Nat/gcd(a.0, Nat/gcd(b.0, c.0)) })`"
         ),
         "{message}"
     );

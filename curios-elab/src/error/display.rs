@@ -14,7 +14,7 @@ use {
     },
     crate::{
         Again, Answer, Case, Conclusion, Held, OpenedBy, Origin, Refusal, RuledOut, Stands,
-        Stopped, Valued,
+        Stopped, UnshownMember, Valued,
     },
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
@@ -541,6 +541,10 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     if refusal.is_silent() {
         return;
     }
+    // Two values are shown to be one member by member, and what follows is about the member not shown.
+    if let Some(member) = refusal.member() {
+        member_said(said, member, spelling);
+    }
     // A conjunction is proved conjunct by conjunct, and what follows is about the one not proved.
     if let Some(conjunct) = refusal.conjunct() {
         said.stating(format_args!(
@@ -662,9 +666,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("hand the call to a function, and test its parameter there");
         }
         Conclusion::Lawless(wanted) => {
-            said.stating("`==` proves an equation only by its laws");
-            said.stating("no witness of those laws resolves here");
-            said.stating(format_args!("wanted: `{}`", wanted.spelled(spelling)));
+            lawless_said(said, wanted, spelling);
         }
         Conclusion::Equal(equal) => {
             let [this, that] = equal.calls.each_ref().map(|call| call.spelled(spelling));
@@ -749,6 +751,43 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     if let Some(stopped) = refusal.stopped() {
         stopped_stated(said, stopped, spelling);
     }
+}
+
+/// What a report says of an equation at a type whose `==` has no laws, `wanted` being the laws.
+fn lawless_said(said: &mut Said, wanted: &Reported, spelling: &Rc<Spelling>) {
+    said.stating("`==` proves an equation only by its laws");
+    said.stating("no witness of those laws resolves here");
+    said.stating(format_args!("wanted: `{}`", wanted.spelled(spelling)));
+}
+
+/// What a report says of the member two values are not shown to be one in: that the two are one where their members are, which member it is, each it stands in ahead of it, and the equation not proved. The laws that would prove the whole are told first, where the type's `==` has none.
+fn member_said(said: &mut Said, member: &UnshownMember, spelling: &Rc<Spelling>) {
+    if let Some(wanted) = &member.laws {
+        lawless_said(said, wanted, spelling);
+    }
+    for (depth, called) in member.path.iter().enumerate() {
+        let noun = match called.is_payload {
+            true => "payload",
+            false => "field",
+        };
+        let whose = match depth {
+            0 => "the",
+            _ => "its",
+        };
+        if depth == 0 {
+            said.stating(format_args!(
+                "the two are equal where their {noun}s are, and one is not shown so"
+            ));
+        }
+        said.stating(match &called.name {
+            Some(name) => format!("{whose} {noun}: {}", Code(name)),
+            None => format!("{whose} {noun}: the {}", ordinal(called.place)),
+        });
+    }
+    said.stating(format_args!(
+        "not proved: `{}`",
+        member.equation.spelled(spelling)
+    ));
 }
 
 /// What a report says of the case a claim is not shown in: the case, by each value it was taken apart at, what the claim asks for there, and, where it turns next on a call that a recursion came to, that it is not opened.
@@ -3071,16 +3110,20 @@ impl Displayed<'_> {
                 if let Some(refusal) = refusal {
                     refused(f, refusal, spelling);
                 }
-                // A bound the search read facts for, or found values breaking, is one a guard can decide, so the way out named first is that guard, written as the decision the bound asks for where it is one. One it read nothing in, or decided nothing of, has the written proof alone.
+                // A bound the search read facts for, or found values breaking, is one a guard can decide, so the way out named first is that guard, written as the decision the bound asks for where it is one. One it read nothing in, or decided nothing of, has the written proof alone, and so has a member of two values that nothing decides.
                 let searched = refusal.as_ref().is_some_and(|refusal| {
-                    !refusal.considered().is_empty()
+                    let read = !refusal.considered().is_empty()
                         || matches!(refusal.conclusion(), Conclusion::Counterexample(values) if !values.is_empty())
                         || matches!(
                             refusal.conclusion(),
                             Conclusion::Unvalued | Conclusion::OutOfCases(_)
                         )
                         || refusal.case().is_some()
-                        || refusal.cases_ran_out().is_some()
+                        || refusal.cases_ran_out().is_some();
+
+                    let in_part = refusal.member().is_some() || refusal.case().is_some();
+
+                    read && (!in_part || refusal.goal().is_some())
                 });
                 let decision = refusal
                     .as_ref()

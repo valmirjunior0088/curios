@@ -173,6 +173,259 @@ fn two_decisions_are_one_where_each_shows_the_other() {
     refused("def f(a: Bool, b: Bool) -> Eq()(a && b, a || b) => prove();");
 }
 
+/// Shapes to equate two values of, each for what one of its members is: a number, a number beside a proof of it, a function, a run as long as the member ahead of it says, a value of the type the member ahead of it decides, a truth value beside a structure, a field with no name, and payloads with names and with none.
+const SHAPES: &str = r#"
+struct Span: pub Type { start: Nat, length: Nat }
+struct Low: pub Type { n: Nat, @low: Holds(n <= 5) }
+struct Rule: pub Type { run: (Nat) -> Nat, most: Nat }
+struct Row: pub Type { width: Nat, cells: List/Sized(Nat, width) }
+def Kept(kind: Nat) -> Type => match kind | 0 => Bool | _ + 1 => Nat end;
+struct Cell: pub Type { kind: Nat, value: Kept(kind) }
+struct Mark: pub Type { on: Bool, span: Span }
+struct Most: pub Type { Nat }
+induct Pick: pub Type | none() | both(l: Nat, r: Nat) | bare(Nat, Nat) end
+"#;
+
+/// Two values of a structure or of a tuple type are one where their fields are, and two built by one constructor where its payloads are, each member shown as a claim of its own, by cases where it takes them, and a proof among them not asked for. A neighbour one member of which differs is refused by the name that reads the member, each it stands in ahead of it.
+#[test]
+fn two_values_are_one_where_their_members_are() {
+    for (holds, fails, said) in [
+        (
+            "(s: Span, k: Nat) -> Eq()(Span { start = s.start + k - k, length = s.length }, s)",
+            "(s: Span, k: Nat) -> Eq()(Span { start = s.start + k, length = s.length }, s)",
+            &[
+                "the field: `start`",
+                "guard the call with `s.start + k == s.start`",
+            ][..],
+        ),
+        (
+            "(a: Span, b: Span, h: Holds(a.start == b.start), k: Holds(a.length == b.length)) -> Eq()(a, b)",
+            "(a: Span, b: Span, h: Holds(a.start == b.start), k: Holds(a.length <= b.length)) -> Eq()(a, b)",
+            &["the field: `length`"],
+        ),
+        (
+            "(a: Low, b: Low, h: Holds(a.n == b.n)) -> Eq()(a, b)",
+            "(a: Low, b: Low, h: Holds(a.n <= b.n)) -> Eq()(a, b)",
+            &["the field: `n`"],
+        ),
+        (
+            "(r: Rule, k: Nat) -> Eq()(Rule { run = r.run, most = Nat/max(r.most, k) }, Rule { run = r.run, most = Nat/max(k, r.most) })",
+            "(r: Rule, k: Nat) -> Eq()(Rule { run = r.run, most = Nat/max(r.most, k) }, r)",
+            &["the field: `most`"],
+        ),
+        (
+            "(w: Nat, x: List/Sized(Nat, w), y: List/Sized(Nat, w), h: Eq()(x, y)) -> Eq()(Row { width = w, cells = x }, Row { width = w, cells = y })",
+            "(w: Nat, x: List/Sized(Nat, w), y: List/Sized(Nat, w)) -> Eq()(Row { width = w, cells = x }, Row { width = w, cells = y })",
+            &["the field: `cells`"],
+        ),
+        (
+            "(k: Nat, x: Nat, y: Nat, h: Holds(x == y)) -> Eq()(Cell { kind = k + 1, value = x }, Cell { kind = k + 1, value = y })",
+            "(k: Nat, x: Nat, y: Nat) -> Eq()(Cell { kind = k + 1, value = x }, Cell { kind = k + 1, value = y })",
+            &["the field: `value`"],
+        ),
+        (
+            "(a: Mark, b: Mark, h: Holds(a.on == b.on), k: Eq()(a.span, b.span)) -> Eq()(a, b)",
+            "(a: Mark, b: Mark, h: Holds(a.on == b.on), k: Holds(a.span.start == b.span.start)) -> Eq()(a, b)",
+            &["the field: `span`", "its field: `length`"],
+        ),
+        (
+            "(s: Shape, t: Span) -> Eq()(Mark { on = flat(s) || corners(s) == 4, span = t }, Mark { on = true, span = t })",
+            "(s: Shape, t: Span) -> Eq()(Mark { on = flat(s) || corners(s) == 3, span = t }, Mark { on = true, span = t })",
+            &[
+                "the field: `on`",
+                "it is not shown where `s` is `Shape/square(_)`",
+                "guard the call with `flat(s) || corners(s) == 3`\n",
+            ],
+        ),
+        (
+            "(s: Shape, t: Nat) -> Eq()(Span { start = Nat/min(corners(s), 4), length = t }, Span { start = corners(s), length = t })",
+            "(s: Shape, t: Nat) -> Eq()(Span { start = Nat/min(corners(s), 3), length = t }, Span { start = corners(s), length = t })",
+            &[
+                "the field: `start`",
+                "it is not shown where `s` is `Shape/square(_)`",
+                "guard the call with `Nat/min(corners(s), 3) == corners(s)`\n",
+            ],
+        ),
+        (
+            "(a: Most, b: Most, c: Most) -> Eq()(Most { Nat/max(Nat/max(a.0, b.0), c.0) }, Most { Nat/max(a.0, Nat/max(b.0, c.0)) })",
+            "(a: Most, b: Most, c: Most) -> Eq()(Most { Nat/max(Nat/max(a.0, b.0), c.0) }, Most { Nat/max(a.0, b.0) })",
+            &["the field: `0`"],
+        ),
+        (
+            "(f: (Nat) -> Nat, a: Nat, b: Nat) -> Eq()((f, Nat/max(a, b)), (f, Nat/max(b, a)))",
+            "(f: (Nat) -> Nat, a: Nat, b: Nat) -> Eq()((f, Nat/max(a, b)), (f, a))",
+            &["the field: `1`"],
+        ),
+        (
+            "(a: Nat, b: Nat, c: Nat) -> Eq()(Pick/both(Nat/max(a, b), c), Pick/both(Nat/max(b, a), c))",
+            "(a: Nat, b: Nat, c: Nat) -> Eq()(Pick/both(Nat/max(a, b), c), Pick/both(a, c))",
+            &["the payload: `l`"],
+        ),
+        (
+            "(a: Nat, b: Nat, c: Nat) -> Eq()(Pick/bare(c, Nat/max(a, b)), Pick/bare(c, Nat/max(b, a)))",
+            "(a: Nat, b: Nat, c: Nat) -> Eq()(Pick/bare(c, Nat/max(a, b)), Pick/bare(c, a))",
+            &["the payload: the 2nd"],
+        ),
+    ] {
+        let claim = |claimed: &str| fill!("${SHAPES} def f${claimed} => prove();", SHAPES, claimed);
+
+        proved(&claim(holds));
+        let refusal = refused(&claim(fails));
+        for said in ["the two are equal where their ", "not proved: `Eq("]
+            .iter()
+            .chain(said)
+        {
+            assert!(refusal.contains(said), "`{said}`: {refusal}");
+        }
+    }
+}
+
+/// Nothing compares two functions, so of a member that is one no guard is advised, in a case or in none, and what is left is to write the proof.
+#[test]
+fn a_member_nothing_compares_is_advised_no_guard() {
+    let claim = |run: &str| {
+        fill!(
+            "${SHAPES} def either(s: Shape, f: (Nat) -> Nat, g: (Nat) -> Nat) -> (Nat) -> Nat => match s | square(_) => f | _ => g end; def f(s: Shape, q: Rule, r: Rule) -> Eq()(Rule { run = ${run}, most = r.most }, r) => prove();",
+            SHAPES,
+            run
+        )
+    };
+
+    proved(&claim("either(s, r.run, r.run)"));
+    for (run, said) in [
+        ("q.run", "not proved: `Eq("),
+        (
+            "either(s, q.run, r.run)",
+            "it is not shown where `s` is `Shape/square(_)`\n",
+        ),
+    ] {
+        let refusal = refused(&claim(run));
+        for said in [
+            "the field: `run`\n",
+            said,
+            "│  write a proof in place of the call",
+        ] {
+            assert!(refusal.contains(said), "`{said}`: {refusal}");
+        }
+        assert!(!refusal.contains("guard"), "{refusal}");
+    }
+}
+
+/// Nor is one advised of a claim that is itself an equation of two functions, in a case of it.
+#[test]
+fn a_claim_nothing_compares_is_advised_no_guard() {
+    let claim = |other: &str| {
+        fill!(
+            "${SHAPES} def either(s: Shape, f: (Nat) -> Nat, g: (Nat) -> Nat) -> (Nat) -> Nat => match s | square(_) => f | _ => g end; def f(s: Shape, f: (Nat) -> Nat, g: (Nat) -> Nat) -> Eq()(either(s, ${other}, g), g) => prove();",
+            SHAPES,
+            other
+        )
+    };
+
+    proved(&claim("g"));
+    let refusal = refused(&claim("f"));
+    for said in [
+        "it is not shown where `s` is `Shape/square(_)`\n",
+        "│  write a proof in place of the call",
+    ] {
+        assert!(refusal.contains(said), "`{said}`: {refusal}");
+    }
+    assert!(!refusal.contains("guard"), "{refusal}");
+}
+
+/// Where neither the two values nor the member not shown are of a type whose `==` has laws, the laws wanted are the member's, which those of the whole rest on, and are told once.
+#[test]
+fn the_laws_wanted_are_those_of_the_member_not_shown() {
+    let claim = |laws: &str| {
+        fill!(
+            r#"
+            use /std/ops/{Eql}
+            induct Inner: pub Type | inner(Nat) end
+            satisfy Eql(Inner) { .. }
+            ${laws}
+            struct Outer: pub Type { held: Inner, count: Nat }
+            satisfy Eql(Outer) { .. }
+            def f(a: Inner, b: Inner, n: Nat) -> Eq()(Outer { held = a, count = n }, Outer { held = b, count = n }) => prove();
+            "#,
+            laws
+        )
+    };
+
+    let refusal = refused(&claim(""));
+    assert_eq!(
+        refusal
+            .matches("`==` proves an equation only by its laws")
+            .count(),
+        1,
+        "{refusal}"
+    );
+    assert!(refusal.contains("Lawful(Inner)`"), "{refusal}");
+    assert!(!refusal.contains("Lawful(Outer)`"), "{refusal}");
+}
+
+/// A truth value among the members is shown from the other side and the member after it is not, so a refusal of that one says nothing of the two decisions ahead of it.
+#[test]
+fn a_member_refused_after_a_truth_value_is_told_alone() {
+    let claim = |second: &str| {
+        fill!(
+            "${SHAPES} def f(a: Bool, b: Bool, s: Span, t: Span) -> Eq()(Mark { on = a && b, span = s }, Mark { on = b && a, span = ${second} }) => prove();",
+            SHAPES,
+            second
+        )
+    };
+
+    proved(&claim("s"));
+    let refusal = refused(&claim("t"));
+    assert!(
+        refusal.contains("the field: `span`") && !refusal.contains("it is not shown that"),
+        "{refusal}"
+    );
+}
+
+/// Two members at two types have no equation between them, and two constructors build no one value, so such a claim is refused with no member named.
+#[test]
+fn two_values_with_no_equation_between_their_members_are_refused_whole() {
+    for claimed in [
+        "(a: Row, b: Row, h: Holds(a.width == b.width)) -> Eq()(a, b)",
+        "(a: Nat, b: Nat, x: Nat, y: Nat) -> Eq()(Cell { kind = Nat/max(a, b) + 1, value = x }, Cell { kind = Nat/max(b, a) + 1, value = y })",
+        "(a: Nat) -> Eq()(Pick/none(), Pick/both(a, a))",
+        "(a: Pick, b: Pick) -> Eq()(a, b)",
+    ] {
+        let refusal = refused(&fill!(
+            "${SHAPES} def f${claimed} => prove();",
+            SHAPES,
+            claimed
+        ));
+        assert!(
+            !refusal.contains("the two are equal where their"),
+            "`{claimed}`: {refusal}"
+        );
+    }
+}
+
+/// A value a match answers is matched on once, around the whole: asked of each of its twenty-two fields, this claim would open sixty-six cases.
+#[test]
+fn a_value_that_waits_on_a_match_is_matched_on_once() {
+    let fields = |of: &str| {
+        (0..22)
+            .map(|at| fill!("f${at}${of}", at, of))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let claim = |equated: &str| {
+        fill!(
+            "struct Wide: pub Type { ${typed} } def wide(b: Bool, n: Nat) -> Wide => match b | true => Wide { ${built} } | false => Wide { ${built} } end; def f(b: Bool, n: Nat) -> Eq()(wide(b, n), Wide { ${equated} }) => prove();",
+            typed = fields(": Nat"),
+            built = fields(" = n"),
+            equated
+        )
+    };
+
+    proved(&claim(&fields(" = n")));
+    let refusal = refused(&claim(&fields(" = n + 1")));
+    assert!(!refusal.contains("ran out of its bound"), "{refusal}");
+}
+
 /// A recursion's call is opened where the claim names it, never where a call of it came to it, and no recursion is written: a claim that holds of `k + 1` because it holds of `k` is refused, and is proved by the function its author writes.
 #[test]
 fn a_claim_that_needs_a_recursion_is_its_authors_to_write() {
@@ -344,6 +597,36 @@ fn a_claim_of_too_many_cases_is_told_so() {
         refusal.contains("the search for a proof ran out of its bound of 64 cases")
             && !refusal.contains("it is not shown where")
             && !refusal.contains("fails at"),
+        "{refusal}"
+    );
+}
+
+/// Two values of a structure are not shown to be one by fields their author may not read: the claim is refused outside the module that holds them, with no field named, and proved within it.
+#[test]
+fn two_values_are_told_apart_by_no_field_their_author_may_not_read() {
+    let source = |[inside, outside]: [&str; 2]| {
+        r#"
+        use /std/{Nat, Eq, prove}
+        use /std/Bool/{Holds}
+        mod Box {
+            use /std/{Nat, Eq, prove}
+            use /std/Bool/{Holds}
+            pub struct Box: Type { held: Nat }
+            pub def level(b: Box) -> Nat => b.held;
+            INSIDE
+        }
+        OUTSIDE
+        /std/print("")
+        "#
+        .replace("INSIDE", inside)
+        .replace("OUTSIDE", outside)
+    };
+    let claim = "def f(a: /Box/Box, b: /Box/Box, h: Holds(/Box/level(a) == /Box/level(b))) -> Eq()(a, b) => prove();";
+
+    typecheck(&source([claim, ""])).unwrap_or_else(|refusal| panic!("{refusal}"));
+    let refusal = error(&source(["", claim]));
+    assert!(
+        refusal.contains("undischarged bound") && !refusal.contains("the field: "),
         "{refusal}"
     );
 }

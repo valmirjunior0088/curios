@@ -1,4 +1,4 @@
-//! A claim proved by cases: the match its author would write on the value the claim is stopped at, the claim asked again in each arm, and, for an equation of two decisions, each shown where the other holds.
+//! A claim proved by cases: the match its author would write on the value the claim is stopped at, the claim asked again in each arm, and, for an equation, each of two decisions shown where the other holds, and two values shown to be one member by member.
 //!
 //! **It only writes what a reader would.** A claim about `corners(s)`, whose body matches on `s`, computes no further until `s` is known, and every arm of the match that says so needs its proof. The author could only comply, so the match is written here, `match s | dot() => prove() | square(_) => prove() end`, and elaborated as one of theirs is ([`asked`]): both checkers recheck it, and a match its author could not write there, on a field that is private to them, is refused as theirs would be.
 //!
@@ -6,23 +6,26 @@
 //!
 //! **A conjunction is proved half by half** ([`by_each_half`]), each half a claim of its own: a record's four checks of three cases each open twelve, where a match around the next for each would open a hundred and twenty. The second half is asked where the first holds, if it needs it.
 //!
+//! **Two values are one where their members are** ([`by_each_member`]): two of a structure or of a tuple type, each the value its fields build, and two built by one constructor. Each member whose two sides are not one already is a claim of its own. It is asked after the matches: a value that waits on a match is built of nothing yet, and its author writes that match once around the whole, where each field would write it again.
+//!
 //! **It is asked last, and of the claim alone.** What the facts prove they prove without it, and none of the smaller bounds the search asks itself on the way is taken apart, each being asked for the claim's sake ([`Context::is_searching`]).
 //!
 //! **It ends.** A case that is not shown ends the match around it, and with it the asking: the claim fails there, or needs what is never written here. The claim's refusal is that case's own, which names the case ([`Unshown`]). A recursion's call is opened where the claim itself names it, and never where a call of the same recursion came to it ([`Waits`]), so nothing follows a recursion down its argument: `double(n) == 2 * n` is refused at `k + 1`, where its author writes the call that proves it for `k`. All the matches of one claim open no more than [`CASES`], on an allowance of its own ([`CASES_PART`](crate::CASES_PART)).
 
 use {
     super::{
-        Entailed, Half, Origin, Refusal, Unshown, bound, case_of, conjoined, conjunction,
-        decision_of, eliminate, equation_of, global, halved, held, in_scope, open_step, qed,
+        Decision, Entailed, Half, Layout, MemberName, Origin, Refusal, Unshown, bound, case_of,
+        conjoined, conjunction, converted, decision_of, eliminate, equation_of, field_read, global,
+        halved, held, in_scope, layout, open_step, qed, read_decision, stated,
     },
     crate::{
-        Context, Error, Expectation, Mode, elaborate, reduce_with, unfolded_with,
-        zonk_solved_term_metas,
+        Context, Error, Expectation, Mode, Pair, elaborate, equation, is_prop,
+        matched_over_members, reduce_with, unfolded_with, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Build, Carrier, Cases, Cost, Exhaustion, Free, Global, Intrinsic, Many, Match, Mention,
-        Reducer, Scope, Subterm, Term,
+        Atom, Build, Carrier, Cases, Cost, Exhaustion, Free, Global, InductType, Intrinsic, Many,
+        Match, Mention, Reducer, Scope, Struct, StructType, Subterm, Telescope, Term, Tuple,
     },
     curios_num::Natural,
     curios_surface::{
@@ -32,7 +35,7 @@ use {
     std::collections::{BTreeSet, HashSet},
 };
 
-/// How many cases the matches written for one claim may open, all of them together: two-way matches five deep, each arm holding the next. A claim over more is one whose author states a lemma of it.
+/// How many cases the matches written for one claim may open, all of them together: two-way matches five deep, each arm holding the next. A member asked for is one of them. A claim over more is one whose author states a lemma of it.
 pub const CASES: usize = 64;
 
 /// A claim being proved by cases, as far as it is taken apart where it stands.
@@ -50,12 +53,24 @@ pub struct Splitting {
     halves: Vec<(Half, Term)>,
     /// The first half of each conjunction whose second is being proved, which that one holds under: a test the claim makes, and no guard of the program's.
     under: Vec<Term>,
+    /// The member being shown to be one in the two values the claim equates, each member it stands in ahead of it, where no case of the claim stands around.
+    members: Vec<Member>,
     /// The first call the claim turns on where it now stands that was not opened, a call of its recursion having come to it.
     beyond: Option<Term>,
     /// Whether a match was not taken for want of cases.
     short: bool,
-    /// The refusal of the first case not shown, and that case; or of the half that was under way when the cases ran out, which stands in none.
+    /// The refusal of the first case not shown, and that case; or of the half or the member that was under way when the cases ran out, which stands in none.
     first: Option<Box<(Refusal, Unshown)>>,
+}
+
+/// A member being shown to be one in two values.
+#[derive(Clone, Debug)]
+struct Member {
+    name: MemberName,
+    /// That it is one in both.
+    equation: Term,
+    /// The decision a guard writes to show that, once the equation was asked for as it stands ([`note_decided`]): none where nothing decides it, as nothing compares two functions.
+    decided: Option<Term>,
 }
 
 impl Splitting {
@@ -68,6 +83,7 @@ impl Splitting {
             sides: None,
             halves: Vec::new(),
             under: Vec::new(),
+            members: Vec::new(),
             beyond: None,
             short: false,
             first: None,
@@ -79,12 +95,21 @@ impl Splitting {
         if self.apart.iter().any(|around| around.head == matched.head) {
             return false;
         }
+        if !self.open(cases) {
+            return false;
+        }
+        self.apart.push(matched.clone());
+
+        true
+    }
+
+    /// Whether so many `cases` more may be opened, counted where they may.
+    fn open(&mut self, cases: usize) -> bool {
         if self.left < cases {
             self.short = true;
             return false;
         }
         self.left -= cases;
-        self.apart.push(matched.clone());
 
         true
     }
@@ -113,6 +138,8 @@ pub fn or_by_cases(
         answered => return Ok(answered),
     };
     if context.splitting().is_some() {
+        note_decided(context, claim, &refusal)?;
+
         return match by_cases(context, claim, &refusal) {
             Ok(Some(proof)) => Ok(Entailed::Proved(proof)),
             Ok(None) => {
@@ -172,7 +199,26 @@ pub fn or_by_cases(
     Ok(Entailed::Refused(refusal))
 }
 
-/// Keep `refusal`, of `claim` in the case the context stands in, or of the half of it whose cases ran out, for the claim that is taken apart, where none was kept before it. What it shows is materialized, the attempt that solved it being undone as the match around it ends.
+/// Note what decides the member under way ([`Member::decided`]), `claim` being that it is one in the two values, asked for in no case yet, since a case computes what it is asked: the decision the equation says is `true`, as it spells it, or the one its own search asked for, which ended in `refusal`. One that names a half of that decision is of the half alone.
+fn note_decided(context: &mut Context, claim: &Term, refusal: &Refusal) -> Result<(), Error> {
+    let asking = splitting(context);
+    if !asking.is_whole() || !asking.halves.is_empty() || asking.members.is_empty() {
+        return Ok(());
+    }
+    let proposition = reduce_with(context, claim)?;
+    let decided = match read_decision(context, &proposition)? {
+        Some(Decision::Open { stated, .. }) => Some(stated),
+        _ if refusal.halves().next().is_some() => None,
+        _ => refusal.goal().map(|goal| goal.held().clone()),
+    };
+    if let Some(member) = splitting(context).members.last_mut() {
+        member.decided = decided;
+    }
+
+    Ok(())
+}
+
+/// Keep `refusal`, of `claim` in the case the context stands in, or of the half or the member of it whose cases ran out, for the claim that is taken apart, where none was kept before it. What it shows is materialized, the attempt that solved it being undone as the match around it ends.
 fn leave_first(context: &mut Context, claim: &Term, mut refusal: Refusal) {
     if splitting(context).first.is_some() {
         return;
@@ -186,27 +232,36 @@ fn leave_first(context: &mut Context, claim: &Term, mut refusal: Refusal) {
         sides,
         halves,
         under,
+        members,
         beyond,
         ..
     } = splitting(context);
-    let (mut apart, standing, sides, halves, under, beyond) = (
+    let (mut apart, standing, sides, halves, under, members, beyond) = (
         apart.clone(),
         standing.clone(),
         sides.clone(),
         halves.clone(),
         under.clone(),
+        members.clone(),
         beyond.clone(),
     );
     for (half, conjunct) in halves.iter().rev() {
         let conjunct = zonk_solved_term_metas(context, conjunct);
         refusal = refusal.of_conjunct(*half, &conjunct);
     }
-    // What a case of a half asks for is that case's, and a search that read nothing asks for no decision: a guard decides the half.
-    if let Some((_, conjunct)) = halves.last()
-        && (!apart.is_empty() || sides.is_some() || refusal.goal().is_none())
-    {
-        let conjunct = zonk_solved_term_metas(context, conjunct);
-        refusal = refusal.of_goal(Some(conjunct));
+    // What a case of a half or of a member asks for is that case's, and a search that read nothing asks for no decision: a guard decides the half, the member or the bound.
+    if !apart.is_empty() || sides.is_some() || refusal.goal().is_none() {
+        let decided = match halves.last() {
+            Some((_, conjunct)) => Some(conjunct),
+            None => members.last().and_then(|member| member.decided.as_ref()),
+        };
+        let decided = decided.map(|decided| zonk_solved_term_metas(context, decided));
+        refusal = refusal.of_goal(decided);
+    }
+    if let Some(member) = members.last() {
+        let equation = zonk_solved_term_metas(context, &member.equation);
+        let path = members.into_iter().map(|member| member.name).collect();
+        refusal = refusal.of_member(path, equation);
     }
     for matched in &mut apart {
         matched.head = zonk_solved_term_metas(context, &matched.head);
@@ -237,7 +292,7 @@ fn leave_first(context: &mut Context, claim: &Term, mut refusal: Refusal) {
         apart,
         standing,
         sides,
-        of_a_half: !halves.is_empty(),
+        of_a_part: !halves.is_empty() || refusal.member().is_some(),
         beyond: beyond.map(|beyond| zonk_solved_term_metas(context, &beyond)),
     };
 
@@ -271,16 +326,21 @@ enum Asked {
     Unwritten,
 }
 
-/// A proof of `claim`, which nothing else proves: by its halves where it is a conjunction, by each side from the other where it equates two decisions, and otherwise by the first match it is stopped at that may be written there. `None` where a case of that one is not shown, or there is none.
+/// A proof of `claim`, which nothing else proves: by its halves where it is a conjunction, by each side from the other where it equates two decisions, otherwise by the first match it is stopped at that may be written there, and by the members of the two values it equates where there is none. `None` where a case or a member is not shown, or it is none of these.
 fn by_cases(context: &mut Context, claim: &Term, refusal: &Refusal) -> Result<Option<Term>, Error> {
     splitting(context).beyond = None;
-    if let Some(proof) = by_each_half(context, claim, refusal)? {
+    if let Some(proof) =
+        undone_unless_proved(context, |context| by_each_half(context, claim, refusal))?
+    {
         return Ok(Some(proof));
     }
     if let Some((sides, written)) = each_by_the_other(context, claim)? {
-        splitting(context).sides = Some(sides);
+        // Of this equation alone: the next member of two values may be no decision.
+        let around = splitting(context).sides.replace(sides);
+        let came = asked(context, &written, claim);
+        splitting(context).sides = around;
 
-        return Ok(match asked(context, &written, claim)? {
+        return Ok(match came? {
             Asked::Proved(proof) => Some(proof),
             Asked::Refused | Asked::Unwritten => None,
         });
@@ -309,17 +369,16 @@ fn by_cases(context: &mut Context, claim: &Term, refusal: &Refusal) -> Result<Op
         }
     }
 
-    Ok(None)
+    undone_unless_proved(context, |context| by_each_member(context, claim))
 }
 
-/// A proof of `claim` where it is a conjunction, joined from a proof of each half as the search joins them ([`conjoined`], and [`halved`] where the second needs the first), each asked here as a claim of its own and so by cases where nothing else proves it: a half not shown is the claim's refusal ([`Error::CaseNotShown`]). `None` where it is none, and where the two proofs are not joined here.
-fn by_each_half(
+/// What `ask` answers, with what it solved undone where that is no proof.
+fn undone_unless_proved(
     context: &mut Context,
-    claim: &Term,
-    refusal: &Refusal,
+    ask: impl FnOnce(&mut Context) -> Result<Option<Term>, Error>,
 ) -> Result<Option<Term>, Error> {
     let mark = context.solution_mark();
-    let proved = of_its_halves(context, claim, refusal);
+    let proved = ask(context);
     if !matches!(proved, Ok(Some(_))) {
         context.rollback_solutions(mark);
     }
@@ -328,8 +387,8 @@ fn by_each_half(
     proved
 }
 
-/// [`by_each_half`], with what it solved left in place.
-fn of_its_halves(
+/// A proof of `claim` where it is a conjunction, joined from a proof of each half as the search joins them ([`conjoined`], and [`halved`] where the second needs the first), each asked here as a claim of its own and so by cases where nothing else proves it: a half not shown is the claim's refusal ([`Error::CaseNotShown`]). `None` where it is none, and where the two proofs are not joined here.
+fn by_each_half(
     context: &mut Context,
     claim: &Term,
     refusal: &Refusal,
@@ -527,6 +586,250 @@ fn each_by_the_other(
     );
 
     Ok(Some(([left.clone(), right.clone()], written)))
+}
+
+/// A proof of `claim` where it equates two values that are one where their members are ([`Alike`]), joined from a proof that each member is one in both as a derived `Eql/Lawful` joins them ([`matched_over_members`]), each asked here as a claim of its own: one not shown is the claim's refusal ([`Error::CaseNotShown`]). A proof is asked nothing of, two of one proposition being one.
+///
+/// `None` where it equates none, where two members stand at two types, which no equation is between, and where fewer cases are left than members to ask for.
+fn by_each_member(context: &mut Context, claim: &Term) -> Result<Option<Term>, Error> {
+    let Some(alike) = Alike::of(context, claim)? else {
+        return Ok(None);
+    };
+    let equality = context.syntax().equality;
+    let [firsts, seconds] = &alike.read;
+    let mut pairs = Vec::with_capacity(firsts.len());
+    let mut wanted = Vec::<(usize, Term)>::new();
+    for (index, (first, second)) in firsts.iter().zip(seconds).enumerate() {
+        // One whose type names a member asked for ahead of it stands at two types in the proof that joins them, whatever they compute to at these values. That is found before any is asked for, or the refusal would name a member whose proof changes nothing.
+        let mut is_at_two_types = false;
+        let type_ = alike
+            .members
+            .nth(index, |before| {
+                is_at_two_types |= wanted.iter().any(|(asked, _)| *asked == before);
+
+                firsts[before].clone()
+            })
+            .expect("a shape types each of its members");
+        let is_proof = is_prop(context, &type_)?;
+        if is_at_two_types && !is_proof {
+            return Ok(None);
+        }
+        if !is_proof && converted(context, first, second, claim)? {
+            pairs.push(Pair::One(embed(first)));
+            continue;
+        }
+        pairs.push(Pair::Two([embed(first), embed(second)]));
+        if is_proof {
+            continue;
+        }
+        let sides = [
+            Lowered::ascribed(embed(first), embed(&type_)),
+            embed(second),
+        ];
+        let Some(one) = stated(context, &equation(None, equality, sides))? else {
+            return Ok(None);
+        };
+        wanted.push((index, one));
+    }
+    if !splitting(context).open(wanted.len()) {
+        return Ok(None);
+    }
+
+    let ask = asking(context);
+    let mut equations = Vec::with_capacity(wanted.len());
+    for (index, one) in wanted {
+        let came = on_member(context, alike.called(index), &one, |context| {
+            asked(context, &ask, &one)
+        });
+        let Asked::Proved(proof) = came? else {
+            return Ok(None);
+        };
+        equations.push((index, embed(&proof)));
+    }
+    let written = matched_over_members(
+        context,
+        None,
+        &alike.members,
+        &|members: &[Free]| alike.built(members),
+        pairs,
+        equations,
+    );
+
+    Ok(match asked(context, &written, claim)? {
+        Asked::Proved(proof) => Some(proof),
+        Asked::Refused | Asked::Unwritten => None,
+    })
+}
+
+/// What `ask` answers, asked for `equation`, that the member called `name` is one in two values: noted where those are the values the claim equates, or a member of them, and no case of it stands around, so that a refusal names the member.
+fn on_member<R>(
+    context: &mut Context,
+    name: MemberName,
+    equation: &Term,
+    ask: impl FnOnce(&mut Context) -> R,
+) -> R {
+    if !splitting(context).is_whole() {
+        return ask(context);
+    }
+    splitting(context).members.push(Member {
+        name,
+        equation: equation.clone(),
+        decided: None,
+    });
+    let answered = ask(context);
+    splitting(context).members.pop();
+
+    answered
+}
+
+/// Two values of one shape, which are one where their members are.
+struct Alike {
+    shape: Shape,
+    /// What types each member, over those ahead of it.
+    members: Telescope<()>,
+    /// Each member of either value: as the claim spells it where the value is written out, and otherwise read off the value.
+    read: [Vec<Term>; 2],
+}
+
+/// What builds a value of its members.
+enum Shape {
+    Struct(StructType),
+    /// The tuple type.
+    Tuple(Term),
+    /// A constructor, at the type of the values.
+    Constructor(InductType, Atom),
+}
+
+impl Alike {
+    /// The two values `claim` equates: `None` where it equates none of one structure, of one tuple type or of one constructor, and where what they are built of is private to another module, so that its author may neither read a member nor build a value.
+    fn of(context: &mut Context, claim: &Term) -> Result<Option<Self>, Error> {
+        let family = Global::Authored(context.syntax().equality.family.authored());
+        let reduced = reduce_with(context, claim)?;
+        let Some([carrier, left, right]) = equation_of(family, &reduced) else {
+            return Ok(None);
+        };
+        let carrier = reduce_with(context, carrier)?;
+        let values = [reduce_with(context, left)?, reduce_with(context, right)?];
+        let (members, structure) = match layout(context, &carrier)? {
+            Layout::Fields(members, structure) => (members, structure),
+            Layout::Closed => return Ok(None),
+            Layout::Whole => return Self::of_one_constructor(context, &carrier, &values),
+        };
+        let sides = [(left, &values[0]), (right, &values[1])];
+        let read = sides.map(|(side, value)| match &**value {
+            Subterm::Struct(Struct { fields, .. }) | Subterm::Tuple(Tuple { fields, .. }) => {
+                fields.clone()
+            }
+            _ => (0..members.len())
+                .map(|slot| field_read(side.clone(), structure.as_ref(), slot))
+                .collect(),
+        });
+        let shape = match structure {
+            Some(structure) => Shape::Struct(structure),
+            None => Shape::Tuple(carrier),
+        };
+
+        Ok(Some(Self {
+            shape,
+            members,
+            read,
+        }))
+    }
+
+    /// [`Alike::of`], of two `values` whose type `carrier` is no structure's and no tuple's: by their payloads, where one constructor built both.
+    fn of_one_constructor(
+        context: &mut Context,
+        carrier: &Term,
+        values: &[Term; 2],
+    ) -> Result<Option<Self>, Error> {
+        let Subterm::InductType(family) = &**carrier else {
+            return Ok(None);
+        };
+        let [Subterm::Variant(first), Subterm::Variant(second)] =
+            values.each_ref().map(|value| &**value)
+        else {
+            return Ok(None);
+        };
+        let is_open = context
+            .induct_decl(&family.name)
+            .is_some_and(|decl| !context.closed_representation(&family.name, decl.rep_public()));
+        if first.tag != second.tag || !is_open {
+            return Ok(None);
+        }
+        let payload = context.induct_facet(&family.name, &family.universes, |at| {
+            let payload = at
+                .payload(&first.tag, &family.params)
+                .expect("a value is built by a constructor of its family")?;
+
+            Ok(payload.prefix())
+        });
+        let Some(members) = payload.transpose()? else {
+            return Ok(None);
+        };
+
+        Ok(Some(Self {
+            shape: Shape::Constructor(family.clone(), first.tag.clone()),
+            members,
+            read: [first.payload.clone(), second.payload.clone()],
+        }))
+    }
+
+    /// The value `members` build.
+    fn built(&self, members: &[Free]) -> Lowered {
+        let members = members.iter().map(Term::free_var);
+        match &self.shape {
+            Shape::Struct(StructType {
+                name,
+                universes,
+                params,
+            }) => embed(&Term::struct_at(
+                *name,
+                universes.clone(),
+                params.iter().cloned(),
+                members,
+            )),
+            // A tuple's type is its own to state, since its labels are read off no value.
+            Shape::Tuple(type_) => Lowered::ascribed(embed(&Term::tuple(members)), embed(type_)),
+            Shape::Constructor(
+                InductType {
+                    name,
+                    universes,
+                    params,
+                    ..
+                },
+                tag,
+            ) => embed(&Term::variant_at(
+                *name,
+                universes.clone(),
+                params.iter().cloned(),
+                tag.clone(),
+                members,
+            )),
+        }
+    }
+
+    /// What the member at `place` is called: by its label, or, a field that has none, by its place among the plain ones, as a projection names either.
+    fn called(&self, place: usize) -> MemberName {
+        let is_payload = matches!(self.shape, Shape::Constructor(..));
+        let marks = self.members.marks();
+        let label = self.members.labels()[place];
+        let name = match (label, marks[place]) {
+            ("", Plicity::Explicit) if !is_payload => {
+                let ahead = marks[..place].iter();
+                let plain = ahead.filter(|mark| **mark == Plicity::Explicit).count();
+
+                Some(plain.to_string())
+            }
+            ("", _) => None,
+            (label, _) => Some(label.to_string()),
+        };
+
+        MemberName {
+            is_payload,
+            name,
+            place,
+        }
+    }
 }
 
 /// The matches the value of a claim waits on, each as the claim spells it and the innermost first: in the two sides of an equation, at its head and in the operands of an operation it is stuck at.
