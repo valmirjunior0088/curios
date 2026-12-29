@@ -27,7 +27,7 @@
 
 use {
     super::{
-        Goal, Valued, decision_of, global, goal_of, in_scope, may_apply, stated,
+        Goal, Valued, decision_of, elaborates, global, goal_of, in_scope, may_apply,
         takes_conjunctions_apart,
     },
     crate::{
@@ -1574,7 +1574,7 @@ impl<'a> Reader<'a> {
         };
         let arms = [false_case, true_case];
         for arm in arms {
-            if stated(context, &embed(arm))?.is_none() {
+            if !elaborates(context, &embed(arm))? {
                 return Ok(false);
             }
         }
@@ -1775,7 +1775,7 @@ impl<'a> Reader<'a> {
             })
         })?;
         let statements = fields_of(context, &value)?;
-        if statements.is_empty() || stated(context, &embed(&value))?.is_none() {
+        if statements.is_empty() || !elaborates(context, &embed(&value))? {
             return Ok(());
         }
         for Statement {
@@ -3148,7 +3148,7 @@ fn each_stands(
 fn stands(context: &mut Context, decision: &Term) -> Result<bool, Error> {
     let holding = case_of(context, embed(decision), true);
 
-    Ok(stated(context, &holding)?.is_some())
+    elaborates(context, &holding)
 }
 
 /// The two operands of the conjunction `term` is, `match a | true => b | false => false end`: what `a && b` unfolds to, whatever declares it.

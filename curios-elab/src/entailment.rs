@@ -1028,6 +1028,15 @@ fn stated(context: &mut Context, written: &Lowered) -> Result<Option<Term>, Erro
     verdict
 }
 
+/// Whether `written` elaborates where it stands ([`stated`]), with nothing left of the types its parts settled at: the statement goes nowhere, so nothing reads them, and a fact taken apart asks this of all that is left of it at every step.
+fn elaborates(context: &mut Context, written: &Lowered) -> Result<bool, Error> {
+    let recorded = context.checked_mark();
+    let stands = stated(context, written)?.is_some();
+    context.truncate_checked(recorded);
+
+    Ok(stands)
+}
+
 /// `reduced`, the equation of a decision with `true`, over `decision` in place of the one it states.
 fn over(reduced: &Term, decision: &Term) -> Term {
     let Subterm::InductType(equation) = &**reduced else {
