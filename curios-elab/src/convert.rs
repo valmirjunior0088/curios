@@ -1965,10 +1965,10 @@ impl Convert {
             true => run.outcome(context)?,
             false => Outcome::Mismatch(None),
         };
-        match &outcome {
-            Outcome::Converts => context.end_solutions(mark),
-            Outcome::Mismatch(_) | Outcome::Blocked(_) => context.rollback_solutions(mark),
+        if !matches!(outcome, Outcome::Converts) {
+            context.rollback_solutions(mark);
         }
+        context.end_solutions(mark);
 
         Ok(outcome)
     }
