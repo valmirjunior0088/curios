@@ -629,11 +629,14 @@ fn facts_said(
     }
 }
 
-/// The lines `facts` are told on: one for each, but for the keys passed of one value, which are told together where the first of them stands, an outer dispatch's ahead of a nested one's and each in the order of its rows ([`keys_said`]).
+/// The lines `facts` are told on: one for each, but for a fact another tells ([`told_by_another`]) and for the keys passed of one value, which are told together where the first of them stands, an outer dispatch's ahead of a nested one's and each in the order of its rows ([`keys_said`]).
 fn fact_lines(facts: &[(Origin, Reported)], spelling: &Rc<Spelling>) -> Vec<String> {
     let mut lines = Vec::new();
     let mut told: Vec<&Reported> = Vec::new();
     for (from, statement) in facts {
+        if told_by_another(from, statement, facts, spelling) {
+            continue;
+        }
         let Origin::Key { subject, .. } = from else {
             lines.push(fact_said(from, statement, spelling));
             continue;
@@ -683,6 +686,30 @@ fn keys_said<'k>(
             .map(|key| format!("an arm not taken, {}", Code(key)))
             .collect(),
     }
+}
+
+/// Whether another of `facts` tells `statement` and names it better. What a value taken apart states is told both by the local that holds it and by the value's field: by the local, and by the field where the local has no name. The two are told apart as they are held, the one stated over the names the value was taken apart into and the other over the value, and are one as they are read.
+fn told_by_another(
+    from: &Origin,
+    statement: &Reported,
+    facts: &[(Origin, Reported)],
+    spelling: &Rc<Spelling>,
+) -> bool {
+    let names_it_better = |other: &Origin| match from {
+        Origin::Field(..) => matches!(other, Origin::Hypothesis(Some(_))),
+        Origin::Hypothesis(None) => matches!(other, Origin::Field(Some(_), _)),
+        _ => false,
+    };
+    let mut others = facts
+        .iter()
+        .filter(|(other, _)| names_it_better(other))
+        .peekable();
+    if others.peek().is_none() {
+        return false;
+    }
+    let read = statement.spelled(spelling).to_string();
+
+    others.any(|(_, stated)| stated.spelled(spelling).to_string() == read)
 }
 
 /// A fact as a report names it: where it came from, and what it states. A guard that states itself — the fact is the guard as written, or the comparison it is written as — is named once.

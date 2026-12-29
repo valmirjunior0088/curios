@@ -3394,6 +3394,26 @@ fn a_vector_literal_of_another_length_is_refused_by_its_count() {
     );
 }
 
+/// A value taken apart states its proof field by the local that holds it and by the field, which is one fact and is told once, by the local. One that is not taken apart states it by the field.
+#[test]
+fn a_fact_of_a_value_taken_apart_is_told_once() {
+    let refusal = |taken: &str| {
+        error(&format!(
+            "use /std/{{Nat, prove}}\nuse /std/Bool/{{Holds}}\ndef f(n: Nat, got: {{value: Nat, Holds(value <= n)}}) -> Holds(got.value < n) => {taken}prove();\n/std/print(\"ok\")"
+        ))
+    };
+    let apart = refusal("let (value, low) = got; ");
+    assert!(
+        apart.contains("a hypothesis, `low`") && !apart.contains("a proof field"),
+        "{apart}"
+    );
+    // Told by the field again, where the local it was taken into has no name to tell it by.
+    let nameless = refusal("let (value, _) = got; ");
+    assert!(nameless.contains("a proof field, `got.1`"), "{nameless}");
+    let whole = refusal("");
+    assert!(whole.contains("a proof field, `got.1`"), "{whole}");
+}
+
 /// A bound over a product of unknowns is one the search reads the product of as an unknown of its own, so the report says why it found neither a proof nor values that break the bound. At nought it is a product its factors make, each at nought, and the report names them.
 #[test]
 fn a_bound_over_a_product_of_unknowns_says_the_search_read_it_as_one() {
