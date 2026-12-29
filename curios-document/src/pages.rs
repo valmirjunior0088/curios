@@ -70,7 +70,7 @@ pub fn write_documentation(record: &Documentation, directory: &Path) -> Result<(
         files.push((path, Cow::Owned(rendered.into_bytes())));
     }
 
-    write_beneath(directory, &files)
+    write_beneath(directory, &files, |_| Ok(()))
 }
 
 /// The record with the addressing every page shares.

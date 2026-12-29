@@ -66,7 +66,7 @@ pub use sign::{ArchivedSign, Sign};
 
 mod staged;
 pub use staged::{
-    STAGING, Unwritten, links_on_the_way, rewrite_whole, write_beneath, write_whole,
+    Flush, STAGING, Unwritten, links_on_the_way, rewrite_whole, write_beneath, write_whole,
     write_whole_prepared,
 };
 

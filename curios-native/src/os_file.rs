@@ -13,6 +13,7 @@ use {
         Promised, Turn, Turns, failure_from_error, promised, read_outcome, worked, write_once,
     },
     curios_abi::{Answered, Failure, Later, Told},
+    rustix::io::Errno,
     std::{
         convert::Infallible,
         io::{Read, Write},
@@ -23,6 +24,18 @@ use {
 
 /// What a read finds: at most as many bytes as it asked for, or none at the end of the file.
 type Found = Option<Box<[u8]>>;
+
+/// Ask the disk for `file`, all that was written to it, and answer what it could not keep, which `File` drops where it is told at the close. A file system that refuses at the close alone is not heard.
+///
+/// Asked by `fsync(2)`, on a Mac as anywhere else. `File::sync_all` asks a Mac by `F_FULLFSYNC`, which some shares refuse of a file they have kept.
+///
+/// **A file system that cannot be asked refuses nothing.** Linux answers `EINVAL` for a file whose file system has no such operation, and others `ENOTSUP`, whatever became of the bytes. Taken for a refusal, no command could write there; taken for none, a write is as it is anywhere the disk is not asked.
+pub fn flush_to_disk(file: &std::fs::File) -> std::io::Result<()> {
+    match rustix::io::retry_on_intr(|| rustix::fs::fsync(file)) {
+        Ok(()) | Err(Errno::INVAL | Errno::NOTSUP) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
 
 /// A file open, with the operations asked of it that are not over.
 pub struct DiskFile {

@@ -15,7 +15,7 @@ use {
         refuse_led_out, signless, umbrella_over,
     },
     curios_common::{
-        Code, DEFECT_LINE, OsError, Report, Source, grown, identity, read_file, read_text,
+        Code, DEFECT_LINE, Flush, OsError, Report, Source, grown, identity, read_file, read_text,
         rewrite_whole,
     },
     std::{
@@ -35,6 +35,8 @@ pub struct Pinning {
     directory: PathBuf,
     /// The cabinet a fetched delivery is filed in: the one whoever ran the pin named, or the governing root's own — the umbrella's directory when one enumerates the package, and the package's otherwise.
     cabinet: Cabinet,
+    /// How the disk is asked for the manifest once it is written.
+    flush: Flush,
 }
 
 impl Pinning {
@@ -43,6 +45,7 @@ impl Pinning {
         manifest: Option<&Path>,
         directory: &Path,
         cabinet: Option<&Path>,
+        flush: Flush,
     ) -> Result<Self, Box<Report>> {
         let manifest = match manifest {
             Some(manifest) => identity(manifest),
@@ -77,6 +80,7 @@ impl Pinning {
             manifest,
             directory,
             cabinet: Cabinet::opened(&root, cabinet)?,
+            flush,
         })
     }
 }
@@ -344,7 +348,13 @@ fn pin_within(
         return Ok(pinned);
     }
 
-    rewrite_whole(&pinning.manifest, text.as_bytes(), left.as_bytes()).map_err(|error| {
+    rewrite_whole(
+        &pinning.manifest,
+        text.as_bytes(),
+        left.as_bytes(),
+        pinning.flush,
+    )
+    .map_err(|error| {
         Refused::of("unwritable file")
             .stating(OsError(&error))
             .about_path(&pinning.manifest)

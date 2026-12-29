@@ -12,7 +12,7 @@ use {
         CompilerVersion, EXECUTABLE, LIBRARY, MANIFEST, PRODUCTS, Refused, anything_at,
         package_name, umbrella_over,
     },
-    curios_common::{OsError, Report},
+    curios_common::{Flush, OsError, Report},
     std::{
         fs::{self, File},
         io::Write,
@@ -20,10 +20,10 @@ use {
     },
 };
 
-/// Scaffold a package in `directory`, named after it.
+/// Scaffold a package in `directory`, named after it, `flush` asking the disk for each file.
 ///
 /// The name comes from the directory rather than from a second argument, because a package's name is the one thing it must declare for itself and offering two places to say it invites them to disagree. It is checked before anything is written: a directory half-populated with a manifest nothing can parse is worse than no directory at all.
-pub fn scaffold(directory: &Path) -> Result<Vec<PathBuf>, Box<Report>> {
+pub fn scaffold(directory: &Path, flush: Flush) -> Result<Vec<PathBuf>, Box<Report>> {
     let name = directory
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -73,17 +73,31 @@ pub fn scaffold(directory: &Path) -> Result<Vec<PathBuf>, Box<Report>> {
         Some(_) => String::new(),
         None => format!("compiler = \"{}\"\n", CompilerVersion::current()),
     };
-    write(&manifest, &format!("name = {name:?}\n{compiler}"))?;
     // The program reads its own library rather than printing a literal, so the two files it starts with demonstrate the one thing a package *is*: a namespace mounted at its declared name. Neither file is named after the package, which is what keeps `use /hello/{message}` from reading `hello` twice for two different things.
-    write(
-        &library,
-        "use /std/{Str}\n\npub def message: Str =\n    \"Hello, world!\";\n",
-    )?;
-    write(
-        &program,
-        &format!("use /std/{{Fmt}}\nuse /{name}/{{message}}\n\nFmt/print(\"%\\n\")(message)\n"),
-    )?;
-    write(&ignore, &format!("/{PRODUCTS}/\n"))?;
+    let files = [
+        (&manifest, format!("name = {name:?}\n{compiler}")),
+        (
+            &library,
+            "use /std/{Str}\n\npub def message: Str =\n    \"Hello, world!\";\n".to_string(),
+        ),
+        (
+            &program,
+            format!("use /std/{{Fmt}}\nuse /{name}/{{message}}\n\nFmt/print(\"%\\n\")(message)\n"),
+        ),
+        (&ignore, format!("/{PRODUCTS}/\n")),
+    ];
+    // All of them or none: one left behind would have the next asking refused for what stands there. Each is this command's own to take away, having been created where nothing stood.
+    let mut written = Vec::new();
+    for (path, contents) in &files {
+        if let Err(refused) = write(path, contents, flush) {
+            for path in written {
+                let _ = fs::remove_file(path);
+            }
+
+            return Err(refused);
+        }
+        written.push(path);
+    }
 
     // In the order they were written, which is the order a reader wants them: the directory that now exists, then what is in it.
     Ok(vec![
@@ -99,9 +113,17 @@ pub fn scaffold(directory: &Path) -> Result<Vec<PathBuf>, Box<Report>> {
 const IGNORE: &str = ".gitignore";
 
 /// One scaffolded file, created where nothing stands: whatever is at its path is the user's, a link that leads nowhere as much as a file, and is neither written over nor written through.
-fn write(path: &Path, contents: &str) -> Result<(), Box<Report>> {
+///
+/// One the disk could not keep is taken away.
+fn write(path: &Path, contents: &str, flush: Flush) -> Result<(), Box<Report>> {
     File::create_new(path)
-        .and_then(|mut file| file.write_all(contents.as_bytes()))
+        .and_then(|mut file| {
+            file.write_all(contents.as_bytes())
+                .and_then(|()| flush(&file))
+                .inspect_err(|_| {
+                    let _ = fs::remove_file(path);
+                })
+        })
         .map_err(|error| {
             Refused::of("unwritable file")
                 .stating(OsError(&error))

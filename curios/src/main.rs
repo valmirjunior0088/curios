@@ -32,7 +32,7 @@ use {
     curios_document::write_documentation,
     curios_native::{
         Bundle, Compiled, GuestMap, LastWrites, OsHost, StandardOutput, Stop, end_as_signalled,
-        module_exports, start_engine,
+        flush_to_disk, module_exports, start_engine,
     },
     curios_package::{
         Address, Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate,
@@ -733,7 +733,7 @@ fn dispatch() -> Result<(), Failure> {
             tree.stands(written, from_here(&output.path().join("index.html")))?;
         }
         Mode::New { directory } => {
-            let written = scaffold(&directory)?;
+            let written = scaffold(&directory, flush_to_disk)?;
             // The directory is the subject, and each file a node spelled from inside it, said once it is written; the last node is the command that runs what was written.
             let mut tree = Tree::of(&Subject::Directory(directory.clone()), None);
 
@@ -797,7 +797,7 @@ fn dispatch() -> Result<(), Failure> {
         }
         Mode::Pin { row } => {
             // Found without reading the manifest's rows, since the row a pin repairs may be one the manifest cannot be read with yet: what is written is what is checked.
-            let pinning = Pinning::found(manifest, &here()?, cabinet)?;
+            let pinning = Pinning::found(manifest, &here()?, cabinet, flush_to_disk)?;
             let (subject, name, repoint, check) = asked(row);
             let foreign = matches!(subject, curios_package::Subject::Foreign(_));
             let mut tree = Tree::of(&Subject::Module(name.clone()), None);
@@ -991,6 +991,7 @@ fn dispatch() -> Result<(), Failure> {
                                                 &path,
                                                 source.text().as_bytes(),
                                                 text.as_bytes(),
+                                                flush_to_disk,
                                             )
                                             .map_err(|error| {
                                                 Refused::of("unwritable file")

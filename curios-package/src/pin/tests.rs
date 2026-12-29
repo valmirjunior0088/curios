@@ -10,7 +10,7 @@ use {
 /// A manifest named at a path with nothing over it is refused as any manifest that cannot be read is, in the system's words: the read comes before its directory is taken.
 #[test]
 fn a_named_manifest_with_nothing_over_it_is_refused_as_unreadable() {
-    let refusal = Pinning::found(Some(Path::new("/")), Path::new("/"), None)
+    let refusal = Pinning::found(Some(Path::new("/")), Path::new("/"), None, |_| Ok(()))
         .err()
         .expect("the root is no manifest")
         .render();
@@ -25,7 +25,8 @@ fn governed(name: &str, manifest: &str) -> (Temporary, Pinning) {
     fs::create_dir_all(&root).expect("create the package directory");
     fs::write(root.join(MANIFEST), manifest).expect("write the manifest");
 
-    let pinning = Pinning::found(None, &root, None).expect("the package's own manifest");
+    let pinning =
+        Pinning::found(None, &root, None, |_| Ok(())).expect("the package's own manifest");
 
     (root, pinning)
 }
@@ -137,7 +138,8 @@ fn a_manifest_behind_a_link_stays_behind_it() {
     )
     .expect("write the manifest");
     unix::fs::symlink(Path::new("kept").join(MANIFEST), root.join(MANIFEST)).expect("the link");
-    let governing = Pinning::found(None, &root, None).expect("the package's own manifest");
+    let governing =
+        Pinning::found(None, &root, None, |_| Ok(())).expect("the package's own manifest");
     let hash = carried(&root, "foreign/probe.wasm", b"\0asm\x01\0\0\0");
 
     let pinned = pin(
@@ -182,7 +184,8 @@ fn a_manifest_outside_the_project_is_written_only_where_it_is_named() {
     let link = root.join("project").join(MANIFEST);
     unix::fs::symlink(Path::new("../outside").join(MANIFEST), &link).expect("the link");
     let pinned = |named: Option<&Path>, check| {
-        let pinning = Pinning::found(named, &root.join("project"), None).expect("a manifest");
+        let pinning =
+            Pinning::found(named, &root.join("project"), None, |_| Ok(())).expect("a manifest");
 
         pin(
             &pinning,
@@ -674,7 +677,7 @@ fn a_sibling_is_pinned_at_the_path_as_it_was_given() {
         ),
     )
     .expect("write the dependency's manifest");
-    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let pinning = Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
 
     pin(
         &pinning,
@@ -722,7 +725,8 @@ fn a_dependency_named_otherwise_than_it_declares_itself_is_refused() {
     )
     .expect("write the dependency's manifest");
 
-    let governing = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let governing =
+        Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
     let refusal = pin(
         &governing,
         Subject::Dependency,
@@ -911,7 +915,7 @@ fn a_dependency_is_pinned_into_a_dependencies_table_written_inline() {
     )
     .expect("write the dependency's manifest");
 
-    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let pinning = Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
     pin(
         &pinning,
         Subject::Dependency,
@@ -973,7 +977,7 @@ fn a_pin_clears_every_other_source_of_the_row() {
     )
     .expect("write the dependency's manifest");
 
-    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let pinning = Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
     pin(
         &pinning,
         Subject::Dependency,
@@ -1054,7 +1058,7 @@ fn a_pin_asks_for_no_address_without_its_protocol() {
         ),
     )
     .expect("write the manifest");
-    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let pinning = Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
     let asked = |subject: Subject, url: &str| {
         let mut asked = false;
         let repoint = Repoint::Fetched {
@@ -1120,7 +1124,7 @@ fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
         ),
     )
     .expect("write the manifest");
-    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let pinning = Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
     let before = fs::read_to_string(&pinning.manifest).expect("read the manifest");
 
     for (repoint, check) in [
@@ -1185,7 +1189,8 @@ fn a_package_is_pinned_only_to_what_its_hash_covers() {
             ),
         )
         .expect("write the manifest");
-        let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+        let pinning =
+            Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
         let before = fs::read_to_string(&pinning.manifest).expect("read the manifest");
 
         let pinned = pin(
@@ -1236,7 +1241,7 @@ fn a_tree_taken_away_as_it_is_pinned_is_fetched_again() {
         ),
     )
     .expect("write the manifest");
-    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let pinning = Pinning::found(None, &app, None, |_| Ok(())).expect("the package's own manifest");
 
     let mut filed = 0;
     let pinned = pin(

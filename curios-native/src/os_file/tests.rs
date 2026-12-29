@@ -249,3 +249,13 @@ fn an_operation_given_no_thread_is_refused_and_never_told_as_held() {
     assert_eq!(read.is_err_and(|failure| failure == refused), !promised);
     assert_eq!(std::fs::read(dir.join("f")).unwrap(), b"some text");
 }
+
+/// A file that cannot be asked for, as a pipe's end cannot, is no refusal of what was written to it.
+#[test]
+fn a_file_that_cannot_be_asked_refuses_nothing() {
+    let (_read, write) = std::io::pipe().expect("a pipe");
+
+    let flushed = flush_to_disk(&std::fs::File::from(std::os::fd::OwnedFd::from(write)));
+
+    assert!(flushed.is_ok(), "{flushed:?}");
+}

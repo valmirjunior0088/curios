@@ -1,4 +1,9 @@
-use {super::*, crate::*, curios_common::test_support::*, std::os::unix};
+use {
+    super::*,
+    crate::*,
+    curios_common::test_support::*,
+    std::{cell::Cell, os::unix},
+};
 
 /// A path nothing has created yet, inside a directory of its own that goes away with the test, whose last segment is `name`.
 ///
@@ -16,7 +21,7 @@ fn fresh(name: &str) -> (Temporary, PathBuf) {
 #[test]
 fn a_scaffolded_package_is_one_this_crate_reads() {
     let (_temporary, root) = fresh("scaffold");
-    scaffold(&root).expect("a fresh directory");
+    scaffold(&root, |_| Ok(())).expect("a fresh directory");
 
     let (package, source) = package_at(&root).expect("what was written parses and resolves");
     assert_eq!(package.compiler, Some(CompilerVersion::current()));
@@ -27,6 +32,26 @@ fn a_scaffolded_package_is_one_this_crate_reads() {
 
     assert!(source.is_some(), "the library header resolves");
     assert!(root.join(LIBRARY).is_file());
+}
+
+/// Where the disk cannot keep one of the files, each is taken away again, those it kept among them, so asking once more is refused for the disk alone and not for what stands there.
+#[test]
+fn files_the_disk_could_not_all_keep_are_taken_away() {
+    thread_local! {
+        static KEPT: Cell<usize> = const { Cell::new(0) };
+    }
+    let (_temporary, root) = fresh("unkept");
+
+    let refused = scaffold(&root, |_| match KEPT.replace(KEPT.get() + 1) {
+        0 => Ok(()),
+        _ => Err(std::io::Error::other("no room")),
+    })
+    .expect_err("the disk keeps one file");
+
+    let refused = refused.render();
+    assert!(refused.contains("unwritable file"), "{refused}");
+    assert_eq!(fs::read_dir(&root).expect("the directory").count(), 0);
+    scaffold(&root, |_| Ok(())).expect("nothing stands there");
 }
 
 #[test]
@@ -41,7 +66,7 @@ fn a_scaffolded_member_inherits_instead_of_declaring_a_local_minimum() {
         ),
     )
     .unwrap();
-    scaffold(&root).expect("a fresh enumerated member");
+    scaffold(&root, |_| Ok(())).expect("a fresh enumerated member");
     let (package, _) = package_at(&root).expect("the member inherits its umbrella's minimum");
     assert!(package.compiler.is_none());
 }
@@ -52,14 +77,14 @@ fn a_name_no_path_could_spell_is_refused_before_writing() {
     let (_temporary, parent) = fresh("scaffold_bad_name");
     let root = parent.join("not-a-name");
 
-    let refusal = scaffold(&root)
+    let refusal = scaffold(&root, |_| Ok(()))
         .expect_err("a dash is no identifier")
         .render();
     assert!(refusal.contains("no name a path could spell"), "{refusal}");
     assert!(!root.exists(), "nothing is left behind");
 
     let root = parent.join("sys");
-    let refusal = scaffold(&root)
+    let refusal = scaffold(&root, |_| Ok(()))
         .expect_err("a root of the compiler's is no package's")
         .render();
     assert!(refusal.contains("the compiler's own root"), "{refusal}");
@@ -82,7 +107,7 @@ fn a_member_reached_by_a_path_that_spells_no_umbrella_still_inherits() {
     .unwrap();
     unix::fs::symlink("umbrella/member", &root).unwrap();
 
-    scaffold(&root).expect("a fresh enumerated member");
+    scaffold(&root, |_| Ok(())).expect("a fresh enumerated member");
     let (package, _) = package_at(&root).expect("the member inherits its umbrella's minimum");
     assert!(package.compiler.is_none());
 }
@@ -94,7 +119,7 @@ fn a_link_that_leads_nowhere_is_not_written_through() {
     fs::create_dir_all(&root).unwrap();
     unix::fs::symlink("../outside.toml", root.join(MANIFEST)).unwrap();
 
-    let refusal = scaffold(&root)
+    let refusal = scaffold(&root, |_| Ok(()))
         .expect_err("a directory whose manifest is a link")
         .render();
     assert!(
@@ -111,10 +136,10 @@ fn a_link_that_leads_nowhere_is_not_written_through() {
 #[test]
 fn an_existing_package_is_not_overwritten() {
     let (_temporary, root) = fresh("scaffold_occupied");
-    scaffold(&root).expect("a fresh directory");
+    scaffold(&root, |_| Ok(())).expect("a fresh directory");
     let written = fs::read_to_string(root.join(MANIFEST)).unwrap();
 
-    let refusal = scaffold(&root)
+    let refusal = scaffold(&root, |_| Ok(()))
         .expect_err("a directory that already holds a package")
         .render();
     assert!(
@@ -132,7 +157,7 @@ fn an_existing_package_is_not_overwritten() {
 #[test]
 fn a_scaffolded_manifest_declares_a_package() {
     let (_temporary, root) = fresh("scaffold_mode");
-    scaffold(&root).expect("a fresh directory");
+    scaffold(&root, |_| Ok(())).expect("a fresh directory");
 
     let manifest = fs::read_to_string(root.join(MANIFEST)).unwrap();
     assert!(
@@ -145,7 +170,7 @@ fn a_scaffolded_manifest_declares_a_package() {
 #[test]
 fn a_scaffolded_package_ignores_what_the_toolchain_generates() {
     let (_temporary, root) = fresh("scaffold_ignore");
-    let written = scaffold(&root).expect("a fresh directory");
+    let written = scaffold(&root, |_| Ok(())).expect("a fresh directory");
 
     let ignore = root.join(IGNORE);
     assert!(written.contains(&ignore), "and it is reported as written");
@@ -164,7 +189,7 @@ fn an_existing_file_is_not_overwritten() {
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join(name), "theirs\n").unwrap();
 
-        let refusal = scaffold(&root)
+        let refusal = scaffold(&root, |_| Ok(()))
             .expect_err("a directory that already holds the file")
             .render();
         assert!(

@@ -25,7 +25,7 @@ fn a_file_written_over_through_a_link_leaves_the_link() {
     let link = directory.join("link");
     unix::fs::symlink("kept/source", &link).expect("the link");
 
-    let written = rewrite_whole(&link, b"old", b"new");
+    let written = rewrite_whole(&link, b"old", b"new", |_| Ok(()));
 
     assert!(written.is_ok(), "{written:?}");
     assert!(
@@ -44,12 +44,48 @@ fn a_file_written_over_through_a_link_leaves_the_link() {
     );
 }
 
+/// What the disk could not keep leaves the file as it was, with nothing staged beside it.
+#[test]
+fn a_file_the_disk_could_not_keep_leaves_the_old_one_whole() {
+    let (directory, source) = holding("flush", 0o644);
+
+    let written = rewrite_whole(&source, b"old", b"new", |_| {
+        Err(io::Error::other("no room"))
+    });
+
+    assert!(written.is_err(), "{written:?}");
+    assert_eq!(fs::read(&source).expect("the file"), b"old");
+    assert_eq!(
+        fs::read_dir(directory.join("kept"))
+            .expect("the directory")
+            .count(),
+        1
+    );
+}
+
+/// A save made while the disk is asked for the new bytes is seen before they take its place, and stands.
+#[test]
+fn a_file_saved_while_the_disk_is_asked_is_left_as_it_is() {
+    let (directory, source) = holding("saved", 0o644);
+
+    let written = rewrite_whole(&source, b"old", b"new", |_| fs::write(&source, b"saved"));
+
+    assert!(written.is_err(), "{written:?}");
+    assert_eq!(fs::read(&source).expect("the file"), b"saved");
+    assert_eq!(
+        fs::read_dir(directory.join("kept"))
+            .expect("the directory")
+            .count(),
+        1
+    );
+}
+
 /// A file written over keeps who may read it.
 #[test]
 fn a_file_written_over_keeps_its_permissions() {
     let (_directory, source) = holding("mode", 0o640);
 
-    let written = rewrite_whole(&source, b"old", b"new");
+    let written = rewrite_whole(&source, b"old", b"new", |_| Ok(()));
 
     assert!(written.is_ok(), "{written:?}");
     assert_eq!(fs::read(&source).expect("the file"), b"new");
@@ -68,7 +104,7 @@ fn a_file_written_over_keeps_its_permissions() {
 fn a_file_closed_to_writing_is_refused_and_keeps_its_bytes() {
     let (_directory, source) = holding("closed", 0o444);
 
-    let written = rewrite_whole(&source, b"old", b"new");
+    let written = rewrite_whole(&source, b"old", b"new", |_| Ok(()));
 
     assert_eq!(
         written.map_err(|error| error.kind()),
@@ -82,7 +118,7 @@ fn a_file_closed_to_writing_is_refused_and_keeps_its_bytes() {
 fn a_file_changed_since_it_was_read_is_left_as_it_is() {
     let (directory, source) = holding("changed", 0o644);
 
-    assert!(rewrite_whole(&source, b"read", b"new").is_err());
+    assert!(rewrite_whole(&source, b"read", b"new", |_| Ok(())).is_err());
     assert_eq!(fs::read(&source).expect("the file"), b"old");
     assert_eq!(
         fs::read_dir(directory.join("kept"))
@@ -92,8 +128,8 @@ fn a_file_changed_since_it_was_read_is_left_as_it_is() {
     );
 
     // One that already holds the new bytes lost nobody's save.
-    assert!(rewrite_whole(&source, b"read", b"old").is_ok());
-    assert!(rewrite_whole(&source, b"old", b"new").is_ok());
+    assert!(rewrite_whole(&source, b"read", b"old", |_| Ok(())).is_ok());
+    assert!(rewrite_whole(&source, b"old", b"new", |_| Ok(())).is_ok());
     assert_eq!(fs::read(&source).expect("the file"), b"new");
 }
 
@@ -104,11 +140,16 @@ fn an_executable_running_is_written_again_whole() {
     fs::create_dir_all(&directory).expect("a scratch directory");
     let program = directory.join("sleep");
     let sleep = fs::read("/bin/sleep").expect("the system's sleep");
-    write_whole_prepared(&program, &sleep, |staged| {
-        let mut permissions = fs::metadata(staged)?.permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(staged, permissions)
-    })
+    write_whole_prepared(
+        &program,
+        &sleep,
+        |staged| {
+            let mut permissions = fs::metadata(staged)?.permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(staged, permissions)
+        },
+        |_| Ok(()),
+    )
     .expect("the first write");
     // A spawn returns once the child has begun executing, so the file is a running executable from here on.
     let mut running = Command::new(&program)
@@ -151,7 +192,11 @@ fn files_written_beneath_a_directory_go_through_no_link() {
     fs::create_dir(&site).expect("the directory named");
     unix::fs::symlink("../kept", site.join("static")).expect("the link");
 
-    let stopped = write_beneath(&site, &[("index.html", b"new"), ("static/source", b"new")]);
+    let stopped = write_beneath(
+        &site,
+        &[("index.html", b"new"), ("static/source", b"new")],
+        |_| Ok(()),
+    );
 
     assert!(
         matches!(&stopped, Err(Unwritten::Linked(at)) if *at == site.join("static")),
@@ -174,6 +219,7 @@ fn a_link_on_the_way_to_no_file_holds_nothing_up() {
     let written = write_beneath(
         &directory.join("named"),
         &[("index.html", b"new"), ("static/style", b"new")],
+        |_| Ok(()),
     );
 
     assert!(written.is_ok(), "{written:?}");

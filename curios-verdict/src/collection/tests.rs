@@ -322,7 +322,8 @@ fn fetching(name: &str) -> (Temporary, Pinning, Repoint) {
             ("probe.wasm", PROBE),
         ],
     );
-    let pinning = Pinning::found(None, &root, None).expect("the package's own manifest");
+    let pinning =
+        Pinning::found(None, &root, None, |_| Ok(())).expect("the package's own manifest");
     let url = format!("file://{}", root.join("probe.wasm").display());
 
     (root, pinning, Repoint::Fetched { url, rev: None })

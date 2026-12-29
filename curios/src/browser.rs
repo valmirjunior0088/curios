@@ -9,6 +9,7 @@ use {
     curios_abi::RunAs,
     curios_browser::page,
     curios_common::{OsError, Report, write_beneath},
+    curios_native::flush_to_disk,
     curios_package::{Program, Refused, Target},
     curios_pipeline::Judging,
     curios_verdict::Verdicts,
@@ -71,5 +72,6 @@ pub fn emit_page(
         .map(|(path, bytes)| (path.split('/').collect::<PathBuf>(), bytes))
         .collect::<Vec<_>>();
 
-    write_beneath(directory, &files).map_err(|unwritten| Box::new(unwritten.report()))
+    write_beneath(directory, &files, flush_to_disk)
+        .map_err(|unwritten| Box::new(unwritten.report()))
 }

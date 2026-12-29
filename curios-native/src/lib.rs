@@ -44,8 +44,8 @@ mod turns;
 use turns::*;
 
 mod os_file;
-pub use os_file::LastWrites;
 use os_file::*;
+pub use os_file::{LastWrites, flush_to_disk};
 
 mod os_serial;
 use os_serial::*;
