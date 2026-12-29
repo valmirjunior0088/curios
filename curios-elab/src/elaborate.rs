@@ -33,7 +33,7 @@ pub use match_::{called_parts, decided_at, keeps_the_type_of, open_payload, othe
 
 mod matrix;
 use matrix::*;
-pub use matrix::{refuted_arm, waits_for_its_goal};
+pub use matrix::{Refuted, refuted_arm, waits_for_its_goal};
 
 mod module;
 pub use module::*;

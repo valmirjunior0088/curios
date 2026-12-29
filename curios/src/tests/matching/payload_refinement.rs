@@ -228,9 +228,9 @@ fn a_missing_arm_is_never_told_as_one_never_taken() {
     assert_eq!(typecheck(source), Ok(()));
 }
 
-// An arm of several alternatives is typed for each apart, so what rules one out says nothing of the arm: nothing is told of it, whether the refusal is told where it is met or once the arm has closed. Beside each, the arm of that alternative alone, which is told.
+// An arm of several alternatives is typed for each apart, so what the facts refute under one they refute of that alternative, told so, and say nothing of the arm. Of an arm further in, as `refl()` in `f`, nothing is told: under the other alternative a value may take it. Whether the refusal is told where it is met or once the arm has closed is no matter. Beside each stands the arm of that alternative alone, which is told so itself.
 #[test]
-fn an_error_under_one_of_several_alternatives_says_nothing_of_the_arm() {
+fn an_error_under_one_of_several_alternatives_tells_of_it_and_not_of_its_arm() {
     let over = |scrutinee: &str, pattern: &str, body: &str| {
         error(&fill!(
             r#"
@@ -267,7 +267,11 @@ fn an_error_under_one_of_several_alternatives_says_nothing_of_the_arm() {
         ] {
             let refusal = over(scrutinee, several, body);
             assert!(
-                !refusal.contains(told),
+                refusal.matches(told).count() == 1
+                    && refusal.contains(
+                        "no value takes this alternative\n│  no value meets every fact it stands under\n│  the alternative may be left out"
+                    )
+                    && !refusal.contains("this arm is never taken"),
                 "{body}
 {refusal}"
             );

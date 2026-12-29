@@ -4407,16 +4407,27 @@ fn payload_cells<'m>(
         .collect())
 }
 
-/// Whether the facts of the innermost arm a reader wrote among `frames`, which the right side of an operator is none, are shown to refute one another, so that a match without the arm asks for none: the question a leaf no arm reaches asks ([`Compiler::unreached`]), put where the arm stands, so nothing that a function within it takes is a fact of it. `None` where the search was cut short, and no where there is no arm among them. A budget spent asking is handed up, and nothing else is.
+/// What the facts of an arm show of whether a value takes it ([`refuted_arm`]).
+pub enum Refuted {
+    /// That none does, told of the arm or of one alternative of it.
+    Shown(RuledOut),
+    /// Nothing.
+    NotShown,
+    /// The search was cut short.
+    CutShort,
+}
+
+/// Whether the facts of the innermost arm a reader wrote among `frames`, which the right side of an operator is none, are shown to refute one another, so that a match without the arm asks for none: the question a leaf no arm reaches asks ([`Compiler::unreached`]), put where the arm stands, so nothing that a function within it takes is a fact of it. Nothing is shown where there is no arm among them. A budget spent asking is handed up, and nothing else is.
 ///
-/// **Nothing is shown of an arm by one alternative of several.** A body is typed for each apart, so what the facts refute under one leaves the others to be taken: neither an arm in such a body nor a case of the alternative is asked of.
-pub fn refuted_arm(context: &mut Context, frames: &HeldFrames) -> Result<Option<bool>, Error> {
+/// **What the facts refute under one alternative of several they refute of that alternative.** A body is typed for each apart, so the others are left to be taken, and nothing is said of the arm. Of an arm inside such a body nothing is shown at all: under another alternative a value may take it.
+pub fn refuted_arm(context: &mut Context, frames: &HeldFrames) -> Result<Refuted, Error> {
     let written = |(arm, ..): &(HeldFrames, Term, Term)| arm.right_side_of().is_none();
     let Some((arm, ..)) = frames.arms().into_iter().find(written) else {
-        return Ok(Some(false));
+        return Ok(Refuted::NotShown);
     };
-    if frames.ruled_out(&arm) != RuledOut::ARM {
-        return Ok(Some(false));
+    let told = frames.ruled_out(&arm);
+    if told.under_one {
+        return Ok(Refuted::NotShown);
     }
 
     let asked = context.standing_alone_on(&arm, |context| {
@@ -4424,18 +4435,15 @@ pub fn refuted_arm(context: &mut Context, frames: &HeldFrames) -> Result<Option<
             let (bound, reduced) = empty(context)?;
 
             Ok(match entail(context, &bound, &reduced)? {
-                Entailed::Proved(_) => Some(true),
-                Entailed::Refused(refusal) if refusal.is_cut_short() => None,
-                Entailed::Refused(_) => Some(false),
+                Entailed::Proved(_) => Refuted::Shown(told),
+                Entailed::Refused(refusal) if refusal.is_cut_short() => Refuted::CutShort,
+                Entailed::Refused(_) => Refuted::NotShown,
             })
         })
     });
 
     // Refused by anything but the budget, the question shows nothing: `False` is not to be named there, or something the scope holds is not settled.
-    Ok(match asked.probed()? {
-        Some(shown) => shown,
-        None => Some(false),
-    })
+    Ok(asked.probed()?.unwrap_or(Refuted::NotShown))
 }
 
 /// The empty proposition a contradiction proves, as it is referenced and as it reduces.

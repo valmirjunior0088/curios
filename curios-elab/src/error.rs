@@ -7,9 +7,9 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, RuledOut, Stopped,
-        ToldConditions, bound_shown, evaluated_for_reader, goal_shown, made_by_own, reduce_by_name,
-        refuted_arm, written,
+        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Refuted, RuledOut,
+        Stopped, ToldConditions, bound_shown, evaluated_for_reader, goal_shown, made_by_own,
+        reduce_by_name, refuted_arm, written,
     },
     curios_analysis::{DeclaredPart, Undescended},
     curios_common::{
@@ -4223,15 +4223,15 @@ impl Error {
                 Self::MatrixUncovered { .. } | Self::MatrixGuarded { .. }
             );
         let dead = match told {
-            true => Ok(Some(false)),
+            true => Ok(Refuted::NotShown),
             false => context.reporting(|context| refuted_arm(context, &frames)),
         };
         let mut error = match dead {
-            Ok(Some(true)) => error.in_dead_arm(RuledOut::ARM, &DeadArm::Facts),
-            Ok(Some(false)) => error,
+            Ok(Refuted::Shown(told)) => error.in_dead_arm(told, &DeadArm::Facts),
+            Ok(Refuted::NotShown) => error,
             // A search cut short, or a budget spent, which is the one error handed up. An error that is a budget's has said already that it may leave something out.
-            Ok(None) | Err(_) if error.is_exhausted() => error,
-            Ok(None) | Err(_) => error.ran_out(),
+            Ok(Refuted::CutShort) | Err(_) if error.is_exhausted() => error,
+            Ok(Refuted::CutShort) | Err(_) => error.ran_out(),
         };
         let ran_out = context.reporting(|context| {
             context.standing_on(&frames, |context| {
