@@ -34,6 +34,24 @@ fn a_name_is_owned_by_the_most_specific_prefix_it_lies_within() {
     );
 }
 
+/// A declaration is its module's unit's: one at the root is the subject's, though it stands at the very prefix another unit is mounted at.
+#[test]
+fn a_declaration_is_owned_where_its_module_is() {
+    let mounts = compilation();
+    let declaring = |name: &[&str]| {
+        Mount::declaring(&mounts, &Qualifier::from(name.iter().copied()))
+            .unwrap()
+            .prefix
+    };
+
+    assert_eq!(declaring(&["json"]), Qualifier::empty());
+    assert_eq!(declaring(&["json", "Value"]), Qualifier::from(["json"]));
+    assert_eq!(
+        declaring(&["json", "Value", "null"]),
+        Qualifier::from(["json"])
+    );
+}
+
 /// Segment-wise, not textual: `/stdlib` is a module of the entry, not content of `/std`.
 #[test]
 fn a_longer_spelling_of_a_prefix_is_not_within_it() {

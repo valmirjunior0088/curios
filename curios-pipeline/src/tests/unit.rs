@@ -58,6 +58,16 @@ fn a_mount_wins_over_the_entrys_empty_prefix() {
     .expect("a mounted prefix resolves");
 }
 
+/// A type at a program's root may take the name of a root the program cannot reach, the compiler's own, and is seen by the program all the same: who sees a declaration is told by the module it stands in, where its own path is that root's prefix.
+#[test]
+fn a_type_named_as_the_compilers_root_is_seen_by_its_program() {
+    compile_with_units(
+        &[],
+        "struct sys: pub Type { n: /std/Nat }\ndef read(s: sys) -> /std/Nat => s.n;\n/std/print(/std/Nat/to_str(read(sys { n = 3 })))",
+    )
+    .expect("a program sees its own type");
+}
+
 /// Two mounted units are both reachable from one entry: the compilation root holds a child per mount, so neither shadows the other and the second does not replace the first.
 #[test]
 fn two_mounts_are_both_reachable() {

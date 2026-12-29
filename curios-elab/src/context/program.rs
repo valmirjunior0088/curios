@@ -163,10 +163,15 @@ impl<'s> Program<'s> {
         }
     }
 
-    /// The mount owning `name`, or `None` for a name no mounted prefix claims — an anonymous witness above all, whose declaring module is carried separately.
+    /// The mount owning the module `module`, or `None` where no mounted prefix claims it.
+    pub fn mount_of_module(&self, module: &Qualifier) -> Option<&Mount> {
+        Mount::owning(&self.mounts, module)
+    }
+
+    /// The mount of the unit that declares `name`, or `None` for a name declared in no mounted prefix — an anonymous witness above all, whose declaring module is carried separately.
     pub fn mount_of(&self, name: &Global) -> Option<&Mount> {
         match name {
-            Global::Authored(qualifier) => Mount::owning(&self.mounts, qualifier),
+            Global::Authored(qualifier) => Mount::declaring(&self.mounts, qualifier),
             Global::Witness(_) => None,
         }
     }

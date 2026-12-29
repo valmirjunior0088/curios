@@ -396,6 +396,10 @@ impl<'s> Context<'s> {
         self.typing.program.mount(mounts);
     }
 
+    pub(crate) fn mount_of_module(&self, module: &Qualifier) -> Option<&Mount> {
+        self.typing.program.mount_of_module(module)
+    }
+
     pub(crate) fn mount_of(&self, name: &Global) -> Option<&Mount> {
         self.typing.program.mount_of(name)
     }

@@ -479,21 +479,23 @@ impl<'a> AudienceScope<'a> {
         qualifier: &Qualifier,
         item: &Qualifier,
     ) -> (Vec<Qualifier>, Vec<Qualifier>) {
+        // Each is told by the module it stands in: a program's own `struct sys` is at the very prefix of the root `/sys`, and is none of it.
+        let module = qualifier.without_last();
         let mut mounts = self
             .own_mounts
             .iter()
             .chain(self.earlier.iter().flat_map(|unit| &unit.mounts));
         let Some(root) = mounts
-            .find(|mount| mount.kind == RootKind::Internal && qualifier.is_within(&mount.prefix))
+            .find(|mount| mount.kind == RootKind::Internal && module.is_within(&mount.prefix))
             .map(|mount| mount.prefix)
-            .filter(|root| !item.is_within(root))
+            .filter(|root| !item.without_last().is_within(root))
         else {
             return (self.binding(qualifier), Vec::new());
         };
 
         // A module an export shows carries its public members with it, as resolution walks into them: the modules above the name its declaring unit's export view reaches it from.
         let carried = self
-            .declaring(qualifier)
+            .declaring(&module)
             .map_or_else(Vec::new, |unit| shown_through(&unit.public, qualifier));
         let units = self
             .earlier
@@ -538,12 +540,12 @@ impl<'a> AudienceScope<'a> {
         (audience, sites)
     }
 
-    /// The earlier unit that declares `qualifier`, where one does: the one it lies under a prefix of. The compilation root is every unit's, so a name under no earlier unit's prefix is the unit's own.
-    fn declaring(&self, qualifier: &Qualifier) -> Option<&'a PreparedText> {
+    /// The earlier unit that declares what stands in `module`, where one does: the one `module` lies under a prefix of. The compilation root is every unit's, so what stands in a module under no earlier unit's prefix is the unit's own, whatever it is named.
+    fn declaring(&self, module: &Qualifier) -> Option<&'a PreparedText> {
         self.earlier.iter().copied().find(|unit| {
             unit.mounts
                 .iter()
-                .any(|mount| !mount.prefix.is_root() && qualifier.is_within(&mount.prefix))
+                .any(|mount| !mount.prefix.is_root() && module.is_within(&mount.prefix))
         })
     }
 
@@ -557,7 +559,7 @@ impl<'a> AudienceScope<'a> {
 
     /// The audience of the binding `qualifier` names — see [`Audiences::binding`].
     pub fn binding(&self, qualifier: &Qualifier) -> Vec<Qualifier> {
-        match self.declaring(qualifier) {
+        match self.declaring(&qualifier.without_last()) {
             Some(unit) => unit.audiences().binding(qualifier),
             None => self.own.binding(qualifier),
         }
@@ -573,9 +575,10 @@ impl<'a> AudienceScope<'a> {
                 })
             });
             let bindings = interface.bindings.values().all(|entry| {
-                self.declaring(&entry.target).is_none_or(|unit| {
-                    Audiences::covers(&exposure, &unit.audiences().binding(&entry.target))
-                })
+                self.declaring(&entry.target.without_last())
+                    .is_none_or(|unit| {
+                        Audiences::covers(&exposure, &unit.audiences().binding(&entry.target))
+                    })
             });
 
             children && bindings

@@ -34,9 +34,9 @@ Foundational utilities shared across every pipeline stage: source spans and repo
 
 ### A mount is a prefix, not an identity beside it
 
-**Decision.** Which mount owns a declaration is `Mount::owning` over the name — the most specific mounted prefix it lies within — and the only thing carried is the mount list, one per module. No answer is derivable from a name alone, since a leading segment identifies a mount only against the table of what is mounted: a package's prefix and a module the entry declares are the same shape.
+**Decision.** Which mount owns a module is `Mount::owning` over its path, the most specific mounted prefix it lies within, and a declaration is its module's (`Mount::declaring`): a program's `struct json` stands at the prefix a package of that name is mounted at, and is the program's. The only thing carried is the mount list, one per module. No answer is derivable from a name alone, since a leading segment identifies a mount only against the table of what is mounted: a package's prefix and a module the entry declares are the same shape.
 
-**Rejected.** A root stamp on each declaration, cached beside the name whose leading segment already determines it, which archived means something only in the compilation that wrote it — the shape rustc pays a `cnum_map` to translate.
+**Rejected.** A root stamp on each declaration, cached beside the name whose path already determines it, which archived means something only in the compilation that wrote it — the shape rustc pays a `cnum_map` to translate.
 
 ### Stack depth is bought here
 

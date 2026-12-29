@@ -2,7 +2,7 @@
 //!
 //! A compilation is a set of units, and each unit claims one or more *prefixes*. The fixed prelude is two units claiming one each — `/sys` and `/std` — a package claims one, and the subject a command is given, a program or a module checked on its own, claims the empty prefix. [`Mount`] pairs a prefix with whether it is a root only the compiler supplies.
 //!
-//! The name *is* the identity: which mount owns a declaration is [`Mount::owning`] over the name against the table of what is mounted, and the only thing carried is the mount list itself, one per module rather than one per declaration. Why a prefix and not an identity beside it is `README.md`'s decision.
+//! The name *is* the identity: which unit declares it is [`Mount::declaring`] over the name against the table of what is mounted, and the only thing carried is the mount list itself, one per module rather than one per declaration. Why a prefix and not an identity beside it is `README.md`'s decision.
 
 #[cfg(test)]
 mod tests;
@@ -27,12 +27,21 @@ impl Mount {
     ///
     /// *Most specific* is load-bearing rather than a tie-break. A program, or a module checked on its own, mounts the empty prefix and every qualifier lies within that, so a `/std/Option` answered by the first match would come back ordinary. Mounts are pairwise disjoint, so no two of equal depth can both contain one name and there is no tie left to break.
     ///
+    /// Asked of a module, or of a path as it is written. Whose a *declaration* is, its module says ([`Mount::declaring`]).
+    ///
     /// `None` is a real answer, not a missing one: while the fixed prelude is prepared, only `/sys` and `/std` are mounted and the empty qualifier is the synthetic compilation root, owned by no unit.
     pub fn owning<'a>(mounts: &'a [Mount], name: &Qualifier) -> Option<&'a Mount> {
         mounts
             .iter()
             .filter(|mount| name.is_within(&mount.prefix))
             .max_by_key(|mount| mount.prefix.segments().len())
+    }
+
+    /// The mount of the unit that declares `name`: the one owning the module `name` is declared in.
+    ///
+    /// The declaration's own path does not say. A program's `struct json` stands at `/json`, the prefix a package of that name is mounted at, whose declarations all stand below it. An item that opens a namespace takes no unit's name at the root, so what stands below a prefix is always its unit's.
+    pub fn declaring<'a>(mounts: &'a [Mount], name: &Qualifier) -> Option<&'a Mount> {
+        Self::owning(mounts, &name.without_last())
     }
 }
 

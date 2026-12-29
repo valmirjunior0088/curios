@@ -2037,9 +2037,9 @@ fn read_witness_signature(
     })
 }
 
-/// Whether the orphan rule takes a witness of `concept` at `heads` declared in `module`: where the mount of `module` owns the concept, or a head of the key.
+/// Whether the orphan rule takes a witness of `concept` at `heads` declared in `module`: where the unit `module` is of declares the concept, or a head of the key.
 fn may_declare(context: &Context, module: &Qualifier, concept: &Global, heads: &[HeadKey]) -> bool {
-    let declaring = context.mount_of(&Global::Authored(*module));
+    let declaring = context.mount_of_module(module);
     let owns = |other: Option<&Mount>| match (declaring, other) {
         (Some(here), Some(there)) => here.prefix == there.prefix,
         _ => false,
