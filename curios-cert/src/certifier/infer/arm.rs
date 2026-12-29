@@ -120,9 +120,9 @@ struct Indexed {
 /// Who enters an arm.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Entering {
-    /// The check of the arm, which types each value its case solves a variable to.
+    /// The check of the arm, which types each value the case's index equations solve a variable to.
     Check,
-    /// A reader of the checked arm, which types none a constructor's case solves. It may read a function's parameter as what the function is applied to, where the check typed the parameter, and what names a value matched around may by value be no term: `g(xs, cons(k, _))` for `g(xs, v)`. `withdrew` says that the arm may be one the check withdrew.
+    /// A reader of the checked arm, which types none of those. It may read a function's parameter as what the function is applied to, where the check typed the parameter, and what names a value matched around may by value be no term: `g(xs, cons(k, _))` for `g(xs, v)`. `withdrew` says that the arm may be one the check withdrew.
     Read { withdrew: bool },
 }
 
@@ -252,9 +252,9 @@ fn at_case<'s, T>(
         return Ok(None);
     }
 
-    // The type of the case's value, which a reader binds the scrutinee at with nothing typed: the family at the targets its constructor aims at.
-    let case = match (entering, arm) {
-        (Entering::Read { .. }, Arm::Constructor { family, .. }) => Some(Term::induct_type_at(
+    // The type a constructor's value has at its case, which binds the scrutinee with nothing typed again: its family at the parameters the scrutinee's type states, each typed where that type was, and at the targets its constructor aims at.
+    let case = match arm {
+        Arm::Constructor { family, .. } => Some(Term::induct_type_at(
             family.name,
             family.universes.clone(),
             family.params.clone(),

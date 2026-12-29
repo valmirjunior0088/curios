@@ -1615,3 +1615,120 @@ fn an_arm_is_owed_where_a_function_may_answer_what_holds_it_cut_down() {
         "{verdicts:?}"
     );
 }
+
+/// `At` is a type a match on an `Ix` computes, and `w` in each definition a `Some` of that type at `v`, whose index `j + j` leaves an equation standing in either arm. `read` takes `w` apart in both, the value held a `Nat` in one and a `Bool` in the other. `wrong` reads it as the other arm's, and `moved` answers `v` at an index only one arm has.
+const A_VALUE_WHOSE_TYPE_NAMES_WHAT_WAS_MATCHED: &str = r#"
+induct /Ix: (i: #NatType) -> pub Type
+| zero(): (0)
+| succ(k: #NatType): (#NatAdd(k, 1))
+end
+induct /Some(T: Type): pub Type
+| none()
+| some(held: T)
+end
+def /At : (i: #NatType, v: #{node = InductType} /Ix()(i)) -> Type =
+    (i: #NatType, v: #{node = InductType} /Ix()(i)) =>
+        #{goal = Type, cases = {family = /Ix}}
+        match v
+        | zero() => #NatType
+        | succ(k) => #BoolType
+        end;
+def /read : (
+    j: #NatType,
+    v: #{node = InductType} /Ix()(#NatAdd(j, j)),
+    w: #{node = InductType} /Some(/At(#NatAdd(j, j), v))
+) -> #BoolType =
+    (
+    j: #NatType,
+    v: #{node = InductType} /Ix()(#NatAdd(j, j)),
+    w: #{node = InductType} /Some(/At(#NatAdd(j, j), v))
+    ) =>
+        #{goal = #BoolType, cases = {family = /Ix}}
+        match v
+        | zero() =>
+            #{goal = #BoolType, cases = {family = /Some}}
+            match w
+            | none() => true
+            | some(n) => #NatEql(n, 0)
+            end
+        | succ(k) =>
+            #{goal = #BoolType, cases = {family = /Some}}
+            match w
+            | none() => true
+            | some(b) => b
+            end
+        end;
+def /wrong : (
+    j: #NatType,
+    v: #{node = InductType} /Ix()(#NatAdd(j, j)),
+    w: #{node = InductType} /Some(/At(#NatAdd(j, j), v))
+) -> #BoolType =
+    (
+    j: #NatType,
+    v: #{node = InductType} /Ix()(#NatAdd(j, j)),
+    w: #{node = InductType} /Some(/At(#NatAdd(j, j), v))
+    ) =>
+        #{goal = #BoolType, cases = {family = /Ix}}
+        match v
+        | zero() =>
+            #{goal = #BoolType, cases = {family = /Some}}
+            match w
+            | none() => true
+            | some(n) => #NatEql(n, 0)
+            end
+        | succ(k) =>
+            #{goal = #BoolType, cases = {family = /Some}}
+            match w
+            | none() => true
+            | some(b) => #NatEql(b, 0)
+            end
+        end;
+def /moved : (
+    j: #NatType,
+    v: #{node = InductType} /Ix()(#NatAdd(j, j)),
+    w: #{node = InductType} /Some(/At(#NatAdd(j, j), v))
+) -> #{node = InductType} /Ix()(0) =
+    (
+    j: #NatType,
+    v: #{node = InductType} /Ix()(#NatAdd(j, j)),
+    w: #{node = InductType} /Some(/At(#NatAdd(j, j), v))
+    ) =>
+        #{goal = #{node = InductType} /Ix()(0), cases = {family = /Ix}}
+        match v
+        | zero() =>
+            #{goal = #{node = InductType} /Ix()(0), cases = {family = /Some}}
+            match w
+            | none() => v
+            | some(n) => v
+            end
+        | succ(k) =>
+            #{goal = #{node = InductType} /Ix()(0), cases = {family = /Some}}
+            match w
+            | none() => v
+            | some(b) => v
+            end
+        end;
+/sys/Bool/False
+"#;
+
+/// In an arm on `v`, a value whose type names `v` is taken apart at the arm's case, and at no other: the case is bound at the type its constructor gives it and typed no more, where typing `At(j + j, succ(k))` again would find a `succ(k)` at no `j + j`.
+#[test]
+fn a_value_whose_type_names_what_was_matched_is_read_at_the_arms_case() {
+    let verdicts = core_text_refusals(A_VALUE_WHOSE_TYPE_NAMES_WHAT_WAS_MATCHED);
+
+    assert!(
+        verdicts
+            .iter()
+            .all(|verdict| verdict.name != Some(global("read"))),
+        "{verdicts:?}"
+    );
+    for refused in ["wrong", "moved"] {
+        assert!(
+            verdicts
+                .iter()
+                .any(|verdict| verdict.name == Some(global(refused))
+                    && matches!(verdict.error, Error::Mismatch { .. })),
+            "{refused}: {verdicts:?}"
+        );
+    }
+}

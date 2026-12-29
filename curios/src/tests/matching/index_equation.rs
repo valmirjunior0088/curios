@@ -999,3 +999,38 @@ fn an_arm_solves_a_variable_to_a_value_over_a_binder_nobody_typed() {
         assert_eq!(typecheck(&over_families(&declared)), Ok(()), "`{between}`");
     }
 }
+
+/// A match on a value whose type names one matched around it is accepted where an index equation of that one is left standing: `checked : Option(Eq()(sum(names, row), 100))` in the arm `cons` of `row : Row(List/length(names))`, where `sum(names, cons(…))` is no term. In the arm `row` is still no row of another length.
+#[test]
+fn a_value_whose_type_names_what_was_matched_is_matched_on() {
+    let over = |arm: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List, Option, Eq, print}
+            induct Row: (Nat) -> Type | nil(): (0) | cons(n: Nat, cell: Nat, rest: Row(n)): (n + 1) end
+            def total(n: Nat, row: Row(n)) -> Nat =>
+                match row | nil() => 0 | cons(m, cell, rest) => cell + total(m, rest) end;
+            def sum(names: List(Nat), row: Row(List/length(names))) -> Nat => total(List/length(names), row);
+            def describe(
+                names: List(Nat),
+                row: Row(List/length(names)),
+                checked: Option(Eq()(sum(names, row), 100)),
+            ) -> Nat =>
+                match row
+                | nil() => 0
+                | cons(_, _, _) => match checked | none() => 1 | some(_) => ${arm} end
+                end;
+            print(Nat/to_str(describe(
+                [7, 8],
+                Row/cons(1, 40, Row/cons(0, 60, Row/nil())),
+                Option/some(Eq/refl()),
+            )))
+            "#,
+            arm
+        )
+    };
+    assert_eq!(run(&over("2")), b"2");
+
+    let refused = error(&over("let _none: Row(0) = row; 2"));
+    assert!(refused.starts_with("type mismatch"), "{refused}");
+}
