@@ -205,8 +205,6 @@ pub struct LoweredDeclaration {
     body: Qualifier,
     /// What the unit-wide passes read of each item it lowered to, in the unit's order.
     items: Vec<LoweredItem>,
-    /// The definitions it recorded an import scope for, each by its place among the declaration's.
-    scoped: Vec<u32>,
     /// Every name it resolved through its scope, with what its door answered of each ([`Found`]).
     trace: curios_core::Trace<Lookup, Found>,
     /// Every path it walked to a segment before a name's last, with what the walk reached there ([`Reached`]): what each segment it keeps the place of names.
@@ -225,16 +223,8 @@ impl LoweredDeclaration {
             walked,
             hidden,
             consulted,
-            scoped,
             unbound,
         } = context.journal();
-        let names = items.iter().flat_map(FlatItem::names).collect::<Vec<_>>();
-        let place = |name: &curios_core::Global| {
-            let place = names.iter().position(|declared| declared == name)?;
-            u32::try_from(place).ok()
-        };
-
-        let scoped = scoped.iter().map(place).collect::<Option<Vec<_>>>();
         // A name that was written and could not be placed is one the `unused-declaration` lint would lose with a kept lowering.
         let placed = items
             .iter()
@@ -243,8 +233,8 @@ impl LoweredDeclaration {
             .all(|(span, declared)| span.is_none() || declared.label.is_some());
 
         let text = context.sited(|key, _| key);
-        let key = match (unbound, placed, &scoped) {
-            (false, true, Some(_)) => text,
+        let key = match (unbound, placed) {
+            (false, true) => text,
             _ => None,
         };
 
@@ -253,7 +243,6 @@ impl LoweredDeclaration {
             text,
             body: context.prefix(),
             items: facts,
-            scoped: scoped.unwrap_or_default(),
             trace,
             walked,
             hidden,
@@ -688,8 +677,8 @@ impl<'a> Baseline<'a> {
             lowered.items.push(kept);
         }
 
-        for &place in &declaration.scoped {
-            context.record_import_scope(Some(&names[place as usize]));
+        for name in &names {
+            context.record_import_scope(Some(name));
         }
         lowered.steps.push(Step {
             kept: Some(first),

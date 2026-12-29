@@ -136,8 +136,6 @@ pub struct Journal {
     pub hidden: curios_core::Trace<Lookup, Option<Found>>,
     /// Every binding resolving those names read, as each was read — see [`Consulted`]. What a `use` declaration's resolution read too, where it is the one being resolved.
     pub consulted: Vec<Consulted>,
-    /// The names it recorded an import scope for.
-    pub scoped: Vec<curios_core::Global>,
     /// Whether a name it wrote resolved to nothing. Elaboration refuses such a declaration, and no later lowering keeps what it lowered to.
     pub unbound: bool,
 }
@@ -1155,8 +1153,12 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// End the declaration begun last, which lowered to the items declaring `names`: record what it minted, for every one of them.
+    /// End the declaration begun last, which lowered to the items declaring `names`: record what it minted and the imports it stands among, for every one of them, a constructor as its family. A name that was another declaration's in a baseline holds nothing of that one's then.
     pub fn end_declaration(&self, names: impl IntoIterator<Item = curios_core::Global>) {
+        let names = names.into_iter().collect::<Vec<_>>();
+        for name in &names {
+            self.record_import_scope(Some(name));
+        }
         self.shared
             .minted
             .borrow_mut()
@@ -1670,9 +1672,9 @@ impl<'a> Context<'a> {
         self.shared.closed.borrow_mut().insert(self.prefix);
     }
 
-    /// Snapshot the imports in scope of this body as the view of the declaration `owner` — what a goal inside it may be offered, and what a page resolves the names in its signature through. `None` is the entrypoint tail, which closes the root body.
+    /// Snapshot the imports in scope of this body as the view of the name `owner`, which a declaration of it declares — what a goal inside it may be offered, and what a page resolves the names in its signature through. `None` is the entrypoint tail, which closes the root body.
     ///
-    /// Keyed by `Global` rather than by `Authored`, because a `satisfy` is anonymous: its identity is a `Global::Witness` and there is no name to hand over. Every other declaration wraps its own name at the call site.
+    /// Keyed by `Global` rather than by `Authored`, because a `satisfy` is anonymous: its identity is a `Global::Witness` and there is no name to hand over.
     pub fn record_import_scope(&self, owner: Option<&curios_core::Global>) {
         let mut imports = self.shared.imports.borrow_mut();
         let in_scope = InScope {
@@ -1681,15 +1683,7 @@ impl<'a> Context<'a> {
                 .expect("a body's imports are counted in a u32"),
         };
         match owner {
-            Some(owner) => {
-                imports.scope(*owner, in_scope);
-                self.shared
-                    .anchoring
-                    .journal
-                    .borrow_mut()
-                    .scoped
-                    .push(*owner);
-            }
+            Some(owner) => imports.scope(*owner, in_scope),
             None => imports.scope_tail(in_scope),
         }
     }

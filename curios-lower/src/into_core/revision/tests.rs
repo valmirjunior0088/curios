@@ -376,6 +376,25 @@ fn a_namespace_that_stops_or_starts_being_a_concepts_is_read_again_by_its_reader
     }
 }
 
+/// A definition of a module made a constructor of a family of the module's name, and back: the unit is the one a whole lowering gives, and holds no scope of what the name was.
+#[test]
+fn a_definition_made_a_constructor_of_its_name_leaves_no_scope_behind() {
+    let module = "pub mod C {\n    pub def meth: Type = Type;\n}\n";
+    let family = "pub induct C: pub Type\n| meth()\nend\n";
+    for (name, first, then) in [
+        ("def-to-constructor", module, family),
+        ("constructor-to-def", family, module),
+    ] {
+        let root = files(name, &[("lib.crs", "pub mod m\n"), ("m.crs", first)]);
+        let baseline =
+            into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+        let (over, whole) = rewritten(&root, "m.crs", then, &baseline);
+
+        same_unit(&over, &whole);
+    }
+}
+
 /// The unit `/dep`, declaring `x`, under a directory of its own.
 fn dependency(name: &str) -> (Temporary, PreparedText) {
     let root = files(name, &[("lib.crs", "pub def x : Type = Type;\n")]);
