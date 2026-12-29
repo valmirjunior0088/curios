@@ -8007,3 +8007,39 @@ fn a_condition_nothing_reads_is_proved_where_the_facts_contradict_one_another() 
     typecheck(&program(", high: Holds(5 < n)")).expect("no `n` is below three and above five");
     typecheck(&program("")).expect_err("nothing says that `i` is within the list");
 }
+
+/// A bound refused in an arm whose index equation stands is told with values the facts leave, as one is where the index is a variable: they are of the search that read the facts, and never of one that was told none of them.
+#[test]
+fn a_bound_refused_where_an_index_equation_stands_is_told_values_the_facts_leave() {
+    let refused = |binder: &str, index: &str, known: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, List, Eq}
+            use /std/Bool/{Holds}
+            induct Row: (Nat) -> Type | nil(): (0) | cons(n: Nat, cell: Nat, rest: Row(n)): (n + 1) end
+            def total(n: Nat, row: Row(n)) -> Nat =>
+                match row | nil() => 0 | cons(m, cell, rest) => cell + total(m, rest) end;
+            def small(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+            def fits(${binder}, row: Row(${index}), sum: Nat, same: Eq()(total(${index}, row), sum), known: Holds(${known})) -> Nat =>
+                match row | nil() => 0 | cons(_, _, _) => small(sum + 1) end;
+            /std/print("")
+            "#,
+            binder,
+            index,
+            known
+        ))
+    };
+
+    for (binder, index) in [
+        ("many: Nat", "many"),
+        ("names: List(Nat)", "List/length(names)"),
+    ] {
+        let low = refused(binder, index, &fill!("total(${index}, row) < 10", index));
+        assert!(low.contains("`sum = 9`"), "{index}: {low}");
+        let high = refused(binder, index, &fill!("20 <= total(${index}, row)", index));
+        assert!(
+            high.contains("undischarged bound") && !high.contains("`sum = 9`"),
+            "{index}: {high}"
+        );
+    }
+}

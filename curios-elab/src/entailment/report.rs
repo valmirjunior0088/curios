@@ -512,6 +512,15 @@ impl Refusal {
         &self.unread
     }
 
+    /// The terms the search found values for.
+    pub(super) fn found(&self) -> Vec<Term> {
+        self.asks
+            .iter()
+            .flat_map(|asks| &asks.valued)
+            .map(|(atom, _)| atom.held().clone())
+            .collect()
+    }
+
     /// The hypotheses among them, each by the variable it is: one something of which was not read. `None` where the search read no fact at all, so that which it cannot read was not found out.
     pub fn unread_hypotheses(&self) -> Option<HashSet<Free>> {
         self.scope_read.then(|| {

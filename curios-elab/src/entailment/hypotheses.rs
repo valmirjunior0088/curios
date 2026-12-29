@@ -60,8 +60,8 @@
 
 use {
     super::{
-        Again, Carried, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES, Refusal,
-        Stated, Statement, ToldConditions, Trivial, calls, case_of, converted, elaborates,
+        Again, Carried, Conclusion, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES,
+        Refusal, Stated, Statement, ToldConditions, Trivial, calls, case_of, converted, elaborates,
         eliminate, entail_part, equation_of, field_read, held_as, holds, in_scope, judged, layout,
         leans, literal_of, one_arm, qed, reduces_to_false, reflexivity_of, rewritten,
         said_of_indices, settled_first, size, stands, stated, statements, submit,
@@ -360,6 +360,21 @@ pub fn from_hypotheses(
             Err(error) if error.is_exhausted() => true,
             ruled_out => ruled_out?,
         };
+        // Past what the first search read, that one was told what the scope's values say of their indices and nothing else. Where it names no value, those the first found stand, if none of that says anything of them.
+        if unread.is_empty()
+            && fields.is_empty()
+            && left
+                .as_ref()
+                .is_some_and(|left| matches!(left.conclusion(), Conclusion::Unvalued))
+        {
+            let says = match says_of(context, &stating, &refusal.found()) {
+                Err(error) if error.is_exhausted() => true,
+                says => says?,
+            };
+            if !says {
+                left = None;
+            }
+        }
 
         Ok::<_, Error>(None)
     });
@@ -406,6 +421,25 @@ pub fn from_hypotheses(
     context.end_solutions(mark);
 
     asked
+}
+
+/// Whether one of `said`, what the scope's values say of their indices, may say anything of `atoms`: one of them stands in the equation, or holds a side of it, which the other may be put for.
+fn says_of(context: &mut Context, said: &[Stating], atoms: &[Term]) -> Result<bool, Error> {
+    let family = Global::Authored(context.syntax().equality.family.authored());
+    for Stating { statement, .. } in said {
+        let reduced = reduce_with(context, statement)?;
+        let Some([_, this, that]) = equation_of(family, &reduced) else {
+            return Ok(true);
+        };
+        if atoms
+            .iter()
+            .any(|atom| stands_in(&reduced, atom) || stands_in(atom, this) || stands_in(atom, that))
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 /// Whether something that the search ending in `refusal` left unread joins a condition to one asked under it ([`leans`]) and is told to no search, so that it may rule out the values any of them finds: a guard that names a local that is none of `locals`, as a member of the recursion being elaborated is none, which no function takes, or a proof field that is none of `fields`, as one of a value no local names is none.
