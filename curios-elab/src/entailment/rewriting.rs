@@ -56,9 +56,11 @@ impl Equation {
     }
 }
 
-/// A part of two values built alike, a case's payload, a structure's field, a tuple's slot, or a run's first element or what follows it: the place it stands at, and what stands there in the arm's case and in the value.
+/// A part of two values built alike: a case's payload, a structure's field, a tuple's slot, or, of two runs, an element or what follows the elements. The place it stands at, and what stands there in the arm's case and in the value.
 pub struct Part {
     pub place: usize,
+    /// Of two runs, how many elements both begin with, what follows them standing at the place past the last. `None` of any other value.
+    pub elements: Option<usize>,
     pub name: Term,
     pub part: Term,
 }
@@ -130,19 +132,25 @@ impl Stated {
         let Some([carrier, side, case]) = self.sides(context)? else {
             return Ok(Vec::new());
         };
-        let Some([held, names]) = held_alike(&side, &case) else {
+        let Some([held, names]) = held_alike(context, &side, &case)? else {
             return Ok(Vec::new());
         };
         if is_prop(context, &carrier)? {
             return Ok(Vec::new());
         }
+        let elements = begun(&side).map(|_| names.len() - 1);
 
         Ok(names
             .into_iter()
             .zip(held)
             .enumerate()
             .filter(|(_, (name, part))| name != part)
-            .map(|(place, (name, part))| Part { place, name, part })
+            .map(|(place, (name, part))| Part {
+                place,
+                elements,
+                name,
+                part,
+            })
             .collect())
     }
 
@@ -150,7 +158,7 @@ impl Stated {
     pub fn built(&self, context: &mut Context) -> Result<Option<(Term, Term)>, Error> {
         Ok(self
             .sides(context)?
-            .filter(|[_, side, _]| held_alike(side, side).is_some())
+            .filter(|[_, side, _]| is_built(side))
             .map(|[carrier, side, _]| (carrier, side)))
     }
 
@@ -205,9 +213,23 @@ impl Stated {
     }
 }
 
-/// What `this` and `that` hold place by place, where the two are built alike: two values of one case, two literals of one structure, two tuples, or two runs that each begin with an element, by it and by what follows it ([`begun`]).
-fn held_alike(this: &Term, that: &Term) -> Option<[Vec<Term>; 2]> {
-    match (&**this, &**that) {
+/// Whether `value` is built of parts: a case, a structure's literal, a tuple, or a run that begins with an element.
+fn is_built(value: &Term) -> bool {
+    matches!(
+        &**value,
+        Subterm::Variant(_) | Subterm::Struct(_) | Subterm::Tuple(_)
+    ) || begun(value).is_some()
+}
+
+/// What `this` and `that` hold place by place, where the two are built alike: two values of one case, two literals of one structure, two tuples, or two runs that each begin with an element, by every element both begin with and by what follows those ([`begun`]).
+///
+/// **Two runs are taken apart at once, a step spent for each element.** Element by element, what follows each would be a fact of its own that writes the rest of both, the square of their length. And a run may begin with as many elements as a literal counts, each made as it is read.
+fn held_alike(
+    context: &mut Context,
+    this: &Term,
+    that: &Term,
+) -> Result<Option<[Vec<Term>; 2]>, Error> {
+    Ok(match (&**this, &**that) {
         (Subterm::Variant(this), Subterm::Variant(that)) if this.tag == that.tag => {
             Some([this.payload.clone(), that.payload.clone()])
         }
@@ -218,20 +240,38 @@ fn held_alike(this: &Term, that: &Term) -> Option<[Vec<Term>; 2]> {
             Some([this.fields.clone(), that.fields.clone()])
         }
         _ => {
-            let [(_, this), (_, that)] = [begun(this)?, begun(that)?];
+            let mut held = [Vec::new(), Vec::new()];
+            let mut rests = [this.clone(), that.clone()];
+            while let [Some([one, after]), Some([other, beyond])] =
+                [begun(&rests[0]), begun(&rests[1])]
+            {
+                context.spend(Cost::STEP).map_err(|error| {
+                    Error::from_reduce(error, |refusal| {
+                        Error::reduce_exhausted(this.clone(), refusal)
+                    })
+                })?;
+                held[0].push(one);
+                held[1].push(other);
+                rests = [after, beyond];
+            }
+            if held[0].is_empty() {
+                return Ok(None);
+            }
+            for (held, rest) in held.iter_mut().zip(rests) {
+                held.push(rest);
+            }
 
-            Some([this.into(), that.into()])
+            Some(held)
         }
-    }
+    })
 }
 
-/// What `run`, a list or a `Bytes` known to begin with an element, is a run of, and its first element beside what follows it: `n` and `[]` of `[n]`, `w` and `t` of `[w, ..t]`.
-pub fn begun(run: &Term) -> Option<(Sequence, [Term; 2])> {
+/// The first element of `run`, a list or a `Bytes` known to begin with one, beside what follows it: `n` and `[]` of `[n]`, `w` and `t` of `[w, ..t]`.
+fn begun(run: &Term) -> Option<[Term; 2]> {
     let Subterm::Intrinsic(intrinsic) = &**run else {
         return None;
     };
-    let sequence = Sequence::of(intrinsic)?;
-    let read = sequence
+    let read = Sequence::of(intrinsic)?
         .carrier()
         .uncons(Subterm::Intrinsic(intrinsic.clone()));
 
@@ -239,7 +279,7 @@ pub fn begun(run: &Term) -> Option<(Sequence, [Term; 2])> {
         Layer::Cons {
             head: Some(first),
             tail,
-        } => Some((sequence, [first, tail])),
+        } => Some([first, tail]),
         Layer::Cons { head: None, .. } | Layer::Empty | Layer::Stuck(_) => None,
     }
 }

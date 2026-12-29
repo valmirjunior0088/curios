@@ -6123,9 +6123,9 @@ fn a_part_is_read_where_its_name_was_taken_apart_since() {
     }
 }
 
-/// What an arm says of a list is read by its first element and by what follows it, as a constructor's value is by its payloads, and of a run of bytes alike: at its first place and past it, where the name was itself taken apart since, and of a list written over a name. The neighbour is refused.
+/// What an arm says of a list is read by the elements it begins with and by what follows them, as a constructor's value is by its payloads, and of a run of bytes alike: at its first place and past it, where the name was itself taken apart since, and of a list written over a name. The neighbour is refused.
 #[test]
-fn a_lists_first_element_and_its_rest_are_read_as_parts() {
+fn a_lists_elements_and_what_follows_them_are_read_as_parts() {
     let program = |body: &str, bound: &str| {
         let body = body.replace("ASKED", &format!("let _: {bound} = prove(); 1"));
         fill!(
@@ -6135,7 +6135,9 @@ fn a_lists_first_element_and_its_rest_are_read_as_parts() {
             def one(b: Bool, n: Nat) -> List(Nat) => match b | true => [n] | false => [n] end;
             def two(b: Bool, n: Nat, m: Nat) -> List(Nat) => match b | true => [n, m] | false => [m] end;
             def ahead(b: Bool, n: Nat, xs: List(Nat)) -> List(Nat) => match b | true => [n, ..xs] | false => xs end;
+            def three(b: Bool, n: Nat, xs: List(Nat)) -> List(Nat) => match b | true => [0, 1, n, ..xs] | false => xs end;
             def cut(b: Bool, x: Byte) -> Bytes => match b | true => 0x[x] | false => 0x[] end;
+            def past(b: Bool, x: Byte) -> Bytes => match b | true => 0x[0x00, 0x01, x] | false => 0x[] end;
             def f(b: Bool, g: (Nat) -> Nat, n: Nat, m: Nat, xs: List(Nat), x: Byte, z: Byte) -> Nat => ${body};
             /std/print("")
             "#,
@@ -6172,6 +6174,32 @@ fn a_lists_first_element_and_its_rest_are_read_as_parts() {
         ),
         (
             "match cut(b, x) | 0x[y, .._] => match b | true => ASKED | false => 0 end | 0x[] => 0 end",
+            ["Eq()(y, x)", "Holds(Byte/to_nat(y) <= Byte/to_nat(x))"],
+            ["Eq()(y, z)", "Holds(Byte/to_nat(y) < Byte/to_nat(x))"],
+        ),
+        (
+            "match three(b, n, xs) | [_, _, w, .._] => match b | true => ASKED | false => 0 end | _ => 0 end",
+            ["Eq()(w, n)", "Holds(w <= n)"],
+            ["Eq()(w, 1)", "Holds(w < n)"],
+        ),
+        (
+            "match three(b, n, xs) | [_, _, _, ..rest] => match b | true => ASKED | false => 0 end | _ => 0 end",
+            [
+                "Eq()(rest, xs)",
+                "Holds(List/length(rest) <= List/length(xs))",
+            ],
+            [
+                "Eq()(rest, [n])",
+                "Holds(List/length(rest) < List/length(xs))",
+            ],
+        ),
+        (
+            "match three(b, g(n), xs) | [_, _, w, .._] => match b | true => match w | 0 => 0 | k + 1 => ASKED end | false => 0 end | _ => 0 end",
+            ["Eq()(g(n), k + 1)", "Holds(k < g(n))"],
+            ["Eq()(g(n), k + 2)", "Holds(g(n) <= k)"],
+        ),
+        (
+            "match past(b, x) | 0x[_, _, y, .._] => match b | true => ASKED | false => 0 end | _ => 0 end",
             ["Eq()(y, x)", "Holds(Byte/to_nat(y) <= Byte/to_nat(x))"],
             ["Eq()(y, z)", "Holds(Byte/to_nat(y) < Byte/to_nat(x))"],
         ),

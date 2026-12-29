@@ -24,7 +24,7 @@
 //!
 //! **What the facts say of one another is asked last.** Where one fact's scrutinee stands in another, or in the bound, `fits(g(y))` beside `g(y)` at `some(x)`, the search reads two unrelated terms. Refused so, the bound is asked once more with each statement rewritten by the others' equations ([`rewritten`]), a fact's proof carried to what it is rewritten to and the bound's back from it. Both are carried inside the function, which is handed the arm's facts and nothing made of them.
 //!
-//! **Where one constructor built both sides of a fact, its parts are facts too** ([`Hypotheses::take_apart`]), and so are the first element of each and what follows it, where the two are lists or runs of bytes that begin with one. Under `match wrap(n) | some(w)`, where `wrap(n)` computes to `some(n)`, the arm says that `w` is `n`: the match on the fact proves it, inside the function, or, where `w` was taken apart since and no variable is left to solve, the function that reads the part; and it is read and rewritten by as any other is. So two matches that name one value are read as naming one, and as naming the value, each fact taken apart as its arm says it and as the others rewrite it. They are asked with once the facts read so far have refused the bound as they stand, since a name put for its value is lost to a hypothesis written over the name; and before one long to compute is read to its end, which may take all there is to spend.
+//! **Where one constructor built both sides of a fact, its parts are facts too** ([`Hypotheses::take_apart`]), and so are the elements that two lists, or two runs of bytes, both begin with, and what follows them. Under `match wrap(n) | some(w)`, where `wrap(n)` computes to `some(n)`, the arm says that `w` is `n`: the match on the fact proves it, inside the function, or, where `w` was taken apart since and no variable is left to solve, or the two are runs, the function that reads the part; and it is read and rewritten by as any other is. So two matches that name one value are read as naming one, and as naming the value, each fact taken apart as its arm says it and as the others rewrite it. They are asked with once the facts read so far have refused the bound as they stand, since a name put for its value is lost to a hypothesis written over the name; and before one long to compute is read to its end, which may take all there is to spend.
 //!
 //! **A fact with a condition that is asked under another is told a condition at a time** ([`Hypotheses::tell_conditions`]), once all of this has refused the bound, so what is proved without it is proved as it was. The search takes a conjunction apart where each half stands by itself, and in `match x != 0 | true => 10 / x > 1 | false => false end` the second does not, so nothing is read of the two. A fact every half of which does was read, and is told nothing of ([`leans`]); and of a bound that is no comparison the search read no fact at all, so each is looked at ([`Refusal::unread_hypotheses`]). A fact comes out as it did by one arm of each match it is ([`one_arm`]), so each condition on the way, and what the last arm answers, is a fact too, by those matches written out, each with its other arm refuted by the fact:
 //!
@@ -61,11 +61,11 @@
 use {
     super::{
         Again, Carried, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES, Refusal,
-        Stated, Statement, ToldConditions, Trivial, begun, calls, case_of, converted, elaborates,
-        eliminate, entail_part, equation_of, field_read, held_as, holds, judged, layout, leans,
-        literal_of, one_arm, qed, reduces_to_false, reflexivity_of, rewritten, said_of_indices,
-        settled_first, size, stands, stated, statements, submit, trivially_inhabited,
-        truth_value_of, unfolding, unfoldings, written_arm,
+        Stated, Statement, ToldConditions, Trivial, calls, case_of, converted, elaborates,
+        eliminate, entail_part, equation_of, field_read, held_as, holds, in_scope, judged, layout,
+        leans, literal_of, one_arm, qed, reduces_to_false, reflexivity_of, rewritten,
+        said_of_indices, settled_first, size, stands, stated, statements, submit,
+        trivially_inhabited, truth_value_of, unfolding, unfoldings, written_arm,
     },
     crate::{
         Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children, is_prop,
@@ -1933,17 +1933,23 @@ impl<'f> Hypotheses<'f> {
         for fact in facts.iter_mut().filter(|fact| !fact.apart) {
             let parts = fact.parts(context)?;
             fact.apart = !parts.is_empty();
-            for Part { place, name, part } in parts {
-                let Some(statement) = stated(context, &equation(context, &name, &part))? else {
+            for part in parts {
+                let Some(statement) = stated(context, &equation(context, &part.name, &part.part))?
+                else {
                     continue;
                 };
                 let statement = zonk_solved_term_metas(context, &statement);
                 if equates_proofs(context, &statement)? {
                     continue;
                 }
-                let proof = match solved_part(context, fact, &statement)? {
+                // A match on the fact writes both its values again, a run's for each element. Those are of one type, so the function that reads one serves them all.
+                let solved = match part.elements {
+                    Some(_) => None,
+                    None => solved_part(context, fact, &statement)?,
+                };
+                let proof = match solved {
                     Some(proof) => proof,
-                    None => match read_part(context, fact, &statement, place)? {
+                    None => match read_part(context, fact, &statement, &part)? {
                         Some(proof) => proof,
                         None => continue,
                     },
@@ -1952,7 +1958,7 @@ impl<'f> Hypotheses<'f> {
                 let binder = context.fresh(None);
                 context.assume(&binder, &statement);
                 self.rewritten.push((binder, statement.clone(), proof));
-                let part = Stated {
+                let told = Stated {
                     of: *next,
                     statement,
                     proof: Term::free_var(&binder),
@@ -1960,8 +1966,8 @@ impl<'f> Hypotheses<'f> {
                     apart: false,
                 };
                 *next += 1;
-                tells(context, equations, &part)?;
-                taken.push(part);
+                tells(context, equations, &told)?;
+                taken.push(told);
             }
         }
 
@@ -2408,22 +2414,25 @@ fn solved_part(
     proved_as(context, statement, matched)
 }
 
-/// A proof of `statement`, that the parts at `place` of the values `fact` equates are one, by a congruence: the function that reads the part, of the two values. It asks no variable of either, so it serves a part whose name another match took apart since, and it serves none whose type the parts beside it decide, which such a function has no type for, nor one of a structure whose module keeps its fields.
+/// A proof of `statement`, that what stands at `part` in the two values `fact` equates is one, by a congruence: the function that reads the part, of the two values. It asks no variable of either, so it serves a part whose name another match took apart since, and it serves none whose type the parts beside it decide, which such a function has no type for, nor one of a structure whose module keeps its fields.
 ///
-/// The function answers the part of the value the fact is of at every other constructor, and for a run with no element, which neither side is.
+/// The function answers the part of the value the fact is of at every other constructor and for a run with fewer elements, or that run itself where what follows is read.
 fn read_part(
     context: &mut Context,
     fact: &Stated,
     statement: &Term,
-    place: usize,
+    part: &Part,
 ) -> Result<Option<Term>, Error> {
     let equality = context.syntax().equality;
+    if !in_scope(context, &[equality.sym, equality.cong]) {
+        return Ok(None);
+    }
     let Some((carrier, side)) = fact.built(context)? else {
         return Ok(None);
     };
     let value = context.fresh(None);
     let read = match &*side {
-        Subterm::Variant(side) => match read_payload(context, side, place, &value) {
+        Subterm::Variant(side) => match read_payload(context, side, part.place, &value) {
             Some(read) => read,
             None => return Ok(None),
         },
@@ -2434,7 +2443,7 @@ fn read_part(
             };
             // As of a payload, the function has one type for the part, whatever stands beside it.
             if fields
-                .entry_type(place)
+                .entry_type(part.place)
                 .expect("a part stands at a place of its value")
                 .reach()
                 > 0
@@ -2445,10 +2454,10 @@ fn read_part(
             embed(&field_read(
                 Term::free_var(&value),
                 structure.as_ref(),
-                place,
+                part.place,
             ))
         }
-        Subterm::Intrinsic(_) => read_run(context, &side, place, &value),
+        Subterm::Intrinsic(side) => read_run(context, side, part, &value),
         _ => unreachable!("a built value is a case, a structure's literal, a tuple or a run"),
     };
     let read = Lowered::func([(value, embed(&carrier))], read);
@@ -2459,20 +2468,24 @@ fn read_part(
     submit(context, &congruence, statement)
 }
 
-/// What `value`, a run that begins with an element as `side` does, holds at `place`, that element or what follows it: the match on it, which answers the part of `side` for a run with none.
-fn read_run(context: &mut Context, side: &Term, place: usize, value: &Free) -> Lowered {
-    let (sequence, parts) = begun(side).expect("a run taken apart begins with an element");
-    let part = context.fresh(None);
-    let (first, rest) = match place {
-        0 => (LoweredPattern::Binder, LoweredSlot::Wildcard),
-        _ => (LoweredPattern::WILDCARD, LoweredSlot::Binder),
+/// What `value`, a run as `side` is, holds at the place of `part`: the match a reader would write, `[_, _, x, .._]` for the third element and `[_, _, _, ..rest]` for what follows three. For a run with fewer it answers the element the fact's value holds there, or that run itself.
+fn read_run(context: &mut Context, side: &Intrinsic, part: &Part, value: &Free) -> Lowered {
+    let read = context.fresh(None);
+    let mut written = vec![LoweredPattern::WILDCARD.into(); part.place];
+    let (rest, otherwise) = match part.elements == Some(part.place) {
+        true => (LoweredSlot::Binder, Lowered::free_var(value)),
+        false => {
+            written.push(LoweredPattern::Binder.into());
+
+            (LoweredSlot::Wildcard, embed(&part.part))
+        }
     };
     let elements = LoweredElements::Open {
-        first: Box::new(first.into()),
-        then: Vec::new(),
+        first: Box::new(written.remove(0)),
+        then: written,
         rest,
     };
-    let begins = match sequence {
+    let begins = match Sequence::of(side).expect("a run taken apart is a list or a `Bytes`") {
         Sequence::List(_) => LoweredPattern::List(elements),
         Sequence::Bytes => LoweredPattern::Bytes(elements),
     };
@@ -2480,8 +2493,8 @@ fn read_run(context: &mut Context, side: &Term, place: usize, value: &Free) -> L
     Lowered::matrix(Matrix {
         head: Lowered::free_var(value),
         arms: vec![
-            written_arm(begins, &[&part], Lowered::free_var(&part)),
-            written_arm(LoweredPattern::WILDCARD, &[], embed(&parts[place])),
+            written_arm(begins, &[&read], Lowered::free_var(&read)),
+            written_arm(LoweredPattern::WILDCARD, &[], otherwise),
         ],
     })
 }
