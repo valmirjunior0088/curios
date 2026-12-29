@@ -1,6 +1,6 @@
 //! A loop's place: usable in a program, and named in a type or a proof, where it stays folded; a type's own loops diagnosed rather than aborted.
 
-use {super::test_support::*, crate::test_support::*, curios_common::fill};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // The route no analysis of *value*-level partiality can see. The exploit has no value-level `rec`, no `exit`, and no negative occurrence in any declaration: a lambda, a constructor application, and one application. The knot is tied entirely by `rec Bad : Type`, which `decide_polarities` never looks at, because a `rec` is neither an `induct` nor a `struct`. The control's alias is `Sink({})`, which ties nothing, and `delta` refutes a unit with it.
 #[test]
@@ -274,25 +274,27 @@ fn the_prelude_shapes_a_user_program_leans_on_still_elaborate() {
     assert_eq!(run(source), b"100000000-3");
 }
 
-// The size order at a type-level recursion: `Bad` recurses on `g(0)`, an application of a datum's payload, which general recursion may have built to hand back the `c(g)` it was projected from, `def loop : (Nat) -> F = (n) => F/c(loop)`, so the application is no child of the case and `Bad` is a type-level recursion that does not descend, refused at its own declaration. The control recurses on a payload that is no function, which is a child.
+// The size order at a type-level recursion: `Bad` recurses on `g(0)`, what the function a datum holds answers, which is below the datum, so `Bad` unfolds and `()` is a value of it at a tree of one step. General recursion may build an `F` that hands itself back, `def loop : (Nat) -> F = (n) => F/c(loop)`, and `Bad` of one stands at `Bad(loop(0))`, since `loop` unfolds for no checker. The loop rebuilds the case around the function it holds.
 #[test]
-fn a_type_recursing_through_an_application_of_a_datums_payload_does_not_descend() {
+fn a_type_recurses_down_what_a_datums_function_answers() {
     control(
         r#"
         use /std/{Nat}
 
         induct F : pub Type
-        | c(g : F)
+        | c(g : (Nat) -> F)
         | z()
         end
 
         def Bad(x : F) -> Type =>
             match x
-            | c(g) => Bad(g)
+            | c(g) => Bad(g(0))
             | z() => {}
             end;
 
-        def held : Bad(F/c(F/z())) = ();
+        def loop(n : Nat) -> F => F/c(loop);
+
+        def held : Bad(F/c((_) => F/z())) = ();
 
         /std/print("ok")
         "#,
@@ -301,11 +303,14 @@ fn a_type_recursing_through_an_application_of_a_datums_payload_does_not_descend(
     .loops(
         "/Bad",
         &[
-            ("| c(g : F)", "| c(g : (Nat) -> F)"),
-            ("Bad(g)", "Bad(g(0))"),
-            ("def held : Bad(F/c(F/z())) = ();", ""),
+            ("Bad(g(0))", "Bad(F/c(g))"),
+            ("def held : Bad(F/c((_) => F/z())) = ();", ""),
         ],
-    );
+    )
+    .refused(&[("held : Bad(F/c((_) => F/z()))", "held : Bad(F/c(loop))")])
+    .by_elaborator_in("/held", |error| {
+        matches!(error, Error::NotATupleType { .. })
+    });
 }
 
 // The fold across the unit boundary: a definition the prelude's walk filed `Unfounded` is withheld in every unit that mounts it, read off the archived record alone. `Json/decode` reaches such a parser, `/std/Json/decode/value`, so `Bad("1")`, which would be `Nat` were the parser unfolded, since `"1"` parses, stands as written, and `0` is no value of it; a unit that read the archive's parser by its body would accept the call. The refusal names the parser through `Bad`, the name its side stands on as written. The control computes through `Option/to_result`, which the prelude's walk found total.

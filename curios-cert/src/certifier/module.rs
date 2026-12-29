@@ -637,7 +637,7 @@ fn check_non_informative(certifier: &mut Certifier, declaration: &StructDecl) ->
 
 /// Walk one declaration telescope, typing each domain and requiring each to sit at or below `bound`, the level the declaration's own sort is at — one rung higher for the leading `uniform` binders, which are the declaration's parameters.
 ///
-/// A `Prop`-sorted result bounds its telescope as a `Type`-sorted one does, and a `Prop`-sorted domain counts at its own level, whichever sort the result is. The size order reads an application of a payload as a child of its constructor, which holds only of a payload that cannot be applied at the family holding it: a payload quantifying over the sort its family sits in can, and hands back the value it was given.
+/// A `Prop`-sorted result bounds its telescope as a `Type`-sorted one does, and a `Prop`-sorted domain counts at its own level, whichever sort the result is. The size order reads what a function answers as no larger than the function, which holds only of one that cannot be applied at what holds it: a payload quantifying over the sort its family sits in can, and hands back the value it was given.
 ///
 /// **Typing the domain is a separate clause from sizing it.** Nothing else covers the domains: `check_arity` reaches an `induct`'s parameters and indices but not its constructor telescopes, a `struct` has no `check_arity`, and `check_non_informative` only *classifies* each field with `sort_of`, so a field type that lies about its own sort would stand unexamined; see `recheck::proposition_tests::a_proposition_may_not_carry_a_computed_relevant_field`.
 fn check_signature<B: Bound + Clone>(

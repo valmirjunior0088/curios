@@ -8,7 +8,7 @@
 //!
 //! **Match refinement is part of the size order, not an optimization.** A parameter scrutinized by an enclosing arm is expanded through that arm's constructor before it is compared, so in `merge`'s `[y, ..ys]` arm the tail `ys` grades *smaller* than `b`, and in an arm that refined `x` to the empty run a literal `0x[]` argument grades *equal* to `x` rather than unknown. Without that, matrices of calls that cannot follow each other compose to one with no decrease anywhere on its diagonal, and the group is rejected on a call path that cannot actually occur; most of `/std`'s recursive groups would be.
 //!
-//! **An application of a proposition's constructor payload is a child of the constructor, and that is the whole of what lets a proof recurse along an accessibility predicate.** The size order reads a value as a finite tree, and a function-typed payload of a proof is a branching node whose children are its applications, so `below(y, r)` sits below `intro(x, below)` for the reason `below` itself does. The premise is that the payload's value *is* a finite tree: a proof's case is read as the last step of a least derivation of its proposition, and a proof that names a recursion not shown to end is read with the value the recursion's type has in its place, which is such a tree. A datum's payload has no such premise, since general recursion builds one under a lambda, `def wrap(n: Nat) -> W => W/node((k) => wrap(n))`, whose every application hands back a `W` no smaller, so an arm of a family at `Type` binds its payloads below the scrutinee and reads no application of one as below it. Agda's structural order states the rule for any function-typed constructor argument, every definition there being total; Rocq's guard keys it to the payload's codomain, and so does the walk here: it keeps the size of a proof whose type names what it proves, and of no other ([`measure`]).
+//! **What a function answers is no larger than the function.** The size order reads a value as a tree, in which a function is a node whose children are its applications: `go(s)` sits below `ask(q, go)`, and a proof recurses along an accessibility predicate because `below(y, r)` sits below `intro(x, below)`. A function ranks, at its type, by the least that none of its answers exceeds, and one that a loop built is read with the value the loop's type has in its place, which is such a tree. Agda's structural order states the same rule, every definition there being total; Rocq's guard keys it to the payload's codomain, and so does the walk here for a proof alone, whose size it keeps only where its type names what it proves ([`measure`]).
 //!
 //! # Shared, not duplicated
 //!
@@ -49,7 +49,7 @@ pub use grade::{
 mod tests;
 
 use {
-    crate::{Driver, relevance},
+    crate::Driver,
     curios_common::{recurse, strongly_connected},
     curios_core::{
         Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Extent, Field,
@@ -1062,10 +1062,9 @@ impl<D: Driver> Walk<'_, D> {
         &mut self,
         refines: impl IntoIterator<Item = (Free, Shape)>,
         nonzero: Option<Free>,
-        payloads: Vec<Free>,
         body: &Term,
     ) -> Result<(), D::Error> {
-        self.context.open(refines, nonzero, payloads);
+        self.context.open(refines, nonzero);
         self.walk_term(body)?;
         self.context.exit();
         Ok(())
@@ -1078,15 +1077,14 @@ impl<D: Driver> Walk<'_, D> {
         scrutinee: Option<Free>,
         shape: Shape,
         binders: &[Free],
-        payloads: Vec<Free>,
         body: &Term,
     ) -> Result<(), D::Error> {
         if scrutinee.is_some() {
-            return self.scoped(refine(scrutinee, shape), None, payloads, body);
+            return self.scoped(refine(scrutinee, shape), None, body);
         }
         self.context
             .enter_below(self.driver, self.params, head, binders)?;
-        self.scoped(None, None, payloads, body)?;
+        self.scoped(None, None, body)?;
         self.context.exit();
         Ok(())
     }
@@ -1194,7 +1192,7 @@ impl<D: Driver> Walk<'_, D> {
                     }
                     let shape = Shape::node(Tag::Bool(taken), []);
                     self.context.guard(head, taken);
-                    self.scoped(refine(scrutinee, shape), None, Vec::new(), body)?;
+                    self.scoped(refine(scrutinee, shape), None, body)?;
                     self.context.exit();
                 }
             }
@@ -1205,21 +1203,20 @@ impl<D: Driver> Walk<'_, D> {
                     if shape.case().is_some_and(|case| !reached(case)) {
                         continue;
                     }
-                    self.scoped(refine(scrutinee, shape), None, Vec::new(), body)?;
+                    self.scoped(refine(scrutinee, shape), None, body)?;
                 }
                 // The default arm stands for every value *not* enumerated, so it refines the scrutinee to nothing — but enumerating zero is exactly what rules zero out everywhere else.
                 let atom = scrutinee.filter(|_| keys.names_zero());
-                self.scoped(None, atom, Vec::new(), default)?;
+                self.scoped(None, atom, default)?;
             }
 
-            // A proposition's arm binds the constructor's payloads, whether or not the scrutinee is a binder the arm can refine: what an application of one reads as is a fact about the payload, not about what it was projected from. A datum's arm binds none, since general recursion may build its function-typed payload under a lambda, and an application of one is no smaller value; the binders still refine the scrutinee, so a payload itself stays below it. A proof no size is kept of is taken apart into parts that have none, so its arm is read as one that establishes nothing ([`measure`]).
+            // The binders refine the scrutinee, so a payload stands below it, and what a payload answers with it. A proof no size is kept of is taken apart into parts that have none, so its arm is read as one that establishes nothing ([`measure`]).
             Cases::Induct {
                 family,
                 cases,
                 default,
                 stated,
             } => {
-                let datum = relevance(&*self.driver, family) == Some(true);
                 for (tag, case) in cases {
                     if !reached(Case::Constructor(*family, tag.clone())) {
                         continue;
@@ -1236,11 +1233,7 @@ impl<D: Driver> Walk<'_, D> {
                         tag_of(&*self.driver, family, tag),
                         binders.iter().map(|b| Shape::Atom(*b)),
                     );
-                    let payloads = match datum {
-                        true => Vec::new(),
-                        false => binders.clone(),
-                    };
-                    self.walk_case(head, scrutinee, shape, &binders, payloads, &body)?;
+                    self.walk_case(head, scrutinee, shape, &binders, &body)?;
                 }
                 if let Some(default) = default {
                     self.walk_term(default)?;
@@ -1264,7 +1257,7 @@ impl<D: Driver> Walk<'_, D> {
                         let (binders, body) = self.open_one(cons_case);
                         let shape =
                             Shape::unary_run(Natural::from(1usize), Shape::Atom(binders[0]));
-                        self.walk_case(head, scrutinee, shape, &binders, Vec::new(), &body)?;
+                        self.walk_case(head, scrutinee, shape, &binders, &body)?;
                     }
                 }
                 Carrier::Bytes {
@@ -1305,7 +1298,7 @@ impl<D: Driver> Walk<'_, D> {
         empty_case: &Term,
     ) -> Result<(), D::Error> {
         let shape = Shape::node(Tag::Empty(carriers), []);
-        self.scoped(refine(*scrutinee, shape), None, Vec::new(), empty_case)
+        self.scoped(refine(*scrutinee, shape), None, empty_case)
     }
 
     /// The cons arm of a `Bytes`/`List` case split of `head`, binding the generator and the tail.
@@ -1322,7 +1315,7 @@ impl<D: Driver> Walk<'_, D> {
             vec![Shape::Atom(binders[0])],
             Shape::Atom(binders[1]),
         );
-        self.walk_case(head, scrutinee, shape, &binders, Vec::new(), &body)
+        self.walk_case(head, scrutinee, shape, &binders, &body)
     }
 
     fn step(&mut self, term: &Term) -> Result<(), D::Error> {

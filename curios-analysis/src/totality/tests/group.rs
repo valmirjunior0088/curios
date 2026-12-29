@@ -307,14 +307,15 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
 }
 
 #[test]
-fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
-    // The accessibility shape: `a` refined by an arm to `intro(w, below)`, and the call argument `below(y, r)`. A function-typed payload is a branching node whose children are its applications, so the application reads as the payload it came from and grades below the constructor for the reason the payload does. The control is the same application with `below` bound anywhere but a constructor pattern — outside the set, the head is a stuck binder the reduce-nothing environment cannot move, and the argument stays unread.
+fn what_a_function_answers_grades_as_the_function_and_below_what_holds_it() {
+    // The accessibility shape: `a` refined by an arm to `intro(w, below)`, and the call argument `below(y, r)`. A function is a node whose children are its applications, so the application is at most the function, and below the constructor that holds it. The control applies a function no arm took out of anything: what it answers is at most that function, and nothing relates it to the constructor.
     let mut certifier = Unreducing::default();
     let a = Free::local(2, Some("a"));
     let w = Free::local(3, Some("w"));
     let below = Free::local(4, Some("below"));
     let y = Free::local(5, Some("y"));
     let r = Free::local(6, Some("r"));
+    let apart = Free::local(7, Some("apart"));
     let intro = Shape::node(
         Tag::Proof(
             Global::Authored(Qualifier::from(["Accessible"])),
@@ -323,22 +324,22 @@ fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
         [Shape::Atom(w), Shape::Atom(below)],
     );
     let mut context = SizeContext::default();
-    context.open(Some((a, intro.clone())), None, vec![below]);
-    let applied = Term::apply(
-        Term::free_var(&below),
-        [Term::free_var(&y), Term::free_var(&r)],
-    );
+    context.open(Some((a, intro)), None);
+    let applied = |function: &Free| {
+        Term::apply(
+            Term::free_var(function),
+            [Term::free_var(&y), Term::free_var(&r)],
+        )
+    };
 
     let mut grader = Grader::new(&mut certifier, &mut context);
     let parameter = grader.expand(&a, EXPAND_FUEL);
-    let Ok(shape) = grader.shape_of(&applied);
+    let Ok(shape) = grader.shape_of(&applied(&below));
     assert_eq!(shape.against(&parameter), LESS);
 
-    let mut context = SizeContext::default();
-    context.open(Some((a, intro)), None, Vec::new());
-    let mut grader = Grader::new(&mut certifier, &mut context);
-    let Ok(shape) = grader.shape_of(&applied);
+    let Ok(shape) = grader.shape_of(&applied(&apart));
     assert_eq!(shape.against(&parameter), Size::Unknown);
+    assert_eq!(shape.against(&Shape::Atom(apart)), SAME);
 }
 
 /// A tower that holds no call is passed over. The walk reads a `let`'s tail with each binder standing for its value, so sixty lines each pairing the one before with itself hand it a tail of 2⁶⁰ leaves; a term that names no member holds no call, and the one call beside the tower is all the walk finds.

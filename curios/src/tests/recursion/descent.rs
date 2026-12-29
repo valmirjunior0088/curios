@@ -144,7 +144,7 @@ fn a_descent_beside_arguments_permuted_without_shrinking_is_held() {
     );
 }
 
-/// A recursion refused for having no value is told why it is not shown to end: what going round it hands each parameter back, and a note stands at each call of it saying what the call hands each parameter of its callee, in three grades: smaller than a parameter, at most one, and of no known size. `Found` has a value, a number over 7, that the search for one does not build, and `known` answers it where a number is zero and nowhere else, so each program may write its base cases and shows no value by them.
+/// A recursion refused for having no value is told why it is not shown to end: what going round it hands each parameter back, against that parameter alone, and a note stands at each call of it saying what the call hands each parameter of its callee, in three grades: smaller than a parameter, at most one, and of no known size. `Found` has a value, a number over 7, that the search for one does not build, and `known` answers it where a number is zero and nowhere else, so each program may write its base cases and shows no value by them.
 #[test]
 fn a_loop_is_named_by_what_each_call_hands_on() {
     for (written, round, calls) in [
@@ -155,7 +155,7 @@ fn a_loop_is_named_by_what_each_call_hands_on() {
         ),
         (
             "pub def swap(a: Nat, b: Nat) -> Found => match a | 0 => known(a) | k + 1 => swap(b, k + 2) end;",
-            "`a` comes back at most `b` and `b` of no known size",
+            "`a` comes back of no known size and `b` of no known size",
             vec!["`swap` calls `swap` here, `a` at most `b` and `b` of no known size"],
         ),
         // Each call is smaller in one argument and the two composed in neither, so the circuit is both calls.

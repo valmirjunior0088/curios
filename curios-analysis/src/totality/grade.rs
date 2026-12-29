@@ -7,7 +7,7 @@ use {
     crate::{Driver, Reducts, constructed, forceable, relevance},
     curios_common::recurse,
     curios_core::{
-        Atom, Bound, Build, CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Mention, Nat,
+        Apply, Atom, Bound, Build, CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Nat,
         Probe, Proj, Size, Struct, Subterm, Term, Tuple, Variant,
     },
     curios_num::Natural,
@@ -80,7 +80,7 @@ fn written_layer(carrier: FreeMonoid, carriers: Carriers, term: &Term) -> Option
     }
 }
 
-/// What the arms enclosing a position have established about the binders in scope: what each has been refined to, which are known nonzero, which boolean arms enclose it, which are constructor payloads, and how some stand to the caller's parameters.
+/// What the arms enclosing a position have established about the binders in scope: what each has been refined to, which are known nonzero, which boolean arms enclose it, and how some stand to the caller's parameters.
 ///
 /// Built by whichever walk reaches the position — entered on the way into an arm and left on the way out, so knowledge never escapes the branch that established it — and read by [`grade`] at each call.
 #[derive(Default)]
@@ -93,10 +93,6 @@ pub struct SizeContext {
     nonzero: BTreeSet<Free>,
     /// The boolean arms enclosing the position, innermost last: each scrutinee as written, with the case its arm took. What one rules zero out of is asked where a decrease needs it ([`Grader::nonzero`]), of the binder the decrease holds at `Nat`.
     guards: Vec<(Term, bool)>,
-    /// The binders the enclosing arms on a proposition bound as constructor payloads.
-    ///
-    /// An application whose head is one of these reads as the payload itself, which is what grades `below(y, r)` below the `intro(x, below)` an arm refined the scrutinee to. A head bound anywhere else — a parameter, a lambda binder, a payload of a datum, which general recursion may have built — is not in the set and reads as any other application does.
-    payloads: BTreeSet<Free>,
     /// The binders whose standing to the caller's parameters is a claim and no shape, each with the parameters it was graded against: a lambda's, where a call hands the lambda a parameter its callee applies as a summary states ([`Applications`](curios_core::Applications)), which is what an application of the parameter hands it, wherever the callee applies it; and the parts of a case on an expression ([`SizeContext::enter_below`]).
     assumed: BTreeMap<Free, Standing>,
     /// One entry per scope [`SizeContext::enter`] has opened and [`SizeContext::exit`] has yet to close.
@@ -117,8 +113,6 @@ pub struct Undo {
     nonzero: Option<Free>,
     /// Whether this scope pushed a boolean arm onto `guards`.
     guarded: bool,
-    /// The binders this scope added to `payloads`, empty when it added none.
-    payloads: Vec<Free>,
     /// The binders this scope assumed bounds of, each with what it stood for before.
     assumed: Vec<(Free, Option<Standing>)>,
 }
@@ -145,7 +139,7 @@ impl SizeContext {
         }
     }
 
-    /// Enter an arm that establishes `binder` is `value`, that `nonzero` cannot be zero, and that `payloads` are the constructor's payloads — each where given.
+    /// Enter an arm that establishes `binder` is `value`, and that `nonzero` cannot be zero — each where given.
     ///
     /// `value` is read as a shape against the context as it stands before the arm, which is where the value was built. A read the budget refuses opens nothing, so the refusal leaves the context as balanced as it found it.
     pub fn enter<D: Driver>(
@@ -153,7 +147,6 @@ impl SizeContext {
         driver: &mut D,
         refine: Option<(Free, &Term)>,
         nonzero: Option<Free>,
-        payloads: Vec<Free>,
     ) -> Result<(), D::Error> {
         let refine = match refine {
             Some((binder, value)) => {
@@ -162,7 +155,7 @@ impl SizeContext {
             }
             None => None,
         };
-        self.open(refine, nonzero, payloads);
+        self.open(refine, nonzero);
         Ok(())
     }
 
@@ -197,28 +190,22 @@ impl SizeContext {
 
     /// [`SizeContext::enter`] with each refinement already a shape — the discovery walk builds an arm's shape from the binders it opened.
     ///
-    /// The three kinds of scoped knowledge open together because they close together: a `switch`'s default arm refines nothing *and* rules out zero, an arm on a proposition refines its scrutinee *and* binds payloads, and one bracket is one thing to keep balanced instead of three.
+    /// The two kinds of scoped knowledge open together because they close together: a `switch`'s default arm refines nothing *and* rules out zero, and one bracket is one thing to keep balanced instead of two.
     pub(super) fn open(
         &mut self,
         refines: impl IntoIterator<Item = (Free, Shape)>,
         nonzero: Option<Free>,
-        payloads: Vec<Free>,
     ) {
         let refined = refines
             .into_iter()
             .map(|(binder, shape)| (binder, self.refined.insert(binder, shape)))
             .collect();
         let nonzero = nonzero.filter(|binder| self.nonzero.insert(*binder));
-        let payloads = payloads
-            .into_iter()
-            .filter(|binder| self.payloads.insert(*binder))
-            .collect();
 
         self.scopes.push(Undo {
             refined,
             nonzero,
             guarded: false,
-            payloads,
             assumed: Vec::new(),
         });
     }
@@ -230,7 +217,6 @@ impl SizeContext {
             refined: Vec::new(),
             nonzero: None,
             guarded: true,
-            payloads: Vec::new(),
             assumed: Vec::new(),
         });
     }
@@ -245,7 +231,6 @@ impl SizeContext {
             refined: Vec::new(),
             nonzero: None,
             guarded: false,
-            payloads: Vec::new(),
             assumed,
         });
     }
@@ -268,9 +253,6 @@ impl SizeContext {
         }
         if undo.guarded {
             self.guards.pop();
-        }
-        for binder in undo.payloads {
-            self.payloads.remove(&binder);
         }
         for (binder, previous) in undo.assumed.into_iter().rev() {
             match previous {
@@ -772,8 +754,9 @@ impl<'a, D: Driver> Grader<'a, D> {
 
             // An element a list read hands out is one of the list's, below it as a case of the list hands one out; read out of a list literal it is whichever element the index picks, which nothing here reads.
             Subterm::Intrinsic(Intrinsic::ListGet { list, .. }) => match self.shape_of(list)? {
-                atom @ Shape::Atom(_) => Shape::smaller(atom),
-                Shape::Smaller(below) => Shape::Smaller(below),
+                list @ (Shape::Atom(_) | Shape::Smaller(_) | Shape::AtMost(_)) => {
+                    Shape::smaller(list)
+                }
                 _ => Shape::Opaque,
             },
 
@@ -788,27 +771,18 @@ impl<'a, D: Driver> Grader<'a, D> {
                 self.arithmetic_shape(left, right, &Natural::from(1usize))?
             }
 
-            // A record is the node of its fields, by eta, so a field of one is strictly below it. A field of a record of proofs reads so too, and no walk that decides keeps a size of it ([`measure`](super::measure)). A projection of a record literal reads as its field, and one of a binder, or of what is already below one, as below that binder. A field applied is read no further, a record being no family whose function-typed fields sizing keeps below it.
+            // A record is the node of its fields, by eta, so a field of one is strictly below it. A field of a record of proofs reads so too, and no walk that decides keeps a size of it ([`measure`](super::measure)). A projection of a record literal reads as its field, and one of a binder, or of what is already below one, as below that binder.
             Subterm::Proj(Proj { head, field }) => {
                 let slot = field.slot();
                 match self.shape_of(head)? {
                     Shape::Node(Tag::Tuple | Tag::Struct(_), kids) if slot < kids.len() => {
                         kids[slot].clone()
                     }
-                    atom @ Shape::Atom(_) => Shape::smaller(atom),
-                    Shape::Smaller(below) => Shape::Smaller(below),
+                    record @ (Shape::Atom(_) | Shape::Smaller(_) | Shape::AtMost(_)) => {
+                        Shape::smaller(record)
+                    }
                     _ => self.unfolded_shape(term)?,
                 }
-            }
-
-            // An application of a proposition's constructor payload reads as the payload it came from: a function-typed payload of a proof is a branching node whose children are its applications, so `below(y, r)` grades below `intro(x, below)` for the reason `below` does. The head is read through the same refinement expansion a parameter gets, so a payload bound by a nested pattern reads the same. Any other head — a parameter, a lambda binder, a global — falls through to unfolding.
-            Subterm::Apply(_) => {
-                if let Some(Mention::Local(free)) = term.head_name()
-                    && self.context.payloads.contains(&free)
-                {
-                    return Ok(self.expand(&free, EXPAND_FUEL));
-                }
-                self.unfolded_shape(term)?
             }
 
             _ => self.unfolded_shape(term)?,
@@ -923,8 +897,12 @@ impl<'a, D: Driver> Grader<'a, D> {
         else {
             return Ok(Shape::Opaque);
         };
+        // What a function answers is no larger than the function, whatever hands the function out: `below(y, r)` stands below `intro(x, below)` as `below` does, and `m.next(k)` below `m`. An application that computes is read as what it comes to.
         if reduced == *term {
-            return Ok(Shape::Opaque);
+            return match &**term {
+                Subterm::Apply(Apply { head, .. }) => Ok(Shape::at_most(self.shape_of(head)?)),
+                _ => Ok(Shape::Opaque),
+            };
         }
         self.shape_of(&reduced)
     }

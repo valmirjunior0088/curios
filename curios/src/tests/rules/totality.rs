@@ -172,34 +172,31 @@ fn permuting_arguments_is_not_descent() {
     );
 }
 
-// A structure's field is read by projection, which takes no case of the value apart, so a function field applied off one grades below nothing: `f` would recur for ever along `l`'s `next`, a structure that hands itself back inside a family, and does not descend. The control is the same recursion over a proposition's payload, which is a descent.
+// A structure's field is read by projection, which takes no case of the value apart, and it is below the structure all the same, so what a function field answers is too: `f` goes down `x` by what `x.next` hands back. That ends on every structure functions shown to end build, and loops on `l`'s, which hands itself back inside a family and has a value, as any structure whose `next` answers `none()` is one. The edited program goes on from a structure built again around what `x.next` handed back.
 #[test]
-fn a_field_applied_off_a_structure_is_not_descent() {
+fn a_field_applied_off_a_structure_is_descent() {
     control(
         r#"
         use /std/Bool/{True}
 
-        induct S: Prop | mk(next: () -> S) end
+        induct Box(A: Type): Type | box(A) | none() end
 
-        def f(x: S) -> True => match x | mk(next) => f(next()) end;
+        struct S: Type { next: () -> Box(S) }
 
-        let bad = f;
+        def l() -> S => S { next = () => Box/box(l()) };
+
+        def f(x: S) -> True => match x.next() | box(y) => f(y) | none() => True/qed() end;
+
+        def held: True = f(l());
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .loops("/f", &[
-        (
-            "induct S: Prop | mk(next: () -> S) end",
-            "induct Box(A: Type): Type | box(A) | none() end\n\n        struct S: Type { next: () -> Box(S) }\n\n        def l() -> S => S { next = () => Box/box(l()) };",
-        ),
-        ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) | none() => True/qed() end"),
-        ("let bad = f;", "def bad: True = f(l());"),
-    ]);
+    .loops("/f", &[("=> f(y)", "=> f(S { next = () => Box/box(y) })")]);
 }
 
-/// `N`, a proposition whose one case holds a function answering an `N`, and `down`, a proof descending through an application of that payload, which a proof's payload being a finite tree licenses (`curios-analysis`'s `totality`).
+/// `N`, a proposition whose one case holds a function answering an `N`, and `down`, a proof that goes down what that function answers, which is no larger than the function (`curios-analysis`'s `totality`).
 const DOWN: &str = r#"
         use /std/Bool/{False}
 
@@ -214,7 +211,7 @@ const DOWN: &str = r#"
         /std/print("ok")
         "#;
 
-// An application of a proposition's payload is a child of its constructor, which is true of a proof that is a finite tree, the premise the paradox of trees breaks: `down` descends by it and is admitted, and `x`, whose payload hands back `x` itself, is a tree with no bottom for the descent to reach. A recursion not shown to end is asked for a value of its type, and `N` has none, so the program is refused at `x`, and `down` is not blamed. The control applies `down` to nothing in particular.
+// What a function in a proof answers is below the proof, which is true of a proof that is a finite tree, the premise the paradox of trees breaks: `down` descends by it and is admitted, and `x`, whose payload hands back `x` itself, is a tree with no bottom for the descent to reach. A recursion not shown to end is asked for a value of its type, and `N` has none, so the program is refused at `x`, and `down` is not blamed. The control applies `down` to nothing in particular.
 #[test]
 fn a_value_that_is_its_own_child_is_refused_for_having_none() {
     control(DOWN, b"ok")
@@ -225,36 +222,42 @@ fn a_value_that_is_its_own_child_is_refused_for_having_none() {
         .for_no_value("/x");
 }
 
-// A datum's payload may be a function general recursion built under a lambda, `def x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` does not terminate on `x`, so it does not descend. The control is `N` at `Prop`.
+// So it is of a datum: every `N` at `Type` holds another, so there is none, and `down` is a proof of that. What would forge a `False` of it is the datum a loop builds, `def x: N = N/s(() => x)`, whose payload hands back a value no smaller, and that is refused, `N` having no value for `x` to stand for.
 #[test]
-fn a_walk_through_an_application_of_a_datums_payload_does_not_descend() {
-    control(DOWN, b"ok").loops(
-        "/down",
-        &[
-            ("induct N: Prop", "induct N: Type"),
-            (
-                "def down(n: N) -> False",
-                "def down(n: N) -> /std/Bool/True",
-            ),
-        ],
-    );
+fn a_walk_at_false_goes_down_a_datum_that_no_value_is() {
+    control(DOWN, b"ok")
+        .edited(&[("induct N: Prop", "induct N: Type")], b"ok")
+        .loops(
+            "/down",
+            &[
+                ("down(p())", "down(N/s(p))"),
+                ("-> False", "-> /std/Bool/True"),
+            ],
+        )
+        .refused(&[(
+            "let bad = down;",
+            "def x: N = N/s(() => x);\n\n        def bad: False = down(x);",
+        )])
+        .for_no_value("/x");
 }
 
-// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: descending through the payload's application, it would be shown to end and unfold, over what it answers of a `W` general recursion builds, `def mk(n: Nat) -> W => W/node((k) => mk(k))`. The control's payload is the child itself.
+// The same walk in retained code answers a datum. It is shown to end and unfolds, so what it answers of a tree is proved by computing it, and it loops where the program runs it over a tree a loop built, `def mk(n: Nat) -> W => W/node((k) => mk(k))`, of which every proof holds of a tree that has an end. The loop rebuilds the node around what it holds.
 #[test]
-fn a_retained_walk_through_an_application_of_a_datums_payload_does_not_descend() {
+fn a_retained_walk_goes_down_what_a_datums_function_answers() {
     control(
         r#"
-        use /std/{Nat}
+        use /std/{Nat, Eq}
 
         induct W: Type
-        | node(next: W)
+        | node(next: (Nat) -> W)
         | leaf()
         end
 
-        def walk(w: W) -> Nat => match w | node(f) => walk(f) | leaf() => 0 end;
+        def walk(w: W) -> Nat => match w | node(f) => walk(f(0)) + 1 | leaf() => 0 end;
 
-        let refute = walk;
+        def mk(n: Nat) -> W => W/node((k) => mk(k));
+
+        let two: Eq()(walk(W/node((_) => W/node((_) => W/leaf()))), 2) = Eq/refl();
 
         /std/print("ok")
         "#,
@@ -263,8 +266,11 @@ fn a_retained_walk_through_an_application_of_a_datums_payload_does_not_descend()
     .loops(
         "/walk",
         &[
-            ("| node(next: W)", "| node(next: (Nat) -> W)"),
-            ("walk(f)", "walk(f(0))"),
+            ("walk(f(0))", "walk(W/node(f))"),
+            (
+                "let two: Eq()(walk(W/node((_) => W/node((_) => W/leaf()))), 2) = Eq/refl();",
+                "",
+            ),
         ],
     );
 }
@@ -1009,9 +1015,11 @@ fn a_datum_rebuilt_in_another_family_is_no_larger() {
     .loops("/odd", &[("M/cons(h, t)", "M/cons(h, xs)")]);
 }
 
-/// A datum rebuilt as another is as large as what it holds, whatever sort the payload's type is left at, so what is taken back out of it is below the datum it was built from. Where the two hold a function, an application of it is below neither. Where the second is a proof, what is taken out of that is below nothing.
+/// A datum rebuilt as another is as large as what it holds, whatever sort the payload's type is left at, so what is taken back out of it is below the datum it was built from, and so is what a function taken back out of it answers. Where the second is a proof, what is taken out of that is below nothing.
 #[test]
-fn a_datums_function_hands_back_nothing_smaller_through_a_callers_sort() {
+fn what_a_datum_holds_is_below_it_through_one_rebuilt_at_a_callers_sort() {
+    const PROOF: (&str, &str) = ("induct Held(A: Sort): Type", "induct Held(A: Sort): Prop");
+
     control(
         r#"
         use /std/{Nat}
@@ -1035,18 +1043,16 @@ fn a_datums_function_hands_back_nothing_smaller_through_a_callers_sort() {
         "#,
         b"ok",
     )
-    .loops(
-        "/walk",
+    .loops("/walk", &[PROOF])
+    .edited(
         &[
             ("| c(f: W)", "| c(f: (Nat) -> W)"),
             ("| held(g: A)", "| held(g: (Nat) -> A)"),
             ("walk(g)", "walk(g(0))"),
         ],
+        b"ok",
     )
-    .loops(
-        "/walk",
-        &[("induct Held(A: Sort): Type", "induct Held(A: Sort): Prop")],
-    );
+    .loops("/walk", &[PROOF]);
 }
 
 // A datum is no larger than another over the same parts, and a proof is no datum at all, so a proof built from a datum's payload is no value of the datum's size, though its constructor has the datum's name. Read as one, `walk` would descend from `w` to the payload through `Held`, whose proofs count no datum they hold. The control rebuilds the datum as a datum, where the same calls descend, whatever the constructor is called.

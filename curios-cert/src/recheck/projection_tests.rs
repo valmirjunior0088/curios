@@ -1,4 +1,4 @@
-//! A projection in size-change, put to the certifier alone as Curios/Core no elaborator writes: a field applied is read no further, each claim beside the programs `curios`'s `tests::rules::totality_projection` puts to both checkers.
+//! A projection in size-change, put to the certifier alone as Curios/Core no elaborator writes: what a field of a proof answers has no size, each claim beside the programs `curios`'s `tests::rules::totality_projection` puts to both checkers.
 
 use {super::test_support::*, crate::*, curios_common::fill};
 
@@ -20,7 +20,7 @@ def /bad: (b: #{node = InductType} /Bad()) -> /sys/Bool/False =
 /bad(#{node = Variant} /Bad/c(/Fn { (A: Prop) => (x: A) => x }))
 "#;
 
-/// A field applied is read no further, a record being no family whose function-typed fields sizing keeps below it, so the recursion does not descend even with the structure judged as it is declared; and the structure is sized above the propositions its field ranges over, so `/Fn` is refused where it is declared and `/Bad`, holding it, is none of them.
+/// What a field of a proof answers has no size, a structure of proofs being a proof of no proposition with a name, so the recursion does not descend even with the structure judged as it is declared; and the structure is sized above the propositions its field ranges over, so `/Fn` is refused where it is declared and `/Bad`, holding it, is none of them.
 #[test]
 fn a_field_applied_at_its_holders_family_is_not_below_the_holder() {
     let verdicts = core_text_refusals(&fill!(
@@ -41,6 +41,6 @@ fn a_field_applied_at_its_holders_family_is_not_below_the_holder() {
             error,
             Error::NoValue { .. }
         )),
-        "a recursion on what a field applied returns was graded below the record holding it: {verdicts:?}",
+        "a recursion on what a field of a proof answers was graded below the proof holding it: {verdicts:?}",
     );
 }

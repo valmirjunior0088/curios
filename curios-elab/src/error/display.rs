@@ -939,7 +939,7 @@ fn loses_a_proof(circuit: &Circuit) -> bool {
     })
 }
 
-/// What going round `circuit` once hands each parameter of the part it starts at back.
+/// What going round `circuit` once hands each parameter of the part it starts at back, against that parameter alone: that one comes back smaller than another says nothing of whether the recursion ends, and the note at each call says it.
 fn round_said(circuit: &Circuit) -> String {
     let params = circuit
         .calls
@@ -949,7 +949,13 @@ fn round_said(circuit: &Circuit) -> String {
     let back = written_columns(circuit.round.columns(), params)
         .enumerate()
         .map(|(listed, column)| {
-            let graded = graded_against(&circuit.round, column, params);
+            let graded = match circuit.round.entry(column, column) {
+                Size::Same => format!("at most {}", param(params, column)),
+                Size::Unknown => "of no known size".to_string(),
+                Size::Less => {
+                    unreachable!("a circuit hands no parameter back smaller than itself")
+                }
+            };
             match listed {
                 0 => format!("{} comes back {graded}", param(params, column)),
                 _ => format!("{} {graded}", param(params, column)),

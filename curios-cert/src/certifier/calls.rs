@@ -2,7 +2,7 @@
 //!
 //! This is the certifier's *output*, collected during the typing walk because that is the only place the answer is available. A group's members are assumed under fresh locals while its bodies are checked (`check_group`), so a recursive call, as the certifier types it, is an application whose spine head is one of those locals, and every such application the walk types is a call it records. What the walk types is every position it accepts, which is what makes the set fail closed where a separate traversal fails open: a position that traversal never visits contributes no edge, and a group with no edges is accepted. A field that stores a member is the one path whose calls its check records rather than its typing, whatever the typing recorded ([`Certifier::record_stored`]), so it fails closed as the rest does.
 //!
-//! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the parameters the value it scrutinizes is at most, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, and the nonzero fact a switch's default arm establishes. A binder of a lambda applied on the spot is no part of it: a graded call reads the binder as its argument ([`Certifier::graded`]). The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
+//! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the parameters the value it scrutinizes is at most, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — the scrutinee a boolean arm took with its case, and the nonzero fact a switch's default arm establishes. A binder of a lambda applied on the spot is no part of it: a graded call reads the binder as its argument ([`Certifier::graded`]). The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
 //! **A proof has a size only by name**, and which call keeps one is the shared [`Measures`]', told each name as typing opens it: read when a call is graded, a name's type may be one an arm's inversion solved.
 //!
@@ -884,7 +884,7 @@ impl Certifier<'_> {
     ///
     /// Asked within the arm, once it is entered ([`enter`](super::enter)), and closed before it is: a size is read with every equation in force withheld and a solved variable as written (`Driver::reduce_graded`), so what the arm put in force for typing changes none of these.
     ///
-    /// A case of a proof with no size establishes none, of the proof or of what it hands out ([`Measures::takes_apart`]), and `kept` says whether it has one at the instance the match takes it at ([`Certifier::sized_where_matched`]). On a proposition the payload binders are entered too: an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
+    /// A case of a proof with no size establishes none, of the proof or of what it hands out ([`Measures::takes_apart`]), and `kept` says whether it has one at the instance the match takes it at ([`Certifier::sized_where_matched`]).
     pub(super) fn arm_graded<T>(
         &mut self,
         written: &Term,
@@ -918,17 +918,12 @@ impl Certifier<'_> {
             _ => true,
         };
         let size = size.filter(|_| sized);
-        let proof = sized
-            && matches!(arm, Arm::Constructor { family, .. } if relevance(&*self, &family.name) == Some(false));
 
         let graded = |certifier: &mut Self| {
             certifier.scoped(|certifier| {
                 if let Some(size) = &size {
                     certifier.assume_guard(scrutinee, size);
                     certifier.assume_arm(scrutinee, size, binders)?;
-                }
-                if proof {
-                    certifier.assume_payloads(binders)?;
                 }
                 if let Arm::PastKeys(keys) = arm
                     && let Subterm::Var(var) = &**scrutinee
@@ -954,20 +949,19 @@ impl Certifier<'_> {
         &mut self,
         refine: Option<(Free, &Term)>,
         nonzero: Option<Free>,
-        payloads: Vec<Free>,
     ) -> Result<(), Error> {
         if !self.recording() {
             return Ok(());
         }
         let mut context = mem::take(&mut self.calls.context);
-        let entered = context.enter(self, refine, nonzero, payloads);
+        let entered = context.enter(self, refine, nonzero);
         self.calls.context = context;
         entered
     }
 
     /// Within the current bracket, `binder` stands for `value`.
     pub(super) fn refine_size(&mut self, binder: &Free, value: &Term) -> Result<(), Error> {
-        self.enter_size(Some((*binder, value)), None, Vec::new())
+        self.enter_size(Some((*binder, value)), None)
     }
 
     /// Within the current bracket, `binder`, a lambda's applied on the spot, whose type is written `type_`, stands for `argument` wherever a graded call reads it ([`Certifier::graded`]), `before` pairing with their arguments the binders opened before it in the same application.
@@ -1064,11 +1058,6 @@ impl Certifier<'_> {
 
     /// Within the current bracket, `binder` is not zero.
     pub(super) fn assume_nonzero(&mut self, binder: Free) -> Result<(), Error> {
-        self.enter_size(None, Some(binder), Vec::new())
-    }
-
-    /// Within the current bracket, `binders` are a constructor's payloads.
-    pub(super) fn assume_payloads(&mut self, binders: &[Free]) -> Result<(), Error> {
-        self.enter_size(None, None, binders.to_vec())
+        self.enter_size(None, Some(binder))
     }
 }

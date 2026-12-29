@@ -147,3 +147,74 @@ fn a_walk_not_shown_to_end_stays() {
     );
     assert!(holds(&module, "/settle"), "{module}");
 }
+
+/// A walk down a tree by the function the tree holds stays, its answer unread, though it is shown to end: a loop may have built the function, as `mk` does, and the walk of what it built never returns. The control builds the tree and walks nothing.
+#[test]
+fn a_walk_down_a_function_read_out_of_a_value_stays() {
+    let [walked, built] = [
+        "walk(mk(List/length(arguments)))",
+        "mk(List/length(arguments))",
+    ]
+    .map(|unread| {
+        optimized(&fill!(
+            r#"
+            use /std/{Nat, Proc, List}
+            induct W: Type | node((Nat) -> W) | leaf() end
+            def walk(w: W) -> Nat => match w | node(f) => walk(f(0)) + 1 | leaf() => 0 end;
+            def mk(n: Nat) -> W => W/node((k) => mk(k));
+            def entry() -> /std/Io({}) =>
+                let arguments = Proc/args()!;
+                let _ = ${unread};
+                /std/print("done");
+            entry()
+            "#,
+            unread
+        ))
+    });
+    // The walk's loop is a continuation of its caller's, named for the one parameter it takes.
+    assert!(holds(&walked, "/walk@w"), "{walked}");
+    assert!(!holds(&built, "/walk@w"), "{built}");
+}
+
+/// A walk that goes round through the data stays, its answer unread, though it is shown to end and a guard may end it: the function a value holds is a declaration of its own, which hands back a value that holds it again. It is so of a walk of the value and of one of the function. Each control's declaration hands back a value that holds none, and nothing of the walk is left.
+#[test]
+fn a_walk_round_a_function_a_declaration_hands_back_stays() {
+    for (walked, held, ended, walk) in [
+        (
+            "induct W: Type | node((Nat) -> W) | leaf() end
+            def walk(w: W, n: Nat) -> Nat => match w | leaf() => 0 | node(f) => match n == 1000 | true => 1 | false => walk(f(0), n) end end;
+            def again(k: Nat) -> W => ${answered};",
+            "W/node(again)",
+            "W/leaf()",
+            "walk(again(0), List/length(arguments))",
+        ),
+        (
+            "induct Step: Type | done() | more((Nat) -> Step) end
+            def walk(f: (Nat) -> Step, n: Nat) -> Nat => match f(0) | done() => 0 | more(g) => match n == 1000 | true => 1 | false => walk(g, n) end end;
+            def again(k: Nat) -> Step => ${answered};",
+            "Step/more(again)",
+            "Step/done()",
+            "walk(again, List/length(arguments))",
+        ),
+    ] {
+        let [round, control] = [held, ended].map(|answered| {
+            let declared = walked.replace("${answered}", answered);
+
+            optimized(&fill!(
+                r#"
+            use /std/{Nat, Proc, List}
+            ${declared}
+            def entry() -> /std/Io({}) =>
+                let arguments = Proc/args()!;
+                let _ = ${walk};
+                /std/print("done");
+            entry()
+            "#,
+                declared,
+                walk
+            ))
+        });
+        assert!(holds(&round, "/walk"), "{round}");
+        assert!(!holds(&control, "/walk"), "{control}");
+    }
+}

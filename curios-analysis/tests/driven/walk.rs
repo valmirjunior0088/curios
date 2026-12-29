@@ -494,20 +494,12 @@ fn a_type_a_self_calling_recursion_computes_leaves_the_walk_terminating() {
     assert_eq!(vectors.get(&name), Some(&Vec::new()));
 }
 
-/// Well-founded recursion's shape, put to the engine under the certifier: `rec f : (a : T) -> Nat = (a) => match a | c(g) => f(g(0)) end`, where `T`'s one constructor stores a function. Where `T` is a proposition the call descends on `a`, since `g(0)` reads as the payload `g` it came from — a function-typed payload of a proof is a branching node whose children are its applications. Where `T` is a datum the same group is `Unfounded`: general recursion may have built `g` under a lambda, `def wrap(n: Nat) -> T => T/c((k) => wrap(n))`, so `g(0)` is no smaller than `a`. The control moves the applied function out of the constructor into a second parameter, `rec f : (a : T, g : (Nat) -> T) -> Nat = (a, g) => f(g(0), g)`, and is `Unfounded` at either sort: `g` is bound by no arm, so nothing relates `g(0)` to `a`, and a rule that read every application of a binder as a decrease would have accepted it.
+/// Well-founded recursion's shape, put to the engine under the certifier: `rec f : (a : T) -> Nat = (a) => match a | c(g) => f(g(0)) end`, where `T`'s one constructor stores a function. The call descends on `a` whether `T` is a proposition or a datum, since what `g` answers is no larger than `g`, and `g` is a part of `a`. The control moves the applied function out of the constructor into a second parameter, `rec f : (a : T, g : (Nat) -> T) -> Nat = (a, g) => f(g(0), g)`, and is `Unfounded` at either sort: `g(0)` is at most `g`, which is no part of `a`, and nothing comes back smaller.
 #[test]
-fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm() {
-    for (label, sort, through_the_arm) in [
-        (
-            "a proposition",
-            GroundSort::Prop(Level::zero()),
-            Totality::Total,
-        ),
-        (
-            "a datum",
-            GroundSort::Type(Level::zero()),
-            Totality::Unfounded,
-        ),
+fn what_a_payload_answers_descends_from_an_arm_of_either_sort() {
+    for (label, sort) in [
+        ("a proposition", GroundSort::Prop(Level::zero())),
+        ("a datum", GroundSort::Type(Level::zero())),
     ] {
         let mut certifier = certifier();
 
@@ -540,7 +532,7 @@ fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm
         }]);
         assert_eq!(
             group_totality(&mut certifier, group),
-            Ok(through_the_arm),
+            Ok(Totality::Total),
             "{label}"
         );
 

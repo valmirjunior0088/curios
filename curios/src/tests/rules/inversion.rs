@@ -2314,3 +2314,49 @@ fn a_value_inside_a_function_is_no_part_of_what_holds_it() {
         matches!(error, Error::MatrixUncovered { .. })
     });
 }
+
+// What a function answers may hold the function, cut down to the types of a lower level: `g(C, c((A, a) => g(A, a)))` is typed, and is `c((A, a) => g(A, a))` where `g` hands back what it is given. So an equation between the two holds of some function, and its arm is owed; left out, `id` and `Eq/refl()` would prove `False`. It is so where what is quantified over is a family of types as where it is a type.
+#[test]
+fn an_arm_is_owed_where_a_function_may_answer_what_holds_it_cut_down() {
+    for (over, first, at) in [
+        ("A: Type, a: A", "A", "C"),
+        ("A: (Nat) -> Type, a: A(0)", "A(0)", "(_) => C"),
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Eq}
+        use /std/Bool/{False}
+
+        induct C: Type | c(f: (${over}) -> ${first}) end
+
+        def id(${over}) -> ${first} => a;
+
+        def held: Eq()(id(${at}, C/c((A, a) => id(A, a))), C/c((A, a) => id(A, a))) = Eq/refl();
+
+        /std/print("ok")
+        "#,
+                over,
+                first,
+                at
+            ),
+            b"ok",
+        )
+        .refused(&[(
+            "/std/print",
+            &fill!(
+                r#"def no(g: (${over}) -> ${first}, h: Eq()(g(${at}, C/c((A, a) => g(A, a))), C/c((A, a) => g(A, a)))) -> False => match h end;
+
+        def boom: False = no(id, held);
+
+        /std/print"#,
+                over,
+                first,
+                at
+            ),
+        )])
+        .by_elaborator_in("/no", |error| {
+            matches!(error, Error::MatrixUncovered { .. })
+        });
+    }
+}

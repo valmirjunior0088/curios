@@ -5,7 +5,7 @@ use {
     curios_common::fill,
 };
 
-// The control: the same call through a function that is *not* a constructor payload. `again` is a parameter, so nothing relates `again(n)` to anything smaller, and the group does not descend. A rule that read every application of a binder as a decrease would accept this, a proof that never reaches its base. Its own control descends on the predecessor where the loop calls `again(n)`.
+// The control: the same call through a function no argument holds. `again` is a parameter, so `again(n)` is at most `again` and nothing relates it to `n`, and the group does not descend. A rule that read what a function answers as below what it is handed would accept this, a proof that never reaches its base. Its own control descends on the predecessor where the loop calls `again(n)`.
 #[test]
 fn a_call_through_a_parameter_bound_function_does_not_descend() {
     control(

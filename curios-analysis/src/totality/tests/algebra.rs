@@ -118,7 +118,7 @@ fn an_arithmetic_decrease_on_a_successor_is_below_it() {
 
     for (refined, size) in [(successor, LESS), (zero, SAME)] {
         let mut context = SizeContext::default();
-        context.open(Some((n, refined)), None, Vec::new());
+        context.open(Some((n, refined)), None);
         let Ok(call) = grade(
             &mut probe,
             &mut context,
@@ -145,7 +145,7 @@ fn an_arithmetic_result_is_at_most_its_operand() {
     ));
 
     let mut context = SizeContext::default();
-    context.open(Some((n, successor)), None, Vec::new());
+    context.open(Some((n, successor)), None);
     let Ok(call) = grade(&mut probe, &mut context, 0, &[n, x], 0, 1, &[argument]);
     assert_eq!(call.matrix.entry(0, 0), LESS);
     assert_eq!(call.matrix.entry(1, 0), SAME);
@@ -198,7 +198,7 @@ fn a_part_of_a_case_on_an_expression_stays_below_past_a_later_arm() {
             assert_eq!(part(&mut context), size);
 
             let successor = Shape::unary_run(Natural::from(1usize), Shape::Atom(inner));
-            context.open(Some((apart, successor)), None, Vec::new());
+            context.open(Some((apart, successor)), None);
             assert_eq!(part(&mut context), size);
 
             context.exit();

@@ -21,11 +21,11 @@ use {
 pub enum Tag {
     /// A constructor of a family declared at `Type`, whichever one.
     ///
-    /// **A datum is as large as what it holds, whatever built it.** It ranks by its tree, one above the largest of its parts, where a function is a leaf. So two data over the same parts are of one size, and neither the family nor the constructor's name is asked: a list's cell rebuilt as another family's is no larger, and its tail is below both.
+    /// **A datum is as large as what it holds, whatever built it.** It ranks by its tree, one above the largest of its parts, where a function ranks, at its type, by the least that none of its answers exceeds and a proof is a leaf. So two data over the same parts are of one size, and neither the family nor the constructor's name is asked: a list's cell rebuilt as another family's is no larger, and its tail is below both.
     Datum,
     /// A constructor of a proposition, by its family and its tag, or of a family no registry answers for.
     ///
-    /// **A proof is no datum over the same parts.** It ranks by the least derivation of its proposition, where an application of a function it holds is below it, and an application of a function a datum holds is not below the datum. Read as one, the proof `Held/c(f)` would be the datum `W/c(f)` it was built from, and an application of `f`, below the proof, would come out below the datum.
+    /// **A proof is no datum over the same parts.** It ranks by the least derivation of its proposition, one number whatever it was built from. Read as one, the proof `Held/c(f)`, which is one value with any other proof of `Held`, would be as large as the datum `W/c(f)` it was built from.
     Proof(Global, Atom),
     /// A nominal structure literal.
     Struct(Global),
@@ -75,11 +75,11 @@ pub enum Shape {
         heads: Rc<[Shape]>,
         tail: Rc<Shape>,
     },
-    /// A value strictly below the value it holds, where no constructor shows it: arithmetically, `n / k` for a literal `k >= 2`, or `n - k` for a literal `k >= 1`, of an `n` known nonzero — a binder an arm ruled zero out of, or a successor run, which is nonzero by its shape; or as a field of a record, `b.i` of a binder `b` whose record no constructor in reach shows.
+    /// A value strictly below the value it holds, where no constructor shows it: arithmetically, `n / k` for a literal `k >= 2`, or `n - k` for a literal `k >= 1`, of an `n` known nonzero — a binder an arm ruled zero out of, or a successor run, which is nonzero by its shape; or as a field of a record, `b.i` of a binder `b` whose record no constructor in reach shows, an element read out of a list, and what either answers.
     ///
     /// It is a claim *about* another shape rather than a shape of its own, so it is inert everywhere the constructor order is read — never equal to anything, never a subterm of anything — and is consulted only by [`Shape::against`].
     Smaller(Rc<Shape>),
-    /// A `Nat` at most the value it holds: `a / k` for a literal `k >= 2`, or `a - k` for a literal `k >= 1`, of an `a` not known nonzero. Both saturate, so at zero the result is `a` itself, and neither grows past `a`.
+    /// A value at most the value it holds: `f(a)`, which no function answers larger than itself; and, of a `Nat`, `a / k` for a literal `k >= 2`, or `a - k` for a literal `k >= 1`, of an `a` not known nonzero. The two saturate, so at zero the result is `a` itself, and neither grows past `a`.
     ///
     /// A claim about another shape as [`Shape::Smaller`] is, inert in the constructor order in the same way, and consulted only by [`Shape::against`].
     AtMost(Rc<Shape>),
@@ -108,14 +108,21 @@ impl Shape {
         Shape::Node(tag, kids.into_iter().collect())
     }
 
-    /// A value strictly below `value`: an arithmetic decrease, or a field of a record.
+    /// A value strictly below `value`: an arithmetic decrease, a field of a record or an element of a list. Below what is itself below or at most a value, it is below that value; below what is not read, it is not read.
     pub fn smaller(value: Shape) -> Shape {
-        Shape::Smaller(Rc::new(value))
+        match value {
+            Shape::Opaque => Shape::Opaque,
+            Shape::Smaller(held) | Shape::AtMost(held) => Shape::Smaller(held),
+            value => Shape::Smaller(Rc::new(value)),
+        }
     }
 
-    /// A `Nat` at most `value`.
+    /// A value at most `value`: what a function answers, or an arithmetic decrease of a `Nat` that may be zero. At most what is itself below or at most a value, it stands as that does.
     pub fn at_most(value: Shape) -> Shape {
-        Shape::AtMost(Rc::new(value))
+        match value {
+            Shape::Opaque | Shape::Smaller(_) | Shape::AtMost(_) => value,
+            value => Shape::AtMost(Rc::new(value)),
+        }
     }
 
     /// `count` successors over `tail`. Zero successors are the tail itself, and a run landing on another run merges, so the canonicity the comparisons assume is established here rather than at every builder.

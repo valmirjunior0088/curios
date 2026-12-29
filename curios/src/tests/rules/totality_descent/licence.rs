@@ -298,7 +298,7 @@ fn a_type_reached_through_an_alias_descends_as_one_written_out() {
     );
 }
 
-// The accessibility shape, which is the one well-founded recursion in a proof needs: the recursive call descends through `below(m, lt)`, an application of a function-typed constructor payload, rather than through a syntactically smaller subterm. A proof's function-typed payload is a branching node whose children are its applications, so the application grades below the constructor for the reason the payload does, and the group descends on `acc`. It is the shape every well-founded fixpoint takes.
+// The accessibility shape, which is the one well-founded recursion in a proof needs: the recursive call descends through `below(m, lt)`, an application of a function-typed constructor payload, rather than through a syntactically smaller subterm. What a function answers is no larger than the function, so the application grades below the constructor as the payload does, and the group descends on `acc`. It is the shape every well-founded fixpoint takes.
 #[test]
 fn a_call_through_a_constructor_payload_descends() {
     let source = r#"

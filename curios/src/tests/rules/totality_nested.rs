@@ -90,10 +90,13 @@ fn a_witness_that_hands_itself_on_publishes_how_it_applies_its_own_premise() {
     );
 }
 
-// What the witness between applies is read off its own summary and never assumed: `Held`'s witness spells the item it holds, below its argument, so a document's children held so descend through `List`'s witness and it. The loop has it spell what the function it holds answers, a value it did not take from its argument, so the document's method is applied to what nothing places below the document.
+// What the witness between applies is read off its own summary and never assumed: `Held`'s witness spells the item it holds, or what the function it holds answers, each below its argument, so a document's children held so descend through `List`'s witness and it. The loop has it spell what a recursion makes of that function, a value it did not take from its argument, so the document's method is applied to what nothing places below the document.
 #[test]
 fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend() {
-    control(
+    const DOCUMENT: &str = "/witness~/std/Spell/Spell(/Doc)";
+    const BUILT: &str = "Spell/spell(made(a.make, 1))";
+
+    let held = control(
         r#"
         use /std/{Nat, List, Spell}
 
@@ -101,6 +104,8 @@ fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend(
             item: A,
             make: ({}) -> A,
         }
+
+        def made(@A: Type, f: ({}) -> A, n: Nat) -> A => match n | 0 => f(()) | k + 1 => made(f, k) end;
 
         satisfy (@A: Type, use Spell(A)) -> Spell(Held(A)) {
             spell(a) => Spell/spell(a.item),
@@ -118,11 +123,11 @@ fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend(
         /std/print("ok")
         "#,
         b"ok",
-    )
-    .loops(
-        "/witness~/std/Spell/Spell(/Doc)",
-        &[("Spell/spell(a.item)", "Spell/spell(a.make(()))")],
     );
+
+    held.loops(DOCUMENT, &[("Spell/spell(a.item)", BUILT)]);
+    held.edited(&[("Spell/spell(a.item)", "Spell/spell(a.make(()))")], b"ok")
+        .loops(DOCUMENT, &[("Spell/spell(a.make(()))", BUILT)]);
 }
 
 // What a record applied where it was answered is counted where the record is handed on too: `d`'s field lambda applies `f` below its own argument, and `call`, handed the record, applies that field at its own, so `g`, which hands `call` the record `d` answers of it, descends. The loop has `d`'s plain field hold `f(100)`: read by what the field lambda applies alone, `g` would be shown to end while answering the record calls `g(100)`.

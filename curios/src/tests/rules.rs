@@ -45,6 +45,7 @@ mod spine;
 mod subsumption;
 pub mod test_support;
 mod totality;
+mod totality_answer;
 mod totality_callback;
 mod totality_callback_binder;
 mod totality_callback_part;

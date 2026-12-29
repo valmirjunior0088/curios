@@ -1581,3 +1581,42 @@ fn the_record_says_which_item_an_arm_was_withdrawn_in() {
         assert!(!rechecked.certification().withdrew(&global("typed")));
     }
 }
+
+/// An equation between what a function answers of a value and that value, which holds the function cut down to the types of a lower level, its arm left out.
+const AN_ARM_LEFT_OUT_OVER_WHAT_A_FUNCTION_ANSWERS: &str = r#"
+induct /Same(A: #{level = 1} Type): (x: A, y: A) -> pub #{level = 2} Prop
+| same(z: A): (z, z)
+end
+induct /C: pub #{level = 1} Type
+| c(f: (A: Type, a: A) -> A)
+end
+def /no : (
+    g: (A: #{level = 1} Type, a: A) -> A,
+    h: #{node = InductType} /Same(#{node = InductType} /C())(g(#{node = InductType} /C(), #{node = Variant} /C/c((A: Type, a: A) => g(A, a))), #{node = Variant} /C/c((A: Type, a: A) => g(A, a)))) -> #NatType =
+    (
+        g: (A: #{level = 1} Type, a: A) -> A,
+        h: #{node = InductType} /Same(#{node = InductType} /C())(g(#{node = InductType} /C(), #{node = Variant} /C/c((A: Type, a: A) => g(A, a))), #{node = Variant} /C/c((A: Type, a: A) => g(A, a)))) =>
+        #{goal = #NatType, cases = {family = /Same}} match h end;
+/sys/Bool/False
+"#;
+
+// The certifier by itself owes the arm: `g` may hand back what it is given. `curios`'s `tests::rules::inversion` puts the program to the elaborator under this name.
+#[test]
+fn an_arm_is_owed_where_a_function_may_answer_what_holds_it_cut_down() {
+    let verdicts = core_text_refusals(AN_ARM_LEFT_OUT_OVER_WHAT_A_FUNCTION_ANSWERS);
+
+    assert!(
+        refuses(&verdicts, Some("no"), |error| {
+            *error
+                == Error::MissingArm {
+                    family: global("Same"),
+                    tag: Atom::from("same"),
+                }
+        }),
+        "{verdicts:?}"
+    );
+    assert!(
+        !refuses(&verdicts, Some("Same"), |_| true) && !refuses(&verdicts, Some("C"), |_| true),
+        "{verdicts:?}"
+    );
+}

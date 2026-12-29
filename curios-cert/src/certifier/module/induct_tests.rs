@@ -28,7 +28,7 @@ fn a_payload_below_the_familys_level_is_admitted() {
     assert_eq!(check_induct_decl(&mut certifier, &declaration), Ok(()));
 }
 
-/// A `Prop`-sorted family is sized as a `Type`-sorted one is: `induct Box : Prop | mk(x : Type 0)` holds a payload a level above it. Left unsized, a payload quantifying over the sort its family sits in is applied at the family, and the application reads as a descent.
+/// A `Prop`-sorted family is sized as a `Type`-sorted one is: `induct Box : Prop | mk(x : Type 0)` holds a payload a level above it. Left unsized, a payload quantifying over the sort its family sits in is applied at the family, and hands back the value it was given.
 #[test]
 fn a_proposition_family_is_sized_as_a_type_family_is() {
     let mut certifier = certifier();
