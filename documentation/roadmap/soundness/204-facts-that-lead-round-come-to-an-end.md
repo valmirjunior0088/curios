@@ -21,6 +21,16 @@ def two(b: Bool) -> Nat => match b | true => 1 | false => 0 end;
 
 Under `a: Eq()(p.0, r(n, 5))` and `c: Eq()(p, at(n, 5))`, `Eq()(one(r(n, 5)), two(r(n, 5)))` by `Eq/refl()` spends the budget, and at five times the budget it takes four times as long. The two facts together say that `r(n, 5)` is `r(n, 5)`, which computing says already. Controls: accepted in a fifth of a second without `a`, with `r(n, 2)` in `a`, and over a parameter `k: (Nat) -> Bool` in place of `r(n, _)`.
 
+**Through a value and a part of it.** Shown on 2026-12-29 on `main` at `d1a1bec195`.
+
+```text
+struct S(A: Type): Type { q: Nat, t: A }
+induct T: Type | leaf() | node(S(T)) end
+def size(t: T) -> Nat => match t | leaf() => 0 | node(r) => size(r.t) + 1 end;
+```
+
+Under `s: S(T)` and `h: (r: S(T)) -> Eq()(s, r)`, in the arm `node(r)` of `match s.t` and past `match h(r) | refl()`, the two facts say that `s.t` is `node(r)` and that `r` is `s`, so `size(s.t)` goes round without end: `Eq()(size(s.t), size(r.t) + 1)`, which holds there, spends the budget. Control: the arm is accepted without that claim. No value reaches it.
+
 ## Context
 
 - **Two rules end a circle today**, both in [Case equations and their key](../../design/soundness/case-equations-and-their-key.md): an answer by a reduced spelling is final, and a run that comes back to where it was takes no equation's answer more. Each is held by one run of `weak_head` (`curios-analysis/src/weak_head.rs`), and `force` and a settlement each begin another.
