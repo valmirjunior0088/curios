@@ -56,8 +56,8 @@ use {
         Stated, Statement, ToldConditions, Trivial, begun, case_of, converted, elaborates,
         eliminate, entail_part, equation_of, field_read, held_as, holds, judged, layout, leans,
         literal_of, one_arm, qed, reduces_to_false, reflexivity_of, rewritten, said_of_indices,
-        stands, stated, statements, submit, trivially_inhabited, truth_value_of, unfoldings,
-        written_arm,
+        settled_first, stands, stated, statements, submit, trivially_inhabited, truth_value_of,
+        unfoldings, written_arm,
     },
     crate::{
         Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children, is_prop,
@@ -1351,7 +1351,7 @@ impl<'f> Hypotheses<'f> {
         Ok(any)
     }
 
-    /// Each of `facts` rewritten by the others' `equations`. What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to. One taken apart is left as it is: it is no equation, its side being a value, and what it says its parts do.
+    /// Each of `facts` rewritten by the others' `equations`, behind those its own leads to ([`settled_first`]). What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to. One taken apart is left as it is: it is no equation, its side being a value, and what it says its parts do.
     ///
     /// It ends at a proof of `bound` where a fact comes to put a variable in its own value, which refutes the facts. Rewritten by it, the others would hold that value in itself once more with each rewrite they have left.
     fn rewrite(
@@ -1366,6 +1366,13 @@ impl<'f> Hypotheses<'f> {
                 return Ok(Some(proof));
             }
         }
+        let settled = settled_first(context, equations)?;
+        facts.sort_by_cached_key(|fact| {
+            settled
+                .iter()
+                .position(|of| *of == fact.of)
+                .unwrap_or(settled.len())
+        });
         let mut told = true;
         while mem::take(&mut told) {
             for fact in facts.iter_mut().filter(|fact| !fact.apart) {
@@ -2164,7 +2171,7 @@ pub fn proved_as(
     )
 }
 
-/// Put the equation `fact` has come to among `equations`, where it is one they do not hold: whether it was.
+/// Put the equation `fact` has come to among `equations`, where it is one they do not hold: ahead of the one the fact was, so that what it leads to is put in one rewrite and not link by link, and that one stays behind it for a statement the shorter does not check in. Whether it replaces what no equation did: one that only shortens another has nothing read again.
 fn tells(
     context: &mut Context,
     equations: &mut Vec<Equation>,
@@ -2176,9 +2183,17 @@ fn tells(
     if equations.iter().any(|known| known.states(&equation)) {
         return Ok(false);
     }
-    equations.push(equation);
+    let side = equation.side.hash_up_to_universes();
+    let told = !equations
+        .iter()
+        .any(|known| known.side.hash_up_to_universes() == side);
+    let at = equations
+        .iter()
+        .position(|known| known.of == fact.of)
+        .unwrap_or(equations.len());
+    equations.insert(at, equation);
 
-    Ok(true)
+    Ok(told)
 }
 
 /// `Eq()(scrutinee, case)`.

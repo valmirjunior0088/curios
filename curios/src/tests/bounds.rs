@@ -5791,6 +5791,28 @@ fn equations_nothing_needs_take_nothing_from_a_bound() {
     assert_told_apart(&[&program("Eq()(w, u)")], &[]);
 }
 
+/// A claim is carried along more equations than one statement may be rewritten by, whichever end of them is written first.
+#[test]
+fn a_chain_of_equations_is_followed_however_long_it_is() {
+    let program = |places: Vec<usize>, claim: usize| {
+        let held = places
+            .iter()
+            .map(|at| format!("e{at}: Eq()(q({at}), q({})), ", at + 1))
+            .collect::<String>();
+        format!(
+            "def f(q: (Nat) -> Two, F: (Two) -> Prop, {held}z: F(q(0))) -> F(q({claim})) => prove();"
+        )
+    };
+
+    assert_told_apart(
+        &[
+            &program((0..40).collect(), 40),
+            &program((0..40).rev().collect(), 40),
+        ],
+        &[&program((0..40).collect(), 1000)],
+    );
+}
+
 /// A value of an indexed family that is long to compute takes nothing from a bound beside it: what values say of their indices is worked out once everything else has refused the bound, each on an allowance of its own.
 #[test]
 fn a_value_long_to_compute_takes_nothing_from_a_bound() {

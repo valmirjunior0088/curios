@@ -22,8 +22,8 @@ use {
     curios_analysis::another_case,
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Layer, Nat, Sequence, Subterm, Term,
-        Traverse, Visit, value_former,
+        Apply, Atom, Bound, Build, Cost, Free, Global, Intrinsic, Layer, Nat, Sequence, Subterm,
+        Term, Traverse, Visit, value_former,
     },
     curios_surface::{Lowered, Spellable, Spelling, SyntaxRegistry, embed},
     std::{
@@ -293,35 +293,30 @@ pub fn rewritten(
     let mut statement = statement.clone();
     let mut made = Vec::new();
     let mut refused = HashSet::new();
-    'made: while *left > 0 {
-        for (by, equation) in equations.iter().enumerate() {
-            if own == Some(equation.of) || refused.contains(&by) {
-                continue;
-            }
-            let Some(met) = met_in(context, &statement, equation)? else {
-                continue;
-            };
-            let place = context.fresh(None);
-            let motive = abstract_occurrences(&statement, &[(met.clone(), place)]);
-            let Some(carry) = carry(context, equation, &met, place, &motive, carried)? else {
-                refused.insert(by);
-                continue;
-            };
-            statement = motive.substitute(&[(place, equation.case.clone())]);
-            made.push(Rewrite { by, carry });
-            *left -= 1;
-            continue 'made;
-        }
+    while *left > 0 {
         let untried = equations
             .iter()
             .enumerate()
             .filter(|(by, equation)| own != Some(equation.of) && !refused.contains(by))
-            .map(|(_, equation)| equation)
             .collect::<Vec<_>>();
-        match opened(context, &statement, &untried)? {
-            Some(opened) => statement = opened,
-            None => break,
-        }
+        let met = Standing::of(context, &statement)?.first_met(context, &untried)?;
+        let Some((by, met)) = met else {
+            match opened(context, &statement, &untried)? {
+                Some(opened) => statement = opened,
+                None => break,
+            }
+            continue;
+        };
+        let equation = &equations[by];
+        let place = context.fresh(None);
+        let motive = abstract_occurrences(&statement, &[(met.clone(), place)]);
+        let Some(carry) = carry(context, equation, &met, place, &motive, carried)? else {
+            refused.insert(by);
+            continue;
+        };
+        statement = motive.substitute(&[(place, equation.case.clone())]);
+        made.push(Rewrite { by, carry });
+        *left -= 1;
     }
 
     Ok((statement, made))
@@ -331,7 +326,7 @@ pub fn rewritten(
 fn opened(
     context: &mut Context,
     statement: &Term,
-    equations: &[&Equation],
+    equations: &[(usize, &Equation)],
 ) -> Result<Option<Term>, Error> {
     let mut met = false;
 
@@ -342,14 +337,11 @@ fn opened(
         let Some(unfolded) = unfolding(context, call)? else {
             return Ok(None);
         };
-        for equation in equations {
-            if met_in(context, &unfolded, equation)?.is_some() {
-                met = true;
-                return Ok(Some(unfolded));
-            }
-        }
+        met = Standing::of(context, &unfolded)?
+            .first_met(context, equations)?
+            .is_some();
 
-        Ok(None)
+        Ok(met.then_some(unfolded))
     })
 }
 
@@ -424,32 +416,113 @@ pub fn unfolding(context: &mut Context, call: &Term) -> Result<Option<Term>, Err
     Ok((unfolded != *call).then_some(unfolded))
 }
 
-/// A term standing in `statement`, under no binder of its own, that the side of `equation` is: as it is written or as it computes, universe levels apart, or a call of the same function that converts with it.
-fn met_in(
-    context: &mut Context,
-    statement: &Term,
-    equation: &Equation,
-) -> Result<Option<Term>, Error> {
-    let sides = [&equation.side, &equation.computed].map(Term::hash_up_to_universes);
-    let called = called(&equation.side);
-    let mut read = HashSet::new();
-    let mut pending = vec![statement.clone()];
-    while let Some(term) = pending.pop() {
-        if !read.insert(term.identity()) {
-            continue;
+/// What stands in a statement under no binder of its own: each term by its form, universe levels apart, and the calls among them.
+struct Standing {
+    statement: Term,
+    forms: HashMap<u64, Term>,
+    calls: Vec<Term>,
+}
+
+impl Standing {
+    /// `statement` read once for every equation it is asked about, each node charged.
+    fn of(context: &mut Context, statement: &Term) -> Result<Self, Error> {
+        let mut standing = Self {
+            statement: statement.clone(),
+            forms: HashMap::new(),
+            calls: Vec::new(),
+        };
+        let mut read = HashSet::new();
+        let mut pending = vec![statement.clone()];
+        while let Some(term) = pending.pop() {
+            if !read.insert(term.identity()) {
+                continue;
+            }
+            context.spend(Cost::STEP).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::reduce_exhausted(statement.clone(), refusal)
+                })
+            })?;
+            pending.extend(children(&term));
+            if term.reach() == 0 {
+                standing
+                    .forms
+                    .entry(term.hash_up_to_universes())
+                    .or_insert_with(|| term.clone());
+                if called(&term).is_some() {
+                    standing.calls.push(term);
+                }
+            }
         }
-        if term.reach() == 0
-            && (sides.contains(&term.hash_up_to_universes())
-                || called.is_some()
-                    && self::called(&term) == called
-                    && converted(context, &term, &equation.side, statement)?)
-        {
-            return Ok(Some(term));
-        }
-        pending.extend(children(&term));
+
+        Ok(standing)
     }
 
-    Ok(None)
+    /// The first of `equations` whose side stands in the statement, by its place, and what stands there: the side as it is written or as it computes, or, where no equation's does, a call of the same function that converts with one. Conversion is asked of every call beside every side, so it is asked last, and once of a side two equations share.
+    fn first_met(
+        &self,
+        context: &mut Context,
+        equations: &[(usize, &Equation)],
+    ) -> Result<Option<(usize, Term)>, Error> {
+        let written = equations.iter().find_map(|(by, equation)| {
+            [&equation.side, &equation.computed]
+                .into_iter()
+                .find_map(|side| self.forms.get(&side.hash_up_to_universes()))
+                .map(|met| (*by, met.clone()))
+        });
+        if written.is_some() {
+            return Ok(written);
+        }
+        let mut asked = HashSet::new();
+        for (by, equation) in equations {
+            let side = called(&equation.side);
+            if side.is_none() || !asked.insert(equation.side.hash_up_to_universes()) {
+                continue;
+            }
+            for call in &self.calls {
+                if called(call) == side
+                    && converted(context, call, &equation.side, &self.statement)?
+                {
+                    return Ok(Some((*by, call.clone())));
+                }
+            }
+        }
+
+        Ok(None)
+    }
+}
+
+/// The facts `equations` are of, each behind those whose side stands in what its own puts. Rewritten in that order, each meets the others at what they have come to, so a chain is followed one link a fact whichever way round it is written.
+pub fn settled_first(context: &mut Context, equations: &[Equation]) -> Result<Vec<usize>, Error> {
+    fn place(at: usize, leads: &[Vec<usize>], met: &mut HashSet<usize>, placed: &mut Vec<usize>) {
+        if met.insert(at) {
+            for &next in &leads[at] {
+                recurse(|| place(next, leads, met, placed));
+            }
+            placed.push(at);
+        }
+    }
+
+    let mut leads = Vec::with_capacity(equations.len());
+    for equation in equations {
+        let case = Standing::of(context, &equation.case)?;
+        leads.push(
+            equations
+                .iter()
+                .enumerate()
+                .filter(|(_, other)| {
+                    other.of != equation.of
+                        && case.forms.contains_key(&other.side.hash_up_to_universes())
+                })
+                .map(|(at, _)| at)
+                .collect::<Vec<_>>(),
+        );
+    }
+    let (mut met, mut placed) = (HashSet::new(), Vec::new());
+    for at in 0..equations.len() {
+        place(at, &leads, &mut met, &mut placed);
+    }
+
+    Ok(placed.into_iter().map(|at| equations[at].of).collect())
 }
 
 /// Whether an equation of `left` and `right`, each as it computes, is read with `right` the side replaced, or `None` where neither is.
