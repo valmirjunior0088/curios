@@ -5,7 +5,7 @@ def scattered(n: Nat) -> List(Nat) =>
     List/map(List/range(0, n), (i) => (i * 1103515245 + 12345) % 2147483648);
 
 def checksum(l: List(Nat)) -> Nat =>
-    List/fold(l, 0, (acc, x) => (acc * 31 + x) % 1000003);
+    List/fold(l, 0, (x, acc) => (acc * 31 + x) % 1000003);
 
 def execute() -> Io/Try(Str, {}) =>
     let arguments = Proc/args()!;
