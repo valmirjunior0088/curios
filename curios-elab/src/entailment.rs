@@ -291,7 +291,21 @@ pub fn entail_law(context: &mut Context, bound: &Term, reduced: &Term) -> Result
     entailed(context, bound, reduced, false, guards)
 }
 
+/// [`entail`], its guards read as `guards` says, and with a law of the recursion being elaborated for an answer where `by_this_law`.
+///
+/// Whatever comes back to it comes back through here: each half of a conjunction, the one `==` a term's own comes to, a bound with its arms computed. A program nests each as deep as it likes, so all of them are asked on a stack that grows.
 fn entailed(
+    context: &mut Context,
+    bound: &Term,
+    reduced: &Term,
+    by_this_law: bool,
+    guards: Guards,
+) -> Result<Entailed, Error> {
+    recurse(|| proved_or_refused(context, bound, reduced, by_this_law, guards))
+}
+
+/// [`entailed`], on the stack at hand.
+fn proved_or_refused(
     context: &mut Context,
     bound: &Term,
     reduced: &Term,
@@ -389,11 +403,9 @@ fn asked_again(
 /// What asking for `bound`, a decision that is a conjunction, a disjunction or a negation once its arms are computed ([`with_arms_computed`]), by that one comes to: a bound of its own, asked of the fill and then of this procedure. `None` where it is none, and where its proof does not prove `bound`. Without a proof nothing solved is left behind, as a refused search leaves nothing ([`entail`]).
 ///
 /// **Asked after everything else.** Read so, `odd(n) == yes(0)` is `odd(n)`, and a fact that states it whole, whose own arms nothing computes, states no `odd(n)`. So the bound is first asked as it stands in every way there is of asking it. An equation proved through its decision has ways of its own, which come after this one and are left what it did not spend.
-///
-/// Its first operand may be such a decision again, as deep as a recursion that compares its own answer unfolds, so it is asked on a stack that grows.
 fn by_its_arms(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
     let mark = context.solution_mark();
-    let entailed = recurse(|| as_computed(context, bound));
+    let entailed = as_computed(context, bound);
     if !matches!(entailed, Ok(Some(Entailed::Proved(_)))) {
         context.rollback_solutions(mark);
     }

@@ -810,6 +810,8 @@ impl<'a> Reader<'a> {
     }
 
     /// A decision `proof` shows `true`: a comparison, an equality, or a conjunction of them — at the spelling `decision` states, opened by its heads, and read reduced where that opens to none of them — and a decision negated twice, read as the decision by a split over `proof` ([`undone`]). One that reduces to `false` refutes the scope.
+    ///
+    /// **It asks for its own room on the stack** ([`recurse`]), since it goes round by each conjunct and by each pair of negations, as many as the fact computes to: `all(n, p)`, at a number written out, is one for each step to `0`.
     fn decision(
         &mut self,
         context: &mut Context,
@@ -818,40 +820,44 @@ impl<'a> Reader<'a> {
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        match opened(context, decision)? {
-            Some(Opened::Comparison(comparison)) => {
-                return self.comparison(context, &comparison, stated, proof, origin);
+        recurse(|| {
+            match opened(context, decision)? {
+                Some(Opened::Comparison(comparison)) => {
+                    return self.comparison(context, &comparison, stated, proof, origin);
+                }
+                Some(Opened::Conjunction(first, second)) => {
+                    let first_stated = held_as(context, &first);
+                    let parts = [(&first, &first_stated), (&second, stated)];
+                    return self.conjunction(context, parts, proof, origin);
+                }
+                None => {}
             }
-            Some(Opened::Conjunction(first, second)) => {
+            let reduced = reduce_with(context, decision)?;
+            let reduced = read_as(context, &reduced)?;
+            if let Some(negated) = negation_of(&reduced) {
+                let negated = reduce_with(context, negated)?;
+                let negated = read_as(context, &negated)?;
+                if let Some(twice) = negation_of(&negated) {
+                    let twice = twice.clone();
+                    let proof = undone(context, &twice, proof);
+                    return self.decision(context, &twice, &twice, proof, origin);
+                }
+                if let Some(sides) = disjoined_in(context, decision, &negated)? {
+                    return self.denied(context, sides, proof, origin);
+                }
+            }
+            if let Some((first, second)) = conjoined_in(context, decision, &reduced)? {
                 let first_stated = held_as(context, &first);
                 let parts = [(&first, &first_stated), (&second, stated)];
                 return self.conjunction(context, parts, proof, origin);
             }
-            None => {}
-        }
-        let reduced = reduce_with(context, decision)?;
-        let reduced = read_as(context, &reduced)?;
-        if let Some(negated) = negation_of(&reduced) {
-            let negated = reduce_with(context, negated)?;
-            let negated = read_as(context, &negated)?;
-            if let Some(twice) = negation_of(&negated) {
-                let twice = twice.clone();
-                let proof = undone(context, &twice, proof);
-                return self.decision(context, &twice, &twice, proof, origin);
+            match &*reduced {
+                Subterm::Intrinsic(Intrinsic::Bool(false)) => {
+                    self.refutation(context, proof, origin)
+                }
+                _ => self.comparison(context, &reduced, stated, proof, origin),
             }
-            if let Some(sides) = disjoined_in(context, decision, &negated)? {
-                return self.denied(context, sides, proof, origin);
-            }
-        }
-        if let Some((first, second)) = conjoined_in(context, decision, &reduced)? {
-            let first_stated = held_as(context, &first);
-            let parts = [(&first, &first_stated), (&second, stated)];
-            return self.conjunction(context, parts, proof, origin);
-        }
-        match &*reduced {
-            Subterm::Intrinsic(Intrinsic::Bool(false)) => self.refutation(context, proof, origin),
-            _ => self.comparison(context, &reduced, stated, proof, origin),
-        }
+        })
     }
 
     /// A comparison `proof` shows holds: a bound as it stands, one that fails as the bound its failing gives ([`Reader::failed`]), and an equality as the two bounds its equation gives.
@@ -907,7 +913,7 @@ impl<'a> Reader<'a> {
             if !holds {
                 let proof = undone(context, negated, proof);
 
-                return recurse(|| self.decision(context, negated, stated, proof, origin));
+                return self.decision(context, negated, stated, proof, origin);
             }
             let reduced = reduce_with(context, negated)?;
             let reduced = read_as(context, &reduced)?;

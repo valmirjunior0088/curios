@@ -2822,6 +2822,37 @@ fn a_recursive_predicate_states_its_conjuncts_past_an_arm_whatever_joins_them() 
     );
 }
 
+/// So does the search for a bound of as many conjuncts, each half of which is a bound of its own. It ends on the budget here, each half's proof being checked with all it joins.
+#[test]
+fn a_bound_of_many_conjuncts_overruns_no_stack() {
+    let refusal = typecheck_within(
+        2_000_000,
+        &fill!(
+            r#"${HEADER}
+            def all(n: Nat, b: Bool) -> Bool => match n | 0 => true | k + 1 => b && all(k, b) end;
+            def far(b: Bool, held: Holds(b)) -> Holds(all(8000, b)) => prove();
+            Io/pure(())"#,
+            HEADER,
+        ),
+    )
+    .expect_err("the bound takes more than its budget");
+    assert!(refusal.contains("budget spent"), "{refusal}");
+}
+
+/// A fact is read whatever number of conjuncts it comes to, each within the last: the walk asks for stack as it goes. At this many it overran the segment a stage starts on.
+#[test]
+fn a_fact_of_many_conjuncts_overruns_no_stack() {
+    typecheck(&fill!(
+        r#"${HEADER}
+        def all(n: Nat, b: Bool) -> Bool => match n | 0 => true | k + 1 => b && all(k, b) end;
+        def far(b: Bool, x: Nat, held: Holds(all(25000, b)), low: Holds(x <= 2)) -> Holds(x <= 3) =>
+            prove();
+        Io/pure(())"#,
+        HEADER,
+    ))
+    .unwrap_or_else(|report| panic!("{report}"));
+}
+
 /// A function with no answer at a value states its domain, and a call outside it is refused where it is written: zero has no logarithm, so `Nat/log2(0)` names the bound nothing discharged, where `Nat/bit_length`, total with nothing chosen, is taken at zero.
 #[test]
 fn a_logarithm_of_zero_is_refused_where_it_is_written() {
