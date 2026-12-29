@@ -374,6 +374,34 @@ fn a_type_written_of_a_parameter_is_told_of_no_way_across() {
     assert_eq!(run(&mapped("Str", "(x: Str) => Str/length(x)")), b"ok");
 }
 
+/// A function of the program's own whose claim about the value takes more than a report may spend is not named, and the report says that it ran out. The control decides the claim within it.
+#[test]
+fn a_mismatch_whose_search_of_the_programs_own_ran_out_says_so() {
+    let ran_out = "this report ran out of its budget, and may leave something out";
+    let report = |rounds: &str| {
+        error(&declaring(&format!(
+            "struct Percent: Type {{ part: Nat }}
+            def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            def of(part: Nat, @most: Holds(slow({rounds}) <= part)) -> Percent => Percent {{ part }};
+            def done: Percent = 80;"
+        )))
+    };
+
+    let decided = report("3");
+    assert!(
+        decided.contains("`of` makes it a `Percent`") && !decided.contains(ran_out),
+        "{decided}"
+    );
+
+    let undecided = report("100000000");
+    assert!(
+        undecided.contains("type mismatch")
+            && undecided.contains(ran_out)
+            && !undecided.contains("makes it a"),
+        "{undecided}"
+    );
+}
+
 /// The report `documentation/usage.md` shows, the function spelled by the import it is reached through.
 #[test]
 fn a_function_is_named_by_the_import_its_reader_wrote() {

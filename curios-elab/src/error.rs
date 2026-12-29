@@ -3992,10 +3992,20 @@ impl Error {
         asks
     }
 
-    /// Ask each mismatch of this refusal that waited for the unit's own functions ([`Given::Unasked`]), every declaration having finished: where its reader stands, in the state its declaration was attempted in, and with what is found written as the terms of a settled error are ([`Error::settled`]).
+    /// Ask each mismatch of this refusal that waited for the unit's own functions ([`Given::Unasked`]), every declaration having finished: where its reader stands, in the state its declaration was attempted in, and with what is found written as the terms of a settled error are ([`Error::settled`]). One that was not asked to its end says so, as a settled error does ([`Error::ran_out`]).
     pub(crate) fn ask_own(&mut self, context: &mut Context) {
         let owner = self.declared_in().copied();
-        context.standing_at(owner, |context| self.ask_own_there(context));
+        let ran_out = context.standing_at(owner, |context| {
+            context.aside_whole(|context| {
+                self.ask_own_there(context);
+
+                context.is_spent()
+            })
+        });
+        if ran_out {
+            let asked = mem::replace(self, Self::Unfinished);
+            *self = asked.ran_out();
+        }
     }
 
     fn ask_own_there(&mut self, context: &mut Context) {
