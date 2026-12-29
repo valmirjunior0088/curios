@@ -2,7 +2,7 @@
 
 The certifier is handed a finished declaration and judges it. It should know nothing of how a declaration is stored, nor that an earlier build judged one. Today it knows both, and so does `curios-core` beneath it. Some 3,260 lines that state no rule are read by whoever reads the trusted base, and a mistake in them has let a proof of `False` stand. Rid of them, the trusted base is what judges and nothing else, and a note of what was read cannot leave out what was read.
 
-**Its next step is a delivery**, stage 1. It waits on nothing.
+**Its next step is a delivery**, stage 1. It waits on nothing. The user adopted it on 2026-12-29.
 
 ## What is wrong today
 
