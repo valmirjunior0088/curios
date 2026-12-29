@@ -8,11 +8,12 @@
 //!
 //! - A proposition a fact in scope states outright — a hypothesis, a proof field one level down, or a conjunct of a conjunction either of them or a live guard's true arm states, its heads opened or, where the search finds no proof either, its reduct read, whose statement converts with the bound with nothing solved: [`stated_by_a_fact`]. The fact is the proof, whatever the proposition is: a decision the linear view reads nothing in, or an inductive proposition the procedure never opens, such as an equation.
 //! - A `Nat` or `Int` comparison that follows from the facts in scope ([`Reader`]) by linear arithmetic over the rationals, a strict integer fact strengthened to its successor, within the search's cap ([`refute`]): a `<` or a `<=` as it stands, a disequality through the equation its negation is, and an equality through the two cases its negation makes ([`negated`]), `Bool/not` of each read as the comparison true exactly where it fails, in a fact, a guard or the goal alike.
-//! - Through the operations whose definitions are linear facts: a truncated subtraction through the case split `omega` makes and an `Int`'s `abs` through the split on its operand's sign, each opened only where the search needs it ([`plan`]) — a subtraction being asked first through what both of its cases state, so a sum of them that turns on no case opens none. A quotient, a remainder, a shift and a power are read as the atoms they are, at either carrier: Euclid's two facts of a division, a shift's bounds and that a power is positive are facts an author brings, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s, `/std/Nat/shr/bounds`'s and `/std/Int/shr/bounds`'s and `/std/Nat/pow/positive`'s.
+//! - Through the operations whose definitions are linear facts: a truncated subtraction through the case split `omega` makes and an `Int`'s `abs` through the split on its operand's sign, each opened only where the search needs it ([`plan`]) — a subtraction being asked first through what both of its cases state, so a sum of them that turns on no case opens none. A shift and a power are read as the atoms they are, at either carrier: a shift's bounds and that a power is positive are facts an author brings, `/std/Nat/shr/bounds`'s and `/std/Int/shr/bounds`'s and `/std/Nat/pow/positive`'s.
 //! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does, each two that the numbers they name tie together and to a product ([`multiply`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another, so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does; and a case within a case by those of the one it stands in.
 //! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked after the facts and their products, so a bound they prove is proved as it was before a disequality was read at all.
 //! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
 //! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked after them, since each such value doubles the cases.
+//! - Where that leaves one too, through Euclid's two facts of the quotients and remainders met, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s ([`divisions`]): `x % 5 < 5`, and `code / 0x40 < 0x20` where `code < 0x800`. Read of a division whose quotient or remainder the values found give another number than it comes to, those the facts join to the bound first, and of [`DIVISIONS`] at most. By a divisor that is no literal the remainder's bound alone is, the other fact naming a product, and that one an author brings.
 //! - Where every one of those leaves one, through the proof fields of the values the bound and the facts are read out of, at any depth, a local's name looked through ([`fields_beneath`]): the whole search again, with them.
 //! - Where that leaves one too, through the statements that one of two decisions comes out one way, `a || b` where it holds and `a && b` where it fails, each a split whose cases the two are ([`disjunctions`]): the whole search again, over them. Asked last of all, since a bound that turns on several is a case for each way they fall. One that runs out of the cap says so: the values found before it may be some the statement rules out.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
@@ -380,7 +381,7 @@ fn asked_again(
     mut entailed: Entailed,
 ) -> Result<Entailed, Error> {
     if let Entailed::Refused(refusal) = &mut entailed
-        && !matches!(refusal.conclusion(), Conclusion::Exhausted(_))
+        && !matches!(refusal.conclusion(), Conclusion::Exhausted)
         && !(refusal.conjunct().is_some() && refusal.again().is_some())
         && !context.entailing()
     {
@@ -1289,7 +1290,7 @@ fn sought(
         None => Vec::new(),
     };
 
-    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings, the values a decision chooses, the products of what those read. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read. Where none proves the bound, the report says that one ran out, unless a program takes the values left.
+    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings, the values a decision chooses, the products of what those read, what the divisions state. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read. Where none proves the bound, the report says that one ran out, unless a program takes the values left.
     let mut derived = Derived::default();
     // How what was multiplied is tied, by which a later stage multiplies what it ties: none where no product is asked for, or where they ran out.
     let mut groups = None;
@@ -1297,7 +1298,7 @@ fn sought(
     let mut asked = None;
     let searched = match staged(&facts, &negated, &mut derived) {
         Plan::Certified(certificate) => Ok(certificate),
-        Plan::Exhausted => Err(SearchOutcome::Exhausted(DERIVED_ROWS)),
+        Plan::Exhausted => Err(SearchOutcome::Exhausted),
         // Where linear arithmetic finds an assignment, the facts' products are asked. The linear assignment is the one reported: a product search reads a product as an unknown, so its own assignment may be no values of the atoms at all.
         Plan::Satisfied(assignment) => {
             let Assignment {
@@ -1346,7 +1347,7 @@ fn sought(
                     };
                     let settled = match apart {
                         Some(Plan::Certified(certificate)) => Some(Ok(certificate)),
-                        Some(Plan::Exhausted) => Some(Err(SearchOutcome::Exhausted(DERIVED_ROWS))),
+                        Some(Plan::Exhausted) => Some(Err(SearchOutcome::Exhausted)),
                         Some(Plan::Satisfied(assignment)) => {
                             left = values(&facts, assignment.values, &mut derived);
                             rounded = assignment.rounded;
@@ -1384,56 +1385,72 @@ fn sought(
         Err(SearchOutcome::Counterexample(found))
             if choices(context, atoms, &mut facts, target)? =>
         {
-            let (plan, _) = staged_later(
+            let (searched, _) = searched_again(
                 context,
                 atoms,
                 &mut facts,
                 &negated,
                 &mut groups,
                 &mut derived,
+                found,
             )?;
-            match plan {
-                Plan::Certified(certificate) => Ok(certificate),
-                // Passed over, as every stage asked after an assignment is: the values found before it are the report's.
-                Plan::Exhausted => Err(SearchOutcome::Counterexample(found)),
-                Plan::Satisfied(assignment) => {
-                    let values = valued(&facts, &negated, &mut derived);
-                    let rounded = roundings(
-                        context,
-                        atoms,
-                        &mut facts,
-                        &negated,
-                        assignment.rounded,
-                        &mut derived,
-                    )?;
-                    match rounded {
-                        Some(Plan::Certified(certificate)) => Ok(certificate),
-                        Some(Plan::Satisfied(_) | Plan::Exhausted) | None => {
-                            Err(SearchOutcome::Counterexample(values.or(found)))
-                        }
-                    }
-                }
-            }
+
+            searched
         }
         searched => searched,
     };
-    // Last, the products of what those stages read, with one another and with the facts that stood before them, of numbers tied already, which none of them asks for.
-    let searched = match (searched, asked) {
-        (Err(SearchOutcome::Counterexample(found)), Some(asked)) => {
-            let apart = facts.clone();
-            let late = multiply_late(context, atoms, &mut facts, &negated, asked)?
-                .then(|| staged(&facts, &negated, &mut derived));
-            match late {
-                Some(Plan::Certified(certificate)) => Ok(certificate),
-                // Passed over, and told of as what was found before it.
-                Some(Plan::Satisfied(_) | Plan::Exhausted) | None => {
-                    facts = apart;
-                    Err(SearchOutcome::Counterexample(found))
-                }
+    // Then the products of what those stages read, with one another and with the facts that stood before them, of numbers tied already, which none of them asks for.
+    let mut searched = searched_late(
+        context,
+        atoms,
+        &mut facts,
+        &negated,
+        asked.as_ref(),
+        &mut derived,
+        searched,
+    )?;
+    // Last, what the divisions the values found break state, and again those the values that leaves break: each is read once, and [`DIVISIONS`] at most, so this ends. Every stage above was asked without them, so what those prove is proved as it was.
+    let mut divided = false;
+    let mut searched = loop {
+        let found = match searched {
+            Err(SearchOutcome::Counterexample(found)) => found,
+            searched => break searched,
+        };
+        match divisions(context, atoms, &mut facts, target, found.as_deref())? {
+            Divided::Read => divided = true,
+            Divided::Nothing => break Err(SearchOutcome::Counterexample(found)),
+            Divided::Capped(left) => {
+                derived.capped.division = Some(left);
+                break Err(SearchOutcome::Counterexample(found));
             }
         }
-        (searched, _) => searched,
+        let (again, ran_out) = searched_again(
+            context,
+            atoms,
+            &mut facts,
+            &negated,
+            &mut groups,
+            &mut derived,
+            found,
+        )?;
+        // More facts are no way past a cap.
+        if ran_out {
+            break again;
+        }
+        searched = again;
     };
+    // And the products once more, what the divisions state among them.
+    if divided {
+        searched = searched_late(
+            context,
+            atoms,
+            &mut facts,
+            &negated,
+            asked.as_ref(),
+            &mut derived,
+            searched,
+        )?;
+    }
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
     sample!("entailment::derived", derived.rows);
     let certificate = match searched {
@@ -1443,9 +1460,7 @@ fn sought(
             if let Some(target) = target {
                 refusal.leave_joining(&facts, target, atoms);
             }
-            if derived.capped {
-                refusal.leave_capped();
-            }
+            refusal.leave_capped(derived.capped);
             return Ok(Sought::Refused(Box::new(refusal)));
         }
     };
@@ -1554,8 +1569,8 @@ fn refusal(
 #[derive(Default)]
 struct Derived {
     rows: usize,
-    /// Whether one ran out of its cap.
-    capped: bool,
+    /// What they ran out of.
+    capped: Capped,
 }
 
 /// One stage of a bound's search: `facts`, their splits and the negated goal's, under a cap of its own, what it derived added to `derived`.
@@ -1563,7 +1578,9 @@ fn staged(facts: &Facts, negated: &[Fact], derived: &mut Derived) -> Plan {
     let mut budget = DERIVED_ROWS;
     let plan = search(facts, negated, &mut budget);
     derived.rows += DERIVED_ROWS - budget;
-    derived.capped |= matches!(plan, Plan::Exhausted);
+    if matches!(plan, Plan::Exhausted) {
+        derived.capped.rows = Some(DERIVED_ROWS);
+    }
     plan
 }
 
@@ -1597,6 +1614,59 @@ fn staged_later(
     })
 }
 
+/// What the search comes to over `facts`, which gained some since `found` was left, and whether it ran out of its rows. It is passed over then, as every stage asked after an assignment is, and the report names `found` where it leaves no values of its own.
+fn searched_again(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    negated: &[Fact],
+    groups: &mut Option<Groups>,
+    derived: &mut Derived,
+    found: Option<Vec<(Monomial, Rational)>>,
+) -> Result<(Result<Certificate, SearchOutcome>, bool), Error> {
+    let (plan, _) = staged_later(context, atoms, facts, negated, groups, derived)?;
+    let assignment = match plan {
+        Plan::Certified(certificate) => return Ok((Ok(certificate), false)),
+        Plan::Exhausted => return Ok((Err(SearchOutcome::Counterexample(found)), true)),
+        Plan::Satisfied(assignment) => assignment,
+    };
+    let values = valued(facts, negated, derived);
+    let rounded = roundings(context, atoms, facts, negated, assignment.rounded, derived)?;
+    let ran_out = matches!(rounded, Some(Plan::Exhausted));
+
+    Ok(match rounded {
+        Some(Plan::Certified(certificate)) => (Ok(certificate), false),
+        Some(Plan::Satisfied(_) | Plan::Exhausted) | None => (
+            Err(SearchOutcome::Counterexample(values.or(found))),
+            ran_out,
+        ),
+    })
+}
+
+/// `searched`, what the search came to, or where that is values the proof the products of what its later stages read give, of numbers `asked` ties ([`multiply_late`]): none where no product was asked for. Products that prove nothing are taken back, and told of as what was found before them.
+fn searched_late(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    negated: &[Fact],
+    asked: Option<&Groups>,
+    derived: &mut Derived,
+    searched: Result<Certificate, SearchOutcome>,
+) -> Result<Result<Certificate, SearchOutcome>, Error> {
+    let (Err(SearchOutcome::Counterexample(_)), Some(asked)) = (&searched, asked) else {
+        return Ok(searched);
+    };
+    let apart = facts.clone();
+    if multiply_late(context, atoms, facts, negated, asked.clone())?
+        && let Plan::Certified(certificate) = staged(facts, negated, derived)
+    {
+        return Ok(Ok(certificate));
+    }
+    *facts = apart;
+
+    Ok(searched)
+}
+
 /// The search over `facts` with a split on each bound they give over whole numbers that the values the search before it left break, `rounded` the first: one at a time, since the next values say which is worth opening, and under one cap, what it derived added to `derived`. `None` where there is no such bound to open.
 ///
 /// **Each bound costs the cap a row**, beside the rows its search derives, so the stage ends whatever the bounds are. None is asked twice: the row it was rounded from refutes the case where it fails, and in the other the values keep it.
@@ -1627,7 +1697,9 @@ fn roundings(
         last = Some(plan);
     }
     derived.rows += DERIVED_ROWS - budget;
-    derived.capped |= matches!(last, Some(Plan::Exhausted));
+    if matches!(last, Some(Plan::Exhausted)) {
+        derived.capped.rows = Some(DERIVED_ROWS);
+    }
     Ok(last)
 }
 

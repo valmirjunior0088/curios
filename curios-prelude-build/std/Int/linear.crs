@@ -321,8 +321,8 @@ def times_value(
                         value(env, g)))))
     end;
 
--- `p`'s normal form.
-def form(p: Poly) -> List(Monomial) =>
+--- `p`'s normal form.
+pub def form(p: Poly) -> List(Monomial) =>
     match p
     | atom(place) => [(key = [place], coefficient = +1)]
     | literal(value) => collected([], value, [])
@@ -361,8 +361,8 @@ def form_value(env: Env, p: Poly) -> Eq()(value(env, form(p)), denote(env, p)) =
             Eq/cong2(Int/mul, form_value(env, left), form_value(env, right)))
     end;
 
--- An identity of the ring by the one normal form its two sides have, which `check` decides by computation alone.
-def same_form(
+--- An identity of the ring, by the one normal form its two sides have, which `check` decides by computation alone.
+pub def same_form(
     env: Env,
     p: Poly,
     q: Poly,

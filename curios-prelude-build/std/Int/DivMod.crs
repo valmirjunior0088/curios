@@ -1,5 +1,6 @@
-use /std/{Nat, Int, Eq, prove}
+use /std/{Nat, Int, Eq}
 use /std/Int/{NonZero}
+use /std/Int/linear/{Env, Poly}
 use /std/Bool/{Holds}
 
 --- `i` divided by `d`, rounded so that nothing is left below zero: the quotient and remainder, with Euclid's identity and the remainder's bound beside them.
@@ -53,7 +54,61 @@ pub def negatives(
     remainder: Eq()(Int/rem(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), b + 1 - (a % (b + 1) + 1))} =>
     (quotient = Eq/refl(), remainder = Eq/refl());
 
--- On the forms of the two, each over `Nat`'s own facts of the naturals they hold.
+-- A quotient, a divisor and a remainder, as the atoms `0`, `1` and `2` a polynomial names.
+def parts(q: Nat, b: Nat, r: Nat) -> Env =>
+    Env/branch(
+        1,
+        Env/leaf(Int/of_nat(q)),
+        Env/branch(2, Env/leaf(Int/of_nat(b)), Env/leaf(Int/of_nat(r))));
+
+-- What the naturals' quotient and remainder by `b + 1` rejoin to where the divisor is `-1 - b`, and so the quotient negated.
+def by_negative_rejoins(
+    q: Nat,
+    b: Nat,
+    r: Nat,
+) -> Eq()(
+    Int/of_nat(q * (b + 1) + r),
+    (+0 - Int/of_nat(q)) * (-1 - Int/of_nat(b)) + Int/of_nat(r)) =>
+    let quotient = Poly/atom(0);
+    let divisor = Poly/atom(1);
+    let remainder = Poly/atom(2);
+    Int/linear/same_form(
+        parts(q, b, r),
+        Poly/add(Poly/mul(quotient, Poly/add(divisor, Poly/literal(+1))), remainder),
+        Poly/add(
+            Poly/mul(Poly/sub(Poly/literal(+0), quotient), Poly/sub(Poly/literal(-1), divisor)),
+            remainder),
+        Eq/refl());
+
+-- What they rejoin to by `b` where the dividend is `-1 - a`: the quotient is one further below zero, and the remainder is counted from the divisor down.
+def of_negative_rejoins(
+    q: Nat,
+    b: Nat,
+    r: Nat,
+    bounded: Holds(r < b),
+) -> Eq()(
+    -1 - Int/of_nat(q * b + r),
+    (-1 - Int/of_nat(q)) * Int/of_nat(b) + Int/of_nat(b - (r + 1))) =>
+    let quotient = Poly/atom(0);
+    let divisor = Poly/atom(1);
+    let remainder = Poly/atom(2);
+    let counted: Eq()(Int/of_nat(b - (r + 1)), Int/of_nat(b) - Int/of_nat(r + 1)) =
+        Int/sub/of_nat(b, r + 1, bounded);
+    let rejoined: Eq()(
+        -1 - Int/of_nat(q * b + r),
+        (-1 - Int/of_nat(q)) * Int/of_nat(b) + (Int/of_nat(b) - Int/of_nat(r + 1))) =
+        Int/linear/same_form(
+            parts(q, b, r),
+            Poly/sub(Poly/literal(-1), Poly/add(Poly/mul(quotient, divisor), remainder)),
+            Poly/add(
+                Poly/mul(Poly/sub(Poly/literal(-1), quotient), divisor),
+                Poly/sub(divisor, Poly/add(remainder, Poly/literal(+1)))),
+            Eq/refl());
+    Eq/trans(
+        rejoined,
+        Eq/cong((t: Int) => (-1 - Int/of_nat(q)) * Int/of_nat(b) + t, Eq/sym(counted)));
+
+-- On the forms of the two, each over `Nat`'s own facts of the naturals they hold. Proved by hand, as is all that the prover's own lemmas read.
 def euclid(
     i: Int,
     d: Int,
@@ -63,22 +118,37 @@ def euclid(
     bounded: Holds(Int/rem(i, d) < Int/abs(d))} =>
     match (Int/view(i), Int/view(d))
     | (nonneg(a), nonneg(b)) =>
-        let split = Nat/DivMod/of(a, b);
-        (joined = prove(), bounded = prove())
+        let split = Nat/DivMod/of(a, b, @ok);
+        (joined = Eq/cong(Int/of_nat, split.joined), bounded = split.bounded)
     | (nonneg(a), neg(b)) =>
         let split = Nat/DivMod/of(a, b + 1);
-        (joined = prove(), bounded = prove())
+        (
+            joined =
+                Eq/trans(
+                    Eq/cong(Int/of_nat, split.joined),
+                    by_negative_rejoins(split.quotient, b, split.remainder)),
+            bounded = split.bounded)
     | (neg(a), nonneg(b)) =>
-        let split = Nat/DivMod/of(a, b);
-        (joined = prove(), bounded = prove())
+        let split = Nat/DivMod/of(a, b, @ok);
+        (
+            joined =
+                Eq/trans(
+                    Eq/cong((x: Nat) => -1 - Int/of_nat(x), split.joined),
+                    of_negative_rejoins(split.quotient, b, split.remainder, split.bounded)),
+            bounded = Nat/sub/below(b, split.remainder + 1, split.bounded))
     | (neg(a), neg(b)) =>
         let split = Nat/DivMod/of(a, b + 1);
-        (joined = prove(), bounded = prove())
+        (
+            joined =
+                Eq/trans(
+                    Eq/cong((x: Nat) => -1 - Int/of_nat(x), split.joined),
+                    of_negative_rejoins(split.quotient, b + 1, split.remainder, split.bounded)),
+            bounded = Nat/sub/below(b + 1, split.remainder + 1, split.bounded))
     end;
 
 --- Division with remainder, certified: the quotient and remainder `/` and `Int/rem` compute, with their equation and bound.
 ---
---- Bound by a `let` where a proof reads one of the two, as in `let split = Int/DivMod/of(i, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
+--- Bound by a `let` where a proof needs the equation at a divisor that is no literal, as in `let split = Int/DivMod/of(i, d);`: the elaborator's procedure reads the equation at a literal and the bound at any divisor by itself, and reduction knows neither.
 pub def of(i: Int, d: Int, @ok: NonZero(d)) -> DivMod(i, d) =>
     let proved = euclid(i, d);
     DivMod {

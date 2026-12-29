@@ -1,5 +1,5 @@
 use /std/{Nat, Eq, prove}
-use /std/Bool/{False, Holds}
+use /std/Bool/{True, False, Holds}
 
 --- `n` divided by `d`: the quotient and remainder, with Euclid's identity and the remainder's bound beside them.
 pub struct DivMod(n: Nat, d: Nat): pub Type {
@@ -40,7 +40,7 @@ pub def above(
     | false => match fits end
     end;
 
--- By recursion on the dividend, a divisor less at each step the two take.
+-- By recursion on the dividend, a divisor less at each step the two take. Proved by hand, as is all that the prover's own lemmas read.
 def euclid(
     n: Nat,
     d: Nat,
@@ -52,15 +52,24 @@ def euclid(
         (m, ih) =>
             match d <= m
             | true =>
-                let inner = ih(m - d, prove());
-                (joined = prove(), bounded = inner.bounded)
-            | false => (joined = Eq/refl(), bounded = prove())
+                let inner = ih(m - d, Nat/sub/below(m, d, @ok, True/qed()));
+                let whole = (m - d) / d * d;
+                let left = (m - d) % d;
+                (
+                    joined =
+                        Eq/trans(
+                            Eq/sym(Nat/sub/add_back(d, m, True/qed())),
+                            Eq/trans(
+                                Eq/cong((x: Nat) => d + x, inner.joined),
+                                Eq/sym(Nat/add/assoc(d, whole, left)))),
+                    bounded = inner.bounded)
+            | false => (joined = Eq/refl(), bounded = Nat/linear/le_of_not(d, m, True/qed()))
             end,
         n);
 
 --- Division with remainder, certified: the quotient and remainder `/` and `%` compute, with their equation and bound.
 ---
---- Bound by a `let` where a proof reads one of the two, as in `let split = Nat/DivMod/of(n, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
+--- Bound by a `let` where a proof needs the equation at a divisor that is no literal, as in `let split = Nat/DivMod/of(n, d);`: the elaborator's procedure reads the equation at a literal and the bound at any divisor by itself, and reduction knows neither.
 pub def of(n: Nat, d: Nat, @ok: Nat/NonZero(d)) -> DivMod(n, d) =>
     let proved = euclid(n, d);
     DivMod {

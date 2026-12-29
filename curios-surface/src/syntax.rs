@@ -483,9 +483,9 @@ pub struct EntailmentSyntax {
     pub or_second: SyntaxName,
     /// The library's door to the procedure, `/std/prove`: what a written goal's report offers where the bound it stands for holds, the call that asks the procedure again where it is pasted, in place of the proof the procedure wrote, and what the match closing a case no arm reaches is on.
     pub prove: SyntaxName,
-    /// The laws cited at `Nat`: those of a bound, and what a truncated subtraction is read through.
+    /// The laws cited at `Nat`: those of a bound, and what a truncated subtraction and a division are read through.
     pub natural: NaturalSyntax,
-    /// The laws cited at `Int`: those of a bound, and what its `abs` is read through, the cases its operand's sign makes.
+    /// The laws cited at `Int`: those of a bound, what its `abs` is read through, the cases its operand's sign makes, and what a division is.
     pub integer: IntegerSyntax,
     /// `/std/Int/linear`'s theorem, which a sum of facts is closed by, and the formers of what it is applied over.
     pub linear: LinearSyntax,
@@ -554,7 +554,7 @@ impl BoundLaws {
     }
 }
 
-/// The laws the procedure cites at `Nat`: `/std/Nat/linear`'s, and the one the library cites too, `/std/Nat/sub/add_back`.
+/// The laws the procedure cites at `Nat`: `/std/Nat/linear`'s, and the two the library cites too, `/std/Nat/sub/add_back` and `/std/Nat/DivMod/of`.
 #[derive(Debug, Clone, Copy)]
 pub struct NaturalSyntax {
     /// Those of a bound.
@@ -569,6 +569,8 @@ pub struct NaturalSyntax {
     pub le_add_sub: SyntaxName,
     /// `a <= b + c` gives `a - b <= c`: the other half, by which a truncated subtraction is at most its minuend and, where it truncates, nought.
     pub sub_le: SyntaxName,
+    /// `Nat/DivMod/of(n, d)`, whose fields state Euclid's two facts of a division: `n` is `n / d * d + n % d`, and `n % d` is below `d`.
+    pub div_mod: SyntaxName,
 }
 
 impl NaturalSyntax {
@@ -580,11 +582,12 @@ impl NaturalSyntax {
             add_back,
             le_add_sub,
             sub_le,
+            div_mod,
         } = self;
 
         bound
             .targets()
-            .chain([le_of_lt, le_add_l, add_back, le_add_sub, sub_le])
+            .chain([le_of_lt, le_add_l, add_back, le_add_sub, sub_le, div_mod])
     }
 }
 
@@ -601,6 +604,8 @@ pub struct IntegerSyntax {
     pub abs_at_least: SyntaxName,
     /// `+0 - a <= Int/of_nat(abs(a))`: what both cases of a magnitude state of its operand's negation.
     pub abs_at_least_negated: SyntaxName,
+    /// `Int/DivMod/of(i, d)`, whose fields state Euclid's two facts of a division: `i` is `i / d * d` and the remainder, which is below the magnitude of `d`.
+    pub div_mod: SyntaxName,
 }
 
 impl IntegerSyntax {
@@ -611,6 +616,7 @@ impl IntegerSyntax {
             abs_of_neg,
             abs_at_least,
             abs_at_least_negated,
+            div_mod,
         } = self;
 
         bound.targets().chain([
@@ -618,6 +624,7 @@ impl IntegerSyntax {
             abs_of_neg,
             abs_at_least,
             abs_at_least_negated,
+            div_mod,
         ])
     }
 }

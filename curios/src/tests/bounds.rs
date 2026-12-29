@@ -770,48 +770,44 @@ const ROWS: &[Row] = &[
         "a: Nat, b: Nat, c: Nat, p: Holds(a <= b + c)",
         "Holds(a - b <= c)",
     ),
-    // Division and remainder by a literal, through Euclid's two facts of them, which a lemma hands over and the body binds: the procedure knows none of a quotient it is not handed them for.
-    body(
+    // Division and remainder by a literal, through Euclid's two facts of them, which the procedure reads: under a fact, beside another number, twice over, one inside the other and over a difference.
+    claim(
         "code: Nat, p: Holds(code < 0x800)",
         "Holds(code / 0x40 < 0x20)",
-        "let _ = Nat/DivMod/of(code, 0x40); prove()",
     ),
-    body(
-        "x: Nat, y: Nat, p: Holds(y < 3)",
-        "Holds(x % 5 + y < 7)",
-        "let _ = Nat/DivMod/of(x, 5); prove()",
+    claim("x: Nat, y: Nat, p: Holds(y < 3)", "Holds(x % 5 + y < 7)"),
+    claim("x: Nat", "Holds(x / 64 + x / 64 <= x)"),
+    claim("x: Nat", "Holds(x / 7 % 4 * 7 <= x)"),
+    claim(
+        "lo: Nat, hi: Nat, p: Holds(lo < hi)",
+        "Holds(lo + (hi - lo) / 2 < hi)",
     ),
+    // A remainder past its divisor, which a fact alone names, refutes the scope.
+    claim("x: Nat, y: Nat, h: Holds(9 <= x % 7)", "Holds(y <= 3)"),
+    // By a divisor that is no literal the remainder's bound alone is read: the other fact names a product, and a lemma the body binds hands it over.
+    claim("x: Nat, d: Nat, p: Holds(d != 0)", "Holds(x % d < d)"),
     body(
-        "x: Nat",
-        "Holds(x / 64 + x / 64 <= x)",
-        "let _ = Nat/DivMod/of(x, 64); prove()",
+        "x: Nat, d: Nat, p: Holds(d != 0)",
+        "Holds(x / d * d <= x)",
+        "let _ = Nat/DivMod/of(x, d); prove()",
     ),
-    // The same at `Int`, whose remainder is a natural: at either sign of the divisor, over a fact the remainder stands in, and through a mask and a shift by the equations that hold them one with a remainder and a quotient.
-    body(
-        "x: Int",
-        "Holds(x % +3 < +3)",
-        "let _ = Int/DivMod/of(x, +3); prove()",
-    ),
-    body(
-        "x: Int",
-        "Holds(+0 <= x % -3 && x % -3 < +3)",
-        "let _ = Int/DivMod/of(x, -3); prove()",
-    ),
-    body(
-        "i: Int",
-        "Holds(2 * (i / 2) <= i && i < 2 * (i / 2) + 2)",
-        "let _ = Int/DivMod/of(i, 2); prove()",
-    ),
-    body(
+    // The same at `Int`, whose remainder is a natural: at either sign of the divisor, by any divisor, and over a fact the remainder stands in.
+    claim("x: Int", "Holds(x % +3 < +3)"),
+    claim("x: Int", "Holds(+0 <= x % -3 && x % -3 < +3)"),
+    claim("i: Int", "Holds(2 * (i / 2) <= i && i < 2 * (i / 2) + 2)"),
+    claim(
         "i: Int",
         "Holds(-3 * (i / -3) <= i && i < -3 * (i / -3) + 3)",
-        "let _ = Int/DivMod/of(i, -3); prove()",
     ),
-    body(
+    claim(
+        "x: Int, d: Int, p: Holds(d != +0)",
+        "Holds(Int/rem(x, d) < Int/abs(d))",
+    ),
+    claim(
         "x: Int, p: Holds(x % 4 == +1)",
         "Holds(x - 4 * (x / 4) == +1)",
-        "let _ = Int/DivMod/of(x, 4); prove()",
     ),
+    // Through a mask and a shift, by the equations that hold them one with a remainder and a quotient.
     body(
         "x: Int, p: Holds(Int/and(x, 15) < +10), q: Eq()(Int/shr(x, 4), x / 16), r: Eq()(Int/and(x, 15), x % 16)",
         "Holds(x < 16 * Int/shr(x, 4) + 10)",
@@ -1344,12 +1340,16 @@ const CONTROLS: &[Row] = &[
     ),
     // A fact too weak for the goal.
     claim("i: Nat, n: Nat, p: Holds(i <= n)", "Holds(i < n)"),
-    // A natural's quotient and remainder with Euclid's facts of them unbound: true at every value, and a lemma's to say.
+    // Euclid's two facts one past what they give, at either carrier, and the one that names a product, true at every value and a lemma's to say.
     claim(
         "code: Nat, p: Holds(code < 0x800)",
-        "Holds(code / 0x40 < 0x20)",
+        "Holds(code / 0x40 < 0x1f)",
     ),
-    claim("x: Nat", "Holds(x % 5 < 5)"),
+    claim("x: Nat", "Holds(x % 5 < 4)"),
+    claim("x: Nat", "Holds(x <= x / 7 * 7)"),
+    claim("x: Int", "Holds(Int/rem(x, -3) < 2)"),
+    claim("x: Int", "Holds(x <= x / +4 * +4)"),
+    claim("x: Nat, d: Nat, p: Holds(d != 0)", "Holds(x / d * d <= x)"),
     // A shift's bounds one past what they are: a byte's high nibble is at most fifteen, and a shift's multiple reaches its value less the low bits, `x = 3`.
     body(
         "x: Nat, p: Holds(x < 256), q: Eq()(Nat/shr(x, 4), x / 16)",
@@ -1378,9 +1378,10 @@ const CONTROLS: &[Row] = &[
         "Holds(i < 4 * Int/shr(i, 2) + 3)",
         "let _ = Int/shr/bounds(i, 2); prove()",
     ),
-    // An integer's quotient, remainder and shift with no lemma of their subject handed over, which the procedure reads as the atoms they are.
-    claim("x: Int", "Holds(x % +3 < +3)"),
-    claim("i: Int", "Holds(2 * (i / 2) <= i)"),
+    // A claim no division makes true: a remainder below less than its divisor, and a quotient that gives the whole back.
+    claim("x: Int", "Holds(x % +3 < +2)"),
+    claim("i: Int", "Holds(i <= 2 * (i / 2))"),
+    // An integer's shift with no lemma of its subject handed over, which the procedure reads as the atom it is.
     claim("i: Int", "Holds(i < 4 * Int/shr(i, 2) + 4)"),
     // A contradiction only over the integers that no bound rounded refutes: a strip of the plane that passes between its whole points, whose shadow on either axis holds whole numbers.
     body(
@@ -1868,6 +1869,109 @@ fn the_cap_bounds_the_splits_a_bound_turns_on() {
         refused.contains("ran out of its bound of 4096 derived rows"),
         "{refused}"
     );
+}
+
+/// A search reads the facts of eight divisions and says where it stopped: eight halvings, one inside the other, leave no more than they began with, and nine, as true, are refused until a line in scope states the facts of one.
+#[test]
+fn a_search_reads_eight_divisions_and_says_that_it_ran_out() {
+    let halved = |times: usize, stated: &str| {
+        let halves = " / 2".repeat(times);
+
+        typecheck(&format!(
+            "{HEADER}\ndef row(x: Nat) -> Holds(x{halves} <= x) => {stated}prove();\nIo/pure(())"
+        ))
+    };
+
+    assert_eq!(halved(8, ""), Ok(()));
+    let refused = halved(9, "").expect_err("the ninth is left unread");
+    let line = "let split = Nat/DivMod/of(x, 2);";
+    for said in [
+        "ran out of its bound of 8 divisions",
+        "it left `x / 2` unread",
+        line,
+    ] {
+        assert!(refused.contains(said), "{refused}");
+    }
+    assert_eq!(halved(9, line), Ok(()));
+}
+
+/// `claim` over `x` and `y`, `stated` of them, beside `count` remainders of other numbers, which stand ahead of what is stated or after it.
+fn beside_remainders(count: usize, ahead: bool, stated: &str, claim: &str) -> Result<(), String> {
+    let others = (1..=count)
+        .map(|at| format!("z{at}: Nat, h{at}: Holds(z{at} % 7 == 3)"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let stated = format!("x: Nat, y: Nat, s: Holds({stated})");
+    let binders = match ahead {
+        true => format!("{others}, {stated}"),
+        false => format!("{stated}, {others}"),
+    };
+
+    typecheck(&format!(
+        "{HEADER}\ndef row({binders}) -> Holds({claim}) => prove();\nIo/pure(())"
+    ))
+}
+
+/// Of more divisions than a search reads, those its facts join to the bound are read first, wherever the scope states them. One that no fact joins to it is no reason to keep back the values a bound fails at, which are told with the one left unread beside them.
+#[test]
+fn the_divisions_joined_to_a_bound_are_read_first_and_no_other_hides_its_values() {
+    for ahead in [true, false] {
+        let joined = |claim| beside_remainders(8, ahead, "y <= x % 7", claim);
+        assert_eq!(joined("y <= 6"), Ok(()));
+        let refused = joined("y <= 5").expect_err("a remainder by seven is six at the most");
+        assert!(
+            refused.contains("`y = 6`") && !refused.contains("ran out"),
+            "{refused}"
+        );
+
+        let refused = beside_remainders(9, ahead, "x <= y", "y <= 3")
+            .expect_err("nothing in scope bounds the number");
+        for said in ["`y = 4`", "past a bound of 8 divisions"] {
+            assert!(refused.contains(said), "{refused}");
+        }
+        assert!(!refused.contains("ran out"), "{refused}");
+    }
+}
+
+/// What the products of the facts prove is found before any division is read, so it is proved beside as many remainders by the number they multiply.
+#[test]
+fn a_bound_the_products_prove_is_proved_beside_any_number_of_remainders() {
+    let row = |count: usize, claim: &str| {
+        let numbers = (1..=count)
+            .map(|at| format!("a{at}: Nat, "))
+            .collect::<String>();
+        let stated = (1..=count)
+            .map(|at| format!(", h{at}: Holds(a{at} % n + w <= a{at} + 9)"))
+            .collect::<String>();
+        typecheck(&format!(
+            "{HEADER}\ndef row(n: Nat, w: Nat, {numbers}p: Holds(n != 0){stated}) -> Holds({claim}) => prove();\nIo/pure(())"
+        ))
+    };
+
+    for count in [0, 8] {
+        assert_eq!(row(count, "w <= n * w"), Ok(()));
+        let refused = row(count, "n * w <= w").expect_err("two ones are more than one");
+        assert!(refused.contains("undischarged bound"), "{refused}");
+    }
+}
+
+/// Whether the values found break a division is asked on an allowance, so one that takes longer than a budget to compute at them ends no search: the bound beside it is proved by the cases read after it, and refused as a bound where they do not give it.
+#[test]
+fn a_division_long_to_compute_at_the_values_found_ends_no_search() {
+    let row = |stated: &str, claim: &str| {
+        typecheck(&format!(
+            "{HEADER}\ndef slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;\ndef row(n: Nat, y: Nat, {stated}, r: Holds(y <= 3 || y <= 4)) -> Holds({claim}) => prove();\nIo/pure(())"
+        ))
+    };
+
+    for stated in [
+        "a: Holds(100000000 <= n), b: Holds(slow(n) % 5 <= y)",
+        "a: Holds(4294967296 <= n), b: Holds(Nat/pow(2, n) % 5 <= y)",
+    ] {
+        assert_eq!(row(stated, "y <= 4"), Ok(()));
+        let refused = row(stated, "y <= 3").expect_err("four is one of the two");
+        assert!(refused.contains("undischarged bound"), "{refused}");
+    }
 }
 
 /// A case a match leaves out is refuted from the guards nearest first too, though the arm that rules it out has solved the variable matched and holds every guard in its own frame: at `[]` the facts are `i <= j`, `j <= i` and the guard, which reduction puts in no order, so its split is what refutes them.
@@ -4063,7 +4167,7 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
     for (binders, claim) in [
         ("x: Nat, y: Nat", "x * y / 2 <= x"),
         ("a: Nat, c: Nat", "a == a / (c + 1)"),
-        ("a: Nat, c: Nat", "a % (c + 1) <= c"),
+        ("a: Nat, c: Nat", "a % (c + 1) < c"),
         (
             "f: (Nat) -> Nat, x: Nat, y: Nat, p: Holds(x == y)",
             "f(x) <= f(y)",

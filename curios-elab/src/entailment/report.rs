@@ -4,8 +4,8 @@
 
 use {
     super::{
-        DERIVED_ROWS, Facts, Origin, Rational, Relevance, Respelling, Split, Target, check,
-        closed_read, names_beneath, says_nothing,
+        Facts, Origin, Rational, Relevance, Respelling, Split, Target, check, closed_read,
+        names_beneath, says_nothing,
     },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
@@ -59,8 +59,8 @@ pub struct Refusal {
     asks: Option<Box<Asks>>,
     /// What its own search met that the report says beside the conclusion.
     noted: Box<Noted>,
-    /// Whether a stage of the search ran out of its cap, and the search went on past it.
-    capped: bool,
+    /// What the search ran out of.
+    capped: Capped,
     /// The conditions told of the facts this search read nothing of, where the bound was asked again over them ([`Refusal::read_again`]), until its report is made ([`Refusal::let_go_of_told`]).
     told: Option<Rc<ToldConditions>>,
 }
@@ -86,6 +86,45 @@ impl ToldConditions {
             .filter(|(of, _)| of.is_none_or(|of| here.binds_locally(&of)))
             .map(|(_, stated)| stated.clone())
             .collect()
+    }
+}
+
+/// What a search ran out of, whether or not it went on past it.
+#[derive(Clone, Debug, Default)]
+pub struct Capped {
+    /// The rows a stage may derive, where one ran out of them.
+    pub rows: Option<usize>,
+    /// The first division left unread, where there was one more than a search may read.
+    pub division: Option<Box<Undivided>>,
+}
+
+impl Capped {
+    /// Whether what was not derived or read may rule out the values found: any row may, and of the divisions one the facts join to the bound.
+    fn may_rule_out(&self) -> bool {
+        self.rows.is_some() || self.division.as_ref().is_some_and(|left| left.joined)
+    }
+}
+
+/// A division whose facts a search left unread, having read as many as it may.
+#[derive(Clone, Debug)]
+pub struct Undivided {
+    /// How many it may read.
+    pub bound: usize,
+    /// The quotient or the remainder.
+    pub operation: Reported,
+    /// The value whose fields state its facts, which a line above the bound may bind.
+    pub facts: Reported,
+    /// Whether the facts read join it to the bound, one leading to the next.
+    pub joined: bool,
+}
+
+impl Undivided {
+    fn terms(&self) -> [&Reported; 2] {
+        [&self.operation, &self.facts]
+    }
+
+    fn terms_mut(&mut self) -> [&mut Reported; 2] {
+        [&mut self.operation, &mut self.facts]
     }
 }
 
@@ -153,8 +192,8 @@ pub enum Conclusion {
     Equal(Box<EqualCalls>),
     /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value. So too where the search over no product, which would name the atoms' values, ran out of its cap.
     Undecided,
-    /// The search ran out of its cap, a count of derived rows, and has no values to name that a program is known to take.
-    Exhausted(usize),
+    /// The search ran out (`Refusal::capped`), and has no values to name that a program is known to take.
+    Exhausted,
     /// The search's budget ran out before the proof fields that may rule out the values it found were read, or a guard that may was not computed, so it names no value.
     Unfinished,
     /// A certificate was found and a name its proof applies is not in scope: inside `/std`, an item compiled before the vocabulary.
@@ -286,7 +325,8 @@ impl Valued {
 pub enum SearchOutcome {
     /// Values that satisfy the facts and falsify the goal, or none where the search that would name them ran out of its cap.
     Counterexample(Option<Vec<(Monomial, Rational)>>),
-    Exhausted(usize),
+    /// A stage ran out of its rows, and none after it is asked.
+    Exhausted,
     Unwritten,
     Rejected(Said),
 }
@@ -361,7 +401,7 @@ impl Refusal {
         self.conclusion = match second.conclusion {
             conclusion @ (Conclusion::Counterexample(_)
             | Conclusion::Undecided
-            | Conclusion::Exhausted(_)
+            | Conclusion::Exhausted
             | Conclusion::Unfinished) => conclusion,
             _ => Conclusion::Unvalued,
         };
@@ -489,9 +529,14 @@ impl Refusal {
         }
     }
 
-    /// Say that a stage of its search ran out of its cap.
-    pub(super) fn leave_capped(&mut self) {
-        self.capped = true;
+    /// Say what its search ran out of.
+    pub(super) fn leave_capped(&mut self, capped: Capped) {
+        self.capped = capped;
+    }
+
+    /// What its search ran out of, whether or not that is why it is refused.
+    pub(crate) fn capped(&self) -> &Capped {
+        &self.capped
     }
 
     pub fn conclusion(&self) -> &Conclusion {
@@ -558,14 +603,15 @@ impl Refusal {
             && self.noted.unchecked.is_none()
     }
 
-    /// Whether the search was cut short, so that what it did not prove may hold all the same: a stage out of its rows, a guard or a call left for what reading it takes, facts it did not read, or an asking again that ran out.
+    /// Whether the search was cut short, so that what it did not prove may hold all the same: a stage out of its rows, a division past those one search reads, a guard or a call left for what reading it takes, facts it did not read, or an asking again that ran out.
     pub fn is_cut_short(&self) -> bool {
-        self.capped
+        self.capped.rows.is_some()
+            || self.capped.division.is_some()
             || self.may_be_read_on_more()
             || matches!(self.again, Some(Again::RanOut(_)))
             || matches!(
                 self.conclusion,
-                Conclusion::Unfinished | Conclusion::Exhausted(_)
+                Conclusion::Unfinished | Conclusion::Exhausted
             )
     }
 
@@ -667,6 +713,7 @@ impl Refusal {
             .chain(law)
             .chain(self.conjunct.as_deref())
             .chain(self.goal.as_deref())
+            .chain(self.capped.division.iter().flat_map(|left| left.terms()))
             .chain(
                 self.uncomputed
                     .iter()
@@ -686,6 +733,7 @@ impl Refusal {
             conjunct,
             goal,
             asks,
+            capped,
             ..
         } = self;
         let (values, wanted, law): (&mut [(Reported, Valued)], &mut [Reported], &mut [Reported]) =
@@ -712,6 +760,7 @@ impl Refusal {
             .chain(law)
             .chain(conjunct.as_deref_mut())
             .chain(goal.as_deref_mut())
+            .chain(capped.division.iter_mut().flat_map(|left| left.terms_mut()))
             .chain(
                 uncomputed
                     .iter_mut()
@@ -806,15 +855,15 @@ impl Refusal {
                 })
             });
         }
-        // Values no program is known to take are told of nothing where a stage ran out: what it did not derive may rule them out.
-        if self.capped
+        // Values no program is known to take are told of nothing where what the search did not derive or read may rule them out.
+        if self.capped.may_rule_out()
             && !self.confirmed
             && matches!(
                 self.conclusion,
                 Conclusion::Counterexample(_) | Conclusion::Undecided
             )
         {
-            self.conclusion = Conclusion::Exhausted(DERIVED_ROWS);
+            self.conclusion = Conclusion::Exhausted;
         }
         if let Conclusion::Counterexample(values) = &mut self.conclusion {
             for (atom, value) in values {
@@ -845,7 +894,10 @@ impl Refusal {
 
             Ok::<_, Error>(())
         });
-        if valued.is_empty() && !matches!(self.conclusion, Conclusion::Counterexample(_)) {
+        if valued.is_empty()
+            && !matches!(self.conclusion, Conclusion::Counterexample(_))
+            && self.capped.division.is_none()
+        {
             return told;
         }
 
@@ -857,6 +909,11 @@ impl Refusal {
             .cloned()
             .collect::<Vec<_>>();
         let respelling = Respelling::of(&spellings);
+        if let Some(left) = &mut self.capped.division {
+            for term in left.terms_mut() {
+                term.rewrite(|held| respelling.write(held));
+            }
+        }
         let equal = equal_by_a_law(context, valued);
         // No program takes values two atoms of which a law holds equal, so nothing else is asked of them.
         if let Ok(Some(calls)) = equal {
@@ -1027,7 +1084,7 @@ impl Refusal {
         let conclusion = match outcome {
             SearchOutcome::Counterexample(Some(assignment)) => counterexample(atoms, &assignment),
             SearchOutcome::Counterexample(None) => Conclusion::Undecided,
-            SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
+            SearchOutcome::Exhausted => Conclusion::Exhausted,
             SearchOutcome::Unwritten => Conclusion::Unwritten,
             SearchOutcome::Rejected(checked) => {
                 Conclusion::of_unchecked(context, bound, &considered(facts), checked)
@@ -1580,17 +1637,7 @@ fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<boo
         return Ok(false);
     }
 
-    // Each variable at its value, as a literal of the carrier its binder is typed at.
-    let mut solutions: Vec<(Free, Term)> = Vec::new();
-    for (term, value) in &values {
-        if let Subterm::Var(var) = &**term
-            && let Some(free) = var.as_free()
-            && let Some(literal) = literal(context, free, value)?
-        {
-            solutions.push((*free, literal));
-        }
-    }
-
+    let solutions = variables_at(context, &values)?;
     let mut given: Vec<(Term, &Integer)> = Vec::new();
     for (term, value) in &values {
         let closed = term.substitute(&solutions);
@@ -1600,8 +1647,7 @@ fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<boo
             _ => character_read(context, term).is_some() && character_at(value).is_none(),
         };
         if of_none || !any_value(context, term) {
-            let reduced = reduce_with(context, &closed).probed()?;
-            if reduced.as_ref().and_then(integer).as_ref() != Some(value) {
+            if !comes_to(context, &closed, value)? {
                 return Ok(false);
             }
             continue;
@@ -1617,6 +1663,31 @@ fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<boo
     }
 
     Ok(true)
+}
+
+/// Each variable among `values` at its value, as a literal of the carrier its binder is typed at.
+pub fn variables_at(
+    context: &mut Context,
+    values: &[(Term, Integer)],
+) -> Result<Vec<(Free, Term)>, Error> {
+    let mut solutions = Vec::new();
+    for (term, value) in values {
+        if let Subterm::Var(var) = &**term
+            && let Some(free) = var.as_free()
+            && let Some(literal) = literal(context, free, value)?
+        {
+            solutions.push((*free, literal));
+        }
+    }
+
+    Ok(solutions)
+}
+
+/// Whether `closed` reduces to `value`. A reduction that fails comes to none, but for one the budget refuses, which says nothing of the value and is handed up.
+pub fn comes_to(context: &mut Context, closed: &Term, value: &Integer) -> Result<bool, Error> {
+    let reduced = reduce_with(context, closed).probed()?;
+
+    Ok(reduced.as_ref().and_then(integer).as_ref() == Some(value))
 }
 
 /// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local that is no member of a recursion being checked, whose calls answer what its body does, a call or a field of one, the length of a list that is one, and the number of a byte that is one.

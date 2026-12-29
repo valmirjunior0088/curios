@@ -535,7 +535,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 "the search finds no proof from the facts in scope:"
             }
             Conclusion::Equal(_) => "the search finds no proof from the facts in scope:",
-            Conclusion::Exhausted(_) | Conclusion::Unfinished => {
+            Conclusion::Exhausted | Conclusion::Unfinished => {
                 "the facts in scope the search ran over:"
             }
             Conclusion::Unwritten | Conclusion::Rejected(_) | Conclusion::Recursive(_) => {
@@ -604,9 +604,13 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 said.stating("each atom is read as a number of its own");
             }
         }
-        Conclusion::Exhausted(cap) => said.stating(format_args!(
-            "the search for a proof ran out of its bound of {cap} derived rows"
-        )),
+        Conclusion::Exhausted => {
+            if let Some(rows) = refusal.capped().rows {
+                said.stating(format_args!(
+                    "the search for a proof ran out of its bound of {rows} derived rows"
+                ));
+            }
+        }
         Conclusion::Unfinished => {
             said.stating("the search for a proof ran out of its budget");
         }
@@ -648,6 +652,35 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("it reads a product of unknowns as an unknown of its own");
         }
         Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Unvalued => {}
+    }
+    // Beside values a program takes there is nothing a division's facts could change.
+    if let Some(left) = &refusal.capped().division
+        && !refusal.confirmed()
+        && matches!(
+            refusal.conclusion(),
+            Conclusion::Exhausted | Conclusion::Counterexample(_) | Conclusion::Undecided
+        )
+    {
+        let operation = left.operation.spelled(spelling);
+        match left.joined {
+            true => {
+                said.stating(format_args!(
+                    "the search for a proof ran out of its bound of {} divisions",
+                    left.bound
+                ));
+                said.stating(format_args!("it left `{operation}` unread"));
+            }
+            false => {
+                said.stating(format_args!(
+                    "not read, past a bound of {} divisions: what `{operation}` states",
+                    left.bound
+                ));
+            }
+        }
+        said.stating(format_args!(
+            "`let split = {};` states its facts",
+            left.facts.spelled(spelling)
+        ));
     }
     if let Some(Again::RanOut(allowance)) = refusal.again() {
         said.stating("the search was run again with what is tested around the bound");

@@ -21,6 +21,9 @@ use {
 /// The rows one stage of a bound's search may derive before it is passed over, or refuses where it is the last: a count in the theory's units, never the host's.
 pub const DERIVED_ROWS: usize = 4096;
 
+/// The divisions one search of a bound may read (`divisions`). Reading some asks the search again over every fact, whose cost is no count of rows.
+pub const DIVISIONS: usize = 8;
+
 /// What one search over `<= 0` rows concluded.
 pub enum Search {
     /// Multipliers, one per row, whose combination is a positive constant `<= 0`.

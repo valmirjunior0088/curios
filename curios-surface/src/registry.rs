@@ -155,6 +155,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             add_back: name(&[STD, "Nat", "sub", "add_back"]),
             le_add_sub: name(&[STD, "Nat", "linear", "le_add_sub"]),
             sub_le: name(&[STD, "Nat", "linear", "sub_le"]),
+            div_mod: name(&[STD, "Nat", "DivMod", "of"]),
         },
         integer: IntegerSyntax {
             bound: BoundLaws {
@@ -168,6 +169,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             abs_of_neg: name(&[STD, "Int", "abs", "of_neg"]),
             abs_at_least: name(&[STD, "Int", "linear", "abs_at_least"]),
             abs_at_least_negated: name(&[STD, "Int", "linear", "abs_at_least_negated"]),
+            div_mod: name(&[STD, "Int", "DivMod", "of"]),
         },
         linear: LinearSyntax {
             whole: name(&[STD, "Int", "linear", "whole"]),

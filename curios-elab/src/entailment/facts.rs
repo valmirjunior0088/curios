@@ -12,6 +12,7 @@
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
 //! - Then the products of what those read, with one another and with the facts that stood before them, of numbers a product tied already ([`multiply_late`]): `w <= n * w` where `n != 0`, and `w * h != 0` where neither is.
+//! - Where that leaves one too, Euclid's two facts of the quotients and remainders all of those were read over, of a division the values found break ([`divisions`]): that `x % d` is below `d` and, by a divisor written as a number, that `x` is `x / d * d + x % d`. Then those products once more, with these among them.
 //! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for, and a call to the list's element or the fold it unfolds to.
 //! - Where every one of those does, a statement that one of two decisions comes out one way — `a || b` where it holds, `a && b` where it fails, a hypothesis's, a field's or a guard's — through its two cases, each read as a statement of its own, to any depth ([`disjunctions`]), and with them the proof fields of the values the cases name.
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
@@ -28,8 +29,8 @@
 
 use {
     super::{
-        Goal, Valued, decision_of, elaborates, global, goal_of, in_scope, may_apply,
-        takes_conjunctions_apart,
+        DIVISIONS, Goal, Rational, Undivided, Valued, comes_to, decision_of, elaborates, global,
+        goal_of, in_scope, may_apply, takes_conjunctions_apart, variables_at,
     },
     crate::{
         Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
@@ -82,7 +83,7 @@ pub enum Origin {
     },
     /// That a monomial over naturals is at least zero.
     Natural,
-    /// What an operation defines, a case of a truncated subtraction or of an `abs`, or which arm a value is where a decision chooses it.
+    /// What an operation defines, a case of a truncated subtraction or of an `abs`, which arm a value is where a decision chooses it, or one of Euclid's two facts of a division.
     Definition,
     /// The product of two facts, from where each came.
     Product(Box<Origin>, Box<Origin>),
@@ -250,6 +251,61 @@ struct Defined {
     chosen: Vec<Term>,
     /// Each value whose proof fields were read, beside the hypotheses ([`Reader::read_fields`]).
     opened: HashSet<Term>,
+    /// The dividend and the divisor of each division asked what it states ([`Reader::divisions`]).
+    divided: Vec<(Term, Term)>,
+    /// How many of them stated something not held, which was read.
+    divisions: usize,
+}
+
+/// A quotient or a remainder, by the parts of the operation it is.
+struct Division {
+    carrier: Integral,
+    dividend: Term,
+    divisor: Term,
+    /// What shows that the divisor is not zero, as the operation holds it.
+    non_zero: Term,
+    /// Whether it is the remainder.
+    remainder: bool,
+}
+
+impl Division {
+    /// The one `node` is, or `None` where it is neither.
+    fn of(node: &Term) -> Option<Self> {
+        let Subterm::Intrinsic(operation) = &**node else {
+            return None;
+        };
+        let (carrier, remainder, [dividend, divisor, non_zero]) = match operation {
+            Intrinsic::NatDiv {
+                dividend,
+                divisor,
+                non_zero,
+            } => (Integral::Natural, false, [dividend, divisor, non_zero]),
+            Intrinsic::NatRem {
+                dividend,
+                divisor,
+                non_zero,
+            } => (Integral::Natural, true, [dividend, divisor, non_zero]),
+            Intrinsic::IntDiv {
+                dividend,
+                divisor,
+                non_zero,
+            } => (Integral::Integer, false, [dividend, divisor, non_zero]),
+            Intrinsic::IntRem {
+                dividend,
+                divisor,
+                non_zero,
+            } => (Integral::Integer, true, [dividend, divisor, non_zero]),
+            _ => return None,
+        };
+
+        Some(Self {
+            carrier,
+            dividend: dividend.clone(),
+            divisor: divisor.clone(),
+            non_zero: non_zero.clone(),
+            remainder,
+        })
+    }
 }
 
 /// A comparison the scope states that is read only where a search over the facts and their products leaves an assignment: a disequality, and the equation a `!=` guard's false arm gives.
@@ -326,7 +382,7 @@ impl Facts {
         &self.passed
     }
 
-    /// What says which of the values a search over these facts leaves the report of `target`, the goal, tells ([`Relevance::joined`]): read here, where the atoms are in hand, and asked by the report alone, since most refusals are of an attempt nobody reports.
+    /// What says which numbers these facts join to `target`, the goal ([`Relevance::joined`]): those whose values the report of a search tells, and those whose divisions a search reads first, where it may not read them all. Read here, where the atoms are in hand, and asked by those two alone, since most refusals are of an attempt nobody reports.
     pub fn joining(&self, target: &Target, atoms: &Atoms) -> Relevance {
         let alone = self.facts.iter().chain(&self.common).map(|fact| vec![fact]);
         let cases = self.splits.iter().map(Split::facts);
@@ -383,7 +439,7 @@ impl Relevance {
         self.terms.values_mut()
     }
 
-    /// The terms of the atoms a refused bound is told the values of: each its goal names, and each a fact joins to one of them, one fact leading to the next.
+    /// The terms of the atoms joined to the goal: each it names, and each a fact joins to one of them, one fact leading to the next.
     ///
     /// Of two atoms one written inside the other is joined to it, as `n` is to `Nat/pow(2, n)`. Any other number may be what its own facts allow whatever these are.
     pub fn joined(self) -> HashSet<Term> {
@@ -1527,7 +1583,7 @@ impl<'a> Reader<'a> {
 
     /// What the operations the facts and the goal are read over define, until a reading meets no new one: a magnitude's cases hold its operand, which may be a widened truncated subtraction, a subtraction's cases hold its operands, which may be magnitudes, and an integer narrowed is its operand, which may hold either.
     ///
-    /// A quotient and a remainder are read as the atoms they are, at `Int` as at `Nat`: Euclid's facts of them are lemmas, `/std/Nat/DivMod/of` and `/std/Int/DivMod/of`, which a site binds where it reads them.
+    /// A quotient and a remainder are read as the atoms they are, at `Int` as at `Nat`: what Euclid's two facts state of them is asked for later ([`Reader::divisions`]).
     fn definitions(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
         loop {
             let subtracted = self.subtractions(context, target)?;
@@ -1537,6 +1593,178 @@ impl<'a> Reader<'a> {
                 return Ok(());
             }
         }
+    }
+
+    /// What Euclid's two facts state of the quotients and remainders among the atoms read so far, those of the goal first, until the search has read [`DIVISIONS`] that state something not held: by a divisor written as a number both of them, and by any other that the remainder is below it alone, the other naming a product.
+    ///
+    /// **Of the values `found`, where a search left any, those they break**: each quotient and remainder they give another number than it comes to at the variables' own. Where they break none, whole numbers satisfy what the others state too, and nothing is read. Values that are not whole, or where a product is named, which is an unknown of its own to a search, may be no program's, so the others are read then.
+    ///
+    /// **Where more are left than may be read, those the facts join to the goal are read first** ([`Relevance::joined`]), as a goal's own facts are asked first, however many others stand ahead of them. An empty proposition follows from any fact, so all are joined to it.
+    fn divisions(
+        &mut self,
+        context: &mut Context,
+        target: Option<&Target>,
+        found: Option<&[(Monomial, Rational)]>,
+    ) -> Result<Divided, Error> {
+        let found = found.unwrap_or_default();
+        let given = found
+            .iter()
+            .filter_map(|(monomial, value)| match monomial.atoms() {
+                [atom] => Some((*atom, value.integer()?.clone())),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let whole = given.len() == found.len();
+        let values = given
+            .iter()
+            .map(|(atom, value)| (self.atoms.term(*atom).clone(), value.clone()))
+            .collect::<Vec<_>>();
+        let variables = variables_at(context, &values)?;
+        let (mut broken, mut kept) = (Vec::new(), Vec::new());
+        for atom in self.met(target) {
+            let node = self.atoms.term(atom).clone();
+            let Some(division) = Division::of(&node) else {
+                continue;
+            };
+            let literal = constant(&reduce_with(context, &division.divisor)?);
+            if !literal && !division.remainder {
+                continue;
+            }
+            let keeps = match given.iter().find(|(held, _)| *held == atom) {
+                // One long to compute at these values is not known to keep them, and is read. On an allowance of its own, since it may have nothing to do with the bound.
+                Some((_, value)) => {
+                    let closed = node.substitute(&variables);
+                    let comes = context.within_first_allowance(&closed, |context| {
+                        comes_to(context, &closed, value)
+                    })?;
+
+                    comes == Some(true)
+                }
+                None => false,
+            };
+            match keeps {
+                true => kept.push((node, division, literal)),
+                false => broken.push((node, division, literal)),
+            }
+        }
+        broken.retain(|(_, division, _)| !self.is_divided(division));
+        kept.retain(|(_, division, _)| !self.is_divided(division));
+        let mut pending = match broken.is_empty() && !whole {
+            true => kept,
+            false => broken,
+        };
+        let joined = match target {
+            Some(target) if pending.len() > DIVISIONS - self.read.defined.divisions => {
+                Some(self.read.joining(target, self.atoms).joined())
+            }
+            _ => None,
+        };
+        let is_joined = |operation: &Term| {
+            joined
+                .as_ref()
+                .is_none_or(|joined| joined.contains(operation))
+        };
+        pending.sort_by_key(|(operation, ..)| !is_joined(operation));
+
+        let mut told = false;
+        for (operation, division, literal) in pending {
+            // A quotient and its remainder are one division.
+            if self.is_divided(&division) {
+                continue;
+            }
+            let euclid = self.euclid(context, &division, literal)?;
+            if let Some((facts, _)) = &euclid
+                && self.read.defined.divisions == DIVISIONS
+            {
+                return Ok(match told {
+                    true => Divided::Read,
+                    false => Divided::Capped(Box::new(Undivided {
+                        bound: DIVISIONS,
+                        joined: is_joined(&operation),
+                        operation: operation.into(),
+                        facts: facts.clone().into(),
+                    })),
+                });
+            }
+            self.read
+                .defined
+                .divided
+                .push((division.dividend, division.divisor));
+            if let Some((_, gained)) = euclid {
+                self.read.defined.divisions += 1;
+                self.read.facts.extend(gained);
+                told = true;
+            }
+        }
+
+        Ok(match told {
+            true => Divided::Read,
+            false => Divided::Nothing,
+        })
+    }
+
+    /// Whether `division` was asked what it states.
+    fn is_divided(&self, division: &Division) -> bool {
+        self.read.defined.divided.iter().any(|(dividend, divisor)| {
+            (dividend, divisor) == (&division.dividend, &division.divisor)
+        })
+    }
+
+    /// What states Euclid's two facts of `division`, the value of its carrier's law an author binds, and those of its proof fields that are not held, an equation left out where the divisor is no `literal`. `None` where there is none, and where the law is not in scope.
+    ///
+    /// The call is handed the proof the operation carries that its divisor is not zero, since nothing is asked of the procedure from inside it. One that stands under an arm of its own does not elaborate here, and states nothing.
+    fn euclid(
+        &mut self,
+        context: &mut Context,
+        division: &Division,
+        literal: bool,
+    ) -> Result<Option<(Term, Vec<Fact>)>, Error> {
+        let entailment = context.syntax().entailment;
+        let law = match division.carrier {
+            Integral::Natural => entailment.natural.div_mod,
+            Integral::Integer => entailment.integer.div_mod,
+        };
+        if !in_scope(context, &[law]) {
+            return Ok(None);
+        }
+        // The operation holds that whatever is so of `true` is so of its decision (`curios_core`'s `known`), and the library asks for the claim: that said of `Holds`.
+        let holds = global(context.syntax().proof.holds);
+        let claim = Lowered::apply(embed(&division.non_zero), [holds, qed(context)]);
+        let call = cited(
+            law,
+            [
+                (Plicity::Explicit, embed(&division.dividend)),
+                (Plicity::Explicit, embed(&division.divisor)),
+                (Plicity::Implicit, claim),
+            ],
+        );
+        let Some(call) = super::stated(context, &call)? else {
+            return Ok(None);
+        };
+        let call = zonk_solved_term_metas(context, &call);
+        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let mut gained = Vec::<Fact>::new();
+        for Statement {
+            stated: statement,
+            proof,
+            ..
+        } in fields_of(context, &call)?
+        {
+            if !literal && equation_of(equality, &statement).is_some() {
+                continue;
+            }
+            let read = self.apart(context, |reader, context| {
+                reader.proposition(context, &statement, proof, Origin::Definition)
+            })?;
+            for fact in read {
+                let mut held = self.read.facts.iter().chain(&gained);
+                if !held.any(|held| held.form == fact.form) {
+                    gained.push(fact);
+                }
+            }
+        }
+
+        Ok((!gained.is_empty()).then_some((call, gained)))
     }
 
     /// Each `abs` of an `Int` among the atoms read so far, through what every case states, by `/std/Int/linear/abs_at_least` and `abs_at_least_negated`, and through the cases its operand's sign makes: it splits on `+0 <= a`, where it holds the magnitude widened is `a`, and where it fails it is `a` negated. Whether it read one.
@@ -3115,9 +3343,49 @@ pub fn multiply(
     Ok(gained)
 }
 
+/// What asking for the facts of the divisions met came to (`divisions`).
+pub enum Divided {
+    /// None was left to read, or none that states anything not held.
+    Nothing,
+    /// Some were read.
+    Read,
+    /// This one was left, which states something not held, and the search has read its [`DIVISIONS`].
+    Capped(Box<Undivided>),
+}
+
+/// Add to `facts` what the divisions they and the goal are read over state, of those the values `found` break (`Reader::divisions`), with what the operations that brings define.
+///
+/// Read after every other stage over the same facts, so a bound proved without them is proved as it was, and one search's worth at a time: the values the next leaves say which are worth reading.
+pub fn divisions(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    target: Option<&Target>,
+    found: Option<&[(Monomial, Rational)]>,
+) -> Result<Divided, Error> {
+    profile!("entailment::divisions");
+    let mut reader = Reader::new(atoms);
+    std::mem::swap(&mut reader.read, facts);
+    let divided = loop {
+        let asked = reader.read.defined.divided.len();
+        let divided = reader.divisions(context, target, found)?;
+        // Those that stated nothing not held leave the others to be asked.
+        if !matches!(divided, Divided::Nothing) || reader.read.defined.divided.len() == asked {
+            break divided;
+        }
+    };
+    if matches!(divided, Divided::Read) {
+        reader.definitions(context, target)?;
+        reader.naturals(context, target)?;
+    }
+    std::mem::swap(&mut reader.read, facts);
+
+    Ok(divided)
+}
+
 /// Multiply what a stage after the products read of numbers that `asked`, the groups they were asked for in, tied already: `1 <= n` of an `n != 0` beside `n * w`, with each fact of the group. Whether `facts` gained a product.
 ///
-/// **Asked last, and searched over in a stage of its own.** A stage reads what the one before it left, so products that prove nothing would be read by each that follows, and run it out of the rows it proves a bound within.
+/// **Asked after those stages, searched over in one of its own, and taken back where it proves nothing.** A stage reads what the one before it left, so products that prove nothing would be read by each that follows, and run it out of the rows it proves a bound within.
 pub fn multiply_late(
     context: &mut Context,
     atoms: &mut Atoms,

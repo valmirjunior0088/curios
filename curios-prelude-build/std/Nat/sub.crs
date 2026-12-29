@@ -27,6 +27,17 @@ pub def add_back(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
         end
     end;
 
+--- What a subtraction leaves is below the minuend where it takes something off: `n - k < n` where `k` is not zero and `k <= n`.
+pub def below(n: Nat, k: Nat, @ok: Nat/NonZero(k), fits: Holds(k <= n)) -> Holds(n - k < n) =>
+    match k
+    | 0 => match ok end
+    | kp + 1 =>
+        match n
+        | 0 => match fits end
+        | np + 1 => Nat/linear/sub_le(np, kp, np, Nat/linear/le_add_l(np, kp))
+        end
+    end;
+
 --- A natural less itself is nought: `n - n` is `0`.
 pub def self(n: Nat) -> Eq()(n - n, 0) =>
     match n | 0 => Eq/refl() | k + 1 => self(k) end;
