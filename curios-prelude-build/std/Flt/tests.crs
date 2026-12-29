@@ -359,6 +359,34 @@ test a_stated_count_of_digits_rounds_ties_to_even =>
             read(Flt/to_str_significant(least, 3, @True/qed()))],
         ["+0.33333", "+1000", "+2", "-4", "-0", "+120000", "-inf", Flt/to_str(least)]);
 
+-- A stated count of decimals, for a reader: a tie of the float itself goes to the even digit, `0.125` being one and `2.675` none; a number that rounds past its last nine carries; one smaller than half its last place is a zero with no sign; and the count may be nought, or past every digit the float has.
+test a_stated_count_of_decimals_is_written_for_a_reader =>
+    Test/equal(
+        [
+            Flt/to_str_decimals(+98.6, 2),
+            Flt/to_str_decimals(+212.0, 2),
+            Flt/to_str_decimals(-1234567.891, 1),
+            Flt/to_str_decimals(+0.125, 2),
+            Flt/to_str_decimals(+0.375, 2),
+            Flt/to_str_decimals(+2.675, 2),
+            Flt/to_str_decimals(+9.999, 2),
+            Flt/to_str_decimals(-0.001, 2),
+            Flt/to_str_decimals(-0.0, 2),
+            Flt/to_str_decimals(-0.005, 2),
+            Flt/to_str_decimals(-0.006, 2),
+            Flt/to_str_decimals(+2.5, 0),
+            Flt/to_str_decimals(+0.4, 0),
+            Flt/to_str_decimals(+0.5, 30),
+            Flt/to_str_decimals(+1.0e21, 1),
+            Flt/to_str_decimals(-inf.0, 2),
+            Flt/to_str_decimals(+inf.0, 2),
+            Flt/to_str_decimals(signaling, 2)],
+        [
+            "98.60", "212.00", "-1234567.9", "0.12", "0.38", "2.67", "10.00", "0.00", "0.00",
+            "-0.01", "-0.01", "2", "0", "0.500000000000000000000000000000",
+            "1000000000000000000000.0", "-inf", "+inf",
+            Flt/to_str(signaling)]);
+
 -- `Flt/to_nat` and `Flt/to_int` carry the decided bounds `NonNeg` and `Finite`, and the `try_` forms are the procedures that decide them: `none` where the bound fails, the raw operation under its evidence where it holds.
 --
 -- The interval is open at both infinities rather than closed on the finite extremes, and every non-finite input is checked because each fails for a different reason: `+inf` by the upper bound, `-inf` by the lower, a NaN by both, since every IEEE comparison with one is false. `try_to_nat` needs no lower bound at all — `f >= +0.0` has already rejected the NaN and `-inf`.

@@ -264,3 +264,9 @@ pub def significant(m: Nat, e: Int, n: Nat) -> Str =>
         end;
     let (digits, k) = settled;
     layout(digits_of(digits), k + Int/of_nat(n));
+
+--- `m · 2^e` with exactly `places` decimals, rounded to nearest with ties to even: the text, and whether every digit of it is zero.
+pub def decimals(m: Nat, e: Int, places: Nat) -> {text: Str, zero: Bool} =>
+    let kept = decimal_digits(m, e, +0 - Int/of_nat(places));
+    let digits = digits_of(kept);
+    (text = layout(digits, Int/of_nat(List/length(digits)) - Int/of_nat(places)), zero = kept == 0);

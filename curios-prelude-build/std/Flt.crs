@@ -9,7 +9,7 @@ mod exact
 
 --- The shortest digits that read back as a float, and the digits a precision keeps, laid out as text.
 mod digits
-use digits/{pow2, render, shortest, significant}
+use digits/{pow2, render, shortest, significant, decimals}
 
 --- The text a float is read from: the grammar `try_of_str`, `of_decimal` and `try_of_hex_str` read.
 mod grammar
@@ -311,6 +311,22 @@ pub def to_str_significant(f: Flt, n: Nat, @ok: Holds(0 < n)) -> Str =>
             let sign = match parts.negative | true => "-" | false => "+" end;
             let e = Int/of_nat(Nat/max(parts.exponent, 1)) - +1075;
             Str/concat(sign, significant(significand(parts), e, k + 1))
+        end
+    end;
+
+--- `f` written with exactly `places` decimals, for a reader: rounded to nearest with ties to even, and signed only where it is negative and a digit of it is not zero, so `-0.001` with two decimals is `0.00`. An infinity and a NaN are written as `to_str` writes them, `+inf` with its sign.
+---
+--- What is rounded is the number the float is: `2.675` is a float just below that number, and is `2.67` with two decimals. An amount of money is no float: it is a count of its least unit, so `n` cents are written as `n / 100`, a point, and `n % 100` in two digits: `Str/pad_start(Nat/to_str(n % 100), 2, '0')`.
+pub def to_str_decimals(f: Flt, places: Nat) -> Str =>
+    let parts = fields(f);
+    match parts.exponent
+    | 0x7FF => to_str(f)
+    | _ =>
+        let e = Int/of_nat(Nat/max(parts.exponent, 1)) - +1075;
+        let written = decimals(significand(parts), e, places);
+        match parts.negative && Bool/not(written.zero)
+        | true => Str/concat("-", written.text)
+        | false => written.text
         end
     end;
 
