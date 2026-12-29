@@ -1,1 +1,2 @@
-def /a/k: #NatType = 0;
+def /a/k: #NatType =
+    0;

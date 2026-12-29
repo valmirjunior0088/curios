@@ -1,5 +1,5 @@
 title = "A name a unit declared itself between two reads of another unit's is held to the digest of the first, so a verdict over its own stands over the other's"
-status = "open"
+status = "fixed"
 
 [[witness]]
 what = "`t : Q` proved of the unit's own `Q`, `True`, and kept once `Q` is the other unit's again, `False`"

@@ -1748,18 +1748,20 @@ fn revised(
         read_by.replace(*name, baseline.certification.reads(name), None);
     }
 
-    // What the walk read of other units' declarations: the baseline's table, revised where a declaration was judged or is no longer held. No part is the unit's own to take out, a name the unit declares being no other unit's.
+    // What the walk read of other units' declarations: the baseline's table, revised where a declaration was judged or is no longer held.
+    //
+    // **What is taken out is asked as the scope stands, and what might be is not.** A name the baseline read of another unit may be the unit's own now, or nobody's: it is looked for among all the baseline read, and found to be read of no other unit. Left standing, its digest would answer for a verdict made over the unit's own once the name is the other unit's again.
     let recorded = |name: &Global| globals.in_scope(name) && globals.recorded(name);
     let parts = |reads: &Reads| {
         [(&reads.signatures, false), (&reads.bodies, true)]
             .into_iter()
             .flat_map(|(names, body)| names.iter().map(move |name| (*name, body)))
-            .filter(|(name, _)| recorded(name))
             .collect::<Vec<_>>()
     };
     let read = judged
         .reads()
         .flat_map(|(_, reads)| parts(reads))
+        .filter(|(name, _)| recorded(name))
         .collect::<BTreeSet<_>>();
     let dropped = judged
         .reads()
@@ -1774,9 +1776,12 @@ fn revised(
         [],
         |(name, _)| !globals.unmoved(name),
         |(name, body)| read_digest(globals, name, *body),
-        |(name, body)| match body {
-            true => !read_by.body(name).is_empty(),
-            false => !read_by.signature(name).is_empty(),
+        |(name, body)| {
+            recorded(name)
+                && match body {
+                    true => !read_by.body(name).is_empty(),
+                    false => !read_by.signature(name).is_empty(),
+                }
         },
     );
     revision.read_abroad(abroad);
