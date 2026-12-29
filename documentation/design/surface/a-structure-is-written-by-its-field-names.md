@@ -15,6 +15,6 @@
 - **A lint on a bare word that names another field**: a second rule beside the one that causes the fault, needed at the literal and at the pattern alike.
 - **By name in a pattern alone**: the pattern then differs from the literal it reads back, and `Point { y, x }` keeps its fault.
 - **A label on every entry, with no label standing alone**: it closes the fault as well, and refuses `Point { x, y }`, whose reading by name is the one its writer means.
-- **Fields in any order**, as Rust and Idris 2 have them. A name finds its field wherever it stands, so nothing would be misread. The order in which a literal runs its actions would part from the order in which it is checked, and no program asks for it; allowing it later breaks none.
+- **Fields in any order**, as Rust, Idris 2, Lean and Agda have them. A name finds its field wherever it stands, so nothing would be misread. The order in which a literal runs its actions would part from the order in which it is checked. The price is paid by whoever reorders the fields of a public structure, which breaks each literal and pattern of its users. Allowing any order later breaks no program.
 - **`..` in a pattern that leaves fields out**, as Rust asks: it tells a reader that a field is missing, which by name can mislead nobody about the fields written.
 - **`@_` to hold a hidden field's place**: a field met by its name has no place to hold.
