@@ -1928,3 +1928,58 @@ fn a_solved_variable_is_held_to_the_level_its_value_is_written_at() {
     .refused(&[("x: A) -> A", "x: A) -> Bool")])
     .by_elaborator_in("/used", |error| matches!(error, Error::TypeMismatch { .. }));
 }
+
+// Two functions that answer alike at every argument may be one, so an arm tells none apart by how they are written. `c0` and `c1` over a type with no value answer alike nowhere asked, and a program that takes such functions as equal would prove `False` where the match had no arm; applied, the two constructors are two values.
+#[test]
+fn two_functions_of_two_constructors_are_not_told_apart() {
+    control(
+        r#"
+        use /std/{Eq, Nat}
+        use /std/Bool/{False}
+
+        induct Empty: Type end
+        induct T: Type | c0(Nat) | c1(Nat) end
+
+        def apart(x: Nat, e: Eq()(T/c0(x), T/c1(x))) -> False => match e end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        ("| c0(Nat) | c1(Nat) end", "| c0(Empty) | c1(Empty) end"),
+        (
+            "x: Nat, e: Eq()(T/c0(x), T/c1(x))",
+            "e: Eq()((x: Empty) => T/c0(x), (x: Empty) => T/c1(x))",
+        ),
+    ])
+    .by_elaborator_in("/apart", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
+
+// A value a function answers is no part of what holds the function: over a type with no value, `(_: Empty) => n` is every function there is, so `n` may be `su((_: Empty) => n)`. Held outright, `n` is never `su(n)`.
+#[test]
+fn a_value_inside_a_function_is_no_part_of_what_holds_it() {
+    control(
+        r#"
+        use /std/{Eq}
+        use /std/Bool/{False}
+
+        induct Empty: Type end
+        induct N: Type | ze() | su(N) end
+
+        def acyclic(n: N, e: Eq()(n, N/su(n))) -> False => match e end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        ("| su(N) end", "| su((Empty) -> N) end"),
+        ("N/su(n)", "N/su((_: Empty) => n)"),
+    ])
+    .by_elaborator_in("/acyclic", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
