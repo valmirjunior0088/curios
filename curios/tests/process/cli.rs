@@ -2,8 +2,10 @@
 
 use {
     curios::CABINET,
+    curios_common::test_support::*,
     curios_native::test_support::{far_end, pseudo_terminal, read_until, starting_no_thread},
     std::{
+        fs,
         io::{Read, Write},
         os::{fd::OwnedFd, unix},
         process::{Command, Output, Stdio},
@@ -196,6 +198,50 @@ fn a_compile_given_no_thread_says_what_it_was_refused() {
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(
         said.contains("the machine starts the compiler no thread to compile on\n│  the system starts no more threads or processes\n│  a limit on them is met"),
+        "{said}"
+    );
+}
+
+/// A module whose exports the host cannot read, the system starting it no thread, is pinned and told so, and never that it is no valid one: with a thread to read it on, it is told what it exports.
+#[test]
+fn a_module_the_host_cannot_read_is_not_called_invalid() {
+    let root = Temporary::new("cli", "module-unread");
+    fs::create_dir_all(&root).expect("the package's folder is made");
+    let manifest = root.join("curios.toml");
+    let written = concat!(
+        "compiler = \"",
+        env!("CARGO_PKG_VERSION"),
+        "\"\nname = \"app\"\n"
+    );
+    fs::write(&manifest, written).expect("the manifest is written");
+    fs::write(root.join("m.wasm"), "\0asm\x01\0\0\0").expect("the module is written");
+    let pin = [
+        "pin",
+        "foreign",
+        "m",
+        "--target",
+        "native",
+        "--path",
+        "m.wasm",
+        "--manifest",
+        manifest.to_str().expect("a path of this suite is text"),
+    ];
+    let Some(unread) = started_no_thread(&pin, b"") else {
+        return;
+    };
+    let said = String::from_utf8_lossy(&unread.stderr);
+
+    assert!(unread.status.success(), "{unread:?}");
+    assert!(
+        said.contains("exports: not read")
+            && said.contains("the system starts no more threads or processes")
+            && !said.contains("valid"),
+        "{said}"
+    );
+    let read = curios(&pin);
+    let said = String::from_utf8_lossy(&read.stderr);
+    assert!(
+        said.contains("exports: none") && !said.contains("not read"),
         "{said}"
     );
 }

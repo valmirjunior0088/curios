@@ -158,25 +158,31 @@ impl From<CompileError> for Failure {
 ///
 /// What the provider's `answers` table may name as an export is read off the module, validated as the engine that will run it validates one and not compiled — which `curios-package` cannot do and this can, since the runtime is here. Bytes the engine admits no module in report why instead, and that is the more useful half of the answer. Bytes with no magic are not put to it: the delivery's line answers already, and wasmtime would answer again by printing both magic numbers byte by byte.
 fn described(tree: &mut Tree, probe: &Probe) {
+    // The module's own refusal is within what the host answers of reading it.
     let read = |at| {
         let engine = curios_native::shared_engine().map_err(|stop| stop.to_string())?;
 
         let bytes = read_file(at).map_err(|error| error.to_string())?;
 
         curios_cranelift::across_threads(|| module_exports(engine, &bytes))
-            .map_err(|stop| stop.to_string())?
+            .map_err(|stop| stop.to_string())
     };
     let mut beneath = match probe.magic.then(|| read(&probe.at)) {
         None => Vec::new(),
-        Some(Ok(exports)) if exports.is_empty() => vec![Piece::from(
+        Some(Ok(Ok(exports))) if exports.is_empty() => vec![Piece::from(
             "exports: none — nothing here can answer a `foreign` declaration",
         )],
-        Some(Ok(exports)) => vec![Piece::from(format!("exports: {}", exports.join(", ")))],
+        Some(Ok(Ok(exports))) => vec![Piece::from(format!("exports: {}", exports.join(", ")))],
         // Onto one line, because a report is one fact per line and an engine's diagnostics are written for a terminal of their own.
-        Some(Err(error)) => vec![Piece::from(format!(
+        Some(Ok(Err(refusal))) => vec![Piece::from(format!(
             "not a valid module: {}",
-            error.split_whitespace().collect::<Vec<_>>().join(" ")
+            refusal.split_whitespace().collect::<Vec<_>>().join(" ")
         ))],
+        // The host's refusal says nothing of the module.
+        Some(Err(refusal)) => iter::once("exports: not read")
+            .chain(refusal.lines())
+            .map(|line| Piece::from(line.to_string()))
+            .collect(),
     };
 
     // Only for a fetch. A module the package carries is a file already in the project; one that came over the wire is vouched for by nothing until this row says what it must hash to.
