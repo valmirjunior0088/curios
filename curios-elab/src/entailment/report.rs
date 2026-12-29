@@ -15,7 +15,9 @@ use {
     },
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
-    curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, Subterm, Term},
+    curios_core::{
+        Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, Sequence, Subterm, Term,
+    },
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
     std::{collections::HashSet, iter, mem, rc::Rc, slice},
@@ -692,7 +694,7 @@ impl Refusal {
         told.and(named.map(drop)).and(taken.map(drop))
     }
 
-    /// Tell each part of a value nobody named, which a match opened or a `_` left blank, through the named value it is part of ([`named_values`]): a statement over what an arm says `n` is as one over `n`, and a number found for the part, or a key it was tested at, as what the named value is with the part at it. A fact nobody named is told by what it states.
+    /// Tell each part of a value nobody named, which a match opened or a `_` left blank, through the named value it is part of ([`named_values`]): a statement over what an arm says `n` is as one over `n`, and a number found for the part, or a key it was tested at, as what the named value is with the part at it. A number found for the length of a run nobody named is told as the length of the named run it ends ([`length_of_the_whole`]). A fact nobody named is told by what it states.
     ///
     /// A part no name reaches a value of keeps the spelling a report gives it, as does one no literal was found for inside a value told: a counterexample that left it out would say that the others suffice.
     fn tell_through_names(&mut self, context: &mut Context) -> Result<(), Error> {
@@ -774,7 +776,9 @@ impl Refusal {
                 .and_then(|part| told.iter_mut().find(|told| told.parts.contains(&part)));
             match through {
                 Some(told) => values.extend(told.through.take()),
-                None => values.push((atom, value)),
+                None => values.push(
+                    length_of_the_whole(&named, atom.held(), &value).unwrap_or((atom, value)),
+                ),
             }
         }
 
@@ -901,6 +905,34 @@ fn holding<'n>(
                 .filter(|held| !given.iter().any(|(said, _)| said == held))
                 .count()
         })
+}
+
+/// The length of the run a value of `named` is, beside its number, where `atom` is the length of the run nobody named that ends it and `value` the number found for that one: the elements written ahead of it, and those it holds. `None` where `atom` is no such length, and where the run it measures ends no named one.
+fn length_of_the_whole(
+    named: &[(Term, Term)],
+    atom: &Term,
+    value: &Valued,
+) -> Option<(Reported, Valued)> {
+    let (Subterm::Intrinsic(Intrinsic::ListLen { list: rest, .. })
+    | Subterm::Intrinsic(Intrinsic::BytesLen(rest))) = &**atom
+    else {
+        return None;
+    };
+    nameless(rest)?;
+    let held = value.integer()?;
+
+    named.iter().find_map(|(whole, name)| {
+        let Subterm::Intrinsic(run) = &**whole else {
+            return None;
+        };
+        let (ahead, after) = Sequence::of(run)?.counted(whole)?;
+        if after != *rest {
+            return None;
+        }
+        let length = Rational::from(Integer::from(ahead) + held.clone());
+
+        Some((atom.replace_term(rest, name).into(), Valued::Number(length)))
+    })
 }
 
 /// `value` with each part of `given` at its literal, reduced at every part, since a literal beneath a successor is a sum. `None` where it has no value at the type level, and a spent budget is handed up.

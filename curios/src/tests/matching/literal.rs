@@ -125,7 +125,7 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
     }
 }
 
-/// A part of a value nobody named is told by a refused bound through the named value it is part of, whatever left it nameless: that value is told as it is with the part at the key it is none of, or at the number found for it, a statement over it is written over the name, and a fact nobody named is told by what it states. A part that is all a call in a fact comes to is told as that call. A part taken apart twice is told of a value that holds it, two parts of one value together, a part with a name under that name, and a name a later one hides tells nothing.
+/// A part of a value nobody named is told by a refused bound through the named value it is part of, whatever left it nameless: that value is told as it is with the part at the key it is none of, or at the number found for it, a statement over it is written over the name, and a fact nobody named is told by what it states. A part that is all a call in a fact comes to is told as that call. The length of a run left blank is told as the length of the run it ends, and of one with a name as that name's. A part taken apart twice is told of a value that holds it, two parts of one value together, a part with a name under that name, and a name a later one hides tells nothing.
 #[test]
 fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
     for (declaration, told, never) in [
@@ -193,10 +193,30 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             &["a hypothesis: `0 < ?⁰ + 1`"],
             "`0 < n`",
         ),
+        (
+            "def f(xs: List(Nat)) -> Nat => match xs | [] => 0 | [_, .._] => told(List/length(xs) < 2) end;",
+            &["it fails at `List/length(xs) = 2`"],
+            "?⁰",
+        ),
+        (
+            "def f(xs: List(Nat)) -> Nat => match xs | [] => 0 | _ => told(List/length(xs) < 2) end;",
+            &["it fails at `List/length(xs) = 2`"],
+            "?⁰",
+        ),
+        (
+            "def f(b: Bytes) -> Nat => match b | 0x[] => 0 | 0x[_, .._] => told(Bytes/length(b) < 2) end;",
+            &["the search finds it failing at `Bytes/length(b) = 2`"],
+            "?⁰",
+        ),
+        (
+            "def f(xs: List(Nat)) -> Nat => match xs | [] => 0 | [_, ..rest] => told(List/length(xs) < 2) end;",
+            &["it fails at `List/length(rest) = 1`"],
+            "`List/length(xs) = ",
+        ),
     ] {
         let report = error(&fill!(
             r#"
-            use /std/{Bool, Char, Nat, Option}
+            use /std/{Bool, Bytes, Char, List, Nat, Option}
             use /std/Bool/{Holds}
             induct Two: Type
             | two(a: Nat, b: Nat)
