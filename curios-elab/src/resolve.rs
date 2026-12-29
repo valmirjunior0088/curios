@@ -20,11 +20,11 @@ use stated::{Guess, guess_refused};
 
 use {
     super::{
-        ArgumentSlot, BoundAt, Callee, Context, Derivable, EmbeddingDiagnosis, Error, HeldFrames,
-        Joining, LiftEdges, Look, Mode, Need, Occurrence, Offer, OpenKey, Outcome, ParkedWork,
-        Passage, Reported, Reporting, ShapeDiagnosis, Stop, Witness, attempt_discharge, called_at,
-        convert_outcome, declared, derives, differ, elaborate, normalize, normalize_whole, pending,
-        reduce_with, resolved_for_display, zonk_solved_term_metas,
+        ArgumentSlot, AtKey, BoundAt, Callee, Context, Derivable, EmbeddingDiagnosis, Error,
+        HeldFrames, Joining, Look, Mode, Near, Need, Occurrence, Offer, OpenKey, Outcome,
+        ParkedWork, Passage, Reported, Reporting, ShapeDiagnosis, Stop, Witness, attempt_discharge,
+        called_at, convert_outcome, declared, derives, differ, elaborate, normalize,
+        normalize_whole, pending, reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, recurse},
@@ -143,8 +143,17 @@ fn no_witness_at_guess(
         [&goal, &reduct],
         move |reporting, [goal, reduct]| {
             let need = diagnose_need(reporting, &goal, site.as_ref(), reduced.then_some(&reduct));
-            let shape = diagnose_shape(reporting, &goal, module.as_ref());
-            let open = diagnose_open(reporting, &goal);
+            // What closes a program is told by what a program ends in, which is that witness in words.
+            let stands = matches!(&need, None | Some(Need::Embedding(_)));
+            let near = diagnose_open(reporting, &goal)
+                .map(Near::Open)
+                .or_else(|| {
+                    stands
+                        .then(|| diagnose_at_key(reporting, &goal))
+                        .flatten()
+                        .map(Near::Declared)
+                })
+                .or_else(|| diagnose_shape(reporting, &goal, module.as_ref()).map(Near::Labeled));
             let wanted = resolved_for_display(reporting, &goal);
             let guessed = guess.and_then(|guess| guess.told(&wanted));
             let keyed =
@@ -164,7 +173,7 @@ fn no_witness_at_guess(
             let derivable = diagnose_derivation(reporting, &goal, module.as_ref());
             let stop = stop_of_key(reporting, &goal);
             let stopped = stop.map(|stop| Box::new(stop.told(reporting, &[&wanted])));
-            let report = Error::no_witness(wanted, keyed, callee, role, need, shape, open)
+            let report = Error::no_witness(wanted, keyed, callee, role, need, near)
                 .derivable(derivable)
                 .guessed(guessed);
             match stopped {
@@ -365,6 +374,61 @@ fn diagnose_open(context: &mut Reporting, goal: &Term) -> Option<Box<OpenKey>> {
     }))
 }
 
+/// The witness declared at the key of `goal`, which nothing answers, where one is ([`AtKey`]). `None` where none is declared there, and where it is a declaration that did not elaborate, which its own report tells.
+fn diagnose_at_key(context: &mut Reporting, goal: &Term) -> Option<Box<AtKey>> {
+    let goal = reduce_with(context, goal).ok()?;
+    let (concept, _, params) = as_concept_app(context, &goal)?;
+    let mut heads = Vec::with_capacity(params.len());
+    let mut positions = Vec::with_capacity(params.len());
+    for (position, param) in keyed(context, &concept, &params) {
+        let head = reduce_with(context, param).ok()?;
+        let KeyedBy::Head(head) = key_beneath(context, &head).ok()? else {
+            return None;
+        };
+        heads.push(head);
+        positions.push(position);
+    }
+    let witness = context.witness(&concept, &WitnessKey::from(heads))?;
+    let mark = context.solution_mark();
+    let apart = apart_in(context, &witness, &params, &positions);
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+    let open = apart.is_none() && context.any_unsolved([&goal]);
+
+    Some(Box::new(AtKey {
+        declared: resolved_for_display(context, &witness.signature).into(),
+        module: witness.module,
+        open,
+        apart: apart.filter(|_| positions.len() > 1),
+    }))
+}
+
+/// The first of `positions` at which `witness` and a goal of its key at `params` part, with the argument as each has it: the witness's once the arguments before it are the goal's. `None` where no argument is apart by itself. The caller holds the transaction, which what is minted and solved here goes with.
+fn apart_in(
+    context: &mut Reporting,
+    witness: &Witness,
+    params: &[Term],
+    positions: &[usize],
+) -> Option<(usize, [Reported; 2])> {
+    let OpenedWitness { terminal, .. } = open_witness(context, witness, None).ok()?;
+    let terminal = reduce_with(context, &terminal).ok()?;
+    let (_, _, stated) = as_concept_app(context, &terminal)?;
+    for (nth, position) in positions.iter().enumerate() {
+        let (declared, wanted) = (stated.get(*position)?, params.get(*position)?);
+        let declared = zonk_solved_term_metas(context, declared);
+        if matches!(commit_match(context, &declared, wanted).ok()?, Probe::No) {
+            let sides = [wanted, &declared];
+
+            return Some((
+                nth,
+                sides.map(|side| resolved_for_display(context, side).into()),
+            ));
+        }
+    }
+
+    None
+}
+
 /// What the missing witness of `goal` was needed for, where its concept is one the compiler resolves for a form of its own ([`Need`]): an embedding, or what closes a program. `site` is where the goal was inserted, which an embedding's report reads what was written from.
 fn diagnose_need(
     context: &mut Reporting,
@@ -506,12 +570,19 @@ fn diagnose_embedding(
         .iter()
         .any(|head| matches!(head, Some(MonadHead::Variable(_))));
 
-    let open = context.any_unsolved([&source_whnf, &target_whnf]);
-    let edges = match (source_key, target_key) {
-        (Some(from), Some(to)) if from != to => {
-            declared_edges(context, &concept_name, from, to, open)
+    // An edge that goes all the way is told as the witness it is ([`diagnose_at_key`]), so a way is a chain where it takes two edges or more.
+    let (stands, chain) = match (source_key, target_key) {
+        (Some(from), Some(to)) => {
+            let key = WitnessKey::from([from.clone(), to.clone()]);
+            let hops = lift_chain(context, &concept_name, from, to);
+            let chain = match hops.len() {
+                0 | 1 => Vec::new(),
+                _ => hops,
+            };
+
+            (context.witness(&concept_name, &key).is_some(), chain)
         }
-        _ => None,
+        _ => (false, Vec::new()),
     };
 
     let written = site
@@ -539,11 +610,11 @@ fn diagnose_embedding(
     let premise = edge.clone().filter(|_| source_is_monad && of_a_variable);
     let written_goal = edge.filter(|_| sequenced);
 
-    let offer = match edges.as_deref() {
+    let offer = match stands {
         // Where an edge is declared between the two the report names the edge, and what is no monad's is sequenced nowhere.
-        Some(LiftEdges::One { .. }) => None,
-        Some(LiftEdges::Chain(_)) | None if !source_is_monad => Some(Box::new(Offer::Nowhere)),
-        Some(LiftEdges::Chain(_)) | None => offered(
+        true => None,
+        false if !source_is_monad => Some(Box::new(Offer::Nowhere)),
+        false => offered(
             context,
             &concept_name,
             action.as_ref(),
@@ -557,7 +628,7 @@ fn diagnose_embedding(
         target,
         written_goal,
         premise,
-        edges,
+        chain,
         offer,
         sequenced,
     ))
@@ -904,30 +975,6 @@ pub fn lowered_mention(head: &Lowered) -> Option<Mention> {
         Node::Core(Subterm::Instance(Instance { name, .. }))
         | Node::Transient(Transient::Name(name)) => Some(Mention::Declaration(*name)),
         _ => None,
-    }
-}
-
-/// The declared edges from `from` to `to` a report names, `open` saying whether a part of the two monads is unsettled: a chain of two or more as its hops ([`lift_chain`]), and one alone as the type its witness is declared at. `None` where no way leads there, and where the one edge is a declaration that did not elaborate, which its own report tells.
-fn declared_edges(
-    context: &mut Reporting,
-    lift: &Global,
-    from: &HeadKey,
-    to: &HeadKey,
-    open: bool,
-) -> Option<Box<LiftEdges>> {
-    let chain = lift_chain(context, lift, from, to);
-    match chain.as_slice() {
-        [] => None,
-        [_] => {
-            let witness = context.witness(lift, &WitnessKey::from([from.clone(), to.clone()]))?;
-
-            Some(Box::new(LiftEdges::One {
-                declared: resolved_for_display(context, &witness.signature).into(),
-                module: witness.module,
-                open,
-            }))
-        }
-        [_, _, ..] => Some(Box::new(LiftEdges::Chain(chain))),
     }
 }
 

@@ -399,3 +399,73 @@ fn a_witness_answers_no_goal_that_leaves_its_parameters_open() {
         assert_eq!(run(&source(declared, goal)), b"7", "{declared}");
     }
 }
+
+// A witness that stands at the key a goal wants and does not fit it is told, with the argument the two part in: "no witness" alone sends its reader to declare one that is declared already. In one line the same conversion is accepted, its result being known where its first function is read.
+#[test]
+fn a_witness_that_does_not_fit_is_told_where_it_parts() {
+    let source = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List}
+            pub struct Tagged(A: Type, Tag: Type): pub Type { value: A }
+            pub concept Into(F: (Type) -> Type, G: (Type) -> Type): pub Type {
+                into(@A: Type, F(A)) -> G(A)
+            }
+            satisfy (@S: Type) -> Into((A: Type) => Tagged(A, S), List) {
+                into(@_, v) => [v.value]
+            }
+            def count(v: Tagged(Nat, Bool)) -> Nat => ${body};
+            /std/print(Nat/to_str(count(Tagged { value = 3 })))
+            "#,
+            body
+        )
+    };
+
+    assert_eq!(run(&source("List/length(Into/into(v))")), b"1");
+    // Guessed, the function is told by the guess, and the witness by its name and type alone.
+    let report = error(&source("let xs = Into/into(v); List/length(xs)"));
+    assert!(
+        report.contains("`F` was taken as `(Tag) => Tagged(Nat, Tag)`")
+            && report.contains("one is declared in the entry module:")
+            && !report.contains("does not fit")
+            && !report.contains("they part"),
+        "{report}"
+    );
+    // Written out, nothing was guessed, and the two are told apart.
+    let report = error(&source(
+        "List/length(Into/into(@(X: Type) => Tagged(Nat, X), v))",
+    ));
+    for said in [
+        "no witness",
+        "one is declared in the entry module:",
+        "it does not fit what is wanted here",
+        "they part in the 1st argument:",
+        "wanted: `(X",
+    ] {
+        assert!(report.contains(said), "expected {said:?}, got: {report}");
+    }
+
+    // A part nobody settled is not waited for where a settled one parts the two already.
+    let both = |held: &str, chosen: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, List, Nat, Option}
+            pub concept Both(A: Type, B: Type): pub Type { both(A, B) -> Nat }
+            satisfy Both(List(Nat), Option(Nat)) { both(_, _) => 1 }
+            /std/print(Nat/to_str(Both/both(${held}, Option/some(${chosen}))))
+            "#,
+            held,
+            chosen
+        )
+    };
+    assert_eq!(run(&both("[]", "3")), b"1");
+    for held in ["[]", "[3]"] {
+        let report = error(&both(held, "true"));
+        assert!(
+            report.contains("it does not fit what is wanted here")
+                && report.contains("they part in the 2nd argument:")
+                && !report.contains("it waits for"),
+            "{held}: {report}"
+        );
+    }
+}

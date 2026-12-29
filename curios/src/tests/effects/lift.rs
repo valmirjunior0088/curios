@@ -831,9 +831,10 @@ fn an_edge_that_does_not_fit_is_told_by_its_declared_type() {
     .expect_err("a `Str` is no `Io/Error`");
 
     for said in [
-        "one embedding is declared between the two, in the module `/std/Io/Try`:",
+        "one is declared in the module `/std/Io/Try`:",
         "(@E: Type) -> ",
-        "it does not fit the two as they are applied here",
+        "it does not fit what is wanted here",
+        "they part in the 2nd argument:",
     ] {
         assert!(error.contains(said), "expected {said:?}, got: {error}");
     }
@@ -855,8 +856,8 @@ fn an_edge_that_waits_for_what_nothing_settles_is_told_so() {
     .expect_err("nothing says what the scope fails with");
 
     for said in [
-        "one embedding is declared between the two, in the module `/std/Test`:",
-        "it waits for a part of them that nothing here settles",
+        "one is declared in the module `/std/Test`:",
+        "it waits for a part of what is wanted that nothing here settles",
     ] {
         assert!(error.contains(said), "expected {said:?}, got: {error}");
     }

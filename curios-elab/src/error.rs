@@ -684,8 +684,8 @@ pub struct EmbeddingDiagnosis {
     goal: Option<Box<Reported>>,
     /// The edge itself where the source or the target is a variable: no declaration states an edge of one, so it is a premise, taken where the variable is bound.
     premise: Option<Box<Reported>>,
-    /// The declared edges from source to target, where a way of them leads there.
-    edges: Option<Box<LiftEdges>>,
+    /// The declared edges that lead from source to target by way of another monad, each hop `(key display, declaring module)`: they exist and were never composed, since embeddings never chain automatically. Empty where none lead there, and where one edge goes all the way, which is told as the witness it is ([`AtKey`]).
+    chain: Vec<(String, Qualifier)>,
     /// What the report offers where no edge between the two is to be declared.
     offer: Option<Box<Offer>>,
     /// Whether a `!` runs the action, the one site that records what it embeds; `false` for an embedding written out, `Monad/lift(action)`.
@@ -698,7 +698,7 @@ impl EmbeddingDiagnosis {
         target: Term,
         goal: Option<Box<Term>>,
         premise: Option<Box<Term>>,
-        edges: Option<Box<LiftEdges>>,
+        chain: Vec<(String, Qualifier)>,
         offer: Option<Box<Offer>>,
         sequenced: bool,
     ) -> Self {
@@ -707,7 +707,7 @@ impl EmbeddingDiagnosis {
             target: Box::new(target.into()),
             goal: goal.map(|goal| Box::new((*goal).into())),
             premise: premise.map(|premise| Box::new((*premise).into())),
-            edges,
+            chain,
             offer,
             sequenced,
         }
@@ -720,7 +720,7 @@ impl EmbeddingDiagnosis {
             target,
             goal,
             premise,
-            edges,
+            chain: _,
             offer,
             sequenced: _,
         } = self;
@@ -730,7 +730,6 @@ impl EmbeddingDiagnosis {
             .chain(goal)
             .chain(premise)
             .map(|term| &**term)
-            .chain(edges.iter().flat_map(|edges| edges.terms()))
             .chain(offer.iter().flat_map(|offer| offer.terms()))
     }
 
@@ -741,7 +740,7 @@ impl EmbeddingDiagnosis {
             target,
             goal,
             premise,
-            edges,
+            chain: _,
             offer,
             sequenced: _,
         } = self;
@@ -751,7 +750,6 @@ impl EmbeddingDiagnosis {
             .chain(goal)
             .chain(premise)
             .map(|term| &mut **term)
-            .chain(edges.iter_mut().flat_map(|edges| edges.terms_mut()))
             .chain(offer.iter_mut().flat_map(|offer| offer.terms_mut()))
     }
 }
@@ -812,36 +810,42 @@ impl Offer {
     }
 }
 
-/// The declared edges an embedding's report names, each module as its [`Qualifier`], which the report spells for its reader.
+/// The witness declared at the key of a goal it did not answer: what a missing-witness report says of it, so that its reader meets the witness that stands and what sets it apart, and is not sent to declare another.
 #[derive(Debug)]
-pub enum LiftEdges {
-    /// One edge leads from the action's monad to the region's, and did not answer: the type its witness is declared at, which states what the edge asks of the two, and the module that declares it. `open` where a part of the two is not settled, which the edge waits for and does not refuse.
-    One {
-        declared: Reported,
-        module: Qualifier,
-        open: bool,
-    },
-    /// Two edges or more lead there, each hop `(key display, declaring module)`: they exist and were never composed, since embeddings never chain automatically.
-    Chain(Vec<(String, Qualifier)>),
+pub struct AtKey {
+    /// The type it is declared at, which states what it asks.
+    pub declared: Reported,
+    pub module: Qualifier,
+    /// Whether a part of the goal is not settled and nothing settled parts the two, so that the witness waits for it and does not refuse.
+    pub open: bool,
+    /// The first argument the two part in, from zero, where the key has several: as the goal has it, and as the witness does once the arguments before it are the goal's.
+    pub apart: Option<(usize, [Reported; 2])>,
 }
 
-impl LiftEdges {
-    /// The type a lone edge is declared at, the one term its report shows.
+/// What a report on a missing witness says of the tables beside the goal's key, of which one thing alone is told.
+#[derive(Debug)]
+pub enum Near {
+    /// The key holds an argument nothing inferred, and a witness answers it once that is known: the report is of the argument.
+    Open(Box<OpenKey>),
+    /// A witness is declared at the key and did not answer the goal. Its labels are then no reason, and none is to be declared there.
+    Declared(Box<AtKey>),
+    /// The key is a labeled tuple's shape, and a witness is declared at its bare twin.
+    Labeled(Box<ShapeDiagnosis>),
+}
+
+impl AtKey {
+    /// The terms it shows.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
-        match self {
-            Self::One { declared, .. } => Some(declared),
-            Self::Chain(_) => None,
-        }
-        .into_iter()
+        [&self.declared]
+            .into_iter()
+            .chain(self.apart.iter().flat_map(|(_, sides)| sides))
     }
 
-    /// [`LiftEdges::terms`], to be written over.
+    /// [`AtKey::terms`], to be written over.
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
-        match self {
-            Self::One { declared, .. } => Some(declared),
-            Self::Chain(_) => None,
-        }
-        .into_iter()
+        [&mut self.declared]
+            .into_iter()
+            .chain(self.apart.iter_mut().flat_map(|(_, sides)| sides))
     }
 }
 
@@ -1660,12 +1664,16 @@ macro_rules! parts {
                 callee,
                 role,
                 need,
-                shape: _,
-                open: _,
+                near,
                 guessed,
                 derivable: _,
             } => {
                 $visit(Part::Term(goal));
+                if let Some(Near::Declared(at_key)) = near {
+                    for term in at_key.$terms() {
+                        $visit(Part::Term(term));
+                    }
+                }
                 if let Some(keyed) = keyed {
                     $visit(Part::Term(keyed));
                 }
@@ -2508,17 +2516,15 @@ pub enum Error {
         goal: Box<Reported>,
         /// The goal as resolution keys it, each parameter its key reads at its weak head, where it is read: what was looked up, which the goal as written may spell otherwise.
         keyed: Option<Box<Reported>>,
-        /// Boxed for the reason `shape` is: a witness callee's concept and key inline would push this variant, already the roster's largest, past what `result_large_err` admits.
+        /// Boxed, since a witness callee's concept and key inline would push this variant, already the roster's largest, past what `result_large_err` admits.
         callee: Box<Callee>,
         /// Boxed for the reason `callee` is.
         role: Option<Box<WitnessRole>>,
         /// Present when the goal's concept is one the compiler resolves for a form of its own: what that form needed the witness for.
         need: Option<Need>,
-        /// Present when the goal keys on a labeled tuple shape whose bare twin is registered: the shape-specific half of the report. Boxed because two [`WitnessKey`]s inline push this variant — already the roster's largest — past what `result_large_err` admits.
-        shape: Option<Box<ShapeDiagnosis>>,
-        /// Present when the goal's key holds an argument nothing inferred and a witness answers the key where it is known: the report names the argument. Boxed for the reason `shape` is.
-        open: Option<Box<OpenKey>>,
-        /// Present where the goal is refused for a function its call guessed. Boxed for the reason `shape` is.
+        /// What the tables hold beside the goal's key, where something of it says why the key was missed.
+        near: Option<Near>,
+        /// Present where the goal is refused for a function its call guessed. Boxed for the reason `callee` is.
         guessed: Option<Box<Guessed>>,
         /// Present where the program may declare the witness and the compiler writes its body.
         derivable: Option<Derivable>,
@@ -3625,8 +3631,7 @@ impl Error {
         callee: Callee,
         role: Option<WitnessRole>,
         need: Option<Need>,
-        shape: Option<Box<ShapeDiagnosis>>,
-        open: Option<Box<OpenKey>>,
+        near: Option<Near>,
     ) -> Self {
         Self::NoWitness {
             goal: Box::new(Reported::from(goal)),
@@ -3634,8 +3639,7 @@ impl Error {
             callee: Box::new(callee),
             role: role.map(Box::new),
             need,
-            shape,
-            open,
+            near,
             guessed: None,
             derivable: None,
         }

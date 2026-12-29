@@ -348,7 +348,6 @@ impl<'a> Zonk<'a> {
                     origin.role.clone(),
                     None,
                     None,
-                    None,
                 )
             }
             // A derived law nothing proved, refused as the derivation refuses a key.

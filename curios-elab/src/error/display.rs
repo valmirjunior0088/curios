@@ -8,7 +8,7 @@ mod tests;
 use {
     super::{
         ArgumentSlot, BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm,
-        Error, Given, GoalReport, Guessed, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
+        Error, Given, GoalReport, Guessed, Near, Need, Offer, Parted, Passage, PatternShape,
         RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unread,
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
@@ -3290,7 +3290,7 @@ impl Displayed<'_> {
                 goal,
                 callee,
                 role,
-                open: Some(open),
+                near: Some(Near::Open(open)),
                 ..
             } => {
                 let needed = needed_by(callee, role.as_deref(), spelling);
@@ -3328,8 +3328,7 @@ impl Displayed<'_> {
                 callee,
                 role,
                 need,
-                shape,
-                open: None,
+                near,
                 guessed,
                 derivable,
             } => {
@@ -3372,7 +3371,7 @@ impl Displayed<'_> {
                         }
                     }
                 }
-                if let Some(diagnosis) = shape {
+                if let Some(Near::Labeled(diagnosis)) = near {
                     // A tuple shape is the only identity a twin can drop, so the sentence names labels and nothing decides between two of them: `diagnose_shape` bares tuple labels alone and answers `None` when that leaves the key unchanged.
                     let ShapeDiagnosis {
                         wanted,
@@ -3481,41 +3480,52 @@ impl Displayed<'_> {
                                 taken(f, passages);
                             }
                         }
-                        match diagnosis.edges.as_deref() {
-                            None => {}
-                            Some(LiftEdges::One {
-                                declared,
-                                module,
-                                open,
-                            }) => {
-                                f.stating(format_args!(
-                                    "one embedding is declared between the two, in {}:",
-                                    declaring_module(module)
-                                ));
-                                f.text(format_args!("\n  {}", Code(declared.spelled(spelling))));
-                                f.stating(match open {
-                                    true => "it waits for a part of them that nothing here settles",
-                                    false => "it does not fit the two as they are applied here",
-                                });
+                        if !diagnosis.chain.is_empty() {
+                            // One fact: the heading, and each embedding it heads on a line beneath it.
+                            f.stating(format_args!(
+                                "declared embeddings chain from {} to {}:",
+                                Code(&source),
+                                Code(&target)
+                            ));
+                            for (pair, module) in &diagnosis.chain {
+                                let module = declaring_module(module);
+                                f.text(format_args!("\n  `Lift{pair}`, declared in {module}"));
                             }
-                            Some(LiftEdges::Chain(chain)) => {
-                                // One fact: the heading, and each embedding it heads on a line beneath it.
-                                f.stating(format_args!(
-                                    "declared embeddings chain from {} to {}:",
-                                    Code(&source),
-                                    Code(&target)
-                                ));
-                                for (pair, module) in chain {
-                                    let module = declaring_module(module);
-                                    f.text(format_args!("\n  `Lift{pair}`, declared in {module}"));
-                                }
-                                f.stating("embeddings never chain automatically");
-                                f.stating(format_args!(
-                                    "declare one that goes all the way: `Lift({source}, {target})`"
-                                ));
-                                f.stating("it is declared beside either of the two monads");
-                            }
+                            f.stating("embeddings never chain automatically");
+                            f.stating(format_args!(
+                                "declare one that goes all the way: `Lift({source}, {target})`"
+                            ));
+                            f.stating("it is declared beside either of the two monads");
                         }
+                    }
+                }
+                if let Some(Near::Declared(standing)) = near {
+                    f.stating(format_args!(
+                        "one is declared in {}:",
+                        declaring_module(&standing.module)
+                    ));
+                    f.text(format_args!(
+                        "\n  {}",
+                        Code(standing.declared.spelled(spelling))
+                    ));
+                    // A guess told above is why it does not fit, and names the argument.
+                    if guessed.is_none() {
+                        f.stating(match standing.open {
+                            true => {
+                                "it waits for a part of what is wanted that nothing here settles"
+                            }
+                            false => "it does not fit what is wanted here",
+                        });
+                    }
+                    if let Some((position, [wanted, declared])) = &standing.apart
+                        && guessed.is_none()
+                    {
+                        let sides =
+                            [("wanted", wanted), ("declared", declared)].map(|(side, term)| {
+                                format!("{side}: {}", Code(term.spelled(spelling)))
+                            });
+                        let heading = format!("they part in the {} argument:", ordinal(*position));
+                        listed(f, &heading, &sides);
                     }
                 }
                 match derivable {

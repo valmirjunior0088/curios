@@ -58,6 +58,38 @@ fn a_labeled_goal_of_another_packages_concept_is_told_to_name_a_struct() {
     );
 }
 
+/// Where a witness stands at the labels wanted and another part is what does not fit, the labels are no reason, and nobody is told to declare a second one there. With the positional witness alone they are.
+#[test]
+fn a_labeled_goal_whose_witness_stands_is_not_told_of_its_labels() {
+    let told = |labeled: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, Bool, Str}
+            pub concept Tag(A: Type): pub Type { tag(A) -> Str }
+            satisfy Tag({Nat, Bool}) { tag(t) => "pair" }
+            ${labeled}
+            def z: {x: Nat, y: Str} = (x = 1, y = "a");
+            /std/print(Tag/tag(z))
+            "#,
+            labeled
+        ))
+    };
+
+    let stands = told(r#"satisfy Tag({x: Nat, y: Bool}) { tag(t) => "named" }"#);
+    assert!(
+        stands.contains("one is declared in the entry module:")
+            && !stands.contains("labels are part of the type")
+            && !stands.contains("declare the witness for this shape"),
+        "{stands}"
+    );
+    let alone = told("");
+    assert!(
+        alone.contains("labels are part of the type")
+            && alone.contains("or declare the witness for this shape"),
+        "{alone}"
+    );
+}
+
 // A keyed goal is asked of every witness the unit declares, so a witness declared later in the module serves an earlier use — the standing a nominal goal has: the shape is read off the witness's signature as it is written, before it elaborates.
 #[test]
 fn a_later_declared_tuple_witness_serves_an_earlier_use() {
