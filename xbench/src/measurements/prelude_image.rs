@@ -5,7 +5,7 @@ use {
     crate::{Measure, phase, read},
     curios_cert::{Alongside, certify_declarations},
     curios_core::{Cost, DEFAULT_BUDGET, Item},
-    curios_erase::{Erasures, erase_unit},
+    curios_erase::{Erasures, certified_units, erase_unit},
     curios_prelude::{test_support::*, with_prelude},
     curios_surface::SYNTAX,
     std::thread,
@@ -34,9 +34,7 @@ pub fn stored_prelude_measurements() {
         cold.read("cold restore", None);
 
         // Per root, against the roots before it: the figures are per *unit*, and the prelude is two of them, so summing them would report a cost no single operation has.
-        let mut cores = Vec::new();
-        let mut places = Vec::new();
-        let mut records = Vec::new();
+        let mut scope = Vec::new();
         let mut units = Vec::new();
 
         for (index, root) in prelude.iter().enumerate() {
@@ -67,9 +65,9 @@ pub fn stored_prelude_measurements() {
 
             phase(&[], || {
                 erase_unit(
-                    &lender,
-                    Erasures::of(&cores, &places, &records, &units),
-                    accepted,
+                    (&lender, DEFAULT_BUDGET),
+                    Erasures::of(&certified_units(&scope), &units),
+                    &accepted.filed(root.places()),
                     None,
                     SYNTAX,
                 )
@@ -113,9 +111,7 @@ pub fn stored_prelude_measurements() {
                 read(&format!("{name}/{figure}"), Measure::Count, None, count);
             }
 
-            cores.push(core);
-            places.push(root.places());
-            records.push(root.certification());
+            scope.push(root.filed());
             units.push(root.erased());
         }
     });

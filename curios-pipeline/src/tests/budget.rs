@@ -7,7 +7,8 @@ use {
     crate::{compile::test_support::*, *},
     curios_cert::Rechecked,
     curios_common::fill,
-    curios_erase::{Erasures, erase_program},
+    curios_core::Places,
+    curios_erase::{Erasures, certified_units, erase_program},
     curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_surface::{RootSource, SYNTAX},
@@ -137,15 +138,14 @@ fn erases(source: &str, budget: u64) -> bool {
         let Rechecked::Accepted(program) = rechecked else {
             return false;
         };
+        let places = Places::of(&program.as_program().declarations);
         erase_program(
-            &lender,
+            (&lender, budget),
             Erasures::of(
-                &predecessors.cores(),
-                &predecessors.places(),
-                &predecessors.certifications(),
+                &certified_units(&predecessors.filed()),
                 &predecessors.erased(),
             ),
-            &program,
+            (&program.filed(&places), &program.closed()),
             None,
             SYNTAX,
         )

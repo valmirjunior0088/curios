@@ -3,7 +3,8 @@
 use {
     crate::eraser::test_support::*,
     crate::test_support::*,
-    curios_cert::{Alongside, Globals, certify_declarations},
+    crate::*,
+    curios_cert::{Alongside, Certifier, Globals, certify_declarations},
     curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
 };
@@ -62,7 +63,7 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
         "{:?}",
         rechecked.refusals()
     );
-    lender.certifier().read(|reader| {
+    Certifier::over(DEFAULT_BUDGET, &lender).read(|reader| {
         assert_eq!(reader.head(&reference("lemma")), Ok(reference("lemma")));
         assert_eq!(reader.head(&reference("two")), Ok(nat_lit(2)));
     });
@@ -169,18 +170,15 @@ fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u6
     );
     let accepted = accepted(rechecked);
 
-    let erasing = lender.certifier().read(|reader| {
-        erase_through(
-            (reader, &lender),
-            accepted.as_declarations(),
-            accepted.certification(),
-        )
-        .expect("the unit erases");
+    let places = curios_core::Places::of(accepted.as_declarations());
+    let noting = Noting::over(&lender);
+    let erasing = Certifier::over(DEFAULT_BUDGET, &noting).read(|reader| {
+        erase_through((reader, &noting), &accepted.filed(&places)).expect("the unit erases");
 
         // The last item is erased on a budget restored for it.
         reader.consumed().units()
     });
-    let reducing = lender.certifier().read(|reader| {
+    let reducing = Certifier::over(DEFAULT_BUDGET, &lender).read(|reader| {
         reader.restore_budget();
         crate::reduced(reader, bound).expect("the bound reduces");
         reader.consumed().units()

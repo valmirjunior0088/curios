@@ -4,8 +4,8 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
     curios_common::{Qualifier, fill},
-    curios_core::{Cost, Free, Global, InductType, Reads, ReduceError, Subterm, Term},
-    std::collections::BTreeSet,
+    curios_core::{Cost, Free, Global, InductType, ReduceError, Subterm, Term},
+    std::cell::RefCell,
 };
 
 fn certifier() -> Certifier<'static> {
@@ -209,9 +209,33 @@ fn a_reader_binds_a_fresh_local_within_its_frame() {
     });
 }
 
-/// The lookups read the environment the certifier is lent, which notes each: a family's declaration as a signature, and a definition's body as a body where a reduction opens it. Each declaration read notes its own, whatever the one before it read.
+/// An environment that keeps each question it was asked, in the order they came: a name, and whether its body was asked for.
+struct Heard<'e> {
+    environment: &'e dyn Environment,
+    asked: RefCell<Vec<(Global, bool)>>,
+}
+
+impl Environment for Heard<'_> {
+    fn signature(&self, name: &Global) -> Option<Signature<'_>> {
+        self.asked.borrow_mut().push((*name, false));
+
+        self.environment.signature(name)
+    }
+
+    fn body(&self, name: &Global) -> Option<Body<'_>> {
+        self.asked.borrow_mut().push((*name, true));
+
+        self.environment.body(name)
+    }
+
+    fn believed(&self, name: &Global) -> bool {
+        self.environment.believed(name)
+    }
+}
+
+/// The lookups read the environment the certifier is lent: a family's declaration by its signature, and a definition's body where a reduction opens it. Each is asked once for a declaration read, however often it is looked up, and again for the next, so whoever notes what is asked notes what each declaration read, whatever the one before it did.
 #[test]
-fn what_a_reader_looks_up_is_noted_for_each_declaration_it_reads() {
+fn what_a_reader_looks_up_is_asked_once_for_each_declaration_it_reads() {
     let module = read_module(&format!("{IX}\ndef /three: #NatType = 3;"));
     let globals = Globals::default();
     let (rechecked, lender) =
@@ -219,19 +243,19 @@ fn what_a_reader_looks_up_is_noted_for_each_declaration_it_reads() {
     assert_eq!(rechecked.refusals(), []);
     let [family, name] = ["Ix", "three"].map(|name| Global::Authored(Qualifier::from([name])));
 
-    lender.certifier().read(|reader| {
+    let heard = Heard {
+        environment: &lender,
+        asked: RefCell::new(Vec::new()),
+    };
+    Certifier::over(100_000, &heard).read(|reader| {
         for _ in 0..2 {
             reader.restore_budget();
-            assert!(reader.induct_decl(&family).is_some());
-            assert_eq!(reader.head(&term("/three")), Ok(term("3")));
+            for _ in 0..2 {
+                assert!(reader.induct_decl(&family).is_some());
+                assert_eq!(reader.head(&term("/three")), Ok(term("3")));
+            }
 
-            assert_eq!(
-                lender.take_reads(),
-                Reads {
-                    signatures: BTreeSet::from([family]),
-                    bodies: BTreeSet::from([name]),
-                }
-            );
+            assert_eq!(heard.asked.take(), [(family, false), (name, true)]);
         }
     });
 }

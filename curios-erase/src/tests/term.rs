@@ -1,11 +1,11 @@
 //! How terms erase: scalars in evaluation order, carriers in their shapes, items in module order, functions with a parameter a binder and no captures, recursive groups, and the same erasure every time.
 
 use {
-    crate::Error,
     crate::eraser::test_support::*,
     crate::test_support::*,
+    crate::{Error, Noting},
     curios_abi::{WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_cert::{Alongside, Globals, certify_declarations},
+    curios_cert::{Alongside, Certifier, Globals, certify_declarations},
     curios_common::{Lineage, Plicity, Qualifier},
     curios_core::{Build, DEFAULT_BUDGET},
 };
@@ -438,14 +438,15 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
             None,
             Alongside::default(),
         );
-        let (declarations, certification) = accepted(rechecked).into_parts();
-        lender.certifier().read(|reader| {
+        let accepted = accepted(rechecked);
+        let places = curios_core::Places::of(accepted.as_declarations());
+        let noting = Noting::over(&lender);
+        Certifier::over(DEFAULT_BUDGET, &noting).read(|reader| {
             for _ in 0..opened {
                 reader.fresh(None);
             }
 
-            erase_through((reader, &lender), &declarations, &certification)
-                .expect("the unit erases")
+            erase_through((reader, &noting), &accepted.filed(&places)).expect("the unit erases")
         })
     };
     let first = erased(0);

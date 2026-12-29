@@ -24,7 +24,7 @@ use {
         elaborate_and_zonk_program, elaborate_and_zonk_unit,
     },
     curios_emit::into_wasm,
-    curios_erase::{ErasedBaseline, Erasures, erase_program, erase_unit},
+    curios_erase::{ErasedBaseline, Erasures, certified_units, erase_program, erase_unit},
     curios_explicate::explicate_module,
     curios_lower::{
         Broken, LoweredEntry, PreparedText, UnitSource, into_core_entry, into_core_unit,
@@ -1197,7 +1197,7 @@ pub fn listened<'s, 'w: 's>(context: &mut Context<'s>, walked: Option<OnWalk<'w>
 /// What erasing an entered program came to: the module it links to, or what erasing it refused it for.
 type Erasure = Result<curios_anf::Module, CompileError>;
 
-/// A program entered: the unit its declarations are, and the term it closes with, elaborated, accepted by the certifier and erased through the certifier that accepted it ([`Entered::erased`]): what the back half needs of the entry.
+/// A program entered: the unit its declarations are, and the term it closes with, elaborated, accepted by the certifier and erased through the environment that accepted it ([`Entered::erased`]): what the back half needs of the entry.
 ///
 /// **A program's declarations are a unit, and its final term is compiled over it.** The declarations are kept between compilations as any unit's are — handed back by a cache where nothing they were compiled from moved, compiled over a baseline where something did — and the term is elaborated, judged and erased on every compile: it is no declaration, and has no name to be kept under.
 struct Entered {
@@ -1614,9 +1614,9 @@ pub enum Erases<'a> {
     Handed(&'a Arc<ForeignFunction>),
 }
 
-/// The term `entry` closes the program with, over `scope`, the units before it and the unit of the program's declarations last, zonked and judged by the certifier; and, as `erases` states, erased and linked through the certifier that judged it, every refusal placed by `placing` over `predecessors`, the units before the text it came from.
+/// The term `entry` closes the program with, over `scope`, the units before it and the unit of the program's declarations last, zonked and judged by the certifier; and, as `erases` states, erased and linked through the environment it was judged in, every refusal placed by `placing` over `predecessors`, the units before the text it came from.
 ///
-/// **One walk.** The certifier that judged the term is the one erasure reads it through, as a unit's is (`compile_lowered`): its environment borrows the scope built here, so it cannot leave this call, and what it erased can. The linked program's termination flags are marked here, from the record of every unit it was erased from, and nowhere else: erasure marks nothing, and nothing reads a flag before the back half compiles what this returns. See `curios_anf::Function::total`.
+/// **One walk.** Erasure reads the term through the environment the certifier judged it in, as it reads a unit (`compile_lowered`): that environment borrows the scope built here, so it cannot leave this call, and what was erased can. The linked program's termination flags are marked here, by every unit it was erased from, and nowhere else: erasure marks nothing, and nothing reads a flag before the back half compiles what this returns. See `curios_anf::Function::total`.
 pub fn judged(
     judging: &Judging,
     (scope, predecessors): (Predecessors<'_>, Predecessors<'_>),
@@ -1655,16 +1655,12 @@ pub fn judged(
 
     // The program's final term erased and linked with what it reaches of the units in scope, the unit of its own declarations the last of them: the module handed back holds that and no declaration the program does not reach.
     let erase = |handed: Option<&Arc<ForeignFunction>>| {
-        let (cores, places, certifications, forms) = (
-            scope.cores(),
-            scope.places(),
-            scope.certifications(),
-            scope.erased(),
-        );
+        let (filed, forms) = (scope.filed(), scope.erased());
+        let places = Places::of(&program.as_program().declarations);
         let mut linked = erase_program(
-            &lender,
-            Erasures::of(&cores, &places, &certifications, &forms),
-            &program,
+            (&lender, judging.budget),
+            Erasures::of(&certified_units(&filed), &forms),
+            (&program.filed(&places), &program.closed()),
             handed,
             *syntax,
         )
@@ -1688,8 +1684,8 @@ pub fn judged(
                 ),
             }
         })?;
-        for unit in scope.units() {
-            linked.mark_total(unit.certification());
+        for unit in &filed {
+            linked.mark_total(unit);
         }
 
         Ok(linked.into_module())
@@ -1883,7 +1879,6 @@ pub fn compile_lowered(
         mut refused,
     }: Telling<'_>,
 ) -> Result<(Unit, Option<Closed>), CompileError> {
-    let cores = predecessors.cores();
     let (tail, mut elaborated) = match closing {
         Some(Closing { tail, elaborated }) => (Some(tail), Some(elaborated)),
         None => (None, None),
@@ -2020,24 +2015,28 @@ pub fn compile_lowered(
         return Err(refuse(&lowered, &observed, refusal));
     }
 
-    let revision = match (over, &revised, recompiled) {
+    let (placed, revision) = match (over, &revised, recompiled) {
         (
             Some(over),
             Some((_, dropped)),
             Some(Recompiled {
                 places, readers, ..
             }),
-        ) => Some(Revision {
-            over,
-            // Where the module holds each name: its baseline's with what elaboration changed placed again, or made now where its items were put in order anew.
-            places: places.unwrap_or_else(|| Places::of(&core)),
-            readers,
-            dropped,
-        }),
-        _ => None,
-    };
+        ) => {
+            let revision = Revision {
+                over,
+                readers,
+                dropped,
+            };
 
-    // The unit is erased through the certifier that accepted it. Over a baseline the certifier is told nothing of what was kept: it is handed the baseline whole and decides which of its verdicts stand, so its record covers every declaration of the new text and none it dropped.
+            (places, Some(revision))
+        }
+        _ => (None, None),
+    };
+    // Where the module holds each name: its baseline's with what elaboration changed placed again, or made now where it was compiled whole or its items were put in order anew.
+    let places = placed.unwrap_or_else(|| Places::of(&core));
+
+    // The unit is erased through the environment that certified it. Over a baseline the certifier is told nothing of what was kept: it is handed the baseline whole and decides which of its verdicts stand, so its record covers every declaration of the new text and none it dropped.
     let globals = match &revision {
         Some(revision) => globals_after(predecessors, revision.over.moved),
         None => globals(predecessors),
@@ -2063,7 +2062,7 @@ pub fn compile_lowered(
                 &globals,
                 revision
                     .as_ref()
-                    .map(|revision| revision.over.certified(&revision.places)),
+                    .map(|revision| revision.over.certified(&places)),
                 Alongside {
                     records: &records,
                     ..alongside
@@ -2089,30 +2088,32 @@ pub fn compile_lowered(
         }
     };
 
-    let places = predecessors.places();
-    let certifications = predecessors.certifications();
-    let erased = predecessors.erased();
-    let scope = Erasures::of(&cores, &places, &certifications, &erased).fixed(&fixed);
+    let (filed, erased) = (predecessors.filed(), predecessors.erased());
+    let scoped = certified_units(&filed);
+    let scope = Erasures::of(&scoped, &erased).fixed(&fixed);
     // Over a baseline, erasure decides what it keeps by its own record: an erased form stands where its declaration is the baseline's and everything its erasure read digests as it did.
-    let baseline = revision.as_ref().map(
-        |Revision {
-             over,
-             places,
-             dropped,
-             ..
-         }| ErasedBaseline {
-            core: over.baseline.core(),
-            places: over.baseline.places(),
-            certification: over.baseline.certification(),
-            erased: over.baseline.erased(),
-            dropped,
-            moved: over.moved,
-            now: places,
-            recorded: core.certification(),
-            candidates: over.candidates,
-        },
+    let earlier = revision
+        .as_ref()
+        .map(|Revision { over, .. }| over.baseline.filed());
+    let baseline =
+        revision
+            .as_ref()
+            .zip(earlier.as_ref())
+            .map(|(Revision { over, dropped, .. }, earlier)| ErasedBaseline {
+                certified: earlier,
+                erased: over.baseline.erased(),
+                dropped,
+                moved: over.moved,
+                candidates: over.candidates,
+            });
+    let erased = erase_unit(
+        (&lender, judging.budget),
+        scope,
+        &core.filed(&places),
+        baseline,
+        *syntax,
     );
-    let anf = erase_unit(&lender, scope, &core, baseline, *syntax).map_err(|error| {
+    let anf = erased.map_err(|error| {
         let refusal = erasure_refusal(
             &error,
             core.as_declarations(),
@@ -2129,12 +2130,10 @@ pub fn compile_lowered(
         refuse(&lowered, &erasing, refusal)
     })?;
 
-    let unit = Unit::new(lowered, core, anf, traces, &observed);
+    let unit = Unit::new(lowered, core, anf, traces, &observed).placing(places);
     Ok((
         match revision {
-            Some(Revision {
-                places, readers, ..
-            }) => unit.reading(readers).placing(places),
+            Some(Revision { readers, .. }) => unit.reading(readers),
             None => unit,
         },
         entry.map(|entry| Closed {
@@ -2144,10 +2143,9 @@ pub fn compile_lowered(
     ))
 }
 
-/// What a unit compiled over a baseline is judged and erased over, past its elaboration: the baseline, and what the walk made of it — where the unit's module holds each name and who asked what of its traces — with the names its lowering dropped.
+/// What a unit compiled over a baseline is judged and erased over, past its elaboration: the baseline, and who asked what of the unit's traces, with the names its lowering dropped.
 struct Revision<'a> {
     over: Over<'a>,
-    places: Places,
     readers: Readers,
     dropped: &'a BTreeSet<Global>,
 }

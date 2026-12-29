@@ -7,12 +7,12 @@ use {
         CompileError, DumpScope, Erases, Judging, Made, Placing, Progress, Stage,
         certifier_refusal, erasure_reported, globals, judged,
     },
-    curios_cert::{Alongside, Lender, Rechecked, Refusal, certify_declarations},
+    curios_cert::{Alongside, Environment, Rechecked, Refusal, certify_declarations},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span},
     curios_core::{
-        Anchor, Anchored, Build, Declarations, Entrypoint, Global, Intrinsic, Program, Term,
+        Anchor, Anchored, Build, Declarations, Entrypoint, Global, Intrinsic, Places, Program, Term,
     },
-    curios_erase::{Erasures, erase_unit},
+    curios_erase::{Erasures, certified_units, erase_unit},
     curios_surface::{
         Anchors, Compiled, CoreFile, CoreItem, FormScope, ReadError, SyntaxRegistry, to_core_at,
     },
@@ -225,15 +225,21 @@ pub fn compile_read(
         Alongside::default(),
     );
 
-    read.made(rechecked, &lender, predecessors, mounts, syntax)
+    read.made(
+        rechecked,
+        (&lender, judging.budget),
+        predecessors,
+        mounts,
+        syntax,
+    )
 }
 
 impl Read {
-    /// The unit this reading makes of the certifier's verdict on its module, `rechecked`, the walk that reached it leaving `lender`: unmade where the walk refused any of it, and otherwise the module the certifier stated, erased through that environment over `predecessors`, claiming `mounts`.
+    /// The unit this reading makes of the certifier's verdict on its module, `rechecked`, the walk that reached it leaving `environment`, read on the budget beside it: unmade where the walk refused any of it, and otherwise the module the certifier stated, erased through that environment over `predecessors`, claiming `mounts`.
     pub(crate) fn made(
         &self,
         rechecked: Rechecked<Declarations>,
-        lender: &Lender<'_>,
+        environment: (&dyn Environment, u64),
         predecessors: Predecessors<'_>,
         mounts: Vec<Mount>,
         syntax: &SyntaxRegistry,
@@ -249,15 +255,13 @@ impl Read {
             }
         };
 
-        let cores = predecessors.cores();
-        let scope_places = predecessors.places();
-        let certifications = predecessors.certifications();
-        let erased = predecessors.erased();
-        let fixed = predecessors.fixed();
-        let scope = Erasures::of(&cores, &scope_places, &certifications, &erased).fixed(&fixed);
-        let anf = erase_unit(lender, scope, &core, None, *syntax)
+        let (filed, erased) = (predecessors.filed(), predecessors.erased());
+        let (scoped, fixed) = (certified_units(&filed), predecessors.fixed());
+        let scope = Erasures::of(&scoped, &erased).fixed(&fixed);
+        let places = Places::of(core.as_declarations());
+        let anf = erase_unit(environment, scope, &core.filed(&places), None, *syntax)
             .map_err(|error| Unmade::Erased(Box::new(error)))?;
 
-        Ok(Unit::read(mounts, core, anf, self.anchors.clone()))
+        Ok(Unit::read(mounts, core, anf, self.anchors.clone()).placing(places))
     }
 }

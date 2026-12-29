@@ -1,10 +1,10 @@
 //! A reader of certified terms: the certifier's own judgments, for a walk that reads a term this certifier accepted — erasure — and decides nothing of it.
 //!
-//! **Every entry is a judgment the certifier already makes.** Reduction to a head, as a judgment that takes a value apart reads it ([`Reader::head`]), a term's type ([`infer`]), which half a value of a type is in ([`erased_half`]), an arm entered as its check entered it ([`Reader::arm`]), the binders, the frame bracket, the lookups, the budget and what was read. No entry adds a rule, so a reader reads a type by the reduction that accepted the term, in the environment the walk that certified it built.
+//! **Every entry is a judgment the certifier already makes.** Reduction to a head, as a judgment that takes a value apart reads it ([`Reader::head`]), a term's type ([`infer`]), which half a value of a type is in ([`erased_half`]), an arm entered as its check entered it ([`Reader::arm`]), the binders, the frame bracket, the lookups and the budget. No entry adds a rule, so a reader reads a type by the reduction that accepted the term, in the environment the walk that certified it built.
 //!
 //! **One entry asks what no judgment does, and decides nothing by it**: whether the facts of the arms a reader stands in contradict ([`Reader::contradicts`]). The certifier types a term where it stands and a reader asks the sort of that type there, which in an arm no run enters may be none.
 //!
-//! **A reader records nothing of the walk that certified.** Inside [`Certifier::read`] no call is recorded, so what a group's descent is read off stays the certification's own. What its lookups and reductions read is noted by the environment, as any judgment's is ([`Lender::take_reads`](crate::Lender::take_reads)).
+//! **A reader records nothing of the walk that certified.** Inside [`Certifier::read`] no call is recorded, so what a group's descent is read off stays the certification's own. What its lookups and reductions read is asked of the environment, as any judgment's is, and is whoever lends it's to note.
 
 #[cfg(test)]
 mod tests;

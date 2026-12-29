@@ -3,7 +3,9 @@
 use {
     super::*,
     crate::test_support::*,
-    curios_cert::{Alongside, Refusal, certify_declarations, convert, infer, test_support::*},
+    curios_cert::{
+        Alongside, Certifier, Refusal, certify_declarations, convert, infer, test_support::*,
+    },
     curios_core::{
         Build, DEFAULT_BUDGET, Declarations, Entry, Exhaustion, Free, FuncType, Global, Intrinsic,
         Item, Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
@@ -243,7 +245,7 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
                 "{:?}",
                 rechecked.refusals()
             );
-            let mut certifier = lender.certifier();
+            let mut certifier = Certifier::over(DEFAULT_BUDGET, &lender);
 
             for definition in root.core().items.iter().flat_map(Item::definitions) {
                 let Subterm::FuncType(FuncType { telescope }) = &*definition.type_ else {
@@ -367,7 +369,7 @@ fn two_applications_of_an_operation_are_one_only_where_a_proof_sets_them_apart()
             "{:?}",
             rechecked.refusals()
         );
-        let mut certifier = lender.certifier();
+        let mut certifier = Certifier::over(DEFAULT_BUDGET, &lender);
         let opened = |telescope: &Telescope<Term>, operands: &[Term]| {
             telescope.open(&operands.iter().collect::<Vec<_>>())
         };

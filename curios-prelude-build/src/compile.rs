@@ -1,4 +1,4 @@
-//! The fixed prelude's build: `/sys` and `/std` lowered, elaborated, certified and erased through the certifier that certified them, each imaged as the certified unit the compiler restores.
+//! The fixed prelude's build: `/sys` and `/std` lowered, elaborated, certified and erased through the environment that certified them, each imaged as the certified unit the compiler restores.
 //!
 //! Two programs run it. This crate's own makes the images the compiler embeds; the bench's `prelude_build_measurements` runs the same work under a recorder for whoever asks, into a directory of its own.
 
@@ -7,12 +7,12 @@ use {
     curios_cert::{Accepted, Globals, Rechecked, certify_declarations},
     curios_common::{Qualifier, Report, Source, digest},
     curios_core::{
-        Build, DEFAULT_BUDGET, Declarations, Global, Item, Order, Sharing, method_labels,
+        Build, DEFAULT_BUDGET, Declarations, Global, Item, Order, Places, Sharing, method_labels,
         validate_stored_identities,
     },
     curios_document::Documentation,
     curios_elab::{Context, Established, Reading, elaborate_and_zonk_unit},
-    curios_erase::{ErasedUnit, Erasures, erase_unit},
+    curios_erase::{ErasedUnit, Erasures, certified_units, erase_unit},
     curios_lower::{PreparedText, prepare_prelude},
     curios_surface::{Anchors, Lowered, RootSource, RootSyntax, SYNTAX, Spelling},
     curios_unit::{
@@ -229,7 +229,7 @@ fn unit(
     Unit::new(prepared, accepted, anf, traces, &observed)
 }
 
-/// The certifier's walk over one root's module as it is imaged, against the roots before it with the records their walks left, and the root erased through the certifier that walked it: the module as the certifier stated it with the record of its definitions, and its items' erased forms, or a panic at the first refusal, since a prelude the certifier does not accept or erasure cannot erase is no prelude.
+/// The certifier's walk over one root's module as it is imaged, against the roots before it with the records their walks left, and the root erased through the environment that walk left: the module as the certifier stated it with the record of its definitions, and its items' erased forms, or a panic at the first refusal, since a prelude the certifier does not accept or erasure cannot erase is no prelude.
 ///
 /// The module judged is the hash-consed one the image holds, and certified before it is imaged as a cabinet's unit is: what a compilation restores is these bytes.
 fn certified(
@@ -288,23 +288,18 @@ fn certified(
         .iter()
         .map(|unit| unit.core())
         .collect::<Vec<_>>();
-    let places = predecessors
+    let filed = predecessors
         .iter()
-        .map(|unit| unit.places())
-        .collect::<Vec<_>>();
-    let certifications = predecessors
-        .iter()
-        .map(|unit| unit.certification())
+        .map(|unit| unit.filed())
         .collect::<Vec<_>>();
     let erased = predecessors
         .iter()
         .map(|unit| unit.erased())
         .collect::<Vec<_>>();
     let anf = erase_unit(
-        &lender,
-        Erasures::of(&cores, &places, &certifications, &erased)
-            .fixed(&vec![true; predecessors.len()]),
-        &stated,
+        (&lender, DEFAULT_BUDGET),
+        Erasures::of(&certified_units(&filed), &erased).fixed(&vec![true; predecessors.len()]),
+        &stated.filed(&Places::of(stated.as_declarations())),
         None,
         SYNTAX,
     )

@@ -5,9 +5,9 @@ use {
     curios_archive::Bytes,
     curios_cert::Rechecked,
     curios_common::{Blob, Digest, Report, RootKind, test_support::*},
-    curios_core::{DEFAULT_BUDGET, Declarations, Enter, Item, Nominal, Term, Variance},
+    curios_core::{DEFAULT_BUDGET, Declarations, Enter, Item, Nominal, Places, Term, Variance},
     curios_elab::DEMAND_VOID,
-    curios_erase::{Erasures, erase_program},
+    curios_erase::{Erasures, certified_units, erase_program},
     curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_profile::{Recorded, test_support::Capture, trace},
@@ -174,15 +174,14 @@ pub fn erase_to_anf(source: &str) -> curios_anf::Module {
                 rechecked.refusals()
             );
         };
+        let places = Places::of(&program.as_program().declarations);
         erase_program(
-            &lender,
+            (&lender, DEFAULT_BUDGET),
             Erasures::of(
-                &predecessors.cores(),
-                &predecessors.places(),
-                &predecessors.certifications(),
+                &certified_units(&predecessors.filed()),
                 &predecessors.erased(),
             ),
-            &program,
+            (&program.filed(&places), &program.closed()),
             None,
             SYNTAX,
         )

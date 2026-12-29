@@ -13,9 +13,9 @@ mod by;
 pub use by::{AskedBy, Parts};
 
 use {
-    crate::ErasedUnit,
+    crate::{CertifiedUnit, ErasedUnit},
     curios_common::{Blob, Digest, Facet, Records, Sorted},
-    std::{collections::BTreeSet, rc::Rc},
+    std::{cell::RefCell, collections::BTreeSet, mem, rc::Rc},
 };
 
 /// A part of a declaration that erasing an item read.
@@ -73,7 +73,7 @@ pub type Read = Option<Option<[u8; 32]>>;
 pub struct Made {
     /// The identity of the item erased ([`curios_core::ItemRun::identity`]).
     pub input: Digest,
-    /// Whether judging the item had withdrawn a refused arm, by which its erasure asked its arms ([`curios_core::Certification::withdrew`]).
+    /// Whether judging the item had withdrawn a refused arm, by which its erasure asked its arms ([`CertifiedUnit::withdrew`]).
     pub withdrew: bool,
     /// What each read read, in the record's order.
     pub reads: Vec<Read>,
@@ -194,14 +194,55 @@ impl Records for AskedItems {
     }
 }
 
-/// The digest of `part` of `name`, a declaration of `unit`, which is a module with where it holds each name and the record its certification filed: a signature or a body, by the certifier's own digest ([`curios_cert::part_digest`]). `Ok(None)` where the unit declares no such part, a binding and forms whole being read off its erased forms instead.
+/// The environment erasure's reader reads the declarations around an item in, each question noted as the part it reads.
+///
+/// **The note is made where the question is answered**, so what erasing an item read of a declaration is what its reader was answered of one, a miss included. The reader keeps an answer for as long as one budget lasts and asks again on the next ([`curios_cert::Reader::restore_budget`]), so what is taken after an item's reading is what that reading asked.
+pub struct Noting<'e> {
+    environment: &'e dyn curios_cert::Environment,
+    asked: RefCell<Asked>,
+}
+
+impl<'e> Noting<'e> {
+    /// `environment`, asked nothing yet.
+    pub fn over(environment: &'e dyn curios_cert::Environment) -> Self {
+        Self {
+            environment,
+            asked: RefCell::new(Asked::default()),
+        }
+    }
+
+    /// What was asked since it was last taken.
+    pub fn take(&self) -> Asked {
+        mem::take(&mut self.asked.borrow_mut())
+    }
+}
+
+impl curios_cert::Environment for Noting<'_> {
+    fn signature(&self, name: &curios_core::Global) -> Option<curios_cert::Signature<'_>> {
+        self.asked.borrow_mut().note(*name, Part::Signature);
+
+        self.environment.signature(name)
+    }
+
+    fn body(&self, name: &curios_core::Global) -> Option<curios_cert::Body<'_>> {
+        self.asked.borrow_mut().note(*name, Part::Body);
+
+        self.environment.body(name)
+    }
+
+    fn believed(&self, name: &curios_core::Global) -> bool {
+        self.environment.believed(name)
+    }
+}
+
+/// The digest of `part` of `name`, a declaration of `unit`: a signature or a body, by the certifier's own digest. `Ok(None)` where the unit declares no such part, a binding and forms whole being read off its erased forms instead.
 pub fn declared_digest(
-    unit: curios_cert::Filed<'_>,
+    unit: &dyn CertifiedUnit,
     (name, part): (curios_core::Global, Part),
 ) -> Result<Option<String>, String> {
     match part {
-        Part::Signature => curios_cert::part_digest(unit, &name, false),
-        Part::Body => curios_cert::part_digest(unit, &name, true),
+        Part::Signature => unit.signature_digest(&name),
+        Part::Body => unit.body_digest(&name),
         Part::Binding | Part::Forms => Ok(None),
     }
 }

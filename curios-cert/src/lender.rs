@@ -6,12 +6,12 @@
 //!
 //! # The note is made of the answer
 //!
-//! What one judgment read of other items is filed in each definition's record as [`Reads`], and is what decides whether the verdict stands over an edit. A judgment reads another item through the lender alone, and the lender notes each question where it answers it, so nothing is read that is not noted, a miss included. What a judgment remembers of an answer it asks for again in the next ([`Certifier::restore_budget`]), and every memo lives one judgment, so what is noted from one [`Lender::take_reads`] to the next is what the judgment between them read.
+//! What one judgment read of other items is filed in each definition's record as [`Reads`], and is what decides whether the verdict stands over an edit. A judgment reads another item through the environment alone, and the one it is handed notes each question where it answers it ([`Noted`]), one to a judgment, so nothing is read that is not noted, a miss included, and nothing noted is another judgment's.
 //!
 //! **Of other items, so not of itself.** What the item being judged reads of a name it declares — a recursive call's summary, its own family's entry — it reads of itself and asks of nobody (`certifier::top_level`): the item is judged again whenever it changes, and a record that read its own verdict would digest itself.
 
 use {
-    super::{Body, Certifier, Declared, Environment, Filed, Globals, Held, Signature, held},
+    super::{Body, Declared, Environment, Filed, Globals, Held, Signature, held},
     curios_core::{
         Concluded, Declarations, Global, HeldReads, Item, Places, Polarity, Reads, Variance,
     },
@@ -58,8 +58,6 @@ impl<'s> Unvisited<'s> {
 
 /// The environment one walk lends. See the module documentation.
 pub struct Lender<'s> {
-    /// What each judgment over this environment may spend.
-    budget: u64,
     /// The module the walk judges, as it was handed.
     module: &'s Declarations,
     /// Where the module holds each name, over no baseline: asked for by a verdict taken, and by nothing else.
@@ -74,20 +72,16 @@ pub struct Lender<'s> {
     settled: HashMap<Global, Declared>,
     /// The records the walk took a verdict from, by the name each is of: a name stands as the module it was handed holds it, which is as the certifier stated it, a record being filed by the item as stated.
     taken: HashMap<Global, HeldReads>,
-    /// What was asked since it was last taken.
-    reads: RefCell<Reads>,
 }
 
 impl<'s> Lender<'s> {
     /// What a walk of `module` over `scope`, and over `baseline` where there is one, lends before it has settled anything.
     pub(crate) fn over(
-        budget: u64,
         module: &'s Declarations,
         scope: &'s Globals<'s>,
         baseline: Option<(Filed<'s>, Unvisited<'s>)>,
     ) -> Self {
         Self {
-            budget,
             module,
             places: OnceCell::new(),
             scope,
@@ -95,18 +89,7 @@ impl<'s> Lender<'s> {
             adopted: HashSet::new(),
             settled: HashMap::new(),
             taken: HashMap::new(),
-            reads: RefCell::new(Reads::default()),
         }
-    }
-
-    /// A certifier of terms over what this environment holds: what reads a module once its walk is over, as erasure does ([`Certifier::read`]).
-    pub fn certifier(&self) -> Certifier<'_> {
-        Certifier::over(self.budget, self)
-    }
-
-    /// What has been read since the last take, leaving nothing behind for the next judgment.
-    pub fn take_reads(&self) -> Reads {
-        self.reads.take()
     }
 
     /// Stand at `place` in the module being judged: every declaration the walk does not visit stored before it is read from here on.
@@ -174,8 +157,19 @@ impl<'s> Lender<'s> {
             .map(|(baseline, _)| *baseline)
     }
 
-    /// The signature of `name` as this environment holds it, asked by no judgment and noted as no read.
-    pub(crate) fn held_signature(&self, name: &Global) -> Option<Signature<'_>> {
+    /// The polarity and the variance vector filed for the registry entry `name`, for a record: `None` where either was refused, and for what is no former.
+    pub(crate) fn vectors(&self, name: &Global) -> Option<(Vec<Polarity>, Vec<Variance>)> {
+        let signature = self.signature(name)?;
+
+        Some((
+            signature.polarities?.to_vec(),
+            signature.variances?.to_vec(),
+        ))
+    }
+}
+
+impl Environment for Lender<'_> {
+    fn signature(&self, name: &Global) -> Option<Signature<'_>> {
         if let Some(settled) = self.settled.get(name) {
             return Some(settled.signature());
         }
@@ -205,8 +199,7 @@ impl<'s> Lender<'s> {
         }
     }
 
-    /// What `name` unfolds to as this environment holds it, asked by no judgment and noted as no read.
-    pub(crate) fn held_body(&self, name: &Global) -> Option<Body<'_>> {
+    fn body(&self, name: &Global) -> Option<Body<'_>> {
         if let Some(settled) = self.settled.get(name) {
             return Some(settled.body());
         }
@@ -220,32 +213,47 @@ impl<'s> Lender<'s> {
         }
     }
 
-    /// The polarity and the variance vector filed for the registry entry `name`, for a record: `None` where either was refused, and for what is no former.
-    pub(crate) fn vectors(&self, name: &Global) -> Option<(Vec<Polarity>, Vec<Variance>)> {
-        let signature = self.held_signature(name)?;
+    fn believed(&self, name: &Global) -> bool {
+        self.scope.in_scope(name)
+    }
+}
 
-        Some((
-            signature.polarities?.to_vec(),
-            signature.variances?.to_vec(),
-        ))
+/// An environment as one judgment is lent it, each question noted where it is answered: what the judgment read of other items.
+pub struct Noted<'e> {
+    environment: &'e dyn Environment,
+    reads: RefCell<Reads>,
+}
+
+impl<'e> Noted<'e> {
+    /// `environment`, asked nothing yet.
+    pub fn over(environment: &'e dyn Environment) -> Self {
+        Self {
+            environment,
+            reads: RefCell::new(Reads::default()),
+        }
+    }
+
+    /// What the judgment read, once it is over.
+    pub fn into_reads(self) -> Reads {
+        self.reads.into_inner()
     }
 }
 
 /// Noted under the cell a shared borrow needs: the judgment holds the environment for as long as it reads, and nothing reads the notes until it is over.
-impl Environment for Lender<'_> {
+impl Environment for Noted<'_> {
     fn signature(&self, name: &Global) -> Option<Signature<'_>> {
         self.reads.borrow_mut().signatures.insert(*name);
 
-        self.held_signature(name)
+        self.environment.signature(name)
     }
 
     fn body(&self, name: &Global) -> Option<Body<'_>> {
         self.reads.borrow_mut().bodies.insert(*name);
 
-        self.held_body(name)
+        self.environment.body(name)
     }
 
     fn believed(&self, name: &Global) -> bool {
-        self.scope.in_scope(name)
+        self.environment.believed(name)
     }
 }

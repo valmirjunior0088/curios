@@ -3,7 +3,8 @@
 use {
     crate::eraser::test_support::*,
     crate::test_support::*,
-    curios_cert::{Alongside, Globals, certify_declarations},
+    crate::*,
+    curios_cert::{Alongside, Certifier, Globals, certify_declarations},
     curios_common::{Plicity, grown},
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
@@ -45,10 +46,11 @@ fn chain_cost(
             None,
             Alongside::default(),
         );
-        let (declarations, certification) = accepted(rechecked).into_parts();
-        lender.certifier().read(|reader| {
-            erase_through((reader, &lender), &declarations, &certification)
-                .expect("the unit erases");
+        let accepted = accepted(rechecked);
+        let places = curios_core::Places::of(accepted.as_declarations());
+        let noting = Noting::over(&lender);
+        Certifier::over(DEFAULT_BUDGET, &noting).read(|reader| {
+            erase_through((reader, &noting), &accepted.filed(&places)).expect("the unit erases");
 
             reader.consumed().units()
         })
@@ -221,7 +223,7 @@ fn an_erasure_out_of_budget_is_refused_in_erasures_words() {
         Alongside::default(),
     );
     let sum = curios_core::Term::intrinsic(curios_core::Intrinsic::nat_add(nat_lit(2), nat_lit(3)));
-    let error = lender.certifier().read(|reader| {
+    let error = Certifier::over(DEFAULT_BUDGET, &lender).read(|reader| {
         // The whole budget spent, as a reading that ran out of it leaves it.
         reader.restore_budget();
         reader

@@ -2,7 +2,8 @@
 
 use {
     crate::Unit,
-    curios_core::{Certification, Declarations, Lexicon, Places},
+    curios_cert::Filed,
+    curios_core::{Declarations, Lexicon},
     curios_elab::Preceding,
     curios_erase::ErasedUnit,
     curios_lower::PreparedText,
@@ -53,14 +54,9 @@ impl<'a> Predecessors<'a> {
         self.units.iter().map(|unit| unit.lexicon()).collect()
     }
 
-    /// The record each predecessor's certification filed, beside [`Predecessors::cores`]: what `curios-erase`'s `Erasures` digests a part read of a unit under.
-    pub fn certifications(&self) -> Vec<&'a Certification> {
-        self.units.iter().map(|unit| unit.certification()).collect()
-    }
-
-    /// Where each predecessor holds each name, beside [`Predecessors::cores`]: for `curios-erase`'s `Erasures`, which reads a definition's kind off the item that declares it.
-    pub fn places(&self) -> Vec<&'a Places> {
-        self.units.iter().map(|unit| unit.places()).collect()
+    /// Each predecessor as its walk filed it ([`Unit::filed`]): what `curios-erase`'s `Erasures` asks what a part read of a unit digests to.
+    pub fn filed(&self) -> Vec<Filed<'a>> {
+        self.units.iter().map(|unit| unit.filed()).collect()
     }
 
     /// Where the declarations of each predecessor lie in its text, in dependency order: what a report placed in one of them is resolved against, after the anchors of the unit it is about.
@@ -73,7 +69,7 @@ impl<'a> Predecessors<'a> {
         self.units.iter().map(|unit| unit.fixed()).collect()
     }
 
-    /// The erased forms of each predecessor's items, for `curios-erase`'s `Erasures`: one per unit, beside [`Predecessors::cores`], which they were erased from.
+    /// The erased forms of each predecessor's items, for `curios-erase`'s `Erasures`: one per unit, beside [`Predecessors::filed`], which they were erased from.
     pub fn erased(&self) -> Vec<&'a ErasedUnit> {
         self.units.iter().map(|unit| unit.erased()).collect()
     }

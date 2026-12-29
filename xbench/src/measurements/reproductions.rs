@@ -169,14 +169,7 @@ pub fn std_part_digest_census() {
         let held = compiled_whole(&Judging::default(), Predecessors::over(&roots), &unit)
             .expect("the library compiles");
         let stored = restored(&held);
-        let digests = |unit: &Unit| {
-            part_digests(
-                unit.core(),
-                unit.places(),
-                unit.certification(),
-                unit.erased(),
-            )
-        };
+        let digests = |unit: &Unit| part_digests(&unit.filed(), unit.erased());
         let (now, then) = (digests(&held), digests(&stored));
 
         let differing = now

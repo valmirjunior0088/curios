@@ -19,7 +19,7 @@ pub use baseline::{Filed, complete, part_digest};
 
 mod lender;
 pub use lender::Lender;
-use lender::Unvisited;
+use lender::{Noted, Unvisited};
 
 mod recheck;
 pub use recheck::{

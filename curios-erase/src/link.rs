@@ -10,8 +10,8 @@
 
 use {
     crate::{
-        AtSorts, Environment, ErasedItem, ErasedProgram, ErasedUnit, Erasures, Export, Origin,
-        Sorts,
+        AtSorts, CertifiedUnit, Environment, ErasedItem, ErasedProgram, ErasedUnit, Erasures,
+        Export, Origin, Sorts,
     },
     curios_tracing::{profile, sample},
     std::{
@@ -354,22 +354,15 @@ fn places<'n>(
         .collect()
 }
 
-/// Mark total in `module` each function `evaluating` holds whose item's every declared definition `certification` classifies `Total`. A group's members are judged as one, so a function of the group's item is marked only where all of them are total; a name the record does not classify, another unit's, leaves its function as it was, for that unit's record to mark.
+/// Mark total in `module` each function `evaluating` holds whose item's every declared definition `unit` holds to be total. A group's members are judged as one, so a function of the group's item is marked only where all of them are total; a name of another unit leaves its function as it was, for that unit to mark.
 pub fn mark_evaluations_total(
     module: &mut curios_anf::Module,
     evaluating: &BTreeMap<curios_anf::FunctionId, Rc<[curios_core::Global]>>,
-    certification: &curios_core::Certification,
+    unit: &dyn CertifiedUnit,
 ) {
     let total = evaluating
         .iter()
-        .filter(|(_, names)| {
-            !names.is_empty()
-                && names.iter().all(|name| {
-                    certification
-                        .totality(name)
-                        .is_some_and(|totality| totality.is_total())
-                })
-        })
+        .filter(|(_, names)| !names.is_empty() && names.iter().all(|name| unit.is_total(name)))
         .map(|(function, _)| *function)
         .collect::<Vec<_>>();
     for id in total {

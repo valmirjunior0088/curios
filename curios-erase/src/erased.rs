@@ -6,7 +6,7 @@
 //!
 //! **A unit holds its items' erased forms and no arena**, which is what lets a unit compiled over a baseline erase the items it redoes and take every other's as it stands, and what leaves nothing for two units to be ordered by.
 //!
-//! **A unit keeps what erasing each item read.** An item's erased form is a function of its certified declaration and of what its erasure reads of the declarations around it: their signatures and bodies through the certifier that certified the unit, and how each name it uses is bound in the erased form of the item that declares it. Each is noted as the item is erased, and the unit keeps each item's record as its baseline half ([`AskedItems`]): a unit erased over this one keeps an erased form where everything its erasure read digests as it did, and nothing compiled after the unit reads the records.
+//! **A unit keeps what erasing each item read.** An item's erased form is a function of its certified declaration and of what its erasure reads of the declarations around it: their signatures and bodies as the certifier reads them, and how each name it uses is bound in the erased form of the item that declares it. Each is noted as the item is erased, and the unit keeps each item's record as its baseline half ([`AskedItems`]): a unit erased over this one keeps an erased form where everything its erasure read digests as it did, and nothing compiled after the unit reads the records.
 //!
 //! **A scope is the units' own, borrowed.** Erasing an item reads another's erased form for one thing, how its name is bound — to nothing at run time, to a constant, to a value or to a function of some arity and interface — and reads it where the name is first used.
 
@@ -18,8 +18,8 @@ mod tests;
 
 use {
     crate::{
-        AskedBy, AskedItems, AtSorts, Environment, HeldAsked, Part, Sorts, declared_digest,
-        erased_digest,
+        AskedBy, AskedItems, AtSorts, CertifiedUnit, Environment, HeldAsked, Part, Sorts,
+        declared_digest, erased_digest,
     },
     curios_archive::{Bytes, Deferred},
     curios_common::{Blob, Digest, Ordered, Persistent, Recorded, digest},
@@ -624,14 +624,12 @@ impl Form {
     }
 }
 
-/// The units in scope, as what erasing another reads: the Core each was certified as, where it holds each name, the record its certification filed, and its items' erased forms.
+/// The units in scope, as what erasing another reads: each as the certifier accepted it, and its items' erased forms.
 ///
-/// The four describe the same units, in dependency order, and holding them in one value is the point: as several parameters nothing would say they correspond. The types the unit's erasure reads are the certifying certifier's, which holds these units mounted; what this adds is what the certifier does not hold — how each name is bound, read off its erased form, and the record a part read of a unit is digested under.
+/// The two describe the same units, in dependency order, and holding them in one value is the point: as two parameters nothing would say they correspond. The types the unit's erasure reads are the certifier's, in the environment it is lent; what this adds is what that environment does not hold — how each name is bound, read off its erased form, and what a part read of a unit digests to.
 #[derive(Clone, Copy, Default)]
 pub struct Erasures<'a> {
-    cores: &'a [&'a curios_core::Declarations],
-    places: &'a [&'a curios_core::Places],
-    certifications: &'a [&'a curios_core::Certification],
+    certified: &'a [&'a dyn CertifiedUnit],
     erased: &'a [&'a ErasedUnit],
     /// Which units are the compiler's own ([`Erasures::fixed`]): none where nothing says.
     fixed: Option<&'a [bool]>,
@@ -643,24 +641,16 @@ impl<'a> Erasures<'a> {
         Self::default()
     }
 
-    /// The units `cores` were certified as, `places` says where each holds its names, `certifications` are the records of and `erased` the erased forms of, in dependency order.
-    pub fn of(
-        cores: &'a [&'a curios_core::Declarations],
-        places: &'a [&'a curios_core::Places],
-        certifications: &'a [&'a curios_core::Certification],
-        erased: &'a [&'a ErasedUnit],
-    ) -> Self {
-        assert!(
-            cores.len() == places.len()
-                && cores.len() == certifications.len()
-                && cores.len() == erased.len(),
-            "a scope says of each unit its Core, its places, its record and its erased forms",
+    /// The units `certified`, and the erased forms of each, in dependency order.
+    pub fn of(certified: &'a [&'a dyn CertifiedUnit], erased: &'a [&'a ErasedUnit]) -> Self {
+        assert_eq!(
+            certified.len(),
+            erased.len(),
+            "a scope says of each unit what it was certified as and its erased forms",
         );
 
         Self {
-            cores,
-            places,
-            certifications,
+            certified,
             erased,
             fixed: None,
         }
@@ -669,7 +659,7 @@ impl<'a> Erasures<'a> {
     /// These units with `fixed` saying of each, in the same order, whether it is the compiler's own, of which no read is recorded: what `Established::fixed` says of elaboration's scope.
     pub fn fixed(self, fixed: &'a [bool]) -> Self {
         assert_eq!(
-            self.cores.len(),
+            self.erased.len(),
             fixed.len(),
             "what is fixed is said of each unit in scope",
         );
@@ -702,14 +692,7 @@ impl<'a> Erasures<'a> {
 
         match part {
             Part::Binding | Part::Forms => erased_digest(self.erased[unit], place, (name, part)),
-            Part::Signature | Part::Body => declared_digest(
-                curios_cert::Filed {
-                    declarations: self.cores[unit],
-                    places: self.places[unit],
-                    certification: self.certifications[unit],
-                },
-                (name, part),
-            ),
+            Part::Signature | Part::Body => declared_digest(self.certified[unit], (name, part)),
         }
     }
 

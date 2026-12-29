@@ -6,7 +6,8 @@
 
 use {
     crate::{
-        AskedRecord, ErasedOver, ErasedUnit, Made, Part, Read, declared_digest, erased_digest,
+        AskedRecord, CertifiedUnit, ErasedOver, ErasedUnit, Made, Part, Read, declared_digest,
+        erased_digest,
     },
     curios_common::{Digest, part_bytes},
     curios_tracing::profile,
@@ -31,21 +32,15 @@ impl ErasedOver<'_> {
 }
 
 impl ErasedUnit {
-    /// Complete the record of the erasure of each item `declarations` holds, where `places` holds each name and `certification` is the record its walk filed, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part of the unit that will not digest; what it read of another unit is as the unit recorded it (`recorded_read`).
+    /// Complete the record of the erasure of each item of `certified`, which erased to this unit, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part of the unit that will not digest; what it read of another unit is as the unit recorded it (`recorded_read`).
     pub fn complete(
         &self,
-        declarations: &curios_core::Declarations,
-        places: &curios_core::Places,
-        certification: &curios_core::Certification,
+        certified: &dyn CertifiedUnit,
         items: &HashMap<usize, Digest>,
         forms: &HashMap<usize, Digest>,
     ) {
         profile!("erasures::complete");
-        let unit = curios_cert::Filed {
-            declarations,
-            places,
-            certification,
-        };
+        let declarations = certified.declarations();
         // What each part read digests to, made once however many items read it.
         let mut digests = HashMap::<(curios_core::Global, Part), Option<Read>>::new();
         for place in declarations.items.places() {
@@ -67,29 +62,29 @@ impl ErasedUnit {
                     true => Some(None),
                     false => *digests
                         .entry(read)
-                        .or_insert_with(|| self.read_then(unit, read)),
+                        .or_insert_with(|| self.read_then(certified, read)),
                 })
                 .collect::<Option<Vec<_>>>();
             held.complete(reads.map(|reads| Made {
                 input: *identity,
-                withdrew: names.iter().any(|name| certification.withdrew(name)),
+                withdrew: names.iter().any(|name| certified.withdrew(name)),
                 reads,
                 forms: *form,
             }));
         }
     }
 
-    /// What an item read of `part` of `name`, as a completed record holds it ([`Read`]), off this unit, its module held where `places` says under `certification`, and what its erasure recorded of other units: `None` where it will not digest.
+    /// What an item read of `part` of `name`, as a completed record holds it ([`Read`]), off this unit, `certified` as the certifier accepted it, and what its erasure recorded of other units: `None` where it will not digest.
     fn read_then(
         &self,
-        unit: curios_cert::Filed<'_>,
+        certified: &dyn CertifiedUnit,
         (name, part): (curios_core::Global, Part),
     ) -> Option<Read> {
-        let digest = match (part, self.place(&name), unit.places.place(&name)) {
+        let digest = match (part, self.place(&name), certified.places().place(&name)) {
             (Part::Binding | Part::Forms, Some(place), _) => {
                 erased_digest(self, place, (name, part))
             }
-            (Part::Signature | Part::Body, _, Some(_)) => declared_digest(unit, (name, part)),
+            (Part::Signature | Part::Body, _, Some(_)) => declared_digest(certified, (name, part)),
             _ => return self.recorded_read(&name, part),
         };
 

@@ -142,6 +142,19 @@ pub struct Closed {
     pub withdrew: bool,
 }
 
+impl Closed {
+    /// The term, and the type it was judged at.
+    pub fn stated(&self) -> (&Term, &Term) {
+        let type_ = self
+            .entrypoint
+            .type_
+            .as_ref()
+            .expect("a closing term that states no type is refused");
+
+        (&self.entrypoint.body, type_)
+    }
+}
+
 impl Standing {
     /// Judge `item` over `environment`, each judgment made as `how` says, and hold its names as standing from here on.
     ///

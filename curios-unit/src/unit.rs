@@ -195,10 +195,13 @@ impl Produced {
             self.complete_elaborations(text, &items, &named)?;
         }
         if candidates && self.erased.recorded().as_stored().is_none() {
-            self.erased.complete(
-                &self.core,
-                self.places(),
+            let certified = Filed {
+                declarations: &self.core,
+                places: self.places(),
                 certification,
+            };
+            self.erased.complete(
+                &certified,
                 &named.iter().copied().collect(),
                 &self
                     .core

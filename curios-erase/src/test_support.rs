@@ -17,18 +17,12 @@ use {
 /// A part of the declaration of a name: what a record notes a read as.
 pub type NamedPart = (curios_core::Global, Part);
 
-/// The digest of every part of every declaration `declarations` holds where `places` keeps it, under the record `certification` its walk filed: each signature, body and kind, how an item naming each name reads `erased`'s forms of it, and those forms whole, each beside the name and part it is of. What a unit records of a read: a unit held in hand and the same unit restored from a cabinet are read alike by a unit compiled over either only where these agree.
+/// The digest of every part of every declaration `unit` holds: each signature, body and kind, how an item naming each name reads `erased`'s forms of it, and those forms whole, each beside the name and part it is of. What a unit records of a read: a unit held in hand and the same unit restored from a cabinet are read alike by a unit compiled over either only where these agree.
 pub fn part_digests(
-    declarations: &curios_core::Declarations,
-    places: &curios_core::Places,
-    certification: &curios_core::Certification,
+    unit: &dyn CertifiedUnit,
     erased: &ErasedUnit,
 ) -> Vec<(NamedPart, Result<Option<String>, String>)> {
-    let unit = curios_cert::Filed {
-        declarations,
-        places,
-        certification,
-    };
+    let declarations = unit.declarations();
     declarations
         .items
         .places()
@@ -82,7 +76,7 @@ pub fn fresh(hint: Option<&str>) -> curios_core::Free {
     )
 }
 
-/// `unit` certified with nothing in scope and erased through the certifier that accepted it, as the driver erases a unit it compiles.
+/// `unit` certified with nothing in scope and erased through the environment that accepted it, as the driver erases a unit it compiles.
 #[cfg(test)]
 pub fn erase_alone(unit: &curios_core::Declarations) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
@@ -95,10 +89,12 @@ pub fn erase_alone(unit: &curios_core::Declarations) -> Result<ErasedUnit, Error
         Alongside::default(),
     );
 
+    let accepted = accepted(rechecked);
+
     erase_unit(
-        &lender,
+        (&lender, DEFAULT_BUDGET),
         Erasures::nothing(),
-        &accepted(rechecked),
+        &accepted.filed(&curios_core::Places::of(accepted.as_declarations())),
         None,
         SYNTAX,
     )
@@ -183,10 +179,13 @@ pub fn try_erase(
     let globals = Globals::default();
     let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
 
+    let program = accepted(rechecked);
+    let places = curios_core::Places::of(&program.as_program().declarations);
+
     erase_program(
-        &lender,
+        (&lender, DEFAULT_BUDGET),
         Erasures::nothing(),
-        &accepted(rechecked),
+        (&program.filed(&places), &program.closed()),
         None,
         SYNTAX,
     )

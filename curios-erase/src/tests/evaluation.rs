@@ -5,7 +5,7 @@ use {
     crate::test_support::*,
     crate::*,
     curios_abi::test_report,
-    curios_cert::{Alongside, Globals, certify_declarations, certify_program},
+    curios_cert::{Alongside, Certifier, Globals, certify_declarations, certify_program},
     curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
@@ -31,10 +31,14 @@ fn certified(unit: &curios_core::Declarations) -> curios_core::Certification {
     .1
 }
 
-/// [`erase_alone`] over `baseline`.
+/// `unit` certified with nothing in scope and erased over `before`, certified as `certification` records and erased to `erased`.
 fn erase_over(
     unit: &curios_core::Declarations,
-    baseline: ErasedBaseline<'_>,
+    (before, certification, erased): (
+        &curios_core::Declarations,
+        &curios_core::Certification,
+        &ErasedUnit,
+    ),
 ) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
     let (rechecked, lender) = certify_declarations(
@@ -45,13 +49,39 @@ fn erase_over(
         None,
         Alongside::default(),
     );
-    let accepted = accepted(rechecked);
 
-    erase_unit(
+    over_nothing_in_scope(
         &lender,
+        &accepted(rechecked),
+        (before, certification, erased),
+    )
+}
+
+/// `unit`, whose walk left `lender`, erased with nothing in scope over `before`, certified as `certification` records and erased to `erased`.
+fn over_nothing_in_scope(
+    lender: &curios_cert::Lender<'_>,
+    unit: &curios_cert::Accepted<curios_core::Declarations>,
+    (before, certification, erased): (
+        &curios_core::Declarations,
+        &curios_core::Certification,
+        &ErasedUnit,
+    ),
+) -> Result<ErasedUnit, Error> {
+    erase_unit(
+        (lender, DEFAULT_BUDGET),
         Erasures::nothing(),
-        &accepted,
-        Some(baseline),
+        &unit.filed(&curios_core::Places::of(unit.as_declarations())),
+        Some(ErasedBaseline {
+            certified: &curios_cert::Filed {
+                declarations: before,
+                places: &curios_core::Places::of(before),
+                certification,
+            },
+            erased,
+            dropped: &BTreeSet::new(),
+            moved: &[],
+            candidates: None,
+        }),
         SYNTAX,
     )
 }
@@ -116,10 +146,13 @@ fn identity_arena() -> ErasedProgram {
     let program = stating(&module(items, body), nat);
     let globals = Globals::default();
     let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
+    let program = accepted(rechecked);
+    let places = curios_core::Places::of(&program.as_program().declarations);
+
     erase_program(
-        &lender,
+        (&lender, DEFAULT_BUDGET),
         Erasures::nothing(),
-        &accepted(rechecked),
+        (&program.filed(&places), &program.closed()),
         None,
         SYNTAX,
     )
@@ -180,9 +213,15 @@ fn a_record_marks_the_functions_its_total_definitions_erased_to() {
         (curios_core::Certification::default(), false),
     ];
 
+    let nothing = module(Vec::new(), nat_lit(0)).declarations;
     for (record, marked) in cases {
         let mut arena = identity_arena();
-        arena.mark_total(&record);
+        // Asked by name of the record, so of no declaration of the unit beside it.
+        arena.mark_total(&curios_cert::Filed {
+            declarations: &nothing,
+            places: &curios_core::Places::of(&nothing),
+            certification: &record,
+        });
 
         assert_eq!(
             totals(&arena.into_module()),
@@ -287,21 +326,8 @@ fn a_value_is_computed_again_where_a_form_its_evaluation_ran_is_another() {
     let (before, baseline) = stepping(1);
     let (edited, whole) = stepping(2);
 
-    let over = erase_over(
-        &edited,
-        ErasedBaseline {
-            core: &before,
-            places: &curios_core::Places::of(&before),
-            certification: &certified(&before),
-            erased: &baseline,
-            dropped: &BTreeSet::new(),
-            moved: &[],
-            now: &curios_core::Places::of(&edited),
-            recorded: &certified(&edited),
-            candidates: None,
-        },
-    )
-    .expect("the unit erases over its baseline");
+    let over = erase_over(&edited, (&before, &certified(&before), &baseline))
+        .expect("the unit erases over its baseline");
 
     assert_ne!(form(&whole, "stepped"), form(&baseline, "stepped"));
     assert_eq!(form(&over, "stepped"), form(&whole, "stepped"));
@@ -313,21 +339,8 @@ fn a_computed_value_is_kept_where_what_it_ran_was_erased_again_to_what_it_was() 
     let (before, baseline) = stepping(1);
     let (edited, _) = stepping(1);
 
-    let over = erase_over(
-        &edited,
-        ErasedBaseline {
-            core: &before,
-            places: &curios_core::Places::of(&before),
-            certification: &certified(&before),
-            erased: &baseline,
-            dropped: &BTreeSet::new(),
-            moved: &[],
-            now: &curios_core::Places::of(&edited),
-            recorded: &certified(&edited),
-            candidates: None,
-        },
-    )
-    .expect("the unit erases over its baseline");
+    let over = erase_over(&edited, (&before, &certified(&before), &baseline))
+        .expect("the unit erases over its baseline");
     let held = |unit: &ErasedUnit| {
         std::ptr::from_ref(
             unit.find(&nominal("stepped"), Sorts::NONE)
@@ -382,21 +395,8 @@ fn a_unit_erased_over_a_baseline_erases_what_it_holds_otherwise_and_no_other() {
     let baseline = erase_alone(&before).expect("the baseline erases");
     let edited = unit(1, 4);
     let whole = erase_alone(&edited).expect("the unit erases whole");
-    let over = erase_over(
-        &edited,
-        ErasedBaseline {
-            core: &before,
-            places: &curios_core::Places::of(&before),
-            certification: &certified(&before),
-            erased: &baseline,
-            dropped: &BTreeSet::new(),
-            moved: &[],
-            now: &curios_core::Places::of(&edited),
-            recorded: &certified(&edited),
-            candidates: None,
-        },
-    )
-    .expect("the unit erases over its baseline");
+    let over = erase_over(&edited, (&before, &certified(&before), &baseline))
+        .expect("the unit erases over its baseline");
     let held = |unit: &ErasedUnit| {
         std::ptr::from_ref(
             unit.find(&nominal("kept"), Sorts::NONE)
@@ -415,21 +415,8 @@ fn an_erased_form_is_erased_again_where_a_name_it_uses_is_bound_another_way() {
     let (before, baseline) = calling(1);
     let (edited, whole) = calling(2);
 
-    let over = erase_over(
-        &edited,
-        ErasedBaseline {
-            core: &before,
-            places: &curios_core::Places::of(&before),
-            certification: &certified(&before),
-            erased: &baseline,
-            dropped: &BTreeSet::new(),
-            moved: &[],
-            now: &curios_core::Places::of(&edited),
-            recorded: &certified(&edited),
-            candidates: None,
-        },
-    )
-    .expect("the unit erases over its baseline");
+    let over = erase_over(&edited, (&before, &certified(&before), &baseline))
+        .expect("the unit erases over its baseline");
 
     assert_ne!(form(&whole, "caller"), form(&baseline, "caller"));
     assert_eq!(form(&over, "caller"), form(&whole, "caller"));
@@ -441,21 +428,8 @@ fn an_erased_form_is_kept_where_what_it_read_came_out_as_it_was() {
     let (before, baseline) = calling(1);
     let (edited, _) = calling(1);
 
-    let over = erase_over(
-        &edited,
-        ErasedBaseline {
-            core: &before,
-            places: &curios_core::Places::of(&before),
-            certification: &certified(&before),
-            erased: &baseline,
-            dropped: &BTreeSet::new(),
-            moved: &[],
-            now: &curios_core::Places::of(&edited),
-            recorded: &certified(&edited),
-            candidates: None,
-        },
-    )
-    .expect("the unit erases over its baseline");
+    let over = erase_over(&edited, (&before, &certified(&before), &baseline))
+        .expect("the unit erases over its baseline");
     let held = |unit: &ErasedUnit| {
         std::ptr::from_ref(
             unit.find(&nominal("caller"), Sorts::NONE)
@@ -492,8 +466,14 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
         Alongside::default(),
     );
     let earlier = accepted(rechecked);
-    let baseline = erase_unit(&lender, Erasures::nothing(), &earlier, None, SYNTAX)
-        .expect("the baseline erases");
+    let baseline = erase_unit(
+        (&lender, DEFAULT_BUDGET),
+        Erasures::nothing(),
+        &earlier.filed(&curios_core::Places::of(earlier.as_declarations())),
+        None,
+        SYNTAX,
+    )
+    .expect("the baseline erases");
     let (before, certification) = earlier.into_parts();
     let then = curios_core::Places::of(&before);
 
@@ -528,24 +508,8 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
         .expect("the unit is a version of its baseline's");
     assert_eq!(changes.replaced, places[..2], "`caller` is held anew");
 
-    let over = erase_unit(
-        &lender,
-        Erasures::nothing(),
-        &later,
-        Some(ErasedBaseline {
-            core: &before,
-            places: &then,
-            certification: &certification,
-            erased: &baseline,
-            dropped: &BTreeSet::new(),
-            moved: &[],
-            now: &now,
-            recorded: later.certification(),
-            candidates: None,
-        }),
-        SYNTAX,
-    )
-    .expect("the unit erases over its baseline");
+    let over = over_nothing_in_scope(&lender, &later, (&before, &certification, &baseline))
+        .expect("the unit erases over its baseline");
 
     assert_ne!(form(&whole, "caller"), form(&baseline, "caller"));
     assert_eq!(form(&over, "middle"), form(&whole, "middle"));
@@ -604,8 +568,14 @@ fn a_programs_entry_is_sealed_under_the_empty_context() {
     let globals = Globals::default();
     let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
     let program = accepted(rechecked);
-    lender.certifier().read(|reader| {
-        erase_program_through((reader, &lender), &program).expect("the program erases");
+    let places = curios_core::Places::of(&program.as_program().declarations);
+    let noting = Noting::over(&lender);
+    Certifier::over(DEFAULT_BUDGET, &noting).read(|reader| {
+        erase_program_through(
+            (reader, &noting),
+            (&program.filed(&places), &program.closed()),
+        )
+        .expect("the program erases");
 
         assert_eq!(reader.assumed_universes(), []);
     });
@@ -617,10 +587,13 @@ fn erase_handed(entry: curios_core::Term, type_: curios_core::Term) {
     let globals = Globals::default();
     let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
 
+    let program = accepted(rechecked);
+    let places = curios_core::Places::of(&program.as_program().declarations);
+
     let _ = erase_program(
-        &lender,
+        (&lender, DEFAULT_BUDGET),
         Erasures::nothing(),
-        &accepted(rechecked),
+        (&program.filed(&places), &program.closed()),
         Some(&Arc::new(test_report())),
         SYNTAX,
     );
@@ -681,21 +654,8 @@ fn an_erased_form_is_erased_again_where_only_one_walk_withdrew_an_arm_of_it() {
     let noted = noting_caller(&recorded);
 
     for (certification, kept) in [(&noted, false), (&recorded, true)] {
-        let over = erase_over(
-            &edited,
-            ErasedBaseline {
-                core: &before,
-                places: &curios_core::Places::of(&before),
-                certification,
-                erased: &baseline,
-                dropped: &BTreeSet::new(),
-                moved: &[],
-                now: &curios_core::Places::of(&edited),
-                recorded: &recorded,
-                candidates: None,
-            },
-        )
-        .expect("the unit erases over its baseline");
+        let over = erase_over(&edited, (&before, certification, &baseline))
+            .expect("the unit erases over its baseline");
 
         assert_eq!(callers_form(&over) == callers_form(&baseline), kept);
     }
@@ -716,8 +676,14 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
         Alongside::default(),
     );
     let earlier = accepted(rechecked);
-    let baseline = erase_unit(&lender, Erasures::nothing(), &earlier, None, SYNTAX)
-        .expect("the baseline erases");
+    let baseline = erase_unit(
+        (&lender, DEFAULT_BUDGET),
+        Erasures::nothing(),
+        &earlier.filed(&curios_core::Places::of(earlier.as_declarations())),
+        None,
+        SYNTAX,
+    )
+    .expect("the baseline erases");
     let (before, recorded) = earlier.into_parts();
     let places = curios_core::Places::of(&before);
     let noted = noting_caller(&recorded);
@@ -746,24 +712,8 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
             .expect("the unit is a version of its baseline's");
         assert!(changes.replaced.is_empty(), "an item is held anew");
 
-        let over = erase_unit(
-            &lender,
-            Erasures::nothing(),
-            &later,
-            Some(ErasedBaseline {
-                core: &before,
-                places: &places,
-                certification,
-                erased: &baseline,
-                dropped: &BTreeSet::new(),
-                moved: &[],
-                now: &places,
-                recorded: later.certification(),
-                candidates: None,
-            }),
-            SYNTAX,
-        )
-        .expect("the unit erases over its baseline");
+        let over = over_nothing_in_scope(&lender, &later, (&before, certification, &baseline))
+            .expect("the unit erases over its baseline");
 
         assert_eq!(callers_form(&over) == callers_form(&baseline), kept);
     }

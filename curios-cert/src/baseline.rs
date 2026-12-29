@@ -11,7 +11,7 @@
 //! **What a declaration's own terms decide is decided of its terms.** Its universe contexts, the levels and binders it mentions and what it spells of elaboration's own syntax are held to their rules by the walk that first met those terms, so a declaration whose terms are the baseline's is passed over by every such check whether or not its verdict is adopted.
 
 use {
-    super::{Body, Globals, Held, Lender, Signature, held},
+    super::{Body, Environment, Globals, Held, Lender, Signature, held},
     curios_common::{Digest, digest, part_bytes},
     curios_core::{
         Applications, Certification, Concluded, Declarations, Global, InductDecl, InductParts,
@@ -134,7 +134,7 @@ pub fn lent_digest(
     name: &Global,
     body: bool,
 ) -> Result<Option<String>, String> {
-    answer_digest(lender.held_signature(name), lender.held_body(name), body)
+    answer_digest(lender.signature(name), lender.body(name), body)
 }
 
 fn answer_digest(

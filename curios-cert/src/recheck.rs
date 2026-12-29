@@ -97,13 +97,13 @@ mod variance_tests;
 
 use {
     super::{
-        Adopting, Certifier, Environment, Filed, Globals, Judged, Lender, Making, Refusal, Refused,
-        Standing, Unvisited, complete, lent_digest, read_digest,
+        Adopting, Certifier, Closed, Environment, Filed, Globals, Judged, Lender, Making, Noted,
+        Refusal, Refused, Standing, Unvisited, complete, lent_digest, read_digest,
     },
     curios_common::{Blob, Digest, grown, part_bytes},
     curios_core::{
         Abroad, Certification, Certified, Concluded, Declarations, Entrypoint, Global, Hearing,
-        HeldReads, Item, ItemRun, Places, Program, ReadRecord, Reads, Sharing, Term, Visited,
+        HeldReads, Item, ItemRun, Places, Program, ReadRecord, Reads, Sharing, Visited,
     },
     curios_tracing::profile,
     std::{
@@ -171,6 +171,15 @@ impl Accepted<Declarations> {
         &self.module
     }
 
+    /// The module and its record as a unit's walk files them, the module holding each name where `places` says.
+    pub fn filed<'a>(&'a self, places: &'a Places) -> Filed<'a> {
+        Filed {
+            declarations: &self.module,
+            places,
+            certification: &self.certification,
+        }
+    }
+
     /// The module and the record, as a unit holds them apart.
     pub fn into_parts(self) -> (Declarations, Certification) {
         (self.module, self.certification)
@@ -190,20 +199,21 @@ impl Accepted<Program> {
         &self.module
     }
 
-    /// The term the program closes with and the type the walk checked it at.
-    pub fn entry(&self) -> (&Term, &Term) {
-        let entry = &self.module.entrypoint;
-        let type_ = entry
-            .type_
-            .as_ref()
-            .expect("the walk refuses a closing term that states no type");
-
-        (&entry.body, type_)
+    /// The program's declarations and their record, as [`Accepted::filed`] hands a unit's.
+    pub fn filed<'a>(&'a self, places: &'a Places) -> Filed<'a> {
+        Filed {
+            declarations: &self.module.declarations,
+            places,
+            certification: &self.certification,
+        }
     }
 
-    /// Whether judging the term the program closes with withdrew a refused arm.
-    pub fn entry_withdrew(&self) -> bool {
-        self.closing_withdrew
+    /// The term the program closes with, as the walk judged it.
+    pub fn closed(&self) -> Closed {
+        Closed {
+            entrypoint: self.module.entrypoint.clone(),
+            withdrew: self.closing_withdrew,
+        }
     }
 }
 
@@ -248,7 +258,7 @@ impl Walk {
     }
 }
 
-/// Re-check `declarations` with the independent certifier, with `globals` already in scope: every item it refuses, rather than only the first, with the record the walk leaves of what it concluded — see [`Rechecked`] — and the environment the walk lent its judgments, which holds the unit's definitions as the walk left them over the units in scope: what the unit's erasure reads ([`Lender::certifier`]).
+/// Re-check `declarations` with the independent certifier, with `globals` already in scope: every item it refuses, rather than only the first, with the record the walk leaves of what it concluded — see [`Rechecked`] — and the environment the walk lent its judgments, which holds the unit's definitions as the walk left them over the units in scope: what the unit's erasure reads, through a certifier of its own ([`Certifier::over`]).
 ///
 /// `budget` is the reduction allowance each item gets, the same figure the elaborator's own `Context` is built with. [`Globals::default()`] is the whole-module walk: nothing in scope, so every item is judged.
 ///
@@ -486,7 +496,6 @@ pub fn verdicts_visiting<'s>(
     let mut standing = Standing::default();
     // What each judgment is lent. An item in scope already stands exactly as a refused item does — at its declared type, with its real body — so every judged item downstream sees what a walk that judged everything would have shown it. A baseline is beneath the walk as the scope is, answering for the declarations whose verdict the walk adopts, and for every declaration it does not visit once it has passed it.
     let mut lender = Lender::over(
-        making.budget,
         declarations,
         globals,
         over.zip(visited)
@@ -619,12 +628,14 @@ pub fn verdicts_visiting<'s>(
             continue;
         }
 
-        let (refused, stands) = match standing.judge(item, &lender, making) {
+        // One note to a judgment, so what is noted is what judging this item read.
+        let noted = Noted::over(&lender);
+        let (refused, stands) = match standing.judge(item, &noted, making) {
             Ok(judged) => (Vec::new(), Some(judged)),
             Err(Refused { refusals, stands }) => (refusals, stands.map(|stands| *stands)),
         };
         verdicts.extend(refused);
-        let reads = lender.take_reads();
+        let reads = noted.into_reads();
         let Some(Judged {
             item,
             declared,
@@ -668,9 +679,6 @@ pub fn verdicts_visiting<'s>(
         }
         None => None,
     };
-    // The entrypoint is no definition, and nothing reads what it read: a later unit never names it.
-    lender.take_reads();
-
     let certification = match over.zip(changed) {
         Some((over, changed)) => revised(
             &lender,
@@ -1232,7 +1240,7 @@ fn completed(
                 ),
                 (None, None) => return None,
             };
-            let signature = now.lender.held_signature(&name)?;
+            let signature = now.lender.signature(&name)?;
             let record = ReadRecord::new(reads.clone());
             record.complete(Some(Concluded {
                 input,
