@@ -20,7 +20,7 @@ pub struct Edit {
     pub edit: fn(&str) -> String,
 }
 
-/// The two edits the standard library is measured over: `leaf`, a declaration added to `/std/Nat`, which nothing reads, and `hub`, the body of `/std/Bool/not` respelled, which most of the library reaches.
+/// The two edits the standard library is measured over: `leaf`, a declaration added to `/std/Nat`, which nothing reads, and `hub`, the body of `/std/Bool/not` respelled as a function applied to its argument, which stays another term and which most of the library reaches.
 pub fn edits() -> [Edit; 2] {
     [
         Edit {
@@ -37,7 +37,7 @@ pub fn edits() -> [Edit; 2] {
 
                 text.replacen(
                     body,
-                    "match b | true => false | false => match b | true => false | false => true end end;",
+                    "((c: Bool) => match c | true => false | false => true end)(b);",
                     1,
                 )
             },

@@ -1268,3 +1268,37 @@ fn each_edit_the_bench_measures_changes_the_file_it_names() {
         assert_ne!(edit(&written), written, "{label}");
     }
 }
+
+/// The hub's respelling is stored otherwise than the body it replaces, which is what has the declarations that unfolded that body elaborated again: one the elaborator folds back would have the bench measure an edit that reaches nothing. The body stated twice is stored alike, so what differs is the respelling.
+#[test]
+fn the_body_the_bench_respells_is_stored_otherwise() {
+    let [_, Edit { file, edit, .. }] = edits();
+    let written = fs::read_to_string(std_directory().join(file)).expect("the library's file reads");
+    let body = |text: &str| {
+        let (_, after) = text
+            .split_once("pub def not(b: Bool) -> Bool =>")
+            .expect("the file declares `/std/Bool/not`");
+        let (body, _) = after.split_once(';').expect("the declaration ends");
+
+        body.trim().to_string()
+    };
+    let (plain, respelled) = (body(&written), body(&edit(&written)));
+    let unit = unit_of(&format!(
+        "use /std/{{Bool}}\n\
+         pub def written(b: Bool) -> Bool => {plain};\n\
+         pub def again(b: Bool) -> Bool => {plain};\n\
+         pub def respelled(b: Bool) -> Bool => {respelled};\n"
+    ));
+    let stored = |name: &str| {
+        unit.core()
+            .items
+            .iter()
+            .flat_map(Item::definitions)
+            .find(|definition| definition.name.faithful().to_string() == name)
+            .expect("the unit declares it")
+            .body
+    };
+
+    assert!(stored("/lib/written").equal_as_spelled(&stored("/lib/again")));
+    assert!(!stored("/lib/written").equal_as_spelled(&stored("/lib/respelled")));
+}
