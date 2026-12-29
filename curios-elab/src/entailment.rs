@@ -82,7 +82,7 @@ pub enum Entailed {
     /// A proof of the bound, elaborated against it.
     Proved(Term),
     /// No proof, and why: what the report the hole becomes says beside the bound.
-    Refused(Refusal),
+    Refused(Box<Refusal>),
 }
 
 /// What a bound asks for, read off its reduct.
@@ -324,13 +324,17 @@ fn proved_or_refused(
     // Whoever reads the guards again itself asks the bound again itself.
     let asks_again = guards.reads_to_the_last();
     let mut entailed = loop {
-        let searched = searched(context, bound, reduced, &mut guards);
+        let (searched, left) = context.reading_calls(guards.allowance(), |context| {
+            searched(context, bound, reduced, &mut guards)
+        });
+        guards.leave_calls(left);
         if !matches!(searched, Ok(Entailed::Refused(_))) || !guards.read_on_more(context) {
             break searched;
         }
         context.rollback_solutions(mark);
     };
     if let Ok(Entailed::Refused(refusal)) = &mut entailed {
+        refusal.leave_calls(guards.take_calls());
         if let Some(uncomputed) = guards.uncomputed() {
             refusal.leave_uncomputed(uncomputed);
         }
@@ -500,7 +504,7 @@ fn searched(
     guards: &mut Guards,
 ) -> Result<Entailed, Error> {
     if context.entailing() {
-        return Ok(Entailed::Refused(Refusal::default()));
+        return Ok(Entailed::Refused(Box::default()));
     }
     // The bound's reduct is handed over under the library's name for it ([`Trivial::Reduct`]), so it is reduced to the equation that is, which its decision and a conjunct's bound (`over`) are read off; and where reduction kept a call, as of a definition of a proposition, it is read at the stuck `match` that unfolds to.
     let reduced = reduce_with(context, reduced)?;
@@ -542,7 +546,7 @@ fn searched(
                 Linear::Answered(proved) => return Ok(proved),
                 Linear::Open(refusal, left) => (refusal, Some((goal, left))),
             },
-            None => (Refusal::default(), None),
+            None => (Box::default(), None),
         };
         // After the search, so a bound proved without a fact's reduct costs nothing for it.
         if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Reduct, guards)? {
@@ -696,7 +700,7 @@ fn proved_by(
 ) -> Result<Entailed, Error> {
     Ok(match check(context, &statement.proof, bound)? {
         Ok(proof) => Entailed::Proved(proof),
-        Err(checked) => Entailed::Refused(Refusal::of_unchecked(context, bound, checked)),
+        Err(checked) => Entailed::Refused(Box::new(Refusal::of_unchecked(context, bound, checked))),
     })
 }
 
@@ -727,7 +731,7 @@ fn conjoined(
         Some(refused) => return Ok(refused),
         None => {
             if !in_scope(context, &[both]) {
-                return Ok(Entailed::Refused(Refusal::default()));
+                return Ok(Entailed::Refused(Box::default()));
             }
             let mut halves = Vec::with_capacity(2);
             for (half, conjunct) in [(Half::First, first), (Half::Second, second)] {
@@ -742,7 +746,9 @@ fn conjoined(
                         Entailed::Proved(proof) => proof,
                         Entailed::Refused(refusal) => {
                             let conjunct = zonk_solved_term_metas(context, conjunct);
-                            return Ok(Entailed::Refused(refusal.of_conjunct(half, &conjunct)));
+                            return Ok(Entailed::Refused(Box::new(
+                                refusal.of_conjunct(half, &conjunct),
+                            )));
                         }
                     },
                 };
@@ -752,7 +758,7 @@ fn conjoined(
             let conjuncts = [first, second].map(|conjunct| (decision.clone(), conjunct.clone()));
             match applied(context, both, conjuncts.into_iter().chain(halves), bound)? {
                 Ok(proof) => proof,
-                Err(checked) => return Ok(Entailed::Refused(Refusal::rejected(checked))),
+                Err(checked) => return Ok(Entailed::Refused(Box::new(Refusal::rejected(checked)))),
             }
         }
     };
@@ -816,7 +822,7 @@ fn through_its_decision(
         return Ok(None);
     };
     if !resolves(context, &laws, &embed(carrier))? {
-        return Ok(Some(Entailed::Refused(Refusal::lawless(laws))));
+        return Ok(Some(Entailed::Refused(Box::new(Refusal::lawless(laws)))));
     }
     let proof = match trivially_inhabited(context, &decided)? {
         Trivial::Proof(proof) => proof,
@@ -831,7 +837,7 @@ fn through_its_decision(
             context.credit(&proof);
             Entailed::Proved(proof)
         }
-        Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
+        Err(checked) => Entailed::Refused(Box::new(Refusal::rejected(checked))),
     }))
 }
 
@@ -1065,7 +1071,7 @@ enum Linear {
     /// A proof, or a refusal more facts are no way past: a goal it reads nothing in, a cap run out, a proof that did not check.
     Answered(Entailed),
     /// Values that satisfy the facts and falsify the goal, with what a search over more facts goes on from.
-    Open(Refusal, Box<Left>),
+    Open(Box<Refusal>, Box<Left>),
 }
 
 /// A search that ended in values, as it stood before its first stage.
@@ -1097,7 +1103,7 @@ fn beneath(
     stated: Option<&Term>,
     bound: &Term,
     left: Left,
-    refused: Refusal,
+    refused: Box<Refusal>,
 ) -> Result<Entailed, Error> {
     let Left {
         mut atoms,
@@ -1133,9 +1139,9 @@ fn beneath(
         Ok(Some(Sought::Proof(unchecked))) => {
             checked(context, goal, stated, bound, &atoms, &unchecked)
         }
-        Ok(Some(Sought::Refused(refusal))) => Ok(Entailed::Refused(*refusal)),
+        Ok(Some(Sought::Refused(refusal))) => Ok(Entailed::Refused(refusal)),
         Ok(None) => Ok(Entailed::Refused(refused)),
-        Err(error) if error.is_exhausted() => Ok(Entailed::Refused(refused.unfinished())),
+        Err(error) if error.is_exhausted() => Ok(Entailed::Refused(Box::new(refused.unfinished()))),
         Err(error) => Err(error),
     }
 }
@@ -1177,11 +1183,7 @@ fn linear_over(
     bound: &Term,
     guards: &mut Guards,
 ) -> Result<Option<Linear>, Error> {
-    let unread = || {
-        Ok(Some(Linear::Answered(
-            Entailed::Refused(Refusal::default()),
-        )))
-    };
+    let unread = || Ok(Some(Linear::Answered(Entailed::Refused(Box::default()))));
     let mut atoms = Atoms::default();
     let mut reader = Reader::new(&mut atoms);
     // A decision that is no `Nat` or `Int` comparison is not a goal of the fragment. The goal is read first, so its atoms are handed out before any fact's.
@@ -1234,7 +1236,7 @@ fn linear_over(
         Sought::Refused(refusal) if ended_in_values(&refusal) => {
             let facts = left;
             Linear::Open(
-                *refusal,
+                refusal,
                 Box::new(Left {
                     atoms,
                     target,
@@ -1242,7 +1244,7 @@ fn linear_over(
                 }),
             )
         }
-        Sought::Refused(refusal) => Linear::Answered(Entailed::Refused(*refusal)),
+        Sought::Refused(refusal) => Linear::Answered(Entailed::Refused(refusal)),
     }))
 }
 
@@ -1476,7 +1478,9 @@ fn checked(
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
         Err(said) => {
             let outcome = SearchOutcome::Rejected(said);
-            Entailed::Refused(refusal(context, goal, stated, bound, atoms, facts, outcome))
+            Entailed::Refused(Box::new(refusal(
+                context, goal, stated, bound, atoms, facts, outcome,
+            )))
         }
     })
 }

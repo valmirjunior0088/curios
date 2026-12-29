@@ -9,7 +9,9 @@ use {
     },
     crate::{Concluded, Exposed, Helping, Noted, Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
-    curios_core::{ArgumentSite, Declarations, Extent, Free, Global, Places, Sharing},
+    curios_core::{
+        ArgumentSite, Declarations, Extent, Free, Global, Places, ReduceError, Sharing, Term,
+    },
     curios_surface::{Imports, InModule, Lint, Minted},
     std::{
         cell::RefCell,
@@ -62,6 +64,13 @@ impl fmt::Debug for Listening<'_> {
     }
 }
 
+/// What a search for a bound may spend on asking of one recursion's call whether it may be read, and each that took more, with the refusal it ended in where asking on more may answer (`Context::reading_calls`).
+#[derive(Debug)]
+pub struct CallsRead {
+    pub allowance: u64,
+    pub left: Vec<(Term, Option<ReduceError>)>,
+}
+
 /// The half of a context that exists because a unit is being elaborated.
 #[derive(Debug)]
 pub struct Underway<'s> {
@@ -105,6 +114,8 @@ pub struct Underway<'s> {
     pub offering: bool,
     /// What the search for a bound under way met that its refusal says beside its conclusion (`Context::note_denied`, `Context::note_unchecked`): each search's own, which its refusal takes.
     pub noted: RefCell<Noted>,
+    /// The calls the search for a bound under way reads, where one is: each search's own, as what it met is.
+    pub calls: Option<CallsRead>,
     /// What the unit's lowering minted, declaration by declaration: what each declaration's state starts above (`Context::begin_state`).
     pub minted: Rc<Minted>,
     /// The names whose declarations the parser could not read, handed in before elaboration so their dependents are withheld from the start. Empty until a lowering reports them.
@@ -155,6 +166,7 @@ impl Default for Underway<'_> {
             published: Sharing::new(),
             offering: true,
             noted: RefCell::default(),
+            calls: None,
             minted: Rc::default(),
             broken: BTreeSet::new(),
             lost_witnesses: BTreeSet::new(),

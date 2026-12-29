@@ -2833,7 +2833,7 @@ fn a_refusal_names_a_recursive_call_the_procedure_unfolded() {
     );
 }
 
-/// A recursive predicate states its conjuncts past the arm its argument takes, whatever joins them: the operator, or a program's own function of the same match. At a variable it takes no arm and states nothing, and a `match` in the conjunction's place is not opened, since an arm's recursion may stand on the case the arm is of.
+/// A recursive predicate states its conjuncts past the arm its argument takes, whatever joins them: the operator, a program's own function of the same match, or that match written in place. At a variable it takes no arm and states nothing.
 #[test]
 fn a_recursive_predicate_states_its_conjuncts_past_an_arm_whatever_joins_them() {
     let program = |step: &str, list: &str| {
@@ -2851,7 +2851,11 @@ fn a_recursive_predicate_states_its_conjuncts_past_an_arm_whatever_joins_them() 
         )
     };
 
-    for step in ["p(x) && every(rest, p)", "both(p(x), every(rest, p))"] {
+    for step in [
+        "p(x) && every(rest, p)",
+        "both(p(x), every(rest, p))",
+        "match p(x) | true => every(rest, p) | false => false end",
+    ] {
         typecheck(&program(step, "[x, ..rest]"))
             .unwrap_or_else(|report| panic!("{step}: {report}"));
         let report = typecheck(&program(step, "rest")).expect_err("a variable takes no arm");
@@ -2860,27 +2864,465 @@ fn a_recursive_predicate_states_its_conjuncts_past_an_arm_whatever_joins_them() 
             "{step}: {report}"
         );
     }
+}
 
-    let exit = "match p(x) | true => every(rest, p) | false => false end";
-    let report =
-        typecheck(&program(exit, "[x, ..rest]")).expect_err("a match in place is not opened");
+/// What a recursion comes to past an arm is read of a bound and of a guard as of a hypothesis, of an `||` that fails as of an `&&` that holds, at each of a few elements written out, and where a test around it is what decides the arm. Where nothing is known of `n`, `upto(n, p)` takes no arm and is not opened: opened there it would be opened at `n - 1`, and again, for as long as the budget lasts.
+#[test]
+fn a_recursion_is_read_past_an_arm_wherever_it_stands_and_opened_past_none() {
+    let program = |asked: &str| {
+        fill!(
+            r#"${HEADER}
+            def every(xs: List(Str), p: (Str) -> Bool) -> Bool =>
+                match xs
+                | [] => true
+                | [x, ..rest] => match p(x) | true => every(rest, p) | false => false end
+                end;
+            def low(xs: List(Nat)) -> Bool =>
+                match xs
+                | [] => false
+                | [x, ..rest] => match x < 3 | true => true | false => low(rest) end
+                end;
+            def upto(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                match n == 0
+                | true => true
+                | false => match p(n - 1) | true => upto(n - 1, p) | false => false end
+                end;
+            ${asked}
+            Io/pure(())"#,
+            HEADER,
+            asked,
+        )
+    };
+
+    for asked in [
+        "def bound(x: Str, rest: List(Str), p: (Str) -> Bool, one: Holds(p(x)), more: Holds(every(rest, p))) -> Holds(every([x, ..rest], p)) => prove();",
+        "def guard(x: Str, rest: List(Str), p: (Str) -> Bool, next: (Holds(p(x))) -> Nat) -> Nat => match every([x, ..rest], p) | true => next(prove()) | false => 0 end;",
+        "def third(x: Str, y: Str, z: Str, rest: List(Str), p: (Str) -> Bool, held: Holds(every([x, y, z, ..rest], p))) -> Holds(p(z)) => prove();",
+        "def fails(x: Nat, rest: List(Nat), held: Holds(Bool/not(low([x, ..rest])))) -> Holds(3 <= x) => prove();",
+        "def tested(n: Nat, p: (Nat) -> Bool, held: Holds(upto(n, p)), next: (Holds(p(n - 1))) -> Nat) -> Nat => match n == 0 | true => 0 | false => next(prove()) end;",
+    ] {
+        typecheck(&program(asked)).unwrap_or_else(|report| panic!("{asked}: {report}"));
+    }
+
+    let report = typecheck(&program(
+        "def open(n: Nat, p: (Nat) -> Bool, held: Holds(upto(n, p))) -> Holds(p(n)) => prove();",
+    ))
+    .expect_err("nothing is known of the number");
     assert!(
-        report.contains("nothing discharged `Holds(p(x))`"),
+        report.contains("nothing discharged `Holds(p(n))`"),
         "{report}"
     );
 }
 
-/// So does the search for a bound of as many conjuncts, each half of which is a bound of its own. It ends proved or on the budget.
+/// The function a step of [`step`]'s calls where it is no `match` in place.
+const BOTH: &str =
+    "def both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;";
+
+/// A step of a recursive check, `then` where `test` holds: a `match` written in place, which `&&` is too, or a call of a function of the program's own, [`BOTH`], which is what reduction then hands back in place of the recursion's call.
+fn step(in_place: bool, test: &str, then: &str) -> String {
+    match in_place {
+        true => format!("match {test} | true => {then} | false => false end"),
+        false => format!("both({test}, {then})"),
+    }
+}
+
+/// A recursion is read to the end of what is written, however long that is and whichever way its step joins: over a list whose rest a `let` or a definition holds, over a run of bytes, by two functions that call each other, by one handed to itself, and where a list of what was seen grows beside the one taken apart. Nothing is read of a variable the fact does not name.
+#[test]
+fn a_recursion_is_read_to_the_end_of_what_is_written() {
+    let [short, long] = [33, 100].map(|count| {
+        let before = "\"a\", ".repeat(count - 1);
+
+        format!(
+            "def last(x: Str, p: (Str) -> Bool, held: Holds(every([{before}x], p))) -> Holds(p(x)) => prove();"
+        )
+    });
+    for in_place in [true, false] {
+        let program = |asked: &str| {
+            fill!(
+                r#"${HEADER}
+                ${BOTH}
+                def every(xs: List(Str), p: (Str) -> Bool) -> Bool =>
+                    match xs | [] => true | [x, ..rest] => ${every} end;
+                def evens(xs: List(Str), p: (Str) -> Bool, q: (Str) -> Bool) -> Bool =>
+                    match xs | [] => true | [x, ..rest] => ${evens} end;
+                def odds(xs: List(Str), p: (Str) -> Bool, q: (Str) -> Bool) -> Bool =>
+                    match xs | [] => true | [x, ..rest] => ${odds} end;
+                def grown(xs: List(Str), seen: List(Str), p: (Str, List(Str)) -> Bool) -> Bool =>
+                    match xs | [] => true | [x, ..rest] => ${grown} end;
+                def run(bytes: Bytes, p: (Byte) -> Bool) -> Bool =>
+                    match bytes | 0x[] => true | 0x[b, ..rest] => ${run} end;
+                def table: List(Str) = ["b", "c"];
+                ${asked}
+                Io/pure(())"#,
+                HEADER,
+                BOTH,
+                every = step(in_place, "p(x)", "every(rest, p)"),
+                evens = step(in_place, "p(x)", "odds(rest, p, q)"),
+                odds = step(in_place, "q(x)", "evens(rest, p, q)"),
+                grown = step(in_place, "p(x, seen)", "grown(rest, [..seen, x], p)"),
+                run = step(in_place, "p(b)", "run(rest, p)"),
+                asked,
+            )
+        };
+
+        for asked in [
+            short.as_str(),
+            long.as_str(),
+            "def tail(x: Str, rest: List(Str), p: (Str) -> Bool, next: (Holds(p(x))) -> Nat) -> Nat => let t = [\"b\", x, ..rest]; match every([\"a\", ..t], p) | true => next(prove()) | false => 0 end;",
+            "def named(p: (Str) -> Bool, next: (Holds(p(\"c\"))) -> Nat) -> Nat => match every([\"a\", ..table], p) | true => next(prove()) | false => 0 end;",
+            "def third(x: Str, y: Str, z: Str, p: (Str) -> Bool, q: (Str) -> Bool, held: Holds(evens([x, y, z], p, q))) -> Holds(p(z)) => prove();",
+            "def second(x: Str, y: Str, z: Str, p: (Str) -> Bool, q: (Str) -> Bool, held: Holds(evens([x, y, z], p, q))) -> Holds(q(y)) => prove();",
+            "def inner(x: Str, y: Str, z: Str, q: (Str, Str) -> Bool, held: Holds(every([x, y], (a) => every([y, z], (b) => q(a, b))))) -> Holds(q(y, z)) => prove();",
+            "def seen(x: Str, y: Str, z: Str, p: (Str, List(Str)) -> Bool, held: Holds(grown([x, y, z], [], p))) -> Holds(p(z, [x, y])) => prove();",
+            "def byte(p: (Byte) -> Bool, held: Holds(run(0x[0x61, 0x62, 0x63], p))) -> Holds(p(0x63)) => prove();",
+        ] {
+            typecheck(&program(asked))
+                .unwrap_or_else(|report| panic!("in place, {in_place}: {asked}: {report}"));
+        }
+        let report = typecheck(&program(
+            "def other(x: Str, y: Str, p: (Str) -> Bool, held: Holds(every([x], p))) -> Holds(p(y)) => prove();",
+        ))
+        .expect_err("the fact names no `y`");
+        assert!(
+            report.contains("nothing discharged `Holds(p(y))`"),
+            "in place, {in_place}: {report}"
+        );
+    }
+}
+
+/// A recursion over a number written out is read at each step to zero, as one over a list is at each element, whichever way it steps, the library's own among them, and one over a number beside a variable to the variable. Nothing is read at the variable.
+#[test]
+fn a_recursion_over_a_number_written_out_is_read_at_each_step() {
+    for step in [
+        "p(k) && all(k, p)",
+        "both(p(k), all(k, p))",
+        "match p(k) | true => all(k, p) | false => false end",
+    ] {
+        let program = |asked: &str| {
+            fill!(
+                r#"${HEADER}
+                ${BOTH}
+                def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                    match n | 0 => true | k + 1 => ${step} end;
+                ${asked}
+                Io/pure(())"#,
+                HEADER,
+                BOTH,
+                step,
+                asked,
+            )
+        };
+
+        for asked in [
+            "def within(p: (Nat) -> Bool, held: Holds(all(3, p))) -> Holds(p(1)) => prove();",
+            "def last(p: (Nat) -> Bool, held: Holds(all(3, p))) -> Holds(p(0)) => prove();",
+            "def far(p: (Nat) -> Bool, held: Holds(all(100, p))) -> Holds(p(0)) => prove();",
+            "def above(n: Nat, p: (Nat) -> Bool, held: Holds(all(n + 2, p))) -> Holds(p(n)) => prove();",
+            "def library(p: (Nat) -> Bool, held: Holds(Nat/all_below(3, p))) -> Holds(p(1)) => prove();",
+        ] {
+            typecheck(&program(asked)).unwrap_or_else(|report| panic!("{step}: {asked}: {report}"));
+        }
+        let report = typecheck(&program(
+            "def open(n: Nat, p: (Nat) -> Bool, held: Holds(all(n, p))) -> Holds(p(n)) => prove();",
+        ))
+        .expect_err("nothing is known of the number");
+        assert!(
+            report.contains("nothing discharged `Holds(p(n))`"),
+            "{step}: {report}"
+        );
+    }
+}
+
+/// A recursion over a number written out that is too long for the first reading is read again on more, as a guard is, where nothing proves the bound without it: held by a local, and as a guard.
+#[test]
+fn a_recursion_too_long_for_the_first_reading_is_read_on_more() {
+    for asked in [
+        "def held(p: (Nat) -> Bool, held: Holds(Nat/all_below(3000, p))) -> Holds(p(1)) => prove();",
+        "def guarded(p: (Nat) -> Bool) -> Nat =>
+            match Nat/all_below(3000, p) | true => let one: Holds(p(1)) = prove(); 1 | false => 0 end;",
+    ] {
+        typecheck(&fill!(
+            r#"${HEADER}
+            ${asked}
+            Io/pure(())"#,
+            HEADER,
+            asked,
+        ))
+        .unwrap_or_else(|report| panic!("{asked}: {report}"));
+    }
+}
+
+/// One too long for any reading is named by the refusal, which says that the search ran out and with what: that it states nothing of the bound was not found out. Controls: a call that is read, whose refusal names none and says of no search that it ran out, and a bound proved without the call, beside it.
+#[test]
+fn a_recursion_too_long_to_read_is_named_by_the_refusal() {
+    let within = |number: &str, asked: &str| {
+        typecheck_within(
+            2_000_000,
+            &fill!(
+                r#"${HEADER}
+                def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                    match n | 0 => true | k + 1 => p(k) && all(k, p) end;
+                def far(p: (Nat) -> Bool, x: Nat, held: Holds(all(${number}, p)), low: Holds(x <= 2)) -> Holds(${asked}) =>
+                    prove();
+                Io/pure(())"#,
+                HEADER,
+                number,
+                asked,
+            ),
+        )
+    };
+
+    for asked in ["p(1)", "x <= 1"] {
+        let report = within("100000", asked).expect_err("the call is too long to read");
+        assert!(
+            report.contains(
+                "│  a call here takes too long to compute, so nothing is read of it\n│  the call: `all(100000, p)`\n│  this takes more reduction work than a declaration may spend\n│  the budget is 2000000 units\n│  `--budget` allows more\n│  the search for a proof ran out of its budget"
+            ),
+            "{asked}: {report}"
+        );
+
+        let report = within("1", asked).expect_err("the call that is read does not state it");
+        assert!(
+            !report.contains("the call:") && !report.contains("ran out"),
+            "{asked}: {report}"
+        );
+    }
+    within("100000", "x <= 3").expect("proved without the call");
+}
+
+/// What a recursion states under a guard it states under one more: `n - 1` is written no smaller than `n`, and a second guard decides the arm at `n - 1` as the first does at `n`, so both conditions are read, and nothing at `n - 1 - 1`, where no guard decides. It is so whether or not the recursion hands on a flag that decides an arm at every step, and whether each condition holds or one that any holds fails. So it is of two lists gone through one inside the other, the inner one whole again at each element of the outer. One that hands on a flag and stands under no guard says nothing for certain and has no end, and the refusal names it and no budget.
+#[test]
+fn a_guard_more_takes_nothing_from_what_a_recursion_states() {
+    let joins = |call: &str| {
+        [
+            format!("p(n - 1) && {call}"),
+            format!("both(p(n - 1), {call})"),
+            format!("match p(n - 1) | true => {call} | false => false end"),
+        ]
+    };
+    let step = |joined: &String| format!("match n == 0 | true => true | false => {joined} end");
+    let plain = joins("upto(n - 1, p)").map(|joined| {
+        let step = step(&joined);
+
+        (
+            format!("(n: Nat, p: (Nat) -> Bool) -> Bool => {step}"),
+            "upto(n, p)",
+        )
+    });
+    let flagged = joins("upto(z, n - 1, p)").map(|joined| {
+        let step = step(&joined);
+
+        (
+            format!("(z: Bool, n: Nat, p: (Nat) -> Bool) -> Bool => match z | true => p(n) | false => {step} end"),
+            "upto(false, n, p)",
+        )
+    });
+    for (upto, held) in plain.into_iter().chain(flagged) {
+        let program = |asked: &str| {
+            fill!(
+                r#"${HEADER}
+                ${BOTH}
+                def upto${upto};
+                ${asked}
+                Io/pure(())"#,
+                HEADER,
+                BOTH,
+                upto,
+                asked,
+            )
+        };
+        let under = |guards: &[&str], stated: &str| {
+            let body = guards
+                .iter()
+                .rev()
+                .fold("next(prove())".to_string(), |body, guard| {
+                    format!("match {guard} | true => 0 | false => {body} end")
+                });
+
+            program(&format!(
+                "def f(n: Nat, p: (Nat) -> Bool, held: Holds({held}), next: (Holds({stated})) -> Nat) -> Nat => {body};"
+            ))
+        };
+
+        for (guards, stated) in [
+            (&["n == 0"][..], "p(n - 1)"),
+            (&["n == 0", "n - 1 == 0"][..], "p(n - 1)"),
+            (&["n == 0", "n - 1 < 4"][..], "p(n - 1)"),
+            (&["n == 0", "n - 1 == 0", "n - 1 - 1 == 0"][..], "p(n - 1)"),
+            (&["n == 0", "n - 1 == 0"][..], "p(n - 1 - 1)"),
+        ] {
+            typecheck(&under(guards, stated))
+                .unwrap_or_else(|report| panic!("{upto}: {stated} under {guards:?}: {report}"));
+        }
+        let report = typecheck(&under(&["n == 0"], "p(n - 1 - 1)"))
+            .expect_err("nothing is known at `n - 1`");
+        assert!(
+            report.contains("nothing discharged") && !report.contains("the call:"),
+            "{upto}: {report}"
+        );
+    }
+
+    typecheck(&fill!(
+        r#"${HEADER}
+        def pairs(xs: List(Str), ys: List(Str), all: List(Str), q: (Str, Str) -> Bool) -> Bool =>
+            match xs
+            | [] => true
+            | [x, ..rest] =>
+                match ys
+                | [] => pairs(rest, all, all, q)
+                | [y, ..more] => q(x, y) && pairs(xs, more, all, q)
+                end
+            end;
+        def last(a: Str, b: Str, c: Str, d: Str, q: (Str, Str) -> Bool, held: Holds(pairs([a, b], [c, d], [c, d], q))) -> Holds(q(b, d)) =>
+            prove();
+        Io/pure(())"#,
+        HEADER,
+    ))
+    .unwrap_or_else(|report| panic!("one list inside the other: {report}"));
+
+    let report = typecheck(&fill!(
+        r#"${HEADER}
+        def upto(strict: Bool, n: Nat, p: (Nat) -> Bool) -> Bool =>
+            match strict
+            | true => p(n)
+            | false => match n == 0 | true => true | false => p(n - 1) && upto(strict, n - 1, p) end
+            end;
+        def far(n: Nat, p: (Nat) -> Bool, held: Holds(upto(false, n, p))) -> Holds(p(n)) => prove();
+        Io/pure(())"#,
+        HEADER,
+    ))
+    .expect_err("nothing is known of the number");
+    assert!(
+        report.contains(
+            "│  a call here takes too long to compute, so nothing is read of it\n│  the call: `upto(false, n, p)`\n"
+        ) && !report.contains("--budget"),
+        "{report}"
+    );
+}
+
+/// That none does is said for certain at every step, as that each one does is: each side of an `||` that fails. So a recursion that looks for one and hands on a flag says it of as many as there are guards, and by cases, where it holds, which one it found.
+#[test]
+fn a_recursion_that_fails_says_so_of_each_step_a_guard_decides() {
+    for joined in [
+        "n - 1 < m || any(z, n - 1, m)",
+        "match n - 1 < m | true => true | false => any(z, n - 1, m) end",
+    ] {
+        let program = |guards: &[&str], found: &str| {
+            let body = guards.iter().rev().fold(found.to_string(), |body, guard| {
+                format!("match {guard} | true => 0 | false => {body} end")
+            });
+
+            fill!(
+                r#"${HEADER}
+                def any(z: Bool, n: Nat, m: Nat) -> Bool =>
+                    match z
+                    | true => n < m
+                    | false => match n == 0 | true => false | false => ${joined} end
+                    end;
+                def f(n: Nat, m: Nat, next: (Holds(m <= n - 1 - 1)) -> Nat) -> Nat => ${body};
+                Io/pure(())"#,
+                HEADER,
+                joined,
+                body,
+            )
+        };
+        let none = "match any(false, n, m) | true => 0 | false => next(prove()) end";
+        let one = "match any(false, n, m) | true => next(prove()) | false => 0 end";
+        let two = ["n == 0", "n - 1 == 0"];
+
+        typecheck(&program(&two, none)).unwrap_or_else(|report| panic!("{joined}: {report}"));
+        for (guards, found) in [(&two[..1], none), (&two[..], one)] {
+            let report = error(&program(guards, found));
+            assert!(report.contains("undischarged bound"), "{joined}: {report}");
+        }
+    }
+}
+
+/// A recursion that takes an arm at every step and gets no smaller as it is written is read past none, whichever way its step joins: one that hands on a flag as it was given it, whether what it stops at is an `||` or an `&&`. Nor is one over a number written out whose steps are more than a guard may pay for the first time it is read. What the facts beside it prove is proved as it is without it. Each of the first is one that is opened: at `true` it states `p(n)`, and where a guard takes it to a step, what that step says.
+#[test]
+fn a_recursion_that_takes_an_arm_at_every_step_is_read_past_none() {
+    for in_place in [true, false] {
+        for name in ["upto", "down", "either"] {
+            let program = fill!(
+                r#"${HEADER}
+                ${BOTH}
+                def upto(strict: Bool, n: Nat, p: (Nat) -> Bool) -> Bool =>
+                    match strict
+                    | true => p(n)
+                    | false => match n == 0 | true => true | false => ${upto} end
+                    end;
+                def down(strict: Bool, n: Nat, p: (Nat) -> Bool) -> Bool =>
+                    match strict
+                    | true => p(n)
+                    | false => match 0 < n | true => ${down} | false => false end
+                    end;
+                def either(strict: Bool, n: Nat, p: (Nat) -> Bool) -> Bool =>
+                    match strict | true => p(n) | false => n == 0 || (${either}) end;
+                def opened(n: Nat, p: (Nat) -> Bool, held: Holds(${name}(true, n, p))) -> Holds(p(n)) =>
+                    prove();
+                def far(n: Nat, p: (Nat) -> Bool, x: Nat, held: Holds(${name}(false, n, p)), o: Holds(x == 1 || x == 2)) -> Holds(x <= 2) =>
+                    prove();
+                Io/pure(())"#,
+                HEADER,
+                BOTH,
+                upto = step(in_place, "p(n - 1)", "upto(strict, n - 1, p)"),
+                down = step(in_place, "p(n)", "down(strict, n - 1, p)"),
+                either = step(in_place, "p(n - 1)", "either(strict, n - 1, p)"),
+                name,
+            );
+
+            typecheck_within(2_000_000, &program)
+                .unwrap_or_else(|report| panic!("in place, {in_place}: {name}: {report}"));
+        }
+    }
+
+    for in_place in [true, false] {
+        let program = fill!(
+            r#"${HEADER}
+            ${BOTH}
+            def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                match n | 0 => true | k + 1 => ${all} end;
+            def far(p: (Nat) -> Bool, x: Nat, held: Holds(all(100000, p)), o: Holds(x == 1 || x == 2)) -> Holds(x <= 2) =>
+                prove();
+            Io/pure(())"#,
+            HEADER,
+            BOTH,
+            all = step(in_place, "p(k)", "all(k, p)"),
+        );
+
+        typecheck_within(2_000_000, &program)
+            .unwrap_or_else(|report| panic!("in place, {in_place}: {report}"));
+
+        // A call reached through a field is the recursion's as much as one that is not.
+        let through_a_field = fill!(
+            r#"${HEADER}
+            ${BOTH}
+            def all(n: Nat, p: (Nat) -> Bool) -> {Bool, Nat} =>
+                match n | 0 => (true, 0) | k + 1 => (${all}, 0) end;
+            def far(p: (Nat) -> Bool, x: Nat, held: Holds(all(100000, p).0), o: Holds(x == 1 || x == 2)) -> Holds(x <= 2) =>
+                prove();
+            Io/pure(())"#,
+            HEADER,
+            BOTH,
+            all = step(in_place, "p(k)", "all(k, p).0"),
+        );
+
+        typecheck_within(2_000_000, &through_a_field)
+            .unwrap_or_else(|report| panic!("through a field, in place, {in_place}: {report}"));
+    }
+}
+
+/// The search for a bound of many conjuncts, each half of which is a bound of its own, asks for stack as it goes. It ends proved or on the budget. They are written out: a recursion that comes to as many is left as its call.
 #[test]
 fn a_bound_of_many_conjuncts_overruns_no_stack() {
     let ended = typecheck_within(
         2_000_000,
         &fill!(
             r#"${HEADER}
-            def all(n: Nat, b: Bool) -> Bool => match n | 0 => true | k + 1 => b && all(k, b) end;
-            def far(b: Bool, held: Holds(b)) -> Holds(all(8000, b)) => prove();
+            def far(b: Bool, held: Holds(b)) -> Holds(${all}) => prove();
             Io/pure(())"#,
             HEADER,
+            all = vec!["b"; 8000].join(" && "),
         ),
     );
     if let Err(refusal) = ended {
@@ -5998,6 +6440,89 @@ fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
         refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
         "{refusal}"
     );
+}
+
+/// A condition that rests on another is told past the arm its fact's argument takes, of a recursion over a list as of a function of an option. At a variable neither takes an arm, and nothing is told.
+#[test]
+fn a_condition_that_rests_on_another_is_told_past_an_arm() {
+    let program = |held: &str| {
+        fill!(
+            r#"${HEADER}
+            def marks(is: List(Nat), xs: List(Nat)) -> Bool =>
+                match is
+                | [] => true
+                | [i, ..rest] =>
+                    match i < List/length(xs)
+                    | true => match List/get(xs, i) == 0 | true => marks(rest, xs) | false => false end
+                    | false => false
+                    end
+                end;
+            def mark(o: Option(Nat), xs: List(Nat)) -> Bool =>
+                match o
+                | none() => false
+                | some(i) => match i < List/length(xs) | true => List/get(xs, i) == 0 | false => false end
+                end;
+            def first(i: Nat, rest: List(Nat), o: Option(Nat), xs: List(Nat), held: Holds(${held})) -> Holds(i < List/length(xs)) =>
+                prove();
+            Io/pure(())"#,
+            HEADER,
+            held,
+        )
+    };
+
+    for held in ["marks([i, ..rest], xs)", "mark(Option/some(i), xs)"] {
+        typecheck(&program(held)).unwrap_or_else(|report| panic!("{held}: {report}"));
+    }
+    for held in ["marks(rest, xs)", "mark(o, xs)"] {
+        let report = typecheck(&program(held)).expect_err("a variable takes no arm");
+        assert!(
+            report.contains("nothing discharged `Holds(i < List/length(xs))`"),
+            "{held}: {report}"
+        );
+    }
+}
+
+/// A recursion that takes an arm at every step is told no condition of, and takes nothing from what the facts after it are told: one over a number of more steps than a guard may pay for, and one that hands on what chose its arm as it was given it, whichever way its step joins.
+#[test]
+fn a_recursion_that_takes_an_arm_at_every_step_is_told_no_condition_of() {
+    for (in_place, endless) in [
+        (true, "all(100000, p)"),
+        (false, "all(100000, p)"),
+        (true, "down(Option/some(0), n, p)"),
+        (false, "down(Option/some(0), n, p)"),
+    ] {
+        let program = fill!(
+            r#"${HEADER}
+            ${BOTH}
+            def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                match n | 0 => true | k + 1 => ${all} end;
+            def down(mode: Option(Nat), n: Nat, p: (Nat) -> Bool) -> Bool =>
+                match mode
+                | none() => p(n)
+                | some(_) => match 0 < n | true => ${down} | false => false end
+                end;
+            def marks(is: List(Nat), xs: List(Nat)) -> Bool =>
+                match is
+                | [] => true
+                | [i, ..rest] =>
+                    match i < List/length(xs)
+                    | true => match List/get(xs, i) == 0 | true => marks(rest, xs) | false => false end
+                    | false => false
+                    end
+                end;
+            def first(n: Nat, p: (Nat) -> Bool, endless: Holds(${endless}), i: Nat, rest: List(Nat), xs: List(Nat), held: Holds(marks([i, ..rest], xs))) -> Holds(i < List/length(xs)) =>
+                prove();
+            Io/pure(())"#,
+            HEADER,
+            BOTH,
+            all = step(in_place, "p(k)", "all(k, p)"),
+            down = step(in_place, "p(n)", "down(mode, n - 1, p)"),
+            endless,
+        );
+
+        typecheck_within(2_000_000, &program)
+            .unwrap_or_else(|report| panic!("in place, {in_place}: {endless}: {report}"));
+    }
 }
 
 /// A proof given in the arm of a condition once its call says what it is of holds in that arm alone: the `n != 0` that `first(v)` asks for, given where `v` says its `n`, and the `ok(i)` of a `prove()`. A signature that states such a condition is proved what it asks beside it from the whole condition, and is refused where nothing says it.

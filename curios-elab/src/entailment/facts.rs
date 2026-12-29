@@ -34,15 +34,17 @@ use {
     crate::{
         Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
         Monomial, Number, Passed, Polynomial, Reported, Uncomputed, answers_guard, arm_spelling,
-        children, compared, is_whole, may_answer, negation_of, open_layer, reduce_with, solved,
-        synth_neutral, unfolded_with, zonk_solved_term_metas,
+        children, compared, is_whole, may_answer, negation_of, open_layer, reduce, reduce_with,
+        solved, synth_neutral, unfolded_with, written_size, zonk_solved_term_metas,
     },
-    curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, step_let},
+    curios_analysis::{
+        RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, step_let, unfold_spelling,
+    },
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cases, Cost, Enter, Entry, Exhaustion, Field, Free, Global, HeadKey,
-        Instance, Intrinsic, Match, Probe, Proj, StructType, Subterm, Term, Traverse, TupleType,
-        Universes, Visit, WitnessKey, instantiate_universes, project_literal,
+        Instance, Intrinsic, Match, Probe, Proj, ReduceError, Reducer, StructType, Subterm, Term,
+        Traverse, TupleType, Universes, Visit, WitnessKey, instantiate_universes, project_literal,
     },
     curios_surface::{BoundLaws, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
@@ -557,6 +559,8 @@ pub struct Guards {
     /// The equation of each guard passed over, by the depth of its frame and its number there. The spellings of one equation are one guard, and what is too long to compute in one is so in the other.
     passed: Vec<(usize, usize)>,
     uncomputed: Option<Uncomputed>,
+    /// Each recursion's call the search read nothing of, for what asking whether it may be read takes ([`is_seen_to_end`]), with the refusal that ended in where asking on more may answer: in a guard, or in what a local or the bound itself states.
+    calls: Vec<(Term, Option<ReduceError>)>,
 }
 
 impl Guards {
@@ -567,6 +571,7 @@ impl Guards {
             more: false,
             passed: Vec::new(),
             uncomputed: None,
+            calls: Vec::new(),
         }
     }
 
@@ -581,6 +586,21 @@ impl Guards {
     /// Whether the search makes all of its readings itself, the last of them on as much as the declaration's budget: its refusal is then the last word on the facts as their arms hold them.
     pub fn reads_to_the_last(&self) -> bool {
         self.more
+    }
+
+    /// What reading one guard may spend, and asking of one recursion's call whether it may be read.
+    pub fn allowance(&self) -> u64 {
+        self.allowance
+    }
+
+    /// Note that the search read nothing of each of `calls`.
+    pub fn leave_calls(&mut self, calls: Vec<(Term, Option<ReduceError>)>) {
+        self.calls.extend(calls);
+    }
+
+    /// The calls nothing was read of, taken.
+    pub fn take_calls(&mut self) -> Vec<(Term, Option<ReduceError>)> {
+        std::mem::take(&mut self.calls)
     }
 
     /// Whether the search goes on without the guard `name` names.
@@ -622,9 +642,10 @@ impl Guards {
         Ok(None)
     }
 
-    /// Read every guard again on the next allowance, where one was passed over and there is one: whether the search is to be made again.
+    /// Read every guard and every recursion's call again on the next allowance, where one was passed over that may be read on more and there is one: whether the search is to be made again.
     pub fn read_on_more(&mut self, context: &Context) -> bool {
-        if !self.more || self.passed.is_empty() {
+        let calls = self.calls.iter().any(|(_, refusal)| refusal.is_some());
+        if !self.more || (self.passed.is_empty() && !calls) {
             return false;
         }
         let Some(allowance) = context.next_allowance(self.allowance) else {
@@ -687,10 +708,7 @@ impl<'a> Reader<'a> {
         };
         let (comparison, decision) = match opened {
             Some(opened) => opened,
-            None => {
-                let reduced = reduce_with(context, decision)?;
-                (read_as(context, &reduced)?, decision.clone())
-            }
+            None => (read_as(context, decision, true)?, decision.clone()),
         };
         let Some((carrier, relation, left, right)) = sides(&comparison) else {
             return Ok(None);
@@ -840,11 +858,9 @@ impl<'a> Reader<'a> {
                 }
                 None => {}
             }
-            let reduced = reduce_with(context, decision)?;
-            let reduced = read_as(context, &reduced)?;
+            let reduced = read_as(context, decision, true)?;
             if let Some(negated) = negation_of(&reduced) {
-                let negated = reduce_with(context, negated)?;
-                let negated = read_as(context, &negated)?;
+                let negated = read_as(context, negated, false)?;
                 if let Some(twice) = negation_of(&negated) {
                     let twice = twice.clone();
                     let proof = undone(context, &twice, proof);
@@ -923,8 +939,7 @@ impl<'a> Reader<'a> {
 
                 return self.decision(context, negated, stated, proof, origin);
             }
-            let reduced = reduce_with(context, negated)?;
-            let reduced = read_as(context, &reduced)?;
+            let reduced = read_as(context, negated, false)?;
 
             return recurse(|| self.one_of(context, &reduced, false, stated, proof, origin));
         }
@@ -1030,8 +1045,7 @@ impl<'a> Reader<'a> {
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        let reduced = reduce_with(context, side)?;
-        let reduced = read_as(context, &reduced)?;
+        let reduced = read_as(context, side, false)?;
         match reduced.as_bool() {
             // A side the scope decides says nothing by failing, or that no value is here.
             Some(false) => Ok(()),
@@ -1184,10 +1198,10 @@ impl<'a> Reader<'a> {
     ) -> Result<(), Error> {
         // Read here, since the view the guard is settled in withholds what the arm solved.
         let written = arm_spelling(context, original);
-        let mut read_guard = GuardRead::own(context, name, &written)?;
+        let mut read_guard = GuardRead::own(context, name, &written, case)?;
         // One of two things, or a match that waits, may be one thing by what the arms inside its own say, which the guard then answers by itself.
         if sides(&read_guard.reduct).is_none()
-            && let Some(left) = GuardRead::left(context, name, &written)?
+            && let Some(left) = GuardRead::left(context, name, &written, case)?
         {
             read_guard = left;
         }
@@ -1217,10 +1231,7 @@ impl<'a> Reader<'a> {
         // What fails here: the guard in its false arm, and in its true one what it negates.
         let failing = match (case, negation_of(&spelled)) {
             (false, _) => Some(spelled.clone()),
-            (true, Some(negated)) => {
-                let negated = reduce_with(context, negated)?;
-                Some(read_as(context, &negated)?)
-            }
+            (true, Some(negated)) => Some(read_as(context, negated, false)?),
             (true, None) => None,
         };
         let denied = match &failing {
@@ -1255,8 +1266,7 @@ impl<'a> Reader<'a> {
         let comparison = match opened(context, side)? {
             Some(Opened::Comparison(comparison)) => comparison,
             _ => {
-                let reduced = reduce_with(context, side)?;
-                let reduced = read_as(context, &reduced)?;
+                let reduced = read_as(context, side, false)?;
                 match sides(&reduced) {
                     Some(_) => reduced,
                     None => return Ok(false),
@@ -2340,10 +2350,10 @@ fn conjuncts_of_guard(
             }
         }
         StatedBy::Reduct => {
-            let own = GuardRead::own(context, name, &written)?;
+            let own = GuardRead::own(context, name, &written, true)?;
             match halves(context, &written, own.reached, &own.reduct)? {
                 Some(stated) => Some(stated),
-                None => match GuardRead::left(context, name, &written)? {
+                None => match GuardRead::left(context, name, &written, true)? {
                     Some(left) => halves(context, &written, left.reached, &left.reduct)?,
                     None => None,
                 },
@@ -3178,7 +3188,7 @@ fn reached(context: &mut Context, stated: &Term) -> Result<Option<Opened>, Error
     }
 }
 
-/// A guard as it reads in one view of the arms around it, its own equation withheld ([`Context::settling`]): what its heads open it to ([`reached`]), and its reduct as the reader reads one ([`read_as`]).
+/// A guard as it reads in one view of the arms around it where it came out as one case, its own equation withheld ([`Context::settling`]): what its heads open it to ([`reached`]), and its reduct as the reader reads one ([`read_as`]).
 struct GuardRead {
     reached: Option<Opened>,
     reduct: Term,
@@ -3186,10 +3196,15 @@ struct GuardRead {
 
 impl GuardRead {
     /// The guard `name` names, `written` as its arm spells it, as it stood where its arm opened: with the guards assumed before it in view.
-    fn own(context: &mut Context, name: &EntryName, written: &Term) -> Result<Self, Error> {
+    fn own(
+        context: &mut Context,
+        name: &EntryName,
+        written: &Term,
+        case: bool,
+    ) -> Result<Self, Error> {
         let own = context.own_bound(name);
 
-        Self::at(context, name, written, own)
+        Self::at(context, name, written, case, own)
     }
 
     /// The same guard as the arms inside its own leave it, where there are any and they do not decide it: decided, it states nothing by itself.
@@ -3199,12 +3214,13 @@ impl GuardRead {
         context: &mut Context,
         name: &EntryName,
         written: &Term,
+        case: bool,
     ) -> Result<Option<Self>, Error> {
         let height = context.scrutinee_height();
         if height <= context.own_bound(name) {
             return Ok(None);
         }
-        let left = Self::at(context, name, written, height)?;
+        let left = Self::at(context, name, written, case, height)?;
         if left.reduct.as_bool().is_some() {
             return Ok(None);
         }
@@ -3221,14 +3237,15 @@ impl GuardRead {
         context: &mut Context,
         name: &EntryName,
         written: &Term,
+        case: bool,
         height: Height,
     ) -> Result<Self, Error> {
         context.reading_guard(name, height, false, written, |context| {
-            let reduced = reduce_with(context, written)?;
+            let reduct = read_as(context, written, case)?;
 
             Ok(Self {
                 reached: reached(context, written)?,
-                reduct: read_as(context, &reduced)?,
+                reduct,
             })
         })
     }
@@ -3301,21 +3318,336 @@ fn disjoins(term: &Term) -> Option<[&Term; 2]> {
     (at_true.as_bool() == Some(true)).then_some([head, at_false])
 }
 
-/// `reduced`, a decision's reduct, as what it states is read off it: past every call reduction kept, and where that is a match on a truth value, with each arm that opens to a value as that value ([`value_of`]). So `Bool/xor(c, true)`, whose arms are `Bool/not(true)` and `true`, is read as the negation of `c` it is.
-fn read_as(context: &mut Context, reduced: &Term) -> Result<Term, Error> {
-    let unfolded = unfolded_with(context, reduced)?;
-
-    with_arms(context, unfolded, value_of)
+/// Whether `term` is `&&`, `||` or `Bool/not`, each as the match it unfolds to.
+fn operates(term: &Term) -> bool {
+    conjoins(term).is_some() || disjoins(term).is_some() || negation_of(term).is_some()
 }
 
-/// `reduced`, a bound's decision's reduct, with each arm that computes to a truth value as that value ([`computed_value_of`]), where that makes an operator of a match no operator is read in: `a == yes(0)`, whose arms are `yes(0)` and `Bool/not(yes(0))`, is `a && true` where `yes(0)` is `true`. `None` where it makes none, or one is read in it already.
+/// `decision` as what it states is read off it: what it computes to ([`computed`]), and where that is a match on a truth value, with each arm that opens to a value as that value ([`value_of`]). So `Bool/xor(c, true)`, whose arms are `Bool/not(true)` and `true`, is read as the negation of `c` it is.
+///
+/// **What is come to through a recursion's call is read as the operator it is, and only where what is read of that call, coming out `holds`, is seen to end** ([`is_seen_to_end`]), however the recursion steps. It is that call otherwise, of which nothing is read.
+fn read_as(context: &mut Context, decision: &Term, holds: bool) -> Result<Term, Error> {
+    let Computed { call, form } = computed(context, decision)?;
+    let read = with_arms(context, form, value_of)?;
+
+    match call {
+        Some(call) if !operates(&read) || !is_seen_to_end(context, Some(&call), &read, holds)? => {
+            Ok(call)
+        }
+        _ => Ok(read),
+    }
+}
+
+/// The match on a truth value that `call`, a recursion's call as reduction hands it back, comes to past an arm: `match p(x) | true => every(rest, p) | false => false end` of `every([x, ..rest], p)`. `None` of any other term, and of a call that comes to one past no arm: `down(n)`, which is `match 0 < n | true => down(n - 1) | false => false end`, would be opened at `n - 1` as at `n`, where nothing is known of `n`.
+///
+/// **It is what conversion opens the call to** where it meets it against that match ([`unfold_spelling`]), so what is read there is what a proof of the call proves. Reduction hands back the call, a match written in place being run in its case alone ([`force`](curios_analysis::force)).
+fn past_an_arm(context: &mut Context, call: &Term) -> Result<Option<Term>, Error> {
+    if Reducer::called_member(context, call).is_none() {
+        return Ok(None);
+    }
+    let unfolded = unfold_spelling(context, call).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(call.clone(), refusal)
+        })
+    })?;
+    let Some(unfolded) = unfolded else {
+        return Ok(None);
+    };
+    let unfolded = unfolded_with(context, &unfolded)?;
+    let Some((_, reached)) = arms(&unfolded) else {
+        return Ok(None);
+    };
+    // The match its heads open it to, whose arms still stand where none was taken.
+    let written = opened_to_a_match(context, call)?;
+    let stands = written
+        .as_ref()
+        .and_then(arms)
+        .is_some_and(|(_, written)| written == reached);
+
+    Ok((!stands).then_some(unfolded))
+}
+
+/// What a decision computes to ([`computed`]).
+struct Computed {
+    /// The recursion's call it is come to through, where `form` is a match on a truth value and is come to through one.
+    call: Option<Term>,
+    form: Term,
+}
+
+/// What `decision` computes to, past every call reduction kept, and of a recursion's call the match on a truth value it comes to past an arm ([`past_an_arm`]), where it comes to one.
+///
+/// **The call is read before anything demands its value.** Demanded, a recursion's call whose step is a `match` in place is handed back, as `&&` and `||` are one, and a call whose step is another function's is gone past, `every([y, ..rest], p)` coming to `both(p(y), every(rest, p))` where that is how it steps ([`force`](curios_analysis::force)). A reader that took the call off what is handed back would never see the second, and would read a recursion that gets no smaller a call at a time, for as long as its budget lasts ([`is_seen_to_end`]).
+fn computed(context: &mut Context, decision: &Term) -> Result<Computed, Error> {
+    // A decision written as a recursion's call is that call: a call reached through a field, `all(n, p).0`, is gone past by plain reduction as well.
+    let folded = match Reducer::called_member(context, decision) {
+        Some(_) => decision.clone(),
+        None => reduce(context, decision.clone()).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(decision.clone(), refusal)
+            })
+        })?,
+    };
+    let reduced = reduce_with(context, decision)?;
+    let unfolded = unfolded_with(context, &reduced)?;
+    if arms(&unfolded).is_some() {
+        let called = Reducer::called_member(context, &folded).is_some();
+
+        return Ok(Computed {
+            call: called.then_some(folded),
+            form: unfolded,
+        });
+    }
+
+    Ok(match past_an_arm(context, &unfolded)? {
+        Some(matched) => Computed {
+            call: Some(unfolded),
+            form: matched,
+        },
+        None => Computed {
+            call: None,
+            form: unfolded,
+        },
+    })
+}
+
+/// The last call of a member met on the way to a match ([`calls_beneath`]).
+#[derive(Clone)]
+struct LastCall {
+    /// The member, by its name, whatever levels it is called at: two members that call each other are two, each held against its own last call.
+    member: Global,
+    /// How large the call is written, whole and then in each argument ([`written_sizes`]): `None` for a measure that did not fall at every call of the member before it.
+    sizes: Vec<Option<u64>>,
+}
+
+/// Whether what is read of `matched`, what `call` comes to past an arm where it is come to through one, comes to an end where it comes out `holds`, each part of a match read as the match it computes to ([`computed`]), its condition as its arms are.
+///
+/// **That a call takes an arm does not say that it ends, and nor does a proof that the recursion does.** `every([x, ..rest], p)` takes its list apart and is over at `rest`. But `upto(false, n, p)`, which hands on its flag as it was given it, takes the arm of that flag at `n - 1` as at `n`. It ends for every value `n` has, since `n - 1` is below `n`, and nothing here is a value: `n` is a variable and is never taken apart.
+///
+/// **What is taken apart is what is written, so where that gets smaller at every call it ends**: where each call is written smaller than the last call of the same member on the way to it, by one measure that is the same all the way, one of its arguments or the whole call. A way without end calls some member without end, the measures of it still falling only get fewer, and one number would fall for ever. Two measures that take turns would not end: `(a - 1, b + 5)` and then `(a + 3, b - 4)` falls in one or the other at every call.
+///
+/// **The whole call is a measure for the sake of a recursion inside another.** In `every(xs, (y) => every(ys, q))` the inner call's list is no part of the outer's, and the call is a part of the function the outer is handed. An argument is one for the sake of what grows beside it, a list of what was seen.
+///
+/// **Where a call is written no smaller, what the match says for certain is asked** ([`said_for_certain`]): each side of an `&&` that holds, and of an `||` that fails. `upto(false, n, p)` hands on its flag, stops at `n == 0` and calls itself at `n - 1`. Two guards that say neither `n` nor `n - 1` is zero leave it `p(n - 1)`, `p(n - 1 - 1)` and a call that says by cases what it says, since `n - 1 - 1` may be zero. Beneath those cases stands the next call, and the flag takes its arm there too, without end. So what is certain ends after as many steps as there are guards, and is read, and the call it ends at is left as the call it is. Held to the measure alone, or gone through whole, more known would prove less.
+///
+/// **What says nothing for certain is gone through whole, and may end all the same.** That some `k` below `n` has `p(k)`, `p(n - 1) || any(n - 1, p)`, is one of two things at every step, and it has as many steps as there are guards where it hands on no flag.
+///
+/// **Neither is gone through on more than a guard may spend the first time**, and a call of a recursion that ran out so before on less ([`Context::within_one_reading`]), since what has no end takes whatever it is given.
+///
+/// **All of it is asked before any is read**: of a call and the next alone, two measures that take turns would be a yes each time. A yes for one call is a yes for each it was found to end through, so what is read is read to its end. It is remembered of each of them ([`Context::note_ending`]), or a recursion of `n` steps would be walked again at each, in the square of `n`. A call not seen to end is left as the call it is.
+///
+/// **One it takes too long to answer of is no call that does not end.** One written smaller at every call met is asked on what the search under way may spend on one, and where nothing settles the bound without it on more, as a guard is ([`Guards::read_on_more`]). A refusal names each still left ([`Context::within_reading`]).
+fn is_seen_to_end(
+    context: &mut Context,
+    call: Option<&Term>,
+    matched: &Term,
+    holds: bool,
+) -> Result<bool, Error> {
+    if call.is_some_and(|call| context.is_ending(call)) {
+        return Ok(true);
+    }
+    let named = call.unwrap_or(matched);
+    let smaller = context.within_reading(named, matched, |context| {
+        calls_beneath(context, call, matched, true)
+    })?;
+    let met = match smaller {
+        Some(Ok(met)) => met,
+        Some(Err(member)) => {
+            let certain =
+                context.within_one_reading(member, named, (true, matched), |context| {
+                    said_for_certain(context, call, matched, holds)
+                })?;
+            let whole = match certain {
+                Some(Some(Certain { met, stops })) => {
+                    context.note_by_cases(stops);
+
+                    Some(Ok(met))
+                }
+                Some(None) if !context.is_by_cases(matched) => {
+                    context.within_one_reading(member, named, (false, matched), |context| {
+                        calls_beneath(context, call, matched, false)
+                    })?
+                }
+                Some(None) | None => None,
+            };
+            let Some(Ok(met)) = whole else {
+                return Ok(false);
+            };
+
+            met
+        }
+        None => return Ok(false),
+    };
+    context.note_ending(met);
+
+    Ok(true)
+}
+
+/// What a recursion says for certain ([`said_for_certain`]).
+struct Certain {
+    /// Every call of a recursion it says it through.
+    met: Vec<Term>,
+    /// What each call of one of those recursions comes to at which it says by cases what it says.
+    stops: Vec<Term>,
+}
+
+/// Every call of a recursion through which `matched`, coming out `holds`, says something for certain ([`certain_parts`]), `call` ahead of them where it is come to through one. `None` where `matched` itself says by cases what it says. It goes on through a part that is certain and through no other, and what may have no end is ended by what it may spend.
+fn said_for_certain(
+    context: &mut Context,
+    call: Option<&Term>,
+    matched: &Term,
+    holds: bool,
+) -> Result<Option<Certain>, Error> {
+    let Some(mut open) = certain_parts(context, matched, holds)? else {
+        return Ok(None);
+    };
+    let mut met = call.cloned().into_iter().collect::<Vec<_>>();
+    let mut stops = Vec::new();
+    while let Some((part, holds)) = open.pop() {
+        // What a call computes to may be remembered, and a way that goes round would then cost nothing.
+        context.spend(Cost::STEP).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(part.clone(), refusal)
+            })
+        })?;
+        let Computed { call, form } = computed(context, &part)?;
+        if arms(&form).is_none() {
+            continue;
+        }
+        match certain_parts(context, &form, holds)? {
+            Some(parts) => {
+                met.extend(call);
+                open.extend(parts);
+            }
+            None => {
+                if let Some(call) = call
+                    && met.iter().any(|known| member_of(known) == member_of(&call))
+                {
+                    stops.push(with_arms(context, form, value_of)?);
+                }
+            }
+        }
+    }
+
+    Ok(Some(Certain { met, stops }))
+}
+
+/// What the match on a truth value `matched` says for certain where it comes out `holds`, each part beside what that part comes out as: its condition, and the arm it came out by. `None` where it may have come out by either ([`by_one_arm`]).
+fn certain_parts(
+    context: &mut Context,
+    matched: &Term,
+    holds: bool,
+) -> Result<Option<Vec<(Term, bool)>>, Error> {
+    let Some(OneArm {
+        condition,
+        taken,
+        arm,
+    }) = by_one_arm(context, matched, holds)?
+    else {
+        return Ok(None);
+    };
+    let mut parts = vec![(condition, taken)];
+    parts.extend(arm.map(|arm| (arm, holds)));
+
+    Ok(Some(parts))
+}
+
+/// Every call of a recursion that `matched` comes to, `call` ahead of them where it is come to through one, or, where they are to be written `smaller`, the member the first that is not calls ([`is_written_smaller`]). It ends where they are, and is otherwise ended by what it may spend.
+fn calls_beneath(
+    context: &mut Context,
+    call: Option<&Term>,
+    matched: &Term,
+    smaller: bool,
+) -> Result<Result<Vec<Term>, Global>, Error> {
+    let mut last = Vec::new();
+    let mut met = Vec::new();
+    if let Some(call) = call {
+        if smaller {
+            is_written_smaller(context, call, &mut last)?;
+        }
+        met.push(call.clone());
+    }
+    let mut open = vec![(matched.clone(), last)];
+    while let Some((matched, last)) = open.pop() {
+        // What a call computes to may be remembered, and a way that goes round would then cost nothing.
+        context.spend(Cost::STEP).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(matched.clone(), refusal)
+            })
+        })?;
+        let (condition, [at_false, at_true]) = arms(&matched).expect("a match on a truth value");
+        for part in [condition, at_false, at_true] {
+            let Computed { call, form } = computed(context, part)?;
+            if arms(&form).is_none() {
+                continue;
+            }
+            let mut last = last.clone();
+            if let Some(call) = call {
+                if smaller && !is_written_smaller(context, &call, &mut last)? {
+                    return Ok(Err(member_of(&call)));
+                }
+                met.push(call);
+            }
+            open.push((form, last));
+        }
+    }
+
+    Ok(Ok(met))
+}
+
+/// The member `call`, a recursion's, calls.
+fn member_of(call: &Term) -> Global {
+    call.called()
+        .expect("a recursion's call names its member")
+        .name
+}
+
+/// Whether `call`, a recursion's, is written smaller than the last call of its member in `last`, by a measure that has fallen at each of them, and put in that one's place there. The first call of a member is.
+fn is_written_smaller(
+    context: &mut Context,
+    call: &Term,
+    last: &mut Vec<LastCall>,
+) -> Result<bool, Error> {
+    let member = member_of(call);
+    let sizes = written_sizes(context, call)?;
+    let Some(at) = last.iter().position(|known| known.member == member) else {
+        last.push(LastCall {
+            member,
+            sizes: sizes.into_iter().map(Some).collect(),
+        });
+        return Ok(true);
+    };
+
+    let mut falls = false;
+    for (known, size) in last[at].sizes.iter_mut().zip(sizes) {
+        *known = known.filter(|before| size < *before).map(|_| size);
+        falls |= known.is_some();
+    }
+
+    Ok(falls)
+}
+
+/// How large `call` is written, and then how large each of its arguments is ([`written_size`]), each read by value: reduced, and with what a `let` and an arm in force put for its names, so that `[a, ..tail]` counts what `tail` holds from the first call on.
+fn written_sizes(context: &mut Context, call: &Term) -> Result<Vec<u64>, Error> {
+    let arguments = call
+        .call_arguments()
+        .into_iter()
+        .map(|argument| {
+            let value = reduce_with(context, argument)?;
+
+            Ok(written_size(&context.certifier_spelling(&value)))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let mut sizes = vec![arguments.iter().copied().fold(0, u64::saturating_add)];
+    sizes.extend(arguments);
+
+    Ok(sizes)
+}
+
+/// What `decision`, a bound's, is read as ([`read_as`]), with each arm that computes to a truth value as that value ([`computed_value_of`]), where that makes an operator of a match no operator is read in: `a == yes(0)`, whose arms are `yes(0)` and `Bool/not(yes(0))`, is `a && true` where `yes(0)` is `true`. `None` where it makes none, or one is read in it already.
 ///
 /// **Asked of a bound and of no fact.** A bound is read where its proof is asked for and pays for its own arms, where a fact is read at every bound in its scope.
-pub fn with_arms_computed(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Error> {
-    let operates = |term: &Term| {
-        conjoins(term).is_some() || disjoins(term).is_some() || negation_of(term).is_some()
-    };
-    let read = read_as(context, reduced)?;
+pub fn with_arms_computed(context: &mut Context, decision: &Term) -> Result<Option<Term>, Error> {
+    let read = read_as(context, decision, true)?;
     if operates(&read) {
         return Ok(None);
     }
@@ -3417,16 +3749,30 @@ pub struct OneArm {
     pub arm: Option<Term>,
 }
 
-/// The arm `decision` came out as `holds` by, where its heads open it to a match on a truth value whose other arm is the other value: the second operand of `a && b` where it holds and of `a || b` where it fails, whichever way about a program writes the match, and no arm of `Bool/not(a)`, whose case says it all. `None` where it opens to no such match.
+/// The arm `decision` came out as `holds` by, where its heads open it to a match on a truth value whose other arm is the other value: the second operand of `a && b` where it holds and of `a || b` where it fails, whichever way about a program writes the match, and no arm of `Bool/not(a)`, whose case says it all. Where its heads open it to none, the match it computes to is read ([`computed`]), where a recursion's call is seen to end ([`is_seen_to_end`]): each condition told is elaborated, and all of them are paid from one allowance. `None` where it comes to no such match.
 pub fn one_arm(
     context: &mut Context,
     decision: &Term,
     holds: bool,
 ) -> Result<Option<OneArm>, Error> {
-    let Some(matched) = opened_to_a_match(context, decision)? else {
-        return Ok(None);
+    let matched = match opened_to_a_match(context, decision)? {
+        Some(matched) => matched,
+        None => {
+            let Computed { call, form } = computed(context, decision)?;
+            if arms(&form).is_none() || !is_seen_to_end(context, call.as_ref(), &form, holds)? {
+                return Ok(None);
+            }
+
+            form
+        }
     };
-    let Some((condition, [at_false, at_true])) = arms(&matched) else {
+
+    by_one_arm(context, &matched, holds)
+}
+
+/// The arm `matched`, a match on a truth value, came out as `holds` by, where its other arm is the other value. `None` where it is no such match, or may have come out by either.
+fn by_one_arm(context: &mut Context, matched: &Term, holds: bool) -> Result<Option<OneArm>, Error> {
+    let Some((condition, [at_false, at_true])) = arms(matched) else {
         return Ok(None);
     };
     let (if_false, if_true) = (value_of(context, at_false)?, value_of(context, at_true)?);
@@ -3599,8 +3945,7 @@ fn conjunction_by(
     if stated_by == StatedBy::Heads {
         return Ok(None);
     }
-    let reduced = reduce_with(context, decision)?;
-    let reduced = read_as(context, &reduced)?;
+    let reduced = read_as(context, decision, true)?;
 
     conjoined_in(context, decision, &reduced)
 }
@@ -3635,9 +3980,8 @@ impl Disjunction {
 /// `decision` as the tree of its sides, where it is a disjunction: opened by its heads to a `||` and otherwise read reduced, as [`conjunction`] reads a conjunction, each side read the same way in turn.
 pub fn disjunction(context: &mut Context, decision: &Term) -> Result<Option<Disjunction>, Error> {
     let read = |term: &Term| disjoins(term).map(|[left, right]| (left.clone(), right.clone()));
-    // Its reduct is asked first: a match the scope decides is no disjunction, whatever its heads open to.
-    let reduced = reduce_with(context, decision)?;
-    let Some(reduct) = read(&read_as(context, &reduced)?) else {
+    // Its reduct is asked first: a match the scope decides is no disjunction, whatever its heads open to. It is read as failing, which is how a bound that is one is proved.
+    let Some(reduct) = read(&read_as(context, decision, false)?) else {
         return Ok(None);
     };
     let (left, right) = open_until(context, decision, read)?.unwrap_or(reduct);

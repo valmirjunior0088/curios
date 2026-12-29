@@ -229,7 +229,7 @@ pub fn insert_implicit_argument(
     let (slot, hole) =
         context.fresh_metavar(type_.clone(), origin.extent(), site, proposition, reduct);
     if let Some(refusal) = refusal {
-        context.note_refusal(slot, refusal);
+        context.note_refusal(slot, *refusal);
         // Its subject waits on nothing, so the refusal is reported as it stands unless the scope brings a retry.
         if !waiting {
             note_dead_guard(context, slot);
@@ -323,7 +323,7 @@ pub fn attempt_discharge(
             context.solve_metavar(slot, proof);
             return Ok(false);
         }
-        Entailed::Refused(refusal) => context.note_refusal(slot, refusal),
+        Entailed::Refused(refusal) => context.note_refusal(slot, *refusal),
     }
     // Waiting on the group's own members alone: reduction may yet decide the bound once they are defined.
     if waits_on_metavariable(context, &reduced) {

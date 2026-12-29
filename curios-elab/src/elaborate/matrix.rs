@@ -1567,7 +1567,7 @@ impl<'m> Compiler<'m> {
                 Overturned::Closed(arm, type_) => return Ok((arm, type_)),
                 Overturned::Open(spent) => spent,
             };
-            let open = spent.is_some() || refusal.uncomputed().is_some();
+            let open = spent.is_some() || refusal.may_be_read_on_more();
             match context.next_allowance(allowance) {
                 Some(more) if open && !self.naming_beside => allowance = more,
                 _ => break (credited, entail_again(context, &bound, entailed)?, spent),
@@ -1588,7 +1588,7 @@ impl<'m> Compiler<'m> {
         if context.any_unsolved(frames.terms()) {
             let at = case.at().or(self.term.extent());
             let (slot, hole) = context.fresh_case_slot(bound.clone(), at, case);
-            context.note_refusal(slot, refusal);
+            context.note_refusal(slot, *refusal);
             let hole = asked_for(context, &bound, hole)?;
             context.park(
                 ParkedWork::Discharge {
@@ -1607,7 +1607,7 @@ impl<'m> Compiler<'m> {
         }
 
         // The facts a refusal names are terms of the case's own frame, its binders among them, so it records the scope its reader stands in here, which a report writes them in.
-        Err(case.refused(refusal).in_scope(context.reader_scope()))
+        Err(case.refused(*refusal).in_scope(context.reader_scope()))
     }
 
     /// The leaf where the context stands, no arm of the match reaching it, closed by a guard around it that comes to another case there: under `match 0 < n | true`, the case of a match on `n` that puts `0` for it. Where no guard does, those that were not computed.

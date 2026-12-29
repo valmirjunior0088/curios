@@ -1,12 +1,13 @@
 //! The context's doors to the budget a judgment spends, the trace of what it asks, and the posture it stands in.
 
 use {
+    super::CallsRead,
     crate::{Answered, Context, DEAD_ARM_ALLOWANCE, EntryName, Error, Question},
     curios_common::Qualifier,
     curios_core::{Cost, Exhaustion, Free, Global, ReduceError, Term, Trace},
     curios_surface::{Minted, island_as_named},
     std::{
-        collections::HashMap,
+        collections::{HashMap, HashSet},
         mem,
         rc::Rc,
         sync::{Arc, atomic::AtomicBool},
@@ -119,25 +120,135 @@ impl<'s> Context<'s> {
     }
 
     /// What `ask` answers of `operand`, one of a fact's, apart from the declaration's budget and on what a guard may spend the first time it is read: `None` where it takes more.
-    ///
-    /// **One that took more is not asked again**, for as long as the declaration's answers are kept: a fact is read at every bound in its scope, and each would spend the allowance over. What a report found is let go with it ([`Context::reporting`]), so a judgment asks for itself, and its trace holds what it asked.
     pub(crate) fn within_first_allowance<R>(
         &mut self,
         operand: &Term,
         ask: impl FnOnce(&mut Self) -> Result<R, Error>,
     ) -> Result<Option<R>, Error> {
-        if self.typing.caches.is_dear(operand) {
-            return Ok(None);
-        }
-        match self.aside(self.first_allowance(), ask) {
-            Ok(answered) => Ok(Some(answered)),
-            Err(error) if error.is_exhausted() => {
-                self.typing.caches.note_dear(operand);
+        let answered = self.within_allowance(self.first_allowance(), operand, ask)?;
 
-                Ok(None)
-            }
-            Err(error) => Err(error),
+        Ok(answered.ok())
+    }
+
+    /// What `ask` answers of `operand` on an `allowance` apart from the declaration's budget, or the refusal it ends in where it takes more.
+    ///
+    /// **One that took more is not asked again on as little**, for as long as the declaration's answers are kept: a fact is read at every bound in its scope, and each would spend the allowance over. What a report found is let go with it ([`Context::reporting`]), so a judgment asks for itself, and its trace holds what it asked.
+    fn within_allowance<R>(
+        &mut self,
+        allowance: u64,
+        operand: &Term,
+        ask: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<Result<R, ReduceError>, Error> {
+        if let Some(refusal) = self.typing.caches.ran_out(operand, allowance) {
+            return Ok(Err(refusal.clone()));
         }
+        let error = match self.aside(allowance, ask) {
+            Ok(answered) => return Ok(Ok(answered)),
+            Err(error) => error,
+        };
+        let Some(refusal) = error.refusal().cloned() else {
+            return Err(error);
+        };
+        self.typing
+            .caches
+            .note_dear(operand, allowance, refusal.clone());
+
+        Ok(Err(refusal))
+    }
+
+    /// What `search`, made for a bound, answers, with `allowance` for asking of each recursion's call it reads whether it may be ([`Context::within_reading`]), beside each call that took more, which it read nothing of.
+    pub(crate) fn reading_calls<R>(
+        &mut self,
+        allowance: u64,
+        search: impl FnOnce(&mut Self) -> R,
+    ) -> (R, Vec<(Term, Option<ReduceError>)>) {
+        let reading = CallsRead {
+            allowance,
+            left: Vec::new(),
+        };
+        let around = self.underway.calls.replace(reading);
+        let answered = search(self);
+        let CallsRead { left, .. } = mem::replace(&mut self.underway.calls, around)
+            .expect("a search's reading stands until it answers");
+
+        (answered, left)
+    }
+
+    /// What `ask` answers of the recursion's call `call`, which comes to `matched`, apart from the declaration's budget and on what the search under way may spend on one ([`Context::reading_calls`]), or outside any on what a guard may the first time. `None` where it takes more, which the search is told of.
+    pub(crate) fn within_reading<R>(
+        &mut self,
+        call: &Term,
+        matched: &Term,
+        ask: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<Option<R>, Error> {
+        let allowance = match &self.underway.calls {
+            Some(reading) => reading.allowance,
+            None => self.first_allowance(),
+        };
+        let refusal = match self.within_allowance(allowance, matched, ask)? {
+            Ok(answered) => return Ok(Some(answered)),
+            Err(refusal) => refusal,
+        };
+        self.leave_call(call, Some(refusal));
+
+        Ok(None)
+    }
+
+    /// What `ask` answers of the recursion's call `call`, which comes to `matched` and by a call of `member` that is written no smaller, asked of what it says for `certain` alone or of all it says, apart from the declaration's budget and on what a guard may spend the first time it is read, whatever the search under way may spend. `None` where it takes more, which the search is told of, and which the declaration does not ask again.
+    ///
+    /// **Never on more, and half as much for each call of `member` that took more before.** It is asked of what may have no end, which takes all it is given, and memory by the unit; and each arm of a match may make another call of it. So the calls of one recursion that has none take less than twice what the first does, however many they are, and nothing from those of another. One that ends takes nothing from the next.
+    pub(crate) fn within_one_reading<R>(
+        &mut self,
+        member: Global,
+        call: &Term,
+        (certain, matched): (bool, &Term),
+        ask: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<Option<R>, Error> {
+        let asked = (certain, matched.clone());
+        let unending = self.typing.caches.unending(&member);
+        if !unending.is_some_and(|calls| calls.contains(&asked)) {
+            let before = unending.map_or(0, HashSet::len);
+            let allowance = (0..before).fold(self.first_allowance(), |allowance, _| allowance / 2);
+            match self.aside(allowance, ask) {
+                Ok(answered) => return Ok(Some(answered)),
+                Err(error) if error.is_exhausted() => {
+                    self.typing.caches.note_unending(member, asked);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        self.leave_call(call, None);
+
+        Ok(None)
+    }
+
+    /// Tell the search under way that nothing is read of `call`, with the `refusal` asking of it ended in where asking on more may answer.
+    fn leave_call(&mut self, call: &Term, refusal: Option<ReduceError>) {
+        if let Some(reading) = &mut self.underway.calls
+            && !reading.left.iter().any(|(left, _)| left == call)
+        {
+            reading.left.push((call.clone(), refusal));
+        }
+    }
+
+    /// Whether a recursion was found to stop saying anything for certain at `matched` ([`Context::note_by_cases`]).
+    pub(crate) fn is_by_cases(&self, matched: &Term) -> bool {
+        self.typing.caches.is_by_cases(matched)
+    }
+
+    /// Note that a recursion stops saying anything for certain at each of `stops`, for as long as the declaration's answers are kept.
+    pub(crate) fn note_by_cases(&mut self, stops: Vec<Term>) {
+        self.typing.caches.note_by_cases(stops);
+    }
+
+    /// Whether the recursion's call `call` was seen to come to an end ([`Context::note_ending`]).
+    pub(crate) fn is_ending(&self, call: &Term) -> bool {
+        self.typing.caches.is_ending(call)
+    }
+
+    /// Note that each of `calls`, a recursion's, comes to an end, for as long as the declaration's answers are kept.
+    pub(crate) fn note_ending(&mut self, calls: Vec<Term>) {
+        self.typing.caches.note_ending(calls);
     }
 
     /// What a guard that ran out of `allowance` may spend the next time: ten times as much, and at last as much as a declaration's budget. `None` once it had that.

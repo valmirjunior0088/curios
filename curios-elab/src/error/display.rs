@@ -535,6 +535,22 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         });
         uncomputed.refusal.say_spent(said);
     }
+    if !refusal.calls().is_empty() {
+        said.stating(match refusal.calls().len() {
+            1 => "a call here takes too long to compute, so nothing is read of it",
+            _ => "calls here take too long to compute, so nothing is read of them",
+        });
+        for (call, _) in refusal.calls() {
+            said.stating(format_args!("the call: {}", Code(call.spelled(spelling))));
+        }
+        // Of one not seen to end no budget is told, since none is what it lacked.
+        let spent = refusal.calls().iter().find_map(|(_, spent)| spent.as_ref());
+        if refusal.uncomputed().is_none()
+            && let Some(spent) = spent
+        {
+            spent.say_spent(said);
+        }
+    }
     match refusal.conclusion() {
         Conclusion::Counterexample(assignment) if !assignment.is_empty() => {
             let values = assignment

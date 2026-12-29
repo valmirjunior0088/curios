@@ -15,7 +15,9 @@ pub use neutral::{
 
 mod occurrence;
 use occurrence::*;
-pub use occurrence::{PartAtType, abstract_occurrences, children, with_parts_at_types};
+pub use occurrence::{
+    PartAtType, abstract_occurrences, children, with_parts_at_types, written_size,
+};
 
 mod pairs;
 pub use pairs::*;

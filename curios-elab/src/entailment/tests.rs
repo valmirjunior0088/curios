@@ -529,13 +529,13 @@ fn a_proof_the_search_goes_on_without_is_told_where_nothing_else_proves_the_boun
         (entailed, context.set_noted(Noted::default()).unchecked)
     };
 
-    let (refused, outside) = searched(Entailed::Refused(Refusal::default()));
+    let (refused, outside) = searched(Entailed::Refused(Box::default()));
     assert!(outside.is_some());
     let Ok(Entailed::Refused(refusal)) = refused else {
         panic!("a search that was refused is refused");
     };
     let report =
-        Error::undischarged_bound(unnamed_slot(), bound.clone(), None, false, Some(refusal))
+        Error::undischarged_bound(unnamed_slot(), bound.clone(), None, false, Some(*refusal))
             .faithful(&SYNTAX)
             .to_string();
     assert!(
@@ -563,7 +563,7 @@ fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {
     else {
         panic!("a type checks as no number");
     };
-    let report = Error::undischarged_bound(unnamed_slot(), bound, None, false, Some(refusal))
+    let report = Error::undischarged_bound(unnamed_slot(), bound, None, false, Some(*refusal))
         .faithful(&SYNTAX)
         .to_string();
 

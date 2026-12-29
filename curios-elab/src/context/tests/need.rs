@@ -570,6 +570,46 @@ fn what_an_overtaken_attempt_asks_aside_is_cut_short_with_it() {
     assert!(!context.needs_nothing());
 }
 
+/// A recursion's calls that are not seen to end are each given half of what the last was, so any number of them takes less than twice what the first does, and one asked before is given nothing. Another recursion's call is given as much as the first, and one that ends takes nothing from the next.
+#[test]
+fn a_call_not_seen_to_end_is_given_half_of_what_the_last_was() {
+    let mut context = context();
+    let [endless, other] = unit_of_two(&mut context);
+    let calls = [(); 20].map(|()| Term::free_var(&context.fresh(None)));
+    let given = |context: &mut Context, member: Global, call: &Term, ends: bool| {
+        let mut given = None;
+        context
+            .within_one_reading(member, call, (false, call), |context| {
+                given = Some(context.remaining_budget());
+                if ends {
+                    return Ok(());
+                }
+                loop {
+                    context.spend(Cost::STEP).map_err(|error| {
+                        Error::from_reduce(error, |refusal| {
+                            Error::reduce_exhausted(call.clone(), refusal)
+                        })
+                    })?;
+                }
+            })
+            .expect("a call that ran out is no error");
+
+        given
+    };
+    let first = context.first_allowance();
+
+    assert_eq!(given(&mut context, endless, &calls[0], true), Some(first));
+    let mut taken = 0;
+    for (before, call) in calls.iter().enumerate() {
+        let allowance = given(&mut context, endless, call, false);
+        assert_eq!(allowance, Some(first >> before));
+        assert_eq!(given(&mut context, endless, call, false), None);
+        taken += first >> before;
+    }
+    assert!(taken < 2 * first);
+    assert_eq!(given(&mut context, other, &calls[0], false), Some(first));
+}
+
 /// What asking a refused bound again may spend goes with the budget it is a part of: what is asked aside, a report among it, asks again on the part of its own allowance and leaves the attempt's as it was, and an attempt overtaken while it asks a bound again is cut short there and stays so.
 #[test]
 fn what_asking_again_may_spend_is_set_aside_and_overtaken_with_the_budget() {

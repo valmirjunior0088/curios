@@ -5,7 +5,9 @@ use {
         Context, Error, KeyHead, MatchWaits, waits_on_unsolved_metavar, zonk_solved_term_metas,
     },
     curios_common::recurse,
-    curios_core::{Apply, Bound, Build, Free, Metavar, Probe, Subterm, Term, Traverse, Visit},
+    curios_core::{
+        Apply, Bound, Build, Free, Intrinsic, Metavar, Nat, Probe, Subterm, Term, Traverse, Visit,
+    },
     std::collections::HashMap,
 };
 
@@ -101,6 +103,32 @@ fn awaits_an_equation(context: &Context, term: &Term) -> bool {
         }
         term = head;
     }
+}
+
+/// How many nodes `term` is written with, as a tree: one that two places share is counted at each, so a list of one term three times is larger than its tail. What a pattern takes apart a step at a time counts each step, as a list does its elements: a run of bytes its bytes, and a natural number what it says, `n + 2` two more than `n`. A count past the largest `u64` is that.
+///
+/// Memoized on node identity, since the tree can be exponential in its depth.
+pub fn written_size(term: &Term) -> u64 {
+    fn sized(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
+        if let Some(size) = known.get(&term.identity()) {
+            return *size;
+        }
+        let own = match &**term {
+            Subterm::Intrinsic(Intrinsic::Bytes(run)) => 1 + run.len() as u64,
+            Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(steps, _))) => {
+                u64::try_from(steps).unwrap_or(u64::MAX)
+            }
+            _ => 1,
+        };
+        let size = children(term).iter().fold(own, |size, child| {
+            size.saturating_add(recurse(|| sized(child, known)))
+        });
+        known.insert(term.identity(), size);
+
+        size
+    }
+
+    sized(term, &mut HashMap::new())
 }
 
 /// `term` with `parts` for the terms it holds one level down, in the order [`children`] answers them.
