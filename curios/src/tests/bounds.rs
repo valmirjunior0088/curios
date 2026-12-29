@@ -3507,6 +3507,150 @@ fn a_recursion_that_fails_says_so_of_each_step_a_guard_decides() {
     }
 }
 
+/// A value beside the number that types it, packed in one constructor and read off by a match. A second match on such a pack that is written as it stands says of neither name what it is, since what the one is the other's type rests on; written at what the pack computes to, both are the parts.
+const PACKED: &str =
+    "induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+induct Held: Type | nought() | held(j: Nat, w: Vect(j)) end
+def pack(n: Nat, v: Vect(n)) -> Held => Held/held(n, v);";
+
+/// A bound refused beside what is too long to read is no verdict on how the text is written, so the text is attempted again with its second matches computed, as any refused text is: beside a guard, and beside a recursion's call. Written so, `h(j, w)` is what a hypothesis states, and nothing else in scope is asked. Controls: a claim false either way is refused beside each, by a report that names what was not read.
+#[test]
+fn a_text_refused_beside_what_is_too_long_to_read_is_attempted_again() {
+    let within = |[around, after]: [&str; 2], that: &str| {
+        typecheck_within(
+            2_000_000,
+            &fill!(
+                r#"${HEADER}
+                def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+                def long(o: Option(Nat)) -> Bool =>
+                    match o
+                    | some(_) => match slow(100000000) | 0 => true | _ + 1 => false end
+                    | none() => true
+                    end;
+                def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                    match n | 0 => true | k + 1 => p(k) && all(k, p) end;
+                ${PACKED}
+                ${around}
+                    match pack(n, v)
+                    | nought() => 0
+                    | held(j, w) => let _: Holds(${that}) = prove(); 1
+                    end ${after};
+                Io/pure(())"#,
+                HEADER,
+                PACKED,
+                around,
+                that,
+                after,
+            ),
+        )
+    };
+
+    for (scope, named) in [
+        (
+            [
+                "def f(h: (j: Nat, Vect(j)) -> Bool, n: Nat, v: Vect(n), same: Holds(h(n, v))) -> Nat =>",
+                "",
+            ],
+            None,
+        ),
+        (
+            [
+                "def f(g: (Nat) -> Option(Nat), y: Nat, h: (j: Nat, Vect(j)) -> Bool, n: Nat, v: Vect(n), same: Holds(h(n, v))) -> Nat => match long(g(y)) | true => match g(y) | some(_) =>",
+                "| none() => 1 end | false => 2 end",
+            ],
+            Some("not read: a guard, `long(g(y))`, which takes too long to compute"),
+        ),
+        (
+            [
+                "def f(p: (Nat) -> Bool, h: (j: Nat, Vect(j)) -> Bool, n: Nat, v: Vect(n), same: Holds(h(n, v)), _held: Holds(all(100000, p))) -> Nat =>",
+                "",
+            ],
+            Some("the call: `all(100000, p)`"),
+        ),
+    ] {
+        within(scope, "h(j, w)").unwrap_or_else(|report| panic!("{scope:?}: {report}"));
+
+        let report = within(scope, "Bool/not(h(j, w))").expect_err("a hypothesis says otherwise");
+        assert!(
+            report.contains("undischarged bound")
+                && named.is_none_or(|named| report.contains(named)),
+            "{scope:?}: {report}"
+        );
+    }
+}
+
+/// A refusal that names a guard or a call too long to read says as well that a further attempt at the text ran out, where that attempt spent the budget on something else: what is named is not why. Beside neither the line is the same, and where the match the attempt computes is short the text is accepted.
+#[test]
+fn a_further_attempt_that_runs_out_is_told_beside_what_is_too_long_to_read() {
+    let within = |second: &str, [held, around, after]: [&str; 3]| {
+        typecheck_within(
+            100_000,
+            &fill!(
+                r#"${HEADER}
+                induct Two: Type | two(left: Nat, right: Nat) | nought() end
+                def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+                def long(o: Option(Nat)) -> Bool =>
+                    match o
+                    | some(_) => match slow(100000000) | 0 => true | _ + 1 => false end
+                    | none() => true
+                    end;
+                def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                    match n | 0 => true | k + 1 => p(k) && all(k, p) end;
+                def wrap(n: Nat) -> Two => Two/two(n, ${second});
+                ${PACKED}
+                def f(g: (Nat) -> Option(Nat), y: Nat, p: (Nat) -> Bool, h: (j: Nat, Vect(j)) -> Bool, n: Nat, v: Vect(n), same: Holds(h(n, v))${held}) -> Nat =>
+                    ${around}
+                    match wrap(n)
+                    | nought() => 0
+                    | two(_, k) =>
+                        match pack(n, v)
+                        | nought() => 0
+                        | held(j, w) =>
+                            let _: Holds(slow(k) <= slow(k) + 1) = prove();
+                            let _: Holds(h(j, w)) = prove();
+                            1
+                        end
+                    end
+                    ${after};
+                Io/pure(())"#,
+                HEADER,
+                second,
+                PACKED,
+                held,
+                around,
+                after,
+            ),
+        )
+    };
+    let bare = ["", "", ""];
+    let line = "this report ran out of its budget, and may leave something out";
+
+    for (scope, named) in [
+        (
+            [
+                "",
+                "match long(g(y)) | true => match g(y) | some(_) =>",
+                "| none() => 1 end | false => 2 end",
+            ],
+            Some("a guard, `long(g(y))`"),
+        ),
+        (
+            [", _held: Holds(all(100000, p))", "", ""],
+            Some("the call: `all(100000, p)`"),
+        ),
+        (bare, None),
+    ] {
+        let report = within("3000000", scope).expect_err("the match is read as it is written");
+        assert!(
+            report.contains("nothing discharged `Holds(h(j, w))`")
+                && report.contains(line)
+                && named.is_none_or(|named| report.contains(named)),
+            "{scope:?}: {report}"
+        );
+    }
+    within("3", bare).unwrap_or_else(|report| panic!("{report}"));
+}
+
 /// A call too long to read is named once by the refusal of a conjunct, however many conjunctions the conjunct is nested in: what asking for it again leaves is told to none of the searches around it, each of which would be made again for it.
 #[test]
 fn a_recursion_too_long_to_read_is_named_once_by_a_conjuncts_refusal() {

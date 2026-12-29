@@ -59,8 +59,10 @@ pub struct Turns {
     refused: bool,
     /// Whether its matches read apart are among the ways: asked of a recursion alone, which a text refused in its body is not known to be until it is mended there.
     apart: bool,
-    /// Whether the budget is why a further attempt was not made or does not stand, which a refusal that stands says ([`Turns::told`]).
+    /// Whether a further attempt spent the budget, which a refusal that stands says ([`Turns::told`]).
     ran_out: bool,
+    /// Whether a scrutinee was too long to compute for a further way to be weighed by it, or a further attempt was refused beside a guard that was, which a refusal that stands says where it names no such guard itself.
+    unread: bool,
 }
 
 impl Turns {
@@ -73,6 +75,7 @@ impl Turns {
             refused: false,
             apart: false,
             ran_out: false,
+            unread: false,
         }
     }
 
@@ -90,7 +93,7 @@ impl Turns {
 
     /// Whether the attempt under way, which came to `came`, gives way to another, whose turn it then is.
     ///
-    /// **The first gives way where a match of it can be written otherwise** ([`other_ways`]) and it is a recursion not shown to end, or is refused. One that wrote a goal does not, nor does one that needed a declaration, which is made again whole. One the budget refused is not attempted again, since the budget says nothing of how a match is written.
+    /// **The first gives way where a match of it can be written otherwise** ([`other_ways`]) and it is a recursion not shown to end, or is refused. One that wrote a goal does not, nor does one that needed a declaration, which is made again whole. One refused for a spent budget alone is not attempted again, since that says nothing of how a match is written. A bound or a case refused beside a guard too long to compute is ([`Error::is_only_spent`]): written otherwise, it may need none of it.
     ///
     /// **A text that is refused is attempted in one way after another, each keeping what the ones before it changed**: so once for each way, and never for each set of them.
     ///
@@ -103,12 +106,12 @@ impl Turns {
         let apart = matches!(self.turn, Turn::Further(WrittenAs::Computed))
             && !self.apart
             && context.is_undescended()
-            && other_ways(context, false, &mut self.ran_out).contains(&WrittenAs::Apart);
+            && other_ways(context, false, &mut self.unread).contains(&WrittenAs::Apart);
         match (self.turn, &came) {
             (Turn::Last(_), _) | (Turn::First, CameTo::Goals) => return false,
             (_, CameTo::Accepted) if !context.is_undescended() => return false,
             (Turn::First, CameTo::Refused(error))
-                if !context.is_undescended() && error.is_exhausted() =>
+                if !context.is_undescended() && error.is_only_spent() =>
             {
                 return false;
             }
@@ -117,17 +120,18 @@ impl Turns {
                     self.refused = true;
                     self.told = Told::of(context, WrittenAs::default(), error);
                 }
-                self.ways = other_ways(context, self.refused, &mut self.ran_out);
+                self.ways = other_ways(context, self.refused, &mut self.unread);
                 self.apart = self.ways.contains(&WrittenAs::Apart);
                 self.ways.reverse();
                 if self.ways.is_empty() {
                     return false;
                 }
             }
-            (Turn::Further(_), CameTo::Refused(error)) if error.is_exhausted() => {
+            (Turn::Further(_), CameTo::Refused(error)) if error.is_only_spent() => {
                 self.ran_out = true;
             }
             (Turn::Further(written), CameTo::Refused(error)) => {
+                self.unread |= error.is_exhausted();
                 if self.told.stopped.is_some_and(|at| context.has_settled(&at)) {
                     self.told = Told::of(context, written, error);
                 }
@@ -160,9 +164,9 @@ impl Turns {
         true
     }
 
-    /// `error`, the refusal that stands, saying so where the budget is why a further attempt was not made or does not stand.
+    /// `error`, the refusal that stands, saying so where the budget is why a further attempt was not made or does not stand. One that names a guard too long to compute has said as much, unless a further attempt spent the budget on something else.
     pub fn told(&self, error: Error) -> Error {
-        match self.ran_out {
+        match self.ran_out || (self.unread && !error.is_exhausted()) {
             true => error.ran_out(),
             false => error,
         }
