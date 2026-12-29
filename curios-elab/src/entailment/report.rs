@@ -5,12 +5,12 @@
 use {
     super::{
         CASES, Decision, Facts, Layout, Origin, Rational, Relevance, Respelling, Split, Target,
-        check, closed_read, field_read, layout, literal_of, names_beneath, read_decision,
-        says_nothing, truth_value_of,
+        check, closed_read, converted, field_read, layout, literal_of, names_beneath,
+        read_decision, says_nothing, truth_value_of,
     },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
-        Reported, Stop, Stopped, Uncomputed, evaluated_for_reader, goal_shown, is_prop,
+        Reported, Stop, Stopped, Uncomputed, children, evaluated_for_reader, goal_shown, is_prop,
         locals_outside_spines, normalize, reached_by_name, read_outside_spines,
         read_through_unnamed, reader_writes, reduce_by_name, reduce_with, synth_neutral,
         zonk_solved_term_metas,
@@ -2441,12 +2441,12 @@ fn confirmed(
             }
             continue;
         }
-        let alone = matches!(&**term, Subterm::Var(_))
-            || given
-                .iter()
-                .all(|(other, held)| *other != closed || *held == value);
-        if !alone {
-            return Ok(false);
+        if !matches!(&**term, Subterm::Var(_)) {
+            for (other, held) in &given {
+                if *held != value && may_be_one_call(context, other, &closed)? {
+                    return Ok(false);
+                }
+            }
         }
         given.push((closed, value));
     }
@@ -2505,6 +2505,66 @@ fn any_value(context: &Context, term: &Term) -> bool {
         Subterm::Intrinsic(Intrinsic::ByteToNat(byte)) => any_value(context, byte),
         _ => false,
     }
+}
+
+/// Whether `this` and `that`, two calls at the variables' values, may be one, which has one value: where what they are handed computes to the same, however it is written, and where either is handed what a call answers, whose value is not put there.
+fn may_be_one_call(context: &mut Context, this: &Term, that: &Term) -> Result<bool, Error> {
+    let [(this_root, this_handed), (that_root, that_handed)] = [spine(this), spine(that)];
+    // Told apart with nothing compared: two locals', and two handed another number.
+    let apart = this_root != that_root
+        || this_handed.iter().zip(&that_handed).any(|(this, that)| {
+            integer(this)
+                .zip(integer(that))
+                .is_some_and(|(this, that)| this != that)
+        });
+    if apart {
+        return Ok(false);
+    }
+    if this_handed
+        .into_iter()
+        .chain(that_handed)
+        .any(|part| holds_an_answer(context, part))
+    {
+        return Ok(true);
+    }
+
+    converted(context, this, that, this)
+}
+
+/// What `term`, one a program may give any value ([`any_value`]), is read out of: the local at its head, and all that is handed over on the way.
+fn spine(term: &Term) -> (Option<Free>, Vec<&Term>) {
+    let mut handed = Vec::new();
+    let mut at = term;
+    loop {
+        at = match &**at {
+            Subterm::Apply(apply) => {
+                handed.extend(apply.params());
+                &apply.head
+            }
+            Subterm::Proj(proj) => &proj.head,
+            Subterm::Intrinsic(Intrinsic::ListLen { list, .. }) => list,
+            Subterm::Intrinsic(Intrinsic::ByteToNat(byte)) => byte,
+            Subterm::Var(var) => return (var.as_free().copied(), handed),
+            _ => return (None, handed),
+        };
+    }
+}
+
+/// Whether a value a program may choose stands in `term`, other than a variable: what a call of a local answers, or a field of one.
+fn holds_an_answer(context: &Context, term: &Term) -> bool {
+    let mut read = HashSet::new();
+    let mut pending = vec![term.clone()];
+    while let Some(part) = pending.pop() {
+        if !read.insert(part.identity()) {
+            continue;
+        }
+        if !matches!(&*part, Subterm::Var(_)) && any_value(context, &part) {
+            return true;
+        }
+        pending.extend(children(&part));
+    }
+
+    false
 }
 
 /// `value` as a literal of the carrier `free` is assumed at, a `Nat` or an `Int`, and none at any other or at a value the carrier does not hold. A spent budget is handed up.

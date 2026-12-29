@@ -4427,6 +4427,14 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
             "f: (Nat) -> Nat, x: Nat, y: Nat, p: Holds(x == y)",
             "f(x) <= f(y)",
         ),
+        (
+            "g: (Nat) -> Nat, x: Nat, y: Nat, z: Nat, a: Holds(y <= x + z), b: Holds(x + z <= y)",
+            "g(x + z) <= g(y)",
+        ),
+        (
+            "f: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, y: Nat, p: Holds(f(x) == y)",
+            "g(f(x)) <= g(y)",
+        ),
     ] {
         let refused = refusal(binders, claim);
         assert!(
@@ -4443,6 +4451,7 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
             " `List/length(xs) = 1`",
         ),
         ("f: (Nat) -> Nat, x: Nat", "f(x) < 1", " `f(x) = 1`"),
+        ("f: (Nat) -> Nat, x: Nat, y: Nat", "f(x) <= f(y)", ""),
         // An integer narrowed follows from the integer, which is told alone.
         (
             "a: Int, p: Holds(+0 <= a), q: Holds(a < +8)",
