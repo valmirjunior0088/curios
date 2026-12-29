@@ -28,8 +28,8 @@ def agree(value: Toml, expected: Json) -> Bool =>
         List/all(
             Map/to_list(entries),
             (entry: {Str, Toml}) =>
-                match List/find(object.members, (member: {Str, Json}) => member.0 == entry.0)
-                | some((_, wanted)) => agree(entry.1, wanted)
+                match Json/try_get(expected, entry.0)
+                | some(wanted) => agree(entry.1, wanted)
                 | none() => false
                 end)
     | (arr(items), arr(wanted)), List/length(items) == List/length(wanted) =>

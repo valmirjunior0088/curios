@@ -16,7 +16,7 @@ pub use Number/{def Number}
 pub mod Object
 pub use Object/{def Object}
 
-use /std/{Bool, Str, List, Spell}
+use /std/{Bool, Str, List, Option, Spell}
 use /std/Bool/{Holds}
 use /std/ops/{Eql}
 
@@ -53,3 +53,13 @@ satisfy Spell(Json) {
 --- The object of `members`, in their order. Where the keys are written out, the compiler checks that no two are the same. Where they are computed, match on `Object/each_once(members)` and build the object in its `true` arm.
 pub def object(members: List({Str, Json}), @once: Holds(Object/each_once(members))) -> Json =>
     Json/obj(Object { members });
+
+--- What `j`, an object, holds under `key`, or `none` where no member has that key or `j` is no object.
+pub def try_get(j: Json, key: Str) -> Option(Json) =>
+    match j
+    | obj(object) =>
+        Option/map(
+            List/find(object.members, (member: {Str, Json}) => member.0 == key),
+            (member: {Str, Json}) => member.1)
+    | _ => Option/none()
+    end;

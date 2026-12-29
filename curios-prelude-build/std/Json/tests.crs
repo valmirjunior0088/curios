@@ -387,6 +387,28 @@ test an_object_of_computed_keys_is_built_where_each_stands_once =>
         List/map([[], ["b", "a"], ["b", "a", "b"]], of_keys),
         ["{}", "{\"b\":null,\"a\":null}", "a key stands twice"]);
 
+-- A member is read by its key, wherever it stands and whatever stands beside it, and a key that is not there and a value that is no object are told alike.
+def priced(document: Str) -> Str =>
+    match Json/decode(document)
+    | success(item) =>
+        match (Json/try_get(item, "name"), Json/try_get(item, "price"))
+        | (some(str(name)), some(num(price))) => Str/join([name, Json/encode(Json/num(price))], " ")
+        | (some(_), some(_)) => "not a name and a price"
+        | _ => "not there"
+        end
+    | failure(e) => e.message
+    end;
+
+test a_member_is_read_by_its_key =>
+    Test/equal(
+        List/map(
+            ["{\"name\": \"pear\", \"price\": 2}",
+                "{\"price\": 2, \"since\": null, \"name\": \"pear\"}",
+                "{\"name\": \"pear\", \"price\": \"2\"}", "{\"name\": \"pear\"}",
+                "[\"name\", \"price\"]"],
+            priced),
+        ["pear 2", "pear 2", "not a name and a price", "not there", "not there"]);
+
 -- A document's equality is shown to end, through `List`'s witness applied to the pair's at an object, so a type states that two documents are equal and reduction decides it.
 def _two_documents_are_equal_in_a_type: Holds(
     Json/object([("a", Json/arr([Json/null(), Json/bool(true)]))])
