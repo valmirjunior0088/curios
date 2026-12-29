@@ -427,7 +427,7 @@ fn a_call_stands_where_its_value_is_closed_to_the_reader() {
         assert!(
             report.contains(&format!("which reduces to `spans/Apart({call})`"))
                 && report.contains(&format!(
-                    "the compiler holds it as `spans/Apart(spans/Span {{ nanos = {sum} }}, spans/Span {{ nanos = 4 }})`, which no program writes here"
+                    "what the compiler computes it to, which no program writes here: `spans/Apart(spans/Span {{ nanos = {sum} }}, spans/Span {{ nanos = 4 }})`"
                 )),
             "{report}"
         );
@@ -437,7 +437,7 @@ fn a_call_stands_where_its_value_is_closed_to_the_reader() {
     assert!(
         read.contains("which reduces to `spans/Long(spans/length(s) + 1)`")
             && read.contains(
-                "the compiler holds it as `spans/Long(s.nanos + 1)`, which no program writes here"
+                "what the compiler computes it to, which no program writes here: `spans/Long(s.nanos + 1)`"
             ),
         "{read}"
     );
@@ -445,7 +445,7 @@ fn a_call_stands_where_its_value_is_closed_to_the_reader() {
     let open = over_spans("pub def f() -> Nat => same(sum(of(1), of(2)), of(4));", "");
     assert!(
         open.contains("which reduces to `Apart(Span { nanos = 3 }, Span { nanos = 4 })`")
-            && !open.contains("the compiler holds it"),
+            && !open.contains("what the compiler computes it to"),
         "{open}"
     );
 }
@@ -479,7 +479,7 @@ fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
         assert!(
             private.contains("which reduces to `Long(m/g(k))`")
                 && private.contains(
-                    "the compiler holds it as `Long(/m/h(k))`, which no program writes here"
+                    "what the compiler computes it to, which no program writes here: `Long(/m/h(k))`"
                 )
                 && !private.contains("a term above is shown"),
             "{private}"
@@ -487,7 +487,7 @@ fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
         let public = report("pub ");
         assert!(
             public.contains("which reduces to `Long(m/h(k))`")
-                && !public.contains("the compiler holds it"),
+                && !public.contains("what the compiler computes it to"),
             "{public}"
         );
     }
@@ -506,9 +506,39 @@ fn a_call_that_stands_keeps_the_arguments_its_reader_wrote() {
     assert!(
         told.starts_with("spans/Apart(spans/total(/std/List/replicate(")
             && told.contains(
-                "the compiler holds it as `spans/Apart(spans/Span { nanos = 2000 }, spans/Span { nanos = 4 })`"
+                "what the compiler computes it to, which no program writes here: `spans/Apart(spans/Span { nanos = 2000 }, spans/Span { nanos = 4 })`"
             )
             && !told.contains("[0, 0"),
+        "{report}"
+    );
+}
+
+/// What a claim comes to is told only within the width a source line is quoted within: a call of a recursion of the library's own opens to more, which its reader neither wrote nor can write, and the report goes on to what is not proved.
+#[test]
+fn what_a_claim_comes_to_is_told_only_where_it_is_short() {
+    let report = on_one_line(&refused(
+        r#"
+        use /std/{Nat, Eq, Io, prove}
+
+        concept Merge(A: Type): Type {
+            merge(A, A) -> A,
+            assoc(a: A, b: A, c: A) -> Eq()(merge(merge(a, b), c), merge(a, merge(b, c))),
+        }
+        struct Most: Type { Nat }
+        satisfy Merge(Most) {
+            merge(a, b) => Most { Nat/gcd(a.0, b.0) },
+            assoc(a, b, c) => prove(),
+        }
+
+        Io/pure(())
+    "#,
+    ));
+
+    assert!(
+        report.contains("nothing discharged `Eq(@Most)(Most { Nat/gcd(Nat/gcd(a.0, b.0), c.0) }")
+            && report.contains("not proved: `Eq(@Nat)(Nat/gcd(Nat/gcd(a.0, b.0), c.0)")
+            && !report.contains("what the compiler computes it to")
+            && !report.contains("descend"),
         "{report}"
     );
 }

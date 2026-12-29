@@ -3138,10 +3138,14 @@ impl Displayed<'_> {
                             .clone()
                             .for_reader(spelling.reader().clone()),
                     );
-                    f.stating(format_args!(
-                        "the compiler holds it as `{}`, which no program writes here",
-                        whole.spelled(&apart)
-                    ));
+                    let whole = whole.spelled(&apart).to_string();
+                    // Told for what a call its reader may not open comes to, where it is no longer than the source line a report quotes whole. A longer one is as a rule a declaration opened to its helpers, which buries what follows; where it is a closed value instead, what it differs in goes untold.
+                    if whole.chars().count() <= MAX_LINE_WIDTH {
+                        f.stating(
+                            "what the compiler computes it to, which no program writes here:",
+                        );
+                        f.stating(format_args!("  `{whole}`"));
+                    }
                 }
                 // A bound false as written that no fact in scope speaks to is said false by the line above: what the search could not decide, and a proof to write in its place, would mislead. Where facts were read, the search's account of them stays, a contradiction among them being a way the bound holds. A witness is still never called.
                 let false_alone = *refuted
