@@ -1695,7 +1695,7 @@ impl Convert {
     ///
     /// **Two annotations are apart where neither is a type below the other**, as a check holds an annotation to its domain, since a check may have raised a universe in one of the two. Two apart in nothing but levels are left to their function type, as two instances of a definition passed bare are, and a pair not decided yet is not told apart: what is asked here solves nothing and joins no level.
     ///
-    /// What tells two apart is an arm's case, since two lambdas that meet are of one type: `Tag(k + 1)`, as the arm on `n` around one of them spells its domain, beside `Tag(n)`.
+    /// What tells two apart is an arm's case, since two lambdas that meet are of one type, but where an equation is asked about, which answers no function but its key: `Tag(k + 1)`, as the arm on `n` around one of them spells its domain, beside `Tag(n)`.
     fn compare_bare_func(
         &mut self,
         context: &mut Context,

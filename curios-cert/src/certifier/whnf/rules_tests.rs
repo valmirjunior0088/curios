@@ -214,7 +214,7 @@ fn eta_contracts_to_the_instance_the_occurrence_states() {
     );
     let at = |level: u32| fill!("(#{universes = {levels = [${level}]}} /f)", level);
 
-    // The domain carries the assumed local in the open case, which is what the machine's gate reads, and plays no part in the probe.
+    // The domain carries the assumed local in the open case, which is what the machine's gate reads, and neither domain is a sort or a function into one, so the rule contracts over both.
     for (label, domain) in [("open", "#ListType(y)"), ("local-free", "#NatType")] {
         let [three, one, bare, across] = under(
             &mut certifier,

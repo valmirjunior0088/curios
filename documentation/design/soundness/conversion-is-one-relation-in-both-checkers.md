@@ -11,7 +11,7 @@
 
 **The laws are held by an audit**, `curios`'s `tests::laws`:
 
-1. **A row is a program.** Both sides elaborate at one type before either checker compares them, the invariant every conversion in a compilation stands on, so no row asks what no program can.
+1. **A row is a program.** Both sides elaborate at one type before either checker compares them, the invariant every conversion in a compilation stands on but the one an arm's equation asks (below), so no row asks what no program can.
 2. **A row's verdict is derived from its seed.** A seed is one equation a rule decides, or a near miss beside it (`structural`). A held seed reversed, chained through a shared side, substituted at a compound term (`audit`) or placed under a child a term former holds, as a chain of two is too (`contexts`), is held; a near miss under a context that keeps its hole is refused. Two neutrals that guards fix at one literal are each the literal and one another under those guards, and apart with a guard dropped (`guarded`). No cell states a verdict by hand.
 3. **Each checker is asked by itself.** The elaborator's answer is the row's proof, elaborated and stopped short of the certifier; the certifier's is a claim put to it alone, built from terms the elaborator made for a statement that holds whatever the row's side. Neither is the other's oracle.
 4. **A refusal by a spent budget is not a refusal.**

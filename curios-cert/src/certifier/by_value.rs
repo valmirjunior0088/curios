@@ -292,7 +292,7 @@ impl ByValue<'_, '_> {
 
     /// Run `read` with reduction plain: it asks the certifier's conversion nothing, at a missed equation or at a one-arm match of a proposition.
     ///
-    /// **Two readers need it.** A question reduction puts to conversion is answered by plain reduction: conversion reduces, and left to ask again, a term that reaches itself through an unfolding would be asked about without end, so a question is one conversion the budget bounds, over the reduction that stood before reduction asked anything. And a shared analysis reads a term by it (`Driver::force`): conversion's proof irrelevance is sound because acceptance waits on totality, which must therefore read terms on no verdict of conversion's.
+    /// **Two readers need it.** A question reduction puts to conversion is answered by plain reduction: conversion reduces, and left to ask again, a term that reaches itself through an unfolding would be asked about without end, so a question is a comparison the budget bounds, of the two terms and then of their types, over the reduction that stood before reduction asked anything. And a shared analysis reads a term by it (`Driver::force`): conversion's proof irrelevance is sound because acceptance waits on totality, which must therefore read terms on no verdict of conversion's.
     ///
     /// **Each of the two reductions keeps its own answers.** The reduct of a term of the scope's is remembered by the reduction that took it, and so are a sort and a comparison's verdict, which are read through reducts (`Memos`); an equation's reduced spelling is settled once for each. So what plain reduction made of a term never answers for a judgment's, nor the other way, and no answer depends on which of the two asked first.
     ///

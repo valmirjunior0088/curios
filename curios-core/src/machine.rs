@@ -250,7 +250,7 @@ pub enum Demand {
 
 /// Evaluate a closed `term` to the value `demand` asks for, spending from `host`'s counter.
 ///
-/// The caller is responsible for the gate: `term` must satisfy [`accelerable`], and nothing else is asked. The result is a weak-head value under the host's own reduction rules — computed in constant native depth per element of any data-shaped walk, which is the entire difference.
+/// The caller is responsible for the gate: `term` must satisfy [`accelerable`], and nothing else is asked. The result is a weak-head value under the host's own reduction rules — computed in constant native depth per element of any data-shaped walk, which is the entire difference. A forwarding lambda's domain alone takes more native stack for each level it nests, since the host reduces it.
 pub fn reduce_closed<H: ClosedHost>(
     host: &mut H,
     term: Term,

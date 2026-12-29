@@ -183,11 +183,11 @@ fn an_applied_eta_form_is_typed_by_its_formers_parameter_and_not_its_binder() {
     );
 }
 
-/// A function that forwards across a mark, `(@n) => ((x) => x)(n)`, η-contracts to the plain `(x) => x` under reduction, which reads no mark; the typed question reads one. Put where a plain function is expected, by its name or as the literal itself, it is refused as the hidden-headed function it is, and the contraction it reduces to is never what it is taken at.
+/// A function that forwards across a mark, `(@n) => ((x) => x)(n)`, stands as it is written under reduction, which contracts a forwarding only under its binder's mark. Put where a plain function is expected, by its name or as the literal itself, it is refused as the hidden-headed function it is, and never taken at the type of what it forwards to.
 ///
 /// The control is the same two items at the hidden type they are, accepted.
 #[test]
-fn a_function_forwarding_across_a_mark_is_not_taken_at_the_type_it_contracts_to() {
+fn a_function_forwarding_across_a_mark_is_not_taken_at_the_type_of_what_it_forwards_to() {
     let mark = "@";
     assert_eq!(
         text_refusals(&fill!(FORWARDING, mark)),
@@ -203,7 +203,7 @@ fn a_function_forwarding_across_a_mark_is_not_taken_at_the_type_it_contracts_to(
                 error,
                 Error::Mismatch { .. }
             )),
-            "`{item}` was taken at the plain type its body contracts to: {refused:?}",
+            "`{item}` was taken at the plain type of what its body forwards to: {refused:?}",
         );
     }
 }

@@ -48,7 +48,7 @@ fn asked<const N: usize>(certifier: &mut Certifier, terms: &str) -> [Term; N] {
     )
 }
 
-/// A guard answers a term the certifier's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation of a carrier, the call itself. The controls are the call with its sum exchanged, the order's other comparison over it and a call on another argument.
+/// A guard answers a term the certifier's own conversion holds equal to its scrutinee and of its type: a call respelled in its argument and, where the scrutinee is no operation of a carrier, the call itself. The controls are the call with its sum exchanged, the order's other comparison over it and a call on another argument.
 ///
 /// The shared rule hands the question back and the certifier asks its conversion; `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]

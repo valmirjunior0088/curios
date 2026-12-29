@@ -212,7 +212,7 @@ impl Asked {
     }
 }
 
-/// A guard answers a term the elaborator's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation, the call itself. The call with its sum exchanged is no such term, nor the order's other comparison over it, nor a call on another argument. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A guard answers a term the elaborator's own conversion holds equal to its scrutinee and of its type: a call respelled in its argument and, where the scrutinee is no operation, the call itself. The call with its sum exchanged is no such term, nor the order's other comparison over it, nor a call on another argument. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     let mut context = context();

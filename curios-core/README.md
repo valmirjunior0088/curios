@@ -32,7 +32,7 @@ Curios/Core: the term representation both checkers build on — what a term *is*
 
 ### A product's step waits for what reads it
 
-**Decision.** When an operation steps is Core's, and each step is charged before it is taken. A product of a successor over a second operand no successor is read off stands as it was written, and `nat_product_step` hands its one step to the one reader that asks, conversion meeting it against a sum; every other step is taken wherever the operation is reduced. A window measures its operands only as far as the seam walk reaches. A refinement is recorded under its written spelling, asked there first, and answers what conversion holds equal to it.
+**Decision.** When an operation steps is Core's, and each step is charged before it is taken. A product of a successor over a second operand no successor is read off stands as it was written, and `nat_product_step` hands its one step to the one reader that asks, conversion meeting it against a sum; every other step is taken wherever the operation is reduced. A window measures its operands only as far as the seam walk reaches. A refinement is recorded under its written spelling, asked there first, and answers what conversion holds equal to it and of its type.
 
 **Rationale.** A step that lays a constructor bare is what a match, a comparison and the operation above it read, and `(k + 1) * n` over a variable `n` lays none bare: taken, it writes a literal factor out as so many summands. A guard's refinement is recorded under its written spelling, which it meets for one lookup where another spelling costs a settlement and a question ([A term is one where conversion says so](../documentation/design/arithmetic/a-term-is-one-where-conversion-says-so.md)).
 

@@ -1005,7 +1005,7 @@ fn asked_in_turn(
     Ok(answers.then(|| entry.value.clone()))
 }
 
-/// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_analysis::answers`), and where the rule asks conversion, the elaborator's own ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing. The certifier takes the same steps, in the same order, of the same entries.
+/// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_analysis::answers`), and where the rule asks conversion, the elaborator's own, of the two and of their types ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing. The certifier takes the same steps, in the same order, of the same entries.
 ///
 /// The levels a question joins are `kept` where the answer is taken, and left where the question is only whether the entry may answer ([`answers_a_probe`]).
 fn answered(
