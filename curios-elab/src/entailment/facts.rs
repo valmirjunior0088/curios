@@ -49,7 +49,7 @@ use {
         Telescope, Term, Traverse, TupleType, Universes, Visit, WitnessKey, instantiate_universes,
         project_literal,
     },
-    curios_surface::{BoundLaws, Lowered, SyntaxName, embed},
+    curios_surface::{BoundLaws, Embed, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -844,6 +844,8 @@ impl Guards {
 pub struct Reader<'a> {
     atoms: &'a mut Atoms,
     read: Facts,
+    /// What was embedded of the joined facts taken apart, each part of one being a part of what was left before it.
+    embedded: Embed,
 }
 
 impl<'a> Reader<'a> {
@@ -864,6 +866,7 @@ impl<'a> Reader<'a> {
                 spelled: Vec::new(),
                 defined: Defined::default(),
             },
+            embedded: Embed::default(),
         }
     }
 
@@ -1152,8 +1155,8 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         let both = [&halves.first, &halves.second];
-        let first_proof = conjunct(context, both, false, proof.clone());
-        let mut proof = conjunct(context, both, true, proof);
+        let first_proof = conjunct(context, &mut self.embedded, both, false, proof.clone());
+        let mut proof = conjunct(context, &mut self.embedded, both, true, proof);
         self.decision(
             context,
             &halves.first,
@@ -1167,10 +1170,10 @@ impl<'a> Reader<'a> {
             // One the scope holds a fact of states nothing more, and is passed over as it is where a conjunction is opened by its heads ([`reached`]).
             if decided(context, &halves.first)? != Some(true) {
                 let stated = held_as(context, &halves.first);
-                let first_proof = conjunct(context, both, false, proof.clone());
+                let first_proof = conjunct(context, &mut self.embedded, both, false, proof.clone());
                 self.decision(context, &halves.first, &stated, first_proof, origin.clone())?;
             }
-            proof = conjunct(context, both, true, proof);
+            proof = conjunct(context, &mut self.embedded, both, true, proof);
         }
 
         self.decision(context, &halves.second, second_stated, proof, origin)
@@ -1228,8 +1231,8 @@ impl<'a> Reader<'a> {
     ) -> Result<(), Error> {
         loop {
             let both = [&halves.first, &halves.second];
-            let first_proof = disjunct(context, both, false, proof.clone());
-            let second_proof = disjunct(context, both, true, proof);
+            let first_proof = disjunct(context, &mut self.embedded, both, false, proof.clone());
+            let second_proof = disjunct(context, &mut self.embedded, both, true, proof);
             self.fails(context, &halves.first, first_proof, origin.clone())?;
             match halves.further(disjoins) {
                 Some(further) => (halves, proof) = (further, second_proof),
@@ -1284,7 +1287,14 @@ impl<'a> Reader<'a> {
         let unread = self.read.unread.len();
         let case = context.fresh(None);
         let shown = Lowered::free_var(&case);
-        let left = remaining(context, [&first, &second], holds, proof, shown.clone());
+        let left = remaining(
+            context,
+            &mut self.embedded,
+            [&first, &second],
+            holds,
+            proof,
+            shown.clone(),
+        );
         let mut comes_out =
             |context: &mut Context, side: &Term, joined: Option<Halves>, proof: Lowered| {
                 let origin = origin.clone();
@@ -2669,6 +2679,7 @@ fn conjuncts_from(
         return Ok(Vec::new());
     }
     let conjunction = context.syntax().conjunction;
+    let mut embedded = Embed::default();
     let mut found = Vec::new();
     let mut open = vec![(statement.stated.clone(), statement.proof.clone(), known)];
     while let Some((stated, proof, known)) = open.pop() {
@@ -2701,7 +2712,11 @@ fn conjuncts_from(
                 holding(context, &stated, conjunct)?.unwrap_or_else(|| held_as(context, conjunct));
             let proof = Lowered::apply(
                 global(lemma),
-                [embed(&halves.first), embed(&halves.second), proof.clone()],
+                [
+                    embedded.embed(&halves.first),
+                    embedded.embed(&halves.second),
+                    proof.clone(),
+                ],
             );
             found.push(Statement {
                 stated: part.clone(),
@@ -2785,6 +2800,7 @@ fn conjuncts_of_guard(
         return Ok(Vec::new());
     };
     let conjunction = context.syntax().conjunction;
+    let mut embedded = Embed::default();
     let mut found = Vec::new();
     let parts = [
         (conjunction.first, &halves.first, None),
@@ -2796,7 +2812,11 @@ fn conjuncts_of_guard(
             stated: held_as(context, half),
             proof: Lowered::apply(
                 global(lemma),
-                [embed(&halves.first), embed(&halves.second), qed(context)],
+                [
+                    embedded.embed(&halves.first),
+                    embedded.embed(&halves.second),
+                    qed(context),
+                ],
             ),
             origin: Origin::Guard {
                 written: original.clone().into(),
@@ -4778,17 +4798,12 @@ pub fn split(
     )
 }
 
-/// `first && second`, as a function of its first conjunct.
-fn conjoined(first: Lowered, second: &Term) -> Lowered {
-    Lowered::conjoined(first, embed(second))
-}
-
 /// `first || second`, as a function of its first side.
-fn either_of(first: Lowered, second: &Term) -> Lowered {
+fn either_of(first: Lowered, second: Lowered) -> Lowered {
     Lowered::bool_match(
         first,
         Lowered::intrinsic(Intrinsic::BoolType),
-        embed(second),
+        second,
         Lowered::intrinsic(Intrinsic::Bool(true)),
     )
 }
@@ -4807,19 +4822,24 @@ pub fn held_as(context: &Context, decision: &Term) -> Term {
 /// `(b, h) => match b | true => … | false => match h end end` applied to `first` and `proof`, `h` a proof of `b && second`: where `b` is `true` that is the second, which `h` proves, and where it is `false` it is `false`, which `h` refutes. Over a variable, for the reason [`split`] gives.
 fn conjunct(
     context: &mut Context,
+    embedded: &mut Embed,
     [first, second]: [&Term; 2],
     at_second: bool,
     proof: Lowered,
 ) -> Lowered {
+    let [first, second] = [first, second].map(|operand| embedded.embed(operand));
     let holds = global(context.syntax().proof.holds);
     let decision = context.fresh(None);
     let whole = context.fresh(None);
     let stated = Lowered::apply(
         holds.clone(),
-        [conjoined(Lowered::free_var(&decision), second)],
+        [Lowered::conjoined(
+            Lowered::free_var(&decision),
+            second.clone(),
+        )],
     );
     let (part, held) = match at_second {
-        true => (embed(second), Lowered::free_var(&whole)),
+        true => (second, Lowered::free_var(&whole)),
         false => (Lowered::free_var(&decision), qed(context)),
     };
     let refuted = eliminate(context, Lowered::free_var(&whole));
@@ -4830,7 +4850,7 @@ fn conjunct(
         (decision, Lowered::intrinsic(Intrinsic::BoolType)),
         (whole, stated),
     ];
-    Lowered::apply(Lowered::func(binders, body), [embed(first), proof])
+    Lowered::apply(Lowered::func(binders, body), [first, proof])
 }
 
 /// That a side of a disjunction fails, from `proof` that the whole does: the second by `at_second`, and otherwise the first.
@@ -4838,17 +4858,19 @@ fn conjunct(
 /// `(b, h) => match b | true => match h end | false => … end` applied to `first` and `proof`, `h` a proof of `Bool/not(b || second)`: where `b` is `false` that is `Bool/not(second)`, which `h` proves, and where it is `true` it is `false`, which `h` refutes. Over a variable, for the reason [`split`] gives.
 fn disjunct(
     context: &mut Context,
+    embedded: &mut Embed,
     [first, second]: [&Term; 2],
     at_second: bool,
     proof: Lowered,
 ) -> Lowered {
+    let [first, second] = [first, second].map(|operand| embedded.embed(operand));
     let holds = global(context.syntax().proof.holds);
     let decision = context.fresh(None);
     let whole = context.fresh(None);
-    let either = either_of(Lowered::free_var(&decision), second);
+    let either = either_of(Lowered::free_var(&decision), second.clone());
     let stated = Lowered::apply(holds.clone(), [negation(either)]);
     let (side, held) = match at_second {
-        true => (embed(second), Lowered::free_var(&whole)),
+        true => (second, Lowered::free_var(&whole)),
         false => (Lowered::free_var(&decision), qed(context)),
     };
     let refuted = eliminate(context, Lowered::free_var(&whole));
@@ -4859,7 +4881,7 @@ fn disjunct(
         (decision, Lowered::intrinsic(Intrinsic::BoolType)),
         (whole, stated),
     ];
-    Lowered::apply(Lowered::func(binders, body), [embed(first), proof])
+    Lowered::apply(Lowered::func(binders, body), [first, proof])
 }
 
 /// That the second of two decisions comes out as `holds` says, from `proof` that one of the two does and `other` that the first does not.
@@ -4867,16 +4889,18 @@ fn disjunct(
 /// `(b, h, n) => match b | true => match n end | false => h end` applied to `first`, `proof` and `other`, for `||`: `h` a proof of `b || second` and `n` one of `Bool/not(b)`, so where `b` is `false` that is `second`, which `h` proves, and where it is `true` `n` refutes it. For `&&`, `h` a proof of `Bool/not(b && second)` and `n` one of `b`, with the arms the other way about. Over a variable, for the reason [`split`] gives.
 fn remaining(
     context: &mut Context,
+    embedded: &mut Embed,
     [first, second]: [&Term; 2],
     holds: bool,
     proof: Lowered,
     other: Lowered,
 ) -> Lowered {
+    let [first, second] = [first, second].map(|operand| embedded.embed(operand));
     let [decision, whole, apart] = [(); 3].map(|()| context.fresh(None));
     let variable = Lowered::free_var(&decision);
     let joined = match holds {
-        true => either_of(variable.clone(), second),
-        false => conjoined(variable.clone(), second),
+        true => either_of(variable.clone(), second.clone()),
+        false => Lowered::conjoined(variable.clone(), second.clone()),
     };
     let stated = case_of(context, joined, holds);
     let unlike = case_of(context, variable.clone(), !holds);
@@ -4888,14 +4912,14 @@ fn remaining(
     };
     let goal = Lowered::hole(context.mint_metavar());
     let cases = Lowered::bool_match(variable, goal, at_false, at_true);
-    let statement = case_of(context, embed(second), holds);
+    let statement = case_of(context, second, holds);
     let body = bound(context, statement, cases);
     let binders = [
         (decision, Lowered::intrinsic(Intrinsic::BoolType)),
         (whole, stated),
         (apart, unlike),
     ];
-    Lowered::apply(Lowered::func(binders, body), [embed(first), proof, other])
+    Lowered::apply(Lowered::func(binders, body), [first, proof, other])
 }
 
 /// That a match on `decision` with `arms`, the false one and the true one, is the arm its case takes, from `proof` of that case.

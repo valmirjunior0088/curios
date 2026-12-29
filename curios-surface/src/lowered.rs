@@ -780,13 +780,22 @@ impl Visitor<Lowered> for Loose {
 
 /// `term`, a term elaboration built, as a lowered one: each of Core's shapes over its children embedded, and each node more than one owner holds embedded once, so the embedding shares as the term does.
 pub fn embed(term: &Term) -> Lowered {
-    Embed::default().term(term)
+    Embed::default().embed(term)
 }
 
 /// The walk [`embed`] is: each node embedded once, by its identity, held beside its embedding so the identity names it for as long as the walk does.
+///
+/// Held on to, it embeds terms that are parts of one another once among them all: what is left of a chain at each of its links is a part of what was left at the link before.
 #[derive(Default)]
-struct Embed {
+pub struct Embed {
     embedded: HashMap<usize, (Term, Lowered)>,
+}
+
+impl Embed {
+    /// [`embed`], sharing each node this walk has embedded before.
+    pub fn embed(&mut self, term: &Term) -> Lowered {
+        self.term(term)
+    }
 }
 
 impl Visitor<Term, Lowered> for Embed {

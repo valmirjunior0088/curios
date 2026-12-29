@@ -57,12 +57,12 @@ pub use lowered::{
     ArchivedLoweredSort, ArchivedMatrix, ArchivedMethod, ArchivedNode, ArchivedNumeral,
     ArchivedRow, ArchivedSortKey, ArchivedSortPlace, ArchivedStructEntry, ArchivedSubpattern,
     ArchivedTransient, ArchivedWrittenAt, ArchivedWrittenField, ArchivedWrittenPlace,
-    ArchivedWrittenProj, ArchivedWrittenStruct, ArchivedWrittenTuple, Arm, Ascribed, Bang, Ending,
-    EntryLabel, FieldLabel, HoleKey, KeyedAs, Keying, Lowered, LoweredElements, LoweredGuard,
-    LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot, LoweredSort, Matrix, Method, Node,
-    Numeral, Rewrite, Row, SortKey, SortPlace, StructEntry, Subpattern, Transient, WrittenAt,
-    WrittenField, WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, embed, str_literal,
-    syn_call,
+    ArchivedWrittenProj, ArchivedWrittenStruct, ArchivedWrittenTuple, Arm, Ascribed, Bang, Embed,
+    Ending, EntryLabel, FieldLabel, HoleKey, KeyedAs, Keying, Lowered, LoweredElements,
+    LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot, LoweredSort, Matrix,
+    Method, Node, Numeral, Rewrite, Row, SortKey, SortPlace, StructEntry, Subpattern, Transient,
+    WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, embed,
+    str_literal, syn_call,
 };
 
 mod anchors;

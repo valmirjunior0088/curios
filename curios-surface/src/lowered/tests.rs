@@ -235,3 +235,19 @@ fn a_term_and_a_pattern_nested_twenty_thousand_deep_are_written_checked_and_rest
             == pattern
     );
 }
+
+/// A part embedded by the walk that embedded its whole is the part standing there, and no copy of it.
+#[test]
+fn a_part_embedded_after_its_whole_is_the_part_embedded_in_it() {
+    let part = Term::tuple([Term::type_ground(), Term::prop()]);
+    let whole = Term::tuple([part.clone(), Term::prop()]);
+    let mut embedded = Embed::default();
+    let held = embedded.embed(&whole);
+    let again = embedded.embed(&part);
+
+    assert_eq!(
+        Lowered::tuple([held, again.clone()]).distinct_nodes(),
+        1 + embed(&whole).distinct_nodes()
+    );
+    assert_ne!(embed(&part).identity(), again.identity());
+}
