@@ -4,6 +4,9 @@
 //!
 //! **Each stage words what it decides.** There are no levels and no suppression: what keeps a name is spelled in the program, and each message says how. The decision is `documentation/design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md`.
 
+#[cfg(test)]
+mod tests;
+
 use {
     crate::Anchors,
     curios_common::{Report, Said},
@@ -100,16 +103,18 @@ impl Lint {
         }
     }
 
-    /// `lints` in reading order, as `anchors` place them: by the source they are about, its name and then its file, then by position in it, unlocated ones last. The stages decide in orders of their own — resolution walks a unit's items in dependency order and the modules in discovery order, elaboration files declarations as its walk settles them — none of which is the order a reader opens files in.
+    /// `lints` in reading order, as `anchors` place them: by the source they are about, its name, or its file where it has no name, then by position in it, unlocated ones last. The stages decide in orders of their own — resolution walks a unit's items in dependency order and the modules in discovery order, elaboration files declarations as its walk settles them — none of which is the order a reader opens files in.
     pub fn ordered(mut lints: Vec<Lint>, anchors: &Anchors) -> Vec<Lint> {
         // An unlocated lint keys as `None`, which sorts first; `Reverse` on the presence alone puts it last without touching the order of the rest.
         lints.sort_by_cached_key(|lint| {
             let located = lint.at.and_then(|at| anchors.resolve(&at)).map(|span| {
-                (
-                    span.source.name().cloned(),
-                    span.source.file().map(ToOwned::to_owned),
-                    span.start,
-                )
+                let name = span.source.name().cloned();
+                let file = match &name {
+                    Some(_) => None,
+                    None => span.source.file().map(ToOwned::to_owned),
+                };
+
+                (name, file, span.start)
             });
             (std::cmp::Reverse(located.is_some()), located)
         });
