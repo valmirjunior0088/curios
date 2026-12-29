@@ -89,6 +89,7 @@ satisfy (
     ..
 }
 
+-- The value is shown here, though the format would show it just the same: the `Show` of a type that holds a `Result` of itself ends because each call takes a part, and what goes through a format is no part the check can see.
 satisfy (@A: Type, @E: Type, use Show(A), use Show(E)) -> Show(Result(E, A)) {
     show(r) =>
         match r

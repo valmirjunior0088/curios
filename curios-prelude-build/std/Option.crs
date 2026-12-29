@@ -82,6 +82,7 @@ satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Option(A)) {
     ..
 }
 
+-- The value is shown here, though the format would show it just the same: the `Show` of a type that holds an `Option` of itself ends because each call takes a part, and what goes through a format is no part the check can see.
 satisfy (@A: Type, use Show(A)) -> Show(Option(A)) {
     show(m) =>
         match m
