@@ -38,6 +38,7 @@ What a function held by a case answers is below that case, at the least where it
 ## Open
 
 - **How wide the rule may be.** A function that answers a list of the family, `node((Nat) -> List(T))`, or a type put for a parameter, `node(Step(T))` over `step((Nat) -> R)`, is left a leaf by the narrow rule. The reason for narrowing it was a payload that quantifies over every proposition, `c(f: (P: Prop, P) -> P)`, and hands back the value that holds it. That reason is of a `Prop` that is no more: [a proposition is sized](../../design/theory/prop-is-strict-proof-irrelevant-and-definitionally-k.md), and the walk down `c` is refused today at its level. F\* proved `False` by reading every function's answer as below the function ([2069](https://github.com/FStarLang/FStar/issues/2069)), through an encoding that lost the levels: with them, its report says, no function returns itself. What is to be known is whether both checkers keep the levels wherever a size is compared, two instances of one definition among them.
+- **Whether the function may stand a field deeper**, in a tuple or a structure the case holds, `ask({q: Str, go: (Str) -> Ask(A)})`. A field applied is read no further today.
 
 ## Stages
 
