@@ -2213,6 +2213,7 @@ impl Displayed<'_> {
                 part,
                 site_type,
                 polarity,
+                of_a_value,
             } => {
                 let name = spelling.symbol(name);
                 let through = declared_part(part, &site_type.spelled(spelling).to_string());
@@ -2228,6 +2229,13 @@ impl Displayed<'_> {
                         f.stating(
                             "a recursive occurrence is a plain payload, never left of an arrow",
                         );
+                        if *of_a_value {
+                            f.stating(format_args!(
+                                "a call takes `{name}` here, and may use it anywhere"
+                            ));
+                            f.stating("put the value and its proof in a structure over a type `V`");
+                            f.stating(format_args!("and hold that structure here, at `{name}`"));
+                        }
                     }
                 }
             }

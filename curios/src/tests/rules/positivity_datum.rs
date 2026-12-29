@@ -471,3 +471,42 @@ fn a_family_leaving_its_sort_to_its_caller_is_no_datum_at_a_sort() {
         |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/N")),
     );
 }
+
+/// A fact a constructor holds of its own recursive payload is refused with the way round it, which is accepted: a structure over a type parameter that holds the two. None is told where a structure is refused as well: of a family met left of an arrow alone, and of one handed to a call that answers a type, an alias or a proposition, which uses a parameter as it is written.
+#[test]
+fn a_fact_of_a_recursive_payload_is_refused_with_the_way_round_it() {
+    let over = |declared: &str| {
+        format!(
+            "use /std/{{Bool, List, Nat}} use /std/Bool/{{Holds}} def small(@V: Type, l: List(V)) -> Bool => match l | [] => true | [_, ..r] => small(r) end; {declared} /std/print(\"\")"
+        )
+    };
+    let way = "put the value and its proof in a structure over a type `V`\n│  and hold that structure here, at `T`";
+
+    let report = error(&over(
+        "induct T: Type | mk(l: List(T), @ok: Holds(small(l))) end",
+    ));
+    assert!(
+        report.starts_with("not strictly positive") && report.contains(way),
+        "{report}"
+    );
+    assert_eq!(
+        typecheck(&over(
+            "struct S(V: Type): Type { l: List(V), @ok: Holds(small(l)) } induct T: Type | mk(S(T)) end"
+        )),
+        Ok(())
+    );
+
+    for refused in [
+        "induct T: Type | mk((T) -> Nat) end",
+        "induct T: Type | mk(l: List(T), @ok: (T) -> Holds(small(l))) end",
+        "def Fn(A: Type) -> Type => (A) -> A; induct T: Type | mk(Fn(T)) end",
+        "pub struct Endo(A: Type, n: Nat): pub Type { run: (A) -> A } def two(n: Nat) -> Nat => n + 2; induct T: Type | mk(n: Nat, e: Endo(T, two(n))) end",
+        "def odd(@V: Type, l: List(V)) -> Prop => (V) -> Holds(small(l)); induct T: Type | mk(l: List(T), @ok: odd(l)) end",
+    ] {
+        let report = error(&over(refused));
+        assert!(
+            report.starts_with("not strictly positive") && !report.contains("in a structure"),
+            "`{refused}`: {report}"
+        );
+    }
+}

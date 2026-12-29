@@ -1538,6 +1538,7 @@ macro_rules! parts {
                 part: _,
                 site_type: shown,
                 polarity: _,
+                of_a_value: _,
             }
             | Self::HoldsItself {
                 name: _,
@@ -2295,6 +2296,8 @@ pub enum Error {
         part: DeclaredPart,
         site_type: Box<Reported>,
         polarity: Polarity,
+        /// Whether what stands there in a position of any kind is a value's, a proof about the declaration's own payload, so that a structure over a type parameter may hold the two.
+        of_a_value: bool,
     },
     /// A `struct` that reaches itself through record fields and function results alone: a field of a structure, a component of a tuple or, at `Type`, a function's result at every step from `part`, whose type is `site_type`, back to `name`. Held through fields alone, such a record has no finite value, and the size order reads a field strictly below its record, so a recursion on one descends without end on the open value a type is reduced under; held through a function's result, eta by the goal's type poses a goal at it again without end.
     HoldsItself {
@@ -3344,12 +3347,14 @@ impl Error {
         part: DeclaredPart,
         site_type: T,
         polarity: Polarity,
+        of_a_value: bool,
     ) -> Self {
         Self::NotStrictlyPositive {
             name,
             part,
             site_type: Box::new(Reported::from(site_type)),
             polarity,
+            of_a_value,
         }
     }
 
