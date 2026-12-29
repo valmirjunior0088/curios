@@ -54,6 +54,13 @@ pub enum Resolution {
     NoMatch,
 }
 
+/// Whether `slot`, a bound's, is that of the library's door to the procedure, `prove()`: the proof is what its caller asks for, so there is none to write as its argument.
+pub fn asks_for_its_bound(context: &Context, slot: &ArgumentSlot) -> bool {
+    let door = Global::Authored(context.syntax().entailment.prove.qualifier());
+
+    matches!(&slot.callee, Callee::Function(Mention::Declaration(name)) if *name == door)
+}
+
 /// The slot `site` states, as a report names it ([`callee`]).
 pub fn slot_of(context: &Context, site: &ArgumentSite) -> ArgumentSlot {
     ArgumentSlot {

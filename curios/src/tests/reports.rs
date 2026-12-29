@@ -260,6 +260,12 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
             "undischarged bound\n│  the bound of `needs` was not discharged\n│  nothing discharged `Holds(3 < b)`\n│  it fails at `b = 0`\n│  guard the call with `3 < b`\n│  or supply it explicitly, `needs(@...)`\n",
             "│  4 │ def call(b: Nat) -> Nat => needs(b);\n│    │                            ^^^^^^^^",
         ),
+        // Undischarged bound of `prove()`, whose proof is what its author asked for.
+        (
+            "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\ndef low(n: Nat) -> Holds(n <= 3) => prove();\n/std/print(\"\")\n",
+            "undischarged bound\n│  nothing discharged `Holds(n <= 3)`\n│  it fails at `n = 4`\n│  guard the call with `n <= 3`\n│  or write a proof in place of the call\n",
+            "│  3 │ def low(n: Nat) -> Holds(n <= 3) => prove();\n│    │                                     ^^^^^^^",
+        ),
         // Undischarged bound over a product, which the search reads as an unknown of its own.
         (
             "use /std/{Nat}\nuse /std/Bool/{Holds}\ndef small(x: Nat, y: Nat, @_: Holds(x * y <= 10)) -> Nat => x;\ndef call(x: Nat, y: Nat) -> Nat => small(x, y);\n/std/print(\"\")\n",

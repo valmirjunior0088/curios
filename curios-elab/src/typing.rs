@@ -16,8 +16,8 @@ use {
     },
     crate::{
         Passed, Reported, SlotPositions, TupleLiteral, TypedUse, UntypedName, answer_withheld,
-        at_one_instance, called_parts, check_is_sort, declared_quality, is_prop_under,
-        key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
+        asks_for_its_bound, at_one_instance, called_parts, check_is_sort, declared_quality,
+        is_prop_under, key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
@@ -2972,6 +2972,7 @@ fn root_blocker_error(
     }
 
     let slot = slot_of(context, &origin);
+    let asked_for = asks_for_its_bound(context, &slot);
     let refuted = reduct
         .as_ref()
         .is_some_and(|reduct| reduces_to_false(context, reduct));
@@ -2982,6 +2983,7 @@ fn root_blocker_error(
                 resolved_for_display(reporting, &bound),
                 reduct,
                 refuted,
+                asked_for,
                 refusal,
             )
         })

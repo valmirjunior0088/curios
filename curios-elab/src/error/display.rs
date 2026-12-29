@@ -2900,15 +2900,19 @@ impl Displayed<'_> {
                 bound,
                 reduct,
                 refuted,
+                asked_for,
                 refusal,
             } => {
                 let ArgumentSlot { callee, binder, .. } = &**slot;
                 let bound = bound.spelled(spelling);
                 f.text("undischarged bound");
-                f.stating(format_args!(
-                    "{} was not discharged",
-                    slot.named("bound", spelling)
-                ));
+                // `prove()` names no bound its author wrote: what was asked is the claim, which the next line says.
+                if !asked_for {
+                    f.stating(format_args!(
+                        "{} was not discharged",
+                        slot.named("bound", spelling)
+                    ));
+                }
                 match reduct {
                     // An inductive proposition as written reduces to itself, and a report that said so would say the bound twice.
                     Some(reduct)
@@ -2976,6 +2980,10 @@ impl Displayed<'_> {
                             "{or}{}",
                             written_hidden(&spelling.symbol(name), binder.as_deref())
                         ));
+                    }
+                    Callee::Function(_) if *asked_for => {
+                        guarded(f, "call");
+                        f.stating(format_args!("{or}write a proof in place of the call"));
                     }
                     Callee::Function(func) => {
                         guarded(f, "call");

@@ -1578,6 +1578,7 @@ macro_rules! parts {
                 bound,
                 reduct,
                 refuted: _,
+                asked_for: _,
                 refusal,
             } => {
                 let ArgumentSlot { callee, .. } = &**slot;
@@ -2435,6 +2436,8 @@ pub enum Error {
         reduct: Option<Box<Reduct>>,
         /// Whether `reduct` is the empty proposition: the bound is false as written, so no proof is there to write and no search or guard is the way out.
         refuted: bool,
+        /// Whether the call is the library's door to the procedure, `prove()`, whose caller asks for the proof and has none to hand it.
+        asked_for: bool,
         /// Why the procedure that proves a bound from the facts in scope proved nothing: the facts it considered, and what its search concluded.
         refusal: Option<Box<Refusal>>,
     },
@@ -3503,6 +3506,7 @@ impl Error {
         bound: Term,
         reduct: Option<Term>,
         refuted: bool,
+        asked_for: bool,
         refusal: Option<Refusal>,
     ) -> Self {
         Self::UndischargedBound {
@@ -3515,6 +3519,7 @@ impl Error {
                 })
             }),
             refuted,
+            asked_for,
             refusal: refusal.map(Box::new),
         }
     }

@@ -503,6 +503,7 @@ fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
         bound,
         None,
         false,
+        false,
         Some(Refusal::rejected(checked)),
     );
 
@@ -534,10 +535,16 @@ fn a_proof_the_search_goes_on_without_is_told_where_nothing_else_proves_the_boun
     let Ok(Entailed::Refused(refusal)) = refused else {
         panic!("a search that was refused is refused");
     };
-    let report =
-        Error::undischarged_bound(unnamed_slot(), bound.clone(), None, false, Some(*refusal))
-            .faithful(&SYNTAX)
-            .to_string();
+    let report = Error::undischarged_bound(
+        unnamed_slot(),
+        bound.clone(),
+        None,
+        false,
+        false,
+        Some(*refusal),
+    )
+    .faithful(&SYNTAX)
+    .to_string();
     assert!(
         report.contains("a proof was found and did not check") && report.contains(DEFECT_LINE),
         "{report}"
@@ -563,9 +570,10 @@ fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {
     else {
         panic!("a type checks as no number");
     };
-    let report = Error::undischarged_bound(unnamed_slot(), bound, None, false, Some(*refusal))
-        .faithful(&SYNTAX)
-        .to_string();
+    let report =
+        Error::undischarged_bound(unnamed_slot(), bound, None, false, false, Some(*refusal))
+            .faithful(&SYNTAX)
+            .to_string();
 
     assert!(
         report.contains("a proof was found and did not check") && report.contains(DEFECT_LINE),

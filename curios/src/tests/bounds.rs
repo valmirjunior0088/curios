@@ -3173,7 +3173,10 @@ fn a_recursion_too_long_for_the_first_reading_is_read_on_more() {
         typecheck(&program).unwrap_or_else(|report| panic!("{asked}: {report}"));
         let first = typecheck_within(100_000, &program)
             .expect_err("a budget no larger than the first reading's allowance");
-        assert!(first.contains("not discharged"), "{asked}: {first}");
+        assert!(
+            first.contains("nothing discharged `Holds(p(1))`"),
+            "{asked}: {first}"
+        );
     }
 }
 

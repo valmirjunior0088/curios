@@ -4,9 +4,9 @@ mod tests;
 use {
     super::{
         Answer, BirthTelescope, Context, Error, GoalReport, Opened, ReaderScope, Suggestions,
-        Underivable, callee, goal_shown, is_proof_in, reached_by_name, read_through_unnamed,
-        reduce_with, reduces_to_false, settle_qualities, slot_of, states_a_told_fact,
-        suggest_candidates, written,
+        Underivable, asks_for_its_bound, callee, goal_shown, is_proof_in, reached_by_name,
+        read_through_unnamed, reduce_with, reduces_to_false, settle_qualities, slot_of,
+        states_a_told_fact, suggest_candidates, written,
     },
     crate::{Refusal, Reported},
     curios_common::recurse,
@@ -288,6 +288,7 @@ impl<'a> Zonk<'a> {
                 let bound = self.displayed(entry.result());
                 // Spelled for the scope the hole was born in, as a goal report's terms are, so a concept method projected off a witness reads as the method's call rather than as the witness's minted name. A member at a proposition is the bound procedure's to fill and any other unification's, and each is refused under the procedure that left it open.
                 let slot = slot_of(self, origin);
+                let asked_for = asks_for_its_bound(self.context, &slot);
                 // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
                 let dead = entry.frames().dead_arm().or(entry.dead_arm());
                 // The guards there may contradict each other, and a proof written from them then fails its check for that and by no fault of the compiler's, which is all its refusal would say.
@@ -302,6 +303,7 @@ impl<'a> Zonk<'a> {
                         entry
                             .reduct()
                             .is_some_and(|reduct| reduces_to_false(self.context, reduct)),
+                        asked_for,
                         refusal.cloned(),
                     ),
                     false => Error::uninferred_implicit(slot, bound),
