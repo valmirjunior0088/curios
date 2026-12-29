@@ -2124,14 +2124,7 @@ fn singleton_eliminable(
     universes: &Universes,
     params: &[Term],
 ) -> Result<bool, Error> {
-    let family = context
-        .induct_decl(name)
-        .expect("a family a match takes apart is declared");
-    let payload = match family.constructors().as_slice() {
-        [(tag, _)] => family.at(universes).payload(tag, params),
-        _ => None,
-    };
-    let Some(payload) = payload.transpose()? else {
+    let Some(payload) = sole_payload(context, name, universes, params)? else {
         return Ok(false);
     };
 
@@ -2144,6 +2137,24 @@ fn singleton_eliminable(
     let terminal = cursor.body().expect("a cursor past every entry");
 
     Ok(wholly_pinned(&binders, &terminal))
+}
+
+/// What the one constructor the family `name` declares holds, over the index targets it ends in, or `None` where it declares none or several.
+fn sole_payload(
+    context: &Context,
+    name: &Global,
+    universes: &Universes,
+    params: &[Term],
+) -> Result<Option<Telescope<Vec<Term>>>, Error> {
+    let family = context
+        .induct_decl(name)
+        .expect("a family a match takes apart is declared");
+    let payload = match family.constructors().as_slice() {
+        [(tag, _)] => family.at(universes).payload(tag, params),
+        _ => None,
+    };
+
+    Ok(payload.transpose()?)
 }
 
 /// A scrutinee bound once more at the type it has where its match stands ([`Scrutinee::named_above`]), as a reader's `let` binds one: its arm types the scrutinee as its case, and this name keeps what the type it was declared at states.
@@ -2495,10 +2506,43 @@ impl NominalSplit {
                     Quality::Prop => false,
                     Quality::Meta(_) => true,
                     Quality::Type | Quality::Param(_) => {
-                        return Err(eliminated_into_data(context, &self.name, &self.goal));
+                        return self.eliminated_into_data(context, defaulted);
                     }
                 }
             }
+        })
+    }
+
+    /// The refusal of this match, on a proposition, into its result, which is no proposition: this elimination's. Where the result stands at a `Sort` the declaration wrote, it is a type's because an earlier term decided so, the reader having written neither sort, and the refusal is that the two terms decide it apart. `defaulted` says that the match writes a catch-all, which takes nothing out.
+    fn eliminated_into_data<T>(&self, context: &mut Context, defaulted: bool) -> Result<T, Error> {
+        if let Some(other) = decided_sort_of(context, &self.goal) {
+            return Err(Error::sort_decided_twice(true, other));
+        }
+        let holds_proofs = !defaulted && self.holds_proofs_alone(context)?;
+
+        Err(Error::large_elim_of_prop(self.name, holds_proofs))
+    }
+
+    /// Whether the family declares one constructor, which holds proofs and nothing else: a match that answers one of them takes it out, where no match takes them into data.
+    fn holds_proofs_alone(&self, context: &mut Context) -> Result<bool, Error> {
+        let Some(payload) = sole_payload(context, &self.name, &self.universes, &self.params)?
+        else {
+            return Ok(false);
+        };
+
+        context.with_frame(|context| {
+            let (held, _) = open_payload(context, payload);
+            for payload in &held {
+                let type_ = context
+                    .assumption(payload)
+                    .cloned()
+                    .expect("a payload is assumed as it is opened");
+                if !is_prop(context, &type_)? {
+                    return Ok(false);
+                }
+            }
+
+            Ok(!held.is_empty())
         })
     }
 
@@ -2834,7 +2878,7 @@ impl NominalSplit {
         term: &Lowered,
     ) -> Result<(Term, Term), Error> {
         if undecided && !hold_prop(context, &self.goal, term.extent())? {
-            return Err(eliminated_into_data(context, &self.name, &self.goal));
+            return self.eliminated_into_data(context, default.is_some());
         }
 
         // A known scrutinee takes its arm whatever the others say, so the match is that arm at the parts it holds, or the catch-all where no arm is its case's.
@@ -3101,14 +3145,6 @@ pub fn absurd(
         },
         mode,
     )
-}
-
-/// The refusal of a match on the proposition `name` into `result_type`, which is no proposition: this elimination's. Where the result stands at a `Sort` the declaration wrote, it is a type's because an earlier term decided so, the reader having written neither sort, and the refusal is that the two terms decide it apart.
-fn eliminated_into_data(context: &mut Context, name: &Global, result_type: &Term) -> Error {
-    match decided_sort_of(context, result_type) {
-        Some(other) => Error::sort_decided_twice(true, other),
-        None => Error::large_elim_of_prop(*name),
-    }
 }
 
 /// Open a case's instantiated telescope under a binder of the compiler's for each entry, named as the walk reaches it and entered as [`enter_induct_case`] enters a written arm's: the binders, and the index targets the signature terminates in, stated over them. The caller holds the frame the assumptions live in.

@@ -2144,7 +2144,7 @@ impl Displayed<'_> {
                 f.stating("it is a proposition where both are `Prop`, and a type otherwise");
                 f.stating("state one of the two as `Type` or `Prop`");
             }
-            Error::LargeElimOfProp { name } => {
+            Error::LargeElimOfProp { name, holds_proofs } => {
                 f.text("proof matched into data");
                 f.stating(format_args!(
                     "the proposition `{}` is matched, and the match answers data",
@@ -2152,6 +2152,10 @@ impl Displayed<'_> {
                 ));
                 f.stating("that is allowed only where no constructor applies");
                 f.stating("or where it declares one whose every payload its indices determine");
+                if *holds_proofs {
+                    f.stating("a match that answers one of the proofs it holds is allowed");
+                    f.stating("take out each proof used here by one, in a `let` above");
+                }
             }
             Error::InformativePropStruct {
                 name,

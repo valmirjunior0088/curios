@@ -33,6 +33,46 @@ fn a_multi_constructor_proposition_cannot_be_eliminated_into_data() {
     });
 }
 
+// A proposition that holds proofs alone is no more matched into data than another, and what a program wants of it is one of them, which a match that answers it takes out. So the refusal says that, where there is a proof to take out: not of a proposition that holds a number, nor of a match that names none of what it holds.
+#[test]
+fn a_proof_a_proposition_holds_is_taken_out_by_a_match_of_its_own() {
+    let program = |body: &str| {
+        r#"
+        use /std/{Nat, List}
+        use /std/Bool/{Holds}
+
+        induct Both(P: Prop, Q: Prop): Prop | both(P, Q) end
+        induct Some: Prop | some(n: Nat) end
+
+        def f(xs: List(Nat), i: Nat, h: Both(Holds(i < List/length(xs)), Holds(0 < i)), s: Some) -> Nat =>
+            BODY;
+
+        /std/print("ok")
+        "#
+        .replace("BODY", body)
+    };
+    let way_out = "│  a match that answers one of the proofs it holds is allowed\n│  take out each proof used here by one, in a `let` above";
+
+    typecheck(&program(
+        "let inside: Holds(i < List/length(xs)) = match h | both(inside, _) => inside end; List/get(xs, i, @inside)",
+    ))
+    .unwrap_or_else(|refusal| panic!("{refusal}"));
+    for (body, has_one) in [
+        (
+            "match h | both(inside, _) => List/get(xs, i, @inside) end",
+            true,
+        ),
+        ("match h | _ => 0 end", false),
+        ("match s | some(n) => n end", false),
+    ] {
+        let refusal = typecheck(&program(body)).expect_err("a proof is matched into data");
+        assert!(
+            refusal.contains("proof matched into data") && refusal.contains(way_out) == has_one,
+            "`{body}`: {refusal}"
+        );
+    }
+}
+
 // The same guard, in the direction that matters for the language staying usable. A guard that rejected these would be indistinguishable from one that rejected everything, and `ex falso` and transport are both load-bearing: `/std/Eq/subst` in the prelude is the singleton case.
 #[test]
 fn an_empty_proposition_still_eliminates_into_data() {
@@ -97,7 +137,7 @@ fn a_constructor_an_index_rules_out_still_counts() {
     )])
     .by_elaborator_in(
         "/which",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Side")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/Side")),
     );
 }
 

@@ -101,7 +101,7 @@ fn a_payload_under_a_propositions_constructor_is_not_pinned() {
     ])
     .by_elaborator_in(
         "/read",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/P")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/P")),
     );
 }
 
@@ -203,7 +203,7 @@ fn a_proposition_with_two_constructors_does_not_eliminate_into_a_universe() {
     ])
     .by_elaborator_in(
         "/F",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Two")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/Two")),
     );
 }
 
@@ -256,7 +256,7 @@ fn a_goal_computed_by_a_term_meets_the_guard() {
     ])
     .by_elaborator_in(
         "/F",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Two")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/Two")),
     );
     control(
         r#"
@@ -284,7 +284,7 @@ fn a_goal_computed_by_a_term_meets_the_guard() {
     ])
     .by_elaborator_in(
         "/elim",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Two")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/Two")),
     );
 }
 
@@ -320,7 +320,7 @@ fn a_tree_over_every_proposition_is_none_of_them_and_hands_back_no_label() {
     })
     .by_elaborator_in(
         "/label",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/T")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/T")),
     );
 }
 
@@ -454,7 +454,7 @@ fn a_hidden_payload_no_index_pins_is_not_read_out_of_a_proof() {
     ])
     .by_elaborator_in(
         "/read",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Q")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/Q")),
     );
 }
 
@@ -506,7 +506,7 @@ fn an_arm_the_facts_close_is_an_arm_to_the_guard() {
     .refused(&[("-> Holds(n == 5) => match t end", "-> Nat => match t end")])
     .by_elaborator_in(
         "/read",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Le")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/Le")),
     );
 }
 
@@ -535,6 +535,6 @@ fn a_proposition_held_or_refuted_tells_no_datum_which() {
     )])
     .by_elaborator_in(
         "/_held",
-        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Or")),
+        |error| matches!(error, Error::LargeElimOfProp { name, .. } if *name == global("/Or")),
     );
 }

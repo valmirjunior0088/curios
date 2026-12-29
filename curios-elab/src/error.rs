@@ -1835,7 +1835,10 @@ macro_rules! parts {
                 contained: _,
             }
             | Self::MatrixByteSuccessor { successor: _ }
-            | Self::LargeElimOfProp { name: _ }
+            | Self::LargeElimOfProp {
+                name: _,
+                holds_proofs: _,
+            }
             | Self::SortDecided {
                 prop: _,
                 at_decider: _,
@@ -2237,6 +2240,8 @@ pub enum Error {
     /// A strict proposition was eliminated into a relevant (data) result — a large elimination that would observe which inhabitant it was, breaking proof irrelevance. Permitted only for an empty or singleton proposition.
     LargeElimOfProp {
         name: Global,
+        /// Whether its one constructor holds proofs alone, each of which a match that answers it takes out.
+        holds_proofs: bool,
     },
     /// A `Sort` its declaration wrote and then decided: `Prop` where `prop`, `Type` otherwise. A sort is left to a caller where each use states it, and one the declaration's own terms decide is no caller's to state. The report stands at the term whose check decided it where `at_decider`, and at the written `Sort` otherwise.
     SortDecided {
@@ -3270,8 +3275,8 @@ impl Error {
         }
     }
 
-    pub fn large_elim_of_prop(name: Global) -> Self {
-        Self::LargeElimOfProp { name }
+    pub fn large_elim_of_prop(name: Global, holds_proofs: bool) -> Self {
+        Self::LargeElimOfProp { name, holds_proofs }
     }
 
     pub fn sort_decided(prop: bool, at_decider: bool) -> Self {
