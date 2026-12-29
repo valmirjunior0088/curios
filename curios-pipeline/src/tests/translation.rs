@@ -409,14 +409,14 @@ fn a_lambda_handed_to_a_call_is_written_where_it_stands() {
 fn a_witness_binder_is_written_unnamed_and_restored_where_it_is_used() {
     let source = r#"
         use /std/{Str, Show}
-        pub def subject(@A: Type, use Show(A), x: A) -> Str => Show/show(x);
+        pub def subject(@A: Type, use Show(A), x: A) -> Str => Str/concat(Show/show(x), "!");
     "#;
 
     assert_eq!(
         shown(source, "subject"),
         (
             "(@A: Type, use Show(A), x: A) -> Str".into(),
-            "(@A, use _, x) => Show/show(x)".into()
+            "(@A, use _, x) => Str/concat(Show/show(x), \"!\")".into()
         )
     );
 }

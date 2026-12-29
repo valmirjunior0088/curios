@@ -632,3 +632,22 @@ fn an_arm_leaves_out_what_its_scrutinees_case_decides() {
         );
     }
 }
+
+/// A method's call has one group, for its concept's parameters and its own, so a method that takes nothing is written as called by that group alone.
+#[test]
+fn a_method_that_takes_nothing_is_written_as_called_once() {
+    let report = refused(
+        r#"
+        use /std/{Eq, Io}
+
+        concept Zero(A: Type): pub Type { zero() -> A }
+        def _f(@A: Type, use Zero(A), x: A) -> Eq()(Zero/zero(@A), x) => Eq/refl();
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        report.contains("Zero/zero(@A)") && !report.contains("Zero/zero(@A)()"),
+        "unexpected report: {report}"
+    );
+}

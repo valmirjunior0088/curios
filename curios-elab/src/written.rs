@@ -21,7 +21,7 @@ use {
         Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Keys, Let, LetBinding,
         Match, Mention, MetavarSpine, Nat, Operand, Produced, Proj, Scope, Struct, StructType,
         Subterm, Telescope, Term, Traverse, TupleType, Two, Universes, Var, Variant, Visit,
-        Visitor, WitnessOrigin, method_labels,
+        Visitor, WitnessOrigin, method_labels, method_spelling,
     },
     curios_num::Binary,
     curios_surface::{
@@ -210,6 +210,9 @@ impl Writing {
                 rebuilt(term, Subterm::FuncType(FuncType { telescope }))
             }
             Subterm::Func(Func { telescope }) => {
+                if let Some(method) = method_given(context, term) {
+                    return Lowered::from(Transient::Method(method));
+                }
                 let named = named_by_its_body(context, telescope);
                 let telescope = named.as_ref().unwrap_or(telescope);
                 let telescope =
@@ -674,9 +677,7 @@ impl Writing {
             concept,
             field: label,
         };
-        let merged = method_type(context, &method).is_some_and(|type_| {
-            matches!(&*type_, Subterm::FuncType(function) if function.plicities().len() > params.len() + 1)
-        });
+        let merged = takes_its_own(context, &method);
         let witness = match restored {
             true => embed(&context.open_witness_slot(WitnessOrigin {
                 func: callee.clone(),
@@ -1971,6 +1972,54 @@ fn dictionary_type(context: &mut Context, dictionary: &Term) -> Option<Term> {
             .ok()
             .flatten(),
     }
+}
+
+/// Whether `method`'s own arguments stand in the one group of its call that takes its concept's parameters, which is where its type is a function, one that takes nothing among them: its form then applies the projection, and is the projection itself otherwise ([`method_spelling`]).
+fn takes_its_own(context: &Context, method: &Method) -> bool {
+    let form = context
+        .struct_decl(&method.concept)
+        .and_then(|record| method_spelling(method.concept, record, &method.field));
+
+    form.is_some_and(|(_, form)| {
+        matches!(&*form, Subterm::Func(Func { telescope }) if matches!(&**telescope.terminal(), Subterm::Apply(_)))
+    })
+}
+
+/// The method `term`, a function, is the form of, where it is one's: what a method named by its path elaborates to ([`method_spelling`]), at the levels its own witness is taken at.
+fn method_given(context: &Context, term: &Term) -> Option<Method> {
+    let Subterm::Func(Func { telescope }) = &**term else {
+        return None;
+    };
+    let projection = match &**telescope.terminal() {
+        Subterm::Apply(apply) => &apply.head,
+        _ => telescope.terminal(),
+    };
+    let Subterm::Proj(Proj {
+        field: Field::Struct(concept, index),
+        ..
+    }) = &**projection
+    else {
+        return None;
+    };
+    context.concept(concept)?;
+    let record = context.struct_decl(concept)?;
+    let Subterm::StructType(StructType {
+        name, universes, ..
+    }) = &**telescope.entry_type(record.param_count())?
+    else {
+        return None;
+    };
+    if name != concept {
+        return None;
+    }
+    let field = method_labels(record).get(*index)?.to_string();
+    let (_, form) = method_spelling(*concept, record, &field)?;
+    let form = record.universe_context.read_at(&form, universes).ok()?;
+
+    (form == *term).then_some(Method {
+        concept: *concept,
+        field,
+    })
 }
 
 /// Who a call headed by `head` is a call of, as an open slot's provenance names it.
