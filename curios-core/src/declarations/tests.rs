@@ -413,6 +413,42 @@ fn reading(name: &str, mentioned: &[&str]) -> Item {
     Item::Def(Box::new(reading))
 }
 
+/// What an item reaches is remembered beside it and never past it: an item put where another stood answers for itself, in a version of a unit made whole and in one of a unit stored, and the items the version was made from answer as they did.
+#[test]
+fn an_item_put_where_another_stood_answers_for_what_it_reaches_itself() {
+    let items = [reading("kept", &["one"]), reading("moved", &["one"])];
+    let made = Items::from(items.to_vec());
+    let parts = items
+        .iter()
+        .map(|item| {
+            Blob::of(
+                curios_archive::to_bytes(item)
+                    .expect("an item archives")
+                    .to_vec(),
+            )
+        })
+        .collect();
+    let stored = Items::parted(Outlines::of(&made), parts).expect("a part for each item");
+    let reached = |items: &Items| {
+        items
+            .places()
+            .map(|place| items.reached(place).to_vec())
+            .collect::<Vec<_>>()
+    };
+    let (one, two) = (vec![authored("one")], vec![authored("two")]);
+
+    for earlier in [made.version(), stored.version()] {
+        assert_eq!(reached(&earlier), [one.clone(), one.clone()]);
+
+        let mut edited = earlier.clone();
+        let moved = edited.places().nth(1).expect("the second of two");
+        edited.replace(moved, reading("moved", &["two"]));
+
+        assert_eq!(reached(&edited), [one.clone(), two.clone()]);
+        assert_eq!(reached(&earlier), [one.clone(), one.clone()]);
+    }
+}
+
 /// The first name of each item, in the order the module holds them.
 fn names(declarations: &Declarations) -> Vec<String> {
     declarations.items.iter().map(Item::describe).collect()

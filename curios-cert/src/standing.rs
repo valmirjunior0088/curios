@@ -4,7 +4,7 @@
 //!
 //! # What stands is held in one order
 //!
-//! **Every read of every verdict, one kept as well as one made, names an item that stood earlier.** A judgment is answered nothing of a name that does not stand, whatever the environment would say of it, and a verdict is kept only where each name it read stands. So no two declarations rest on each other: `a : P := b` kept and `b : P := a` made anew would each be right of the other's word, and `P` may since have become `False`. The names are all that is held for it, by this module alone. Which names a kept verdict read, and which are a believed unit's, is the lender's word.
+//! **Every name an item reaches stood before it, whether its verdict is made or kept.** A judgment is answered nothing of a name that does not stand, whatever the environment would say of it, and a verdict is kept only where each name its item reaches stands, read off the item ([`Items::reached`]). What a judgment reads it comes to through what its item reaches, and through what that reached in its turn. So no two declarations rest on each other: `a : P := b` kept and `b : P := a` made anew would each be right of the other's word, and `P` may since have become `False`. The names are all that is held for it, by this module alone, and no record of what was read is asked.
 //!
 //! A name of a unit in scope stands on the word of the walk that accepted the unit whole, which the environment gives ([`Environment::believed`]), asked of the names a judgment meets and of no other, so a program does not pay for the library's names.
 //!
@@ -14,7 +14,7 @@
 //!
 //! # A refused item is read on, and rests nothing
 //!
-//! An item its judgment refuses stands at its declared type with its real body, so each item after it is judged against exactly what it would have been judged against had nothing been refused, and the refusals of a module are every item's own. It vouches for nothing: no verdict that read one is kept. An item refused before it is judged, for a name declared twice, for what its own terms say ([`at_the_boundary`]) or for a name nothing answers for, stands at nothing, and what names it is refused in turn.
+//! An item its judgment refuses stands at its declared type with its real body, so each item after it is judged against exactly what it would have been judged against had nothing been refused, and the refusals of a module are every item's own. It vouches for nothing: no verdict on an item that reaches one is kept. One may be kept that comes to it through an item judged since, and the module is refused all the same. An item refused before it is judged, for a name declared twice, for what its own terms say ([`at_the_boundary`]) or for a name nothing answers for, stands at nothing, and what names it is refused in turn.
 
 #[cfg(test)]
 mod tests;
@@ -32,7 +32,7 @@ use {
     },
     curios_core::{
         Bound, Build, Cases, Declarations, Definition, Enter, Entrypoint, Field, Foreign, Global,
-        InductDecl, InductType, Instance, Item, Level, Made, Match, Notation, Probe, Proj,
+        InductDecl, InductType, Instance, Item, Items, Level, Made, Match, Notation, Probe, Proj,
         StructDecl, StructType, Subterm, Term, Unfinished, Variance, open_quality,
         rewrite_universe_levels, unfinished_of, universe_metas,
     },
@@ -113,7 +113,7 @@ impl Making<'static> {
 pub struct Standing {
     /// The names of each item accepted or kept, and each name of a unit in scope a kept verdict read.
     accepted: HashSet<Global>,
-    /// The names of each item its judgment refused: read by the items after it, and by no verdict kept.
+    /// The names of each item its judgment refused: read by the items after it, and reached by none whose verdict is kept.
     refused: HashSet<Global>,
 }
 
@@ -220,29 +220,30 @@ impl Standing {
         }
     }
 
-    /// Keep the verdict an earlier judgment made of an item, on the word of whoever hands it over: the item declares `names`, and that judgment read `reads`, which each stand. Refused for a name that stands already, and for a read of one that does not, under the first of `names`, and the item then stands at nothing.
+    /// Keep the verdict an earlier judgment made of the item at `place` of `items`, on the word of whoever hands it over. Refused for a name it declares that stands already, and for one it reaches that does not, under the first name it declares, and the item then stands at nothing.
     ///
-    /// **What it says is believed, and that it stands is not.** That the item is the one judged, and that what it read is what was read then, is the lender's to have found. The order is held here, over every verdict kept, so it does not rest on the lender having found every reader of what an edit moved.
+    /// **What it says is believed, and that it stands is not.** That the item is the one judged, and that what it read is what was read then, is the lender's to have found. The order is held here, over every verdict kept and off the item itself, so it rests neither on the lender having found every reader of what an edit moved nor on its record of what was read.
     pub fn keep(
         &mut self,
-        names: &[Global],
-        reads: impl IntoIterator<Item = Global>,
+        items: &Items,
+        place: usize,
         environment: &dyn Environment,
     ) -> Result<(), Box<Refusal>> {
-        if let Some(redeclared) = self.redeclared(names, environment) {
+        let names = items[place].declared_names();
+        if let Some(redeclared) = self.redeclared(&names, environment) {
             return Err(Box::new(redeclared));
         }
-        for read in reads {
-            if self.accepted.contains(&read) {
+        for reached in items.reached(place).iter().copied() {
+            if self.accepted.contains(&reached) || names.contains(&reached) {
                 continue;
             }
-            if !environment.believed(&read) {
+            if !environment.believed(&reached) {
                 return Err(Box::new(Refusal {
                     name: names.first().copied(),
-                    error: Error::Undeclared(read),
+                    error: Error::Undeclared(reached),
                 }));
             }
-            self.accepted.insert(read);
+            self.accepted.insert(reached);
         }
         self.accepted.extend(names);
 

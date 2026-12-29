@@ -8,6 +8,8 @@
 //!
 //! **An item stored on its own is stored again as it was read.** A unit whose items were each archived apart is restored from those parts, each a blob of the cabinet with its digest, and a version that shares one of its items hands back the blob it was read from ([`Items::part`]), so a unit filed again names what it did not change by the digest it had, digesting nothing.
 //!
+//! **What an item reaches is read off it once, and remembered while it is held** ([`Items::reached`]). The certifier asks it of every item whose verdict a recompile keeps, whatever the edit, and an item answers the same as long as it is one. One list an item, beside the item, by whatever holds it: a version shares it with the item, an item put in another's place is another entry with nothing remembered, and the list goes with the last unit that holds the item. It is never stored: every compilation would read it, and it would be a second word on what the item says.
+//!
 //! **Reading it is indexing it.** Every reader that goes by place is written as it would be over a vector, and a reader that walks every item restores every item: slow where a walk was not looked for, and never another answer.
 //!
 //! **A version holds items by place.** A unit compiled over a baseline holds the baseline's items and replaces the ones it made: a version shares every item it did not change with the items it was made from, each at the place it had, and holds an item new to it at a place between two others ([`Items::version`]). A unit made whole or restored places its items at their indices; a version made of one spaces them apart first, once, and every version made of a version keeps its places. So a reader goes by the places a unit gives ([`Items::places`]), never by counting.
@@ -20,7 +22,7 @@ use {
     curios_archive::{Bytes, Pooled, Proxy, Via},
     curios_common::{Blob, Ordered},
     std::{
-        borrow::Borrow,
+        borrow::{Borrow, Cow},
         cell::{OnceCell, RefCell},
         collections::BTreeMap,
         fmt, iter,
@@ -129,6 +131,8 @@ fn first_name<T: Shaped>(item: &Item<T>) -> Option<&Global> {
 /// A stored unit's declarations: a cell for each, what each declares, the blob each was stored as, and how an item is read out of its blob.
 struct Stored<T: Shaped> {
     cells: Vec<OnceCell<Item<T>>>,
+    /// The names each item reaches, by index, once they are asked for.
+    reached: Vec<OnceCell<Vec<Global>>>,
     outlines: Outlines,
     /// The blob each item was stored as: none where they were not handed over, and no item can be read.
     parts: Vec<Blob>,
@@ -180,6 +184,11 @@ impl<T: Shaped> Stored<T> {
                 })
                 .unwrap_or_else(|error| panic!("a stored item failed to restore: {error}"))
         })
+    }
+
+    /// The names the item at `index` reaches, read off it the first time they are asked for.
+    fn reached(&self, index: usize) -> &[Global] {
+        self.reached[index].get_or_init(|| reached(self.item(index)))
     }
 
     /// The blob the item at `index` was stored as, where it was handed over.
@@ -235,18 +244,36 @@ pub enum Arranged<T: Shaped = Term> {
     New(Rc<Item<T>>),
 }
 
+/// The names `item` reaches, as they are remembered beside it.
+fn reached<T: Shaped>(item: &Item<T>) -> Vec<Global> {
+    item.reaches().into_iter().collect()
+}
+
+/// An item in hand, beside the names it reaches once they are asked for.
+struct InHand<T: Shaped> {
+    item: Rc<Item<T>>,
+    reached: OnceCell<Vec<Global>>,
+}
+
 /// An item a version holds: one in hand, or a stored unit's, read where it is first asked for.
 #[derive(Clone)]
 enum Entry<T: Shaped> {
-    Made(Rc<Item<T>>),
+    Made(Rc<InHand<T>>),
     Stored(Rc<Stored<T>>, usize),
 }
 
 impl<T: Shaped> Entry<T> {
+    fn made(item: Rc<Item<T>>) -> Self {
+        Entry::Made(Rc::new(InHand {
+            item,
+            reached: OnceCell::new(),
+        }))
+    }
+
     /// Whether this is `other`, the one item: an item in hand shared between the two, or one stored unit's item at one place. Two items alike in every term but made apart are two.
     fn is(&self, other: &Entry<T>) -> bool {
         match (self, other) {
-            (Entry::Made(this), Entry::Made(that)) => Rc::ptr_eq(this, that),
+            (Entry::Made(this), Entry::Made(that)) => Rc::ptr_eq(&this.item, &that.item),
             (Entry::Stored(this, at), Entry::Stored(that, there)) => {
                 Rc::ptr_eq(this, that) && at == there
             }
@@ -256,36 +283,43 @@ impl<T: Shaped> Entry<T> {
 
     fn first_name(&self) -> Option<&Global> {
         match self {
-            Entry::Made(item) => first_name(item),
+            Entry::Made(held) => first_name(&held.item),
             Entry::Stored(stored, index) => stored.outlines.names(*index).first(),
         }
     }
 
     fn item(&self) -> &Item<T> {
         match self {
-            Entry::Made(item) => item,
+            Entry::Made(held) => &held.item,
             Entry::Stored(stored, index) => stored.item(*index),
         }
     }
 
     fn names(&self) -> Vec<Global> {
         match self {
-            Entry::Made(item) => item.declared_names(),
+            Entry::Made(held) => held.item.declared_names(),
             Entry::Stored(stored, index) => stored.outlines.names(*index).to_vec(),
         }
     }
 
     fn declared(&self) -> Vec<(Global, Declared)> {
         match self {
-            Entry::Made(item) => item.declared(),
+            Entry::Made(held) => held.item.declared(),
             Entry::Stored(stored, index) => stored.outlines.declared(*index),
         }
     }
 
     fn is_group(&self) -> bool {
         match self {
-            Entry::Made(item) => matches!(**item, Item::Rec(_)),
+            Entry::Made(held) => matches!(*held.item, Item::Rec(_)),
             Entry::Stored(stored, index) => stored.outlines.group(*index),
+        }
+    }
+
+    fn reached(&self) -> &[Global] {
+        match self {
+            Entry::Made(held) => held.reached.get_or_init(|| reached(&held.item)),
+            Entry::Stored(stored, index) => stored.reached(*index),
         }
     }
 
@@ -371,6 +405,7 @@ impl<T: Storable> Items<T> {
 
         Ok(Self(Held::Stored(Rc::new(Stored {
             cells: (0..outlines.len()).map(|_| OnceCell::new()).collect(),
+            reached: (0..outlines.len()).map(|_| OnceCell::new()).collect(),
             outlines,
             parts,
             read: T::item_reader(),
@@ -489,7 +524,7 @@ impl<T: Shaped> Items<T> {
             Held::Made(items) => {
                 let mut placed = Ordered::new();
                 for (index, item) in items.iter().enumerate() {
-                    placed.insert(position(spaced(index)), Entry::Made(Rc::new(item.clone())));
+                    placed.insert(position(spaced(index)), Entry::made(Rc::new(item.clone())));
                 }
                 placed
             }
@@ -523,7 +558,7 @@ impl<T: Shaped> Items<T> {
     pub fn replace(&mut self, place: usize, item: Item<T>) {
         match &mut self.0 {
             Held::Placed(placed) => {
-                placed.insert(position(place), Entry::Made(Rc::new(item)));
+                placed.insert(position(place), Entry::made(Rc::new(item)));
             }
             Held::Made(_) | Held::Stored(_) => self[place] = item,
         }
@@ -534,7 +569,7 @@ impl<T: Shaped> Items<T> {
         let placed = self.placed();
         let low = after.map_or(-1, position);
         let place = between(placed, low)?;
-        placed.insert(place, Entry::Made(Rc::new(item)));
+        placed.insert(place, Entry::made(Rc::new(item)));
 
         Some(place_of(place))
     }
@@ -555,7 +590,7 @@ impl<T: Shaped> Items<T> {
         let mut at = low;
         for item in items {
             at += step;
-            placed.insert(at, Entry::Made(Rc::new(item)));
+            placed.insert(at, Entry::made(Rc::new(item)));
             places.push(place_of(at));
         }
 
@@ -591,7 +626,7 @@ impl<T: Shaped> Items<T> {
                     .get(position(place))
                     .expect("an item held is at a place of the items")
                     .clone(),
-                Arranged::New(item) => Entry::Made(item),
+                Arranged::New(item) => Entry::made(item),
             };
             respaced.insert(position(spaced(rank)), entry);
         }
@@ -629,6 +664,15 @@ impl<T: Shaped> Items<T> {
             Held::Made(items) => items[place].declared_names(),
             Held::Stored(stored) => stored.outlines.names(place).to_vec(),
             Held::Placed(placed) => entry(placed, place).names(),
+        }
+    }
+
+    /// The names the item at `place` reaches ([`Item::reaches`]), read off the item and by nobody's word: the item is restored where it was not in hand, and what it answered is remembered beside it. A unit made whole in this process, which holds its items as a vector, is asked each time.
+    pub fn reached(&self, place: usize) -> Cow<'_, [Global]> {
+        match &self.0 {
+            Held::Made(items) => Cow::Owned(reached(&items[place])),
+            Held::Stored(stored) => Cow::Borrowed(stored.reached(place)),
+            Held::Placed(placed) => Cow::Borrowed(entry(placed, place).reached()),
         }
     }
 
@@ -923,10 +967,8 @@ impl<T: Shaped> Proxy<Items<T>> for ItemVector {
 
     fn to_archivable(items: &Items<T>) -> impl Borrow<Vec<Item<T>>> {
         match &items.0 {
-            Held::Made(items) => std::borrow::Cow::Borrowed(items),
-            Held::Stored(_) | Held::Placed(_) => {
-                std::borrow::Cow::Owned(items.iter().cloned().collect())
-            }
+            Held::Made(items) => Cow::Borrowed(items),
+            Held::Stored(_) | Held::Placed(_) => Cow::Owned(items.iter().cloned().collect()),
         }
     }
 

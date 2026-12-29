@@ -21,6 +21,7 @@ Counted at `6648fed5a9`, a line being one neither blank nor a comment, outside t
 
 - **Where a stage's record goes.** Nothing beneath the lowering but `curios-core`, `curios-surface` and the foundations could hold `trace.rs`, and it is keyed by Core's names.
 - **Where the list goes.** The crate that lowers makes it and tells a declaration by its place in it, but `curios-surface` stands beneath that crate, and its reader and printer of Core name the list. Either they take plain items, or the list goes to `curios-surface`.
+- **What the certifier asks the list.** It keeps a verdict by the names its item reaches, which the list remembers beside the item (`Items::reached`, asked by `curios_cert::Standing::keep`). Taken by whoever holds the list, that answer would be another's word on the item.
 - **Whether it is worth its reach.** `curios-elab`, `curios-erase` and `curios-surface` change what they read a unit by, and so do their tests, for some 1,620 lines out of the closure and no rule shortened.
 
 ## Verification and retirement

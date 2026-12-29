@@ -1,6 +1,6 @@
 //! Which of an earlier walk's verdicts a walk adopts.
 //!
-//! A unit compiled over a baseline is judged by a walk that is handed the baseline whole — the module an earlier walk judged and the record it filed — and decides for itself, declaration by declaration, which of that walk's verdicts stand. A verdict is adopted where the declaration's terms are the baseline's and every declaration its own filed reads name stands in the part that was read: a signature, with its scheme, its registry entries and its verdict, or a body. Every other declaration is judged. No caller says which declarations are kept, and the record a verdict is held to is the one a walk noted over the answers it gave ([Cached verdicts](../../../documentation/design/soundness/cached-verdicts.md)). The certifier holds what this could get wrong of the order, keeping a verdict only where every name it read stands (`curios_cert::Standing::keep`).
+//! A unit compiled over a baseline is judged by a walk that is handed the baseline whole — the module an earlier walk judged and the record it filed — and decides for itself, declaration by declaration, which of that walk's verdicts stand. A verdict is adopted where the declaration's terms are the baseline's and every declaration its own filed reads name stands in the part that was read: a signature, with its scheme, its registry entries and its verdict, or a body. Every other declaration is judged. No caller says which declarations are kept, and the record a verdict is held to is the one a walk noted over the answers it gave ([Cached verdicts](../../../documentation/design/soundness/cached-verdicts.md)). The certifier holds what this could get wrong of the order, keeping a verdict only where every name its item reaches stands (`curios_cert::Standing::keep`).
 //!
 //! **In the order a module is stored.** A declaration follows what it reads, so every name its record holds is settled, adopted or judged, before the declaration is asked about. A read of a name not settled by then is one the order does not account for, and the declaration is judged.
 //!
@@ -88,14 +88,6 @@ impl<'a> Filed<'a> {
     /// How the definition `name`, which this unit holds, applies its parameters, where it applies one every use of which is seen.
     pub fn applications(&self, name: &Global) -> Option<&'a Applications> {
         self.certification.applications(name)
-    }
-
-    /// What judging the item of this unit that declares `names` read: what its verdict is kept by (`curios_cert::Standing::keep`).
-    pub(crate) fn read(&self, names: &[Global]) -> impl Iterator<Item = Global> {
-        names
-            .iter()
-            .flat_map(|name| self.certification.reads(name).expect(ANSWERS).names())
-            .copied()
     }
 
     /// Whether this unit holds a family or a record under `name`, whose vectors its record files.

@@ -4,7 +4,7 @@
 //!
 //! # What is trusted here
 //!
-//! **No rule is stated here, and three things are believed of this walk**: that an item it hands over to be kept is the one that was judged, that its record names every part the judgment read, each of which is what it was, and that what it lends of a name is what the certifier concluded of it. The certifier holds the order itself: a verdict is kept only where every name its record says it read stands, so nothing kept and nothing made anew rest on each other (`curios_cert::Standing::keep`). The last is held over the library, whose images say what a judgment from nothing says (`curios_prelude`); the others by the suites that hold a recompile to the whole compile of the edited text (`curios_pipeline`'s `tests::incremental_*`), since the library's images are made over no baseline. [Cached verdicts](../../documentation/design/soundness/cached-verdicts.md) says what is believed of every other unit.
+//! **No rule is stated here, and three things are believed of this walk**: that an item it hands over to be kept is the one that was judged, that its record names every part the judgment read, each of which is what it was, and that what it lends of a name is what the certifier concluded of it. The certifier holds the order itself: a verdict is kept only where every name its item reaches stands, so nothing kept and nothing made anew rest on each other (`curios_cert::Standing::keep`). The last is held over the library, whose images say what a judgment from nothing says (`curios_prelude`); the others by the suites that hold a recompile to the whole compile of the edited text (`curios_pipeline`'s `tests::incremental_*`), since the library's images are made over no baseline. [Cached verdicts](../../documentation/design/soundness/cached-verdicts.md) says what is believed of every other unit.
 //!
 //! # On the compile path
 //!
@@ -486,14 +486,14 @@ pub fn verdicts_visiting<'s>(
         // A declaration the walk does not visit is the baseline's own, and so is every declaration it read: its verdict is kept in its turn, and it is refused where that is not to be kept.
         let next = order.find(|place| {
             lender.at(*place);
-            let Some(over) = over else {
+            if over.is_none() {
                 return true;
-            };
+            }
             let names = declarations.items.names(*place);
             if !lender.unvisited(&names[0]) {
                 return true;
             }
-            let kept = standing.keep(&names, over.baseline.read(&names), &lender);
+            let kept = standing.keep(&declarations.items, *place, &lender);
             verdicts.extend(kept.err().map(|refusal| *refusal));
 
             false
@@ -511,10 +511,7 @@ pub fn verdicts_visiting<'s>(
                 lender.passed(name)
                     || read_stands(globals, adopting.baseline(), &abroad, name, body)
             })
-            && let names = item.declared_names()
-            && standing
-                .keep(&names, adopting.baseline().read(&names), &lender)
-                .is_ok()
+            && standing.keep(&declarations.items, place, &lender).is_ok()
         {
             lender.adopt(item);
             adopting.adopted(item);
@@ -533,16 +530,7 @@ pub fn verdicts_visiting<'s>(
                 };
                 stored(alongside.records, &now, place, item)
             }
-            && standing
-                .keep(
-                    &item.declared_names(),
-                    records
-                        .iter()
-                        .flat_map(|(_, record)| record.names())
-                        .copied(),
-                    &lender,
-                )
-                .is_ok()
+            && standing.keep(&declarations.items, place, &lender).is_ok()
         {
             lender.take(&records);
             for (name, record) in records {
@@ -857,7 +845,7 @@ impl Changed {
                 .into_iter()
                 .flat_map(|reads| reads.signatures.iter().chain(&reads.bodies).copied())
         });
-        // Where every unit in scope is the one the baseline's walk read, each part read of one is what it was, and none is digested again. This spares that work and guards nothing: what was read of a unit that has left the scope is not asked about here, and the certifier keeps no verdict that read a name standing nowhere (`curios_cert::Standing::keep`).
+        // Where every unit in scope is the one the baseline's walk read, each part read of one is what it was, and none is digested again. This spares that work and guards nothing: what was read of a unit that has left the scope is not asked about here, and the certifier keeps no verdict on an item that reaches a name standing nowhere (`curios_cert::Standing::keep`). One that read it through another unit's name rests on that unit, which was itself accepted over the units in scope now.
         if !globals.settled() {
             let foreign = read_by
                 .names()

@@ -238,11 +238,6 @@ pub struct Reads {
 }
 
 impl Reads {
-    /// Every name read, in either part.
-    pub fn names(&self) -> impl Iterator<Item = &Global> {
-        self.signatures.iter().chain(&self.bodies)
-    }
-
     /// These reads with `other`'s beside them.
     pub fn extend(&mut self, other: Reads) {
         self.signatures.extend(other.signatures);
