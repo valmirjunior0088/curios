@@ -409,3 +409,26 @@ fn a_call_only_elaboration_writes_does_not_keep_a_group_from_ending() {
         assert_eq!(run(&source), b"none", "{answer}, {taken}");
     }
 }
+
+/// Nor does one that a type names once the group's members hold their bodies: `empty()` waits for what `Row(0)` comes to, and its hidden argument is then solved with `T(0)` by the member's name. The same call written by the text is one, and the group is not shown to end.
+#[test]
+fn a_call_a_type_filled_in_late_holds_does_not_keep_a_group_from_ending() {
+    let source = |second: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option, print}
+            def empty(@A: Type) -> Option(A) => Option/none();
+            def T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => let _w = val(k + 5); Bool end;
+            def Row(n: Nat) -> Type => match n | 0 => {Nat, Option(Option(T(0)))} | _ + 1 => Nat end;
+            def val(_n: Nat) -> Row(0) => (0, ${second});
+            def read: {Nat, Option(Option(Nat))} = val(3);
+            print(match read.1 | none() => "none" | some(_) => "some" end)
+            "#,
+            second
+        )
+    };
+    assert_eq!(run(&source("empty()")), b"none");
+
+    let refused = error(&source("empty(@Option(T(0)))"));
+    assert!(refused.starts_with("type mismatch"), "{refused}");
+}

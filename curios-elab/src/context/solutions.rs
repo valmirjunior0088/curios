@@ -124,6 +124,11 @@ impl MetaEntry {
         self.kind
     }
 
+    /// Whether its solution is what inference found, and no term of the text's own, as a parked check's placeholder holds.
+    pub fn is_inferred(&self) -> bool {
+        self.kind == MetaKind::Inference
+    }
+
     /// Whether unification is what fills this metavariable, read at an occurrence of `origin`: an inference metavariable that is no proposition, minted for a hole, an implicit or a domain. A written goal reports by its identity, a witness hole is filled by resolution, a bound by its discharge, a parked check's placeholder by that check and a recursive group's slot by its group, and none of those is restricted to a narrower context ([`Context::metavar_restriction`](super::Context::metavar_restriction), [`Context::block_restriction`](super::Context::block_restriction)).
     pub fn unification_fills(&self, origin: &MetavarOrigin) -> bool {
         self.kind == MetaKind::Inference

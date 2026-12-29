@@ -725,13 +725,14 @@ impl ZonkPass {
 
 /// Materialize the solutions already committed for term metavariables without rejecting holes that remain legitimately deferred. Universe levels are preserved verbatim: declaration finalization rewrites them only after this pass has exposed the levels hidden in solved term-meta solutions.
 pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
-    zonk_naming_slots(context, value, |id| context.rec_slot_name(id).copied())
+    zonk_naming_slots(context, value, &[], |id| context.rec_slot_name(id).copied())
 }
 
-/// [`zonk_solved_term_metas`], each filled recursive slot spelled by the name `named` gives it.
+/// [`zonk_solved_term_metas`], each filled recursive slot spelled by the name `named` gives it, and what inference solved read with `renamed` put in it: solved once the slots are filled, a type names a member as the text does, and is none of the text's. A placeholder's solution is the text's own term, and is read as it stands.
 pub fn zonk_naming_slots<B: Bound>(
     context: &Context,
     value: &B,
+    renamed: &[(Free, Term)],
     named: impl Fn(MetavarId) -> Option<Free>,
 ) -> B {
     if !value.has_metavar() {
@@ -850,8 +851,12 @@ pub fn zonk_naming_slots<B: Bound>(
             solutions.insert(id, (entry.telescope().clone(), Term::free_var(&name)));
             continue;
         }
+        let solution = match entry.is_inferred() {
+            true => solution.substitute(renamed),
+            false => solution.clone(),
+        };
         pending.extend(solution.metavars());
-        solutions.insert(id, (entry.telescope().clone(), solution.clone()));
+        solutions.insert(id, (entry.telescope().clone(), solution));
     }
     if solutions.is_empty() {
         return value.clone();

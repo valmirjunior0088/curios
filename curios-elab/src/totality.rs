@@ -17,13 +17,14 @@ use {
     curios_common::{Plicity, recurse, strongly_connected},
     curios_core::{
         Bound, Build, Definition, Enter, Entry, Exhaustion, Extent, Free, Func, Global, Instance,
-        Item, MetavarId, Names, RecGroup, RecMember, Subterm, Term, Totality, Traverse, Visit,
+        Item, MetavarId, RecGroup, RecMember, Subterm, Term, Totality, Traverse, Visit,
     },
     curios_surface::{Lowered, Node, Transient},
     curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         rc::Rc,
+        slice,
     },
 };
 
@@ -551,6 +552,80 @@ fn opened_at_carriers(
     cursor.body().expect("a cursor past every entry")
 }
 
+/// The closed calls of `members` that stand in `terms`, each once, in the order they stand in, so that which are worked out, where an allowance runs out, follows the text alone: every one, or, `outermost`, those that stand in no other.
+fn closed_calls(terms: &[Term], members: &[Free], outermost: bool) -> Vec<Term> {
+    let mut calls = Vec::new();
+    let mut found = HashSet::new();
+    for term in terms {
+        term.walk(
+            &mut HashSet::new(),
+            |seen, term| {
+                if !members.iter().any(|name| term.mentions_free(name))
+                    || !seen.insert(term.identity())
+                {
+                    return Enter::Skip(());
+                }
+                let is_call = term.reach() == 0
+                    && matches!(&**applied_head(term), Subterm::Var(var)
+                        if var.as_free().is_some_and(|name| members.contains(name)));
+                if is_call && found.insert(term.clone()) {
+                    calls.push(term.clone());
+                }
+
+                match is_call && outermost {
+                    true => Enter::Skip(()),
+                    false => Enter::Descend,
+                }
+            },
+            |_, _, _| (),
+        );
+    }
+
+    calls
+}
+
+/// `term` with each term `computed` holds spelled as what it holds of it.
+fn spelled_as(term: &Term, computed: &Rc<HashMap<Term, Term>>) -> Term {
+    let computed = Rc::clone(computed);
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term| computed.get(term).cloned()));
+
+    term.traverse(&mut visit)
+}
+
+/// What `call`, a closed call of one of `members`, comes to with each outermost such call inside that worked out in turn, or `None` where it stays the call it is: where one of those does, where a member is named otherwise, where it is a function, which a member short of its arguments comes to, or where it cannot be worked out. `came` holds what each call met so far came to.
+///
+/// **What it answers does not turn on which call is asked first.** Every call worked out is one the answer needs, so two that need one another have none, whichever is met inside the other. One that stands in the arguments of another is not needed where that one drops it, and is not worked out.
+fn comes_to(
+    context: &mut Context,
+    call: &Term,
+    members: &[Free],
+    came: &mut HashMap<Term, Option<Term>>,
+) -> Option<Term> {
+    if let Some(answer) = came.get(call) {
+        return answer.clone();
+    }
+    // One met again inside what it comes to stays a call there, so a type that holds itself has an end.
+    came.insert(call.clone(), None);
+    let reduct = reduce_with(context, call).ok()?;
+    let reduct = zonk_solved_term_metas(context, &reduct);
+    if matches!(&*reduct, Subterm::Func(_)) {
+        return None;
+    }
+    let inside = closed_calls(slice::from_ref(&reduct), members, true)
+        .into_iter()
+        .map(|call| {
+            recurse(|| comes_to(context, &call, members, came)).map(|reduct| (call, reduct))
+        })
+        .collect::<Option<HashMap<_, _>>>()?;
+    let reduct = spelled_as(&reduct, &Rc::new(inside));
+    if members.iter().any(|name| reduct.mentions_free(name)) {
+        return None;
+    }
+    came.insert(call.clone(), Some(reduct.clone()));
+
+    Some(reduct)
+}
+
 /// What a group closes to ([`Settling::close`]).
 pub struct Closed {
     /// Each member's body, what is solved of it materialized.
@@ -623,9 +698,9 @@ impl Settling {
 
     /// `bodies`, materialized, with each call of a member that only elaboration names in them spelled by what it comes to: `empty(@Option(Nat))` for `empty(@Option(T(0)))`, and a `let`'s type the same way. `None` where there is none to spell so, or where the members stand for nothing.
     ///
-    /// **A body tells the two apart.** A call its text makes names the member, and one a type elaboration filled in holds reads it through its slot, as the signatures are read. One filled in once the slots hold the bodies names the member as well, and is taken for the text's. The call alone is spelled otherwise, and all around it stands as it was written.
+    /// **A body tells the two apart.** A call its text makes names the member, and one a type elaboration filled in holds reads it through its slot, as the signatures are read, or, filled in once the slots hold the bodies, names it in what inference solved. The call alone is spelled otherwise, and all around it stands as it was written.
     ///
-    /// **A call is kept, and graded as one, where it comes to no such term**: where a binder of the body stands in it, where what it comes to names a member still, or where working that out spends the allowance ([`FILLED_IN_ALLOWANCE`]). Asked only of a group that would otherwise not be shown to end, so it costs nothing anywhere else, and no other group's terms follow what a call computes.
+    /// **A call is kept, and graded as one, where it comes to no such term**: where a binder of the body stands in it, where what it comes to, with every call inside that worked out in turn, names a member still, or where working that out spends the allowance ([`FILLED_IN_ALLOWANCE`]). Asked only of a group that would otherwise not be shown to end, so it costs nothing anywhere else, and no other group's terms follow what a call computes.
     fn filled_in_computed(&self, context: &mut Context, bodies: &[Term]) -> Option<Vec<Term>> {
         if self
             .slots
@@ -640,10 +715,16 @@ impl Settling {
             .iter()
             .map(|_| context.fresh(None))
             .collect::<Vec<_>>();
+        let renamed = self
+            .names
+            .iter()
+            .copied()
+            .zip(filled.iter().map(Term::free_var))
+            .collect::<Vec<_>>();
         let bodies = bodies
             .iter()
             .map(|body| {
-                zonk_naming_slots(context, body, |id| {
+                zonk_naming_slots(context, body, &renamed, |id| {
                     match self.slots.iter().position(|slot| *slot == id) {
                         Some(member) => Some(filled[member]),
                         None => context.rec_slot_name(id).copied(),
@@ -656,42 +737,15 @@ impl Settling {
             .copied()
             .zip(self.names.iter().map(Term::free_var))
             .collect::<Vec<_>>();
-        let members = Names::new(self.names.iter().copied());
 
-        // In the order they stand in, so that which are worked out, where the allowance runs out, follows the text alone.
-        let mut calls = Vec::new();
-        let mut found = HashSet::new();
-        for body in &bodies {
-            body.walk(
-                &mut HashSet::new(),
-                |seen, term| {
-                    if !filled.iter().any(|name| term.mentions_free(name))
-                        || !seen.insert(term.identity())
-                    {
-                        return Enter::Skip(());
-                    }
-                    if term.reach() == 0
-                        && matches!(&**applied_head(term), Subterm::Var(var)
-                            if var.as_free().is_some_and(|name| filled.contains(name)))
-                        && found.insert(term.clone())
-                    {
-                        calls.push(term.clone());
-                    }
-                    Enter::Descend
-                },
-                |_, _, _| (),
-            );
-        }
         let computed = context.aside(FILLED_IN_ALLOWANCE, |context| {
-            calls
+            let mut came = HashMap::new();
+            closed_calls(&bodies, &filled, false)
                 .into_iter()
                 .filter_map(|call| {
-                    // One that cannot be worked out stays the call it is.
-                    let reduct = reduce_with(context, &call.substitute(&named)).ok()?;
-                    let reduct = zonk_solved_term_metas(context, &reduct);
-                    // A member short of its arguments is a function, and no call.
-                    let called = !matches!(&*reduct, Subterm::Func(_));
-                    (called && !reduct.mentions_any(&members)).then_some((call, reduct))
+                    let stated = call.substitute(&named);
+
+                    comes_to(context, &stated, &self.names, &mut came).map(|reduct| (call, reduct))
                 })
                 .collect::<HashMap<_, _>>()
         });
@@ -703,13 +757,7 @@ impl Settling {
         Some(
             bodies
                 .iter()
-                .map(|body| {
-                    let computed = Rc::clone(&computed);
-                    let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
-                        computed.get(term).cloned()
-                    }));
-                    body.traverse(&mut visit).substitute(&named)
-                })
+                .map(|body| spelled_as(body, &computed).substitute(&named))
                 .collect(),
         )
     }
