@@ -30,7 +30,7 @@ fn a_boolean_refinement_reaches_an_occurrence_spelled_differently_on_its_right()
     assert_eq!(run(source), b"refined");
 }
 
-/// An operator a match is on is that match's case where it is written again, and is not worked out to learn it, as a call of the program's own function is not: `even(100000000, 0)` counts to its first argument, which no budget covers. Nor does a value that is a test of itself go round by one, `p.0` being a match on `q.0 && b` where `p` and `q` are one.
+/// An operator a match is on is that match's case where it is written again, and is not worked out to learn it, as a call of the program's own function is not: `even(100000000, 0)` counts to its first argument, which no budget covers. Nor does a value that is a test of itself go round by one, `p.0` being a match on `q.0 == b` where `p` and `q` are one.
 #[test]
 fn an_operator_a_match_is_on_is_its_case_and_is_not_worked_out() {
     let own = "def own(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;";
