@@ -1,8 +1,8 @@
 # A list of declarations leaves `curios-core`
 
-`curios-core` says of itself that it holds what a term is and nothing that judges one, and it holds a unit as it is stored: a list whose items are restored from their bytes when they are read, and the order they are filed in. The certifier judges [one item over an environment it is lent](101-the-certifier-judges-what-it-is-handed.md), so no judgment reads either, and whoever reads the trusted base reads both. This takes them out: `curios-core` holds a term and a declaration, and no list of them.
+`curios-core` says of itself that it holds what a term is and nothing that judges one, and it holds a unit as it is stored: a list whose items are restored from their bytes when they are read, and the order they are filed in. The certifier judges [one item over an environment it is lent](../../../curios-cert/README.md#an-item-is-judged-over-an-environment-that-is-lent), so no judgment reads either, and whoever reads the trusted base reads both. This takes them out: `curios-core` holds a term and a declaration, and no list of them.
 
-**Not refined yet, and it waits on that specification's last stage.** Its next step is an investigation: what each stage below moves, counted on the tree as it stands then, and the two open points. The user set it apart on 2026-12-29, since it touches every stage that reads a predecessor and shortens no judgment.
+**Not refined yet.** It waits on nothing. Its next step is an investigation: what each stage below moves, counted on the tree as it stands then, and the two open points. The user set it apart on 2026-12-29, since it touches every stage that reads a predecessor and shortens no judgment.
 
 ## What is wrong today
 
