@@ -1465,6 +1465,40 @@ pub def idle(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()
     );
 }
 
+/// A bound that the matched value itself states is proved by that value, which the match alone puts in scope, so the match is no `unused-case`: a proposition of an index computed by a call, and an equation. Where the body asks for no bound the match decides nothing.
+#[test]
+fn a_lone_arm_a_bound_needs_the_value_of_is_kept() {
+    let over = |body: &str| {
+        fill!(
+            "use /std/{Nat, Eq}
+
+pub induct Fits: (Nat) -> pub Prop | fits(): (3) end
+
+pub def held(n: Nat, @_: Fits(n)) -> Nat => n;
+
+pub def same(@A: Type, x: A, y: A, @_: Eq()(x, y)) -> Nat => 1;
+
+pub def told(@A: Type, a: (Nat) -> A, b: (Nat) -> A, c: (Nat) -> Nat, n: Nat, e: (n: Nat) -> Eq()(a(n), b(n)), k: (n: Nat) -> Fits(c(n))) -> Nat =>
+    ${body};
+",
+            body,
+        )
+    };
+
+    for (body, told) in [
+        ("match k(n) | fits() => held(c(n)) end", 0),
+        ("match e(n) | refl() => same(a(n), b(n)) end", 0),
+        ("match k(n) | fits() => n end", 1),
+        ("match e(n) | refl() => n end", 1),
+    ] {
+        assert_eq!(
+            placed_lints(&unit_of(&over(body)), LintKind::UnusedCase).len(),
+            told,
+            "{body}"
+        );
+    }
+}
+
 /// An equation of a term with itself states nothing of an argument's size, so a call of the function itself after it reads nothing of its case.
 #[test]
 fn a_lone_arm_on_an_idle_equation_is_reported_before_a_call_of_the_function() {

@@ -943,10 +943,11 @@ impl<'s> Context<'s> {
         self.underway.credits.written_of(local)
     }
 
-    /// [`Credits::credit`], of `proof` with the solutions committed written into it: a slot the proof left to resolution stands in it over every local in scope until its solution is, and reads none of them.
+    /// [`Credits::credit`] and [`Frames::mark_named`], of `proof` with the solutions committed written into it: a slot the proof left to resolution stands in it over every local in scope until its solution is, and reads none of them.
     pub(crate) fn credit(&mut self, proof: &Term) {
         let proof = zonk_solved_term_metas(self, proof);
         let facts = self.facts_read(&proof);
+        self.typing.frames.mark_named(&proof);
         self.underway.credits.credit(&proof, &facts);
     }
 

@@ -181,7 +181,7 @@ impl<'s> Frames<'s> {
         deepest
     }
 
-    /// Count a read of the frame at `depth` for the settlement under way, where one is, and mark the frame read where it is watched ([`Frames::watch_above`]).
+    /// Count a read of the frame at `depth` for the settlement under way, where one is, and mark the frame read where it is watched ([`Frames::watch_above`]), but for one that holds the names a match binds above itself, which a proof alone reads ([`Frames::mark_named`]).
     fn read(&self, depth: usize) {
         self.count(depth);
         let watched = self
@@ -189,7 +189,10 @@ impl<'s> Frames<'s> {
             .borrow()
             .iter()
             .any(|watched| watched.depth == depth && !watched.read);
-        if watched && let Some(frame) = self.frame_at(depth) {
+        if watched
+            && let Some(frame) = self.frame_at(depth)
+            && !frame.above_a_match
+        {
             self.mark(frame.number);
         }
     }
@@ -260,6 +263,32 @@ impl<'s> Frames<'s> {
     /// Mark the frame that last said something of the equation `entry` spells read, where it is watched.
     pub fn mark_entry(&self, entry: &ScrutineeEntry) {
         self.mark(entry.said_by);
+    }
+
+    /// Mark each watched frame read that holds the names a match binds above itself, one of which `proof` names.
+    ///
+    /// **The match alone puts such a name in scope**, so a proof found in its arm rests on the match by it, whatever the type it states says of the case: of `match k(n) | fits() => …`, a bound that `k(n)` states is proved by the name of `k(n)`, and by nothing without the match. No other read of one is the body's: the match reads each back as it ends.
+    pub fn mark_named(&self, proof: &Term) {
+        let named = self
+            .watched
+            .borrow()
+            .iter()
+            .filter(|watched| !watched.read)
+            .filter_map(|watched| {
+                self.frame_at(watched.depth)
+                    .filter(|frame| frame.number == watched.number && frame.above_a_match)
+            })
+            .filter(|frame| {
+                proof
+                    .mentions()
+                    .locals()
+                    .any(|local| frame.binds_itself(local))
+            })
+            .map(|frame| frame.number)
+            .collect::<Vec<_>>();
+        for number in named {
+            self.mark(number);
+        }
     }
 
     /// Read through to `scope` where no frame holds a name.
@@ -366,6 +395,11 @@ impl<'s> Frames<'s> {
     pub fn open_arm_at_parts(&mut self, guard: Term, case: Term) {
         self.open_arm(guard, case);
         self.innermost().at_parts = true;
+    }
+
+    /// Say that the frame being elaborated holds the names a match binds above itself, and none of its cases. It leaves with the frame.
+    pub fn open_above_a_match(&mut self) {
+        self.innermost().above_a_match = true;
     }
 
     /// Say that the frame being elaborated is a function's body, and `result` what its author wrote that it answers, where they did. Both leave with the frame.

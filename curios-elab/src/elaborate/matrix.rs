@@ -2510,6 +2510,7 @@ impl<'m> Compiler<'m> {
         }
 
         context.with_frame(|context| {
+            context.open_above_a_match();
             let named = above.computed.iter().chain(&above.read);
             for named in named.clone() {
                 context.define_assuming(&named.binder, &named.type_, &named.value);

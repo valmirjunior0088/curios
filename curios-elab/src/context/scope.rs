@@ -329,6 +329,11 @@ impl<'s> Context<'s> {
             .open_arm_at_parts(guard.clone(), case.clone());
     }
 
+    /// [`Frames::open_above_a_match`](super::Frames::open_above_a_match).
+    pub(crate) fn open_above_a_match(&mut self) {
+        self.typing.frames.open_above_a_match();
+    }
+
     /// [`Frames::open_body`](super::Frames::open_body): say that the frame being elaborated is a function's body, whose result type is the region a `!` there sequences in.
     pub(crate) fn open_body(&mut self, result: Option<Term>) {
         self.typing.frames.open_body(result);

@@ -768,6 +768,8 @@ pub struct Frame {
     arm: Option<(Term, Term)>,
     /// Whether the arm's match is written at the parts its scrutinee is known to hold, so that the arm gives them no name of its own. A match that looks for the arm that does passes over it, and over any number of such arms at once ([`HeldFrames::naming_arms`]).
     at_parts: bool,
+    /// Whether the frame holds the names a match binds above itself (`Scrutinee::named_above`), which state none of its cases: a lookup answered from it is no read of a case, and a proof that names one of them is ([`Frames::mark_named`](super::Frames::mark_named)).
+    above_a_match: bool,
     /// Whether this frame or one beneath is a function's body, whose result type is the region a `!` within it sequences in. Known where the body opens, and read where a `!` there is refused, which may be a retry standing on the frame.
     body: bool,
     /// The result of the function whose body this frame or the innermost beneath it that is one is, where its author wrote it beside the function ([`Expectation::stated`](crate::Expectation::stated)). `None` where whoever takes the function fixes what it answers.
@@ -822,6 +824,7 @@ impl Frame {
                 case_apart: false,
                 arm: None,
                 at_parts: false,
+                above_a_match: false,
                 body: false,
                 result: None,
                 member: None,
@@ -877,6 +880,7 @@ impl Frame {
             case_apart: beneath.case_apart,
             arm: None,
             at_parts: false,
+            above_a_match: false,
             body: beneath.body,
             result: beneath.result.clone(),
             member: beneath.member,
