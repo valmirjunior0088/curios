@@ -50,6 +50,25 @@ fn two_embeddings_of_a_graph_built_twice_are_compared_in_its_size() {
     assert_eq!(embed(&built()), embed(&built()));
 }
 
+/// One body opened twice at one term is two graphs that keep no term of Core, and they are told one in the graph's size: at two hundred levels, each naming the one before it twice, a comparison along each path would not end.
+#[test]
+fn two_openings_of_one_body_are_compared_in_its_size() {
+    let (x, y) = (Free::local(0, Some("x")), Free::local(1, Some("y")));
+    let body = (0..200)
+        .fold(Term::free_var(&x), |below, _| {
+            Term::apply(below.clone(), [below])
+        })
+        .capture(&[&x]);
+    let body = embed(&body);
+    let value = Lowered::free_var(&y);
+    let [this, that] = [(); 2].map(|()| body.instantiate(&[&value]));
+
+    assert!(this.inner.core.get().is_none() && that.inner.core.get().is_none());
+    assert_ne!(this.identity(), that.identity());
+    // Told by no print, which would be of the tree.
+    assert!(this == that);
+}
+
 #[test]
 fn an_embedded_metavariable_holds_the_spine_its_term_holds() {
     let (x, y) = (Free::local(0, Some("x")), Free::local(1, Some("y")));

@@ -312,7 +312,11 @@ impl fmt::Debug for Lowered {
     }
 }
 
-/// One node is one term, and two nodes of two hashes are two terms, each answered before the nodes are compared. Two nodes that each keep the term of Core they are, are one where those terms are: a scope's equality reads no place, so nothing a lowered node holds beside its term tells two apart, and a term's equality compares a pair of shared nodes once, where a comparison of the nodes takes every path to it.
+/// One node is one term, and two nodes of two hashes are two terms, each answered before the nodes are compared. Two terms no transient stands in are one where the terms of Core they are ([`Lowered::core`]) are: a scope's equality reads no place, so nothing a lowered node holds beside its term tells two apart, and a term's equality compares a pair of shared nodes once, where a comparison of the nodes takes every path to it.
+///
+/// **It asks what a term is, and not what its node keeps.** A walk that binds, opens or rewrites a term makes nodes that keep no term of Core, so one body opened twice is two graphs of them, whose trees may be exponential in their depth. Each node is read back once, and keeps what it was read as.
+///
+/// A node a transient stands in is compared child by child, down to the terms none stands in.
 impl PartialEq for Lowered {
     fn eq(&self, other: &Self) -> bool {
         if Rc::ptr_eq(&self.inner, &other.inner) {
@@ -322,7 +326,7 @@ impl PartialEq for Lowered {
             return false;
         }
 
-        match (self.inner.core.get(), other.inner.core.get()) {
+        match (self.core(), other.core()) {
             (Some(this), Some(that)) => this == that,
             _ => recurse(|| self.look() == other.look()),
         }

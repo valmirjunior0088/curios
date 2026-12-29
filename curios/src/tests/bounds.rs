@@ -6005,6 +6005,28 @@ fn a_proof_given_in_the_arm_of_a_condition_proves_nothing_outside_it() {
     }
 }
 
+/// Two facts that each hold what the other puts something for rewrite one another until no rewrite is left, and each rewrite may double what a fact is written with and leave its graph as large as it was: the asking ends, whatever it answers.
+#[test]
+fn two_facts_that_rewrite_each_other_are_asked_to_an_end() {
+    let program = |built: &str| {
+        fill!(
+            r#"
+            ${header}
+            struct S(A: Type): Type { q: Nat, t: A }
+            induct T: Type | leaf() | one(T) | two(T, T) | node(S(T)) end
+            def f(b: S(T), h0: Eq()(b, S { q = 1, t = ${built} }), h1: Eq()(b.t, T/leaf())) -> Nat =>
+                match h0 | refl() => match h1 end end;
+            Io/pure(())
+            "#,
+            header = HEADER,
+            built
+        )
+    };
+
+    assert_eq!(typecheck(&program("T/one(b.t)")), Ok(()));
+    let _ended = typecheck(&program("T/two(b.t, b.t)"));
+}
+
 /// A condition told is rewritten by the facts beside it as a fact is: `good(o(n), List/get(xs, i))` states nothing of the element until the arm around says that `o(n)` is `some(m)`.
 #[test]
 fn a_condition_told_is_rewritten_by_the_facts_beside_it() {
