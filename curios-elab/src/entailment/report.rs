@@ -1969,7 +1969,7 @@ fn parts(term: &Term) -> impl Iterator<Item = Free> + use<> {
         .filter(|local| !local.nameable())
 }
 
-/// The facts of `facts` a report names, each with where it came from: those a reader can act on, and a disequality's two cases, each once. One that says nothing ([`says_nothing`]) is left out.
+/// The facts of `facts` a report names, each with where it came from: those a reader can act on, a disequality's two cases, each once, and what a search ran out of its cap over ([`Facts::run_over`]). One that says nothing ([`says_nothing`]) is left out.
 pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
     // A fact two hypotheses state as one, as a structure update's base and the term it stands for do, is listed once.
     let mut considered: Vec<(Origin, Reported)> = Vec::new();
@@ -1983,11 +1983,18 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
         .facts()
         .iter()
         .filter(|fact| fact.origin.is_reported());
-    for fact in scope
+    let run_over = facts
+        .run_over()
+        .iter()
+        .filter(|(origin, _)| origin.named().is_some())
+        .map(|(origin, stated)| (origin, stated));
+    for (origin, stated) in scope
         .chain(cases)
-        .filter(|fact| !says_nothing(&fact.stated))
+        .map(|fact| (&fact.origin, &fact.stated))
+        .chain(run_over)
+        .filter(|(_, stated)| !says_nothing(stated))
     {
-        let stated = (fact.origin.clone(), Reported::from(fact.stated.clone()));
+        let stated = (origin.clone(), Reported::from(stated.clone()));
         if !considered.contains(&stated) {
             considered.push(stated);
         }

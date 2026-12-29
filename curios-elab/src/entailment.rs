@@ -1525,6 +1525,8 @@ fn sought(
     let mut groups = None;
     // How it was tied where products were first asked for, by which the last stage multiplies what the others read.
     let mut asked = None;
+    // Whether the disequalities ran out, so that the values found may break one.
+    let mut unread_apart = false;
     let searched = match staged(&facts, &negated, &mut derived) {
         Plan::Certified(certificate) => Ok(certificate),
         Plan::Exhausted => Err(SearchOutcome::Exhausted),
@@ -1554,6 +1556,7 @@ fn sought(
                         rounded = assignment.rounded;
                     }
                     // What the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
+                    let unread = facts.clone();
                     let apart = match disequalities(context, atoms, &mut facts, target)? {
                         true => {
                             let (plan, tied) = staged_later(
@@ -1576,7 +1579,13 @@ fn sought(
                     };
                     let settled = match apart {
                         Some(Plan::Certified(certificate)) => Some(Ok(certificate)),
-                        Some(Plan::Exhausted) => Some(Err(SearchOutcome::Exhausted)),
+                        // Passed over, as the products are.
+                        Some(Plan::Exhausted) => {
+                            facts = unread;
+                            facts.pass_over_disequalities();
+                            unread_apart = true;
+                            None
+                        }
                         Some(Plan::Satisfied(assignment)) => {
                             left = values(&facts, assignment.values, &mut derived);
                             rounded = assignment.rounded;
@@ -1685,6 +1694,12 @@ fn sought(
     let certificate = match searched {
         Ok(certificate) => certificate,
         Err(outcome) => {
+            let outcome = match outcome {
+                SearchOutcome::Counterexample(_) if unread_apart => {
+                    SearchOutcome::Counterexample(None)
+                }
+                outcome => outcome,
+            };
             let mut refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
             if let Some(target) = target {
                 refusal.leave_joining(&facts, target, atoms);

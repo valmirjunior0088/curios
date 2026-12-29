@@ -236,6 +236,8 @@ pub struct Facts {
     passed: Vec<(Origin, Term)>,
     /// What the scope states that is read once the facts and their products have settled nothing ([`disequalities`]).
     kept: Vec<Kept>,
+    /// What was kept so and read, and that a search then ran out of its cap over, each as a report states it: out of the facts again, for the stages after ([`Facts::pass_over_disequalities`]).
+    run_over: Vec<(Origin, Term)>,
     /// What the scope states of one of two decisions, read after everything else ([`disjunctions`]).
     one_of: Vec<OneOf>,
     /// Each reduct an operand was read through, beside the operand as stated.
@@ -348,6 +350,25 @@ struct OneOf {
 impl Facts {
     pub fn facts(&self) -> &[Fact] {
         &self.facts
+    }
+
+    /// Pass over the comparisons the scope kept, which a search read and ran out of its cap over: no later stage reads them, and a report names them among the facts the search ran over, as it did.
+    pub fn pass_over_disequalities(&mut self) {
+        let kept = std::mem::take(&mut self.kept);
+        self.run_over.extend(kept.into_iter().map(|kept| {
+            let relation = match kept.apart {
+                true => Comparison::Unequal,
+                false => Comparison::Equal,
+            };
+            let stated = comparison_of(kept.carrier, relation, &kept.left, &kept.right);
+
+            (kept.origin, stated)
+        }));
+    }
+
+    /// The comparisons a search ran out of its cap over, each beside where it came from ([`Facts::pass_over_disequalities`]).
+    pub fn run_over(&self) -> &[(Origin, Term)] {
+        &self.run_over
     }
 
     /// Leave what the scope states of one of two decisions unread, as a search that does not come to it reports it.
@@ -843,6 +864,7 @@ impl<'a> Reader<'a> {
                 whole: Vec::new(),
                 passed: Vec::new(),
                 kept: Vec::new(),
+                run_over: Vec::new(),
                 one_of: Vec::new(),
                 spelled: Vec::new(),
                 defined: Defined::default(),

@@ -2119,6 +2119,38 @@ fn a_stage_that_runs_out_is_passed_over() {
     );
 }
 
+/// Disequalities past a stage's cap are passed over as the products are, so what a later stage proves is proved beside any number of them. A bound that turns on one is refused for the cap and told no value: those found hold two numbers equal that the scope keeps apart. It is asked of the first two numbers and of the last, since whichever pair is read first is answered within the cap. Its report lists every disequality among the facts the search ran over, and says of none that it was not read.
+#[test]
+fn disequalities_that_run_out_are_passed_over() {
+    const NUMBERS: usize = 14;
+
+    let numbers = (0..NUMBERS).map(|at| format!(", x{at}: Nat, b{at}: Holds(x{at} < 1000)"));
+    let apart = (0..NUMBERS).flat_map(|at| {
+        (at + 1..NUMBERS).map(move |other| format!(", d{at}x{other}: Holds(x{at} != x{other})"))
+    });
+    let held = numbers.chain(apart).collect::<String>();
+    let program = |goal: &str| {
+        format!("{HEADER}\ndef row(a: Nat, b: Nat{held}) -> Holds({goal}) => prove();\nIo/pure(())")
+    };
+
+    assert_eq!(typecheck(&program("Nat/min(a, b) <= a")), Ok(()));
+    let refused = typecheck(&program("0 < x0 + x1 && 0 < x12 + x13"))
+        .expect_err("the search does not come to both pairs");
+    assert!(
+        refused.contains("ran out of its bound of 4096 derived rows")
+            && !refused.contains("fails at")
+            && !refused.contains("failing at"),
+        "{refused}"
+    );
+    assert!(
+        refused.contains("the facts in scope the search ran over:")
+            && refused.contains("`d0x1`: `x0 != x1`")
+            && refused.contains("`d12x13`: `x12 != x13`")
+            && !refused.contains("not read: a hypothesis"),
+        "{refused}"
+    );
+}
+
 /// Where a stage ran out and no program is known to take the values left, the refusal says that the search ran out and names none of them. The bound may be true all the same, as this one is: `d * d < d * b` leaves no `d = b`.
 #[test]
 fn a_refusal_says_its_search_ran_out_where_no_program_takes_the_values_left() {
