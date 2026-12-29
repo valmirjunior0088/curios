@@ -124,6 +124,54 @@ Io/pure(())
     );
 }
 
+/// Beside a guard whose spelling is a `match`, a run asks nothing of the calls it goes past: a check of eighty numbers puts to conversion fewer than forty questions more than one of forty, in either checker.
+#[test]
+fn a_run_asks_nothing_of_the_calls_it_goes_past() {
+    let beside_a_match = |count: usize| {
+        fill!(
+            r#"use /std/{Bool, Io, Nat}
+
+def _counted(x: Nat) -> Nat =>
+    match x != 0 && Nat/all_below(${count}, (k) => k < x + ${count}) && 10 / x < 4
+    | true => 10 / x
+    | false => 0
+    end;
+
+Io/pure(())
+"#,
+            count
+        )
+    };
+    let asked = |source: String| {
+        let entrypoint = source.parse::<Entrypoint>().expect("the check parses");
+        let capture = Capture::default();
+        let refuted = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+            examine_with_prelude(
+                &Judging::default(),
+                &entrypoint,
+                &RootSource::none(),
+                EntryTail::Program,
+            )
+        })
+        .expect("the check elaborates");
+        assert!(refuted.is_empty(), "both checkers accept the check");
+        let timeline = capture.timeline();
+
+        ["reduce::asked_scrutinee", "certifier::asked_scrutinee"]
+            .map(|span| timeline.named(span).count())
+    };
+    let [fewer, more] = [40, 80].map(|count| asked(beside_a_match(count)));
+    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(fewer.into_iter().zip(more))
+    {
+        assert!(
+            more < fewer + 40,
+            "{checker} asked {more} questions for eighty numbers and {fewer} for forty"
+        );
+    }
+}
+
 /// A question asks no equation of the guard it asks about, and a form is asked of the equation a height adds once however often it was put: a rule asked of sixteen fields makes fewer than five times the scans it makes of eight, in each checker, where doing both again in every question makes between six and seven.
 #[test]
 fn a_question_reads_the_guard_it_asks_about_as_it_was_settled() {

@@ -33,8 +33,8 @@ use {
         Answered, Driver, EquationInView, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts,
         RefinedWritten, WeakHeadHost, answers, built_by_a_call, canonical_operands,
         case_target_indices, contracted, could_answer, first_not_an_arms_own, force,
-        pinned_instance, reads_as_settled, reduce_folded, step_let, unfold_kept_call,
-        unfold_rec_apply, weak_head, widens_the_filter,
+        pinned_instance, reads_as_settled, reduce_folded, step_let, sticks_further_on,
+        unfold_kept_call, unfold_rec_apply, weak_head, widens_the_filter,
     },
     curios_common::recurse,
     curios_core::{
@@ -1006,7 +1006,7 @@ fn asked_in_turn(
     Ok(answers.then(|| entry.value.clone()))
 }
 
-/// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_analysis::answers`), and where the rule asks conversion, the elaborator's own, of the two and of their types ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing. The certifier takes the same steps, in the same order, of the same entries.
+/// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_analysis::answers`), and where the rule asks conversion, the elaborator's own, of the two and of their types ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing, or the form is a call asked about where it is stuck (`curios_analysis::sticks_further_on`). The certifier takes the same steps, in the same order, of the same entries.
 ///
 /// The levels a question joins are `kept` where the answer is taken, and left where the question is only whether the entry may answer ([`answers_a_probe`]).
 fn answered(
@@ -1019,7 +1019,11 @@ fn answered(
     match answers(probe, &settled.reduct) {
         Answered::Key => Ok(true),
         Answered::Silent => Ok(false),
-        Answered::Asked if context.plain() => Ok(false),
+        Answered::Asked
+            if context.plain() || sticks_further_on(context, probe, &settled.reduct) =>
+        {
+            Ok(false)
+        }
         Answered::Asked => asked_scrutinee(context, entry, probe, &settled.reduct, kept),
     }
 }

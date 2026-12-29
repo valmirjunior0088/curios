@@ -16,7 +16,7 @@ pub use case_equation::{
     Answered, EquationInView, RESOLVED_SPELLING_LAYERS, ReadsProofs, another_case, answers,
     built_by_a_call, catch_all_tests, constructed, could_answer, first_not_an_arms_own,
     reads_as_settled, recorded_as_written, recorded_equation, records_case_equation,
-    tested_dispatch, widens_the_filter, written_as_a_case,
+    sticks_further_on, tested_dispatch, widens_the_filter, written_as_a_case,
 };
 
 mod reduction;

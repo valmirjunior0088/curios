@@ -782,6 +782,15 @@ pub fn answers(term: &Term, key: &Term) -> Answered {
     }
 }
 
+/// Whether `term`, a stuck form an equation of reduced spelling `key` may be about ([`Answered::Asked`]), is asked about where it is stuck and not here: where it is a recursion's folded call and `key` is none.
+///
+/// **A call and the form its unfolding is stuck at are one term to conversion**, and whoever demands the call's value reduces to that form, which is put to the same equations by the run that reaches it, its type held to the key's there. Asked of the call as well, conversion would unfold it to find that form, and a run goes past every call on its way: of `all_below(1000, p)` under a guard on a `match`, each of a thousand calls would be run to its end.
+///
+/// **Beside a spelling that is a recursion's call the question is put here.** The spelling stays folded, and a form it comes to is refused beside it by the two forms alone where it is an operation or a path over a local ([`Pairing`](crate::Pairing)), so asked only further on a guard on `ev(3, n)` would not answer `od(2, n)`, the call it steps to.
+pub fn sticks_further_on(reducer: &impl Reducer, term: &Term, key: &Term) -> bool {
+    reducer.called_member(term).is_some() && reducer.called_member(key).is_none()
+}
+
 /// The arm a dispatch its checker's reduction left stuck takes by the equations in force about its keys' tests (`tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee is the scope's ([`WeakHeadHost::of_the_scope`]), the one place a test of a value that is no literal can be decided.
 pub fn tested_dispatch(
     host: &mut impl WeakHeadHost,

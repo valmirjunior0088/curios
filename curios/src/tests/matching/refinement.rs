@@ -315,6 +315,120 @@ fn a_guard_and_the_match_its_definition_unfolds_to_answer_each_other() {
     }
 }
 
+// A recursion's call is answered by a guard written as the `match` it is stuck at: its own, and one three calls further on, which the run goes past. The control claims it of the recursion that starts from the other value, and is refused.
+#[test]
+fn a_guard_answers_a_recursions_call_at_the_match_it_is_stuck_at() {
+    let source = r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
+
+        def even(n : Nat) -> Bool => match n | 0 => true | j + 1 => Bool/not(even(j)) end;
+        def odd(n : Nat) -> Bool => match n | 0 => false | j + 1 => Bool/not(odd(j)) end;
+        def after(m : Nat, n : Nat) -> Bool =>
+            match m
+            | 0 => match n | 0 => true | _ + 1 => false end
+            | l + 1 => after(l, n)
+            end;
+
+        def its_own(k : Nat) -> Nat =>
+            match (match k | 0 => true | j + 1 => Bool/not(even(j)) end)
+            | true => let _p : Holds(even(k)) = True/qed(); 7
+            | false => 1
+            end;
+
+        def further_on(k : Nat) -> Nat =>
+            match (match k | 0 => true | _ + 1 => false end)
+            | true => let _p : Holds(after(3, k)) = True/qed(); 7
+            | false => 1
+            end;
+
+        /std/print(Nat/to_str(its_own(0) + further_on(0)))
+        "#;
+    assert_eq!(run(source), b"14");
+
+    assert_eq!(source.matches("Holds(even(k))").count(), 1);
+    let message = error(&source.replacen("Holds(even(k))", "Holds(odd(k))", 1));
+    assert!(
+        message.contains("type mismatch"),
+        "the equation answered another recursion's call:\n{message}"
+    );
+}
+
+/// A guard on a recursion's call answers another recursion's that comes to the one comparison, or to the one call of a parameter: one of the same body, one of another body, one the guard goes through, the other of a pair that call each other, and one handed the predicate. The control claims each of them false.
+#[test]
+fn a_guard_on_a_recursions_call_answers_another_that_comes_to_one_comparison() {
+    for (guard, claimed) in [
+        ("small(3, n)", "tiny(3, n)"),
+        ("small(3, n)", "count(n, 2)"),
+        ("via(1, n)", "small(2, n)"),
+        ("ev(3, n)", "od(2, n)"),
+        ("read(3, p, n)", "seen(3, p, n)"),
+    ] {
+        let program = |claim: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool}
+                use /std/Bool/{True, Holds}
+                def small(m: Nat, n: Nat) -> Bool => match m | 0 => n < 5 | l + 1 => small(l, n) end;
+                def tiny(m: Nat, n: Nat) -> Bool => match m | 0 => n < 5 | l + 1 => tiny(l, n) end;
+                def count(n: Nat, m: Nat) -> Bool => match m | 0 => n < 5 | l + 1 => count(n, l) end;
+                def via(m: Nat, n: Nat) -> Bool => match m | 0 => small(2, n) | l + 1 => via(l, n) end;
+                def ev(m: Nat, n: Nat) -> Bool => match m | 0 => n < 5 | l + 1 => od(l, n) end;
+                def od(m: Nat, n: Nat) -> Bool => match m | 0 => n < 5 | l + 1 => ev(l, n) end;
+                def read(m: Nat, p: (Nat) -> Bool, n: Nat) -> Bool => match m | 0 => p(n) | l + 1 => read(l, p, n) end;
+                def seen(m: Nat, p: (Nat) -> Bool, n: Nat) -> Bool => match m | 0 => p(n) | l + 1 => seen(l, p, n) end;
+                def f(p: (Nat) -> Bool, n: Nat) -> Nat =>
+                    match ${guard} | true => let _: Holds(${claim}) = True/qed(); 1 | false => 0 end;
+                /std/print("ok")
+                "#,
+                guard,
+                claim
+            )
+        };
+
+        assert_eq!(typecheck(&program(claimed)), Ok(()), "{guard}: {claimed}");
+        let refused = typecheck(&program(&format!("Bool/not({claimed})")))
+            .expect_err("the guard holds, so the claim does");
+        assert!(refused.contains("type mismatch"), "{refused}");
+    }
+}
+
+/// An arm on a recursion's call reads every spelling of that call by its own equation, ahead of one recorded outside it. Under an arm that takes for `true` the `match` that `after(3, k)` is stuck at, one that takes `after(3, k)` for `false` knows `after(2, k)` to be `false`, and is refused the claim that it holds. No value reaches the inner arm.
+#[test]
+fn an_arm_on_a_recursions_call_reads_it_by_its_own_equation() {
+    let source = r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
+
+        def after(m : Nat, n : Nat) -> Bool =>
+            match m
+            | 0 => match n | 0 => true | _ + 1 => false end
+            | l + 1 => after(l, n)
+            end;
+
+        def f(k : Nat) -> Nat =>
+            match (match k | 0 => true | _ + 1 => false end)
+            | true =>
+                match after(3, k)
+                | true => 0
+                | false => let _p : Holds(Bool/not(after(2, k))) = True/qed(); 1
+                end
+            | false => 2
+            end;
+
+        /std/print(Nat/to_str(f(0) + f(1)))
+        "#;
+    assert_eq!(run(source), b"2");
+
+    let claimed = "Holds(Bool/not(after(2, k)))";
+    assert_eq!(source.matches(claimed).count(), 1);
+    let message = error(&source.replacen(claimed, "Holds(after(2, k))", 1));
+    assert!(
+        message.contains("type mismatch"),
+        "an equation recorded outside the arm answered first:\n{message}"
+    );
+}
+
 // A strict guard decides the bound of its successor. `List/slice`'s precondition is `s + l <= len`, so slicing one element at `i` asks for `i + 1 <= len(l)`, while the guard a program writes to establish it is `i < len(l)`, which `/std` defines as that `<=` — one term once reduced, so a bound discharges without the author having to spell the comparison the way the standard library's signature happens to.
 //
 // It certifies, which is the half that matters: both checkers meet the guard's reduct at the bound.
