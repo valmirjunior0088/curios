@@ -50,7 +50,7 @@ use {
         trivially_inhabited, truth_value_of, unfoldings,
     },
     crate::{
-        Context, Error, HeldFrames, Mode, PartAtType, children, is_prop, reduce_with,
+        Context, Error, HeldFrames, Mode, PartAtType, children, is_prop, reduce_with, refine_case,
         with_parts_at_types, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
@@ -113,6 +113,8 @@ pub fn from_hypotheses(
     profile!("entailment::from_hypotheses");
     let mark = context.solution_mark();
     let recorded = context.checked_mark();
+    // Whether a proof was found whose function does not stand ([`Left::Unapplied`]).
+    let mut unapplied = false;
     let asked = context.on_hypotheses(|context| {
         let Some(bound) = read_by_value(context, bound)? else {
             return Ok(None);
@@ -177,12 +179,13 @@ pub fn from_hypotheses(
         if in_an_arm || held {
             match bearing_first(context, &facts, &HashSet::new())? {
                 Ok(proof) => return Ok(Some(Ok(proof))),
-                Err(Some(left)) => {
+                Err(Left::Refused(left)) => {
                     unread = unread
                         .zip(left.unread_hypotheses())
                         .map(|(unread, left)| &unread | &left);
                 }
-                Err(None) => {}
+                Err(Left::Unapplied) => unapplied = true,
+                Err(Left::Unasked) => {}
             }
         }
         let unread = match unread {
@@ -193,11 +196,12 @@ pub fn from_hypotheses(
         if !unread.is_empty() {
             match bearing_first(context, &facts, &unread)? {
                 Ok(proof) => return Ok(Some(Ok(proof))),
-                Err(Some(mut refused)) => {
+                Err(Left::Refused(mut refused)) => {
                     refused.leave_what_an_arm_computes(context)?;
                     left = Some(Err(refused));
                 }
-                Err(None) => {}
+                Err(Left::Unapplied) => unapplied = true,
+                Err(Left::Unasked) => {}
             }
         }
 
@@ -215,7 +219,11 @@ pub fn from_hypotheses(
 
         Ok::<_, Error>(match bearing_first(context, &facts, &HashSet::new())? {
             Ok(proof) => Some(Ok(proof)),
-            Err(_) => left,
+            Err(last) => {
+                unapplied |= matches!(last, Left::Unapplied);
+
+                left
+            }
         })
     });
     let asked = match asked {
@@ -223,7 +231,10 @@ pub fn from_hypotheses(
         Ok(left) => {
             refusal.asked_again(Again::Refused);
             if let Some(Err(left)) = left {
-                refusal.read_again(left);
+                refusal.read_again(*left);
+            }
+            if unapplied {
+                refusal.name_no_value();
             }
 
             Ok(None)
@@ -435,6 +446,16 @@ fn deciding(
     Ok(deciding)
 }
 
+/// What an asking that answers no proof leaves ([`Hypotheses::asked`]).
+enum Left {
+    /// Nothing: nothing was told, and the bound was not asked.
+    Unasked,
+    /// The refusal of the search over what it was asked with.
+    Refused(Box<Refusal>),
+    /// A proof whose function does not stand: a condition it names is not proved from its fact, or it calls a member of the recursion being elaborated. The bound follows from the facts all the same, so values another search found for it are ones a fact rules out.
+    Unapplied,
+}
+
 /// What the function takes: the locals, each proof put for a variable, and each fact.
 struct Hypotheses<'f> {
     /// The parameters that are what the scope holds: its locals, and what its values say of their indices.
@@ -554,7 +575,7 @@ impl<'f> Hypotheses<'f> {
         Ok(self)
     }
 
-    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too; or the refusal of the search over them. Those of `unread` are told a condition at a time first, and the refusal is then as it reads where the bound stands ([`Refusal::told_of`]); where that tells nothing the bound is not asked again, and there is none.
+    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too; or the refusal of the search over them. Those of `unread` are told a condition at a time first, and the refusal is then as it reads where the bound stands ([`Refusal::told_of`]); where that tells nothing the bound is not asked again.
     fn asked(
         mut self,
         context: &mut Context,
@@ -562,22 +583,22 @@ impl<'f> Hypotheses<'f> {
         bound: &Term,
         parts: bool,
         unread: &HashSet<Free>,
-    ) -> Result<Result<Term, Option<Refusal>>, Error> {
+    ) -> Result<Result<Term, Left>, Error> {
         for fact in facts {
             self.take(context, fact)?;
         }
         let bound = self.spelled(context, bound)?;
         let mut whole = HashSet::new();
         if !unread.is_empty() && !self.tell_conditions(context, unread, &mut whole)? {
-            return Ok(Err(None));
+            return Ok(Err(Left::Unasked));
         }
         // With no fact of an arm's, and nothing told, it is the question that was refused.
         let refused = match facts.is_empty() && unread.is_empty() {
             true => Err(None),
             false => self.proved(context, &bound)?.map_err(Some),
         };
-        let (proof, left) = match refused {
-            Ok(proof) => (Some(proof), None),
+        let proof = match refused {
+            Ok(proof) => proof,
             Err(refusal) => {
                 // The first asking is read for which hypotheses it left, by the variables they are.
                 let left = refusal.map(|refusal| match unread.is_empty() {
@@ -585,14 +606,18 @@ impl<'f> Hypotheses<'f> {
                     false => refusal.told_of(&whole, |term| self.applied_to(term)),
                 });
 
-                (self.by_rewriting(context, &bound, parts)?, left)
+                match self.by_rewriting(context, &bound, parts)? {
+                    Some(proof) => proof,
+                    None => {
+                        return Ok(Err(
+                            left.map_or(Left::Unasked, |left| Left::Refused(Box::new(left)))
+                        ));
+                    }
+                }
             }
         };
-        let Some(proof) = proof else {
-            return Ok(Err(left));
-        };
 
-        Ok(self.applied(context, bound, proof)?.ok_or(left))
+        Ok(self.applied(context, bound, proof)?.ok_or(Left::Unapplied))
     }
 
     /// A proof of `bound` where the context stands, by the fill, by the search or by a rest that states it, or the refusal of the search where none gives one.
@@ -638,7 +663,7 @@ impl<'f> Hypotheses<'f> {
                     continue;
                 }
                 let held = Term::free_var(of);
-                let proof = in_its_cases(context, &left.cases, &held, embed(&held));
+                let proof = in_its_cases(context, &left.cases, &held, |_| Ok(embed(&held)))?;
                 if let Some(proof) = proved_as(context, bound, proof)? {
                     return Ok(Ok(proof));
                 }
@@ -796,6 +821,8 @@ impl<'f> Hypotheses<'f> {
     }
 
     /// The variable put for a proof a condition holds, met in `cases` of what `held` holds, at the proposition its place states: one for every condition that holds a proof of it, two proofs of one proposition being one value, proved past the cases it was first met in. `None` where it is not proved so.
+    ///
+    /// **A proof that proposition holds is put for its variable first**, as the bound of the outer read of `List/get(xs, List/get(ys, i))` holds the inner one's: a place states its proposition with each proof as it was written, and past the cases that one rests on it states nothing.
     fn put_past(
         &mut self,
         context: &mut Context,
@@ -803,24 +830,28 @@ impl<'f> Hypotheses<'f> {
         held: &Free,
         placed: &PartAtType,
     ) -> Result<Option<Term>, Error> {
+        let type_ = recurse(|| {
+            at_proofs(context, placed.type_, |context, placed| {
+                self.put_past(context, cases, held, placed)
+            })
+        })?;
         let met = self
             .aside()
-            .find(|(told, _)| told.statement == *placed.type_)
+            .find(|(told, _)| told.statement == type_)
             .map(|(told, _)| told.binder);
         if let Some(binder) = met {
             return Ok(Some(Term::free_var(&binder)));
         }
-        let proof = in_its_cases(context, cases, &Term::free_var(held), embed(placed.part));
-        let Some(proof) = proved_as(context, placed.type_, proof)? else {
+        let held = Term::free_var(held);
+        let Some(proof) = proved_past(context, cases, &held, placed.part, &type_)? else {
             return Ok(None);
         };
-        let proof = zonk_solved_term_metas(context, &proof);
 
         let binder = context.fresh(None);
-        context.assume(&binder, placed.type_);
+        context.assume(&binder, &type_);
         self.told.push(Told {
             binder,
-            statement: placed.type_.clone(),
+            statement: type_,
             shown: Shown::Proof(proof),
         });
 
@@ -1233,7 +1264,7 @@ impl<'f> Hypotheses<'f> {
             let proof = match told.shown {
                 Shown::Proof(proof) => proof,
                 Shown::Past { of, condition } => {
-                    let proof = shown_past(context, &condition, &Term::free_var(&of));
+                    let proof = shown_past(context, &condition, &Term::free_var(&of))?;
                     let Some(proof) = proved_as(context, &told.statement, proof)? else {
                         return Ok(None);
                     };
@@ -1362,7 +1393,7 @@ fn by_itself(
     };
     let told = zonk_solved_term_metas(context, &told);
 
-    let proof = shown_past(context, condition, held);
+    let proof = shown_past(context, condition, held)?;
     let Some(proof) = proved_as(context, &told, proof)? else {
         return Ok(None);
     };
@@ -1371,40 +1402,84 @@ fn by_itself(
     Ok(Some([told, proof]))
 }
 
+/// `proof`, which stands in `cases` of what `held` proves, as a proof of `statement` where none of them does, or `None` where it is none.
+fn proved_past(
+    context: &mut Context,
+    cases: &[(Term, bool)],
+    held: &Term,
+    proof: &Term,
+    statement: &Term,
+) -> Result<Option<Term>, Error> {
+    let proof = in_its_cases(context, cases, held, |_| Ok(embed(proof)))?;
+    let proof = proved_as(context, statement, proof)?;
+
+    Ok(proof.map(|proof| zonk_solved_term_metas(context, &proof)))
+}
+
 /// A proof of what `condition` states, from `held`, a proof of the fact it is a condition of, past the cases it stands in. Stated there as its decision came out, with the proofs it was met with, by which the match on it is known, and held to the statement there.
-fn shown_past(context: &mut Context, condition: &Condition, held: &Term) -> Lowered {
+fn shown_past(context: &mut Context, condition: &Condition, held: &Term) -> Result<Lowered, Error> {
     let Condition {
         decision,
         holds,
         cases,
         ..
     } = condition;
-    let answer = context.fresh(None);
-    let met = case_of(context, embed(decision), *holds);
-    let shown = qed(context);
-    let shown = in_its_cases(context, &[(decision.clone(), *holds)], held, shown);
-    let proof = Lowered::let_(&answer, met, shown, Lowered::free_var(&answer));
+    in_its_cases(context, cases, held, |context| {
+        let answer = context.fresh(None);
+        let met = case_of(context, embed(decision), *holds);
+        let shown = qed(context);
+        let shown = in_its_cases(context, &[(decision.clone(), *holds)], held, |_| Ok(shown))?;
 
-    in_its_cases(context, cases, held, proof)
+        Ok(Lowered::let_(
+            &answer,
+            met,
+            shown,
+            Lowered::free_var(&answer),
+        ))
+    })
 }
 
-/// `proof` in `cases`, a match on each condition, outermost first, with `proof` in the arm of the case it was in and `held` refuted in the other: the fact it holds, whose own match on the condition comes to the value it did not come out as there.
+/// What `within` answers in `cases`, a match on each condition, outermost first, with that in the arm of the case it was in and `held` refuted in the other: the fact it holds, whose own match on the condition comes to the value it did not come out as there.
+///
+/// **A condition those before it decide is no case.** `strict`, a definition that is `true`, computes to it wherever it stands, and `b || x == 1` does where `b` is `true`. No checker records an equation of a match on what computes, so its other arm would refute nothing, though no value takes it. So each condition is read where the match on it would stand, the cases before it in force as the arms around it put them ([`refine_case`]): one that computes to what it came out as is passed by, since the fact computes past it as well, and one that computes to the other value leaves the fact refuted as it stands there, whatever is asked.
+///
+/// `within` is asked where those cases are in force too, so what it writes in cases of its own is read past these.
 fn in_its_cases(
     context: &mut Context,
     cases: &[(Term, bool)],
     held: &Term,
-    proof: Lowered,
-) -> Lowered {
-    cases.iter().rev().fold(proof, |proof, (condition, taken)| {
-        let refuted = eliminate(context, embed(held));
-        let goal = Lowered::hole(context.mint_metavar());
-        let (at_false, at_true) = match taken {
-            true => (refuted, proof),
-            false => (proof, refuted),
-        };
+    within: impl FnOnce(&mut Context) -> Result<Lowered, Error>,
+) -> Result<Lowered, Error> {
+    let Some(((condition, taken), after)) = cases.split_first() else {
+        return within(context);
+    };
+    match reduce_with(context, condition)?.as_bool() {
+        Some(came) if came == *taken => {
+            return recurse(|| in_its_cases(context, after, held, within));
+        }
+        Some(_) => return Ok(eliminate(context, embed(held))),
+        None => {}
+    }
 
-        Lowered::bool_match(embed(condition), goal, at_false, at_true)
-    })
+    let refuted = eliminate(context, embed(held));
+    let goal = Lowered::hole(context.mint_metavar());
+    let proof = context.with_frame(|context| {
+        let case = Term::intrinsic(Intrinsic::Bool(*taken));
+        refine_case(context, condition, [&case, &case], &[])?;
+
+        recurse(|| in_its_cases(context, after, held, within))
+    })?;
+    let (at_false, at_true) = match taken {
+        true => (refuted, proof),
+        false => (proof, refuted),
+    };
+
+    Ok(Lowered::bool_match(
+        embed(condition),
+        goal,
+        at_false,
+        at_true,
+    ))
 }
 
 /// `term` with what `put` answers of each proof it holds in the place of that one ([`with_parts_at_types`]). One that is a variable already, or proves a closed proposition, checks as it stands.

@@ -6618,6 +6618,86 @@ fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
     );
 }
 
+/// A condition that computes to what it came out as, by itself or once those before it hold, is passed by, and each condition after it is told as if it were not there: a constant of the program's, one negated, and a disjunction a side of which holds already, written as `&&` and as matches, in a hypothesis and in a guard, for a bound and for a match inside one. One that computes to the other value leaves a fact no value holds at, from which every bound follows.
+#[test]
+fn a_condition_that_those_before_it_decide_is_passed_by() {
+    let program = |fact: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, prove}
+            use /std/Bool/{Holds}
+            def strict: Bool = true;
+            def loose: Bool = false;
+            def f(x: Nat, y: Nat, b: Bool, h: Holds(${fact})) -> Holds(${asked}) => prove();
+            /std/print("")
+            "#,
+            fact,
+            asked
+        )
+    };
+    for fact in [
+        "x != 0 && strict && y + 10 / x <= 3",
+        "x != 0 && Bool/not(loose) && y + 10 / x <= 3",
+        "strict && x != 0 && strict && y + 10 / x <= 3",
+        "x != 0 && b && (b || x == 1) && y + 10 / x <= 3",
+        "match x != 0 | true => match strict | true => y + 10 / x <= 3 | false => false end | false => false end",
+        "match x != 0 | true => match b | true => match b || x == 1 | true => y + 10 / x <= 3 | false => false end | false => false end | false => false end",
+    ] {
+        typecheck(&program(fact, "y <= 3")).unwrap_or_else(|refusal| panic!("`{fact}`: {refusal}"));
+        let refusal = error(&program(fact, "y <= 2"));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+            "`{fact}`: {refusal}"
+        );
+    }
+    typecheck(&program("x != 0 && loose && y + 10 / x <= 3", "y <= 0"))
+        .unwrap_or_else(|refusal| panic!("a fact no value holds at: {refusal}"));
+
+    let guarded = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            def strict: Bool = true;
+            def f(x: Nat) -> Nat => match x != 0 && strict && 10 / x > 1 | true => ${body} | false => 0 end;
+            /std/print("")
+            "#,
+            body
+        )
+    };
+    typecheck(&guarded("20 / (10 / x)"))
+        .unwrap_or_else(|refusal| panic!("a constant within a guard: {refusal}"));
+    let refusal = error(&guarded("20 / (10 / x - 2)"));
+    assert!(refusal.contains("undischarged bound"), "{refusal}");
+}
+
+/// A read at an index another read answers holds a proof about the first, which rests on a condition of its own: each is told past the conditions it rests on, the inner one first, so a condition over such a read states something by itself, as `&&` and as matches, in a hypothesis and as a half of a guard.
+#[test]
+fn a_condition_over_a_read_at_an_index_read_is_told() {
+    let program = |fact: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, prove}
+            use /std/Bool/{Holds}
+            def f(xs: List(Nat), ys: List(Nat), i: Nat, y: Nat, h: Holds(${fact})) -> Holds(${asked}) => prove();
+            /std/print("")
+            "#,
+            fact,
+            asked
+        )
+    };
+    for fact in [
+        "i < List/length(ys) && List/get(ys, i) < List/length(xs) && y + List/get(xs, List/get(ys, i)) <= 3",
+        "match i < List/length(ys) | true => match List/get(ys, i) < List/length(xs) | true => y + List/get(xs, List/get(ys, i)) <= 3 | false => false end | false => false end",
+    ] {
+        typecheck(&program(fact, "y <= 3")).unwrap_or_else(|refusal| panic!("`{fact}`: {refusal}"));
+        let refusal = error(&program(fact, "y <= 2"));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+            "`{fact}`: {refusal}"
+        );
+    }
+}
+
 /// What stands after `&&` or `||` is proved from the scope ahead of the condition before it, so that it states something by itself where the scope says what it needs: a bound that joins the two is proved a half at a time, and a fact that does is read as its halves, each a fact the search multiplies by another. A half that does not hold is refused, and so is a bound where the scope says too little.
 #[test]
 fn a_condition_rests_on_its_scope_ahead_of_the_condition_before_it() {
