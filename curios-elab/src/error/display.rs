@@ -1190,6 +1190,10 @@ fn undescended_stated(f: &mut Said, undescended: &Undescended) {
                 f.stating("a proof is smaller only as a case hands it out");
                 f.stating("the constructor must write its type as a declared proposition");
             }
+            if hands_a_match(circuit) {
+                f.stating("a value a `match` chooses has no known size");
+                f.stating("write the call in each arm of that `match`");
+            }
         }
         Undescended::Outgrown => {
             f.stating("its calls compose to more call paths than the check follows");
@@ -1211,6 +1215,14 @@ fn loses_a_proof(circuit: &Circuit) -> bool {
     written_columns(circuit.round.columns(), params).any(|column| {
         params.get(column).is_some_and(|param| param.proof)
             && circuit.round.claimed().all(|(_, at, _)| at != column)
+    })
+}
+
+/// Whether a call of `circuit` hands a parameter its reader writes what a `match` nothing decides answers.
+fn hands_a_match(circuit: &Circuit) -> bool {
+    circuit.calls.iter().any(|call| {
+        written_columns(call.matrix.columns(), &call.callee.params)
+            .any(|column| call.chosen.contains(&column))
     })
 }
 
@@ -1264,11 +1276,11 @@ fn call_said(call: &CircuitCall) -> String {
     let handed = graded.then(|| {
         let handed = written_columns(call.matrix.columns(), &call.callee.params)
             .map(|column| {
-                format!(
-                    "{} {}",
-                    param(&call.callee.params, column),
-                    graded_against(&call.matrix, column, &call.caller.params)
-                )
+                let handed = match call.chosen.contains(&column) {
+                    true => "of a size a `match` chooses".to_string(),
+                    false => graded_against(&call.matrix, column, &call.caller.params),
+                };
+                format!("{} {handed}", param(&call.callee.params, column))
             })
             .collect::<Vec<_>>();
         (!handed.is_empty()).then(|| series(&handed, "and"))

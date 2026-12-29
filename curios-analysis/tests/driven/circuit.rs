@@ -73,6 +73,7 @@ fn a_call_handing_its_parameter_on_is_named_as_written() {
         callee: named("f", &["n"]),
         matrix: handing(1, 1, &[(0, 0)]),
         at: None,
+        chosen: Vec::new(),
     };
 
     assert_eq!(
@@ -121,12 +122,14 @@ fn a_circuit_through_two_members_starts_at_the_member_asked_through() {
         callee: named("pong", &["a", "b"]),
         matrix: handing(2, 2, &[(1, 0), (0, 1)]),
         at: None,
+        chosen: Vec::new(),
     };
     let pong_calls = CircuitCall {
         caller: named("pong", &["a", "b"]),
         callee: named("ping", &["n", "m"]),
         matrix: handing(2, 2, &[(1, 0), (0, 1)]),
         at: None,
+        chosen: Vec::new(),
     };
     let round = handing(2, 2, &[(0, 0), (1, 1)]);
 

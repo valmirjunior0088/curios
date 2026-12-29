@@ -118,6 +118,11 @@ pub struct Undo {
 }
 
 impl SizeContext {
+    /// What was reduced for the sizes read under this, for whoever asks of the same terms once the walk is over.
+    pub(super) fn into_reducts(self) -> Reducts {
+        self.reducts
+    }
+
     /// The case `term` already is where it stands, read without reducing: a binder as the arms around it left it standing, nothing beneath its head read, and a constructed value or a literal by its head as written. A term that computes its case shows none, as the certifier's rule for an arm never taken computes none.
     pub(super) fn standing_case(&self, term: &Term) -> Option<Case> {
         match &**term {

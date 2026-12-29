@@ -330,3 +330,48 @@ fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
     );
     assert!(!report.contains("`down` calls"), "{report}");
 }
+
+/// A call that hands on what a `match` nothing decides answers is told so and what to write, the `match` written in its argument or behind a definition's name. Written in each arm, the recursion ends. An argument of no known size that is no `match` is told nothing of one.
+#[test]
+fn a_match_handed_on_is_told_with_what_to_write() {
+    let over = |call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/Bool/{True, Holds}
+            induct Found: Prop | found(n: Nat, big: Holds(7 < n)) end
+            def known(n: Nat, @_: Holds(n == 0)) -> Found => Found/found(8, True/qed());
+            def half(k: Nat, big: Bool) -> Nat => match big | true => k | false => k / 2 end;
+            pub def go(n: Nat, big: Bool) -> Found => match n | 0 => known(n) | k + 1 => ${call} end;
+            /std/print("ok")
+            "#,
+            call
+        )
+    };
+    let remedy = "a value a `match` chooses has no known size\n│  write the call in each arm of that `match`";
+    for (call, chosen) in [
+        ("go(match big | true => k | false => k / 2 end, big)", true),
+        ("go(half(k, big), big)", true),
+        ("go(n + 1, big)", false),
+    ] {
+        let report = error(&over(call));
+        let size = match chosen {
+            true => "of a size a `match` chooses",
+            false => "of no known size",
+        };
+
+        assert!(
+            report.contains(&format!(
+                "├─ `go` calls `go` here, `n` {size} and `big` at most `big`; "
+            )),
+            "{report}"
+        );
+        assert_eq!(report.contains(remedy), chosen, "{report}");
+    }
+    assert_eq!(
+        run(&over(
+            "match big | true => go(k, big) | false => go(k / 2, big) end"
+        )),
+        b"ok"
+    );
+}

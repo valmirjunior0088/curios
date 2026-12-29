@@ -49,7 +49,7 @@ pub use grade::{
 mod tests;
 
 use {
-    crate::Driver,
+    crate::{Driver, Reducts},
     curios_common::{recurse, strongly_connected},
     curios_core::{
         Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Extent, Field,
@@ -87,6 +87,8 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
         measures: Measures::of(driver, &opened.parts)?,
         calls: Vec::new(),
         places: Vec::new(),
+        handed: Vec::new(),
+        reducts: Vec::new(),
     };
     for (index, part) in opened.parts.iter().enumerate() {
         let mut walk = Walk {
@@ -105,11 +107,14 @@ fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Er
             walked: HashMap::new(),
             calls: Vec::new(),
             places: Vec::new(),
+            handed: Vec::new(),
             tracked: None,
         };
         walk.walk(part)?;
         found.calls.extend(walk.calls);
         found.places.extend(walk.places);
+        found.handed.extend(walk.handed);
+        found.reducts.push(walk.context.into_reducts());
     }
 
     Ok(found)
@@ -120,6 +125,10 @@ struct Found {
     measures: Measures,
     calls: Vec<Call>,
     places: Vec<Option<Extent>>,
+    /// What each of `calls` hands its callee, each argument as its size was read off it ([`Walk::graded`]), at its place there, and nothing for a call a stored field makes. For a report alone.
+    handed: Vec<Vec<Term>>,
+    /// What the walk of each part reduced for the sizes it read, by the part.
+    reducts: Vec<Reducts>,
 }
 
 /// How many matrices a parameter's applications may close to before the parameter is summarized as used otherwise: the conservative direction, as a closure past its bound is `Unfounded`.
@@ -197,6 +206,7 @@ fn summaries<D: Driver>(
             walked: HashMap::new(),
             calls: Vec::new(),
             places: Vec::new(),
+            handed: Vec::new(),
             tracked: Some(Tracked::new(arities[index])),
         };
         walk.walk(part)?;
@@ -484,6 +494,8 @@ struct Walk<'a, D: Driver> {
     calls: Vec<Call>,
     /// Where each of `calls` was read, at its place there: the term the walk read it off, where that kept a place.
     places: Vec<Option<Extent>>,
+    /// What each of `calls` hands its callee, each argument as its size was read off it ([`Walk::graded`]), at its place there, and nothing for a call a stored field makes. For a report alone.
+    handed: Vec<Vec<Term>>,
     /// The record of its part's parameters a walk for [`group_applications`] keeps, and `None` for a walk deciding descent alone, which grades nothing but the group's calls and so spends exactly what the decision does.
     tracked: Option<Tracked>,
 }
@@ -509,6 +521,7 @@ impl<D: Driver> Walk<'_, D> {
         let call = self.measures.kept(call, arguments);
         self.calls.push(call);
         self.places.push(at);
+        self.handed.push(sizes);
         Ok(())
     }
 
@@ -821,6 +834,7 @@ impl<D: Driver> Walk<'_, D> {
             let call = self.measures.kept(call, &given);
             self.calls.push(call);
             self.places.push(argument.extent());
+            self.handed.push(sizes.clone());
         }
         // A parameter the member is handed at its own place, where its arguments fill its leading lambdas, is the member's parameter there, whose applications the summary reaches through the calls above, as it reaches one a call hands on: a witness that hands itself, applied to its own parameters, to a container's publishes how it applies them.
         let (handed, rest): (Vec<_>, Vec<_>) =
@@ -937,6 +951,7 @@ impl<D: Driver> Walk<'_, D> {
             let call = self.measures.kept(call, &stored.given);
             self.calls.push(call);
             self.places.push(stored.at);
+            self.handed.push(Vec::new());
         }
         let (handed, rest): (Vec<_>, Vec<_>) =
             stored.given.iter().enumerate().partition(|(position, argument)| {

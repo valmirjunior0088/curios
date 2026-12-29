@@ -72,6 +72,7 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
         walked: HashMap::new(),
         calls: Vec::new(),
         places: Vec::new(),
+        handed: Vec::new(),
         tracked: None,
     };
     walk.walk(&Part {
@@ -286,6 +287,7 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
         walked: HashMap::new(),
         calls: Vec::new(),
         places: Vec::new(),
+        handed: Vec::new(),
         tracked: None,
     };
     walk.walk(&Part {
@@ -508,6 +510,7 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
         walked: HashMap::new(),
         calls: Vec::new(),
         places: Vec::new(),
+        handed: Vec::new(),
         tracked: None,
     };
     let Ok(()) = walk.walk(&Part {

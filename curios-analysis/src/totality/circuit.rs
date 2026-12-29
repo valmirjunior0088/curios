@@ -7,9 +7,9 @@ use {
         Call, Closure, Found, Unclosed, close, close_from, decide, descending, open_parts,
         repeating, turned_at, walk_group,
     },
-    crate::Driver,
+    crate::{Driver, Reducts, forceable},
     curios_common::Plicity,
-    curios_core::{CallMatrix, Extent, RecGroup, Totality},
+    curios_core::{CallMatrix, Extent, Probe, RecGroup, Subterm, Term, Totality},
     curios_tracing::profile,
 };
 
@@ -41,6 +41,8 @@ pub struct CircuitCall {
     pub matrix: CallMatrix,
     /// The term the walk read the call off, where that kept a place.
     pub at: Option<Extent>,
+    /// The callee's parameters handed, with no size claimed, what a `match` nothing decides answers.
+    pub chosen: Vec<usize>,
 }
 
 /// A part a circuit's call runs or calls: its member, by the name its group binds it at, the path of the field lambda it is in the record the member's leading lambdas answer, empty for those lambdas, and its parameters, the member's and then the field lambda's own.
@@ -69,6 +71,8 @@ pub struct Graded {
     calls: Vec<Call>,
     /// Where each of `calls` was read, at its place there.
     places: Vec<Option<Extent>>,
+    /// Of each of `calls`, at its place there, what [`CircuitCall::chosen`] says.
+    chosen: Vec<Vec<usize>>,
 }
 
 /// A part of a graded group, by the member it is of.
@@ -87,6 +91,8 @@ pub fn graded<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Graded, D::
         measures,
         calls,
         places,
+        handed,
+        mut reducts,
     } = walk_group(driver, &opened)?;
     let named = |index: usize| {
         group
@@ -115,11 +121,44 @@ pub fn graded<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Graded, D::
         });
     }
 
+    let chosen = calls
+        .iter()
+        .zip(&handed)
+        .map(|(call, handed)| chosen(driver, &mut reducts[call.caller], call, handed))
+        .collect::<Result<_, _>>()?;
+
     Ok(Graded {
         parts,
         calls,
         places,
+        chosen,
     })
+}
+
+/// The parameters of its callee `call` hands, with no size claimed, what a `match` nothing decides answers, written there or behind a definition's name. Each of `handed` is asked of what the walk reduced for it, so a report costs the declaration's budget no more than a step for each argument a definition chooses.
+fn chosen<D: Driver>(
+    driver: &mut D,
+    reducts: &mut Reducts,
+    call: &Call,
+    handed: &[Term],
+) -> Result<Vec<usize>, D::Error> {
+    let mut chosen = Vec::new();
+    for (column, argument) in handed.iter().enumerate().take(call.matrix.columns()) {
+        let claimed = call.matrix.claimed().any(|(_, at, _)| at == column);
+        let computes = matches!(
+            &**argument,
+            Subterm::Match(_) | Subterm::Apply(_) | Subterm::Let(_)
+        );
+        if claimed || !computes || !forceable(argument) {
+            continue;
+        }
+        let reduced = driver.reduce_graded(argument, reducts).probed()?;
+        if matches!(reduced.as_deref(), Some(Subterm::Match(_))) {
+            chosen.push(column);
+        }
+    }
+
+    Ok(chosen)
 }
 
 impl Graded {
@@ -137,6 +176,7 @@ impl Graded {
             callee: self.parts[self.calls[given].callee].named.clone(),
             matrix: self.calls[given].matrix.clone(),
             at: self.places[given],
+            chosen: self.chosen[given].clone(),
         };
 
         let given = descending(self.calls.clone());
