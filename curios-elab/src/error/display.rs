@@ -8,7 +8,7 @@ mod tests;
 use {
     super::{
         ArgumentSlot, BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Derivable, EnclosingArm,
-        Error, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
+        Error, Given, GoalReport, Guessed, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
         RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unread,
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
@@ -3221,6 +3221,7 @@ impl Displayed<'_> {
                 need,
                 shape,
                 open: None,
+                guessed,
                 derivable,
             } => {
                 let needed = needed_by(callee, role.as_deref(), spelling);
@@ -3236,6 +3237,32 @@ impl Displayed<'_> {
                     (None, None) => Code(goal.spelled(spelling)).to_string(),
                 };
                 f.stating(format_args!("wanted: {wanted}"));
+                if let Some(guessed) = guessed {
+                    let Guessed {
+                        parameter,
+                        function,
+                        bound,
+                        concept,
+                    } = &**guessed;
+                    f.stating(format_args!(
+                        "`{parameter}` was taken as {}",
+                        Code(function.spelled(spelling))
+                    ));
+                    f.stating("nothing in this statement says which argument is the value");
+                    f.stating("so the last one was taken");
+                    if let Some(name) = bound {
+                        f.stating(format_args!(
+                            "give `{}` a type to say it",
+                            spelling.label(name)
+                        ));
+                        if let Some(concept) = concept {
+                            f.stating(format_args!(
+                                "or have `{}` ask for a witness over `{parameter}` alone",
+                                spelling.symbol(concept)
+                            ));
+                        }
+                    }
+                }
                 if let Some(diagnosis) = shape {
                     // A tuple shape is the only identity a twin can drop, so the sentence names labels and nothing decides between two of them: `diagnose_shape` bares tuple labels alone and answers `None` when that leaves the key unchanged.
                     let ShapeDiagnosis {

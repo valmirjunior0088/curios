@@ -12,7 +12,9 @@ use {
         refuted_arm, written,
     },
     curios_analysis::{DeclaredPart, Undescended},
-    curios_common::{Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, variants},
+    curios_common::{
+        Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, Symbol, variants,
+    },
     curios_core::{
         ArgumentSite, Atom, Build, CalleeId, Declarations, DefinitionKind, Exhaustion, Extent,
         Free, Global, Instance, Item, LawAsked, LawOrigin, Lexicon, Mention, Places, Polarity,
@@ -708,6 +710,48 @@ impl EmbeddingDiagnosis {
             sequenced,
         }
     }
+
+    /// The terms it shows.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        let Self {
+            source,
+            target,
+            goal,
+            premise,
+            edges,
+            offer,
+            sequenced: _,
+        } = self;
+
+        [source, target]
+            .into_iter()
+            .chain(goal)
+            .chain(premise)
+            .map(|term| &**term)
+            .chain(edges.iter().flat_map(|edges| edges.terms()))
+            .chain(offer.iter().flat_map(|offer| offer.terms()))
+    }
+
+    /// [`EmbeddingDiagnosis::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        let Self {
+            source,
+            target,
+            goal,
+            premise,
+            edges,
+            offer,
+            sequenced: _,
+        } = self;
+
+        [source, target]
+            .into_iter()
+            .chain(goal)
+            .chain(premise)
+            .map(|term| &mut **term)
+            .chain(edges.iter_mut().flat_map(|edges| edges.terms_mut()))
+            .chain(offer.iter_mut().flat_map(|offer| offer.terms_mut()))
+    }
 }
 
 /// What an embedding's report offers its reader where no edge between the two monads is to be declared.
@@ -832,7 +876,7 @@ impl Joining {
 #[derive(Debug)]
 pub enum Need {
     /// To carry an action into its region: the goal is the registry's `Lift`.
-    Embedding(EmbeddingDiagnosis),
+    Embedding(Box<EmbeddingDiagnosis>),
     /// To execute what closes a program: the goal is the registry's `Program`, at this type.
     Closing(Box<Reported>),
     /// To execute a description of a test as a program: the goal is the registry's `Program` at the registry's `Test`, which a `test` declaration states and only `curios test` runs.
@@ -857,6 +901,30 @@ pub struct OpenKey {
     pub position: usize,
     /// A key a witness stands under that agrees with the wanted one at every argument it knows.
     pub answered: WitnessKey,
+}
+
+/// The half of a missing-witness report that tells of a guess: a function over types the goal is at was taken for the one of a type's last argument, nothing its statement holds saying which it is, and a witness answers the goal at another.
+#[derive(Debug)]
+pub struct Guessed {
+    /// The implicit argument the function was taken for.
+    pub parameter: Symbol,
+    /// The function, as the goal is shown with it.
+    pub function: Reported,
+    /// A name whose type, written beside it, would say the function.
+    pub bound: Option<Free>,
+    /// The concept, where a superclass over the function alone would say it and the reader may write one.
+    pub concept: Option<Global>,
+}
+
+impl Guessed {
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        iter::once(&self.function)
+    }
+
+    /// [`Guessed::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        iter::once(&mut self.function)
+    }
 }
 
 /// The shape-specific half of a missing-witness report, computed when the unresolved goal keys on a *labeled* tuple shape and the same key with every label dropped does have a witness. Labels are part of a tuple type's identity, which is the surprise an anonymous-shape key has; a reader who meets it deserves the rule rather than a bare miss.
@@ -1574,43 +1642,29 @@ macro_rules! parts {
                 need,
                 shape: _,
                 open: _,
+                guessed,
                 derivable: _,
             } => {
                 $visit(Part::Term(goal));
                 if let Some(keyed) = keyed {
                     $visit(Part::Term(keyed));
                 }
+                if let Some(guessed) = guessed {
+                    for term in guessed.$terms() {
+                        $visit(Part::Term(term));
+                    }
+                    if let Some(name) = &guessed.bound {
+                        $visit(Part::Local(name));
+                    }
+                }
                 $visit(Part::Callee(callee));
                 if let Some(role) = role {
                     $visit(Part::Role(role));
                 }
                 match need {
-                    Some(Need::Embedding(EmbeddingDiagnosis {
-                        source,
-                        target,
-                        goal,
-                        premise,
-                        edges,
-                        offer,
-                        sequenced: _,
-                    })) => {
-                        $visit(Part::Term(source));
-                        $visit(Part::Term(target));
-                        if let Some(goal) = goal {
-                            $visit(Part::Term(goal));
-                        }
-                        if let Some(premise) = premise {
-                            $visit(Part::Term(premise));
-                        }
-                        if let Some(edges) = edges {
-                            for term in edges.$terms() {
-                                $visit(Part::Term(term));
-                            }
-                        }
-                        if let Some(offer) = offer {
-                            for term in offer.$terms() {
-                                $visit(Part::Term(term));
-                            }
+                    Some(Need::Embedding(diagnosis)) => {
+                        for term in diagnosis.$terms() {
+                            $visit(Part::Term(term));
                         }
                     }
                     Some(Need::Closing(type_) | Need::Testing(type_)) => {
@@ -2431,6 +2485,8 @@ pub enum Error {
         shape: Option<Box<ShapeDiagnosis>>,
         /// Present when the goal's key holds an argument nothing inferred and a witness answers the key where it is known: the report names the argument. Boxed for the reason `shape` is.
         open: Option<Box<OpenKey>>,
+        /// Present where the goal is refused for a function its call guessed. Boxed for the reason `shape` is.
+        guessed: Option<Box<Guessed>>,
         /// Present where the program may declare the witness and the compiler writes its body.
         derivable: Option<Derivable>,
     },
@@ -3535,6 +3591,7 @@ impl Error {
             need,
             shape,
             open,
+            guessed: None,
             derivable: None,
         }
     }
@@ -3543,6 +3600,15 @@ impl Error {
     pub fn derivable(mut self, derived: Option<Derivable>) -> Self {
         if let Self::NoWitness { derivable, .. } = &mut self {
             *derivable = derived;
+        }
+
+        self
+    }
+
+    /// This report telling the guess it was refused for, where it is one of a missing witness; any other says what it says already.
+    pub fn guessed(mut self, told: Option<Box<Guessed>>) -> Self {
+        if let Self::NoWitness { guessed, .. } = &mut self {
+            *guessed = told;
         }
 
         self

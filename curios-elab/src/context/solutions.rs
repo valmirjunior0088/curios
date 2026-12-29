@@ -59,6 +59,8 @@ pub struct MetaEntry {
     left_to_arms: bool,
     /// Whether it is the result of a match nothing expects a type of, which that match's arms are to give ([`Solutions::mark_match_result`]).
     match_result: bool,
+    /// Whether its solution is a guess among several functions over types, which nothing stated ([`Solutions::mark_guessed`]).
+    guessed: bool,
     /// Its place among the metavariables links hold together.
     held: Held,
     /// How many metavariables were born before it: what tells one a term minted from one that stood before the term ([`Solutions::mark_births`]).
@@ -1095,6 +1097,7 @@ impl Solutions {
             written: None,
             left_to_arms: false,
             match_result: false,
+            guessed: false,
             held: Held::Head {
                 awaited: self.reading,
                 members: 1,
@@ -1183,6 +1186,29 @@ impl Solutions {
         if let Some(Some(entry)) = self.entries.get_mut(id.0) {
             entry.proposition = true;
         }
+    }
+
+    /// Record that `id`'s solution is a guess: the function that takes a type's last argument, where nothing said which it takes. It goes with the solution where that is undone.
+    pub fn mark_guessed(&mut self, id: MetavarId) {
+        if let Some(Some(entry)) = self.entries.get_mut(id.0) {
+            entry.guessed = true;
+        }
+    }
+
+    /// Whether `id` stands for a guess ([`Solutions::mark_guessed`]), read through each metavariable solved to another.
+    pub fn is_guessed(&self, id: MetavarId) -> bool {
+        let mut at = id;
+        while let Some(entry) = self.entry(at) {
+            if entry.guessed {
+                return true;
+            }
+            match entry.solution.as_deref() {
+                Some(Subterm::Metavar(next)) => at = next.id,
+                _ => return false,
+            }
+        }
+
+        false
     }
 
     /// Record that `id` is the result of a match nothing expects a type of. Said of it where that match makes it, since nothing else of it tells it from what an operator, a list or a lambda leaves open.
@@ -1467,6 +1493,7 @@ impl Solutions {
         for (id, _) in &unwound {
             if let Some(Some(entry)) = self.entries.get_mut(id.0) {
                 entry.solution = None;
+                entry.guessed = false;
             }
         }
 

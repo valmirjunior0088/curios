@@ -16,6 +16,7 @@
 mod stated;
 use stated::PartsGiven;
 pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments, monad_of};
+use stated::{Guess, guess_refused};
 
 use {
     super::{
@@ -108,6 +109,17 @@ pub fn no_witness_error(
     provenance: &WitnessOrigin,
     site: Option<&Extent>,
 ) -> Error {
+    no_witness_at_guess(context, goal, provenance, None, site)
+}
+
+/// [`no_witness_error`], telling the guess the goal was refused for where one was ([`guess_refused`]).
+fn no_witness_at_guess(
+    context: &mut Context,
+    goal: &Term,
+    provenance: &WitnessOrigin,
+    guess: Option<Guess>,
+    site: Option<&Extent>,
+) -> Error {
     let callee = callee(context, &provenance.func);
     let role = provenance.role.clone();
     let site = site.copied();
@@ -129,6 +141,7 @@ pub fn no_witness_error(
             let shape = diagnose_shape(reporting, &goal, module.as_ref());
             let open = diagnose_open(reporting, &goal);
             let wanted = resolved_for_display(reporting, &goal);
+            let guessed = guess.and_then(|guess| guess.told(&wanted));
             let keyed =
                 keyed_goal(reporting, &goal).map(|keyed| resolved_for_display(reporting, &keyed));
             // One variable a label across both, so the two read alike where only the key's reading tells them apart.
@@ -147,7 +160,8 @@ pub fn no_witness_error(
             let stop = stop_of_key(reporting, &goal);
             let stopped = stop.map(|stop| Box::new(stop.told(reporting, &[&wanted])));
             let report = Error::no_witness(wanted, keyed, callee, role, need, shape, open)
-                .derivable(derivable);
+                .derivable(derivable)
+                .guessed(guessed);
             match stopped {
                 Some(stopped) => Error::Stopped {
                     stopped,
@@ -354,7 +368,7 @@ fn diagnose_need(
     reduct: Option<&Term>,
 ) -> Option<Need> {
     diagnose_embedding(context, goal, site)
-        .map(Need::Embedding)
+        .map(|diagnosis| Need::Embedding(Box::new(diagnosis)))
         .or_else(|| diagnose_closing(context, goal, reduct))
         .or_else(|| diagnose_joining(context, goal).map(Need::Joining))
 }
@@ -1821,8 +1835,17 @@ pub fn answer_witness(
         return Ok(());
     }
 
-    let resolution = context.standing_on(&frames, |context| {
-        resolve_witness(context, &goal, Some(&provenance), &origin)
+    let (resolution, guess) = context.standing_on(&frames, |context| {
+        let resolution = resolve_witness(context, &goal, Some(&provenance), &origin)?;
+        // Undecided or past the budget, the question tells nothing and the refusal stands as it is.
+        let guess = match resolution {
+            Resolution::NoMatch => {
+                curios_core::Probe::probed(guess_refused(context, slot, &goal))?.flatten()
+            }
+            _ => None,
+        };
+
+        Ok::<_, Error>((resolution, guess))
     })?;
 
     match resolution {
@@ -1845,8 +1868,11 @@ pub fn answer_witness(
         }
         Resolution::Poisoned => Err(Error::Poisoned),
         Resolution::NoMatch => {
+            // The name is looked for where the refusal is met, past the statement whose goal it is.
+            let guess = guess.map(|guess| guess.beside(context, &goal));
+
             Err(
-                no_witness_error(context, &goal, &provenance, origin.extent().as_ref())
+                no_witness_at_guess(context, &goal, &provenance, guess, origin.extent().as_ref())
                     .at_opt(origin.extent()),
             )
         }

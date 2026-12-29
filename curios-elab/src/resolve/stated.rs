@@ -5,17 +5,17 @@
 use {
     super::{
         KeyedBy, OpenedWitness, Probe, Reached, WitnessSignature, as_concept_app, commit_match,
-        flex_head, key_beneath, keyed, open_witness, read_witness_signature,
-        superclass_projections, withheld_at,
+        flex_head, key_beneath, keyed, may_declare, open_witness, premise_where,
+        read_witness_signature, superclass_projections, withheld_at,
     },
     crate::{
-        Context, Error, HeldFrames, ParkedChoice, literal_may_be, reduce_with, stuck_on_metavar,
-        zonk_solved_term_metas,
+        Context, Error, Guessed, HeldFrames, ParkedChoice, literal_may_be, reduce_with,
+        stuck_on_metavar, zonk_solved_term_metas,
     },
-    curios_common::Plicity,
+    curios_common::{Plicity, Symbol},
     curios_core::{
-        Apply, Build, Free, Global, HeadKey, InductType, Intrinsic, MetavarId, StructType, Subterm,
-        Term, Universes, WitnessKey, WitnessOrigin,
+        Apply, ArgumentSite, Build, Free, Global, HeadKey, InductType, Intrinsic, Metavar,
+        MetavarId, MetavarOrigin, StructType, Subterm, Term, Universes, WitnessKey, WitnessOrigin,
     },
     std::{
         collections::{BTreeMap, BTreeSet, VecDeque},
@@ -684,6 +684,209 @@ fn held_whole(
     }
 
     Ok(held)
+}
+
+/// The guess a goal was refused for ([`guess_refused`]).
+pub struct Guess {
+    /// The function's place among the concept's parameters.
+    position: usize,
+    /// The implicit argument it was taken for.
+    parameter: Symbol,
+    /// A name whose type, written beside it, would have said the function ([`Guess::beside`]).
+    bound: Option<Free>,
+    /// The concept, where a superclass over the function alone would have said it and the reader may write one.
+    concept: Option<Global>,
+}
+
+impl Guess {
+    /// This guess with the first name in scope whose type holds what else `goal` left open, where there is one a type may be written beside: the name the call's own statement binds, since what the goal leaves open was born in that call. With a type written there the call has what the goal waited for.
+    pub fn beside(self, context: &Context, goal: &Term) -> Self {
+        let left = match &**goal {
+            Subterm::StructType(StructType { params, .. }) => params
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| *at != self.position)
+                .map(|(_, param)| param.metavars())
+                .filter(|left| !left.is_empty())
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        if left.is_empty() {
+            return self;
+        }
+        let bound = context
+            .local_binders()
+            .find(|(_, type_)| {
+                let held = type_.metavars();
+                left.iter().all(|left| !left.is_disjoint(&held))
+            })
+            .map(|(name, _)| *name)
+            .filter(|name| name.nameable() && !context.bound_by_a_pattern(name));
+
+        Self { bound, ..self }
+    }
+
+    /// This guess as the report of `goal`, the goal as it is shown, tells it.
+    pub fn told(self, goal: &Term) -> Option<Box<Guessed>> {
+        let Subterm::StructType(StructType { params, .. }) = &**goal else {
+            return None;
+        };
+
+        Some(Box::new(Guessed {
+            parameter: self.parameter,
+            function: params.get(self.position)?.clone().into(),
+            bound: self.bound,
+            concept: self.concept,
+        }))
+    }
+}
+
+/// The guess that `goal`, the goal of `slot`, was refused for, asked where the goal stands: a function it names was guessed (`Solutions::is_guessed`), and a dictionary answers it at another (`answered_but_at`). `None` where no guess was made and where the goal misses for anything else, since saying the function would mend neither.
+pub fn guess_refused(
+    context: &mut Context,
+    slot: MetavarId,
+    goal: &Term,
+) -> Result<Option<Guess>, Error> {
+    let type_ = reduce_with(context, goal)?;
+    let Some((concept, _, params)) = as_concept_app(context, &type_) else {
+        return Ok(None);
+    };
+    // Read off the goal as it was written: reduced where no local stands, an argument is the solution it has, and nothing says that it was guessed.
+    let Subterm::StructType(StructType {
+        params: written, ..
+    }) = &**goal
+    else {
+        return Ok(None);
+    };
+    let guessed = written
+        .iter()
+        .enumerate()
+        .find_map(|(position, param)| match &**param {
+            Subterm::Metavar(Metavar {
+                id,
+                origin:
+                    MetavarOrigin::Implicit(ArgumentSite {
+                        parameter: Some(parameter),
+                        ..
+                    }),
+                ..
+            }) if context.is_guessed(*id) => Some((position, *parameter)),
+            _ => None,
+        });
+    let Some((position, parameter)) = guessed else {
+        return Ok(None);
+    };
+
+    let mark = context.solution_mark();
+    let answered = answered_but_at(context, &concept, &params, position);
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+    if !answered? {
+        return Ok(None);
+    }
+
+    // The goal itself stands first among its applications, its superclasses after it.
+    let node = Reached {
+        term: Term::hole(slot),
+        type_,
+        premise: 0,
+    };
+    let asked_alone = applications(context, node)?.iter().skip(1).any(|asked| {
+        as_concept_app(context, asked).is_some_and(|(_, _, own)| {
+            !own.is_empty() && own.iter().all(|own| *own == params[position])
+        })
+    });
+    let declarable = context
+        .island()
+        .copied()
+        .is_some_and(|module| may_declare(context, &module, &concept, &[]));
+
+    Ok(Some(Guess {
+        position,
+        parameter,
+        bound: None,
+        concept: (declarable && !asked_alone).then_some(concept),
+    }))
+}
+
+/// Whether a dictionary answers `concept` at `params` but for the function at `position`: a premise in scope, a superclass of one, or the witness declared at the key. What it solves is the caller's to undo.
+fn answered_but_at(
+    context: &mut Context,
+    concept: &Global,
+    params: &[Term],
+    position: usize,
+) -> Result<bool, Error> {
+    let premises = context.witness_scope().cloned().collect::<Vec<_>>();
+    let premise = premise_where(context, &premises, |context, type_| {
+        answers_but_at(context, type_, concept, params, position)
+    })?;
+    if premise.is_some() {
+        return Ok(true);
+    }
+
+    let mut heads = Vec::with_capacity(params.len());
+    for (_, param) in keyed(context, concept, params) {
+        let param = reduce_with(context, param)?;
+        let KeyedBy::Head(head) = key_beneath(context, &param)? else {
+            return Ok(false);
+        };
+        heads.push(head);
+    }
+    let Some(witness) = context.witness(concept, &WitnessKey::from(heads)) else {
+        return Ok(false);
+    };
+    let OpenedWitness { terminal, .. } = open_witness(context, &witness, None)?;
+
+    answers_but_at(context, &terminal, concept, params, position)
+}
+
+/// Whether a dictionary of `type_` is one of `concept` at each of `params` but the function at `position`, and there at another function of the same former: `(A) => Back(A, S)` for the `(S) => Back(Nat, S)` guessed.
+fn answers_but_at(
+    context: &mut Context,
+    type_: &Term,
+    concept: &Global,
+    params: &[Term],
+    position: usize,
+) -> Result<bool, Error> {
+    let type_ = reduce_with(context, type_)?;
+    let Some((stated, _, own)) = as_concept_app(context, &type_) else {
+        return Ok(false);
+    };
+    if stated != *concept {
+        return Ok(false);
+    }
+    let mut formers = Vec::with_capacity(2);
+    for function in [&own[position], &params[position]] {
+        let function = reduce_with(context, function)?;
+        let KeyedBy::Head(former) = key_beneath(context, &function)? else {
+            return Ok(false);
+        };
+        formers.push(former);
+    }
+    if formers[0] != formers[1] {
+        return Ok(false);
+    }
+
+    let beside = own
+        .iter()
+        .cloned()
+        .zip(params.iter().cloned())
+        .enumerate()
+        .filter(|(at, _)| *at != position)
+        .map(|(_, pair)| pair)
+        .collect::<Vec<_>>();
+    let mark = context.solution_mark();
+    let answers = all_convert(context, &beside).and_then(|held| {
+        Ok(matches!(held, Probe::Yes)
+            && matches!(
+                commit_match(context, &own[position], &params[position])?,
+                Probe::No
+            ))
+    });
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+
+    answers
 }
 
 /// Whether each of `pairs` converts, held together: what one solves the next is asked under. Undecided where one is and none is apart.

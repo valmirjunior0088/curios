@@ -208,6 +208,68 @@ fn a_function_no_goal_asks_about_is_guessed_at_the_last_argument() {
     );
 }
 
+/// `body` over a conversion out of a family whose value comes first, `superclass` among the members of its concept.
+fn converting(superclass: &str, body: &str) -> String {
+    families(&fill!(
+        r#"
+        concept Held(F: (Type) -> Type): pub Type { count(@A: Type, F(A)) -> Nat }
+        satisfy (@S: Type) -> Held((A: Type) => Back(A, S)) { count(@_, _b) => 1 }
+        satisfy (@S: Type) -> Held((A: Type) => Fwd(S, A)) { count(@_, _f) => 1 }
+        concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type {
+            ${superclass}
+            to(@A: Type, F(A)) -> G(A),
+        }
+        satisfy (@S: Type) -> Hom((A: Type) => Back(A, S), List) { to(@_, b) => [b.0] }
+        satisfy (@S: Type) -> Hom((A: Type) => Fwd(S, A), /std/Option) {
+            to(@_, f) => /std/Option/some(f.0),
+        }
+        def read() -> Nat => ${body}
+        print(Nat/to_str(read()))
+        "#,
+        superclass,
+        body
+    ))
+}
+
+// A function guessed for want of anything that states it is told where the guess is what refuses the goal, with the two ways to state it, and each of them is accepted.
+#[test]
+fn a_guess_that_refuses_a_goal_is_told_with_what_would_state_it() {
+    // Told alike where no local stands and where one does.
+    for body in [
+        "let r = Hom/to(back()); List/length(r);",
+        "let b = back(); let r = Hom/to(b); List/length(r);",
+    ] {
+        let report = error(&converting("", body));
+        assert!(
+            report.contains(concat!(
+                "│  `F` was taken as `(S) => Back(Nat, S)`\n",
+                "│  nothing in this statement says which argument is the value\n",
+                "│  so the last one was taken\n",
+                "│  give `r` a type to say it\n",
+                "│  or have `Hom` ask for a witness over `F` alone\n",
+            )),
+            "{body}: {report}"
+        );
+    }
+
+    let typed = converting("", "let r: List(Nat) = Hom/to(back()); List/length(r);");
+    assert_eq!(run(&typed), b"1");
+    let asked = converting("use Held(F),", "let r = Hom/to(back()); List/length(r);");
+    assert_eq!(run(&asked), b"1");
+}
+
+// Where no witness answers the goal at another function, saying the function would mend nothing, and the report tells of no guess: none stands between the two families, whether the guess is wrong, as at a `Back`, or right, as at a `Fwd`.
+#[test]
+fn a_guess_no_other_function_would_mend_is_not_told() {
+    for body in [
+        "let r = Hom/to(back()); match r | /std/Option/some(_) => 1 | /std/Option/none() => 0 end;",
+        "let r = Hom/to(fwd()); List/length(r);",
+    ] {
+        let report = error(&converting("", body));
+        assert!(!report.contains("was taken as"), "{report}");
+    }
+}
+
 // A concept over two functions states both at the types the two are given, wherever the value stands in either: neither is guessed where an argument gives the other, one the concept applies beneath a binder included, and which argument is written first decides nothing. A premise that fits the one and not what the other is given is passed over.
 #[test]
 fn a_concept_over_two_functions_states_both_at_the_types_they_are_given() {

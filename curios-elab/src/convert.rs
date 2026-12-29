@@ -3477,6 +3477,9 @@ impl Convert {
             .and_then(|asked| function_stated(context, &asked, rigid, &values, &arguments))
             .probed_refusal()?
             .unwrap_or(Stated::Apart);
+        // One function among several: the type has arguments beside the one the value is taken for.
+        let guessed =
+            matches!(stated, Stated::Nothing) && values.len() == 1 && rigid.arguments().len() > 1;
         let places = match stated {
             Stated::Places(places) => Some(places),
             // Asked for what an escape leaves undecided ([`escape_of`]), a guess among several is not made: with an argument kept, another function may solve the pair, at another of the arguments or as the argument itself, so what this one would carry out of its scope is no reason. `?M(In(n, Nat))` against `In(n, ?A)` is answered by `(X) => X`, `?A` being `Nat`, as by the `(X) => In(n, X)` guessed.
@@ -3524,6 +3527,9 @@ impl Convert {
             return Ok(false);
         }
 
+        if guessed {
+            context.mark_guessed(metavar.id);
+        }
         // At the candidate telescope's domain where the argument is the value itself (mirroring `compare_apply`'s recovered argument types), and by a lookup where the value stands inside it. An argument kept needs no equation: after substitution both sides carry it verbatim.
         let applied = flex.params().collect::<Vec<_>>();
         let binders = values.iter().map(|(_, binder)| binder).collect::<Vec<_>>();

@@ -116,7 +116,7 @@ fn two_locals_of_one_name_are_spelled_apart_wherever_a_report_shows_them() {
                 keyed: None,
                 callee: Box::new(Callee::Anonymous),
                 role: None,
-                need: Some(Need::Embedding(EmbeddingDiagnosis::new(
+                need: Some(Need::Embedding(Box::new(EmbeddingDiagnosis::new(
                     Term::free_var(&first),
                     Term::free_var(&first),
                     Some(Box::new(Term::free_var(&second))),
@@ -124,9 +124,10 @@ fn two_locals_of_one_name_are_spelled_apart_wherever_a_report_shows_them() {
                     None,
                     None,
                     true,
-                ))),
+                )))),
                 shape: None,
                 open: None,
+                guessed: None,
                 derivable: None,
             },
         ),
