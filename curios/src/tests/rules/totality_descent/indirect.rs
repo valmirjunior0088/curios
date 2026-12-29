@@ -3,6 +3,7 @@
 use {
     crate::{test_support::*, tests::rules::test_support::*},
     curios_common::fill,
+    curios_core::Totality,
 };
 
 // The control: the same call through a function no argument holds. `again` is a parameter, so `again(n)` is at most `again` and nothing relates it to `n`, and the group does not descend. A rule that read what a function answers as below what it is handed would accept this, a proof that never reaches its base. Its own control descends on the predecessor where the loop calls `again(n)`.
@@ -453,6 +454,70 @@ fn a_part_of_a_case_nothing_decides_is_below_no_more_than_every_arm_is() {
             "match (match b | true => x | false => k end) |",
         )],
     );
+}
+
+// A parameter is measured by what its type comes to, through the definition that computes it: at a count of zero `r` is a `W`, and the recursion goes down it. The edit hands `r` itself on.
+#[test]
+fn a_parameter_whose_type_a_definition_computes_is_measured_by_what_it_comes_to() {
+    control(
+        r#"
+        use /std/{Nat}
+        induct W: Type | leaf() | node(f: W) end
+        def it(n: Nat) -> Type => match n | 0 => W | _ + 1 => {W, W} end;
+
+        def go(n: Nat, r: it(n)) -> Nat =>
+            match n
+            | 0 => match r | leaf() => 0 | node(f) => go(0, f) + 1 end
+            | _ + 1 => 0
+            end;
+
+        /std/print(Nat/to_str(go(0, W/node(W/leaf()))))
+        "#,
+        b"1",
+    )
+    .loops("/go", &[("go(0, f)", "go(0, r)")]);
+}
+
+// The same where the type is computed over a value the body matches, at a count that no case solves: in the arm `v` is `zero()`, so `x` is a `W`, and the recursion goes down it. What the arm knows of `v` and what the type comes to are both needed.
+#[test]
+fn a_parameter_whose_type_is_computed_over_a_matched_value_is_measured_in_its_arm() {
+    control(
+        r#"
+        use /std/{Nat}
+        induct W: Type | leaf() | node(f: W) end
+        induct Ix: (Nat) -> Type | zero(): (0) | succ(k: Nat): (k + 1) end
+        def at(i: Nat, v: Ix(i)) -> Type => match v | zero() => W | succ(_) => Nat end;
+
+        def go(j: Nat, v: Ix(j + j), x: at(j + j, v)) -> Nat =>
+            match v
+            | zero() => match x | leaf() => 0 | node(f) => go(0, Ix/zero(), f) + 1 end
+            | succ(_) => 0
+            end;
+
+        /std/print(Nat/to_str(go(0, Ix/zero(), W/node(W/leaf()))))
+        "#,
+        b"1",
+    )
+    .loops("/go", &[("go(0, Ix/zero(), f)", "go(0, Ix/zero(), x)")]);
+}
+
+// A datum keeps its size at whatever type it is handed: `x : A` is a `D` where `A` is, and `f`, below it, is handed on at `(False) -> D`, so the recursion ends and concludes that no equation makes the two one. A datum is no part of itself, so that proves nothing false. At a proposition it would refute propositional extensionality, and `x`, whose type names none, has no size.
+#[test]
+fn a_datum_keeps_its_size_at_the_type_it_is_handed_at_and_a_proof_has_none() {
+    for (sort, expected) in [("Type", Totality::Total), ("Prop", Totality::Unfounded)] {
+        let source = fill!(
+            r#"
+            use /std/{Eq}
+            use /std/Bool/{False}
+            induct D: ${sort} | mk(f: (False) -> D) end
+            def con(A: ${sort}, x: A, e: Eq()(A, D), u: Eq()((False) -> D, D), none: False) -> False =>
+                match e | refl() => match x | mk(f) => con((False) -> D, f, u, u, none) end end;
+            /std/print("ok")
+            "#,
+            sort
+        );
+        assert_eq!(recorded(&source, "/con"), [expected; 2], "{sort}");
+    }
 }
 
 // What a loop hands on is not run to learn its size, so a count the program writes costs the reading nothing. A ball that falls ten steps a turn and one that falls a thousand cost each checker the same, whether its state goes on whole, a part of it is set beside the rest or the steps are taken through a definition and a parameter that stand for the recursion, and so does a list a recursion of the library makes ten long or a thousand. Run, the state is worked out a step at a time, on a ball nothing is known of, and a longer count spends the budget.

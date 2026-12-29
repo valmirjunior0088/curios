@@ -845,13 +845,18 @@ pub fn unfold_spelling(
 
 /// `term` in weak-head normal form, as an argument is read for its size: [`weak_head`]'s loop over what `host` answers, but that no recursion is opened. A call of one stands as it is written wherever the loop meets it, at the head, as a scrutinee, under a field or as an operand a fold asks for, as one not shown to end stands everywhere. No equation in force answers either, what an arm says of a size being the reader's to know. The instance a construction states is `host`'s to read, recursions open: the certifier's door withholds the equations from it too, and the elaborator grades where none names what it reads.
 ///
+/// A call kept under its name is read as the stuck `match` it comes to ([`unfold_kept_call`]), as each checker's own door hands one over: what a definition chooses is read as the `match` written in its place.
+///
 /// A closed term goes to the closed machine, as it does at each checker's own door, so a fold over a long list written out costs it no native level an element. The machine asks the same host what a name is, and so opens no recursion either.
 pub fn reduce_folded(
     host: &mut (impl WeakHeadHost + ClosedHost),
     reducts: &mut Reducts,
     term: Term,
 ) -> Result<Term, ReduceError> {
-    Folded { host, reducts }.whnf(term)
+    let mut folded = Folded { host, reducts };
+    let reduced = folded.whnf(term)?;
+
+    unfold_kept_call(&mut folded, reduced)
 }
 
 /// What a reader of sizes has reduced so far ([`reduce_folded`]). It is no table of its checker's, since a term's reduct there may be another, and is good for as long as what the terms' locals stand for is.

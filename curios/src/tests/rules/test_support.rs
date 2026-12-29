@@ -150,7 +150,7 @@ fn examined(budget: u64, source: &str) -> Refusals {
 /// The verdict each checker records of the definition `at` of `source`: the elaborator's, then the certifier's.
 ///
 /// The certifier records an item it refused as one whose recursion does not descend, whatever it refused it for, so a program it refuses shows nothing and fails here.
-fn recorded(source: &str, at: &str) -> [Totality; 2] {
+pub fn recorded(source: &str, at: &str) -> [Totality; 2] {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     let judging = Judging::default();
     let Typechecked {
