@@ -166,7 +166,7 @@ const ROWS: &[Row] = &[
         "c: Nat, p: Holds(0x2400 <= c && c < 0x2440)",
         "Holds(0x20 <= c && (c < 0x7F || 0x9F < c))",
     ),
-    // A side that is a match saying `||` or `Bool/not`, read as the operator and proved of the match: a disjunction inside one of its own kind, on either side of the operator, and a negation first and last.
+    // A side written out as a match: a disjunction, which `||` is, inside one of its own kind, on either side of the operator, and the negation `Bool/not` unfolds to, first and last.
     claim(
         "x: Nat, p: Holds(1 <= x)",
         "Holds(match x == 1 | true => true | false => match x == 2 | true => true | false => 3 <= x end end)",
@@ -574,7 +574,7 @@ const ROWS: &[Row] = &[
         "m: Nat, n: Nat, i: Int, p: Holds(m < n), q: Holds(i <= Int/of_nat(m))",
         "Holds(i < Int/of_nat(n))",
     ),
-    // A match that says one of `Bool`'s operators, read as the operator: a conjunction, a disjunction and a negation, as the goal, as a hypothesis and as a guard, in both of a negation's arms; one a function opens to; a conjunct of one at `Str`; and a disjunction whose first side the scope refutes, read as its arm.
+    // A conjunction and a disjunction written out as the match each is, and a negation as the one `Bool/not` unfolds to, as the goal, as a hypothesis and as a guard, in both of a negation's arms; one a function opens to; a conjunct of one at `Str`; and a disjunction whose first side the scope refutes, read as its arm.
     claim(
         "i: Nat, n: Nat, m: Nat, p: Holds(i < n), q: Holds(n < m)",
         "Holds(match i < n | true => n < m | false => false end)",
@@ -3033,7 +3033,7 @@ fn a_recursion_over_a_number_written_out_is_read_at_each_step() {
     }
 }
 
-/// A recursion over a number written out that is too long for the first reading is read again on more, as a guard is, where nothing proves the bound without it: held by a local, and as a guard.
+/// A recursion over a number written out that is too long for the first reading is read again on more, as a guard is, where nothing proves the bound without it: held by a local, and as a guard. Under a budget of what the first reading may spend, each is refused.
 #[test]
 fn a_recursion_too_long_for_the_first_reading_is_read_on_more() {
     for asked in [
@@ -3041,14 +3041,18 @@ fn a_recursion_too_long_for_the_first_reading_is_read_on_more() {
         "def guarded(p: (Nat) -> Bool) -> Nat =>
             match Nat/all_below(3000, p) | true => let one: Holds(p(1)) = prove(); 1 | false => 0 end;",
     ] {
-        typecheck(&fill!(
+        let program = fill!(
             r#"${HEADER}
             ${asked}
             Io/pure(())"#,
             HEADER,
             asked,
-        ))
-        .unwrap_or_else(|report| panic!("{asked}: {report}"));
+        );
+
+        typecheck(&program).unwrap_or_else(|report| panic!("{asked}: {report}"));
+        let first = typecheck_within(100_000, &program)
+            .expect_err("a budget no larger than the first reading's allowance");
+        assert!(first.contains("not discharged"), "{asked}: {first}");
     }
 }
 
@@ -3238,6 +3242,30 @@ fn a_recursion_that_fails_says_so_of_each_step_a_guard_decides() {
     }
 }
 
+/// A call too long to read is named once by the refusal of a conjunct, however many conjunctions the conjunct is nested in: what asking for it again leaves is told to none of the searches around it, each of which would be made again for it.
+#[test]
+fn a_recursion_too_long_to_read_is_named_once_by_a_conjuncts_refusal() {
+    let report = typecheck_within(
+        2_000_000,
+        &fill!(
+            r#"${HEADER}
+            def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                match n | 0 => true | k + 1 => p(k) && all(k, p) end;
+            def far(p: (Nat) -> Bool, x: Nat, held: Holds(all(100000, p)), low: Holds(x <= 2)) -> Holds(x <= 5 && x <= 4 && x <= 3 && x <= 1) =>
+                prove();
+            Io/pure(())"#,
+            HEADER,
+        ),
+    )
+    .expect_err("nothing says that it is at most one");
+
+    assert_eq!(
+        report.matches("the call: `all(100000, p)`").count(),
+        1,
+        "{report}"
+    );
+}
+
 /// A recursion that takes an arm at every step and gets no smaller as it is written is read past none, whichever way its step joins: one that hands on a flag as it was given it, whether what it stops at is an `||` or an `&&`. Nor is one over a number written out whose steps are more than a guard may pay for the first time it is read. What the facts beside it prove is proved as it is without it. Each of the first is one that is opened: at `true` it states `p(n)`, and where a guard takes it to a step, what that step says.
 #[test]
 fn a_recursion_that_takes_an_arm_at_every_step_is_read_past_none() {
@@ -3310,9 +3338,34 @@ fn a_recursion_that_takes_an_arm_at_every_step_is_read_past_none() {
         typecheck_within(2_000_000, &through_a_field)
             .unwrap_or_else(|report| panic!("through a field, in place, {in_place}: {report}"));
     }
+
+    let stepped = |declared: &str, call: &str| {
+        fill!(
+            r#"${HEADER}
+            ${declared}
+            def one(n: Nat, p: (Nat) -> Bool, held: Holds(${call}), next: (Holds(p(n - 1))) -> Nat) -> Nat =>
+                match n == 0 | true => 0 | false => next(prove()) end;
+            Io/pure(())"#,
+            HEADER,
+            declared,
+            call,
+        )
+    };
+    for (declared, call) in [
+        (
+            "def upto(strict: Bool, n: Nat, p: (Nat) -> Bool) -> Bool => match strict | true => p(n) | false => n == 0 || p(n - 1) && upto(strict, n - 1, p) end;",
+            "upto(false, n, p)",
+        ),
+        (
+            "def upto(n: Nat, p: (Nat) -> Bool) -> Bool => n == 0 || p(n - 1) && upto(n - 1, p);",
+            "upto(n, p)",
+        ),
+    ] {
+        typecheck(&stepped(declared, call)).unwrap_or_else(|report| panic!("{call}: {report}"));
+    }
 }
 
-/// The search for a bound of many conjuncts, each half of which is a bound of its own, asks for stack as it goes. It ends proved or on the budget. They are written out: a recursion that comes to as many is left as its call.
+/// The search for a bound of many conjuncts, each half of which is a bound of its own, asks for stack as it goes. It ends proved or on the budget. They are written out, since a recursion's call is read on an allowance and may be left as the call it is.
 #[test]
 fn a_bound_of_many_conjuncts_overruns_no_stack() {
     let ended = typecheck_within(
@@ -3330,18 +3383,23 @@ fn a_bound_of_many_conjuncts_overruns_no_stack() {
     }
 }
 
-/// A fact is read whatever number of conjuncts it comes to, each within the last: the walk asks for stack as it goes. At this many it overran the segment a stage starts on.
+/// A fact of many conjuncts written out is read to its last, each within the one before: the walk asks for stack as it goes.
 #[test]
 fn a_fact_of_many_conjuncts_overruns_no_stack() {
-    typecheck(&fill!(
-        r#"${HEADER}
-        def all(n: Nat, b: Bool) -> Bool => match n | 0 => true | k + 1 => b && all(k, b) end;
-        def far(b: Bool, x: Nat, held: Holds(all(25000, b)), low: Holds(x <= 2)) -> Holds(x <= 3) =>
-            prove();
-        Io/pure(())"#,
-        HEADER,
-    ))
-    .unwrap_or_else(|report| panic!("{report}"));
+    let program = |asked: &str| {
+        fill!(
+            r#"${HEADER}
+            def far(b: Bool, x: Nat, held: Holds(${all} && x <= 2)) -> Holds(${asked}) => prove();
+            Io/pure(())"#,
+            HEADER,
+            all = vec!["b"; 500].join(" && "),
+            asked,
+        )
+    };
+
+    typecheck(&program("x <= 3")).unwrap_or_else(|report| panic!("{report}"));
+    let refused = error(&program("x <= 1"));
+    assert!(refused.contains("undischarged bound"), "{refused}");
 }
 
 /// A function with no answer at a value states its domain, and a call outside it is refused where it is written: zero has no logarithm, so `Nat/log2(0)` names the bound nothing discharged, where `Nat/bit_length`, total with nothing chosen, is taken at zero.
@@ -5072,12 +5130,12 @@ fn a_bound_over_a_function_not_shown_to_end_is_proved_through_it() {
     }
 }
 
-/// A bound is asked first with the facts that bear on it, so the checks of a record's other fields take nothing from its allowance: six bounds, each of one field, are proved under a budget that asking each with every field's checks would run out of. One that does not follow is refused, asked with every fact in the end.
+/// A bound is asked first with the facts that bear on it, so the checks of a record's other fields take nothing from its allowance: six bounds, each of one field, are proved under a budget that asking each with every field's checks runs out of, as it does where each bound names them all. One that does not follow is refused, asked with every fact in the end.
 #[test]
 fn a_bound_is_asked_first_with_the_facts_that_bear_on_it() {
-    let program = |last: &str| {
+    let program = |within: &str, last: &str| {
         let bounds = (0..5)
-            .map(|field| format!("told(x{field} < 5) + "))
+            .map(|field| format!("told(x{field} < {within}) + "))
             .collect::<String>()
             + last;
         let body = (0..6).rev().fold(bounds, |body, field| {
@@ -5098,8 +5156,16 @@ fn a_bound_is_asked_first_with_the_facts_that_bear_on_it() {
         )
     };
 
-    assert_eq!(typecheck_within(400_000, &program("told(x5 < 5)")), Ok(()));
-    let refusal = error(&program("told(x5 < 4)"));
+    assert_eq!(
+        typecheck_within(100_000, &program("5", "told(x5 < 5)")),
+        Ok(())
+    );
+    let every = "5 + (x0 + x1 + x2 + x3 + x4 + x5)";
+    let last = format!("told(x5 < {every})");
+    assert_eq!(typecheck(&program(every, &last)), Ok(()));
+    typecheck_within(100_000, &program(every, &last))
+        .expect_err("each bound names every field, so every check bears on it");
+    let refusal = error(&program("5", "told(x5 < 4)"));
     assert!(refusal.contains("undischarged bound"), "{refusal}");
 }
 
@@ -6552,7 +6618,7 @@ fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
     );
 }
 
-/// What stands after `&&` or `||` is proved from the scope ahead of the condition before it, so that it states something by itself where the scope says what it needs: a bound that joins the two is proved a half at a time, and a fact that does is read as its halves. A half that does not hold is refused, and so is a bound where the scope says too little.
+/// What stands after `&&` or `||` is proved from the scope ahead of the condition before it, so that it states something by itself where the scope says what it needs: a bound that joins the two is proved a half at a time, and a fact that does is read as its halves, each a fact the search multiplies by another. A half that does not hold is refused, and so is a bound where the scope says too little.
 #[test]
 fn a_condition_rests_on_its_scope_ahead_of_the_condition_before_it() {
     let program = |binders: &str, asked: &str| {
@@ -6575,6 +6641,9 @@ fn a_condition_rests_on_its_scope_ahead_of_the_condition_before_it() {
         inside
     );
     let quotient = fill!("${divided}, h: Holds(d == 0 || 10 / d <= 3)", divided);
+    // Of two facts a product is asked, which it is not where a bound is asked again, its facts told a condition at a time.
+    let weighed = fill!("${read}, j: Nat, k: Holds(j <= 5)", read);
+    let unweighed = "xs: List(Nat), i: Nat, h: Holds(i < List/length(xs) && List/get(xs, i) <= 3), j: Nat, k: Holds(j <= 5)";
 
     for (binders, asked) in [
         (
@@ -6588,6 +6657,7 @@ fn a_condition_rests_on_its_scope_ahead_of_the_condition_before_it() {
         ),
         (read.as_str(), "List/get(xs, i) <= 4"),
         (quotient.as_str(), "10 / d <= 3"),
+        (weighed.as_str(), "List/get(xs, i) * j <= 15"),
     ] {
         typecheck(&program(binders, asked))
             .unwrap_or_else(|refusal| panic!("`{asked}` from `{binders}`: {refusal}"));
@@ -6611,6 +6681,7 @@ fn a_condition_rests_on_its_scope_ahead_of_the_condition_before_it() {
         ),
         (read.as_str(), "List/get(xs, i) <= 2", "undischarged bound"),
         (quotient.as_str(), "10 / d <= 2", "undischarged bound"),
+        (unweighed, "List/get(xs, i) * j <= 15", "undischarged bound"),
     ] {
         let refused = error(&program(binders, asked));
         assert!(
@@ -6718,14 +6789,128 @@ fn a_condition_that_rests_on_another_is_told_past_an_arm() {
     }
 }
 
-/// A recursion that takes an arm at every step is told no condition of, and takes nothing from what the facts after it are told: one over a number of more steps than a guard may pay for, and one that hands on what chose its arm as it was given it, whichever way its step joins.
+/// A fact several conditions of which nothing reads is told once, by what it states whole, and one a single condition of which is left by that condition.
+#[test]
+fn a_fact_of_many_conditions_nothing_reads_is_told_once() {
+    for (held, told) in [
+        ("all(30, p)", "Holds(all(30, p))"),
+        ("p(x) && x <= 4", "Holds(p(x))"),
+    ] {
+        let report = typecheck(&fill!(
+            r#"${HEADER}
+            def all(n: Nat, p: (Nat) -> Bool) -> Bool =>
+                match n | 0 => true | k + 1 => p(k) && all(k, p) end;
+            def far(p: (Nat) -> Bool, x: Nat, held: Holds(${held})) -> Holds(x <= 1) => prove();
+            Io/pure(())"#,
+            HEADER,
+            held,
+        ))
+        .expect_err("nothing says that it is at most one");
+
+        assert_eq!(report.matches("not read:").count(), 1, "{held}: {report}");
+        assert!(
+            report.contains(&fill!("not read: a hypothesis, `held`: `${told}`", told)),
+            "{held}: {report}"
+        );
+    }
+}
+
+/// A condition is told of a later step as of the first, from what is left of the fact there, and so is one asked under it: each proves what it states, and a number the check does not come to is held to nothing.
+#[test]
+fn a_condition_that_rests_on_another_is_told_at_a_later_step() {
+    let program = |asked: &str| {
+        fill!(
+            r#"${HEADER}
+            def marks(is: List(Nat), xs: List(Nat)) -> Bool =>
+                match is
+                | [] => true
+                | [i, ..rest] => i < List/length(xs) && List/get(xs, i) == 0 && marks(rest, xs)
+                end;
+            def third(i: Nat, j: Nat, k: Nat, l: Nat, rest: List(Nat), xs: List(Nat), held: Holds(marks([i, j, k, ..rest], xs))${asked} =>
+                prove();
+            Io/pure(())"#,
+            HEADER,
+            asked,
+        )
+    };
+
+    for asked in [
+        ") -> Holds(i < List/length(xs))",
+        ") -> Holds(k < List/length(xs))",
+        ", at: Holds(k < List/length(xs))) -> Holds(List/get(xs, k) <= 1)",
+    ] {
+        typecheck(&program(asked)).unwrap_or_else(|report| panic!("{asked}: {report}"));
+    }
+    let report = typecheck(&program(") -> Holds(l < List/length(xs))"))
+        .expect_err("the check comes to no such number");
+    assert!(
+        report.contains("nothing discharged `Holds(l < List/length(xs))`"),
+        "{report}"
+    );
+}
+
+/// What is left of a check is given to the step after it: a walk over the list it was made of reads each element and hands on the check of the rest, by the last condition where the rest is a variable, and by a rest of the fact where it is written out. The check of another list is held to nothing, nor is one of elements it does not hold in their order.
+#[test]
+fn what_is_left_of_a_check_is_handed_on() {
+    let program = |asked: &str| {
+        fill!(
+            r#"${HEADER}
+            def marks(is: List(Nat), xs: List(Nat)) -> Bool =>
+                match is
+                | [] => true
+                | [i, ..rest] => i < List/length(xs) && List/get(xs, i) == 0 && marks(rest, xs)
+                end;
+            ${asked}
+            Io/pure(())"#,
+            HEADER,
+            asked,
+        )
+    };
+    let walk = |list: &str| {
+        fill!(
+            r#"def sum(is: List(Nat), xs: List(Nat), ys: List(Nat), held: Holds(marks(is, xs))) -> Nat =>
+                match is
+                | [] => 0
+                | [i, ..rest] => List/get(xs, i) + sum(rest, ${list}, ys, prove())
+                end;"#,
+            list
+        )
+    };
+    let left = |of: &str| {
+        fill!(
+            "def left(i: Nat, j: Nat, rest: List(Nat), xs: List(Nat), held: Holds(marks([i, j, ..rest], xs))) -> Holds(marks(${of}, xs)) => prove();",
+            of
+        )
+    };
+
+    for asked in [walk("xs"), left("[j, ..rest]"), left("rest")] {
+        typecheck(&program(&asked)).unwrap_or_else(|report| panic!("{asked}: {report}"));
+    }
+    for (asked, bound) in [
+        (walk("ys"), "Holds(marks(rest, ys))"),
+        (left("[j, i, ..rest]"), "Holds(marks([j, i, ..rest], xs))"),
+    ] {
+        let report = typecheck(&program(&asked)).expect_err("the fact states no such check");
+        assert!(
+            report.contains(&fill!("nothing discharged `${bound}`", bound)),
+            "{asked}: {report}"
+        );
+    }
+}
+
+/// A recursion that takes an arm at every step is told no condition of, and takes nothing from what the facts after it are told: one over a number of more steps than a guard may pay for, and one that hands on what chose its arm as it was given it, whichever way its step joins, one whose second condition rests on its first among them. What its first step would say is refused.
 #[test]
 fn a_recursion_that_takes_an_arm_at_every_step_is_told_no_condition_of() {
+    // Its second condition rests on its first, so it is one a condition would be told of.
+    const FAR: &str = "def far(mode: Option(Nat), n: Nat) -> Bool => match mode | none() => true | some(_) => 0 < n && 10 / n > 1 && far(mode, n - 1) end;";
+
     for (in_place, endless) in [
         (true, "all(100000, p)"),
         (false, "all(100000, p)"),
         (true, "down(Option/some(0), n, p)"),
         (false, "down(Option/some(0), n, p)"),
+        (true, "far(Option/some(0), n)"),
+        (false, "far(Option/some(0), n)"),
     ] {
         let program = fill!(
             r#"${HEADER}
@@ -6737,6 +6922,7 @@ fn a_recursion_that_takes_an_arm_at_every_step_is_told_no_condition_of() {
                 | none() => p(n)
                 | some(_) => match 0 < n | true => ${down} | false => false end
                 end;
+            ${FAR}
             def marks(is: List(Nat), xs: List(Nat)) -> Bool =>
                 match is
                 | [] => true
@@ -6751,6 +6937,7 @@ fn a_recursion_that_takes_an_arm_at_every_step_is_told_no_condition_of() {
             Io/pure(())"#,
             HEADER,
             BOTH,
+            FAR,
             all = step(in_place, "p(k)", "all(k, p)"),
             down = step(in_place, "p(n)", "down(mode, n - 1, p)"),
             endless,
@@ -6759,6 +6946,19 @@ fn a_recursion_that_takes_an_arm_at_every_step_is_told_no_condition_of() {
         typecheck_within(2_000_000, &program)
             .unwrap_or_else(|report| panic!("in place, {in_place}: {endless}: {report}"));
     }
+
+    let refused = error(&fill!(
+        r#"${HEADER}
+        ${FAR}
+        def first(n: Nat, endless: Holds(far(Option/some(0), n))) -> Holds(0 < n) => prove();
+        Io/pure(())"#,
+        HEADER,
+        FAR,
+    ));
+    assert!(
+        refused.contains("nothing discharged `Holds(0 < n)`"),
+        "{refused}"
+    );
 }
 
 /// A proof given in the arm of a condition once its call says what it is of holds in that arm alone: the `n != 0` that `first(v)` asks for, given where `v` says its `n`, and the `ok(i)` of a `prove()`. A signature that states such a condition is proved what it asks beside it from the whole condition, and is refused where nothing says it.

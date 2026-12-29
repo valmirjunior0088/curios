@@ -29,8 +29,10 @@ use {
 pub struct Refusal {
     /// The facts it considered, each spelled as the comparison it states, beside where it came from. That a natural is at least zero, and what an operation defines, are left out: they hold of every program, and naming them buries the facts a reader can act on.
     considered: Vec<(Origin, Reported)>,
-    /// The propositions in scope it could not read that may bear on the bound: each stating a decision the view does not open, and each it does not read at all that mentions a local the bound does.
+    /// The propositions in scope it could not read that may bear on the bound: each stating a decision the view does not open, and each it does not read at all that mentions a local the bound does. One several conditions of which it could not read is here once ([`Facts::unread`]).
     unread: Vec<(Origin, Reported)>,
+    /// Whether the facts in scope were read for it: those of a bound that is no comparison are not, and nothing is then said of which could be.
+    scope_read: bool,
     /// The guards in scope that were not computed on as much as the search may spend on one ([`Guards`](super::Guards)): one may prove the bound, so the refusal is the budget's.
     uncomputed: Option<Box<Uncomputed>>,
     /// The recursions' calls the search read nothing of, each beside the refusal that asking whether it may be read ended in, on as much, where asking on more may answer ([`Guards::leave_calls`](super::Guards::leave_calls)): what one states may prove the bound.
@@ -270,12 +272,14 @@ impl Refusal {
         &self.unread
     }
 
-    /// The hypotheses among them, each by the variable it is: one something of which was not read.
-    pub fn unread_hypotheses(&self) -> HashSet<Free> {
-        self.unread
-            .iter()
-            .filter_map(|(from, _)| hypothesis(from))
-            .collect()
+    /// The hypotheses among them, each by the variable it is: one something of which was not read. `None` where the search read no fact at all, so that which it cannot read was not found out.
+    pub fn unread_hypotheses(&self) -> Option<HashSet<Free>> {
+        self.scope_read.then(|| {
+            self.unread
+                .iter()
+                .filter_map(|(from, _)| hypothesis(from))
+                .collect()
+        })
     }
 
     /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read: each was told whole by its conditions, which are hypotheses of their own.
@@ -919,12 +923,13 @@ impl Refusal {
             .collect();
 
         Refusal {
+            scope_read: true,
             considered: considered(facts),
             unread: facts
                 .unread()
-                .iter()
+                .into_iter()
                 .filter(|(from, _)| from.is_reported())
-                .map(|(from, statement)| (from.clone(), statement.clone().into()))
+                .map(|(from, statement)| (from, statement.into()))
                 .collect(),
             conclusion,
             absurd,

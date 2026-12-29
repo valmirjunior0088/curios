@@ -20,7 +20,7 @@
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A term equal to itself, `Holds(a == a)`, by the one `==` its own comes to, as `a.one == a.one` is where the type holds one field, where nothing above proves it ([`by_its_part`]), and then by a law of the recursion being elaborated ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give, or a part's law, is taken ahead of it.
 //! - An equation whose two sides convert with nothing solved, at any type, by `Eq/refl()`, where nothing above proves it ([`asked_last`]). One whose sides are one as written never comes here: it is the fill's.
-//! - Any of these that no fact read as its arm holds it proves, from the facts of the arms as hypotheses, the proof a function of them applied where the bound stands ([`from_hypotheses`]).
+//! - Any of these that no fact read as its arm holds it proves, from the facts of the arms as hypotheses, and from the conditions of a fact, an arm's or one the scope holds, that the search could not read apart, the proof a function of them applied where the bound stands ([`from_hypotheses`]).
 //! - A match on a truth value that is one of the operators once its arms are computed, `a == yes(0)` where `yes(0)` is `true`, as that operator, where nothing above proves it ([`by_its_arms`]).
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
@@ -383,7 +383,11 @@ fn asked_again(
         && !(refusal.conjunct().is_some() && refusal.again().is_some())
         && !context.entailing()
     {
-        if let Some(proof) = from_hypotheses(context, bound, refusal)? {
+        // On a reading of its own, as what follows is: a call it leaves is one the refusal names already, and told to the search this bound is a conjunct of would have that one made again for it, and so each around that.
+        let (asked, _) = context.reading_calls(context.first_allowance(), |context| {
+            from_hypotheses(context, bound, refusal)
+        });
+        if let Some(proof) = asked? {
             return Ok(Entailed::Proved(proof));
         }
     }
@@ -392,7 +396,10 @@ fn asked_again(
         && !context.entailing()
         && !context.asking_again()
     {
-        match by_its_arms(context, bound)? {
+        let (computed, _) = context.reading_calls(context.first_allowance(), |context| {
+            by_its_arms(context, bound)
+        });
+        match computed? {
             Some(Entailed::Proved(proof)) => return Ok(Entailed::Proved(proof)),
             // The bound may follow all the same, so its refusal says so.
             Some(Entailed::Refused(computed)) => {

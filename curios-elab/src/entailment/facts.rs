@@ -24,7 +24,7 @@
 //!
 //! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which is how Core spells a strict order at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
-//! **What is not read is recorded.** A proposition stating a decision the view does not read — an opaque `Bool` function, a disjunction one side of which is one — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
+//! **What is not read is recorded.** A proposition stating a decision the view does not read — an opaque `Bool` function, a disjunction one side of which is one, a conjunction one half of which says nothing without the other — is kept for the report, which names a fact by the one condition of it that was left, and once, by what it states whole, where more were ([`Facts::unread`]), and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
 
 use {
     super::{
@@ -223,6 +223,8 @@ pub struct Facts {
     /// What both cases of a split state, by a law of the order's or a lemma of the operation's module: asked only where the facts alone leave an assignment and before any case is opened (`plan`), so a bound the facts prove is proved as it was, and one that turns on no case opens none.
     common: Vec<Fact>,
     unread: Vec<(Origin, Term)>,
+    /// What each fact read states whole, beside where it came from ([`Facts::unread`]).
+    whole: Vec<(Origin, Term)>,
     /// What the scope states that the reader passed over: no decision, no empty proposition and no equation at a carrier. Kept whatever its sort, which is asked only of a refusal's ([`Facts::passed`]), so a proof pays nothing for it.
     passed: Vec<(Origin, Term)>,
     /// What the scope states that is read once the facts and their products have settled nothing ([`disequalities`]).
@@ -303,8 +305,19 @@ impl Facts {
         &self.common
     }
 
-    pub fn unread(&self) -> &[(Origin, Term)] {
-        &self.unread
+    /// What the scope states that nothing read, beside where it came from. A fact is told by the condition of it that was left, and by what it states whole, once, where more than one was: a list checked by a function nothing is known of leaves one for each element.
+    pub fn unread(&self) -> Vec<(Origin, Term)> {
+        let mut unread: Vec<(Origin, Term)> = Vec::new();
+        for (from, stated) in &self.unread {
+            let known = unread.iter_mut().find(|(known, _)| known == from);
+            let whole = self.whole.iter().find(|(known, _)| known == from);
+            match (known, whole) {
+                (Some((_, named)), Some((_, whole))) => *named = whole.clone(),
+                _ => unread.push((from.clone(), stated.clone())),
+            }
+        }
+
+        unread
     }
 
     /// The statements the reader passed over, each beside where it came from: a proposition among them is one the view could not read at all, and the others are no proposition.
@@ -681,6 +694,7 @@ impl<'a> Reader<'a> {
                 splits: Vec::new(),
                 common: Vec::new(),
                 unread: Vec::new(),
+                whole: Vec::new(),
                 passed: Vec::new(),
                 kept: Vec::new(),
                 one_of: Vec::new(),
@@ -813,6 +827,7 @@ impl<'a> Reader<'a> {
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
+        self.read.whole.push((origin.clone(), type_.clone()));
         if let Some(decision) = held(context, type_)? {
             return self.decision(context, &decision, type_, proof, origin);
         }
@@ -1251,6 +1266,7 @@ impl<'a> Reader<'a> {
                 reduct: spelled.clone().into(),
             },
         };
+        self.read.whole.push((origin.clone(), original.clone()));
         let conjunction = halves(context, &written, reached, &spelled)?;
         // What fails here: the guard in its false arm, and in its true one what it negates.
         let failing = match (case, negation_of(&spelled)) {
@@ -2676,6 +2692,7 @@ fn read_late(
     facts.facts.extend(read.facts);
     facts.common.extend(read.common);
     facts.unread.extend(read.unread);
+    facts.whole.extend(read.whole);
     facts.spelled.extend(read.spelled);
     Ok(())
 }
@@ -3400,7 +3417,7 @@ fn stands_apart(
 /// Whether the arm `decision` stands outside its match: an arm is elaborated knowing the case it is of, and one that needs it, as `match i < n | true => List/get(xs, i) == x | false => false end` does, states nothing outside it.
 ///
 /// **It is asked with what each of its metavariables came to in its place.** A metavariable is asked its type alone, solved or not, and one a bound waited on was solved in the arm: the `n != 0` that `first(v)` needs, given once `v` says its `n`, is `refl` there, which proves it under that case and nowhere else.
-fn stands(context: &mut Context, decision: &Term) -> Result<bool, Error> {
+pub fn stands(context: &mut Context, decision: &Term) -> Result<bool, Error> {
     let decision = zonk_solved_term_metas(context, decision);
     let holding = case_of(context, embed(&decision), true);
 
@@ -3893,6 +3910,45 @@ fn by_one_arm(context: &mut Context, matched: &Term, holds: bool) -> Result<Opti
         taken,
         arm: value.is_none().then(|| arm.clone()),
     }))
+}
+
+/// Whether a part of `decision`, which came out as `holds`, joins a condition to one that is asked under it, so that the search reads nothing of the part: what a condition is told by itself for.
+///
+/// **A decision the search reads apart is asked a half at a time**, as it reads it ([`each_stands`]), and one that joins nothing says no more told again than it did there, read or not. Of `p(2) && (p(1) && p(0))` the search read three statements about a function nothing is known of, and each told as a fact of its own would be a proof to write that states what was read.
+pub fn leans(context: &mut Context, decision: &Term, holds: bool) -> Result<bool, Error> {
+    let mut open = vec![(decision.clone(), holds, None)];
+    while let Some((decision, holds, known)) = open.pop() {
+        let joins: fn(&Term) -> Option<[&Term; 2]> = match holds {
+            true => conjoins,
+            false => disjoins,
+        };
+        let halves = match (known, holds) {
+            (Some(halves), _) => Some(halves),
+            (None, true) => conjunction(context, &decision)?,
+            (None, false) => {
+                let reduced = read_as(context, &decision, false)?;
+
+                disjoined_in(context, &decision, &reduced)?
+            }
+        };
+        if let Some(halves) = halves {
+            let further = halves.further(joins);
+            open.push((halves.first, holds, None));
+            open.push((halves.second, holds, further));
+            continue;
+        }
+        match one_arm(context, &decision, holds)? {
+            Some(OneArm { arm: Some(_), .. }) => return Ok(true),
+            Some(OneArm {
+                condition,
+                taken,
+                arm: None,
+            }) => open.push((condition, taken, None)),
+            None => {}
+        }
+    }
+
+    Ok(false)
 }
 
 /// The match on a truth value the heads of `decision` open it to, or `None` where opening stops first.

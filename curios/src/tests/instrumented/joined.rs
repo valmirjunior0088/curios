@@ -10,17 +10,29 @@ use {
 
 /// How many applications a check elaborates of a program that declares `counted`, which `prove()` proves.
 fn elaborated(counted: &str) -> usize {
+    let (applications, proved) = asked("", counted);
+    assert!(proved, "the bound is proved");
+
+    applications
+}
+
+/// How many applications a check elaborates of a program that declares `declared` and `counted`, which `prove()` is asked for, and whether it is proved.
+fn asked(declared: &str, counted: &str) -> (usize, bool) {
     let entrypoint = fill!(
-        r#"use /std/{Bool, Io, Nat, prove}
+        r#"use /std/{Bool, Io, List, Nat, prove}
 use /std/Bool/{Holds}
 
 def all(n: Nat, b: Bool) -> Bool =>
     match n | 0 => true | k + 1 => b && all(k, b) end;
+def each(n: Nat, p: (Nat) -> Bool) -> Bool =>
+    match n | 0 => true | k + 1 => p(k) && each(k, p) end;
 
+${declared}
 def _counted${counted} => prove();
 
 Io/pure(())
 "#,
+        declared,
         counted
     )
     .parse::<Entrypoint>()
@@ -32,9 +44,11 @@ Io/pure(())
     let checked = trace(capture.clone(), Recorded::Costs(TALLIES), || {
         typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     });
-    assert!(checked.is_ok(), "the bound is proved");
 
-    capture.timeline().named("apply::elaborate_apply").count()
+    (
+        capture.timeline().named("apply::elaborate_apply").count(),
+        checked.is_ok(),
+    )
 }
 
 /// The proof of each conjunct is read once, however many it is joined with: twice the conjuncts take fewer than three times the applications, where reading each proof again with every conjunct joined to it takes nearly four.
@@ -49,6 +63,64 @@ fn a_joined_proof_is_read_once() {
     assert!(
         0 < fewer && more < fewer * 3,
         "{more} applications elaborated for 120 conjuncts and {fewer} for 60"
+    );
+}
+
+/// A bound is refused beside a fact of many conditions as the fact is read, and none of them is told as a fact of its own where none is asked under another: twice the conditions take fewer than three times the applications. The fact is a recursion's call, and the same conditions written out.
+#[test]
+fn a_bound_is_refused_beside_many_conditions_that_stand_by_themselves() {
+    let recursion = |count: usize| fill!("each(${count}, p)", count);
+    let written = |count: usize| {
+        (0..count)
+            .map(|at| fill!("p(${at})", at))
+            .collect::<Vec<_>>()
+            .join(" && ")
+    };
+
+    for held in [&recursion as &dyn Fn(usize) -> String, &written] {
+        let [fewer, more] = [30, 60].map(|count| {
+            let (applications, proved) = asked(
+                "",
+                &fill!(
+                    "(p: (Nat) -> Bool, x: Nat, held: Holds(${held})) -> Holds(x <= 1)",
+                    held = held(count)
+                ),
+            );
+            assert!(!proved, "nothing says that it is at most one");
+
+            applications
+        });
+        assert!(
+            0 < fewer && more < fewer * 3,
+            "{more} applications elaborated for 60 conditions and {fewer} for 30: {}",
+            held(3)
+        );
+    }
+}
+
+/// A condition asked under another is told past those of its own step, however many steps come before it: a bound the last step gives takes fewer than three times the applications where the steps are twice as many, and a proof past every step takes many times as many.
+#[test]
+fn a_condition_that_rests_on_another_is_told_past_its_own_step() {
+    let marks = r#"def marks(n: Nat, xs: List(Nat)) -> Bool =>
+    match n
+    | 0 => true
+    | k + 1 => k < List/length(xs) && List/get(xs, k) == 0 && marks(k, xs)
+    end;"#;
+    let [few, more, most] = [10, 20, 40].map(|count| {
+        let (applications, proved) = asked(
+            marks,
+            &fill!(
+                "(xs: List(Nat), at: Holds(0 < List/length(xs)), held: Holds(marks(${count}, xs))) -> Holds(List/get(xs, 0) <= 0)",
+                count
+            ),
+        );
+        assert!(proved, "the last step says that it is nought");
+
+        applications
+    });
+    assert!(
+        0 < few && more < few * 3 && most < more * 3,
+        "{few} applications elaborated for 10 steps, {more} for 20 and {most} for 40"
     );
 }
 
