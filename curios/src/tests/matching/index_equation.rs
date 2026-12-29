@@ -77,6 +77,35 @@ fn an_equation_an_index_leaves_standing_proves_a_bound_of_its_arm() {
     );
 }
 
+/// A bound refused in an arm names values the arm's index equation allows: beside `cons(k, _)` of a list's length the length is one more than `k`, with a guard around the match and with none. Where a guard was told a condition at a time as well, no one search read both, and no value is named.
+#[test]
+fn a_bound_refused_in_an_arm_names_values_its_index_allows() {
+    let refused = |guard: &str, claim: &str| {
+        error(&over_families(&format!(
+            "def f(xs: List(Nat), x: Nat, v: Vect(List/length(xs))) -> Nat => match {guard} | false => 0 | true => match v | nil() => 0 | cons(k, _) => let _: Holds({claim}) = prove(); 1 end end;"
+        )))
+    };
+    let alone = error(&over_families(
+        "def f(xs: List(Nat), v: Vect(List/length(xs))) -> Nat => match v | nil() => 0 | cons(k, _) => let _: Holds(k + 2 <= List/length(xs)) = prove(); 1 end;",
+    ));
+    assert!(
+        alone.contains("it fails at `k = 0`, `List/length(xs) = 1`"),
+        "{alone}"
+    );
+    let guarded = refused("List/length(xs) < 9", "k < 2");
+    assert!(
+        guarded.contains("it fails at `k = 2`, `List/length(xs) = 3`"),
+        "{guarded}"
+    );
+    let told = refused("x != 0 && 10 / x < 4", "k + 2 <= List/length(xs)");
+    assert!(
+        told.contains("undischarged bound")
+            && !told.contains("fails at")
+            && !told.contains("failing at"),
+        "{told}"
+    );
+}
+
 /// Two indices whose equations no value answers together rule their case out, whichever of them the family lists first.
 #[test]
 fn an_arm_no_value_reaches_is_left_out_by_equations_left_standing() {

@@ -40,7 +40,7 @@
 //!
 //! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
 //!
-//! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]), or where a guard's conditions were to be told and no function takes the guard ([`leaves_untold`]). So does what names a member of the recursion it is asked in, and what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
+//! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]), or where a guard's conditions were to be told and no function takes the guard ([`leaves_untold`]). What the scope's values say of their indices may rule them out too, so those of the search asked last with it are told where no condition was told ahead of it, and none where one was, neither search having read all there is. Nor is any told where the asking ran out, a search it was still to make having read more. What names a member of the recursion it is asked in leaves the refusal as it was found too, and so does what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
@@ -126,8 +126,10 @@ pub fn from_hypotheses(
     let recorded = context.checked_mark();
     // Whether a proof was found whose function does not stand ([`Left::Unapplied`]).
     let mut unapplied = false;
-    // Whether a guard's conditions were told to no search ([`leaves_untold`]).
+    // Whether something that may rule the values out was told to no search, or not to the one that found them ([`leaves_untold`]).
     let mut untold = false;
+    // The refusal of the search that read the most, where one read more than the search that ended in `refusal`.
+    let mut left: Option<Box<Refusal>> = None;
     let asked = context.on_hypotheses(|context| {
         let Some(bound) = read_by_value(context, bound)? else {
             return Ok(None);
@@ -179,7 +181,7 @@ pub fn from_hypotheses(
             if !facts.is_empty()
                 && let Ok(proof) = bearing_first(context, &facts, &HashSet::new())?
             {
-                return Ok(Some(Ok(proof)));
+                return Ok(Some(proof));
             }
             facts = context.standing_on_nothing(|context| {
                 equations
@@ -191,7 +193,7 @@ pub fn from_hypotheses(
 
         if in_an_arm || held {
             match bearing_first(context, &facts, &HashSet::new())? {
-                Ok(proof) => return Ok(Some(Ok(proof))),
+                Ok(proof) => return Ok(Some(proof)),
                 Err(Left::Refused(left)) => {
                     unread = unread
                         .zip(left.unread_hypotheses())
@@ -205,20 +207,14 @@ pub fn from_hypotheses(
             Some(unread) => unread,
             None => context.standing_on_nothing(|context| deciding(context, &locals, &facts))?,
         };
-        let mut left = None;
         if !unread.is_empty() {
             match bearing_first(context, &facts, &unread)? {
-                Ok(proof) => return Ok(Some(Ok(proof))),
-                Err(Left::Refused(mut refused)) => {
-                    refused.leave_what_an_arm_computes(context)?;
-                    left = Some(Err(refused));
-                }
+                Ok(proof) => return Ok(Some(proof)),
+                Err(Left::Refused(refused)) => left = Some(refused),
                 Err(Left::Unapplied) => unapplied = true,
                 Err(Left::Unasked) => {}
             }
         }
-
-        untold = leaves_untold(context, refusal, &locals)?;
 
         // What the scope's values say of their indices is worked out once all of that has refused the bound: a bound proved without it pays nothing for it, however long one of them is to compute.
         let mut stating = Vec::new();
@@ -227,25 +223,37 @@ pub fn from_hypotheses(
                 stating.push((statement, proof));
             }
         }
-        if stating.is_empty() {
-            return Ok(left);
-        }
-        said.replace(stating);
-
-        Ok::<_, Error>(match bearing_first(context, &facts, &HashSet::new())? {
-            Ok(proof) => Some(Ok(proof)),
-            Err(last) => {
-                unapplied |= matches!(last, Left::Unapplied);
-
-                left
+        if !stating.is_empty() {
+            said.replace(stating);
+            match bearing_first(context, &facts, &HashSet::new())? {
+                Ok(proof) => return Ok(Some(proof)),
+                // This one was told no condition, so where the one before it was, neither read all there is.
+                Err(Left::Refused(refused)) => match left.is_none() {
+                    true => left = Some(refused),
+                    false => untold = true,
+                },
+                Err(Left::Unapplied) => unapplied = true,
+                Err(Left::Unasked) => {}
             }
-        })
+        }
+
+        // What serves the report alone is asked once nothing is left that may prove the bound, and spends nothing that could. Where it takes more than is left, every search was made all the same, and what was not found out is whether the values are ruled out.
+        let ruled_out = left
+            .as_mut()
+            .map_or(Ok(()), |left| left.leave_what_an_arm_computes(context))
+            .and_then(|()| leaves_untold(context, refusal, &locals));
+        untold |= match ruled_out {
+            Err(error) if error.is_exhausted() => true,
+            ruled_out => ruled_out?,
+        };
+
+        Ok::<_, Error>(None)
     });
     let asked = match asked {
-        Ok(Some(Ok(proof))) => Ok(Some(proof)),
-        Ok(left) => {
+        Ok(Some(proof)) => Ok(Some(proof)),
+        Ok(None) => {
             refusal.asked_again(Again::Refused);
-            if let Some(Err(left)) = left {
+            if let Some(left) = left {
                 refusal.read_again(*left);
             }
             if unapplied || untold {
@@ -256,10 +264,11 @@ pub fn from_hypotheses(
         }
         Err(error) if error.is_exhausted() => {
             refusal.asked_again(Again::RanOut(context.hypotheses_allowance()));
-            // What was left unread was to be told a condition at a time, and may rule the values out.
-            if !refusal.unread().is_empty() {
-                refusal.name_no_value();
+            // A search was still to be made, and what it was to read may rule the values out: a condition, or what the scope's values say of their indices.
+            if let Some(left) = left {
+                refusal.read_again(*left);
             }
+            refusal.name_no_value();
 
             Ok(None)
         }
@@ -507,6 +516,8 @@ enum Left {
 struct Hypotheses<'f> {
     /// The parameters that are what the scope holds: its locals, and what its values say of their indices.
     held: Vec<Free>,
+    /// Whether its values say anything of their indices, which the search that refused the bound did not read.
+    says: bool,
     /// What was recorded where the asking began: what it elaborates on the way to the function is no part of the program but where the function holds it.
     recorded: usize,
     /// The frames the bound stands on, where the function is applied.
@@ -595,6 +606,7 @@ impl<'f> Hypotheses<'f> {
     ) -> Result<Self, Error> {
         let mut hypotheses = Self {
             held: locals.iter().map(|(name, _)| *name).collect(),
+            says: false,
             recorded,
             around,
             parameters: Vec::new(),
@@ -620,6 +632,7 @@ impl<'f> Hypotheses<'f> {
 
     /// These, and each of `said`, a statement and its proof where the bound stands, held as the scope's own proofs are.
     fn saying(mut self, context: &mut Context, said: &[(Term, Term)]) -> Result<Self, Error> {
+        self.says = !said.is_empty();
         for (statement, proof) in said {
             let binder = context.fresh(None);
             let type_ = self.spelled(context, statement)?;
@@ -635,7 +648,7 @@ impl<'f> Hypotheses<'f> {
         Ok(self)
     }
 
-    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too; or the refusal of the search over them. Those of `unread` are told a condition at a time first, and the refusal is then as it reads where the bound stands ([`Refusal::told_of`]); where that tells nothing the bound is not asked again.
+    /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too; or the refusal of the search over them. Those of `unread` are told a condition at a time first, and where that tells nothing the bound is not asked again. Of a search told so, or of what the scope's values say of their indices ([`Hypotheses::saying`]), the refusal is as it reads where the bound stands ([`Refusal::told_of`]).
     fn asked(
         mut self,
         context: &mut Context,
@@ -652,8 +665,8 @@ impl<'f> Hypotheses<'f> {
         if !unread.is_empty() && !self.tell_conditions(context, unread, &mut whole)? {
             return Ok(Err(Left::Unasked));
         }
-        // With no fact of an arm's, and nothing told, it is the question that was refused.
-        let refused = match facts.is_empty() && unread.is_empty() {
+        // With no fact of an arm's, and nothing told nor said of an index, it is the question that was refused.
+        let refused = match facts.is_empty() && unread.is_empty() && !self.says {
             true => Err(None),
             false => self.proved(context, &bound)?.map_err(Some),
         };
@@ -661,7 +674,7 @@ impl<'f> Hypotheses<'f> {
             Ok(proof) => proof,
             Err(refusal) => {
                 // The first asking is read for which hypotheses it left, by the variables they are.
-                let left = refusal.map(|refusal| match unread.is_empty() {
+                let left = refusal.map(|refusal| match unread.is_empty() && !self.says {
                     true => refusal,
                     false => {
                         let conditions = self.conditions_told();

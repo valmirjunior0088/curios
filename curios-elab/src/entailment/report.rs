@@ -308,7 +308,7 @@ impl Refusal {
         })
     }
 
-    /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read: each was told whole by its conditions, which are hypotheses of their own. Those `conditions` are kept beside it, as they read there too.
+    /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read: each was told whole by its conditions, which are hypotheses of their own. Those `conditions` are kept beside it, as they read there too, where any was told: a search told only what the scope's values say of their indices has none.
     pub(super) fn told_of(
         mut self,
         told: &HashSet<Free>,
@@ -323,7 +323,7 @@ impl Refusal {
         for (_, stated) in &mut conditions.stated {
             *stated = outside(stated);
         }
-        self.told = Some(Rc::new(conditions));
+        self.told = (!conditions.stated.is_empty()).then(|| Rc::new(conditions));
 
         self
     }
@@ -338,7 +338,7 @@ impl Refusal {
         self.told = None;
     }
 
-    /// Say what `second` ended in where this search ended in values, `second` being the refusal of the same bound asked with what this search read nothing of told a condition at a time. Where it left nothing unread, nothing was.
+    /// Say what `second` ended in where this search ended in values, `second` being the refusal of the same bound asked with what this search read nothing of: a fact told a condition at a time, or what the scope's values say of their indices. Where it left nothing unread, nothing was.
     ///
     /// **A value is told by the search that read the most, or none is.** This one's own are values the conditions told may rule out, so they are let go whatever the second came to: the values it found, that a call was too long for it or a cap too small, or that it names none ([`Refusal::name_no_value`]).
     ///
