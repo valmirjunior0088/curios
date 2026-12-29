@@ -7,7 +7,7 @@
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct proved from the whole ([`conjunct`]) over a variable in the first's place, since a split on the first in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
-//! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a` and `a <= b + (a - b)`, each a law of the order's — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
+//! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases, an `abs`'s, and that an integer narrowed by `Int/to_nat` is the integer ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a` and `a <= b + (a - b)`, each a law of the order's — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the products of those of them, and of the negated goal, that the numbers they name tie together and to a product ([`multiply`]): what `nlinarith` adds, and what a multiplier that is no literal needs.
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
@@ -233,6 +233,8 @@ struct Defined {
     subtracted: Vec<(Term, Term)>,
     /// Each `abs`.
     signed: Vec<Term>,
+    /// Each `Int/to_nat`.
+    narrowed: Vec<Term>,
     /// Each value looked at for the decision that chooses it ([`Reader::choice`]).
     chosen: Vec<Term>,
     /// Each value whose proof fields were read, beside the hypotheses ([`Reader::read_fields`]).
@@ -1382,14 +1384,15 @@ impl<'a> Reader<'a> {
         self.open(context, loose(a, b), case, holds, fails)
     }
 
-    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a magnitude's cases hold its operand, which may be a widened truncated subtraction, and a subtraction's cases hold its operands, which may be magnitudes.
+    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a magnitude's cases hold its operand, which may be a widened truncated subtraction, a subtraction's cases hold its operands, which may be magnitudes, and an integer narrowed is its operand, which may hold either.
     ///
     /// A quotient and a remainder are read as the atoms they are, at `Int` as at `Nat`: Euclid's facts of them are lemmas, `/std/Nat/DivMod/of` and `/std/Int/DivMod/of`, which a site binds where it reads them.
     fn definitions(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
         loop {
             let subtracted = self.subtractions(context, target)?;
             let magnitudes = self.magnitudes(context, target)?;
-            if !subtracted && !magnitudes {
+            let narrowed = self.narrowings(context, target)?;
+            if !subtracted && !magnitudes && !narrowed {
                 return Ok(());
             }
         }
@@ -1457,6 +1460,65 @@ impl<'a> Reader<'a> {
             self.cases(context, guard, |reader, context, holds, proof| {
                 reader.magnitude(context, a, holds, proof)
             })?;
+        }
+        Ok(true)
+    }
+
+    /// Each `Int/to_nat(a)` among the atoms read so far, through what it is: widened, it is `a`. One equation and no case, since the term holds its own proof of `+0 <= a`. Whether it read one.
+    ///
+    /// **The widened side is read over the atom and never off its term.** `Int/of_nat(Int/to_nat(a))` reduces to `a`, so read as a statement's side is ([`Reader::form`]) the equation would say that `a` is `a`. That it reduces is what proves it, by `Eq/refl()`.
+    fn narrowings(
+        &mut self,
+        context: &mut Context,
+        target: Option<&Target>,
+    ) -> Result<bool, Error> {
+        let le_of_eq = context.syntax().entailment.integer.bound.le_of_eq;
+        let refl = context.syntax().equality.refl;
+        let mut pending: Vec<(Term, Term)> = Vec::new();
+        for atom in self.met(target) {
+            let node = self.atoms.term(atom);
+            if let Subterm::Intrinsic(Intrinsic::IntToNat { int, .. }) = &**node
+                && !self.read.defined.narrowed.contains(node)
+            {
+                pending.push((node.clone(), int.clone()));
+            }
+        }
+
+        // Asked for only here, as a magnitude's are.
+        if pending.is_empty() || !in_scope(context, &[le_of_eq, refl]) {
+            return Ok(false);
+        }
+
+        for (node, int) in pending {
+            self.read.defined.narrowed.push(node.clone());
+            let (natural, low) = self.reading(context, Integral::Natural, &node)?;
+            let (integer, high) = self.reading(context, Integral::Integer, &int)?;
+            let widened = (
+                Term::intrinsic(Intrinsic::NatToInt(node)),
+                natural.widened(),
+                low,
+            );
+            let operand = (int, integer, high);
+            for [(left, first, low), (right, second, high)] in
+                [[&widened, &operand], [&operand, &widened]]
+            {
+                let same = Lowered::apply(global(refl), Vec::<Lowered>::new());
+                let arguments = [
+                    (Plicity::Implicit, embed(left)),
+                    (Plicity::Implicit, embed(right)),
+                    (Plicity::Explicit, same),
+                ];
+                self.read.facts.push(Fact {
+                    origin: Origin::Definition,
+                    stated: comparison_of(Integral::Integer, Comparison::AtMost, left, right),
+                    carrier: Integral::Integer,
+                    left: left.clone(),
+                    right: right.clone(),
+                    read: [first.clone(), second.clone()],
+                    form: LinearForm::difference(low.clone(), high.clone()),
+                    proof: cited(le_of_eq, arguments),
+                });
+            }
         }
         Ok(true)
     }
@@ -1979,18 +2041,25 @@ impl<'a> Reader<'a> {
         profile!("entailment::reading");
         spell(context, left, &mut self.read.spelled)?;
         spell(context, right, &mut self.read.spelled)?;
-        let mut read = |term: &Term| {
-            let reading = self.atoms.read(context, carrier, term)?;
-            let polynomial = Polynomial::of(context, &reading).map_err(|error| {
-                Error::from_reduce(error, |refusal| {
-                    Error::reduce_exhausted(term.clone(), refusal)
-                })
-            })?;
-            Ok::<_, Error>((reading, polynomial))
-        };
-        let (left, low) = read(left)?;
-        let (right, high) = read(right)?;
+        let (left, low) = self.reading(context, carrier, left)?;
+        let (right, high) = self.reading(context, carrier, right)?;
         Ok((LinearForm::difference(low, high), [left, right]))
+    }
+
+    /// `term`, a number of `carrier`, as the table reads it ([`Atoms::read`]), beside the polynomial it is.
+    fn reading(
+        &mut self,
+        context: &mut Context,
+        carrier: Integral,
+        term: &Term,
+    ) -> Result<(Number, Polynomial), Error> {
+        let reading = self.atoms.read(context, carrier, term)?;
+        let polynomial = Polynomial::of(context, &reading).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(term.clone(), refusal)
+            })
+        })?;
+        Ok((reading, polynomial))
     }
 }
 

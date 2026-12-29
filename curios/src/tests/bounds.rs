@@ -964,6 +964,28 @@ const ROWS: &[Row] = &[
         "Nat",
         "match k >= +0 | false => 0 | true => let kn = Int/to_nat(k); match Bool/holds(kn < List/length(ds)) | some(inside) => List/length(List/take(ds, kn)) | none() => 0 end end",
     ),
+    // An integer narrowed is the integer, whose bounds are its own: a file of a board under a guard, as a field beside its proofs, read back from the natural's side, and of a difference.
+    claim(
+        "a: Int, p: Holds(+0 <= a), q: Holds(a < +8)",
+        "Holds(Int/to_nat(a) < 8)",
+    ),
+    claim(
+        "a: Int, n: Nat, p: Holds(+0 <= a), q: Holds(n < Int/to_nat(a))",
+        "Holds(Int/of_nat(n) < a)",
+    ),
+    claim(
+        "s: {file: Int, low: Holds(+0 <= file), high: Holds(file < +8)}",
+        "Holds(Int/to_nat(s.file) < 8)",
+    ),
+    claim(
+        "a: Int, b: Int, p: Holds(+0 <= b), q: Holds(b <= a)",
+        "Holds(Int/to_nat(a - b) <= Int/to_nat(a))",
+    ),
+    body(
+        "file: Int",
+        "Nat",
+        "match +0 <= file && file < +8 | true => let at = Int/to_nat(file); let _: Holds(at < 8) = prove(); at | false => 0 end",
+    ),
     // A value a decision chooses is read as each of the two it chooses between, off what it computes to: an index clamped by a `min`, one inside another, an integer raised to nought, a clamp a `let` writes out, and one a flag chooses, which no order says anything of.
     body(
         "xs: List(Nat), i: Nat, n: Nat, p: Holds(n <= List/length(xs)), q: Holds(i < Nat/min(n, 10))",
@@ -1382,6 +1404,15 @@ const CONTROLS: &[Row] = &[
     ),
     // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero.
     claim("a: Int", "Holds(Int/of_nat(Int/abs(a)) <= a)"),
+    // An integer narrowed, past the bound the integer has, and an integer past the one its natural has.
+    claim(
+        "a: Int, p: Holds(+0 <= a), q: Holds(a < +8)",
+        "Holds(Int/to_nat(a) < 7)",
+    ),
+    claim(
+        "a: Int, n: Nat, p: Holds(+0 <= a), q: Holds(n < Int/to_nat(a))",
+        "Holds(Int/of_nat(n) + +1 < a)",
+    ),
     // Under a function, by an equation that says nothing of the argument the fact is at.
     claim(
         "f: (Nat) -> Nat, r: Nat, s: Nat, t: Nat, e: Eq()(r, s), p: Holds(f(t) < 10)",
@@ -3534,6 +3565,12 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
             "`List/length(xs) = 1`",
         ),
         ("f: (Nat) -> Nat, x: Nat", "f(x) < 1", "`f(x) = 1`"),
+        // An integer narrowed follows from the integer, which is told alone.
+        (
+            "a: Int, p: Holds(+0 <= a), q: Holds(a < +8)",
+            "Int/to_nat(a) < 7",
+            "`a = +7`\n",
+        ),
         // A value a decision chooses has the value of the arm its case takes, so a program takes it.
         ("x: Nat, y: Nat", "Nat/min(x, y) < x", "`"),
         (

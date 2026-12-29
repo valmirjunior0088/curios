@@ -43,6 +43,15 @@ pub struct Number {
 }
 
 impl Number {
+    /// The number, a natural, as the integer it widens to.
+    pub fn widened(&self) -> Self {
+        let last = self.steps.len() - 1;
+        let widen = (Integral::Integer, Step::Widen(last));
+        Number {
+            steps: self.steps.iter().cloned().chain([widen]).collect(),
+        }
+    }
+
     /// What `make` makes of the number, each step made once and from what it made of the steps its operands are.
     pub fn folded<T: Clone, E>(
         &self,
