@@ -2783,7 +2783,7 @@ impl NominalSplit {
                 *ruled_out = Some(context.rule_out_arm(case, scrutinee));
             }
 
-            // Where an arm holds a value to a case at another type, what this case solves by a side that comes to that case is no term, and the match is refused here, as the certifier would refuse it. The solution is read as what an arm says it is and never computed to learn it: it may be a value no budget works out, or one that goes round by the match it stands in.
+            // Where an arm holds a value to a case at another type, what this case solves by a side that comes to that case is no term, and the match is refused here, as the certifier would refuse it. The solution is read as what an arm says it is and never computed to learn it: it may be a value no budget works out, or one that goes round by the match it stands in. Where its type is open yet, it is judged once that is known.
             if context.holds_a_case_apart() {
                 for (name, solution) in &solutions {
                     let type_ = context
@@ -2792,7 +2792,13 @@ impl NominalSplit {
                         .substitute(&solutions);
                     let spelled = context.certifier_spelling(solution);
                     let read = known_as(context, &spelled);
-                    context.asking(|context| check(context, &embed(&read), type_))?;
+                    let fits = |context: &mut Context| check(context, &embed(&read), type_.clone());
+                    let answered = match context.asking(fits) {
+                        // Put again as the attempt's own, so that what waits is parked where the context stands, and refused there, if it is, once it is solved. Representation privacy is not asked again, as an oracle does not ask it.
+                        Err(error) if error.is_undecided() => context.with_suppressed_privacy(fits),
+                        answered => answered,
+                    };
+                    answered?;
                 }
             }
 

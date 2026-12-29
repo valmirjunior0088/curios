@@ -515,6 +515,23 @@ fn a_match_on_a_fact_no_case_can_be_put_in_is_refused_as_a_mismatch() {
     );
 }
 
+/// What an arm solves is judged once the type of what it solves is known, where a later line gives it: a match that stands then is accepted, as it is with the type written.
+#[test]
+fn a_solution_whose_type_is_open_is_judged_once_it_is_known() {
+    for x in ["x", "x: Nat"] {
+        let program = over_families(&fill!(
+            r#"
+            def pack(@A: Sort, a: A) -> {A: Sort, a: A} => (A, a);
+            def f(n: Nat, e: Eq()(pack(n), pack((n, n)))) -> Nat =>
+                let no = (${x}, same: Eq()(pack(x), pack((x, x)))) => match same | refl() => 0 end;
+                no(n, e);
+            "#,
+            x
+        ));
+        assert_eq!(typecheck(&program), Ok(()), "`{x}`");
+    }
+}
+
 /// A call matched around is its case too, so an equation of it with a variable would solve the variable by a value at another type where its index is a call, and is refused as a mismatch. Where the case is at the type the call is, a variable for the index or a family with none, the match stands.
 #[test]
 fn a_match_on_an_equation_of_the_call_matched_is_refused_only_where_its_case_is_at_another_type() {
