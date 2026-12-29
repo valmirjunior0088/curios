@@ -42,7 +42,7 @@ def /T/mk : /sys/Bool/False =
 /T/mk
 "#;
 
-/// A definition under a constructor's name declares the name a second time, the family's form declaring it already, and the walk refuses the module whole for it before judging anything.
+/// A definition under a constructor's name declares the name a second time, the family's form declaring it already: it is refused for that and judged no further, and the name stands as the constructor, which is no proof of `False`.
 #[test]
 fn a_definition_under_a_constructors_name_is_a_second_declaration_of_it() {
     let verdicts = core_text_refusals(&fill!(
@@ -52,12 +52,15 @@ fn a_definition_under_a_constructors_name_is_a_second_declaration_of_it() {
     ));
     let constructor = Global::Authored(Qualifier::from(["T", "mk"]));
 
-    assert_eq!(
-        verdicts,
-        [Refusal {
-            name: Some(constructor),
-            error: Error::Redeclared(constructor),
-        }]
+    assert!(
+        matches!(
+            &verdicts[..],
+            [
+                Refusal { name: Some(name), error: Error::Redeclared(declared) },
+                Refusal { name: None, error: Error::Mismatch { .. } },
+            ] if *name == constructor && *declared == constructor
+        ),
+        "{verdicts:?}"
     );
 }
 

@@ -663,7 +663,7 @@ def /lib/Q : Prop =
     assert!(undeclared(&stepped), "{stepped:?}");
 }
 
-/// `/u/A` is indexed by `/u/V`, and a step makes `/u/V` hold an `/u/A`: a walk over every declaration refuses `/u/A` as indexed by a family that holds it, and so does a walk over the baseline, though only `/u/V`'s terms moved, since what `/u/A`'s domains reach back is what the items around it now hold.
+/// `/u/A` is indexed by `/u/V`, and a step makes `/u/V` hold an `/u/A`, which is stored after it: a walk over every declaration refuses `/u/V`, whose payload holds it under a family that does not stand yet, read as using its index in any way, and so does a walk over the baseline, which holds `/u/A` and answers for it only from its own place on.
 #[test]
 fn a_family_a_step_makes_its_index_hold_is_refused_over_its_baseline() {
     let holding = |wrap: &str| {
@@ -679,24 +679,24 @@ end
         )
     };
     let wrapping = "\n| wrap(x: #{node = InductType} /u/V(), s: #{node = InductType} /u/A()(x))";
-    let indexed = |stepped: &Result<(), Stopped>| {
+    let holds_a_later = |stepped: &Result<(), Stopped>| {
         matches!(
             stepped,
             Err(Stopped { why: Unbuilt::Unmade(Unmade::Certifier(verdict)), .. })
-                if verdict.name == Some(named("u/A")) && matches!(verdict.error, Error::IndexedByItsGroup { .. })
+                if verdict.name == Some(named("u/V")) && matches!(verdict.error, Error::NotPositive { .. })
         )
     };
 
     let mut whole = History::new();
     let alone = whole.step("u", WrittenIn::CoreText, &holding(wrapping));
-    assert!(indexed(&alone), "{alone:?}");
+    assert!(holds_a_later(&alone), "{alone:?}");
 
     let mut history = History::new();
     history
         .step("u", WrittenIn::CoreText, &holding(""))
         .expect("the library builds");
     let stepped = history.step("u", WrittenIn::CoreText, &holding(wrapping));
-    assert!(indexed(&stepped), "{stepped:?}");
+    assert!(holds_a_later(&stepped), "{stepped:?}");
 }
 
 /// A family whose one edit is the variance vector it carries, now claiming an irrelevance its telescope denies: a walk over every declaration refuses the claim where the family is declared, and so does a walk over the baseline, which held the family carrying another vector.

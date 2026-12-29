@@ -346,9 +346,9 @@ fn a_refused_item_is_told_of_to_nobody() {
     );
 }
 
-/// A module refused before any item of it is judged, here for a universe context nothing satisfies, is left whole to the walk that says so: nothing judged ahead of it is told of.
+/// An item refused at the boundary, here for a universe context nothing satisfies, is told of to nobody, and one beside it that names nothing of it is told of all the same.
 #[test]
-fn a_module_refused_before_its_items_is_told_of_to_nobody() {
+fn an_item_refused_at_the_boundary_is_told_of_to_nobody() {
     let module = |context: &str| {
         core_text_module(&fill!(
             "def /sound: #NatType = 1;\n${context}\ndef /held: #NatType = 0;",
@@ -360,7 +360,7 @@ fn a_module_refused_before_its_items_is_told_of_to_nobody() {
 
     assert_eq!(
         ahead("#{universe_context = {parameter_count = 1, constraints = [u + 1 <= u]}}"),
-        Vec::<usize>::new()
+        [0]
     );
     assert_eq!(
         ahead("#{universe_context = {parameter_count = 1, constraints = [u <= u]}}"),

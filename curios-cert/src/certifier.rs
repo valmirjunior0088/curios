@@ -182,9 +182,9 @@ pub enum Error {
     LargeElimination(Global),
     /// Elaboration-only syntax, a metavariable, reached the certifier. The term was handed over before elaboration finished with it.
     NotCore(Term),
-    /// A family's parameter or index, or a record's or a concept's parameter, that names `member`, declared with the declaration it indexes or reaching it back. Positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits.
+    /// A family's parameter or index, or a record's or a concept's parameter, that names `member`, declared with the declaration it indexes. Positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits.
     IndexedByItsGroup { member: Global },
-    /// A case's payload or index target, or a record's or a concept's field, that reads the entries of its own item through `through`: a member it takes apart, builds a case or a literal of or projects off, a case of the item it names, or a declaration of another item it names that reads one of those entries or reaches one that does. Inside its item a member is its signature, and its entry is what the whole item makes: a telescope that read one would read what is still being made, which is induction-recursion, which no decision admits.
+    /// A case's payload or index target, or a record's or a concept's field, that reads the entries of its own item through `through`: a member it takes apart, builds a case or a literal of or projects off, or a case of the item it names. Inside its item a member is its signature, and its entry is what the whole item makes: a telescope that read one would read what is still being made, which is induction-recursion, which no decision admits.
     ReadsItsGroup { through: Global },
     /// A case's payload or index target, or a record's or a concept's field, that names `member`, declared with it, at other levels or sorts than their declaration's own: a member is monomorphic in its item's universes, as a recursion's is.
     NamedAtAnotherInstance { member: Global },

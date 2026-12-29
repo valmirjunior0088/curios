@@ -165,7 +165,7 @@ fn a_members_case_is_named_by_no_payload_of_its_own_item() {
     assert!(reads(&verdicts, "T", "T"), "{verdicts:?}");
 }
 
-/// `/decode` is written before `/T` and matches on one, and `/T`'s second case states a field's type by calling `/decoded`, which calls it: the item reads its own cases back through the two, and `/decode`, stored ahead of the family it names, finds no entry for it. `/constant` is written before `/U` and names only its former, and `/U`'s second case calls it: it too finds no entry, and `/U` reads nothing of its item back through it.
+/// `/decode` is written before `/T` and matches on one, and `/T`'s second case states a field's type by calling `/decoded`, which calls it: the item would read its own cases back through the two, and `/decode`, stored ahead of the family it names, finds no entry for it, nor does `/decoded`, whose type names the family. `/constant` is written before `/U` and names only its former, and `/U`'s second case calls it: it too finds no entry.
 const CASES_READ_THROUGH_A_DEFINITION: &str = r#"
 def /decode: (x: #{node = InductType} /T()) -> Type =
     (x: #{node = InductType} /T()) =>
@@ -194,8 +194,7 @@ fn a_members_cases_are_read_through_no_declaration_its_payload_calls() {
         CASES_READ_THROUGH_A_DEFINITION
     ));
 
-    assert!(reads(&verdicts, "T", "decoded"), "{verdicts:?}");
-    for (reader, read) in [("decode", "T"), ("constant", "U")] {
+    for (reader, read) in [("decode", "T"), ("decoded", "T"), ("constant", "U")] {
         assert!(
             verdicts
                 .iter()
@@ -204,5 +203,4 @@ fn a_members_cases_are_read_through_no_declaration_its_payload_calls() {
             "{reader}: {verdicts:?}"
         );
     }
-    assert!(!reads(&verdicts, "U", "constant"), "{verdicts:?}");
 }

@@ -12,7 +12,7 @@
 //!
 //! Every compilation calls this. `curios-pipeline` certifies each unit it compiles — [`certify_declarations`] for a unit, over its baseline where it is compiled over one, [`certify_program`] for the entry — with the units in scope as its [`Globals`], and fails the build on a refusal, judging the unit's own items while the scope's are taken on the word of the walk that certified each of them: a unit is certified by construction, and the prelude's word is `curios-prelude`'s build script, which, where it makes the prelude's images, runs the same walk over each root, against the roots before it, and fails the build on any refusal; a build whose checkout keeps the images of its state takes those (`documentation/design/soundness/cached-verdicts.md`). An archive that exists is one whose every item the certifier accepted.
 //!
-//! What is *not* re-judged is the environment, and nothing of it is handed in again. Before anything is judged the walk refuses a module for every name it declares a second time — a name any namespace of the environment holds, whatever the module declares under it, and a second item under one name — whole, as [`Error::Redeclared`], because a name is one declaration and every pass below files by name. So every declaration a module carries is one this walk judges, or one whose verdict it adopts from a baseline. Nothing reads a length, and nothing requires the environment's units to sit anywhere in particular — which is the difference between an environment and a prefix.
+//! What is *not* re-judged is the environment, and nothing of it is handed in again. The walk refuses an item for a name declared before it — a name any namespace of the environment holds, whatever the item declares under it, and a name an earlier item declares — as [`Error::Redeclared`], and judges it no further, because a name is one declaration and every pass below files by name. So every declaration of a module the walk accepts is one it judged, or one whose verdict it adopts from a baseline. Nothing reads a length, and nothing requires the environment's units to sit anywhere in particular — which is the difference between an environment and a prefix.
 
 #[cfg(test)]
 mod adoption_tests;
@@ -319,7 +319,7 @@ impl Walk {
 ///
 /// # Why the verdicts are independent
 ///
-/// `check_definition` and `check_rec_group` both return before their `Certifier::define` step, so a refused item has defined nothing. Running that same define anyway is what keeps this from degenerating into a cascade: every item enters the environment at its declared type with its real body whether or not it checked, so each later item is judged against exactly what it would have been judged against in a fully passing walk.
+/// `check_definition` and `check_rec_group` both return before their `Certifier::define` step, so a refused item has defined nothing. Running that same define anyway is what keeps this from degenerating into a cascade: every item judged enters the environment at its declared type with its real body whether or not it checked, so each later item is judged against exactly what it would have been judged against in a fully passing walk. An item refused before it is judged, at the boundary or for a name nothing answers for, enters nothing: what names it is refused in turn, for the name.
 ///
 /// Nothing else survives an item. [`Certifier`]'s memos are cleared at every declaration boundary, the pairs its conversion is unfolding are built fresh per comparison, and every binder it opens is retracted on the failing path as well as the succeeding one. So recovery here is exact rather than approximate, and a verdict late in the list is worth as much as the first.
 ///
@@ -329,7 +329,7 @@ impl Walk {
 ///
 /// # What `globals` buys, and what it does not excuse
 ///
-/// What `globals` holds is read where it stands and never judged again, and a module declaring a name it holds is refused before any of it is judged, whatever it declares under the name. On the compile path that environment is the units in scope, and the faith placed in it is in each unit's *construction*, not in any per-compile claim: a unit is certified by construction, and the prelude build that makes an archive runs this same walk over each root, against the roots before it, and fails the build on any refusal, so an archive that exists is one whose items the certifier accepted. Re-judging them per compile would re-answer a settled question at the cost of walking the whole scope.
+/// What `globals` holds is read where it stands and never judged again, and an item declaring a name it holds is refused unjudged, whatever it declares under the name. On the compile path that environment is the units in scope, and the faith placed in it is in each unit's *construction*, not in any per-compile claim: a unit is certified by construction, and the prelude build that makes an archive runs this same walk over each root, against the roots before it, and fails the build on any refusal, so an archive that exists is one whose items the certifier accepted. Re-judging them per compile would re-answer a settled question at the cost of walking the whole scope.
 ///
 /// Every judgment is a declaration's own: its item's typing, its classification, and, where it declares registry entries, their sizing, their strict positivity and their variance, each read against what the environment and the declarations judged before it hold. The entrypoint is checked last.
 ///
@@ -440,9 +440,10 @@ fn universe_escape<B: Bound>(value: &B, parameter_count: usize) -> Option<Error>
     .map(|()| Error::UnclosedUniverses)
 }
 
-/// For each former the item at `place` carries, the first name its domains reach that is declared by that item or by an item reaching it back: what the former is indexed by that does not stand before it.
-fn indexed_by_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, Global)> {
-    let item = &reaching.declarations.items[place];
+/// For each former `item` carries, the first name its domains reach that the item declares: what the former is indexed by that does not stand before it.
+///
+/// **Of the item alone.** A name another item declares stands before this one or refuses it ([`Certifier::outside`], [`entries_stand`]), so in a module nothing is refused of no item reaches one that reaches it back.
+fn indexed_by_itself(item: &Item) -> Vec<(Global, Global)> {
     let own = item.declared_names();
     let mut indexed = Vec::new();
     for (name, nominal) in item.nominals() {
@@ -450,7 +451,7 @@ fn indexed_by_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, G
             .former_domains()
             .into_iter()
             .flat_map(Term::reaches)
-            .find(|reached| own.contains(reached) || reaching.reaches_back(reached, place));
+            .find(|reached| own.contains(reached));
         if let Some(member) = member {
             indexed.push((*name, member));
         }
@@ -499,22 +500,17 @@ fn named_at_another_instance(item: &Item) -> Vec<(Global, Global)> {
     elsewhere
 }
 
-/// For each entry the item at `place` holds, the first name through which what it holds past its former's domains reads the item's entries: a member it takes apart, builds a case or a literal of or projects off, a case of the item it names, or a declaration of another item that reads one of those entries or reaches one that does. A member's former is no read of it: inside its item a member is its signature, and a declaration that names only formers reads nothing the item is making.
+/// For each entry `item` holds, the first name through which what it holds past its former's domains reads the item's entries: a member it takes apart, builds a case or a literal of or projects off, or a case of the item it names. A member's former is no read of it: inside its item a member is its signature, and a declaration that names only formers reads nothing the item is making.
 ///
-/// Every read of a member's entry while its item is judged is one of these: a node of the term judged, or a node of a declaration that term reaches, through the names that reach it.
-fn reads_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, Global)> {
-    let item = &reaching.declarations.items[place];
+/// Every read of a member's entry while its item is judged is one of these. One through a declaration of another item would be that declaration's, which names this item ahead of it and is refused for that.
+fn reads_itself(item: &Item) -> Vec<(Global, Global)> {
     let entries = Entries::of(item);
-    let mut clean = HashSet::new();
     let mut reading = Vec::new();
     for (name, nominal) in item.nominals() {
-        let through = nominal.held_terms().into_iter().find_map(|term| {
-            let read = Read::of(term);
-
-            entries
-                .first_read(&read)
-                .or_else(|| reaching.read_through(&read.names, place, &entries, &mut clean))
-        });
+        let through = nominal
+            .held_terms()
+            .into_iter()
+            .find_map(|term| entries.first_read(&Read::of(term)));
         if let Some(through) = through {
             reading.push((*name, through));
         }
@@ -555,7 +551,7 @@ impl Entries {
     }
 }
 
-/// What a term, or every term of an item, reads of the declarations it names: those whose registry entry it reads ([`entry_reads`]), and every one it names.
+/// What a term reads of the declarations it names: those whose registry entry it reads ([`entry_reads`]), and every one it names.
 struct Read {
     entries: BTreeSet<Global>,
     names: BTreeSet<Global>,
@@ -646,132 +642,6 @@ fn entries_stand(certifier: &Certifier, term: &Term) -> Result<(), Error> {
     Ok(())
 }
 
-/// What the items of one module reach of one another, each read once and where a clause asks it: the place of the item that declares each name, and what each item reads and the places of the items it names a declaration of.
-struct Reaching<'d> {
-    declarations: &'d Declarations,
-    places: OnceCell<HashMap<Global, usize>>,
-    reached: RefCell<HashMap<usize, Rc<Reached>>>,
-}
-
-/// What the terms and registry entries of one item read ([`Read`]), and the places of the items it names a declaration of.
-struct Reached {
-    read: Read,
-    places: BTreeSet<usize>,
-}
-
-impl<'d> Reaching<'d> {
-    fn over(declarations: &'d Declarations) -> Self {
-        Self {
-            declarations,
-            places: OnceCell::new(),
-            reached: RefCell::new(HashMap::new()),
-        }
-    }
-
-    /// The place of the item that declares `name`, where the module declares it.
-    fn place(&self, name: &Global) -> Option<usize> {
-        self.places
-            .get_or_init(|| place_of(self.declarations))
-            .get(name)
-            .copied()
-    }
-
-    /// What the item at `place` reads, through what its terms and registry entries name.
-    fn reached(&self, place: usize) -> Rc<Reached> {
-        if let Some(reached) = self.reached.borrow().get(&place) {
-            return Rc::clone(reached);
-        }
-        let item = &self.declarations.items[place];
-        let mut entries = BTreeSet::new();
-        item.each_term(|term| entries.extend(entry_reads(term)));
-        let names = item.reaches();
-        let places = names
-            .iter()
-            .filter_map(|name| self.place(name))
-            .collect::<BTreeSet<_>>();
-        let reached = Rc::new(Reached {
-            read: Read { entries, names },
-            places,
-        });
-        self.reached.borrow_mut().insert(place, Rc::clone(&reached));
-
-        reached
-    }
-
-    /// Whether `name` is declared by an item that reaches the item at `target`.
-    fn reaches_back(&self, name: &Global, target: usize) -> bool {
-        let Some(from) = self.place(name) else {
-            return false;
-        };
-        let mut seen = HashSet::from([from]);
-        let mut stack = vec![from];
-        while let Some(at) = stack.pop() {
-            for &next in &self.reached(at).places {
-                if next == target {
-                    return true;
-                }
-                if seen.insert(next) {
-                    stack.push(next);
-                }
-            }
-        }
-
-        false
-    }
-
-    /// The first of `names`, which a term of the item at `target` names, declared by another item that reads one of `entries`, the target's, or reaches an item that does through items other than the target. `clean` holds the items known to reach none such, which a search that finds none adds to, so a unit's declarations are searched once a target.
-    fn read_through(
-        &self,
-        names: &BTreeSet<Global>,
-        target: usize,
-        entries: &Entries,
-        clean: &mut HashSet<usize>,
-    ) -> Option<Global> {
-        names
-            .iter()
-            .find(|name| {
-                let Some(from) = self.place(name) else {
-                    return false;
-                };
-                if from == target || clean.contains(&from) {
-                    return false;
-                }
-                let mut seen = HashSet::from([from]);
-                let mut stack = vec![from];
-                while let Some(at) = stack.pop() {
-                    let reached = self.reached(at);
-                    if entries.first_read(&reached.read).is_some() {
-                        return true;
-                    }
-                    for &next in &reached.places {
-                        if next != target && !clean.contains(&next) && seen.insert(next) {
-                            stack.push(next);
-                        }
-                    }
-                }
-                clean.extend(seen);
-
-                false
-            })
-            .copied()
-    }
-}
-
-/// The place of the item that declares each name of the module.
-fn place_of(declarations: &Declarations) -> HashMap<Global, usize> {
-    declarations
-        .items
-        .places()
-        .flat_map(|place| {
-            declarations
-                .items
-                .names(place)
-                .into_iter()
-                .map(move |name| (name, place))
-        })
-        .collect()
-}
-
 /// Every kind of elaboration residue an `induct` registry entry can carry.
 fn induct_residue(declaration: &InductDecl) -> Option<Error> {
     let sorts = declaration.universe_context().quality_count;
@@ -808,50 +678,145 @@ fn struct_residue(declaration: &StructDecl) -> Option<Error> {
         })
 }
 
-/// Every name `declarations` declares a second time, each refused once, before anything of the module is judged.
+/// The refusal of `item` for a name declared before it, by an item come to before it, which `declared` holds, or by a unit of `globals`: `declared` holds the item's own names from here on.
 ///
-/// **A name is one declaration.** The walk defines a name once, the certifier's environment holds one entry under it, and every analysis over the declaration set files a declaration under its name. A second declaration under a name is therefore never one more thing to judge: written over the first it changes what an accepted declaration states, and declaring a second nominal under it leaves one of the two unanalysed. So a module is refused for a name an earlier item or member declares and for a name a unit of `globals` declares; an entry is held by its former, so a name under two entries is a name under two items.
+/// **A name is one declaration.** The walk defines a name once, the certifier's environment holds one entry under it, and every analysis over the declaration set files a declaration under its name. A second declaration under a name is therefore never one more thing to judge: written over the first it changes what an accepted declaration states, and declaring a second nominal under it leaves one of the two unanalysed. An entry is held by its former, so a name under two entries is a name under two items.
 ///
-/// **Whatever it declares under a held name.** What the environment holds was judged by the walk that built it and is read where it stands, so a module has no reason to carry one of its declarations, and one that does is refused as any other redeclaration is: no comparison decides that two declarations under one name are one.
-///
-/// **Refused whole.** A module that redeclares offers the rest of itself no environment to be judged in, so nothing of it is: the verdicts handed back are its redeclarations and nothing else, each naming its declaration, a group by its first member as everywhere.
-fn redeclarations(declarations: &Declarations, globals: &Globals) -> Vec<Refusal> {
-    profile!("redeclarations");
-    let mut refused: BTreeSet<Global> = BTreeSet::new();
-    let mut redeclared = Vec::new();
-    let mut refuse = |name: &Global| {
-        if refused.insert(*name) {
-            redeclared.push(Refusal {
-                name: Some(*name),
-                error: Error::Redeclared(*name),
-            });
-        }
+/// **Whatever it declares under a held name.** What the environment holds was judged by the walk that built it and is read where it stands, so a module has no reason to carry one of its declarations, and one that does is refused as any other redeclaration is: no comparison decides that two declarations under one name are one. What names it is judged against the declaration that stood first.
+fn redeclares(item: &Item, declared: &mut HashSet<Global>, globals: &Globals) -> Option<Refusal> {
+    let names = item.declared_names();
+    let twice = names
+        .iter()
+        .copied()
+        .filter(|name| !declared.insert(*name))
+        .collect::<Vec<_>>();
+    // A group is named by its first member, as everywhere.
+    let held = || {
+        names
+            .first()
+            .copied()
+            .filter(|_| names.iter().any(|name| globals.in_scope(name)))
     };
 
-    let mut declared: HashSet<Global> = HashSet::new();
-    for item in &declarations.items {
-        let names = item.declared_names();
-        let Some(first) = names.first().copied() else {
-            continue;
-        };
-        if let Some(name) = names.iter().copied().find(|name| !declared.insert(*name)) {
-            refuse(&name);
-            continue;
-        }
-        if names.iter().any(|name| globals.in_scope(name)) {
-            refuse(&first);
-        }
-    }
-
-    redeclared
+    twice.first().copied().or_else(held).map(|name| Refusal {
+        name: Some(name),
+        error: Error::Redeclared(name),
+    })
 }
 
-/// The entries of one kind a module declares, under the names `among` holds, in key order.
-fn entries_among<'a, D>(
-    registry: &'a BTreeMap<Global, D>,
-    among: &'a BTreeSet<Global>,
-) -> impl Iterator<Item = (&'a Global, &'a D)> {
-    registry.iter().filter(|(name, _)| among.contains(*name))
+/// What is refused of an item for its own terms, before it is judged.
+#[derive(Default)]
+struct Boundary {
+    /// What leaves the item unjudged. It never enters the environment, so whatever names it finds the name undeclared.
+    stops: Vec<Refusal>,
+    /// What is refused of an item that is judged all the same, and stands as any refused item does.
+    judged: Vec<Refusal>,
+}
+
+/// What is refused of `item` for its own terms.
+///
+/// **It stops at what a rule meets only where it reads it, and then answers wrongly or not at all.** A metavariable in an arm no reduction takes is read by none; a local is captured by the next binder a comparison mints, the certifier minting its own from zero; an index no scope binds denotes whatever depth a reader meets it at; and a declaration is read at each assignment of its own sorts and at its own levels, which only one that names none past them can be (`instantiate_qualities`).
+///
+/// **The counts are asked first, and alone where one is wrong**: every reader of a case opens its parameters at the family's, the questions after it among them.
+fn at_the_boundary(item: &Item) -> Boundary {
+    let refusal = |name: Global, error| Refusal {
+        name: Some(name),
+        error,
+    };
+    let nominals = item.nominals();
+    let miscounted = nominals
+        .iter()
+        .filter_map(|(name, nominal)| Some((**name, nominal.inductive()?)))
+        .filter_map(|(name, declaration)| {
+            check_case_counts(declaration)
+                .err()
+                .map(|error| refusal(name, error))
+        })
+        .collect::<Vec<_>>();
+    if !miscounted.is_empty() {
+        return Boundary {
+            stops: miscounted,
+            judged: Vec::new(),
+        };
+    }
+
+    let mut stops = unfinished_of([item])
+        .into_iter()
+        .map(|(name, held)| Refusal {
+            name,
+            error: unfinished(held),
+        })
+        .collect::<Vec<_>>();
+    // A registry entry is data; what it declares — sized constructors, and each index target typed against the arity at the constructor's own parameters — is `check_induct_decl`'s to check. An unsolved level in one is refused here, since no judgment objects to one.
+    for (name, nominal) in &nominals {
+        let residue = nominal
+            .inductive()
+            .and_then(induct_residue)
+            .or_else(|| nominal.record().and_then(struct_residue));
+        stops.extend(residue.map(|error| refusal(**name, error)));
+    }
+    let schemes = item.schemes();
+    // An unsolved level in an item's own terms is refused for the same reason: the walk types `Type(?u)` without objecting.
+    for (name, scheme, stated) in &schemes {
+        let residue = stated
+            .iter()
+            .find_map(|term| universe_residue(term, scheme.quality_count));
+        let escape = || {
+            stated
+                .iter()
+                .find_map(|term| universe_escape(term, scheme.parameter_count))
+        };
+        stops.extend(residue.or_else(escape).map(|error| refusal(*name, error)));
+    }
+
+    // Every universe context the judgment will assume, decided before any of it is assumed: an unsatisfiable one makes `entails` answer anything, so a refusal reached under it would be reported against whatever happened to ask a level question first rather than against the contradiction.
+    let mut judged = Vec::new();
+    let contexts = nominals
+        .iter()
+        .map(|(name, nominal)| (**name, nominal.universe_context()))
+        .chain(schemes.iter().map(|(name, scheme, _)| (*name, scheme)));
+    for (name, context) in contexts {
+        judged.extend(universe_verdict(context).map(|error| refusal(name, error)));
+    }
+    // A former's domains, a family's parameters and indices and a record's or a concept's parameters, name no declaration that reaches it back, itself included: positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits. Termination rests on it as well: a match of a proof into data hands out a proof only where an index is that proof, so such matches go from a family to its index's type and never come round.
+    for (name, member) in indexed_by_itself(item) {
+        judged.push(refusal(name, Error::IndexedByItsGroup { member }));
+    }
+    // What an entry holds past those domains, a case's payload and targets and a record's or a concept's fields, reads no entry of its own item: inside its item a member is its signature, and the item's entries are in the registry while it is judged, so a read of one there would read what the item is still making.
+    for (name, through) in reads_itself(item) {
+        judged.push(refusal(name, Error::ReadsItsGroup { through }));
+    }
+    // An entry names its item's members at the item's own levels and sorts: at others each would be a declaration beside this one, which every judgment of the item, made of its members by name, would have to be shown to answer for.
+    for (name, member) in named_at_another_instance(item) {
+        judged.push(refusal(name, Error::NamedAtAnotherInstance { member }));
+    }
+
+    Boundary { stops, judged }
+}
+
+/// [`at_the_boundary`] of the term a program closes with, which stands under no scheme: every parameter index in it escapes, and every sort it states is one.
+fn entry_at_the_boundary(entry: &Entrypoint) -> Vec<Refusal> {
+    let terms = || entry.type_.iter().chain([&entry.body]);
+    let residue = terms()
+        .find_map(|term| universe_residue(term, 0))
+        .or_else(|| terms().find_map(|term| universe_escape(term, 0)));
+
+    entry
+        .unfinished()
+        .into_iter()
+        .map(unfinished)
+        .chain(residue)
+        .map(|error| Refusal { name: None, error })
+        .collect()
+}
+
+/// The refusal of what no finished module holds.
+fn unfinished(held: Unfinished) -> Error {
+    match held {
+        Unfinished::Metavar(id) => Error::NotCore(Term::hole(id)),
+        Unfinished::FreeLocal(local) => Error::Unbound(local),
+        Unfinished::LooseIndex { reach } => Error::NotClosed { reach },
+    }
 }
 
 pub fn refusals_from<'s>(
@@ -959,19 +924,6 @@ pub fn verdicts_visiting<'s>(
         abroad,
         order,
     } = visiting;
-    // A module that declares a name twice, its environment's among them, is refused here, whole, before anything of it is judged. Over a baseline every item is asked only where an item it changed may have declared a held name.
-    if changed.as_ref().is_none_or(|changed| changed.redeclares) {
-        let redeclared = redeclarations(declarations, globals);
-        if !redeclared.is_empty() {
-            return Walk {
-                verdicts: redeclared,
-                certification: Certification::default(),
-                declarations: declarations.clone(),
-                entrypoint: entry.cloned(),
-                closing_withdrew: false,
-            };
-        }
-    }
     let mut verdicts = Vec::new();
 
     // The items the walk visits, by place, in the order the module stores them: every item, where it walks over no baseline.
@@ -985,188 +937,31 @@ pub fn verdicts_visiting<'s>(
             .names(&declarations.items)
             .collect::<HashSet<_>>()
     });
-    // Whether the walk holds the terms of the item at a place to the rules a declaration's own terms decide — its universe contexts, the levels and binders it mentions, elaboration's residue: every item's over no baseline, and over one the items whose terms are not the baseline's, the walk that filed the baseline having held its own to them.
+    // Whether the walk holds the terms of the item at a place to the rules a declaration's own terms decide ([`at_the_boundary`]): every item's over no baseline, and over one the items whose terms are not the baseline's, the walk that filed the baseline having held its own to them.
     let own_terms = |place: &usize| {
         changed
             .as_ref()
             .is_none_or(|changed| changed.items.contains(place))
     };
-    let judged_items = || {
-        walk.iter()
-            .filter(|place| own_terms(place))
-            .map(|place| &declarations.items[*place])
-    };
     let mut adopting = over.map(|over| Adopting::over(over.baseline));
-    // The registry entries the visited items hold, each under the name that declares it, and those whose terms the walk holds to their rules.
-    let (mut inducts, mut structs) = (BTreeMap::new(), BTreeMap::new());
-    let mut checked = BTreeSet::new();
-    for place in &walk {
-        for (name, nominal) in declarations.items[*place].nominals() {
-            if let Some(declaration) = nominal.inductive() {
-                inducts.insert(*name, declaration);
-            }
-            if let Some(record) = nominal.record() {
-                structs.insert(*name, record);
-            }
-            if own_terms(place) {
-                checked.insert(*name);
+    // Every name an item come to declares. Over a baseline an item the walk does not visit is asked only where one may declare a held name, and ahead of the ones it visits, which then answer for theirs.
+    let mut declared = HashSet::new();
+    if let Some(changed) = changed.as_ref().filter(|changed| changed.redeclares) {
+        for place in declarations.items.places() {
+            if !changed.visited.holds(place) {
+                verdicts.extend(redeclares(
+                    &declarations.items[place],
+                    &mut declared,
+                    globals,
+                ));
             }
         }
-    }
-
-    // A case whose counts are not its family's is refused here, whole, as a redeclaration is: every reader of a case opens its parameters at the family's, the family's own positivity and an arm judged before it among them, so no judgment of the module may run first.
-    let miscounted = entries_among(&inducts, &checked)
-        .filter_map(|(name, declaration)| {
-            check_case_counts(declaration).err().map(|error| Refusal {
-                name: Some(*name),
-                error,
-            })
-        })
-        .collect::<Vec<_>>();
-    if !miscounted.is_empty() {
-        return Walk {
-            verdicts: miscounted,
-            certification: Certification::default(),
-            declarations: declarations.clone(),
-            entrypoint: entry.cloned(),
-            closing_withdrew: false,
-        };
     }
 
     // The environment is the certifier's starting scope, not something consulted beside it: an item already in scope stands exactly as a refused item does — at its declared type, with its real body — so every judged item downstream sees what a walk that judged everything would have shown it. A baseline is beneath the walk as the scope is, answering for the declarations whose verdict the walk adopts, and for every declaration it does not visit once it has passed it.
     certifier.seed(globals);
     if let (Some(over), Some(visited)) = (over, visited) {
         certifier.over(over.baseline, Unvisited::new(over.places, visited));
-    }
-
-    // What no finished module holds is refused here, at the boundary, over every position a term can sit in and ahead of every judgment: a rule meets a metavariable only in a term it reads, and an arm no reduction takes is read by none; a local is captured by the next binder a comparison mints, the certifier minting its own from zero; and an index no scope binds denotes whatever depth a reader meets it at.
-    let of_entry = entry.into_iter().flat_map(Entrypoint::unfinished);
-    for (name, held) in unfinished_of(judged_items())
-        .into_iter()
-        .chain(of_entry.map(|held| (None, held)))
-    {
-        verdicts.push(Refusal {
-            name,
-            error: match held {
-                Unfinished::Metavar(id) => Error::NotCore(Term::hole(id)),
-                Unfinished::FreeLocal(local) => Error::Unbound(local),
-                Unfinished::LooseIndex { reach } => Error::NotClosed { reach },
-            },
-        });
-    }
-
-    // Every universe context this walk will assume, decided before any of it is assumed. An unsatisfiable set makes `entails` answer anything, so a later refusal would be reported against whichever item happened to ask a level question first rather than against the declaration that carries the contradiction.
-    let contexts = entries_among(&inducts, &checked)
-        .map(|(name, declaration)| (*name, declaration.universe_context()))
-        .chain(
-            entries_among(&structs, &checked)
-                .map(|(name, declaration)| (*name, &declaration.universe_context)),
-        )
-        .collect::<Vec<_>>();
-    for (name, context) in contexts {
-        if let Some(error) = universe_verdict(context) {
-            verdicts.push(Refusal {
-                name: Some(name),
-                error,
-            });
-        }
-    }
-    for item in judged_items() {
-        for (name, scheme, _) in item.schemes() {
-            if let Some(error) = universe_verdict(&scheme) {
-                verdicts.push(Refusal {
-                    name: Some(name),
-                    error,
-                });
-            }
-        }
-    }
-
-    // The declarations refused below for residue or for a universe nothing binds, which the walk judges no further: statement and judgment read a declaration at each assignment of its own sorts and at its own levels, which only one that names none past them can be read at (`instantiate_qualities`).
-    let mut residual = BTreeSet::<Global>::new();
-    // A registry entry is data; what it declares — sized constructors, and each index target typed against the arity at the constructor's own parameters — is `check_induct_decl`'s to check, below. An unsolved level in one is refused here, since no judgment objects to one, so that none survives is this walk's own verdict rather than the elaborator's word.
-    for (name, declaration) in entries_among(&inducts, &checked) {
-        if let Some(error) = induct_residue(declaration) {
-            verdicts.push(Refusal {
-                name: Some(*name),
-                error,
-            });
-            residual.insert(*name);
-        }
-    }
-    for (name, declaration) in entries_among(&structs, &checked) {
-        if let Some(error) = struct_residue(declaration) {
-            verdicts.push(Refusal {
-                name: Some(*name),
-                error,
-            });
-            residual.insert(*name);
-        }
-    }
-    // A former's domains, a family's parameters and indices and a record's or a concept's parameters, name no declaration that reaches it back, itself included: positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits. Termination rests on it as well: a match of a proof into data hands out a proof only where an index is that proof, so such matches go from a family to its index's type and never come round. Over a baseline every item the walk visits is asked, adopted or judged: whether a former's domains name a declaration that reaches it back turns on what the items around it hold, so a step that makes an unchanged family's index hold it moves the answer and not the family's terms.
-    let reaching = Reaching::over(declarations);
-    for place in walk.iter().copied() {
-        for (name, member) in indexed_by_its_cycle(&reaching, place) {
-            verdicts.push(Refusal {
-                name: Some(name),
-                error: Error::IndexedByItsGroup { member },
-            });
-        }
-    }
-    // What an entry holds past those domains, a case's payload and targets and a record's or a concept's fields, reads no entry of its own item: inside its item a member is its signature, and the item's entries are in the registry while it is judged, so a read of one there, or through a declaration that reads one, would read what the item is still making.
-    for place in walk.iter().copied() {
-        for (name, through) in reads_its_cycle(&reaching, place) {
-            verdicts.push(Refusal {
-                name: Some(name),
-                error: Error::ReadsItsGroup { through },
-            });
-        }
-    }
-    // An entry names its item's members at the item's own levels and sorts: at others each would be a declaration beside this one, which every judgment of the item, made of its members by name, would have to be shown to answer for.
-    for item in judged_items() {
-        for (name, member) in named_at_another_instance(item) {
-            verdicts.push(Refusal {
-                name: Some(name),
-                error: Error::NamedAtAnotherInstance { member },
-            });
-        }
-    }
-    // An unsolved level in an item's own terms is refused here too, for the same reason: the walk types `Type(?u)` without objecting.
-    for item in judged_items() {
-        for (name, scheme, stated) in item.schemes() {
-            let residue = stated
-                .iter()
-                .find_map(|term| universe_residue(term, scheme.quality_count));
-            let escape = || {
-                stated
-                    .iter()
-                    .find_map(|term| universe_escape(term, scheme.parameter_count))
-            };
-            if let Some(error) = residue.or_else(escape) {
-                verdicts.push(Refusal {
-                    name: Some(name),
-                    error,
-                });
-                residual.insert(name);
-            }
-        }
-    }
-    // The module's own entry stands under no scheme, so every parameter index in it escapes, and every sort it states is one.
-    if let Some(entry) = entry
-        && let Some(error) = entry
-            .type_
-            .as_ref()
-            .and_then(|type_| universe_residue(type_, 0))
-            .or_else(|| universe_residue(&entry.body, 0))
-            .or_else(|| {
-                entry
-                    .type_
-                    .as_ref()
-                    .and_then(|type_| universe_escape(type_, 0))
-            })
-            .or_else(|| universe_escape(&entry.body, 0))
-    {
-        verdicts.push(Refusal { name: None, error });
     }
 
     // The record of each name the walk judged, built at the end of the item that settled it from what that item concluded and read, so it holds that judgment's reads alone.
@@ -1193,8 +988,6 @@ pub fn verdicts_visiting<'s>(
 
     // The items as the module stores them, which is every item after the items it reaches where the module was made by the elaborator (`Declarations::ordered`). The walk sorts nothing: an item that names one stored after it finds the name unbound, and a family it stores in one accepted after it finds no vector filed, each of which refuses.
     let mut order: Box<dyn Iterator<Item = usize> + '_> = match order {
-        // What is refused of the module before any item of it is judged is for the walk this one runs beside to say.
-        Some(_) if !verdicts.is_empty() => Box::new(std::iter::empty()),
         Some(order) => Box::new(order),
         None => Box::new(walk.iter().copied()),
     };
@@ -1226,25 +1019,21 @@ pub fn verdicts_visiting<'s>(
         let item_name = item.declared_names().first().copied();
         certifier.at(place);
         certifier.judging(item.declared_names());
-        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Declarations::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry. The environment refuses a name it holds, which the refusal before the walk rules out for every write it makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each once the walk has passed it.
-        // Each family stating no payload a proof, until its item is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
-        for name in item.declared_names() {
-            if let Some(declaration) = inducts.get(&name)
-                && let Err(error) = certifier.declare_induct(&name, &unstated_entry(declaration))
-            {
-                verdicts.push(Refusal {
-                    name: Some(name),
-                    error,
-                });
-            }
-            if let Some(declaration) = structs.get(&name)
-                && let Err(error) = certifier.declare_struct(&name, declaration)
-            {
-                verdicts.push(Refusal {
-                    name: Some(name),
-                    error,
-                });
-            }
+
+        // An item stopped at the boundary never enters the environment.
+        let boundary = match redeclares(item, &mut declared, globals) {
+            Some(redeclared) => Boundary {
+                stops: vec![redeclared],
+                ..Boundary::default()
+            },
+            None if own_terms(&place) => at_the_boundary(item),
+            None => Boundary::default(),
+        };
+        let stopped = !boundary.stops.is_empty();
+        verdicts.extend(boundary.stops);
+        verdicts.extend(boundary.judged);
+        if stopped {
+            continue;
         }
 
         // A declaration that is the baseline's own and whose every recorded read stands takes the baseline's verdict, and stands as the walk leaves any item it does not judge. A read of a declaration the walk does not visit stands where the walk has passed it.
@@ -1260,10 +1049,6 @@ pub fn verdicts_visiting<'s>(
                 certifier.file_totality(&name, totality);
             }
             adopting.adopted(item);
-            // Its families stand as the baseline's walk stated them, as the item does.
-            for (name, declaration) in carried(&stated.items[place]).0 {
-                certifier.restate_induct(&name, &declaration);
-            }
             continue;
         }
 
@@ -1320,42 +1105,31 @@ pub fn verdicts_visiting<'s>(
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
         profile!(CERTIFY_DECLARATION, group = &item.keyed());
 
-        // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and one the boundary refused above for residue or a universe nothing binds is judged no further. Either is recorded as unknown and never enters the environment.
+        // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and never enters the environment.
         let own = item.declared_names();
-        let outside = match own.iter().any(|name| residual.contains(name)) {
-            true => None,
-            false => {
-                let mut mentioned = BTreeSet::new();
-                item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
-                match certifier.outside(&mentioned, &own) {
-                    Ok(outside) => Some(outside),
-                    Err(error) => {
-                        verdicts.push(Refusal {
-                            name: item_name,
-                            error,
-                        });
-                        None
-                    }
-                }
+        let mut mentioned = BTreeSet::new();
+        item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
+        let outside = match certifier.outside(&mentioned, &own) {
+            Ok(outside) => outside,
+            Err(error) => {
+                verdicts.push(Refusal {
+                    name: item_name,
+                    error,
+                });
+                // What reading the verdicts it mentions read is no judgment's.
+                certifier.take_reads();
+                continue;
             }
         };
-        let Some(outside) = outside else {
-            certifier.classify_unjudged(item);
-            // What reading the verdicts it mentions read, and no application stated, since nothing of it is judged.
-            let reads = certifier.take_reads();
-            for name in &own {
-                certified.insert(
-                    *name,
-                    Certified {
-                        totality: certifier.totality(name),
-                        applications: Applications::default(),
-                        withdrew: false,
-                        reads: reads.clone(),
-                    },
-                );
-            }
-            continue;
-        };
+
+        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Declarations::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry.
+        // Each family stating no payload a proof, until its item is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
+        let (inducts, structs) = carried(item);
+        let unstated = inducts
+            .iter()
+            .map(|(name, declaration)| (*name, unstated_entry(declaration)))
+            .collect::<BTreeMap<_, _>>();
+        verdicts.extend(declare_entries(certifier, &unstated, &structs));
 
         // What the walk states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.
         certifier.restore_budget();
@@ -1472,7 +1246,7 @@ pub fn verdicts_visiting<'s>(
                                 name: item_name,
                                 error,
                             });
-                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not shown to end, as an item refused before it is judged is (`Certifier::classify_unjudged`): each export is the member it names, with no value.
+                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not shown to end: each export is the member it names, with no value.
                             let unfounded = true;
                             let recursion = recursion_of(&members, rec.group());
                             for member in 0..members.len() {
@@ -1612,7 +1386,10 @@ pub fn verdicts_visiting<'s>(
     certifier.restore_budget();
     let refusals = verdicts.len();
     let withdrawn = certifier.withdrawn_arms();
-    let entry = entry.map(|entry| stated_entrypoint(certifier, entry));
+    verdicts.extend(entry.into_iter().flat_map(entry_at_the_boundary));
+    let entry = entry
+        .filter(|_| verdicts.len() == refusals)
+        .map(|entry| stated_entrypoint(certifier, entry));
     if let Some(entry) = &entry {
         // What the entry mentions is read as an item's is, before it is judged.
         let mut mentioned = BTreeSet::new();
@@ -2309,9 +2086,8 @@ fn identity(declarations: &Declarations, place: usize) -> Option<Digest> {
 ///
 /// **Nothing of it is stated again.** A record names the item it is of by what that item is stored as once judged ([`identity`]), so `item`, found under that name, says of its every binder and name what a certifier stated.
 fn take(certifier: &mut Certifier, item: &Item, records: &[(Global, HeldReads)]) -> Vec<Refusal> {
-    for (name, declaration) in carried(item).0 {
-        certifier.restate_induct(&name, &declaration);
-    }
+    let (inducts, structs) = carried(item);
+    let mut refusals = declare_entries(certifier, &inducts, &structs);
     let name = item.declared_names().first().copied();
 
     let refused = match item {
@@ -2353,17 +2129,43 @@ fn take(certifier: &mut Certifier, item: &Item, records: &[(Global, HeldReads)])
         Item::Foreign(foreign) => vec![declare_foreign(certifier, foreign)],
         // Its names are made of its entries, and stand as made: defined here, since what is judged after it may name any of them.
         Item::Nominal(_) => {
-            let mut refusals = define_made(certifier, &item.formers(), name);
+            refusals.extend(define_made(certifier, &item.formers(), name));
             refusals.extend(define_made(certifier, &item.constructors(), name));
 
             return refusals;
         }
     };
+    refusals.extend(
+        refused
+            .into_iter()
+            .filter_map(Result::err)
+            .map(|error| Refusal { name, error }),
+    );
+
+    refusals
+}
+
+/// Register the entries one item holds, beside what registering any is refused for: the environment refuses a name it holds, which the refusal of a redeclaration rules out for every write the walk makes, and a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform.
+fn declare_entries(
+    certifier: &mut Certifier,
+    inducts: &BTreeMap<Global, InductDecl>,
+    structs: &BTreeMap<Global, StructDecl>,
+) -> Vec<Refusal> {
+    let mut refused = Vec::new();
+    for (name, declaration) in inducts {
+        refused.push((*name, certifier.declare_induct(name, declaration)));
+    }
+    for (name, declaration) in structs {
+        refused.push((*name, certifier.declare_struct(name, declaration)));
+    }
 
     refused
         .into_iter()
-        .filter_map(Result::err)
-        .map(|error| Refusal { name, error })
+        .filter_map(|(name, declared)| Some((name, declared.err()?)))
+        .map(|(name, error)| Refusal {
+            name: Some(name),
+            error,
+        })
         .collect()
 }
 

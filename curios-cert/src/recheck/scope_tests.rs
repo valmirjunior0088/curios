@@ -1,4 +1,4 @@
-//! A name already declared: a module is refused for it before anything is judged, whether the name is its environment's or one of its own.
+//! A name already declared: the item that declares it again is refused for it and judged no further, whether the name is its environment's or one of its own module's.
 
 use {
     super::test_support::*,
@@ -8,10 +8,15 @@ use {
     curios_surface::SYNTAX,
 };
 
-/// Whether `verdicts` is the one refusal a module redeclaring `name` meets: a redeclaration is refused before anything is judged, so no other verdict stands beside it.
+/// Whether `name`, declared again, is the one declaration `verdicts` refuse, and for that alone: the item is judged no further, and what names it is judged against the declaration that stood first, the term a program closes with among it.
 fn redeclares(verdicts: &[Refusal], name: &Global) -> bool {
+    let refused = verdicts
+        .iter()
+        .filter(|verdict| verdict.name.is_some())
+        .collect::<Vec<_>>();
+
     matches!(
-        verdicts,
+        refused[..],
         [Refusal { name: Some(owner), error: Error::Redeclared(redeclared) }]
             if owner == name && redeclared == name
     )
@@ -274,7 +279,7 @@ def /shadowed: #NatType =
 
 /// A name is declared by one item of a module: a second item under it is refused, and so is a group naming one member twice.
 ///
-/// The walk takes items as they are stored, and a name declared twice is written twice: `thm : p` is typed while `p` is `Holds`, the second `p` names `thm`, and its definition would stand where the first did — the closing `thm` then read at a `p` that reduces to `Absurd`. With `p` declared once the closing term is the `Mismatch` it should be.
+/// The walk takes items as they are stored, and a name declared twice is written twice: `thm : p` is typed while `p` is `Holds`, the second `p` names `thm`, and its definition would stand where the first did — the closing `thm` then read at a `p` that reduces to `Absurd`. The closing term is the `Mismatch` it should be, `p` declared once or twice.
 #[test]
 fn a_name_declared_by_two_items_is_refused() {
     let once = text_refusals(&fill!(A_STATEMENT, again = ""));
@@ -287,6 +292,13 @@ fn a_name_declared_by_two_items_is_refused() {
     assert!(
         redeclares(&twice, &global("p")),
         "a name declared by two items was not refused: {twice:?}",
+    );
+    assert!(
+        refuses(&twice, None, |error| matches!(
+            error,
+            Error::Mismatch { .. }
+        )),
+        "the closing term was read at the second `p`: {twice:?}",
     );
 
     let repeated = text_refusals(A_GROUP_NAMING_A_MEMBER_TWICE);
@@ -448,7 +460,7 @@ def /G : (b2: #BoolType) -> Prop =
 )
 "#;
 
-/// A module cannot make a name already in scope stand for something else: a `Holds` declared over an environment holding it is refused for the name before anything is judged, the closing term among it.
+/// A module cannot make a name already in scope stand for something else: a `Holds` declared over an environment holding it is refused for the name, and the closing term, judged against the environment's, for a bound its `qed` is no proof of.
 #[test]
 fn the_registrys_reflection_is_not_declared_again() {
     let environment = core_text_module(PROPOSITIONS);
@@ -459,6 +471,13 @@ fn the_registrys_reflection_is_not_declared_again() {
     let holds = Global::Authored(SYNTAX.proof.holds.qualifier());
 
     assert!(redeclares(&verdicts, &holds), "{verdicts:?}");
+    assert!(
+        refuses(&verdicts, None, |error| matches!(
+            error,
+            Error::Mismatch { .. }
+        )),
+        "{verdicts:?}"
+    );
 }
 
 /// A bound is stated in the calculus's own function types and names no declaration (`Intrinsic::signature`), so what a module calls `Holds` moves none: declared where no other `Holds` stands, `HOLDS_RESTATED_TO_GAUGE_A_BYTE` is refused for the narrowing, whose bound its `qed` is no proof of.

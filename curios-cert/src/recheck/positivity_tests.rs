@@ -307,7 +307,7 @@ end
 /sys/Bool/True/qed()
 "#;
 
-// Positivity walks no index binder type, which is sound only because a former's domains name nothing that holds the declaration: a family indexed by a family that holds it is induction-induction, which no decision admits. Each is refused under the declaration whose former names the other, declared in one group or apart, before or after the family that holds it, and a record's parameter alike, where positivity, which reads a family not yet judged at `Mixed`, refuses only the order that walks the holder first. `curios`'s `tests::rules::positivity_index` puts the grouped shape to the elaborator under this name.
+// Positivity walks no index binder type, which is sound only because a former's domains name nothing that holds the declaration: a family indexed by a family that holds it is induction-induction, which no decision admits. Declared in one group, the declaration whose former names the other is refused for it. Declared apart, whichever is stored first names one that does not stand, a record's parameter as a family's index, so no module holds the pair: `/A` and `/Box` name their holder ahead of it, and `/U` its index ahead of `/Z`. `curios`'s `tests::rules::positivity_index` puts the grouped shape to the elaborator under this name.
 #[test]
 fn a_family_is_indexed_by_nothing_that_holds_it() {
     let verdicts = core_text_refusals(&fill!(
@@ -316,15 +316,19 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
         INDEXED_BY_WHAT_HOLDS_IT
     ));
 
-    for (declaration, holder) in [("S", "W"), ("A", "V"), ("Z", "U"), ("Box", "Tag")] {
+    for (declaration, refusal) in [
+        (
+            "S",
+            Error::IndexedByItsGroup {
+                member: global("W"),
+            },
+        ),
+        ("A", Error::Undeclared(global("V"))),
+        ("U", Error::Undeclared(global("Z"))),
+        ("Box", Error::Undeclared(global("Tag"))),
+    ] {
         assert!(
-            verdicts
-                .iter()
-                .any(|verdict| verdict.name == Some(global(declaration))
-                    && verdict.error
-                        == Error::IndexedByItsGroup {
-                            member: global(holder)
-                        }),
+            refuses(&verdicts, Some(declaration), |error| *error == refusal),
             "{declaration}: {verdicts:?}"
         );
     }
@@ -589,7 +593,7 @@ end
 /sys/Bool/True/qed()
 "#;
 
-// An index at `Nat` is a datum, which no type parameter of the family reaches, but a declaration it names may take a value of the family apart, and to do so names the family: stored ahead of it, the declaration finds no entry, and the family reads its own item back through it, refused before the walk. A length whose list is made so is refused there too, and the walk would refuse it as well, reading the list, whose `match` names the family in its goal.
+// An index at `Nat` is a datum, which no type parameter of the family reaches, but a declaration it names may take a value of the family apart, and to do so names the family: stored ahead of it, as it must be for the family to name it, the declaration finds no entry and is refused. A list made so is refused too, before the length an index takes of it is read.
 #[test]
 fn a_datum_taking_its_family_apart_reaches_the_family() {
     for (declared, through) in [
@@ -605,13 +609,6 @@ fn a_datum_taking_its_family_apart_reaches_the_family() {
         assert!(
             refuses(&verdicts, Some(through), |error| *error
                 == Error::Undeclared(global("T"))),
-            "{verdicts:?}"
-        );
-        assert!(
-            refuses(&verdicts, Some("T"), |error| *error
-                == Error::ReadsItsGroup {
-                    through: global(through)
-                }),
             "{verdicts:?}"
         );
     }

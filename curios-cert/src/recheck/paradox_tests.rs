@@ -704,7 +704,7 @@ end
 /sys/Bool/True/qed()
 "#;
 
-/// [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with `B` declared in `A`'s group and indexed by a function of `A`, which the scan before the walk refuses as indexed by its group, and the walk judges all the same.
+/// [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with `B` declared in `A`'s group and indexed by a function of `A`, which is refused of the item as indexed by its group, and judged all the same.
 const A_GROUP_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX: &str = r#"
 #{rec = /A}
 induct /A: pub Prop
