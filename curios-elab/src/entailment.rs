@@ -37,7 +37,7 @@ pub use facts::{Origin, conjoins, disjoins};
 
 mod hypotheses;
 use hypotheses::*;
-pub use hypotheses::{equates_proofs, is_proof_of};
+pub use hypotheses::{equates_proofs, is_proof_of, proved_as};
 
 mod indexed;
 use indexed::*;

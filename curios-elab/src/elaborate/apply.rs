@@ -4,8 +4,8 @@ use {
         BoundAt, Context, DEAD_ARM_ALLOWANCE, DeadArm, Entailed, Error, Expectation, FunctionTyped,
         HeldFrames, Mode, ParkedWork, RuledOut, Trivial, TypedUse, UnsortedSlot, ask_witness_goal,
         attempt_witness_goal, callee, check_is_sort, contradicted_guard, elaborate, entail,
-        entail_law, entail_within, expect_elaborated, is_proof_of, is_prop, overruled_guard,
-        pending, quality_of, reduce_with, refuted_guard, resolved_for_display, stuck_on_metavar,
+        entail_law, entail_within, expect_elaborated, is_prop, overruled_guard, pending, proved_as,
+        quality_of, reduce_with, refuted_guard, resolved_for_display, stuck_on_metavar,
         transitively_ground, trivially_inhabited, undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
@@ -14,7 +14,7 @@ use {
         FuncType, InductType, Intrinsic, Level, MetavarId, One, Probe, Quality, Scope, Sort,
         StructType, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
-    curios_surface::{Lowered, Method, Node, ProofAsked, Transient},
+    curios_surface::{Lowered, Method, Node, ProofAsked, Transient, embed},
     curios_tracing::profile,
     std::{collections::BTreeSet, slice},
 };
@@ -198,7 +198,9 @@ impl SlotPositions {
 ///
 /// **Every right side at once**, so a bound is asked twice at the most however many conditions stand before it. And standing outside them, not with their equations withheld where the bound is: a proof may hold a match of its own, whose arms would be withheld as well.
 ///
-/// **And held to the bound where it lands** ([`is_proof_of`]): a match of the right side's own may stand between, whose arm computes a term of the bound further, or types a local the proof names at another type. What is no proof there is not kept, and the bound is asked where it stands.
+/// **And held to the bound where it lands** ([`proved_as`]): a match of the right side's own may stand between, whose arm computes a term of the bound further, or types a local the proof names at another type. What is no proof there is not kept, and the bound is asked where it stands.
+///
+/// **What holding it joined stays, as it does for the same proof written out.** A hypothesis that states the bound through `<` is read there by the left side's equation, which joins the levels the two are written at, as `@g` would. Undone, the join would be made again at the next bound, and each undoing takes the reduced spelling of every condition a question was asked for ([`Context::rollback_solutions`]): a row of conditions on one read would settle all those before it again at each.
 fn proved_outside(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
     let Some(outside) = context.outside_right_sides() else {
         return Ok(None);
@@ -235,7 +237,7 @@ fn proved_outside(context: &mut Context, bound: &Term) -> Result<Option<Term>, E
             return Ok(None);
         };
 
-        Ok(is_proof_of(context, &proof, &bound)?.then_some(proof))
+        Ok(proved_as(context, &bound, embed(&proof))?.map(|_| proof))
     });
     let proved = proved.map(Option::flatten);
     if !matches!(proved, Ok(Some(_))) {

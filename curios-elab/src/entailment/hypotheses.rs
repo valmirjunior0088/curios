@@ -2134,7 +2134,7 @@ pub fn is_proof_of(context: &mut Context, proof: &Term, statement: &Term) -> Res
     context.asking(|context| Ok(proved_as(context, statement, embed(proof))?.is_some()))
 }
 
-/// `proof` as a proof of `statement`, or `None` where it is none, which is an answer: nothing is noted of it as a mistake of the compiler's.
+/// `proof` as a proof of `statement`, what it solves kept, or `None` where it is none, which is an answer: nothing is kept, and nothing is noted of it as a mistake of the compiler's.
 pub fn proved_as(
     context: &mut Context,
     statement: &Term,
