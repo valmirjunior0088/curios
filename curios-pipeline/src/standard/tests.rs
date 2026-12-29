@@ -313,6 +313,35 @@ fn a_refused_lemma_silences_the_bound_that_asked_for_it_and_no_other() {
     }
 }
 
+/// A lemma the parser could not read silences the bound that asked for it, as a refused one does, and no other.
+#[test]
+fn a_lemma_that_does_not_parse_silences_the_bound_that_asked_for_it_and_no_other() {
+    for (claim, silenced) in [
+        ("+0 - a <= /std/Int/of_nat(/std/Int/abs(a))", true),
+        ("a <= +3", false),
+    ] {
+        let unread = replaced(
+            "Int/linear.crs",
+            "pub def abs_at_least_negated(a: Int) -> Holds(",
+            "pub def abs_at_least_negated(a: Int) -> -> Holds(",
+        );
+        let asked = appended(
+            "Byte.crs",
+            &format!(
+                "\ndef _asked(a: /std/Int) -> /std/Bool/Holds({claim}) =>\n    /std/prove();\n"
+            ),
+        );
+        let told = refused_with([unread, asked]);
+
+        assert!(told.contains("linear.crs"), "{told}");
+        assert_eq!(
+            !told.contains("undischarged bound"),
+            silenced,
+            "{claim}: {told}"
+        );
+    }
+}
+
 /// With nothing refused beneath it, an operator at a type of no witness is told.
 #[test]
 fn an_operator_of_no_witness_is_told_in_the_library() {

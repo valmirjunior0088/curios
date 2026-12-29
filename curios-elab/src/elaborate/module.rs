@@ -1902,7 +1902,7 @@ fn begun<'d, 's: 'd>(
     let mut demand = Demand::new(
         declarations,
         places,
-        Poison::seeded(context.take_broken()),
+        Poison::seeded(context.broken().clone()),
         Survivors::default(),
         over,
     )

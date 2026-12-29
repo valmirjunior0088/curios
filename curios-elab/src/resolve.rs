@@ -2075,7 +2075,7 @@ fn may_declare(context: &Context, module: &Qualifier, concept: &Global, heads: &
 }
 
 /// Whether the witness of `concept` that `key` misses was refused, or may be one the parser could not read: what misses it is that refusal's dependent, and says nothing.
-fn withheld_at(context: &Context, concept: &Global, key: &WitnessKey) -> bool {
+pub fn withheld_at(context: &Context, concept: &Global, key: &WitnessKey) -> bool {
     context.is_poisoned_witness(concept, key) || may_be_lost(context, concept, key.heads())
 }
 

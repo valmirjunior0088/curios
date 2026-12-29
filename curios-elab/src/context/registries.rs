@@ -9,10 +9,7 @@ use {
         StructDecl, Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
     },
     curios_surface::SyntaxName,
-    std::{
-        collections::{BTreeMap, BTreeSet},
-        mem,
-    },
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 impl<'s> Context<'s> {
@@ -103,11 +100,12 @@ impl<'s> Context<'s> {
         self.typing.frames.declared_type(name).is_some()
     }
 
-    /// Whether `name`, which no proof may apply, is a lemma the unit declares and refused: on offer, and not in scope.
+    /// Whether `name`, which no proof may apply, is a lemma the unit declares and refused, or could not read: on offer, and not in scope.
     pub(crate) fn is_refused_lemma(&self, name: &Global) -> bool {
-        self.underway.offering
-            && self.underway.places.declaration(name).is_some()
-            && self.typing.frames.declared_type(name).is_none()
+        let declared =
+            self.underway.places.declaration(name).is_some() || self.underway.broken.contains(name);
+
+        self.underway.offering && declared && self.typing.frames.declared_type(name).is_none()
     }
 
     /// Note that the search under way was denied a refused lemma: the bound it leaves open may be one that lemma proves.
@@ -147,8 +145,9 @@ impl<'s> Context<'s> {
         &self.underway.lost_witnesses
     }
 
-    pub(crate) fn take_broken(&mut self) -> BTreeSet<Global> {
-        mem::take(&mut self.underway.broken)
+    /// The names whose declarations the parser could not read.
+    pub(crate) fn broken(&self) -> &BTreeSet<Global> {
+        &self.underway.broken
     }
 
     pub(crate) fn record_definition_totality(&mut self, name: &Global, totality: Totality) {

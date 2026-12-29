@@ -35,7 +35,7 @@ use {
         Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
         Monomial, Number, Passed, Polynomial, Reported, Uncomputed, answers_guard, arm_spelling,
         children, compared, is_whole, may_answer, negation_of, open_layer, reduce, reduce_with,
-        solved, synth_neutral, unfolded_with, written_size, zonk_solved_term_metas,
+        solved, synth_neutral, unfolded_with, withheld_at, written_size, zonk_solved_term_metas,
     },
     curios_analysis::{
         RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, step_let, unfold_spelling,
@@ -4663,7 +4663,7 @@ pub fn citing(context: &Context, concept: SyntaxName, carrier: Integral) -> Opti
     let Some(witness) = context.witness(&concept, &key) else {
         // No entry is no answer while the unit declares a witness at the key it has not elaborated: the attempt needs it and is void, as where resolution asks the table.
         context.witness_unfinished(&concept, &key, None);
-        if context.is_poisoned_witness(&concept, &key) {
+        if withheld_at(context, &concept, &key) {
             context.note_denied();
         }
         return None;
