@@ -60,7 +60,8 @@ use {
     },
     crate::{
         Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children, is_prop,
-        reduce_with, refine_case, synth_neutral, with_parts_at_types, zonk_solved_term_metas,
+        keeps_the_type_of, reduce_with, refine_case, synth_neutral, with_parts_at_types,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -524,25 +525,73 @@ fn read_off(mut terms: Vec<Term>) -> Vec<Term> {
     found
 }
 
-/// `statement` as the certifier is handed it, each local's value put for it, or `None` where that states nothing: `Eq()(g(xs, v), 0)` in an arm on `v`, whose case is at another type than `v` was declared at.
-fn read_by_value(context: &mut Context, statement: &Term) -> Result<Option<Term>, Error> {
-    let read = context.certifier_spelling(statement);
-    if read != *statement && context.holds_a_case_apart() && !elaborates(context, &embed(&read))? {
-        return Ok(None);
-    }
-
-    Ok(Some(read))
+/// A value an arm holds to a case at another type than the one it was declared at.
+struct HeldApart {
+    value: Free,
+    /// The names that stand for it and keep the type it was declared at ([`keeps_the_type_of`]), of which the first is written for all.
+    names: Vec<Free>,
 }
 
-/// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is none ([`Context::locals_past_its_group`]), and a local whose type holds an unsolved metavariable is no hypothesis.
+/// Each value of the scope an arm holds to a case at another type, where a name keeps the one it was declared at. A proof is none: it is a hypothesis under every name it has.
+fn held_apart(context: &mut Context) -> Result<Vec<HeldApart>, Error> {
+    let mut apart = Vec::<HeldApart>::new();
+    if !context.holds_a_case_apart() {
+        return Ok(apart);
+    }
+    for (name, type_) in context.locals_past_its_group() {
+        let Some(value) = keeps_the_type_of(context, &name) else {
+            continue;
+        };
+        if is_prop(context, &type_)? {
+            continue;
+        }
+        match apart.iter_mut().find(|held| held.value == value) {
+            Some(held) => held.names.push(name),
+            None => apart.push(HeldApart {
+                value,
+                names: vec![name],
+            }),
+        }
+    }
+
+    Ok(apart)
+}
+
+/// `statement` as the certifier is handed it, each local's value put for it. Where that states nothing, as `P(g(xs, v))` does in an arm on `v` whose case is at another type than `v` was declared at, it is read with the name that keeps the declared type left standing ([`HeldApart`]), which is how the arm spells what was said of `v`. `None` where neither states anything.
+fn read_by_value(context: &mut Context, statement: &Term) -> Result<Option<Term>, Error> {
+    let read = context.certifier_spelling(statement);
+    if read == *statement || !context.holds_a_case_apart() || elaborates(context, &embed(&read))? {
+        return Ok(Some(read));
+    }
+
+    let mut aside = Vec::new();
+    let mut back = Vec::new();
+    for held in held_apart(context)? {
+        let standing = context.fresh(None);
+        aside.extend(
+            held.names
+                .iter()
+                .map(|name| (*name, Term::free_var(&standing))),
+        );
+        back.push((standing, Term::free_var(&held.names[0])));
+    }
+    let written = zonk_solved_term_metas(context, statement).substitute(&aside);
+    let named = context.certifier_spelling(&written).substitute(&back);
+    let states = named != read && elaborates(context, &embed(&named))?;
+
+    Ok(states.then_some(named))
+}
+
+/// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a name that keeps the declared type of a value held to a case at another ([`HeldApart`]), which stands where it is bound itself, ahead of what an arm says of the value, the value being bound again after that, and for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is none ([`Context::locals_past_its_group`]), and a local whose type holds an unsolved metavariable is no hypothesis.
 fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
+    let apart = held_apart(context)?;
     let mut locals = Vec::new();
     for (name, type_) in context.locals_past_its_group() {
         let by_value = match context.definition_body(&name).is_some() {
             true => !is_prop(context, &type_)?,
             false => context.refinement_of(&name).is_some(),
         };
-        if by_value {
+        if by_value && !apart.iter().any(|held| held.names[0] == name) {
             continue;
         }
         // A type that is a match on what an arm is of is that arm's case here, where the arm is in force, and a stuck match where it is a hypothesis.

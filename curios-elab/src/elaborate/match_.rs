@@ -70,8 +70,9 @@ impl Scrutinee {
         let stands = zonk_solved_term_metas(context, &head);
         let term = read_through_unnamed(context, &stands);
         // But for a name that keeps the type of a value matched around: the case at which that value is read is at another, and what is said of it here is said of the name.
-        let written =
-            read_through_unnamed_but(context, &head_type, |name| keeps_its_type(context, name));
+        let written = read_through_unnamed_but(context, &head_type, |name| {
+            keeps_the_type_of(context, name).is_some()
+        });
 
         Ok(Self {
             subject: term.clone(),
@@ -340,15 +341,14 @@ fn goal_in_arm(
     }
 }
 
-/// Whether `name` stands for a local an arm around refined, as the name a match binds above itself does ([`Scrutinee::named_above`]): it keeps the type that local was declared at, where the local has its case's.
-fn keeps_its_type(context: &Context, name: &Free) -> bool {
-    context
-        .definition_body(name)
-        .and_then(|body| match &**body {
-            Subterm::Var(var) => var.as_free().copied(),
-            _ => None,
-        })
-        .is_some_and(|stands_for| context.refinement_of(&stands_for).is_some())
+/// The local an arm around refined that `name` stands for, as the name a match binds above itself does ([`Scrutinee::named_above`]): `name` keeps the type that local was declared at, where the local has its case's.
+pub fn keeps_the_type_of(context: &Context, name: &Free) -> Option<Free> {
+    let Subterm::Var(var) = &**context.definition_body(name)? else {
+        return None;
+    };
+    let local = var.as_free().copied()?;
+
+    context.refinement_of(&local).is_some().then_some(local)
 }
 
 /// `goal` and `head` as an arm of a match on `head` is typed over them: as they are written, or, where `head` is a local that stands for a value whose match stands ([`called_parts`]) and the goal holds that value, that value for each. The case is then put for the value wherever the goal holds it, whatever name the goal was stated over: under `refl()` of an `Eq()(o, some(f(0)))` an `Is(o)` is stated over the equation's side and names no `o`, and the arm `some(b)` answers an `Is(some(b))` all the same.

@@ -431,6 +431,65 @@ fn a_fact_that_names_the_value_through_a_let_is_one_in_its_arm() {
     assert!(typecheck(&program("let t: Eq()(m, 1) = r; 0")).is_err());
 }
 
+/// A claim about the value matched is carried along such a fact by `prove()`, to a number, to a variable, whichever way round the fact is written, and to another value of the type. The neighbour is refused, and so is the claim with no fact to carry it.
+#[test]
+fn a_claim_about_the_value_matched_is_carried_along_a_fact_of_it() {
+    let program = |facts: &str, claim: &str| {
+        over_families(&format!(
+            "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, m: Nat, P: (Nat) -> Prop, Q: (Vect(List/length(xs))) -> Prop, v: Vect(List/length(xs)), w: Vect(List/length(xs)), {facts}) -> Nat => match v | nil() => 0 | cons(_, _) => let _: {claim} = prove(); 0 end;"
+        ))
+    };
+    for (facts, claim) in [
+        ("p: P(g(xs, v)), r: Eq()(g(xs, v), 0)", "P(0)"),
+        ("p: P(g(xs, v)), r: Eq()(g(xs, v), m)", "P(m)"),
+        ("p: P(g(xs, v)), r: Eq()(m, g(xs, v))", "P(m)"),
+        ("r: Eq()(g(xs, v), m), p: P(g(xs, v))", "P(m)"),
+        ("p: P(g(xs, v)), r: Eq()(g(xs, v), g(xs, w))", "P(g(xs, w))"),
+        ("p: Q(v), r: Eq()(v, w)", "Q(w)"),
+    ] {
+        assert_eq!(
+            typecheck(&program(facts, claim)),
+            Ok(()),
+            "`{claim}` from `{facts}`"
+        );
+    }
+    for (facts, claim) in [
+        ("p: P(g(xs, v)), r: Eq()(g(xs, v), 0)", "P(1)"),
+        ("p: P(g(xs, v)), r: Eq()(g(xs, v), m)", "P(m + 1)"),
+        ("p: P(g(xs, v)), r: Eq()(g(xs, w), m)", "P(m)"),
+        ("p: P(g(xs, v))", "P(m)"),
+        ("p: Q(v)", "Q(w)"),
+    ] {
+        let refusal = error(&program(facts, claim));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
+            "`{claim}` from `{facts}`: {refusal}"
+        );
+    }
+}
+
+/// The same where another index of the value is solved by its case: the name that keeps the value's declared type is typed again too, and stands ahead of the facts that name it.
+#[test]
+fn a_claim_about_the_value_matched_is_carried_where_another_index_is_solved() {
+    let program = |claim: &str| {
+        over_families(&fill!(
+            r#"
+            induct Grid: (Nat, Nat) -> Type | none(): (0, 0) | some(a: Nat, b: Nat): (a + 1, b + 1) end
+            def f(xs: List(Nat), n: Nat, g: (m: Nat, ys: List(Nat), Grid(m, List/length(ys))) -> Nat, P: (Nat) -> Prop, v: Grid(n, List/length(xs)), p: P(g(n, xs, v)), r: Eq()(g(n, xs, v), 0)) -> Nat =>
+                match v | none() => let _: ${claim} = prove(); 0 | some(_, _) => 0 end;
+            "#,
+            claim
+        ))
+    };
+    assert_eq!(typecheck(&program("P(0)")), Ok(()));
+
+    let refusal = error(&program("P(1)"));
+    assert!(
+        refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
+        "{refusal}"
+    );
+}
+
 /// A match on a fact about the value matched, where a variable or another reading of that value is its other side, would solve a variable by a term that has no type once the case is put for the value. It is refused as a mismatch of types, which is the program's to mend, and not as a fault of the compiler's. The fact carried by `Eq/subst` is the way round it.
 #[test]
 fn a_match_on_a_fact_no_case_can_be_put_in_is_refused_as_a_mismatch() {
@@ -528,29 +587,29 @@ fn a_match_on_an_equation_of_the_call_matched_is_refused_only_where_its_case_is_
     }
 }
 
-/// The prover reads no fact about the value matched in its arm, where the value is its case and the fact states nothing of that. So a claim that would be carried along it is told as a bound nothing discharged, whether it holds or not, and not as a proof that failed its check. `Eq/subst` carries the one that holds.
+/// A proof left to `prove()` in the argument of a call is carried along such a fact too, as `Eq/subst` carries it by hand. One that does not follow is told as a bound nothing discharged, and not as a proof that failed its check.
 #[test]
-fn a_claim_beside_a_fact_no_case_can_be_put_in_is_told_as_undischarged() {
+fn a_proof_asked_for_in_an_argument_is_carried_along_a_fact_of_the_value_matched() {
     let program = |claim: &str, body: &str| {
         over_families(&format!(
             "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, P: (Nat) -> Prop, v: Vect(List/length(xs)), p: P(g(xs, v)), q: (P({claim})) -> Nat, r: Eq()(g(xs, v), 0)) -> Nat => match v | nil() => 0 | cons(k, _) => {body} end;"
         ))
     };
-    for claim in ["0", "1"] {
-        let refusal = error(&program(claim, "q(prove())"));
-        assert!(
-            refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
-            "`{claim}`: {refusal}"
-        );
-    }
     let carried = "q(Eq/subst(P, r, p))";
-    assert_eq!(typecheck(&program("0", carried)), Ok(()));
+    for body in ["q(prove())", carried] {
+        assert_eq!(typecheck(&program("0", body)), Ok(()), "`{body}`");
+    }
+    let refusal = error(&program("1", "q(prove())"));
+    assert!(
+        refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
+        "{refusal}"
+    );
     assert!(typecheck(&program("1", carried)).is_err());
 }
 
-/// What a value in scope says of its indices is no fact where it names the value matched around, whose case is at another type: a claim that rests on it is told as undischarged and not as a proof that failed its check, whatever other arm stands around. With no arm on that value it proves the claim.
+/// What a value in scope says of its indices is a fact where it names the value matched around too, whose case is at another type: it is read over the name that keeps the declared one, whatever other arm stands around. What does not follow from it is told as undischarged and not as a proof that failed its check.
 #[test]
-fn an_index_that_names_the_value_matched_proves_nothing_in_its_arm() {
+fn an_index_that_names_the_value_matched_is_a_fact_in_its_arm() {
     let program = |guarded: bool, within: bool, claim: &str| {
         let body = format!(
             "match a | nil() => 0 | cons(i, _) => match b | nil() => 0 | cons(j, _) => let _: Eq()({claim}) = prove(); 1 end end"
@@ -568,12 +627,16 @@ fn an_index_that_names_the_value_matched_proves_nothing_in_its_arm() {
         ))
     };
     for guarded in [true, false] {
-        assert_eq!(typecheck(&program(guarded, false, "i, j")), Ok(()));
-        for (within, claim) in [(true, "i, j"), (true, "i, j + 1"), (false, "i, j + 1")] {
-            let refusal = error(&program(guarded, within, claim));
+        for within in [true, false] {
+            assert_eq!(
+                typecheck(&program(guarded, within, "i, j")),
+                Ok(()),
+                "guarded: {guarded}, within: {within}"
+            );
+            let refusal = error(&program(guarded, within, "i, j + 1"));
             assert!(
                 refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
-                "guarded: {guarded}, within: {within}, `{claim}`: {refusal}"
+                "guarded: {guarded}, within: {within}: {refusal}"
             );
         }
     }

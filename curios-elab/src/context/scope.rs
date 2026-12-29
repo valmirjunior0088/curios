@@ -13,13 +13,17 @@ use {
     curios_analysis::{
         Graded, recorded_as_written, recorded_equation, records_case_equation, retyped,
     },
-    curios_common::{InfixOp, Plicity, Qualifier},
+    curios_common::{InfixOp, Plicity, Qualifier, recurse},
     curios_core::{
         Advance, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
         Mention, Recursion, Subterm, Term, Universes,
     },
     curios_surface::{WrittenAt, WrittenPlace},
-    std::{collections::HashSet, rc::Rc},
+    std::{
+        collections::{HashMap, HashSet},
+        mem,
+        rc::Rc,
+    },
 };
 
 impl<'s> Context<'s> {
@@ -609,7 +613,8 @@ impl<'s> Context<'s> {
             .map(|(name, type_)| (name, zonk_solved_term_metas(self, &type_)))
             .collect::<Vec<_>>();
         let retyped = retyped(&*self, &locals, moving);
-        self.assume_all(retyped);
+        // A type names what its definitions stand for once they are inlined: a name that keeps a matched value's declared type stands behind the locals the value stood ahead of, and is typed again beside them.
+        self.assume_all(each_behind_what_it_names(retyped));
     }
 
     /// Restate, for as long as the current frame stands, every equation in force, under the values an arm has just refined them to: the equation is withheld, and its instance there recorded in its place.
@@ -1262,4 +1267,43 @@ pub fn member_applied<'a>(
 /// Where the lowering wrote the binder `label` states among its declaration's written binders, where it wrote one.
 pub fn written_place(label: Option<&Label<WrittenPlace>>) -> Option<u32> {
     label.and_then(|label| label.place().0)
+}
+
+/// `locals`, each beside its type, so ordered that each stands behind those of them its type names, and otherwise in the order they come.
+fn each_behind_what_it_names(locals: Vec<(Free, Term)>) -> Vec<(Free, Term)> {
+    fn place(
+        at: usize,
+        locals: &[(Free, Term)],
+        places: &HashMap<Free, usize>,
+        met: &mut [bool],
+        ordered: &mut Vec<(Free, Term)>,
+    ) {
+        if mem::replace(&mut met[at], true) {
+            return;
+        }
+        let mut named = locals[at]
+            .1
+            .mentions()
+            .locals()
+            .filter_map(|name| places.get(name).copied())
+            .collect::<Vec<_>>();
+        named.sort_unstable();
+        for ahead in named {
+            recurse(|| place(ahead, locals, places, met, ordered));
+        }
+        ordered.push(locals[at].clone());
+    }
+
+    let places = locals
+        .iter()
+        .enumerate()
+        .map(|(at, (name, _))| (*name, at))
+        .collect::<HashMap<_, _>>();
+    let mut met = vec![false; locals.len()];
+    let mut ordered = Vec::with_capacity(locals.len());
+    for at in 0..locals.len() {
+        place(at, &locals, &places, &mut met, &mut ordered);
+    }
+
+    ordered
 }
