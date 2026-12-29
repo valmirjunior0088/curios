@@ -2512,6 +2512,38 @@ impl InductCase<'_> {
     }
 }
 
+/// Enter the arm at `value` of a match on `head`, a value of a type of the language's own, in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case with the locals its solution re-types ([`refine_case`]). An arm on a variable an arm around it already solved refines and re-types by what the variable was solved to, which is nothing where that is a constructor or a literal. Elaboration enters an arm by this, and so does the writer of a report.
+///
+/// The local the certifier matches on is typed as its case is, as [`enter_induct_case`] states.
+pub fn enter_value_case(context: &mut Context, head: &Term, value: &Term) -> Result<(), Error> {
+    let settled = match matched_local(context, head) {
+        Some((name, declared)) if context.of_the_scope(&declared) => {
+            Some((name, reduce_with(context, &declared)?)).filter(|(_, type_)| *type_ != declared)
+        }
+        _ => None,
+    };
+    context.open_arm(head, value);
+    refine_case(context, head, [value, value], &[])?;
+    if let Some((name, type_)) = settled {
+        context.assume(&name, &type_);
+    }
+
+    Ok(())
+}
+
+/// The local the certifier matches on for `scrutinee` ([`matched_on`]), with the type it stands at.
+fn matched_local(context: &Context, scrutinee: &Term) -> Option<(Free, Term)> {
+    match &*matched_on(context, scrutinee) {
+        Subterm::Var(var) => {
+            let name = *var.as_free()?;
+            let type_ = context.assumption(&name)?.clone();
+
+            Some((name, type_))
+        }
+        _ => None,
+    }
+}
+
 /// What an inductive arm assumes of its scrutinee ([`enter_induct_case`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ScrutineeCase {
@@ -2541,7 +2573,7 @@ pub struct EnteredCase {
 ///
 /// The index equations are the most-general solution of the actual indices against the case's targets over the arm's binders and the outer variables, by the certifier's own function ([`solve_case_indices`]), asked before the scrutinee is recorded as its case. A definite clash solves nothing. Refinements never justify the typing, which is the goal at the case: they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
 ///
-/// The local the certifier matches on ([`matched_on`]) is typed as its case is, at the case's targets under the solution, which is the type the certifier binds it at. A name that stands for it, a `let`'s or one an arm around solved to it, keeps the type it was declared at in both checkers. An index equation the unifier leaves standing keeps that type apart from the declared one, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name (`NominalSplit::second_name`). A family with no index has one type for both, and nothing is assumed.
+/// The local the certifier matches on ([`matched_on`]) is typed as its case is, at the case's targets under the solution, which is the type the certifier binds it at. A name that stands for it, a `let`'s or one an arm around solved to it, keeps the type it was declared at in both checkers. An index equation the unifier leaves standing keeps that type apart from the declared one, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name (`NominalSplit::second_name`). With no index the two are one type where the match stands, and a declared type that names no local is one with it for good: that is left as its reader wrote it. One that names a local, `v: x.of`, is answered anew by an arm on a fact about that local, as one that names a loop is by an arm on the loop, and is replaced as the certifier's is.
 pub fn enter_induct_case(
     context: &mut Context,
     head: &Term,
@@ -2588,7 +2620,7 @@ pub fn enter_induct_case(
         Some(kept) if assumed == ScrutineeCase::Whole && apart => kept.clone(),
         _ => value.clone(),
     };
-    let matched = matched_on(context, head);
+    let matched = matched_local(context, head);
     match assumed {
         ScrutineeCase::Whole | ScrutineeCase::Value => {
             context.open_arm(head, value);
@@ -2610,11 +2642,10 @@ pub fn enter_induct_case(
         ScrutineeCase::Unbound => context.refine_solved(&solutions),
     }
     if assumed == ScrutineeCase::Whole
-        && !family.actual_indices.is_empty()
-        && let Subterm::Var(var) = &*matched
-        && let Some(name) = var.as_free()
+        && let Some((name, declared)) = matched
+        && (!family.actual_indices.is_empty() || context.of_the_scope(&declared))
     {
-        context.assume(name, &type_.substitute(&solutions));
+        context.assume(&name, &type_.substitute(&solutions));
     }
     for (read, value) in &fields {
         refine_head(context, read, value)?;

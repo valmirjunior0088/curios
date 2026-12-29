@@ -20,11 +20,12 @@ use {
         InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SortReader,
         StandingMatch, TypedUse, WrittenAs, called_for, check, check_as, check_is_sort, comes_to,
         contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
-        equal_to_value, expect, hold_at_one_instance, hold_prop, holding, in_scope, is_prop,
-        locals_outside_spines, matched_on, may_be_at_one_instance, mismatch, one_once_joined,
-        pending, quality_of, read_outside_spines, read_through_unnamed, read_through_unnamed_but,
-        reduce_with, refine_case, refuted_guard, resolved_for_display, solve_case_indices,
-        stuck_on_metavar, subsume_outcome, undetermined_type, zonk_solved_term_metas,
+        enter_value_case, equal_to_value, expect, hold_at_one_instance, hold_prop, holding,
+        in_scope, is_prop, locals_outside_spines, matched_on, may_be_at_one_instance, mismatch,
+        one_once_joined, pending, quality_of, read_outside_spines, read_through_unnamed,
+        read_through_unnamed_but, reduce_with, refuted_guard, resolved_for_display,
+        solve_case_indices, stuck_on_metavar, subsume_outcome, undetermined_type,
+        zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Plicity},
     curios_core::{
@@ -316,7 +317,7 @@ fn split_arm(
             return body(context, goal.clone());
         }
         let [goal, over] = over_its_value(context, goal, head);
-        open_arm(context, head, value)?;
+        enter_value_case(context, head, value)?;
         body(
             context,
             goal_in_arm(&goal, &over, (&[], &[]), (value, value)),
@@ -423,13 +424,6 @@ fn decided_where(term: &Term, stands_for: Option<(Term, Term)>) -> Term {
         }
         term = written;
     }
-}
-
-/// Open the arm at `value` of a match on `head` in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case with the locals its solution re-types ([`refine_case`]). An arm on a variable an arm around it already solved refines and re-types by what the variable was solved to, which is nothing where that is a constructor or a literal.
-fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Error> {
-    context.open_arm(head, value);
-
-    refine_case(context, head, [value, value], &[])
 }
 
 /// What a scrutinee is known to be where its match stands ([`known`]): one of its cases, and what stands for each part the case holds.
@@ -989,7 +983,7 @@ fn guarded_out(context: &mut Context, head: &Term, value: &Term) -> Result<bool,
     }
 
     context.with_frame(|context| {
-        open_arm(context, head, value)?;
+        enter_value_case(context, head, value)?;
         let arm = context.hold_frames();
 
         Ok(contradicted_guard(context, &arm)?.is_some())
@@ -2044,7 +2038,7 @@ pub fn connective(
     let read = read_through_unnamed(context, &stands);
     let rest = context.with_frame(|context| {
         context.open_right_side(op);
-        open_arm(context, &read, &truth(!settles))?;
+        enter_value_case(context, &read, &truth(!settles))?;
 
         rest(context)
     })?;

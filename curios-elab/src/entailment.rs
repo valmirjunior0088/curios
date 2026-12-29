@@ -77,8 +77,8 @@ mod tests;
 use {
     crate::{
         Atoms, Context, Error, Expectation, LinearForm, Mode, Monomial, Reported, called_at,
-        convert, elaborate, expect, is_prop, one_once_joined, reduce_with, refine_case, resolves,
-        unfolded_to, unfolded_with, zonk_solved_term_metas,
+        convert, elaborate, enter_value_case, expect, is_prop, one_once_joined, reduce_with,
+        resolves, unfolded_to, unfolded_with, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Plicity, Said, recurse},
     curios_core::{
@@ -569,8 +569,7 @@ fn halved(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error
     };
     let case = Term::intrinsic(Intrinsic::Bool(true));
     let at_true = context.with_frame(|context| {
-        context.open_arm(&first, &case);
-        refine_case(context, &first, [&case, &case], &[])?;
+        enter_value_case(context, &first, &case)?;
         let stated = held_as(context, &second);
         let proof = under_first(context, &first, |context| {
             half_proved(context, Half::Second, &second, &stated, None)

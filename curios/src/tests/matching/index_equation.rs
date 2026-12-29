@@ -909,6 +909,86 @@ fn a_fact_an_arm_decided_keeps_the_type_it_has_in_the_next() {
     }
 }
 
+/// The local an arm is on has its case's type in both checkers, though its family has no index, so a later arm that answers its declared type anew says nothing more of it: `v : x.of`, matched as a `Nat`, is no `Bool` where `x` is `y` and `y.of` is `Bool`, facts that no value brings together. A declared type that names neither a local nor a loop is told as it is written.
+#[test]
+fn a_matched_value_stays_at_its_cases_type_under_a_later_arm() {
+    let over = |of: &str, cases: [&str; 2], arms: [&str; 2]| {
+        fill!(
+            r#"
+            use /std/{Bool, Eq, Nat, Option}
+            struct Box: pub Type { of: Type }
+            def f(x: Box, y: Box, v: x.of, e: Eq()(x.of, ${of}), h: Eq()(x, y), k: Eq()(y.of, Bool)) -> Bool =>
+                match e
+                | refl() =>
+                    match v
+                    | ${first} => true
+                    | ${second} => match ${outer} | refl() => match ${inner} | refl() => v end end
+                    end
+                end;
+            /std/print("ok")
+            "#,
+            of,
+            first = cases[0],
+            second = cases[1],
+            outer = arms[0],
+            inner = arms[1]
+        )
+    };
+    for (of, cases) in [
+        ("Nat", ["0", "_ + 1"]),
+        ("Bool", ["true", "false"]),
+        ("Option(Nat)", ["none()", "some(_)"]),
+    ] {
+        // Matched the other way round, the two facts are of one type of `x` and clash, or agree.
+        assert_eq!(run(&over(of, cases, ["h", "k"])), b"ok", "{of}");
+    }
+    assert_eq!(run(&over("Bool", ["true", "false"], ["k", "h"])), b"ok");
+    for (of, cases) in [
+        ("Nat", ["0", "_ + 1"]),
+        ("Option(Nat)", ["none()", "some(_)"]),
+    ] {
+        let refused = error(&over(of, cases, ["k", "h"]));
+        assert!(
+            refused.starts_with("type mismatch") && !refused.contains(DEFECT_LINE),
+            "{of}: {refused}"
+        );
+    }
+
+    let written = error(
+        "use /std/{Bool, Nat} def Age: Type = Nat; def g(a: Age) -> Bool => match a | 0 => true | _ + 1 => a end; /std/print(\"\")",
+    );
+    assert!(
+        written.starts_with("type mismatch") && written.contains("`Age`"),
+        "{written}"
+    );
+
+    // A type that names no local is answered anew too, by an arm on a loop it names.
+    let looping = |inner: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Nat}
+            def spin(n: Nat) -> Nat => spin(n);
+            def same(n: Nat) -> Nat => n;
+            def low(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 0 end;
+            def Fam(n: Nat) -> Type => match n | 0 => Nat | _ + 1 => Bool end;
+            def f(v: Fam(low(same(spin(0))))) -> Bool =>
+                match low(spin(0)) | 0 => ${inner} | _ + 1 => true end;
+            /std/print("ok")
+            "#,
+            inner
+        )
+    };
+    let later = "match spin(0) | 0 => v | _ + 1 => true end";
+    assert_eq!(run(&looping(later)), b"ok");
+    let refused = error(&looping(&format!(
+        "match v | 0 => true | _ + 1 => {later} end"
+    )));
+    assert!(
+        refused.starts_with("type mismatch") && !refused.contains(DEFECT_LINE),
+        "{refused}"
+    );
+}
+
 /// A variable is solved to no match on a local whose own type names it, since the arm of that match solves what the type names, and so would hold the match being typed: a match on the local, a function of one, and one on a part of it. The equation stands, and the arm is checked beside it. The controls solve the variable: to the same match over a local of another type, and to a number.
 #[test]
 fn a_variable_is_solved_to_no_match_on_a_local_whose_type_names_it() {

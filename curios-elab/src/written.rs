@@ -10,8 +10,8 @@ use {
     crate::{
         Binders, Context, Entailed, Error, InductCase, Occurrence, Opened, Outcome, Passed,
         Resolution, ScrutineeCase, SlotPositions, Trivial, convert_outcome, entail,
-        enter_catch_all, enter_induct_case, expect, insert_witness_argument, is_prop, method_type,
-        read_by_name, reduce_with, reference, refine_case, resolve_witness, sort_of,
+        enter_catch_all, enter_induct_case, enter_value_case, expect, insert_witness_argument,
+        is_prop, method_type, read_by_name, reduce_with, reference, resolve_witness, sort_of,
         stated_by_a_condition, states_a_fact, synth_neutral, trivially_inhabited,
         zonk_solved_term_metas,
     },
@@ -1899,9 +1899,7 @@ fn mark(marks: &[Plicity], slot: usize) -> Plicity {
 
 /// Install the equation an arm stands under, `head` being `value` there, as elaboration installs it: whether it was installed.
 fn enter_case(context: &mut Context, head: &Term, value: &Term) -> bool {
-    context.open_arm(head, value);
-
-    refine_case(context, head, [value, value], &[]).is_ok()
+    enter_value_case(context, head, value).is_ok()
 }
 
 /// Enter the arm of `tag` of a match on `head` as elaboration typed it ([`enter_induct_case`]), the family read off the scrutinee's type: whether it was entered, which it is not where that type is no inductive the walk can read.
