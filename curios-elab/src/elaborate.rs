@@ -30,8 +30,8 @@ use intrinsic::*;
 mod match_;
 use match_::*;
 pub use match_::{
-    Equated, called_parts, decided_at, keeps_the_type_of, open_payload, other_ways,
-    stand_beneath_steps, stating,
+    Equated, beneath_equation, called_parts, decided_at, keeps_the_type_of, open_payload,
+    other_ways, solutions_of, stand_beneath_steps, stating,
 };
 
 mod matrix;

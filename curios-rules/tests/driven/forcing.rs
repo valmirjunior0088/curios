@@ -207,11 +207,11 @@ fn a_variable_the_judge_holds_no_type_for_keeps_no_value() {
     assert!(solutions.is_empty(), "{solutions:?}");
 }
 
-/// A binder forced in two index positions is one equation between its two forcings: the first solves it, and the second, read through that solution, is an equation between the two values, which deletion, conflict and injectivity decide as they decide any.
+/// A binder forced in two index positions is one equation between its two forcings: the first solves it, and the second, read through that solution, is an equation between the two values, which deletion and conflict decide as they decide any.
 ///
 /// Every fixture forces one binder in the first index position and again in the second — the shape `refl(@z) : (z, z)` meets at `Eq()(a, b)` — and the first two differ in nothing but the family's sort, which is what makes them a control pair rather than two unrelated cases.
 ///
-/// At a proposition the two forcings `a()` and `b()` are one value by irrelevance, so the equation between them is deleted and the first forcing's solution stands: sound because `Eq : Prop` makes the system definitionally K. At a relevant family the same two are constructors a program tells apart, and each forcing was reached by injective steps, so the case is reachable only if `a()` is `b()`: the verdict is `Impossible`, the conflict rule arriving through a non-linear target, and it is what lets `match h end` close a hypothesis `Eq()(false, true)`. The third fixture is the control on *that*: two forcings that neither are one value nor clash — one opaque function at two arguments, which may well agree — leave the equation between them undecided, and the first forcing's solution stands beside it.
+/// At a proposition the two forcings `a()` and `b()` are one value by irrelevance, so the equation between them is deleted and the first forcing's solution stands: sound because `Eq : Prop` makes the system definitionally K. At a relevant family the same two are constructors a program tells apart, and the binder is both, so the case is reachable only if `a()` is `b()`: the verdict is `Impossible`, the conflict rule arriving through a non-linear target, and it is what lets `match h end` close a hypothesis `Eq()(false, true)`. The third fixture is the control on *that*: two forcings that neither are one value nor clash — one opaque function at two arguments, which may well agree — leave the equation between them undecided, and the first forcing's solution stands beside it.
 ///
 /// `Impossible` excuses an arm from being checked at all, and an arm excused wrongly at a `Prop`-sorted family is the vacuous-elimination route to a closed inhabitant of `False`, routed there from index inversion. So the proposition's verdict is the one this holds hardest: the equation between the forcings is put to the walk a linear position is put to, whose tag test is licensed by the family's sort.
 #[test]
@@ -344,14 +344,14 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
     }
 }
 
-/// An outer variable inside an index is solved, and only a local.
+/// An outer variable that is an index is solved, and only a local.
 ///
-/// A case whose target is `1`, met at an actual index `n + 1`, is reachable only when `n` is `0`: the peel reduces the pair to `0` against `n`, and the unifier solves the outer variable there. Both checkers get it from `solve_indices`. The control drops the one fact the rule reads from its driver: with `n` not a local the walk opened, it is a name no case can refine, and nothing is solved.
+/// A case whose target is `1`, met at an actual index `n`, is reachable only where `n` is `1`. Both checkers get it from `solve_indices`, each hearing the certifier's spelling of the indices. A name the certifier does not hold is no local: no case can say what it means, so the equation it stands in says nothing, and the case stays reachable.
 #[test]
-fn an_outer_variable_inside_an_index_is_solved() {
+fn an_outer_variable_is_solved() {
     let n = Free::local(900, Some("n"));
     let nat = |k: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(k)));
-    let actual = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), nat(1)));
+    let actual = Term::free_var(&n);
 
     for (label, local) in [("a local", true), ("a name no case refines", false)] {
         let mut certifier = certifier();
@@ -371,7 +371,7 @@ fn an_outer_variable_inside_an_index_is_solved() {
         };
 
         match local {
-            true => assert_eq!(solutions, vec![(n, nat(0))], "{label}"),
+            true => assert_eq!(solutions, vec![(n, nat(1))], "{label}"),
             false => assert!(solutions.is_empty(), "{label}: {solutions:?}"),
         }
     }
@@ -379,7 +379,7 @@ fn an_outer_variable_inside_an_index_is_solved() {
 
 /// A case is solved as one idempotent substitution: a binder solved to a value naming an outer variable is rewritten through what that variable is solved to.
 ///
-/// Actuals `(n + 1, n + 1)` against targets `(k, 1)`: the first position solves `k := n + 1`, and the second learns `n := 0`. Applied one after the other the pair would leave `k` naming a variable the same substitution replaces; made idempotent, `k`'s value no longer mentions `n` at all.
+/// Actuals `(n + 1, n)` against targets `(k, 0)`: the first position solves `k := n + 1`, and the second learns `n := 0`. Applied one after the other the pair would leave `k` naming a variable the same substitution replaces; made idempotent, `k`'s value no longer mentions `n` at all.
 #[test]
 fn a_case_is_solved_as_one_idempotent_substitution() {
     let mut certifier = certifier();
@@ -394,8 +394,8 @@ fn a_case_is_solved_as_one_idempotent_substitution() {
     let Invert::Solved(solutions) = solve_indices(
         &mut certifier,
         &indexed([nat_type.clone(), nat_type]),
-        &[actual.clone(), actual],
-        &[Term::free_var(&k), nat(1)],
+        &[actual, Term::free_var(&n)],
+        &[Term::free_var(&k), nat(0)],
         slice::from_ref(&k),
     )
     .expect("the certifier answers") else {
@@ -676,54 +676,7 @@ fn two_list_literals_apart_in_an_element_or_in_length_are_impossible() {
     }
 }
 
-/// Two literals of one structure are one value exactly where their fields are, as two tuples are: actuals `(P { u, v })` against targets `(P { 1, 2 })` solve `u := 1` and `v := 2`. The control is two literals of two structures, which no rule takes apart, and which solve nothing.
-#[test]
-fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
-    let mut certifier = certifier();
-    let (u, v) = (Free::local(900, Some("u")), Free::local(901, Some("v")));
-    let nat_type = Term::intrinsic(Intrinsic::NatType);
-    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
-    certifier.assume(&u, &nat_type);
-    certifier.assume(&v, &nat_type);
-    let literal = |path: &str, fields: [Term; 2]| {
-        Term::struct_at(
-            Global::Authored(Authored::from([path])),
-            Universes::default(),
-            Vec::<Term>::new(),
-            fields,
-        )
-    };
-    let written = literal("P", [Term::free_var(&u), Term::free_var(&v)]);
-    let structure = |path: &str| {
-        Term::from(Subterm::StructType(StructType {
-            name: Global::Authored(Authored::from([path])),
-            universes: Universes::default(),
-            params: Vec::new(),
-        }))
-    };
-
-    for (target, solved) in [
-        (
-            literal("P", [nat(1), nat(2)]),
-            vec![(u, nat(1)), (v, nat(2))],
-        ),
-        (literal("Q", [nat(1), nat(2)]), Vec::new()),
-    ] {
-        let Invert::Solved(solutions) = solve_indices(
-            &mut certifier,
-            &indexed([structure("P")]),
-            slice::from_ref(&written),
-            slice::from_ref(&target),
-            &[],
-        )
-        .expect("the certifier answers") else {
-            panic!("a reachable case was reported unreachable");
-        };
-        assert_eq!(solutions, solved, "against {target:?}");
-    }
-}
-
-/// A variable met against a struct literal that holds it as a proper part is the cycle rule's clash, a literal being a layer injectivity takes apart: actuals `(w)` against targets `(W { (w, 0) })` make the case one no value reaches. The control holds an opaque function's value there, which may be `w` itself, and stands aside.
+/// A variable met against a struct literal that holds it as a proper part is the cycle rule's clash, a literal being what a value is built of: actuals `(w)` against targets `(W { (w, 0) })` make the case one no value reaches. The control holds an opaque function's value there, which may be `w` itself, and stands aside.
 #[test]
 fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
     let mut certifier = certifier();
@@ -1087,7 +1040,7 @@ fn a_variable_an_equation_held_back_leaves_is_solved_by_the_next() {
     );
 }
 
-/// A problem reads a pair of indices once however it was built: two lists of sixty-four elements alike at no place, met at two index positions, spend what they spend at one node each and what they spend with every part written out again. The control meets them at one position and spends less than two readings would, so the second is what is spared.
+/// A problem reads a pair of indices once however it was built: two lists of sixty-four elements alike at no place, met twice in one tuple, spend what they spend at one node each and what they spend with every part written out again. The control meets them at one position and spends less than two readings would, so the second is what is spared.
 #[test]
 fn a_pair_met_again_is_read_once_however_it_was_built() {
     let element = Term::intrinsic(Intrinsic::NatType);
@@ -1104,12 +1057,13 @@ fn a_pair_met_again_is_read_once_however_it_was_built() {
         })
     };
     let (x, y) = (Free::local(900, Some("x")), Free::local(901, Some("y")));
-    let spent = |actuals: &[Term], targets: &[Term]| {
+    let spent = |actual: [Term; 2], target: [Term; 2]| {
+        let [actuals, targets] = [actual, target].map(|parts| [Term::tuple(parts)]);
         let mut certifier = certifier();
         for name in [&x, &y] {
             certifier.assume(name, &element);
         }
-        let outcome = invert_indices(&mut certifier, None, actuals, targets, &[])
+        let outcome = invert_indices(&mut certifier, None, &actuals, &targets, &[])
             .expect("the budget reads the lists");
         assert!(matches!(outcome, Invert::Solved(_)));
 
@@ -1118,11 +1072,11 @@ fn a_pair_met_again_is_read_once_however_it_was_built() {
 
     let (actual, target) = (list(&x), list(&y));
     let shared = spent(
-        &[actual.clone(), actual.clone()],
-        &[target.clone(), target.clone()],
+        [actual.clone(), actual.clone()],
+        [target.clone(), target.clone()],
     );
-    let apart = spent(&[list(&x), list(&x)], &[list(&y), list(&y)]);
-    let once = spent(&[actual], &[target]);
+    let apart = spent([list(&x), list(&x)], [list(&y), list(&y)]);
+    let once = spent([actual, element.clone()], [target, element.clone()]);
 
     assert_eq!(shared, apart);
     assert_eq!(shared, once);

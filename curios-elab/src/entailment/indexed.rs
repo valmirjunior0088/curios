@@ -15,33 +15,39 @@ use {
     curios_core::{Atom, Build, Entry, Free, InductType, Subterm, Telescope, Term, Variant},
 };
 
-/// An index of a family, or a field of one, by the slots that lead to it.
-struct Place {
-    index: usize,
-    slots: Vec<usize>,
+/// What an equation of a family's indices is of.
+enum Place {
+    /// An index, or a field of one, by the slots that lead to it.
+    At { index: usize, slots: Vec<usize> },
+    /// All of the indices, as one tuple. An index whose type names another is of two types on the two sides, and the tuple is of one.
+    Whole,
 }
 
 impl Place {
     /// What stands there in `indices`.
     fn of(&self, indices: &[Term]) -> Term {
-        self.slots
-            .iter()
-            .fold(indices[self.index].clone(), |term, slot| match &*term {
-                Subterm::Tuple(tuple) => tuple.fields[*slot].clone(),
-                _ => Term::proj(term, *slot),
-            })
+        match self {
+            Self::At { index, slots } => {
+                slots
+                    .iter()
+                    .fold(indices[*index].clone(), |term, slot| match &*term {
+                        Subterm::Tuple(tuple) => tuple.fields[*slot].clone(),
+                        _ => Term::proj(term, *slot),
+                    })
+            }
+            Self::Whole => Term::tuple(indices.to_vec()),
+        }
     }
 
-    /// The type of what stands there in a value `side` of type `type_`, the place's own index, or `None` where that is a field of what is a record by another field's word alone, `a` of a `{A: Type, a: A}`.
-    fn type_in(
-        &self,
-        context: &mut Context,
-        type_: Term,
-        side: &Term,
-    ) -> Result<Option<Term>, Error> {
-        let mut value = side.clone();
-        let mut type_ = type_;
-        for slot in &self.slots {
+    /// The type of what stands there in `any`, the indices as variables, each at its type. `None` where that names one of them, as the type of `a` in a `{A: Type, a: A}` does, or is of a field nobody reads.
+    fn type_in(&self, context: &mut Context, any: &[(Free, Term)]) -> Result<Option<Term>, Error> {
+        let Self::At { index, slots } = self else {
+            return Ok(Some(Term::tuple_type(any.to_vec())));
+        };
+        let (side, type_) = &any[*index];
+        let mut value = Term::free_var(side);
+        let mut type_ = type_.clone();
+        for slot in slots {
             let reduced = reduce_with(context, &type_)?;
             let Layout::Fields(fields, structure) = layout(context, &reduced)? else {
                 return Ok(None);
@@ -57,7 +63,7 @@ impl Place {
             value = field_read(value, structure.as_ref(), *slot);
         }
 
-        Ok(Some(type_))
+        Ok((!any.iter().any(|(side, _)| type_.mentions_free(side))).then_some(type_))
     }
 }
 
@@ -73,21 +79,23 @@ fn places(cases: &[Case], indices: usize) -> Vec<Place> {
     let mut places = Vec::new();
     let mut pending = (0..indices)
         .rev()
-        .map(|index| Place {
-            index,
-            slots: Vec::new(),
-        })
+        .map(|index| (index, Vec::new()))
         .collect::<Vec<_>>();
-    while let Some(place) = pending.pop() {
+    while let Some((index, slots)) = pending.pop() {
+        let place = Place::At {
+            index,
+            slots: slots.clone(),
+        };
         let mut widths = cases.iter().map(|case| match &*place.of(&case.targets) {
             Subterm::Tuple(tuple) => Some(tuple.fields.len()),
             _ => None,
         });
         match widths.next().flatten() {
             Some(width) if widths.all(|other| other == Some(width)) => {
-                pending.extend((0..width).rev().map(|slot| Place {
-                    index: place.index,
-                    slots: place.slots.iter().copied().chain([slot]).collect(),
+                pending.extend((0..width).rev().map(|slot| {
+                    let slots = slots.iter().copied().chain([slot]).collect();
+
+                    (index, slots)
                 }));
             }
             _ => places.push(place),
@@ -169,7 +177,7 @@ fn cases(context: &mut Context, family: &InductType) -> Result<Vec<Case>, Error>
     Ok(cases)
 }
 
-/// What `value`, held at `family` and at `case`, says of its indices: the equation of the two at each place where they are not one. `bound` is what they are asked for.
+/// What `value`, held at `family` and at `case`, says of its indices: the equation of the two at each place where they are not one, and that of all of them together where the type of such a one names another. `bound` is what they are asked for.
 pub fn said_by(
     context: &mut Context,
     family: &InductType,
@@ -186,18 +194,45 @@ pub fn said_by(
             .clone()
     });
 
+    // The function's own parameters: any indices, and any value at them.
+    let telescope = context
+        .induct_decl(&family.name)
+        .expect("a type the scope holds is of a declared family")
+        .at(&family.universes)
+        .indices_at(&family.params)
+        .map_err(Error::from)?;
+    let mut cursor = telescope.cursor();
+    let mut any = Vec::with_capacity(family.indices.len());
+    while let Some(Entry { domain, .. }) = cursor.entry() {
+        let side = context.fresh(None);
+        cursor.advance(Term::free_var(&side));
+        any.push((side, domain));
+    }
+    let held = Held {
+        family,
+        cases: &cases,
+        any,
+        value,
+    };
+
     let mut said = Vec::new();
+    let mut typed_by_another = false;
     for place in places(&cases, family.indices.len()) {
         let [here, there] = [&family.indices, &targets].map(|indices| place.of(indices));
         if context.any_unsolved([&here, &there]) || converted(context, &here, &there, bound)? {
             continue;
         }
-        let of = Held {
-            family,
-            cases: &cases,
-            value,
-        };
-        said.extend(of.equation(context, &place, [here, there])?);
+        match place.type_in(context, &held.any)? {
+            Some(type_) => said.extend(held.equation(context, &place, &type_, [here, there])?),
+            None => typed_by_another = true,
+        }
+    }
+    let sides = [&family.indices, &targets].map(|indices| Place::Whole.of(indices));
+    if typed_by_another
+        && !context.any_unsolved(&sides)
+        && let Some(type_) = Place::Whole.type_in(context, &held.any)?
+    {
+        said.extend(held.equation(context, &Place::Whole, &type_, sides)?);
     }
 
     Ok(said)
@@ -236,64 +271,46 @@ fn opened(
 struct Held<'v> {
     family: &'v InductType,
     cases: &'v [Case],
+    /// Any indices of the family, each a variable at its type.
+    any: Vec<(Free, Term)>,
     value: &'v Term,
 }
 
 impl Held<'_> {
-    /// The equation of `here` and `there`, what stands at `place` of the type the value is held at and of its case. `None` where it has no statement of any indices, as of a field whose type another decides, or where the sort of what stands there is not decided yet.
+    /// The equation at `type_` of `sides`, what stands at `place` of the type the value is held at and of its case. `None` where the sort of `type_` is not decided yet.
     fn equation(
         &self,
         context: &mut Context,
         place: &Place,
+        type_: &Term,
         sides: [Term; 2],
     ) -> Result<Option<Equated>, Error> {
         let Self {
             family,
             cases,
+            any,
             value,
         } = self;
-        // The function's own parameters: any indices, and any value at them.
-        let telescope = context
-            .induct_decl(&family.name)
-            .expect("a type the scope holds is of a declared family")
-            .at(&family.universes)
-            .indices_at(&family.params)
-            .map_err(Error::from)?;
-        let mut cursor = telescope.cursor();
-        let mut parameters = Vec::new();
-        while let Some(Entry { domain, .. }) = cursor.entry() {
-            let side = context.fresh(None);
-            cursor.advance(Term::free_var(&side));
-            parameters.push((side, domain));
-        }
-        let any_indices = parameters
+        let any_indices = any
             .iter()
             .map(|(side, _)| Term::free_var(side))
             .collect::<Vec<_>>();
-        let index = parameters[place.index].1.clone();
-        let Some(type_) = place.type_in(context, index, &any_indices[place.index])? else {
-            return Ok(None);
-        };
-        if parameters.iter().any(|(side, _)| type_.mentions_free(side)) {
-            return Ok(None);
-        }
-
-        let any = context.fresh(None);
+        let side = place.of(&any_indices);
         let of_any = Term::induct_type_at(
             family.name,
             family.universes.clone(),
             family.params.clone(),
-            any_indices.clone(),
+            any_indices,
         );
-        let side = place.of(&any_indices);
+        let any_value = context.fresh(None);
 
-        Equated::of(context, &type_, sides, |context, universes| {
-            let at = (universes, &type_);
+        Equated::of(context, type_, sides, |context, universes| {
+            let at = (universes, type_);
             // The match on the value, at each case what `answer` makes of what stands there.
             let by_case = |goal: Term, answer: &dyn Fn(&Term) -> Term| {
                 Term::induct_match_marked(
                     family.name,
-                    Term::free_var(&any),
+                    Term::free_var(&any_value),
                     goal,
                     cases.iter().map(|case| {
                         (
@@ -314,7 +331,7 @@ impl Held<'_> {
 
             Term::apply(
                 Term::func(
-                    parameters.into_iter().chain([(any, of_any)]),
+                    any.iter().cloned().chain([(any_value, of_any)]),
                     stating(context, stated, proof),
                 ),
                 family.indices.iter().chain([*value]).cloned(),

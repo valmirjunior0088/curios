@@ -798,7 +798,7 @@ fn a_payload_that_takes_its_own_family_apart_is_refused_unjudged() {
     }
 }
 
-/// `a`'s index is `spin(3)`, and the equation solves `b` to a match on `a` itself, so `spin(3)` holds in the arm for that match and one more. The last match on `a` then solves `j` to the match on `a`, whose own arm solves its `j` to the same.
+/// `a`'s index is `spin(3)`, and the equation solves `b` to a match on `a` itself, so `spin(3)` holds in the arm for that match and one more. Taken apart, the index of the last match on `a` would solve `j` to the match on `a`, whose own arm would solve its `j` to the same.
 const A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES: &str = r#"
 induct /Same: (#NatType, #NatType) -> pub Prop
 | same(x: #NatType): (x, x)
@@ -895,23 +895,130 @@ def /f: (
 /sys/Bool/True/qed()
 "#;
 
-// The occurs check tells by names that a value leads to its variable, and an equation between the numbers of a loop shares none with what it answers. A typing that such an equation brings back to itself, its locals standing as they stood, would come back at every turn, and no budget is charged for how deep it goes.
+/// [`A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES`] with the index a variable, which the last match solves: `j` is `spin(3)` as it was written, and never the successor of `b` it stands for there.
+const A_NUMBER_SOLVED_WHOLE_TO_WHAT_LEADS_BACK_TO_IT: &str = r#"
+induct /Same: (#NatType, #NatType) -> pub Prop
+| same(x: #NatType): (x, x)
+end
+induct /Kept: (#NatType) -> Type
+| kept(j: #NatType): (j)
+end
+def /low: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | i + 1 => i end;
+#{rec = /spin, inhabitant = () => (n: #NatType) => 0}
+def /spin: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => /spin(1) | k + 1 => /spin(k) end;
+def /f: (
+    a: #{node = InductType} /Kept()(/spin(3)),
+    e: (b: #NatType) -> #{node = InductType} /Same()(b, #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => /low(j) end),
+) -> #NatType =
+    (
+        a: #{node = InductType} /Kept()(/spin(3)),
+        e: (b: #NatType) -> #{node = InductType} /Same()(b, #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => /low(j) end),
+    ) =>
+        #{goal = #NatType}
+        match /spin(3)
+        | 0 => 0
+        | b + 1 =>
+            #{goal = #NatType, cases = {family = /Same, stated = #{node = InductType} /Same()(b, #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => /low(j) end)}}
+            match e(b)
+            | same(x) => #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => /low(j) end
+            end
+        end;
+/sys/Bool/True/qed()
+"#;
+
+// The occurs check tells by names that a value leads to its variable, and an equation between the numbers of a loop shares none with what it answers. Taken apart, such an equation would bring a typing back to itself at every turn. An index that is no variable solves none, and one that is solved is typed as it was written, so each of these is typed once.
 #[test]
-fn a_typing_that_needs_itself_is_refused() {
+fn a_match_whose_index_leads_back_to_it_is_typed_once() {
     for module in [
         A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES,
         A_FUNCTION_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES,
         A_FUNCTION_SOLVED_TO_A_MATCH_ON_A_CALL_IT_INDEXES,
+        A_NUMBER_SOLVED_WHOLE_TO_WHAT_LEADS_BACK_TO_IT,
     ] {
         let verdicts =
             core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
 
-        assert!(
-            refuses(&verdicts, "f", |error| matches!(
-                error,
-                Error::NeedsItsOwnTyping(_)
-            )),
-            "{verdicts:?}"
-        );
+        assert!(!refuses(&verdicts, "f", |_| true), "{verdicts:?}");
     }
+}
+
+/// A typing led round: `h` is what `${call}` holds, and the equation solves it to `(z) => F(STEP)`, where `STEP` opens a new `y`, solves `k` to `h(y)`, which computes to `F(STEP)` again, and `m` to that, at whose type it is checked. `${answer}` is what `STEP` ends in, and `${last}` what the arm does.
+fn led_round(held: &str, call: &str, answer: &str, last: &str) -> String {
+    let taken = fill!(
+        "y: #NatType, k: #NatType, p: #{node = InductType} /Same()(k, /un(${call})(y)), m: #NatType, w: #{node = InductType} /W(k)(m)",
+        call
+    );
+    let step = |answer: &str| {
+        fill!(
+            "(${taken}) => #{goal = #NatType, cases = {family = /Same, stated = #{node = InductType} /Same()(k, /un(${call})(y))}} match p | same(x) => #{goal = #NatType, cases = {family = /W}} match w | c() => ${answer} end end",
+            taken,
+            call,
+            answer
+        )
+    };
+    let solved = fill!("(z: #NatType) => F(${step})", step = step(answer));
+    let last = match last {
+        "" => fill!("F(${step})", step = step("0")),
+        last => last.to_string(),
+    };
+
+    fill!(
+        r#"
+induct /Box: Type
+| box(g: (#NatType) -> #NatType)
+end
+induct /SameFun: ((#NatType) -> #NatType, (#NatType) -> #NatType) -> pub Prop
+| same(g: (#NatType) -> #NatType): (g, g)
+end
+induct /Same: (#NatType, #NatType) -> pub Prop
+| same(x: #NatType): (x, x)
+end
+induct /W(p: #NatType): (#NatType) -> Type
+| c(): (p)
+end
+def /un: (b: #{node = InductType} /Box()) -> (#NatType) -> #NatType =
+    (b: #{node = InductType} /Box()) => #{goal = (#NatType) -> #NatType, cases = {family = /Box}} match b | box(g) => g end;
+#{rec = /make, inhabitant = () => (n: #NatType) => #{node = Variant} /Box/box((_: #NatType) => 0)}
+def /make: (n: #NatType) -> #{node = InductType} /Box() =
+    (n: #NatType) => #{goal = #{node = InductType} /Box()} match n | 0 => /make(1) | k + 1 => /make(k) end;
+def /f: (${held}F: (q: (${taken}) -> #NatType) -> #NatType, d: (h: (#NatType) -> #NatType) -> #{node = InductType} /SameFun()(h, ${solved})) -> #NatType =
+    (${held}F: (q: (${taken}) -> #NatType) -> #NatType, d: (h: (#NatType) -> #NatType) -> #{node = InductType} /SameFun()(h, ${solved})) =>
+        #{goal = #NatType, cases = {family = /Box}}
+        match ${call}
+        | box(h) =>
+            #{goal = #NatType, cases = {family = /SameFun, stated = #{node = InductType} /SameFun()(h, ${solved})}}
+            match d(h) | same(g) => ${last} end
+        end;
+"#,
+        held,
+        taken,
+        solved,
+        call,
+        last
+    )
+}
+
+/// Typing `F(STEP)` types `STEP`, in whose arm `m` is solved to `F(STEP)` as `W`'s parameter was forced to it, a variable of its own beside it and nothing in it that names one: the same term, whose typing is in progress. The control ends in `h(0)`, which types no `STEP` there.
+#[test]
+fn a_typing_that_needs_itself_is_refused() {
+    let verdicts = |last: &str| {
+        core_text_refusals(&fill!(
+            "${PROPOSITIONS}\n${module}\n/sys/Bool/True/qed()\n",
+            PROPOSITIONS,
+            module = led_round("", "/make(3)", "0", last)
+        ))
+    };
+
+    let refused = verdicts("");
+    assert!(
+        refuses(&refused, "f", |error| matches!(
+            error,
+            Error::NeedsItsOwnTyping(_)
+        )),
+        "{refused:?}"
+    );
+    let accepted = verdicts("h(0)");
+    assert!(!refuses(&accepted, "f", |_| true), "{accepted:?}");
 }

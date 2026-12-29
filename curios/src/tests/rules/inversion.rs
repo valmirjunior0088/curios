@@ -775,33 +775,6 @@ fn a_function_is_solved_to_what_it_was_cut_down_from() {
     );
 }
 
-// The cycle rule beneath a tuple: `x` is a proper part of `(x, 1)`, and no value is, though what makes the two one type stands undecided. The refusal puts an opaque function's value in its place, which may hold no `x`.
-#[test]
-fn a_value_met_against_a_tuple_holding_it_is_impossible() {
-    control(
-        r#"
-        use /std/{Nat, Eq}
-
-        def pack(A: Type, a: A) -> {A: Type, a: A} => (A, a);
-
-        def never(
-            T: Type,
-            f: (T) -> {T, Nat},
-            x: T,
-            e: Eq()(pack(T, x), pack({T, Nat}, (x, 1))),
-        ) -> Nat =>
-            match e end;
-
-        /std/print("ok")
-        "#,
-        b"ok",
-    )
-    .refused(&[("pack({T, Nat}, (x, 1))", "pack({T, Nat}, f(x))")])
-    .by_elaborator_in("/never", |error| {
-        matches!(error, Error::MatrixUncovered { .. })
-    });
-}
-
 // A proposition's constructor breaks the chain between a value and itself as well: `t(squash(x))` holds `x` beneath a proof, and two proofs of `Squash(T)` are one, so the two sides of `one` are one value, and at them the case `x ~ t(squash(x))` is met. Its arm is owed. It fails where the search for a proper part goes beneath a proposition's constructor, which excuses the arm and proves anything of `one`. The refusal leaves the arm out.
 #[test]
 fn a_value_met_against_a_constructor_holding_it_beneath_a_proof_is_reachable() {
@@ -1367,6 +1340,106 @@ fn a_recursion_only_a_field_equation_shows_descending_does_not_descend() {
         b"ok",
     )
     .loops("/g", &[("g(j, p, e)", "g(p.x, p, e)")]);
+}
+
+// A part whose type names another part is equated once that one is: `b` of `pack(n, b)` where the numbers are one, `a` at the type solved ahead of it, and a part typed by one that is itself typed by another. The refusals: the type the parts stand at is solved to the other's and to no third, and where it stands nothing is said of what it types, two lists of types that may differ being one type and their elements' no more so.
+#[test]
+fn a_part_typed_by_another_is_solved_once_that_one_is() {
+    let control = control(
+        r#"
+        use /std/{Nat, Eq, List}
+
+        induct Vec: (Nat) -> Type | nil(): (0) | cons(n: Nat, rest: Vec(n)): (n + 1) end
+        induct Pack: Type | pack(n: Nat, v: Vec(n)) end
+        induct Any: Type | any(A: Type, a: A) end
+        induct Deep: Type | deep(n: Nat, v: Vec(n), e: Eq()(v, v), w: Vec(n)) end
+        induct Held: Type | held(A: Type, l: List(A), a: A) end
+
+        def packed(n: Nat, a: Vec(n), b: Vec(n), h: Eq()(Pack/pack(n, a), Pack/pack(n, b))) -> Eq()(a, b) =>
+            match h | refl() => Eq/refl() end;
+        def typed(A: Type, B: Type, a: A, b: B, h: Eq()(Any/any(A, a), Any/any(B, b))) -> Eq()(A, B) =>
+            match h | refl() => Eq/refl() end;
+        def last(n: Nat, v: Vec(n), w: Vec(n), x: Vec(n), h: Eq()(Deep/deep(n, v, Eq/refl(), w), Deep/deep(n, v, Eq/refl(), x))) -> Eq()(w, x) =>
+            match h | refl() => Eq/refl() end;
+        def element(A: Type, l: List(A), a: A, b: A, h: Eq()(Held/held(A, l, a), Held/held(A, [], b))) -> Eq()(a, b) =>
+            match h | refl() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        (
+            "Eq()(Any/any(A, a), Any/any(B, b))) -> Eq()(A, B)",
+            "Eq()(Any/any(A, a), Any/any(A, a))) -> Eq()(A, B)",
+            "/typed",
+        ),
+        (
+            "h: Eq()(Any/any(A, a), Any/any(B, b))) -> Eq()(A, B)",
+            "h: Eq()(List(A), List(B))) -> Eq()(A, B)",
+            "/typed",
+        ),
+        (
+            "Deep/deep(n, v, Eq/refl(), x))) -> Eq()(w, x)",
+            "Deep/deep(n, v, Eq/refl(), w))) -> Eq()(w, x)",
+            "/last",
+        ),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// An index may be typed by a field of another index: `x` and `y` stand at `p.0`, which `p`'s own equation solves to `Nat`, so both are `0` wherever `p` stands among them. The refusal puts another number at one of the two.
+#[test]
+fn an_index_typed_by_a_field_of_another_is_solved_beside_it() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct Last: ({A: Type, b: A, d: A, p: {Type, Nat}}) -> Type
+        | mk(n: Nat): ((Nat, 0, 0, (Nat, n)))
+        end
+        induct Second: ({A: Type, p: {Type, Nat}, b: A, d: A}) -> Type
+        | mk(n: Nat): ((Nat, (Nat, n), 0, 0))
+        end
+
+        def last(p: {Type, Nat}, x: p.0, y: p.0, e: Last((p.0, x, y, p))) -> Eq()(x, y) =>
+            match e | mk(_) => Eq/refl() end;
+        def second(p: {Type, Nat}, x: p.0, y: p.0, e: Second((p.0, p, x, y))) -> Eq()(x, y) =>
+            match e | mk(_) => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("((Nat, 0, 0, (Nat, n)))", "((Nat, 0, 1, (Nat, n)))")])
+    .by_elaborator_in("/last", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A value a definition gives names no local, so no arm holds it to its case, and it is matched at its indices all the same: the one case `two` may be is told by them, and the arm knows its payload. The refusal leaves out the case it is.
+#[test]
+fn a_value_a_definition_gives_is_matched_at_its_indices() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct Run: (Nat) -> Type | stop(): (0) | more(@m: Nat, rest: Run(m)): (m + 1) end
+
+        def two: Run(2) = Run/more(Run/more(Run/stop()));
+        def length(@n: Nat, r: Run(n)) -> Nat => match r | stop() => 0 | more(rest) => length(rest) + 1 end;
+        def past(r: Run(1)) -> Nat => length(r);
+        def one(n: Nat) -> Nat => match two | more(rest) => past(rest) + n end;
+
+        match one(1) | 2 => /std/print("ok") | _ => /std/print("no") end
+        "#,
+        b"ok",
+    )
+    .refused(&[("match two | more(rest) => past(rest) + n end", "match two | stop() => n end")])
+    .by_elaborator_in("/one", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
 }
 
 // A variable is solved only where its equation is homogeneous, its type naming no equation that still stands, the precondition Agda's solution rule states. Over the indices `{A: Type, a: A}`, `bump`'s `({Nat, Nat}, (m, n)) ~ ({Bool, Bool}, (true, false))` leaves its first component standing, so its second is between values of two types, and `m` is no `true`: solved, the elaborator read `m` at `Nat` and took `m + n`, and the certifier, which types the solution, refused it. `zero`'s first component is one term on both sides, so `m := 0`. The refusal makes `zero`'s case another type, which leaves its `m` unsolved as `bump`'s is.

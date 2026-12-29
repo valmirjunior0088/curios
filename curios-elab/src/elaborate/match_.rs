@@ -13,7 +13,7 @@ use own_names::*;
 
 mod steps;
 use steps::*;
-pub use steps::{Equated, stand_beneath_steps, stating};
+pub use steps::{Equated, beneath_equation, solutions_of, stand_beneath_steps, stating};
 
 use {
     super::{
@@ -1143,10 +1143,11 @@ impl NatSplit {
     /// The match over the two arms, the second closed over the binder it was entered under, or the arm of the case the scrutinee is known to be at, the second at the predecessor it is known by. An arm it is known not to be at may be none ([`NatSplit::leaves_out`]).
     pub fn rebuild(
         &self,
+        context: &mut Context,
         zero: Option<Term>,
         predecessor: &Free,
         successor: Option<Term>,
-    ) -> (Term, Term) {
+    ) -> Result<(Term, Term), Error> {
         let result_type = self.goal.clone();
         let own = self.known.as_ref().and_then(Known::apart);
         if let Some(known) = self.known.as_ref().filter(|_| own.is_none()) {
@@ -1158,7 +1159,7 @@ impl NatSplit {
                     &known.parts,
                 ),
             };
-            return (known.rebuilt(taken), result_type);
+            return Ok((known.rebuilt(taken), result_type));
         }
         let successor = successor.expect(LEFT_OUT);
         let (head, zero, successor) = match own {
@@ -1166,7 +1167,15 @@ impl NatSplit {
             Some(own) => (
                 own.head(),
                 own.ruled_out(&self.goal),
-                own.taken(&self.goal, successor),
+                own.taken(
+                    context,
+                    (
+                        &[(*predecessor, Term::intrinsic(Intrinsic::NatType))],
+                        &Self::successor_value(predecessor),
+                    ),
+                    &self.goal,
+                    successor,
+                )?,
             ),
         };
         let matched = Subterm::Match(Match {
@@ -1182,7 +1191,7 @@ impl NatSplit {
         })
         .into();
 
-        (applied(own, matched), result_type)
+        Ok((applied(own, matched), result_type))
     }
 }
 
@@ -1225,7 +1234,7 @@ fn elaborate_nat_match(
         |arm| arm,
     )?;
 
-    Ok(split.rebuild(Some(zero), &predecessor, Some(successor)))
+    split.rebuild(context, Some(zero), &predecessor, Some(successor))
 }
 
 /// The sequences a case split takes apart into the empty one and an atom ahead of a tail.
@@ -1448,10 +1457,11 @@ impl SequenceSplit {
     /// The match over the two arms, the second closed over the binders it was entered under, or the arm of the case the scrutinee is known to be at, the second at the parts it is known to hold. An arm it is known not to be at may be none ([`SequenceSplit::leaves_out`]).
     pub fn rebuild(
         &self,
+        context: &mut Context,
         empty: Option<Term>,
         binders: &[Free; 2],
         cons: Option<Term>,
-    ) -> (Term, Term) {
+    ) -> Result<(Term, Term), Error> {
         let result_type = self.goal.clone();
         let own = self.known.as_ref().and_then(Known::apart);
         if let Some(known) = self.known.as_ref().filter(|_| own.is_none()) {
@@ -1459,16 +1469,26 @@ impl SequenceSplit {
                 Front::Empty => empty.expect(LEFT_OUT),
                 Front::Cons => at_parts(&cons.expect(LEFT_OUT), binders, &known.parts),
             };
-            return (known.rebuilt(taken), result_type);
+            return Ok((known.rebuilt(taken), result_type));
         }
         let cons = cons.expect(LEFT_OUT);
         let (head, empty, cons) = match own {
             None => (self.stands.clone(), empty.expect(LEFT_OUT), cons),
-            Some(own) => (
-                own.head(),
-                own.ruled_out(&self.goal),
-                own.taken(&self.goal, cons),
-            ),
+            Some(own) => (own.head(), own.ruled_out(&self.goal), {
+                let (atom_type, value) = self.cons_value(binders);
+                own.taken(
+                    context,
+                    (
+                        &[
+                            (binders[0], atom_type),
+                            (binders[1], self.head_type.clone()),
+                        ],
+                        &value,
+                    ),
+                    &self.goal,
+                    cons,
+                )?
+            }),
         };
         let [atom, tail] = binders;
         let cons_case = Scope::close(Two, &[atom, tail], cons);
@@ -1490,7 +1510,7 @@ impl SequenceSplit {
         })
         .into();
 
-        (applied(own, matched), result_type)
+        Ok((applied(own, matched), result_type))
     }
 }
 
@@ -1566,7 +1586,7 @@ fn elaborate_sequence_match(
         |arm| arm,
     )?;
 
-    Ok(split.rebuild(Some(empty), &binders, Some(cons)))
+    split.rebuild(context, Some(empty), &binders, Some(cons))
 }
 
 /// A dispatch with its scrutinee and its result resolved: a case for each literal written, and the default any other value takes.
@@ -2965,7 +2985,8 @@ impl NominalSplit {
     ) -> Result<Term, Error> {
         let mut cases = Vec::new();
         for tag in self.cases(context, [], false) {
-            let marks = self.payload(context, &tag)?.marks();
+            let payload = self.payload(context, &tag)?;
+            let marks = payload.marks();
             let (labels, body) = if tag == *taken {
                 let labels = arm
                     .hint_iter()
@@ -2974,7 +2995,19 @@ impl NominalSplit {
                 let binders = labels.iter().map(Term::free_var).collect::<Vec<_>>();
                 let body = arm.open(&binders.iter().collect::<Vec<_>>());
 
-                (labels, own.taken(&self.goal, body))
+                let mut cursor = payload.cursor();
+                let mut typed = Vec::new();
+                for label in &labels {
+                    let Entry { domain, .. } = cursor
+                        .entry()
+                        .expect("a case's binders parallel its telescope");
+                    typed.push((*label, domain));
+                    cursor.advance(Term::free_var(label));
+                }
+                let value = self.case_value(&tag, &labels);
+                let body = own.taken(context, (&typed, &value), &self.goal, body)?;
+
+                (labels, body)
             } else if self.ruled_out(context, &tag)? {
                 continue;
             } else {

@@ -920,34 +920,34 @@ def /value : (T: Type, x: T, e: #{node = InductType} /Held()((T, x), ({T, #NatTy
 /sys/Bool/False
 "#;
 
-// A proof met inside a pair of proofs is no clash, whatever the pair is written as, since irrelevance makes the two one value wherever their propositions are one: `same` stays mandatory in each of the four, and `held` is excused, no value being its own proper part. Excused at a proof, the arm refutes that two propositions that imply one another are one. `curios`'s `tests::rules::inversion` puts the same equations to the elaborator.
+// What is met inside a pair that holds it excuses no arm, whatever the pair is written as. At a proof the two are one value wherever their propositions are one, so an arm excused there refutes that two propositions that imply one another are one. That no pair is its own part is a theorem a program proves, and no rule. `curios`'s `tests::rules::inversion` puts the same equations to the elaborator.
 #[test]
-fn a_proof_met_inside_a_pair_of_proofs_is_no_clash() {
+fn what_is_met_inside_a_pair_that_holds_it_is_no_clash() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${VALUES_EQUATED_WITH_A_PAIR_THAT_HOLDS_THEM}",
         PROPOSITIONS,
         VALUES_EQUATED_WITH_A_PAIR_THAT_HOLDS_THEM
     ));
 
-    for name in ["tuple", "record", "family", "field"] {
+    for (name, family, tag) in [
+        ("tuple", "Same", "same"),
+        ("record", "Same", "same"),
+        ("family", "Same", "same"),
+        ("field", "Same", "same"),
+        ("value", "Held", "held"),
+    ] {
         assert!(
             verdicts.iter().any(|verdict| {
                 verdict.name == Some(global(name))
                     && verdict.error
                         == Error::MissingArm {
-                            family: global("Same"),
-                            tag: Atom::from("same"),
+                            family: global(family),
+                            tag: Atom::from(tag),
                         }
             }),
             "{name}: {verdicts:?}"
         );
     }
-    assert!(
-        verdicts
-            .iter()
-            .all(|verdict| verdict.name != Some(global("value"))),
-        "{verdicts:?}"
-    );
 }
 
 /// `drain` recurses on the payload of its proof's own case, which the size order reads as structure, at a proposition whose index is a proof: irrelevance makes `Q(v)` and `Q(Wit/s(v))` one type, so the call on the payload types, and `Q/nil()` stands at `Q(Wit/s(Wit/triv()))` for the same reason, so `drain(triv, nil)` closes the module at `False` were `nil`'s arm excused.

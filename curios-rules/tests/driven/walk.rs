@@ -751,7 +751,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                     &[doubled(Term::free_var(&z))],
                     slice::from_ref(&z),
                 ),
-                Ok(Invert::Solved(solutions)) if solutions == [(z, Term::free_var(&x))]
+                Ok(Invert::Solved(solutions)) if solutions.is_empty()
             ),
         ),
         (

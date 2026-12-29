@@ -23,7 +23,7 @@
 use {
     super::{
         Context, Error, Mode, Opened, Underivable, concept_parameters, elaborate, plain_labels,
-        reduce_with, solve_case_indices,
+        reduce_with, solutions_of,
     },
     crate::{SortReader, differ, is_prop_in, same_uncommitted},
     curios_common::{InfixOp, Plicity, Qualifier, Symbol},
@@ -33,7 +33,6 @@ use {
         Telescope, Term, WantedPremise, WitnessOrigin, WitnessRole,
     },
     curios_num::{Binary, Natural},
-    curios_rules::Invert,
     curios_surface::{
         CmpDerivation, ConceptMethod, Derivation, EntryLabel, EqlSyntax, EqualitySyntax,
         HashDerivation, KeyDerivation, Lowered, Numeral, OrdDerivation, ProofSyntax,
@@ -1181,7 +1180,7 @@ fn comparable(context: &mut Context, site: &Site<'_>, subject: &Subject) -> Resu
 
 /// Refuse the first payload of `telescope` that takes part as a value and has two types where two values each bring their own payloads, naming the first payload its type reads that the two need not share. `targets` reads the index targets off the telescope's terminal, which `indices` types, and `parts` classifies the payloads opened at the binders it is handed.
 ///
-/// **What an index fixes, two values share.** Both stand at one type, so their index targets are one, and the solution of those equations is the one an arm on the second value is specialized by ([`solve_case_indices`]). The types are compared under it by conversion, so a payload is refused only where its type is two, and never for what its type names alone.
+/// **What an index fixes, two values share.** Both stand at one type, so their index targets are one, and what follows of the payloads from that is what an arm on the second value is written under ([`solutions_of`]). The types are compared under it by conversion, so a payload is refused only where its type is two, and never for what its type names alone.
 fn read_alike<B: Bound>(
     context: &mut Context,
     site: &Site<'_>,
@@ -1212,8 +1211,7 @@ fn read_alike<B: Bound>(
         let (rights, right_types, right_targets) = read(context)?;
         let parts = parts(context, &lefts)?;
 
-        let Invert::Solved(variables) =
-            solve_case_indices(context, indices, &left_targets, &right_targets, &rights)?
+        let Some(variables) = solutions_of(context, indices.clone(), left_targets, right_targets)?
         else {
             return Ok(());
         };

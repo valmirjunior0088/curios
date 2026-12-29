@@ -69,9 +69,10 @@ use {
         written_arm,
     },
     crate::{
-        Binders, Context, Equated, Error, HeldFrames, Mode, Opened, PartAtType, children,
-        each_behind_what_it_names, is_prop, keeps_the_type_of, reduce_with, refine_case,
-        synth_neutral, with_parts_at_types, zonk_solved_term_metas,
+        Binders, Context, Equated, Error, Expectation, HeldFrames, Mode, Opened, PartAtType,
+        beneath_equation, children, each_behind_what_it_names, elaborate, is_prop,
+        keeps_the_type_of, reduce_with, refine_case, synth_neutral, with_parts_at_types,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -2122,10 +2123,10 @@ impl<'f> Hypotheses<'f> {
         Ok(taken)
     }
 
-    /// A proof of `bound` by the match on a fact a part of which no equation states: it solves the types and the parts together ([`solved_part`]). Each is asked once.
+    /// A proof of `bound` beneath what a fact comes to, a part of which no equation states: its steps solve the types and the parts together ([`by_its_steps`]). Each is asked once.
     fn by_the_whole(&mut self, context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
         for fact in mem::take(&mut self.unstated) {
-            if let Some(proof) = solved_part(context, &fact, bound)? {
+            if let Some(proof) = by_its_steps(context, &fact, bound)? {
                 return Ok(Some(proof));
             }
         }
@@ -2610,7 +2611,32 @@ pub fn equates_proofs(context: &mut Context, statement: &Term) -> Result<bool, E
     is_prop(context, &carrier)
 }
 
-/// A proof of `statement`, that two parts of the values `fact` equates are one, or a bound that holds by computing once they are, by the match on its proof: where one of the two is a variable the match solves. It serves a part of whatever type, those the parts beside it decide among them.
+/// A proof of `bound`, which holds by computing once the parts of the values `fact` equates are one, beneath the steps an arm would have ahead of a match on it ([`beneath_equation`]). A match the prover writes has none, so they are asked for here.
+fn by_its_steps(context: &mut Context, fact: &Stated, bound: &Term) -> Result<Option<Term>, Error> {
+    let refl = Lowered::apply(
+        super::global(context.syntax().equality.refl),
+        Vec::<Lowered>::new(),
+    );
+    let computed = Box::new(move |context: &mut Context, bound| {
+        let mode = Mode::Check(Expectation::own(bound));
+
+        elaborate(context, &refl, mode).map(|(proof, _)| proof)
+    });
+
+    context.kept_where(
+        |context| {
+            context
+                .with_oracle(|context| {
+                    beneath_equation(context, &fact.proof, &fact.statement, bound, computed)
+                })
+                .probed()
+                .map(Option::flatten)
+        },
+        Option::is_some,
+    )
+}
+
+/// A proof of `statement`, that two parts of the values `fact` equates are one, by the match on its proof: where one of the two is a variable the match solves. It serves a part of whatever type, those the parts beside it decide among them.
 fn solved_part(
     context: &mut Context,
     fact: &Stated,

@@ -671,7 +671,7 @@ fn a_proof_handed_to_a_function_applied_on_the_spot_is_as_small_at_its_own_propo
     }
 }
 
-/// A proof has no size at another instance of its family, however an arm makes its type read as one: through a `let`, a parameter's type a case computes, a function's domain, a type names alone reach, a second name an equation solves to the proof, and across two members. Each of these goes to `False` from the assumption that two propositions which imply one another are equal, with no `False` in its scope, and the shared walk shows each to end.
+/// A proof has no size at another instance of its family, however an arm makes its type read as one: through a `let`, a parameter's type a case computes, a function's domain, and a type names alone reach. Each of these goes to `False` from the assumption that two propositions which imply one another are equal, with no `False` in its scope, and the shared walk shows each to end.
 #[test]
 fn a_proof_taken_at_another_instance_has_no_size() {
     let answer = [("-> True", "-> False")];
@@ -710,32 +710,42 @@ def fall(g: (Nat) -> Held, c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, 
     match g(x) | held(q) => match c(q, hx, n) | refl() =>
         let r: it(g(x)) = h;
         match g(y) | held(w) => match c(w, hy, n + 1) | refl() => match s | refl() =>
-            match r | succ(_) => match h | succ(p) => True/qed() end end end end end end end;
+            match r | succ(p) => True/qed() end end end end end end;
 "#
         ),
         &answer,
         "fall(g, c, x, hx, x, hx, Eq/refl(), n, p)",
     );
-    moved(
+}
+
+/// A match on a second name of a proof moves the proof to no other instance: `hx` is `h` by an equation, and what `hx` is taken as in an arm is told of `hx` alone. The control hands on `hx` itself, which is a proof of what is asked.
+#[test]
+fn a_second_name_of_a_proof_takes_it_at_no_other_instance() {
+    let handed = "lower(g, c, x, hx, y, hy, s, n, hx)";
+
+    control(
         &format!(
-            "{HELD}{}",
+            "{DEEP}{HELD}{}\nprint(\"ok\")",
             r#"
 induct Same(P: Prop, p: P): (P) -> pub Type | same(): (p) end
 def equal(P: Prop, p: P, q: P) -> Same(P, p)(q) => Same/same();
 def fall(g: (Nat) -> Held, c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, hx: it(g(x)), y: Nat, hy: it(g(y)), s: Eq()(x, y), n: Nat, h: Deep(n)) -> True =>
     match g(x) | held(q) => match c(q, hx, n) | refl() => match equal(Deep(n), h, hx) | same() =>
         match g(y) | held(w) => match c(w, hy, n + 1) | refl() => match s | refl() =>
-            match hx | succ(_) => lower(g, c, x, hx, y, hy, s, n, h) end end end end end end end;
+            lower(g, c, x, hx, y, hy, s, n, hx) end end end end end end;
 def lower(g: (Nat) -> Held, c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, hx: it(g(x)), y: Nat, hy: it(g(y)), s: Eq()(x, y), n: Nat, h: Deep(n + 1)) -> True =>
     match h | succ(p) => True/qed() end;
 "#
         ),
-        &[
-            ("h: Deep(n)) -> True", "h: Deep(n)) -> False"),
-            ("h: Deep(n + 1)) -> True", "h: Deep(n + 1)) -> False"),
-        ],
-        "fall(g, c, x, hx, y, hy, s, n, p)",
-    );
+        b"ok",
+    )
+    .refused(&[(
+        handed,
+        "match hx | succ(_) => lower(g, c, x, hx, y, hy, s, n, h) end",
+    )])
+    .by_elaborator_in("/fall", |error| {
+        matches!(error, curios_elab::Error::TypeMismatch { .. })
+    });
 }
 
 /// What an arm says of a field moves no proof to another instance. `q.0` is one row by `e`, and `q` holds another by `d`: a field is solved once, as a variable is, and the equation of the two rows it leaves is of two types, which nothing takes apart, so the proof handed over is of the instance it was declared at and the elaborator refuses it. Each is taken where nothing is handed over.
@@ -928,6 +938,7 @@ fn an_arm_of_a_proof_taken_at_another_instance_makes_its_calls() {
             "{DEEP}{HELD}{}",
             r#"
 def fall(g: (Nat) -> Held, c: (q: Prop, q, m: Nat) -> Eq()(q, Deep(m)), x: Nat, hx: it(g(x)), y: Nat, hy: it(g(y)), s: Eq()(x, y), n: Nat, h: Deep(n + 1)) -> True =>
+    let k: Deep(n + 1) = h;
     match h | succ(_) => match g(x) | held(q) => match c(q, hx, n + 1) | refl() =>
         let r: it(g(x)) = h;
         match g(y) | held(w) => match c(w, hy, 0) | refl() => match s | refl() =>
@@ -936,7 +947,7 @@ print("ok")"#
         ),
         b"ok",
     )
-    .loops("/fall", &[("True/qed()", "fall(g, c, x, hx, x, hx, Eq/refl(), n, h)")]);
+    .loops("/fall", &[("True/qed()", "fall(g, c, x, hx, x, hx, Eq/refl(), n, k)")]);
 }
 
 /// And it keeps its size at its own instance, however the type is written and whatever says that the two are one: at a parameter and at a `let` by another name, at a type a case computes that no arm moves, at an index an equation solves, and at one whose hidden proof is another.

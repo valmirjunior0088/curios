@@ -216,7 +216,7 @@ fn a_guard_over_eliminations_of_re_typed_binders_answers_nothing_after_the_split
 /// `(A, B : Type, p : SameType(former(A), former(B))) => match p | same(z) => same(A) end`, the former applied at `${at_a}` and `${at_b}`.
 const LEARNED_THROUGH: &str = "(A: Type, B: Type, p: #{node = InductType} /SameType()(${at_a}, ${at_b})) => #{goal = #{node = InductType} /SameType()(A, B), cases = {family = /SameType}} match p | same(z) => #{node = Variant} /SameType/same(A) end";
 
-/// An equation between two types one former builds teaches an arm nothing of what the former was applied to: inversion decomposes literals, a relevant family's values and tuples, and refuses a type former, so an injective type constructor, the half of Hur's route to `False` that excluded middle or impredicativity completes, is nowhere a case's lesson. Asked of an intrinsic former, `List`, of a declared family, of an opaque global and of a function type; the control is the equation between the two variables themselves, which the arm solves.
+/// An equation between two types one former builds teaches an arm nothing of what the former was applied to: inversion takes nothing apart, and the elaborator, which takes apart what a constructor or a literal built, has no function that reads a type former's argument, so an injective type constructor, the half of Hur's route to `False` that excluded middle or impredicativity completes, is nowhere a case's lesson. Asked of an intrinsic former, `List`, of a declared family, of an opaque global and of a function type; the control is the equation between the two variables themselves, which the arm solves.
 #[test]
 fn an_equation_between_two_types_one_former_builds_teaches_an_arm_nothing_of_their_arguments() {
     let mut certifier = certifier();

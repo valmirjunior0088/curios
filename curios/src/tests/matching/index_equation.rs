@@ -215,7 +215,7 @@ fn a_match_names_its_scrutinee_only_where_a_proof_reads_the_name() {
         "def f(n: Nat, v: Vect(n)) -> Nat => match v | nil() => 0 | cons(k, _) => k end;",
         "def f(n: Nat, v: Vect(n)) -> Nat => match v | nil() => 0 | cons(k, _) => List/get([1, 2, 3], 1) end;",
         "def f(n: Nat, v: Vect(n)) -> Nat => match v | nil() => 0 | cons(k, r) => f(k, r) + 1 end;",
-        "induct Code: pub Type | code(A: Type) end def El(c: Code) -> Type => match c | code(A) => A end; induct Both: ({A: Type, B: Type}) -> pub Type | both(c: Code): ((Nat, El(c))) end def f(a: Type, x: a, e: Both((a, a))) -> Nat => match e | both(c) => x end;",
+        "induct Code: pub Type | code(A: Type) end def El(c: Code) -> Type => match c | code(A) => A end; induct Both: (A: Type, B: Type) -> pub Type | both(c: Code): (Nat, El(c)) end def f(a: Type, x: a, e: Both(a, a)) -> Nat => match e | both(c) => x end;",
     ] {
         assert_eq!(typecheck(&over_families(unread)), Ok(()), "`{unread}`");
         assert_eq!(names_above(unread), 0, "`{unread}`");
@@ -338,6 +338,46 @@ fn beside_a_fact(result: &str, nil: &str, body: &str) -> String {
     over_families(&format!(
         "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, v: Vect(List/length(xs)), r: Eq()(g(xs, v), 0), w: Vect(g(xs, v)), h: (Eq()(g(xs, v), 0)) -> Nat, other: (Eq()(g(xs, v), 1)) -> Nat) -> {result} => match v | nil() => {nil} | cons(k, _) => {body} end;"
     ))
+}
+
+/// A value is matched again in an arm on it, whatever its index holds: a type, a call, a quotient, a function, two of them. The second arm's names are the first's, `z` read at either, and a third match reads as the second does. Beside each, the arm that reads its name at another type.
+#[test]
+fn a_value_is_matched_again_at_an_index_its_constructor_computes() {
+    for (payload, given, at) in [
+        ("Type", "", "Nat"),
+        ("Type", "", "List(Nat)"),
+        ("Type", "h: (Nat) -> Type, ", "h(2)"),
+        ("Nat", "h: (Nat) -> Nat, ", "h(2)"),
+        ("Nat", "n: Nat, ", "n / 2"),
+        ("(Nat) -> Nat", "", "(n) => n + 1"),
+    ] {
+        let source = |claim: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Eq, List}
+                induct Code: pub Type | code(a: ${payload}) end
+                induct On: (Code) -> pub Type | on(b: ${payload}): (Code/code(b)) end
+                pub def f(${given}x: On(Code/code(${at}))) -> Nat =>
+                    match x | on(a) => match x | on(b) => match x | on(c) =>
+                        let _: ${claim} = Eq/refl();
+                        1
+                    end end end;
+                Io/pure(())
+                "#,
+                payload,
+                given,
+                at,
+                claim
+            )
+        };
+        let one = format!("Eq(@{payload})(a, b)");
+        let known = format!("Eq(@{payload})(c, {at})");
+        for claim in [&one, &known] {
+            assert_eq!(typecheck(&source(claim)), Ok(()), "{claim}");
+        }
+        let refusal = error(&source("Eq()(1, 2)"));
+        assert!(refusal.starts_with("type mismatch"), "{refusal}");
+    }
 }
 
 /// A fact about the value matched is one in its arm too, though the case is at another type than the value was declared at: named, matched on, handed to a function or turned round, and so is a value of a type that names it. The certifier takes each, and nothing is proved of another value.

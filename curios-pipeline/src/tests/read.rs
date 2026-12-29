@@ -289,10 +289,11 @@ fn a_value_sort_an_item_its_baseline_holds_arrives_with_is_the_baselines() {
     );
 }
 
+/// A budget a text that goes round spends at once.
+const SMALL: u64 = 100_000;
+
 /// Assert that the certifier refuses `text` for its budget, a small one, and takes `ends`.
 fn assert_spends_its_budget(text: &str, ends: &str) {
-    const SMALL: u64 = 100_000;
-
     compiled_within(SMALL, &read(ends), None).expect("the control is taken on the small budget");
     let Err(refused) = compiled_within(SMALL, &read(text), None) else {
         panic!("a value without an end is read to no answer");
@@ -303,11 +304,11 @@ fn assert_spends_its_budget(text: &str, ends: &str) {
     );
 }
 
-/// A variable solved to a constructor over itself is a value with no end, and an equation of it with another such is read part by part: `b` is two `node`s over `/lib/un(/lib/l(1))`, which is `b`, since the arm reads `/lib/l(1)` as `node(b)`. Each reading is charged, so the certifier says that its budget is spent.
+/// A variable solved to a constructor over itself is a value with no end: `b` is two `node`s over `/lib/un(/lib/l(1))`, which is `b`, since the arm reads `/lib/l(1)` as `node(b)`. An equation of it with another such is not taken apart, so nothing goes round it, and the certifier takes the text on a small budget: no value reaches the arm, which answers a number. One that answers a `/lib/T` is refused for that.
 #[test]
-fn a_value_that_holds_itself_is_read_within_the_budget() {
-    let text = |right: &str| {
-        fill!(
+fn a_value_that_holds_itself_is_taken_on_a_small_budget() {
+    let taken = |right: &str, answer: &str| {
+        let text = fill!(
             r#"induct /lib/T: pub Type
 | leaf()
 | node(t: #{node = InductType} /lib/T())
@@ -325,15 +326,27 @@ def /lib/f: (e: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/
         #{goal = #NatType, cases = {family = /lib/T}} match /lib/l(1)
         | leaf() => 0
         | node(b) => #{goal = #NatType, cases = {family = /lib/Is}} match e(b)
-            | is(x) => #{goal = #NatType, cases = {family = /lib/Is}} match h(b) | is(y) => 0 end
+            | is(x) => #{goal = #NatType, cases = {family = /lib/Is}} match h(b) | is(y) => ${answer} end
             end
         end;
 "#,
-            right
-        )
+            right,
+            answer
+        );
+
+        compiled_within(SMALL, &read(&text), None)
     };
 
-    assert_spends_its_budget(&text("#{node = Variant} /lib/T/node(b)"), &text("b"));
+    for right in ["#{node = Variant} /lib/T/node(b)", "b"] {
+        taken(right, "0").expect("a value without an end is taken on the small budget");
+        let Err(refused) = taken(right, "b") else {
+            panic!("an arm that answers no number is taken");
+        };
+        assert!(
+            matches!(&refused, Unmade::Certifier(verdict) if matches!(verdict.error, Error::Mismatch { .. })),
+            "{refused:?}"
+        );
+    }
 }
 
 /// A proposition solved to the functions into itself is a type with no end, and a solution is held to its variable's type one function type after another: `/lib/El(/lib/l(1))` is `A`, which `e(A)` says is `(Nat) -> /lib/El(/lib/l(1))`. Each level is charged as one that stands while the next is read, so the certifier says that its budget is spent before its memory is.

@@ -12,6 +12,7 @@
 //! **It is written only where a recursion is attempted again** ([`WrittenAs::Apart`](crate::WrittenAs::Apart)). `Eq/refl()` proves `Eq()(n, k + 1)` only while `n` is a variable an arm solved: opened at `y + z` the match is no term, so what the elaborator would infer through it is refused, and what it would prove is proved over a name for `y + z`, which the prover gives it, or not at all. A function written so at first would lose what is read through it today; a recursion not shown to end is opened nowhere, so one that is shown to end by it loses at most a proof that held whatever the recursion answers, and what it costs to compute a call that nothing computed before.
 
 use {
+    super::beneath_equation,
     crate::{Context, Error, equal_to_value, zonk_solved_term_metas},
     curios_common::Plicity,
     curios_core::{Atom, Build, Cases, Free, Global, InductArm, Many, Match, Scope, Subterm, Term},
@@ -82,8 +83,40 @@ impl OwnNames {
         Term::free_var(&self.side)
     }
 
-    /// The arm of the case the variable is at, `body` as it was typed: `match e | refl() => body end`, where `e` makes the arm's names the parts the body was typed with them as.
-    pub fn taken(&self, goal: &Term, body: Term) -> Term {
+    /// The arm of the case the variable is at, `case` over `binders`, each at its type, with `body` as it was typed: beneath what `e` says of the arm's names ([`beneath_equation`]), which makes them the parts the body was typed with them as.
+    pub fn taken(
+        &self,
+        context: &mut Context,
+        (binders, case): (&[(Free, Term)], &Term),
+        goal: &Term,
+        body: Term,
+    ) -> Result<Term, Error> {
+        let finished = body.clone();
+        let stepped = context.with_frame(|context| {
+            context.assume(&self.side, &self.type_);
+            for (binder, type_) in binders {
+                context.assume(binder, type_);
+            }
+            context.refine_solved(&[(self.side, case.clone())]);
+            context.assume(&self.equation, &self.stated);
+
+            beneath_equation(
+                context,
+                &Term::free_var(&self.equation),
+                &self.stated,
+                goal,
+                Box::new(|_, _| Ok(finished)),
+            )
+        })?;
+
+        Ok(match stepped {
+            Some(stepped) => stepped,
+            None => self.matched(goal, body),
+        })
+    }
+
+    /// `match e | refl() => body end`, where the match says all there is by itself.
+    fn matched(&self, goal: &Term, body: Term) -> Term {
         let binders = self.payload.iter().map(|(binder, _)| binder);
         let marks = self.payload.iter().map(|(_, mark)| *mark);
         let body = Scope::close(Many(self.payload.len()), &binders.collect::<Vec<_>>(), body);

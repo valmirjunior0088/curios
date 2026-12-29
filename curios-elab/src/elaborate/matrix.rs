@@ -3140,7 +3140,7 @@ impl<'m> Compiler<'m> {
                 })?),
             };
             self.seen[column.seen] = Seen::Any;
-            let (rebuilt, type_) = split.rebuild(zero, &predecessor, successor);
+            let (rebuilt, type_) = split.rebuild(context, zero, &predecessor, successor)?;
 
             self.settled(context, &at, rebuilt, type_)
         })
@@ -3261,7 +3261,7 @@ impl<'m> Compiler<'m> {
                 })?),
             };
             self.seen[column.seen] = Seen::Any;
-            let (rebuilt, type_) = split.rebuild(empty, &binders, cons);
+            let (rebuilt, type_) = split.rebuild(context, empty, &binders, cons)?;
 
             self.settled(context, &at, rebuilt, type_)
         })
