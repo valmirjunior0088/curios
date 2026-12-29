@@ -15,4 +15,4 @@
 - **A `let` in scope of its own value**, OCaml's `let rec`: a second form of recursion, with rules of its own in every stage and in both checkers, for what a declaration beside it already does.
 - **`and` between the members of a recursion**, at the top level or in a block: it says by hand what the compiler finds, and a group written wider or narrower than its cycle is one more thing to refuse.
 - **The outer name read in the binding's place**, as a language that shadows reads `let x = x + 1`: it is the silent call above, and a name of its own says what was meant.
-- **A loop lifted out of its block by the compiler**: what the loop takes of the block, its facts most of all, would be the compiler's choice and no part of what the author reads.
+- **A loop lifted out of its block by the compiler**: what the loop takes of the block, its facts most of all, would be the compiler's choice and no part of what the author reads. That is of a loop an author wrote. A proof the compiler writes whole has no text of the author's, and its facts are the compiler's to choose, as a bound's are; where it recurses, it is a declaration as any recursion is.
