@@ -4,7 +4,7 @@
 //!
 //! A unit's serialized form is a *stored unit*: a [`Record`] of what it was compiled from, framed ahead of the archived unit in one file. The cabinet keeps a [`Unit`] as an object, and the fixed prelude's build images each of its roots the same way, and the framing lives here because the prelude's build sits below every cabinet — see `stored`.
 //!
-//! The unit lives here and no stage does, but for the certifier's walk over one ([`certify_declarations`]): the certifier judges an item over what it is lent, and what lends it a unit's declarations, notes what it read and decides which verdicts of an earlier build still hold is about units and is no rule of its. The driver above runs each stage and interleaves judgment.
+//! The unit lives here and no stage does, but for the certifier's walk over one ([`certify_declarations`]): the certifier judges an item over what it is lent, and what lends it a unit's declarations and decides which verdicts of an earlier build still hold is about units and is no rule of its. The driver above runs each stage and interleaves judgment.
 //!
 //! What a finished unit's interface is, for its consumers, is read here too ([`document_unit`]): the one reading that takes the lowering, the certifier's record and the written tree together.
 //!
@@ -16,9 +16,8 @@ mod certify;
 use certify::*;
 pub use certify::{
     Accepted, Alongside, ArchivedCertification, Certification, Certified, CertifiedBaseline,
-    Concluded, Filed, Globals, HeldReads, Lender, Read, ReadBy, ReadEntry, ReadRecord, ReadTable,
-    Reads, Rechecked, Records, Settling, VERDICTS_WITHIN, certify_declarations, certify_program,
-    complete, lent_digest, part_digest,
+    Concluded, Filed, Globals, Holder, KeyTable, Keyed, Lender, Rechecked, Settling,
+    VERDICTS_WITHIN, Verdict, certify_declarations, certify_program, lent_digest, part_digest,
 };
 
 mod certified_unit;
@@ -50,6 +49,6 @@ mod indexed;
 pub use indexed::Indexed;
 use indexed::*;
 
-// A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_unit::test_support::reads_filed` says at its use site that the caller reached for scaffolding rather than product API.
+// A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_unit::test_support::keys_filed` says at its use site that the caller reached for scaffolding rather than product API.
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

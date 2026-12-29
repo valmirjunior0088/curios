@@ -6,7 +6,7 @@
 //!
 //! **A hit is believed whole, so it rests on every unit its unit could have read.** That is the units it may name and, in turn, the ones those may name: a term names what its unit may name, or what a term handed to it names, which that term's unit may name; a witness is declared with its concept or with the type it is at, both of which whoever states the goal can name. A record names what each of those contained and no unit beside them, so an edit to a unit outside them leaves the hit standing, and two folds that reach one unit after different others file it once.
 //!
-//! **An object whose record no longer agrees is still a baseline.** The unit it holds is compiled over, each stage asking again what its own record says it read: of the unit's own text, of the units its record names where they contain what they did, nothing, and of any other unit in scope each part by its digest (`curios_elab::Traces::abroad`, `curios_erase::AskedItems`, `curios_core::Abroad`). So a unit after an edited dependency redoes the declarations that read what the edit changed.
+//! **An object whose record no longer agrees is still a baseline.** The unit it holds is compiled over, each stage that records what it read asking it again: of the unit's own text, of the units its record names where they contain what they did, nothing, and of any other unit in scope each part by its digest (`curios_elab::Traces::abroad`, `curios_erase::AskedItems`, `curios_core::Abroad`). The certifier's walk records none, and finds each verdict by its item's key (`curios_unit::Keyed`). So a unit after an edited dependency redoes the declarations that read what the edit changed, and judges the items that reach it.
 //!
 //! **An object keeps two records, and a cabinet one compiler's objects.** A filing keeps the record it replaces beside its own, so the object holds its last two filings and the blobs both name. A hit and a baseline come from either, the newer first, so an edit undone hits the record its filing replaced; the candidates a compile takes come from every blob its packs still hold. What another compiler filed lies under that compiler's name and is read for nothing, since its verdicts would be believed on behalf of a compiler that never reached them and its runs are laid out as this one does not read; a filing takes it away, so two compilers used in turn on one project each compile it whole.
 //!
@@ -26,7 +26,7 @@ use {
     },
     curios_lower::UnitSource,
     curios_package::{Cabinet, Unidentified, compiler},
-    curios_pipeline::{After, Cache, Earlier, Took, complete_records},
+    curios_pipeline::{After, Cache, Earlier, Took},
     curios_surface::{Compiled, Overlay, PackageRoot, kept_apart},
     curios_tracing::profile,
     curios_unit::{Indexed, Record, Unit, recorded},
@@ -690,7 +690,6 @@ impl Verdicts {
         // A unit that read a file for no package has nothing a record can name it by.
         let reads = recorded(&source.reads()).ok_or_else(|| skipped(READ_FOR_NO_PACKAGE))?;
         // What the certifier records of each judgment is completed where the unit is filed, by the certifier, so a later walk at this address finds each verdict by the item it judged.
-        complete_records(unit);
         let stored = unit.stored().map_err(unserialized)?;
 
         let contained = digest(stored.index());

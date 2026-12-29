@@ -1,6 +1,6 @@
 # curios-prelude
 
-Curios's fixed prelude: the certified units of `/sys` and `/std` every compilation starts from. [`curios-prelude-build`](../curios-prelude-build/README.md) holds both roots as written and makes the units: `/sys` lowered, elaborated and erased, then `/std` against it, every item certified with `curios-cert` in that order, failing on any refusal, and each root imaged as the certified unit it is, its record and what judging each definition read inside it. This crate's build script takes the images made of the sources as they stand, and the library restores their units for every compilation (`with_prelude`) and the roots' documentation records for `document --std` (`documentation`).
+Curios's fixed prelude: the certified units of `/sys` and `/std` every compilation starts from. [`curios-prelude-build`](../curios-prelude-build/README.md) holds both roots as written and makes the units: `/sys` lowered, elaborated and erased, then `/std` against it, every item certified with `curios-cert` in that order, failing on any refusal, and each root imaged as the certified unit it is, its record and the verdict on each item inside it. This crate's build script takes the images made of the sources as they stand, and the library restores their units for every compilation (`with_prelude`) and the roots' documentation records for `document --std` (`documentation`).
 
 ## Design
 
@@ -28,7 +28,7 @@ Curios's fixed prelude: the certified units of `/sys` and `/std` every compilati
 
 ### A root is imaged as a certified unit
 
-**Decision.** Each root's image is the unit as the cabinet's own format holds a certified one (`Unit::imaged`), framed as a unit the cabinet keeps is: a record of what the root was compiled from ahead of the unit's index, and one pack beside it of the blobs the index names. The certifier's record, and what judging each definition read, are the unit's own, stored apart as a cabinet's unit stores them, and the library restores each by the same reading (`Unit::with_apart`), validated once per process and deserialized per thread.
+**Decision.** Each root's image is the unit as the cabinet's own format holds a certified one (`Unit::imaged`), framed as a unit the cabinet keeps is: a record of what the root was compiled from ahead of the unit's index, and one pack beside it of the blobs the index names. The certifier's record, its keys and the verdict on each item are the unit's own, stored apart as a cabinet's unit stores them, and the library restores each by the same reading (`Unit::with_apart`), validated once per process and deserialized per thread.
 
 **Rationale.** A later walk reads the prelude's totality and its families' polarity vectors from the certifier's record rather than from what elaboration concluded, so the record travels with the units every compilation borrows. One build makes the unit and its record together, so nothing stands between them for a file of its own to carry, and the prelude is restored as any stored unit is.
 

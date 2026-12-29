@@ -1,6 +1,6 @@
 //! Running the certifier over a whole module from nothing: each item judged in the order the module stores them, over what was judged before it and nothing else.
 //!
-//! **The plain lender.** An [`Environment`] is whoever's that lends it, and the everyday build's stands above this crate (`curios_unit::certify_declarations`): it reads declarations where a unit keeps them, notes what it answers, and decides which verdicts of an earlier build still hold. This one keeps each name as its item's judgment left it, in a map, and believes no unit, so what it answers rests on this crate alone. This crate's suites put their modules through it, and so does the reading of the standard library that holds its images to a judgment from nothing (`curios_prelude`).
+//! **The plain lender.** An [`Environment`] is whoever's that lends it, and the everyday build's stands above this crate (`curios_unit::certify_declarations`): it reads declarations where a unit keeps them, and decides which verdicts of an earlier build still hold. This one keeps each name as its item's judgment left it, in a map, and believes no unit, so what it answers rests on this crate alone. This crate's suites put their modules through it, and so does the reading of the standard library that holds its images to a judgment from nothing (`curios_prelude`).
 //!
 //! # Reading a disagreement
 //!

@@ -3,7 +3,7 @@
 use {
     super::*,
     curios_common::{Authored, Qualifier, SourceName, Style, digest},
-    curios_core::{Global, Item, Size},
+    curios_core::{Global, Item, ItemRun, Size},
     curios_document::{Declaration, Kind, Marked},
     curios_prelude_build::std_directory,
     curios_surface::Anchors,
@@ -45,6 +45,28 @@ fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
             }
         }
         assert!(kept > 0, "the prelude keeps items as they were stored");
+    });
+}
+
+/// Each declaration a restored unit of the prelude holds is the one it is named by: digested again, it has the digest it was stored under, which the certifier's walk takes into the key it finds a verdict by and does not compute again.
+#[test]
+fn a_declaration_restored_has_the_digest_it_was_stored_under() {
+    with_prelude(|units| {
+        let mut held = 0;
+        for unit in units {
+            let items = &unit.core().items;
+            for place in items.places() {
+                let stored = items.part(place).expect("an image stores each declaration");
+                assert_eq!(
+                    ItemRun::identity(&items[place]),
+                    Ok(stored.digest),
+                    "{:?} is the declaration it was stored as",
+                    items.names(place).first()
+                );
+                held += 1;
+            }
+        }
+        assert!(held > 0, "the prelude declares something");
     });
 }
 

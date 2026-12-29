@@ -271,7 +271,7 @@ fn q_and_t(q: &str, t_first: bool) -> String {
     }
 }
 
-/// `t` moved ahead of the `Q` it reads while `Q` is made `False`: `Q` is not the baseline's, so `t`, which read `Q`'s body, is asked where it now stands, before `Q` is settled, and is judged there and finds `Q` unbound, as a walk over every declaration does.
+/// `t` moved ahead of the `Q` it reads while `Q` is made `False`: `t` reaches a `Q` nothing has settled yet, so it has no key, and is judged where it now stands and finds `Q` unbound, as a walk over no baseline does.
 #[test]
 fn a_declaration_an_edit_moved_past_its_reader_is_unbound_where_the_reader_is_judged() {
     let mut history = History::new();
@@ -342,7 +342,7 @@ def /lib/t : /lib/Q =
     );
 }
 
-/// The unit claiming `/a` declares `/b/Q`, a name under a mount it does not claim, and the unit claiming `/b` proves it by unfolding it. Once `/a` makes `/b/Q` false, the read is asked of the unit that holds the name, which moved, and not of the mount the name spells, which is the unit being compiled.
+/// The unit claiming `/a` declares `/b/Q`, a name under a mount it does not claim, and the unit claiming `/b` proves it by unfolding it. Once `/a` makes `/b/Q` false, what the name says is asked of the unit that holds it, and not of the mount the name spells, which is the unit being compiled.
 #[test]
 fn a_name_declared_under_a_mount_its_unit_does_not_claim_is_asked_of_the_unit_that_holds_it() {
     let declared = |q: &str| {

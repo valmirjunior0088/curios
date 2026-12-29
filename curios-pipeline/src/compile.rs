@@ -34,7 +34,7 @@ use {
     },
     curios_tracing::profile,
     curios_unit::{
-        Accepted, Alongside, Globals, Predecessors, Rechecked, Records, Unit, certify_declarations,
+        Accepted, Alongside, Globals, Holder, Predecessors, Rechecked, Unit, certify_declarations,
         certify_program, certifying_with_helpers, elaborating_with_helpers,
     },
     std::{cell::LazyCell, collections::BTreeSet, fmt, io, rc::Rc, sync::Arc},
@@ -461,18 +461,13 @@ pub fn spelling_for<T: Build + 'static>(
     .spelling()
 }
 
-/// The certifier's environment for `predecessors`: every unit in scope where it stands, read by the places it keeps for its names, with the record the certifier filed with it. Nothing of a unit is copied. Each is said to have moved, since no baseline's walk is said to have read one.
+/// The certifier's environment for `predecessors`: every unit in scope where it stands, read by the places it keeps for its names, with the record the certifier filed with it. Nothing of a unit is copied. Which are the compiler's own is said of each, since a name of one says itself wherever a key covers it.
 pub fn globals(predecessors: Predecessors<'_>) -> Globals<'_> {
-    globals_after(predecessors, &vec![true; predecessors.units().len()])
-}
-
-/// [`globals`] for a walk over a baseline: `moved` says of each predecessor whether it is other than the unit the baseline's walk read.
-pub fn globals_after<'a>(predecessors: Predecessors<'a>, moved: &[bool]) -> Globals<'a> {
     let mut globals = Globals::default();
     for unit in predecessors.units() {
         globals.mount(unit.filed());
     }
-    globals.standing(&predecessors.fixed(), moved);
+    globals.fixed(&predecessors.fixed());
 
     globals
 }
@@ -2038,10 +2033,7 @@ pub fn compile_lowered(
     let places = placed.unwrap_or_else(|| Places::of(&core));
 
     // The unit is erased through the environment that certified it. Over a baseline the certifier is told nothing of what was kept: it is handed the baseline whole and decides which of its verdicts stand, so its record covers every declaration of the new text and none it dropped.
-    let globals = match &revision {
-        Some(revision) => globals_after(predecessors, revision.over.moved),
-        None => globals(predecessors),
-    };
+    let globals = globals(predecessors);
     // The verdicts a cabinet holds, over a baseline, ahead of those the certifier's own helpers reach.
     let filed = over.and_then(|over| over.judgments());
     let (rechecked, lender) = certifying_with_helpers(
@@ -2050,10 +2042,10 @@ pub fn compile_lowered(
         (&core, traces.order()),
         judging.budget,
         |alongside| {
-            let records = filed
+            let holders = filed
                 .iter()
-                .map(|filed| filed as Records<'_>)
-                .chain(alongside.records.iter().copied())
+                .map(|filed| filed as Holder<'_>)
+                .chain(alongside.holders.iter().copied())
                 .collect::<Vec<_>>();
 
             certify_declarations(
@@ -2065,7 +2057,7 @@ pub fn compile_lowered(
                     .as_ref()
                     .map(|revision| revision.over.certified(&places)),
                 Alongside {
-                    records: &records,
+                    holders: &holders,
                     ..alongside
                 },
             )

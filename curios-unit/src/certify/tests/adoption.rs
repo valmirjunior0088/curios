@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_cert::{Error, Refusal, test_support::*},
     curios_common::fill,
-    curios_core::{Abroad, Applications, Declarations, Func, Item, Places, Subterm, Totality},
+    curios_core::{Applications, Declarations, Func, Item, Places, Subterm, Totality},
 };
 
 /// A share of a unit walked alone judges the items it is handed and only those, every other item standing on the baseline's record of it: `identity` returning a type where a `Nat` is due is refused where the share holds it, with the memos on and off alike, and stands on the record where the share holds only `five`, which reads it. What `curios-prelude`'s memo parity puts the prelude to the certifier by, a share to a test.
@@ -139,8 +139,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
     0;
 ",
     ));
-    let mut globals = environment.globals();
-    globals.standing(&[false], &[false]);
+    let globals = environment.globals();
     let baseline = versioned(written());
     let certification = certified(&baseline, &globals).certification().clone();
     let edited = replaced(
@@ -206,7 +205,7 @@ fn a_schemes_constraint_strengthened_reaches_the_declaration_that_instantiated_i
     assert_eq!(over.refusals(), whole.refusals());
 }
 
-/// A declaration the walk does not visit is read once the walk has passed its place: `alias` respelled to name `five`, stored after it, finds it unbound, as a walk over every declaration does, though nothing `five` read moved and the walk adopts `five` without visiting it.
+/// A declaration of the baseline's is read once the walk has come past it: `alias` respelled to name `five`, stored after it, finds it unbound, as a walk over no baseline does, though `five` and all it reaches are the baseline's.
 #[test]
 fn a_declaration_the_walk_does_not_visit_is_unbound_before_its_place() {
     let baseline = versioned(written());
@@ -231,7 +230,7 @@ fn a_declaration_the_walk_does_not_visit_is_unbound_before_its_place() {
     assert_eq!(over.refusals(), whole.refusals());
 }
 
-/// A family's and a record's entry is read once the walk has passed its place, as a definition is: `E` respelled to name `F`, stored after it, finds it undeclared, as a walk over every declaration does, though the walk over the baseline visits `E` alone; with `F` stored first both accept.
+/// A family's and a record's entry is read once the walk has passed its place, as a definition is: `E` respelled to name `F`, stored after it, finds it undeclared, as a walk over every declaration does, though nothing but `E` was edited; with `F` stored first both accept.
 #[test]
 fn an_entry_the_walk_does_not_visit_is_undeclared_before_its_place() {
     const E: &str = "def /E: Type = #NatType;";
@@ -311,7 +310,7 @@ fn chained_declarations(partial: bool) -> Declarations {
     read_module(&fill!(CHAINED, base))
 }
 
-/// A verdict that moves reaches what read it through a declaration whose terms stand: `base`, made a recursion that does not descend, is judged and comes out `Unfounded`, `middle`, which read its signature, is judged and comes out partial, and so does `top`, which read `middle` alone and whose terms are the baseline's. `apart` reads nothing that moved and keeps the baseline's verdict.
+/// A verdict that moves reaches what read it through a declaration whose terms stand: `base`, made a recursion that does not descend, is judged and comes out `Unfounded`, `middle`, which names it, is judged and comes out partial, and so does `top`, which names `middle` alone and whose terms are the baseline's. `apart` reaches nothing that moved and keeps the baseline's verdict.
 #[test]
 fn a_verdict_that_moves_reaches_what_read_it_through_a_declaration_whose_terms_stand() {
     let baseline = chained_declarations(false);
@@ -378,26 +377,20 @@ def /loop: #{node = InductType} /Absurd() =
 #[test]
 fn a_unit_mounted_by_a_record_no_walk_filed_admits_a_looping_proof() {
     let mounted = read_module(LOOPING);
-    let forged = Certification::of(
-        mounted
-            .items
-            .iter()
-            .flat_map(Item::declared_names)
-            .map(|name| {
-                (
-                    name,
-                    Certified {
-                        totality: Totality::Unfounded,
-                        applications: Applications::default(),
-                        withdrew: false,
-                        reads: Reads::default(),
-                    },
-                )
-            }),
-        [(global("Absurd"), Vec::new())],
-        [(global("Absurd"), Vec::new())],
-        Abroad::default(),
-    );
+    let forged = Certification::of(mounted.items.iter().flat_map(Item::declared_names).map(
+        |name| {
+            (
+                name,
+                Certified {
+                    totality: Totality::Unfounded,
+                    applications: Applications::default(),
+                    withdrew: false,
+                    vectors: (name == global("Absurd")).then(Default::default),
+                    keyed: None,
+                },
+            )
+        },
+    ));
     let scope = AlreadyJudged::with(&mounted, &forged);
 
     assert_eq!(
@@ -888,9 +881,14 @@ fn a_judgment_that_compared_two_recursions_is_made_again_where_a_sibling_has_cha
             ONE_FUNCTION
         ))
     };
-    let baseline = module("0");
-    let certification = walked(&baseline).certification().clone();
-    let edited = module("1");
+    let first = walked(&module("0"));
+    let baseline = versioned(first.declarations().clone());
+    let certification = marking(first.certification(), "same");
+    let sibling = declared_item(&fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "1"), "g2");
+    let edited = replaced(&baseline, "f2", sibling);
+
+    let kept = walked_over(&baseline, &baseline, &certification);
+    assert!(kept.certification().withdrew(&global("same")));
 
     let whole = walked_whole(&edited);
     assert!(
@@ -914,22 +912,28 @@ fn a_judgment_that_compared_two_recursions_of_another_unit_is_made_again_where_a
     let scope =
         |zero: &str| already_judged(&read_module(&fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero)));
     let (then, now) = (scope("0"), scope("1"));
-    let module = versioned(read_module(ONE_FUNCTION));
-    let certification = certified(&module, &then.globals()).certification().clone();
-    let refused = |scope: &AlreadyJudged| {
+    let first = certified(&read_module(ONE_FUNCTION), &then.globals());
+    let module = versioned(first.declarations().clone());
+    let certification = marking(first.certification(), "same");
+    let walk = |scope: &AlreadyJudged| {
         Walks {
             globals: Some(&scope.globals()),
             ..walks()
         }
         .over(&module, &module, &certification, None)
-        .refusals()
-        .iter()
-        .map(|refusal| refusal.name)
-        .collect::<Vec<_>>()
     };
 
-    assert_eq!(refused(&now), vec![Some(global("same"))]);
-    assert_eq!(refused(&then), Vec::new());
+    assert_eq!(
+        walk(&now)
+            .refusals()
+            .iter()
+            .map(|refusal| refusal.name)
+            .collect::<Vec<_>>(),
+        vec![Some(global("same"))]
+    );
+    let kept = walk(&then);
+    assert_eq!(kept.refusals(), Vec::new());
+    assert!(kept.certification().withdrew(&global("same")));
 }
 
 /// Two eliminations of `not(true)`, which computes to `false`: `withdrawn`'s `true` arm holds a `Bool` where the result is `Nat`, and `typed`'s a `Nat`.

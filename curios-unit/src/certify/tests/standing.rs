@@ -1,33 +1,25 @@
-//! Whether what a walk read of a declaration still stands across an edit: a signature read past an edit to the body, a body read, a proof's body, a generated definition's, a stored verdict's parts and a moved value sort.
+//! Which edits move an item's key: one to a body that is handed on, to a proof's body, to a generated definition's, to a sibling of a recursion and to a value sort; and which verdicts of a cabinet are taken by it.
 
 use {
     super::test_support::*,
-    crate::{certify::read_digest, test_support::*, *},
+    crate::{test_support::*, *},
     curios_cert::{Error, test_support::*},
-    curios_common::{Candidates, Facet, fill},
-    curios_core::{Declarations, Func, Item, ItemRun, Places, Subterm, Term, Totality},
-    std::collections::BTreeSet,
+    curios_common::fill,
+    curios_core::{Declarations, Func, Item, Places, Subterm, Term, Totality},
 };
 
-/// A signature read stands through an edit to the body behind it: `identity` returns `7` where it returned its argument, at the type it had, so it is judged and `five`, which typed it and unfolded nothing, is adopted.
+/// An edit to a body that is handed on reaches every item that names it, whatever its judgment read of it: `identity` returns `7` where it returned its argument, at the type it had, so `five`, which typed it and unfolded nothing, is judged again, and `three`, which does not reach it, is kept.
 #[test]
-fn a_signature_read_stands_through_an_edit_to_the_body_behind_it() {
+fn an_edit_to_a_body_that_is_handed_on_reaches_what_names_it() {
     let baseline = written();
-    let certification = marked();
+    let certification = marking(&marked(), "three");
     let edited = reading_declarations("#NatType", "7");
 
     let rechecked = walked_over(&edited, &baseline, &certification);
 
     assert_eq!(rechecked.refusals(), Vec::new());
-    assert_eq!(
-        rechecked.certification().reads(&global("five")),
-        certification.reads(&global("five")),
-    );
-    assert_ne!(
-        rechecked.certification().reads(&global("identity")),
-        None,
-        "the judged declaration is in the record beside the adopted ones",
-    );
+    assert!(!rechecked.certification().withdrew(&global("five")));
+    assert!(rechecked.certification().withdrew(&global("three")));
 }
 
 /// `alias` respelled: an application that reduces to `Nat`.
@@ -81,7 +73,7 @@ const PROVED_OTHERWISE: &str =
     "((u: #{node = InductType} /Vouched()) => u)(#{node = Variant} /Vouched/qed(()))";
 
 /// [`PROVING`] at `proof`, with `lemma` written by its declaration where `written` and generated as a witness is otherwise: the certifier states it a proof in the first case alone, and it is marked as the module a walk hands back marks it.
-fn proving_declarations(proof: &str, written: bool) -> Declarations {
+fn proving_as_written(proof: &str, written: bool) -> Declarations {
     let mark = match written {
         true => "#{proof = true}",
         false => "#{kind = Witness}",
@@ -90,24 +82,21 @@ fn proving_declarations(proof: &str, written: bool) -> Declarations {
     read_module(&fill!(PROVING, mark, proof))
 }
 
-/// A record of `declarations` in which `corollary` asked for `lemma`'s body: its reads hold `spare`'s signature, which no judgment of `corollary` reads, so a walk that hands the entry back adopted it.
+/// [`proving_as_written`] as a walk states it, so that `corollary` arrives as the item its verdict was filed under.
+fn proving_declarations(proof: &str, written: bool) -> Declarations {
+    walked(&proving_as_written(proof, written))
+        .declarations()
+        .clone()
+}
+
+/// A record of `declarations` in which `corollary` is marked ([`marking`]).
 fn asking(declarations: &Declarations) -> Certification {
-    doctored(
-        walked(declarations).certification(),
-        &global("corollary"),
-        |certified| Certified {
-            reads: Reads {
-                signatures: BTreeSet::from([global("lemma"), global("spare")]),
-                bodies: BTreeSet::from([global("lemma")]),
-            },
-            ..certified
-        },
-    )
+    marking(walked(declarations).certification(), "corollary")
 }
 
 /// A proof unfolds to nothing whatever its body, so an edit to one moves no read of it: `lemma` proved another way is judged, and `corollary`, whose record says it asked for `lemma`'s body, takes the baseline's verdict.
 #[test]
-fn a_read_of_a_proofs_body_stands_through_an_edit_to_it() {
+fn an_edit_to_a_proofs_body_moves_nothing_that_names_it() {
     let baseline = proving_declarations(QED, true);
     let certification = asking(&baseline);
     let edited = proving_declarations(PROVED_OTHERWISE, true);
@@ -115,15 +104,12 @@ fn a_read_of_a_proofs_body_stands_through_an_edit_to_it() {
     let rechecked = walked_over(&edited, &baseline, &certification);
 
     assert_eq!(rechecked.refusals(), Vec::new());
-    assert_eq!(
-        rechecked.certification().reads(&global("corollary")),
-        certification.reads(&global("corollary")),
-    );
+    assert!(rechecked.certification().withdrew(&global("corollary")));
 }
 
 /// The control: generated as a witness is, the same statement is stated no proof and unfolds to its body, and the same edit has `corollary` judged again.
 #[test]
-fn a_read_of_a_generated_definitions_body_falls_with_an_edit_to_it() {
+fn an_edit_to_a_generated_definitions_body_reaches_what_names_it() {
     let baseline = proving_declarations(QED, false);
     let certification = asking(&baseline);
     let edited = proving_declarations(PROVED_OTHERWISE, false);
@@ -131,15 +117,12 @@ fn a_read_of_a_generated_definitions_body_falls_with_an_edit_to_it() {
     let rechecked = walked_over(&edited, &baseline, &certification);
 
     assert_eq!(rechecked.refusals(), Vec::new());
-    assert_ne!(
-        rechecked.certification().reads(&global("corollary")),
-        certification.reads(&global("corollary")),
-    );
+    assert!(!rechecked.certification().withdrew(&global("corollary")));
 }
 
 /// What a name unfolds to moves with what the certifier states of it though no term does: a `lemma` written by its declaration is stated a proof and one generated none, so one that moves from either to the other is no longer the baseline's, and `corollary`, which asked for its body, is judged again.
 #[test]
-fn a_read_of_a_body_falls_where_its_definition_starts_or_stops_being_a_proof() {
+fn a_definition_that_starts_or_stops_being_a_proof_reaches_what_names_it() {
     for written in [true, false] {
         let baseline = proving_declarations(QED, written);
         let certification = asking(&baseline);
@@ -148,12 +131,94 @@ fn a_read_of_a_body_falls_where_its_definition_starts_or_stops_being_a_proof() {
         let rechecked = walked_over(&edited, &baseline, &certification);
 
         assert_eq!(rechecked.refusals(), Vec::new());
-        assert_ne!(
-            rechecked.certification().reads(&global("corollary")),
-            certification.reads(&global("corollary")),
+        assert!(
+            !rechecked.certification().withdrew(&global("corollary")),
             "written in the baseline: {written}",
         );
     }
+}
+
+/// `Shown : Prop = ${shown}`, `lemma : Shown`, a proof, and `corollary : Vouched = lemma`, which does not name `Shown`.
+const PROVED_THROUGH_A_NAME: &str = r#"
+induct /Vouched: pub Prop
+| qed(u: {})
+end
+
+induct /Other: pub Prop
+| qed(u: {})
+end
+
+def /Shown: Prop =
+    #{node = InductType} /${shown}();
+
+#{proof = true}
+def /lemma: /Shown =
+    #{node = Variant} /${shown}/qed(());
+
+def /corollary: #{node = InductType} /Vouched() =
+    /lemma;
+"#;
+
+/// `module` with the item declaring each of `names` replaced by the one `other` declares it by.
+fn taking(module: &Declarations, other: &Declarations, names: &[&str]) -> Declarations {
+    names.iter().fold(module.clone(), |edited, name| {
+        let item = other
+            .items
+            .iter()
+            .find(|item| item.declared_names().contains(&global(name)))
+            .expect("the other module declares the name")
+            .clone();
+
+        replaced(&edited, name, item)
+    })
+}
+
+/// A proof says what its type reaches: `Shown` respelled as another proposition has `corollary` judged again, though it names `lemma` alone, whose type is spelled as it was, and it is refused as a whole compile refuses it.
+#[test]
+fn an_edit_beneath_a_proofs_type_reaches_what_names_the_proof() {
+    let module = |shown: &str| read_module(&fill!(PROVED_THROUGH_A_NAME, shown));
+    let filed = walked(&module("Vouched"));
+    let baseline = versioned(filed.declarations().clone());
+    let edited = taking(&baseline, &module("Other"), &["Shown", "lemma"]);
+
+    let rechecked = walked_over(&edited, &baseline, filed.certification());
+
+    assert!(refuses(rechecked.refusals(), Some("corollary"), |error| {
+        matches!(error, Error::Mismatch { .. })
+    }));
+}
+
+/// `Answer : Type = ${answer}`, `spin`, a loop that answers `Answer` and is stated to hold `${held}` of it, and `user : Nat = spin(0)`, which does not name `Answer`.
+const LOOPED_AT_A_NAME: &str = r#"
+#{value_sort = Type}
+def /Answer: Type = ${answer};
+
+#{rec = /spin, inhabitant = () => (k: #NatType) => ${held}}
+def /spin: (k: #NatType) -> /Answer =
+    (k: #NatType) => /spin(k);
+
+def /user: #NatType =
+    /spin(0);
+"#;
+
+/// A recursion not shown to end says what its type reaches as a proof does, and nothing of what it holds: `Answer` respelled as another type has `user` judged again and refused, though `spin`'s type is spelled as it was, and another inhabitant at the type it had leaves `user`'s verdict standing.
+#[test]
+fn an_edit_beneath_a_loops_type_reaches_what_names_the_loop_and_one_to_its_inhabitant_does_not() {
+    let module = |answer: &str, held: &str| read_module(&fill!(LOOPED_AT_A_NAME, answer, held));
+    let filed = walked(&module("#NatType", "0"));
+    let baseline = versioned(filed.declarations().clone());
+    let certification = marking(filed.certification(), "user");
+
+    let respelled = taking(&baseline, &module("#BoolType", "true"), &["Answer", "spin"]);
+    let rechecked = walked_over(&respelled, &baseline, &certification);
+    assert!(refuses(rechecked.refusals(), Some("user"), |error| {
+        matches!(error, Error::Mismatch { .. })
+    }));
+
+    let held_otherwise = taking(&baseline, &module("#NatType", "1"), &["spin"]);
+    let rechecked = walked_over(&held_otherwise, &baseline, &certification);
+    assert_eq!(rechecked.refusals(), Vec::new());
+    assert!(rechecked.certification().withdrew(&global("user")));
 }
 
 /// `written` with `five : Nat = identity(6)`: the edit both walks below are over.
@@ -177,47 +242,34 @@ fn a_declaration_to_judge_takes_a_stores_verdict_where_every_part_it_read_stands
     assert_eq!(rechecked.certification(), &first);
 }
 
-/// A cabinet's verdict whose reads moved is passed over: the record of `five` says it unfolded `alias`, which is respelled as an application that reduces to `Nat`, so `five`, written back, is judged and files its own reads, as a walk over every declaration does.
+/// A cabinet's verdict of an item is no verdict of it where anything it reaches moved: `three` is written back as the cabinet's walk judged it beside an `alias` respelled as an application that reduces to `Nat`, and is judged. Beside the `alias` it was filed with, it is taken.
 #[test]
-fn a_stores_verdict_that_read_a_part_since_moved_is_passed_over() {
-    let unfolding = doctored(
-        walked(&written()).certification(),
-        &global("five"),
-        |certified| Certified {
-            reads: Reads {
-                signatures: BTreeSet::from([global("identity")]),
-                bodies: BTreeSet::from([global("alias")]),
-            },
-            ..certified
-        },
+fn a_stores_verdict_of_an_item_what_it_reaches_moved_beneath_is_not_found() {
+    let store = Shelf::filed(
+        &written(),
+        &marking(walked(&written()).certification(), "three"),
     );
-    let store = Shelf::filed(&written(), &unfolding);
-    let baseline = edited_five();
+    let three = declared_item(
+        "def /alias: Type = #NatType; def /three: /alias = 4;",
+        "three",
+    );
+    let baseline = replaced(&versioned(written()), "three", three);
     let certification = walked(&baseline).certification().clone();
-    let respelled = reading_declarations(APPLIED_NAT, "x");
+    let taken = |alias: &str| {
+        let module = reading_declarations(alias, "x");
+        let rechecked = walked_among(&module, &baseline, &certification, Some(&store));
+        assert_eq!(rechecked.refusals(), Vec::new());
 
-    let rechecked = walked_among(&respelled, &baseline, &certification, Some(&store));
+        rechecked.certification().withdrew(&global("three"))
+    };
 
-    let place = Places::of(&respelled)
-        .place(&global("five"))
-        .expect("the module declares the name")
-        .item();
-    let identity = ItemRun::identity(&respelled.items[place]).expect("an item archives");
-    assert_eq!(
-        store.candidates(Facet::Judgment, &identity).len(),
-        1,
-        "the cabinet holds a verdict of the item",
-    );
-    assert_eq!(rechecked.refusals(), Vec::new());
-    assert_eq!(
-        rechecked.certification(),
-        walked(&respelled).certification()
-    );
+    assert!(taken("#NatType"));
+    assert!(!taken(APPLIED_NAT));
 }
 
-/// A cabinet's verdict that compared two recursions whole is passed over where a sibling of a member it named has changed: `same` was filed where `f2` was `f1`, and written again beside a `g2` that answers otherwise it is judged, and refused, as a walk with no cabinet refuses it. Beside the recursions it was filed with it is accepted.
+/// A cabinet's verdict that compared two recursions whole is not found where a sibling of a member it named has changed: `same` was filed where `f2` was `f1`, and written again beside a `g2` that answers otherwise it is judged, and refused, as a walk with no cabinet refuses it. Beside the recursions it was filed with it is taken.
 #[test]
-fn a_stores_verdict_that_compared_two_recursions_is_passed_over_where_a_sibling_has_changed() {
+fn a_stores_verdict_that_compared_two_recursions_is_not_found_where_a_sibling_has_changed() {
     let recursions = |zero: &str| fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero);
     let module = |zero: &str| {
         let recursions = recursions(zero);
@@ -227,57 +279,38 @@ fn a_stores_verdict_that_compared_two_recursions_is_passed_over_where_a_sibling_
             ONE_FUNCTION
         ))
     };
-    let filed = module("0");
-    let store = Shelf::filed(&filed, walked(&filed).certification());
-    let refused = |zero: &str| {
-        let baseline = read_module(&recursions(zero));
-        let certification = walked(&baseline).certification().clone();
-        let now = module(zero);
-        let place = Places::of(&now)
-            .place(&global("same"))
-            .expect("the module declares the name")
-            .item();
-        let identity = ItemRun::identity(&now.items[place]).expect("an item archives");
-        assert_eq!(
-            store.candidates(Facet::Judgment, &identity).len(),
-            1,
-            "the cabinet holds a verdict of the item",
-        );
+    let filed = walked(&module("0"));
+    let store = Shelf::filed(
+        filed.declarations(),
+        &marking(filed.certification(), "same"),
+    );
+    // The recursions of `zero`, and beside them the family and the proof as the cabinet's walk stated them.
+    let walk = |zero: &str| {
+        let baseline = walked(&read_module(&recursions(zero)));
+        let (recursions, filed) = (&baseline.declarations().items, &filed.declarations().items);
+        let beside = filed.iter().skip(recursions.len());
+        let now = Declarations {
+            items: recursions.iter().chain(beside).cloned().collect(),
+        };
 
-        walked_among(&now, &baseline, &certification, Some(&store))
+        walked_among(
+            &now,
+            baseline.declarations(),
+            baseline.certification(),
+            Some(&store),
+        )
+    };
+
+    let taken = walk("0");
+    assert_eq!(taken.refusals(), Vec::new());
+    assert!(taken.certification().withdrew(&global("same")));
+    assert_eq!(
+        walk("1")
             .refusals()
             .iter()
             .map(|refusal| refusal.name)
-            .collect::<Vec<_>>()
-    };
-
-    assert_eq!(refused("0"), Vec::new());
-    assert_eq!(refused("1"), vec![Some(global("same"))]);
-}
-
-/// A cabinet's verdict that read a name nothing in scope holds is passed over: no part of that name can be held to what the record read, so `five`, written back, is judged as a walk with no cabinet judges it.
-#[test]
-fn a_stores_verdict_that_read_a_name_nothing_holds_is_passed_over() {
-    let naming = doctored(
-        walked(&written()).certification(),
-        &global("five"),
-        |certified| {
-            let mut reads = certified.reads.clone();
-            reads.signatures.insert(global("ghost"));
-
-            Certified { reads, ..certified }
-        },
-    );
-    let store = Shelf::filed(&written(), &naming);
-    let baseline = edited_five();
-    let certification = walked(&baseline).certification().clone();
-
-    let rechecked = walked_among(&written(), &baseline, &certification, Some(&store));
-
-    assert_eq!(rechecked.refusals(), Vec::new());
-    assert_eq!(
-        rechecked.certification(),
-        walked(&written()).certification()
+            .collect::<Vec<_>>(),
+        vec![Some(global("same"))]
     );
 }
 
@@ -323,27 +356,13 @@ const TYPE_4: &str = "#{level = 4} Type";
 /// `Type 5`.
 const TYPE_5: &str = "#{level = 5} Type";
 
-/// A reader of a moved `value_sort` is judged again rather than adopted, because the certifier's read-digest ([`read_digest`]) holds the sort a definition states for its value beside its type.
+/// A reader of a moved `value_sort` is judged again rather than adopted, because an item is keyed by all it holds, the sort a definition states for its value among it.
 ///
 /// `H : Type 5` moves from `Nat` (value sort `Type 0`) to `Type 4` (value sort `Type 5`) under a fixed declared type, so the alias `G : Type 5 = H` republishes a value sort that moves `Type 0` → `Type 5` while `G`'s body term, the occurrence of `H`, does not. `D : (G) -> G` reads `G`'s value sort through `sort_of`, so its verdict is a function of a field the digest now covers and the walk asks the reads of it again.
 ///
-/// The first assertion pins the digest directly: two modules whose `G` differs only in `value_sort` digest it apart, signature read and body read alike. The three that follow are what a reader judged again must agree with — the verdict and the record of a whole compile of the same module.
+/// What a reader judged again must agree with is the verdict and the record of a whole compile of the same module.
 #[test]
 fn a_reader_of_a_moved_value_sort_is_judged_again() {
-    // The field, read off the digest: `G`'s part digests apart where its value sort is `Type 0` and where it is `Type 5`.
-    let [low, high] = [TYPE_0, TYPE_5].map(|sort| {
-        let declarations = value_sort_declarations(TYPE_4, TYPE_5, sort);
-        // The module as it is written, which the walk would state again.
-        AlreadyJudged::with(&declarations, walked(&declarations).certification())
-    });
-    for body in [false, true] {
-        assert_ne!(
-            read_digest(&low.globals(), &global("G"), body).expect("G digests"),
-            read_digest(&high.globals(), &global("G"), body).expect("G digests"),
-            "the read-digest of G holds its value_sort (body read: {body})",
-        );
-    }
-
     // The walk: `G`'s republished value sort moves `Type 0` → `Type 5`, `D` reads it, and the edited module is compiled over the baseline.
     let baseline = versioned(value_sort_declarations("#NatType", TYPE_0, TYPE_0));
     let certification = walked(&baseline).certification().clone();
@@ -373,18 +392,18 @@ fn a_reader_of_a_moved_value_sort_is_judged_again() {
     );
 }
 
-/// Whoever is handed a member of a recursion is handed the recursion, so what a read of the member's body digests is the recursion whole: its members' names, types and bodies. What a read of its signature digests holds none of a sibling.
-#[test]
-fn a_read_of_a_members_body_digests_its_whole_recursion() {
-    let digest = |text: &str, body: bool| {
-        read_digest(
-            &already_judged(&read_module(text)).globals(),
-            &global("f2"),
-            body,
-        )
-        .expect("a member digests")
+/// What a declaration of `text` says to whoever reaches it.
+fn said(text: &str, name: &str) -> [u8; 32] {
+    walked(&read_module(text))
+        .certification()
+        .keyed(&global(name))
         .expect("the module declares it")
-    };
+        .said
+}
+
+/// Whoever is handed a member of a recursion is handed the recursion, so what the member says is the recursion whole: its members' names, types and bodies.
+#[test]
+fn a_member_says_its_whole_recursion() {
     let written = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "0");
     let siblings_body = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "1");
     let siblings_type = written.replace(
@@ -400,18 +419,13 @@ fn a_read_of_a_members_body_digests_its_whole_recursion() {
         (&siblings_type, true),
         (&another_recursion, false),
     ] {
-        assert_eq!(
-            digest(text, true) != digest(&written, true),
-            moves,
-            "{text}"
-        );
-        assert_eq!(digest(text, false), digest(&written, false), "{text}");
+        assert_eq!(said(text, "f2") != said(&written, "f2"), moves, "{text}");
     }
 }
 
 /// A sibling under another name is another recursion, though the member's own body names no sibling: which names a recursion holds decides which call a stuck form of it is kept as.
 #[test]
-fn a_read_of_a_members_body_digests_its_siblings_names() {
+fn a_member_says_its_siblings_names() {
     let recursion = |sibling: &str| {
         fill!(
             r#"
@@ -425,16 +439,24 @@ def /${sibling}: (n: #NatType) -> #NatType =
             sibling
         )
     };
-    let digest = |sibling: &str| {
-        read_digest(
-            &already_judged(&read_module(&recursion(sibling))).globals(),
-            &global("f"),
-            true,
+
+    assert_ne!(said(&recursion("g"), "f"), said(&recursion("h"), "f"));
+}
+
+/// Two members of a recursion that change places say what they did to nobody: each item is held as it is written, names and all, so an item that named one and now names the other has another key though the two say the same.
+#[test]
+fn two_names_of_one_recursion_are_told_apart_by_what_names_them() {
+    let written = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "0");
+    let naming = |name: &str| {
+        fill!(
+            "${written}\ndef /named: #NatType = /${name}(3);",
+            written,
+            name
         )
-        .expect("a member digests")
     };
 
-    assert_ne!(digest("g"), digest("h"));
+    assert_eq!(said(&written, "f1"), said(&written, "g1"));
+    assert_ne!(said(&naming("f1"), "named"), said(&naming("g1"), "named"));
 }
 
 /// The sort the walk states a definition's value inhabits ([`AsAccepted::definitions`]), where it states one.
@@ -562,61 +584,6 @@ fn a_record_is_taken_at_a_budget_that_would_not_judge_its_item() {
     assert_eq!(
         taken.certification().totality(&global("slow")),
         Some(Totality::Partial)
-    );
-}
-
-/// `held`'s type names a proof, `lemma`, through `about`; `reader` names neither, and no judgment of `held` reads `spare`.
-const HOLDING: &str = r#"
-def /spare: #NatType =
-    1;
-
-def /lemma: (P: Prop, h: P) -> P =
-    (P: Prop, h: P) => h;
-
-def /about: (l: (P: Prop, h: P) -> P) -> Type =
-    (l: (P: Prop, h: P) -> P) => #NatType;
-
-def /held: /about(/lemma) =
-    ${held};
-
-def /reader: #NatType =
-    ${reader};
-"#;
-
-/// [`HOLDING`]'s module at `held` and `reader`.
-fn holding_declarations(held: &str, reader: &str) -> Declarations {
-    read_module(&fill!(HOLDING, held, reader))
-}
-
-/// What stating a taken item again read and recorded is no later judgment's: `held`, edited and written back, is taken from a cabinet's record, the mark with it, and `reader`, judged next, files what a walk with no cabinet files of it.
-#[test]
-fn what_stating_a_taken_item_reads_is_filed_under_no_later_item() {
-    let first = walked(&holding_declarations("3", "5"));
-    let marked = doctored(first.certification(), &global("held"), |certified| {
-        let mut reads = certified.reads.clone();
-        reads.signatures.insert(global("spare"));
-        Certified { reads, ..certified }
-    });
-    let store = Shelf::filed(first.declarations(), &marked);
-    let baseline = walked(&holding_declarations("4", "5"));
-    let edited = holding_declarations("3", "7");
-
-    let rechecked = walked_among(
-        &edited,
-        baseline.declarations(),
-        baseline.certification(),
-        Some(&store),
-    );
-
-    assert_eq!(rechecked.refusals(), Vec::new());
-    assert_eq!(
-        rechecked.certification().reads(&global("held")),
-        marked.reads(&global("held")),
-        "the cabinet's record is taken",
-    );
-    assert_eq!(
-        rechecked.certification().reads(&global("reader")),
-        walked(&edited).certification().reads(&global("reader")),
     );
 }
 

@@ -3,9 +3,8 @@
 use {
     crate::{test_support::*, *},
     curios_cert::{Error, Refusal, test_support::*},
-    curios_common::{Authored, Blob, Candidates, Digest, Facet, Member, candidate_prefix, fill},
+    curios_common::{Authored, Digest, fill},
     curios_core::{Declarations, Global, Item, Places, Program, Term},
-    std::{collections::BTreeSet, rc::Rc},
 };
 
 pub const BUDGET: u64 = 1_000_000;
@@ -163,7 +162,7 @@ impl Walks<'_> {
         declarations: &Declarations,
         baseline: &Declarations,
         certification: &Certification,
-        store: Option<&dyn Candidates>,
+        store: Option<&Shelf>,
     ) -> Rechecked<Declarations> {
         let (places, now) = (Places::of(baseline), Places::of(declarations));
         let baseline = Filed {
@@ -171,7 +170,7 @@ impl Walks<'_> {
             places: &places,
             certification,
         };
-        let records = store.map(|store| |item: &Digest| store.candidates(Facet::Judgment, item));
+        let held = store.map(|store| |_: usize, key: &Digest| store.held(key));
 
         self.under(|globals| {
             certify_declarations(
@@ -184,10 +183,7 @@ impl Walks<'_> {
                     places: &now,
                 }),
                 Alongside {
-                    records: &records
-                        .iter()
-                        .map(|records| records as _)
-                        .collect::<Vec<_>>(),
+                    holders: &held.iter().map(|held| held as _).collect::<Vec<_>>(),
                     settling: None,
                 },
             )
@@ -273,89 +269,48 @@ pub fn walked_among(
     declarations: &Declarations,
     baseline: &Declarations,
     certification: &Certification,
-    store: Option<&dyn Candidates>,
+    store: Option<&Shelf>,
 ) -> Rechecked<Declarations> {
     walks().over(declarations, baseline, certification, store)
 }
 
-/// A record of `written` in which `five` is marked: its reads hold `alias`'s signature, which no judgment of `five` reads. A walk that hands the mark back adopted the entry, and one that judged `five` filed its own reads in its place.
-pub fn marked() -> Certification {
-    doctored(
-        walked(&written()).certification(),
-        &global("five"),
-        |certified| Certified {
-            reads: Reads {
-                signatures: BTreeSet::from([global("identity"), global("alias")]),
-                bodies: BTreeSet::new(),
-            },
-            ..certified
-        },
-    )
+/// `certification` with `name` marked, as an item an arm was withdrawn in: what no judgment of these fixtures concludes, so a walk that hands the mark back took the verdict, and one that judged the item files none.
+pub fn marking(certification: &Certification, name: &str) -> Certification {
+    doctored(certification, &global(name), |certified| Certified {
+        withdrew: true,
+        ..certified
+    })
 }
 
-/// What a cabinet holds of the walks filed into it, in memory: each record a member of its walk's run, under the name its filing completed it with.
-pub struct Shelf(Vec<Blob>);
+/// A record of `written` in which `five` is marked ([`marking`]).
+pub fn marked() -> Certification {
+    marking(walked(&written()).certification(), "five")
+}
+
+/// Verdicts a cabinet holds, in memory, each found by its key.
+#[derive(Default)]
+pub struct Shelf(Vec<Verdict>);
 
 impl Shelf {
-    /// A cabinet holding `certification`, a walk of `declarations`, its records completed as a filing completes them.
+    /// A cabinet holding every verdict of `certification`, a walk of `declarations`.
     pub fn filed(declarations: &Declarations, certification: &Certification) -> Self {
-        complete(Filed {
-            declarations,
-            places: &Places::of(declarations),
-            certification,
-        });
-
         Self::holding(
-            certification
-                .records()
-                .map(|(name, record)| (*name, Rc::clone(record)))
+            declarations
+                .items
+                .places()
+                .filter_map(|place| certification.verdict(&declarations.items.names(place)))
                 .collect(),
         )
     }
 
-    /// A cabinet holding `records`, each complete.
-    pub fn holding(records: Vec<(Global, HeldReads)>) -> Self {
-        let run = ReadTable::run(
-            records
-                .iter()
-                .map(|(name, record)| (name, &***record, record.made())),
-        )
-        .expect("a run archives");
-
-        Shelf(
-            records
-                .iter()
-                .zip(0..)
-                .map(|((name, record), index)| Blob {
-                    digest: record.digest(name).expect("a record archives"),
-                    member: Some(Member {
-                        kind: ReadTable::KIND,
-                        index,
-                    }),
-                    ..Blob::of(run.clone())
-                })
-                .collect(),
-        )
+    /// A cabinet holding `verdicts`.
+    pub fn holding(verdicts: Vec<Verdict>) -> Self {
+        Self(verdicts)
     }
 
-    /// The records held of the item identified `item`.
-    pub fn records(&self, item: &Digest) -> Vec<Blob> {
-        self.candidates(Facet::Judgment, item)
-    }
-}
-
-impl Candidates for Shelf {
-    fn candidates(&self, facet: Facet, input: &Digest) -> Vec<Blob> {
-        let prefix = candidate_prefix(facet, input);
-        self.0
-            .iter()
-            .filter(|blob| blob.digest.as_bytes().starts_with(&prefix))
-            .cloned()
-            .collect()
-    }
-
-    fn blob(&self, digest: &Digest) -> Option<Blob> {
-        self.0.iter().find(|blob| blob.digest == *digest).cloned()
+    /// The verdict reached under `key`, where it holds one.
+    pub fn held(&self, key: &Digest) -> Option<Verdict> {
+        self.0.iter().find(|verdict| verdict.under(key)).cloned()
     }
 }
 

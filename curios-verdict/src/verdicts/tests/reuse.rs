@@ -171,7 +171,7 @@ fn a_refusal_is_told_of_the_unit_it_refused() {
     );
 }
 
-/// A unit taken back from an object carries the record the certifier filed beside it, every entry whole — its totality and what judging it read — so a later walk reads the verdicts on its definitions from the cabinet rather than from what elaboration concluded, and the reads a recompile over it invalidates along.
+/// A unit taken back from an object carries the record the certifier filed beside it, every entry whole — its totality and the key it was judged under — so a later walk reads the verdicts on its definitions from the cabinet rather than from what elaboration concluded, and a recompile over it finds by which of them stand.
 #[test]
 fn a_reused_unit_brings_its_certification_back() {
     let root = project("certified");
@@ -198,10 +198,8 @@ fn a_reused_unit_brings_its_certification_back() {
         panic!("one unit taken back, not {}", taken.len());
     };
     assert!(
-        record
-            .reads(&message)
-            .is_some_and(|reads| !reads.signatures.is_empty() || !reads.bodies.is_empty()),
-        "the record came back without what judging `message` read"
+        record.keyed(&message).is_some(),
+        "the record came back without the key `message` was judged under"
     );
 }
 

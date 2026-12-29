@@ -9,7 +9,7 @@ use {
     curios_lower::UnitSource,
     curios_prelude::with_prelude,
     curios_surface::SYNTAX,
-    curios_unit::{Predecessors, Unit},
+    curios_unit::{Predecessors, Unit, Verdict},
 };
 
 /// `source` compiled as the unit `/lib` over `baseline`, against the prelude, taking what it can from `cabinet`.
@@ -192,6 +192,16 @@ fn what_names_a_type_taken_from_the_cabinet_is_judged_over_its_names() {
     );
 }
 
+/// What a cabinet names the verdict on the declaration `unit` calls `name` by.
+fn verdict(unit: &Unit, name: &str) -> Digest {
+    let keyed = unit
+        .certification()
+        .keyed(&named(name))
+        .expect("the record covers it");
+
+    Verdict::name(&Digest::from_bytes(keyed.item))
+}
+
 /// An edit undone elaborates, erases and judges nothing: the declaration it made again is lowered as it was first and every part and binding read stands, so its item is read out of the cabinet, then its erased form and the one of the declaration that read its value, and its verdict is a record the cabinet holds, complete before the unit is filed; the unit comes out as a whole compile of the first text.
 #[test]
 fn an_edit_undone_takes_what_it_made_from_the_cabinet() {
@@ -203,18 +213,13 @@ fn an_edit_undone_takes_what_it_made_from_the_cabinet() {
 
     let undone = recompile_from(FIRST, &edited, &cabinet);
 
-    assert!(
-        undone
-            .certification()
-            .records()
-            .all(|(_, record)| record.completed()),
-        "every verdict is one a filing completed",
-    );
     assert_stored_alike(&first, &undone);
     assert_eq!(
         cabinet.read(),
         vec![
             identity(&first, "base"),
+            verdict(&first, "base"),
+            verdict(&first, "next"),
             form(&first, "base"),
             form(&first, "next")
         ]

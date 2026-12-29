@@ -2,8 +2,9 @@
 
 use {
     super::Heaviest,
-    crate::{Measure, phase, read},
+    crate::{Measure, Profile, phase, read},
     curios_anf::FieldShape,
+    curios_cert::CERTIFY_DECLARATION,
     curios_common::{Qualifier, digest},
     curios_core::{DEFAULT_BUDGET, Declarations, DefinitionKind, Item, Sharing},
     curios_elab::{Context, Established, Traces, elaborate_and_zonk_unit},
@@ -24,6 +25,24 @@ use {
         thread,
     },
 };
+
+/// The items the certifier judged in what `profile` holds, each by the first name it declares, in the order of their names.
+pub fn judged(profile: &Profile) -> Vec<String> {
+    let mut judged = profile
+        .summaries
+        .iter()
+        .filter(|summary| summary.name == CERTIFY_DECLARATION)
+        .map(|summary| {
+            summary
+                .group
+                .clone()
+                .expect("a judged item states its group")
+        })
+        .collect::<Vec<_>>();
+    judged.sort();
+
+    judged
+}
 
 /// What a question about the standard library costs after an edit to one declaration: how many names are lowered again and how many elaborated again, and the time each phase takes, for a leaf and for a hub. `cargo xbench measure std_recompile_census` takes it: for each edit, `<edit>/names`, `/lowered again` and `/elaborated again`, and `/lower`, `/elaborate` and `/recompile`, each phase's time, the last lowering, elaborating, judging and erasing.
 pub fn std_recompile_census() {
@@ -159,8 +178,8 @@ pub fn std_image_division() {
             curios_archive::parted(&curios_archive::Bytes::from(apart.to_vec()))
                 .and_then(|parts| parts.try_into().ok())
                 .expect("what a certified unit stores apart");
-        let reads = reads_filed(std.certification().recorded())
-            .expect("the certifier's reads serialize")
+        let keys = keys_filed(std.certification().recorded())
+            .expect("a certifier's keys serialize")
             .len();
         let records =
             lowering_stored(std.text().expect("a program's unit holds its lowering")).len();
@@ -299,7 +318,7 @@ pub fn std_image_division() {
         );
         sized(
             "what a recompile alone restores",
-            imports + minted + records + asked + erasures + reads,
+            imports + minted + records + asked + erasures + keys,
         );
         sized("what a recompile alone restores/its import scopes", imports);
         sized(
@@ -308,7 +327,7 @@ pub fn std_image_division() {
         );
         sized(
             "what a recompile alone restores/what its verdicts stand on",
-            reads,
+            keys,
         );
         sized(
             "what a recompile alone restores/the lowering's records and scans",

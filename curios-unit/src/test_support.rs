@@ -1,32 +1,30 @@
-//! What another crate's suite, or the bench, reads of this one that no build does: how the prelude's image stores a record of what was read, what the walk concluded of a program it refused, a chosen share of a unit judged alone, and a record doctored at one name.
+//! What another crate's suite, or the bench, reads of this one that no build does: what the prelude's image stores of its certifier's keys and verdicts, what the walk concluded of a program it refused, a chosen share of a unit judged alone, and a record doctored at one name.
 
 use {
     crate::{
-        Alongside, Certification, Certified, CertifiedBaseline, Filed, Globals, Read,
-        certify::{Changed, Visiting, refusals_from, verdicts_visiting},
-        digests, reads_indexed,
+        Alongside, Certification, Certified, Filed, Globals, KeyTable, Lender,
+        certify::refusals_from, digests,
     },
-    curios_cert::{Making, Refusal},
+    curios_cert::{Making, Refusal, Refused, Standing},
     curios_common::{Recorded, grown},
-    curios_core::{Declarations, Global, Places, Program, Visited},
+    curios_core::{Declarations, Global, Places, Program},
     std::collections::BTreeSet,
 };
 
-/// The bytes a record of what was read is filed as where it is a constant of the executable, as the prelude's certification files it: its own part, the digest of each definition's reads and the one run holding them all, behind their lengths, so it is restored as a cabinet's is and nothing of it is read until a walk asks.
-pub fn reads_filed(recorded: &Recorded<Read>) -> Result<Vec<u8>, String> {
-    let (table, kind) = reads_indexed(recorded)?;
-    let digests = digests(kind.digests());
-    let run = kind
-        .blobs(&|_| true)?
-        .first()
-        .map(|member| member.bytes.as_slice().to_vec())
-        .unwrap_or_default();
+/// The bytes a stored record files apart from itself: its keys, the name of each verdict, and the run the verdicts are the members of. `Err` is a record no unit stored.
+pub fn keys_filed(recorded: &Recorded<KeyTable>) -> Result<Vec<u8>, String> {
+    let (table, verdicts) = recorded
+        .as_stored()
+        .ok_or("the record is not a stored one")?;
+    let named = digests(verdicts.iter().map(|blob| &blob.digest));
+    let run = verdicts.first().map(|member| member.bytes.as_slice());
 
-    Ok(curios_archive::joined(&[
-        &table[..],
-        &digests[..],
-        &run[..],
-    ]))
+    Ok(curios_archive::joined(
+        &[table.as_slice(), &named]
+            .into_iter()
+            .chain(run)
+            .collect::<Vec<_>>(),
+    ))
 }
 
 /// Every refusal a walk over `program` reached, beside what it concluded of each definition, which a walk that refused anything files nowhere ([`Rechecked::Refused`](crate::Rechecked::Refused)): where a suite reads the verdict on a recursion of a program refused for reaching it.
@@ -58,42 +56,35 @@ pub fn refusals_of_chosen<'s>(
     globals: &'s Globals<'s>,
     (baseline, places): (Filed<'s>, &'s Places),
 ) -> Vec<Refusal> {
-    let changed = Changed {
-        items: chosen.clone(),
-        lost: Vec::new(),
-        visited: Visited::of(chosen.clone()),
-    };
     let making = match memoized {
         true => Making::within(budget),
         false => Making::forgetful(budget),
     };
-    let over = CertifiedBaseline { baseline, places };
-    let visiting = Visiting {
-        changed: Some(changed),
-        ..Visiting::default()
-    };
 
     grown(|| {
-        verdicts_visiting(
-            making,
-            declarations,
-            None,
-            globals,
-            Some(over),
-            Alongside::default(),
-            visiting,
-        )
-    })
-    .0
-    .module()
-    .into_refusals()
-    .into_iter()
-    .filter(|refusal| {
-        let place = refusal.name.and_then(|name| places.place(&name));
+        let mut standing = Standing::default();
+        let mut lender = Lender::over(declarations, globals, Some((baseline, places)));
+        let mut refused = Vec::new();
+        for place in declarations.items.places() {
+            if !chosen.contains(&place) {
+                if standing.keep(&declarations.items, place, &lender).is_ok() {
+                    lender.adopt(&declarations.items.names(place));
+                }
+                continue;
+            }
+            match standing.judge(&declarations.items[place], &lender, making) {
+                Ok(judged) => lender.settle(place, judged.declared),
+                Err(Refused { refusals, stands }) => {
+                    refused.extend(refusals);
+                    if let Some(stands) = stands {
+                        lender.settle(place, stands.declared);
+                    }
+                }
+            }
+        }
 
-        place.is_none_or(|place| chosen.contains(&place.item()))
+        refused
     })
-    .collect()
 }
 
 /// `certification` with what it says of `name` replaced by what `entry` makes of that, and every other name's verdict, vectors and reads as they were.
@@ -102,36 +93,14 @@ pub fn doctored(
     name: &Global,
     entry: impl Fn(Certified) -> Certified,
 ) -> Certification {
-    let polarities = certification
-        .iter()
-        .filter_map(|(name, _)| Some((*name, certification.polarities(name)?.to_vec())));
-    let variances = certification
-        .iter()
-        .filter_map(|(name, _)| Some((*name, certification.variances(name)?.to_vec())));
+    Certification::of(certification.iter().map(|(held, _)| {
+        let certified = certification
+            .certified(held)
+            .expect("a record holds all it classifies");
 
-    Certification::of(
-        certification.iter().map(|(held, totality)| {
-            let certified = Certified {
-                totality,
-                // Filed only of a name that applies something.
-                applications: certification
-                    .applications(held)
-                    .cloned()
-                    .unwrap_or_default(),
-                withdrew: certification.withdrew(held),
-                reads: certification
-                    .reads(held)
-                    .cloned()
-                    .expect("a record holds the reads of every definition it classifies"),
-            };
-
-            match held == name {
-                true => (*held, entry(certified)),
-                false => (*held, certified),
-            }
-        }),
-        polarities,
-        variances,
-        certification.abroad().clone(),
-    )
+        match held == name {
+            true => (*held, entry(certified)),
+            false => (*held, certified),
+        }
+    }))
 }

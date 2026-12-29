@@ -1,14 +1,13 @@
-//! The certifier's record a compiled unit files beside its definitions: what it covers, what it says, what it read, what an item-level recompile keeps of the baseline's, and the termination flags it marks on a sealed program; and that what the certifier alone refuses stops the fold's products.
+//! The certifier's record a compiled unit files beside its definitions: what it covers, what it says, what an item-level recompile keeps of the baseline's, and the termination flags it marks on a sealed program; and that what the certifier alone refuses stops the fold's products.
 
 use {
     super::test_support::*,
     crate::*,
     curios_common::Qualifier,
-    curios_core::{Enter, Global, Instance, Subterm, Term, Totality},
+    curios_core::{Global, Totality},
     curios_prelude::with_prelude,
     curios_surface::RootSource,
-    curios_unit::{Reads, Unit},
-    std::collections::{BTreeMap, BTreeSet, HashSet},
+    curios_unit::{Keyed, Unit},
 };
 
 /// A total function, one that recurses without descending — a single-member `rec` group, since its body names itself — and a value reaching the first.
@@ -43,20 +42,6 @@ pub def discards: True = closed(first(0, looping(3)));
 pub def value: Nat = first(0, looping(3));
 ";
 
-/// A type named by a value typed at it, a value that names neither, and a family whose one constructor takes it.
-const READING: &str = "use /std/{Nat}
-
-pub def Count: Type = Nat;
-
-pub def three: Count = 3;
-
-pub def four: Nat = 4;
-
-pub induct Box: pub Type
-| mk(Count)
-end
-";
-
 /// The name of the declaration `unit` calls `symbol`.
 fn named(unit: &Unit, symbol: &str) -> Global {
     unit.core()
@@ -72,42 +57,11 @@ fn classified(unit: &Unit, symbol: &str) -> Option<Totality> {
     unit.certification().totality(&named(unit, symbol))
 }
 
-/// The top-level names `term` mentions outside a nominal value's parameters, each node visited once. The certifier counts a record literal's or a constructor application's parameters and never types them — the value's type is taken from them as written, and conversion compares them — so a name standing only there is neither typed nor unfolded.
-fn typed_mentions(term: &Term, visited: &mut HashSet<Term>, into: &mut BTreeSet<Global>) {
-    term.walk(
-        &mut (),
-        |_, term| {
-            if !visited.insert(term.clone()) {
-                return Enter::Skip(());
-            }
-            match &**term {
-                Subterm::Struct(value) => {
-                    for field in &value.fields {
-                        typed_mentions(field, visited, into);
-                    }
-                    Enter::Skip(())
-                }
-                Subterm::Variant(value) => {
-                    for payload in &value.payload {
-                        typed_mentions(payload, visited, into);
-                    }
-                    Enter::Skip(())
-                }
-                Subterm::Instance(Instance { name, .. }) => {
-                    into.insert(*name);
-                    Enter::Skip(())
-                }
-                _ => Enter::Descend,
-            }
-        },
-        |_, _, _| (),
-    );
-}
-
-/// What judging the definition `unit` calls `symbol` read of other items.
-fn read_by<'a>(unit: &'a Unit, symbol: &str) -> &'a Reads {
-    unit.certification()
-        .reads(&named(unit, symbol))
+/// The key the item of the definition `unit` calls `symbol` was judged under, and what the definition says to whoever reaches it.
+fn keyed(unit: &Unit, symbol: &str) -> Keyed {
+    *unit
+        .certification()
+        .keyed(&named(unit, symbol))
         .unwrap_or_else(|| panic!("the record does not cover `{symbol}`"))
 }
 
@@ -170,112 +124,8 @@ fn an_item_level_recompile_keeps_the_baselines_record_for_what_it_reuses() {
     assert_eq!(classified(&recompiled, "double"), Some(Totality::Total));
     assert_eq!(classified(&recompiled, "spin"), Some(Totality::Unfounded));
     assert_eq!(classified(&recompiled, "twice"), Some(Totality::Total));
-    assert_eq!(read_by(&recompiled, "double"), read_by(&baseline, "double"));
-    assert!(
-        read_by(&recompiled, "twice")
-            .signatures
-            .contains(&named(&recompiled, "double"))
-    );
-}
-
-/// Each definition's record holds what judging it read, and nothing another judgment read: `3` is a `Count` only once `Count` unfolds to `Nat`, so `three` reads its body, while `four` reads nothing of it. A declaration's registry entry is accepted as part of its type former, so `Box`'s record holds what accepting `mk(Count)` read — typing the former alone names no `Count`.
-#[test]
-fn a_compiled_unit_files_what_judging_each_definition_read() {
-    let unit = unit_of(READING);
-    let count = named(&unit, "Count");
-
-    assert!(read_by(&unit, "three").bodies.contains(&count));
-
-    let four = read_by(&unit, "four");
-    assert!(!four.signatures.contains(&count));
-    assert!(!four.bodies.contains(&count));
-
-    let boxed = read_by(&unit, "Box");
-    assert!(boxed.signatures.contains(&count) || boxed.bodies.contains(&count));
-}
-
-/// The certifier reads along the graph elaboration built, over the whole prelude. Every name a definition or a `foreign` mentions where the certifier types is read — its signature where the name is typed, its body where a type naming it is typed by reducing it first — a group's own members excepted, which it types as the locals it opens, and a nominal value's parameters excepted, which it never types ([`typed_mentions`]); and nothing is read that the definition's item does not [reach](curios_core::Item::reaches) transitively — the graph an item-level recompile invalidates along, a declaring item reaching what its registry entry names. The first half is what catches a way of consulting the environment that records nothing, and the second what makes the record no coarser than the graph it refines. An arm no reduction takes is typed by no rule either: a name mentioned there alone is read only as the classification reads it, its signature, and this walk does not tell such an arm from one that is typed, so the arm is left out.
-#[test]
-fn the_prelude_reads_along_the_graph_its_definitions_reach() {
-    with_prelude(|prelude| {
-        let mut graph: BTreeMap<Global, BTreeSet<Global>> = BTreeMap::new();
-        for unit in prelude {
-            for item in &unit.core().items {
-                // A member of a recursion reaches its siblings, which its own text names as what the recursion binds and whoever unfolds it reads by name.
-                let declared = item.declared_names();
-                let mut reaches = item.reaches();
-                reaches.extend(&declared);
-                for name in declared {
-                    graph.insert(name, reaches.clone());
-                }
-            }
-        }
-        let reached = |name: &Global| {
-            let mut reached = BTreeSet::new();
-            let mut frontier = vec![*name];
-            while let Some(name) = frontier.pop() {
-                for next in graph.get(&name).into_iter().flatten() {
-                    if reached.insert(*next) {
-                        frontier.push(*next);
-                    }
-                }
-            }
-            reached
-        };
-
-        let mut unread = Vec::new();
-        let mut unreached = Vec::new();
-        for unit in prelude {
-            for item in &unit.core().items {
-                let own = item.declared_names().into_iter().collect::<BTreeSet<_>>();
-                for (owner, _, stated) in item.schemes() {
-                    let reads = unit
-                        .certification()
-                        .reads(&owner)
-                        .expect("the prelude's record covers it");
-                    let mut mentions = BTreeSet::new();
-                    let mut visited = HashSet::new();
-                    for term in &stated {
-                        typed_mentions(term, &mut visited, &mut mentions);
-                    }
-                    unread.extend(
-                        mentions
-                            .difference(&own)
-                            .filter(|name| {
-                                !reads.signatures.contains(*name) && !reads.bodies.contains(*name)
-                            })
-                            .map(|name| {
-                                (owner.faithful().to_string(), name.faithful().to_string())
-                            }),
-                    );
-                    let reached = reached(&owner);
-                    unreached.extend(
-                        reads
-                            .signatures
-                            .iter()
-                            .chain(&reads.bodies)
-                            .filter(|name| !reached.contains(*name))
-                            .map(|name| {
-                                (owner.faithful().to_string(), name.faithful().to_string())
-                            }),
-                    );
-                }
-            }
-        }
-
-        assert!(
-            unread.is_empty(),
-            "{} mentions were never read, first {:?}",
-            unread.len(),
-            &unread[..unread.len().min(10)]
-        );
-        assert!(
-            unreached.is_empty(),
-            "{} reads fall outside the graph, first {:?}",
-            unreached.len(),
-            &unreached[..unreached.len().min(10)]
-        );
-    });
+    assert_eq!(keyed(&recompiled, "double"), keyed(&baseline, "double"));
+    assert_ne!(keyed(&recompiled, "twice"), keyed(&baseline, "twice"));
 }
 
 /// The fixed prelude is lent with the record its build's certification filed, and that record answers for every name each root holds — so a walk with the prelude in scope reads the certifier's verdict on every `/sys` and `/std` definition.

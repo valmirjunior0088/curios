@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_cert::test_support::*,
     curios_common::fill,
-    curios_core::{Abroad, Declarations, Global, Totality},
+    curios_core::{Declarations, Global, Totality},
 };
 
 /// `sink`, which does not terminate, and `reaches : (Nat) -> Nat`, which calls it: a library one of whose definitions reaches a partial one.
@@ -70,7 +70,7 @@ fn covering_the_library(extra: bool) -> Certification {
         ));
     }
 
-    Certification::of(entries, [], [], Abroad::default())
+    Certification::of(entries)
 }
 
 /// A record answers for the unit it was filed with and for no name beside it: an entry under a name the unit does not declare classifies nothing.

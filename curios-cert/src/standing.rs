@@ -4,7 +4,7 @@
 //!
 //! # What stands is held in one order
 //!
-//! **Every name an item reaches stood before it, whether its verdict is made or kept.** A judgment is answered nothing of a name that does not stand, whatever the environment would say of it, and a verdict is kept only where each name its item reaches stands, read off the item ([`Items::reached`]). What a judgment reads it comes to through what its item reaches, and through what that reached in its turn. So no two declarations rest on each other: `a : P := b` kept and `b : P := a` made anew would each be right of the other's word, and `P` may since have become `False`. The names are all that is held for it, by this module alone, and no record of what was read is asked.
+//! **Every name an item reaches stood before it, whether its verdict is made or kept.** A judgment is answered nothing of a name that does not stand, whatever the environment would say of it, and a verdict is kept only where each name its item reaches stands, read off the item ([`Items::reached`]). What a judgment reads it comes to through what its item reaches, and through what that reached in its turn. So no two declarations rest on each other: `a : P := b` kept and `b : P := a` made anew would each be right of the other's word, and `P` may since have become `False`. The names are all that is held for it, by this module alone, and nobody is asked what was read.
 //!
 //! A name of a unit in scope stands on the word of the walk that accepted the unit whole, which the environment gives ([`Environment::believed`]), asked of the names a judgment meets and of no other, so a program does not pay for the library's names.
 //!
@@ -222,7 +222,7 @@ impl Standing {
 
     /// Keep the verdict an earlier judgment made of the item at `place` of `items`, on the word of whoever hands it over. Refused for a name it declares that stands already, and for one it reaches that does not, under the first name it declares, and the item then stands at nothing.
     ///
-    /// **What it says is believed, and that it stands is not.** That the item is the one judged, and that what it read is what was read then, is the lender's to have found. The order is held here, over every verdict kept and off the item itself, so it rests neither on the lender having found every reader of what an edit moved nor on its record of what was read.
+    /// **What it says is believed, and that it stands is not.** That the item is the one judged, and that what it read is what was read then, is the lender's to have found. The order is held here, over every verdict kept and off the item itself, so it does not rest on the lender having found every reader of what an edit moved.
     pub fn keep(
         &mut self,
         items: &Items,
@@ -298,8 +298,6 @@ impl Standing {
 }
 
 /// What a judgment is answered by: `environment`, of the names that stand and of no other.
-///
-/// **The environment is asked of every name, and what it answers of one that does not stand is dropped.** Whoever lends it notes what it is asked, so a verdict that asked such a name is noted as having read it, and is not kept.
 struct Stood<'e> {
     standing: &'e Standing,
     environment: &'e dyn Environment,
@@ -307,22 +305,23 @@ struct Stood<'e> {
 
 impl Environment for Stood<'_> {
     fn signature(&self, name: &Global) -> Option<Signature<'_>> {
-        self.environment
-            .signature(name)
-            .filter(|_| self.standing.holds(name, self.environment))
+        match self.standing.holds(name, self.environment) {
+            true => self.environment.signature(name),
+            false => None,
+        }
     }
 
     fn body(&self, name: &Global) -> Option<Body<'_>> {
-        self.environment
-            .body(name)
-            .filter(|_| self.standing.holds(name, self.environment))
+        match self.standing.holds(name, self.environment) {
+            true => self.environment.body(name),
+            false => None,
+        }
     }
 
     fn believed(&self, name: &Global) -> bool {
         self.environment.believed(name)
     }
 
-    /// Nothing is answered of a name that does not stand, so nothing is come to through one.
     fn reached(&self, name: &Global) -> Vec<Global> {
         match self.standing.holds(name, self.environment) {
             true => self.environment.reached(name),

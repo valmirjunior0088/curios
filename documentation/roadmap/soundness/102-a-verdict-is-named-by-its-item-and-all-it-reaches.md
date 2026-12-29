@@ -26,8 +26,6 @@ A verdict is found by one digest, its item's key: of the item, and of what each 
 
 ## Stages
 
-1. **The certifier answers for what a judgment has come to and nothing else.** `curios_cert::Environment` says what may be come to through a name, and the certifier, handed an item, answers within it. No program is accepted or refused otherwise. *Check:* a lender that leaves a name out has the judgment that asks for it stop, naming both; the library is judged from nothing; the board reports what it did.
-2. **The walk finds a verdict by its key.** The keys, the verdicts filed under them and a walk that asks one question of each item, with what the cabinet, the helpers and the pipeline hand it. The record of reads, the table and the index leave the certifier's walk with their code. *Check:* the board's three proofs refused, and its module that declares one name twice still refused by name; a recompile stored as the whole compile of the edited text; for each kind of edit, what reaches it judged and what does not kept.
 3. **The bench reads the walk as it is.** What a recompile judges again is read off the certifier's spans, since a record no longer says it. *Check:* the measurements run, over a hub that reaches the library.
 
 ## Verification and retirement

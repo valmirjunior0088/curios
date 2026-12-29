@@ -27,7 +27,6 @@ pub use compile::{
 };
 
 mod recompile;
-pub use recompile::complete_records;
 use recompile::*;
 
 mod read;

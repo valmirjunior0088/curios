@@ -1,12 +1,13 @@
 //! Whether the standard library compiles to one unit however it is compiled: whole twice in one process, from two floors of its binder counters, restored out of what it stores, over its archived unit under an edit, with an edit undone over a cabinet's candidates, and with a lemma of the prover's vocabulary made to read a declaration. Each compiles the library whole at least once, minutes a sitting, so a sitting of the bench takes it, and no suite and no step does.
 
 use {
+    super::judged,
     crate::{Measure, phase, read},
     curios_common::Qualifier,
     curios_elab::DEMAND_TAKEN,
     curios_erase::test_support::*,
     curios_lower::UnitSource,
-    curios_pipeline::{Judging, complete_records, test_support::*},
+    curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
     curios_prelude_build::{std_directory, std_source},
     curios_surface::Overlay,
@@ -149,11 +150,11 @@ pub fn std_identity_census() {
     });
 }
 
-/// Whether every part of the standard library digests alike held in hand and restored from a cabinet: what a unit compiled over the library records of a read, of its own or of another unit, is asked again by its digest, and a unit restored is read alike only where the two agree ([`part_digests`]); and so does what the certifier completes each judgment's record with, its own digest of each part read ([`complete_records`]). A sitting stops where a part or a judgment digests otherwise restored, naming it. So a record filed is a library whose every part digests alike both ways.
+/// Whether every part of the standard library digests alike held in hand and restored from a cabinet: what a unit compiled over the library records of a read, of its own or of another unit, is asked again by its digest, and a unit restored is read alike only where the two agree ([`part_digests`]); and so does each verdict's key, the certifier's walk's digest of an item and of all it reaches ([`Certification::keyed`](curios_unit::Certification::keyed)). A sitting stops where a part digests otherwise restored or a declaration is held under another key, naming it. So a record filed is a library whose every part digests alike both ways.
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure std_part_digest_census` takes it: `parts`, how many parts, bindings and forms the unit digests, and `judgments`, how many records its certifier filed.
+/// `cargo xbench measure std_part_digest_census` takes it: `parts`, how many parts, bindings and forms the unit digests, and `judgments`, how many declarations its certifier filed a key of.
 ///
 /// # Its records
 ///
@@ -178,13 +179,16 @@ pub fn std_part_digest_census() {
             .filter(|(now, then)| now != then)
             .map(|((question, _), _)| format!("{question:?}"))
             .collect::<Vec<_>>();
-        // The digests of what judging each definition read: each record completed over the unit held in hand and over the one restored, which was stored before either was completed.
-        complete_records(&held);
-        complete_records(&stored);
         let judgments = |unit: &Unit| {
-            unit.certification()
-                .records()
-                .map(|(name, record)| (*name, record.made().cloned()))
+            let certification = unit.certification();
+
+            certification
+                .iter()
+                .map(|(name, _)| {
+                    let keyed = certification.keyed(name);
+
+                    (*name, *keyed.expect("an accepted item has a key"))
+                })
                 .collect::<Vec<_>>()
         };
         let (judged_now, judged_then) = (judgments(&held), judgments(&stored));
@@ -206,7 +210,7 @@ pub fn std_part_digest_census() {
         );
         assert!(
             moved.is_empty(),
-            "a judgment's reads digest otherwise restored: {moved:?}"
+            "a verdict is held under another key restored: {moved:?}"
         );
 
         read("parts", Measure::Count, None, now.len() as u64);
@@ -275,11 +279,11 @@ pub fn std_recompile_reproduction() {
     });
 }
 
-/// What the standard library, an edit to it undone, takes again from what a cabinet filed of it before: for a leaf edit and for a hub ([`edits`]), the library compiled whole and filed, the edit compiled over it and filed, and the library's own tree compiled over the edit with the cabinet's candidates ([`Filings`]). An edit undone is the first unit again, every verdict it holds one a filing completed and none judged again (`documentation/design/compilation/a-compile-costs-what-it-reads.md`); what a sitting reads is where it is not, the declarations judged again and what the unit stores otherwise than the first ([`stored_apart`]), and none where the undoing takes every declaration from the cabinet.
+/// What the standard library, an edit to it undone, takes again from what a cabinet filed of it before: for a leaf edit and for a hub ([`edits`]), the library compiled whole and filed, the edit compiled over it and filed, and the library's own tree compiled over the edit with the cabinet's candidates ([`Filings`]). An edit undone is the first unit again, every verdict it holds one filed before and none judged again (`documentation/design/compilation/a-compile-costs-what-it-reads.md`); what a sitting reads is where it is not, the declarations judged again and what the unit stores otherwise than the first ([`stored_apart`]), and none where the undoing takes every declaration from the cabinet.
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure std_undo_reproduction` takes it: for each edit, `<edit>/records`, how many declarations' records the first unit holds, a figure of one for each declaration judged again, `<edit>/judged again/<declaration>`, and where the two are filed apart one for each part they store differently, `<edit>/stored otherwise/<part>`, their index among them, and for each declaration whose record they name apart, `<edit>/named apart/<declaration>`.
+/// `cargo xbench measure std_undo_reproduction` takes it: for each edit, `<edit>/records`, how many declarations' records the first unit holds, a figure of one for each item judged again, `<edit>/judged again/<declaration>`, by the first name it declares, and where the two are filed apart one for each part they store differently, `<edit>/stored otherwise/<part>`, their index among them, and for each declaration whose record they name apart, `<edit>/named apart/<declaration>`.
 ///
 /// # Its records
 ///
@@ -309,26 +313,21 @@ pub fn std_undo_reproduction() {
                 .expect("the edited library recompiles");
             cabinet.file(&edited);
 
-            let undone = recompiled_over(
-                &Judging::default(),
-                predecessors,
-                &first,
-                &edited,
-                Some(&cabinet),
-            )
-            .expect("the library recompiles over the edit");
+            let undone = phase(&[], || {
+                recompiled_over(
+                    &Judging::default(),
+                    predecessors,
+                    &first,
+                    &edited,
+                    Some(&cabinet),
+                )
+                .expect("the library recompiles over the edit")
+            });
 
-            // Read before the two are compared, which completes every record as a filing does.
-            let judged = undone
-                .certification()
-                .records()
-                .filter(|(_, record)| !record.completed())
-                .map(|(name, _)| *name)
-                .collect::<Vec<_>>();
-            read_apart(&format!("{label}/"), &original, &undone);
-            for name in judged {
+            read_apart(&format!("{label}/"), &original, &undone.answer);
+            for item in judged(&undone.profile) {
                 read(
-                    &format!("{label}/judged again/{}", name.faithful()),
+                    &format!("{label}/judged again/{item}"),
                     Measure::Count,
                     None,
                     1,

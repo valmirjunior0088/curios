@@ -10,7 +10,7 @@ Counted at `6648fed5a9`, a line being one neither blank nor a comment, outside t
 
 - **The list and its bytes**: `items.rs`, 705 lines, and `item_run.rs`, 46.
 - **The order items are filed in**: `order.rs`, 535.
-- **The record a stage's result is reused by**: `trace.rs`, 330. The lowering, the elaborator and erasure each make one, and all three stand beneath `curios-unit`, so it leaves only for a place beneath them all.
+- **The record a stage's result is reused by**: `trace.rs`, 268. The lowering, the elaborator and erasure each make one, and all three stand beneath `curios-unit`, so it leaves only for a place beneath them all.
 
 ## Stages
 

@@ -1018,7 +1018,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .as_ref()
             .and_then(|over| over.places.clone())
             .unwrap_or_else(|| Places::of(finished));
-        let globals = crate::globals_after(predecessors, &[false]);
+        let globals = crate::globals(predecessors);
         let judging = Judging::default();
         let (judged, _) = certify_declarations(
             finished,

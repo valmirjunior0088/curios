@@ -1,7 +1,6 @@
 //! What a unit stores, which the suites comparing two stored units and the bench's measurements of one both read: each of its halves as it is stored, a unit stored and restored, the filings a cabinet would offer as candidates, held in memory, and what two units are stored apart in.
 
 use {
-    crate::complete_records,
     curios_common::{Blob, Candidates, Digest, Facet, candidate_prefix},
     curios_core::{Global, Sharing},
     curios_elab::{TraceTable, Traces},
@@ -78,7 +77,6 @@ pub struct Filings {
 impl Filings {
     /// File `unit`: every blob it names, each once, its records completed as a cabinet's filing completes them.
     pub fn file(&mut self, unit: &Unit) {
-        complete_records(unit);
         let stored = unit.stored().expect("a unit serializes");
         for blob in stored.blobs(|_| true).expect("a unit's blobs are made") {
             self.blobs.entry(blob.digest).or_insert(blob);
@@ -102,8 +100,10 @@ impl Candidates for Filings {
     }
 
     fn blob(&self, digest: &Digest) -> Option<Blob> {
+        let found = self.blobs.get(digest).cloned()?;
         self.read.borrow_mut().push(*digest);
-        self.blobs.get(digest).cloned()
+
+        Some(found)
     }
 }
 
@@ -115,12 +115,10 @@ pub struct StoredApart {
     pub records: Vec<Global>,
 }
 
-/// What `incremental` is filed otherwise than `whole` in, and nothing where the two are filed as one unit: each with its records completed as a filing completes them ([`complete_records`]), the same index, which names each blob by its digest.
+/// What `incremental` is filed otherwise than `whole` in, and nothing where the two are filed as one unit: the same index, which names each blob by its digest.
 ///
 /// A unit is stored with its elaborated module consed up to spelling under no position ([`Unit::stored`]), so what is left to differ is what the two compilations concluded.
 pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
-    complete_records(whole);
-    complete_records(incremental);
     let stored = |unit: &Unit| unit.stored().expect("a unit serializes").index().to_vec();
     if stored(whole) == stored(incremental) {
         return None;
@@ -131,8 +129,8 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
     };
     let judgments = |unit: &Unit| {
         unit.certification()
-            .records()
-            .map(|(name, record)| record.digest(name).ok())
+            .iter()
+            .map(|(name, _)| unit.certification().keyed(name).map(|keyed| keyed.item))
             .collect::<Vec<_>>()
     };
     let baseline =
@@ -157,8 +155,8 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
     };
     let reads = |unit: &Unit| {
         let recorded = unit.certification().recorded();
-        curios_archive::to_bytes(recorded.get().expect("what judging a unit read restores"))
-            .expect("what judging a unit read serializes")
+        curios_archive::to_bytes(recorded.get().expect("a certifier's keys restore"))
+            .expect("a certifier's keys serialize")
             .to_vec()
     };
     let items = |unit: &Unit| {
@@ -221,7 +219,7 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
             whole.certification() == incremental.certification(),
         ),
         (
-            "the names of the certifier's records",
+            "the names of the certifier's verdicts",
             judgments(whole) == judgments(incremental),
         ),
         (

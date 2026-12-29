@@ -4,7 +4,7 @@ use {
     crate::{
         Accepted, Certification, Filed, Indexed, Kind, anchors_indexed, apart_parts, asked_indexed,
         digests, found, halved, halves, imports_indexed, listed, lowering_indexed, minted_indexed,
-        reads_indexed, traces_indexed,
+        traces_indexed, verdicts_indexed,
     },
     curios_archive::{Bytes, joined, parted},
     curios_common::{Blob, Digest, Mount, Recorded, RootKind},
@@ -181,13 +181,13 @@ impl Produced {
         self.readers.get_or_init(|| Readers::of(self.traces()))
     }
 
-    /// This unit as it is stored, `unit` being its own archive and `reads` what judging each definition read, its own part and its entries: its index, the unit and then what it stores apart from itself ([`halved`]), and the blobs the index names. What it stores apart is each part behind its length ([`joined`]) and read by whoever asks for it, in the order [`apart_parts`] states, with `reads` behind them.
+    /// This unit as it is stored, `unit` being its own archive and `verdicts` what the certifier's record stores apart, its own part and its entries: its index, the unit and then what it stores apart from itself ([`halved`]), and the blobs the index names. What it stores apart is each part behind its length ([`joined`]) and read by whoever asks for it, in the order [`apart_parts`] states, with `verdicts` behind them.
     ///
     /// **With `candidates`, what a cabinet files: each stage's records completed** ([`Candidating::complete`], [`ErasedUnit::complete`]), where a filing has not completed them, with what each declaration was made from, read and made, and named by those, so a cabinet finds them by what each was made from.
     fn indexed(
         &self,
         unit: &[u8],
-        ((table, reads), certification): ((&[u8], Kind), &Certification),
+        ((table, verdicts), certification): ((&[u8], Kind), &Certification),
         candidates: bool,
     ) -> Result<Indexed, String> {
         let items = match &self.written {
@@ -260,8 +260,8 @@ impl Produced {
                 ])
                 .collect::<Vec<_>>(),
         );
-        let named = digests(reads.digests());
-        kinds.push(reads);
+        let named = digests(verdicts.digests());
+        kinds.push(verdicts);
         let apart = joined(&[&apart[..], &named[..], table]);
 
         Ok(Indexed::new(
@@ -385,7 +385,7 @@ impl Produced {
 #[curios_archive::archived]
 pub struct Unit {
     unit: Produced,
-    /// What the certifier concluded about the unit's definitions: each one's totality, closed over what it rests on ([`curios_core::Definition::closed_over`]), and what judging it read. A later walk reads this for the unit's verdicts rather than what elaboration concluded, which the unit's traces hold for the elaborator alone.
+    /// What the certifier concluded about the unit's definitions: each one's totality, closed over what it rests on ([`curios_core::Definition::closed_over`]), and the key each verdict was reached under. A later walk reads this for the unit's verdicts rather than what elaboration concluded, which the unit's traces hold for the elaborator alone.
     certification: Rc<Certification>,
 }
 
@@ -558,26 +558,26 @@ impl Unit {
         Rc::ptr_eq(&self.unit.core, &other.unit.core)
     }
 
-    /// This unit as it is stored: its index, itself, its elaborated module without its items, then what it stores apart from itself and what the certifier's record does, what judging each definition read ([`Certification::recorded`]), each behind its length; and the blobs the index names ([`Indexed::blobs`]).
+    /// This unit as it is stored: its index, itself, its elaborated module without its items, then what it stores apart from itself and what the certifier's record does, its keys and its verdicts ([`Certification::recorded`]), each behind its length; and the blobs the index names ([`Indexed::blobs`]).
     ///
     /// **A stored unit says what its items mean, not where they were written or how they were come by.** An elaborated item is named by its form consed in a table of its own, one node for each structure as it is spelled, under no position, so an item elaborated now and the same item reused from a baseline are named alike, and one moved by an edit above it is stored as it was; the items a filing writes are consed in one table, so a node two of them spell is stored once.
     ///
     /// Consed here and not where a unit is assembled, and only the items the unit did not restore: a unit that is neither filed nor followed — a keystroke's — is never serialized.
     pub fn stored(&self) -> Result<Indexed, String> {
         let unit = curios_archive::to_bytes(self)?;
-        let (table, reads) = reads_indexed(self.certification.recorded())?;
+        let (table, verdicts) = verdicts_indexed(&self.unit.core, &self.certification)?;
 
         self.unit
-            .indexed(&unit, ((&table, reads), &self.certification), true)
+            .indexed(&unit, ((&table, verdicts), &self.certification), true)
     }
 
     /// This unit as the fixed prelude images it: [`Unit::stored`]'s form, with no stage's records completed, since no cabinet files the compiler's own units and finds their declarations by what each was made from.
     pub fn imaged(&self) -> Result<Indexed, String> {
         let unit = curios_archive::to_bytes(self)?;
-        let (table, reads) = reads_indexed(self.certification.recorded())?;
+        let (table, verdicts) = verdicts_indexed(&self.unit.core, &self.certification)?;
 
         self.unit
-            .indexed(&unit, ((&table, reads), &self.certification), false)
+            .indexed(&unit, ((&table, verdicts), &self.certification), false)
     }
 
     /// The unit whose index is `index` ([`Unit::stored`]), each blob it names found by `find`: decoded, what it stores apart from itself kept as the bytes it is, for whoever asks. `Err` is bytes that hold no unit, or a blob `find` holds none for.
@@ -637,15 +637,15 @@ impl Unit {
         bytes: Bytes,
         find: &dyn Fn(&Digest) -> Option<Blob>,
     ) -> Result<Self, String> {
-        let [apart, reads, table]: [Bytes; 3] = parted(&bytes)
+        let [apart, verdicts, table]: [Bytes; 3] = parted(&bytes)
             .and_then(|parts| parts.try_into().ok())
             .ok_or("not what a certified unit stores apart from itself")?;
-        let reads = found(&reads, find)?;
+        let verdicts = found(&verdicts, find)?;
 
         Ok(Self {
             unit: self.unit.with_apart(apart, find)?,
             certification: Rc::new(
-                Rc::unwrap_or_clone(self.certification).with_reads(table, reads),
+                Rc::unwrap_or_clone(self.certification).with_keys(table, verdicts),
             ),
         })
     }

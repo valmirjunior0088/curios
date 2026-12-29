@@ -132,7 +132,7 @@ pub use witness::{
 
 mod trace;
 pub use trace::{
-    Abroad, ArchivedAbroad, ArchivedTrace, ReadersOf, Task, TaskEntry, TaskRecord, Trace, Visited,
+    Abroad, ArchivedAbroad, ArchivedTrace, ReadersOf, Task, TaskEntry, TaskRecord, Trace,
 };
 
 mod term;

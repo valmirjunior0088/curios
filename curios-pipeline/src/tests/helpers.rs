@@ -140,16 +140,12 @@ fn certified(
                 (unit.core(), unit.traces().order()),
                 budget,
                 |alongside| {
-                    let trailing = |item: &Digest| {
+                    let trailing = |place: usize, key: &Digest| {
                         thread::sleep(pause);
-                        let records = alongside
-                            .records
-                            .iter()
-                            .flat_map(|held| held(item))
-                            .collect::<Vec<_>>();
-                        taken.set(taken.get() + usize::from(!records.is_empty()));
+                        let verdict = alongside.holders.iter().find_map(|held| held(place, key));
+                        taken.set(taken.get() + usize::from(verdict.is_some()));
 
-                        records
+                        verdict
                     };
 
                     certify_declarations(
@@ -162,7 +158,7 @@ fn certified(
                             places: unit.places(),
                         }),
                         Alongside {
-                            records: &[&trailing],
+                            holders: &[&trailing],
                             ..alongside
                         },
                     )

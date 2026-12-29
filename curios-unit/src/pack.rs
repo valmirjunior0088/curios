@@ -4,13 +4,13 @@
 //!
 //! **A function of what it holds.** Blobs are laid out in the order of their names, each once, so two filers packing the same blobs write the same bytes, under the same name.
 //!
-//! **A blob is its bytes, or a member of them.** An entry names the run of the pack a blob lies in, and where that run holds several blobs archived together, which of them it is and what kind of run it is: the elaborated declarations of one pack share one table of nodes ([`curios_core::ItemRun`]), and the elaborator's traces, the certifier's reads and erasure's records each one table of names ([`curios_elab::TraceTable`], [`crate::ReadTable`], [`curios_erase::AskedTable`]), so a node or a name two of them hold is stored and restored once, and each is still named by the digest of its form archived alone, which no pack's choice of neighbours moves. A merge of packs runs each kind's members again into one run of it ([`repacked`], [`rerun`]), so a pack keeps one table a kind however it was made.
+//! **A blob is its bytes, or a member of them.** An entry names the run of the pack a blob lies in, and where that run holds several blobs archived together, which of them it is and what kind of run it is: the elaborated declarations of one pack share one table of nodes ([`curios_core::ItemRun`]), and the elaborator's traces and erasure's records each one table of names ([`curios_elab::TraceTable`], [`curios_erase::AskedTable`]), and the certifier's verdicts one run ([`Verdict`]), so a node or a name two of them hold is stored and restored once, and each is still named by the digest of its form archived alone, which no pack's choice of neighbours moves. A merge of packs runs each kind's members again into one run of it ([`repacked`], [`rerun`]), so a pack keeps one table a kind however it was made.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    crate::{ReadEntry, ReadTable},
+    crate::Verdict,
     curios_archive::Bytes,
     curios_common::{Blob, Digest, Member},
     curios_core::ItemRun,
@@ -267,12 +267,8 @@ pub fn rerun(kind: u8, members: &[Blob]) -> Result<Vec<Blob>, String> {
                     .map(|entry: &&TracedEntry| (&entry.0, &entry.1, &entry.2, entry.3.as_ref())),
             )
         }),
-        ReadTable::KIND => rerun_with(kind, members, ReadTable::read, |entries| {
-            ReadTable::run(
-                entries
-                    .iter()
-                    .map(|entry: &&ReadEntry| (&entry.0, &entry.1, entry.2.as_ref())),
-            )
+        Verdict::KIND => rerun_with(kind, members, Verdict::read, |entries| {
+            Verdict::run(entries.iter().copied().cloned().collect())
         }),
         AskedTable::KIND => rerun_with(kind, members, AskedTable::read, |entries| {
             AskedTable::run(

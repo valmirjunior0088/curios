@@ -255,7 +255,7 @@ fn a_verdict_is_kept_only_where_the_types_its_item_names_stand() {
     assert_eq!(kept(&mut standing, &module, "b", &lent), Ok(()));
 }
 
-/// A declaration the lender holds and nothing has judged or kept is undeclared to every judgment, however the lender would answer for it. The lender is asked of it all the same, so what it notes leaves out no question.
+/// A declaration the lender holds and nothing has judged or kept is undeclared to every judgment, however the lender would answer for it, and the lender is not asked of it.
 #[test]
 fn a_judgment_is_answered_nothing_of_a_name_that_does_not_stand() {
     let module = proving(QED, "/b");
@@ -268,7 +268,7 @@ fn a_judgment_is_answered_nothing_of_a_name_that_does_not_stand() {
         judged(&mut standing, item(&module, "a"), &lent),
         vec![undeclared("a", "b")],
     );
-    assert!(lent.asked.borrow().contains(&global("b")));
+    assert!(!lent.asked.borrow().contains(&global("b")));
 }
 
 /// A name of a unit in scope stands on the word of the walk that accepted the unit: a verdict whose item reaches one is kept, and a judgment is answered of it, with nothing of the unit judged here.

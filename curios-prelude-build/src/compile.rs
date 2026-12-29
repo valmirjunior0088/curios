@@ -243,11 +243,8 @@ fn certified(
     for earlier in predecessors {
         globals.mount(earlier.filed());
     }
-    // Each is the compiler's own, of which no read is recorded.
-    globals.standing(
-        &vec![true; predecessors.len()],
-        &vec![false; predecessors.len()],
-    );
+    // Each is the compiler's own.
+    globals.fixed(&vec![true; predecessors.len()]);
     let (rechecked, lender) = certifying_with_helpers(
         helpers,
         &globals,

@@ -16,8 +16,7 @@ pub use stored::{
 use {
     crate::{
         CompileError, Earlier, EnteredText, EntryTail, Judging, Over, Read, Refused, Refuted,
-        Unmade, elaborate_entry, enter_core_text, examine_entrypoint, globals, globals_after,
-        lower_entry,
+        Unmade, elaborate_entry, enter_core_text, examine_entrypoint, globals, lower_entry,
     },
     curios_cert::Refusal,
     curios_common::{Mount, Source},
@@ -28,13 +27,13 @@ use {
     curios_surface::{FormScope, SyntaxRegistry},
     curios_surface::{Lowered, RootSource},
     curios_unit::{
-        Alongside, Certification, Predecessors, Records, Unit, certify_declarations,
+        Alongside, Certification, Holder, Predecessors, Unit, certify_declarations,
         certify_program, test_support::concluded,
     },
     std::collections::BTreeMap,
 };
 
-/// [`compile_read`](crate::compile_read) over `earlier`, the unit a cabinet offers for the text's earlier spelling: the certifier is handed its module and record whole and adopts each verdict that still stands, the units in scope it was not compiled after being moved, as a recompile over a baseline is judged (`Over::certified`). No command reads Curios/Core over a baseline, so the soundness board's histories, which walk a unit's text step by step, compile it here.
+/// [`compile_read`](crate::compile_read) over `earlier`, the unit a cabinet offers for the text's earlier spelling: the certifier is handed its module and record whole and adopts each verdict that still stands, as a recompile over a baseline is judged (`Over::certified`). No command reads Curios/Core over a baseline, so the soundness board's histories, which walk a unit's text step by step, compile it here.
 pub fn compiled_read_over(
     judging: &Judging,
     predecessors: Predecessors<'_>,
@@ -48,7 +47,7 @@ pub fn compiled_read_over(
         .iter()
         .map(|unit| earlier.after.moved(unit))
         .collect::<Vec<_>>();
-    let globals = globals_after(predecessors, &moved);
+    let globals = globals(predecessors);
     let places = Places::of(&read.declarations);
     let over = Over {
         baseline: &earlier.unit,
@@ -63,9 +62,9 @@ pub fn compiled_read_over(
         &globals,
         Some(over.certified(&places)),
         Alongside {
-            records: &filed
+            holders: &filed
                 .iter()
-                .map(|filed| filed as Records<'_>)
+                .map(|filed| filed as Holder<'_>)
                 .collect::<Vec<_>>(),
             settling: None,
         },

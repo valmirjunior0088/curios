@@ -1,7 +1,7 @@
 //! A unit as it is stored: its index, and the blobs the index names, each entry of a kind a member of one run of it where a filing writes it.
 
 use {
-    crate::{HeldReads, Read, ReadTable, rerun},
+    crate::{Certification, Verdict, rerun},
     curios_archive::Bytes,
     curios_common::{Blob, Digest, Member, Recorded},
     curios_core::{Declarations, Global, ItemRun},
@@ -75,8 +75,12 @@ pub enum Kind {
     Traces(Vec<(Digest, Global, HeldTrace)>),
     /// What erasing items read, each record with its digest and the name it is filed under.
     Asked(Vec<(Digest, Global, HeldAsked)>),
-    /// What judging definitions read, each with its digest and the definition's name.
-    Reads(Vec<(Digest, Global, HeldReads)>),
+    /// The verdicts `certification` holds of the items of `core`, each at its item's place by the name a cabinet keeps it under.
+    Verdicts {
+        core: Rc<Declarations>,
+        certification: Rc<Certification>,
+        named: Vec<(usize, Digest)>,
+    },
     /// The records and scans of a lowering's baseline half, each stored alone, by their digests.
     Lowering {
         text: Rc<PreparedText>,
@@ -104,10 +108,11 @@ impl Kind {
     pub fn digests(&self) -> Box<dyn Iterator<Item = &Digest> + '_> {
         match self {
             Kind::Stored(blobs) => Box::new(blobs.iter().map(|blob| &blob.digest)),
-            Kind::Items { named, .. } => Box::new(named.iter().map(|(_, digest)| digest)),
+            Kind::Items { named, .. } | Kind::Verdicts { named, .. } => {
+                Box::new(named.iter().map(|(_, digest)| digest))
+            }
             Kind::Traces(entries) => Box::new(entries.iter().map(|(digest, ..)| digest)),
             Kind::Asked(entries) => Box::new(entries.iter().map(|(digest, ..)| digest)),
-            Kind::Reads(entries) => Box::new(entries.iter().map(|(digest, ..)| digest)),
             Kind::Lowering { digests, .. }
             | Kind::Imports { digests, .. }
             | Kind::Anchors { digests, .. }
@@ -215,24 +220,31 @@ impl Kind {
 
                 text.minted().blobs(&|digest| wanted.contains(digest))
             }
-            Kind::Reads(entries) => {
-                let entries = entries
+            Kind::Verdicts {
+                core,
+                certification,
+                named,
+            } => {
+                let named = named
                     .iter()
-                    .filter(|(digest, ..)| fresh(digest))
+                    .filter(|(_, digest)| fresh(digest))
                     .collect::<Vec<_>>();
-                if entries.is_empty() {
+                if named.is_empty() {
                     return Ok(Vec::new());
                 }
-                let run = ReadTable::run(
-                    entries
-                        .iter()
-                        .map(|(_, name, held)| (name, &***held, held.made())),
-                )?;
+                let verdicts = named
+                    .iter()
+                    .map(|(place, _)| {
+                        certification
+                            .verdict(&core.items.names(*place))
+                            .ok_or_else(|| "an item is filed with no verdict".to_string())
+                    })
+                    .collect::<Result<_, _>>()?;
 
                 members(
-                    ReadTable::KIND,
-                    entries.iter().map(|(digest, ..)| *digest),
-                    run,
+                    Verdict::KIND,
+                    named.iter().map(|(_, digest)| *digest),
+                    Verdict::run(verdicts)?,
                 )
             }
         }
@@ -262,26 +274,41 @@ fn members(
         .collect()
 }
 
-/// What a certified unit stores of what judging its definitions read, `recorded`: its own part and the kind of its entries, what it was restored from where it was and its own otherwise, each definition's reads by the digest they are stored under ([`crate::ReadRecord::digest`]).
-pub fn reads_indexed(recorded: &Recorded<Read>) -> Result<(Cow<'_, [u8]>, Kind), String> {
-    if let Some((table, entries)) = recorded.as_stored() {
+/// What a certified unit stores of its verdicts beside its certification: the keys, and each verdict by the name a cabinet keeps it under.
+pub fn verdicts_indexed<'c>(
+    core: &Rc<Declarations>,
+    certification: &'c Rc<Certification>,
+) -> Result<(Cow<'c, [u8]>, Kind), String> {
+    if let Some((table, verdicts)) = certification.recorded().as_stored() {
         return Ok((
             Cow::Borrowed(table.as_slice()),
-            Kind::Stored(entries.to_vec()),
+            Kind::Stored(verdicts.to_vec()),
         ));
     }
-    let read = recorded.get()?;
-    let table = curios_archive::to_bytes(read)?.to_vec();
-    let entries = read
-        .definitions()
-        .map(|(name, held)| {
-            let digest = held.digest(name)?;
+    let table = curios_archive::to_bytes(certification.recorded().get()?)?.to_vec();
+    let named = core
+        .items
+        .places()
+        .map(|place| {
+            let keyed = core
+                .items
+                .names(place)
+                .first()
+                .and_then(|name| certification.keyed(name))
+                .ok_or("an item is filed under no key")?;
 
-            Ok((digest, *name, Rc::clone(held)))
+            Ok((place, Verdict::name(&Digest::from_bytes(keyed.item))))
         })
         .collect::<Result<_, String>>()?;
 
-    Ok((Cow::Owned(table), Kind::Reads(entries)))
+    Ok((
+        Cow::Owned(table),
+        Kind::Verdicts {
+            core: Rc::clone(core),
+            certification: Rc::clone(certification),
+            named,
+        },
+    ))
 }
 
 /// What a unit stores of the lowering's baseline half `text` holds: its own part and the kind of its entries, what it was restored from where it was and its own otherwise.
