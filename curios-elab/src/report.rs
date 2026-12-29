@@ -412,12 +412,15 @@ fn of_one_type(reporting: &mut Reporting, this: &Term, that: &Term) -> bool {
 
 /// That the claim `expected` is proved, where `term` is a proof by computing alone, `Eq/refl()` ([`Given::Computed`]): what fills an omitted bound proves it where the refusal stands, so the call that asks for that is written in its place. Such a proof compares two values as they compute and reads no fact of them, and that is what a match gives: under `match wrap(n) | some(w)`, `w` is `n` by the arm and not by computing.
 ///
+/// Asked of a proof that stands in the text, since the advice is what to write in its place: one the prover wrote to try has none, and asking of it would ask the prover for what it is trying.
+///
 /// Asked as [`made`] is, on a lint's allowance: one that ran out says nothing.
 fn proved_otherwise(reporting: &mut Reporting, term: &Lowered, expected: &Term) -> Option<Given> {
     let syntax = reporting.syntax();
     let refl = Global::Authored(syntax.equality.refl.authored());
     let prove = Global::Authored(syntax.entailment.prove.authored());
     let offered = is_call_of(term, &refl)
+        && term.extent().is_some()
         && reporting.proof_may_apply(&prove)
         && reporting.reader_writes(&prove);
     if !offered {

@@ -808,3 +808,26 @@ fn a_refused_proof_by_computing_names_the_proof_the_compiler_finds() {
         assert_eq!(report.contains("prove()"), proved, "{report}");
     }
 }
+
+/// The report of a refused `Eq/refl()` asks whether `prove()` proves the claim, and the prover tries `Eq/refl()` first: that one stands nowhere in the text, so nothing is asked of it again, and the report comes to an end.
+#[test]
+fn a_refused_proof_by_computing_is_reported_once() {
+    for defined in [
+        "induct Sep: (A: Type, b: A) -> Type | sep(): (Nat, 0) end
+        def f(g: (Nat) -> Type, x: g(0), e: Sep(g(0), x)) -> Eq()(x, x) => match e | sep() => Eq/refl() end;",
+        "def f(P: Prop, Q: Prop, p: P, q: Q) -> Nat => let no = (x, y, z, link: Eq()(z, (x, y))) => 0; no(p, q, (p, q), Eq/refl());",
+    ] {
+        let checked = typecheck(&fill!(
+            r#"
+            use /std/{Nat, Eq}
+            ${defined}
+            /std/print("")
+            "#,
+            defined
+        ));
+
+        if let Err(report) = checked {
+            assert!(!report.contains("prove()"), "{report}");
+        }
+    }
+}

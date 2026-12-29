@@ -1227,7 +1227,18 @@ fn reflexive(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error>
         Vec::<Lowered>::new(),
     );
 
-    Ok(check(context, &same, bound)?.ok())
+    context.kept_where(
+        |context| {
+            let checked = context
+                .with_oracle(|context| {
+                    elaborate(context, &same, Mode::Check(Expectation::own(bound.clone())))
+                })
+                .probed()?;
+
+            Ok(checked.map(|(proof, _)| proof))
+        },
+        Option::is_some,
+    )
 }
 
 /// Elaborate `candidate` as written code is and hold its type and `bound` one by an equation: [`check`]'s answer for a candidate that states the bound as it is spelled. A check subsumes the one type to the other, which reads both reduced before it reads them as written, so it would compute the term [`equal_to_itself`] leaves alone; an equation joins two spellings' levels first and is done. `None` where either half refuses, what the attempt solved undone.
