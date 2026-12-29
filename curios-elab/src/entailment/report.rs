@@ -117,7 +117,7 @@ pub enum Conclusion {
     Unsearched,
     /// Every atom a value that satisfies the facts and falsifies the goal, each as its reader writes the two ([`Valued`]): empty where the search read no atom, as a case no fact speaks of.
     Counterexample(Vec<(Reported, Valued)>),
-    /// Values that satisfy the facts and falsify the goal, each of a term nothing unfolds, which any value is one of as much: none is named, and what the terms stopped at is told in their place ([`Refusal::stopped`]).
+    /// Values that satisfy the facts and falsify the goal, none of which is named: each is of a term nothing unfolds, which any value is one of as much, and what the terms stopped at is told in their place ([`Refusal::stopped`]); or the search did not read all the scope says, which may rule them out.
     Unvalued,
     /// Two calls the search found values for apart, which a law of the ring holds equal: one function at arguments that are the same or one number by a law. No program takes such values, so none is named.
     Equal(Box<EqualCalls>),
@@ -274,14 +274,86 @@ impl Refusal {
     pub fn unread_hypotheses(&self) -> HashSet<Free> {
         self.unread
             .iter()
-            .filter_map(|(from, _)| match from {
-                Origin::Hypothesis(Some(name)) => match &**name.held() {
-                    Subterm::Var(var) => var.as_free().copied(),
-                    _ => None,
-                },
-                _ => None,
-            })
+            .filter_map(|(from, _)| hypothesis(from))
             .collect()
+    }
+
+    /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read: each was told whole by its conditions, which are hypotheses of their own.
+    pub(super) fn told_of(mut self, told: &HashSet<Free>, outside: impl Fn(&Term) -> Term) -> Self {
+        self.unread
+            .retain(|(from, _)| hypothesis(from).is_none_or(|name| !told.contains(&name)));
+        for term in self.terms_mut() {
+            term.rewrite(&outside);
+        }
+
+        self
+    }
+
+    /// Say what `second` ended in where this search ended in values, `second` being the refusal of the same bound asked with what this search read nothing of told a condition at a time. Where it left nothing unread, nothing was.
+    ///
+    /// **A value is told by the search that read the most, or none is.** This one's own are values the conditions told may rule out, so they are let go whatever the second came to: the values it found, that a call was too long for it or a cap too small, or that it names none ([`Refusal::name_no_value`]).
+    pub(super) fn read_again(&mut self, second: Self) {
+        if !matches!(
+            self.conclusion,
+            Conclusion::Counterexample(_) | Conclusion::Undecided
+        ) {
+            return;
+        }
+        if second.unread.is_empty() {
+            self.unread.clear();
+        }
+        self.conclusion = match second.conclusion {
+            conclusion @ (Conclusion::Counterexample(_)
+            | Conclusion::Undecided
+            | Conclusion::Exhausted(_)
+            | Conclusion::Unfinished) => conclusion,
+            _ => Conclusion::Unvalued,
+        };
+        self.capped = second.capped;
+        self.uncomputed = second.uncomputed;
+        self.calls = second.calls;
+        if let Some(asks) = &mut self.asks {
+            (asks.spelled, asks.valued) = second
+                .asks
+                .map(|again| (again.spelled, again.valued))
+                .unwrap_or_default();
+        }
+    }
+
+    /// Name no value where one of them is of a term the arms around the bound compute further, asked where the bound stands. The search that found them stood in no arm, so it read `List/length(rows(i))` as an unknown where an arm says that `rows(i)` holds a value and more, and its values are none a program takes.
+    pub(super) fn leave_what_an_arm_computes(
+        &mut self,
+        context: &mut Context,
+    ) -> Result<(), Error> {
+        let Conclusion::Counterexample(values) = &self.conclusion else {
+            return Ok(());
+        };
+        for (atom, _) in values {
+            let alike = context.within_first_allowance(atom.held(), |context| {
+                let here = reduce_with(context, atom.held())?;
+                let apart =
+                    context.standing_on_nothing(|context| reduce_with(context, atom.held()))?;
+
+                Ok(here.hash_up_to_universes() == apart.hash_up_to_universes())
+            })?;
+            if alike != Some(true) {
+                self.name_no_value();
+
+                return Ok(());
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Name none of the values found, which something the search did not read may rule out.
+    pub(super) fn name_no_value(&mut self) {
+        if matches!(self.conclusion, Conclusion::Counterexample(_)) {
+            self.conclusion = Conclusion::Unvalued;
+        }
+        if let Some(asks) = &mut self.asks {
+            asks.valued.clear();
+        }
     }
 
     /// The guards that were not computed, where the bound may turn on one.
@@ -864,6 +936,17 @@ impl Refusal {
             })),
             ..Refusal::default()
         }
+    }
+}
+
+/// The variable `from` names, where it is a hypothesis.
+fn hypothesis(from: &Origin) -> Option<Free> {
+    match from {
+        Origin::Hypothesis(Some(name)) => match &**name.held() {
+            Subterm::Var(var) => var.as_free().copied(),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

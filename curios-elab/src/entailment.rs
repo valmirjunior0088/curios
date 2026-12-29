@@ -383,10 +383,8 @@ fn asked_again(
         && !(refusal.conjunct().is_some() && refusal.again().is_some())
         && !context.entailing()
     {
-        match from_hypotheses(context, bound, refusal.unread_hypotheses())? {
-            Some(Ok(proof)) => return Ok(Entailed::Proved(proof)),
-            Some(Err(again)) => refusal.asked_again(again),
-            None => {}
+        if let Some(proof) = from_hypotheses(context, bound, refusal)? {
+            return Ok(Entailed::Proved(proof));
         }
     }
     // Not within an asking of its own, which has more to ask of the bound as it stands on the same allowance: what the bound is read as is asked again itself.

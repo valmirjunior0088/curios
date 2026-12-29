@@ -6416,6 +6416,116 @@ fn a_guard_gives_its_arm_a_condition_that_rests_on_another() {
     }
 }
 
+/// A bound refused under a guard whose second condition needs its first is told with values the guard holds at, as under the two written as two guards: the search that reads the guard whole reads nothing of it, and what it finds is not told in the place of what the one over its conditions does. One of its conditions that nothing reads leaves the guard told as not read.
+#[test]
+fn a_bound_refused_under_a_condition_that_rests_on_another_fails_where_both_hold() {
+    let program = |under: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List}
+            def at(xs: List(Nat), i: Nat, odd: (Nat) -> Bool) -> Nat => ${under};
+            /std/print("")
+            "#,
+            under
+        )
+    };
+
+    for (under, unread) in [
+        (
+            "match i < List/length(xs) && List/get(xs, i) == 3 | true => List/get(xs, i + 1) | false => 0 end",
+            false,
+        ),
+        (
+            "match i < List/length(xs) | true => match List/get(xs, i) == 3 | true => List/get(xs, i + 1) | false => 0 end | false => 0 end",
+            false,
+        ),
+        (
+            "match i < List/length(xs) && odd(List/get(xs, i)) | true => List/get(xs, i + 1) | false => 0 end",
+            true,
+        ),
+    ] {
+        let refused = typecheck(&program(under)).expect_err("nothing says that there is a next");
+        assert!(
+            refused.contains("nothing discharged `Bool/Holds(i + 1 < List/length(xs))`")
+                && refused.contains("`i = 0`")
+                && refused.contains("`List/length(xs) = 1`"),
+            "{under}: {refused}"
+        );
+        assert_eq!(
+            refused.contains("not read: a guard, `i < List/length(xs) && odd("),
+            unread,
+            "{under}: {refused}"
+        );
+        assert_eq!(refused.contains("not read"), unread, "{under}: {refused}");
+    }
+}
+
+/// No value is told where the search over a guard's conditions could not say that a program takes it: of a list an arm says holds one value at least, read there as a list of its own, and beside a call too long for it. The same guard written as two is told with the length the arm leaves, and the same call made short with the value it leaves.
+#[test]
+fn a_bound_refused_under_a_condition_names_no_value_the_scope_rules_out() {
+    let named = |refused: &str| refused.contains("fails at") || refused.contains("failing at");
+    let opened = |under: &str| {
+        typecheck(&fill!(
+            r#"
+            use /std/{Nat, Bool, List}
+            def at(rows: (Nat) -> List(Nat), i: Nat, j: Nat) -> Nat =>
+                match rows(i)
+                | [] => 0
+                | [_, ..rest] => ${under}
+                end;
+            /std/print("")
+            "#,
+            under
+        ))
+        .expect_err("nothing says that there is one more")
+    };
+    let joined = opened(
+        "match j < List/length(rest) && List/get(rest, j) == 3 | true => List/get(rows(i), j + 2) | false => 0 end",
+    );
+    assert!(
+        joined.contains("undischarged bound") && !named(&joined),
+        "{joined}"
+    );
+    let apart = opened(
+        "match j < List/length(rest) | true => match List/get(rest, j) == 3 | true => List/get(rows(i), j + 2) | false => 0 end | false => 0 end",
+    );
+    assert!(
+        named(&apart)
+            && apart.contains("`List/length(rest) = 1`")
+            && !apart.contains("`List/length(rows(i)) ="),
+        "{apart}"
+    );
+
+    let called = |rounds: &str| {
+        let program = fill!(
+            r#"
+            use /std/{Nat, Bool, List}
+            def all(n: Nat, b: Bool) -> Bool => match n | 0 => true | k + 1 => b && all(k, b) end;
+            def at(xs: List(Nat), i: Nat, p: Bool) -> Nat =>
+                match i < List/length(xs) && List/get(xs, i) == 3 && all(${rounds}, p)
+                | true => List/get(xs, i + 1)
+                | false => 0
+                end;
+            /std/print("")
+            "#,
+            rounds
+        );
+        typecheck_within(2_000_000, &program).expect_err("nothing says that there is a next")
+    };
+    let long = called("100000");
+    assert!(
+        long.contains("undischarged bound")
+            && !named(&long)
+            && (long.contains("too long to compute") || long.contains("ran out of its")),
+        "{long}"
+    );
+    let short = called("1");
+    assert!(
+        named(&short) && short.contains("`List/length(xs) = 1`"),
+        "{short}"
+    );
+}
+
 /// A hypothesis a function takes gives its body each condition as a guard gives its arm, with no arm around: what `x != 0 && 10 / x > 1` asks of a caller is what the body divides by.
 #[test]
 fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
