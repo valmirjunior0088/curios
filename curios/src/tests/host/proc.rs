@@ -2,7 +2,9 @@
 
 use {
     crate::test_support::*,
-    curios_abi::{Answered, ChildExit, Failure, Handle, HostFront, HostOps},
+    curios_abi::{
+        Answered, ChildExit, ChildHandles, Failure, Handle, HostFront, HostOps, Later, StdioMode,
+    },
     curios_common::fill,
     curios_native::{ForeignBindings, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
@@ -101,6 +103,27 @@ fn env_found_unwraps_to_some() {
     .expect("expected result");
 
     assert_eq!(io.output(), b"/root");
+}
+
+/// A variable set to nothing is there, and its value has no bytes.
+#[test]
+fn a_variable_set_to_nothing_is_some_of_no_bytes() {
+    let (system, io) = MockHost::builder().env([("BLANK", "")]).build();
+    run_text(
+        r#"
+        use /std/{Bytes, Nat, print}
+        def entry() -> /std/Io({}) =>
+            match /std/Proc/env("BLANK")!
+            | some(v) => print(Nat/to_str(Bytes/length(v)))
+            | none() => print("missing")
+            end;
+        entry()
+        "#,
+        system,
+    )
+    .expect("expected result");
+
+    assert_eq!(io.output(), b"0");
 }
 
 #[test]
@@ -475,6 +498,65 @@ fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
     assert_eq!(io.output(), b"returned");
     assert!(io.kills().is_empty(), "an ended child is not signaled");
     assert_eq!(io.held(), Vec::<&str>::new());
+}
+
+/// A host that wires a child's output the other way than it is asked to: a piped one is answered with no end, and one that is not piped with an end. Every other row is answered as the one behind does.
+struct Miswired(MockHost);
+
+impl HostFront for Miswired {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.0
+    }
+
+    fn proc_spawn(
+        &self,
+        argv: Vec<Box<[u8]>>,
+        cwd: Option<Box<[u8]>>,
+        env: Vec<Box<[u8]>>,
+        stdin: StdioMode,
+        stdout: StdioMode,
+        stderr: StdioMode,
+    ) -> Later<Result<ChildHandles, Failure>> {
+        let stdout = match stdout {
+            StdioMode::Pipe => StdioMode::Null,
+            StdioMode::Inherit | StdioMode::Null => StdioMode::Pipe,
+        };
+
+        self.0.proc_spawn(argv, cwd, env, stdin, stdout, stderr)
+    }
+}
+
+/// An end the host answers for each stream a program piped and for no other: a reply with one too few or one too many is one its row rules out. The start fails, and what it left is let go of, the child, which runs by then and which nothing the program is handed could end, and every end that did come, its input's among them. A host that answers as it is asked starts it.
+#[test]
+fn a_child_answered_with_other_ends_than_were_piped_is_let_go_of_and_its_start_fails() {
+    for stdout in ["piped", "inherit"] {
+        let source = child_program(&fill!(
+            r#"
+                let started = Io/Try/run(Io/Try/scope((inner) =>
+                    let _ = Proc/Child/spawn(inner, Proc { ..Proc/of("sleepy", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/${stdout}() })!;
+                    Io/Try/pure(())))!;
+                Io/Try/pure(match started | success(()) => "started" | failure(e) => Show/show(e) end)
+            "#,
+            stdout
+        ));
+
+        let (behind, io) = MockHost::builder().running_children(["sleepy"]).build();
+        run_text(&source, Miswired(behind)).expect("expected result");
+        assert_eq!(
+            String::from_utf8_lossy(&io.output()),
+            "sleepy: the answer was one the system cannot give",
+            "{stdout}"
+        );
+        assert_eq!(io.kills(), vec![b"sleepy".to_vec()], "{stdout}");
+        assert_eq!(io.held(), Vec::<&str>::new(), "{stdout}");
+
+        let (system, io) = MockHost::builder().running_children(["sleepy"]).build();
+        run_text(&source, system).expect("expected result");
+        assert_eq!(String::from_utf8_lossy(&io.output()), "started", "{stdout}");
+        assert_eq!(io.held(), Vec::<&str>::new(), "{stdout}");
+    }
 }
 
 // A child's pipes are streams: `spawn` with piped output hands back a child whose `stdout` is the stream a reader's `rest` drains through the `Read` witness, and `wait` reaps the child afterwards.

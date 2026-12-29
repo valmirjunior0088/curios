@@ -135,17 +135,12 @@ pub def program() -> Io(Bytes) =>
     let line = proc_args()!;
     Io/pure(line.program);
 
---- The environment variable of this name: `ok` beside its value, or another status where it has none.
-foreign proc_env(Bytes) -> {status: Nat, value: Bytes};
+--- The environment variable of this name, or `none` where it has none.
+foreign proc_env(Bytes) -> Option(Bytes);
 
 --- The environment variable `name` of this process, or `none` when it is unset, as one no variable can be named always is.
 pub def env(name: Str) -> Io(Option(Bytes)) =>
-    let reply = proc_env(Str/to_bytes(name))!;
-    Io/pure(
-        match Status/of(reply.status)
-        | settled(ok()) => Option/some(reply.value)
-        | _ => Option/none()
-        end);
+    proc_env(Str/to_bytes(name));
 
 --- The process's working directory: `ok` beside its path, or the status of the failure.
 foreign proc_cwd() -> {status: Nat, path: Bytes};

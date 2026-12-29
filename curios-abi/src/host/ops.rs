@@ -99,7 +99,7 @@ macro_rules! for_each_host_op {
             ProcArgs: fn proc_args() -> Result<CommandLine, Refusal> { module: Proc }
 
             /// Look up the environment variable `name`: its value, possibly empty, or its absence. A name that is empty or holds `=` or NUL names no variable, and is absent.
-            ProcEnv: fn proc_env(name: Box<[u8]>) -> Option<Box<[u8]>> { module: Proc, yields: value }
+            ProcEnv: fn proc_env(name: Box<[u8]>) -> Option<Box<[u8]>> { module: Proc }
 
             /// Ask the run to end with `code`, the status every host hands its parent whole. The call returns: the run keeps the first code asked, and where the program next waits, that suspension's cancel is run to its end and the run ends with the code, neither the native host nor the browser ending the embedding process.
             ProcExit: fn proc_exit(code: u8) -> ExitAsked { module: Proc }

@@ -375,7 +375,7 @@ export async function run(config) {
 
       return [encodeBytes(program), list];
     },
-    proc_env: () => [status.NOT_FOUND, emptyBytes()],
+    proc_env: () => null,
     // This host has no terminal to take, give back or measure, so every tty row is denied as `file_open` is.
     tty_take: denied,
     tty_give: denied,
@@ -395,7 +395,7 @@ export async function run(config) {
     dir_create: denied,
     dir_remove: () => [status.PERMISSION_DENIED, null],
     proc_cwd: deniedBytes,
-    // No process creation either. A spawn answers the child and its three streams, so its denial pads four handles.
+    // No process creation either. A spawn answers the child and its three streams, so its denial pads a handle and three options, each null.
     proc_spawn: () => [status.PERMISSION_DENIED, null, null, null, null],
     // An exit code is a `Byte`, which crosses as a plain number.
     proc_wait: () => [status.PERMISSION_DENIED, 0, 0n],

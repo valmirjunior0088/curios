@@ -36,10 +36,14 @@ fn a_stream_answers_its_bytes_or_its_end() {
 }
 
 #[test]
-fn an_absence_crosses_as_not_found() {
+fn an_absence_crosses_as_itself() {
+    let empty = Box::<[u8]>::default();
+
+    assert_eq!(None::<Box<[u8]>>.encode(), Encoded::Reply(None));
     assert_eq!(
-        None::<Box<[u8]>>.encode(),
-        behind(StatusCodes::NOT_FOUND, Box::default())
+        Some(empty.clone()).encode(),
+        Encoded::Reply(Some(empty)),
+        "a value of no bytes is a value"
     );
 }
 
@@ -99,10 +103,9 @@ fn a_child_exit_fills_the_field_that_applies() {
     );
 }
 
-/// A stream the call did not pipe crosses as null, which is also what every slot of a failed spawn crosses as.
+/// A stream the call did not pipe is `none`, as is every stream of a failed spawn, whose child is no handle.
 #[test]
-fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
-    let none = || HandleSlot(None);
+fn a_spawn_answers_none_for_a_stream_it_did_not_pipe() {
     let (child, stdout) = (Handle::Held(Arc::new(7)), Handle::Held(Arc::new(8)));
 
     assert_eq!(
@@ -115,17 +118,12 @@ fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
         .encode(),
         behind(
             StatusCodes::OK,
-            (
-                HandleSlot(Some(child)),
-                none(),
-                HandleSlot(Some(stdout)),
-                none()
-            )
+            (HandleSlot(Some(child)), None, Some(stdout), None)
         )
     );
     assert_eq!(
         Err::<ChildHandles, _>(Failure::NotFound).encode(),
-        behind(StatusCodes::NOT_FOUND, (none(), none(), none(), none()))
+        behind(StatusCodes::NOT_FOUND, (HandleSlot(None), None, None, None))
     );
 }
 

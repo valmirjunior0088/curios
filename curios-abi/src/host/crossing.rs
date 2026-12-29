@@ -1,6 +1,6 @@
 //! How each Rust type a host's row is written in crosses the wire — the knowledge the table's rows read off their types rather than spell as columns.
 //!
-//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, the values it fills them with, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and the values it crosses with ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, TreeFailure>` puts the entry a walk of a tree stopped at between the two; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`ExitAsked`] crosses nothing, its call returning and the run keeping its code. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
+//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, the values it fills them with, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and the values it crosses with ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as does `Result<Option<T>, Failure>`, a stream whose `None` is its end; `Option<T>` crosses as itself, with no status; `Result<T, TreeFailure>` puts the entry a walk of a tree stopped at between the two; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`ExitAsked`] crosses nothing, its call returning and the run keeping its code. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
 //!
 //! A reply crosses as values of its own types, one a slot, with no list between: a lone value, a tuple, or either behind a status ([`AfterStatus`]). The runtime writes them into wasm values, and reads off those same types the wire types it answers the row at, so a payload whose slots state others is refused where its row is linked: this leaf names no wasm value.
 //!
@@ -191,7 +191,7 @@ pub trait WirePayload: Sized {
 
     fn values(self) -> Self::Values;
 
-    /// What fills the slots of a reply that carries no payload — a failure, an end of stream or an absence. The values are inert: the guest reads the status first and never projects them.
+    /// What fills the slots of a reply that carries no payload — a failure or an end of stream. The values are inert: the guest reads the status first and never projects them.
     fn padding() -> Self::Values;
 }
 
@@ -387,35 +387,33 @@ impl WirePayload for ChildExit {
     }
 }
 
-/// A stream the call did not pipe crosses as null, the padding a failure fills every slot with: which streams a success holds is the call's to say.
+/// A stream the call did not pipe is `none`, as every stream of a failed spawn is.
 impl WirePayload for ChildHandles {
     type Label = ();
-    type Values = (HandleSlot, HandleSlot, HandleSlot, HandleSlot);
+    type Values = (HandleSlot, Option<Handle>, Option<Handle>, Option<Handle>);
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(
             ("child", WireType::Handle),
-            ("stdin", WireType::Handle),
-            vec![("stdout", WireType::Handle), ("stderr", WireType::Handle)],
+            ("stdin", <Option<Handle>>::WIRE),
+            vec![
+                ("stdout", <Option<Handle>>::WIRE),
+                ("stderr", <Option<Handle>>::WIRE),
+            ],
         )
     }
 
     fn values(self) -> Self::Values {
         (
             HandleSlot(Some(self.child)),
-            HandleSlot(self.stdin),
-            HandleSlot(self.stdout),
-            HandleSlot(self.stderr),
+            self.stdin,
+            self.stdout,
+            self.stderr,
         )
     }
 
     fn padding() -> Self::Values {
-        (
-            HandleSlot(None),
-            HandleSlot(None),
-            HandleSlot(None),
-            HandleSlot(None),
-        )
+        (HandleSlot(None), None, None, None)
     }
 }
 
@@ -537,20 +535,17 @@ impl<T: WirePayload> WireReply for Result<Option<T>, Failure> {
     }
 }
 
-/// Absence crosses as `NOT_FOUND` beside the payload's padding.
-impl<T: WirePayload> WireReply for Option<T> {
-    type Label = T::Label;
-    type Values = AfterStatus<T::Values>;
+/// An absence crosses as itself: the option the row declares, with no status beside it.
+impl<T: WireOperand<Wire: Held>> WireReply for Option<T> {
+    type Label = ();
+    type Values = Self;
 
-    fn shape() -> ReplyShape<T::Label> {
-        ReplyShape::AfterStatus(T::slots())
+    fn shape() -> ReplyShape<()> {
+        ReplyShape::Alone(WireResults::single(Self::WIRE))
     }
 
     fn encode(self) -> Encoded<Self::Values> {
-        match self {
-            Some(value) => with_payload(StatusCodes::OK, Some(value)),
-            None => with_payload::<T>(Failure::NotFound.code(), None),
-        }
+        Encoded::Reply(self)
     }
 }
 

@@ -61,7 +61,6 @@ fn result_records_keep_their_labels() {
     assert_eq!(labels(HostOp::TlsServerConfig), ["status", "handle"]);
     assert_eq!(labels(HostOp::ClockWall), ["secs", "nanos"]);
     assert_eq!(labels(HostOp::ClockMono), ["secs", "nanos"]);
-    assert_eq!(labels(HostOp::ProcEnv), ["status", "value"]);
     assert_eq!(labels(HostOp::TtySize), ["status", "cols", "rows"]);
     assert_eq!(labels(HostOp::SerialOpen), ["status", "handle"]);
     assert_eq!(labels(HostOp::SerialList), ["status", "paths"]);
@@ -116,6 +115,10 @@ fn the_guest_shape_is_the_one_the_reply_states() {
         ResultShape::Single(WireType::List(WireLeaf::Nat))
     );
     assert_eq!(shape(HostOp::RandWord), ResultShape::Single(WireType::Nat));
+    assert_eq!(
+        shape(HostOp::ProcEnv),
+        ResultShape::Single(WireType::Option(WireLeaf::Bytes))
+    );
     assert_eq!(
         shape(HostOp::HandleRead),
         ResultShape::Record(vec![("status", WireType::Nat), ("bytes", WireType::Bytes)])
