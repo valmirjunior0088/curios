@@ -12,10 +12,10 @@ use {
         Apply, Arm, Blank, BytesSegment, DefSignature, EntryLabel, Field, FieldLabel, FuncParam,
         FuncSignature, FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetSignature,
         ListEntry, Literal, Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern,
-        PatternField, ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern,
-        Subpattern, Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt,
-        WrittenPlace, embed, foreign_declared, func_sugar_params, func_sugar_type_params,
-        str_literal,
+        PatternField, ProofLiteral, Row, Slot, StructEntry, StructLit, StructLitEntry,
+        StructPattern, Subpattern, Subterm, Term, TupleField, TuplePattern, VariantPattern,
+        WrittenAt, WrittenPlace, embed, foreign_declared, func_sugar_params,
+        func_sugar_type_params, str_literal,
     },
     std::{
         cell::{Cell, RefCell},
@@ -251,7 +251,7 @@ struct Candidate {
     /// One for each time its text is lowered: an arm's body is lowered once for each of the arm's alternatives, and the binder is read where any lowering of it is.
     ids: Vec<curios_core::Free>,
     span: Span,
-    /// Whether a lint reads it: a binder a term or a parameter list binds, which nothing reading it is a fact about. A telescope's binder is kept where it stands and never linted — a Π-type's, a declaration head's, a payload's, a field's — since a reference in the declaration reads it as part of a type, and one nothing reads is how a type is written.
+    /// Whether a lint reads it: a binder a term or a parameter list binds, which nothing reading it is a fact about. A telescope's binder is kept where it stands and never linted — a Π-type's, a declaration head's, a payload's, a field's — since a reference in the declaration reads it as part of a type, and one nothing reads is how a type is written. A `_` there is a site even so, for a proof of the type may read it ([`curios_core::Unread::Wildcard`]).
     linted: bool,
     /// What it binds, which a place answers it as.
     binds: curios_core::Binds,
@@ -446,7 +446,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let used = self.used.borrow();
         let unread = |place: &usize| !candidates[*place].ids.iter().any(|id| used.contains(id));
         let binders = (0..candidates.len())
-            .filter(|place| candidates[*place].linted && unread(place))
+            .filter(|place| {
+                let candidate = &candidates[*place];
+                (candidate.linted || candidate.name.is_none()) && unread(place)
+            })
             .map(|place| match &candidates[place].name {
                 Some(name) => curios_core::Unread::Binder {
                     name: name.clone(),
@@ -456,6 +459,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 },
                 None => curios_core::Unread::Wildcard {
                     alternative: candidates[place].alternative,
+                    in_type: !candidates[place].linted,
                     at: self.context.extent(&candidates[place].span),
                     binder: binder(&place),
                 },
@@ -524,7 +528,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// Mint one binder identity per name no source writes, in order — a `foreign`'s operands and what a call that does not return is wanted at. Nothing is brought into scope: the caller decides where each binder is visible, and the identity it holds is the one every such region re-enters.
     ///
-    /// A binder nothing names still gets an identity — it occupies a binder position — but no reference can reach it. A binder minted here is placed nowhere and never linted; a written one is minted by [`Self::mint_placed`] or [`Self::mint_written`].
+    /// A binder nothing names still gets an identity — it occupies a binder position — but no reference can reach it. A binder minted here is placed nowhere and never linted; a written one is minted by [`Self::mint_placed`] or `Self::mint_written`.
     pub fn mint(&self, names: impl IntoIterator<Item = Option<String>>) -> Vec<Binder> {
         names
             .into_iter()
@@ -570,7 +574,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         (binder, WrittenPlace(place.map(ordinal)))
     }
 
-    /// [`Self::mint_written`] for a telescope's binders, which no lint reads ([`Candidate::linted`]), each binding what `binds` says: each is kept where it stands, so it is answered where it is bound and read, as a written binder is.
+    /// `Self::mint_written` for a telescope's binders, whose names no lint reads ([`Candidate::linted`]), each binding what `binds` says: each is kept where it stands, so it is answered where it is bound and read, as a written binder is.
     pub fn mint_placed(
         &self,
         labels: impl IntoIterator<Item = (Option<String>, Option<Span>)>,
@@ -724,7 +728,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let binders = self.mint_placed(
             params
                 .iter()
-                .map(|param| telescope_label(param.plicity, param.label())),
+                .map(|param| telescope_label(param.plicity, param.binder.as_ref())),
             curios_core::Binds::Parameter,
         );
         self.func_type_over(params, &binders, output)
@@ -994,7 +998,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 let binders = self.mint_placed(
                     tt.fields
                         .iter()
-                        .map(|field| telescope_label(Plicity::Explicit, field.label())),
+                        .map(|field| telescope_label(Plicity::Explicit, field.binder.as_ref())),
                     curios_core::Binds::TupleField,
                 );
                 let mut prefixes = self.prefixes(&binders);
@@ -2135,14 +2139,17 @@ impl Drop for Lowerer<'_, '_> {
     }
 }
 
-/// The word a telescope's member binds, with where it is written, as [`Lowerer::mint_placed`] takes it: no word for an unnamed member, and no place for one nothing names and for a `use` member, which resolution reaches whether or not a later member names it.
-pub fn telescope_label(plicity: Plicity, label: Option<&Label>) -> (Option<String>, Option<Span>) {
-    match (plicity, label) {
-        (Plicity::Explicit | Plicity::Implicit, Some(label)) => {
-            (Some(label.to_string()), label.span().cloned())
+/// The word a telescope's member binds, with where it is written, as [`Lowerer::mint_placed`] takes it: a `_` is kept where it stands and has no word, a member written as its type alone has neither, and a `use` member has no place, since resolution reaches it whether or not a later member names it.
+pub fn telescope_label(plicity: Plicity, binder: Option<&Slot>) -> (Option<String>, Option<Span>) {
+    match (plicity, binder) {
+        (Plicity::Witness, binder) => (binder.and_then(Slot::label).map(ToString::to_string), None),
+        (Plicity::Explicit | Plicity::Implicit, Some(Slot::Binder(binder))) => {
+            (Some(binder.label.to_string()), binder.label.span().cloned())
         }
-        (Plicity::Witness, Some(label)) => (Some(label.to_string()), None),
-        (_, None) => (None, None),
+        (Plicity::Explicit | Plicity::Implicit, Some(Slot::Wildcard(blank))) => {
+            (None, blank.span.clone())
+        }
+        (Plicity::Explicit | Plicity::Implicit, None) => (None, None),
     }
 }
 

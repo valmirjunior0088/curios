@@ -751,7 +751,8 @@ fn zeros_of(unit: &PreparedText) -> Vec<String> {
                     at,
                     binder,
                     alternative,
-                } => (format!("wildcard {binder:?} {alternative}"), at),
+                    in_type,
+                } => (format!("wildcard {binder:?} {alternative} {in_type}"), at),
                 curios_core::Unread::Let {
                     name,
                     at,

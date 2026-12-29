@@ -55,8 +55,11 @@ pub fn binder_lints<'s, 'f>(
         .filter(|site| match site {
             Unread::Binder { binder, .. } => reported(binder),
             // A `_` a proof reads a fact through is asked for a name, and one of `{}` to be `()`, which refuses a value that stops being one; a `_` of anything else is the slot it should be.
-            Unread::Wildcard { binder, .. } => {
-                fact(binder).is_some() || reported(binder) && class(binder) == Some(SiteClass::Unit)
+            Unread::Wildcard {
+                binder, in_type, ..
+            } => {
+                fact(binder).is_some()
+                    || !in_type && reported(binder) && class(binder) == Some(SiteClass::Unit)
             }
             Unread::Let { .. } => does_nothing(site),
         })
@@ -65,6 +68,7 @@ pub fn binder_lints<'s, 'f>(
                 at,
                 binder,
                 alternative,
+                ..
             } => match fact(binder) {
                 Some(read) => used_wildcard(*at, *alternative, read),
                 None => worded(site, &class),

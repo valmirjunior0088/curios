@@ -28,6 +28,8 @@ pub enum Unread {
         binder: WrittenBinder,
         /// Whether it stands in the pattern of one of several alternatives of an arm, each of which binds the names the others do: a name goes in its place only where every one of them binds it.
         alternative: bool,
+        /// Whether it stands in a type, a function type or a type's declaration, where `()` is no word: it is asked for a name where a proof of the type reads it, and for nothing else.
+        in_type: bool,
     },
     /// A `let` whose value runs no action and none of whose binders a written name referenced, standing at its pattern: one that does nothing where no proof the elaborator writes reads a binder of it either, by `binders`, and nothing after it rests on a case it holds its value to, by `cases`. `name` is what its pattern names where it is one binder with a name.
     Let {

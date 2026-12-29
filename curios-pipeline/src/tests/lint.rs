@@ -286,6 +286,48 @@ pub def opened(n: Nat, b: Box(n), fact: (n: Nat) -> Holds(n < 10)) -> Nat =>
     );
 }
 
+/// A `_` written in a type is asked for a name where a proof of that type reads it, a function type's and a constructor's payload alike. One nothing reads is how a type is written, and one of `{}` is asked for nothing, `()` being no word there.
+#[test]
+fn a_wildcard_of_a_type_is_asked_for_a_name_where_a_proof_of_the_type_reads_it() {
+    let over = |declaration: &str| {
+        unit_of(&fill!(
+            "use /std/{Nat}
+use /std/Bool/{Holds}
+
+${declaration}
+",
+            declaration
+        ))
+    };
+    let told = "used-wildcard: used wildcard\n  a proof the compiler wrote reads what this `_` binds\n  give it a name: `_` says that nothing reads it";
+
+    for (declaration, at) in [
+        (
+            "pub def call(_: (n: Nat, @_: Holds(0 < n)) -> Holds(10 / n <= 10)) -> Nat => 0;",
+            (4, 27),
+        ),
+        (
+            "pub induct Share(n: Nat): pub Type
+| share(_: Holds(0 < n), part: Holds(10 / n <= 10))
+end",
+            (5, 9),
+        ),
+    ] {
+        let unit = over(declaration);
+        assert_eq!(lints_of(&unit), [told], "{declaration}");
+        assert_eq!(placed_lints(&unit, LintKind::UsedWildcard), [at]);
+
+        let named = declaration.replace("_: Holds", "positive: Holds");
+        assert_eq!(lints_of(&over(&named)), Vec::<String>::new(), "{named}");
+    }
+    for unread in [
+        "pub def call(_: (n: Nat, @_: Holds(0 < n)) -> Nat) -> Nat => 0;",
+        "pub def call(_: (_: {}) -> Holds(0 < 1)) -> Nat => 0;",
+    ] {
+        assert_eq!(lints_of(&over(unread)), Vec::<String>::new(), "{unread}");
+    }
+}
+
 /// A `_` a proof reads in one of several alternatives is told what a name asks there, since every alternative binds the names the others do: the alternative beside it, which proves the bound by its case, has nothing to bind. Written as an arm of its own it is asked for a name as any other, and takes one.
 #[test]
 fn a_wildcard_of_an_alternative_is_told_what_a_name_asks_there() {
