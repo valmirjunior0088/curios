@@ -89,7 +89,8 @@ impl<'a> Values<'a> {
             Fill::Variable(name) => match &self.tree.variables[name] {
                 Variable::Words(words) => self.texts(words),
                 Variable::Output { command, else_ } => {
-                    let printed = self.printed(name, command)?;
+                    let command = self.texts(command)?;
+                    let printed = self.printed(name, &command)?;
                     match (printed.is_empty(), else_) {
                         (false, _) => Ok(printed),
                         (true, Some(else_)) => self.texts(else_),

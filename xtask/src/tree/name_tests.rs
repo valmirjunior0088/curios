@@ -113,15 +113,21 @@ fn a_name_that_names_nothing_is_refused() {
     );
 }
 
-/// A variable's word names nothing of the tree, only what the runner fills, so no variable reads another and a variable is a constant whatever step reads it.
+/// A variable's word names nothing of the tree, only what the runner fills, so no variable reads another and a variable is a constant whatever step reads it: one written, and one of the command whose output it is.
 #[test]
 fn a_variables_word_naming_a_value_of_the_tree_is_refused() {
-    let refused = refused(&[("a", "what = \"A\"\nbase = \"x\"\nboth = \"{.a.base}-y\"\n")]);
+    for both in [
+        "both = \"{.a.base}-y\"",
+        "both.run = [\"{.a.base}\", \"y\"]",
+        "both.run = [\"echo\", \"{.a.base}\"]",
+    ] {
+        let refused = refused(&[("a", &format!("what = \"A\"\nbase = \"x\"\n{both}\n"))]);
 
-    assert!(
-        refused.contains("where a variable's words hold only what the runner fills"),
-        "{refused}"
-    );
+        assert!(
+            refused.contains("where a variable's words hold only what the runner fills"),
+            "{both}: {refused}"
+        );
+    }
 }
 
 #[test]

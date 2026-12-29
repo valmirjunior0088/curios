@@ -357,9 +357,9 @@ const SHIPPED_KEYS: [&str; 2] = ["archive", "path"];
 pub enum Variable {
     /// Words as written, at least one, each of which may hold a value the runner fills (`runner_word`): a string is one, a list each of its items.
     Words(Vec<Word>),
-    /// What a command prints, a word to a line, asked once a run and only where a step that uses it runs, and the words of its `else` where it prints none: a step that reads it fails where it prints none and states no `else`.
+    /// What a command prints, a word to a line, asked once a run and only where a step that uses it runs, and the words of its `else` where it prints none: a step that reads it fails where it prints none and states no `else`. The command's words hold what a variable's do.
     Output {
-        command: Vec<String>,
+        command: Vec<Word>,
         else_: Option<Vec<Word>>,
     },
     /// The string a key of a TOML file holds, `key` its keys from the file's top, read once a run and only where a step that uses it runs: a value another file owns, stated there alone.
@@ -987,6 +987,16 @@ impl Tree {
                     ),
                 ));
             }
+            if !produces.is_empty() && run.iter().any(|instruction| instruction.switch().is_some())
+            {
+                return Err(file.refuse(
+                    step.span.clone(),
+                    format!(
+                        "step `{}` produces a file and marks what it runs with a switch, so where none is given a file an earlier run left would pass for its own; run that command in a step of its own",
+                        from_top(&step.name)
+                    ),
+                ));
+            }
 
             steps.push(Step {
                 name: step.name.clone(),
@@ -1361,6 +1371,19 @@ fn text_of(file: &File<'_>, item: &toml_edit::Item, key: &str) -> Result<String,
         .ok_or_else(|| file.refuse(item.span(), format!("`{key}` is a string")))
 }
 
+/// The path `item` holds, as the value of `key`, taken as it is written: one with a brace, which nothing fills there, is refused.
+fn path_of(file: &File<'_>, item: &toml_edit::Item, key: &str) -> Result<String, Refusal> {
+    let path = text_of(file, item, key)?;
+
+    match path.contains('{') {
+        true => Err(file.refuse(
+            item.span(),
+            format!("`{key}` is a path taken as it is written, where no brace is filled"),
+        )),
+        false => Ok(path),
+    }
+}
+
 /// A string as written, with where it stands.
 type Placed = (String, Option<Range<usize>>);
 
@@ -1383,18 +1406,6 @@ fn strings_of(
                 .as_str()
                 .map(|text| (text.to_string(), value.span()))
                 .ok_or_else(|| file.refuse(value.span(), format!("`{key}` is a list of names")))
-        })
-        .collect()
-}
-
-/// The words of a list, each a string.
-fn words_of(file: &File<'_>, list: &Array) -> Result<Vec<String>, Refusal> {
-    list.iter()
-        .map(|value| {
-            value
-                .as_str()
-                .map(str::to_string)
-                .ok_or_else(|| file.refuse(value.span(), "a word is a string".to_string()))
         })
         .collect()
 }
@@ -1496,7 +1507,7 @@ fn tool_of(
 
         return Ok(Tool::Shipped {
             archive: name,
-            path: text_of(file, path, "path")?,
+            path: path_of(file, path, "path")?,
         });
     }
 
@@ -1830,22 +1841,24 @@ fn variable_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Variable, Refu
 
     if let Some(command) = table.get("run") {
         only(&["run", "else"])?;
-        let list = command
+        let words = command
             .as_array()
             .filter(|words| !words.is_empty())
+            .and_then(|_| written_words(file, command))
             .ok_or_else(|| {
                 file.refuse(
                     command.span(),
                     "`run` is a command, a list of words".to_string(),
                 )
-            })?;
+            })??;
         return Ok(Variable::Output {
-            command: words_of(file, list)?,
+            command: words,
             else_: else_of(file, table.get("else"))?,
         });
     }
-    if let Some(path) = text("read")? {
+    if let Some(path) = table.get("read") {
         only(&["read", "key"])?;
+        let path = path_of(file, path, "read")?;
         let key = text("key")?.ok_or_else(|| {
             file.refuse(
                 item.span(),
@@ -2002,7 +2015,15 @@ fn command_of(
                 )
             })?
             .iter()
-            .map(|(name, value)| Ok((name.to_string(), word(value)?)))
+            .map(|(name, value)| match name.contains('{') {
+                true => Err(file.refuse(
+                    value.span(),
+                    format!(
+                        "`{name}` names a variable of the environment, where no brace is filled"
+                    ),
+                )),
+                false => Ok((name.to_string(), word(value)?)),
+            })
             .collect::<Result<_, Refusal>>()?,
     };
 

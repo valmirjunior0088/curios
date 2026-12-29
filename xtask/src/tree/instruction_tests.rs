@@ -253,6 +253,42 @@ fn a_switch_is_its_help_and_nothing_else() {
     }
 }
 
+/// A name a command sets in its environment is taken as it is written, so one with a brace, which nothing fills, is refused.
+#[test]
+fn a_name_of_the_environment_holds_no_brace() {
+    let refusal = run_refused(
+        "x = \"X\"\n",
+        "[{ env = { \"{.a.x}\" = \"y\" }, do = [\"true\"] }]",
+    );
+
+    assert!(refusal.contains("where no brace is filled"), "{refusal}");
+}
+
+/// The file a value is read from is a path taken as it is written, so one with a brace is refused as the files are read and not looked for as the step runs.
+#[test]
+fn a_file_a_value_is_read_from_holds_no_brace() {
+    let refusal = refused(&[(
+        "a",
+        "what = \"A\"\nx = { read = \"{.a}/Cargo.toml\", key = \"k\" }\n[s]\nwhat = \"S\"\nrun = [[\"true\", \"{.a.x}\"]]\n",
+    )]);
+
+    assert!(refusal.contains("where no brace is filled"), "{refusal}");
+}
+
+/// A step that produces a file marks nothing it runs with a switch: with none given, a file an earlier run left would stand for the one it makes.
+#[test]
+fn a_step_that_produces_a_file_runs_whatever_switch_is_given() {
+    let refusal = refused(&[(
+        "a",
+        "what = \"A\"\nfast.switch = \"Fast\"\n[s]\nwhat = \"S\"\nproduces = { out = \"o\" }\nrun = [[\"true\"], [\"{.a.fast?}\", \"true\"]]\n",
+    )]);
+
+    assert!(
+        refusal.contains("a file an earlier run left would pass for its own"),
+        "{refusal}"
+    );
+}
+
 /// A command is marked with a switch by its first string, in a list and in a table's `do` alike, and holds the items after it.
 #[test]
 fn a_command_is_marked_with_a_switch_by_its_first_string() {
