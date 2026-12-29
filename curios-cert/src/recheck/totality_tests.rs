@@ -114,10 +114,10 @@ fn a_carried_units_unfounded_definition_unfolds_to_nothing() {
     let module = core_text_module(LIBRARY);
     let carried = AlreadyJudged::with(&module, library.certification());
     let globals = carried.globals();
-    assert!(globals.held(&sink).expect("in scope").value.is_none());
+    assert!(globals.body(&sink).expect("in scope").value.is_none());
     assert!(
         globals
-            .held(&global("reaches"))
+            .body(&global("reaches"))
             .expect("in scope")
             .value
             .is_some()

@@ -81,7 +81,7 @@ impl InductAt {
     /// The declaration as declared, read again without being noted: the read was noted where this handle was made.
     fn declaration<'k>(&self, certifier: &'k Certifier<'_>) -> &'k InductDecl {
         certifier
-            .globals
+            .top_level
             .induct_decl(&self.name)
             .expect("a handle is made only for a declared family")
     }
@@ -141,7 +141,7 @@ impl StructAt {
     /// The declaration as declared, read again without being noted: the read was noted where this handle was made.
     fn declaration<'k>(&self, certifier: &'k Certifier<'_>) -> &'k StructDecl {
         certifier
-            .globals
+            .top_level
             .struct_decl(&self.name)
             .expect("a handle is made only for a declared structure")
     }
@@ -153,7 +153,7 @@ impl Certifier<'_> {
         let at = self.induct_at_params(&family.name, &family.universes, &family.params)?;
         arity_matches(
             Counted::Indices,
-            self.globals
+            self.top_level
                 .induct_decl(&family.name)
                 .expect("a handle is made only for a declared family")
                 .index_count(),

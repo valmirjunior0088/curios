@@ -86,7 +86,7 @@ pub fn fresh(hint: Option<&str>) -> curios_core::Free {
 #[cfg(test)]
 pub fn erase_alone(unit: &curios_core::Declarations) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         unit,
         DEFAULT_BUDGET,
         None,
@@ -96,7 +96,7 @@ pub fn erase_alone(unit: &curios_core::Declarations) -> Result<ErasedUnit, Error
     );
 
     erase_unit(
-        &mut certifier,
+        &lender,
         Erasures::nothing(),
         &accepted(rechecked),
         None,
@@ -181,10 +181,10 @@ pub fn try_erase(
 ) -> Result<curios_anf::Module, Error> {
     let program = stating(program, type_);
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
+    let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
 
     erase_program(
-        &mut certifier,
+        &lender,
         Erasures::nothing(),
         &accepted(rechecked),
         None,

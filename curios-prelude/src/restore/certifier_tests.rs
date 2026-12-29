@@ -230,7 +230,7 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
 
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
-            let (rechecked, mut certifier) = certify_declarations(
+            let (rechecked, lender) = certify_declarations(
                 root.core(),
                 DEFAULT_BUDGET,
                 None,
@@ -243,6 +243,7 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
                 "{:?}",
                 rechecked.refusals()
             );
+            let mut certifier = lender.certifier();
 
             for definition in root.core().items.iter().flat_map(Item::definitions) {
                 let Subterm::FuncType(FuncType { telescope }) = &*definition.type_ else {
@@ -353,7 +354,7 @@ fn two_applications_of_an_operation_are_one_only_where_a_proof_sets_them_apart()
     with_prelude(|prelude| {
         let declarations = prelude[0].core();
         let globals = certified(&prelude[..0]);
-        let (rechecked, mut certifier) = certify_declarations(
+        let (rechecked, lender) = certify_declarations(
             declarations,
             DEFAULT_BUDGET,
             None,
@@ -366,6 +367,7 @@ fn two_applications_of_an_operation_are_one_only_where_a_proof_sets_them_apart()
             "{:?}",
             rechecked.refusals()
         );
+        let mut certifier = lender.certifier();
         let opened = |telescope: &Telescope<Term>, operands: &[Term]| {
             telescope.open(&operands.iter().collect::<Vec<_>>())
         };

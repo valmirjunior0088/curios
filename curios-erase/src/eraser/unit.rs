@@ -122,15 +122,15 @@ pub const ERASE_UNIT: &str = "erase_unit";
 /// The span erasure opens over each item, grouped by the item.
 pub const ERASE_ITEM: &str = "erase_item";
 
-/// Erase one unit's items through `certifier`, the certifier that certified the unit, each into its forms, over what its scope erased to.
+/// Erase one unit's items, each into its forms, over what its scope erased to, reading each through a certifier over `lender`, the environment the walk that certified the unit left.
 ///
-/// What every reading reads is the certifier's: the unit's definitions as its walk defined them and the units in scope it mounted, each item read at each assignment of the sorts it leaves open, as the walk judged it. The items erase in the order the module stores them, every item after the items it reaches — so the erased form of every name an item uses is in hand when it is asked for.
+/// What every reading reads is the certifier's: the unit's definitions as its walk left them and the units in scope, each item read at each assignment of the sorts it leaves open, as the walk judged it. The items erase in the order the module stores them, every item after the items it reaches — so the erased form of every name an item uses is in hand when it is asked for.
 ///
 /// **Over a `baseline`, the unit compiled over an earlier text of itself, an item is erased only where it must be**: it keeps the erased forms `baseline` has for it, the baseline's own and no copy of them, where its declaration is the baseline's and everything its erasure read there digests as it did (`over`), and every other is erased. The walk visits the items an edit could reach and no other; where the module is a version of the baseline's, the unit is a version of the baseline's unit. Over none the unit is compiled whole, and every item is erased.
 ///
 /// **A unit and a program are erased by one walk, and only a program is linked.** The entry is not a unit's to carry: a program is its module and the term it closes with ([`Program`](curios_core::Program)), so [`erase_program`] runs this same walk, erases the entry at the type it states, which the walk that accepted it holds it to ([`Accepted`](curios_cert::Accepted)), and links what the entry reaches.
 pub fn erase_unit(
-    certifier: &mut curios_cert::Certifier<'_>,
+    lender: &curios_cert::Lender<'_>,
     scope: Erasures<'_>,
     declarations: &curios_cert::Accepted<curios_core::Declarations>,
     baseline: Option<ErasedBaseline<'_>>,
@@ -141,16 +141,23 @@ pub fn erase_unit(
         let (declarations, certification) =
             (declarations.as_declarations(), declarations.certification());
         let over = baseline.map(|baseline| ErasedOver::new(baseline, declarations, scope));
-        certifier
-            .read(|reader| erase_items(reader, scope, (declarations, certification), over, syntax))
+        lender.certifier().read(|reader| {
+            erase_items(
+                (reader, lender),
+                scope,
+                (declarations, certification),
+                over,
+                syntax,
+            )
+        })
     })
 }
 
-/// [`erase_unit`] for a program: its module erased over its scope through `certifier`, the certifier that certified the program, its entry erased at the type it states, and the two linked with what they reach of the scope — the module whose `ErasedProgram::into_module` the back half compiles.
+/// [`erase_unit`] for a program: its module erased over its scope and `lender`, the environment the walk that certified the program left, its entry erased at the type it states, and the two linked with what they reach of the scope — the module whose `ErasedProgram::into_module` the back half compiles.
 ///
 /// **A host call no declaration states is `handed` to the entry, and made here.** Such an entry is a function of the call, typed as the row states it, so both checkers judge it as a function like any other, and no declaration a program could name states the row. Erasure makes the function the call is, applies the entry to it and performs what that answers.
 pub fn erase_program(
-    certifier: &mut curios_cert::Certifier<'_>,
+    lender: &curios_cert::Lender<'_>,
     scope: Erasures<'_>,
     program: &curios_cert::Accepted<curios_core::Program>,
     handed: Option<&Arc<ForeignFunction>>,
@@ -158,46 +165,57 @@ pub fn erase_program(
 ) -> Result<ErasedProgram, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
-        let accepted = (&program.as_program().declarations, program.certification());
-        let (body, type_) = program.entry();
-        certifier.read(|reader| {
-            let own = erase_items(reader, scope, accepted, None, syntax)?;
-            let entry = {
-                let externals = |name: &curios_core::Global, sorts: Sorts| {
-                    own.find(name, sorts).or_else(|| scope.find(name, sorts))
-                };
-                reader.restore_budget();
-                // The entry stands under no scheme, so it is read under the empty context, as the certifier judged it (`check_entrypoint`), and not under what the item erased last assumed.
-                reader.assume_universes(&curios_core::UniverseContext::empty());
-                CompilerFault::during("the program's final term", || {
-                    seal_entry(
-                        Eraser::over(
-                            &externals,
-                            (&[], Sorts::NONE),
-                            program.entry_withdrew(),
-                            syntax,
-                        ),
-                        reader,
-                        (body, type_),
-                        handed,
-                    )
-                })?
-            };
-
-            // The linked module is verified whole here.
-            Ok(CompilerFault::during(
-                "the whole program, as it is linked",
-                || link(scope, &own, &entry),
-            ))
-        })
+        lender
+            .certifier()
+            .read(|reader| erase_and_link((reader, lender), scope, program, handed, syntax))
     })
+}
+
+/// [`erase_program`] through `reader`, a reader over `lender`.
+pub fn erase_and_link(
+    (reader, lender): (&mut Reader, &curios_cert::Lender<'_>),
+    scope: Erasures<'_>,
+    program: &curios_cert::Accepted<curios_core::Program>,
+    handed: Option<&Arc<ForeignFunction>>,
+    syntax: SyntaxRegistry,
+) -> Result<ErasedProgram, Error> {
+    let accepted = (&program.as_program().declarations, program.certification());
+    let (body, type_) = program.entry();
+    let own = erase_items((reader, lender), scope, accepted, None, syntax)?;
+    let entry = {
+        let externals = |name: &curios_core::Global, sorts: Sorts| {
+            own.find(name, sorts).or_else(|| scope.find(name, sorts))
+        };
+        reader.restore_budget();
+        // The entry stands under no scheme, so it is read under the empty context, as the certifier judged it (`check_entrypoint`), and not under what the item erased last assumed.
+        reader.assume_universes(&curios_core::UniverseContext::empty());
+        CompilerFault::during("the program's final term", || {
+            seal_entry(
+                Eraser::over(
+                    &externals,
+                    (&[], Sorts::NONE),
+                    program.entry_withdrew(),
+                    syntax,
+                ),
+                reader,
+                (body, type_),
+                handed,
+            )
+        })?
+    };
+
+    // The linked module is verified whole here.
+    Ok(CompilerFault::during(
+        "the whole program, as it is linked",
+        || link(scope, &own, &entry),
+    ))
 }
 
 /// Erase the items of `declarations`, the module its walk accepted beside the record that walk filed, in the order it stores them, each into its forms, but for those `over` keeps the baseline's erased forms of, which are not read. What erasing each item read is kept with the unit ([`AskedItems`]): of the declarations around it, their signatures and bodies through the certifier's reads, of each erased form it read how a name is bound in, and of each erased form its evaluation ran, the form whole.
 ///
 /// **Over a baseline whose module this one is a version of, the unit begins as the baseline's**, every item standing where the baseline holds it with what its erasure read, and the walk visits the items an edit could reach alone ([`ErasedOver`]); over any other, it is made item by item.
 pub fn erase_items(
-    reader: &mut Reader,
+    (reader, lender): (&mut Reader, &curios_cert::Lender<'_>),
     scope: Erasures<'_>,
     (declarations, certification): (&curios_core::Declarations, &curios_core::Certification),
     mut over: Option<ErasedOver<'_>>,
@@ -259,7 +277,7 @@ pub fn erase_items(
             (None, None) => {
                 // What erasing it runs at compile time is its own as well.
                 let (erased, read) = CompilerFault::during(format!("`{}`", item.keyed()), || {
-                    erase_forms(reader, scope, &unit, certification, item, syntax)
+                    erase_forms((reader, lender), scope, &unit, certification, item, syntax)
                 })?;
                 // One sample for each item erased, with how much its erasure read.
                 sample!("erase::asked", read.len());
@@ -376,7 +394,7 @@ fn abroad_parts<'t>(
 
 /// Erase `item` into a form at each assignment of the sorts it leaves to its caller, each read at its assignment as the certifier judged it, with what erasing them asked between them.
 fn erase_forms(
-    reader: &mut Reader,
+    (reader, lender): (&mut Reader, &curios_cert::Lender<'_>),
     scope: Erasures<'_>,
     unit: &ErasedUnit,
     certification: &curios_core::Certification,
@@ -395,13 +413,13 @@ fn erase_forms(
             unit.find(name, sorts).or_else(|| scope.find(name, sorts))
         };
         reader.restore_budget();
-        reader.take_reads();
+        lender.take_reads();
         let erased = erase_item(
             reader,
             Eraser::over(&externals, (&names, sorts), withdrew, syntax),
             (item, sorts),
         )?;
-        asked.read(reader.take_reads());
+        asked.read(lender.take_reads());
         for name in erased_read.take() {
             asked.note(name, Part::Binding);
         }

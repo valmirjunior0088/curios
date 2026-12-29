@@ -4,7 +4,7 @@
 //!
 //! **One entry asks what no judgment does, and decides nothing by it**: whether the facts of the arms a reader stands in contradict ([`Reader::contradicts`]). The certifier types a term where it stands and a reader asks the sort of that type there, which in an arm no run enters may be none.
 //!
-//! **A reader records nothing of the walk that certified.** Inside [`Certifier::read`] no call is recorded, so what a group's descent is read off stays the certification's own. What its lookups and reductions read is noted as any judgment's is, for the reader to take ([`Reader::take_reads`]).
+//! **A reader records nothing of the walk that certified.** Inside [`Certifier::read`] no call is recorded, so what a group's descent is read off stays the certification's own. What its lookups and reductions read is noted by the environment, as any judgment's is ([`Lender::take_reads`](crate::Lender::take_reads)).
 
 #[cfg(test)]
 mod tests;
@@ -17,19 +17,18 @@ use {
     crate::{Error, erased_half, infer},
     curios_analysis::{ArmHeads, Erased, arm_heads},
     curios_core::{
-        Cost, Free, Global, InductDecl, Reads, ReduceError, Reducer, StructDecl, Term,
-        UniverseContext,
+        Cost, Free, Global, InductDecl, ReduceError, Reducer, StructDecl, Term, UniverseContext,
     },
 };
 
 /// The certifier, read through: what a reader of its certified terms may ask of it.
-pub struct Reader<'k, 's> {
-    certifier: &'k mut Certifier<'s>,
+pub struct Reader<'k, 'e> {
+    certifier: &'k mut Certifier<'e>,
 }
 
-impl<'s> Certifier<'s> {
+impl<'e> Certifier<'e> {
     /// Run `read` over a reader of this certifier's terms, recording no call while it reads.
-    pub fn read<T>(&mut self, read: impl FnOnce(&mut Reader<'_, 's>) -> T) -> T {
+    pub fn read<T>(&mut self, read: impl FnOnce(&mut Reader<'_, 'e>) -> T) -> T {
         let outer = self.calls.hold_for_reading(true);
         let outcome = read(&mut Reader { certifier: self });
         self.calls.hold_for_reading(outer);
@@ -38,7 +37,7 @@ impl<'s> Certifier<'s> {
     }
 }
 
-impl<'s> Reader<'_, 's> {
+impl<'e> Reader<'_, 'e> {
     /// A binder no term in hand names.
     pub fn fresh(&self, hint: Option<&str>) -> Free {
         self.certifier.fresh(hint)
@@ -49,7 +48,7 @@ impl<'s> Reader<'_, 's> {
         self.certifier.spend(cost)
     }
 
-    /// The whole budget again, as a declaration's judgment starts on ([`Certifier::restore_budget`]).
+    /// Begin to read another declaration: the whole budget again, as its judgment starts on, and the environment asked again of every name ([`Certifier::restore_budget`]).
     pub fn restore_budget(&mut self) {
         self.certifier.restore_budget();
     }
@@ -60,7 +59,7 @@ impl<'s> Reader<'_, 's> {
     }
 
     /// Run `read` in a frame of its own: every binder it opens and every case it puts in force is retracted when it returns, as the certifier's every judgment brackets its own (`Certifier::scoped`).
-    pub fn scoped<T>(&mut self, read: impl FnOnce(&mut Reader<'_, 's>) -> T) -> T {
+    pub fn scoped<T>(&mut self, read: impl FnOnce(&mut Reader<'_, 'e>) -> T) -> T {
         self.certifier
             .scoped(|certifier| read(&mut Reader { certifier }))
     }
@@ -111,7 +110,7 @@ impl<'s> Reader<'_, 's> {
         arm: Arm<'_>,
         binders: &[Free],
         withdrew: bool,
-        read: impl FnOnce(&mut Reader<'_, 's>, &Term) -> T,
+        read: impl FnOnce(&mut Reader<'_, 'e>, &Term) -> T,
     ) -> Result<Option<T>, Error> {
         let (scrutinee, goal) = (
             self.certifier.by_value(scrutinee),
@@ -129,18 +128,13 @@ impl<'s> Reader<'_, 's> {
         )
     }
 
-    /// The `induct` declaration `name`, noted as read.
+    /// The `induct` declaration `name`.
     pub fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {
         self.certifier.induct_decl(name)
     }
 
-    /// The `struct` declaration `name`, noted as read.
+    /// The `struct` declaration `name`.
     pub fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
         self.certifier.struct_decl(name)
-    }
-
-    /// What the reader's lookups and reductions have read since the last take.
-    pub fn take_reads(&mut self) -> Reads {
-        self.certifier.take_reads()
     }
 }

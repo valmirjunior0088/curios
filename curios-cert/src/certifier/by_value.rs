@@ -113,13 +113,10 @@ impl<'s> Certifier<'s> {
             })?;
         // What was read off the scope goes where the equations in force change, and an arm that records none — its scrutinee names neither a local nor a loop, a literal an outer arm substituted there among them — leaves them as they were.
         let Self {
-            scope,
-            globals,
-            reads,
-            ..
+            scope, top_level, ..
         } = self;
         let recorded = scope.refine(scrutinee, resolved, value, &|term: &Term| {
-            names_a_loop(globals, reads, term)
+            names_a_loop(top_level, term)
         });
         if recorded {
             self.memos.begin_equations();

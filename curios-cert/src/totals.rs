@@ -15,23 +15,15 @@ use {
     std::collections::BTreeSet,
 };
 
-/// What a read that misses a verdict is ([`Certifier::totality`]).
-const READ: &str = "every name an item declares has a verdict once the item is classified";
-
-/// The verdict on every name a walk reads, as it comes to know them: the environment's, then each item's as the walk settles it, filed there too (`Certifier::file_totality`).
+/// The verdict on every name a judgment reads: the environment's, then each of the item's as the item is classified (`Certifier::file_totality`).
 ///
-/// What an environment already answers for is read rather than recomputed: a name of a unit in scope is classified as the certifier's record of that unit classifies it, asked where a judgment reaches the name, and of a unit's declarations only the judged ones are classified — the walk's own answer to which are new, the rest being the environment's own. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
+/// What an environment already answers for is read rather than recomputed: a name of another item is classified as the walk that judged it classified it, asked where a judgment reaches the name. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
 ///
-/// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it is closed over is ([`Definition::closed_over`](curios_core::Definition::closed_over)), and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. What calls it would then be read against a set the name is absent from and filed as total, and a call of it that never returns dropped as one that would have.
+/// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it is closed over is ([`Definition::closed_over`](curios_core::Definition::closed_over)), and nothing in the item in hand says that a partial definition, a parser of `/std/Json/decode`, is partial. What calls it would then be filed as total, and a call of it that never returns dropped as one that would have.
 ///
-/// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged (`Certifier::outside`), and one with none refuses it there; an item so refused never enters the environment. So every name asked for afterwards is one the walk settled or one a unit in scope holds, and a miss is a construction bug, read as one.
+/// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged (`Certifier::outside`), and one with none refuses it there.
 impl Certifier<'_> {
-    /// The verdict on `name` ([`Certifier::verdict`]), which has one by the time it is read.
-    pub(crate) fn totality(&self, name: &Global) -> Totality {
-        self.verdict(name).expect(READ)
-    }
-
-    /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not shown to end, each read as a mention no rule may have typed is ([`Certifier::read_verdict`]). A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these, no verdict being asked of one ([`Term::first_declaration`]): it is held to an entry once the item is judged.
+    /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not shown to end. A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these, no verdict being asked of one ([`Term::first_declaration`]): it is held to an entry once the item is judged.
     ///
     /// Asked before the item is judged, so one it refuses never enters the environment.
     pub(crate) fn outside(
@@ -41,7 +33,6 @@ impl Certifier<'_> {
     ) -> Result<BTreeSet<Global>, Error> {
         let mut partial = BTreeSet::new();
         for name in mentioned.iter().filter(|name| !own.contains(name)) {
-            self.read_verdict(name);
             let verdict = self.verdict(name).ok_or(Error::Undeclared(*name))?;
             if !verdict.is_total() {
                 partial.insert(*name);

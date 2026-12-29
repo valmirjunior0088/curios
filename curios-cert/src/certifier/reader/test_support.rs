@@ -7,14 +7,12 @@ use {
     curios_core::{Consumption, UniverseConstraint},
 };
 
-impl Certifier<'_> {
-    /// The constraints the certifier assumes: those of the declaration whose context it took last ([`Certifier::assume_universes`]), which a suite holding the context a reading stands under reads.
-    pub fn assumed_universes(&self) -> &[UniverseConstraint] {
-        &self.assumed
-    }
-}
-
 impl Reader<'_, '_> {
+    /// The constraints assumed: those of the declaration whose context was taken last ([`Reader::assume_universes`]), which a suite holding the context a reading stands under reads.
+    pub fn assumed_universes(&self) -> &[UniverseConstraint] {
+        &self.certifier.assumed
+    }
+
     /// What the declaration being read has consumed since its budget was last restored, which a measurement of what a reading spends takes.
     pub fn consumed(&self) -> Consumption {
         self.certifier.consumed()

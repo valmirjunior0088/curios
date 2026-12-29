@@ -1,35 +1,16 @@
-//! What is in scope beyond the walk: top-level definitions, and the nominal registry.
+//! The units in scope before a walk, each read where it stands.
 //!
-//! This is the one component that exists to answer with something other than the term in hand, which is exactly what a definition store is for. Everything about it is therefore stated rather than assumed: a definition unfolds only at an instance that states its scheme whole, the registry is data no judgment in this crate types, and a name is written once, every way of writing one refusing a name already held.
-//!
-//! # Two ways to reach a declaration, and they are not the same question
-//!
-//! [`Environment::induct_decl`] and [`Environment::struct_decl`] hand back the raw entry. That is correct for the *shared analyses* — positivity walks a declaration's telescopes, inversion reads its `result_sort` — because they analyze the declaration itself and there is no occurrence involved.
-//!
-//! It is **not** the way a typing rule should reach one. A rule consulting a declaration *for an occurrence* is asking what that occurrence is, and the answer is only meaningful once the occurrence's universe instance and its parameter and index counts have been checked against what the declaration declares. Reading the raw entry and opening its arity at whatever the occurrence carried would let `Telescope::open` abort the walk instead of refusing the item. Those rules go through the checked handle instead.
-//!
-//! # What a walk starts from is read where it stands
-//!
-//! [`Globals`] is the units in scope, which is how an already-certified module reaches a later walk: its definitions at their declared types with their real bodies, the entries its items hold with the formers and constructors made of them, and the certifier's record of its definitions' totality and of its families' polarity vectors. Nothing of a unit is brought in. A name is answered by reference into the unit that holds it, by the places the unit keeps for its names (`curios_core::Places`), so what a walk costs of its scope is what its judgments read. A caller that has units hands them to [`certify_declarations`](crate::certify_declarations) and the walk judges the module it is handed against them. A name is one declaration: a module is refused for a name a unit here declares, whatever it declares under it (`Globals::in_scope`), and nothing about that question identifies an item by where it sits.
-//!
-//! # What a walk reads is three layers
-//!
-//! An [`Environment`] is what one walk reads a top-level name from: what the walk has written itself, then the declarations of a baseline whose verdict it adopted or that it does not visit, each read where the baseline holds it, then the units it was seeded with. Only the first is written, and a write is refused for a name any of the three holds.
-//!
-//! **A declaration the walk does not visit is read once the walk has passed it.** Over a baseline a walk visits what an edit could reach and no other declaration ([`Unvisited`]): each other is the baseline's, which a walk over every declaration would adopt where it stands, so it is read where the baseline holds it from the place it stands at on, its registry entries with it. A judgment reading one stored after the declaration being judged finds it unbound, as it would in a walk that adopted each declaration in its turn.
+//! [`Globals`] is how an already-certified module reaches a later walk: its definitions at their declared types with their real bodies, the entries its items hold with the formers and constructors made of them, and the certifier's record of its definitions' totality and of its families' polarity vectors. Nothing of a unit is brought in. A name is answered by reference into the unit that holds it, by the places the unit keeps for its names (`curios_core::Places`), so what a walk costs of its scope is what its judgments read. A caller that has units hands them to [`certify_declarations`](crate::certify_declarations) and the walk judges the module it is handed against them. A name is one declaration: an item is refused for a name a unit here declares, whatever it declares under it (`Globals::in_scope`), and nothing about that question identifies an item by where it sits.
 
 use {
-    super::Error,
+    super::{Body, Environment, Signature},
     crate::Filed,
     curios_core::{
-        Applications, Declarations, Global, InductDecl, Member, MemberDefinition, Place, Places,
-        Polarity, Recursion, Sort, StructDecl, Term, Totality, UniverseContext, Universes,
-        Variance,
+        Declarations, Global, Place, Places, Recursion, Sort, Term, Totality, UniverseContext,
     },
-    std::collections::{BTreeMap, HashMap, HashSet},
 };
 
-/// A top-level name's entry as a judgment reads it: what it is, and what it unfolds to if anything.
+/// A top-level name's entry as a finished module holds it: what it is, and what it unfolds to if anything.
 ///
 /// The universe context is not decoration: a definition unfolds only through an [`Instance`](curios_core::Instance) that states its scheme whole ([`UniverseContext::stated_by`]), which says at which levels.
 #[derive(Clone, Copy)]
@@ -137,10 +118,6 @@ struct Mounted<'s> {
 }
 
 impl<'s> Mounted<'s> {
-    fn held(&self, name: &Global) -> Option<Held<'s>> {
-        self.unit.held(name)
-    }
-
     /// Whether this unit declares `name`. An entry is held by the item that declares it, so the names a unit declares are its items'.
     fn holds(&self, name: &Global) -> bool {
         self.unit.places.place(name).is_some()
@@ -245,15 +222,6 @@ impl<'s> Globals<'s> {
             .map(|mounted| mounted.unit)
     }
 
-    /// The verdict on `name`, a definition in scope here, as the certifier's record of the unit that holds it classifies it, closed transitively already: `None` where no unit here holds it.
-    ///
-    /// A verdict closes over what a definition runs, and what it runs is found in this environment as readily as in the module being walked.
-    ///
-    /// It is read off [`Certification`](curios_core::Certification), which only this crate's walk makes, and never off anything elaboration concluded, which no [`Definition`](curios_core::Definition) carries: a verdict arriving here is one this crate reached about those exact terms. A record answers for the unit it was filed with, every name of it, and for no name beside it.
-    pub(crate) fn totality(&self, name: &Global) -> Option<Totality> {
-        self.holding(name).map(|unit| unit.totality(name))
-    }
-
     /// Whether a unit here declares `name`.
     ///
     /// A `Global` names one declaration: a module that declares a name a unit in scope does is refused for it, whatever it declares there.
@@ -261,448 +229,23 @@ impl<'s> Globals<'s> {
         self.mounted.iter().any(|mounted| mounted.holds(name))
     }
 
-    /// What the unit that defines `name` holds it at.
-    pub(crate) fn held(&self, name: &Global) -> Option<Held<'s>> {
-        self.mounted.iter().find_map(|mounted| mounted.held(name))
+    /// The signature of `name`, as the unit that defines it holds it.
+    pub(crate) fn signature(&self, name: &Global) -> Option<Signature<'s>> {
+        self.holding(name).and_then(|unit| unit.signature(name))
     }
 
-    pub(crate) fn induct_decl(&self, name: &Global) -> Option<&'s InductDecl> {
-        self.holding(name)
-            .and_then(|unit| unit.declarations.induct_decl(unit.places, name))
-    }
-
-    pub(crate) fn struct_decl(&self, name: &Global) -> Option<&'s StructDecl> {
-        self.holding(name)
-            .and_then(|unit| unit.declarations.struct_decl(unit.places, name))
-    }
-
-    /// The polarity vector the record of the unit holding the registry entry `name` files for it.
-    pub(crate) fn polarities(&self, name: &Global) -> Option<&'s [Polarity]> {
-        self.holding(name).and_then(|unit| unit.polarities(name))
-    }
-
-    /// How the definition `name` applies its parameters, as the record of the unit holding it files it.
-    pub(crate) fn applications(&self, name: &Global) -> Option<&'s Applications> {
-        self.holding(name).and_then(|unit| unit.applications(name))
-    }
-
-    /// The variance vector the record of the unit holding the registry entry `name` files for it.
-    pub(crate) fn variances(&self, name: &Global) -> Option<&'s [Variance]> {
-        self.holding(name).and_then(|unit| unit.variances(name))
+    /// What `name` unfolds to, as the unit that defines it holds it.
+    pub(crate) fn body(&self, name: &Global) -> Option<Body<'s>> {
+        self.holding(name).and_then(|unit| unit.body(name))
     }
 }
 
-/// A top-level name a walk wrote: what it is, and what it unfolds to if anything.
-struct Definition {
-    type_: Term,
-    value: Option<Term>,
-    value_sort: Option<Sort>,
-    recursion: Option<(Recursion, usize)>,
-    universes: UniverseContext,
-}
-
-impl Definition {
-    fn held(&self) -> Held<'_> {
-        Held {
-            type_: &self.type_,
-            value: self.value.as_ref(),
-            value_sort: self.value_sort.as_ref(),
-            recursion: self
-                .recursion
-                .as_ref()
-                .map(|(recursion, index)| (recursion, *index)),
-            universes: &self.universes,
-        }
-    }
-}
-
-/// `member`'s entry, generalized over `universes`.
-fn member_entry(member: MemberDefinition, universes: &UniverseContext) -> Definition {
-    let MemberDefinition {
-        type_,
-        body,
-        recursion,
-        index,
-    } = member;
-
-    Definition {
-        type_,
-        value: Some(body),
-        value_sort: None,
-        recursion: Some((recursion, index)),
-        universes: universes.clone(),
-    }
-}
-
-/// The declarations of the module a walk judges over a baseline that the walk does not visit: each the baseline's, and reached by no edit, so a walk over every declaration would adopt each in its turn. See the module documentation.
-pub struct Unvisited<'s> {
-    /// Where the module being judged holds each name.
-    places: &'s Places,
-    /// The names of the declarations the walk visits, judging each or asking its reads: it answers for each once settled.
-    visited: HashSet<Global>,
-    /// The place in the module the walk has come to: a declaration stored there or after it is not read yet.
-    at: usize,
-}
-
-impl<'s> Unvisited<'s> {
-    /// The declarations of the module held at `places` but those declaring `visited`, none read yet.
-    pub fn new(places: &'s Places, visited: HashSet<Global>) -> Self {
-        Self {
-            places,
-            visited,
-            at: 0,
-        }
+impl Environment for Globals<'_> {
+    fn signature(&self, name: &Global) -> Option<Signature<'_>> {
+        self.signature(name)
     }
 
-    /// Whether `name` is a declaration the walk does not visit and has passed.
-    fn passed(&self, name: &Global) -> bool {
-        self.holds(name)
-            && self
-                .places
-                .place(name)
-                .is_some_and(|place| place.item() < self.at)
-    }
-
-    /// Whether `name` is a declaration the walk does not visit.
-    fn holds(&self, name: &Global) -> bool {
-        !self.visited.contains(name) && self.places.place(name).is_some()
-    }
-}
-
-/// What one walk reads a top-level name from: what it has written, then the declarations of a baseline it adopted or does not visit, then the units it was seeded with.
-#[derive(Default)]
-pub struct Environment<'s> {
-    /// The units in scope when the walk began, which it reads and never writes.
-    scope: Option<&'s Globals<'s>>,
-    /// The baseline whose verdicts the walk adopts, where it walks over one.
-    baseline: Option<Filed<'s>>,
-    /// The declarations of the module the walk does not visit, where it walks over a baseline.
-    unvisited: Option<Unvisited<'s>>,
-    /// The names whose verdict the walk adopted: each is read where the baseline holds it, which is the declaration the walk was handed under that name, term for term.
-    adopted: HashSet<Global>,
-    definitions: HashMap<Global, Definition>,
-    /// The members of the recursion whose bodies are being checked, each held under its name for that check and no longer ([`Environment::open_recursion`]).
-    checking: HashMap<Global, Definition>,
-    inducts: BTreeMap<Global, InductDecl>,
-    structs: BTreeMap<Global, StructDecl>,
-    /// The polarity vector the walk filed for each registry entry it accepted or adopted: what strict positivity composes through where a family it analyzes mentions this one. The vector an entry carries is elaboration's, which nothing here reads; an entry with no vector filed answers `Mixed`.
-    vectors: BTreeMap<Global, Vec<Polarity>>,
-    /// The registry entries whose strict positivity the walk refused, which filed no vector: told from one the walk has not judged yet, whose reader takes the refusing answer until that judgment files its own.
-    unpositive: HashSet<Global>,
-    /// The variance vector the walk filed for each registry entry it accepted or adopted: what a comparison of two instances of the family reads. The vector an entry carries is elaboration's, which the walk holds to this one and reads nowhere else.
-    variances: BTreeMap<Global, Vec<Variance>>,
-    /// How each definition the walk judged or took applies its parameters, where it applies one every use of which is seen: what a later judgment grades a call in a callback the definition is handed by.
-    applications: BTreeMap<Global, Applications>,
-    /// The verdict on every name the walk has settled, `Total` among them: what it judged, what it adopted and what it took from a cabinet.
-    verdicts: BTreeMap<Global, Totality>,
-}
-
-impl<'s> Environment<'s> {
-    /// Start from `scope` — the units an earlier walk established — rather than from nothing. Nothing of it is brought in.
-    pub fn seed(&mut self, scope: &'s Globals<'s>) {
-        self.scope = Some(scope);
-    }
-
-    /// Read the declarations this walk adopts, and the ones of `unvisited` once it has passed them, where `baseline` holds them.
-    pub fn over(&mut self, baseline: Filed<'s>, unvisited: Unvisited<'s>) {
-        self.baseline = Some(baseline);
-        self.unvisited = Some(unvisited);
-    }
-
-    /// Stand at `place` in the module being judged: every declaration the walk does not visit stored before it is read from here on.
-    pub fn at(&mut self, place: usize) {
-        if let Some(unvisited) = &mut self.unvisited {
-            unvisited.at = place;
-        }
-    }
-
-    /// Whether `name` is a declaration the walk does not visit.
-    pub fn unvisited(&self, name: &Global) -> bool {
-        self.unvisited
-            .as_ref()
-            .is_some_and(|unvisited| unvisited.holds(name))
-    }
-
-    /// Whether `name` is a declaration the walk does not visit and has passed.
-    pub fn passed(&self, name: &Global) -> bool {
-        self.unvisited
-            .as_ref()
-            .is_some_and(|unvisited| unvisited.passed(name))
-    }
-
-    /// What `name` is held at: as the walk wrote it, as the baseline it adopted it from holds it, or as a unit in scope does.
-    fn held(&self, name: &Global) -> Option<Held<'_>> {
-        if let Some(definition) = self
-            .definitions
-            .get(name)
-            .or_else(|| self.checking.get(name))
-        {
-            return Some(definition.held());
-        }
-
-        let adopted = self
-            .passed_baseline(name)
-            .and_then(|baseline| baseline.held(name));
-
-        adopted.or_else(|| self.scope.and_then(|scope| scope.held(name)))
-    }
-
-    /// Record `name` at `type_`, generalized over `universes`, with `value` as its body where it has one and `value_sort` as the sort that body inhabits where it is a type the walk checked it at — or refuse it, where a definition already stands under `name`.
-    ///
-    /// **Written once.** A judgment reads what a name means when it is made, and a remembered reduct is a function of the definitions it unfolded. An entry written over a held name would leave both stating what the environment no longer holds, so the write is refused and neither is ever revisited: the memos, a sibling component, need to know nothing of this one.
-    pub fn insert(
-        &mut self,
-        name: &Global,
-        type_: &Term,
-        value: Option<&Term>,
-        value_sort: Option<&Sort>,
-        universes: &UniverseContext,
-    ) -> Result<(), Error> {
-        if self.held(name).is_some() {
-            return Err(Error::Redeclared(*name));
-        }
-
-        self.definitions.insert(
-            *name,
-            Definition {
-                type_: type_.clone(),
-                value: value.cloned(),
-                value_sort: value_sort.cloned(),
-                recursion: None,
-                universes: universes.clone(),
-            },
-        );
-
-        Ok(())
-    }
-
-    /// Record `member` under the name its recursion gives it, generalized over `universes`, or refuse it where the name is held: written once, as [`Environment::insert`] writes a definition.
-    pub fn insert_member(
-        &mut self,
-        member: MemberDefinition,
-        universes: &UniverseContext,
-    ) -> Result<(), Error> {
-        let name = member.recursion.names()[member.index];
-        if self.held(&name).is_some() {
-            return Err(Error::Redeclared(name));
-        }
-        self.definitions
-            .insert(name, member_entry(member, universes));
-
-        Ok(())
-    }
-
-    /// Hold `recursion`'s members under their names while its bodies are checked, once it is shown to end: a body reads a member through its local, which stands for the name. Nothing else of the item reads them, and they are held no further than [`Environment::close_recursion`].
-    pub fn open_recursion(&mut self, recursion: &Recursion, universes: &UniverseContext) {
-        for (index, name) in recursion.names().iter().enumerate() {
-            let member = recursion.definition(index, universes.identity_instance());
-            self.checking.insert(*name, member_entry(member, universes));
-        }
-    }
-
-    /// End what [`Environment::open_recursion`] began.
-    pub fn close_recursion(&mut self) {
-        self.checking.clear();
-    }
-
-    /// Take `name` as the baseline holds it — or refuse it, where a definition already stands under `name` or the baseline holds none: written once, as [`Environment::insert`] writes.
-    pub fn adopt(&mut self, name: &Global) -> Result<(), Error> {
-        let held = self
-            .baseline
-            .and_then(|baseline| held(baseline.declarations, baseline.places, name));
-        if held.is_none() || self.held(name).is_some() {
-            return Err(Error::Redeclared(*name));
-        }
-
-        self.adopted.insert(*name);
-
-        Ok(())
-    }
-
-    /// Register an `induct` registry entry under `name`, or refuse it where one already stands there: written once, as [`Environment::insert`] writes a definition.
-    pub fn declare_induct(&mut self, name: &Global, declaration: &InductDecl) -> Result<(), Error> {
-        if self.induct_decl(name).is_some() {
-            return Err(Error::Redeclared(*name));
-        }
-
-        self.inducts.insert(*name, declaration.clone());
-
-        Ok(())
-    }
-
-    /// Hold `declaration` under `name` in place of the module's own entry registered there: the same family, stating what the walk read of its payloads where the declaration that declares it was judged (`certifier::stating`).
-    pub fn restate_induct(&mut self, name: &Global, declaration: &InductDecl) {
-        if let Some(held) = self.inducts.get_mut(name) {
-            *held = declaration.clone();
-        }
-    }
-
-    /// [`Environment::declare_induct`] for a `struct` registry entry.
-    pub fn declare_struct(&mut self, name: &Global, declaration: &StructDecl) -> Result<(), Error> {
-        if self.struct_decl(name).is_some() {
-            return Err(Error::Redeclared(*name));
-        }
-
-        self.structs.insert(*name, declaration.clone());
-
-        Ok(())
-    }
-
-    /// File `vector` as the variance vector of the registry entry under `name`: what the walk in progress computed for it, or adopted, written as it accepts the entry and read from then on by every comparison of two of the family's instances.
-    pub fn file_variances(&mut self, name: &Global, vector: Vec<Variance>) {
-        self.variances.insert(*name, vector);
-    }
-
-    /// How two instances of the family `name` compare in its `index`th universe parameter, by the vector this walk filed for it or the record of its unit files: [`Variance::Invariant`] where neither holds one, and past the end of one, which is the equality every level was compared at before a vector existed.
-    pub fn variance(&self, name: &Global, index: usize) -> Variance {
-        self.filed_variances(name)
-            .and_then(|vector| vector.get(index).copied())
-            .unwrap_or(Variance::Invariant)
-    }
-
-    /// The variance vector filed for the family `name`, where a walk filed one.
-    pub fn filed_variances(&self, name: &Global) -> Option<&[Variance]> {
-        self.variances
-            .get(name)
-            .map(Vec::as_slice)
-            .or_else(|| {
-                self.passed_baseline(name)
-                    .and_then(|baseline| baseline.variances(name))
-            })
-            .or_else(|| self.scope.and_then(|scope| scope.variances(name)))
-    }
-
-    /// File how the definition `name` applies its parameters: what the walk in progress concluded of it, or took, read from then on by every judgment that hands it a callback.
-    pub fn file_applications(&mut self, name: &Global, applications: Applications) {
-        self.applications.insert(*name, applications);
-    }
-
-    /// How the definition `name` applies its parameters, by what this walk filed for it, the baseline's record where this walk has passed it, or the record of its unit in scope.
-    pub fn applications(&self, name: &Global) -> Option<&Applications> {
-        self.applications
-            .get(name)
-            .or_else(|| {
-                self.passed_baseline(name)
-                    .and_then(|baseline| baseline.applications(name))
-            })
-            .or_else(|| self.scope.and_then(|scope| scope.applications(name)))
-    }
-
-    /// File `totality` as the verdict on `name`: what the walk in progress concluded of it, or took on the word of an earlier walk's record.
-    pub fn file_totality(&mut self, name: &Global, totality: Totality) {
-        self.verdicts.insert(*name, totality);
-    }
-
-    /// The verdict on `name`, by what this walk filed for it, the baseline's record where this walk has passed it, or the record of the unit in scope that holds it. `None` where none of them answers for it.
-    pub fn totality(&self, name: &Global) -> Option<Totality> {
-        self.verdicts
-            .get(name)
-            .copied()
-            .or_else(|| {
-                self.passed_baseline(name)
-                    .map(|baseline| baseline.totality(name))
-            })
-            .or_else(|| self.scope.and_then(|scope| scope.totality(name)))
-    }
-
-    /// File `vector` as the polarity vector of the registry entry under `name`: what the walk in progress computed for it, or adopted, written as it accepts the entry and read from then on by every judgment that composes through the family.
-    pub fn file_polarities(&mut self, name: &Global, vector: Vec<Polarity>) {
-        self.vectors.insert(*name, vector);
-    }
-
-    /// Record that the walk refused the strict positivity of the registry entry under `name`.
-    pub fn refuse_positivity(&mut self, name: &Global) {
-        self.unpositive.insert(*name);
-    }
-
-    /// Whether the walk refused the strict positivity of the family `name`.
-    pub fn positivity_refused(&self, name: &Global) -> bool {
-        self.unpositive.contains(name)
-    }
-
-    /// How the family `name` uses its parameter at `index`, by the vector this walk filed for it or the record of its unit files: [`Polarity::Mixed`] where neither holds one, and past the end of one.
-    pub fn polarity(&self, name: &Global, index: usize) -> Polarity {
-        self.filed_polarities(name)
-            .and_then(|vector| vector.get(index).copied())
-            .unwrap_or(Polarity::Mixed)
-    }
-
-    /// Whether a walk judged the family `name` and filed its polarity vector: this walk, the baseline's where this walk has passed it, or the walk over the unit in scope that holds it. A family of the module stored after the one judged has none yet.
-    pub fn judged(&self, name: &Global) -> bool {
-        self.filed_polarities(name).is_some()
-    }
-
-    /// The polarity vector filed for the family `name`, where a walk filed one.
-    pub fn filed_polarities(&self, name: &Global) -> Option<&[Polarity]> {
-        self.vectors
-            .get(name)
-            .map(Vec::as_slice)
-            .or_else(|| {
-                self.passed_baseline(name)
-                    .and_then(|baseline| baseline.polarities(name))
-            })
-            .or_else(|| self.scope.and_then(|scope| scope.polarities(name)))
-    }
-
-    /// The baseline, where `name` is a declaration whose verdict the walk adopted, or one it does not visit and has passed: what it holds and what its record files are read from there on.
-    fn passed_baseline(&self, name: &Global) -> Option<Filed<'s>> {
-        self.baseline
-            .filter(|_| self.adopted.contains(name) || self.passed(name))
-    }
-
-    /// An `induct` registry entry, as data. See the module documentation on why a typing rule wants the checked handle instead.
-    pub fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {
-        self.inducts
-            .get(name)
-            .or_else(|| {
-                self.passed_baseline(name)
-                    .and_then(|baseline| baseline.declarations.induct_decl(baseline.places, name))
-            })
-            .or_else(|| self.scope.and_then(|scope| scope.induct_decl(name)))
-    }
-
-    /// A `struct` registry entry, as data. See the module documentation on why a typing rule wants the checked handle instead.
-    pub fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
-        self.structs
-            .get(name)
-            .or_else(|| {
-                self.passed_baseline(name)
-                    .and_then(|baseline| baseline.declarations.struct_decl(baseline.places, name))
-            })
-            .or_else(|| self.scope.and_then(|scope| scope.struct_decl(name)))
-    }
-
-    /// The universe scheme `name` was generalized under, for a reference that states its instance.
-    pub fn scheme_of(&self, name: &Global) -> Option<(&Term, &UniverseContext)> {
-        self.held(name).map(|held| (held.type_, held.universes))
-    }
-
-    /// The value `name` was defined at, under its own universe parameters: what a definition is, read as an analysis of the scheme reads it rather than at an occurrence.
-    pub fn body(&self, name: &Global) -> Option<&Term> {
-        self.held(name).and_then(|held| held.value)
-    }
-
-    /// What `name` unfolds to at a stated universe instance, only where the instance states its scheme whole: see [`Held`].
-    pub fn value_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
-        self.held(name)
-            .filter(|held| held.recursion.is_none() && held.universes.stated_by(universes))
-            .and_then(|held| held.value)
-    }
-
-    /// The member of a recursion `name` is at a stated universe instance, under the condition [`Environment::value_at`] unfolds a definition of any other kind.
-    pub fn member_at(&self, name: &Global, universes: &Universes) -> Option<Member> {
-        let held = self
-            .held(name)
-            .filter(|held| held.universes.stated_by(universes))?;
-        let (recursion, index) = held.recursion?;
-
-        Some(recursion.at(universes.clone()).member(index))
-    }
-
-    /// The sort `name`'s value inhabits at a stated universe instance, under its own parameters, where it states one: an instance short of the scheme is withheld, as its value is.
-    pub fn value_sort_at(&self, name: &Global, universes: &Universes) -> Option<&Sort> {
-        self.held(name)
-            .filter(|held| held.universes.stated_by(universes))
-            .and_then(|held| held.value_sort)
+    fn body(&self, name: &Global) -> Option<Body<'_>> {
+        self.body(name)
     }
 }

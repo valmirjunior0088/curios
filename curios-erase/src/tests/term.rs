@@ -430,7 +430,7 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
 
         let unit = unit;
         let globals = Globals::default();
-        let (rechecked, mut certifier) = certify_declarations(
+        let (rechecked, lender) = certify_declarations(
             &unit,
             DEFAULT_BUDGET,
             None,
@@ -439,12 +439,13 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
             Alongside::default(),
         );
         let (declarations, certification) = accepted(rechecked).into_parts();
-        certifier.read(|reader| {
+        lender.certifier().read(|reader| {
             for _ in 0..opened {
                 reader.fresh(None);
             }
 
-            erase_through(reader, &declarations, &certification).expect("the unit erases")
+            erase_through((reader, &lender), &declarations, &certification)
+                .expect("the unit erases")
         })
     };
     let first = erased(0);

@@ -317,7 +317,7 @@ const TYPE_4: &str = "#{level = 4} Type";
 /// `Type 5`.
 const TYPE_5: &str = "#{level = 5} Type";
 
-/// A reader of a moved `value_sort` is judged again rather than adopted, because the certifier's read-digest ([`held_digest`]) holds the sort a definition states for its value beside its type.
+/// A reader of a moved `value_sort` is judged again rather than adopted, because the certifier's read-digest ([`read_digest`]) holds the sort a definition states for its value beside its type.
 ///
 /// `H : Type 5` moves from `Nat` (value sort `Type 0`) to `Type 4` (value sort `Type 5`) under a fixed declared type, so the alias `G : Type 5 = H` republishes a value sort that moves `Type 0` → `Type 5` while `G`'s body term, the occurrence of `H`, does not. `D : (G) -> G` reads `G`'s value sort through `sort_of`, so its verdict is a function of a field the digest now covers and the walk asks the reads of it again.
 ///
@@ -325,27 +325,15 @@ const TYPE_5: &str = "#{level = 5} Type";
 #[test]
 fn a_reader_of_a_moved_value_sort_is_judged_again() {
     // The field, read off the digest: `G`'s part digests apart where its value sort is `Type 0` and where it is `Type 5`.
-    let low = value_sort_declarations(TYPE_4, TYPE_5, TYPE_0);
-    let high = value_sort_declarations(TYPE_4, TYPE_5, TYPE_5);
-    let (low_places, high_places) = (Places::of(&low), Places::of(&high));
+    let [low, high] = [TYPE_0, TYPE_5].map(|sort| {
+        let declarations = value_sort_declarations(TYPE_4, TYPE_5, sort);
+        // The module as it is written, which the walk would state again.
+        AlreadyJudged::with(&declarations, walked(&declarations).certification())
+    });
     for body in [false, true] {
         assert_ne!(
-            held_digest(
-                &low,
-                &low_places,
-                &global("G"),
-                (Totality::Total, None, None, None),
-                body
-            )
-            .expect("G digests"),
-            held_digest(
-                &high,
-                &high_places,
-                &global("G"),
-                (Totality::Total, None, None, None),
-                body
-            )
-            .expect("G digests"),
+            read_digest(&low.globals(), &global("G"), body).expect("G digests"),
+            read_digest(&high.globals(), &global("G"), body).expect("G digests"),
             "the read-digest of G holds its value_sort (body read: {body})",
         );
     }
@@ -383,14 +371,9 @@ fn a_reader_of_a_moved_value_sort_is_judged_again() {
 #[test]
 fn a_read_of_a_members_body_digests_its_whole_recursion() {
     let digest = |text: &str, body: bool| {
-        let declarations = core_text_module(text);
-        let places = Places::of(&declarations);
-
-        held_digest(
-            &declarations,
-            &places,
+        read_digest(
+            &already_judged(&core_text_module(text)).globals(),
             &global("f2"),
-            (Totality::Total, None, None, None),
             body,
         )
         .expect("a member digests")
@@ -437,14 +420,9 @@ def /${sibling}: (n: #NatType) -> #NatType =
         )
     };
     let digest = |sibling: &str| {
-        let declarations = core_text_module(&recursion(sibling));
-        let places = Places::of(&declarations);
-
-        held_digest(
-            &declarations,
-            &places,
+        read_digest(
+            &already_judged(&core_text_module(&recursion(sibling))).globals(),
             &global("f"),
-            (Totality::Total, None, None, None),
             true,
         )
         .expect("a member digests")

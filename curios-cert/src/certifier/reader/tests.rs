@@ -4,7 +4,8 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
     curios_common::{Qualifier, fill},
-    curios_core::{Cost, Free, Global, InductType, ReduceError, Subterm, Term},
+    curios_core::{Cost, Free, Global, InductType, Reads, ReduceError, Subterm, Term},
+    std::collections::BTreeSet,
 };
 
 fn certifier() -> Certifier<'static> {
@@ -208,22 +209,30 @@ fn a_reader_binds_a_fresh_local_within_its_frame() {
     });
 }
 
-/// The lookups read the certifier's environment and note what they read: a family's declaration as a signature, and a definition's body as a body where a reduction opens it.
+/// The lookups read the environment the certifier is lent, which notes each: a family's declaration as a signature, and a definition's body as a body where a reduction opens it. Each declaration read notes its own, whatever the one before it read.
 #[test]
-fn a_reader_looks_up_and_notes_what_it_read() {
-    let mut certifier = certifier();
-    let family = declare_ix(&mut certifier);
-    declared(&mut certifier, "def /three: #NatType = 3;");
-    let name = Global::Authored(Qualifier::from(["three"]));
-    let _ = certifier.take_reads();
+fn what_a_reader_looks_up_is_noted_for_each_declaration_it_reads() {
+    let module = read_module(&format!("{IX}\ndef /three: #NatType = 3;"));
+    let globals = Globals::default();
+    let (rechecked, lender) =
+        certify_declarations(&module, 100_000, None, &globals, None, Alongside::default());
+    assert_eq!(rechecked.refusals(), []);
+    let [family, name] = ["Ix", "three"].map(|name| Global::Authored(Qualifier::from([name])));
 
-    certifier.read(|reader| {
-        assert!(reader.induct_decl(&family).is_some());
-        assert_eq!(reader.head(&term("/three")), Ok(term("3")));
-        let reads = reader.take_reads();
+    lender.certifier().read(|reader| {
+        for _ in 0..2 {
+            reader.restore_budget();
+            assert!(reader.induct_decl(&family).is_some());
+            assert_eq!(reader.head(&term("/three")), Ok(term("3")));
 
-        assert!(reads.signatures.contains(&family));
-        assert!(reads.bodies.contains(&name));
+            assert_eq!(
+                lender.take_reads(),
+                Reads {
+                    signatures: BTreeSet::from([family]),
+                    bodies: BTreeSet::from([name]),
+                }
+            );
+        }
     });
 }
 

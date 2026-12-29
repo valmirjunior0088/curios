@@ -85,33 +85,26 @@ induct /Counted: (n: /alias) -> pub Type
 end
 "#;
 
-/// A registry entry is accepted as part of its type former, so the former's record holds what accepting the entry read beside what typing the item did, and its constructor's holds only the latter: checking the index target `3` against `alias` unfolds it.
+/// A registry entry is accepted as part of its item's judgment, so each name the item declares, a former or a constructor, holds what accepting the entry read beside what typing the item did: checking the index target `3` against `alias` unfolds it.
 #[test]
-fn a_former_holds_what_accepting_its_entry_read() {
+fn each_name_of_a_family_holds_what_accepting_its_entry_read() {
     let rechecked = text_certified(COUNTING);
     assert_eq!(rechecked.refusals(), Vec::new());
-    let reads = |name: Global| {
-        rechecked
-            .certification()
-            .reads(&name)
-            .cloned()
-            .expect("the record covers every judged declaration")
-    };
 
-    assert_eq!(
-        reads(global("Counted")),
-        Reads {
-            signatures: BTreeSet::from([global("alias")]),
-            bodies: BTreeSet::from([global("alias")]),
-        },
-    );
-    assert_eq!(
-        reads(Global::Authored(Qualifier::from(["Counted", "one"]))),
-        Reads {
-            signatures: BTreeSet::from([global("alias")]),
-            bodies: BTreeSet::new(),
-        },
-    );
+    for name in [
+        global("Counted"),
+        Global::Authored(Qualifier::from(["Counted", "one"])),
+    ] {
+        assert_eq!(
+            rechecked.certification().reads(&name),
+            Some(&Reads {
+                signatures: BTreeSet::from([global("alias")]),
+                bodies: BTreeSet::from([global("alias")]),
+            }),
+            "{}",
+            name.faithful()
+        );
+    }
 }
 
 /// A record holds what its item read of other items, and nothing of itself: `W`'s one constructor holds a `W`, so typing its payload reads `W`'s own entry, which is no read, the item being judged again whenever it changes.

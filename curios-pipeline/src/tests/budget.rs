@@ -133,13 +133,12 @@ fn erases(source: &str, budget: u64) -> bool {
         )
         .expect("the program elaborates");
         let globals = crate::globals(predecessors);
-        let (rechecked, mut certifier) =
-            curios_cert::certify_program(&program, budget, None, &globals);
+        let (rechecked, lender) = curios_cert::certify_program(&program, budget, None, &globals);
         let Rechecked::Accepted(program) = rechecked else {
             return false;
         };
         erase_program(
-            &mut certifier,
+            &lender,
             Erasures::of(
                 &predecessors.cores(),
                 &predecessors.places(),

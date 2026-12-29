@@ -1,12 +1,11 @@
 //! The stand-ins erasure puts for what it does not compute: a proof's withheld body, a decided bound's stand-in, and a function stand-in at a slot of function type.
 
 use {
+    crate::eraser::test_support::*,
     crate::test_support::*,
-    crate::*,
     curios_cert::{Alongside, Globals, certify_declarations},
     curios_common::Qualifier,
     curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
-    curios_surface::SYNTAX,
 };
 
 /// Erasure's reader is handed no proof's body either: the certifier it reads through defines a definition marked a proof as unfolding to nothing, so a reduction leaves its name standing, and the definition beside it to its body.
@@ -50,7 +49,7 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
     .declarations;
 
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         &unit,
         DEFAULT_BUDGET,
         None,
@@ -63,7 +62,7 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
         "{:?}",
         rechecked.refusals()
     );
-    certifier.read(|reader| {
+    lender.certifier().read(|reader| {
         assert_eq!(reader.head(&reference("lemma")), Ok(reference("lemma")));
         assert_eq!(reader.head(&reference("two")), Ok(nat_lit(2)));
     });
@@ -160,7 +159,7 @@ fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u6
         [],
     );
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         &unit,
         DEFAULT_BUDGET,
         None,
@@ -170,11 +169,18 @@ fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u6
     );
     let accepted = accepted(rechecked);
 
-    erase_unit(&mut certifier, Erasures::nothing(), &accepted, None, SYNTAX)
+    let erasing = lender.certifier().read(|reader| {
+        erase_through(
+            (reader, &lender),
+            accepted.as_declarations(),
+            accepted.certification(),
+        )
         .expect("the unit erases");
-    // The last item is erased on a budget restored for it.
-    let erasing = certifier.read(|reader| reader.consumed().units());
-    let reducing = certifier.read(|reader| {
+
+        // The last item is erased on a budget restored for it.
+        reader.consumed().units()
+    });
+    let reducing = lender.certifier().read(|reader| {
         reader.restore_budget();
         crate::reduced(reader, bound).expect("the bound reduces");
         reader.consumed().units()

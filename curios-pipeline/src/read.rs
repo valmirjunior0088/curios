@@ -7,7 +7,7 @@ use {
         CompileError, DumpScope, Erases, Judging, Made, Placing, Progress, Stage,
         certifier_refusal, erasure_reported, globals, judged,
     },
-    curios_cert::{Alongside, Certifier, Rechecked, Refusal, certify_declarations},
+    curios_cert::{Alongside, Lender, Rechecked, Refusal, certify_declarations},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span},
     curios_core::{
         Anchor, Anchored, Build, Declarations, Entrypoint, Global, Intrinsic, Program, Term,
@@ -216,7 +216,7 @@ pub fn compile_read(
     read: &Read,
 ) -> Result<Unit, Unmade> {
     let globals = globals(predecessors);
-    let (rechecked, certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         &read.declarations,
         judging.budget,
         judging.hearing(syntax),
@@ -225,15 +225,15 @@ pub fn compile_read(
         Alongside::default(),
     );
 
-    read.made(rechecked, certifier, predecessors, mounts, syntax)
+    read.made(rechecked, &lender, predecessors, mounts, syntax)
 }
 
 impl Read {
-    /// The unit this reading makes of the certifier's verdict on its module, `rechecked`, by the walk `certifier` that reached it: unmade where the walk refused any of it, and otherwise the module the certifier stated, erased through that walk over `predecessors`, claiming `mounts`.
+    /// The unit this reading makes of the certifier's verdict on its module, `rechecked`, the walk that reached it leaving `lender`: unmade where the walk refused any of it, and otherwise the module the certifier stated, erased through that environment over `predecessors`, claiming `mounts`.
     pub(crate) fn made(
         &self,
         rechecked: Rechecked<Declarations>,
-        mut certifier: Certifier<'_>,
+        lender: &Lender<'_>,
         predecessors: Predecessors<'_>,
         mounts: Vec<Mount>,
         syntax: &SyntaxRegistry,
@@ -255,7 +255,7 @@ impl Read {
         let erased = predecessors.erased();
         let fixed = predecessors.fixed();
         let scope = Erasures::of(&cores, &scope_places, &certifications, &erased).fixed(&fixed);
-        let anf = erase_unit(&mut certifier, scope, &core, None, *syntax)
+        let anf = erase_unit(lender, scope, &core, None, *syntax)
             .map_err(|error| Unmade::Erased(Box::new(error)))?;
 
         Ok(Unit::read(mounts, core, anf, self.anchors.clone()))

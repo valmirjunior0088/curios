@@ -22,9 +22,11 @@ pub use by_value::{
 mod convert;
 pub use convert::{proof_parts, stated_payload, unread_payload};
 
+mod environment;
+pub use environment::*;
+
 mod globals;
-use globals::*;
-pub use globals::{Globals, Held, Unvisited, held};
+pub use globals::{Globals, Held, held};
 
 mod infer;
 use infer::*;
@@ -38,9 +40,6 @@ pub use module::*;
 
 mod calls;
 use calls::*;
-
-mod reads;
-use reads::*;
 
 mod reader;
 pub use reader::*;
@@ -57,6 +56,10 @@ use spend::*;
 mod stating;
 pub use stating::*;
 
+mod top_level;
+pub use top_level::Declared;
+use top_level::*;
+
 mod whnf;
 pub use whnf::*;
 
@@ -64,14 +67,13 @@ pub use whnf::*;
 mod test_support;
 
 use {
-    crate::{Beside, Filed},
     curios_analysis::{DeclaredPart, Driver, Judge, MemberLabel, entails, retyped},
     curios_common::{Plicity, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
-        GroundSort, Hearing, InductDecl, Level, LevelHead, Member, MemberDefinition, Names,
-        Notation, Polarity, Quality, Reads, Recursion, ReduceError, Reducer, StructDecl, Telescope,
-        Term, Totality, UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
+        GroundSort, Hearing, InductDecl, Item, Level, LevelHead, Member, MemberDefinition, Names,
+        Notation, Polarity, Quality, Recursion, ReduceError, Reducer, StructDecl, Telescope, Term,
+        Totality, UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
         instantiate_qualities,
     },
     curios_tracing::Outcome,
@@ -697,10 +699,10 @@ impl Judge for Certifier<'_> {
 ///
 /// Deliberately small, and deliberately *composed*. The elaborator's `Context` carries fifteen-odd stores — caches, parked goals, refinement layers, a metavariable heap — and each is a place where an answer can come from something other than the term in hand. Here each independent job is a component that states its own invariants, and what remains is the composition and the couplings that genuinely cross it.
 ///
-/// One coupling that would cross it does not arise. A definition rewritten under its name would make every remembered reduct stale, which is a fact about the environment *and* `Memos`; the environment refuses the write, so neither component has to know the other exists.
+/// One coupling that would cross it does not arise. A definition rewritten under its name would make every remembered reduct stale, which is a fact about `TopLevel` *and* `Memos`; `TopLevel` refuses the write, so neither component has to know the other exists.
 ///
 /// Growing this struct is how independence gets lost. A new *component* should have to argue for itself.
-pub struct Certifier<'s> {
+pub struct Certifier<'e> {
     /// What the walk in progress has opened.
     scope: Scope,
     /// What a judgment may consume, and what it has.
@@ -709,12 +711,10 @@ pub struct Certifier<'s> {
     memos: Box<dyn Memo>,
     /// The recursive calls this walk typed — an output, not an input.
     calls: Calls,
-    /// What the item being judged has read of other items — an output, not an input.
-    reads: ReadRecorder,
-    /// How many refused arms this walk has withdrawn, never taken back: an output, not an input. A judgment that withdrew one is told by the count before it, and what the walk files of an item is that alone.
-    withdrawn_arms: usize,
-    /// Top-level definitions and the nominal registry: what this walk wrote, over the units it was seeded with, each read where it stands.
-    globals: Environment<'s>,
+    /// Whether a refused arm was withdrawn, never taken back: an output, not an input.
+    withdrew: bool,
+    /// Top-level definitions and the nominal registry: what the item in hand wrote, over the environment it is judged in.
+    top_level: TopLevel<'e>,
     /// The constraint set of the item being checked — its own declared hypotheses, assumed while its parameters are held abstract. A generic definition is valid exactly when it checks *under* its constraints, so the level judgments below consult these; discarding them would refuse a correct polymorphic definition.
     ///
     /// The one field with no component of its own: it is a single vector replaced wholesale at each declaration boundary, and wrapping it would state nothing the type does not.
@@ -729,12 +729,11 @@ pub struct Certifier<'s> {
     hearing: Option<Rc<Hearing>>,
 }
 
-/// [`Certifier::names_a_loop`], over the two components it reads: a judgment that concludes by a verdict reads it, so each name asked about is read ([`Certifier::read_verdict`]).
-fn names_a_loop(globals: &Environment, reads: &ReadRecorder, term: &Term) -> bool {
-    term.mentions().declarations().any(|name| {
-        reads.signature(name);
-        !globals.totality(name).is_some_and(Totality::is_total)
-    })
+/// [`Certifier::names_a_loop`], over the component it reads.
+fn names_a_loop(top_level: &TopLevel, term: &Term) -> bool {
+    term.mentions()
+        .declarations()
+        .any(|name| !top_level.totality(name).is_some_and(Totality::is_total))
 }
 
 /// What a judgment the certifier decided concludes, in the words a hearing writes it in.
@@ -761,17 +760,16 @@ struct Bracket {
     calls: CallsMark,
 }
 
-impl<'s> Certifier<'s> {
-    /// A certifier that may spend `budget` reduction steps per judgment. It is handed no name of the library's: what it judges by is Core's own, and what the module in hand and the units in scope declare.
-    pub fn new(budget: u64) -> Self {
+impl<'e> Certifier<'e> {
+    /// A certifier of terms over `lent`, that may spend `budget` reduction steps per judgment. It is handed no name of the library's: what it judges by is Core's own, and what the item in hand and `lent` declare.
+    pub fn over(budget: u64, lent: &'e dyn Environment) -> Self {
         Self {
             scope: Scope::default(),
             spend: Spend::new(budget),
             memos: Box::new(Memos::new()),
             calls: Calls::default(),
-            reads: ReadRecorder::default(),
-            withdrawn_arms: 0,
-            globals: Environment::default(),
+            withdrew: false,
+            top_level: TopLevel::over(lent),
             assumed: Vec::new(),
             universe_parameters: 0,
             machine: &Accelerable,
@@ -783,38 +781,6 @@ impl<'s> Certifier<'s> {
     /// Hand this walk `hearing`, open while it judges an item declaring the declaration asked, which its reduction answers ([`Reducer::hearing`]).
     pub(crate) fn hear(&mut self, hearing: Option<Rc<Hearing>>) {
         self.hearing = hearing;
-    }
-
-    /// Start this certifier's environment from `globals` — the scope an earlier walk established — rather than from nothing.
-    ///
-    /// Set wholesale, where [`Certifier::define`] writes one name and refuses a held one: a certifier is seeded before it has judged anything, so what it starts from is what every judgment of its walk reads. Nothing is brought in: a name of the scope is read where its unit holds it.
-    pub(crate) fn seed(&mut self, globals: &'s Globals<'s>) {
-        self.globals.seed(globals);
-    }
-
-    /// Read the declarations this walk adopts ([`Certifier::adopt`]), and those of `unvisited` once it has passed them ([`Certifier::at`]), where `baseline` holds them.
-    pub(crate) fn over(&mut self, baseline: Filed<'s>, unvisited: Unvisited<'s>) {
-        self.globals.over(baseline, unvisited);
-    }
-
-    /// Stand at `place` in the module being judged over a baseline: every declaration the walk does not visit stored before it is read from here on.
-    pub(crate) fn at(&mut self, place: usize) {
-        self.globals.at(place);
-    }
-
-    /// Whether `name` is a declaration of the module the walk does not visit, over a baseline, and has passed: one the baseline answers for, as it would for one the walk adopted.
-    pub(crate) fn passed(&self, name: &Global) -> bool {
-        self.globals.passed(name)
-    }
-
-    /// Whether `name` is a declaration of the module the walk does not visit, over a baseline, passed or not: the baseline's, whatever the walk concludes of what it does visit.
-    pub(crate) fn unvisited(&self, name: &Global) -> bool {
-        self.globals.unvisited(name)
-    }
-
-    /// Take the definition `name` as the baseline this walk is over holds it, unjudged, as [`Certifier::define`] records one. Refused as [`Error::Redeclared`] where a definition already stands under `name`, and where the baseline holds none.
-    pub(crate) fn adopt(&mut self, name: &Global) -> Result<(), Error> {
-        self.globals.adopt(name)
     }
 
     /// The remembered type of `term`, with nothing spent and nothing minted.
@@ -906,15 +872,14 @@ impl<'s> Certifier<'s> {
                 })
     }
 
-    /// The family `name`'s variance in its `index`th universe parameter, by the vector this walk or the walk over its unit filed for it: a read of the family's signature, as a read of its registry entry is. The vector the entry carries is elaboration's and is read by no comparison.
+    /// The family `name`'s variance in its `index`th universe parameter, by the vector the certifier filed for it. The vector the entry carries is elaboration's and is read by no comparison.
     fn variance(&self, name: &Global, index: usize) -> Variance {
-        self.reads.signature(name);
-        self.globals.variance(name, index)
+        self.top_level.variance(name, index)
     }
 
     /// File the variance vector the walk computed, or adopted, for the registry entry under `name`: what every later comparison of two of the family's instances reads.
     pub(crate) fn file_variances(&mut self, name: &Global, vector: Vec<Variance>) {
-        self.globals.file_variances(name, vector);
+        self.top_level.file_variances(name, vector);
     }
 
     /// Verify a stated instance satisfies its scheme's constraint set: each declared `lower ≤ upper`, instantiated at this occurrence's levels, must hold under the assumed constraints of the item being checked.
@@ -987,7 +952,7 @@ impl<'s> Certifier<'s> {
         value: &Term,
         universes: &UniverseContext,
     ) -> Result<(), Error> {
-        self.globals
+        self.top_level
             .insert(name, type_, Some(value), None, universes)
     }
 
@@ -1000,18 +965,18 @@ impl<'s> Certifier<'s> {
         value_sort: Option<&curios_core::Sort>,
         universes: &UniverseContext,
     ) -> Result<(), Error> {
-        self.globals
+        self.top_level
             .insert(name, type_, Some(value), value_sort, universes)
     }
 
-    /// [`Environment::open_recursion`](super::certifier::Environment::open_recursion).
+    /// [`TopLevel::open_recursion`].
     pub(crate) fn open_recursion(&mut self, recursion: &Recursion, universes: &UniverseContext) {
-        self.globals.open_recursion(recursion, universes);
+        self.top_level.open_recursion(recursion, universes);
     }
 
-    /// [`Environment::close_recursion`](super::certifier::Environment::close_recursion).
+    /// [`TopLevel::close_recursion`].
     pub(crate) fn close_recursion(&mut self) {
-        self.globals.close_recursion();
+        self.top_level.close_recursion();
     }
 
     /// Bring `member` into scope under the name its recursion gives it.
@@ -1020,7 +985,7 @@ impl<'s> Certifier<'s> {
         member: MemberDefinition,
         universes: &UniverseContext,
     ) -> Result<(), Error> {
-        self.globals.insert_member(member, universes)
+        self.top_level.insert_member(member, universes)
     }
 
     /// Record a top-level name with a type and no body: an assumption that never unfolds, so a permanent neutral. A walk records a definition marked a proof so ([`curios_core::Definition::proof`]), once its body is checked, and a `foreign`, which has none; every other item is defined with its body, so the other callers are the fixtures that need an opaque head. Refused where a definition already stands under `name`, as [`Certifier::define`] is.
@@ -1030,76 +995,52 @@ impl<'s> Certifier<'s> {
         type_: &Term,
         universes: &UniverseContext,
     ) -> Result<(), Error> {
-        self.globals.insert(name, type_, None, None, universes)
+        self.top_level.insert(name, type_, None, None, universes)
     }
 
     /// Register an `induct` declaration's registry entry, refused where one already stands under `name`.
     pub fn declare_induct(&mut self, name: &Global, declaration: &InductDecl) -> Result<(), Error> {
-        self.globals.declare_induct(name, declaration)
+        self.top_level.declare_induct(name, declaration)
     }
 
     /// Hold `declaration` in place of the module's own `induct` entry under `name`, which the walk registered with no payload stating a proof: the declaration that declares it was judged, and states its own.
     pub(crate) fn restate_induct(&mut self, name: &Global, declaration: &InductDecl) {
-        self.globals.restate_induct(name, declaration);
+        self.top_level.restate_induct(name, declaration);
     }
 
     /// Register a `struct` declaration's registry entry, refused where one already stands under `name`.
     pub fn declare_struct(&mut self, name: &Global, declaration: &StructDecl) -> Result<(), Error> {
-        self.globals.declare_struct(name, declaration)
+        self.top_level.declare_struct(name, declaration)
     }
 
     /// File the polarity vector the walk computed, or adopted, for the registry entry under `name`: what every later judgment that composes through the family reads.
     pub(crate) fn file_polarities(&mut self, name: &Global, vector: Vec<Polarity>) {
-        self.globals.file_polarities(name, vector);
+        self.top_level.file_polarities(name, vector);
     }
 
     /// File how the definition `name`, which the walk judged or took, applies its parameters: what every later judgment that hands it a callback reads.
     pub(crate) fn file_applications(&mut self, name: &Global, applications: Applications) {
-        self.globals.file_applications(name, applications);
+        self.top_level.file_applications(name, applications);
     }
 
-    /// How the definition `name` applies its parameters, by what this walk or the walk over its unit filed: a read of its signature, as a read of its verdict is.
+    /// How the definition `name` applies its parameters, by what the certifier filed.
     pub(crate) fn applications(&self, name: &Global) -> Option<Applications> {
-        self.reads.signature(name);
-        self.globals.applications(name).cloned()
+        self.top_level.applications(name).cloned()
     }
 
     /// File `totality` as the verdict on `name`: what the walk concluded of it, or took on the word of an earlier walk's record.
     pub(crate) fn file_totality(&mut self, name: &Global, totality: Totality) {
-        self.globals.file_totality(name, totality);
+        self.top_level.file_totality(name, totality);
     }
 
-    /// The verdict on `name`, as far as the walk has come: its own, the baseline's record of a declaration it adopted or does not visit, or the record of the unit in scope that holds it. `None` where none of them answers for it. No read, as [`Certifier::beside`] is none: a judgment that concludes by a verdict reads it too ([`Certifier::read_verdict`]).
+    /// The verdict on `name`: `None` where nothing answers for it. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Certifier::outside`]), the one read of a name in an arm no reduction takes, which no rule types.
     pub(crate) fn verdict(&self, name: &Global) -> Option<Totality> {
-        self.globals.totality(name)
-    }
-
-    /// What a signature read of `name` reads beside its terms, `totality` being its verdict: what this walk, its baseline or the walk over its unit filed. No read, since a digest of what was read asks it and no judgment does.
-    pub(crate) fn beside(&self, name: &Global, totality: Totality) -> Beside<'_> {
-        (
-            totality,
-            self.globals.filed_polarities(name),
-            self.globals.filed_variances(name),
-            self.globals.applications(name),
-        )
-    }
-
-    /// The polarity and the variance vector filed for the registry entry `name`, for a record: no read, as [`Certifier::beside`] is none.
-    pub(crate) fn vectors(&self, name: &Global) -> Option<(Vec<Polarity>, Vec<Variance>)> {
-        let polarities = self.globals.filed_polarities(name)?;
-        let variances = self.globals.filed_variances(name)?;
-
-        Some((polarities.to_vec(), variances.to_vec()))
-    }
-
-    /// A read of the verdict on `name`: a read of its signature, whose digest holds the verdict. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Certifier::outside`]), the one read of a name in an arm no reduction takes, which no rule types.
-    pub(crate) fn read_verdict(&self, name: &Global) {
-        self.reads.signature(name);
+        self.top_level.totality(name)
     }
 
     /// Whether `term` names a loop: a definition not shown to end, one closed over such a one, or one with no verdict yet, as a member of the item being judged has none ([`Certifier::verdict`]). No certifier unfolds a recursion not shown to end, so a term that names one may stick with no local in it.
     pub(crate) fn names_a_loop(&self, term: &Term) -> bool {
-        names_a_loop(&self.globals, &self.reads, term)
+        names_a_loop(&self.top_level, term)
     }
 
     /// Whether `term` is the scope's, and no answer about it the declaration's: it names a local, or it names a loop while an equation in force speaks of one ([`WeakHeadHost::of_the_scope`](curios_analysis::WeakHeadHost::of_the_scope)).
@@ -1109,67 +1050,62 @@ impl<'s> Certifier<'s> {
         term.has_local_free() || self.scope.speaks_of_a_loop() && self.names_a_loop(term)
     }
 
-    /// How the family `name` uses its parameter at `index`, by the vector this walk or the walk over its unit filed for it: a read of the family's signature, as a read of its registry entry is.
+    /// How the family `name` uses its parameter at `index`, by the vector the certifier filed for it.
     pub(crate) fn polarity(&self, name: &Global, index: usize) -> Polarity {
-        self.reads.signature(name);
-        self.globals.polarity(name, index)
+        self.top_level.polarity(name, index)
     }
 
-    /// Record that this walk refused the strict positivity of the registry entry under `name`, which so files no vector.
+    /// Record that the strict positivity of the registry entry under `name` was refused, which so files no vector.
     pub(crate) fn refuse_positivity(&mut self, name: &Global) {
-        self.globals.refuse_positivity(name);
+        self.top_level.refuse_positivity(name);
     }
 
-    /// Whether this walk refused the strict positivity of the family `name`: a read of its signature, as [`Certifier::polarity`] is.
+    /// Whether the strict positivity of the family `name` was refused.
     pub(crate) fn positivity_refused(&self, name: &Global) -> bool {
-        self.reads.signature(name);
-        self.globals.positivity_refused(name)
+        self.top_level.positivity_refused(name)
     }
 
-    /// Whether a walk judged the family `name` and filed its polarity vector: a read of its signature, as [`Certifier::polarity`] is.
+    /// Whether the family `name` was judged and its polarity vector filed.
     pub(crate) fn judged(&self, name: &Global) -> bool {
-        self.reads.signature(name);
-        self.globals.judged(name)
+        self.top_level.judged(name)
     }
 
     pub(crate) fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {
-        self.reads.signature(name);
-        self.globals.induct_decl(name)
+        self.top_level.induct_decl(name)
     }
 
-    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, `None` where no entry states it: what the closed machine binds an arm's payloads by. Noted as no read: a mark says which payloads are bound as they are written, and changes what a reduction costs and no reduct. An entry missing leaves the match stuck, and none is once the walk accepts what holds the value: a declaration that builds a case is refused where the family does not stand before it (`entries_stand`).
+    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, `None` where no entry states it: what the closed machine binds an arm's payloads by. An entry missing leaves the match stuck, and none is once the walk accepts what holds the value: a declaration that builds a case is refused where the family does not stand before it (`entries_stand`).
     pub(crate) fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>> {
-        self.globals
+        self.top_level
             .induct_decl(family)
             .and_then(|declaration| declaration.payload_proofs(tag))
     }
 
     pub(crate) fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
-        self.reads.signature(name);
-        self.globals.struct_decl(name)
+        self.top_level.struct_decl(name)
     }
 
-    /// Count an arm whose refusal was withdrawn, which nothing typed.
+    /// Record that an arm's refusal was withdrawn, which nothing typed.
     pub(crate) fn withdrew_an_arm(&mut self) {
-        self.withdrawn_arms += 1;
+        self.withdrew = true;
     }
 
-    /// How many refused arms this walk has withdrawn.
-    pub(crate) fn withdrawn_arms(&self) -> usize {
-        self.withdrawn_arms
+    /// Whether a refused arm was withdrawn, of a term judged or of any reading beside it.
+    pub(crate) fn withdrew(&self) -> bool {
+        self.withdrew
     }
 
-    /// What the item being judged has read of other items since the last take, leaving nothing behind for the next.
-    pub(crate) fn take_reads(&mut self) -> Reads {
-        self.reads.take()
-    }
-
-    /// Judge the item declaring `own` from here on, none for what is no item: what is read is noted for it, leaving out what it reads of itself ([`ReadRecorder::judging`]), and the hearing is open where it declares the declaration asked ([`Hearing::open`]).
+    /// Judge the item declaring `own` from here on, none for what is no item: the environment is asked nothing of its names, and the hearing is open where it declares the declaration asked ([`Hearing::open`]).
     pub(crate) fn judging(&mut self, own: Vec<Global>) {
         if let Some(hearing) = &self.hearing {
             hearing.open(&own);
         }
-        self.reads.judging(own);
+        self.top_level.judging(own);
+    }
+
+    /// Each name `item`, which was judged here, declares, as its judgment left it ([`TopLevel::declared`]).
+    pub(crate) fn declared(self, item: &Item) -> HashMap<Global, Declared> {
+        self.top_level.declared(item)
     }
 
     /// Open a binder: bring `name : type_` into scope for the walk in progress.
@@ -1349,12 +1285,9 @@ impl<'s> Certifier<'s> {
     pub(crate) fn restate_refinements(&mut self, solutions: &[(Free, Term)]) -> Vec<(Term, Term)> {
         let moved = !solutions.is_empty() && self.scope.has_refinements();
         let Self {
-            scope,
-            globals,
-            reads,
-            ..
+            scope, top_level, ..
         } = self;
-        let restated = scope.restate(solutions, &|term: &Term| names_a_loop(globals, reads, term));
+        let restated = scope.restate(solutions, &|term: &Term| names_a_loop(top_level, term));
         if moved {
             self.memos.begin_equations();
         }
@@ -1396,8 +1329,7 @@ impl<'s> Certifier<'s> {
 
     /// The universe scheme the declaration `name` was generalized under, for a reference that states its instance.
     pub(crate) fn scheme_of(&self, name: &Global) -> Option<(&Term, &UniverseContext)> {
-        self.reads.signature(name);
-        self.globals.scheme_of(name)
+        self.top_level.scheme_of(name)
     }
 
     /// Charge `cost` against this judgment's budget, failing when it cannot be afforded.
@@ -1420,37 +1352,33 @@ impl<'s> Certifier<'s> {
         self.spend.fresh(hint)
     }
 
-    /// The value the declaration `name` was defined at, under its own universe parameters, noted as read: what a definition is to an analysis of its scheme, which asks what the body names and reads no level of it.
+    /// The value the declaration `name` was defined at, under its own universe parameters: what a definition is to an analysis of its scheme, which asks what the body names and reads no level of it.
     pub(crate) fn body(&self, name: &Global) -> Option<&Term> {
-        self.reads.body(name);
-        self.globals.body(name)
+        self.top_level.body(name)
     }
 
     /// What the declaration `name` unfolds to at the stated universe instance `universes`, only where the instance states its scheme whole ([`UniverseContext::stated_by`]).
     pub(crate) fn value_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
-        self.reads.body(name);
-        self.globals.value_at(name, universes)
+        self.top_level.value_at(name, universes)
     }
 
-    /// The member of a recursion `name` is at the stated universe instance `universes` ([`Environment::member_at`]).
+    /// The member of a recursion `name` is at the stated universe instance `universes` ([`TopLevel::member_at`]).
     pub(crate) fn member_at(&self, name: &Global, universes: &Universes) -> Option<Member> {
-        self.reads.body(name);
-        self.globals.member_at(name, universes)
+        self.top_level.member_at(name, universes)
     }
 
-    /// The sort the declaration `name`'s value inhabits at a stated universe instance, under its own parameters, where it states one ([`curios_core::Definition::value_sort`]): a read of its body, of which the sort is a fact.
+    /// The sort the declaration `name`'s value inhabits at a stated universe instance, under its own parameters, where it states one ([`curios_core::Definition::value_sort`]).
     pub(crate) fn value_sort_at(
         &self,
         name: &Global,
         universes: &Universes,
     ) -> Option<&curios_core::Sort> {
-        self.reads.body(name);
-        self.globals.value_sort_at(name, universes)
+        self.top_level.value_sort_at(name, universes)
     }
 
-    /// Begin a new declaration: the full budget back, the identities started over, and the term-keyed memos discarded with what was remembered beside them.
+    /// Begin a new declaration: the full budget back, the identities started over, the term-keyed memos discarded with what was remembered beside them, and the environment asked again of every name.
     ///
-    /// The three go together and none is optional. A restored budget is what keeps one declaration's verdict off what the declarations before it spent; identities started over are what keep it off how many binders they opened; and discarding the tables a hit is *free* on is what keeps it off what they warmed. A binder still open keeps its identity, so the counter starts over past each.
+    /// The first three go together and none is optional. A restored budget is what keeps one declaration's verdict off what the declarations before it spent; identities started over are what keep it off how many binders they opened; and discarding the tables a hit is *free* on is what keeps it off what they warmed. A binder still open keeps its identity, so the counter starts over past each.
     ///
     /// **Identities repeat from one declaration to the next, so nothing keyed by a term that names one may answer across the boundary.** The memos are discarded here.
     pub fn restore_budget(&mut self) {
@@ -1459,6 +1387,7 @@ impl<'s> Certifier<'s> {
             self.spend.reserve(name.index());
         }
         self.memos.begin_declaration();
+        self.top_level.begin_judgment();
     }
 
     /// Run `question` on a whole budget and put back what the judgment in progress had left, whatever it answers: for a question put beside that judgment, which neither spends what it has nor is cut short by what it spent.

@@ -17,6 +17,10 @@ mod baseline;
 use baseline::*;
 pub use baseline::{Filed, complete, part_digest};
 
+mod lender;
+pub use lender::Lender;
+use lender::Unvisited;
+
 mod recheck;
 pub use recheck::{
     Accepted, Alongside, CERTIFY_DECLARATION, CertifiedBaseline, Rechecked, Records, Refusal,
@@ -26,8 +30,8 @@ pub use recheck::{
 mod certifier;
 use certifier::*;
 pub use certifier::{
-    Arm, ByValue, Certifier, Counted, Error, Globals, Reader, WHNF_REFINED_REDUCT, WHNF_SCAN,
-    carries_information, check, convert, infer,
+    Arm, Body, ByValue, Certifier, Counted, Environment, Error, Globals, Reader, Signature,
+    WHNF_REFINED_REDUCT, WHNF_SCAN, carries_information, check, convert, infer,
 };
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_cert::test_support` says at its use site that the caller reached for scaffolding rather than product API.

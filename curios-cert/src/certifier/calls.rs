@@ -674,7 +674,7 @@ impl Certifier<'_> {
         };
         // Asked first and of the record alone, since grading what a call hands reads each argument whole, and most calls are of a definition that summarizes nothing.
         let summarized = self
-            .globals
+            .top_level
             .applications(callee)
             .is_some_and(|applications| !applications.states_nothing());
         if !summarized {

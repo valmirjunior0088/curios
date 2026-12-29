@@ -11,7 +11,7 @@
 //! **What a declaration's own terms decide is decided of its terms.** Its universe contexts, the levels and binders it mentions and what it spells of elaboration's own syntax are held to their rules by the walk that first met those terms, so a declaration whose terms are the baseline's is passed over by every such check whether or not its verdict is adopted.
 
 use {
-    super::{Globals, Held, held},
+    super::{Body, Globals, Held, Lender, Signature, held},
     curios_common::{Digest, digest, part_bytes},
     curios_core::{
         Applications, Certification, Concluded, Declarations, Global, InductDecl, InductParts,
@@ -41,8 +41,48 @@ impl<'a> Filed<'a> {
     }
 
     /// What this unit holds `name` at, read by its record's verdict: with nothing to unfold to where that is `Unfounded`.
-    pub(crate) fn held(&self, name: &Global) -> Option<Held<'a>> {
+    fn held(&self, name: &Global) -> Option<Held<'a>> {
         held(self.declarations, self.places, name).map(|held| held.by(self.totality(name)))
+    }
+
+    /// The signature of `name`, as this unit holds it and its record concludes of it.
+    pub(crate) fn signature(&self, name: &Global) -> Option<Signature<'a>> {
+        let Held {
+            type_,
+            value_sort,
+            universes,
+            ..
+        } = self.held(name)?;
+
+        Some(Signature {
+            type_,
+            universes,
+            value_sort,
+            family: self.declarations.induct_decl(self.places, name),
+            record: self.declarations.struct_decl(self.places, name),
+            totality: self.totality(name),
+            polarities: self.polarities(name),
+            variances: self.variances(name),
+            applications: self.applications(name),
+        })
+    }
+
+    /// What `name` unfolds to, as this unit holds it.
+    pub(crate) fn body(&self, name: &Global) -> Option<Body<'a>> {
+        let Held {
+            value,
+            value_sort,
+            recursion,
+            universes,
+            ..
+        } = self.held(name)?;
+
+        Some(Body {
+            value,
+            value_sort,
+            recursion,
+            universes,
+        })
     }
 
     /// The polarity vector of the family or record this unit holds under `name`: `None` where it holds none there.
@@ -62,16 +102,6 @@ impl<'a> Filed<'a> {
         self.certification.applications(name)
     }
 
-    /// What a signature read of `name`, a definition this unit holds, reads beside its terms.
-    pub fn beside(&self, name: &Global) -> Beside<'a> {
-        (
-            self.totality(name),
-            self.polarities(name),
-            self.variances(name),
-            self.applications(name),
-        )
-    }
-
     /// Whether this unit holds a family or a record under `name`, whose vectors its record files.
     fn vectored(&self, name: &Global) -> bool {
         self.declarations
@@ -80,9 +110,9 @@ impl<'a> Filed<'a> {
     }
 }
 
-/// The digest of what a read reads of `name`, a declaration a unit in `globals` holds: of its body, what it unfolds to and the recursion it is a member of, whole, where `body`, and otherwise of its signature, which is its type, its universe context, the registry entry it carries but for what elaboration alone states of one, the variance vector it carries aside, which no judgment of another unit reads, and the certifier's verdict on it, its totality and its entry's polarity vector. `Ok(None)` where no unit holds the name.
+/// The digest of what a read reads of `name`, a declaration a unit in `globals` holds: of its body where `body` ([`body_digest`]), and otherwise of its signature ([`signature_digest`]). `Ok(None)` where no unit holds the name.
 ///
-/// **The certifier's own, of what [`Stood`] says of a declaration of the walk's unit.** A walk records it of each part it read of another unit, and a walk over that walk's unit as a baseline digests the part again where the unit it reads is not the one that was read: the terms are the ones in its scope and the function is this one, so a verdict adopted across units rests on nothing another component computed. Each term is consed alone (`Sharing`), so it is digested under no position and under its binders' names: two parts that digest alike are one to every judgment, and two that differ in a name alone are judged again, which costs a judgment and admits nothing.
+/// **The certifier's own, of what [`Stood`] says of a declaration of the walk's unit.** A walk records it of each part it read of another unit, and a walk over that walk's unit as a baseline digests the part again where the unit it reads is not the one that was read: the terms are the ones in its scope and the function is this one, so a verdict adopted across units rests on nothing another component computed.
 pub fn read_digest(
     globals: &Globals<'_>,
     name: &Global,
@@ -94,145 +124,110 @@ pub fn read_digest(
     }
 }
 
-/// [`read_digest`] of `name` as `declarations` holds it where `places` says, under the verdict `totality` and the vectors `polarities` and `variances`: what a walk reads of a declaration of its own unit, as it settled it or as the baseline holds it. `Ok(None)` where the module holds no such name.
-pub fn held_digest(
-    declarations: &Declarations,
-    places: &Places,
-    name: &Global,
-    (totality, polarities, variances, applications): Beside<'_>,
-    body: bool,
-) -> Result<Option<String>, String> {
-    let Some(held) = held(declarations, places, name) else {
-        return Ok(None);
-    };
-    let held = held.by(totality);
-    let read = Readable {
-        held,
-        family: declarations.induct_decl(places, name),
-        record: declarations.struct_decl(places, name),
-        totality,
-        polarities,
-        variances,
-        applications,
-    };
-
-    read.digest(body).map(Some)
-}
-
-/// What a signature read of a definition reads beside its terms: the certifier's verdict on it, the vectors of the entry it is the former of, and how it applies its parameters.
-pub type Beside<'a> = (
-    Totality,
-    Option<&'a [Polarity]>,
-    Option<&'a [Variance]>,
-    Option<&'a Applications>,
-);
-
-/// The certifier's digest of what a read reads of `name`, a declaration `unit` holds, under the verdict and vectors its record files for it: of its body where `body`, and otherwise of its signature, as a walk digests a part it read of a unit in scope (`read_digest`). It is what a stage that reads declarations through the certifier records of a read and asks the read again by, so what it compares is the certifier's own digest. `Ok(None)` where the unit holds no such name.
+/// The certifier's digest of what a read reads of `name`, a declaration `unit` holds, as its record concludes of it: of its body where `body`, and otherwise of its signature, as a walk digests a part it read of a unit in scope (`read_digest`). It is what a stage that reads declarations through the certifier records of a read and asks the read again by, so what it compares is the certifier's own digest. `Ok(None)` where the unit holds no such name.
 pub fn part_digest(unit: Filed<'_>, name: &Global, body: bool) -> Result<Option<String>, String> {
     if unit.places.place(name).is_none() {
         return Ok(None);
     }
 
-    held_digest(
-        unit.declarations,
-        unit.places,
-        name,
-        unit.beside(name),
-        body,
-    )
+    answer_digest(unit.signature(name), unit.body(name), body)
 }
 
-/// What a read reads of a declaration: its terms, the registry entry it is the former of, and the certifier's verdict on it.
-struct Readable<'a> {
-    held: Held<'a>,
-    family: Option<&'a InductDecl>,
-    record: Option<&'a StructDecl>,
-    totality: Totality,
-    polarities: Option<&'a [Polarity]>,
-    variances: Option<&'a [Variance]>,
-    applications: Option<&'a Applications>,
+/// The digest of what a walk settled of `name`, or stands on: what `lender` lends of it, its body where `body` and its signature otherwise. `Ok(None)` where it lends nothing of the name.
+pub fn lent_digest(
+    lender: &Lender<'_>,
+    name: &Global,
+    body: bool,
+) -> Result<Option<String>, String> {
+    answer_digest(lender.held_signature(name), lender.held_body(name), body)
 }
 
-impl Readable<'_> {
-    /// The digest of what a read reads of the declaration: what it unfolds to, where `body`, and otherwise its signature. See [`read_digest`].
-    ///
-    /// **A member's body is its whole recursion.** Whoever is handed a member is handed the recursion it is one of ([`curios_core::Member::recursion`]) under the one name it asked by: two recursions are compared member for member, and a climb of one reads every body. So a read of any member digests the names of them all, which decide the call a stuck form is kept as, and every part each one holds.
-    fn digest(&self, body: bool) -> Result<String, String> {
-        let sharing = Sharing::new();
-        let Held {
-            type_,
-            value,
-            value_sort,
-            recursion,
-            universes,
-        } = self.held;
-        if body {
-            let recursion = recursion.map(|(recursion, index)| {
-                let members = recursion
-                    .members()
-                    .map(|(name, member)| {
-                        let scopes = member
-                            .scopes()
-                            .map(|scope| (scope.arity() as u64, sharing.share(scope.body())))
-                            .collect::<Vec<_>>();
+fn answer_digest(
+    signature: Option<Signature<'_>>,
+    unfolds: Option<Body<'_>>,
+    body: bool,
+) -> Result<Option<String>, String> {
+    match body {
+        true => unfolds.map(body_digest).transpose(),
+        false => signature.map(signature_digest).transpose(),
+    }
+}
 
-                        (*name, scopes)
-                    })
+/// The digest of what a read of a declaration's body is answered with: what it unfolds to and the recursion it is a member of, whole.
+///
+/// **A member's body is its whole recursion.** Whoever is handed a member is handed the recursion it is one of ([`curios_core::Member::recursion`]) under the one name it asked by: two recursions are compared member for member, and a climb of one reads every body. So a read of any member digests the names of them all, which decide the call a stuck form is kept as, and every part each one holds.
+///
+/// Each term is consed alone (`Sharing`), so it is digested under no position and under its binders' names: two parts that digest alike are one to every judgment, and two that differ in a name alone are judged again, which costs a judgment and admits nothing.
+fn body_digest(body: Body<'_>) -> Result<String, String> {
+    let sharing = Sharing::new();
+    let recursion = body.recursion.map(|(recursion, index)| {
+        let members = recursion
+            .members()
+            .map(|(name, member)| {
+                let scopes = member
+                    .scopes()
+                    .map(|scope| (scope.arity() as u64, sharing.share(scope.body())))
                     .collect::<Vec<_>>();
 
-                (index as u64, members)
-            });
-            // The sort a definition states for its value goes with what it unfolds to, since `Certifier::value_sort` records a body read where `sort_of` asks a publication.
-            let unfolds = (
-                value.map(|value| sharing.share(value)),
-                value_sort.cloned(),
-                recursion,
-            );
+                (*name, scopes)
+            })
+            .collect::<Vec<_>>();
 
-            return curios_archive::to_bytes(&unfolds).map(|bytes| digest(&bytes));
-        }
+        (index as u64, members)
+    });
+    // The sort a definition states for its value goes with what it unfolds to, since a read of it is noted as one of the body.
+    let unfolds = (
+        body.value.map(|value| sharing.share(value)),
+        body.value_sort.cloned(),
+        recursion,
+    );
 
-        // An entry as the certifier reads one: what elaboration alone records is left out.
-        let family = self.family.map(|declaration| {
-            let shared = declaration.shared(&sharing);
-            let InductParts {
-                universe_context,
-                arity,
-                constructors,
-                result_sort,
-                rep_public: _,
-                polarities: _,
-                variances: _,
-            } = shared.parts();
-            InductDecl::new(
-                universe_context.clone(),
-                arity.clone(),
-                constructors.clone(),
-                result_sort.clone(),
-                false,
-            )
-        });
-        let record = self.record.map(|declaration| StructDecl {
-            rep_public: false,
-            polarities: Vec::new(),
-            variances: Vec::new(),
-            ..declaration.shared(&sharing)
-        });
-        let part = (
-            sharing.share(type_),
-            // Held by both parts: the publication is read by `sort_of` with nothing run, and a reader's own value sort is stated through it, so a verdict may rest on it whichever read the asking walk recorded, and covering it twice refuses an adoption that would have stood rather than standing on one that would not.
-            value_sort.cloned(),
-            universes.clone(),
-            family,
-            record,
-            self.totality,
-            self.polarities.map(<[Polarity]>::to_vec),
-            self.variances.map(<[Variance]>::to_vec),
-            self.applications.cloned(),
-        );
+    curios_archive::to_bytes(&unfolds).map(|bytes| digest(&bytes))
+}
 
-        curios_archive::to_bytes(&part).map(|bytes| digest(&bytes))
-    }
+/// The digest of what a read of a declaration's signature is answered with: its type, its universe context, the registry entry it carries but for what elaboration alone states of one, the variance vector it carries aside, which no judgment reads, and the certifier's verdict on it, its totality and its entry's vectors. Its terms are digested as [`body_digest`]'s are.
+fn signature_digest(signature: Signature<'_>) -> Result<String, String> {
+    let sharing = Sharing::new();
+    // An entry as the certifier reads one: what elaboration alone records is left out.
+    let family = signature.family.map(|declaration| {
+        let shared = declaration.shared(&sharing);
+        let InductParts {
+            universe_context,
+            arity,
+            constructors,
+            result_sort,
+            rep_public: _,
+            polarities: _,
+            variances: _,
+        } = shared.parts();
+        InductDecl::new(
+            universe_context.clone(),
+            arity.clone(),
+            constructors.clone(),
+            result_sort.clone(),
+            false,
+        )
+    });
+    let record = signature.record.map(|declaration| StructDecl {
+        rep_public: false,
+        polarities: Vec::new(),
+        variances: Vec::new(),
+        ..declaration.shared(&sharing)
+    });
+    let part = (
+        sharing.share(signature.type_),
+        // Held by both parts: the publication is read by `sort_of` with nothing run, and a reader's own value sort is stated through it, so a verdict may rest on it whichever read the asking walk recorded, and covering it twice refuses an adoption that would have stood rather than standing on one that would not.
+        signature.value_sort.cloned(),
+        signature.universes.clone(),
+        family,
+        record,
+        signature.totality,
+        signature.polarities.map(<[Polarity]>::to_vec),
+        signature.variances.map(<[Variance]>::to_vec),
+        signature.applications.cloned(),
+    );
+
+    curios_archive::to_bytes(&part).map(|bytes| digest(&bytes))
 }
 
 /// Complete what judging each definition of `unit` read, held where its places say and concluded as its certification records, where no filing has ([`curios_core::ReadRecord::complete`]): with the identity of the item judged, the certifier's own digest of each part read — of a declaration of the unit, over the unit as it stands, and of another unit's, the digest the walk recorded of it, none of a fixed unit's — and the verdict. What a cabinet's filing asks of the certifier before the unit is filed, so a later walk at its address finds the verdict by the item it judged, and nothing outside the certifier computes any part of what that walk compares.
@@ -357,44 +352,23 @@ impl<'a> Adopting<'a> {
         self.baseline
     }
 
-    /// The baseline's verdict on each name `item` declares, in the order the item declares them, where it stands; `None` where it does not, and the walk judges the item.
+    /// Whether the baseline's verdict on `item` stands: where it does not, the walk judges the item.
     ///
     /// `item` is the baseline's own ([`Filed::owns`]). The verdict stands where every name the baseline's record read of it — of this unit, settled before it, or of a unit in scope, which `abroad` answers for, told whether the read was of the name's body — stands in the part read.
-    pub fn adopts(
-        &self,
-        item: &Item,
-        abroad: impl Fn(&Global, bool) -> bool,
-    ) -> Option<Vec<Totality>> {
+    pub fn adopts(&self, item: &Item, abroad: impl Fn(&Global, bool) -> bool) -> bool {
         let stands = |read: &Global, body: bool| match self.stood.get(read) {
             Some(stood) if body => stood.body,
             Some(stood) => stood.signature,
             // Another unit's, or no one's.
             None => abroad(read, body),
         };
-        let recorded = self.recorded(item);
 
-        recorded
-            .iter()
-            .all(|(_, reads)| {
-                reads.signatures.iter().all(|read| stands(read, false))
-                    && reads.bodies.iter().all(|read| stands(read, true))
-            })
-            .then(|| recorded.into_iter().map(|(totality, _)| totality).collect())
-    }
+        item.declared_names().iter().all(|name| {
+            let reads = self.baseline.certification.reads(name).expect(ANSWERS);
 
-    /// The baseline's record of each name `item`, one of the baseline's items, declares, in the order the item declares them: the record answers for each ([`Filed`]). What it read is not asked: [`Adopting::adopts`] asks it, and a declaration no edit can have reached takes its record as it stands.
-    fn recorded(&self, item: &Item) -> Vec<(Totality, &'a Reads)> {
-        let certification = self.baseline.certification;
-
-        item.declared_names()
-            .iter()
-            .map(|name| {
-                (
-                    certification.totality(name).expect(ANSWERS),
-                    certification.reads(name).expect(ANSWERS),
-                )
-            })
-            .collect()
+            reads.signatures.iter().all(|read| stands(read, false))
+                && reads.bodies.iter().all(|read| stands(read, true))
+        })
     }
 
     /// Whether what a read of `name` reads, its body where `body`, is the baseline's, of a declaration this walk has settled: one it has not is not known to have moved.
@@ -418,22 +392,13 @@ impl<'a> Adopting<'a> {
         }
     }
 
-    /// Record how `item`, judged by this walk where `declarations` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `beside` is what the walk holds beside a name's terms once the item is classified, its classification and what it has filed.
+    /// Record how `item`, which this walk judged or took and `lender` lends, came out against the baseline's declaration under each of its names.
     ///
-    /// **Told by the digest a read records** ([`held_digest`]), of the declaration as the walk settled it and as the baseline holds it, read through its record ([`part_digest`]): a part that digests alike is one to every judgment, and one that differs in a binder's name alone is told apart, so a record carried from the baseline digests what a walk that judged every declaration would.
-    pub fn judged<'b>(
-        &mut self,
-        (declarations, places): (&Declarations, &Places),
-        item: &Item,
-        beside: impl Fn(&Global) -> Beside<'b>,
-    ) {
+    /// **Told by the digest a read records** ([`lent_digest`]), of the declaration as the walk lends it and as the baseline holds it, read through its record ([`part_digest`]): a part that digests alike is one to every judgment, and one that differs in a binder's name alone is told apart, so a record carried from the baseline digests what a walk that judged every declaration would.
+    pub fn judged(&mut self, lender: &Lender<'_>, item: &Item) {
         let baseline = self.baseline;
         for name in item.declared_names() {
-            let now = |body| {
-                held_digest(declarations, places, &name, beside(&name), body)
-                    .ok()
-                    .flatten()
-            };
+            let now = |body| lent_digest(lender, &name, body).ok().flatten();
             let then = |body| part_digest(baseline, &name, body).ok().flatten();
             let alike = |body| now(body).is_some_and(|now| Some(now) == then(body));
             let stood = Stood {

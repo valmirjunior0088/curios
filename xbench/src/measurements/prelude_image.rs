@@ -46,7 +46,7 @@ pub fn stored_prelude_measurements() {
                 .first()
                 .map(|mount| mount.prefix.join())
                 .unwrap_or_else(|| "?".to_string());
-            // Certified, then erased through the certifier that accepted it, as the build makes the root.
+            // Certified, then erased over what that walk lent, as the build makes the root.
             let globals = certified(&prelude[..index]);
             let certification = phase(&[], || {
                 certify_declarations(
@@ -60,14 +60,14 @@ pub fn stored_prelude_measurements() {
             });
             certification.read(&format!("{name}/certifying"), None);
             let heaviest = Heaviest::of(&certification.profile, "curios_cert");
-            let (rechecked, mut certifier) = certification.answer;
+            let (rechecked, lender) = certification.answer;
             let accepted = rechecked
                 .accepted()
                 .expect("a stored prelude root is certified");
 
             phase(&[], || {
                 erase_unit(
-                    &mut certifier,
+                    &lender,
                     Erasures::of(&cores, &places, &records, &units),
                     accepted,
                     None,

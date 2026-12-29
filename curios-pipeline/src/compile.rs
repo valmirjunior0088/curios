@@ -1631,7 +1631,7 @@ pub fn judged(
 
     // The independent certifier's second opinion: each unit was walked when it was built and arrives here as environment, so only the term that closes the program is judged.
     let globals = globals(scope);
-    let (rechecked, mut certifier) = {
+    let (rechecked, lender) = {
         profile!("certify_program");
         certify_program(&program, judging.budget, judging.hearing(syntax), &globals)
     };
@@ -1654,7 +1654,7 @@ pub fn judged(
     };
 
     // The program's final term erased and linked with what it reaches of the units in scope, the unit of its own declarations the last of them: the module handed back holds that and no declaration the program does not reach.
-    let mut erase = |handed: Option<&Arc<ForeignFunction>>| {
+    let erase = |handed: Option<&Arc<ForeignFunction>>| {
         let (cores, places, certifications, forms) = (
             scope.cores(),
             scope.places(),
@@ -1662,7 +1662,7 @@ pub fn judged(
             scope.erased(),
         );
         let mut linked = erase_program(
-            &mut certifier,
+            &lender,
             Erasures::of(&cores, &places, &certifications, &forms),
             &program,
             handed,
@@ -2044,7 +2044,7 @@ pub fn compile_lowered(
     };
     // The verdicts a cabinet holds, over a baseline, ahead of those the certifier's own helpers reach.
     let filed = over.and_then(|over| over.judgments());
-    let (rechecked, mut certifier) = certifying_with_helpers(
+    let (rechecked, lender) = certifying_with_helpers(
         helpers,
         &globals,
         (&core, traces.order()),
@@ -2112,7 +2112,7 @@ pub fn compile_lowered(
             candidates: over.candidates,
         },
     );
-    let anf = erase_unit(&mut certifier, scope, &core, baseline, *syntax).map_err(|error| {
+    let anf = erase_unit(&lender, scope, &core, baseline, *syntax).map_err(|error| {
         let refusal = erasure_refusal(
             &error,
             core.as_declarations(),

@@ -97,11 +97,11 @@ mod variance_tests;
 
 use {
     super::{
-        Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Unvisited,
-        check_case_counts, check_definition, check_entrypoint, check_foreign, check_induct_decl,
-        check_rec_group, check_struct_decl, complete, define_as_stated, define_member, held_digest,
-        read_digest, recursion_of, stated_entrypoint, stated_marks, universe_verdict,
-        unstated_entry,
+        Adopting, Certifier, CheckedGroup, Declared, Environment, Error, Filed, Globals, Lender,
+        Stated, Unvisited, check_case_counts, check_definition, check_entrypoint, check_foreign,
+        check_induct_decl, check_rec_group, check_struct_decl, complete, define_as_stated,
+        define_member, lent_digest, read_digest, recursion_of, stated_entrypoint, stated_marks,
+        universe_verdict, unstated_entry,
     },
     curios_analysis::{
         Analyzed, PositivityRefusal, definition_applications, group_applications,
@@ -109,16 +109,15 @@ use {
     },
     curios_common::{Blob, Digest, grown, part_bytes},
     curios_core::{
-        Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
-        Declarations, Definition, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
-        InductDecl, InductType, Instance, Item, ItemRun, Level, Made, Match, Notation, Places,
-        Probe, Program, Proj, ReadRecord, Reads, Sharing, StructDecl, StructType, Subterm, Term,
-        Unfinished, Variance, Visited, open_quality, rewrite_universe_levels, unfinished_of,
-        universe_metas,
+        Abroad, Bound, Build, Cases, Certification, Certified, Changes, Concluded, Declarations,
+        Definition, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads, InductDecl,
+        InductType, Instance, Item, ItemRun, Level, Made, Match, Notation, Places, Probe, Program,
+        Proj, ReadRecord, Reads, Sharing, StructDecl, StructType, Subterm, Term, Unfinished,
+        Variance, Visited, open_quality, rewrite_universe_levels, unfinished_of, universe_metas,
     },
     curios_tracing::profile,
     std::{
-        cell::{OnceCell, RefCell},
+        cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         rc::Rc,
     },
@@ -305,7 +304,7 @@ impl Walk {
     }
 }
 
-/// Re-check `declarations` with the independent certifier, with `globals` already in scope: every item it refuses, rather than only the first, with the record the walk leaves of what it concluded — see [`Rechecked`] — and the walk's own certifier, which holds the unit's definitions as the walk defined them, the units in scope it mounted and the vectors it filed: what the unit's erasure reads through ([`Certifier::read`]).
+/// Re-check `declarations` with the independent certifier, with `globals` already in scope: every item it refuses, rather than only the first, with the record the walk leaves of what it concluded — see [`Rechecked`] — and the environment the walk lent its judgments, which holds the unit's definitions as the walk left them over the units in scope: what the unit's erasure reads ([`Lender::certifier`]).
 ///
 /// `budget` is the reduction allowance each item gets, the same figure the elaborator's own `Context` is built with. [`Globals::default()`] is the whole-module walk: nothing in scope, so every item is judged.
 ///
@@ -321,7 +320,7 @@ impl Walk {
 ///
 /// `check_definition` and `check_rec_group` both return before their `Certifier::define` step, so a refused item has defined nothing. Running that same define anyway is what keeps this from degenerating into a cascade: every item judged enters the environment at its declared type with its real body whether or not it checked, so each later item is judged against exactly what it would have been judged against in a fully passing walk. An item refused before it is judged, at the boundary or for a name nothing answers for, enters nothing: what names it is refused in turn, for the name.
 ///
-/// Nothing else survives an item. [`Certifier`]'s memos are cleared at every declaration boundary, the pairs its conversion is unfolding are built fresh per comparison, and every binder it opens is retracted on the failing path as well as the succeeding one. So recovery here is exact rather than approximate, and a verdict late in the list is worth as much as the first.
+/// Nothing else survives an item: each is judged by a [`Certifier`] of its own, made over what the walk lends. So recovery here is exact rather than approximate, and a verdict late in the list is worth as much as the first.
 ///
 /// # What it does not tell you
 ///
@@ -343,13 +342,46 @@ pub fn certify_declarations<'s>(
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     alongside: Alongside<'_>,
-) -> (Rechecked<Declarations>, Certifier<'s>) {
-    let mut certifier = Certifier::new(budget);
-    certifier.hear(hearing);
-    let rechecked =
-        refusals_from(&mut certifier, declarations, None, globals, over, alongside).module();
+) -> (Rechecked<Declarations>, Lender<'s>) {
+    let making = heard(hearing);
+    let judging = Judging {
+        budget,
+        making: &making,
+    };
+    let (walk, lender) = refusals_from(judging, declarations, None, globals, over, alongside);
 
-    (rechecked, certifier)
+    (walk.module(), lender)
+}
+
+/// A certifier over `lent` that hears `hearing`, open while it judges an item declaring the declaration asked.
+fn heard(
+    hearing: Option<Rc<Hearing>>,
+) -> impl for<'e> Fn(u64, &'e dyn Environment) -> Certifier<'e> {
+    move |budget, lent| {
+        let mut certifier = Certifier::over(budget, lent);
+        certifier.hear(hearing.clone());
+
+        certifier
+    }
+}
+
+/// What a walk judges each item with.
+#[derive(Clone, Copy)]
+pub struct Judging<'m> {
+    /// The reduction allowance each judgment gets.
+    pub budget: u64,
+    /// The certifier one judgment is made by, over the budget and the environment it is handed: one to an item, so nothing a judgment remembers outlives it.
+    pub making: &'m dyn for<'e> Fn(u64, &'e dyn Environment) -> Certifier<'e>,
+}
+
+impl Judging<'static> {
+    /// Each judgment within `budget`, heard by nobody.
+    pub fn within(budget: u64) -> Self {
+        Self {
+            budget,
+            making: &|budget, lent| Certifier::over(budget, lent),
+        }
+    }
 }
 
 /// Judge the items of `declarations` at the places `order` gives, as [`certify_declarations`] judges them, telling `alongside` of each and saying nothing of the module: what a walk run beside another makes ahead of it. `order` is asked for a place once the last is settled, and gives each after the places of what its item reaches.
@@ -362,14 +394,14 @@ pub fn certify_ahead(
     alongside: Alongside<'_>,
     order: &mut dyn Iterator<Item = usize>,
 ) {
-    let mut certifier = Certifier::new(budget);
+    let judging = Judging::within(budget);
     let visiting = Visiting {
         order: Some(order),
         ..Visiting::default()
     };
     grown(|| {
         verdicts_visiting(
-            &mut certifier,
+            judging,
             declarations,
             None,
             globals,
@@ -386,20 +418,22 @@ pub fn certify_program<'s>(
     budget: u64,
     hearing: Option<Rc<Hearing>>,
     globals: &'s Globals<'s>,
-) -> (Rechecked<Program>, Certifier<'s>) {
-    let mut certifier = Certifier::new(budget);
-    certifier.hear(hearing);
-    let rechecked = refusals_from(
-        &mut certifier,
+) -> (Rechecked<Program>, Lender<'s>) {
+    let making = heard(hearing);
+    let judging = Judging {
+        budget,
+        making: &making,
+    };
+    let (walk, lender) = refusals_from(
+        judging,
         &program.declarations,
         Some(&program.entrypoint),
         globals,
         None,
         Alongside::default(),
-    )
-    .program();
+    );
 
-    (rechecked, certifier)
+    (walk.program(), lender)
 }
 
 /// The first unsolved *universe* metavariable one of `value`'s levels holds.
@@ -820,14 +854,14 @@ fn unfinished(held: Unfinished) -> Error {
 }
 
 pub fn refusals_from<'s>(
-    certifier: &mut Certifier<'s>,
+    judging: Judging<'_>,
     declarations: &Declarations,
     entry: Option<&Entrypoint>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     alongside: Alongside<'_>,
-) -> Walk {
-    grown(|| verdicts_within(certifier, declarations, entry, globals, over, alongside))
+) -> (Walk, Lender<'s>) {
+    grown(|| verdicts_within(judging, declarations, entry, globals, over, alongside))
 }
 
 /// The baseline a unit is certified over: the earlier walk, handed over whole, where the module being judged holds each name, and what a cabinet holds of verdicts filed before.
@@ -867,13 +901,13 @@ pub const VERDICTS_WITHIN: &str = "verdicts_within";
 
 /// The walk: `declarations`' items, then — for a program — the term `entry` closes it with. Over a baseline, the walk visits the items whose terms or registry entries are not the baseline's and the declarations whose filed reads could reach them ([`Changed`]): it judges the first, and of the others adopts each verdict that stands in its turn and judges the rest ([`Filed`]); every other declaration is the baseline's, read where the baseline holds it once the walk has passed it, as a walk that adopted it there would read it.
 fn verdicts_within<'s>(
-    certifier: &mut Certifier<'s>,
+    judging: Judging<'_>,
     declarations: &Declarations,
     entry: Option<&Entrypoint>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     alongside: Alongside<'_>,
-) -> Walk {
+) -> (Walk, Lender<'s>) {
     profile!(VERDICTS_WITHIN);
     // Whether each part the baseline's walk read of a unit that moved is the part in scope now: asked once, a part being read by every declaration that names it.
     let abroad = RefCell::new(HashMap::<(Global, bool), bool>::new());
@@ -885,7 +919,7 @@ fn verdicts_within<'s>(
     };
 
     verdicts_visiting(
-        certifier,
+        judging,
         declarations,
         entry,
         globals,
@@ -911,14 +945,14 @@ pub const CERTIFY_DECLARATION: &str = "certify_declaration";
 
 /// [`verdicts_within`] over what `visiting` says to visit: the walk the certifier makes of a unit, handed the set it visits, by [`verdicts_within`], which finds it from an edit, or by a caller judging a chosen share of a unit, or a unit in an order of its own ([`certify_ahead`]).
 pub fn verdicts_visiting<'s>(
-    certifier: &mut Certifier<'s>,
+    judging: Judging<'_>,
     declarations: &Declarations,
     entry: Option<&Entrypoint>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     alongside: Alongside<'_>,
     visiting: Visiting<'_>,
-) -> Walk {
+) -> (Walk, Lender<'s>) {
     let Visiting {
         changed,
         abroad,
@@ -958,23 +992,18 @@ pub fn verdicts_visiting<'s>(
         }
     }
 
-    // The environment is the certifier's starting scope, not something consulted beside it: an item already in scope stands exactly as a refused item does — at its declared type, with its real body — so every judged item downstream sees what a walk that judged everything would have shown it. A baseline is beneath the walk as the scope is, answering for the declarations whose verdict the walk adopts, and for every declaration it does not visit once it has passed it.
-    certifier.seed(globals);
-    if let (Some(over), Some(visited)) = (over, visited) {
-        certifier.over(over.baseline, Unvisited::new(over.places, visited));
-    }
+    // What each judgment is lent. An item in scope already stands exactly as a refused item does — at its declared type, with its real body — so every judged item downstream sees what a walk that judged everything would have shown it. A baseline is beneath the walk as the scope is, answering for the declarations whose verdict the walk adopts, and for every declaration it does not visit once it has passed it.
+    let mut lender = Lender::over(
+        judging.budget,
+        globals,
+        over.zip(visited)
+            .map(|(over, visited)| (over.baseline, Unvisited::new(over.places, visited))),
+    );
 
     // The record of each name the walk judged, built at the end of the item that settled it from what that item concluded and read, so it holds that judgment's reads alone.
     let mut certified: BTreeMap<Global, Certified> = BTreeMap::new();
-    certifier.take_reads();
     // The records the walk took a verdict from, of a cabinet, by the name each was filed under.
     let mut taken = BTreeMap::<Global, HeldReads>::new();
-    // Where the module holds each name, for the digest of a part of it: asked for by a verdict taken or told of, and by nothing else.
-    let own_places = OnceCell::new();
-    let places = || match over {
-        Some(over) => over.places,
-        None => own_places.get_or_init(|| Places::of(declarations)),
-    };
     // What each part read of a declaration settled digests as, which nothing settled after it changes.
     let parts = RefCell::new(HashMap::new());
     // What the walk has yet to tell of, where anybody may listen.
@@ -1004,11 +1033,11 @@ pub fn verdicts_visiting<'s>(
                 let now = Settled {
                     declarations,
                     stated: &stated,
-                    places: places(),
-                    baseline: over.map(|over| over.baseline),
+                    globals,
+                    lender: &lender,
                     parts: &parts,
                 };
-                telling.tell(globals, certifier, &now, &certified, &taken);
+                telling.tell(&now, over.map(|over| over.baseline), &certified, &taken);
             }
         }
         let Some(place) = order.next() else {
@@ -1016,9 +1045,7 @@ pub fn verdicts_visiting<'s>(
         };
         last = Some((place, verdicts.len()));
         let item = &declarations.items[place];
-        let item_name = item.declared_names().first().copied();
-        certifier.at(place);
-        certifier.judging(item.declared_names());
+        lender.at(place);
 
         // An item stopped at the boundary never enters the environment.
         let boundary = match redeclares(item, &mut declared, globals) {
@@ -1039,15 +1066,12 @@ pub fn verdicts_visiting<'s>(
         // A declaration that is the baseline's own and whose every recorded read stands takes the baseline's verdict, and stands as the walk leaves any item it does not judge. A read of a declaration the walk does not visit stands where the walk has passed it.
         if let Some(adopting) = &mut adopting
             && !own_terms(&place)
-            && let Some(totalities) = adopting.adopts(item, |name, body| {
-                certifier.passed(name)
+            && adopting.adopts(item, |name, body| {
+                lender.passed(name)
                     || read_stands(globals, adopting.baseline(), &abroad, name, body)
             })
         {
-            verdicts.extend(adopt(certifier, item));
-            for (name, totality) in item.declared_names().into_iter().zip(totalities) {
-                certifier.file_totality(&name, totality);
-            }
+            lender.adopt(item);
             adopting.adopted(item);
             continue;
         }
@@ -1058,24 +1082,21 @@ pub fn verdicts_visiting<'s>(
                 let now = Settled {
                     declarations,
                     stated: &stated,
-                    places: places(),
-                    baseline: over.map(|over| over.baseline),
+                    globals,
+                    lender: &lender,
                     parts: &parts,
                 };
-                stored(alongside.records, globals, certifier, &now, place, item)
+                stored(alongside.records, &now, place, item)
             }
         {
-            verdicts.extend(take(certifier, item, &records));
+            let Taken { refusals, declared } =
+                take((judging.making)(judging.budget, &lender), item, &records);
+            verdicts.extend(refusals);
+            // What taking a verdict asked is no judgment's.
+            lender.take_reads();
+            lender.settle(declared);
             for (name, record) in records {
                 let made = record.made().expect("a record taken is complete");
-                certifier.file_totality(&name, made.totality);
-                if !made.applications.states_nothing() {
-                    certifier.file_applications(&name, made.applications.clone());
-                }
-                if let Some((vector, variance)) = made.vectors.clone() {
-                    certifier.file_polarities(&name, vector);
-                    certifier.file_variances(&name, variance);
-                }
                 match over {
                     Some(_) => {
                         taken.insert(name, record);
@@ -1095,9 +1116,7 @@ pub fn verdicts_visiting<'s>(
                 }
             }
             if let Some(adopting) = &mut adopting {
-                adopting.judged((&stated, places()), item, |name| {
-                    certifier.beside(name, certifier.totality(name))
-                });
+                adopting.judged(&lender, item);
             }
             continue;
         }
@@ -1105,330 +1124,77 @@ pub fn verdicts_visiting<'s>(
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
         profile!(CERTIFY_DECLARATION, group = &item.keyed());
 
-        // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and never enters the environment.
-        let own = item.declared_names();
-        let mut mentioned = BTreeSet::new();
-        item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
-        let outside = match certifier.outside(&mentioned, &own) {
-            Ok(outside) => outside,
-            Err(error) => {
-                verdicts.push(Refusal {
-                    name: item_name,
-                    error,
-                });
-                // What reading the verdicts it mentions read is no judgment's.
-                certifier.take_reads();
-                continue;
-            }
+        let mut certifier = (judging.making)(judging.budget, &lender);
+        certifier.judging(item.declared_names());
+        let Judgment { refusals, stands } = judge(certifier, item);
+        verdicts.extend(refusals);
+        let reads = lender.take_reads();
+        let Some(Judged {
+            item,
+            declared,
+            withdrew,
+        }) = stands
+        else {
+            continue;
         };
 
-        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Declarations::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry.
-        // Each family stating no payload a proof, until its item is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
-        let (inducts, structs) = carried(item);
-        let unstated = inducts
-            .iter()
-            .map(|(name, declaration)| (*name, unstated_entry(declaration)))
-            .collect::<BTreeMap<_, _>>();
-        verdicts.extend(declare_entries(certifier, &unstated, &structs));
-
-        // What the walk states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.
-        certifier.restore_budget();
-        let refusals = verdicts.len();
-        let withdrawn = certifier.withdrawn_arms();
-        let marked = stated_marks(certifier, item);
-        for (name, declaration) in carried(&marked).0 {
-            certifier.restate_induct(&name, &declaration);
-        }
-
-        // How each name the item declares beside its constructors applies its parameters, stated where its judgment reads it: a former and a refused definition state nothing.
-        let (item, unfounded, mut applied) = match marked {
-            Item::Def(definition) => {
-                let outcome = check_definition(
-                    certifier,
-                    &definition.name,
-                    &definition.kind,
-                    &definition.type_,
-                    &definition.body,
-                    &definition.universe_context,
-                );
-
-                let (proof, value_sort, applied) = match outcome {
-                    Ok(Stated { proof, value_sort }) => {
-                        // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a reading that fails, leaves it stating nothing, and a budget that runs out refuses the definition for it.
-                        let applied =
-                            match definition_applications(certifier, &definition.body).probed() {
-                                Ok(Some(Some(applied))) => {
-                                    certifier.file_applications(&definition.name, applied.clone());
-                                    applied
-                                }
-                                Ok(Some(None) | None) => Applications::default(),
-                                Err(error) => {
-                                    verdicts.push(Refusal {
-                                        name: Some(definition.name),
-                                        error,
-                                    });
-                                    Applications::default()
-                                }
-                            };
-                        (proof, value_sort, applied)
-                    }
-                    Err(error) => {
-                        verdicts.push(Refusal {
-                            name: Some(definition.name),
-                            error,
-                        });
-                        // A refused definition stands at its type with its body, and unfolds.
-                        if let Err(error) = define_as_stated(
-                            certifier,
-                            &definition.name,
-                            &definition.type_,
-                            &definition.body,
-                            false,
-                            None,
-                            &definition.universe_context,
-                        ) {
-                            verdicts.push(Refusal {
-                                name: Some(definition.name),
-                                error,
-                            });
-                        }
-
-                        (false, None, Applications::default())
-                    }
-                };
-
-                let applied = vec![(definition.name, applied)];
-                let item = Item::Def(Box::new(Definition {
-                    proof,
-                    value_sort,
-                    ..*definition
-                }));
-
-                (item, false, applied)
-            }
-            Item::Rec(mut rec) => {
-                let members = rec
-                    .exports()
-                    .iter()
-                    .map(|definition| (definition.name, &definition.kind))
-                    .collect::<Vec<_>>();
-                let universes = rec.universe_context().clone();
-
-                let (proofs, applied, unfounded) =
-                    match check_rec_group(certifier, &members, rec.group(), &universes) {
-                        Ok(CheckedGroup { proofs, unfounded }) => {
-                            // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it.
-                            // One that does not descend states nothing: the value it stands on may apply a parameter its text never does.
-                            let read = match unfounded {
-                                true => Ok(None),
-                                false => group_applications(certifier, rec.group()).probed(),
-                            };
-                            let applied = match read {
-                                Ok(Some(applied)) => applied,
-                                Ok(None) => vec![Applications::default(); members.len()],
-                                Err(error) => {
-                                    verdicts.push(Refusal {
-                                        name: item_name,
-                                        error,
-                                    });
-                                    vec![Applications::default(); members.len()]
-                                }
-                            };
-                            for ((name, _), applied) in members.iter().zip(&applied) {
-                                if !applied.states_nothing() {
-                                    certifier.file_applications(name, applied.clone());
-                                }
-                            }
-                            (proofs, applied, unfounded)
-                        }
-                        Err(error) => {
-                            verdicts.push(Refusal {
-                                name: item_name,
-                                error,
-                            });
-                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not shown to end: each export is the member it names, with no value.
-                            let unfounded = true;
-                            let recursion = recursion_of(&members, rec.group());
-                            for member in 0..members.len() {
-                                if let Err(error) = define_member(
-                                    certifier, &recursion, member, unfounded, &universes,
-                                ) {
-                                    verdicts.push(Refusal {
-                                        name: item_name,
-                                        error,
-                                    });
-                                }
-                            }
-
-                            (
-                                vec![false; members.len()],
-                                vec![Applications::default(); members.len()],
-                                unfounded,
-                            )
-                        }
-                    };
-                let applied = members
-                    .iter()
-                    .zip(applied)
-                    .map(|((name, _), applied)| (*name, applied))
-                    .collect::<Vec<_>>();
-                for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
-                    definition.proof = proof;
-                }
-
-                (Item::Rec(rec), unfounded, applied)
-            }
-            // A nominal declaration defines nothing to judge: each former is made of its entry, which is judged below, and defined as made ahead of the entries that may name it.
-            Item::Nominal(nominals) => {
-                let item = Item::Nominal(nominals);
-                let mut applied = Vec::new();
-                let formers = item.formers();
-                verdicts.extend(define_made(certifier, &formers, item_name));
-                for former in formers {
-                    applied.push((former.name, Applications::default()));
-                }
-
-                (item, false, applied)
-            }
-            // A name with a type and no body: its type is all there is to judge, and it stands at it whatever was said of it, as a refused definition does.
-            Item::Foreign(foreign) => {
-                if let Err(error) = check_foreign(certifier, &foreign) {
-                    verdicts.push(Refusal {
-                        name: Some(foreign.name),
-                        error,
-                    });
-                }
-                if let Err(error) = declare_foreign(certifier, &foreign) {
-                    verdicts.push(Refusal {
-                        name: Some(foreign.name),
-                        error,
-                    });
-                }
-                let applied = vec![(foreign.name, Applications::default())];
-
-                (Item::Foreign(foreign), false, applied)
-            }
-        };
-        let item = &item;
-
-        // The item's classification, what it reaches outside itself read before it was judged.
-        certifier.classify(item, &outside, unfounded, false);
-
-        // What the item's judgment read, its classification's reading of what it mentions among it.
-        let mut read = certifier.take_reads();
-
-        // The registry entries the item holds, accepted with it: an item follows every name its entries' telescopes mention, so each is defined by now.
-        let (carried_inducts, carried_structs) = carried(item);
-        let accepted = accept(certifier, &carried_inducts, &carried_structs, &mut verdicts);
-
-        // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry.
-        let constructors = item.constructors();
-        verdicts.extend(define_made(certifier, &constructors, item_name));
-        for constructor in constructors {
-            applied.push((constructor.name, Applications::default()));
-        }
-
-        // A refused judgment stands by its refusal alone.
-        if verdicts.len() == refusals
-            && let Err(error) = {
-                let mut stand = Ok(());
-                item.each_term(|term| {
-                    if stand.is_ok() {
-                        stand = entries_stand(certifier, term);
-                    }
-                });
-                stand
-            }
-        {
-            verdicts.push(Refusal {
-                name: item_name,
-                error,
-            });
-        }
-        // A refused item vouches for no proof of its own, so what names one is told of it as of any definition.
-        if verdicts.len() > refusals {
-            certifier.classify(item, &outside, unfounded, true);
-        }
-        read.extend(certifier.take_reads());
-        // Whether the item's judgment withdrew a refused arm, of a member or of any reading beside it: a reader of the item asks its arms where it did.
-        let withdrew = certifier.withdrawn_arms() > withdrawn;
-
-        // Each name's record, of what the item concluded and read: a group is judged as one item, so each of its members read what the group did, and a former read what accepting its entry did besides.
-        for (name, applications) in applied {
-            let mut reads = read.clone();
-            if carried_inducts.contains_key(&name) || carried_structs.contains_key(&name) {
-                reads.extend(accepted.clone());
-            }
+        // Each name's record, of what the item concluded and read: an item is judged whole, so each name it declares read what the item did.
+        for (name, declared) in &declared {
+            let signature = declared.signature();
             certified.insert(
-                name,
+                *name,
                 Certified {
-                    totality: certifier.totality(&name),
-                    applications,
+                    totality: signature.totality,
+                    // Filed only of a name that applies something.
+                    applications: signature.applications.cloned().unwrap_or_default(),
                     withdrew,
-                    reads,
+                    reads: reads.clone(),
                 },
             );
         }
+        lender.settle(declared);
 
         // How the item came out against the baseline's, for the declarations that read it.
-        put(&mut stated, place, item.clone());
         if let Some(adopting) = &mut adopting {
-            adopting.judged((&stated, places()), item, |name| {
-                certifier.beside(name, certifier.totality(name))
-            });
+            adopting.judged(&lender, &item);
         }
+        put(&mut stated, place, item);
     }
     // Past every item: the entry reads them all, and declares none of them.
-    certifier.at(usize::MAX);
-    certifier.judging(Vec::new());
-
+    lender.at(usize::MAX);
     // A unit with no entrypoint has nothing here to judge — being the entry is what having one *means*, and a scope unit is not it.
-    certifier.restore_budget();
-    let refusals = verdicts.len();
-    let withdrawn = certifier.withdrawn_arms();
-    verdicts.extend(entry.into_iter().flat_map(entry_at_the_boundary));
-    let entry = entry
-        .filter(|_| verdicts.len() == refusals)
-        .map(|entry| stated_entrypoint(certifier, entry));
-    if let Some(entry) = &entry {
-        // What the entry mentions is read as an item's is, before it is judged.
-        let mut mentioned = BTreeSet::new();
-        for term in [Some(&entry.body), entry.type_.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            mentioned.extend(term.mentions().declarations().copied());
-        }
-        let checked = certifier
-            .outside(&mentioned, &[])
-            .and_then(|_| match &entry.type_ {
-                Some(type_) => check_entrypoint(certifier, &entry.body, type_),
-                None => Err(Error::UntypedEntry),
-            });
-        if let Err(error) = checked {
-            verdicts.push(Refusal { name: None, error });
-        }
-    }
+    let (entrypoint, closing_withdrew) = match entry {
+        Some(entry) => {
+            let refused = entry_at_the_boundary(entry);
+            match refused.is_empty() {
+                true => {
+                    let mut certifier = (judging.making)(judging.budget, &lender);
+                    certifier.judging(Vec::new());
+                    let entry = stated_entrypoint(&mut certifier, entry);
+                    let judged = judge_entry(&mut certifier, &entry);
+                    verdicts.extend(judged.err().map(|error| Refusal { name: None, error }));
 
+                    (Some(entry), certifier.withdrew())
+                }
+                false => {
+                    verdicts.extend(refused);
+
+                    (None, false)
+                }
+            }
+        }
+        None => (None, false),
+    };
     // The entrypoint is no definition, and nothing reads what it read: a later unit never names it.
-    certifier.take_reads();
-    if verdicts.len() == refusals
-        && let Err(error) = entry
-            .iter()
-            .flat_map(|entry| [Some(&entry.body), entry.type_.as_ref()])
-            .flatten()
-            .try_for_each(|term| entries_stand(certifier, term))
-    {
-        verdicts.push(Refusal { name: None, error });
-    }
+    lender.take_reads();
 
     let certification = match over.zip(changed) {
         Some((over, changed)) => revised(
-            certifier,
+            &lender,
             globals,
             over.baseline,
             &changed,
-            Judged {
+            Anew {
                 certified: &certified,
                 taken: &taken,
             },
@@ -1456,30 +1222,294 @@ pub fn verdicts_visiting<'s>(
             // The record of what this walk concluded: every judged definition's totality, from the set each was classified into, with what its judgment read, and every accepted entry's polarity vector — so a later walk reading it needs nothing of this one's.
             let (polarities, variances) = certified
                 .keys()
-                .filter_map(|name| Some((*name, certifier.vectors(name)?)))
+                .filter_map(|name| Some((*name, lender.vectors(name)?)))
                 .map(|(name, (polarities, variances))| ((name, polarities), (name, variances)))
                 .unzip::<_, _, Vec<_>, Vec<_>>();
             Certification::of(certified, polarities, variances, read_abroad)
         }
     };
 
-    Walk {
+    let walk = Walk {
         verdicts,
         certification,
         declarations: stated,
-        entrypoint: entry,
-        closing_withdrew: certifier.withdrawn_arms() > withdrawn,
+        entrypoint,
+        closing_withdrew,
+    };
+
+    (walk, lender)
+}
+
+/// What judging an item came to.
+struct Judgment {
+    refusals: Vec<Refusal>,
+    /// What the item stands at from here on, refused or not: `None` where it was refused before it was judged, for a name nothing answers for, and stands at nothing.
+    stands: Option<Judged>,
+}
+
+/// An item as the certifier judged it.
+struct Judged {
+    /// The item, with what the certifier states of it in place of what it said (`certifier::stating`).
+    item: Item,
+    /// What each name it declares stands at.
+    declared: HashMap<Global, Declared>,
+    /// Whether its judgment withdrew a refused arm, of a member or of any reading beside it: a reader of the item asks its arms where it did.
+    withdrew: bool,
+}
+
+/// Judge `item`, which the certifier `made` for it was told it judges ([`Certifier::judging`]).
+fn judge(mut made: Certifier<'_>, item: &Item) -> Judgment {
+    let certifier = &mut made;
+    let item_name = item.declared_names().first().copied();
+
+    // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and never enters the environment.
+    let own = item.declared_names();
+    let mut mentioned = BTreeSet::new();
+    item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
+    let outside = match certifier.outside(&mentioned, &own) {
+        Ok(outside) => outside,
+        Err(error) => {
+            return Judgment {
+                refusals: vec![Refusal {
+                    name: item_name,
+                    error,
+                }],
+                stands: None,
+            };
+        }
+    };
+
+    // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Declarations::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry.
+    // Each family stating no payload a proof, until its item is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
+    let (inducts, structs) = carried(item);
+    let unstated = inducts
+        .iter()
+        .map(|(name, declaration)| (*name, unstated_entry(declaration)))
+        .collect::<BTreeMap<_, _>>();
+    let mut verdicts = declare_entries(certifier, &unstated, &structs);
+
+    // What the certifier states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.
+    let marked = stated_marks(certifier, item);
+    for (name, declaration) in carried(&marked).0 {
+        certifier.restate_induct(&name, &declaration);
+    }
+
+    // How each name the item declares beside its constructors applies its parameters, stated where its judgment reads it: a former and a refused definition state nothing.
+    let (item, unfounded) = match marked {
+        Item::Def(definition) => {
+            let outcome = check_definition(
+                certifier,
+                &definition.name,
+                &definition.kind,
+                &definition.type_,
+                &definition.body,
+                &definition.universe_context,
+            );
+
+            let (proof, value_sort) = match outcome {
+                Ok(Stated { proof, value_sort }) => {
+                    // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a reading that fails, leaves it stating nothing, and a budget that runs out refuses the definition for it.
+                    match definition_applications(certifier, &definition.body).probed() {
+                        Ok(Some(Some(applied))) => {
+                            certifier.file_applications(&definition.name, applied);
+                        }
+                        Ok(Some(None) | None) => {}
+                        Err(error) => verdicts.push(Refusal {
+                            name: Some(definition.name),
+                            error,
+                        }),
+                    }
+
+                    (proof, value_sort)
+                }
+                Err(error) => {
+                    verdicts.push(Refusal {
+                        name: Some(definition.name),
+                        error,
+                    });
+                    // A refused definition stands at its type with its body, and unfolds.
+                    if let Err(error) = define_as_stated(
+                        certifier,
+                        &definition.name,
+                        &definition.type_,
+                        &definition.body,
+                        false,
+                        None,
+                        &definition.universe_context,
+                    ) {
+                        verdicts.push(Refusal {
+                            name: Some(definition.name),
+                            error,
+                        });
+                    }
+
+                    (false, None)
+                }
+            };
+
+            let item = Item::Def(Box::new(Definition {
+                proof,
+                value_sort,
+                ..*definition
+            }));
+
+            (item, false)
+        }
+        Item::Rec(mut rec) => {
+            let members = rec
+                .exports()
+                .iter()
+                .map(|definition| (definition.name, &definition.kind))
+                .collect::<Vec<_>>();
+            let universes = rec.universe_context().clone();
+
+            let (proofs, unfounded) =
+                match check_rec_group(certifier, &members, rec.group(), &universes) {
+                    Ok(CheckedGroup { proofs, unfounded }) => {
+                        // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it.
+                        // One that does not descend states nothing: the value it stands on may apply a parameter its text never does.
+                        let read = match unfounded {
+                            true => Ok(None),
+                            false => group_applications(certifier, rec.group()).probed(),
+                        };
+                        match read {
+                            Ok(Some(applied)) => {
+                                for ((name, _), applied) in members.iter().zip(applied) {
+                                    if !applied.states_nothing() {
+                                        certifier.file_applications(name, applied);
+                                    }
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(error) => verdicts.push(Refusal {
+                                name: item_name,
+                                error,
+                            }),
+                        }
+
+                        (proofs, unfounded)
+                    }
+                    Err(error) => {
+                        verdicts.push(Refusal {
+                            name: item_name,
+                            error,
+                        });
+                        // A group whose check refused reached no verdict the walk could vouch for, and is taken as not shown to end: each export is the member it names, with no value.
+                        let unfounded = true;
+                        let recursion = recursion_of(&members, rec.group());
+                        for member in 0..members.len() {
+                            if let Err(error) =
+                                define_member(certifier, &recursion, member, unfounded, &universes)
+                            {
+                                verdicts.push(Refusal {
+                                    name: item_name,
+                                    error,
+                                });
+                            }
+                        }
+
+                        (vec![false; members.len()], unfounded)
+                    }
+                };
+            for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
+                definition.proof = proof;
+            }
+
+            (Item::Rec(rec), unfounded)
+        }
+        // A nominal declaration defines nothing to judge: each former is made of its entry, which is judged below, and defined as made ahead of the entries that may name it.
+        Item::Nominal(nominals) => {
+            let item = Item::Nominal(nominals);
+            verdicts.extend(define_made(certifier, &item.formers(), item_name));
+
+            (item, false)
+        }
+        // A name with a type and no body: its type is all there is to judge, and it stands at it whatever was said of it, as a refused definition does.
+        Item::Foreign(foreign) => {
+            if let Err(error) = check_foreign(certifier, &foreign) {
+                verdicts.push(Refusal {
+                    name: Some(foreign.name),
+                    error,
+                });
+            }
+            if let Err(error) = declare_foreign(certifier, &foreign) {
+                verdicts.push(Refusal {
+                    name: Some(foreign.name),
+                    error,
+                });
+            }
+
+            (Item::Foreign(foreign), false)
+        }
+    };
+
+    // The item's classification, what it reaches outside itself read before it was judged.
+    certifier.classify(&item, &outside, unfounded, false);
+
+    // The registry entries the item holds, accepted with it: an item follows every name its entries' telescopes mention, so each is defined by now.
+    let (inducts, structs) = carried(&item);
+    accept(certifier, &inducts, &structs, &mut verdicts);
+
+    // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry.
+    verdicts.extend(define_made(certifier, &item.constructors(), item_name));
+
+    // A refused judgment stands by its refusal alone.
+    if verdicts.is_empty()
+        && let Err(error) = {
+            let mut stand = Ok(());
+            item.each_term(|term| {
+                if stand.is_ok() {
+                    stand = entries_stand(certifier, term);
+                }
+            });
+            stand
+        }
+    {
+        verdicts.push(Refusal {
+            name: item_name,
+            error,
+        });
+    }
+    // A refused item vouches for no proof of its own, so what names one is told of it as of any definition.
+    if !verdicts.is_empty() {
+        certifier.classify(&item, &outside, unfounded, true);
+    }
+
+    Judgment {
+        refusals: verdicts,
+        stands: Some(Judged {
+            withdrew: made.withdrew(),
+            declared: made.declared(&item),
+            item,
+        }),
     }
 }
 
+/// Judge the term a program closes with, which `certifier` stated the binders of.
+fn judge_entry(certifier: &mut Certifier, entry: &Entrypoint) -> Result<(), Error> {
+    let terms = || entry.type_.iter().chain([&entry.body]);
+    // What the entry mentions is read as an item's is, before it is judged.
+    let mut mentioned = BTreeSet::new();
+    for term in terms() {
+        mentioned.extend(term.mentions().declarations().copied());
+    }
+    certifier.outside(&mentioned, &[])?;
+    match &entry.type_ {
+        Some(type_) => check_entrypoint(certifier, &entry.body, type_)?,
+        None => return Err(Error::UntypedEntry),
+    }
+
+    terms().try_for_each(|term| entries_stand(certifier, term))
+}
+
 /// What a walk over a baseline concluded of the declarations it judged: the record it built of each, and the record of a cabinet it took for each it took a verdict from.
-struct Judged<'w> {
+struct Anew<'w> {
     certified: &'w BTreeMap<Global, Certified>,
     /// The records of a cabinet the walk took verdicts from, which are filed as they were taken.
     taken: &'w BTreeMap<Global, HeldReads>,
 }
 
-impl Judged<'_> {
+impl Anew<'_> {
     /// What judging each declaration read, by the record of it the walk built or took.
     fn reads(&self) -> impl Iterator<Item = (&Global, &Reads)> {
         let certified = self
@@ -1496,11 +1526,11 @@ impl Judged<'_> {
 ///
 /// **What was read of other units, kept by its changes.** The baseline's record holds a digest of each part its walk read of a declaration of another unit, and what reads each changed only where a declaration was judged or dropped: a part a judged declaration reads is recorded, digested again where nothing was recorded of it or the unit declaring it moved; a part a declaration judged or dropped read, which no declaration reads now, is taken out. A part an adopted or unvisited declaration reads of a unit that moved digests to what it did, or the declaration would have been judged, so its record stands.
 fn revised(
-    certifier: &Certifier,
+    lender: &Lender<'_>,
     globals: &Globals,
     baseline: Filed<'_>,
     changed: &Changed,
-    judged: Judged<'_>,
+    judged: Anew<'_>,
 ) -> Certification {
     let mut revision = baseline.certification.revised();
     for (name, certified) in judged.certified {
@@ -1510,7 +1540,7 @@ fn revised(
         revision.adopted(*name, Rc::clone(record));
     }
     for (name, _) in judged.reads() {
-        revision.vectors(*name, certifier.vectors(name));
+        revision.vectors(*name, lender.vectors(name));
     }
     for name in &changed.lost {
         revision.dropped(name);
@@ -1763,14 +1793,14 @@ fn read_stands(
     stands
 }
 
-/// What a walk has settled where it asks whether a record a cabinet holds stands: its module, where the module holds each name, the baseline beneath it. The verdicts settled so far are the certifier's.
+/// What a walk has settled where it asks whether a record a cabinet holds stands: its module, and what it lends as it stands.
 struct Settled<'w> {
     /// The module as it arrived, whose items a cabinet files its records by.
     declarations: &'w Declarations,
-    /// The module as the walk has stated it so far, which a part of it is digested in.
+    /// The module as the walk has stated it so far.
     stated: &'w Declarations,
-    places: &'w Places,
-    baseline: Option<Filed<'w>>,
+    globals: &'w Globals<'w>,
+    lender: &'w Lender<'w>,
     /// What each part digests as, by the declaration's name and whether it is the body, once it was asked.
     parts: &'w RefCell<HashMap<(Global, bool), Digested>>,
 }
@@ -1779,59 +1809,29 @@ struct Settled<'w> {
 type Digested = Option<Option<[u8; 32]>>;
 
 impl Settled<'_> {
-    /// The digest of what a read reads of `read` as the walk stands, its body where `body` and its signature otherwise, by the certifier's own digest ([`held_digest`]), as a record holds it ([`Concluded`]). `None` where the walk has not settled `read` and no unit in scope holds it, or where it will not digest.
-    fn part(
-        &self,
-        globals: &Globals,
-        certifier: &Certifier,
-        read: &Global,
-        body: bool,
-    ) -> Option<Digested> {
+    /// The digest of what a read reads of `read` as the walk stands, its body where `body` and its signature otherwise, by the certifier's own digest ([`lent_digest`]), as a record holds it ([`Concluded`]): of a fixed unit's, nothing. `None` where the walk has not settled `read` and no unit in scope holds it, or where it will not digest.
+    fn part(&self, read: &Global, body: bool) -> Option<Digested> {
         if let Some(digest) = self.parts.borrow().get(&(*read, body)) {
             return Some(*digest);
         }
-        let digest = self.digested(globals, certifier, read, body)?;
+        let digest = match self.globals.in_scope(read) && !self.globals.recorded(read) {
+            true => None,
+            false => {
+                let digest = lent_digest(self.lender, read, body).ok()??;
+                Some(part_bytes(Some(&digest))?)
+            }
+        };
         self.parts.borrow_mut().insert((*read, body), digest);
 
         Some(digest)
-    }
-
-    /// [`Settled::part`], asked for the first time.
-    fn digested(
-        &self,
-        globals: &Globals,
-        certifier: &Certifier,
-        read: &Global,
-        body: bool,
-    ) -> Option<Digested> {
-        if self.places.place(read).is_some() {
-            let beside = certifier.beside(read, certifier.verdict(read)?);
-            return held_digest(self.stated, self.places, read, beside, body)
-                .ok()
-                .and_then(|digest| part_bytes(digest.as_deref()))
-                .map(Some);
-        }
-        if !globals.in_scope(read) {
-            return None;
-        }
-        if !globals.recorded(read) {
-            return Some(None);
-        }
-
-        read_digest(globals, read, body)
-            .ok()
-            .and_then(|digest| part_bytes(digest.as_deref()))
-            .map(|read| read.map(Some))
     }
 }
 
 /// The records a cabinet holds of a judgment of `item`, at `place`, by the item's identity, one for each name it declares, where every part each read digests now as it did ([`ReadRecord`]): `None` where some name has none that stands.
 ///
-/// **Read by the certifier's own digest, of what is settled.** A part of a declaration of the walk's unit is digested as the walk settled it, or as the baseline holds it where the walk passed it unvisited; one not settled by now is one the order does not account for, and no record that read it stands. A part of another unit is digested where it stands, and a fixed unit's is recorded nowhere. No record holds a part of the item's own, which its judgment notes as no read (`certifier::reads`): one that did would find it not settled, and not stand.
+/// **Read by the certifier's own digest, of what is settled.** A part of a declaration of the walk's unit is digested as the walk settled it, or as the baseline holds it where the walk passed it unvisited; one not settled by now is one the order does not account for, and no record that read it stands. A part of another unit is digested where it stands, and a fixed unit's is recorded nowhere. No record holds a part of the item's own, which its judgment asks of nobody (`certifier::top_level`): one that did would find it not settled, and not stand.
 fn stored(
     held: &[Records<'_>],
-    globals: &Globals,
-    certifier: &Certifier,
     now: &Settled<'_>,
     place: usize,
     item: &Item,
@@ -1851,9 +1851,7 @@ fn stored(
             .map(|name| {
                 found
                     .iter()
-                    .find(|(found, record)| {
-                        found == name && stands(globals, certifier, now, record)
-                    })
+                    .find(|(found, record)| found == name && stands(now, record))
                     .map(|(name, record)| (*name, Rc::clone(record)))
             })
             .collect()
@@ -1861,27 +1859,20 @@ fn stored(
 }
 
 /// Whether every part `record` read digests now as it did. See [`stored`].
-fn stands(
-    globals: &Globals,
-    certifier: &Certifier,
-    now: &Settled<'_>,
-    record: &ReadRecord,
-) -> bool {
+fn stands(now: &Settled<'_>, record: &ReadRecord) -> bool {
     let Some(made) = record.made() else {
         return false;
     };
-    let digest = |read: &Global, body: bool| now.part(globals, certifier, read, body);
-
     record
         .signatures
         .iter()
         .zip(&made.signatures)
-        .all(|(read, recorded)| digest(read, false).is_some_and(|now| now == *recorded))
+        .all(|(read, recorded)| now.part(read, false).is_some_and(|now| now == *recorded))
         && record
             .bodies
             .iter()
             .zip(&made.bodies)
-            .all(|(read, recorded)| digest(read, true).is_some_and(|now| now == *recorded))
+            .all(|(read, recorded)| now.part(read, true).is_some_and(|now| now == *recorded))
 }
 
 /// What a walk has yet to tell whoever runs walks beside it ([`Settling`]).
@@ -1981,23 +1972,22 @@ impl<'a> Telling<'a> {
             .listens(self.judged, self.judged + self.coming.len())
     }
 
-    /// Tell of everything settled and known, as the walk stands in `now`: with what it judged in `certified` and took from a cabinet in `taken`, and, the first time over a baseline, of every item it does not visit.
+    /// Tell of everything settled and known, as the walk stands in `now` over `baseline`: with what it judged in `certified` and took from a cabinet in `taken`, and, the first time over a baseline, of every item it does not visit.
     fn tell(
         &mut self,
-        globals: &Globals,
-        certifier: &Certifier,
         now: &Settled<'_>,
+        baseline: Option<Filed<'_>>,
         certified: &BTreeMap<Global, Certified>,
         taken: &BTreeMap<Global, HeldReads>,
     ) {
-        if let Some(baseline) = now.baseline
+        if let Some(baseline) = baseline
             && !self.listened
         {
             profile!("certify::kept");
             complete(baseline);
             for place in now.declarations.items.places() {
                 let names = now.declarations.items.names(place);
-                if certifier.unvisited(&names[0]) {
+                if now.lender.unvisited(&names[0]) {
                     let records = names
                         .into_iter()
                         .map(|name| Some((name, Rc::clone(baseline.certification.held(&name)?))))
@@ -2010,7 +2000,7 @@ impl<'a> Telling<'a> {
         }
         self.listened = true;
         for place in self.settled.drain(..) {
-            if let Some(records) = completed(globals, certifier, now, place, certified, taken) {
+            if let Some(records) = completed(now, baseline, place, certified, taken) {
                 self.settling.settled(place, records);
             }
         }
@@ -2023,9 +2013,8 @@ impl<'a> Telling<'a> {
 
 /// The record of each name the item at `place` declares, complete as a filing completes one, by the identity of the item as the walk stated it: of what the walk judged, as `certified` holds what that concluded and read, of what it took from a cabinet, in `taken`, and of what it adopted, as the baseline holds it. `None` where the item is identified by nothing or a part one read will not digest.
 fn completed(
-    globals: &Globals,
-    certifier: &Certifier,
     now: &Settled<'_>,
+    baseline: Option<Filed<'_>>,
     place: usize,
     certified: &BTreeMap<Global, Certified>,
     taken: &BTreeMap<Global, HeldReads>,
@@ -2035,7 +2024,7 @@ fn completed(
     let digests = |names: &BTreeSet<Global>, body: bool| {
         names
             .iter()
-            .map(|read| now.part(globals, certifier, read, body))
+            .map(|read| now.part(read, body))
             .collect::<Option<Vec<_>>>()
     };
 
@@ -2047,7 +2036,7 @@ fn completed(
             if let Some(record) = taken.get(&name) {
                 return Some((name, Rc::clone(record)));
             }
-            let (reads, withdrew) = match (certified.get(&name), now.baseline) {
+            let (reads, withdrew) = match (certified.get(&name), baseline) {
                 (Some(judged), _) => (&judged.reads, judged.withdrew),
                 (None, Some(baseline)) => (
                     baseline.certification.reads(&name)?,
@@ -2055,18 +2044,17 @@ fn completed(
                 ),
                 (None, None) => return None,
             };
-            let totality = certifier.totality(&name);
-            let (.., applications) = certifier.beside(&name, totality);
+            let signature = now.lender.held_signature(&name)?;
             let record = ReadRecord::new(reads.clone());
             record.complete(Some(Concluded {
                 input,
                 signatures: digests(&reads.signatures, false)?,
                 bodies: digests(&reads.bodies, true)?,
-                totality,
+                totality: signature.totality,
                 // Filed only of a name that applies something.
-                applications: applications.cloned().unwrap_or_default(),
+                applications: signature.applications.cloned().unwrap_or_default(),
                 withdrew,
-                vectors: certifier.vectors(&name),
+                vectors: now.lender.vectors(&name),
             }));
 
             Some((name, Rc::new(record)))
@@ -2082,10 +2070,42 @@ fn identity(declarations: &Declarations, place: usize) -> Option<Digest> {
     }
 }
 
-/// Take the verdict `records` hold of `item`: each name stands at its type with its real body, as the walk leaves an item it does not judge, and what defining one refuses is handed back.
+/// What taking a verdict came to: what defining a name of the item was refused, and what each stands at.
+struct Taken {
+    refusals: Vec<Refusal>,
+    declared: HashMap<Global, Declared>,
+}
+
+/// Take the verdict `records` hold of `item`: each name stands at its type with its real body, as the walk leaves an item it does not judge, and by the verdict its record made.
 ///
 /// **Nothing of it is stated again.** A record names the item it is of by what that item is stored as once judged ([`identity`]), so `item`, found under that name, says of its every binder and name what a certifier stated.
-fn take(certifier: &mut Certifier, item: &Item, records: &[(Global, HeldReads)]) -> Vec<Refusal> {
+fn take(mut certifier: Certifier<'_>, item: &Item, records: &[(Global, HeldReads)]) -> Taken {
+    certifier.judging(item.declared_names());
+    let refusals = define_taken(&mut certifier, item, records);
+    for (name, record) in records {
+        let made = record.made().expect("a record taken is complete");
+        certifier.file_totality(name, made.totality);
+        if !made.applications.states_nothing() {
+            certifier.file_applications(name, made.applications.clone());
+        }
+        if let Some((vector, variance)) = made.vectors.clone() {
+            certifier.file_polarities(name, vector);
+            certifier.file_variances(name, variance);
+        }
+    }
+
+    Taken {
+        refusals,
+        declared: certifier.declared(item),
+    }
+}
+
+/// Define each name of `item` in `certifier` as `records` have it read, beside what defining one is refused for.
+fn define_taken(
+    certifier: &mut Certifier,
+    item: &Item,
+    records: &[(Global, HeldReads)],
+) -> Vec<Refusal> {
     let (inducts, structs) = carried(item);
     let mut refusals = declare_entries(certifier, &inducts, &structs);
     let name = item.declared_names().first().copied();
@@ -2214,20 +2234,6 @@ fn put(declarations: &mut Declarations, place: usize, item: Item) {
     }
 }
 
-/// Take the baseline's verdict on `item`: each of its names stands as the walk leaves an item it does not judge, at its type with its real body, and is read, with all its record files of it, where the baseline holds it ([`Certifier::adopt`]). What taking a name refuses is handed back. A registry entry whose vectors the record lacked would be read by the strictest of each, `Mixed` and `Invariant`, which refuses more and accepts nothing; an accepted walk files both.
-fn adopt(certifier: &mut Certifier, item: &Item) -> Vec<Refusal> {
-    let names = item.declared_names();
-
-    names
-        .iter()
-        .filter_map(|name| certifier.adopt(name).err())
-        .map(|error| Refusal {
-            name: names.first().copied(),
-            error,
-        })
-        .collect()
-}
-
 /// The registry entries `item` holds, as the two maps a set of declarations is accepted as: a family's, and a record's, a structure's or the one a concept's witnesses are values of.
 fn carried(item: &Item) -> (BTreeMap<Global, InductDecl>, BTreeMap<Global, StructDecl>) {
     let mut inducts = BTreeMap::new();
@@ -2278,16 +2284,14 @@ fn positivity_refusal(refusal: PositivityRefusal<Error>) -> Refusal {
 /// **Variance** is computed here and filed as strict positivity is, where every comparison of two instances judged after this one reads it. The vector an entry carries is elaboration's, which the elaborator of a later unit compares by, so an irrelevance it claims past the computed one refuses the entry, and a carried invariance the walk would have granted is denied nothing. A walk the budget cut short files nothing and is reported as the budget's. A family of a unit in scope answers from the vector its unit's record files.
 ///
 /// **Sizing** — sized constructors, each index target typed against the arity — is the clause the item's typing cannot supply, because it computes each signature's sort and compares it to nothing.
-///
-/// What the three read is handed back, for the record of each former to hold beside what typing it did: a registry entry is accepted as part of its type former, which every declaration has under its own name.
 fn accept(
     certifier: &mut Certifier,
     inducts: &BTreeMap<Global, InductDecl>,
     structs: &BTreeMap<Global, StructDecl>,
     verdicts: &mut Vec<Refusal>,
-) -> Reads {
+) {
     if inducts.is_empty() && structs.is_empty() {
-        return Reads::default();
+        return;
     }
 
     certifier.restore_budget();
@@ -2361,6 +2365,4 @@ fn accept(
             });
         }
     }
-
-    certifier.take_reads()
 }

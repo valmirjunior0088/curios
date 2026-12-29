@@ -1,6 +1,7 @@
 //! What erasure computes and keeps: a bound value where it is written and no bound type, a top-level value where its unit is erased, the totality a record marks, and a unit erased over a baseline.
 
 use {
+    crate::eraser::test_support::*,
     crate::test_support::*,
     crate::*,
     curios_abi::test_report,
@@ -36,7 +37,7 @@ fn erase_over(
     baseline: ErasedBaseline<'_>,
 ) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         unit,
         DEFAULT_BUDGET,
         None,
@@ -47,7 +48,7 @@ fn erase_over(
     let accepted = accepted(rechecked);
 
     erase_unit(
-        &mut certifier,
+        &lender,
         Erasures::nothing(),
         &accepted,
         Some(baseline),
@@ -114,9 +115,9 @@ fn identity_arena() -> ErasedProgram {
 
     let program = stating(&module(items, body), nat);
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
+    let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
     erase_program(
-        &mut certifier,
+        &lender,
         Erasures::nothing(),
         &accepted(rechecked),
         None,
@@ -482,7 +483,7 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
     )
     .declarations;
     before.items = before.items.version();
-    let (rechecked, mut certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         &before,
         DEFAULT_BUDGET,
         None,
@@ -491,7 +492,7 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
         Alongside::default(),
     );
     let earlier = accepted(rechecked);
-    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None, SYNTAX)
+    let baseline = erase_unit(&lender, Erasures::nothing(), &earlier, None, SYNTAX)
         .expect("the baseline erases");
     let (before, certification) = earlier.into_parts();
     let then = curios_core::Places::of(&before);
@@ -504,7 +505,7 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
         .replace(places[1], item("middle", reference("callee")));
     let now = curios_core::Places::of(&edited);
     let whole = erase_alone(&edited).expect("the unit erases whole");
-    let (rechecked, mut certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         &edited,
         DEFAULT_BUDGET,
         None,
@@ -528,7 +529,7 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
     assert_eq!(changes.replaced, places[..2], "`caller` is held anew");
 
     let over = erase_unit(
-        &mut certifier,
+        &lender,
         Erasures::nothing(),
         &later,
         Some(ErasedBaseline {
@@ -601,27 +602,23 @@ fn a_programs_entry_is_sealed_under_the_empty_context() {
 
     let program = stating(&module(vec![held], nat_lit(4)), nat);
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
-    erase_program(
-        &mut certifier,
-        Erasures::nothing(),
-        &accepted(rechecked),
-        None,
-        SYNTAX,
-    )
-    .expect("the program erases");
+    let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
+    let program = accepted(rechecked);
+    lender.certifier().read(|reader| {
+        erase_program_through((reader, &lender), &program).expect("the program erases");
 
-    assert_eq!(certifier.assumed_universes(), []);
+        assert_eq!(reader.assumed_universes(), []);
+    });
 }
 
 /// Erase the program that closes with `entry` at `type_`, handed a host call.
 fn erase_handed(entry: curios_core::Term, type_: curios_core::Term) {
     let program = stating(&module(Vec::new(), entry), type_);
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
+    let (rechecked, lender) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
 
     let _ = erase_program(
-        &mut certifier,
+        &lender,
         Erasures::nothing(),
         &accepted(rechecked),
         Some(&Arc::new(test_report())),
@@ -710,7 +707,7 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
     let globals = Globals::default();
     let (mut before, _) = calling(1);
     before.items = before.items.version();
-    let (rechecked, mut certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         &before,
         DEFAULT_BUDGET,
         None,
@@ -719,14 +716,14 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
         Alongside::default(),
     );
     let earlier = accepted(rechecked);
-    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None, SYNTAX)
+    let baseline = erase_unit(&lender, Erasures::nothing(), &earlier, None, SYNTAX)
         .expect("the baseline erases");
     let (before, recorded) = earlier.into_parts();
     let places = curios_core::Places::of(&before);
     let noted = noting_caller(&recorded);
 
     for (certification, kept) in [(&noted, false), (&recorded, true)] {
-        let (rechecked, mut certifier) = certify_declarations(
+        let (rechecked, lender) = certify_declarations(
             &before,
             DEFAULT_BUDGET,
             None,
@@ -750,7 +747,7 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
         assert!(changes.replaced.is_empty(), "an item is held anew");
 
         let over = erase_unit(
-            &mut certifier,
+            &lender,
             Erasures::nothing(),
             &later,
             Some(ErasedBaseline {

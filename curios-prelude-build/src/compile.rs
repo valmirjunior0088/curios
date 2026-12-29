@@ -249,7 +249,7 @@ fn certified(
         &vec![true; predecessors.len()],
         &vec![false; predecessors.len()],
     );
-    let (rechecked, mut certifier) = certifying_with_helpers(
+    let (rechecked, lender) = certifying_with_helpers(
         helpers,
         &globals,
         (core, order),
@@ -301,7 +301,7 @@ fn certified(
         .map(|unit| unit.erased())
         .collect::<Vec<_>>();
     let anf = erase_unit(
-        &mut certifier,
+        &lender,
         Erasures::of(&cores, &places, &certifications, &erased)
             .fixed(&vec![true; predecessors.len()]),
         &stated,

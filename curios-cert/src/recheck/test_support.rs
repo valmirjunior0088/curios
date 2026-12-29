@@ -412,8 +412,12 @@ pub fn doctored(
                 false => (*name, certified),
             }
         }),
-        [],
-        [],
+        certification
+            .iter()
+            .filter_map(|(name, _)| Some((*name, certification.polarities(name)?.to_vec()))),
+        certification
+            .iter()
+            .filter_map(|(name, _)| Some((*name, certification.variances(name)?.to_vec()))),
         Abroad::default(),
     )
 }

@@ -91,12 +91,35 @@ impl Memo for Uncached {
     }
 }
 
+/// An environment that answers for no name.
+struct Nothing;
+
+impl Environment for Nothing {
+    fn signature(&self, _: &Global) -> Option<Signature<'_>> {
+        None
+    }
+
+    fn body(&self, _: &Global) -> Option<Body<'_>> {
+        None
+    }
+}
+
 impl Certifier<'_> {
-    /// A certifier whose memo stores nothing, every reduction derived again: what a suite holds a verdict to beside the one a compile's certifier reaches, since a memo may move a resource verdict and no other.
+    /// A certifier with nothing in scope: what a suite below the walk writes its declarations to and puts its terms to.
+    pub fn new(budget: u64) -> Self {
+        Self::over(budget, &Nothing)
+    }
+
+    /// [`Certifier::new`] whose memo stores nothing ([`Certifier::forgetful`]).
     pub fn uncached(budget: u64) -> Self {
+        Self::new(budget).forgetful()
+    }
+
+    /// This certifier with a memo that stores nothing, every reduction derived again: what a suite holds a verdict to beside the one a compile's certifier reaches, since a memo may move a resource verdict and no other.
+    pub fn forgetful(self) -> Self {
         Self {
             memos: Box::new(Uncached(Memos::new())),
-            ..Self::new(budget)
+            ..self
         }
     }
 

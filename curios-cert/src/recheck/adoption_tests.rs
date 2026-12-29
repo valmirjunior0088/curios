@@ -151,7 +151,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
     let (places, now) = (Places::of(&baseline), Places::of(&edited));
 
     let rechecked = super::refusals_from(
-        &mut Certifier::new(BUDGET),
+        super::Judging::within(BUDGET),
         &edited,
         None,
         &globals,
@@ -165,6 +165,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
         }),
         super::Alongside::default(),
     )
+    .0
     .module();
 
     assert!(

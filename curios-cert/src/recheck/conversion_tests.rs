@@ -50,18 +50,19 @@ def /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) 
 
     for uncached in [false, true] {
         for (asked, declarations) in [("alone", &alone), ("after the inner pair", &after)] {
-            let mut certifier = match uncached {
-                false => Certifier::new(BUDGET),
-                true => Certifier::uncached(BUDGET),
+            let judging = match uncached {
+                false => super::Judging::within(BUDGET),
+                true => super::Judging::forgetful(BUDGET),
             };
             let verdicts = super::refusals_from(
-                &mut certifier,
+                judging,
                 declarations,
                 None,
                 &Globals::default(),
                 None,
                 super::Alongside::default(),
             )
+            .0
             .module()
             .into_refusals();
             assert!(

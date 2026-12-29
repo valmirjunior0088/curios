@@ -7,7 +7,8 @@ use {
         Certifier, Error, Filed, Globals, Rechecked, Refusal, certify_declarations,
         check_rec_group,
         recheck::{
-            Alongside, CertifiedBaseline, Changed, Visiting, refusals_from, verdicts_visiting,
+            Alongside, CertifiedBaseline, Changed, Judging, Visiting, refusals_from,
+            verdicts_visiting,
         },
     },
     curios_common::{Candidates, Digest, Facet, fill, grown},
@@ -85,13 +86,14 @@ impl Put<'_> {
     ) -> Rechecked<Declarations> {
         self.under(|globals| {
             refusals_from(
-                &mut Certifier::new(self.budget),
+                Judging::within(self.budget),
                 declarations,
                 entry,
                 globals,
                 None,
                 Alongside::default(),
             )
+            .0
             .module()
         })
     }
@@ -383,13 +385,14 @@ pub fn concluded<'s>(
     globals: &'s Globals<'s>,
 ) -> (Vec<Refusal>, Certification) {
     refusals_from(
-        &mut Certifier::new(budget),
+        Judging::within(budget),
         &program.declarations,
         Some(&program.entrypoint),
         globals,
         None,
         Alongside::default(),
     )
+    .0
     .concluded()
 }
 
@@ -410,9 +413,9 @@ pub fn refusals_of_chosen<'s>(
         visited: curios_core::Visited::of(chosen.clone()),
         redeclares: false,
     };
-    let mut certifier = match memoized {
-        true => Certifier::new(budget),
-        false => Certifier::uncached(budget),
+    let judging = match memoized {
+        true => Judging::within(budget),
+        false => Judging::forgetful(budget),
     };
     let over = CertifiedBaseline { baseline, places };
     let visiting = Visiting {
@@ -422,7 +425,7 @@ pub fn refusals_of_chosen<'s>(
 
     grown(|| {
         verdicts_visiting(
-            &mut certifier,
+            judging,
             declarations,
             None,
             globals,
@@ -431,6 +434,7 @@ pub fn refusals_of_chosen<'s>(
             visiting,
         )
     })
+    .0
     .module()
     .into_refusals()
 }

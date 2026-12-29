@@ -55,7 +55,7 @@ pub fn compiled_read_over(
         candidates: earlier.candidates.as_deref(),
     };
     let filed = over.judgments();
-    let (rechecked, certifier) = certify_declarations(
+    let (rechecked, lender) = certify_declarations(
         &read.declarations,
         judging.budget,
         judging.hearing(syntax),
@@ -70,7 +70,7 @@ pub fn compiled_read_over(
         },
     );
 
-    read.made(rechecked, certifier, predecessors, mounts, syntax)
+    read.made(rechecked, &lender, predecessors, mounts, syntax)
 }
 
 /// Put `program` to the independent certifier with `predecessors` already in scope, so only what its units do not already answer for is judged — their own items resting on the verdict recorded when each was built: the compile path's rechecking, in the environment [`globals`] assembles for it, for a suite that puts a program whole.
