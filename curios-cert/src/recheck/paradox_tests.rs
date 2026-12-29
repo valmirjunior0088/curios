@@ -704,7 +704,7 @@ end
 /sys/Bool/True/qed()
 "#;
 
-/// [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with `B` declared in `A`'s group and indexed by a function of `A`, which is refused of the item as indexed by its group, and judged all the same.
+/// [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with `B` declared in `A`'s group and indexed by a function of `A`, which is refused of the item as indexed by its group too.
 const A_GROUP_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX: &str = r#"
 #{rec = /A}
 induct /A: pub Prop
@@ -728,19 +728,152 @@ end
 /sys/Bool/True/qed()
 "#;
 
-// A term's typing reads the definition store and the binders its locals stand at, so one that needs itself while it is in progress, its locals standing as they stood, needs itself again at every turn: a derivation resting on its own conclusion is none, and the walk refuses it by name. Each module here types the λ inside its own typing, the last over the family's parameter, and the walk followed the regress a level a turn, its stack grown on the heap, without end.
+/// The payload of [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with its proof kept in a pair, so that what the inner match takes apart is no variable.
+const A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_A_PAIR: &str = r#"
+induct /B(T: Prop): (x: T) -> pub Prop
+| c(k: T): (k)
+end
+induct /A: pub Prop
+| mk(p: {held: #{node = InductType} /B((a: #{node = InductType} /A()) -> #{node = InductType} /sys/Bool/False())(
+    (a: #{node = InductType} /A()) =>
+        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /A}}
+        match a
+        | mk(p2) =>
+            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /B}}
+            match p2.0
+            | c(k) =>
+                k(a)
+            end
+        end
+), n: #NatType})
+end
+/sys/Bool/True/qed()
+"#;
+
+/// `A`'s second case holds a `B` at a λ that takes the `A` beside it apart and then the `B` inside that one: typing the λ over one payload types its like over the next, another term at each turn.
+const A_FAMILY_WHOSE_PAYLOAD_TYPES_ITS_LIKE_AT_EACH_PAYLOAD: &str = r#"
+induct /B(T: Type): (x: T) -> pub Type
+| c(k: T): (k)
+end
+induct /A: pub Type
+| leaf()
+| mk(a: #{node = InductType} /A(), b: #{node = InductType} /B((n: #NatType) -> #NatType)(
+    (n: #NatType) =>
+        #{goal = #NatType, cases = {family = /A}}
+        match a
+        | leaf() => n
+        | mk(a2, b2) =>
+            #{goal = #NatType, cases = {family = /B}}
+            match b2
+            | c(k) =>
+                k(n)
+            end
+        end
+))
+end
+/sys/Bool/True/qed()
+"#;
+
+// An entry that reads its own item's cases is refused before it is judged. Judged, the last two would be typed without end: typing the payload types the λ, whose inner arm solves `k` to a λ that is typed in turn, spelled otherwise at each turn.
+#[test]
+fn a_payload_that_takes_its_own_family_apart_is_refused_unjudged() {
+    for module in [
+        A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX,
+        A_GROUP_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX,
+        A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_OVER_ITS_PARAMETER,
+        A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_A_PAIR,
+        A_FAMILY_WHOSE_PAYLOAD_TYPES_ITS_LIKE_AT_EACH_PAYLOAD,
+    ] {
+        let verdicts =
+            core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
+        let refused = verdicts
+            .iter()
+            .filter(|verdict| verdict.name == Some(global("A")))
+            .collect::<Vec<_>>();
+
+        assert!(
+            matches!(&refused[..], [verdict] if matches!(verdict.error, Error::ReadsItsGroup { .. })),
+            "{verdicts:?}"
+        );
+    }
+}
+
+/// `a`'s index is `spin(3)`, and the equation solves `b` to a match on `a` itself, so `spin(3)` holds in the arm for that match and one more. The last match on `a` then solves `j` to the match on `a`, whose own arm solves its `j` to the same.
+const A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES: &str = r#"
+induct /Same: (#NatType, #NatType) -> pub Prop
+| same(x: #NatType): (x, x)
+end
+induct /Kept: (#NatType) -> Type
+| kept(j: #NatType): (#NatAdd(j, 1))
+end
+#{rec = /spin, inhabitant = () => (n: #NatType) => 0}
+def /spin: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => /spin(1) | k + 1 => /spin(k) end;
+def /f: (
+    a: #{node = InductType} /Kept()(/spin(3)),
+    e: (b: #NatType) -> #{node = InductType} /Same()(b, #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => j end),
+) -> #NatType =
+    (
+        a: #{node = InductType} /Kept()(/spin(3)),
+        e: (b: #NatType) -> #{node = InductType} /Same()(b, #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => j end),
+    ) =>
+        #{goal = #NatType}
+        match /spin(3)
+        | 0 => 0
+        | b + 1 =>
+            #{goal = #NatType, cases = {family = /Same, stated = #{node = InductType} /Same()(b, #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => j end)}}
+            match e(b)
+            | same(x) => #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => j end
+            end
+        end;
+/sys/Bool/True/qed()
+"#;
+
+/// [`A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES`] with a function for the number.
+const A_FUNCTION_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES: &str = r#"
+induct /Box: Type
+| box(g: (#NatType) -> #NatType)
+end
+induct /SameBox: ((#NatType) -> #NatType, (#NatType) -> #NatType) -> pub Prop
+| same(g: (#NatType) -> #NatType): (g, g)
+end
+induct /Fun: (#{node = InductType} /Box()) -> Type
+| fun(k: (#NatType) -> #NatType): (/Box/box(k))
+end
+#{rec = /make, inhabitant = () => (n: #NatType) => #{node = Variant} /Box/box((_: #NatType) => 0)}
+def /make: (n: #NatType) -> #{node = InductType} /Box() =
+    (n: #NatType) => #{goal = #{node = InductType} /Box()} match n | 0 => /make(1) | k + 1 => /make(k) end;
+def /f: (
+    a: #{node = InductType} /Fun()(/make(3)),
+    e: (g: (#NatType) -> #NatType) -> #{node = InductType} /SameBox()(g, (z: #NatType) => #{goal = #NatType, cases = {family = /Fun}} match a | fun(k) => k(z) end),
+) -> #NatType =
+    (
+        a: #{node = InductType} /Fun()(/make(3)),
+        e: (g: (#NatType) -> #NatType) -> #{node = InductType} /SameBox()(g, (z: #NatType) => #{goal = #NatType, cases = {family = /Fun}} match a | fun(k) => k(z) end),
+    ) =>
+        #{goal = #NatType, cases = {family = /Box}}
+        match /make(3)
+        | box(g) =>
+            #{goal = #NatType, cases = {family = /SameBox, stated = #{node = InductType} /SameBox()(g, (z: #NatType) => #{goal = #NatType, cases = {family = /Fun}} match a | fun(k) => k(z) end)}}
+            match e(g)
+            | same(h) => #{goal = #NatType, cases = {family = /Fun}} match a | fun(k) => k(0) end
+            end
+        end;
+/sys/Bool/True/qed()
+"#;
+
+// The occurs check tells by names that a value leads to its variable, and an equation between the numbers of a loop shares none with what it answers. A typing that such an equation brings back to itself, its locals standing as they stood, would come back at every turn, and no budget is charged for how deep it goes.
 #[test]
 fn a_typing_that_needs_itself_is_refused() {
-    for (module, family) in [
-        (A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX, "A"),
-        (A_GROUP_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX, "A"),
-        (A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_OVER_ITS_PARAMETER, "A"),
+    for module in [
+        A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES,
+        A_FUNCTION_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES,
     ] {
         let verdicts =
             core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
 
         assert!(
-            refuses(&verdicts, family, |error| matches!(
+            refuses(&verdicts, "f", |error| matches!(
                 error,
                 Error::NeedsItsOwnTyping(_)
             )),
