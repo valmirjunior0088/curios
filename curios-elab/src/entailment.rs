@@ -1262,10 +1262,12 @@ fn sought(
         None => Vec::new(),
     };
 
-    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read. Where none proves the bound, the report says that one ran out, unless a program takes the values left.
+    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings, the values a decision chooses, the products of what those read. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read. Where none proves the bound, the report says that one ran out, unless a program takes the values left.
     let mut derived = Derived::default();
     // How what was multiplied is tied, by which a later stage multiplies what it ties: none where no product is asked for, or where they ran out.
     let mut groups = None;
+    // How it was tied where products were first asked for, by which the last stage multiplies what the others read.
+    let mut asked = None;
     let searched = match staged(&facts, &negated, &mut derived) {
         Plan::Certified(certificate) => Ok(certificate),
         Plan::Exhausted => Err(SearchOutcome::Exhausted(DERIVED_ROWS)),
@@ -1287,6 +1289,7 @@ fn sought(
                 multiplied = false;
                 groups = None;
             }
+            asked = groups.clone();
             match with_products {
                 Some(Plan::Certified(certificate)) => Ok(certificate),
                 products @ (Some(Plan::Satisfied(_) | Plan::Exhausted) | None) => {
@@ -1386,6 +1389,23 @@ fn sought(
             }
         }
         searched => searched,
+    };
+    // Last, the products of what those stages read, with one another and with the facts that stood before them, of numbers tied already, which none of them asks for.
+    let searched = match (searched, asked) {
+        (Err(SearchOutcome::Counterexample(found)), Some(asked)) => {
+            let apart = facts.clone();
+            let late = multiply_late(context, atoms, &mut facts, &negated, asked)?
+                .then(|| staged(&facts, &negated, &mut derived));
+            match late {
+                Some(Plan::Certified(certificate)) => Ok(certificate),
+                // Passed over, and told of as what was found before it.
+                Some(Plan::Satisfied(_) | Plan::Exhausted) | None => {
+                    facts = apart;
+                    Err(SearchOutcome::Counterexample(found))
+                }
+            }
+        }
+        (searched, _) => searched,
     };
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
     sample!("entailment::derived", derived.rows);

@@ -169,7 +169,7 @@ impl Polynomial {
 }
 
 /// The difference of a comparison's two sides over ℤ: its constant, and its monomials in their order, each with its coefficient.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LinearForm {
     pub constant: Integer,
     pub terms: Vec<(Integer, Monomial)>,

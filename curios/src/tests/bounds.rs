@@ -1024,6 +1024,17 @@ const ROWS: &[Row] = &[
         "Nat",
         "match prove(@False) end",
     ),
+    // A fact a later stage reads is multiplied last, with those of numbers a product ties already: a check that a number is not zero, one of a product's two parts, and the order two that differ stand in.
+    claim("n: Nat, w: Nat, p: Holds(n != 0)", "Holds(w <= n * w)"),
+    body(
+        "total: Nat, w: Nat, h: Nat",
+        "Nat",
+        "match w != 0 && h != 0 | true => total / (w * h) | false => 0 end",
+    ),
+    claim(
+        "i: Nat, j: Nat, w: Nat, p: Holds(i <= j), q: Holds(i != j)",
+        "Holds(i * w + w <= j * w)",
+    ),
     body(
         "xs: List(Nat), n: Nat",
         "List(Nat)",

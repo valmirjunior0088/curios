@@ -11,6 +11,7 @@
 //! - Where linear arithmetic over those finds an assignment, the products of those of them, and of the negated goal, that the numbers they name tie together and to a product ([`multiply`]): what `nlinarith` adds, and what a multiplier that is no literal needs.
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
+//! - Then the products of what those read, with one another and with the facts that stood before them, of numbers a product tied already ([`multiply_late`]): `w <= n * w` where `n != 0`, and `w * h != 0` where neither is.
 //! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for, and a call to the list's element or the fold it unfolds to.
 //! - Where every one of those does, a statement that one of two decisions comes out one way — `a || b` where it holds, `a && b` where it fails, a hypothesis's, a field's or a guard's — through its two cases, each read as a statement of its own, to any depth ([`disjunctions`]), and with them the proof fields of the values the cases name.
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
@@ -2805,8 +2806,14 @@ pub fn negated(
 }
 
 /// The facts of a bound's search in the groups the numbers they name tie them into: two that name one number are of one group, and two that a third shares a number with each.
-pub struct Groups(Vec<Group>);
+#[derive(Clone)]
+pub struct Groups {
+    groups: Vec<Group>,
+    /// The form of each fact read there.
+    forms: HashSet<LinearForm>,
+}
 
+#[derive(Clone)]
 struct Group {
     atoms: BTreeSet<Atom>,
     /// Whether a fact of it names a product of two numbers.
@@ -2819,7 +2826,9 @@ impl Groups {
         let cases = facts.splits.iter().flat_map(Split::facts);
         let stated = facts.facts.iter().chain(&facts.common).chain(negated);
         let mut groups = Vec::<Group>::new();
+        let mut forms = HashSet::new();
         for fact in stated.chain(cases) {
+            forms.insert(fact.form.clone());
             let named = || fact.form.terms.iter().map(|(_, monomial)| monomial.atoms());
             let mut tied = Group {
                 atoms: named().flatten().copied().collect(),
@@ -2836,7 +2845,7 @@ impl Groups {
             groups.push(tied);
         }
 
-        Groups(groups)
+        Groups { groups, forms }
     }
 
     /// The place of the group `fact` is of: `None` where it names no number, or numbers of more than one group.
@@ -2848,36 +2857,50 @@ impl Groups {
             .flat_map(|(_, monomial)| monomial.atoms());
         let first = named.next()?;
         let place = self
-            .0
+            .groups
             .iter()
             .position(|group| group.atoms.contains(first))?;
 
         named
-            .all(|atom| self.0[place].atoms.contains(atom))
+            .all(|atom| self.groups[place].atoms.contains(atom))
             .then_some(place)
     }
 
     /// Whether `first` and `second` are of one group, and that group holds a product.
     fn tie(&self, first: &Fact, second: &Fact) -> bool {
         self.group_of(first)
-            .is_some_and(|place| self.0[place].product && self.group_of(second) == Some(place))
+            .is_some_and(|place| self.groups[place].product && self.group_of(second) == Some(place))
+    }
+
+    /// Whether `fact` was not read there.
+    fn lacks(&self, fact: &Fact) -> bool {
+        !self.forms.contains(&fact.form)
     }
 }
 
-/// Which two facts one asking for products multiplies: those `now` ties, and of an asking after the first, those of them that stood in the groups `before` and that it did not tie.
-struct Pairs {
-    now: Groups,
-    before: Option<Groups>,
+/// Which two facts one asking for products multiplies.
+enum Pairs {
+    /// Those `now` ties, and of an asking after the first, those of them that stood in the groups `before` and that it did not tie.
+    Tied { now: Groups, before: Option<Groups> },
+    /// Those that these groups tie, where one of the two was not read there.
+    Late(Groups),
 }
 
 impl Pairs {
     fn takes(&self, first: &Fact, second: &Fact) -> bool {
-        self.now.tie(first, second)
-            && self.before.as_ref().is_none_or(|before| {
-                let stood = |fact| before.group_of(fact).is_some();
+        match self {
+            Pairs::Tied { now, before } => {
+                now.tie(first, second)
+                    && before.as_ref().is_none_or(|before| {
+                        let stood = |fact| before.group_of(fact).is_some();
 
-                stood(first) && stood(second) && !before.tie(first, second)
-            })
+                        stood(first) && stood(second) && !before.tie(first, second)
+                    })
+            }
+            Pairs::Late(asked) => {
+                (asked.lacks(first) || asked.lacks(second)) && asked.tie(first, second)
+            }
+        }
     }
 }
 
@@ -2895,15 +2918,42 @@ pub fn multiply(
     negated: &[Fact],
     groups: &mut Option<Groups>,
 ) -> Result<bool, Error> {
-    let pairs = Pairs {
-        now: Groups::tied(facts, negated),
+    let now = Groups::tied(facts, negated);
+    let pairs = Pairs::Tied {
+        now: now.clone(),
         before: groups.take(),
     };
-    let products = products(context, atoms, facts, negated, &pairs)?;
-    let cased = case_products(context, atoms, facts, negated, &pairs)?;
+    let gained = multiplied(context, atoms, facts, negated, &pairs)?;
+    *groups = Some(now);
+
+    Ok(gained)
+}
+
+/// Multiply what a stage after the products read of numbers that `asked`, the groups they were asked for in, tied already: `1 <= n` of an `n != 0` beside `n * w`, with each fact of the group. Whether `facts` gained a product.
+///
+/// **Asked last, and searched over in a stage of its own.** A stage reads what the one before it left, so products that prove nothing would be read by each that follows, and run it out of the rows it proves a bound within.
+pub fn multiply_late(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    negated: &[Fact],
+    asked: Groups,
+) -> Result<bool, Error> {
+    multiplied(context, atoms, facts, negated, &Pairs::Late(asked))
+}
+
+/// Whether `facts` gained a product of two that `pairs` takes, those of each case and the negated goal among them.
+fn multiplied(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    negated: &[Fact],
+    pairs: &Pairs,
+) -> Result<bool, Error> {
+    let products = products(context, atoms, facts, negated, pairs)?;
+    let cased = case_products(context, atoms, facts, negated, pairs)?;
     let gained = cased || !products.is_empty();
     facts.facts.extend(products);
-    *groups = Some(pairs.now);
 
     Ok(gained)
 }
