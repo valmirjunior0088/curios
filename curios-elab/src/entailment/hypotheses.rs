@@ -36,7 +36,7 @@
 //!
 //! **What is left of a fact starts again at each call that stands by itself** ([`conditions`]): it is proved from the fact by the conditions before it, and what it joins is told from it, past its own conditions alone. A check of a list leaves one such rest an element, so a condition is proved past what its own step asks, and not past every step before it. A rest is no fact to the search, which reads no more of it than it did of the whole. What is left as the conditions are written, one after another, is no local: read whole at each, it would be the square of them again. A bound the search reads nothing of is compared with it, and proved from the fact where it is that bound.
 //!
-//! A proof a later condition holds is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), and put for a variable, one for every condition that holds a proof of the same proposition: so the condition stands by itself. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well.
+//! A proof a later condition holds is put for a variable, one for every condition that holds a proof of the same proposition: so the condition stands by itself. It is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), and where a proof names it as well. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well.
 //!
 //! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
 //!
@@ -57,7 +57,11 @@ use {
     curios_core::{Atom, Bound, Build, Exhaustion, Free, Global, Intrinsic, Subterm, Term},
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
-    std::{cell::RefCell, collections::HashSet, mem},
+    std::{
+        cell::RefCell,
+        collections::{HashMap, HashSet},
+        mem,
+    },
 };
 
 /// An equation in force, a scrutinee and its case, each as the certifier is handed it.
@@ -477,6 +481,8 @@ struct Hypotheses<'f> {
     taken: Vec<Taken>,
     /// Each condition told of a hypothesis, each rest of one and each proof one of them holds, a local of the function's own as `rewritten`'s are, and ahead of them.
     told: Vec<Told>,
+    /// The variable put for a proof a condition holds, by what the place it was met at states, as that is written ([`Hypotheses::put_past`]).
+    held_at: HashMap<Term, Free>,
     /// What is left of a hypothesis past some of its conditions, written out, beside the local it is told of ([`Rest::Written`]).
     left: Vec<(Free, Condition)>,
     /// Each fact rewritten, a local of the function's own: its binder, its statement and its proof over the parameters.
@@ -533,8 +539,14 @@ enum Shown {
         of: Free,
         condition: Condition,
     },
-    /// The proof, of what the search is to read nothing of: a rest, or a proof a condition holds.
+    /// The proof, of what the search is to read nothing of: a rest, or a proof a condition holds in an arm of its own.
     Proof(Term),
+    /// A proof a condition holds, as it holds it in `cases` of what the local `of` does, which the search is to read nothing of either. It is proved past them where the function names it ([`Hypotheses::applied`]).
+    Within {
+        of: Free,
+        cases: Vec<(Term, bool)>,
+        proof: Term,
+    },
 }
 
 impl<'f> Hypotheses<'f> {
@@ -553,6 +565,7 @@ impl<'f> Hypotheses<'f> {
             replaced: Vec::new(),
             taken: Vec::new(),
             told: Vec::new(),
+            held_at: HashMap::new(),
             left: Vec::new(),
             rewritten: Vec::new(),
         };
@@ -701,7 +714,7 @@ impl<'f> Hypotheses<'f> {
 
                 Some((of, told.statement.clone()))
             }
-            Shown::Proof(_) => None,
+            Shown::Proof(_) | Shown::Within { .. } => None,
         });
 
         ToldConditions {
@@ -710,10 +723,10 @@ impl<'f> Hypotheses<'f> {
         }
     }
 
-    /// What is told that the search is to read nothing of, each beside its proof.
+    /// What is told that the search is to read nothing of, each beside its proof, or beside what proves it in the cases it was met in.
     fn aside(&self) -> impl Iterator<Item = (&Told, &Term)> {
         self.told.iter().filter_map(|told| match &told.shown {
-            Shown::Proof(proof) => Some((told, proof)),
+            Shown::Proof(proof) | Shown::Within { proof, .. } => Some((told, proof)),
             Shown::Past { .. } => None,
         })
     }
@@ -861,9 +874,13 @@ impl<'f> Hypotheses<'f> {
         Ok(Some((binder, told)))
     }
 
-    /// The variable put for a proof a condition holds, met in `cases` of what `held` holds, at the proposition its place states: one for every condition that holds a proof of it, two proofs of one proposition being one value, proved past the cases it was first met in. `None` where it is not proved so.
+    /// The variable put for a proof a condition holds, met in `cases` of what `held` holds, at the proposition its place states: one for every condition that holds a proof of it, two proofs of one proposition being one value, and proved past the cases it was first met in where the function names it ([`Shown::Within`]).
+    ///
+    /// **One that stands in an arm of the condition's own is proved here**, since it may rest on that arm: `None` where it is not proved so, and it stays where it is.
     ///
     /// **A proof that proposition holds is put for its variable first**, as the bound of the outer read of `List/get(xs, List/get(ys, i))` holds the inner one's: a place states its proposition with each proof as it was written, and past the cases that one rests on it states nothing.
+    ///
+    /// **So it is looked for by its place's proposition as that is written, ahead of all this.** The index of a read stands in the read, and once more in what the read's proof states, so in a read at a read at a read each proof is met twice as often as the one that holds it. And by the proposition, never by the proof: one term may prove many, and any proof of one will do.
     fn put_past(
         &mut self,
         context: &mut Context,
@@ -871,6 +888,9 @@ impl<'f> Hypotheses<'f> {
         held: &Free,
         placed: &PartAtType,
     ) -> Result<Option<Term>, Error> {
+        if let Some(binder) = self.held_at.get(placed.type_) {
+            return Ok(Some(Term::free_var(binder)));
+        }
         let type_ = recurse(|| {
             at_proofs(context, placed.type_, |context, placed| {
                 self.put_past(context, cases, held, placed)
@@ -881,19 +901,32 @@ impl<'f> Hypotheses<'f> {
             .find(|(told, _)| told.statement == type_)
             .map(|(told, _)| told.binder);
         if let Some(binder) = met {
+            self.held_at.insert(placed.type_.clone(), binder);
             return Ok(Some(Term::free_var(&binder)));
         }
-        let held = Term::free_var(held);
-        let Some(proof) = proved_past(context, cases, &held, placed.part, &type_)? else {
-            return Ok(None);
+        let shown = match placed.in_arm {
+            true => {
+                let held = Term::free_var(held);
+                let Some(proof) = proved_past(context, cases, &held, placed.part, &type_)? else {
+                    return Ok(None);
+                };
+
+                Shown::Proof(proof)
+            }
+            false => Shown::Within {
+                of: *held,
+                cases: cases.to_vec(),
+                proof: placed.part.clone(),
+            },
         };
 
         let binder = context.fresh(None);
         context.assume(&binder, &type_);
+        self.held_at.insert(placed.type_.clone(), binder);
         self.told.push(Told {
             binder,
             statement: type_,
-            shown: Shown::Proof(proof),
+            shown,
         });
 
         Ok(Some(Term::free_var(&binder)))
@@ -1256,7 +1289,7 @@ impl<'f> Hypotheses<'f> {
         term.substitute(&proofs)
     }
 
-    /// `term`, over the function's parameters and what is told from them, as it reads where the bound stands and the function is applied. A term a refusal names holds a proof that was put for a variable and no condition, whose local proofs alone name.
+    /// `term`, over the function's parameters and what is told from them, as it reads where the bound stands and the function is applied. A term a refusal names holds a proof that was put for a variable and no condition, whose local proofs alone name. One a condition holds reads as the condition was written with it: a report asks whether the bound its place states is proved, and never by what.
     fn applied_to(&self, term: &Term) -> Term {
         // The last told first, each being proved from those before it.
         let term = self
@@ -1264,10 +1297,12 @@ impl<'f> Hypotheses<'f> {
             .iter()
             .rev()
             .fold(term.clone(), |term, told| match &told.shown {
-                Shown::Proof(proof) if term.mentions_free(&told.binder) => {
+                Shown::Proof(proof) | Shown::Within { proof, .. }
+                    if term.mentions_free(&told.binder) =>
+                {
                     term.substitute(&[(told.binder, proof.clone())])
                 }
-                Shown::Proof(_) | Shown::Past { .. } => term,
+                Shown::Proof(_) | Shown::Within { .. } | Shown::Past { .. } => term,
             });
         let arguments = self
             .parameters
@@ -1280,7 +1315,7 @@ impl<'f> Hypotheses<'f> {
 
     /// `proof` of `bound` as a function of the parameters it names, applied to what each is where the bound stands: `None` where it names a member of the recursion being elaborated, or does not check as a function. The result is bound at the type the bound is asked at, so what the function answers is spelled as its place is.
     ///
-    /// **A condition told is proved here, where the body names it** ([`Shown::Past`]), and the function is refused where its proof does not check.
+    /// **A condition told is proved here, where the body names it** ([`Shown::Past`]), and so is a proof one holds ([`Shown::Within`]). The function is refused where such a proof does not check.
     ///
     /// The function is checked here, where no arm stands, and its arguments are not, a proof being one where it was put for a variable ([`Hypotheses::put`]): a fact's reflexivity is answered by the equation as it is written, and conversion here answers a sum by an outer arm's equation before it looks the sum up as written.
     fn applied(
@@ -1304,6 +1339,15 @@ impl<'f> Hypotheses<'f> {
             }
             let proof = match told.shown {
                 Shown::Proof(proof) => proof,
+                Shown::Within { of, cases, proof } => {
+                    let held = Term::free_var(&of);
+                    let proof = proved_past(context, &cases, &held, &proof, &told.statement)?;
+                    let Some(proof) = proof else {
+                        return Ok(None);
+                    };
+
+                    proof
+                }
                 Shown::Past { of, condition, .. } => {
                     let proof = shown_past(context, &condition, &Term::free_var(&of))?;
                     let Some(proof) = proved_as(context, &told.statement, proof)? else {

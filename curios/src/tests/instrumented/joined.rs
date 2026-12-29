@@ -126,7 +126,7 @@ fn a_condition_that_rests_on_another_is_told_past_its_own_step() {
     );
 }
 
-/// What a bound costs beside a fact whose conditions need one another, over what reading the fact does, grows as the fact: each condition is stated once and proved where the bound's proof names it, and what is left is not read again at each. Twice the conditions take fewer than three times the applications, where a proof for each past every one before it takes well over that. One condition every later one needs, and one pair at the end of a long fact.
+/// What a bound costs beside a fact whose conditions need one another, over what reading the fact does, grows as the fact: each condition is stated once and proved where the bound's proof names it, and what is left is not read again at each. Twice the conditions take fewer than three times the applications, where a proof for each past every one before it takes well over that. One condition every later one needs, one pair at the end of a long fact, and pairs alone, each later one of which holds a proof of its own.
 #[test]
 fn a_condition_that_rests_on_another_is_proved_where_a_proof_names_it() {
     let chain = |count: usize, condition: fn(usize) -> String| {
@@ -150,10 +150,29 @@ fn a_condition_that_rests_on_another_is_proved_where_a_proof_names_it() {
             "10 / x > 1".to_string(),
         )
     };
+    let an_index_each = |count: usize| {
+        let pairs = count.div_ceil(2);
+        let indices = (0..pairs)
+            .map(|at| fill!("i${at}: Nat", at))
+            .collect::<Vec<_>>()
+            .join(", ");
+        (
+            fill!(
+                "xs: List(Nat), ${indices}, held: Holds(${held})",
+                indices,
+                held = chain(pairs, |at| fill!(
+                    "i${at} < List/length(xs) && List/get(xs, i${at}) != ${at}",
+                    at
+                ))
+            ),
+            fill!("List/get(xs, i${last}) != ${last}", last = pairs - 1),
+        )
+    };
 
     for fact in [
         &one_index as &dyn Fn(usize) -> (String, String),
         &pair_at_the_end,
+        &an_index_each,
     ] {
         let [fewer, more] = [15, 30].map(|count| {
             let (binders, bound) = fact(count);
@@ -174,6 +193,39 @@ fn a_condition_that_rests_on_another_is_proved_where_a_proof_names_it() {
             fact(3).0
         );
     }
+}
+
+/// A read at an index that is itself read, and that one again, is told as deep as it goes: six reads each at the last take a few times what three do, where walking the proof of each again wherever a later one holds it takes as many times more at every read.
+#[test]
+fn a_read_at_a_read_is_told_once() {
+    let deep = |count: usize| {
+        let mut index = "i".to_string();
+        let mut conditions = Vec::new();
+        for _ in 0..count {
+            conditions.push(fill!("${index} < List/length(p)", index));
+            index = fill!("List/get(p, ${index})", index);
+        }
+        let binders = fill!(
+            "p: List(Nat), i: Nat, held: Holds(${held})",
+            held = conditions.join(" && ")
+        );
+        let beside = |bound: &str| {
+            elaborated(&fill!(
+                "(${binders}) -> Holds(${bound})",
+                binders = binders,
+                bound
+            ))
+        };
+
+        // The bound names the fact's own reads, so what stating it takes is left in.
+        beside(&conditions[count - 1]) - beside("true")
+    };
+
+    let [fewer, more] = [3, 6].map(deep);
+    assert!(
+        0 < fewer && more < fewer * 16,
+        "{more} applications elaborated at 6 reads and {fewer} at 3"
+    );
 }
 
 /// A report asks no search for the proof of a value where a condition its refusal was told states it: a bound refused beside twice as many indices, each below the length by the fact, is asked again over the facts in scope no more often, where a report that searched for the proof of each value it names asks for each.
