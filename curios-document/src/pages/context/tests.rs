@@ -20,6 +20,8 @@ fn declaration(home: &Qualifier, name: &str, kind: Kind) -> Declaration {
         opaque: false,
         derived: false,
         totality: None,
+        law: false,
+        laws: 0,
         named: (!name.is_empty()).then(|| home.declaring(name)),
         chip: None,
     }
@@ -286,6 +288,21 @@ fn a_declaration_states_what_its_source_does_not_show() {
             ..of(Kind::Structure, true)
         }),
         [fact("opaque", ""), fact("intrinsic", "squared")]
+    );
+    assert_eq!(
+        stated(&Declaration {
+            law: true,
+            ..of(Kind::Definition, false)
+        }),
+        [fact("law", "plain")]
+    );
+    assert_eq!(
+        stated(&Declaration {
+            totality: Some(Totality::Total),
+            laws: 2,
+            ..of(Kind::Definition, false)
+        }),
+        [fact("total", "plain"), fact("laws: 2", "plain")]
     );
 }
 

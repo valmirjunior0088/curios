@@ -123,6 +123,12 @@ pub fn document_unit(
         .filter(|mount| mount.kind == RootKind::Internal)
         .map(|mount| mount.prefix)
         .collect::<Vec<_>>();
+    let units = predecessors
+        .units()
+        .iter()
+        .copied()
+        .chain([unit])
+        .collect::<Vec<_>>();
     let mut reader = Reader {
         modules: &modules,
         names: Vantage::of(text, &predecessors.text()),
@@ -132,6 +138,7 @@ pub fn document_unit(
         internal: &internal,
         records,
         unit,
+        units: Predecessors::over(&units),
         public_names: HashMap::new(),
     };
     // Read before the walk, because a signature anywhere in the unit may name an adopted declaration, and taken through the reader because knowing which modules have pages is its own rule.
@@ -198,6 +205,8 @@ struct Reader<'a> {
     records: &'a [&'a Documentation],
     /// The unit, whose checked module and whose certifier's record of it say which of its declarations are proven total: the one thing a page shows that the surface tree does not state.
     unit: &'a Unit,
+    /// The units before it, and it: whose laws of a declaration a page counts ([`Predecessors::laws_of`]).
+    units: Predecessors<'a>,
     /// What a consumer calls each declaration that no page of its own shows: its declaration site, to the path of the page that exposes it. One entry per declaration a private child or an adopted root holds and a page re-exports.
     public_names: HashMap<Authored, Authored>,
 }
@@ -517,8 +526,12 @@ impl Reader<'_> {
             }
             // A declaration of a unit this one adopts, read from that unit's record: it has no page here and no path a consumer may write, so it is chipped with what its root holds exactly as a page-less module of this unit's own is.
             None => match self.adopted_declaration(target) {
+                // Its laws stand in this unit, the one that may name its root, and none where its record was made.
                 Some(found) => (
-                    found,
+                    Declaration {
+                        laws: self.units.laws_of(&curios_core::Global::Authored(*target)),
+                        ..found
+                    },
                     self.adopted_root(&declaring)
                         .map(|_| ADOPTED_CHIP.to_string()),
                 ),
@@ -680,6 +693,10 @@ impl Reader<'_> {
                 opaque: stated.opaque,
                 derived: stated.derived,
                 totality: defined.as_ref().and_then(|name| self.totality(name)),
+                law: defined
+                    .as_ref()
+                    .is_some_and(|name| self.unit.classifications().is_law(name)),
+                laws: defined.as_ref().map_or(0, |name| self.units.laws_of(name)),
                 // A witness has no name, and no mark names one.
                 named: (!stated.name.is_empty()).then(|| home.declaring(&stated.name)),
                 chip: None,

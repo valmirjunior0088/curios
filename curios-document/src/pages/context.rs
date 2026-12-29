@@ -616,7 +616,7 @@ pub fn witness_anchor(module: &Qualifier, declaration: &Declaration) -> String {
     format!("{head}@{}", module.join())
 }
 
-/// The facts of a declaration its source does not show, in one order: how its representation stands, said both ways since the source says either by one `pub` or its absence; what kind of thing the compiler provides where no source declares it; and whether it is proven total, said both ways too.
+/// The facts of a declaration its source does not show, in one order: how its representation stands, said both ways since the source says either by one `pub` or its absence; what kind of thing the compiler provides where no source declares it; whether a search for a proof applies it by itself; whether it is proven total, said both ways too; and how many laws such a search has of it, a count of none unsaid.
 fn facts(declaration: &Declaration) -> Vec<Fact> {
     let fact = |word: &str, drawing, meaning| Fact {
         word: word.to_string(),
@@ -654,6 +654,20 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
             "the compiler provides it: no source a consumer can read declares it",
         )
     });
+    let law = declaration.law.then(|| {
+        fact(
+            "law",
+            "plain",
+            "the search for a proof applies it with no line that names it",
+        )
+    });
+    let laws = (declaration.laws > 0).then(|| {
+        fact(
+            &format!("laws: {}", declaration.laws),
+            "plain",
+            "how many laws of it the search for a proof applies with no line that names one",
+        )
+    });
     let total = declaration.totality.map(|totality| match totality {
         Totality::Total => fact(
             "total",
@@ -668,7 +682,7 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
         ),
     });
 
-    [representation, adopted, total]
+    [representation, adopted, law, total, laws]
         .into_iter()
         .flatten()
         .collect()

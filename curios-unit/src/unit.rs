@@ -7,10 +7,10 @@ use {
         reads_indexed, traces_indexed,
     },
     curios_archive::{Bytes, joined, parted},
-    curios_common::{Blob, Digest, Mount, Recorded},
-    curios_core::{Declarations, ItemRun, Lexicon, Places},
+    curios_common::{Blob, Digest, Mount, Recorded, RootKind},
+    curios_core::{Declarations, Global, ItemRun, Lexicon, Places},
     curios_elab::{
-        Candidating, Classifications, LoweredUnit, Observed, Preceding, Readers, Traces,
+        Called, Candidating, Classifications, LoweredUnit, Observed, Preceding, Readers, Traces,
     },
     curios_erase::ErasedUnit,
     curios_lower::PreparedText,
@@ -518,6 +518,18 @@ impl Unit {
     /// What elaboration concluded of each of this unit's definitions besides their terms: what a unit compiled after this one reads of its elaboration, with no record of it restored. See the field.
     pub fn classifications(&self) -> &Classifications {
         self.unit.classifications()
+    }
+
+    /// What a call of `name`, which this unit declares, calls, as a law of it is filed ([`Called::by`]).
+    pub fn called(&self, name: &Global) -> Called {
+        let supplied = name
+            .authored()
+            .and_then(|declared| Mount::owning(self.mounts(), &declared.scope()))
+            .filter(|mount| mount.kind == RootKind::Internal)
+            .and_then(|_| self.places().place(name))
+            .and_then(|place| self.core().items[place.item()].definition(name));
+
+        Called::by(name, supplied.as_ref().map(|definition| &definition.body))
     }
 
     /// This unit as the scope of a unit compiled after it reads one (`curios_elab::Established::placed`): its elaborated module beside the places it keeps for it, the prefixes it claims, what its elaboration concluded of its definitions and what its lowering recorded of each declaration, where a program wrote it.

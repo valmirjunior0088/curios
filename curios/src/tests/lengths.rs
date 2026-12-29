@@ -198,7 +198,8 @@ fn a_refusal_says_which_law_it_read_and_which_call_it_applied_none_to() {
 
     let missing = refused(&claim("n: Nat", "List/length(build(n)) == n"));
     assert!(
-        missing.contains("the search applies no law to `List/length(build("),
+        missing.contains("the search applies no law to `List/length(build(")
+            && missing.contains("a proof of what it comes to, held by a `let`, is read as a fact"),
         "{missing}"
     );
     // `/std` publishes two laws of a read of a list joined of two, each under a premise of its own.

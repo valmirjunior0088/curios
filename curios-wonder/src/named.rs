@@ -38,7 +38,7 @@ use {
         Spellable, Spelling, Spellings, UnitPaths, carrier_former, spell,
     },
     curios_tracing::profile,
-    curios_unit::{Certification, Heading, HeadingMember, Unit, heading},
+    curios_unit::{Certification, Heading, HeadingMember, Predecessors, Unit, heading},
     curios_verdict::Verdicts,
     std::{
         cell::RefCell,
@@ -819,6 +819,7 @@ impl<'s> Saying<'s> {
             type_: None,
             totality: unit
                 .and_then(|unit| told(unit.core(), unit.places(), unit.certification(), &name)),
+            lawful: unit.map_or_else(Lawful::default, |unit| Lawful::of(unit, self.scope, &name)),
             members: said.members,
             witnesses: said.witnesses,
             unread: said.unread,
@@ -893,12 +894,33 @@ pub struct Described {
     pub type_: Option<String>,
     /// Whether a definition terminates on every input that total functions build, as the certifier recorded it of the unit that declares it ([`Totality`]), and none for a proof, for what is no definition an author wrote, or where the record files none under the name.
     pub totality: Option<Totality>,
+    /// What a search for a proof applies by itself of it.
+    pub lawful: Lawful,
     /// Its members by name, in the order they are declared: a family's constructors, a structure's fields, a concept's methods.
     pub members: Vec<String>,
     /// The witnesses in scope it takes part in, each unit's together in scope order and by place within it: a concept's, and a type's — none where it is neither.
     pub witnesses: Option<Vec<Witnessed>>,
     /// What `witnesses` may be short of: the report of each item of the subject the parser could not read that may have been a witness, or held one. None where no witnesses are answered.
     pub unread: Arc<[Report]>,
+}
+
+/// What a search for a proof applies of a declaration with no line that names it, as the unit that declares it filed: nothing for what a program declares, which no unit is compiled after.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Lawful {
+    /// Whether it is a law such a search applies.
+    pub law: bool,
+    /// How many such laws there are of it.
+    pub laws: usize,
+}
+
+impl Lawful {
+    /// What is applied of `name`, which `unit` declares, one of `units`.
+    fn of(unit: &Unit, units: &[&Unit], name: &Global) -> Self {
+        Self {
+            law: unit.classifications().is_law(name),
+            laws: Predecessors::over(units).laws_of(name),
+        }
+    }
 }
 
 /// What a declaration's source says of it, as a block shows it.
@@ -1001,7 +1023,8 @@ impl Described {
                 true => "derived",
                 false => "authored",
             });
-        let words = [representation, adopted, written, totality]
+        let law = self.lawful.law.then_some("law");
+        let words = [representation, adopted, law, written, totality]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>();
@@ -1026,6 +1049,10 @@ impl Described {
             .filter(|count| *count > 0)
         {
             facts.push(fact("witnesses:", vec![format!("{count} in scope")]));
+        }
+        // They stand with what they are of, so in scope is where every one of them is.
+        if self.lawful.laws > 0 {
+            facts.push(fact("laws:", vec![self.lawful.laws.to_string()]));
         }
 
         facts
@@ -1238,7 +1265,7 @@ pub fn described_in_text(prelude: &[&Unit], unit: &Unit, asked: &Global) -> Opti
         unit.core(),
         Some((unit.lexicon(), unit.places())),
         &scope,
-        Some(unit.certification()),
+        (Some(unit.certification()), Lawful::default()),
     ))
 }
 
@@ -1272,6 +1299,13 @@ pub fn described_unit(
                     .map(|unit| unit.lexicon())
                     .chain(produced.iter().map(Unit::lexicon))
                     .collect::<Vec<_>>();
+                let units = prelude
+                    .iter()
+                    .copied()
+                    .chain(produced)
+                    .chain([compiled])
+                    .collect::<Vec<_>>();
+                let lawful = Lawful::of(compiled, &units, &said.name);
 
                 Ok(Some(spelled(
                     asked,
@@ -1279,7 +1313,7 @@ pub fn described_unit(
                     compiled.core(),
                     Some((compiled.lexicon(), compiled.places())),
                     &scope,
-                    Some(compiled.certification()),
+                    (Some(compiled.certification()), lawful),
                 )))
             },
         )
@@ -1337,7 +1371,7 @@ pub fn described_entry(
         &checked.program.declarations,
         None,
         &scope,
-        Some(&checked.certification),
+        (Some(&checked.certification), Lawful::default()),
     )))
 }
 
@@ -1366,6 +1400,7 @@ fn said_by(
                 .filter(|other| !ptr::eq(**other, unit))
                 .map(|other| other.lexicon())
                 .collect::<Vec<_>>();
+            let lawful = Lawful::of(unit, scope, &said.name);
 
             Spoken::InScope(spelled(
                 asked,
@@ -1373,7 +1408,7 @@ fn said_by(
                 unit.core(),
                 Some((unit.lexicon(), unit.places())),
                 &others,
-                Some(unit.certification()),
+                (Some(unit.certification()), lawful),
             ))
         }
         None => Spoken::Own(
@@ -2212,7 +2247,7 @@ fn spelled(
     declarations: &Declarations,
     kept: Option<(&Lexicon, &Places)>,
     scope: &[&Lexicon],
-    certification: Option<&Certification>,
+    (certification, lawful): (Option<&Certification>, Lawful),
 ) -> Described {
     let name = said.name;
     let spelling = Rc::new(spelling_at(declarations, kept, scope, &SYNTAX, name));
@@ -2242,6 +2277,7 @@ fn spelled(
                 .find_map(|item| item.definition(&name))
                 .and_then(|definition| certification.told(&definition)),
         }),
+        lawful,
         members: said.members,
         witnesses: said.witnesses,
         unread: said.unread,

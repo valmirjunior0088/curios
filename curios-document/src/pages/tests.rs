@@ -64,6 +64,8 @@ fn declaration(kind: Kind, name: &str, named: &[&str], members: &[&str]) -> Decl
         opaque: false,
         derived: false,
         totality: None,
+        law: false,
+        laws: 0,
         named: Authored::read(Qualifier::from(named.iter().copied())),
         chip: None,
     }
@@ -85,6 +87,8 @@ fn witness(text: &str) -> Declaration {
         opaque: false,
         derived: false,
         totality: None,
+        law: false,
+        laws: 0,
         named: None,
         chip: None,
     }

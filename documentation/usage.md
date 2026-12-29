@@ -698,10 +698,12 @@ The path is absolute, and names something in the subject's scope: the subject's 
 - one line of what its source does not show, each a word its documentation page says the same fact in:
   - `transparent` or `opaque` of a type, and `unsealed` or `sealed` of a concept, as its representation is public or kept;
   - `intrinsic` where the compiler provides it;
+  - `law` of a proof that says what one call over another comes to, where the search for a bound applies it with no line that names it ([Bounds from the facts in scope](language.md#bounds-from-the-facts-in-scope)). A program's own is never one, since nothing is compiled after a program;
   - `derived` or `authored` of a witness, as the compiler or its author writes its body;
   - `total`, `partial` where a definition it reaches is not shown to end, or `unfounded` where its own recursion is not, so no type computes through it, as the certifier recorded it. This is said of a function, a value or a type its author wrote, never of a proof or of what the compiler provides;
 - the path it is declared at, where a module exports it at the one asked and the block closes on a place;
 - for a type or a concept, how many witnesses in scope it takes part in, where any does, with the command that lists them;
+- for a function, how many such laws there are of it, where there is one, `laws: 2`;
 - its source as one entry behind a `├─`, the rest of it on the trunk beneath: its doc comment and its head as its author wrote them, with every body left out. A family and a structure show their members where their representation is public, and their head alone where it is kept. A concept shows its methods. Each member stands beneath its own doc comment, and a constructor or a method within its owner's head and closing word, its siblings left out;
 - where its name is written, or the path it is declared at where no file holds it, which is the path asked where the compiler provides it.
 

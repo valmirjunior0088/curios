@@ -2,7 +2,7 @@
 
 use {
     crate::{Filed, Unit},
-    curios_core::{Declarations, Lexicon},
+    curios_core::{Declarations, Global, Lexicon},
     curios_elab::Preceding,
     curios_erase::ErasedUnit,
     curios_lower::PreparedText,
@@ -66,6 +66,21 @@ impl<'a> Predecessors<'a> {
     /// Whether each predecessor is the compiler's own ([`Unit::fixed`]), in dependency order: what each stage is told beside its view of them, so that nothing records a read of one.
     pub fn fixed(&self) -> Vec<bool> {
         self.units.iter().map(|unit| unit.fixed()).collect()
+    }
+
+    /// How many laws the units file of what a call of `name` calls, which a search for a proof applies by itself ([`curios_elab::Classifications::laws_of`]): none of a name no unit here declares.
+    pub fn laws_of(&self, name: &Global) -> usize {
+        self.units
+            .iter()
+            .find(|unit| unit.places().place(name).is_some())
+            .map_or(0, |declaring| {
+                let called = declaring.called(name);
+
+                self.units
+                    .iter()
+                    .map(|unit| unit.classifications().laws_of(called).count())
+                    .sum()
+            })
     }
 
     /// The erased forms of each predecessor's items, for `curios-erase`'s `Erasures`: one per unit, beside [`Predecessors::filed`], which they were erased from.

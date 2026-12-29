@@ -741,6 +741,9 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             call.spelled(spelling)
         ));
     }
+    if !refusal.unsaid().is_empty() {
+        said.stating("a proof of what it comes to, held by a `let`, is read as a fact");
+    }
     if let Some(Again::RanOut(allowance)) = refusal.again() {
         said.stating("the search was run again with what is tested around the bound");
         said.stating(format_args!("that one ran out of its {allowance} units"));

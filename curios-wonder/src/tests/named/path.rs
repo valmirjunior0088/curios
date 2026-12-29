@@ -325,6 +325,31 @@ fn a_definition_into_a_sort_states_no_word_its_head_ends_in() {
     assert_eq!(words("/std/Cli/WellFormed"), ["total"]);
 }
 
+/// A law the search for a proof applies by itself says so, and a function says how many it has, an operation of the language by those `/std` states of it: an equation that is no such law, a function that has none and a law of the program's own, which nothing is compiled after, say nothing.
+#[test]
+fn a_law_the_search_applies_and_a_function_that_has_some_say_so() {
+    let program = "use /std/{List, Nat, Eq, print}\ndef pushed(xs: List(Nat), x: Nat) -> Eq()(List/length([..xs, x]), List/length(xs) + 1) => List/concat/length(xs, [x]);\nprint(\"\")";
+    let stated = |path| {
+        described(program, path)
+            .expect("in scope")
+            .facts()
+            .into_iter()
+            .filter(|fact| fact.lead != "declared at")
+            .map(|fact| match fact.values.is_empty() {
+                true => fact.lead,
+                false => format!("{} {}", fact.lead, fact.values.join(", ")),
+            })
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(stated("/std/List/concat/length"), ["law"]);
+    assert_eq!(stated("/std/List/concat/assoc"), Vec::<String>::new());
+    assert_eq!(stated("/pushed"), Vec::<String>::new());
+    assert_eq!(stated("/std/List/replicate"), ["total", "laws: 1"]);
+    assert_eq!(stated("/std/List/range"), ["total"]);
+    assert_eq!(stated("/std/List/map"), ["intrinsic", "laws: 1"]);
+}
+
 /// A path that names nothing in scope answers nothing.
 #[test]
 fn a_path_that_names_nothing_answers_nothing() {

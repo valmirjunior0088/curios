@@ -336,6 +336,11 @@ impl Classifications {
             .take_while(move |(_, law)| law.calls() == calls)
     }
 
+    /// Whether the definition `name` is a law the unit states for the units after it.
+    pub fn is_law(&self, name: &Global) -> bool {
+        self.laws.iter().any(|(law, _)| law == name)
+    }
+
     /// Every law the unit states of what `inner` calls, whatever is over it.
     pub fn laws_of(&self, inner: Called) -> impl Iterator<Item = &(Global, Law)> {
         self.laws

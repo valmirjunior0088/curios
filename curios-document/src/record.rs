@@ -103,6 +103,10 @@ pub struct Declaration {
     pub derived: bool,
     /// What the certifier concluded of the termination of a function, a value or a type its author wrote: none for a proof, which nothing runs and nothing unfolds, for what the compiler provides, which has no body an author wrote, and for what is no definition, an inductive, a structure, a concept or a witness.
     pub totality: Option<Totality>,
+    /// Whether it is a law a search for a proof applies with no line that names it.
+    pub law: bool,
+    /// How many such laws there are of it.
+    pub laws: usize,
     /// The path every [`Mark`] names this declaration by: its own, the path of the module that lists it with its `name`, where that module's page is where a consumer finds it, and the one another page shows it by where it is shown there too, so two entries of one declaration name one path. Never a path inside a root no consumer can name. None for a witness, which has no name and which no mark names.
     pub named: Option<Authored>,
     /// What kind of thing a declaration adopted out of a root a consumer cannot name is — the word that root's owner chose, never its path. It is the only thing a page can say about a declaration whose signature says little: `def Nat: Type` lists no constructors because there are none to list, and this is what says so.
