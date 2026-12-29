@@ -610,6 +610,28 @@ fn a_call_not_seen_to_end_is_given_half_of_what_the_last_was() {
     assert_eq!(given(&mut context, other, &calls[0], false), Some(first));
 }
 
+/// Each claim proved by cases has an allowance of its own, a part of the budget and beside it, so none takes from the next, with one for asking again that is a part of that. What it took is told, for its proof to be charged for.
+#[test]
+fn what_proving_by_cases_may_spend_is_an_allowance_a_claim() {
+    let mut context = context();
+    let (budget, before) = (context.budget(), context.remaining_budget());
+    let whole = |context: &mut Context| {
+        let allowances =
+            |context: &mut Context| [context.remaining_budget(), context.hypotheses_allowance()];
+
+        context.on_cases(allowances)
+    };
+    let allowance = budget / CASES_PART;
+    let untouched = ([allowance, allowance / HYPOTHESES_PART], 0);
+    assert_eq!(whole(&mut context), untouched);
+
+    let (step, took) = context.on_cases(|context| context.spend(Cost::STEP));
+    assert!(step.is_ok());
+    assert_eq!(took, Cost::STEP.get());
+    assert_eq!(context.remaining_budget(), before);
+    assert_eq!(whole(&mut context), untouched);
+}
+
 /// What asking a refused bound again may spend goes with the budget it is a part of: what is asked aside, a report among it, asks again on the part of its own allowance and leaves the attempt's as it was, and an attempt overtaken while it asks a bound again is cut short there and stays so.
 #[test]
 fn what_asking_again_may_spend_is_set_aside_and_overtaken_with_the_budget() {

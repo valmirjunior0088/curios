@@ -4,6 +4,7 @@ mod alignment;
 mod big_num;
 mod binders;
 mod bounds;
+mod cases;
 mod characters;
 mod cli;
 mod codegen;

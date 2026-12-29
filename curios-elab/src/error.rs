@@ -1961,7 +1961,8 @@ macro_rules! parts {
             | Self::MissingArmNotImpossible { tag: _ }
             | Self::Poisoned
             | Self::Unfinished
-            | Self::Undecided => {}
+            | Self::Undecided
+            | Self::CaseNotShown => {}
         }
     };
 }
@@ -2662,6 +2663,8 @@ pub enum Error {
     Unfinished,
     /// What an oracle answers where work of its own still waits once its question is read (`Context::with_oracle`). Read by whoever asked: a typing's verdict as `blocked`, a candidate's re-validation as undecided, a witness's resolution as none.
     Undecided,
+    /// What ends a match the prover wrote for a claim where a case of it is not shown. Never reported: whoever wrote the match reads it, and the claim is refused as a whole.
+    CaseNotShown,
     /// A report its raise held and did not build. Never reported: where a refusal stands, `Error::shown` builds it into the report it stands for, and one thrown away with the attempt that raised it is never built.
     Pending(Box<Pending>),
     Located {
@@ -2849,6 +2852,7 @@ variants!(Error {
     Poisoned,
     Unfinished,
     Undecided,
+    CaseNotShown,
     Pending,
     Located,
     InDeclaration,

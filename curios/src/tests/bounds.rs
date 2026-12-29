@@ -15,11 +15,11 @@ use {
 /// The imports every program opens with.
 const HEADER: &str = "use /std/{Nat, Int, Bool, Byte, Bytes, Char, List, Option, Str, Eq, Io, prove} use /std/Bool/{True, False, Holds}";
 
-/// Where `report` says that the search finds its bound failing: that line, and the values listed beneath it.
+/// Where `report` says that its bound fails, or that the search finds it failing: that line, and the values listed beneath it.
 fn values_told(report: &str) -> String {
     let mut lines = report
         .lines()
-        .skip_while(|line| !line.contains("the search finds it failing at"));
+        .skip_while(|line| !line.contains("it fails at") && !line.contains("it failing at"));
     let said = lines.next().unwrap_or_default();
     let values = lines.take_while(|line| line.starts_with("│    "));
 
@@ -1253,6 +1253,15 @@ const ROWS: &[Row] = &[
         "Nat",
         "match prove(@False) end",
     ),
+    // A tautology of `Bool`'s, whose connective steps on its first operand alone, so that no fold decides it and each of its cases does.
+    claim("b: Bool", "Holds(b || Bool/not(b))"),
+    claim("b: Bool", "Holds(Bool/not(b && Bool/not(b)))"),
+    // A value whose arm stands only under the decision that chooses it, an element read under its own bound: the case the facts rule out states nothing, and the other is all there is to show.
+    body(
+        "xs: List(Nat), i: Nat, p: Holds(List/length(xs) <= i)",
+        "Nat",
+        "let x = match i < List/length(xs) | true => List/get(xs, i) | false => 0 end; let _: Holds(x < 1) = prove(); 0",
+    ),
 ];
 
 /// What the procedure must refuse.
@@ -1284,7 +1293,7 @@ const CONTROLS: &[Row] = &[
         "{}",
         "let both(o: Option(Nat)) -> Bool => match o | some(n) => p(n) && q(n) | none() => false end; match both(g(y)) | true => () | false => match g(y) | some(x) => let _: Holds(q(x)) = prove(); () | none() => () end end",
     ),
-    // A decision no tautology settles, with nothing in scope that could; and a tautology of `Bool`'s, whose connective steps on its first operand alone, so no fold decides it and its law is `/std`'s to prove.
+    // A decision no tautology settles, with nothing in scope that could.
     claim("b: Bool", "Holds(b)"),
     claim(
         "a: Nat, b: Nat, c: Bool, p: Holds(a < b), q: Holds(b <= a + 1)",
@@ -1294,8 +1303,6 @@ const CONTROLS: &[Row] = &[
         "a: Nat, b: Nat, x: Option(Nat), p: Holds(a < b), q: Holds(b <= a + 1)",
         "Eq()(x, Option/none())",
     ),
-    claim("b: Bool", "Holds(b || Bool/not(b))"),
-    claim("b: Bool", "Holds(Bool/not(b && Bool/not(b)))"),
     // Past what a side that fails says; and what a conjunction that fails says of either half, which is nothing.
     body(
         "y: Nat, h: (Nat) -> Bool",
@@ -1459,12 +1466,6 @@ const CONTROLS: &[Row] = &[
     claim(
         "a: Nat, b: Nat, i: Nat, p: Holds(i < Nat/max(a, b))",
         "Holds(i < a)",
-    ),
-    // A value whose arm stands only under the decision that chooses it, an element read under its own bound: the arm states nothing outside its case, so the value stays the atom it is.
-    body(
-        "xs: List(Nat), i: Nat, p: Holds(List/length(xs) <= i)",
-        "Nat",
-        "let x = match i < List/length(xs) | true => List/get(xs, i) | false => 0 end; let _: Holds(x < 1) = prove(); 0",
     ),
     // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero.
     claim("a: Int", "Holds(Int/of_nat(Int/abs(a)) <= a)"),
@@ -1881,6 +1882,17 @@ fn a_refusal_over_one_of_several_gives_no_value_they_rule_out() {
         stopped.contains("ran out of its bound of 4096 derived rows")
             && !stopped.contains("fails at"),
         "{stopped}"
+    );
+    // So is one of a case a claim was taken apart into.
+    let in_a_case = typecheck(&format!(
+        "{HEADER}\ndef pick(t: Bool, a: Nat, b: Nat, c: Nat) -> Bool => match t | true => a + b + c <= 45 | false => true end;\ndef row(t: Bool, {}) -> Holds(pick(t, a, b, c)) => prove();\nIo/pure(())",
+        binders.join(", ")
+    ))
+    .expect_err("the case is not shown before the cap is reached");
+    assert!(
+        in_a_case.contains("ran out of its bound of 4096 derived rows")
+            && !in_a_case.contains("fails at"),
+        "{in_a_case}"
     );
 }
 
@@ -2904,14 +2916,15 @@ fn a_refusal_names_a_hypothesis_its_arm_retypes_once() {
 /// A counterexample names an atom as the bound states it, as the facts beside it are named: a call by its name, where the view read the body it unfolds to. Through a parameter's bound the statement is the signature's, and through the proposition `prove()` leaves implicit it is the solution of a metavariable.
 #[test]
 fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
+    let at = "def at(f: (Nat) -> Nat, x: Nat) -> Nat => f(x + 1);";
     for body in [
-        "def needs(n: Nat, @_: Holds(0 < Nat/bit_length(n))) -> Nat => n;\ndef row(n: Nat) -> Nat => needs(n);",
-        "def row(n: Nat) -> Holds(0 < Nat/bit_length(n)) => prove();",
+        "def needs(f: (Nat) -> Nat, x: Nat, @_: Holds(0 < at(f, x))) -> Nat => x;\ndef row(f: (Nat) -> Nat, x: Nat) -> Nat => needs(f, x);",
+        "def row(f: (Nat) -> Nat, x: Nat) -> Holds(0 < at(f, x)) => prove();",
     ] {
-        let refused = typecheck(&format!("{HEADER}\n{body}\nIo/pure(())"))
+        let refused = typecheck(&format!("{HEADER}\n{at}\n{body}\nIo/pure(())"))
             .expect_err("the control is refused");
         assert!(
-            refused.contains("the search finds it failing at `Nat/bit_length(n) = 0`"),
+            refused.contains("it fails at `at(f, x) = 0`"),
             "{body:?} reported {refused}"
         );
     }
@@ -3768,82 +3781,49 @@ fn a_fact_a_local_definition_states_is_named_with_its_operators() {
     );
 }
 
-/// An atom inside an operation is named as the operand it was written as, through an operator written by its concept and through a local definition standing for one: `width(s)`, where the view read the fold its body unfolds to.
+/// An atom inside an operation is named as the operand it was written as, through an operator written by its concept and through a local definition standing for one: `at(f, x)`, where the view read the call its body unfolds to.
 #[test]
 fn a_counterexample_spells_an_operand_of_an_operation_as_written() {
-    let width =
-        "def width(s: Str) -> Nat => List/fold(Str/to_list(s), 0, (_: Char, n: Nat) => n + 1);";
+    let at = "def at(f: (Nat) -> Nat, x: Nat) -> Nat => f(x + 1);";
     for bound in [
-        "def row(s: Str, t: Str, w: Nat) -> Holds(width(s) - width(t) < w) => prove();",
-        "def row(s: Str, t: Str, w: Nat) -> {} => let x = width(s) - width(t); let _: Holds(x < w) = prove(); ();",
-        "def row(s: Str, w: Nat) -> Holds(width(s) / 2 < w) => let _ = Nat/DivMod/of(width(s), 2); prove();",
+        "def row(f: (Nat) -> Nat, x: Nat, y: Nat, w: Nat) -> Holds(at(f, x) - at(f, y) < w) => prove();",
+        "def row(f: (Nat) -> Nat, x: Nat, y: Nat, w: Nat) -> {} => let k = at(f, x) - at(f, y); let _: Holds(k < w) = prove(); ();",
+        "def row(f: (Nat) -> Nat, x: Nat, w: Nat) -> Holds(at(f, x) / 2 < w) => let _ = Nat/DivMod/of(at(f, x), 2); prove();",
     ] {
-        let refused = typecheck(&format!("{HEADER}\n{width}\n{bound}\nIo/pure(())"))
+        let refused = typecheck(&format!("{HEADER}\n{at}\n{bound}\nIo/pure(())"))
             .expect_err("the control is refused");
         let failing = values_told(&refused);
         assert!(
-            failing.contains("width(s) = ") && !refused.contains("List/fold"),
+            failing.contains("at(f, x) = ") && !refused.contains("f(x + 1)"),
             "{bound:?} reported {refused}"
         );
     }
 }
 
-/// A floored split written through `Int`'s sign view, its body mentioning `Int/of_nat(d)` in each arm: a call whose unfolding is a match over what a fact spells.
-const SPLIT: &str = "struct Split: Type {
-    quotient: Int,
-    remainder: Nat,
-    multiple: Int,
-}
-
-def split(n: Int, d: Nat, @ok: Holds(0 < d)) -> Split =>
-    match Int/view(n)
-    | nonneg(m) =>
-        Split {
-            quotient = Int/of_nat(m / d),
-            remainder = m % d,
-            multiple = Int/of_nat(m / d) * Int/of_nat(d) }
-    | neg(m) =>
-        Split {
-            quotient = -1 - Int/of_nat(m / d),
-            remainder = d - 1 - m % d,
-            multiple = (-1 - Int/of_nat(m / d)) * Int/of_nat(d) }
-    end;";
-
-/// A counterexample names a call as the bound states it whatever a fact spells inside the call's unfolding: every spelling is applied in one pass, an outer reduct before one inside it, so `Int/of_nat(d)` written in a fact and met again inside [`SPLIT`]'s body no longer hides the call. Through an annotation the bound is a metavariable's solution, read for the report alone; through a written proposition it is stated; and a disequality naming the call again spells it once.
+/// A counterexample names a call as the bound states it whatever a fact spells inside the call's unfolding: every spelling is applied in one pass, an outer reduct before one inside it, so `Int/of_nat(d)` written in a fact and met again inside `scaled`'s body leaves the call its name. Through an annotation the bound is a metavariable's solution, read for the report alone; through a written proposition it is stated; and a disequality naming the call again spells it once.
 #[test]
 fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
-    let recombined = "n: Int, d: Nat, q: Int, r: Nat, @ok: Holds(0 < d), joined: Eq()(n, q * Int/of_nat(d) + Int/of_nat(r)), bounded: Holds(r < d)";
-    let refusal = |binders: &str, body: &str| {
-        typecheck(&format!(
-            "{HEADER}\n{SPLIT}\ndef row({binders}) -> Nat => {body};\nIo/pure(())"
-        ))
-        .expect_err("the control is refused")
-    };
-
-    let original = refusal(
-        recombined,
-        "let _: Holds(q * Int/of_nat(d) + Int/of_nat(r) == split(n, d).quotient * Int/of_nat(d) + Int/of_nat(split(n, d).remainder)) = prove(); 0",
-    );
-    let failing = values_told(&original);
-    assert!(
-        failing.contains("split(n, d).remainder = ") && !failing.contains("match"),
-        "{original}"
-    );
-
     for (binders, body) in [
         (
-            "n: Int, d: Nat, w: Nat, z: Int, @ok: Holds(0 < d), h: Holds(Int/of_nat(d) < z)",
-            "let _: Holds(split(n, d).remainder < w) = prove(); 0",
+            "q: Int, r: Nat, joined: Eq()(n, q * Int/of_nat(d) + Int/of_nat(r)), bounded: Holds(r < d)",
+            "let _: Holds(q * Int/of_nat(d) + Int/of_nat(r) == q * Int/of_nat(d) + Int/of_nat(scaled(f, n, d))) = prove(); 0",
         ),
         (
-            "n: Int, d: Nat, w: Nat, @ok: Holds(0 < d), h: Holds(split(n, d).remainder != w)",
-            "let _ = prove(@Holds(split(n, d).remainder < w)); 0",
+            "w: Nat, z: Int, h: Holds(Int/of_nat(d) < z)",
+            "let _: Holds(scaled(f, n, d) < w) = prove(); 0",
+        ),
+        (
+            "w: Nat, h: Holds(scaled(f, n, d) != w)",
+            "let _ = prove(@Holds(scaled(f, n, d) < w)); 0",
         ),
     ] {
-        let refused = refusal(binders, body);
+        let refused = typecheck(&format!(
+            "{HEADER}\ndef scaled(f: (Int) -> Nat, n: Int, d: Nat) -> Nat => f(n * Int/of_nat(d));\ndef row(f: (Int) -> Nat, n: Int, d: Nat, {binders}) -> Nat => {body};\nIo/pure(())"
+        ))
+        .expect_err("the control is refused");
         let failing = values_told(&refused);
         assert!(
-            failing.contains("split(n, d).remainder = ") && !failing.contains("match"),
+            failing.contains("scaled(f, n, d) = ") && !failing.contains("f(n * "),
             "{body:?} reported {refused}"
         );
     }
@@ -7118,6 +7098,61 @@ fn a_condition_rests_on_its_scope_ahead_of_the_condition_before_it() {
     }
 }
 
+/// A check a program names, whose second condition needs its first, is proved by its halves: the first from the scope, and the second where the first holds, however many conditions lean so. A half that does not follow refuses the whole in its own name.
+#[test]
+fn a_named_check_whose_second_condition_needs_its_first_is_proved_by_its_halves() {
+    let program = |check: &str, binders: &str| {
+        fill!(
+            r#"${HEADER}
+            def ok(xs: List(Nat), i: Nat) -> Bool => ${check};
+            def row(xs: List(Nat), i: Nat, ${binders}) -> Holds(ok(xs, i)) => prove();
+            Io/pure(())"#,
+            HEADER,
+            check,
+            binders,
+        )
+    };
+    let nought = "i < List/length(xs) && List/get(xs, i) == 0";
+    let written = "match i < List/length(xs) | true => List/get(xs, i) == 0 | false => false end";
+    let followed = "i < List/length(xs) && List/get(xs, i) < List/length(xs) && List/get(xs, List/get(xs, i)) <= 3";
+    let within = "g: Holds(i < List/length(xs))";
+    let both = "g: Holds(i < List/length(xs)), h: Holds(List/get(xs, i) == 0)";
+    let further = "g: Holds(i + 1 < List/length(xs)), h: Holds(List/get(xs, i) == 0)";
+    let each = "g: Holds(i < List/length(xs)), h: Holds(List/get(xs, i) < List/length(xs)), k: Holds(List/get(xs, List/get(xs, i)) <= 3)";
+    let loose = "g: Holds(i < List/length(xs)), h: Holds(List/get(xs, i) < List/length(xs)), k: Holds(List/get(xs, List/get(xs, i)) <= 4)";
+
+    for (check, binders) in [
+        (nought, both),
+        (written, both),
+        (nought, further),
+        (
+            "i < List/length(xs) && List/get(xs, i) <= List/get(xs, i)",
+            within,
+        ),
+        (followed, each),
+    ] {
+        typecheck(&program(check, binders))
+            .unwrap_or_else(|refusal| panic!("`{check}` from `{binders}`: {refusal}"));
+    }
+
+    for (check, binders, conjunct) in [
+        (nought, within, "List/get(xs, i) == 0"),
+        (
+            nought,
+            "g: Holds(i <= List/length(xs))",
+            "i < List/length(xs)",
+        ),
+        (followed, loose, "List/get(xs, List/get(xs, i)) <= 3"),
+    ] {
+        let refused = error(&program(check, binders));
+        assert!(
+            refused.contains(&format!("its conjunct `{conjunct}` is not proved"))
+                && !refused.contains("a bug of the compiler's"),
+            "`{check}` from `{binders}`: {refused}"
+        );
+    }
+}
+
 /// What proves a bound outside a condition's right side proves it where it lands, or the bound is asked there: a match of the right side's own that makes two numbers one says of the one what was proved of the other, and one on a value that is part of another's type types that value again. A false one is refused in its own name, and is no disagreement of the two checkers.
 #[test]
 fn a_proof_found_outside_a_condition_is_held_to_the_bound_where_it_lands() {
@@ -7310,12 +7345,20 @@ fn what_is_left_of_a_check_is_handed_on() {
         )
     };
 
-    for asked in [walk("xs"), left("[j, ..rest]"), left("rest")] {
+    for asked in [
+        walk("xs"),
+        left("[j, ..rest]"),
+        left("rest"),
+        left("[j, i, ..rest]"),
+    ] {
         typecheck(&program(&asked)).unwrap_or_else(|report| panic!("{asked}: {report}"));
     }
     for (asked, bound) in [
         (walk("ys"), "Holds(marks(rest, ys))"),
-        (left("[j, i, ..rest]"), "Holds(marks([j, i, ..rest], xs))"),
+        (
+            left("[j, i + 1, ..rest]"),
+            "Holds(marks([j, i + 1, ..rest], xs))",
+        ),
     ] {
         let report = typecheck(&program(&asked)).expect_err("the fact states no such check");
         assert!(
@@ -7542,4 +7585,21 @@ fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {
             "`{asked}` at a sum: {refusal}"
         );
     }
+}
+
+/// Of two conditions the second of which needs the first, one nothing reads is proved where the facts contradict one another, as a claim that stands alone is.
+#[test]
+fn a_condition_nothing_reads_is_proved_where_the_facts_contradict_one_another() {
+    let program = |known: &str| {
+        fill!(
+            r#"${HEADER}
+        def f(p: (Nat) -> Bool, xs: List(Nat), i: Nat, n: Nat, low: Holds(n < 3)${known}) -> Holds(i < List/length(xs) && p(List/get(xs, i))) => prove();
+        Io/pure(())"#,
+            HEADER,
+            known
+        )
+    };
+
+    typecheck(&program(", high: Holds(5 < n)")).expect("no `n` is below three and above five");
+    typecheck(&program("")).expect_err("nothing says that `i` is within the list");
 }

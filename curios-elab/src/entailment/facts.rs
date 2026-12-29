@@ -4487,6 +4487,21 @@ pub fn conjunction(context: &mut Context, decision: &Term) -> Result<Option<Halv
     conjunction_by(context, decision, StatedBy::Reduct)
 }
 
+/// The two conditions of `decision` where it is a conjunction whose second needs the first, and so states nothing by itself ([`stands`]), read as [`conjunction`] reads one. `None` where it is no conjunction, and where the second stands.
+pub fn leaning(context: &mut Context, decision: &Term) -> Result<Option<[Term; 2]>, Error> {
+    let Halves { first, second, .. } = match reached(context, decision)? {
+        Some(Opened::Conjunction(halves)) => halves,
+        Some(Opened::Comparison(_)) => return Ok(None),
+        None => match conjoins(&read_as(context, decision, true)?) {
+            Some(halves) => Halves::unasked(halves),
+            None => return Ok(None),
+        },
+    };
+    let leans = !stands(context, &second)? && stands(context, &first)?;
+
+    Ok(leans.then_some([first, second]))
+}
+
 /// How far a statement is read for the conjunction it is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StatedBy {
@@ -4597,7 +4612,7 @@ fn names(head: &Term, name: Global) -> bool {
 /// - **A call** is opened one application layer, as the resolved spelling opens one ([`open_layer`]).
 /// - **A `let`** is read as its values, as reduction reads one ([`step_let`]). A row of several guards is written behind one: what a value takes where any of them fails is a function of no argument, bound once and called from each.
 /// - **A metavariable** elaboration has solved is its solution, so the statement `prove()` leaves implicit is read as the same statement written is, and a proof of it names what it names.
-fn open_step(context: &mut Context, term: &Term) -> Result<Option<Term>, Error> {
+pub fn open_step(context: &mut Context, term: &Term) -> Result<Option<Term>, Error> {
     match &**term {
         Subterm::Let(let_) => {
             let read = step_let(context, let_.clone()).map_err(|error| {
@@ -4855,7 +4870,7 @@ pub fn eliminate(context: &mut Context, refuted: Lowered) -> Lowered {
 }
 
 /// `let x: statement = body; x`: `body` elaborated against `statement` rather than against whatever position it is put in.
-fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
+pub fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
     let binder = context.fresh(None);
     Lowered::let_(&binder, statement, body, Lowered::free_var(&binder))
 }

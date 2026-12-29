@@ -2,7 +2,10 @@
 
 use {
     super::CallsRead,
-    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, EntryName, Error, Question, ToldConditions},
+    crate::{
+        Answered, Context, DEAD_ARM_ALLOWANCE, EntryName, Error, Question, Splitting,
+        ToldConditions,
+    },
     curios_common::Qualifier,
     curios_core::{Cost, Exhaustion, Free, Global, ReduceError, Term, Trace},
     curios_surface::{Minted, island_as_named},
@@ -278,6 +281,17 @@ impl<'s> Context<'s> {
         answered
     }
 
+    /// `ask`, a refused claim proved by cases, on an allowance of its own ([`CASES_PART`](crate::CASES_PART)), the budget set aside and after it what it was: what it answers, and the units it took, which a proof is charged for.
+    pub(crate) fn on_cases<R>(&mut self, ask: impl FnOnce(&mut Self) -> R) -> (R, u64) {
+        let cases = self.typing.spend.of_cases();
+        let budget = mem::replace(&mut self.typing.spend, cases);
+        let answered = ask(self);
+        let cases = mem::replace(&mut self.typing.spend, budget);
+        let units = self.typing.spend.took(&cases);
+
+        (answered, units)
+    }
+
     /// Whether a refused bound is being asked again where the context stands ([`Context::on_hypotheses`]).
     pub(crate) fn is_on_hypotheses(&self) -> bool {
         self.typing.spend.is_asked_again()
@@ -407,6 +421,52 @@ impl<'s> Context<'s> {
         self.underway.posture.set_told(previous);
 
         result
+    }
+
+    /// Whether a bound is being searched for where the context stands ([`Context::searching`]).
+    pub(crate) fn is_searching(&self) -> bool {
+        self.underway.posture.searching()
+    }
+
+    /// Run `f`, a search for a bound: what it asks on the way is asked for that bound's sake.
+    pub(crate) fn searching<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let previous = self.underway.posture.set_searching(true);
+        let result = f(self);
+        self.underway.posture.set_searching(previous);
+
+        result
+    }
+
+    /// How far the claim being proved by cases where the context stands is taken apart.
+    pub(crate) fn splitting(&self) -> Option<&Splitting> {
+        self.underway.posture.splitting()
+    }
+
+    /// [`Context::splitting`], to be taken further apart.
+    pub(crate) fn splitting_mut(&mut self) -> Option<&mut Splitting> {
+        self.underway.posture.splitting_mut()
+    }
+
+    /// Run `f`, the proof of a claim by cases, `splitting` being how far it is taken apart, and answer what that is left as.
+    pub(crate) fn with_splitting<R>(
+        &mut self,
+        splitting: Splitting,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> (R, Splitting) {
+        let previous = self.underway.posture.set_splitting(Some(splitting));
+        let result = f(self);
+        let splitting = self
+            .underway
+            .posture
+            .set_splitting(previous)
+            .expect("a splitting stands until its extent ends");
+
+        (result, splitting)
+    }
+
+    /// The allowance a claim has for being proved by cases ([`CASES_PART`](crate::CASES_PART)).
+    pub(crate) fn cases_allowance(&self) -> u64 {
+        self.typing.spend.allowance_of_cases()
     }
 
     /// Whether the procedure that proves a bound from the facts in scope is running, so it is not asked again from inside its own candidate.

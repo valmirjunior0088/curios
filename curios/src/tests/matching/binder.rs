@@ -276,19 +276,22 @@ fn a_binder_left_more_than_one_run_or_constructor_rests_on_none() {
 fn a_binder_reached_at_several_cases_rests_on_none_of_them() {
     let source = |arms: &str| {
         fill!(
-            "use /std/{Bool, Nat}\n\ndef h(n: Nat) -> Bool => match n | 0 => true | _ + 1 => true end;\ndef pin(n: Nat, @ok: Bool/Holds(h(n))) -> Nat => n;\ndef f(n: Nat) -> Nat => ${arms};\n\n/std/print(Nat/to_str(f(5)))\n",
+            "use /std/{Bool, Eq, Nat}\n\ndef h(n: Nat) -> Bool => match n | 0 => true | _ + 1 => true end;\ndef pin(n: Nat, _ok: Eq()(h(n), true)) -> Nat => n;\ndef f(n: Nat) -> Nat => ${arms};\n\n/std/print(Nat/to_str(f(5)))\n",
             arms
         )
     };
 
     let error = error(&source(
-        "match (n, n == 3) | (0, true) => 0 | (_, _) => pin(n) end",
+        "match (n, n == 3) | (0, true) => 0 | (_, _) => pin(n, Eq/refl()) end",
     ));
     assert!(
-        error.contains("nothing discharged `Bool/Holds(h(n))`"),
+        error.starts_with("type mismatch") && error.contains("`h(n)` and `true` differ"),
         "{error}"
     );
-    assert_eq!(run(&source("match n | 0 => 0 | _ => pin(n) end")), b"5");
+    assert_eq!(
+        run(&source("match n | 0 => 0 | _ => pin(n, Eq/refl()) end")),
+        b"5"
+    );
 }
 
 // A value no arm matches is reported as the pattern that matches it: the cases read on the way to it, and `_` wherever none was.

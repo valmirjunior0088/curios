@@ -13,7 +13,8 @@ use {
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
     crate::{
-        Again, Answer, Conclusion, Held, OpenedBy, Origin, Refusal, RuledOut, Stopped, Valued,
+        Again, Answer, Case, Conclusion, Held, OpenedBy, Origin, Refusal, RuledOut, Stands,
+        Stopped, Valued,
     },
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
@@ -547,6 +548,10 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             conjunct.spelled(spelling)
         ));
     }
+    // A claim proved by cases is refused in one, and what follows is about that one.
+    if let Some(case) = refusal.case() {
+        case_said(said, case, spelling);
+    }
     if !refusal.considered().is_empty() {
         // A counterexample no program is known to take says what the search found, and nothing of the facts themselves.
         let heading = match refusal.conclusion() {
@@ -569,7 +574,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 "the search finds no proof from the facts in scope:"
             }
             Conclusion::Equal(_) => "the search finds no proof from the facts in scope:",
-            Conclusion::Exhausted | Conclusion::Unfinished => {
+            Conclusion::Exhausted | Conclusion::OutOfCases(_) | Conclusion::Unfinished => {
                 "the facts in scope the search ran over:"
             }
             Conclusion::Unwritten | Conclusion::Rejected(_) | Conclusion::Recursive(_) => {
@@ -638,6 +643,9 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 said.stating("each atom is read as a number of its own");
             }
         }
+        Conclusion::OutOfCases(cap) => said.stating(format_args!(
+            "the search for a proof ran out of its bound of {cap} cases"
+        )),
         Conclusion::Unfinished => {
             said.stating("the search for a proof ran out of its budget");
         }
@@ -673,7 +681,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         }
         // A product of unknowns is an unknown of its own to the search, so it may find no proof and no values that break the bound: what it says is that it could not decide. The heading over the facts it read says the first of that already. A search that read no atom at all found nothing to say, and says nothing past the headline.
         Conclusion::Undecided => {
-            if refusal.considered().is_empty() {
+            if refusal.considered().is_empty() && refusal.case().is_none() {
                 said.stating("the search finds no proof, and no values under which it fails");
             }
             said.stating("it reads a product of unknowns as an unknown of its own");
@@ -729,6 +737,10 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         said.stating("the search was run again with what is tested around the bound");
         said.stating(format_args!("that one ran out of its {allowance} units"));
     }
+    if let Some(allowance) = refusal.cases_ran_out() {
+        said.stating("the search was run again with the claim taken by cases");
+        said.stating(format_args!("that one ran out of its {allowance} units"));
+    }
     if let Some(checked) = refusal.unchecked()
         && !matches!(refusal.conclusion(), Conclusion::Rejected(_))
     {
@@ -736,6 +748,64 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
     }
     if let Some(stopped) = refusal.stopped() {
         stopped_stated(said, stopped, spelling);
+    }
+}
+
+/// What a report says of the case a claim is not shown in: the case, by each value it was taken apart at, what the claim asks for there, and, where it turns next on a call that a recursion came to, that it is not opened.
+fn case_said(said: &mut Said, case: &Case, spelling: &Rc<Spelling>) {
+    let Case {
+        apart,
+        follows,
+        asks,
+        fails,
+        beyond,
+    } = case;
+    if let Some([shown, given]) = follows {
+        said.stating(format_args!(
+            "it is not shown that `{}` follows from `{}`",
+            shown.spelled(spelling),
+            given.spelled(spelling)
+        ));
+    }
+    for (place, (value, stands)) in apart.iter().enumerate() {
+        let opening = match (place, follows) {
+            (0, None) => "it is not shown where",
+            (0, Some(_)) => "where",
+            _ => "and",
+        };
+        let stands = match stands {
+            Stands::Is(is) => format!("`{}`", is.spelled(spelling)),
+            Stands::NoneOf(keys) => {
+                format!(
+                    "none of {}",
+                    codes(keys.iter().map(|key| key.spelled(spelling)))
+                )
+            }
+        };
+        said.stating(format_args!(
+            "{opening} `{}` is {stands}",
+            value.spelled(spelling)
+        ));
+    }
+    match asks {
+        _ if apart.is_empty() => {}
+        _ if *fails => {
+            said.stating("there it computes to `false`");
+        }
+        Some(asks) => {
+            said.stating(format_args!(
+                "there it asks for `{}`",
+                asks.spelled(spelling)
+            ));
+        }
+        None => {}
+    }
+    if let Some(beyond) = beyond {
+        said.stating(format_args!(
+            "it turns on `{}` next, which the search opens no further",
+            beyond.spelled(spelling)
+        ));
+        said.stating("it may take a recursion, which the search never writes");
     }
 }
 
@@ -3005,7 +3075,12 @@ impl Displayed<'_> {
                 let searched = refusal.as_ref().is_some_and(|refusal| {
                     !refusal.considered().is_empty()
                         || matches!(refusal.conclusion(), Conclusion::Counterexample(values) if !values.is_empty())
-                        || *refusal.conclusion() == Conclusion::Unvalued
+                        || matches!(
+                            refusal.conclusion(),
+                            Conclusion::Unvalued | Conclusion::OutOfCases(_)
+                        )
+                        || refusal.case().is_some()
+                        || refusal.cases_ran_out().is_some()
                 });
                 let decision = refusal
                     .as_ref()
@@ -3841,6 +3916,10 @@ impl Displayed<'_> {
             Error::Undecided => {
                 f.text("undecided");
                 f.stating("a term here waits for what nothing has decided yet");
+            }
+            Error::CaseNotShown => {
+                f.text("case not shown");
+                f.stating("a case of a match written for a claim is not shown");
             }
             Error::Pending(_) => {
                 panic!("a refusal's report is built where it is reported, before it is said")

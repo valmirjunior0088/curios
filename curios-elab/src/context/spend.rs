@@ -3,7 +3,7 @@
 //! Reduction is bounded by a budget, and the budget is a declaration's: it is restored in full at every declaration boundary, so whether a declaration is accepted is a fact about the declaration and never about how much the ones before it spent. Counting work rather than elapsed time is what makes the answer a fact about the program instead of about the machine that ran it. The [`Spend`] is that budget with what has been drawn from it: the work left, the depth reduction has reached, and the heaviest judgment made so far, which a measurement reads.
 
 use {
-    crate::HYPOTHESES_PART,
+    crate::{CASES_PART, HYPOTHESES_PART},
     curios_core::{
         BUDGET_CONSUMED, BUDGET_DEPTH, Consumption, Cost, ReduceError, TERM_LOOKS, Term,
     },
@@ -100,6 +100,28 @@ impl Spend {
             self.cut_short();
         }
         self.again = Some(Box::new(again));
+    }
+
+    /// The units a claim has for being proved by cases.
+    pub fn allowance_of_cases(&self) -> u64 {
+        self.budget / CASES_PART
+    }
+
+    /// Spend for a claim proved by cases, beside this budget: its allowance, and beside that one for asking again, since each case is asked as any claim is. What overtakes this attempt overtakes it too.
+    pub fn of_cases(&self) -> Self {
+        let mut cases = Self::new(self.allowance_of_cases());
+        cases.race(self.overtaken.clone());
+
+        cases
+    }
+
+    /// The units a claim took of `cases`, one [`Spend::of_cases`] made. Where it was cut short, so is this; a charge it refused is said beside the claim it was refused for, and is none of this budget's.
+    pub fn took(&self, cases: &Self) -> u64 {
+        if cases.is_cut() {
+            self.cut_short();
+        }
+
+        cases.consumed().units()
     }
 
     /// Spend for an attempt that another may overtake, which `overtaken` is raised by: from then on nothing more is afforded, so the attempt ends at its next step. `None` for an attempt nobody else makes.

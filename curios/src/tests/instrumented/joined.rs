@@ -312,3 +312,58 @@ fn what_is_left_of_a_fact_is_read_once() {
         );
     }
 }
+
+/// A condition refused among many is searched for once, however many are proved before it: twice the conditions take fewer than three times the searches, where searching again all that is left at each of them takes nearly four.
+#[test]
+fn a_condition_refused_among_many_is_searched_for_once() {
+    let [fewer, more] = [10, 20].map(|count| {
+        let binders = (0..count)
+            .map(|at| fill!("x${at}: Nat, h${at}: Holds(x${at} <= 3)", at))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let conditions = (0..count)
+            .map(|at| fill!("x${at} <= 4", at))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        let (searches, proved) = recorded(
+            "entailment::entail",
+            "",
+            &fill!(
+                "(${binders}, y: Nat) -> Holds(${conditions} && y <= 4)",
+                binders,
+                conditions
+            ),
+        );
+        assert!(!proved, "nothing is said of `y`");
+
+        searches
+    });
+    assert!(
+        0 < fewer && more < fewer * 3,
+        "{more} searches for 20 conditions and {fewer} for 10"
+    );
+}
+
+/// Two conditions the second of which needs the first are asked for no contradiction of the facts, since the search for each comparison finds one: a claim nothing reads is.
+#[test]
+fn two_conditions_are_asked_for_no_contradiction_of_the_facts() {
+    let sought = |counted: &str| recorded("entailment::contradiction", "", counted);
+
+    let (searches, proved) = sought("(b: Bool, x: Nat, low: Holds(x <= 2)) -> Holds(b)");
+    assert!(
+        !proved && 0 < searches,
+        "nothing searched the facts for `b`"
+    );
+
+    for (most, follows) in [("4", true), ("2", false)] {
+        let (searches, proved) = sought(&fill!(
+            "(xs: List(Nat), i: Nat, g: Holds(i < List/length(xs)), h: Holds(List/get(xs, i) <= 3)) -> Holds(i < List/length(xs) && List/get(xs, i) <= ${most})",
+            most
+        ));
+        assert_eq!(proved, follows, "at most {most}");
+        assert_eq!(
+            searches, 0,
+            "at most {most}: each condition's own search reads the facts"
+        );
+    }
+}

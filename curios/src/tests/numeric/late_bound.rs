@@ -510,7 +510,7 @@ fn a_bound_refused_and_then_proved_pays_for_no_report() {
     let report = typecheck_within(1 << 20, &program(refused)).expect_err("no fact bounds the call");
     assert!(
         report.contains("nothing discharged `Holds(leaves(n, 1) < 6)`")
-            && report.contains("the search finds it failing at")
+            && report.contains("it is not shown where `n` is `k + 1`")
             && report.contains("this report ran out of its budget")
             && report.contains("not read: a hypothesis, `even`")
             && !report.contains("budget spent"),

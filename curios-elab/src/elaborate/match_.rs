@@ -874,7 +874,7 @@ fn at_parts(body: &Term, labels: &[Free], parts: &[Term]) -> Term {
     Scope::close(Many(labels.len()), &labels, body.clone()).open(&parts)
 }
 
-/// The arm at `value` of a match on `head`, in a frame of its own: `body` opens it and answers it, and says in the reason it is handed where the scrutinee's indices rule the arm out. An error is reported as one in a dead arm where something says the arm is never taken, and as one whose report ran out where asking spent its allowance. One that stands on other frames than the arm's is no error of the arm: a row reached at several cases is typed by a walk of its own, and its refusal leaves through the first of them. The arm's own guard is asked once the frame has closed, since the arm's equation answers for the guard inside it ([`refuted_guard`]); a guard around the arm is asked before, since what contradicts that one is what the arm solved ([`contradicted_guard`]).
+/// The arm at `value` of a match on `head`, in a frame of its own: `body` opens it and answers it, and says in the reason it is handed where the scrutinee's indices rule the arm out. An error is reported as one in a dead arm where something says the arm is never taken, and as one whose report ran out where asking spent its allowance. One that stands on other frames than the arm's is no error of the arm: a row reached at several cases is typed by a walk of its own, and its refusal leaves through the first of them. Nothing is asked of an arm while a claim is taken apart: no reader wrote its match, and the claim's own refusal is what is told. The arm's own guard is asked once the frame has closed, since the arm's equation answers for the guard inside it ([`refuted_guard`]); a guard around the arm is asked before, since what contradicts that one is what the arm solved ([`contradicted_guard`]).
 fn in_arm<R>(
     context: &mut Context,
     head: &Term,
@@ -886,7 +886,9 @@ fn in_arm<R>(
     let mut told = None;
     let answered = context.with_frame(|context| {
         let answered = body(context, &mut ruled_out);
-        if let Err(error) = &answered {
+        if let Err(error) = &answered
+            && context.splitting().is_none()
+        {
             let arm = context.hold_frames();
             told = error.told_of(&arm);
             if told.is_some() && ruled_out.is_none() {
@@ -994,11 +996,14 @@ fn left_out(
     dead(context)
 }
 
-/// Whether `error` judges the arm it was raised in.
+/// Whether `error` judges the arm it was raised in. A case that is not shown does not: what the facts say was searched for a contradiction already.
 fn refuses_the_arm(error: &Error) -> bool {
     error.refusal().is_none()
         && !error.is_undecided()
-        && !matches!(error.raised(), Error::Poisoned | Error::Unfinished)
+        && !matches!(
+            error.raised(),
+            Error::Poisoned | Error::Unfinished | Error::CaseNotShown
+        )
 }
 
 /// Whether a guard says the arm at `value` of a match on `head` is never taken: its own, or one around it, asked in a frame opened again as the arm's was. It is the declaration's verdict that asks, on the declaration's budget, so a guard that spends it is the refusal.

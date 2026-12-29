@@ -18,7 +18,7 @@
 //! - Where that leaves one too, through the statements that one of two decisions comes out one way, `a || b` where it holds and `a && b` where it fails, each a split whose cases the two are ([`disjunctions`]): the whole search again, over them. Asked last of all, since a bound that turns on several is a case for each way they fall. One that runs out of the cap says so: the values found before it may be some the statement rules out.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - Anything at all where the facts refute each other, by taking apart what they prove of `False` ([`by_a_contradiction`]): asked last and once, of a bound whose refusal says that the facts were not searched.
-//! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
+//! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]), or, where the second needs the first, by a match on the first ([`halved`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A term equal to itself, `Holds(a == a)`, by the one `==` its own comes to, as `a.one == a.one` is where the type holds one field, where nothing above proves it ([`by_its_part`]), and then by a law of the recursion being elaborated ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give, or a part's law, is taken ahead of it.
 //! - An equation whose two sides convert with nothing solved, at any type, by `Eq/refl()`, where nothing above proves it ([`asked_last`]). One whose sides are one as written never comes here: it is the fill's.
@@ -26,11 +26,17 @@
 //! - A match on a truth value that is one of the operators once its arms are computed, `a == yes(0)` where `yes(0)` is `true`, as that operator, where nothing above proves it ([`by_its_arms`]).
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
+//! **A claim nothing of this proves is taken apart** ([`or_by_cases`]): the match it is stopped at is written for it, and the claim asked again in each arm.
+//!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
 //!
 //! **What failure is.** The bound's refusal, as the fill leaves it, naming the facts the procedure considered, those it could not read, and — where the search produced one — an assignment of the atoms that satisfies the facts and falsifies the goal, or, where a proof it wrote did not check, what the check said, or the call of the recursion being elaborated that no proof is checked over yet ([`Refusal`]).
 //!
 //! **What it is not.** The fill stays what its documentation says it is, a unique answer and no search. This procedure is a separate, fallible step after it.
+
+mod cases;
+use cases::*;
+pub use cases::{CASES, Splitting};
 
 mod facts;
 use facts::*;
@@ -53,8 +59,8 @@ use proof::*;
 mod report;
 use report::*;
 pub use report::{
-    Again, Answer, Conclusion, EqualCalls, Half, Noted, Refusal, ToldConditions, Valued,
-    equal_by_law,
+    Again, Answer, Case, Conclusion, EqualCalls, Half, Noted, Refusal, Stands, ToldConditions,
+    Valued, equal_by_law,
 };
 
 mod search;
@@ -67,8 +73,8 @@ mod tests;
 use {
     crate::{
         Atoms, Context, Error, Expectation, LinearForm, Mode, Monomial, Reported, called_at,
-        convert, elaborate, expect, is_prop, one_once_joined, reduce_with, resolves, unfolded_to,
-        unfolded_with, zonk_solved_term_metas,
+        convert, elaborate, expect, is_prop, one_once_joined, reduce_with, refine_case, resolves,
+        unfolded_to, unfolded_with, zonk_solved_term_metas,
     },
     curios_analysis::WeakHeadHost,
     curios_common::{InfixOp, Plicity, Said, recurse},
@@ -261,11 +267,15 @@ fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Er
 /// An exhausted budget propagates: running out is not evidence the bound is false, and collapsing it into a refusal would report the author's fault at the argument for what is the resource limit. A guard is read on allowances of its own ([`Guards`]): the search goes on without one that runs out, and is made again on more only where it proves nothing so. A refusal that names a guard still not computed is the budget's too ([`Refusal::uncomputed`]).
 ///
 /// **A refused search leaves nothing behind.** The statements it elaborates solve metavariables of their own, which a proof is written over and a refusal is not. Kept, they would say that something moved each time a refused bound is asked again, and the drain, which asks until nothing does, would not end. What the refusal shows of them is materialized before they are undone.
+///
+/// Asked by a program or in a case, and not by a search for something else, a bound this refuses is proved by cases where it can be ([`or_by_cases`]). That is asked last: whether the scope contradicts itself is one search where the cases are one each, and in each it is asked again, over what the case adds.
 pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
-    match entail_part(context, bound, reduced)? {
-        Entailed::Refused(refusal) => by_a_contradiction(context, bound, refusal),
-        proved => Ok(proved),
-    }
+    let entailed = match entail_part(context, bound, reduced)? {
+        Entailed::Refused(refusal) => by_a_contradiction(context, bound, refusal)?,
+        proved => proved,
+    };
+
+    or_by_cases(context, bound, entailed)
 }
 
 /// [`entail`], of a bound another is proved by: a conjunct, the decision of an equation, a bound as it reads computed or over hypotheses. Whether the scope contradicts itself is asked once, of the bound whole ([`by_a_contradiction`]).
@@ -278,9 +288,9 @@ fn entail_part(context: &mut Context, bound: &Term, reduced: &Term) -> Result<En
 /// What the facts in scope contradicting one another makes of `bound`, which the procedure refused with `refusal`: a proof, by taking apart what they prove of `False` ([`contradiction`]), or the refusal. No value reaches such a place, so what is asked there follows whatever it is, a claim the search reads nothing in among them.
 ///
 /// - **Asked only where the refusal says that the facts were not searched.** A comparison is proved by refuting its negation beside them, which finds what they refute without it.
-/// - **Asked last, once, and of the bound whole**, so what a fact proves is proved as it was, and the scope, which is one for every part of the bound, is read once more and no oftener.
+/// - **Asked last, once, and of the bound whole**, but of two conditions the second of which needs the first, where each asks it of itself: so what a fact proves is proved as it was, and the scope, which is one for every part of the bound, is read once more and no oftener.
 /// - **Asked once nothing the bound or its scope holds waits**, a refused bound being asked again as each metavariable is solved, and never inside an asking of the procedure's own.
-/// - **On a budget of its own**, as large as a declaration's, since it only helps. A run out is told ([`Conclusion::Unfinished`]), and so is a bound of its own that the search stopped at ([`Refusal::leave_cut_short`]).
+/// - **On a budget of its own**, as large as a declaration's, since it only helps. A run out is told ([`Conclusion::Unfinished`]), and so is a bound of its own that the search stopped at ([`Refusal::leave_cut_short`]). In a case of a claim it is on what the claim's cases have, which is all they may take together.
 fn by_a_contradiction(
     context: &mut Context,
     bound: &Term,
@@ -298,10 +308,13 @@ fn by_a_contradiction(
     if context.any_unsolved_past_its_group(frames.terms().chain([bound])) {
         return Ok(Entailed::Refused(refusal));
     }
+    if asked_by_halves(context, bound)? {
+        return Ok(Entailed::Refused(refusal));
+    }
 
     let around = context.set_noted(Noted::default());
     let mark = context.solution_mark();
-    let proved = context.aside_whole(|context| {
+    let ask = |context: &mut Context| {
         let refuted = match contradiction(context)? {
             Entailed::Proved(refuted) => refuted,
             refused => return Ok(refused),
@@ -312,7 +325,9 @@ fn by_a_contradiction(
             Some(proof) => Entailed::Proved(proof),
             None => Entailed::Refused(Box::default()),
         })
-    });
+    };
+    let in_a_case = context.splitting().is_some();
+    let proved = beside_the_budget(context, ask);
     if !matches!(proved, Ok(Entailed::Proved(_))) {
         context.rollback_solutions(mark);
     }
@@ -323,7 +338,9 @@ fn by_a_contradiction(
 
             Ok(Entailed::Refused(refusal))
         }
-        Err(error) if error.is_exhausted() => Ok(Entailed::Refused(Box::new(refusal.unfinished()))),
+        Err(error) if error.is_exhausted() && !in_a_case => {
+            Ok(Entailed::Refused(Box::new(refusal.unfinished())))
+        }
         proved => proved,
     };
     leave_noted(context, around, &mut entailed);
@@ -331,8 +348,29 @@ fn by_a_contradiction(
     entailed
 }
 
+/// Whether `bound` is two conditions the second of which needs the first, and is taken apart: each is then a claim of its own ([`half_proved`]), which asks by itself whether the facts contradict one another.
+fn asked_by_halves(context: &mut Context, bound: &Term) -> Result<bool, Error> {
+    if !is_taken_apart(context, bound) {
+        return Ok(false);
+    }
+    let Some(decision) = held(context, bound)? else {
+        return Ok(false);
+    };
+
+    Ok(leaning(context, &decision)?.is_some())
+}
+
+/// What `ask`, a question that only helps, answers on a budget of its own, as large as a declaration's; in a case of a claim, on what the claim's cases have, which is all they may take together.
+fn beside_the_budget<R>(context: &mut Context, ask: impl FnOnce(&mut Context) -> R) -> R {
+    match context.splitting().is_some() {
+        true => ask(context),
+        false => context.aside_whole(ask),
+    }
+}
+
 /// What asking the facts in scope where the context stands for `False` comes to: a proof of it where they contradict one another, or the search's refusal, which says nothing where `False` is not to be named there.
 fn contradiction(context: &mut Context) -> Result<Entailed, Error> {
+    profile!("entailment::contradiction");
     let unasked = || Ok(Entailed::Refused(Box::default()));
     let empty = context.syntax().proof.false_type;
     if !in_scope(context, &[empty]) {
@@ -366,7 +404,7 @@ pub fn entail_again(
 ) -> Result<Entailed, Error> {
     let entailment = context.open_entailment(bound);
     let around = context.set_noted(Noted::default());
-    let mut entailed = asked_again(context, bound, refused);
+    let mut entailed = context.searching(|context| asked_again(context, bound, refused));
     leave_noted(context, around, &mut entailed);
     context.close_entailment(entailment, &mut entailed);
 
@@ -382,7 +420,7 @@ pub fn entail_law(context: &mut Context, bound: &Term, reduced: &Term) -> Result
 
 /// [`entail`], its guards read as `guards` says, and with a law of the recursion being elaborated for an answer where `by_this_law`.
 ///
-/// Whatever comes back to it comes back through here: each half of a conjunction, the one `==` a term's own comes to, a bound with its arms computed. A program nests each as deep as it likes, so all of them are asked on a stack that grows.
+/// Whatever comes back to it comes back through here: each half of a conjunction, the one `==` a term's own comes to, a bound with its arms computed. A program nests each as deep as it likes, so all of them are asked on a stack that grows. Each is asked for the sake of the bound around it, so none is taken apart by itself ([`Context::searching`]).
 fn entailed(
     context: &mut Context,
     bound: &Term,
@@ -390,7 +428,9 @@ fn entailed(
     by_this_law: bool,
     guards: Guards,
 ) -> Result<Entailed, Error> {
-    recurse(|| proved_or_refused(context, bound, reduced, by_this_law, guards))
+    recurse(|| {
+        context.searching(|context| proved_or_refused(context, bound, reduced, by_this_law, guards))
+    })
 }
 
 /// [`entailed`], on the stack at hand.
@@ -496,6 +536,91 @@ fn asked_again(
     }
 
     Ok(entailed)
+}
+
+/// What asking for the two conditions of `bound` comes to, where it is a conjunction whose second needs its first ([`leaning`]), as a check a program names is, `i < List/length(xs) && List/get(xs, i) == 0`: a proof, or the refusal of the one not proved. `None` where it is none, and where the two proofs prove no `bound`.
+///
+/// **The second is asked where the first holds, and nowhere else**, stating nothing outside that arm. So the two proofs are not joined by `and/both`, as [`conjoined`] joins those of two that stand, but by the match a reader writes, `match i < List/length(xs) | true => prove() | false => g end`, `g` being the proof of the first, which refutes the other arm.
+///
+/// **Asked after what reads the bound whole**, so one that a fact states, as it stands or once an equation is read, is proved by that fact.
+fn halved(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
+    let Some(decision) = held(context, bound)? else {
+        return Ok(None);
+    };
+    let Some([first, second]) = leaning(context, &decision)? else {
+        return Ok(None);
+    };
+    let stated = held_as(context, &first);
+    let at_false = match half_proved(context, Half::First, &first, &stated, None)? {
+        Ok(proof) => zonk_solved_term_metas(context, &proof),
+        Err(refusal) => return Ok(Some(Entailed::Refused(refusal))),
+    };
+    let case = Term::intrinsic(Intrinsic::Bool(true));
+    let at_true = context.with_frame(|context| {
+        context.open_arm(&first, &case);
+        refine_case(context, &first, [&case, &case], &[])?;
+        let stated = held_as(context, &second);
+        let proof = under_first(context, &first, |context| {
+            half_proved(context, Half::Second, &second, &stated, None)
+        })?;
+
+        Ok::<_, Error>(proof.map(|proof| zonk_solved_term_metas(context, &proof)))
+    })?;
+    let at_true = match at_true {
+        Ok(proof) => proof,
+        Err(mut refusal) => {
+            let first = zonk_solved_term_metas(context, &first);
+            refusal.leave_out(|from, _| {
+                matches!(from, Origin::Guard { written, .. }
+                    if zonk_solved_term_metas(context, written.held()) == first)
+            });
+
+            return Ok(Some(Entailed::Refused(refusal)));
+        }
+    };
+
+    // Written as it is, none of its conditions under a name: what the second holds rests on the match on the first ([`conditions_named`]).
+    let goal = Lowered::hole(context.mint_metavar());
+    let joined = Lowered::bool_match(embed(&first), goal, embed(&at_false), embed(&at_true));
+    let Some(proof) = proved_as(context, bound, joined)? else {
+        return Ok(None);
+    };
+    context.credit(&proof);
+
+    Ok(Some(Entailed::Proved(proof)))
+}
+
+/// A proof of `conjunct`, the `half` of a conjunction it is, as `stated` states it, or the refusal that names it. `refused` is what a search of it already came to, which is not made again.
+///
+/// It is a bound of its own, asked of the fill first as every bound is: conversion may decide it, as it decides `9216 <= 9216 + c`, where the conjunction it stands in was decided by neither. Of a claim that is taken apart it is a claim of its own too, proved by cases where nothing else proves it ([`or_by_cases`]).
+fn half_proved(
+    context: &mut Context,
+    half: Half,
+    conjunct: &Term,
+    stated: &Term,
+    refused: Option<Refusal>,
+) -> Result<Result<Term, Box<Refusal>>, Error> {
+    let entailed = match refused {
+        Some(refused) => on_half(context, half, conjunct, |context| {
+            or_by_cases(context, stated, Entailed::Refused(Box::new(refused)))
+        })?,
+        None => match trivially_inhabited(context, stated)? {
+            Trivial::Proof(proof) => return Ok(Ok(proof)),
+            Trivial::Reduct(reduct) => on_half(context, half, conjunct, |context| {
+                match context.is_searching() {
+                    true => entail_part(context, stated, &reduct),
+                    false => entail(context, stated, &reduct),
+                }
+            })?,
+        },
+    };
+    let refusal = match entailed {
+        Entailed::Proved(proof) => return Ok(Ok(proof)),
+        Entailed::Refused(refusal) => refusal,
+    };
+    let conjunct = zonk_solved_term_metas(context, conjunct);
+
+    Ok(Err(Box::new(refusal.of_conjunct(half, &conjunct))))
 }
 
 /// What asking for `bound`, a decision that is a conjunction, a disjunction or a negation once its arms are computed ([`with_arms_computed`]), by that one comes to: a bound of its own, asked of the fill and then of this procedure. `None` where it is none, and where its proof does not prove `bound`. Without a proof nothing solved is left behind, as a refused search leaves nothing ([`entail`]).
@@ -606,7 +731,7 @@ fn searched(
     if let Some(Goal::Decision(decision)) = &goal
         && let Some(halves) = conjunction(context, stated.as_ref().unwrap_or(decision))?
     {
-        return conjoined(context, bound, reduced, &halves.first, &halves.second);
+        return conjoined(context, bound, reduced, &halves.first, &halves.second, None);
     }
     // An equation at a type that decides its equality is proved as the decision is, and crossed by the laws of that equality.
     if goal.is_none()
@@ -821,13 +946,14 @@ fn converted(context: &mut Context, this: &Term, that: &Term, bound: &Term) -> R
     })
 }
 
-/// A bound that is a conjunction, proved by a fact that states it whole or by a proof of each conjunct joined with `and/both` — the proof a reader writes, `Bool/and/both(a, b, prove(), prove())`. Each conjunct is a bound of its own, stated as `bound` states its decision where that opens to `Holds`, and otherwise as `reduced` is, the equation of its decision with `true`, over the conjunct. A conjunct not proved refuses the whole with its own refusal, which names it; with `and/both` out of scope the bound is refused as it would be with no procedure.
+/// A bound that is a conjunction, proved by a fact that states it whole or by a proof of each conjunct joined with `and/both` — the proof a reader writes, `Bool/and/both(a, b, prove(), prove())`. Each conjunct is a bound of its own, stated as `bound` states its decision where that opens to `Holds`, and otherwise as `reduced` is, the equation of its decision with `true`, over the conjunct. A conjunct not proved refuses the whole with its own refusal, which names it; with `and/both` out of scope the bound is refused as it would be with no procedure. `refused` is what a search of the whole came to, which is not made again of the half it was refused for.
 fn conjoined(
     context: &mut Context,
     bound: &Term,
     reduced: &Term,
     first: &Term,
     second: &Term,
+    refused: Option<&Refusal>,
 ) -> Result<Entailed, Error> {
     let both = context.syntax().conjunction.both;
     // Once: a guard too long to compute here states each conjunct as well, and the search for each reads it on more.
@@ -847,18 +973,10 @@ fn conjoined(
                     Some(stated) => stated,
                     None => over(reduced, conjunct),
                 };
-                // A conjunct is a bound of its own, asked of the fill first as every bound is: conversion may decide it, as it decides `9216 <= 9216 + c`, where the conjunction it stands in was decided by neither.
-                let proof = match trivially_inhabited(context, &stated)? {
-                    Trivial::Proof(proof) => proof,
-                    Trivial::Reduct(reduct) => match entail(context, &stated, &reduct)? {
-                        Entailed::Proved(proof) => proof,
-                        Entailed::Refused(refusal) => {
-                            let conjunct = zonk_solved_term_metas(context, conjunct);
-                            return Ok(Entailed::Refused(Box::new(
-                                refusal.of_conjunct(half, &conjunct),
-                            )));
-                        }
-                    },
+                let refused = refused.and_then(|refused| refused.of_half(half));
+                let proof = match half_proved(context, half, conjunct, &stated, refused)? {
+                    Ok(proof) => proof,
+                    Err(refusal) => return Ok(Entailed::Refused(refusal)),
                 };
                 halves.push((stated, proof));
             }
@@ -1204,7 +1322,7 @@ struct Unchecked {
 
 /// The search `left` made again, with what the values its facts are read out of state by their own proof fields ([`fields_beneath`]), and where that leaves values too, with the cases of what its facts state of one of two decisions ([`disjunctions`]): the proof they give, and otherwise the refusal to report, which is `refused` where there is neither.
 ///
-/// **On a budget of its own**, as large as a declaration's: the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since what is not read may rule out the values found without it. The proof it finds is checked on the declaration's, once the search has closed: the certifier checks every proof of a declaration on one budget, so a declaration that holds more of them than it can pay for is refused here first, as far as the two charge alike.
+/// **On a budget of its own**, but in a case of a claim ([`beside_the_budget`]): the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since what is not read may rule out the values found without it. The proof it finds is checked on the declaration's, once the search has closed: the certifier checks every proof of a declaration on one budget, so a declaration that holds more of them than it can pay for is refused here first, as far as the two charge alike.
 fn beneath(
     context: &mut Context,
     goal: &Goal,
@@ -1219,7 +1337,8 @@ fn beneath(
         mut facts,
     } = left;
     let target = target.as_ref();
-    let searched = context.aside_whole(|context| {
+    let in_a_case = context.splitting().is_some();
+    let searched = beside_the_budget(context, |context| {
         let mut searched = None;
         if fields_beneath(context, &mut atoms, &mut facts, target)? {
             let mut facts = facts.clone();
@@ -1249,7 +1368,9 @@ fn beneath(
         }
         Ok(Some(Sought::Refused(refusal))) => Ok(Entailed::Refused(refusal)),
         Ok(None) => Ok(Entailed::Refused(refused)),
-        Err(error) if error.is_exhausted() => Ok(Entailed::Refused(Box::new(refused.unfinished()))),
+        Err(error) if error.is_exhausted() && !in_a_case => {
+            Ok(Entailed::Refused(Box::new(refused.unfinished())))
+        }
         Err(error) => Err(error),
     }
 }

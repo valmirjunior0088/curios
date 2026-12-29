@@ -1175,7 +1175,7 @@ The environment is read for these and nothing else of the command's own:
 | `CI` | where it is set, nothing is drawn live unless asked |
 | `RUST_BACKTRACE` | where it asks for them, the frames a defect of the compiler's stopped in ([Exit codes](#exit-codes)) |
 
-The budget is restored at every declaration boundary, so it bounds the heaviest declaration rather than the compilation; a tenth of it more is there for the bounds of a declaration that are asked again with what the arms around them matched as hypotheses, all of them together; `--help` prints the default this build carries, and a declaration that needs more is refused as `budget spent`, with the budget it had. A `missing arm` may also be the budget's: where a `match` around the case might rule it out and takes too long to compute, the refusal names what it could not compute. So may an `undischarged bound`, where a `match` around it might prove it.
+The budget is restored at every declaration boundary, so it bounds the heaviest declaration rather than the compilation; a tenth of it more is there for the bounds of a declaration that are asked again with what the arms around them matched as hypotheses, all of them together, and as much for each claim that is proved by cases, which the budget is charged for once it is proved; `--help` prints the default this build carries, and a declaration that needs more is refused as `budget spent`, with the budget it had. A `missing arm` may also be the budget's: where a `match` around the case might rule it out and takes too long to compute, the refusal names what it could not compute. So may an `undischarged bound`, where a `match` around it might prove it.
 
 ### `--profile`
 

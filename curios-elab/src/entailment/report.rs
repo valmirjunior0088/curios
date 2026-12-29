@@ -4,20 +4,21 @@
 
 use {
     super::{
-        Facts, Origin, Rational, Relevance, Respelling, Split, Target, check, closed_read,
-        names_beneath, says_nothing,
+        CASES, Decision, Facts, Origin, Rational, Relevance, Respelling, Split, Target, check,
+        closed_read, names_beneath, read_decision, says_nothing, truth_value_of,
     },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
-        Reported, Stop, Stopped, Uncomputed, goal_shown, is_prop, locals_outside_spines, normalize,
-        reached_by_name, read_outside_spines, read_through_unnamed, reader_writes, reduce_with,
-        synth_neutral, zonk_solved_term_metas,
+        Reported, Stop, Stopped, Uncomputed, evaluated_for_reader, goal_shown, is_prop,
+        locals_outside_spines, normalize, reached_by_name, read_outside_spines,
+        read_through_unnamed, reader_writes, reduce_by_name, reduce_with, synth_neutral,
+        zonk_solved_term_metas,
     },
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{
-        Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, ReduceError, Sequence, Subterm,
-        Term,
+        Build, Carrier, Cases, Field, Free, Global, Intrinsic, Match, Nat, Probe, Proj,
+        ReduceError, Sequence, Subterm, Term,
     },
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
@@ -63,6 +64,112 @@ pub struct Refusal {
     capped: Capped,
     /// The conditions told of the facts this search read nothing of, where the bound was asked again over them ([`Refusal::read_again`]), until its report is made ([`Refusal::let_go_of_told`]).
     told: Option<Rc<ToldConditions>>,
+    /// Of a claim proved by cases, the case this refusal is of, until its report is made ([`Refusal::show`]).
+    unshown: Option<Box<Unshown>>,
+    /// Beside that case, what asking the claim whole came to, where that ended in values: they are told in the case's place where they settle the claim.
+    whole: Option<Box<Refusal>>,
+    /// That case as the report names it, where the values found do not say which it is.
+    case: Option<Box<Case>>,
+    /// Whether a match was left unwritten for want of cases ([`CASES`]).
+    short: bool,
+    /// What proving the claim by cases ran out of, where it did.
+    cases_ran_out: Option<u64>,
+}
+
+/// A case of a claim that is not shown, as its report is to ask of it.
+#[derive(Clone, Debug)]
+pub struct Unshown {
+    /// The frames it stands on.
+    pub frames: HeldFrames,
+    /// The claim there.
+    pub claim: Term,
+    /// Each match around it that was written for the claim, the outermost first.
+    pub apart: Vec<Match>,
+    /// The locals of the scope the claim was made in.
+    pub standing: HashSet<Free>,
+    /// The two decisions the claim equates, where each was being shown from the other.
+    pub sides: Option<[Term; 2]>,
+    /// Whether it is a case of a half of the claim, which is what a guard then has to decide.
+    pub of_a_half: bool,
+    /// The call the claim turns on there that was not opened, a call of its recursion having come to it.
+    pub beyond: Option<Term>,
+}
+
+/// A case of a claim that is not shown, as a report names it.
+#[derive(Clone, Debug, Default)]
+pub struct Case {
+    /// Each value taken apart, the outermost first, beside what it is there.
+    pub apart: Vec<(Reported, Stands)>,
+    /// Of an equation of two decisions, the one not shown there and the one it is to follow from.
+    pub follows: Option<[Reported; 2]>,
+    /// What the claim asks for there.
+    pub asks: Option<Reported>,
+    /// Whether that computes to `false`.
+    pub fails: bool,
+    /// The call the claim turns on next, one a recursion came to.
+    pub beyond: Option<Reported>,
+}
+
+/// What a value taken apart is in a case.
+#[derive(Clone, Debug)]
+pub enum Stands {
+    /// This value, over the parts the case opens.
+    Is(Reported),
+    /// None of these keys, which a catch-all passed.
+    NoneOf(Vec<Valued>),
+}
+
+impl Stands {
+    /// What the value `matched` is on is where the context stands, `is` being what it computes to there: each part of it that a match further in took apart as the case it is.
+    fn of(context: &Context, matched: &Match, is: &Term) -> Self {
+        match &matched.cases {
+            Cases::Switch { keys, .. } if keys.literals().all(|(key, _)| key != *is) => {
+                Stands::NoneOf(
+                    keys.literals()
+                        .map(|(key, _)| Valued::Literal(embed(&key)))
+                        .collect(),
+                )
+            }
+            _ => Stands::Is(taken_apart(context, is, &[]).into()),
+        }
+    }
+
+    /// The value, where it is told as one.
+    fn term(&self) -> Option<&Reported> {
+        match self {
+            Stands::Is(is) => Some(is),
+            Stands::NoneOf(_) => None,
+        }
+    }
+
+    /// [`Stands::term`], to be written over.
+    fn term_mut(&mut self) -> Option<&mut Reported> {
+        match self {
+            Stands::Is(is) => Some(is),
+            Stands::NoneOf(_) => None,
+        }
+    }
+}
+
+impl Case {
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        self.apart
+            .iter()
+            .flat_map(|(value, stands)| iter::once(value).chain(stands.term()))
+            .chain(self.follows.iter().flatten())
+            .chain(&self.asks)
+            .chain(&self.beyond)
+    }
+
+    /// [`Case::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        self.apart
+            .iter_mut()
+            .flat_map(|(value, stands)| iter::once(value).chain(stands.term_mut()))
+            .chain(self.follows.iter_mut().flatten())
+            .chain(&mut self.asks)
+            .chain(&mut self.beyond)
+    }
 }
 
 /// The conditions a search was told of the facts in scope, each a fact it read.
@@ -194,6 +301,8 @@ pub enum Conclusion {
     Undecided,
     /// The search ran out (`Refusal::capped`), and has no values to name that a program is known to take.
     Exhausted,
+    /// The claim was proved by cases until it would have opened more than it may, so nothing was found out.
+    OutOfCases(usize),
     /// The search's budget ran out before the proof fields that may rule out the values it found were read, or a guard that may was not computed, so it names no value.
     Unfinished,
     /// A certificate was found and a name its proof applies is not in scope: inside `/std`, an item compiled before the vocabulary.
@@ -452,6 +561,91 @@ impl Refusal {
         }
     }
 
+    /// Be `first`, the refusal of the first case not shown of the claim this one is of, and say which it is by `unshown`: what was read and found is what was read and found there, and what the claim asks for, for whom and at what depth stays.
+    pub(super) fn be_in(&mut self, first: Self, unshown: Unshown) {
+        // Of a half refused as it stands, in no case, the search of the whole said as much, asked on more.
+        if unshown.apart.is_empty() && unshown.sides.is_none() && first.halves == self.halves {
+            return;
+        }
+        let whole = mem::replace(self, first);
+        self.whole = whole.in_values();
+        // The search of the whole stopped at the first half it did not prove, which its cases may have proved.
+        if !unshown.of_a_half {
+            self.goal = whole.goal;
+        }
+        self.flow = whole.flow;
+        // What a case was told stands in that case alone, and the report is made where the claim stands.
+        if whole.told.is_some() {
+            self.told = whole.told;
+        }
+        if self.halves.is_empty() {
+            self.halves = whole.halves;
+        }
+        self.absurd = whole.absurd;
+        self.leave_noted(*whole.noted);
+        self.unshown = Some(Box::new(unshown));
+    }
+
+    /// What the search of a conjunction this is the refusal of came to for its `half`, where that is the one it was refused for.
+    pub(super) fn of_half(&self, half: Half) -> Option<Self> {
+        if self.halves.last() != Some(&half) {
+            return None;
+        }
+        let mut refusal = self.clone();
+        refusal.halves.pop();
+        if refusal.halves.is_empty() {
+            refusal.conjunct = None;
+        }
+
+        Some(refusal)
+    }
+
+    /// Tell none of the facts `is_told` answers, which the report tells another way.
+    pub(super) fn leave_out(&mut self, is_told: impl Fn(&Origin, &Term) -> bool) {
+        for facts in [&mut self.considered, &mut self.unread] {
+            facts.retain(|(from, statement)| !is_told(from, statement.held()));
+        }
+    }
+
+    /// Say that a match was left unwritten for want of cases.
+    pub(super) fn leave_short(&mut self) {
+        self.short = true;
+    }
+
+    /// This refusal, kept to be told in the place of a case's ([`Refusal::whole`]): none where it did not end in values.
+    fn in_values(&self) -> Option<Box<Self>> {
+        matches!(self.conclusion, Conclusion::Counterexample(_)).then(|| Box::new(self.clone()))
+    }
+
+    /// Name no half of the claim, where its cases ran out in none: they may have proved the one this search stopped at, and what it read and found is of that half alone.
+    pub(super) fn name_no_half(&mut self) {
+        if self.halves.is_empty() {
+            return;
+        }
+        let whole = self.in_values();
+        *self = Self {
+            flow: self.flow,
+            noted: mem::take(&mut self.noted),
+            whole,
+            ..Self::default()
+        };
+    }
+
+    /// Say that proving the claim by cases ran out of its `allowance`.
+    pub(super) fn leave_cases_ran_out(&mut self, allowance: u64) {
+        self.cases_ran_out = Some(allowance);
+    }
+
+    /// The case it is of, where the values found do not say which.
+    pub fn case(&self) -> Option<&Case> {
+        self.case.as_deref()
+    }
+
+    /// What proving the claim by cases ran out of, where it did.
+    pub fn cases_ran_out(&self) -> Option<u64> {
+        self.cases_ran_out
+    }
+
     /// The guards that were not computed, where the bound may turn on one.
     pub fn uncomputed(&self) -> Option<&Uncomputed> {
         self.uncomputed.as_deref()
@@ -621,12 +815,18 @@ impl Refusal {
             && !matches!(self.again, Some(Again::RanOut(_)))
             && self.stopped.is_none()
             && self.noted.unchecked.is_none()
+            && self.unshown.is_none()
+            && self.case.is_none()
+            && !self.short
+            && self.cases_ran_out.is_none()
     }
 
-    /// Whether the search was cut short, so that what it did not prove may hold all the same: a stage out of its rows, a division past those one search reads, a guard or a call left for what reading it takes, facts it did not read, or an asking again that ran out.
+    /// Whether the search was cut short, so that what it did not prove may hold all the same: a stage out of its rows, a division past those one search reads, cases past those one claim opens, a guard or a call left for what reading it takes, facts it did not read, or an asking again that ran out.
     pub fn is_cut_short(&self) -> bool {
         self.capped.rows.is_some()
             || self.capped.division.is_some()
+            || self.short
+            || self.cases_ran_out.is_some()
             || self.may_be_read_on_more()
             || matches!(self.again, Some(Again::RanOut(_)))
             || matches!(
@@ -740,6 +940,12 @@ impl Refusal {
                     .flat_map(|uncomputed| &uncomputed.guards),
             )
             .chain(self.calls.iter().map(|(call, _)| call))
+            .chain(self.case.iter().flat_map(|case| case.terms()))
+            .chain(self.whole.iter().flat_map(|whole| {
+                let terms: Box<dyn Iterator<Item = &Reported>> = Box::new(whole.terms());
+
+                terms
+            }))
     }
 
     /// [`Refusal::terms`], each to be written over, and those the report has yet to ask of (`Asks`).
@@ -754,6 +960,8 @@ impl Refusal {
             goal,
             asks,
             capped,
+            case,
+            whole,
             ..
         } = self;
         let (values, wanted, law): (&mut [(Reported, Valued)], &mut [Reported], &mut [Reported]) =
@@ -787,6 +995,12 @@ impl Refusal {
                     .flat_map(|uncomputed| &mut uncomputed.guards),
             )
             .chain(calls.iter_mut().map(|(call, _)| call))
+            .chain(case.iter_mut().flat_map(|case| case.terms_mut()))
+            .chain(whole.iter_mut().flat_map(|whole| {
+                let terms: Box<dyn Iterator<Item = &mut Reported>> = Box::new(whole.terms_mut());
+
+                terms
+            }))
             .chain(asks.iter_mut().flat_map(|asks| {
                 let Asks {
                     frames: _,
@@ -853,6 +1067,7 @@ impl Refusal {
     ///
     /// The questions are asked on the frames the bound was searched on, and on a budget of their own: a value long to compute takes nothing from what the rest of the report is shown on.
     pub(crate) fn show(&mut self, context: &mut Context) {
+        let whole = self.whole.take();
         self.tell_joined();
         if let Some(asks) = self.asks.take() {
             let Asks {
@@ -875,7 +1090,7 @@ impl Refusal {
                 })
             });
         }
-        // Values no program is known to take are told of nothing where what the search did not derive or read may rule them out.
+        // Values no program is known to take are told of nothing where what the search did not derive or read may rule them out. Asked before the case is named, which takes the values away.
         if self.capped.may_rule_out()
             && !self.confirmed
             && matches!(
@@ -885,6 +1100,17 @@ impl Refusal {
         {
             self.conclusion = Conclusion::Exhausted;
         }
+        if let Some(unshown) = self.unshown.take() {
+            let frames = unshown.frames.clone();
+            context.aside_whole(|context| {
+                context.standing_on(&frames, |context| self.tell_case(context, *unshown));
+            });
+        }
+        // Where a match was left unwritten the claim was not asked to its end, so nothing was found out but for values a program takes, and a case the claim is `false` in.
+        if self.short && !self.confirmed && !self.case.as_ref().is_some_and(|case| case.fails) {
+            self.case = None;
+            self.conclusion = Conclusion::OutOfCases(CASES);
+        }
         if let Conclusion::Counterexample(values) = &mut self.conclusion {
             for (atom, value) in values {
                 value.show(context, atom.held());
@@ -892,6 +1118,128 @@ impl Refusal {
         }
         for term in self.terms_mut() {
             term.rewrite(|held| goal_shown(context, held));
+        }
+        // Values that settle the claim say more than a case that none settle: that it is false.
+        if !self.confirmed
+            && let Some(mut whole) = whole
+        {
+            whole.show(context);
+            if whole.confirmed {
+                *self = *whole;
+            }
+        }
+    }
+
+    /// Say which case the refusal is of, the context standing there.
+    ///
+    /// **Values a program takes say it alone**: `xs = [5, ..]` is the case and a value of it, so nothing is told beside them but what each variable taken apart is that none of them is of.
+    ///
+    /// **Otherwise the case is named**, each value taken apart beside what it is there, and what the claim asks for there, each part by the name the match its author wrote gives it. A part the program's own pattern left blank has none, so the value the pattern is of is told ([`holding_blanks`]).
+    fn tell_case(&mut self, context: &mut Context, unshown: Unshown) {
+        let Unshown {
+            apart,
+            standing,
+            sides,
+            beyond,
+            claim,
+            ..
+        } = unshown;
+        // Of a half refused as it stands there is no case to tell.
+        if apart.is_empty() && sides.is_none() {
+            return;
+        }
+        let mut stands = Vec::new();
+        for matched in &apart {
+            let is = reduce_with(context, &matched.head).unwrap_or_else(|_| matched.head.clone());
+            stands.push((matched, is));
+        }
+        let wholes = holding_blanks(context, &stands, &standing);
+        if self.confirmed
+            && let Conclusion::Counterexample(values) = &mut self.conclusion
+            && !values.is_empty()
+        {
+            let untold = stands
+                .iter()
+                .filter(|(matched, _)| {
+                    matches!(&*matched.head, Subterm::Var(_))
+                        && !values.iter().any(|(atom, _)| *atom.held() == matched.head)
+                })
+                .map(|(matched, is)| (&matched.head, Stands::of(context, matched, is)))
+                .filter(|(value, stands)| !is_told_by_the_whole(value, stands))
+                .collect::<Vec<_>>();
+            // A catch-all's variable is no value to tell where none was found for it, and the case is named then.
+            if untold
+                .iter()
+                .all(|(_, stands)| matches!(stands, Stands::Is(_)))
+            {
+                for (value, stands) in untold {
+                    if let Stands::Is(is) = stands {
+                        values.push((value.clone().into(), Valued::Term(is)));
+                    }
+                }
+                for (name, is) in &wholes {
+                    if values.iter().all(|(atom, _)| atom.held() != name) {
+                        values.push((name.clone().into(), Valued::Term(is.clone().into())));
+                    }
+                }
+                if self
+                    .conjunct
+                    .as_ref()
+                    .is_some_and(|conjunct| parts(conjunct.held()).next().is_some())
+                {
+                    self.conjunct = None;
+                }
+                self.name_parts(context, &stands, &wholes, &standing);
+
+                return;
+            }
+        }
+
+        self.confirmed = false;
+        if matches!(self.conclusion, Conclusion::Counterexample(_)) {
+            self.conclusion = Conclusion::Unvalued;
+        }
+        let mut case = Case {
+            follows: sides.and_then(|sides| follows(context, sides, &standing)),
+            beyond: beyond.map(Reported::from),
+            ..Case::default()
+        };
+        if let Some(asked) = asked_there(context, claim) {
+            case.fails = asked.as_bool() == Some(false);
+            case.asks = Some(asked.into());
+        }
+        let apart = stands
+            .iter()
+            .map(|(matched, is)| (&matched.head, Stands::of(context, matched, is)))
+            .filter(|(value, stands)| !is_told_by_the_whole(value, stands))
+            .map(|(value, stands)| (value.clone().into(), stands));
+        case.apart = wholes
+            .iter()
+            .map(|(name, is)| (name.clone().into(), Stands::Is(is.clone().into())))
+            .chain(apart)
+            .collect();
+        self.case = Some(Box::new(case));
+        self.name_parts(context, &stands, &wholes, &standing);
+    }
+
+    /// Call each part that a match of `stands` opened, or that a value of `wholes` holds, as its author would write it there, in everything the report tells ([`named_as_written`]).
+    fn name_parts(
+        &mut self,
+        context: &mut Context,
+        stands: &[(&Match, Term)],
+        wholes: &[(Term, Term)],
+        standing: &HashSet<Free>,
+    ) {
+        // Told by itself, or by more than the value it is a part of.
+        let mut met = HashSet::new();
+        let mut read = HashSet::new();
+        for term in self.terms() {
+            read.extend(nameless(term.held()));
+            read.extend(parts(term.held()).filter(|part| !met.insert(*part)));
+        }
+        let names = named_as_written(context, stands, wholes, standing, &read);
+        for term in self.terms_mut() {
+            term.rewrite(|held| held.substitute(&names));
         }
     }
 
@@ -955,14 +1303,18 @@ impl Refusal {
             .iter()
             .map(|(atom, value)| (atom.clone(), Valued::Number(value.clone())))
             .collect::<Vec<_>>();
+        let apart = self
+            .unshown
+            .as_deref()
+            .map_or(&[][..], |unshown| &unshown.apart);
         let taken = match equal {
-            Ok(_) => confirmed(context, &found),
+            Ok(_) => confirmed(context, &found, apart),
             Err(error) => Err(error),
         };
         self.confirmed = matches!(taken, Ok(true));
         // Where a program takes the values told, what it is not known to take is among the rest, which is told with them.
         let others = match &taken {
-            Ok(false) if values.len() < found.len() => confirmed(context, values),
+            Ok(false) if values.len() < found.len() => confirmed(context, values, apart),
             _ => Ok(false),
         };
         if matches!(others, Ok(true)) {
@@ -992,7 +1344,7 @@ impl Refusal {
         context: &mut Context,
         valued: &[(Reported, Rational)],
     ) -> Result<(), Error> {
-        let named = named_values(context);
+        let named = named_values(context, &[]);
         let respelling = Respelling::of(&named);
         // Ahead of the statements, since a part a pattern names is that name to them, and a key a split took apart is told of the value it was written for.
         for (from, _) in self.considered.iter_mut().chain(&mut self.unread) {
@@ -1139,6 +1491,169 @@ impl Refusal {
     }
 }
 
+/// Each part nobody named that a match of `stands` opened, beside what a pattern its author writes would call it: the name the match its author wrote gives that part, and where that gives none, as a catch-all gives none, `x` for one of `read`, which the report has to refer to, and `_` for any other. A name has a number after it where the scope or a part before has it.
+///
+/// `stands` holds each match beside what its value is where the context stands, which is that value's case over the parts, in the order the arm binds them. A part of `wholes`, values a pattern of the program's is of, was left blank by that pattern, so no match gives it a name.
+fn named_as_written(
+    context: &mut Context,
+    stands: &[(&Match, Term)],
+    wholes: &[(Term, Term)],
+    standing: &HashSet<Free>,
+    read: &HashSet<Free>,
+) -> Vec<(Free, Term)> {
+    let locals = context
+        .local_binders()
+        .map(|(name, _)| *name)
+        .collect::<Vec<_>>();
+    let mut taken = locals
+        .iter()
+        .filter_map(|name| name.hint().map(str::to_string))
+        .collect::<HashSet<_>>();
+    let mut called = |context: &mut Context, hint: &str| {
+        let name = iter::once(hint.to_string())
+            .chain((2..).map(|number| format!("{hint}{number}")))
+            .find(|name| !taken.contains(name))
+            .expect("a name is free at some number");
+        let local = context.fresh(Some(&name));
+        taken.insert(name);
+
+        Term::free_var(&local)
+    };
+    let opened = stands
+        .iter()
+        .map(|(matched, is)| {
+            let parts = locals
+                .iter()
+                .filter(|name| {
+                    !standing.contains(name) && !name.nameable() && is.mentions_free(name)
+                })
+                .copied()
+                .collect::<Vec<_>>();
+
+            (parts, arm_hints(&matched.cases, is))
+        })
+        .collect::<Vec<_>>();
+    let mut names = Vec::<(Free, Term)>::new();
+    for (parts, hints) in &opened {
+        if parts.len() != hints.len() {
+            continue;
+        }
+        for (part, hint) in parts.iter().zip(hints) {
+            if let Some(hint) = hint {
+                names.push((*part, called(context, hint)));
+            }
+        }
+    }
+    let unread = Term::free_var(&context.fresh(Some("_")));
+    let blank = wholes.iter().flat_map(|(_, is)| parts(is));
+    for part in opened
+        .iter()
+        .flat_map(|(opened, _)| opened.iter().copied())
+        .chain(blank)
+    {
+        if names.iter().any(|(named, _)| *named == part) {
+            continue;
+        }
+        let name = match read.contains(&part) {
+            true => called(context, "x"),
+            false => unread.clone(),
+        };
+        names.push((part, name));
+    }
+
+    names
+}
+
+/// Each value the program names that holds a part its own pattern left blank and a match of `stands` took apart, beside what that value is where the context stands. `standing` tells such a part from one a match of `stands` opened, whose value is told already.
+fn holding_blanks(
+    context: &mut Context,
+    stands: &[(&Match, Term)],
+    standing: &HashSet<Free>,
+) -> Vec<(Term, Term)> {
+    let blanks = stands
+        .iter()
+        .filter_map(|(matched, _)| nameless(&matched.head))
+        .filter(|part| standing.contains(part))
+        .collect::<Vec<_>>();
+    if blanks.is_empty() {
+        return Vec::new();
+    }
+    let named = named_values(context, &blanks);
+    let mut wholes = Vec::<(Term, Term)>::new();
+    for blank in &blanks {
+        if let Some((value, name)) = holding(&named, &[], blank)
+            && wholes.iter().all(|(told, _)| told != name)
+        {
+            wholes.push((name.clone(), taken_apart(context, value, &[])));
+        }
+    }
+
+    wholes
+}
+
+/// Whether `value`, one taken apart, is a part nobody named of another, whose case tells what it is ([`Stands::of`]). One that is none of a match's keys is told by itself.
+fn is_told_by_the_whole(value: &Term, stands: &Stands) -> bool {
+    nameless(value).is_some() && matches!(stands, Stands::Is(_))
+}
+
+/// What the arm of `cases` that `value` is of calls each part it binds, in the order it binds them: none where it binds none or is the catch-all.
+fn arm_hints(cases: &Cases, value: &Term) -> Vec<Option<&'static str>> {
+    match cases {
+        Cases::Induct { cases, .. } => {
+            let Subterm::Variant(variant) = &**value else {
+                return Vec::new();
+            };
+
+            cases
+                .iter()
+                .find(|(tag, _)| *tag == variant.tag)
+                .map_or_else(Vec::new, |(_, arm)| arm.hint_iter().collect())
+        }
+        Cases::FreeMonoid { carrier } => match carrier {
+            Carrier::Nat { cons_case, .. } => cons_case.hint_iter().collect(),
+            Carrier::List { cons_case, .. } | Carrier::Bytes { cons_case, .. } => {
+                cons_case.hint_iter().collect()
+            }
+        },
+        Cases::Bool { .. } | Cases::Switch { .. } => Vec::new(),
+    }
+}
+
+/// Which of the two decisions `sides` is not shown where the context stands, and the one it is to follow from: the one the first local that is none of `standing` proves.
+fn follows(
+    context: &mut Context,
+    sides: [Term; 2],
+    standing: &HashSet<Free>,
+) -> Option<[Reported; 2]> {
+    let given = context
+        .local_binders()
+        .find(|(name, _)| !standing.contains(name))
+        .map(|(_, type_)| type_.clone())?;
+    let given = truth_value_of(context, &given).ok()??;
+    let [left, right] = sides;
+    let shown = match (given == left, given == right) {
+        (true, _) => right,
+        (_, true) => left,
+        (false, false) => return None,
+    };
+
+    Some([shown, given].map(Reported::from))
+}
+
+/// What `claim` asks for where the context stands, its calls computed as its reader may write what they come to: the decision it holds, `false` where it is refuted there, or the proposition where it is of none. `None` where that takes more than there is to spend.
+fn asked_there(context: &mut Context, claim: Term) -> Option<Term> {
+    let proposition = reduce_by_name(context, claim).ok()?;
+    let asked = match read_decision(context, &proposition).ok()? {
+        Some(Decision::Refuted) => return Some(Term::intrinsic(Intrinsic::Bool(false))),
+        Some(Decision::Open { reduced, .. }) => reduced,
+        Some(Decision::Held) | None => proposition,
+    };
+
+    evaluated_for_reader(context, asked)
+        .ok()
+        .map(|(shown, _whole)| shown)
+}
+
 /// The variable `from` names, where it is a hypothesis.
 fn hypothesis(from: &Origin) -> Option<Free> {
     match from {
@@ -1158,10 +1673,10 @@ struct Told {
     parts: Vec<Free>,
 }
 
-/// Each value that holds a part nobody named, beside the term its reader names it by where the context stands: the terms the arms in force refine, a variable or a scrutinee that is none, and then the names a pattern gives such a part itself. Each part a match took apart in turn is read as its own case.
+/// Each value that holds a part nobody named, beside the term its reader names it by where the context stands: the terms the arms in force refine, a variable or a scrutinee that is none, and then the names a pattern gives such a part itself. Each part a match took apart in turn is read as its own case, but one of `kept`, which its value then holds as it was left.
 ///
 /// A name a later binder took reaches nothing ([`reached_by_name`]), and neither does what the reader cannot write, as the bytes a text is read by.
-fn named_values(context: &mut Context) -> Vec<(Term, Term)> {
+fn named_values(context: &mut Context, kept: &[Free]) -> Vec<(Term, Term)> {
     let locals = context.local_binders().cloned().collect::<Vec<_>>();
     let reached = reached_by_name(context, &locals);
     let bound = locals
@@ -1181,7 +1696,7 @@ fn named_values(context: &mut Context) -> Vec<(Term, Term)> {
             _ => Respelling::of(&named).write(&name),
         };
         let locals = locals_outside_spines(&name);
-        let value = taken_apart(context, &value);
+        let value = taken_apart(context, &value, kept);
         if !locals.is_empty()
             && locals.iter().all(|local| reached.contains(local))
             && parts(&value).next().is_some()
@@ -1194,11 +1709,12 @@ fn named_values(context: &mut Context) -> Vec<(Term, Term)> {
     named
 }
 
-/// `value` with each part nobody named that an arm in force took apart read as the case it is there, until none is.
-fn taken_apart(context: &Context, value: &Term) -> Term {
+/// `value` with each part nobody named that an arm in force took apart read as the case it is there, until none is but those of `kept`.
+fn taken_apart(context: &Context, value: &Term, kept: &[Free]) -> Term {
     let mut value = read_through_unnamed(context, value);
     loop {
         let cases = parts(&value)
+            .filter(|part| !kept.contains(part))
             .filter_map(|part| Some((part, context.refinement_of(&part)?.clone())))
             .collect::<Vec<_>>();
         if cases.is_empty() {
@@ -1641,7 +2157,13 @@ fn carrier_at(context: &mut Context, atom: &Term) -> Result<Option<Integral>, Er
 /// Whether a program is sure to take `values`, what a counterexample gives its atoms: each is an integer, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.
 ///
 /// What this does not confirm a report says as the search found it, since the search reads each atom as a number of its own: `x - y` at one past `x` is a value no program takes, and a call whose argument is given no value may take its value or may not. A reduction that fails confirms nothing, but for one the budget refuses, which says nothing of the values and is handed up.
-fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<bool, Error> {
+///
+/// Of a claim proved by cases, each value that is taken `apart` around has to be of its case at the values too. One that is a value found is, since the search was told of its case; any other is computed at them.
+fn confirmed(
+    context: &mut Context,
+    values: &[(Reported, Valued)],
+    apart: &[Match],
+) -> Result<bool, Error> {
     let values = values
         .iter()
         .map(|(atom, value)| Some((atom.held().clone(), value.integer()?.clone())))
@@ -1680,6 +2202,20 @@ fn confirmed(context: &mut Context, values: &[(Reported, Valued)]) -> Result<boo
             return Ok(false);
         }
         given.push((closed, value));
+    }
+
+    for matched in apart {
+        let value = &matched.head;
+        if matches!(&**value, Subterm::Var(_)) || values.iter().any(|(atom, _)| atom == value) {
+            continue;
+        }
+        let closed = value.substitute(&solutions);
+        let is = reduce_with(context, value).probed()?;
+        let there = reduce_with(context, &closed).probed()?;
+        // Of one the values say nothing of, computing it answers what the case itself says.
+        if closed == *value || there.is_none() || there != is.map(|is| is.substitute(&solutions)) {
+            return Ok(false);
+        }
     }
 
     Ok(true)

@@ -285,6 +285,13 @@ impl<'s> Context<'s> {
         self.any_waited_on(terms, |_| false)
     }
 
+    /// Whether `terms` name a member of the recursion being elaborated that has no body yet.
+    pub(crate) fn waits_on_its_group<'a>(&self, terms: impl IntoIterator<Item = &'a Term>) -> bool {
+        terms.into_iter().any(|term| {
+            term.any_metavar(&mut |id| self.is_rec_slot(id) && self.metavar_solution(id).is_none())
+        })
+    }
+
     /// [`Context::any_unsolved`] but for what a member of the recursion being elaborated comes to: its slot is filled with the very body the question stands in, so to wait on what is open there is to wait on the question itself.
     pub(crate) fn any_unsolved_past_its_group<'a>(
         &self,
@@ -544,9 +551,14 @@ impl<'s> Context<'s> {
 
     /// Run `question` apart from the judgment that asks it, and answer whether work of its own still waits, which goes with it: nothing that waited before is woken or completed inside, and representation privacy, which elaboration adjudicated for whoever asks, is not asked again.
     fn apart<R>(&mut self, question: impl FnOnce(&mut Self) -> R) -> (R, bool) {
+        self.apart_here(|context| context.with_suppressed_privacy(question))
+    }
+
+    /// [`Context::apart`], the question asked where the declaration under way stands: what is private to its author is private to it.
+    fn apart_here<R>(&mut self, question: impl FnOnce(&mut Self) -> R) -> (R, bool) {
         self.typing.caches.begin_oracle();
         let outside = self.underway.attempt.solutions.enter_oracle();
-        let answered = self.with_suppressed_privacy(question);
+        let answered = question(self);
         let waits = self.underway.attempt.solutions.leave_oracle(outside);
         self.typing.caches.end_oracle();
 
@@ -558,18 +570,30 @@ impl<'s> Context<'s> {
         &mut self,
         question: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let (answered, waits) = self.apart(|context| {
-            let answer = question(context)?;
-            context.retry_parked()?;
+        let answered = self.apart(|context| context.answered_whole(question));
 
-            Ok::<_, Error>(answer)
-        });
-        let answer = answered?;
+        decided(answered)
+    }
 
-        match waits {
-            true => Err(Error::Undecided),
-            false => Ok(answer),
-        }
+    /// [`Context::with_oracle`], asked where the declaration under way stands ([`Context::apart_here`]): of a term written for its author, in the place of one of theirs.
+    pub(crate) fn with_oracle_here<T>(
+        &mut self,
+        question: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let answered = self.apart_here(|context| context.answered_whole(question));
+
+        decided(answered)
+    }
+
+    /// What `question` answers, once what a solution of its own woke is answered too.
+    fn answered_whole<T>(
+        &mut self,
+        question: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let answer = question(self)?;
+        self.retry_parked()?;
+
+        Ok(answer)
     }
 
     /// [`Context::with_oracle`] for a question put to conversion and the prover alone, neither of which leaves work of its own waiting.
@@ -632,5 +656,15 @@ impl<'s> Context<'s> {
             .collect::<Vec<_>>();
 
         ReaderScope::held(witnesses, self.members_named(), self.hold_frames())
+    }
+}
+
+/// What a question answered, or that it is undecided, where work of its own still waits ([`Error::Undecided`]).
+fn decided<T>((answered, waits): (Result<T, Error>, bool)) -> Result<T, Error> {
+    let answer = answered?;
+
+    match waits {
+        true => Err(Error::Undecided),
+        false => Ok(answer),
     }
 }
