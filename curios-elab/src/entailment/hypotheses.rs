@@ -44,10 +44,10 @@
 
 use {
     super::{
-        Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Refusal, Stated, Trivial,
-        case_of, converted, elaborates, eliminate, entail, equation_of, held_as, holds, judged,
-        leans, one_arm, qed, reflexivity_of, rewritten, said_of_indices, stands, stated, submit,
-        trivially_inhabited, truth_value_of, unfoldings,
+        Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Refusal, Stated,
+        ToldConditions, Trivial, case_of, converted, elaborates, eliminate, entail, equation_of,
+        held_as, holds, judged, leans, one_arm, qed, reflexivity_of, rewritten, said_of_indices,
+        stands, stated, submit, trivially_inhabited, truth_value_of, unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, PartAtType, children, is_prop, reduce_with, refine_case,
@@ -89,6 +89,13 @@ struct Parameter {
     binder: Free,
     type_: Term,
     argument: Term,
+}
+
+impl Parameter {
+    /// Whether it is a local of the scope, which is applied to itself, and no proof put for a variable nor fact of an arm.
+    fn is_of_the_scope(&self) -> bool {
+        self.argument == Term::free_var(&self.binder)
+    }
 }
 
 /// A proof of `bound` from the facts in force as hypotheses, and from those of the scope the search that ended in `refusal` left unread; or `None`, `refusal` told what asking for one came to. It is told nothing where the bound is not asked: no fact is in force and nothing was left unread, or the bound or its scope waits on a metavariable.
@@ -520,8 +527,12 @@ struct Told {
 
 /// What shows a thing told.
 enum Shown {
-    /// A condition of what the local `of` holds, a fact or a rest of one, which the search reads. Its proof is written where the function names it ([`Hypotheses::applied`]).
-    Past { of: Free, condition: Condition },
+    /// A condition of what the local `of` holds, `hypothesis` or a rest of it, which the search reads. Its proof is written where the function names it ([`Hypotheses::applied`]).
+    Past {
+        hypothesis: Free,
+        of: Free,
+        condition: Condition,
+    },
     /// The proof, of what the search is to read nothing of: a rest, or a proof a condition holds.
     Proof(Term),
 }
@@ -603,7 +614,11 @@ impl<'f> Hypotheses<'f> {
                 // The first asking is read for which hypotheses it left, by the variables they are.
                 let left = refusal.map(|refusal| match unread.is_empty() {
                     true => refusal,
-                    false => refusal.told_of(&whole, |term| self.applied_to(term)),
+                    false => {
+                        let conditions = self.conditions_told();
+
+                        refusal.told_of(&whole, conditions, |term| self.applied_to(term))
+                    }
                 });
 
                 match self.by_rewriting(context, &bound, parts)? {
@@ -671,6 +686,28 @@ impl<'f> Hypotheses<'f> {
         }
 
         Ok(searched)
+    }
+
+    /// What each condition told states, which the search reads as a fact, for the report of its refusal to look among ([`Refusal::told`]).
+    fn conditions_told(&self) -> ToldConditions {
+        let of_the_scope = |name: &Free| {
+            self.parameters
+                .iter()
+                .any(|parameter| parameter.binder == *name && parameter.is_of_the_scope())
+        };
+        let stated = self.told.iter().filter_map(|told| match &told.shown {
+            Shown::Past { hypothesis, .. } => {
+                let of = of_the_scope(hypothesis).then_some(*hypothesis);
+
+                Some((of, told.statement.clone()))
+            }
+            Shown::Proof(_) => None,
+        });
+
+        ToldConditions {
+            frames: self.around.clone(),
+            stated: stated.collect(),
+        }
     }
 
     /// What is told that the search is to read nothing of, each beside its proof.
@@ -754,7 +791,9 @@ impl<'f> Hypotheses<'f> {
                         known.push(None);
                         continue;
                     }
-                    Some((held, statement)) => self.tell(context, condition, &held, &statement)?,
+                    Some((of, statement)) => {
+                        self.tell(context, condition, &held, &of, &statement)?
+                    }
                     None => None,
                 };
                 told |= one.is_some() && rest.is_none();
@@ -769,11 +808,12 @@ impl<'f> Hypotheses<'f> {
         Ok(told)
     }
 
-    /// Assume that the decision of `condition` came out as it did, a local of the function's own told of `held`, the hypothesis or the rest of `statement` it is a condition of. The local and what it states, or `None` where it is not told: one that states nothing by itself, though each proof in it that rests on its cases is proved from the hypothesis ([`Hypotheses::put_past`]), is left, and so is one that says what the hypothesis does.
+    /// Assume that the decision of `condition` came out as it did, a local of the function's own told of `held`, which holds `statement`: `hypothesis`, or the rest of it that this is a condition of. The local and what it states, or `None` where it is not told: one that states nothing by itself, though each proof in it that rests on its cases is proved from the hypothesis ([`Hypotheses::put_past`]), is left, and so is one that says what the hypothesis does.
     fn tell(
         &mut self,
         context: &mut Context,
         condition: Condition,
+        hypothesis: &Free,
         held: &Free,
         statement: &Term,
     ) -> Result<Option<(Free, Term)>, Error> {
@@ -798,6 +838,7 @@ impl<'f> Hypotheses<'f> {
                     return Ok(None);
                 };
                 let past = Shown::Past {
+                    hypothesis: *hypothesis,
                     of: *held,
                     condition,
                 };
@@ -1263,7 +1304,7 @@ impl<'f> Hypotheses<'f> {
             }
             let proof = match told.shown {
                 Shown::Proof(proof) => proof,
-                Shown::Past { of, condition } => {
+                Shown::Past { of, condition, .. } => {
                     let proof = shown_past(context, &condition, &Term::free_var(&of))?;
                     let Some(proof) = proved_as(context, &told.statement, proof)? else {
                         return Ok(None);

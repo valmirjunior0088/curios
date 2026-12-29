@@ -61,6 +61,32 @@ pub struct Refusal {
     noted: Box<Noted>,
     /// Whether a stage of the search ran out of its cap, and the search went on past it.
     capped: bool,
+    /// The conditions told of the facts this search read nothing of, where the bound was asked again over them ([`Refusal::read_again`]), until its report is made ([`Refusal::let_go_of_told`]).
+    told: Option<Rc<ToldConditions>>,
+}
+
+/// The conditions a search was told of the facts in scope, each a fact it read.
+#[derive(Clone, Debug)]
+pub struct ToldConditions {
+    /// The frames the bound was searched on.
+    pub frames: HeldFrames,
+    /// What each states, beside the local of the scope it was told of, and `None` where it was told of an arm's fact, which the arm gives.
+    pub stated: Vec<(Option<Free>, Term)>,
+}
+
+impl ToldConditions {
+    /// What they state on the frames `here`: each a fact that a search made there is told too. None where the bound was searched in an arm that does not stand there, and none told of a local that is not in scope there.
+    pub fn standing(&self, here: &HeldFrames) -> Rc<[Term]> {
+        if !self.frames.refinements_within(here) {
+            return Rc::default();
+        }
+
+        self.stated
+            .iter()
+            .filter(|(of, _)| of.is_none_or(|of| here.binds_locally(&of)))
+            .map(|(_, stated)| stated.clone())
+            .collect()
+    }
 }
 
 /// What a search met on its way to a refusal that says nothing of the bound, and that its report has to say all the same.
@@ -282,21 +308,43 @@ impl Refusal {
         })
     }
 
-    /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read: each was told whole by its conditions, which are hypotheses of their own.
-    pub(super) fn told_of(mut self, told: &HashSet<Free>, outside: impl Fn(&Term) -> Term) -> Self {
+    /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read: each was told whole by its conditions, which are hypotheses of their own. Those `conditions` are kept beside it, as they read there too.
+    pub(super) fn told_of(
+        mut self,
+        told: &HashSet<Free>,
+        mut conditions: ToldConditions,
+        outside: impl Fn(&Term) -> Term,
+    ) -> Self {
         self.unread
             .retain(|(from, _)| hypothesis(from).is_none_or(|name| !told.contains(&name)));
         for term in self.terms_mut() {
             term.rewrite(&outside);
         }
+        for (_, stated) in &mut conditions.stated {
+            *stated = outside(stated);
+        }
+        self.told = Some(Rc::new(conditions));
 
         self
+    }
+
+    /// The conditions its search was told of the facts in scope, which its report has at hand while it is made (`Context::with_told`).
+    pub(crate) fn told(&self) -> Option<Rc<ToldConditions>> {
+        self.told.clone()
+    }
+
+    /// Let go of those conditions, and of the frames they were told on, once the report is made.
+    pub(crate) fn let_go_of_told(&mut self) {
+        self.told = None;
     }
 
     /// Say what `second` ended in where this search ended in values, `second` being the refusal of the same bound asked with what this search read nothing of told a condition at a time. Where it left nothing unread, nothing was.
     ///
     /// **A value is told by the search that read the most, or none is.** This one's own are values the conditions told may rule out, so they are let go whatever the second came to: the values it found, that a call was too long for it or a cap too small, or that it names none ([`Refusal::name_no_value`]).
+    ///
+    /// What `second` was told is kept whatever either ended in: the report of this one asks after the proofs of every term it shows.
     pub(super) fn read_again(&mut self, second: Self) {
+        self.told = second.told;
         if !matches!(
             self.conclusion,
             Conclusion::Counterexample(_) | Conclusion::Undecided
@@ -1166,6 +1214,21 @@ impl Answer {
                 refusal.look_in(context, goal);
                 refusal.show(context);
             }
+        }
+    }
+
+    /// [`Refusal::told`], of a refusal: nothing is kept of what a bound that holds was told.
+    pub(crate) fn told(&self) -> Option<Rc<ToldConditions>> {
+        match self {
+            Answer::Follows(_) => None,
+            Answer::Refused(refusal) => refusal.told(),
+        }
+    }
+
+    /// [`Refusal::let_go_of_told`], of a refusal.
+    pub(crate) fn let_go_of_told(&mut self) {
+        if let Answer::Refused(refusal) = self {
+            refusal.let_go_of_told();
         }
     }
 

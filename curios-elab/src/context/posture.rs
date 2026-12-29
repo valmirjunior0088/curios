@@ -1,11 +1,12 @@
 //! The stance a surface judgment is made in.
 //!
-//! Three facts about *where* elaboration stands, each set for an extent and put back when the extent ends: the module whose item is being elaborated, which the representation-privacy checks judge a use site from, whether the prover that discharges a bound from the facts in scope is running, and, where what it is asked is a refused bound again, which variables stand there for proofs. None is a fact about a term: a context that elaborates nothing — one that only reads finished terms — is in no stance at all, and the privacy checks, which are a property of *surface* elaboration, are structurally off there.
+//! Four facts about *where* elaboration stands, each set for an extent and put back when the extent ends: the module whose item is being elaborated, which the representation-privacy checks judge a use site from; whether the prover that discharges a bound from the facts in scope is running; where what it is asked is a refused bound again, which variables stand there for proofs; and where a refusal is being reported, what its search was told of the facts in scope. None is a fact about a term: a context that elaborates nothing — one that only reads finished terms — is in no stance at all, and the privacy checks, which are a property of *surface* elaboration, are structurally off there.
 
 use {
+    crate::ToldConditions,
     curios_common::Qualifier,
     curios_core::{Free, Term},
-    std::collections::HashMap,
+    std::{collections::HashMap, rc::Rc},
 };
 
 /// Where surface elaboration stands.
@@ -17,6 +18,8 @@ pub struct Posture {
     entailing: bool,
     /// Where a refused bound is being asked again, with the facts of its arms as hypotheses, each variable that stands there for a proof its terms hold, beside that proof. `None` where none is being asked.
     asking_again: Option<HashMap<Free, Term>>,
+    /// Where a refusal is being reported, the conditions its search was told of the facts in scope. `None` where none is, and where its search was told none.
+    told: Option<Rc<ToldConditions>>,
 }
 
 impl Default for Posture {
@@ -26,6 +29,7 @@ impl Default for Posture {
             island: Some(Qualifier::empty()),
             entailing: false,
             asking_again: None,
+            told: None,
         }
     }
 }
@@ -67,5 +71,15 @@ impl Posture {
         asking_again: Option<HashMap<Free, Term>>,
     ) -> Option<HashMap<Free, Term>> {
         std::mem::replace(&mut self.asking_again, asking_again)
+    }
+
+    /// What the refusal being reported was told.
+    pub fn told(&self) -> Option<&Rc<ToldConditions>> {
+        self.told.as_ref()
+    }
+
+    /// Start or stop the extent a refusal is reported in, `told` being what it was told, answering what the context stood in.
+    pub fn set_told(&mut self, told: Option<Rc<ToldConditions>>) -> Option<Rc<ToldConditions>> {
+        std::mem::replace(&mut self.told, told)
     }
 }

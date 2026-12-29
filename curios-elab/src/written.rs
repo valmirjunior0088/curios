@@ -1,6 +1,6 @@
 //! A term a report shows, as a program writes it where the report's reader stands: each witness resolution puts back there left as an open slot, each proof elaboration fills again there left as a held place, each method projected off one called as a program calls it, and each match on an equation written as a function's body written as the match.
 //!
-//! **What a report leaves out for elaboration to fill is settled by the procedure that fills it, where the reader stands.** A witness has no spelling, so a report leaves one out exactly where resolution, run where the reader stands, answers with a dictionary that converts with it, and declines the term elsewhere. The answer is resolution's own ([`resolve_witness`]), under the binders the term opens, the equations of the arms it enters, and the definitions as they elaborated: a model of it beside the printer would be a second statement held to the first by nothing. A proof has a spelling, but not always one that reads back: the procedure that proves a bound writes its proof over the bound's reduct, the definitions it opened included. So a hidden member whose type is a proposition is left out exactly where what fills an omitted one, run where the reader stands, proves it ([`Writing::filled_again`]); the proof it gives converts with the term's, a proposition being proof-irrelevant. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
+//! **What a report leaves out for elaboration to fill is settled by the procedure that fills it, where the reader stands.** A witness has no spelling, so a report leaves one out exactly where resolution, run where the reader stands, answers with a dictionary that converts with it, and declines the term elsewhere. The answer is resolution's own ([`resolve_witness`]), under the binders the term opens, the equations of the arms it enters, and the definitions as they elaborated: a model of it beside the printer would be a second statement held to the first by nothing. A proof has a spelling, but not always one that reads back: the procedure that proves a bound writes its proof over the bound's reduct, the definitions it opened included. So a hidden member whose type is a proposition is left out exactly where what fills an omitted one, run where the reader stands, proves it ([`Writing::filled_again`]), or would by a condition its search is told, where the refusal the report is of was told it already ([`stated_by_a_condition`]); the proof it gives converts with the term's, a proposition being proof-irrelevant. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //!
 //! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is instantiated at them. What a term with no loose index is written as is kept: wherever the walk stands under the same `use` binders where writing it asked nothing, and otherwise for the scope whose `use` binders and equations it was written under and for the facts in scope there. So what is written shares as the term does wherever the same questions are answered alike. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
 //!
@@ -12,7 +12,8 @@ use {
         Resolution, ScrutineeCase, SlotPositions, Trivial, convert_outcome, entail,
         enter_catch_all, enter_induct_case, expect, insert_witness_argument, is_prop, method_type,
         read_through_unnamed, reduce_with, reference, refine_case, resolve_witness, sort_of,
-        states_a_fact, synth_neutral, trivially_inhabited, zonk_solved_term_metas,
+        stated_by_a_condition, states_a_fact, synth_neutral, trivially_inhabited,
+        zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Keyed, Plicity, recurse},
     curios_core::{
@@ -32,13 +33,17 @@ use {
         collections::{BTreeSet, HashMap},
         hash::{Hash, Hasher},
         mem,
+        rc::Rc,
     },
 };
 
 /// `term` as a program writes it for a reader standing in the frames the context stands in: see the module documentation. A local nobody named that stands for a term is written as that term ([`read_through_unnamed`]). Infallible: a question that cannot be answered leaves its witness as it stands.
+///
+/// Where the refusal being reported was told conditions of the facts in scope (`Context::told_here`), a proof one of them states is left out with no search made for it.
 pub fn written(context: &mut Context, term: &Term) -> Lowered {
     let term = read_through_unnamed(context, term);
     Writing {
+        told: context.told_here(),
         entered: Vec::new(),
         unasked: HashMap::new(),
         layers: vec![Layer::default()],
@@ -124,6 +129,8 @@ impl Layer {
 
 /// The walk's state beside the context it enters binders into.
 struct Writing {
+    /// What the conditions told of the facts in scope where the walk began state, looked among before a proof is searched for ([`proved_there`]). They hold wherever the walk goes, which leaves no arm and no binder it began in.
+    told: Rc<[Term]>,
     /// The terms standing for the binders entered, outermost first: a loose index `k` names the `k`th from the end.
     entered: Vec<Term>,
     /// What a term with no loose index was written as where writing it asked the context nothing, by node: the same wherever the walk stands under the same `use` binders, so a term every arm of a match holds is written once. A `use` binder is a function's or a tuple's alone, a constructor's payload taking none.
@@ -524,7 +531,7 @@ impl Writing {
                 let Some(Entry { domain: bound, .. }) = cursor.entry() else {
                     return;
                 };
-                if asked(member) && proved_there(context, &bound) {
+                if asked(member) && proved_there(context, &self.told, &bound) {
                     filled[slot] = true;
                     places[slot] = Place::Standing;
                 }
@@ -1259,7 +1266,7 @@ impl Writing {
         ));
 
         context
-            .asking_comparison(|context| proved_there(context, &bound))
+            .asking_comparison(|context| proved_there(context, &self.told, &bound))
             .then_some(slot)
     }
 
@@ -1637,14 +1644,17 @@ fn handed(context: &Context, intrinsic: &Intrinsic) -> Option<(usize, Term)> {
 }
 
 /// Whether elaboration fills an omitted hidden member of type `bound` where the context stands with a proof, as it fills an omitted `@` argument: `bound` is a proposition its reduct's one inhabitant proves, or the procedure that proves a bound from the facts in scope does. Any proof does where one is asked, a proposition being proof-irrelevant.
-pub fn proved_there(context: &mut Context, bound: &Term) -> bool {
+///
+/// **What that procedure was told already is not asked of it again.** It tells a fact it cannot read apart a condition at a time, at every asking anew, and a report names many values whose bounds are those conditions: where `told` holds one that states `bound`, the procedure would be told it and prove `bound` by it ([`stated_by_a_condition`]).
+pub fn proved_there(context: &mut Context, told: &[Term], bound: &Term) -> bool {
     if !matches!(is_prop(context, bound), Ok(true)) {
         return false;
     }
     match trivially_inhabited(context, bound) {
         Ok(Trivial::Proof(_)) => true,
         Ok(Trivial::Reduct(reduced)) => {
-            matches!(entail(context, bound, &reduced), Ok(Entailed::Proved(_)))
+            matches!(stated_by_a_condition(context, told, bound), Ok(true))
+                || matches!(entail(context, bound, &reduced), Ok(Entailed::Proved(_)))
         }
         Err(_) => false,
     }

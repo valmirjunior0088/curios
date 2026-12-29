@@ -18,6 +18,11 @@ fn elaborated(counted: &str) -> usize {
 
 /// How many applications a check elaborates of a program that declares `declared` and `counted`, which `prove()` is asked for, and whether it is proved.
 fn asked(declared: &str, counted: &str) -> (usize, bool) {
+    recorded("apply::elaborate_apply", declared, counted)
+}
+
+/// How many spans called `span` a check records of the program [`asked`] checks, and whether its bound is proved.
+fn recorded(span: &str, declared: &str, counted: &str) -> (usize, bool) {
     let entrypoint = fill!(
         r#"use /std/{Bool, Io, List, Nat, prove}
 use /std/Bool/{Holds}
@@ -45,10 +50,7 @@ Io/pure(())
         typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     });
 
-    (
-        capture.timeline().named("apply::elaborate_apply").count(),
-        checked.is_ok(),
-    )
+    (capture.timeline().named(span).count(), checked.is_ok())
 }
 
 /// The proof of each conjunct is read once, however many it is joined with: twice the conjuncts take fewer than three times the applications, where reading each proof again with every conjunct joined to it takes nearly four.
@@ -172,6 +174,38 @@ fn a_condition_that_rests_on_another_is_proved_where_a_proof_names_it() {
             fact(3).0
         );
     }
+}
+
+/// A report asks no search for the proof of a value where a condition its refusal was told states it: a bound refused beside twice as many indices, each below the length by the fact, is asked again over the facts in scope no more often, where a report that searched for the proof of each value it names asks for each.
+#[test]
+fn a_report_looks_for_a_proof_among_what_its_refusal_was_told() {
+    let asked_again = |count: usize| {
+        let indices = (0..count)
+            .map(|at| fill!("i${at}: Nat", at))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let held = (0..count)
+            .map(|at| fill!("i${at} < List/length(xs) && List/get(xs, i${at}) != 0", at))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        let (searches, proved) = recorded(
+            "entailment::from_hypotheses",
+            "",
+            &fill!(
+                "(xs: List(Nat), ${indices}, held: Holds(${held}), last: Holds(i${last} < List/length(xs))) -> Holds(List/get(xs, i${last}) <= 2)",
+                indices,
+                held,
+                last = count - 1
+            ),
+        );
+        assert!(!proved, "the facts say only that it is not nought");
+
+        searches
+    };
+
+    let [fewer, more] = [3, 6].map(asked_again);
+    assert!(0 < fewer, "the bound is asked again over the facts");
+    assert_eq!(fewer, more, "searches beside 3 indices and beside 6");
 }
 
 /// What is left of a fact of many conditions is read once, however many steps take one of them off: twice the conditions take fewer than three times the applications, where reading what is left at each step takes well over three. The last condition of a chain that all hold, by a law and by the facts the search reads, and a bound each of a chain of alternatives gives.

@@ -3,10 +3,10 @@ mod tests;
 
 use {
     super::{
-        BirthTelescope, Context, Error, GoalReport, Opened, ReaderScope, Suggestions, Underivable,
-        callee, goal_shown, is_proof_in, reached_by_name, read_through_unnamed, reduce_with,
-        reduces_to_false, settle_qualities, slot_of, states_a_told_fact, suggest_candidates,
-        written,
+        Answer, BirthTelescope, Context, Error, GoalReport, Opened, ReaderScope, Suggestions,
+        Underivable, callee, goal_shown, is_proof_in, reached_by_name, read_through_unnamed,
+        reduce_with, reduces_to_false, settle_qualities, slot_of, states_a_told_fact,
+        suggest_candidates, written,
     },
     crate::{Refusal, Reported},
     curios_common::recurse,
@@ -1087,35 +1087,38 @@ pub fn report_goals(
             (scope, goal, solution, obligations)
         });
         let mut answer = suggestions.answer;
+        let told = answer.as_ref().and_then(Answer::told);
+        let write = |context: &mut Context| {
+            // What the procedure said of the goal was made while the goal was tried, so its terms are shown here, as the report's others were where they were read.
+            if let Some(answer) = &mut answer {
+                answer.show(context, goal.held());
+                answer.let_go_of_told();
+            }
+            let terms = scope
+                .iter_mut()
+                .map(|(_, type_)| type_)
+                .chain([&mut goal])
+                .chain(solution.as_mut())
+                .chain(obligations.iter_mut().flat_map(|(this, that)| [this, that]))
+                .chain(answer.iter_mut().flat_map(|answer| answer.terms_mut()));
+            for term in terms {
+                term.write(|held| written(context, held));
+            }
+            suggestions
+                .candidates
+                .iter()
+                .map(|candidate| {
+                    candidate.map_core(|held| {
+                        let shown = goal_shown(context, held);
+                        written(context, &shown)
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
 
         // A candidate is written already but for the terms it holds, each read and written as any other term of the report is.
         let candidates = context.reporting(|context| {
-            let candidates = context.standing_on(&frames, |context| {
-                // What the procedure said of the goal was made while the goal was tried, so its terms are shown here, as the report's others were where they were read.
-                if let Some(answer) = &mut answer {
-                    answer.show(context, goal.held());
-                }
-                let terms = scope
-                    .iter_mut()
-                    .map(|(_, type_)| type_)
-                    .chain([&mut goal])
-                    .chain(solution.as_mut())
-                    .chain(obligations.iter_mut().flat_map(|(this, that)| [this, that]))
-                    .chain(answer.iter_mut().flat_map(|answer| answer.terms_mut()));
-                for term in terms {
-                    term.write(|held| written(context, held));
-                }
-                suggestions
-                    .candidates
-                    .iter()
-                    .map(|candidate| {
-                        candidate.map_core(|held| {
-                            let shown = goal_shown(context, held);
-                            written(context, &shown)
-                        })
-                    })
-                    .collect::<Vec<_>>()
-            });
+            let candidates = context.standing_on(&frames, |context| context.with_told(told, write));
             ran_out |= context.is_spent();
 
             candidates

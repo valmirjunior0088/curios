@@ -2,7 +2,7 @@
 
 use {
     super::CallsRead,
-    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, EntryName, Error, Question},
+    crate::{Answered, Context, DEAD_ARM_ALLOWANCE, EntryName, Error, Question, ToldConditions},
     curios_common::Qualifier,
     curios_core::{Cost, Exhaustion, Free, Global, ReduceError, Term, Trace},
     curios_surface::{Minted, island_as_named},
@@ -379,6 +379,32 @@ impl<'s> Context<'s> {
         let previous = self.underway.posture.set_asking_again(Some(proofs));
         let result = f(self);
         self.underway.posture.set_asking_again(previous);
+
+        result
+    }
+
+    /// What the conditions told for the refusal being reported state where the context stands ([`ToldConditions::standing`]).
+    pub(crate) fn told_here(&mut self) -> Rc<[Term]> {
+        let Some(told) = self.underway.posture.told().cloned() else {
+            return Rc::default();
+        };
+        let here = self.hold_frames();
+
+        told.standing(&here)
+    }
+
+    /// Run `f`, a part of the report of a refusal, with what that refusal was `told` at hand; and with what is at hand already where it was told nothing, the report being part of another's.
+    pub(crate) fn with_told<R>(
+        &mut self,
+        told: Option<Rc<ToldConditions>>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let Some(told) = told else {
+            return f(self);
+        };
+        let previous = self.underway.posture.set_told(Some(told));
+        let result = f(self);
+        self.underway.posture.set_told(previous);
 
         result
     }

@@ -51,7 +51,8 @@ use proof::*;
 mod report;
 use report::*;
 pub use report::{
-    Again, Answer, Conclusion, EqualCalls, Half, Noted, Refusal, Valued, equal_by_law,
+    Again, Answer, Conclusion, EqualCalls, Half, Noted, Refusal, ToldConditions, Valued,
+    equal_by_law,
 };
 
 mod search;
@@ -657,7 +658,7 @@ fn stated_by_a_fact(
         }
     }
     let stated = stated_by_a_guard(context, stated_by, guards, |context, conjunct| {
-        states(context, conjunct, bound, about)
+        states(context, &conjunct.stated, bound, about)
     })?;
     match stated {
         Some(conjunct) => proved_by(context, &conjunct, bound).map(Some),
@@ -672,29 +673,48 @@ fn stating(
     bound: &Term,
     about: Option<&Term>,
 ) -> Result<Option<Entailed>, Error> {
-    match states(context, statement, bound, about)? {
+    match states(context, &statement.stated, bound, about)? {
         true => proved_by(context, statement, bound).map(Some),
         false => Ok(None),
     }
 }
 
-/// Whether what `statement` states converts with `bound` with nothing solved.
+/// Whether one of `told`, what the conditions told of the facts in scope state ([`ToldConditions::standing`]), states `bound`: a search for it made here is told the same, and proves it by that one, so none is made.
+pub fn stated_by_a_condition(
+    context: &mut Context,
+    told: &[Term],
+    bound: &Term,
+) -> Result<bool, Error> {
+    if told.is_empty() {
+        return Ok(false);
+    }
+    let about = truth_value_of(context, bound)?;
+    for stated in told {
+        if states(context, stated, bound, about.as_ref())? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+/// Whether `stated`, what a fact states, converts with `bound` with nothing solved.
 ///
 /// **What both are about is asked first.** `about` is the truth value the bound says something of ([`truth_value_of`]), and a statement about another one is not the bound whatever it says: the other side of its equation may be anything to compute, and nothing asks for it.
 fn states(
     context: &mut Context,
-    statement: &Statement,
+    stated: &Term,
     bound: &Term,
     about: Option<&Term>,
 ) -> Result<bool, Error> {
     if let Some(about) = about
-        && let Some(stated) = truth_value_of(context, &statement.stated)?
-        && !converted(context, &stated, about, bound)?
+        && let Some(value) = truth_value_of(context, stated)?
+        && !converted(context, &value, about, bound)?
     {
         return Ok(false);
     }
 
-    converted(context, &statement.stated, bound, bound)
+    converted(context, stated, bound, bound)
 }
 
 /// The proof of `statement`, which states `bound`, checked against it, or what the check said where it refuses.

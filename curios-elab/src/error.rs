@@ -7,8 +7,9 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Stopped, bound_shown,
-        evaluated_for_reader, goal_shown, made_by_own, reduce_by_name, written,
+        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Stopped,
+        ToldConditions, bound_shown, evaluated_for_reader, goal_shown, made_by_own, reduce_by_name,
+        written,
     },
     curios_analysis::{DeclaredPart, Undescended},
     curios_common::{Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, variants},
@@ -3947,16 +3948,30 @@ impl Error {
         }
     }
 
-    /// Let go of the frames every scope recorded on this error holds.
+    /// Let go of the frames every scope recorded on this error holds, and of those every refusal in it was told its conditions on.
     fn let_go_of_frames(&mut self) {
         if let Self::InScope { scope, .. } = self {
             scope.frames = None;
         }
-        self.each_part_mut(&mut |part| {
-            if let Part::Context(error) | Part::Candidate(error) | Part::Member(error) = part {
+        self.each_part_mut(&mut |part| match part {
+            Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
                 error.let_go_of_frames();
             }
+            Part::Refusal(refusal) => refusal.let_go_of_told(),
+            _ => {}
         });
+    }
+
+    /// What the search of the refusal this error states was told of the facts in scope ([`Refusal::told`]), where it states one.
+    fn told(&self) -> Option<Rc<ToldConditions>> {
+        let mut told = None;
+        self.each_part(&mut |part| {
+            if let Part::Refusal(refusal) = part {
+                told = refusal.told();
+            }
+        });
+
+        told
     }
 
     /// Whether a mismatch of this refusal is still to be asked of the functions of the reader's own unit ([`Given::Unasked`]).
@@ -4056,6 +4071,12 @@ impl Error {
     ///
     /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`evaluated_for_reader`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. It is taken by name ([`reduce_by_name`]), so a call the bound was handed is still one its reader wrote. Its parts are evaluated and not the call it is the reduct of, which would stand for it where a part is not the reader's to write. One past the budget, or that comes to no proposition, is left as noted, and so is a decision that fails, noted by its name: evaluated, `False` would read as the equation it stands for.
     fn show_refusals(&mut self, context: &mut Context) {
+        let told = self.told();
+        context.with_told(told, |context| self.show_refusals_beside(context));
+    }
+
+    /// [`Error::show_refusals`], what the refusal this error states was told being at hand.
+    fn show_refusals_beside(&mut self, context: &mut Context) {
         if let Self::UndischargedBound {
             bound,
             reduct: Some(reduct),
@@ -4128,22 +4149,30 @@ impl Error {
                     None => write(context),
                 }
             }
-            error => error.each_part_mut(&mut |part| match part {
-                Part::Term(term) | Part::Stated(term) => term.write(|held| written(context, held)),
-                Part::Refusal(refusal) => {
-                    for term in refusal.terms_mut() {
-                        term.write(|held| written(context, held));
-                    }
-                }
-                Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
-                    error.write_terms(context);
-                }
-                Part::Callee(_)
-                | Part::Site(_)
-                | Part::Watched(_)
-                | Part::Role(_)
-                | Part::Local(_) => {}
-            }),
+            error => {
+                // At hand for every term, since the bound is written before its refusal and holds proofs too.
+                let told = error.told();
+                context.with_told(told, |context| {
+                    error.each_part_mut(&mut |part| match part {
+                        Part::Term(term) | Part::Stated(term) => {
+                            term.write(|held| written(context, held));
+                        }
+                        Part::Refusal(refusal) => {
+                            for term in refusal.terms_mut() {
+                                term.write(|held| written(context, held));
+                            }
+                        }
+                        Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
+                            error.write_terms(context);
+                        }
+                        Part::Callee(_)
+                        | Part::Site(_)
+                        | Part::Watched(_)
+                        | Part::Role(_)
+                        | Part::Local(_) => {}
+                    });
+                });
+            }
         }
     }
 
