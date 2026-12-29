@@ -3,7 +3,7 @@
 use {
     curios_abi::{
         Answered, ChildExit, ChildHandles, Failure, FileStat, Handle, HostFront, HostOp, HostOps,
-        Later, Mode, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure, TtySize,
+        Later, Listing, Mode, SerialFlow, SerialOp, SerialParity, StdioMode, TreeFailure, TtySize,
     },
     curios_native::test_support::*,
     std::future,
@@ -87,7 +87,7 @@ impl HostFront for Failing {
         ProcWait: fn proc_wait(child: Handle) -> Result<ChildExit, Failure>;
         ProcKill: fn proc_kill(child: Handle) -> Result<(), Failure>;
         FileLinkStat: fn file_link_stat(path: Box<[u8]>) -> Later<Result<FileStat, Failure>>;
-        DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>>;
+        DirList: fn dir_list(from: Option<Handle>, name: Box<[u8]>) -> Later<Result<Listing, Failure>>;
         DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> Later<Result<(), TreeFailure>>;
         SerialDrain: fn serial_drain(h: Handle) -> Later<Result<(), Failure>>;
         DnsLookup: fn dns_lookup(host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>>;

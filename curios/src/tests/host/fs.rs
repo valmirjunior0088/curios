@@ -145,9 +145,9 @@ fn an_uncaught_failure_ends_the_region_saying_what_it_was() {
 fn a_walk_lists_every_path_beneath_its_root_in_pre_order() {
     let source = program(
         r#"
-            let walked = fs/walk(Path/of_str("data"))!;
+            let walked = fs/walk(Path/of_str("data"), (_) => Io/Try/pure(true))!;
             let listed = Str/join(List/map(walked, (p: Path) => Show/show(p)), ",");
-            let missing = Io/Try/run(fs/walk(Path/of_str("nope")))!;
+            let missing = Io/Try/run(fs/walk(Path/of_str("nope"), (_) => Io/Try/pure(true)))!;
             Io/Try/pure(Str/join([listed, show_unit(Result/map(missing, (_) => ()))], " "))
         "#,
     );
@@ -158,6 +158,69 @@ fn a_walk_lists_every_path_beneath_its_root_in_pre_order() {
         io.output(),
         b"data/a.txt,data/sub,data/sub/b.txt nope: nothing is there"
     );
+}
+
+/// A walk asks of each directory beneath its root, as it comes to it, whether to go into it, and one refused is neither listed nor entered: nothing beneath it is asked of.
+#[test]
+fn a_directory_a_walk_is_told_to_leave_is_neither_listed_nor_entered() {
+    let source = program(
+        r#"
+            let start: List(Path) = [];
+            let asked = /std/Box/new(start)!;
+            let walked =
+                fs/walk(Path/of_str("data"), (dir) =>
+                    let () = /std/Box/update(asked, (dirs: List(Path)) => [..dirs, dir])!;
+                    Io/Try/pure(dir != Path/of_str("data/sub")))!;
+            let dirs = /std/Box/get(asked)!;
+            let shown(paths: List(Path)) -> Str =>
+                Str/join(List/map(paths, (p: Path) => Show/show(p)), ",");
+            Io/Try/pure(Str/join([shown(walked), shown(dirs)], " "))
+        "#,
+    );
+
+    let (host, io) = MockHost::builder()
+        .files([
+            ("data/a.txt", "a"),
+            ("data/sub/deep/c.txt", "c"),
+            ("data/up/d.txt", "d"),
+        ])
+        .build();
+    run_text(&source, host).expect("expected result");
+    assert_eq!(
+        io.output(),
+        b"data/a.txt,data/up,data/up/d.txt data/sub,data/up"
+    );
+    assert_eq!(io.held(), Vec::<&str>::new());
+}
+
+/// What a walk asks may itself read a file of the directory it is asked of, and a failure of its own ends the walk as it stands, every directory closed.
+#[test]
+fn what_a_walk_asks_may_read_a_file_and_fail() {
+    let source = program(
+        r#"
+            let marked(dir: Path) -> Io/Try(Io/Error, Bool) =>
+                let mark = File/read_all(Path/join(dir, Path/of_str("mark")))!;
+                Io/Try/pure(text(mark) == "enter");
+            let walked = fs/walk(Path/of_str("data"), marked)!;
+            let listed = Str/join(List/map(walked, (p: Path) => Show/show(p)), ",");
+            let refused = Io/Try/run(fs/walk(Path/of_str("bare"), marked))!;
+            Io/Try/pure(Str/join([listed, show_unit(Result/map(refused, (_) => ()))], " "))
+        "#,
+    );
+
+    let (host, io) = MockHost::builder()
+        .files([
+            ("data/in/mark", "enter"),
+            ("data/out/mark", "leave"),
+            ("bare/sub/b.txt", "b"),
+        ])
+        .build();
+    run_text(&source, host).expect("expected result");
+    assert_eq!(
+        io.output(),
+        b"data/in,data/in/mark bare/sub/mark: nothing is there"
+    );
+    assert_eq!(io.held(), Vec::<&str>::new());
 }
 
 /// The temporaries a program makes in a scope under a `/scratch` that `TMPDIR` names: a file written through the handle it answers and read back by its path, and a directory holding a file, each printed by its path, then whether each is still there once the scope has ended.
@@ -295,7 +358,7 @@ fn what_waits_beside_an_operation_on_a_path_runs_meanwhile() {
         r#"fs/stat(Path/of_str("data/a.txt"))"#,
         r#"fs/lstat(Path/of_str("data/a.txt"))"#,
         r#"fs/list(Path/of_str("data"))"#,
-        r#"fs/walk(Path/of_str("data"))"#,
+        r#"fs/walk(Path/of_str("data"), (_) => Io/Try/pure(true))"#,
         r#"fs/create_dir(Path/of_str("data/new"))"#,
         r#"fs/rename(Path/of_str("data/a.txt"), Path/of_str("data/c.txt"))"#,
         r#"fs/remove_file(Path/of_str("data/a.txt"))"#,

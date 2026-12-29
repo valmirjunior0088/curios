@@ -1,7 +1,7 @@
 use /std/{Nat, Int, Bool, Bytes, List, Option, Path, Str, Io, Show}
 use /std/ops/{Eql}
 use /std/time/{Timestamp}
-use /std/internal/{Status, naming, temporary_path, uncut}
+use /std/internal/{Handle, Status, naming, temporary_path, uncut}
 use /std/Bool/{Holds}
 
 --- What is at a path.
@@ -58,8 +58,8 @@ pub struct Metadata: pub Type {
 def answered(path: Path, code: Nat) -> Io/Try(Io/Error, {}) =>
     naming(Io/Error/path(path), Status/succeeded(code));
 
--- What `code` says of a walk of the tree at `path`: it is said of the `entry` beneath it the walk stopped at, and of `path` where it stopped at none.
-def walked(path: Path, code: Nat, entry: Option(Bytes)) -> Io/Try(Io/Error, {}) =>
+-- What `code` says of an operation asked of the tree at `path`: it is said of the `entry` beneath it the operation stopped at, and of `path` where it stopped at none.
+def answered_at(path: Path, code: Nat, entry: Option(Bytes)) -> Io/Try(Io/Error, {}) =>
     match entry
     | some(beneath) => answered(Path/join(path, Path/of_bytes(beneath)), code)
     | none() => answered(path, code)
@@ -124,14 +124,28 @@ pub def is_file(path: Path) -> Io/Try(Io/Error, Bool) =>
 pub def is_dir(path: Path) -> Io/Try(Io/Error, Bool) =>
     kind_is(path, (k) => k == Kind/directory());
 
---- The names in the directory at this path, or where the flag is set every path beneath it, relative to it: `ok` beside them, or the status of the failure beside the entry beneath the directory it was met at, where it was at one.
-foreign dir_list(Bytes, Bool) -> {status: Nat, entry: Option(Bytes), names: List(Bytes)};
+--- The directory at this path, or of this name in the one the handle holds where there is one, opened and read: `ok` beside the names it holds, sorted, the positions among them of the directories, ascending, the first name's zero, and, where there is one, a handle of the directory, which they are opened from; or the status of the failure. One opened from another is reached through no symbolic link, which is `not_directory`.
+foreign dir_list(Option(Handle), Bytes) -> {
+    status: Nat,
+    handle: Option(Handle),
+    names: List(Bytes),
+    directories: List(Nat)};
+
+-- The names in the directory at `path`, which is closed once it is read.
+def names_in(path: Path) -> Io/Try(Io/Error, List(Bytes)) =>
+    let reply = dir_list(Option/none(), Path/to_bytes(path))!;
+    let () = answered(path, reply.status)!;
+    let () =
+        match reply.handle
+        | some(h) => Io/close(h)
+        | none() => Io/pure(())
+        end!;
+    Io/Try/pure(reply.names);
 
 --- The entries' names, each a `Path` that `Path/join` puts back under `path`.
 pub def list(path: Path) -> Io/Try(Io/Error, List(Path)) =>
-    let reply = dir_list(Path/to_bytes(path), false)!;
-    let () = walked(path, reply.status, reply.entry)!;
-    Io/Try/pure(List/map(reply.names, Path/of_bytes));
+    let names = uncut(names_in(path))!;
+    Io/Try/pure(List/map(names, Path/of_bytes));
 
 --- Create the directory at this path, its owner's alone where the flag is set: `ok`, or the status of the failure.
 foreign dir_create(Bytes, Bool) -> Nat;
@@ -177,7 +191,7 @@ foreign dir_remove(Bytes, Bool) -> {status: Nat, entry: Option(Bytes)};
 --- Remove the empty directory at `path`. `/`, `.` and `..`, and a path that ends in either, are `unnamed_directory()`.
 pub def remove_dir(path: Path) -> Io/Try(Io/Error, {}) =>
     let reply = dir_remove(Path/to_bytes(path), false)!;
-    walked(path, reply.status, reply.entry);
+    answered_at(path, reply.status, reply.entry);
 
 --- Remove the file at this path: `ok`, or the status of the failure.
 foreign file_remove(Bytes) -> Nat;
@@ -220,15 +234,99 @@ pub def create_dir_all(path: Path) -> Io/Try(Io/Error, {}) =>
     | (failure(failed), _) => Io/Try/raise(failed)
     end;
 
---- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk, and names the entry it was met at; a cut ends it at the entry it is at.
-pub def walk(path: Path) -> Io/Try(Io/Error, List(Path)) =>
-    let reply = dir_list(Path/to_bytes(path), true)!;
-    let () = walked(path, reply.status, reply.entry)!;
-    Io/Try/pure(List/map(reply.names, (name) => Path/join(path, Path/of_bytes(name))));
+-- A directory that holds others, while a walk goes through it: its handle, which they are opened from, and the release that closes it.
+struct Within: Type {
+    handle: Handle,
+    closing: Io/Release,
+}
+
+-- What the directory at `path` holds, opened as `name`, from the one `from` holds where there is one: the directory itself where another is in it, its close deferred to `s`, then its names and the places among them of the directories.
+def opened(
+    s: Io/Scope,
+    from: Option(Handle),
+    name: Bytes,
+    path: Path,
+) -> Io/Try(Io/Error, {Option(Within), List(Bytes), List(Nat)}) =>
+    let reply = dir_list(from, name)!;
+    let () = answered(path, reply.status)!;
+    match reply.handle
+    | none() => Io/Try/pure((Option/none(), reply.names, reply.directories))
+    | some(handle) =>
+        let closing = Io/defer(s, Io/close(handle))!;
+        Io/Try/pure((
+            Option/some(Within { handle = handle, closing = closing }),
+            reply.names,
+            reply.directories))
+    end;
+
+-- `names`, each a path in the directory at `path`.
+def joined(path: Path, names: List(Bytes)) -> List(Path) =>
+    List/map(names, (name) => Path/join(path, Path/of_bytes(name)));
+
+-- `found`, then what the walk has yet to meet of the directory at `path`: its names `names`, the first of them at the place `at`, with what is beneath each of `directories`, the places of the directories among all its names, each opened from `within`, which is closed once the last is met. What `enter` refuses is left out. The names between two directories are joined at once, so a step is taken for each directory and none for a name. Places out of order or past the names, and one with nothing to open it from, are a reply the row rules out.
+def beneath(
+    s: Io/Scope,
+    enter: (dir: Path) -> Io/Try(Io/Error, Bool),
+    path: Path,
+    within: Option(Within),
+    names: List(Bytes),
+    at: Nat,
+    directories: List(Nat),
+    found: List(Path),
+) -> Io/Try(Io/Error, List(Path)) =>
+    match (directories, within)
+    | ([], none()) => Io/Try/pure([..found, ..joined(path, names)])
+    | ([], some(d)) =>
+        let () = Io/release(d.closing)!;
+        Io/Try/pure([..found, ..joined(path, names)])
+    | ([next, ..others], some(d)), at <= next && next - at < List/length(names) =>
+        let ahead = next - at;
+        let name = List/get(names, ahead);
+        let dir = Path/join(path, Path/of_bytes(name));
+        let before = [..found, ..joined(path, List/take(names, ahead))];
+        let enters = enter(dir)!;
+        let met =
+            match enters
+            | true => entered(s, enter, d.handle, name, dir, [..before, dir])
+            | false => Io/Try/pure(before)
+            end!;
+        beneath(s, enter, path, within, List/drop(names, ahead + 1), next + 1, others, met)
+    | _ => Io/Try/raise(Io/Error/about(Io/Error/invalid_reply(), Io/Error/path(path)))
+    end;
+
+-- `found`, then every path beneath the directory at `path`, `name` in the one `from` holds. Where another process has put something else there since its name was read, a link among it, nothing is beneath it. What runs beside the walk runs first, whether or not the host makes the opening wait.
+def entered(
+    s: Io/Scope,
+    enter: (dir: Path) -> Io/Try(Io/Error, Bool),
+    from: Handle,
+    name: Bytes,
+    path: Path,
+    found: List(Path),
+) -> Io/Try(Io/Error, List(Path)) =>
+    let () = Io/yield()!;
+    let there = Io/Try/run(uncut(opened(s, Option/some(from), name, path)))!;
+    match there
+    | success((within, names, directories)) =>
+        beneath(s, enter, path, within, names, 0, directories, found)
+    | failure(Io/Error { why = not_directory() }) => Io/Try/pure(found)
+    | failure(failed) => Io/Try/raise(failed)
+    end;
+
+--- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. `enter` is asked of each directory beneath `path`, before anything in it is read, whether the walk goes into it: one it answers `false` of is left out, itself and all it holds. It is not asked of `path`, and it may do what it likes meanwhile, reading a file of the directory it is asked of among it.
+---
+--- A symbolic link is listed and never followed, nor is `enter` asked of it, so a walk ends however the links point: each directory is opened from the one it was found in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk, and names the directory it was met at; one of `enter`'s ends it as it stands. A directory with others in it is open until the walk leaves it or ends, however it ends. What else the program runs goes on before each directory beneath `path` is opened, and while one is read, and waits while its names are handed over.
+pub def walk(
+    path: Path,
+    enter: (dir: Path) -> Io/Try(Io/Error, Bool),
+) -> Io/Try(Io/Error, List(Path)) =>
+    Io/Try/scope((s) =>
+        let (within, names, directories) =
+            uncut(opened(s, Option/none(), Path/to_bytes(path), path))!;
+        beneath(s, enter, path, within, names, 0, directories, []));
 
 --- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere, and `link/`, by which a system means the directory the link leads to, is `not_directory()` and removes nothing. `/`, `.` and `..`, and a path that ends in either, are `unnamed_directory()`, as POSIX has `rm` refuse them.
 ---
 --- A directory the system will not let go, whatever it holds, is refused with all of that still there: one in a directory that may not be written, another's in a shared one such as `/tmp`, and one a disk is mounted on. The first failure ends the removal and names the entry it was met at, and a cut ends it at the entry it is at; what was removed before either stays so.
 pub def remove_all(path: Path) -> Io/Try(Io/Error, {}) =>
     let reply = dir_remove(Path/to_bytes(path), true)!;
-    walked(path, reply.status, reply.entry);
+    answered_at(path, reply.status, reply.entry);

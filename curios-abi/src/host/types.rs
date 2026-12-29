@@ -192,11 +192,11 @@ impl fmt::Display for Failure {
     }
 }
 
-/// Why a row that walks a tree failed, and at which entry of it: a removal of a directory with all it holds is refused something beneath the directory as often as the directory, and what failed is said of that and of nothing else.
+/// Why the removal of a tree failed, and at which entry of it: a directory with all it holds is refused something beneath it as often as itself, and what failed is said of that and of nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeFailure {
     pub failure: Failure,
-    /// The entry's path beneath the directory the row was handed, as a listing of the tree names it and in the bytes its directories hold, so never an empty one. `None` where what failed is the path the row was handed.
+    /// The entry's path beneath the directory the row was handed, in the bytes its directories hold, so never an empty one. `None` where what failed is the path the row was handed.
     pub entry: Option<Box<[u8]>>,
 }
 
@@ -266,6 +266,14 @@ pub struct FileStat {
     pub size: u64,
     pub mtime_secs: i64,
     pub mtime_nanos: u64,
+}
+
+/// What `dir_list` answers of a directory: the directory, open, where another is in it, its names, sorted, and the positions among them of the directories, ascending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    pub handle: Option<Handle>,
+    pub names: Vec<Box<[u8]>>,
+    pub directories: Vec<u64>,
 }
 
 /// How a child ended: the exit code it returned, or the signal that ended it — never both, which is what `proc_wait`'s pair of fields cannot say by itself.

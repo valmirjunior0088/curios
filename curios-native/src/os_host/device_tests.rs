@@ -846,9 +846,9 @@ fn a_terminal_a_session_leader_opens_is_not_its_controlling_terminal() {
     assert!(ended_within(&mut child, std::time::Duration::from_secs(10)).success());
 }
 
-/// A tree is listed whole from the directory the host opened: every path beneath it relative to it, a directory before what it holds and each directory's names sorted, and a symbolic link as itself, so nothing of the directory it names beside the tree is listed.
+/// A directory is opened from the one it was found in, by the handle a listing answers: its names sorted, the directories among them told apart, and a symbolic link no directory, whether it was listed as one or put where a directory was listed. A handle closed, and one of no directory, open nothing.
 #[test]
-fn a_tree_is_listed_whole_with_a_link_in_it_as_itself() {
+fn a_directory_is_listed_from_the_one_it_was_found_in() {
     let host = OsHost::with_args(vec![]);
     let dir = Temporary::new("runtime-open", "listed-tree");
     std::fs::create_dir_all(dir.join("tree/sub")).expect("a fresh tree");
@@ -857,21 +857,46 @@ fn a_tree_is_listed_whole_with_a_link_in_it_as_itself() {
     std::fs::write(dir.join("tree/f"), b"x").expect("a file in the tree");
     std::fs::write(dir.join("tree/sub/g"), b"x").expect("a file beneath a directory of the tree");
     unix::fs::symlink("../outside", dir.join("tree/link")).expect("a link out of the tree");
+    let named =
+        |names: &[&[u8]]| -> Vec<Box<[u8]>> { names.iter().map(|&name| Box::from(name)).collect() };
 
-    let names = host
-        .dir_list(dir.join("tree").as_os_str().as_bytes().into(), true)
+    let tree = host
+        .dir_list(None, dir.join("tree").as_os_str().as_bytes().into())
         .come(&host)
         .unwrap();
-    let expected: Vec<Box<[u8]>> = [&b"f"[..], b"link", b"sub", b"sub/g"]
-        .into_iter()
-        .map(Box::from)
-        .collect();
-    assert_eq!(names, expected);
+    assert_eq!(tree.names, named(&[b"f", b"link", b"sub"]));
+    assert_eq!(tree.directories, [2]);
+    let held = tree
+        .handle
+        .clone()
+        .expect("a directory with another in it is answered open");
+    let within = |name: &[u8]| host.dir_list(Some(held.clone()), name.into()).come(&host);
+
+    let sub = within(b"sub").unwrap();
+    assert_eq!(sub.names, named(&[b"g"]));
+    assert!(sub.directories.is_empty());
+    assert_eq!(sub.handle, None);
+    assert_eq!(within(b"f"), Err(Failure::NotDirectory));
+    assert_eq!(within(b"link"), Err(Failure::NotDirectory));
+    assert_eq!(
+        host.dir_list(Some(Handle::Stdin), Box::from(*b"sub"))
+            .come(&host),
+        Err(Failure::NotFound)
+    );
+
+    std::fs::rename(dir.join("tree/sub"), dir.join("moved")).expect("the directory moves away");
+    unix::fs::symlink("../outside", dir.join("tree/sub")).expect("a link where it was");
+    assert_eq!(within(b"sub"), Err(Failure::NotDirectory));
+    std::fs::remove_file(dir.join("tree/sub")).expect("nothing where it was");
+    assert_eq!(within(b"sub"), Err(Failure::NotFound));
+
+    host.handle_close(held.clone());
+    assert_eq!(within(b"sub"), Err(Failure::Closed));
 }
 
-/// A listing and a removal of a tree say which entry stopped them, in the bytes its directories hold, and a removal has removed what came before it; a tree that is not there stops them at no entry. The superuser is refused by no permission, so nothing is asked where it runs this.
+/// A removal of a tree says which entry stopped it, in the bytes its directories hold, and has removed what came before it; a listing of that entry is refused alike; a tree that is not there stops it at no entry, and is not listed either. The superuser is refused by no permission, so nothing is asked where it runs this.
 #[test]
-fn a_tree_that_stops_a_walk_says_at_which_entry() {
+fn a_removal_that_is_stopped_says_at_which_entry() {
     #[cfg(target_os = "linux")]
     const LOCKED: &[u8] = b"\xfflocked";
     #[cfg(not(target_os = "linux"))]
@@ -897,9 +922,10 @@ fn a_tree_that_stops_a_walk_says_at_which_entry() {
     };
 
     allow(0o000);
+    let listing = host.dir_list(None, tree()).come(&host).unwrap();
     assert_eq!(
-        host.dir_list(tree(), true).come(&host),
-        Err(refused(LOCKED))
+        host.dir_list(listing.handle, Box::from(LOCKED)).come(&host),
+        Err(Failure::PermissionDenied)
     );
     allow(0o555);
     assert_eq!(
@@ -912,7 +938,7 @@ fn a_tree_that_stops_a_walk_says_at_which_entry() {
     assert!(!dir.join("tree").exists());
 
     let gone = Failure::NotFound;
-    assert_eq!(host.dir_list(tree(), true).come(&host), Err(gone.into()));
+    assert_eq!(host.dir_list(None, tree()).come(&host).map(drop), Err(gone));
     assert_eq!(host.dir_remove(tree(), true).come(&host), Err(gone.into()));
 }
 
@@ -931,8 +957,10 @@ fn an_empty_directory_is_listed_and_removed_with_no_leave_to_search_it() {
 
     allow(0o400);
     assert_eq!(
-        host.dir_list(named("tree"), true).come(&host),
-        Ok(vec![Box::from(*b"empty")])
+        host.dir_list(None, named("tree/empty"))
+            .come(&host)
+            .map(|listing| listing.names),
+        Ok(vec![])
     );
     allow(0o000);
     assert_eq!(host.dir_remove(named("tree"), true).come(&host), Ok(()));
@@ -1020,55 +1048,35 @@ fn a_directory_named_by_dots_is_not_removed() {
     assert!(dir.join("tree/empty").exists() && dir.join("tree/kept").exists());
 }
 
-/// An entry another process removes while a walk runs is passed over by a removal, which asked for no more, and stops a listing at it.
+/// An entry another process removes while a tree is removed is passed over, since it is gone, which is what was asked, and the walk goes on past it.
 #[test]
-fn an_entry_gone_meanwhile_stops_a_listing_and_no_removal() {
-    for (passes_gone, answered) in [
-        (true, Ok(())),
-        (
-            false,
-            Err(TreeFailure {
-                failure: Failure::NotFound,
-                entry: Some(Box::from(*b"b")),
-            }),
-        ),
-    ] {
-        let dir = Temporary::new("runtime-open", "gone-meanwhile");
-        std::fs::create_dir_all(dir.join("b")).expect("a directory of the tree");
-        for file in ["a", "c"] {
-            std::fs::write(dir.join(file), b"x").expect("a file in the tree");
-        }
-        let root = entered(rustix::fs::CWD, dir.as_os_str().as_bytes())
-            .expect("the tree opens")
-            .expect("it is a directory");
-        let mut met = Vec::new();
-
-        let walked = walk_tree(
-            root,
-            passes_gone,
-            &Told::default(),
-            |_, entry, _| {
-                if entry.name == b"a" {
-                    std::fs::remove_dir(dir.join("b")).expect("removed by another");
-                }
-                met.push(entry.name.clone());
-
-                Ok(true)
-            },
-            |_, _| Ok(()),
-        );
-
-        assert_eq!(
-            walked,
-            answered.map(Some),
-            "passes over what is gone: {passes_gone}"
-        );
-        let expected: &[&[u8]] = match passes_gone {
-            true => &[b"a", b"b", b"c"],
-            false => &[b"a", b"b"],
-        };
-        assert_eq!(met, expected);
+fn an_entry_gone_meanwhile_stops_no_removal() {
+    let dir = Temporary::new("runtime-open", "gone-meanwhile");
+    std::fs::create_dir_all(dir.join("b")).expect("a directory of the tree");
+    for file in ["a", "c"] {
+        std::fs::write(dir.join(file), b"x").expect("a file in the tree");
     }
+    let root = entered(rustix::fs::CWD, dir.as_os_str().as_bytes())
+        .expect("the tree opens")
+        .expect("it is a directory");
+    let mut met = Vec::new();
+
+    let walked = walk_tree(
+        root,
+        &Told::default(),
+        |_, entry| {
+            if entry.name == b"a" {
+                std::fs::remove_dir(dir.join("b")).expect("removed by another");
+            }
+            met.push(entry.name.clone());
+
+            Ok(true)
+        },
+        |_, _| Ok(()),
+    );
+
+    assert_eq!(walked, Ok(Some(())));
+    assert_eq!(met, [b"a", b"b", b"c"]);
 }
 
 /// A symbolic link handed to a removal is removed as itself, whatever it leads to, and so is a file. Either written with a slash at its end is said to be no directory, and nothing goes: neither the link nor what the directory it leads to holds. A directory written so is removed as one written without. A removal of an empty directory alone refuses a link however it is written, one to an empty directory among them, which a system that follows the slash would remove in the link's place.
@@ -1125,9 +1133,10 @@ fn open_takes_a_listed_name_back_as_the_bytes_it_was_given() {
         .expect("a file under the raw name");
 
     let names = host
-        .dir_list(dir.as_os_str().as_bytes().into(), false)
+        .dir_list(None, dir.as_os_str().as_bytes().into())
         .come(&host)
-        .unwrap();
+        .unwrap()
+        .names;
     assert_eq!(names, vec![Box::<[u8]>::from(name)]);
 
     let path = dir.join(std::ffi::OsStr::from_bytes(&names[0]));

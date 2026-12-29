@@ -47,15 +47,14 @@ fn an_absence_crosses_as_itself() {
     );
 }
 
-/// A walk of a tree crosses the entry it stopped at beside its status, and none where it stopped at its root or went through: no empty path stands for either.
+/// The removal of a tree crosses the entry it stopped at beside its status, and none where it stopped at its root or went through: no empty path stands for either.
 #[test]
-fn a_walk_crosses_the_entry_it_stopped_at_and_none_elsewhere() {
+fn a_removal_crosses_the_entry_it_stopped_at_and_none_elsewhere() {
     let at = |entry: Option<&[u8]>| TreeFailure {
         failure: Failure::PermissionDenied,
         entry: entry.map(Box::from),
     };
     let beneath = || Some(Box::from(*b"locked/kept"));
-    let names: Vec<Box<[u8]>> = vec![Box::from(*b"a")];
 
     assert_eq!(
         Err::<(), _>(at(Some(b"locked/kept"))).encode(),
@@ -68,14 +67,6 @@ fn a_walk_crosses_the_entry_it_stopped_at_and_none_elsewhere() {
     assert_eq!(
         Ok::<(), TreeFailure>(()).encode(),
         behind(StatusCodes::OK, None)
-    );
-    assert_eq!(
-        Err::<Vec<Box<[u8]>>, _>(at(Some(b"locked/kept"))).encode(),
-        behind(StatusCodes::PERMISSION_DENIED, (beneath(), Vec::new()))
-    );
-    assert_eq!(
-        Ok::<_, TreeFailure>(names.clone()).encode(),
-        behind(StatusCodes::OK, (None, names))
     );
 }
 

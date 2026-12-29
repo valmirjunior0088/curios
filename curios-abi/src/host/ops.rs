@@ -15,8 +15,9 @@
 use {
     super::{
         Answered, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked, Failure,
-        FileStat, Handle, Later, Mode, Refusal, RowReply, SerialFlow, SerialOp, SerialParity,
-        Settled, StdioMode, TreeFailure, TtySize, Waited, WireOperand, WireReply, WireSignature,
+        FileStat, Handle, Later, Listing, Mode, Refusal, RowReply, SerialFlow, SerialOp,
+        SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited, WireOperand, WireReply,
+        WireSignature,
     },
     std::sync::LazyLock,
 };
@@ -137,13 +138,13 @@ macro_rules! for_each_host_op {
             /// Rename `from` to `to`, file or directory, replacing an existing `to` as `rename(2)` does.
             FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> Later<Result<(), Failure>> { module: fs }
 
-            /// The names in directory `path`, as the bytes the directory holds — no `.` or `..`, sorted so two listings agree; or, where `whole`, every path beneath it, relative to it: a directory before what it holds and each directory's names sorted, each directory opened from the one it was found in and a symbolic link listed as itself, so nothing a link names is listed. `NotDirectory` on a file. The first failure ends the listing, and one met at an entry beneath `path`, a directory another process removed meanwhile among them, crosses that entry as this row names one.
-            DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> { module: fs, yields: names }
+            /// Open the directory at `name`, or the one of that name in the directory `from` holds where there is one, and read it: a success with its names, as the bytes the directory holds — no `.` or `..`, sorted so two listings agree — and the positions among them of the directories, ascending, the first name's zero, and a handle of it where there is one, which they are opened from. One opened from another is `NotDirectory` where a symbolic link is there, as where a file is, so a name another process exchanges for a link once it was listed leads nowhere; `name` is then one `from` was read to hold. A name whose kind the system will not tell is answered as a directory's, and opening it says why. A directory answered with a handle stays open until `handle_close`, and its handle is `from` to this row and nothing to any other.
+            DirList: fn dir_list(from: Option<Handle>, name: Box<[u8]>) -> Later<Result<Listing, Failure>> { module: fs }
 
             /// Create the directory at `path`, its owner's alone where `private`, as a temporary directory is, and with every permission the umask leaves otherwise; its parent must exist. `AlreadyExists` when anything is there.
             DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> Later<Result<(), Failure>> { module: fs }
 
-            /// Remove the empty directory at `path`; or, where `whole`, what is at `path`: a directory with everything it holds, each entry removed from the directory it was found in, and a file or a symbolic link as itself, so nothing a link names is removed. `UnnamedDirectory` where the last name of `path` is `.` or `..`, or where it has none, being the root. `NotEmpty` when it has entries and is not removed whole, and `NotDirectory` on a file or a link that is not, or that is written with a slash at its end. A directory the system says cannot go whatever it holds, since its own directory may not be written or a disk is mounted on it, is refused before any of it is removed. The first failure ends the removal, what was removed before it staying so, and one met at an entry beneath `path` crosses that entry as `dir_list` names one; an entry another process removed meanwhile is gone, which is what was asked.
+            /// Remove the empty directory at `path`; or, where `whole`, what is at `path`: a directory with everything it holds, each entry removed from the directory it was found in, and a file or a symbolic link as itself, so nothing a link names is removed. `UnnamedDirectory` where the last name of `path` is `.` or `..`, or where it has none, being the root. `NotEmpty` when it has entries and is not removed whole, and `NotDirectory` on a file or a link that is not, or that is written with a slash at its end. A directory the system says cannot go whatever it holds, since its own directory may not be written or a disk is mounted on it, is refused before any of it is removed. The first failure ends the removal, what was removed before it staying so, and one met at an entry beneath `path` crosses that entry, by its path beneath `path`; an entry another process removed meanwhile is gone, which is what was asked.
             DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> Later<Result<(), TreeFailure>> { module: fs }
 
             /// The process's working directory, as bytes. A browser has no such directory, so its host denies it.

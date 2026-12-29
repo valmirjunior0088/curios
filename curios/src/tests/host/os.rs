@@ -681,7 +681,7 @@ fn linked(name: &str, body: &str) -> String {
 fn a_walk_lists_a_link_and_never_follows_it() {
     let written = linked(
         "walk-links",
-        r#"let walked = fs/walk(tree)!;
+        r#"let walked = fs/walk(tree, (_) => Io/Try/pure(true))!;
             let () = File/write_all(report, Str/to_bytes(Str/join(List/map(walked, (p: Path) => Show/show(p)), ",")))!;
             Io/Try/pure(())"#,
     );
@@ -696,9 +696,9 @@ fn a_removal_follows_a_link_by_no_spelling_of_it() {
         "remove-slashed",
         r#"let slashed = Io/Try/run(fs/remove_all(Path/join(tree, Path/of_str("out/"))))!;
             let refused = match slashed | success(_) => "removed" | failure(e) => Show/show(e) end;
-            let held = fs/walk(outside)!;
+            let held = fs/walk(outside, (_) => Io/Try/pure(true))!;
             let () = fs/remove_all(Path/join(tree, Path/of_str("out")))!;
-            let kept = fs/walk(outside)!;
+            let kept = fs/walk(outside, (_) => Io/Try/pure(true))!;
             let left = fs/list(tree)!;
             File/write_all(report, Str/to_bytes(Str/join([refused, ..List/map(List/flatten([held, kept, left]), (p: Path) => Show/show(p))], " ")))"#,
     );
@@ -717,7 +717,7 @@ fn removing_a_tree_removes_a_link_in_it_and_not_what_it_names() {
         r#"let removed = Io/Try/run(fs/remove_all(tree))!;
             let answered = match removed | success(_) => "removed" | failure(e) => Show/show(e) end;
             let there = fs/exists(tree)!;
-            let kept = fs/walk(outside)!;
+            let kept = fs/walk(outside, (_) => Io/Try/pure(true))!;
             File/write_all(report, Str/to_bytes(Str/join([answered, Show/show(there), ..List/map(kept, (p: Path) => Show/show(p))], " ")))"#,
     );
 

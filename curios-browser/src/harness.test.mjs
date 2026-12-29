@@ -828,7 +828,7 @@ main()
 
 test("a walk and a removal of a directory are denied at the path handed over", async () => {
   for (const asked of [
-    'let _ = /std/fs/walk(Path/of_str("a"))!; Io/Try/pure(())',
+    'let _ = /std/fs/walk(Path/of_str("a"), (_) => Io/Try/pure(true))!; Io/Try/pure(())',
     '/std/fs/remove_dir(Path/of_str("a"))',
   ]) {
     const { stdout, trap } = await execute(`

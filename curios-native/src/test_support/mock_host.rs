@@ -5,8 +5,9 @@ use {
     },
     curios_abi::{
         Answered, Awaited, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, Ended,
-        ErrnoCodes, ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal,
-        SerialFlow, SerialOp, SerialParity, Settled, StdioMode, Told, TreeFailure, TtySize, Waited,
+        ErrnoCodes, ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Listing, Mode,
+        Refusal, SerialFlow, SerialOp, SerialParity, Settled, StdioMode, Told, TreeFailure,
+        TtySize, Waited,
     },
     std::{
         collections::{BTreeSet, HashMap, VecDeque},
@@ -45,6 +46,14 @@ fn parent_of(path: &[u8]) -> Option<&[u8]> {
     path.iter()
         .rposition(|&byte| byte == b'/')
         .map(|slash| &path[..slash])
+}
+
+/// The path of `name` in the directory at `path`.
+fn beneath(path: &[u8], name: &[u8]) -> Vec<u8> {
+    match path == ROOT {
+        true => [path, name].concat(),
+        false => [path, b"/", name].concat(),
+    }
 }
 
 impl MockDisk {
@@ -116,32 +125,6 @@ impl MockDisk {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect()
-    }
-
-    /// Every path beneath directory `dir`, relative to it: a directory before what it holds, and each directory's names in byte order, as [`children`](Self::children) gives them.
-    fn tree(&self, dir: &[u8]) -> Vec<Vec<u8>> {
-        let root = match dir == ROOT {
-            true => &[][..],
-            false => dir,
-        };
-        let mut paths = Vec::new();
-        // The paths still to list, the next one last: a directory's names are put after it, so they come before its siblings.
-        let mut pending = self.children(dir);
-        pending.reverse();
-        while let Some(relative) = pending.pop() {
-            let whole = [root, b"/", &relative[..]].concat();
-            if self.dirs.contains(&whole[..]) {
-                pending.extend(
-                    self.children(&whole)
-                        .into_iter()
-                        .rev()
-                        .map(|name| [&relative[..], b"/", &name[..]].concat()),
-                );
-            }
-            paths.push(relative);
-        }
-
-        paths
     }
 }
 
@@ -313,26 +296,24 @@ impl MockFileSystem {
         Ok(())
     }
 
-    fn list(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
+    /// The names in the directory at `path`, and the places among them of the directories.
+    fn list(&self, path: &[u8]) -> Result<(Vec<Vec<u8>>, Vec<u64>), Failure> {
         let disk = self.inner.lock().expect(UNPOISONED);
         disk.led_to(path)?;
 
         match () {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
             () if !disk.is_dir(path) => Err(Failure::NotFound),
-            () => Ok(disk.children(path)),
-        }
-    }
+            () => {
+                let names = disk.children(path);
+                let directories = (0..)
+                    .zip(&names)
+                    .filter(|(_, name)| disk.is_dir(&beneath(path, name)))
+                    .map(|(place, _)| place)
+                    .collect();
 
-    /// Every path beneath the directory at `path` ([`MockDisk::tree`]), refused where [`list`](Self::list) refuses one.
-    fn walk(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
-        let disk = self.inner.lock().expect(UNPOISONED);
-        disk.led_to(path)?;
-
-        match () {
-            () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
-            () if !disk.is_dir(path) => Err(Failure::NotFound),
-            () => Ok(disk.tree(path)),
+                Ok((names, directories))
+            }
         }
     }
 
@@ -608,6 +589,8 @@ enum MockResource {
     Inbound(MockServer),
     Socket,
     Listener,
+    /// A directory filed by `dir_list`, by its path: one renamed or removed while it is open is gone from its handle, as a [`MockFile`] is.
+    Directory(Vec<u8>),
     /// A server TLS configuration minted by `tls_server_config`. The scripted host runs cleartext, so it carries no real configuration — it only marks the handle so `tls_start_server` can recognise it.
     TlsConfig,
     Serial(MockSerial),
@@ -630,6 +613,7 @@ impl MockResource {
     fn kind(&self) -> &'static str {
         match self {
             MockResource::File(_) => "file",
+            MockResource::Directory(_) => "directory",
             MockResource::Child(_) => "child",
             MockResource::Piped(_) => "pipe from a child",
             MockResource::Sink => "pipe to a child",
@@ -1972,16 +1956,23 @@ impl HostOps for MockHost {
         Looked::worked(&Told::default(), answer())
     }
 
-    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> {
-        let answer = || -> Result<Vec<Box<[u8]>>, TreeFailure> {
-            a_path(&path)?;
-            // Nothing in the scripted disk is refused beneath a directory it lists, so what fails is the path handed over.
-            let names = match whole {
-                true => self.files.walk(&path),
-                false => self.files.list(&path),
-            }?;
+    fn dir_list(&self, from: Option<Handle>, name: Box<[u8]>) -> Later<Result<Listing, Failure>> {
+        let answer = || -> Result<Listing, Failure> {
+            a_path(&name)?;
+            let path = match &from {
+                None => name.into_vec(),
+                Some(from) => found(from, |resource| match resource {
+                    Some(MockResource::Directory(above)) => Ok(beneath(above, &name)),
+                    _ => Err(Failure::NotFound),
+                })?,
+            };
+            let (names, directories) = self.files.list(&path)?;
 
-            Ok(names.into_iter().map(Vec::into_boxed_slice).collect())
+            Ok(Listing {
+                handle: (!directories.is_empty()).then(|| self.mint(MockResource::Directory(path))),
+                names: names.into_iter().map(Vec::into_boxed_slice).collect(),
+                directories,
+            })
         };
 
         Looked::worked(&Told::default(), answer())

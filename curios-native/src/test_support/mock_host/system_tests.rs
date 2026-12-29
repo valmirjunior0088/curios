@@ -139,9 +139,9 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
         host.file_rename(Box::from(*b"b"), nul()).come(&host),
         refused
     );
+    assert_eq!(host.dir_list(None, nul()).come(&host).map(drop), refused);
     for whole in [false, true] {
         let refused = Err(Failure::ZeroByte.into());
-        assert_eq!(host.dir_list(nul(), whole).come(&host).map(drop), refused);
         assert_eq!(host.dir_remove(nul(), whole).come(&host), refused);
     }
     assert_eq!(host.dir_create(nul(), false).come(&host), refused);
@@ -151,6 +151,13 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
             .map(drop),
         refused
     );
+}
+
+/// The names in the directory at `path`, by its path.
+fn names(host: &MockHost, path: &[u8]) -> Result<Vec<Box<[u8]>>, Failure> {
+    host.dir_list(None, Box::from(path))
+        .come(host)
+        .map(|listing| listing.names)
 }
 
 /// The root exists without being seeded: a directory is made and a file written under `/`, the root stats and lists as a directory holding them, remaking it is `AlreadyExists`, and removing it is refused whatever it holds, since `/` is no directory's own name.
@@ -175,14 +182,8 @@ fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {
             ..
         })
     ));
-    assert_eq!(
-        host.dir_list(Box::from(*b"/"), false).come(&host),
-        Ok(vec![Box::from(*b"x")])
-    );
-    assert_eq!(
-        host.dir_list(Box::from(*b"/x"), false).come(&host),
-        Ok(vec![Box::from(*b"f")])
-    );
+    assert_eq!(names(&host, b"/"), Ok(vec![Box::from(*b"x")]));
+    assert_eq!(names(&host, b"/x"), Ok(vec![Box::from(*b"f")]));
     assert_eq!(
         host.dir_create(Box::from(*b"/"), false).come(&host),
         Err(Failure::AlreadyExists)
@@ -233,10 +234,7 @@ fn a_directory_removed_whole_takes_what_is_beneath_it_and_nothing_beside() {
         host.file_stat(Box::from(*b"x/y/g")).come(&host),
         Err(Failure::NotFound)
     );
-    assert_eq!(
-        host.dir_list(Box::from(*b"xx"), false).come(&host),
-        Ok(vec![Box::from(*b"h")])
-    );
+    assert_eq!(names(&host, b"xx"), Ok(vec![Box::from(*b"h")]));
 }
 
 // A reply the script gives later is pending for one look and there on the next, so a call answered later suspends once, as a native one that takes its time does; the token is read back once and names nothing after.
@@ -610,7 +608,7 @@ fn a_rename_refuses_what_the_system_refuses() {
         );
     }
     assert_eq!(
-        host.dir_list(Box::from(*b"e"), false).come(&host),
+        names(&host, b"e"),
         Ok(vec![Box::from(*b"c")]),
         "what stood beneath the directory moved with it"
     );
@@ -642,9 +640,9 @@ fn a_spawn_no_system_takes_is_refused_as_the_native_host_refuses_it() {
     assert_eq!(spawn(&[b"greet", b"a"], &[b"NAME=x"]), None);
 }
 
-/// A directory listed whole answers every path beneath it relative to it, a directory before what it holds and each directory's names in byte order, and is refused where a listing of it is.
+/// A directory is listed by its path or from the one it stands in, by the handle a listing answers: its names in byte order and the places of the directories among them, a file by either road refused as no directory, and nothing listed from a handle let go of.
 #[test]
-fn a_directory_listed_whole_answers_every_path_beneath_it() {
+fn a_directory_is_listed_from_the_one_it_was_found_in() {
     let host = MockHost::builder()
         .files([
             ("data/b.txt", "b"),
@@ -654,15 +652,32 @@ fn a_directory_listed_whole_answers_every_path_beneath_it() {
         ])
         .build()
         .0;
-    let listed = |path: &[u8]| host.dir_list(Box::from(path), true).come(&host);
-    let expected: Vec<Box<[u8]>> = [&b"a"[..], b"a/y", b"a/y/x.txt", b"a/z.txt", b"b.txt"]
-        .into_iter()
-        .map(Box::from)
-        .collect();
+    let listed = |from: Option<&Handle>, name: &[u8]| {
+        host.dir_list(from.cloned(), Box::from(name)).come(&host)
+    };
 
-    assert_eq!(listed(b"data"), Ok(expected));
-    assert_eq!(listed(b"data/b.txt"), Err(Failure::NotDirectory.into()));
-    assert_eq!(listed(b"nowhere"), Err(Failure::NotFound.into()));
+    let data = listed(None, b"data").expect("a seeded directory is listed");
+    assert_eq!(data.names, [Box::from(&b"a"[..]), Box::from(&b"b.txt"[..])]);
+    assert_eq!(data.directories, [0]);
+    let a = listed(data.handle.as_ref(), b"a").expect("a directory in it is listed");
+    assert_eq!(a.names, [Box::from(&b"y"[..]), Box::from(&b"z.txt"[..])]);
+    assert_eq!(a.directories, [0]);
+    let y = listed(a.handle.as_ref(), b"y").expect("a directory in that one is listed");
+    assert_eq!(y.handle, None);
+
+    assert_eq!(
+        listed(data.handle.as_ref(), b"b.txt"),
+        Err(Failure::NotDirectory)
+    );
+    assert_eq!(listed(None, b"data/b.txt"), Err(Failure::NotDirectory));
+    assert_eq!(listed(None, b"nowhere"), Err(Failure::NotFound));
+
+    host.handle_close(
+        data.handle
+            .clone()
+            .expect("a directory with another in it is answered open"),
+    );
+    assert_eq!(listed(data.handle.as_ref(), b"a"), Err(Failure::Closed));
 }
 
 /// A path that leads through a file leads nowhere, and every row that looks for something there says so, as the system does, where a path nothing is at is `NotFound`.
@@ -693,12 +708,12 @@ fn a_path_that_leads_through_a_file_is_told_so_by_every_row() {
             Err(why),
             "{name}"
         );
+        assert_eq!(
+            host.dir_list(None, path(name)).come(&host),
+            Err(why),
+            "{name}"
+        );
         for whole in [false, true] {
-            assert_eq!(
-                host.dir_list(path(name), whole).come(&host),
-                Err(why.into()),
-                "{name}"
-            );
             assert_eq!(
                 host.dir_remove(path(name), whole).come(&host),
                 Err(why.into()),

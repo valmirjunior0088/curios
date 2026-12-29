@@ -68,9 +68,9 @@ fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
         host.file_rename(Box::from(*b"b"), nul()).come(&host),
         refused
     );
+    assert_eq!(host.dir_list(None, nul()).come(&host).map(drop), refused);
     for whole in [false, true] {
         let refused = Err(Failure::ZeroByte.into());
-        assert_eq!(host.dir_list(nul(), whole).come(&host).map(drop), refused);
         assert_eq!(host.dir_remove(nul(), whole).come(&host), refused);
     }
     assert_eq!(host.dir_create(nul(), false).come(&host), refused);
@@ -247,9 +247,9 @@ fn a_link_is_read_as_itself_where_stat_follows_it() {
     );
 }
 
-/// A removal and a walk of a tree told that their call was cut go no further: what they had not come to is where it was, and they answer nothing.
+/// A removal of a tree told that its call was cut goes no further: what it had not come to is where it was, and it answers nothing.
 #[test]
-fn a_walk_and_a_removal_stop_where_their_call_is_cut() {
+fn a_removal_stops_where_its_call_is_cut() {
     let root = curios_common::test_support::Temporary::new("host", "cut-tree");
     std::fs::create_dir_all(root.join("a/b")).expect("a tree of its own");
     std::fs::write(root.join("a/f"), b"x").expect("a file in it");
@@ -258,7 +258,6 @@ fn a_walk_and_a_removal_stop_where_their_call_is_cut() {
         .ended(true, &mut Context::from_waker(Waker::noop()));
     assert!(cut.is_err());
 
-    assert_eq!(tree_names(root.as_os_str(), &told), Ok(None));
     assert_eq!(remove_tree(root.as_os_str().as_bytes(), &told), Ok(None));
     assert!(root.join("a/b").is_dir());
     assert!(root.join("a/f").is_file());

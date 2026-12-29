@@ -390,9 +390,15 @@ export async function run(config) {
     file_link_stat: () => [status.PERMISSION_DENIED, 0n, 0n, 0n, 0n],
     file_remove: denied,
     file_rename: denied,
-    // A denial is of the path handed over, and so of no entry beneath it, which is null.
-    dir_list: () => [status.PERMISSION_DENIED, null, bridge.list_new(0)],
+    // No directory is opened, so its handle is null, and the names and the places of the directories among them are none.
+    dir_list: () => [
+      status.PERMISSION_DENIED,
+      null,
+      bridge.list_new(0),
+      bridge.longs_new(0),
+    ],
     dir_create: denied,
+    // A denial is of the path handed over, and so of no entry beneath it, which is null.
     dir_remove: () => [status.PERMISSION_DENIED, null],
     proc_cwd: deniedBytes,
     // No process creation either. A spawn answers the child and its three streams, so its denial pads a handle and three options, each null.

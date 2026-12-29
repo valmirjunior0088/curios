@@ -5,7 +5,7 @@ use {
     crate::Outcome,
     curios_abi::{
         Answered, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked, Failure,
-        FileStat, Handle, HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
+        FileStat, Handle, HostOp, HostOps, Later, Listing, Mode, Refusal, SerialFlow, SerialOp,
         SerialParity, Settled, StdioMode, TreeFailure, TtySize, Waited, for_each_host_op,
     },
     curios_common::{Qualifier, Source, SourceName},

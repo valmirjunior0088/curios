@@ -626,6 +626,22 @@ fn a_sleep_leaves_no_deadline() {
     );
 }
 
+/// Every directory a walk stands in is closed, wherever it is cut: as one is opened, and while what it asks waits.
+#[test]
+fn a_walk_leaves_no_directory_open() {
+    swept(
+        "use /std/{Path, fs}",
+        r#"
+            let _ =
+                fs/walk(Path/of_str("data"), (_) =>
+                    let () = Io/yield()!;
+                    Io/Try/pure(true))!;
+            Io/Try/pure(())"#,
+        || MockHost::builder().files([("data/sub/deep/c.txt", "c")]),
+        true,
+    );
+}
+
 // An accept lets what waits beside it run before it takes a connection, though one is always there, so a branch beside a run of them has its turn.
 #[test]
 fn an_accept_lets_what_waits_beside_it_run() {

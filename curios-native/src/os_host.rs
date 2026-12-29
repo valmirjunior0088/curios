@@ -9,8 +9,8 @@ use {
     },
     curios_abi::{
         Answered, Awaited, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked,
-        Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
-        SerialParity, Settled, StdioMode, Told, TreeFailure, TtySize, Waited,
+        Failure, FileKind, FileStat, Handle, HostOps, Later, Listing, Mode, Refusal, SerialFlow,
+        SerialOp, SerialParity, Settled, StdioMode, Told, TreeFailure, TtySize, Waited,
     },
     dns_lookup::{AddrInfoHints, LookupErrorKind, SockType, getaddrinfo},
     rustix::{
@@ -227,6 +227,8 @@ enum OsResource {
     Fifo(Arc<OwnedFd>),
     /// A serial port filed by `serial_open`, non-blocking from its open. The stream rows serve it as they serve a `Descriptor`, it is the one kind `serial_control` and `serial_drain` serve, and dropping it discards its unsent output before its descriptor closes.
     Serial(Arc<SerialPort>),
+    /// A directory filed by `dir_list`, which the directories in it are opened from: the stream it was read by, kept for its descriptor.
+    Directory(Arc<rustix::fs::Dir>),
     /// A running child minted by `proc_spawn`: its `done` pipe end becomes `READ`-ready when the reaper has recorded the end, `proc_wait` answers it, and `proc_kill` addresses its pid while it runs. Its piped streams are `Descriptor`s of their own, handed back beside it, so closing the child leaves them filed, and the reaper still reaps the process.
     Child {
         running: Arc<Running>,
@@ -499,7 +501,8 @@ impl OsResource {
                 tls_watch(conn, asked, holds)?,
                 false,
             ),
-            OsResource::TlsConfig(_)
+            OsResource::Directory(_)
+            | OsResource::TlsConfig(_)
             | OsResource::Watch { .. }
             | OsResource::Deadline(_)
             | OsResource::Later { .. } => None,
@@ -2174,23 +2177,6 @@ fn over_a_tree<T: Send + 'static>(
     worked_until(work).map(|worked| worked.map_err(TreeFailure::from).flatten())
 }
 
-/// The names in the directory at `path`, sorted: its own order is whatever the filesystem keeps, and so two listings of one directory agree and a test can pin one.
-fn names_in(path: &[u8]) -> Result<Vec<Box<[u8]>>, TreeFailure> {
-    let entries = std::fs::read_dir(path_of(path)?).map_err(failure_from_error)?;
-    let mut names = entries
-        .map(|entry| {
-            Ok(entry
-                .map_err(failure_from_error)?
-                .file_name()
-                .into_vec()
-                .into_boxed_slice())
-        })
-        .collect::<Result<Vec<_>, Failure>>()?;
-    names.sort();
-
-    Ok(names)
-}
-
 /// The name a removal of `path` asks the system by, without the slashes behind it, or why `path` is not removed ([`a_removal`]).
 ///
 /// **No link is followed, however it is written.** A system takes a link with a slash behind it for the directory it leads to: it opens that even where it is told to follow none, so a walk would empty it, and macOS removes it by that name where it is empty, and leaves the link. So what is at `path` is asked for without the slash, which says only that a directory is meant, and is refused where none is there.
@@ -2977,14 +2963,18 @@ impl HostOps for OsHost {
         })
     }
 
-    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> {
-        over_a_tree(move |told| match whole {
-            true => path_of(&path)
-                .map_err(TreeFailure::from)
-                .and_then(|path| tree_names(path, told))
-                .transpose(),
-            false => Some(names_in(&path)),
-        })
+    fn dir_list(&self, from: Option<Handle>, name: Box<[u8]>) -> Later<Result<Listing, Failure>> {
+        // Shared out of its handle, so it stays open until what it is asked for is, whatever becomes of the handle.
+        let from = from
+            .map(|from| {
+                found(&from, |held| match &held.resource {
+                    Some(OsResource::Directory(directory)) => Ok(Arc::clone(directory)),
+                    _ => Err(Failure::NotFound),
+                })
+            })
+            .transpose();
+
+        on_a_path(move || listing(from?.as_deref(), path_of(&name)?))
     }
 
     fn dir_create(&self, path: Box<[u8]>, private: bool) -> Later<Result<(), Failure>> {
@@ -3096,15 +3086,25 @@ fn writable_now(fd: BorrowedFd<'_>, fifo: bool) -> bool {
     .unwrap_or(true)
 }
 
-/// How a walk opens a directory.
+/// How a directory is opened to be read.
 const DIRECTORY: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
     .union(rustix::fs::OFlags::DIRECTORY)
     .union(rustix::fs::OFlags::CLOEXEC);
 
-/// An entry a walk has yet to meet: its name in its directory, and whether the directory says that it is no directory itself. One a filesystem says nothing of is opened to tell.
+/// An entry of a directory: its name there, and what the directory says it is, which some filesystems leave out.
 struct Pending {
     name: Vec<u8>,
-    leaf: bool,
+    kind: rustix::fs::FileType,
+}
+
+impl Pending {
+    /// Whether its directory says that it is no directory itself. One it says nothing of is opened to tell.
+    fn is_leaf(&self) -> bool {
+        !matches!(
+            self.kind,
+            rustix::fs::FileType::Directory | rustix::fs::FileType::Unknown
+        )
+    }
 }
 
 /// A directory a walk stands in ([`walk_tree`]): the stream it was read by, whose descriptor its entries are opened and removed from, its own name in the directory above it, its path beneath the walk's root with the separator after it, and its entries not yet met, the next one last.
@@ -3115,7 +3115,7 @@ struct Walked {
     pending: Vec<Pending>,
 }
 
-/// The directory `opened` is open on, beside its entries, no `.` or `..`, sorted by name and the next one last. The directory's own order is whatever the filesystem keeps, as a listing of one by its path finds it.
+/// The directory `opened` is open on, beside its entries, no `.` or `..`, sorted by name and the next one last. The directory's own order is whatever the filesystem keeps, and sorted, two listings of one agree.
 ///
 /// It is read whole before anything in it is removed, which may have it pass over what it holds still, and by the descriptor it was opened with: a second one for the reading would be opened through the directory's `.`, which asks leave to search it, where a listing asks leave to read it alone.
 fn pending_entries(opened: OwnedFd) -> rustix::io::Result<(rustix::fs::Dir, Vec<Pending>)> {
@@ -3128,10 +3128,7 @@ fn pending_entries(opened: OwnedFd) -> rustix::io::Result<(rustix::fs::Dir, Vec<
         if name != b"." && name != b".." {
             entries.push(Pending {
                 name: name.to_vec(),
-                leaf: !matches!(
-                    entry.file_type(),
-                    rustix::fs::FileType::Directory | rustix::fs::FileType::Unknown
-                ),
+                kind: entry.file_type(),
             });
         }
     }
@@ -3163,25 +3160,20 @@ fn entered(
     }
 }
 
-/// Walk everything beneath a directory opened with its entries, each directory's sorted: `meet` is run at each entry with the directory it stands in and its path beneath the root, and answers whether the walk goes into it where it is a directory, and `leave` at each directory the walk went into, once all it held has been met, with the directory it stands in and its name there. A failure, either's or the walk's own, ends the walk and is answered with the path it was met at; where `passes_gone`, an entry that is there no longer is none, and is passed over. It answers nothing where `told` says the walk's call was cut, which it asks ahead of each entry.
+/// Walk everything beneath a directory opened with its entries, each directory's sorted: `meet` is run at each entry with the directory it stands in, and answers whether the walk goes into it where it is a directory, and `leave` at each directory the walk went into, once all it held has been met, with the directory it stands in and its name there. A failure, either's or the walk's own, ends the walk and is answered with the path it was met at; an entry another process removed meanwhile is none, and is passed over. It answers nothing where `told` says the walk's call was cut, which it asks ahead of each entry.
 ///
 /// Each directory is opened from the one it was found in and never through a symbolic link, and both are handed the one an entry was found in, so a name another process exchanges for a link while the walk runs leads to nothing outside the tree. A loop over the directories the walk stands in, one descriptor open for each, so the depth of a tree is its count of open descriptors and never of native frames.
 fn walk_tree(
     (directory, pending): (rustix::fs::Dir, Vec<Pending>),
-    passes_gone: bool,
     told: &Told,
-    mut meet: impl FnMut(BorrowedFd<'_>, &Pending, &[u8]) -> rustix::io::Result<bool>,
+    mut meet: impl FnMut(BorrowedFd<'_>, &Pending) -> rustix::io::Result<bool>,
     mut leave: impl FnMut(BorrowedFd<'_>, &[u8]) -> rustix::io::Result<()>,
 ) -> Result<Option<()>, TreeFailure> {
     /// What came of the entry at `path`: `None` where it is gone and is passed over.
-    fn came_of<T>(
-        came: rustix::io::Result<T>,
-        passes_gone: bool,
-        path: &[u8],
-    ) -> Result<Option<T>, TreeFailure> {
+    fn came_of<T>(came: rustix::io::Result<T>, path: &[u8]) -> Result<Option<T>, TreeFailure> {
         match came {
             Ok(came) => Ok(Some(came)),
-            Err(rustix::io::Errno::NOENT) if passes_gone => Ok(None),
+            Err(rustix::io::Errno::NOENT) => Ok(None),
             Err(errno) => Err(TreeFailure {
                 failure: failure_from_error(errno.into()),
                 entry: Some(path.into()),
@@ -3214,18 +3206,18 @@ fn walk_tree(
                     .directory
                     .fd()
                     .and_then(|directory| leave(directory, &left.name));
-                came_of(came, passes_gone, path)?;
+                came_of(came, path)?;
             }
             continue;
         };
         let mut path = [&within.prefix[..], &entry.name[..]].concat();
         let came = within.directory.fd().and_then(|directory| {
-            match meet(directory, &entry, &path)? && !entry.leaf {
+            match meet(directory, &entry)? && !entry.is_leaf() {
                 true => entered(directory, &entry.name),
                 false => Ok(None),
             }
         });
-        if let Some(Some((directory, pending))) = came_of(came, passes_gone, &path)? {
+        if let Some(Some((directory, pending))) = came_of(came, &path)? {
             path.push(b'/');
             walked.push(Walked {
                 directory,
@@ -3244,26 +3236,49 @@ fn at_the_root(errno: rustix::io::Errno) -> TreeFailure {
     failure_from_error(errno.into()).into()
 }
 
-/// Every path beneath the directory at `path`, relative to it: a directory before what it holds, and each directory's names sorted.
-fn tree_names(path: &std::ffi::OsStr, told: &Told) -> Result<Option<Vec<Box<[u8]>>>, TreeFailure> {
-    let root = rustix::fs::openat(rustix::fs::CWD, path, DIRECTORY, rustix::fs::Mode::empty())
+/// The directory `name` names, opened from `from` where there is one and through no link then, as `dir_list` answers it.
+fn listing(from: Option<&rustix::fs::Dir>, name: &std::ffi::OsStr) -> Result<Listing, Failure> {
+    let failed = |errno: rustix::io::Errno| failure_from_error(errno.into());
+    let (directory, entries) = match from {
+        None => rustix::io::retry_on_intr(|| {
+            rustix::fs::openat(rustix::fs::CWD, name, DIRECTORY, rustix::fs::Mode::empty())
+        })
         .and_then(pending_entries)
-        .map_err(at_the_root)?;
-    let mut names = Vec::new();
+        .map_err(failed)?,
+        Some(from) => from
+            .fd()
+            .and_then(|from| entered(from, name.as_bytes()))
+            .map_err(failed)?
+            .ok_or(Failure::NotDirectory)?,
+    };
+    let opened = directory.fd().map_err(failed)?;
+    let mut names = Vec::with_capacity(entries.len());
+    let mut directories = Vec::new();
 
-    let walked = walk_tree(
-        root,
-        false,
-        told,
-        |_, _, path| {
-            names.push(path.into());
+    for (place, entry) in (0..).zip(entries.into_iter().rev()) {
+        let is_directory = match entry.kind {
+            // Where the system will not tell either, it is answered as one, and opening it says why.
+            rustix::fs::FileType::Unknown => !rustix::fs::statat(
+                opened,
+                &entry.name[..],
+                rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+            )
+            .is_ok_and(|stat| {
+                rustix::fs::FileType::from_raw_mode(stat.st_mode) != rustix::fs::FileType::Directory
+            }),
+            kind => kind == rustix::fs::FileType::Directory,
+        };
+        if is_directory {
+            directories.push(place);
+        }
+        names.push(entry.name.into_boxed_slice());
+    }
 
-            Ok(true)
-        },
-        |_, _| Ok(()),
-    )?;
-
-    Ok(walked.map(|()| names))
+    Ok(Listing {
+        handle: (!directories.is_empty()).then(|| mint(OsResource::Directory(Arc::new(directory)))),
+        names,
+        directories,
+    })
 }
 
 /// Remove what `name` names in `directory` where that takes no walk, and say whether it is gone: a directory that holds nothing, and what is no directory, a symbolic link among it, as itself.
@@ -3295,9 +3310,8 @@ fn remove_tree(path: &[u8], told: &Told) -> Result<Option<()>, TreeFailure> {
 
     let walked = walk_tree(
         root,
-        true,
         told,
-        |directory, entry, _| match entry.leaf {
+        |directory, entry| match entry.is_leaf() {
             true => rustix::fs::unlinkat(directory, &entry.name[..], rustix::fs::AtFlags::empty())
                 .map(|()| false),
             false => removed(directory, &entry.name).map(|gone| !gone),

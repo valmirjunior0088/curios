@@ -4,13 +4,15 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_abi::{
-        Answered, ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later, TreeFailure,
+        Answered, ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later, Listing,
+        TreeFailure,
     },
     curios_common::fill,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     std::{
         future,
         sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+        task::{Context, Poll, Waker},
     },
 };
 
@@ -177,7 +179,7 @@ fn a_tree_is_removed_with_none_of_it_listed() {
     );
 }
 
-/// A tree is walked by the host, from the directories it opens: the program asks about no name of it, so the walk answers where every such question is refused, and a name exchanged for a link between a question and a listing is no window to list what is outside the tree.
+/// A walk asks about no name of a tree: which of its names are directories a listing says, and each is opened from the one it was found in. So the walk answers where every question about a name is refused, and a name exchanged for a link between the two is no window to list what is outside the tree.
 #[test]
 fn a_tree_is_walked_with_no_name_of_it_asked_about() {
     let seeded = MockHost::builder()
@@ -187,26 +189,18 @@ fn a_tree_is_walked_with_no_name_of_it_asked_about() {
 
     assert_eq!(
         exit_code(
-            r#"let _ = fs/walk(Path/of_str("data"))!; Io/Try/pure(())"#,
+            r#"let _ = fs/walk(Path/of_str("data"), (_) => Io/Try/pure(true))!; Io/Try/pure(())"#,
             denying(seeded, HostOp::FileStat),
         ),
         0
     );
 }
 
-/// A host refused `entry` by every walk of a tree, or the tree itself where that is none, every other row answered as `behind` does.
+/// A host that opens no directory named `shut` for a listing, and whose removal of a tree stops at `entry` of it, or at the tree itself where that is none, every other row answered as `behind` does.
 struct Stopping {
     behind: MockHost,
-    entry: Option<&'static [u8]>,
-}
-
-impl Stopping {
-    fn stopped(&self) -> TreeFailure {
-        TreeFailure {
-            failure: Failure::PermissionDenied,
-            entry: self.entry.map(Box::from),
-        }
-    }
+    shut: &'static str,
+    entry: Option<&'static str>,
 }
 
 impl HostFront for Stopping {
@@ -216,33 +210,47 @@ impl HostFront for Stopping {
         &self.behind
     }
 
-    fn dir_list(
-        &self,
-        _path: Box<[u8]>,
-        _whole: bool,
-    ) -> Later<Result<Vec<Box<[u8]>>, TreeFailure>> {
-        Later::new(future::ready(Err(self.stopped())))
+    fn dir_list(&self, from: Option<Handle>, name: Box<[u8]>) -> Later<Result<Listing, Failure>> {
+        match *name == *self.shut.as_bytes() {
+            true => Later::new(future::ready(Err(Failure::PermissionDenied))),
+            false => self.behind.dir_list(from, name),
+        }
     }
 
     fn dir_remove(&self, _path: Box<[u8]>, _whole: bool) -> Later<Result<(), TreeFailure>> {
-        Later::new(future::ready(Err(self.stopped())))
+        Later::new(future::ready(Err(TreeFailure {
+            failure: Failure::PermissionDenied,
+            entry: self.entry.map(|entry| Box::from(entry.as_bytes())),
+        })))
     }
 }
 
-/// A walk and a removal stopped beneath the directory they were handed say so of the entry that stopped them, joined onto that directory as a walk joins one, and of the directory where it is what stopped them.
+/// A walk and a removal stopped beneath the directory they were handed say so of what stopped them there, joined onto that directory, and of the directory where it is what stopped them. A directory a walk is told to leave out is never opened, so one that would stop it does not.
 #[test]
-fn a_walk_stopped_at_an_entry_is_told_of_that_entry() {
-    for asked in [
-        r#"let _ = fs/walk(Path/of_str("data"))!; Io/Try/pure(())"#,
-        r#"fs/remove_all(Path/of_str("data"))"#,
+fn what_stops_a_walk_or_a_removal_is_named() {
+    let walk = |enters: &str| {
+        fill!(
+            r#"let _ = fs/walk(Path/of_str("data"), (_) => Io/Try/pure(${enters}))!; Io/Try/pure(())"#,
+            enters
+        )
+    };
+    let removal = || r#"fs/remove_all(Path/of_str("data"))"#.to_string();
+
+    for (asked, shut, entry, told) in [
+        (walk("true"), "sub", None, "data/sub: permission denied"),
+        (walk("false"), "sub", None, "done"),
+        (walk("false"), "data", None, "data: permission denied"),
+        (
+            removal(),
+            "",
+            Some("sub/b.txt"),
+            "data/sub/b.txt: permission denied",
+        ),
+        (removal(), "", None, "data: permission denied"),
     ] {
-        for (entry, told) in [
-            (Some(&b"sub/b.txt"[..]), "data/sub/b.txt: permission denied"),
-            (None, "data: permission denied"),
-        ] {
-            let (behind, io) = MockHost::builder().files([("data/sub/b.txt", "b")]).build();
-            let source = fill!(
-                r#"
+        let (behind, io) = MockHost::builder().files([("data/sub/b.txt", "b")]).build();
+        let source = fill!(
+            r#"
                 use /std/{Io, Path, Show, fs, print}
                 def asked() -> Io/Try(Io/Error, {}) => ${asked};
                 def main() -> Io({}) =>
@@ -250,16 +258,23 @@ fn a_walk_stopped_at_an_entry_is_told_of_that_entry() {
                     match r | success(_) => print("done") | failure(e) => print(Show/show(e)) end;
                 main()
                 "#,
-                asked
-            );
-            let compiled = compile(&source).expect("the fixture compiles");
+            asked
+        );
+        let compiled = compile(&source).expect("the fixture compiles");
 
-            assert_eq!(
-                compiled.run(Stopping { behind, entry }, ForeignBindings::empty()),
-                Ok(0)
-            );
-            assert_eq!(io.output(), told.as_bytes(), "{asked}");
-        }
+        assert_eq!(
+            compiled.run(
+                Stopping {
+                    behind,
+                    shut,
+                    entry
+                },
+                ForeignBindings::empty()
+            ),
+            Ok(0)
+        );
+        assert_eq!(io.output(), told.as_bytes(), "{asked}");
+        assert_eq!(io.held(), Vec::<&str>::new(), "{asked}");
     }
 }
 
@@ -818,4 +833,111 @@ fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
 
     assert_eq!(used("Io/read(f, 8)"), "it is closed");
     assert_eq!(used("Io/close(f)"), "answered");
+}
+
+/// A host whose listings are there as soon as they are asked for, as a native one's are where the disk answers before the host sleeps, and which tells `places` of the directories of `data` where that is some, every other row answered as `behind` does.
+struct AtOnce {
+    behind: MockHost,
+    places: Option<Vec<u64>>,
+}
+
+impl HostFront for AtOnce {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn dir_list(&self, from: Option<Handle>, name: Box<[u8]>) -> Later<Result<Listing, Failure>> {
+        let places = self.places.clone().filter(|_| *name == *b"data");
+        let mut asked = self.behind.dir_list(from, name);
+
+        loop {
+            if let Poll::Ready(listing) = asked.poll(&mut Context::from_waker(Waker::noop())) {
+                return Later::new(future::ready(listing.map(|listing| Listing {
+                    directories: places.unwrap_or(listing.directories),
+                    ..listing
+                })));
+            }
+        }
+    }
+}
+
+/// A walk lets what runs beside it run before each directory it opens, whether or not the host makes it wait: a call answered at once never reaches the driver, so a walk of directories read at once would let nothing run until its end.
+#[test]
+fn a_walk_lets_the_rest_run_before_each_directory() {
+    let source = r#"
+        use /std/{Nat, Bool, List, Result, Io, Path, Box, fs}
+
+        def ticking(turns: Box(Nat)) -> Io({}) =>
+            let () = Box/update(turns, (n: Nat) => n + 1)!;
+            let () = Io/yield()!;
+            ticking(turns);
+        def asked(turns: Box(Nat), seen: Box(List(Nat))) -> Io/Try(Io/Error, Bool) =>
+            let now = Box/get(turns)!;
+            let () = Box/update(seen, (at: List(Nat)) => [..at, now])!;
+            Io/Try/pure(true);
+        def walked() -> Io/Try(Io/Error, Bool) =>
+            let turns = Box/new(0)!;
+            let start: List(Nat) = [];
+            let seen = Box/new(start)!;
+            let _ =
+                Io/Try/scope((s) =>
+                    let begun = Io/Latch/new()!;
+                    let _ = Io/spawn(s, Io/bind(Io/Latch/trip(begun), (()) => ticking(turns)))!;
+                    let () = Io/Latch/wait(begun)!;
+                    fs/walk(Path/of_str("data"), (_) => asked(turns, seen)))!;
+            let at = Box/get(seen)!;
+            Io/Try/pure(match at | [a, b, c] => a < b && b < c | _ => false end);
+        def entry() -> Io({}) =>
+            let r = Io/Try/run(walked())!;
+            /std/print(match r | success(true) => "each" | success(false) => "not each" | failure(_) => "failed" end);
+        entry()
+    "#;
+    let (behind, io) = MockHost::builder()
+        .files([("data/a/x", "x"), ("data/b/x", "x"), ("data/c/x", "x")])
+        .build();
+    let compiled = compile(source).expect("the fixture compiles");
+    let host = AtOnce {
+        behind,
+        places: None,
+    };
+
+    assert_eq!(compiled.run(host, ForeignBindings::empty()), Ok(0));
+    assert_eq!(io.output(), b"each");
+    assert_eq!(io.held(), Vec::<&str>::new());
+}
+
+/// A listing that places its directories out of order, or past its names, is a reply its row rules out, told of the directory it is of: a walk goes on from no place it was not given.
+#[test]
+fn a_listing_whose_places_are_none_of_its_names_is_refused() {
+    const REFUSED: &str = "data: the answer was one the system cannot give";
+    let source = r#"
+        use /std/{Result, Show, Io, Path, fs}
+
+        def entry() -> Io({}) =>
+            let r = Io/Try/run(fs/walk(Path/of_str("data"), (_) => Io/Try/pure(true)))!;
+            /std/print(match r | success(_) => "walked" | failure(e) => Show/show(e) end);
+        entry()
+    "#;
+    let compiled = compile(source).expect("the fixture compiles");
+
+    for (places, told) in [
+        (vec![0, 1], "walked"),
+        (vec![0, 2], REFUSED),
+        (vec![1, 0], REFUSED),
+        (vec![0, 0], REFUSED),
+    ] {
+        let (behind, io) = MockHost::builder()
+            .files([("data/a/x", "x"), ("data/b/x", "x")])
+            .build();
+        let host = AtOnce {
+            behind,
+            places: Some(places.clone()),
+        };
+
+        assert_eq!(compiled.run(host, ForeignBindings::empty()), Ok(0));
+        assert_eq!(io.output(), told.as_bytes(), "{places:?}");
+        assert_eq!(io.held(), Vec::<&str>::new(), "{places:?}");
+    }
 }
