@@ -970,13 +970,14 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// A reference was *written* as `name`: the mount its written path lies in is reached — the one its head names for an absolute path, and for a relative one this body's own, since another unit is reached by its slash alone. The empty prefix owns every name nothing else claims, and is recorded like any other; the consumer knows which prefixes it asked about.
+    /// A reference was *written* as `name`, the first `modules` of its segments read as modules: the mount its written path lies in is reached — for an absolute path the one its head names where the head was read as a module, and the root's own where it names a declaration there, which is its author's whatever unit is mounted at that path; and for a relative one this body's own, since another unit is reached by its slash alone. The empty prefix owns every name nothing else claims, and is recorded like any other; the consumer knows which prefixes it asked about.
     ///
     /// **The path the reader wrote, never the one it resolved to.** A re-export means the two differ: `/b/m` may be `pub use /c/{mod m}`, so resolving `use /b/m/{x}` lands in `/c`, and a record of the *target* would say the program never reached `/b`, the one dependency it names. What a declared dependency is answerable to is what the reader spelled, which is also the only thing they can change.
-    fn note_written(&self, name: &Name) {
-        let root = match (name.is_abs(), name.qualifier().segments().first()) {
+    fn note_written(&self, name: &Name, modules: usize) {
+        let written = &name.qualifier().segments()[..modules];
+        let root = match (name.is_abs(), written.first()) {
             (true, Some(head)) => Qualifier::from([head.as_str()]),
-            // The root itself, whose own declarations are what `use /*` brings in.
+            // The root itself, whose own declarations are what `use /*` brings in and `/one` names.
             (true, None) => Qualifier::empty(),
             (false, _) => self.prefix,
         };
@@ -1695,7 +1696,7 @@ impl<'a> Context<'a> {
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
             self.selected(&parent, name)?;
             let target = self.import_label::<Qualifier>(&parent, &label)?;
-            self.note_written(name);
+            self.note_written(name, reached.len() + 1);
             Ok((reached, target))
         })();
         let (reached, target) = result.map_err(|e| attach(e, name))?;
@@ -1711,7 +1712,7 @@ impl<'a> Context<'a> {
             let (reached, label) = self.resolve_parent_steps(name)?;
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
             let target = self.import_label::<Authored>(&parent, &label)?;
-            self.note_written(name);
+            self.note_written(name, reached.len());
             Ok((reached, target))
         })();
         let (reached, target) = result.map_err(|e| attach(e, name))?;
@@ -1744,7 +1745,7 @@ impl<'a> Context<'a> {
                     true,
                 ));
             }
-            self.note_written(name);
+            self.note_written(name, reached.len() + usize::from(resolved.module.is_some()));
             Ok((reached, resolved))
         })();
         let (reached, resolved) = result.map_err(|e| attach(e, name))?;
@@ -1800,7 +1801,7 @@ impl<'a> Context<'a> {
                 .collect::<Result<Vec<_>, Error>>()?;
             // A glob that brings nothing in refers to nothing, so it reaches no mount.
             if !imported.is_empty() {
-                self.note_written(name);
+                self.note_written(name, reached.len());
             }
             Ok((reached, imported))
         })();
@@ -1984,7 +1985,7 @@ impl<'a> Context<'a> {
             let label = name.last();
             match self.step::<Authored>(&parent, label) {
                 Some(target) => {
-                    self.note_written(name);
+                    self.note_written(name, reached.len());
                     self.note_segments(name, &reached);
                     let found = self.found(target);
                     self.asked(name, found);

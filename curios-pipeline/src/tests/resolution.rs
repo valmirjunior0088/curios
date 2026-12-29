@@ -434,3 +434,26 @@ fn a_family_of_a_group_is_told_how_to_reach_a_name_its_parameter_reads() {
         "{error}"
     );
 }
+
+/// A program's own public name is offered to a module of it whatever it is: one that stands at the path of the root the compiler keeps to itself as one named a letter away.
+#[test]
+fn a_programs_own_name_at_a_closed_roots_path_is_offered() {
+    for name in ["sys", "syt"] {
+        let error = refused(&fill!(
+            r#"
+            pub def ${name}(n: /std/Nat) -> /std/Nat => n;
+            mod m { pub def g(n: /std/Nat) -> /std/Nat => ${name}(n); }
+
+            /std/print("x")
+        "#,
+            name
+        ));
+
+        assert!(
+            error.contains(&format!(
+                "`{name}` is `/{name}`\n│  write it absolute, or `use /{{{name}}}`"
+            )),
+            "{error}"
+        );
+    }
+}

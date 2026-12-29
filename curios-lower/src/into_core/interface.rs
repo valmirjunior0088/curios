@@ -770,7 +770,7 @@ fn unresolved_export_head(
 
 /// Every public interface in scope that carries `label` in the namespace `sought` names, as the absolute path the label has there: the paths a refusal offers for a name that resolved to nothing. Found by the label alone — a module and a declaration of one name are two things, and nothing here pairs a path with another that exports the same declaration. Read off the public interfaces, where a `pub use` is a binding of the re-exporting module, rather than the declaration table, because the path a reader may write is the exporting module's: `/std/Bool` is `pub use Bool/{def Bool}`, and Core knows only the `/sys/Bool/Bool` it stands for. Of each unit only the shortest paths are kept — a longer one is the same name through a deeper module of it, where how deep one unit keeps a name says nothing of how deep another does — in the path's own order, which is deterministic and nothing more.
 ///
-/// A candidate `consumer` may not write is dropped first — one under a root the unit may not name, or one through a module it cannot see — because a report that offered one would spell a way out the next compile refuses. Dropping before the shortest paths are kept rather than after is what makes the rule reachability instead of depth: `/sys/Nat` stands beside `/std/Nat` at the same length, and a reachable route below an internal one is still worth offering.
+/// A candidate `consumer` may not write is dropped first — one under a root the unit may not name, or one through a module it cannot see — because a report that offered one would spell a way out the next compile refuses. Dropping before the shortest paths are kept rather than after is what makes the rule reachability instead of depth: `/sys/Nat` stands beside `/std/Nat` at the same length, and a reachable route below an internal one is still worth offering. Whether the unit may name a path, and whose it is, are asked of a scope: of a module's own path, and for a declaration of the module that holds it, since a program's own stands at the root whatever is mounted at its path.
 pub fn carriers(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
@@ -787,22 +787,38 @@ pub fn carriers(
 
     let mut found = public
         .iter()
-        .filter(|(_, interface)| {
-            (modules && interface.children.contains_key(label))
-                || (bindings && interface.bindings.contains_key(label))
+        .flat_map(|(module, interface)| {
+            let child = modules && interface.children.contains_key(label);
+            let binding = bindings && interface.bindings.contains_key(label);
+            let scopes = [
+                child.then(|| module.with(label)),
+                binding.then_some(*module),
+            ];
+
+            scopes
+                .into_iter()
+                .flatten()
+                .map(move |scope| (*module, scope))
         })
-        .filter(|(module, _)| reachable(public, table, consumer, module))
-        .map(|(module, _)| module.with(label))
-        .filter(|path| reach.refused(path.segments()).is_none())
+        .filter(|(module, scope)| {
+            reach.refused(scope.segments()).is_none() && reachable(public, table, consumer, module)
+        })
+        .map(|(module, scope)| {
+            let unit = Mount::owning(reach.mounts(), &scope).map(|mount| mount.prefix);
+
+            (module.with(label), unit)
+        })
         .collect::<Vec<_>>();
-    found.sort_by_key(|path| (path.segments().len(), path.join()));
-    let unit = |path: &Qualifier| Mount::owning(reach.mounts(), path).map(|mount| mount.prefix);
+    found.sort_by_key(|(path, _)| (path.segments().len(), path.join()));
     let mut shortest = BTreeMap::new();
-    for path in &found {
-        shortest.entry(unit(path)).or_insert(path.segments().len());
+    for (path, unit) in &found {
+        shortest.entry(*unit).or_insert(path.segments().len());
     }
-    found.retain(|path| shortest.get(&unit(path)) == Some(&path.segments().len()));
-    found
+    found.retain(|(path, unit)| shortest.get(unit) == Some(&path.segments().len()));
+    // A module and a declaration at one path are one path to write.
+    found.dedup_by_key(|(path, _)| *path);
+
+    found.into_iter().map(|(path, _)| path).collect()
 }
 
 /// Whether `consumer` may walk to `module` from the compilation root, one step at a time: each a child its parent shows the consumer, by its export or by the consumer standing within the parent.

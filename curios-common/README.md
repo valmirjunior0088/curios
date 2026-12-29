@@ -46,6 +46,8 @@ Foundational utilities shared across every pipeline stage: source spans and repo
 
 **Rejected.** A root stamp on each declaration, cached beside the name whose path already determines it, which archived means something only in the compilation that wrote it — the shape rustc pays a `cnum_map` to translate.
 
+Refusing a program's root declaration the name of a unit it can refer to, as `mod`, `induct` and `concept` are, below which names stand. It would refuse the `def fib` of a first program in a package `fib`, and spare no reader telling the two apart, unless a dependency of a dependency, which the author may never have heard of, forbade a name too.
+
 ### Stack depth is bought here
 
 **Decision.** Recursive walks over data-shaped depth run inside `recurse`, which grows the native stack when the reserve runs low, and a stage's entry point inside `grown`, which takes a segment unless the stack still has half of one; the two figures are written here and nowhere else ([Depth is bought with stack, not with hand-rolled frames](../documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md)).

@@ -70,7 +70,7 @@ These words are reserved, and no name may be one, whether a declaration's, a con
 
 ### Paths
 
-A path is one or more identifiers separated by `/`. A leading `/` anchors it at the compilation root, where the declarations of a program, or of a file checked as a module of its own, stand, and every other unit is mounted, a package's library under its name ([Subjects](usage.md#subjects)).
+A path is one or more identifiers separated by `/`. A leading `/` anchors it at the compilation root, where the declarations of a program, or of a file checked as a module of its own, stand, and every other unit is mounted, a package's library under its name ([Subjects](usage.md#subjects)). A program's own `def`, `struct` or `foreign` may bear a unit's name: beside a dependency `json`, `/json(x)` is the program's and `/json/parse(x)` the library's.
 
 A path without the leading `/` is relative to the module it is written in: its head is a declaration of that module or a name the module imports. Another unit is neither, so `/std`, a dependency and, from an executable, the package's own library are reached by the slash alone, at a program's top level as in any module: `/std/print`, or `print` past a `use /std/{print}`. Enclosing modules are not searched, so an ancestor's declaration is written absolute or imported, as the report of a missing name says.
 

@@ -27,7 +27,7 @@ impl Mount {
     ///
     /// *Most specific* is load-bearing rather than a tie-break. A program, or a module checked on its own, mounts the empty prefix and every qualifier lies within that, so a `/std/Option` answered by the first match would come back ordinary. Mounts are pairwise disjoint, so no two of equal depth can both contain one name and there is no tie left to break.
     ///
-    /// Asked of a scope, or of a path as it is written. Whose a *declaration* is, the scope it stands in says ([`Authored::scope`](crate::Authored::scope)), and its own path does not: a program's `struct json` stands at `/json`, the prefix a package of that name is mounted at, whose declarations all stand below it. An item that opens a namespace takes no unit's name at the root, so what stands below a prefix is always its unit's.
+    /// Asked of a scope. Whose a *declaration* is, the scope it stands in says ([`Authored::scope`](crate::Authored::scope)), and its own path does not: a program's `struct json` stands at `/json`, the prefix a package of that name is mounted at, whose declarations all stand below it. An item that opens a namespace takes no unit's name at the root, so what stands below a prefix is always its unit's.
     ///
     /// `None` is a real answer, not a missing one: while the fixed prelude is prepared, only `/sys` and `/std` are mounted and the empty qualifier is the synthetic compilation root, owned by no unit.
     pub fn owning<'a>(mounts: &'a [Mount], scope: &Qualifier) -> Option<&'a Mount> {

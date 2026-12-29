@@ -1044,3 +1044,76 @@ fn a_text_given_once_is_the_text_that_is_read() {
     );
     assert_ne!(stdout(&formatted), loose);
 }
+
+/// A package `app` whose one dependency, `dep`, holds `library`, its program still to be written.
+fn over_a_dependency(name: &str, library: &str) -> Temporary {
+    let root = temporary(name);
+    let manifest = |name: &str, rows: &str| {
+        format!(
+            "compiler = \"{}\"\nname = \"{name}\"\n{rows}",
+            env!("CARGO_PKG_VERSION")
+        )
+    };
+    write(&root, "dep/curios.toml", &manifest("dep", ""));
+    write(&root, "dep/lib.crs", library);
+    write(
+        &root,
+        "app/curios.toml",
+        &manifest("app", "\n[dependencies]\ndep = { path = \"../dep\" }\n"),
+    );
+
+    root
+}
+
+/// A program's own declaration at the name of a dependency is no use of it: written by its absolute path or brought in alone by a `use`, it leaves the row as unused as one named a letter away does. What stands below the path is the dependency's, and uses it.
+#[test]
+fn a_programs_own_name_at_a_dependencys_path_is_no_use_of_it() {
+    let root = over_a_dependency("own-name", "pub def answer: /std/Nat = 42;\n");
+    let told = |name: &str, taken: &str| {
+        let program = fill!(
+            "def ${name}(n: /std/Nat) -> /std/Nat => n;\nmod m {\n    ${taken}\n}\n/std/print(/std/Show/show(m/two))\n",
+            name,
+            taken
+        );
+        write(&root, "app/exe.crs", &program);
+
+        stdout(&curios(&root.join("app"), &["check"], ""))
+    };
+    for name in ["dep", "dop"] {
+        for taken in [
+            format!("pub def two: /std/Nat = /{name}(2);"),
+            format!("use /{{def {name}}}\n    pub def two: /std/Nat = {name}(2);"),
+        ] {
+            let text = told(name, &taken);
+            assert!(
+                text.contains("unused dependency\n│  `dep` is never used"),
+                "{taken}: {text}"
+            );
+        }
+        let text = told(
+            name,
+            &format!("pub def two: /std/Nat = /{name}(/dep/answer);"),
+        );
+        assert!(!text.contains("unused dependency"), "{text}");
+    }
+}
+
+/// A program's own public name at the name of a dependency hides nothing the dependency holds under that name: a module that writes it bare is offered both.
+#[test]
+fn a_programs_own_name_at_a_dependencys_path_hides_none_of_its_names() {
+    let root = over_a_dependency(
+        "own-name-beside",
+        "pub mod deep {\n    pub def dep(n: /std/Nat) -> /std/Nat => n;\n}\n",
+    );
+    for name in ["dep", "dop"] {
+        let program = fill!(
+            "pub def ${name}(n: /std/Nat) -> /std/Nat => n;\nmod m {\n    pub def two: /std/Nat = dep(2);\n}\n/std/print(/std/Show/show(m/two))\n",
+            name
+        );
+        write(&root, "app/exe.crs", &program);
+        let text = stdout(&curios(&root.join("app"), &["check"], ""));
+
+        assert!(text.contains("`use /dep/deep/{dep}`"), "{text}");
+        assert_eq!(text.contains("`use /{dep}`"), name == "dep", "{text}");
+    }
+}
