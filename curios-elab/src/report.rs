@@ -240,12 +240,40 @@ fn with_given(
         ..
     } = &mut report
     {
-        *given = given_instead(reporting, term, elaborated, shown.held(), sides)
+        *given = at_its_case(reporting, elaborated, sides[1])
+            .or_else(|| given_instead(reporting, term, elaborated, shown.held(), sides))
             .or_else(|| proved_otherwise(reporting, term, sides[1]))
             .or_else(|| made(reporting, elaborated, sides));
     }
 
     report
+}
+
+/// That `elaborated` is the value an arm around is on, where the type it was declared at is the one `expected` ([`Given::AtItsCase`]). That type is kept by a name a match binds above itself, or its author did, which stands for the value (`Scrutinee::named_above`).
+fn at_its_case(
+    reporting: &mut Reporting,
+    elaborated: Option<&Term>,
+    expected: &Term,
+) -> Option<Given> {
+    let Subterm::Var(var) = &**elaborated? else {
+        return None;
+    };
+    let local = *var.as_free()?;
+    reporting.refinement_of(&local)?;
+    let declared = reporting
+        .local_binders()
+        .filter(|(name, _)| {
+            reporting.definition_body(name).is_some_and(
+                |body| matches!(&**body, Subterm::Var(var) if var.as_free() == Some(&local)),
+            )
+        })
+        .map(|(_, type_)| type_.clone())
+        .collect::<Vec<_>>();
+
+    declared
+        .iter()
+        .any(|type_| of_one_type(reporting, type_, expected))
+        .then(|| Given::AtItsCase(Box::new(Reported::from(Term::free_var(&local)))))
 }
 
 /// What `term` is in the place of what was expected ([`Given`]), `inferred` and `expected` being the two types a comparison told apart, `shown` the first as the report shows it, and `elaborated` what the term came to where its caller had it in hand.

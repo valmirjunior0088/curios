@@ -1059,6 +1059,8 @@ pub enum Given {
     Holding(String),
     /// A proof by computing alone, `Eq/refl()`, where the claim is proved by what fills an omitted bound: the declaration that asks for that, `/std/prove`.
     Computed(Global),
+    /// The value an arm around is on, which the arm types as its case, where the type it was declared at is the one expected: a `v` that is a `Vect(0)` in the arm `nil()`, in the seat of the `Vect(n)` it was declared as. The local.
+    AtItsCase(Box<Reported>),
     /// A value of another type, where one function takes it to the type expected, or to one holding a value of it: a `Nat` in a text's seat. The function, and what its call answers.
     Made(Box<Passage>),
     /// A value of another type, where a function of the reader's own unit may take it to the type expected: which one does is known once every declaration of the unit has finished, and this is then [`Given::Made`] or nothing (`Error::ask_own`). A report that shows one says nothing of it.
@@ -1075,10 +1077,11 @@ pub struct Unasked {
 }
 
 impl Given {
-    /// The one term what is said of it shows: what the function answers.
+    /// The one term what is said of it shows: what the function answers, or the local an arm is on.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
         match self {
             Self::Made(passage) => Some(&passage.answer),
+            Self::AtItsCase(local) => Some(&**local),
             Self::Proposition
             | Self::Type
             | Self::Action
@@ -1095,6 +1098,7 @@ impl Given {
     fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         match self {
             Self::Made(passage) => Some(&mut passage.answer),
+            Self::AtItsCase(local) => Some(&mut **local),
             Self::Proposition
             | Self::Type
             | Self::Action

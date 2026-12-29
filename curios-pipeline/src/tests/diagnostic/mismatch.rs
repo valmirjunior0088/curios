@@ -56,6 +56,55 @@ fn a_type_given_where_something_of_it_belongs_is_told_so() {
     }
 }
 
+/// The value a match is on, given in an arm at the type it was declared at, is refused at its case's, and told of the `let` that keeps the declared one, wherever the arm stands inside. Nothing is told of it where another type is the one expected, nor of a name such a `let` gave it.
+#[test]
+fn a_matched_value_wanted_at_its_declared_type_is_told_how_to_keep_it() {
+    let told = "this arm gives `v` the type of its case\n│  to keep the declared one, above the `match`: `let whole = v;`";
+    let report = |body: &str| {
+        let source = fill!(
+            r#"
+            use /std/{Nat, List, Io}
+
+            induct Vect: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+
+            def f(xs: List(Nat), v: Vect(List/length(xs))) -> Vect(List/length(xs)) =>
+                ${body};
+
+            Io/pure(())
+            "#,
+            body,
+        );
+        compile(&source).map(|_| ()).err()
+    };
+
+    for body in [
+        "match v | nil() => v | cons(_, _) => v end",
+        "match v | nil() => v | cons(k, _) => match k | 0 => v | _ + 1 => v end end",
+    ] {
+        let refused = report(body).expect("an arm gives the value its case's type");
+        assert!(
+            refused.contains("type mismatch") && refused.contains(told),
+            "{body}: {refused}"
+        );
+    }
+    let kept = "let whole = v; match v | nil() => whole | cons(_, _) => whole end";
+    assert_eq!(report(kept), None);
+    for body in [
+        "match v | nil() => let _: Vect(List/length(xs) + 1) = v; v | cons(_, _) => v end",
+        "let whole = v; match v | nil() => let _: Vect(List/length(xs) + 1) = whole; whole | cons(_, _) => whole end",
+    ] {
+        let refused = report(body).expect("no value here is of a longer length");
+        let first = refused
+            .split("\n\n")
+            .next()
+            .expect("a report has a first paragraph");
+        assert!(
+            first.contains("type mismatch") && !first.contains("let whole = v;`"),
+            "{body}: {refused}"
+        );
+    }
+}
+
 /// An action where what it answers belongs is told of the `!` that runs it, an `Io` and a structure over one alike, and a string literal where a character belongs of the quotes a character takes. An action that answers something else and a string that is no literal are told by their two sides alone.
 #[test]
 fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {

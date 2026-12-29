@@ -68,6 +68,17 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
             "`{}()` proves it, from the facts in scope",
             spelling.symbol(prove)
         )),
+        Given::AtItsCase(local) => {
+            let local = local.spelled(spelling);
+            f.stating(format_args!(
+                "this arm gives {} the type of its case",
+                Code(&local)
+            ));
+            f.stating(format_args!(
+                "to keep the declared one, above the `match`: {}",
+                Code(format_args!("let whole = {local};"))
+            ));
+        }
         Given::Made(passage) => f.stating(passage_said(passage, spelling)),
         Given::Unasked(_) => {}
     }
