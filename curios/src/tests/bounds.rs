@@ -5686,6 +5686,38 @@ fn a_step_that_states_nothing_is_told_as_no_mistake_of_the_compilers() {
     }
 }
 
+/// A field whose type names another is read by no function of the value alone, so a fact between two such structures, or two such pairs, says nothing by it, and that is told as no mistake of the compiler's. One whose type stands by itself is read past it.
+#[test]
+fn a_field_whose_type_another_decides_is_told_as_no_mistake_of_the_compilers() {
+    let program = |fact: &str, bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            use /std/Bool/{Holds}
+            induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            struct D: Type { n: Nat, m: Nat, v: Vect(n) }
+            def f(g: (Nat) -> Vect(3), q: (Nat) -> Nat, a: Nat, b: Nat, h: ${fact}) -> Holds(${bound}) => prove();
+            /std/print("")
+            "#,
+            fact,
+            bound
+        )
+    };
+    for fact in [
+        "Eq()(D { n = 3, m = q(a), v = g(a) }, D { n = 3, m = q(b), v = g(b) })",
+        "Eq(@{n: Nat, m: Nat, Vect(n)})((3, q(a), g(a)), (3, q(b), g(b)))",
+    ] {
+        assert_eq!(typecheck(&program(fact, "q(a) <= q(b)")), Ok(()), "{fact}");
+        let refusal = error(&program(fact, "a <= b"));
+        assert!(
+            refusal.contains("undischarged bound")
+                && !refusal.contains("did not check")
+                && !refusal.contains(DEFECT_LINE),
+            "{fact}\n{refusal}"
+        );
+    }
+}
+
 /// What an arm says of a part is read where the part's name was itself taken apart since, by a successor, at a literal, and as one part of two, and through two matches on one value whose name was. The neighbour is refused.
 #[test]
 fn a_part_is_read_where_its_name_was_taken_apart_since() {

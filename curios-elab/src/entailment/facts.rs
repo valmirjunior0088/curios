@@ -43,8 +43,9 @@ use {
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cases, Cost, Enter, Entry, Exhaustion, Field, Free, Global, HeadKey,
-        Instance, Intrinsic, Match, Probe, Proj, ReduceError, Reducer, StructType, Subterm, Term,
-        Traverse, TupleType, Universes, Visit, WitnessKey, instantiate_universes, project_literal,
+        Instance, Intrinsic, Match, Probe, Proj, ReduceError, Reducer, StructType, Subterm,
+        Telescope, Term, Traverse, TupleType, Universes, Visit, WitnessKey, instantiate_universes,
+        project_literal,
     },
     curios_surface::{BoundLaws, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
@@ -2535,6 +2536,49 @@ fn conjuncts_of_guard(
     Ok(found)
 }
 
+/// What a value of a type is read as by its fields.
+pub enum Layout {
+    /// The type is no tuple's and no structure's.
+    Whole,
+    /// It is a structure's that keeps its fields to a module the declaration under way does not stand within.
+    Closed,
+    /// The fields, each over those before it, and the structure they are of, or `None` for a tuple's slots.
+    Fields(Telescope<()>, Option<StructType>),
+}
+
+/// The layout of a value of type `reduced`, a weak-head form: `elaborate_proj`'s own rule, so a proof the procedure writes reaches no field its author could not.
+pub fn layout(context: &Context, reduced: &Term) -> Result<Layout, Error> {
+    Ok(match &**reduced {
+        Subterm::TupleType(TupleType { telescope }) => Layout::Fields(telescope.clone(), None),
+        Subterm::StructType(structure) => {
+            let decl = context
+                .struct_decl(&structure.name)
+                .cloned()
+                .expect("a former a term in hand names is in hand");
+            if context.closed_representation(&structure.name, decl.rep_public) {
+                return Ok(Layout::Closed);
+            }
+            let arity = decl
+                .universe_context
+                .read_at(&decl.arity, &structure.universes)?;
+
+            Layout::Fields(
+                arity.open(&structure.params.iter().collect::<Vec<_>>()),
+                Some(structure.clone()),
+            )
+        }
+        _ => Layout::Whole,
+    })
+}
+
+/// The read of the field at `place` off `value`, as a projection written there is elaborated: a tuple's slot, or that of `structure`.
+pub fn field_read(value: Term, structure: Option<&StructType>, place: usize) -> Term {
+    match structure {
+        Some(structure) => Term::proj_struct(value, structure.name, place),
+        None => Term::proj(value, place),
+    }
+}
+
 /// The fields of `value`, a tuple or a structure of type `type_`, one level down and in their order, each statement beside the read of `value` that inhabits it and where it came from, `subject` the term a report names `value` by: a hypothesis's, or those of a term a bound names. `None` where `type_` is neither, and no field where the item may not open the structure's representation.
 fn fields(
     context: &mut Context,
@@ -2543,36 +2587,16 @@ fn fields(
     type_: &Term,
 ) -> Result<Option<Vec<Statement>>, Error> {
     let reduced = reduce_with(context, type_)?;
-    let (telescope, structure) = match &*reduced {
-        Subterm::TupleType(TupleType { telescope }) => (telescope.clone(), None),
-        Subterm::StructType(StructType {
-            name: family,
-            universes,
-            params,
-        }) => {
-            let decl = context
-                .struct_decl(family)
-                .cloned()
-                .expect("a former a term in hand names is in hand");
-            // `elaborate_proj`'s own rule: a proof the procedure writes reaches no field its author could not.
-            if context.closed_representation(family, decl.rep_public) {
-                return Ok(Some(Vec::new()));
-            }
-            let arity = decl.universe_context.read_at(&decl.arity, universes)?;
-            (
-                arity.open(&params.iter().collect::<Vec<_>>()),
-                Some(*family),
-            )
-        }
-        _ => return Ok(None),
+    let (telescope, structure) = match layout(context, &reduced)? {
+        Layout::Whole => return Ok(None),
+        Layout::Closed => return Ok(Some(Vec::new())),
+        Layout::Fields(telescope, structure) => (telescope, structure),
     };
     // What a text or a character holds of itself is a fact like any other, and no report's: it is shown whole, by its literal.
-    let certified = structure.is_some_and(|family| is_whole(context, &family));
-    // A field is read as a projection written there is elaborated: a tuple's slot, or the structure's.
-    let read = |value: Term, index: usize| match structure {
-        Some(structure) => Term::proj_struct(value, structure, index),
-        None => Term::proj(value, index),
-    };
+    let certified = structure
+        .as_ref()
+        .is_some_and(|structure| is_whole(context, &structure.name));
+    let read = |value: Term, index: usize| field_read(value, structure.as_ref(), index);
     let mut stated = Vec::with_capacity(telescope.len());
     let mut cursor = telescope.cursor();
     let mut index = 0;

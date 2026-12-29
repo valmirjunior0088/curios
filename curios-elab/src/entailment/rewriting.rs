@@ -12,7 +12,8 @@
 
 use {
     super::{
-        converted, elaborates, equation_of, global, in_scope, judged, submit, submit_inferred,
+        converted, elaborates, equation_of, global, in_scope, judged, proved_as, submit,
+        submit_inferred,
     },
     crate::{
         Context, Error, Mode, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
@@ -21,8 +22,7 @@ use {
     curios_analysis::another_case,
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Nat, Subterm, Term, Variant,
-        value_former,
+        Apply, Atom, Bound, Build, Free, Global, Intrinsic, Nat, Subterm, Term, value_former,
     },
     curios_surface::{Lowered, embed},
     std::{
@@ -54,7 +54,7 @@ impl Equation {
     }
 }
 
-/// A part of two values one constructor built: the place it stands at, and what stands there in the arm's case and in the value.
+/// A part of two values one constructor built, a case's payload, a structure's field or a tuple's slot: the place it stands at, and what stands there in the arm's case and in the value.
 pub struct Part {
     pub place: usize,
     pub name: Term,
@@ -128,17 +128,16 @@ impl Stated {
         let Some([carrier, side, case]) = self.sides(context)? else {
             return Ok(Vec::new());
         };
-        let (Subterm::Variant(side), Subterm::Variant(case)) = (&*side, &*case) else {
+        let Some((held, names)) = held_alike(&side, &case) else {
             return Ok(Vec::new());
         };
-        if side.tag != case.tag || is_prop(context, &carrier)? {
+        if is_prop(context, &carrier)? {
             return Ok(Vec::new());
         }
 
-        Ok(case
-            .payload
+        Ok(names
             .iter()
-            .zip(&side.payload)
+            .zip(held)
             .enumerate()
             .filter(|(_, (name, part))| name != part)
             .map(|(place, (name, part))| Part {
@@ -150,13 +149,11 @@ impl Stated {
     }
 
     /// The type of the two values the fact equates and the constructed value the first of them is, or `None` where it is none.
-    pub fn built(&self, context: &mut Context) -> Result<Option<(Term, Variant)>, Error> {
+    pub fn built(&self, context: &mut Context) -> Result<Option<(Term, Term)>, Error> {
         Ok(self
             .sides(context)?
-            .and_then(|[carrier, side, _]| match &*side {
-                Subterm::Variant(side) => Some((carrier, side.clone())),
-                _ => None,
-            }))
+            .filter(|[_, side, _]| held_alike(side, side).is_some())
+            .map(|[carrier, side, _]| (carrier, side)))
     }
 
     /// The type of the two values the fact equates and the two, each as it reduces, or `None` where it is no equation.
@@ -174,26 +171,65 @@ impl Stated {
         ]))
     }
 
-    /// A proof of `goal` where the fact equates two values of different cases, `none()` and `some(1)`: the match on its proof, which leaves no arm to write.
-    pub fn refuting(&self, context: &mut Context, goal: &Term) -> Result<Option<Term>, Error> {
-        let reduced = reduce_with(context, &self.statement)?;
-        let family = Global::Authored(context.syntax().equality.family.qualifier());
-        let Some([_, side, case]) = equation_of(family, &reduced) else {
+    /// A proof of `goal` where the fact puts a variable in its own value, `t` and `one(t)`: the match on its proof, which leaves no arm to write, the variable being a part of the value. Where it stands there otherwise, `t` and `one(g(t))`, the match has an arm and this answers `None`.
+    pub fn coming_round(&self, context: &mut Context, goal: &Term) -> Result<Option<Term>, Error> {
+        let Some([_, side, case]) = self.sides(context)? else {
             return Ok(None);
         };
-        let (side, case) = (reduce_with(context, side)?, reduce_with(context, case)?);
+        if !names_variable(&side, &case) && !names_variable(&case, &side) {
+            return Ok(None);
+        }
+
+        proved_as(context, goal, self.absurd(context, goal))
+    }
+
+    /// A proof of `goal` where the fact equates two values of different cases, `none()` and `some(1)`: the match on its proof, which leaves no arm to write.
+    pub fn refuting(&self, context: &mut Context, goal: &Term) -> Result<Option<Term>, Error> {
+        let Some([_, side, case]) = self.sides(context)? else {
+            return Ok(None);
+        };
         if !another_case(context, &side, &case, &[])? {
             return Ok(None);
         }
-        let absurd = Lowered::induct_match_marked(
-            family,
+
+        submit(context, &self.absurd(context, goal), goal)
+    }
+
+    /// The match on the fact's proof with no arm written, at `goal`.
+    fn absurd(&self, context: &Context, goal: &Term) -> Lowered {
+        Lowered::induct_match_marked(
+            Global::Authored(context.syntax().equality.family.qualifier()),
             embed(&self.proof),
             embed(goal),
             Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),
             None,
-        );
+        )
+    }
+}
 
-        submit(context, &absurd, goal)
+/// What `this` and `that` hold place by place, where one constructor built both: two values of one case, two literals of one structure, or two tuples.
+fn held_alike<'t>(this: &'t Term, that: &'t Term) -> Option<(&'t [Term], &'t [Term])> {
+    match (&**this, &**that) {
+        (Subterm::Variant(this), Subterm::Variant(that)) if this.tag == that.tag => {
+            Some((&this.payload, &that.payload))
+        }
+        (Subterm::Struct(this), Subterm::Struct(that)) if this.name == that.name => {
+            Some((&this.fields, &that.fields))
+        }
+        (Subterm::Tuple(this), Subterm::Tuple(that)) if this.fields.len() == that.fields.len() => {
+            Some((&this.fields, &that.fields))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `variable` is one, and `value` another term that names it.
+fn names_variable(value: &Term, variable: &Term) -> bool {
+    match &**variable {
+        Subterm::Var(var) => var
+            .as_free()
+            .is_some_and(|name| value != variable && value.mentions_free(name)),
+        _ => false,
     }
 }
 
