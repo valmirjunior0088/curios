@@ -190,6 +190,13 @@ impl LinearForm {
         }
     }
 
+    /// Every atom it names, one for each place it stands at.
+    pub fn atoms(&self) -> impl Iterator<Item = Atom> + '_ {
+        self.terms
+            .iter()
+            .flat_map(|(_, monomial)| monomial.atoms().iter().copied())
+    }
+
     /// Whether this form, read `form <= 0`, holds nowhere: no monomial is left of it and its constant is above zero.
     pub fn is_false(&self) -> bool {
         self.terms.is_empty() && self.constant > Integer::from(0)

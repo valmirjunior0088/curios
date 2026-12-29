@@ -1440,6 +1440,9 @@ fn sought(
         Ok(certificate) => certificate,
         Err(outcome) => {
             let mut refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
+            if let Some(target) = target {
+                refusal.leave_joining(&facts, target, atoms);
+            }
             if derived.capped {
                 refusal.leave_capped();
             }

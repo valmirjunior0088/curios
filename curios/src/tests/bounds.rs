@@ -15,6 +15,20 @@ use {
 /// The imports every program opens with.
 const HEADER: &str = "use /std/{Nat, Int, Bool, Byte, Bytes, Char, List, Option, Str, Eq, Io, prove} use /std/Bool/{True, False, Holds}";
 
+/// Where `report` says that the search finds its bound failing: that line, and the values listed beneath it.
+fn values_told(report: &str) -> String {
+    let mut lines = report
+        .lines()
+        .skip_while(|line| !line.contains("the search finds it failing at"));
+    let said = lines.next().unwrap_or_default();
+    let values = lines.take_while(|line| line.starts_with("│    "));
+
+    std::iter::once(said)
+        .chain(values)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What a row asks the procedure for.
 enum Ask {
     /// A proposition, asked at insertion and at retry.
@@ -2376,7 +2390,10 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
 
     // An atom no fact bounds: named at the value the others were found at, without which they falsify nothing.
     let free = refusal("x: Int, y: Int", "Holds(x + y <= +3)");
-    assert!(free.contains("it fails at `x = +4`, `y = +0`\n"), "{free}");
+    assert!(
+        free.contains("it fails at:\n│    `x = +4`\n│    `y = +0`\n"),
+        "{free}"
+    );
 
     // A conjunction: the conjunct not proved, named at any depth, and what its own search found.
     let conjunct = refusal(
@@ -2405,7 +2422,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     assert!(
         rational.contains("the search finds no proof from the facts in scope:")
             && rational.contains(
-                "the search finds it failing at `x = +1`, `y = 16/13`\n│  each atom is read as a number of its own"
+                "the search finds it failing at:\n│    `x = +1`\n│    `y = 16/13`\n│  each atom is read as a number of its own"
             ),
         "{rational}"
     );
@@ -2419,7 +2436,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     assert!(
         absurd.contains("the search finds no contradiction among the facts in scope:")
             && absurd.contains(
-                "the search finds them all holding at `x = 14/11`, `y = +1`\n│  each atom is read as a number of its own"
+                "the search finds them all holding at:\n│    `x = 14/11`\n│    `y = +1`\n│  each atom is read as a number of its own"
             ),
         "{absurd}"
     );
@@ -2433,7 +2450,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     };
     assert!(
         power.contains(
-            "the search finds them all holding at `Nat/pow(2, n) = 0`, `n = 0`\n│  each atom is read as a number of its own"
+            "the search finds them all holding at:\n│    `Nat/pow(2, n) = 0`\n│    `n = 0`\n│  each atom is read as a number of its own"
         ),
         "{power}"
     );
@@ -3594,10 +3611,7 @@ fn a_counterexample_spells_an_operand_of_an_operation_as_written() {
     ] {
         let refused = typecheck(&format!("{HEADER}\n{width}\n{bound}\nIo/pure(())"))
             .expect_err("the control is refused");
-        let failing = refused
-            .lines()
-            .find(|line| line.contains("the search finds it failing at"))
-            .unwrap_or_default();
+        let failing = values_told(&refused);
         assert!(
             failing.contains("width(s) = ") && !refused.contains("List/fold"),
             "{bound:?} reported {refused}"
@@ -3641,10 +3655,7 @@ fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
         recombined,
         "let _: Holds(q * Int/of_nat(d) + Int/of_nat(r) == split(n, d).quotient * Int/of_nat(d) + Int/of_nat(split(n, d).remainder)) = prove(); 0",
     );
-    let failing = original
-        .lines()
-        .find(|line| line.contains("the search finds it failing at"))
-        .unwrap_or_default();
+    let failing = values_told(&original);
     assert!(
         failing.contains("split(n, d).remainder = ") && !failing.contains("match"),
         "{original}"
@@ -3661,10 +3672,7 @@ fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
         ),
     ] {
         let refused = refusal(binders, body);
-        let failing = refused
-            .lines()
-            .find(|line| line.contains("the search finds it failing at"))
-            .unwrap_or_default();
+        let failing = values_told(&refused);
         assert!(
             failing.contains("split(n, d).remainder = ") && !failing.contains("match"),
             "{body:?} reported {refused}"
@@ -3812,7 +3820,7 @@ fn a_refused_bound_names_each_guard_once_and_a_guard_as_the_way_out() {
     let short = index("i <= List/length(xs)", "true", "false");
     assert!(
         short.contains(
-            "    a guard, `i <= List/length(xs)`\n│  it fails at `i = 0`, `List/length(xs) = 0`\n"
+            "    a guard, `i <= List/length(xs)`\n│  it fails at:\n│    `i = 0`\n│    `List/length(xs) = 0`\n"
         ) && short.contains(by_guard),
         "{short}"
     );
@@ -3828,13 +3836,13 @@ fn a_refused_bound_names_each_guard_once_and_a_guard_as_the_way_out() {
     let apart = index("i == List/length(xs)", "false", "true");
     assert!(
         apart.contains(
-            "    a guard that failed, `i == List/length(xs)`: `i != List/length(xs)`\n│  it fails at `i = 1`, `List/length(xs) = 0`\n"
+            "    a guard that failed, `i == List/length(xs)`: `i != List/length(xs)`\n│  it fails at:\n│    `i = 1`\n│    `List/length(xs) = 0`\n"
         ),
         "{apart}"
     );
     let unequal = index("i != List/length(xs)", "true", "false");
     assert!(
-        unequal.contains("    a guard, `i != List/length(xs)`\n│  it fails at `i = 1`"),
+        unequal.contains("    a guard, `i != List/length(xs)`\n│  it fails at:\n│    `i = 1`"),
         "{unequal}"
     );
 
@@ -3981,7 +3989,7 @@ fn a_bound_over_a_product_of_unknowns_says_the_search_read_it_as_one() {
     );
     let nought = refusal("a * b != 0");
     assert!(
-        nought.contains("it fails at `a = 0`, `b = 0`\n"),
+        nought.contains("it fails at:\n│    `a = 0`\n│    `b = 0`\n"),
         "{nought}"
     );
 }
@@ -4069,33 +4077,90 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
     }
 
     for (binders, claim, values) in [
-        ("x: Nat, y: Nat", "x <= y", "`x = "),
+        ("x: Nat, y: Nat", "x <= y", ":\n│    `x = "),
         (
             "xs: List(Nat)",
             "List/length(xs) < 1",
-            "`List/length(xs) = 1`",
+            " `List/length(xs) = 1`",
         ),
-        ("f: (Nat) -> Nat, x: Nat", "f(x) < 1", "`f(x) = 1`"),
+        ("f: (Nat) -> Nat, x: Nat", "f(x) < 1", " `f(x) = 1`"),
         // An integer narrowed follows from the integer, which is told alone.
         (
             "a: Int, p: Holds(+0 <= a), q: Holds(a < +8)",
             "Int/to_nat(a) < 7",
-            "`a = +7`\n",
+            " `a = +7`\n",
         ),
         // A value a decision chooses has the value of the arm its case takes, so a program takes it.
-        ("x: Nat, y: Nat", "Nat/min(x, y) < x", "`"),
+        ("x: Nat, y: Nat", "Nat/min(x, y) < x", ""),
         (
             "x: Nat",
             "4 != (match x == 3 | true => 4 | false => x end)",
-            "`",
+            "",
         ),
     ] {
         let refused = refusal(binders, claim);
         assert!(
-            refused.contains(&format!("│  it fails at {values}")),
+            refused.contains(&format!("│  it fails at{values}")),
             "{claim} reported {refused}"
         );
     }
+}
+
+/// A refused bound is told the values of the numbers it names and of those a fact joins to them, one fact leading to the next, a line each where there are several: a fact of one of two joins what both name, and a number written inside another is joined to it. One that nothing joins to it is left out, but where a program would take the values told and is not known to take that one. Where the facts alone are asked of, every value is told.
+#[test]
+fn a_refused_bound_is_told_the_values_of_what_it_names() {
+    let refusal = |binders: &str, claim: &str| {
+        typecheck(&format!(
+            "{HEADER}\ndef row({binders}) -> Holds({claim}) => prove(@Holds({claim}));\nIo/pure(())"
+        ))
+        .expect_err("the bound does not follow")
+    };
+
+    let others = (0..10)
+        .map(|n| format!(", n{n}: Nat, h{n}: Holds({} <= n{n})", n + 1))
+        .collect::<String>();
+    let alone = refusal(&format!("x: Nat{others}"), "x <= 1");
+    assert!(alone.contains("│  it fails at `x = 2`\n"), "{alone}");
+
+    for (binders, claim, told) in [
+        (
+            "x: Nat, y: Nat, z: Nat, w: Nat, p: Holds(x <= y), q: Holds(y <= z), r: Holds(3 <= w)",
+            "x <= 1",
+            &["│  it fails at:\n│    `x = ", "│    `y = ", "│    `z = "][..],
+        ),
+        (
+            "x: Nat, y: Nat, w: Nat, p: Holds(x == 1 || y == 2), r: Holds(3 <= w)",
+            "x <= 2",
+            &["│  it fails at:\n│    `x = 3`\n│    `y = 2`\n"],
+        ),
+        (
+            "n: Nat, w: Nat, p: Holds(0 < n), r: Holds(3 <= w)",
+            "Nat/pow(2, n) <= 5",
+            &["the search finds it failing at:\n│    `Nat/pow(2, n) = 6`\n│    `n = 1`\n"],
+        ),
+    ] {
+        let refused = refusal(binders, claim);
+        for told in told {
+            assert!(refused.contains(told), "{claim}: {told}: {refused}");
+        }
+        assert!(!refused.contains("`w = "), "{claim}: {refused}");
+    }
+
+    let doubted = refusal("x: Nat, n: Nat, p: Holds(Nat/pow(2, n) <= n)", "x <= 1");
+    assert!(
+        doubted.contains("the search finds it failing at:\n│    `x = 2`\n")
+            && doubted.contains("│    `Nat/pow(2, n) = 0`\n"),
+        "{doubted}"
+    );
+
+    let absurd = typecheck(&format!(
+        "{HEADER}\ndef row(n: Nat, m: Nat, p: Holds(1 <= n), q: Holds(2 <= m)) -> Nat => match prove(@False) end;\nIo/pure(())"
+    ))
+    .expect_err("the facts do not refute each other");
+    assert!(
+        absurd.contains("they all hold at:\n│    `n = 1`\n│    `m = 2`\n"),
+        "{absurd}"
+    );
 }
 
 /// A wrong index, or a hole for one, in a `let` the guards after it read is reported as itself: each list read here asks its bound under guards that hold the slot it left open, and a settlement of one solves the slot on the way.

@@ -4,8 +4,8 @@
 
 use {
     super::{
-        DERIVED_ROWS, Facts, Origin, Rational, Respelling, Split, check, closed_read,
-        names_beneath, says_nothing,
+        DERIVED_ROWS, Facts, Origin, Rational, Relevance, Respelling, Split, Target, check,
+        closed_read, names_beneath, says_nothing,
     },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
@@ -119,6 +119,8 @@ struct Asks {
     spelled: Vec<[Reported; 2]>,
     /// Each atom a counterexample gives a value of its own, whatever products it values beside them, in the order the atoms were read: two of them apart may be equal by a law of the ring ([`equal_by_a_law`]).
     valued: Vec<(Reported, Rational)>,
+    /// What says which of the values found are told, until it is asked ([`Refusal::tell_joined`]): none where every one is.
+    joining: Option<Relevance>,
 }
 
 /// One of the two sides of a conjunction.
@@ -143,7 +145,7 @@ pub enum Conclusion {
     /// Nothing was searched: the goal is no decision the fragment reads.
     #[default]
     Unsearched,
-    /// Every atom a value that satisfies the facts and falsifies the goal, each as its reader writes the two ([`Valued`]): empty where the search read no atom, as a case no fact speaks of.
+    /// Values that satisfy the facts and falsify the goal, each beside its atom as its reader writes the two ([`Valued`]): of what the bound names and what a fact joins to it (`Relevance::joined`), once the report asks which those are (`Refusal::tell_joined`), and of every atom where the facts alone are asked of, or where a program takes these and is not known to take the rest. Empty where there is none of those, as in a case no fact speaks of.
     Counterexample(Vec<(Reported, Valued)>),
     /// Values that satisfy the facts and falsify the goal, none of which is named: each is of a term nothing unfolds, which any value is one of as much, and what the terms stopped at is told in their place ([`Refusal::stopped`]); or the search did not read all the scope says, which may rule them out.
     Unvalued,
@@ -367,9 +369,9 @@ impl Refusal {
         self.uncomputed = second.uncomputed;
         self.calls = second.calls;
         if let Some(asks) = &mut self.asks {
-            (asks.spelled, asks.valued) = second
+            (asks.spelled, asks.valued, asks.joining) = second
                 .asks
-                .map(|again| (again.spelled, again.valued))
+                .map(|again| (again.spelled, again.valued, again.joining))
                 .unwrap_or_default();
         }
     }
@@ -465,6 +467,26 @@ impl Refusal {
                 self.conclusion,
                 Conclusion::Rejected(_) | Conclusion::Recursive(_)
             )
+    }
+
+    /// Leave the report what says which of the values found it tells ([`Refusal::tell_joined`]), where the search ended in any.
+    pub(super) fn leave_joining(&mut self, facts: &Facts, target: &Target, atoms: &Atoms) {
+        if matches!(self.conclusion, Conclusion::Counterexample(_))
+            && let Some(asks) = &mut self.asks
+        {
+            asks.joining = Some(facts.joining(target, atoms));
+        }
+    }
+
+    /// Tell the values of what the bound names and of what a fact joins to it, and of no other atom ([`Relevance::joined`]): the search is over every fact in scope, and gives each number they name a value. Asked once, ahead of whatever the report first reads the values for.
+    fn tell_joined(&mut self) {
+        let Some(joining) = self.asks.as_mut().and_then(|asks| asks.joining.take()) else {
+            return;
+        };
+        if let Conclusion::Counterexample(values) = &mut self.conclusion {
+            let joined = joining.joined();
+            values.retain(|(atom, _)| joined.contains(atom.held()));
+        }
     }
 
     /// Say that a stage of its search ran out of its cap.
@@ -691,6 +713,7 @@ impl Refusal {
                     passed,
                     spelled,
                     valued,
+                    joining,
                 } = &mut **asks;
 
                 passed
@@ -698,6 +721,7 @@ impl Refusal {
                     .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
                     .chain(spelled.iter_mut().flatten())
                     .chain(valued.iter_mut().map(|(atom, _)| atom))
+                    .chain(joining.iter_mut().flat_map(Relevance::terms_mut))
             }))
     }
 
@@ -721,6 +745,7 @@ impl Refusal {
         written: &[&Term],
         look: impl FnOnce(&mut Look) -> Option<Stop>,
     ) {
+        self.tell_joined();
         let frames = self.asks.as_ref().map(|asks| asks.frames.clone());
         context.aside_whole(|context| {
             let ask = |context: &mut Context| {
@@ -748,12 +773,14 @@ impl Refusal {
     ///
     /// The questions are asked on the frames the bound was searched on, and on a budget of their own: a value long to compute takes nothing from what the rest of the report is shown on.
     pub(crate) fn show(&mut self, context: &mut Context) {
+        self.tell_joined();
         if let Some(asks) = self.asks.take() {
             let Asks {
                 frames,
                 passed,
                 spelled,
                 valued,
+                joining: _,
             } = *asks;
             let spelled = spelled
                 .iter()
@@ -764,7 +791,7 @@ impl Refusal {
                 context.standing_on(&frames, |context| {
                     let asked = self.ask(context, passed, &spelled, &valued);
 
-                    asked.and(self.tell_through_names(context))
+                    asked.and(self.tell_through_names(context, &valued))
                 })
             });
         }
@@ -835,11 +862,24 @@ impl Refusal {
             return told.and(equal.map(drop));
         };
         // Where the budget ended ahead of the law, two of the values may be apart that no program parts: nothing confirms them.
+        // Asked of all that was found, the values left untold among it: a fact that has nothing to do with the bound may hold at none, and then no program stands where the bound does.
+        let found = valued
+            .iter()
+            .map(|(atom, value)| (atom.clone(), Valued::Number(value.clone())))
+            .collect::<Vec<_>>();
         let taken = match equal {
-            Ok(_) => confirmed(context, values),
+            Ok(_) => confirmed(context, &found),
             Err(error) => Err(error),
         };
         self.confirmed = matches!(taken, Ok(true));
+        // Where a program takes the values told, what it is not known to take is among the rest, which is told with them.
+        let others = match &taken {
+            Ok(false) if values.len() < found.len() => confirmed(context, values),
+            _ => Ok(false),
+        };
+        if matches!(others, Ok(true)) {
+            *values = found;
+        }
         if self.confirmed {
             leave_out_what_follows(values);
         }
@@ -851,13 +891,19 @@ impl Refusal {
             atom.rewrite(|atom| respelling.write(atom));
         }
 
-        told.and(named.map(drop)).and(taken.map(drop))
+        told.and(named.map(drop))
+            .and(taken.map(drop))
+            .and(others.map(drop))
     }
 
-    /// Tell each part of a value nobody named, which a match opened or a `_` left blank, through the named value it is part of ([`named_values`]): a statement over what an arm says `n` is as one over `n`, and a number found for the part, or a key it was tested at, as what the named value is with the part at it. A number found for the length of a run nobody named is told as the length of the named run it ends ([`length_of_the_whole`]). A fact nobody named is told by what it states.
+    /// Tell each part of a value nobody named, which a match opened or a `_` left blank, through the named value it is part of ([`named_values`]): a statement over what an arm says `n` is as one over `n`, and a number found for the part, or a key it was tested at, as what the named value is with the part at it. Every other part of that value is told with it, at the number found for it among all that were, `valued`, though no fact joins it to the bound. A number found for the length of a run nobody named is told as the length of the named run it ends ([`length_of_the_whole`]). A fact nobody named is told by what it states.
     ///
     /// A part no name reaches a value of keeps the spelling a report gives it, as does one no literal was found for inside a value told: a counterexample that left it out would say that the others suffice.
-    fn tell_through_names(&mut self, context: &mut Context) -> Result<(), Error> {
+    fn tell_through_names(
+        &mut self,
+        context: &mut Context,
+        valued: &[(Reported, Rational)],
+    ) -> Result<(), Error> {
         let named = named_values(context);
         let respelling = Respelling::of(&named);
         // Ahead of the statements, since a part a pattern names is that name to them, and a key a split took apart is told of the value it was written for.
@@ -907,24 +953,34 @@ impl Refusal {
         let Conclusion::Counterexample(values) = &mut self.conclusion else {
             return Ok(());
         };
-        let mut given = Vec::new();
-        for (atom, value) in values.iter() {
+        let found = valued
+            .iter()
+            .map(|(atom, value)| given(context, atom.held(), value))
+            .collect::<Vec<_>>();
+        let mut literals = Vec::<(Free, Term)>::new();
+        for (atom, value) in values.iter().chain(&found) {
             if let Some(part) = nameless(atom.held())
+                && literals.iter().all(|(known, _)| *known != part)
                 && let Some(literal) = value.at(context, &part)?
             {
-                given.push((part, literal));
+                literals.push((part, literal));
             }
         }
+        let asked = values
+            .iter()
+            .filter_map(|(atom, _)| nameless(atom.held()))
+            .collect::<Vec<_>>();
         let mut told: Vec<Told> = Vec::new();
-        for (part, _) in &given {
+        for (part, _) in literals.iter().filter(|(part, _)| asked.contains(part)) {
             if told.iter().any(|told| told.parts.contains(part)) {
                 continue;
             }
-            if let Some((value, name)) = holding(&named, &given, part)
-                && let Some(filled) = at_its_parts(context, value, &given)?
+            if let Some((value, name)) = holding(&named, &literals, part)
+                && let Some(filled) = at_its_parts(context, value, &literals)?
             {
                 let filled = Valued::Term(respelling.write(&filled).into());
-                let said = parts(value).filter(|part| given.iter().any(|(given, _)| given == part));
+                let said =
+                    parts(value).filter(|part| literals.iter().any(|(known, _)| known == part));
                 told.push(Told {
                     through: Some((name.clone().into(), filled)),
                     parts: said.collect(),
@@ -988,6 +1044,7 @@ impl Refusal {
                 passed,
                 spelled,
                 valued,
+                joining: None,
             })),
             ..Refusal::default()
         }

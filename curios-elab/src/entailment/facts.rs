@@ -49,7 +49,7 @@ use {
     curios_surface::{BoundLaws, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
     std::{
-        collections::{BTreeSet, HashMap, HashSet},
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         ops::ControlFlow,
         rc::Rc,
     },
@@ -325,6 +325,36 @@ impl Facts {
         &self.passed
     }
 
+    /// What says which of the values a search over these facts leaves the report of `target`, the goal, tells ([`Relevance::joined`]): read here, where the atoms are in hand, and asked by the report alone, since most refusals are of an attempt nobody reports.
+    pub fn joining(&self, target: &Target, atoms: &Atoms) -> Relevance {
+        let alone = self.facts.iter().chain(&self.common).map(|fact| vec![fact]);
+        let cases = self.splits.iter().map(Split::facts);
+        let ties = alone
+            .chain(cases)
+            .map(|facts| {
+                facts
+                    .into_iter()
+                    .flat_map(|fact| fact.form.atoms())
+                    .collect::<BTreeSet<_>>()
+            })
+            .collect::<Vec<_>>();
+        let mut named = target.form.atoms().collect::<BTreeSet<_>>();
+        named.extend(
+            self.facts
+                .iter()
+                .chain(self.splits.iter().flat_map(Split::facts))
+                .filter(|fact| fact.origin == Origin::Disjunct)
+                .flat_map(|fact| fact.form.atoms()),
+        );
+        let terms = named
+            .iter()
+            .chain(ties.iter().flatten())
+            .map(|atom| (*atom, atoms.term(*atom).clone().into()))
+            .collect();
+
+        Relevance { named, ties, terms }
+    }
+
     /// What writes every reduct an operand was read through as the operand was stated: what the facts invent over atoms — a natural's sign, a subtraction's cases — is built from the atoms' reducts, and is written over the spellings in scope.
     pub fn respelling(&self) -> Respelling {
         Respelling::of(&self.spelled)
@@ -333,6 +363,60 @@ impl Facts {
     /// Each reduct an operand was read through, beside the operand as stated.
     pub fn spelled(&self) -> &[(Term, Term)] {
         &self.spelled
+    }
+}
+
+/// Which numbers a search's facts join and which of them its goal names, as the search left them.
+#[derive(Clone, Debug)]
+pub struct Relevance {
+    /// The atoms the goal names, with those of the other sides of a disjunction it is the last of.
+    named: BTreeSet<Atom>,
+    /// The atoms each fact names, and those a split's cases name together, since what a split states is said by its cases together.
+    ties: Vec<BTreeSet<Atom>>,
+    /// The term of each of those atoms.
+    terms: BTreeMap<Atom, Reported>,
+}
+
+impl Relevance {
+    pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        self.terms.values_mut()
+    }
+
+    /// The terms of the atoms a refused bound is told the values of: each its goal names, and each a fact joins to one of them, one fact leading to the next.
+    ///
+    /// Of two atoms one written inside the other is joined to it, as `n` is to `Nat/pow(2, n)`. Any other number may be what its own facts allow whatever these are.
+    pub fn joined(self) -> HashSet<Term> {
+        let Self {
+            named: mut joined,
+            mut ties,
+            terms,
+        } = self;
+        let nested = |one: &Atom, other: &Atom| {
+            let [one, other] = [one, other].map(|atom| terms[atom].held());
+
+            one.mentions_term(other) || other.mentions_term(one)
+        };
+        loop {
+            let mut reached = BTreeSet::<Atom>::new();
+            ties.retain(|tie| {
+                let apart = !tie.iter().any(|atom| {
+                    joined.contains(atom) || joined.iter().any(|other| nested(atom, other))
+                });
+                if !apart {
+                    reached.extend(tie);
+                }
+                apart
+            });
+            if reached.is_empty() {
+                break;
+            }
+            joined.extend(reached);
+        }
+
+        joined
+            .iter()
+            .map(|atom| terms[atom].held().clone())
+            .collect()
     }
 }
 

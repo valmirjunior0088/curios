@@ -585,14 +585,17 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 .map(|(atom, value)| {
                     format!("`{} = {}`", atom.spelled(spelling), value.spelled(spelling))
                 })
-                .collect::<Vec<_>>()
-                .join(", ");
-            said.stating(match (refusal.absurd(), refusal.confirmed()) {
-                (true, true) => format!("they all hold at {values}"),
-                (false, true) => format!("it fails at {values}"),
-                (true, false) => format!("the search finds them all holding at {values}"),
-                (false, false) => format!("the search finds it failing at {values}"),
-            });
+                .collect::<Vec<_>>();
+            let found = match (refusal.absurd(), refusal.confirmed()) {
+                (true, true) => "they all hold at",
+                (false, true) => "it fails at",
+                (true, false) => "the search finds them all holding at",
+                (false, false) => "the search finds it failing at",
+            };
+            match values.as_slice() {
+                [value] => said.stating(format_args!("{found} {value}")),
+                values => listed(said, &format!("{found}:"), values),
+            }
             if !refusal.confirmed() {
                 said.stating("each atom is read as a number of its own");
             }
@@ -677,8 +680,13 @@ fn facts_said(
     facts: &[(Origin, Reported)],
     spelling: &Rc<Spelling>,
 ) {
+    listed(said, heading, &fact_lines(facts, spelling));
+}
+
+/// One fact: `heading`, and each of `lines` on a line of its own beneath it.
+fn listed(said: &mut Said, heading: &str, lines: &[String]) {
     said.stating(heading);
-    for line in fact_lines(facts, spelling) {
+    for line in lines {
         said.text(format_args!("\n  {line}"));
     }
 }

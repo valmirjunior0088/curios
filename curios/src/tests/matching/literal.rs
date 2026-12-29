@@ -130,10 +130,10 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
 fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
     for (declaration, told, never) in [
         (
-            "def f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_) => told(n < 4) | none() => 0 end;",
+            "def f(o: Option(Nat), n: Nat, @_: Holds(held(o) + n <= 5)) -> Nat => match o | some(3) => 0 | some(_) => told(n < 4) | none() => 0 end;",
             &[
                 "`o` is none of `Option/some(3)`",
-                "it fails at `n = 4`, `o = Option/some(0)`",
+                "it fails at:\n│    `n = 4`\n│    `o = Option/some(0)`",
             ][..],
             "?⁰",
         ),
@@ -143,7 +143,7 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             "?⁰",
         ),
         (
-            "def f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_ + 1) => told(n < 4) | _ => 0 end;",
+            "def f(o: Option(Nat), n: Nat, @_: Holds(held(o) + n <= 6)) -> Nat => match o | some(3) => 0 | some(_ + 1) => told(n < 4) | _ => 0 end;",
             &["`o` is none of `Option/some(3)`", "`o = Option/some(1)`"],
             "?⁰",
         ),
@@ -153,7 +153,7 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             "?⁰",
         ),
         (
-            "def f(o: Option(Char), n: Nat) -> Nat => match o | some('a') => 0 | some(_) => told(n < 4) | none() => 0 end;",
+            "def f(o: Option(Char), n: Nat, @_: Holds(code(o) + n <= 5)) -> Nat => match o | some('a') => 0 | some(_) => told(n < 4) | none() => 0 end;",
             &[
                 "`o` is none of `Option/some('a')`",
                 r"`o = Option/some('\u{0}')`",
@@ -161,8 +161,8 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             "?⁰",
         ),
         (
-            "def f(t: Two, n: Nat, @_: Holds(sum(t) < 9)) -> Nat => match t | two(_, _) => told(n < 4) end;",
-            &["a hypothesis: `sum(t) < 9`", "`t = Two/two(0, 0)`"],
+            "def f(t: Two, n: Nat, @_: Holds(sum(t) + n <= 4)) -> Nat => match t | two(_, _) => told(n < 4) end;",
+            &["a hypothesis: `sum(t) + n <= 4`", "`t = Two/two(0, 0)`"],
             "?⁰",
         ),
         (
@@ -171,21 +171,31 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             "?⁰",
         ),
         (
-            "def f(t: Two, n: Nat) -> Nat => match t | two(3, _) => 0 | two(_, _) => told(n < 4) end;",
+            "def f(t: Two, n: Nat, @_: Holds(one(t) + n <= 5)) -> Nat => match t | two(3, _) => 0 | two(_, _) => told(n < 4) end;",
             &["`t` is none of `Two/two(3, ", "`t = Two/two(0, "],
             "an arm not taken",
         ),
         (
-            "def f(p: Packed, n: Nat, @_: Holds(whole(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
+            "def f(t: Two, n: Nat, @_: Holds(one(t) + n <= 5), @_: Holds(3 <= other(t))) -> Nat => match t | two(_, _) => told(n < 4) end;",
+            &["`t = Two/two(0, 2)`"],
+            "?⁰",
+        ),
+        (
+            "def f(xs: List(Nat), n: Nat, @_: Holds(head(xs) + n <= 5), @_: Holds(3 <= second(xs))) -> Nat => match xs | [_, _] => told(n < 4) | _ => 0 end;",
+            &["`xs = [0, 2]`"],
+            "?⁰",
+        ),
+        (
+            "def f(p: Packed, n: Nat, @_: Holds(whole(p) + n <= 4)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
             &[
-                "a hypothesis: `whole(p) < 9`",
+                "a hypothesis: `whole(p) + n <= 4`",
                 "`p = Packed/pack(@?⁰, 0, 0)`",
             ],
             "`?⁰ = ",
         ),
         (
-            "def f(p: Packed, n: Nat, @_: Holds(first(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
-            &["a hypothesis: `first(p) < 9`", "`first(p) = 0`"],
+            "def f(p: Packed, n: Nat, @_: Holds(first(p) + n <= 4)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
+            &["a hypothesis: `first(p) + n <= 4`", "`first(p) = 0`"],
             "?⁰",
         ),
         (
@@ -227,6 +237,12 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
             def sum(t: Two) -> Nat => match t | two(a, b) => a + b end;
             def whole(p: Packed) -> Nat => match p | pack(a, b) => a + b end;
             def first(p: Packed) -> Nat => match p | pack(a, _) => a end;
+            def held(o: Option(Nat)) -> Nat => match o | some(m) => m + 1 | none() => 0 end;
+            def code(o: Option(Char)) -> Nat => match o | some(c) => c.code + 1 | none() => 0 end;
+            def one(t: Two) -> Nat => match t | two(a, _) => a + 1 end;
+            def other(t: Two) -> Nat => match t | two(_, b) => b + 1 end;
+            def head(xs: List(Nat)) -> Nat => match xs | [a, .._] => a + 1 | [] => 0 end;
+            def second(xs: List(Nat)) -> Nat => match xs | [_, b, .._] => b + 1 | _ => 0 end;
             def told(b: Bool, @_: Holds(b)) -> Nat => 1;
             ${declaration}
             /std/print("ok")
