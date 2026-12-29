@@ -2970,7 +2970,7 @@ pub fn literal_of(structure: Option<StructType>, fields: Vec<Term>) -> Term {
     }
 }
 
-/// The fields of `value`, a tuple or a structure of type `type_`, one level down and in their order, each statement beside the read of `value` that inhabits it and where it came from, `subject` the term a report names `value` by: a hypothesis's, or those of a term a bound names. `None` where `type_` is neither, and no field where the item may not open the structure's representation.
+/// The fields of `value`, a tuple or a structure of type `type_`, one level down and in their order, each statement beside the read of `value` that inhabits it and where it came from, `subject` the term a report names `value` by: a hypothesis's, or those of a term a bound names. `None` where `type_` is neither, or is a structure whose representation the item may not open: such a value states its type and nothing of what it holds.
 fn fields(
     context: &mut Context,
     value: &Term,
@@ -2979,8 +2979,7 @@ fn fields(
 ) -> Result<Option<Vec<Statement>>, Error> {
     let reduced = reduce_with(context, type_)?;
     let (telescope, structure) = match layout(context, &reduced)? {
-        Layout::Whole => return Ok(None),
-        Layout::Closed => return Ok(Some(Vec::new())),
+        Layout::Whole | Layout::Closed => return Ok(None),
         Layout::Fields(telescope, structure) => (telescope, structure),
     };
     // What a text or a character holds of itself is a fact like any other, and no report's: it is shown whole, by its literal.
