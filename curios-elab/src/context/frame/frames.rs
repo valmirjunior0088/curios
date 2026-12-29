@@ -347,6 +347,16 @@ impl<'s> Frames<'s> {
         self.innermost().dead_arm = Some(dead);
     }
 
+    /// Say that the frame being elaborated is an arm that holds the value matched to a case at another type ([`Frame::case_apart`]).
+    pub fn hold_case_apart(&mut self) {
+        self.innermost().case_apart = true;
+    }
+
+    /// Whether an arm of the frames being elaborated holds a value to a case at another type.
+    pub fn holds_a_case_apart(&self) -> bool {
+        self.innermost_frame().case_apart
+    }
+
     /// Say that the frame being elaborated is the arm at `case` of a match on `guard`. It leaves with the frame.
     pub fn open_arm(&mut self, guard: Term, case: Term) {
         self.innermost().arm = Some((guard, case));

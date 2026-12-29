@@ -11,7 +11,9 @@
 //! **A rewrite that does not check is not made.** A place whose type holds the term rewritten is stated of it alone, as the type of an argument after it may be, so the function that carries the proof is checked here and the statement left as it was where it is refused. A refusal of a statement that does make sense of any value is a mistake of what is written here, and is noted as one.
 
 use {
-    super::{converted, equation_of, global, in_scope, judged, stated, submit, submit_inferred},
+    super::{
+        converted, elaborates, equation_of, global, in_scope, judged, submit, submit_inferred,
+    },
     crate::{
         Context, Error, Mode, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
         zonk_solved_term_metas,
@@ -554,7 +556,7 @@ fn carry(
                 [(place, embed(&equation.carrier)), (equal, equated)],
                 embed(motive),
             );
-            if stated(context, &over)?.is_some() {
+            if elaborates(context, &over)? {
                 context.note_unchecked(checked);
             }
 

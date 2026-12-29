@@ -18,13 +18,13 @@ use {
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, Given, HeldFrames,
         InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark,
-        SortReader, StandingMatch, TypedUse, WrittenAs, check_as, check_is_sort, comes_to,
+        SortReader, StandingMatch, TypedUse, WrittenAs, check, check_as, check_is_sort, comes_to,
         contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
         equal_to_value, expect, hold_at_one_instance, hold_prop, holding, in_scope, is_prop,
         locals_outside_spines, matched_on, may_be_at_one_instance, mismatch, one_once_joined,
-        pending, quality_of, read_outside_spines, read_through_unnamed, reduce_with, refine_case,
-        refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar, subsume_outcome,
-        undetermined_type, zonk_solved_term_metas,
+        pending, quality_of, read_outside_spines, read_through_unnamed, read_through_unnamed_but,
+        reduce_with, refine_case, refuted_guard, resolved_for_display, solve_case_indices,
+        stuck_on_metavar, subsume_outcome, undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, wholly_pinned},
     curios_common::Plicity,
@@ -55,6 +55,8 @@ pub struct Scrutinee {
     type_: Term,
     /// Whether its match leaves a case of it to no arm, so that what it computes to is asked where nothing read says which case it is at ([`known`]).
     uncovered: bool,
+    /// The name bound above its match that keeps the type it was declared at, where one is ([`Scrutinee::named_above`]).
+    kept: Option<Term>,
 }
 
 impl Scrutinee {
@@ -67,7 +69,9 @@ impl Scrutinee {
         // A local nobody named is read as what it was bound to, in a guard's condition as in the scrutinee, so an arm's equation, its goal and a report are the expression's, as they are where the match stands over it.
         let stands = zonk_solved_term_metas(context, &head);
         let term = read_through_unnamed(context, &stands);
-        let written = read_through_unnamed(context, &head_type);
+        // But for a name that keeps the type of a value matched around: the case at which that value is read is at another, and what is said of it here is said of the name.
+        let written =
+            read_through_unnamed_but(context, &head_type, |name| keeps_its_type(context, name));
 
         Ok(Self {
             subject: term.clone(),
@@ -76,6 +80,7 @@ impl Scrutinee {
             type_: reduce_with(context, &written)?,
             written,
             uncovered: false,
+            kept: None,
         })
     }
 
@@ -139,6 +144,7 @@ impl Scrutinee {
             written: code.clone(),
             type_: code,
             uncovered: self.uncovered,
+            kept: None,
         }
     }
 
@@ -158,6 +164,7 @@ impl Scrutinee {
             written: bytes.clone(),
             type_: bytes,
             uncovered: self.uncovered,
+            kept: None,
         })
     }
 
@@ -302,7 +309,10 @@ fn split_arm(
         }
         let [goal, over] = over_its_value(context, goal, head);
         open_arm(context, head, value)?;
-        body(context, goal_in_arm(&goal, &over, (&[], &[]), value))
+        body(
+            context,
+            goal_in_arm(&goal, &over, (&[], &[]), (value, value)),
+        )
     })
 }
 
@@ -313,14 +323,25 @@ fn goal_in_arm(
     goal: &Term,
     head: &Term,
     (actual, targets): (&[Term], &[Term]),
-    value: &Term,
+    (read_as, value): (&Term, &Term),
 ) -> Term {
-    let at_case = goal_at(goal, head, actual, targets, value);
+    let at_case = goal_at(goal, head, actual, targets, read_as);
 
     match at_case == *goal {
         true => at_case,
-        false => decided(&at_case),
+        false => decided_at(&at_case, read_as, value),
     }
+}
+
+/// Whether `name` stands for a local an arm around refined, as the name a match binds above itself does ([`Scrutinee::named_above`]): it keeps the type that local was declared at, where the local has its case's.
+fn keeps_its_type(context: &Context, name: &Free) -> bool {
+    context
+        .definition_body(name)
+        .and_then(|body| match &**body {
+            Subterm::Var(var) => var.as_free().copied(),
+            _ => None,
+        })
+        .is_some_and(|stands_for| context.refinement_of(&stands_for).is_some())
 }
 
 /// `goal` and `head` as an arm of a match on `head` is typed over them: as they are written, or, where `head` is a local that stands for a value whose match stands ([`called_parts`]) and the goal holds that value, that value for each. The case is then put for the value wherever the goal holds it, whatever name the goal was stated over: under `refl()` of an `Eq()(o, some(f(0)))` an `Is(o)` is stated over the equation's side and names no `o`, and the arm `some(b)` answers an `Is(some(b))` all the same.
@@ -358,15 +379,35 @@ fn over_its_value(context: &Context, goal: &Term, head: &Term) -> [Term; 2] {
 ///
 /// **A pass writes each such `match` it meets as its arm, and what the arm holds is the next pass's**: what is put in a node's place is not descended into, and each pass is memoized on node identity, so an arm several matches share is written once a pass and not once for each way to it. A pass that writes none is the last, as many of them as such matches nest and one more.
 fn decided(term: &Term) -> Term {
+    decided_where(term, None)
+}
+
+/// `term` decided ([`decided`]), a `match` on `read_as`, a name that stands for `value`, among those decided.
+pub fn decided_at(term: &Term, read_as: &Term, value: &Term) -> Term {
+    decided_where(term, Some((read_as.clone(), value.clone())))
+}
+
+fn decided_where(term: &Term, stands_for: Option<(Term, Term)>) -> Term {
     let mut term = term.clone();
     loop {
-        let mut visit = Visit::rewriting_shared(Box::new(|_, node: &Term| match &**node {
+        let stands_for = stands_for.clone();
+        let mut visit = Visit::rewriting_shared(Box::new(move |_, node: &Term| match &**node {
             // A value is a constructor's or an operation's node, and a match on any other head is passed over unread.
             Subterm::Match(Match { head, .. })
                 if matches!(&**head, Subterm::Variant(_) | Subterm::Intrinsic(_)) =>
             {
                 contracted(node)
             }
+            Subterm::Match(Match { head, goal, cases }) => stands_for
+                .as_ref()
+                .filter(|(name, _)| name == head)
+                .and_then(|(_, value)| {
+                    contracted(&Term::from(Subterm::Match(Match {
+                        head: value.clone(),
+                        goal: goal.clone(),
+                        cases: cases.clone(),
+                    })))
+                }),
             _ => None,
         }));
         let written = term.traverse(&mut visit);
@@ -381,7 +422,7 @@ fn decided(term: &Term) -> Term {
 fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Error> {
     context.open_arm(head, value);
 
-    refine_case(context, head, value, &[])
+    refine_case(context, head, [value, value], &[])
 }
 
 /// What a scrutinee is known to be where its match stands ([`known`]): one of its cases, and what stands for each part the case holds.
@@ -2086,6 +2127,8 @@ pub struct NominalSplit {
     known: Option<Known<Atom>>,
     /// The function the match is written as the body of, where it is ([`NominalSplit::written_as_a_function`]).
     convoy: Option<Convoy>,
+    /// The name bound above the match that keeps the type the scrutinee was declared at, where one is ([`Scrutinee::named_above`]).
+    kept: Option<Term>,
 }
 
 impl NominalSplit {
@@ -2102,6 +2145,7 @@ impl NominalSplit {
             stands,
             written,
             type_: head_type,
+            kept,
             ..
         } = scrutinee;
 
@@ -2171,6 +2215,7 @@ impl NominalSplit {
             pinned,
             known: None,
             convoy: None,
+            kept,
         };
         if !split.proposition {
             split.known = read_case(
@@ -2252,6 +2297,74 @@ impl NominalSplit {
         Ok(self)
     }
 
+    /// The indices the scrutinee's type is written with, a name for a value matched around among them, which [`NominalSplit::actual_indices`] reads as its value.
+    fn written_indices(&self) -> &[Term] {
+        let Subterm::InductType(InductType { indices, .. }) = &*self.head_type else {
+            unreachable!("a resolved scrutinee is a value of its family");
+        };
+
+        indices
+    }
+
+    /// The match on this one's equation turned round, `Eq/sym(e)` for `e`.
+    fn turned_round(
+        &self,
+        context: &mut Context,
+        goal: &Lowered,
+        mode: &Mode,
+        vacuous: bool,
+    ) -> Result<Self, Error> {
+        let sym = context.syntax().equality.sym;
+        let turned = Lowered::apply(
+            Lowered::written(Global::Authored(sym.qualifier())),
+            [embed(&self.head)],
+        );
+        let scrutinee = Scrutinee::read(context, &turned)?;
+
+        NominalSplit::resolve(context, scrutinee, goal, mode, vacuous)
+    }
+
+    /// The match made of its equation turned round where its left side names a value matched around and its right does not, `Eq/sym(r)` for `r : Eq()(g(xs, v), 0)` in an arm on `v`, and this match where it is not so.
+    ///
+    /// The case solves its payload to the left side, and the certifier reads that with every local's value put for it. A value matched around is its case there, at another type than it was declared at where an index equation is left standing, so `g(xs, v)` is no term. The other way round the payload is the side that names no such value, and the two sides are left standing.
+    pub fn on_its_typed_side(
+        self,
+        context: &mut Context,
+        goal: &Lowered,
+        mode: &Mode,
+        vacuous: bool,
+    ) -> Result<Self, Error> {
+        let equality = context.syntax().equality;
+        if self.name != Global::Authored(equality.family.qualifier())
+            || !in_scope(context, &[equality.sym])
+        {
+            return Ok(self);
+        }
+        let [left, right] = self.written_indices() else {
+            unreachable!("an equation has two sides");
+        };
+
+        match !self.is_a_side_by_value(context, left)? && self.is_a_side_by_value(context, right)? {
+            true => self.turned_round(context, goal, mode, vacuous),
+            false => Ok(self),
+        }
+    }
+
+    /// Whether `side`, of this match's equation, is a term of its type as the certifier reads it: it is unless an arm around holds a value to a case at another type ([`Context::holds_a_case_apart`]) and the side comes to that case, or names a value it is put for.
+    fn is_a_side_by_value(&self, context: &mut Context, side: &Term) -> Result<bool, Error> {
+        if !context.holds_a_case_apart() {
+            return Ok(true);
+        }
+        let [carrier] = self.params.as_slice() else {
+            unreachable!("an equation is of one type");
+        };
+        let spelled = context.certifier_spelling(side);
+        let read = known_as(context, &spelled);
+        let typed = context.asking(|context| check(context, &embed(&read), carrier.clone()));
+
+        Ok(typed.probed()?.is_some())
+    }
+
     /// The match made of its equation turned round, `Eq/sym(e)` for `e : Eq()(f(n), n)`, where that is written as a function and this one is not ([`NominalSplit::written_as_a_function`]), and this match where it is not so.
     ///
     /// The arm reads the right side as the left, which inversion does by solving a variable there, and cannot where the left holds it: `n` is not to be `f(n)`. The other way round the arm reads `f(n)` as `n`, which ends. So a match on an equation has the form the elaborator reads any equation in, what is replaced against what replaces it, wherever the way it is written would teach its arm nothing.
@@ -2285,12 +2398,8 @@ impl NominalSplit {
         }
 
         let mark = context.solution_mark();
-        let turned = Lowered::apply(
-            Lowered::written(Global::Authored(equality.sym.qualifier())),
-            [embed(&self.head)],
-        );
-        let scrutinee = Scrutinee::read(context, &turned)?;
-        let turned = NominalSplit::resolve(context, scrutinee, goal, mode, vacuous)?
+        let turned = self
+            .turned_round(context, goal, mode, vacuous)?
             .written_as_a_function(context)?;
         let stands = turned.convoy.is_none();
         if stands {
@@ -2548,6 +2657,7 @@ impl NominalSplit {
                 universes: &self.universes,
                 params: &self.params,
                 actual_indices: &actual_indices,
+                kept: self.kept.as_ref(),
             };
             let assumed = match self.convoy {
                 None if elsewhere => {
@@ -2560,6 +2670,7 @@ impl NominalSplit {
             let EnteredCase {
                 targets: ix_c,
                 type_: case,
+                read_as,
                 solutions,
                 clash,
             } = enter_induct_case(context, &head, family, &ctor_val, labels, payload, assumed)?;
@@ -2574,6 +2685,19 @@ impl NominalSplit {
                 *ruled_out = Some(context.rule_out_arm(case, scrutinee));
             }
 
+            // Where an arm holds a value to a case at another type, what this case solves by a side that comes to that case is no term, and the match is refused here, as the certifier would refuse it. The solution is read as what an arm says it is and never computed to learn it: it may be a value no budget works out, or one that goes round by the match it stands in.
+            if context.holds_a_case_apart() {
+                for (name, solution) in &solutions {
+                    let type_ = context
+                        .assumption(name)
+                        .expect("a case solves a local in scope")
+                        .substitute(&solutions);
+                    let spelled = context.certifier_spelling(solution);
+                    let read = known_as(context, &spelled);
+                    context.asking(|context| check(context, &embed(&read), type_))?;
+                }
+            }
+
             if let Some(Known { case, parts, .. }) = &self.known
                 && case == tag
                 && !parts.is_empty()
@@ -2584,7 +2708,12 @@ impl NominalSplit {
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee. The goal as it stands where the scrutinee is a value of another.
             let expected = match elsewhere {
                 true => goal,
-                false => goal_in_arm(&stated, &over, (&actual_indices, &ix_c), &ctor_val),
+                false => goal_in_arm(
+                    &stated,
+                    &over,
+                    (&actual_indices, &ix_c),
+                    (&read_as, &ctor_val),
+                ),
             };
             // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
             let held = solutions
@@ -2889,6 +3018,7 @@ pub fn absurd(
                 written: empty.clone(),
                 type_: empty,
                 uncovered: false,
+                kept: None,
             },
             goal: &goal,
             cases: &[],

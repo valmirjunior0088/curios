@@ -1378,11 +1378,20 @@ fn held(context: &Context, term: &Term) -> Term {
 ///
 /// It comes to an end since a value names only what was bound ahead of it. A member of a recursive group is read by its own name: what it is defined as while its group is checked is its slot, which is filled with that name.
 pub fn read_through_unnamed(context: &Context, term: &Term) -> Term {
+    read_through_unnamed_but(context, term, |_| false)
+}
+
+/// [`read_through_unnamed`], each local `keeps` answers left as its name.
+pub fn read_through_unnamed_but(
+    context: &Context,
+    term: &Term,
+    keeps: impl Fn(&Free) -> bool,
+) -> Term {
     let mut read = zonk_solved_term_metas(context, term);
     loop {
         let values = locals_outside_spines(&read)
             .into_iter()
-            .filter(|name| !name.nameable() && !context.is_recursive_member(name))
+            .filter(|name| !name.nameable() && !context.is_recursive_member(name) && !keeps(name))
             .filter_map(|name| Some((name, context.definition_body(&name)?.clone())))
             .collect::<Vec<_>>();
         if values.is_empty() {

@@ -762,6 +762,8 @@ pub struct Frame {
     filter_windows: Rc<RefCell<[Option<KeptWindow>; 2]>>,
     /// Why the innermost arm through this frame is never taken, where it is an arm its scrutinee's indices rule out. The reason is known where the arm opens, and an implicit bound nothing discharges under it is reported once the arm has closed, so it is kept here for the metavariable born there to read ([`HeldFrames::dead_arm`]).
     dead_arm: Option<Rc<DeadArm>>,
+    /// Whether this frame or one beneath is an arm that holds the value matched to a case at another type than the value's own, an index equation being left standing: `cons(k, _)`, a `Vect(k + 1)`, for `v : Vect(List/length(xs))`. A term that names the value may then be none once the case is read in its place, as the certifier reads it, so what is built on such a term asks there first.
+    case_apart: bool,
     /// The guard and the case of the arm the frame is, where it is an arm that refines its scrutinee to a case — `None` for every other frame. Whether a value reaches such an arm is found by reducing its guard, which nothing does where the arm opens: it is asked where an error leaves the arm, and where a bound nothing discharges under it is given up ([`HeldFrames::arms`]).
     arm: Option<(Term, Term)>,
     /// Whether the arm's match is written at the parts its scrutinee is known to hold, so that the arm gives them no name of its own. A match that looks for the arm that does passes over it, and over any number of such arms at once ([`HeldFrames::naming_arms`]).
@@ -817,6 +819,7 @@ impl Frame {
                 settled_windows: Default::default(),
                 filter_windows: Default::default(),
                 dead_arm: None,
+                case_apart: false,
                 arm: None,
                 at_parts: false,
                 body: false,
@@ -871,6 +874,7 @@ impl Frame {
             settled_windows: Default::default(),
             filter_windows: Default::default(),
             dead_arm: beneath.dead_arm.clone(),
+            case_apart: beneath.case_apart,
             arm: None,
             at_parts: false,
             body: beneath.body,

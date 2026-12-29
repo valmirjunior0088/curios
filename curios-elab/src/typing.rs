@@ -7,11 +7,11 @@ use {
         HeldConversion, HeldFrames, Mode, OpenEmbedding, Opened, Outcome, ParkedChoice,
         ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, Sides,
         SortReader, Sought, Spines, Unfit, Unread, UnsortedSlot, Waiting, Watched, Whose, align,
-        answer_witness, callee, compare_answers, convert_outcome, elaborate, elaborate_func_settle,
-        equal_in_its_arm, escape_of, escaped, hold_spines, mismatch, mismatch_at, mismatch_waited,
-        no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
-        reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
-        slot_of, subsume_outcome, synth_neutral, unnamed_monad, waits_as_reference,
+        answer_witness, callee, compare_answers, convert_outcome, decided_at, elaborate,
+        elaborate_func_settle, equal_in_its_arm, escape_of, escaped, hold_spines, mismatch,
+        mismatch_at, mismatch_waited, no_witness_error, numeral_default, obligation_shown, pending,
+        problem_outcome, reduce_forced, reduces_to_false, resolved_for_display, retry_discharge,
+        retry_witness, slot_of, subsume_outcome, synth_neutral, unnamed_monad, waits_as_reference,
         waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
@@ -2399,7 +2399,7 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
     match &**head {
         Subterm::Var(var) => {
             if var.as_free().is_some() {
-                refine_case(context, head, value, &[])?;
+                refine_case(context, head, [value, value], &[])?;
             }
         }
         _ => {
@@ -2419,13 +2419,15 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
 /// Refine a match's scrutinee to its case ([`refine_head`]) and the variables the case's index equations solve, as one solution: the local the scrutinee is, read through what a `let` stands for and what an arm around solved, is solved with them, to the case read through what they solve, and every equation in force is restated once ([`Context::solve`]), as the certifier restates it. A scrutinee that is no local is assumed first, so the solution restates its equation with the others.
 ///
 /// **A variable is solved once.** One an arm around solved to a constructor or a literal is that value here, as it is to the certifier, so a second match on it solves nothing and re-types nothing: an arm at another case than the value's, which no value takes, is checked in the scope it stands in, wherever a local was bound and whichever way its type names the variable.
+///
+/// **What a local's type says of the scrutinee is read as `read_as`**, the case itself but where that is at another type than the scrutinee was declared at ([`enter_induct_case`]).
 pub fn refine_case(
     context: &mut Context,
     head: &Term,
-    value: &Term,
+    [value, read_as]: [&Term; 2],
     solutions: &[(Free, Term)],
 ) -> Result<(), Error> {
-    let case = value.substitute(solutions);
+    let [case, read_as] = [value, read_as].map(|term| term.substitute(solutions));
     let mut refined = solutions.to_vec();
     let mut moving = solutions.to_vec();
     // A `let` and a variable an arm around this one solved are not solved here, each being read through what it already stands for.
@@ -2433,10 +2435,10 @@ pub fn refine_case(
     match solved_local(context, &scrutinee) {
         Some(name) => {
             // The scrutinee's own name, where that is one an arm around solved to the variable solved here, moves with it.
-            moving.extend(scrutinee_solution(&*context, head, &case));
-            refined.push((name, case.clone()));
+            moving.extend(scrutinee_solution(&*context, head, &read_as));
+            refined.push((name, case));
             if !moving.iter().any(|(moved, _)| *moved == name) {
-                moving.push((name, case));
+                moving.push((name, read_as));
             }
         }
         None => refine_head(context, &scrutinee, value)?,
@@ -2499,6 +2501,8 @@ pub struct InductCase<'a> {
     pub universes: &'a Universes,
     pub params: &'a [Term],
     pub actual_indices: &'a [Term],
+    /// The name bound above the match that keeps the type the scrutinee was declared at, where one is.
+    pub kept: Option<&'a Term>,
 }
 
 impl InductCase<'_> {
@@ -2528,6 +2532,8 @@ pub struct EnteredCase {
     pub targets: Vec<Term>,
     /// The type of the case's value: the family at those targets.
     pub type_: Term,
+    /// What a type formed over the scrutinee where the match stands says in its place: the case, or the name that keeps the scrutinee's own type, where the case is at another.
+    pub read_as: Term,
     /// What the index equations hold each variable to.
     pub solutions: Vec<(Free, Term)>,
     /// Whether the index equations clash, so that no value takes the arm.
@@ -2573,11 +2579,35 @@ pub fn enter_induct_case(
         Invert::Impossible => (Vec::new(), Vec::new(), true),
     };
 
+    // Where an index and the case's target for it are two still, the case is at another type than the scrutinee was declared at, `Vect(k + 1)` and not `Vect(List/length(xs))`, so a type formed over the scrutinee, `Eq()(g(xs, v), 0)`, is none with the case for it. The name above the match is at the type the scrutinee was declared at, and computes to the case. It is right wherever it is put, so the two are asked as they are written, with nothing computed.
+    let one = |(actual, target): (&Term, &Term)| {
+        actual.substitute(&solutions) == target.substitute(&solutions)
+    };
+    let apart = !clash && !family.actual_indices.iter().zip(&targets).all(one);
+    if apart && assumed != ScrutineeCase::Unbound {
+        context.hold_case_apart();
+    }
+    let read_as = match family.kept {
+        Some(kept) if assumed == ScrutineeCase::Whole && apart => kept.clone(),
+        _ => value.clone(),
+    };
     let matched = matched_on(context, head);
     match assumed {
         ScrutineeCase::Whole | ScrutineeCase::Value => {
             context.open_arm(head, value);
-            refine_case(context, head, value, &solutions)?;
+            refine_case(context, head, [value, &read_as], &solutions)?;
+            // A `match` on the scrutinee is its case's arm, which the name that keeps the declared type would hide from a reader of the type as it is written.
+            if read_as != *value {
+                let case = value.substitute(&solutions);
+                let decided = context
+                    .local_binders()
+                    .filter_map(|(name, type_)| {
+                        let decided = decided_at(type_, &read_as, &case);
+                        (decided != *type_).then_some((*name, decided))
+                    })
+                    .collect();
+                context.assume_all(decided);
+            }
         }
         ScrutineeCase::Unbound => context.refine_solved(&solutions),
     }
@@ -2595,6 +2625,7 @@ pub fn enter_induct_case(
     Ok(EnteredCase {
         targets,
         type_,
+        read_as,
         solutions,
         clash,
     })

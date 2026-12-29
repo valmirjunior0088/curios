@@ -41,8 +41,8 @@
 use {
     super::{
         Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Stated, Trivial, case_of,
-        eliminate, entail, equation_of, holds, judged, one_arm, qed, reflexivity_of, rewritten,
-        said_of_indices, stated, submit, trivially_inhabited, unfoldings,
+        elaborates, eliminate, entail, equation_of, holds, judged, one_arm, qed, reflexivity_of,
+        rewritten, said_of_indices, stated, submit, trivially_inhabited, unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, PartAtType, children, is_prop, reduce_with,
@@ -106,7 +106,9 @@ pub fn from_hypotheses(
     let mark = context.solution_mark();
     let recorded = context.checked_mark();
     let asked = context.on_hypotheses(|context| {
-        let bound = context.certifier_spelling(bound);
+        let Some(bound) = read_by_value(context, bound)? else {
+            return Ok(None);
+        };
         if context.any_unsolved([&bound]) {
             return Ok(None);
         }
@@ -177,10 +179,16 @@ pub fn from_hypotheses(
         }
 
         // What the scope's values say of their indices is worked out once all of that has refused the bound: a bound proved without it pays nothing for it, however long one of them is to compute.
-        said.replace(said_of_indices(context, &bound)?);
-        if said.borrow().is_empty() {
+        let mut stating = Vec::new();
+        for (statement, proof) in said_of_indices(context, &bound)? {
+            if let Some(statement) = read_by_value(context, &statement)? {
+                stating.push((statement, proof));
+            }
+        }
+        if stating.is_empty() {
             return Ok(None);
         }
+        said.replace(stating);
 
         Ok::<_, Error>(bearing_first(context, &facts, &HashSet::new())?.ok())
     });
@@ -315,6 +323,16 @@ fn stands_in(term: &Term, part: &Term) -> bool {
     false
 }
 
+/// `statement` as the certifier is handed it, each local's value put for it, or `None` where that states nothing: `Eq()(g(xs, v), 0)` in an arm on `v`, whose case is at another type than `v` was declared at.
+fn read_by_value(context: &mut Context, statement: &Term) -> Result<Option<Term>, Error> {
+    let read = context.certifier_spelling(statement);
+    if read != *statement && context.holds_a_case_apart() && !elaborates(context, &embed(&read))? {
+        return Ok(None);
+    }
+
+    Ok(Some(read))
+}
+
 /// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing. A member of the recursion being elaborated is none ([`Context::locals_past_its_group`]), and a local whose type holds an unsolved metavariable is no hypothesis.
 fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
     let mut locals = Vec::new();
@@ -334,8 +352,9 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
             _ => None,
         };
         let type_ = case.unwrap_or(type_);
-        let type_ = context.certifier_spelling(&type_);
-        if !context.any_unsolved([&type_]) {
+        if let Some(type_) = read_by_value(context, &type_)?
+            && !context.any_unsolved([&type_])
+        {
             locals.push((name, type_));
         }
     }
@@ -432,8 +451,7 @@ impl<'f> Hypotheses<'f> {
     fn saying(mut self, context: &mut Context, said: &[(Term, Term)]) -> Result<Self, Error> {
         for (statement, proof) in said {
             let binder = context.fresh(None);
-            let read = context.certifier_spelling(statement);
-            let type_ = self.spelled(context, &read)?;
+            let type_ = self.spelled(context, statement)?;
             context.assume(&binder, &type_);
             self.parameters.push(Parameter {
                 binder,
@@ -1014,7 +1032,7 @@ impl<'f> Hypotheses<'f> {
                     .map(|parameter| &parameter.type_)
                     .chain([&bound])
                 {
-                    if stated(context, &embed(statement))?.is_none() {
+                    if !elaborates(context, &embed(statement))? {
                         return Ok(None);
                     }
                 }

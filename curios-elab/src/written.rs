@@ -1890,7 +1890,7 @@ fn mark(marks: &[Plicity], slot: usize) -> Plicity {
 fn enter_case(context: &mut Context, head: &Term, value: &Term) -> bool {
     context.open_arm(head, value);
 
-    refine_case(context, head, value, &[]).is_ok()
+    refine_case(context, head, [value, value], &[]).is_ok()
 }
 
 /// Enter the arm of `tag` of a match on `head` as elaboration typed it ([`enter_induct_case`]), the family read off the scrutinee's type: whether it was entered, which it is not where that type is no inductive the walk can read.
@@ -1930,6 +1930,7 @@ fn enter_case_of(
         universes,
         params,
         actual_indices: indices,
+        kept: None,
     };
 
     let value = Term::variant_at(

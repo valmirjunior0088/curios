@@ -294,6 +294,16 @@ impl<'s> Context<'s> {
         dead
     }
 
+    /// Say that the arm whose frame is being elaborated holds the value matched to a case at another type than the value's own, an index equation being left standing.
+    pub(crate) fn hold_case_apart(&mut self) {
+        self.typing.frames.hold_case_apart();
+    }
+
+    /// Whether an arm in scope holds a value to a case at another type than the value's own. A term that names the value may be none as the certifier reads it, the case in the value's place, so whoever builds on such a term asks this first, and where it is so asks the term itself, read so.
+    pub(crate) fn holds_a_case_apart(&self) -> bool {
+        self.typing.frames.holds_a_case_apart()
+    }
+
     /// Say that the arm whose frame is being elaborated is never taken, its case `asked`, the scrutinee `guard` being read as `value`, of another: the match is that value's arm, so this one may be left out. What the value is, a number past a name or a list ahead of one, is known where the arm is entered and decided by no reduction, so the arm is told of here and not where a refusal asks.
     pub(crate) fn known_elsewhere(&mut self, [guard, value, asked]: [&Term; 3]) -> Rc<DeadArm> {
         let dead = Rc::new(never_asked(

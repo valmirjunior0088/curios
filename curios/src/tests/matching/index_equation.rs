@@ -1,6 +1,9 @@
 //! What an arm proves of its scrutinee's indices: from an equation no case solves, read off the scrutinee named once more above the match, and from the equation of an arm around the match that a case hides, named above it too.
 
-use {crate::test_support::*, curios_common::fill};
+use {
+    crate::test_support::*,
+    curios_common::{DEFECT_LINE, fill},
+};
 
 /// `declared` over the families these tests match on, each indexed by something a call can stand for, in a program that prints nothing.
 fn over_families(declared: &str) -> String {
@@ -268,4 +271,264 @@ fn a_value_moved_along_a_lemma_that_undoes_itself_runs_no_call() {
 
     assert!(!carried.contains("dear"), "{carried}");
     assert!(computed.contains("dear"), "{computed}");
+}
+
+/// `body` in the arm `cons(k, _)` of a match on `v`, whose index is a call, under `r`, a fact about `v`, and `w`, a value of a type that names it, with `h`, which takes that fact, and `other`, which takes another claim of `v`; `result` is the type the match answers, and `nil` its other arm.
+fn beside_a_fact(result: &str, nil: &str, body: &str) -> String {
+    over_families(&format!(
+        "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, v: Vect(List/length(xs)), r: Eq()(g(xs, v), 0), w: Vect(g(xs, v)), h: (Eq()(g(xs, v), 0)) -> Nat, other: (Eq()(g(xs, v), 1)) -> Nat) -> {result} => match v | nil() => {nil} | cons(k, _) => {body} end;"
+    ))
+}
+
+/// A fact about the value matched is one in its arm too, though the case is at another type than the value was declared at: named, matched on, handed to a function or turned round, and so is a value of a type that names it. The certifier takes each, and nothing is proved of another value.
+#[test]
+fn a_fact_about_the_value_matched_is_one_in_its_arm() {
+    for body in [
+        "let t = r; 0",
+        "let t = r; match t | refl() => 0 end",
+        "match r | refl() => 0 end",
+        "match Eq/sym(r) | refl() => 0 end",
+        "h(r)",
+        "let t = r; h(t)",
+        "let t = w; 0",
+        "match w | nil() => 0 | cons(j, _) => j end",
+        "match k | 0 => h(r) | _ + 1 => let t = r; h(t) end",
+    ] {
+        assert_eq!(
+            typecheck(&beside_a_fact("Nat", "0", body)),
+            Ok(()),
+            "`{body}`"
+        );
+    }
+    for body in [
+        "other(r)",
+        "let t = r; other(t)",
+        "other(prove())",
+        "match k | 0 => 0 | _ + 1 => let t = r; other(t) end",
+    ] {
+        assert_eq!(
+            typecheck(&beside_a_fact("Nat", "0", &body.replace("other", "h"))),
+            Ok(()),
+            "`{body}`, of the claim that holds"
+        );
+        assert!(
+            typecheck(&beside_a_fact("Nat", "0", body)).is_err(),
+            "`{body}`"
+        );
+    }
+    for proof in [
+        "Eq/sym(r)",
+        "prove()",
+        "match k | 0 => Eq/sym(r) | _ + 1 => prove() end",
+    ] {
+        let turned = beside_a_fact("Eq()(0, g(xs, v))", "Eq/sym(r)", proof);
+        assert_eq!(typecheck(&turned), Ok(()), "`{proof}`");
+    }
+}
+
+/// A match on such a fact hands a value along it where the goal names the value matched, whichever way round the fact is written. Along one whose other side is a number it is handed towards the call alone, which is what turning the equation round asks for.
+#[test]
+fn a_match_on_a_fact_about_the_value_matched_hands_a_value_along_it() {
+    let program = |fact: &str, from: &str, to: &str| {
+        over_families(&format!(
+            "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, P: (Nat) -> Type, v: Vect(List/length(xs)), r: Eq()({fact}), z: P({from})) -> P({to}) => match v | nil() => match r | refl() => z end | cons(_, _) => match r | refl() => z end end;"
+        ))
+    };
+    for fact in ["0, g(xs, v)", "g(xs, v), 0"] {
+        assert_eq!(
+            typecheck(&program(fact, "0", "g(xs, v)")),
+            Ok(()),
+            "`{fact}`"
+        );
+        for (from, to) in [
+            ("0", "1"),
+            ("1", "g(xs, v)"),
+            ("g(xs, v)", "1"),
+            ("g(xs, v)", "0"),
+        ] {
+            assert!(
+                error(&program(fact, from, to)).starts_with("type mismatch"),
+                "`{fact}`, from `{from}` to `{to}`"
+            );
+        }
+    }
+}
+
+/// So is a fact that names the value through a `let` above the match, and one made in the arm of what that `let` binds.
+#[test]
+fn a_fact_that_names_the_value_through_a_let_is_one_in_its_arm() {
+    let program = |body: &str| {
+        over_families(&format!(
+            "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, h: (m: Nat) -> Eq()(m, 0), v: Vect(List/length(xs))) -> Nat => let m = g(xs, v); let r = h(m); match v | nil() => 0 | cons(k, _) => {body} end;"
+        ))
+    };
+    for body in [
+        "let t = r; 0",
+        "match r | refl() => 0 end",
+        "match h(m) | refl() => 0 end",
+    ] {
+        assert_eq!(typecheck(&program(body)), Ok(()), "`{body}`");
+    }
+    assert!(typecheck(&program("let t: Eq()(m, 1) = r; 0")).is_err());
+}
+
+/// A match on a fact about the value matched, where a variable or another reading of that value is its other side, would solve a variable by a term that has no type once the case is put for the value. It is refused as a mismatch of types, which is the program's to mend, and not as a fault of the compiler's. The fact carried by `Eq/subst` is the way round it.
+#[test]
+fn a_match_on_a_fact_no_case_can_be_put_in_is_refused_as_a_mismatch() {
+    let program = |fact: &str, body: &str| {
+        over_families(&format!(
+            "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, m: Nat, P: (Nat) -> Prop, v: Vect(List/length(xs)), p: P(g(xs, v)), q: (P(m)) -> Nat, r: {fact}) -> Nat => match v | nil() => 0 | cons(k, _) => {body} end;"
+        ))
+    };
+    for fact in [
+        "Eq()(g(xs, v), m)",
+        "Eq()(m, g(xs, v))",
+        "Eq()(g(xs, v), g(xs, v))",
+    ] {
+        let refusal = error(&program(fact, "match r | refl() => 0 end"));
+        assert!(
+            refusal.contains("type mismatch") && !refusal.contains(DEFECT_LINE),
+            "`{fact}`: {refusal}"
+        );
+    }
+    assert_eq!(
+        typecheck(&program("Eq()(g(xs, v), m)", "q(Eq/subst(P, r, p))")),
+        Ok(())
+    );
+}
+
+/// A call matched around is its case too, so an equation of it with a variable would solve the variable by a value at another type where its index is a call, and is refused as a mismatch. Where the case is at the type the call is, a variable for the index or a family with none, the match stands.
+#[test]
+fn a_match_on_an_equation_of_the_call_matched_is_refused_only_where_its_case_is_at_another_type() {
+    let program = |binders: &str, on: &str, arms: [&str; 2]| {
+        over_families(&format!(
+            "def f(n: Nat, xs: List(Nat), {binders}) -> Nat => match {on} | {} => match e | refl() => 0 end | {} => match e | refl() => 0 end end;",
+            arms[0], arms[1]
+        ))
+    };
+    let vect = ["nil()", "cons(_, _)"];
+    let over_a_length = |equation: &str| {
+        format!(
+            "f: (ys: List(Nat)) -> Vect(List/length(ys)), h: (ys: List(Nat)) -> Vect(List/length(ys)), w: Vect(List/length(xs)), e: Eq()({equation})"
+        )
+    };
+    // The call may stand under a constructor of both sides, which the case takes apart.
+    for equation in [
+        "f(xs), w",
+        "w, f(xs)",
+        "Option/some(f(xs)), Option/some(w)",
+        "Option/some(w), Option/some(f(xs))",
+    ] {
+        let binders = over_a_length(equation);
+        assert!(
+            error(&program(&binders, "f(xs)", vect)).starts_with("type mismatch"),
+            "`{equation}`"
+        );
+    }
+    for (binders, on, arms) in [
+        (
+            "h: (n: Nat) -> Vect(n), w: Vect(n), e: Eq()(h(n), w)",
+            "h(n)",
+            vect,
+        ),
+        (
+            "h: (n: Nat) -> Vect(n), w: Vect(n), e: Eq()(Option/some(h(n)), Option/some(w))",
+            "h(n)",
+            vect,
+        ),
+        (
+            "h: (n: Nat) -> Vect(n), w: Vect(n), e: Eq()(w, h(n))",
+            "h(n)",
+            vect,
+        ),
+        (
+            "h: (Nat) -> List(Nat), l: List(Nat), e: Eq()(h(n), l)",
+            "h(n)",
+            ["[]", "[_, .._]"],
+        ),
+        (
+            "h: (Nat) -> Nat, k: Nat, e: Eq()(h(n), k)",
+            "h(n)",
+            ["0", "_ + 1"],
+        ),
+    ] {
+        assert_eq!(
+            typecheck(&program(binders, on, arms)),
+            Ok(()),
+            "`{binders}`"
+        );
+    }
+    // Two calls, of which one is matched: no variable is solved, and the order of the two sides decides nothing.
+    for equation in ["f(xs), h(xs)", "h(xs), f(xs)"] {
+        let binders = over_a_length(equation);
+        assert_eq!(
+            typecheck(&program(&binders, "f(xs)", vect)),
+            Ok(()),
+            "`{equation}`"
+        );
+    }
+}
+
+/// The prover reads no fact about the value matched in its arm, where the value is its case and the fact states nothing of that. So a claim that would be carried along it is told as a bound nothing discharged, whether it holds or not, and not as a proof that failed its check. `Eq/subst` carries the one that holds.
+#[test]
+fn a_claim_beside_a_fact_no_case_can_be_put_in_is_told_as_undischarged() {
+    let program = |claim: &str, body: &str| {
+        over_families(&format!(
+            "def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, P: (Nat) -> Prop, v: Vect(List/length(xs)), p: P(g(xs, v)), q: (P({claim})) -> Nat, r: Eq()(g(xs, v), 0)) -> Nat => match v | nil() => 0 | cons(k, _) => {body} end;"
+        ))
+    };
+    for claim in ["0", "1"] {
+        let refusal = error(&program(claim, "q(prove())"));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
+            "`{claim}`: {refusal}"
+        );
+    }
+    let carried = "q(Eq/subst(P, r, p))";
+    assert_eq!(typecheck(&program("0", carried)), Ok(()));
+    assert!(typecheck(&program("1", carried)).is_err());
+}
+
+/// What a value in scope says of its indices is no fact where it names the value matched around, whose case is at another type: a claim that rests on it is told as undischarged and not as a proof that failed its check, whatever other arm stands around. With no arm on that value it proves the claim.
+#[test]
+fn an_index_that_names_the_value_matched_proves_nothing_in_its_arm() {
+    let program = |guarded: bool, within: bool, claim: &str| {
+        let body = format!(
+            "match a | nil() => 0 | cons(i, _) => match b | nil() => 0 | cons(j, _) => let _: Eq()({claim}) = prove(); 1 end end"
+        );
+        let body = match within {
+            true => format!("match v | nil() => 0 | cons(_, _) => {body} end"),
+            false => body,
+        };
+        let body = match guarded {
+            true => format!("match n < 3 | false => 0 | true => {body} end"),
+            false => body,
+        };
+        over_families(&format!(
+            "def f(n: Nat, xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, v: Vect(List/length(xs)), a: Vect(g(xs, v)), b: Vect(g(xs, v))) -> Nat => {body};"
+        ))
+    };
+    for guarded in [true, false] {
+        assert_eq!(typecheck(&program(guarded, false, "i, j")), Ok(()));
+        for (within, claim) in [(true, "i, j"), (true, "i, j + 1"), (false, "i, j + 1")] {
+            let refusal = error(&program(guarded, within, claim));
+            assert!(
+                refusal.contains("undischarged bound") && !refusal.contains(DEFECT_LINE),
+                "guarded: {guarded}, within: {within}, `{claim}`: {refusal}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_statement_that_reads_an_index_is_used_in_an_arm_on_its_value() {
+    let program = |entry: &str, body: &str| {
+        over_families(&format!(
+            "def f(xs: List(Nat), v: Vect(List/length(xs)), r: (match v | nil() => Eq()(0, 0) | cons(k, _) => Eq()(List/get(xs, {entry}), 0) end)) -> Nat => match v | nil() => 0 | cons(k, _) => {body} end;"
+        ))
+    };
+    for body in ["let t = r; 0", "match r | refl() => 0 end"] {
+        assert_eq!(typecheck(&program("k", body)), Ok(()), "`{body}`");
+        assert!(error(&program("k + 1", body)).contains("undischarged bound"));
+    }
 }

@@ -2367,6 +2367,7 @@ impl<'m> Compiler<'m> {
             context.awaiting(|context| {
                 let mut split = NominalSplit::resolve(context, scrutinee, &goal, &mode, vacuous)?;
                 context.opens(split.family_name(), OpenedBy::Matching, term.extent());
+                split = split.on_its_typed_side(context, &goal, &mode, vacuous)?;
                 if moves {
                     split = split
                         .written_as_a_function(context)?

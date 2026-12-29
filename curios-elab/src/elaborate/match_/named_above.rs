@@ -49,8 +49,10 @@ impl Scrutinee {
                 value,
             });
         }
+        let kept = context.fresh(None);
+        self.kept = Some(Term::free_var(&kept));
         above.read.push(SecondName {
-            binder: context.fresh(None),
+            binder: kept,
             type_: self.written.clone(),
             value: self.stands.clone(),
         });

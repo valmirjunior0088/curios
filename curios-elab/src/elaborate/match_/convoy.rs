@@ -103,7 +103,8 @@ impl Convoy {
         let side = Parameter {
             binder: context.fresh(None),
             type_: domain,
-            argument: right.clone(),
+            // As it is written: by value a side may hold a case where the value matched is asked for at the type it was declared at, which is no term.
+            argument: written_right.clone(),
         };
         let equation = Parameter {
             binder: context.fresh(None),
@@ -111,7 +112,7 @@ impl Convoy {
                 split.name,
                 split.universes.clone(),
                 split.params.clone(),
-                vec![left.clone(), Term::free_var(&side.binder)],
+                vec![written_left.clone(), Term::free_var(&side.binder)],
             ),
             argument: split.stands.clone(),
         };
