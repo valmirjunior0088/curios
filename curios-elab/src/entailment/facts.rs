@@ -22,7 +22,7 @@
 //!
 //! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads, or, where no statement read so is the bound and the search finds no proof, holds as its reduct, and then what a guard in its false arm negates as well ([`conjuncts`], [`stated_by_a_guard`], [`StatedBy`]), which the fact that states a bound outright puts to it by conversion.
 //!
-//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the table of atoms reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Atoms::read`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
+//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]), and so is a guard for the conjunction it may be, a comparison being read off its reduct — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the table of atoms reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Atoms::read`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced, and so is a negated comparison the scope decides, whose reduct says at once what it comes to.
 //!
 //! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which is how Core spells a strict order at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
@@ -49,7 +49,7 @@ use {
         Telescope, Term, Traverse, TupleType, Universes, Visit, WitnessKey, instantiate_universes,
         project_literal,
     },
-    curios_surface::{BoundLaws, Embed, Lowered, SyntaxName, embed},
+    curios_surface::{BoundLaws, Embed, Lowered, SyntaxName, embed, is_literal_one},
     curios_tracing::{profile, sample},
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -1058,7 +1058,7 @@ impl<'a> Reader<'a> {
     ) -> Result<(), Error> {
         recurse(|| {
             match opened(context, decision)? {
-                Some(Opened::Comparison(comparison)) => {
+                Some(Opened::Comparison(comparison)) if !is_settled(context, &comparison)? => {
                     return self.comparison(context, &comparison, stated, proof, origin);
                 }
                 Some(Opened::Conjunction(halves)) => {
@@ -1066,7 +1066,7 @@ impl<'a> Reader<'a> {
                     let states = [&first_stated, stated];
                     return self.conjunction(context, halves, states, proof, origin);
                 }
-                None => {}
+                Some(Opened::Comparison(_)) | None => {}
             }
             let reduced = read_as(context, decision, true)?;
             if let Some(negated) = negation_of(&reduced) {
@@ -2326,16 +2326,24 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// What the facts from the place `facts` on, and the comparisons kept from the place `kept` on, are over.
-    fn operands(&self, facts: usize, kept: usize) -> Vec<Term> {
+    /// What the facts from the place `facts` on, and the comparisons kept from the place `kept` on, are over: a kept one over each side as stated and as it reduces, having no atoms until it is read.
+    fn operands(
+        &self,
+        context: &mut Context,
+        facts: usize,
+        kept: usize,
+    ) -> Result<Vec<Term>, Error> {
         let mut operands = self.read.facts[facts..]
             .iter()
             .flat_map(|fact| self.over(fact))
             .collect::<Vec<_>>();
         for kept in &self.read.kept[kept..] {
-            operands.extend([kept.left.clone(), kept.right.clone()]);
+            for side in [&kept.left, &kept.right] {
+                operands.extend([side.clone(), solved(context, side)?]);
+            }
         }
-        operands
+
+        Ok(operands)
     }
 
     /// What `fact` is over: each side as stated, and each atom its sides were read as.
@@ -2466,7 +2474,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// Admit what `proof`, that `low <= high` fails, shows of the order: `high < low` ([`of_failed`]), told in a report as Core spells a strict order, which takes off the constant the two sides share. Nothing where the law is not in scope, as of an equation ([`Reader::equation`]): an item compiled before the vocabulary writes no proof of a bound.
+    /// Admit what `proof`, that `low <= high` fails, shows of the order: `high < low` ([`of_failed`]), told in a report as Core spells a strict order, which takes off the constant the two sides share, and as `high <= x` where `low` is the `x + 1` a strict order is written by ([`one_above`]): `n < size` fails as `size <= n`. Nothing where the law is not in scope, as of an equation ([`Reader::equation`]): an item compiled before the vocabulary writes no proof of a bound.
     fn failed(
         &mut self,
         context: &mut Context,
@@ -2482,10 +2490,13 @@ impl<'a> Reader<'a> {
         let told = self.read.facts.len();
         let bound = comparison_of(carrier, Comparison::Less, high, low);
         self.admit(context, bound, proof, origin)?;
-        let stated = Term::intrinsic(match carrier {
-            Integral::Natural => Intrinsic::nat_lt(high.clone(), low.clone()),
-            Integral::Integer => Intrinsic::int_lt(high.clone(), low.clone()),
-        });
+        let stated = match one_above(context, low)? {
+            Some(below) => comparison_of(carrier, Comparison::AtMost, high, &below),
+            None => Term::intrinsic(match carrier {
+                Integral::Natural => Intrinsic::nat_lt(high.clone(), low.clone()),
+                Integral::Integer => Intrinsic::int_lt(high.clone(), low.clone()),
+            }),
+        };
         for fact in &mut self.read.facts[told..] {
             fact.stated = stated.clone();
         }
@@ -3188,7 +3199,7 @@ pub fn read_laws(
                 fact.stated = equation.clone();
             }
         }
-        over = reader.operands(0, 0);
+        over = reader.operands(context, 0, 0)?;
 
         Ok(())
     })?;
@@ -3285,7 +3296,7 @@ pub fn fields_beneath(
         .flat_map(Split::facts)
         .flat_map(|fact| reader.over(fact))
         .collect::<Vec<_>>();
-    operands.extend(reader.operands(0, 0));
+    operands.extend(reader.operands(context, 0, 0)?);
     if let Some(target) = target {
         operands.extend([target.left.clone(), target.right.clone()]);
         operands.extend(reader.atoms_of(&target.form));
@@ -3299,7 +3310,7 @@ pub fn fields_beneath(
         for value in &values {
             reader.read_fields(context, value)?;
         }
-        operands = reader.operands(read, kept);
+        operands = reader.operands(context, read, kept)?;
         gained |= !operands.is_empty();
     }
     sample!("entailment::fields_beneath", looked);
@@ -3835,20 +3846,40 @@ fn standing(
 }
 
 /// `stated` opened a layer at a time by its heads alone, as a guard's resolved spelling is, until it is a comparison or a conjunction: `None` where it becomes none of them. What is answered is spelled as the statement spells it, as an arm's key spells a guard: a conjunction's first operand is reduced only to be asked whether the scope decides it.
+///
+/// What a negation negates is opened by its own heads: `a != b` is `Bool/not(a == b)`, whose `a == b` is a call of its concept's method. A negation of anything but a comparison is none of them.
 fn reached(context: &mut Context, stated: &Term) -> Result<Option<Opened>, Error> {
-    let read = open_until(context, stated, |term| match conjoins(term) {
-        Some(halves) => Some(Opened::Conjunction(Halves::unasked(halves))),
-        None => sides(term).map(|_| Opened::Comparison(term.clone())),
+    let head = open_until(context, stated, |term| {
+        let read =
+            conjoins(term).is_some() || negation_of(term).is_some() || compared(term).is_some();
+
+        read.then(|| term.clone())
     })?;
-    match read {
+    let Some(head) = head else {
+        return Ok(None);
+    };
+    if let Some(halves) = conjoins(&head) {
+        let halves = Halves::unasked(halves);
         // The scope decides a match it holds a fact of, and the arm it takes is what is stated.
-        Some(Opened::Conjunction(halves)) => match decided(context, &halves.first)? {
+        return match decided(context, &halves.first)? {
             Some(true) => recurse(|| reached(context, &halves.second)),
             Some(false) => Ok(None),
             None => Ok(Some(Opened::Conjunction(halves))),
-        },
-        read => Ok(read),
+        };
     }
+    let comparison = match negation_of(&head) {
+        Some(negated) => open_until(context, negated, |term| {
+            compared(term).map(|_| Term::negated(term.clone()))
+        })?,
+        None => Some(head),
+    };
+
+    Ok(comparison.map(Opened::Comparison))
+}
+
+/// Whether `comparison` is `Bool/not` of one the scope decides: it then refutes the scope, or says nothing of it, as its reduct reads. Read off its sides, that would wait for a law of their order, and a disequality for the last reading ([`Reader::distinct`]).
+fn is_settled(context: &mut Context, comparison: &Term) -> Result<bool, Error> {
+    Ok(negation_of(comparison).is_some() && decided(context, comparison)?.is_some())
 }
 
 /// A guard as it reads in one view of the arms around it where it came out as one case, its own equation withheld ([`Context::settling`]): what its heads open it to ([`reached`]), and its reduct as the reader reads one ([`read_as`]).
@@ -4799,6 +4830,27 @@ pub fn open_step(context: &mut Context, term: &Term) -> Result<Option<Term>, Err
         }
         _ => open_layer(context, term),
     }
+}
+
+/// What `term` is one more than, where a sum with the literal `1` writes it, as `a < b` is `a + 1 <= b`: the sum itself, or the call of its concept's method it is written as. Any other call is a term of its own, whatever it comes to.
+fn one_above(context: &mut Context, term: &Term) -> Result<Option<Term>, Error> {
+    let summed = |term: &Term| match &**term {
+        Subterm::Intrinsic(Intrinsic::NatAdd(below, step) | Intrinsic::IntAdd(below, step)) => {
+            Some(is_literal_one(step).then(|| below.clone()))
+        }
+        _ => None,
+    };
+    let by_a_method = matches!(
+        &**term,
+        Subterm::Apply(Apply { head, .. })
+            if matches!(&**head, Subterm::Proj(Proj { field: Field::Struct(..), .. }))
+    );
+    let sum = match by_a_method {
+        true => open_until(context, term, summed)?,
+        false => summed(term),
+    };
+
+    Ok(sum.flatten())
 }
 
 /// What `found` answers of `term` or of the first it is opened to a step at a time ([`open_step`]) that it answers of, or `None` where opening stops first. Bounded as the resolved spelling is.

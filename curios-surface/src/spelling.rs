@@ -1884,7 +1884,7 @@ fn successor_of<T: IntrinsicOperand>(left: &T) -> Option<T> {
     }
 }
 
-/// Whether `term` is the literal `1` of `Nat` or of `Int`, the step of a successor written as a sum ([`successor_of`]).
+/// Whether `term` is the literal `1` of `Nat` or of `Int`, the step of a successor written as a sum.
 pub fn is_literal_one<T: IntrinsicOperand>(term: &T) -> bool {
     match term.as_intrinsic() {
         Some(Intrinsic::Nat(Nat::Succ(floor, tail))) => {

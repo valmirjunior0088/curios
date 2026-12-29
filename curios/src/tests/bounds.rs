@@ -2368,6 +2368,98 @@ fn a_negations_false_arm_states_what_it_negates() {
     }
 }
 
+/// A hypothesis that two numbers differ is told over the operands its author wrote, as one that orders them is, and so is the negation of either.
+#[test]
+fn a_hypothesis_that_two_numbers_differ_is_told_as_it_was_written() {
+    for (held, told) in [
+        ("padded(n) != size", "padded(n) != size"),
+        ("size < padded(n)", "size < padded(n)"),
+        ("Bool/not(padded(n) == size)", "padded(n) != size"),
+        ("Bool/not(padded(n) < size)", "size <= padded(n)"),
+        ("Bool/not(padded(n) <= size)", "size < padded(n)"),
+        ("Bool/not(n < size)", "size <= n"),
+        ("Bool/not(i < Int/of_nat(size))", "Int/of_nat(size) <= i"),
+        ("scaled(f, i, d) != size", "scaled(f, i, d) != size"),
+        ("size < scaled(f, i, d)", "size < scaled(f, i, d)"),
+    ] {
+        let refused = typecheck(&fill!(
+            "${HEADER}
+def padded(n: Nat) -> Nat => n + 2;
+def scaled(f: (Int) -> Nat, i: Int, d: Nat) -> Nat => f(i * Int/of_nat(d));
+def row(f: (Int) -> Nat, i: Int, d: Nat, n: Nat, size: Nat, held: Holds(${held})) -> Holds(padded(n) + scaled(f, i, d) < size) => prove();
+Io/pure(())",
+            HEADER,
+            held
+        ))
+        .expect_err("nothing bounds the sum");
+        assert!(
+            refused.contains(&format!("a hypothesis, `held`: `{told}`")),
+            "{held}: {refused}"
+        );
+    }
+}
+
+/// What a statement that two numbers differ is over is read as it computes, though it is told as written: the call and what it comes to are one number, and `p.a`, which `first(p)` computes to a read of, states its own bound.
+#[test]
+fn a_disequality_over_a_call_is_read_as_what_the_call_comes_to() {
+    let program = |signature: &str| {
+        fill!(
+            "${HEADER}
+struct Small: Type { n: Nat, @ok: Holds(n < 1) }
+struct Pair: Type { a: Small, b: Small }
+def first(p: Pair) -> Nat => p.a.n;
+def scaled(f: (Int) -> Nat, i: Int, d: Nat) -> Nat => f(i * Int/of_nat(d));
+def row(${signature}) => prove();
+Io/pure(())",
+            HEADER,
+            signature
+        )
+    };
+    let numbers = "f: (Int) -> Nat, i: Int, d: Nat, w: Nat";
+    let most = "most: Holds(f(i * Int/of_nat(d)) <= w)";
+
+    for signature in [
+        "p: Pair, x: Nat, held: Holds(first(p) != x)) -> Holds(0 < x".to_owned(),
+        "p: Pair, x: Nat, held: Holds(p.a.n != x)) -> Holds(0 < x".to_owned(),
+        "p: Pair) -> Holds(first(p) != 1".to_owned(),
+        format!(
+            "{numbers}, {most}, held: Holds(scaled(f, i, d) != w)) -> Holds(f(i * Int/of_nat(d)) < w"
+        ),
+        format!("{numbers}, held: Holds(scaled(f, i, d) < w)) -> Holds(f(i * Int/of_nat(d)) < w"),
+    ] {
+        assert_eq!(typecheck(&program(&signature)), Ok(()), "{signature}");
+    }
+    for signature in [
+        "p: Pair, x: Nat, held: Holds(first(p) != x)) -> Holds(1 < x".to_owned(),
+        format!("{numbers}, held: Holds(scaled(f, i, d) != w)) -> Holds(f(i * Int/of_nat(d)) < w"),
+    ] {
+        let refused = typecheck(&program(&signature)).expect_err("a fact it needs is left out");
+        assert!(
+            refused.contains("undischarged bound"),
+            "{signature}: {refused}"
+        );
+    }
+}
+
+/// A disequality the arm around it refutes proves anything there, whatever number of others stands before it: it is settled as it is read, and no split waits on theirs.
+#[test]
+fn a_disequality_an_arm_refutes_waits_for_no_other() {
+    const NUMBERS: usize = 14;
+
+    let numbers = (0..NUMBERS).map(|at| format!("x{at}: Nat, "));
+    let apart = (0..NUMBERS).flat_map(|at| {
+        (at + 1..NUMBERS).map(move |other| format!("d{at}x{other}: Holds(x{at} != x{other}), "))
+    });
+    let held = numbers.chain(apart).collect::<String>();
+
+    assert_eq!(
+        typecheck(&format!(
+            "{HEADER}\ndef row({held}last: Nat) -> Nat => match x12 == x13 | true => match prove(@False) end | false => last end;\nIo/pure(())"
+        )),
+        Ok(())
+    );
+}
+
 /// A guard past the first reading that states a bound outright proves it as one within it does: beside a hypothesis too long to compute, which the bound does not need, and of an equation at `Bool`, whose own decision nothing proves. The controls' guard ends within the first reading.
 #[test]
 fn a_guard_past_the_first_reading_still_states_its_bound() {
