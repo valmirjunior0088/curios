@@ -1538,6 +1538,7 @@ impl Displayed<'_> {
             Error::NoValue {
                 member,
                 answer,
+                tying,
                 chosen,
                 undescended,
             } => {
@@ -1547,14 +1548,31 @@ impl Displayed<'_> {
                     "{} is not shown to end",
                     member.spelled(spelling)
                 ));
-                f.stating(format_args!(
-                    "no value was found of the type it answers: {answer}"
-                ));
+                let tying = tying
+                    .as_ref()
+                    .map(|value| Code(value.spelled(spelling)).to_string());
+                match &tying {
+                    Some(value) => {
+                        f.stating(format_args!(
+                            "{value} is a value of the type it answers, {answer}, but makes two of its `Sort`s one"
+                        ));
+                    }
+                    None => f.stating(format_args!(
+                        "no value was found of the type it answers: {answer}"
+                    )),
+                }
                 if let Some(undescended) = undescended {
                     undescended_stated(f, undescended);
                 }
                 f.stating("a recursion not shown to end must answer a type that has a value");
-                f.stating("an arm that answers one, resting on no guard, would show it");
+                match &tying {
+                    Some(value) => f.stating(format_args!(
+                        "an arm that answers {value} would show it, and make them one"
+                    )),
+                    None => {
+                        f.stating("an arm that answers one, resting on no guard, would show it")
+                    }
+                }
                 if *chosen {
                     f.stating("so would a parameter of that type");
                 }

@@ -4,13 +4,13 @@
 //!
 //! **An arm is read before anything is searched for** ([`ValueFrom`]), but for a literal of the type and the carrier of an effect, which cost nothing: what an arm answers is written, and typed already where it stands, where a search may spend the budget on a value nobody wrote. Which is found is no part of what a loop is, since nothing runs a value and no reduction opens a loop.
 //!
-//! **It runs before the declaration's levels close, while the members are locals**, so a value that fits only where one level is no higher than another states that of the declaration, as an arm of the member answering it does. What the type's formers build is tried before what the scope gives, so a level is tied to a parameter's only where nothing else is a value.
+//! **It runs before the declaration's levels close, while the members are locals**, so a value that fits only where one level is no higher than another states that of the declaration, as an arm of the member answering it does. One that no levels are found for is none, and so is one that touches a `Sort` the declaration leaves to its caller ([`SortsMay`]). What the type's formers build is tried before what the scope gives, so a level is tied to a parameter's only where nothing else is a value.
 
 use {
     crate::{
         Context, Entailed, Error, Expectation, Mode, Outcome, Sought, Spines, Trivial,
-        convert_outcome, elaborate, entail, hold_spines, is_prop, reduce_with, subsume_outcome,
-        trivially_inhabited, zonk_solved_term_metas,
+        UniverseStateToken, WrittenSorts, convert_outcome, elaborate, entail, hold_spines, is_prop,
+        reduce_with, subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
     },
     curios_analysis::stopped_at,
     curios_common::{Plicity, recurse},
@@ -30,6 +30,23 @@ use {
 
 /// How often one search chooses an entry again. A proof that rests on several entries is asked at every choice of them together, `n^k` for `k` entries of `n` values each, so a type that has no value would otherwise spend the declaration's budget before it was refused.
 const CHOSEN_AGAIN: usize = 1024;
+
+/// How a member is asked for a value.
+#[derive(Debug, Clone, Copy)]
+pub struct ValueAsked {
+    pub from: ValueFrom,
+    pub sorts: SortsMay,
+}
+
+/// What a value may make of the sorts the declaration leaves to a caller, as its signatures and its bodies have them by the time one is looked for.
+///
+/// **One the declaration rests on leaves them as they are.** An author's own term may hold two of them one, an arm among the rest, and has by then. A value made here is one nobody wrote: a pair it held one would refuse a caller for what no text of the declaration says, and which pair that is would go by the order of the parameters. The other two are asked for the refusal's sake alone, to say what stands in the way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortsMay {
+    Stand,
+    BeOne,
+    BeDecided,
+}
 
 /// Where a member's value is looked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -52,17 +69,18 @@ pub enum Sighted {
     Nothing,
 }
 
-/// The inhabitant of a member at `type_` of body `body`, looked for in `from`. It names none of `barred`, the member's own local and those of the members with no value it may rest on.
+/// The inhabitant of a member at `type_` of body `body`, as `asking` has it looked for. It names none of `barred`, the member's own local and those of the members with no value it may rest on.
 pub fn inhabitant(
     context: &mut Context,
-    from: ValueFrom,
+    asking: ValueAsked,
     barred: &[Free],
     type_: &Term,
     body: &Term,
 ) -> Result<Sighted, Error> {
     profile!("inhabitant");
     let mut search = Search {
-        from,
+        asking,
+        written: context.universes().written_sorts(),
         barred,
         opened: Vec::new(),
         defined: Vec::new(),
@@ -77,7 +95,7 @@ pub fn inhabitant(
     };
     // The carriers the search assumes are the literal's own to bind, so none is in scope past it.
     let found = context.with_frame(|context| {
-        let value = match from {
+        let value = match asking.from {
             ValueFrom::AtHand | ValueFrom::Search => search.sought(context, type_)?,
             ValueFrom::Arms | ValueFrom::ArmsFilled => search.answered(context, type_, body)?,
         };
@@ -110,7 +128,9 @@ pub fn kept_where_found<T>(
 }
 
 struct Search<'b> {
-    from: ValueFrom,
+    asking: ValueAsked,
+    /// What the declaration made of the sorts it writes before a value was looked for ([`Search::keeps_the_signature`]).
+    written: WrittenSorts,
     /// The members no value names.
     barred: &'b [Free],
     /// The parameters of the functions being built, outermost first, each at its type: what the scope gives.
@@ -159,6 +179,22 @@ impl Search<'_> {
             .any(|name| term.mentions_free(name))
     }
 
+    /// Whether the declaration, with what the value being tried solved of it since `stood`, keeps of its signatures what this asking holds a value to: the sorts they leave to a caller ([`SortsMay`]), and levels some assignment meets, since a definition no levels are found for is refused, so that a value that would have it so is none and the next is tried. A level is nothing a signature promises: nobody writes one, and it is worked out from the whole of a definition.
+    fn keeps_the_signature(&self, context: &Context, stood: &UniverseStateToken) -> bool {
+        let universes = context.universes();
+        if universes.state_token().requires_the_same_as(stood) {
+            return true;
+        }
+        let sorts = universes.written_sorts();
+        let kept = match self.asking.sorts {
+            SortsMay::Stand => sorts == self.written,
+            SortsMay::BeOne => sorts.decided == self.written.decided,
+            SortsMay::BeDecided => true,
+        };
+
+        kept && universes.consistent()
+    }
+
     /// `value` with a `let` ahead of it for each of what the blocks bound since `around` that it names, or that one it names does.
     fn stating(&self, around: usize, value: Term) -> Term {
         let mut named = Vec::<&(Free, Term, Term)>::new();
@@ -176,7 +212,7 @@ impl Search<'_> {
         Term::let_block(named.into_iter().rev().cloned().collect(), value)
     }
 
-    /// The function literal of `value`, a term at `type_`, over each of the carriers it rests on, one the type of another names among them, elaborated as written code is and what that solves kept: `None`, and all of it undone, where `value` is none of `type_` or a hole of it stands open. The carriers stand in the order each was met, so a type names those before it alone.
+    /// The function literal of `value`, a term at `type_`, over each of the carriers it rests on, one the type of another names among them, elaborated as written code is and what that solves kept: `None`, and all of it undone, where `value` is none of `type_`, where a hole of it stands open or where the declaration would no longer keep what its signatures promise. The carriers stand in the order each was met, so a type names those before it alone.
     fn literal(
         &mut self,
         context: &mut Context,
@@ -199,13 +235,15 @@ impl Search<'_> {
         let type_ = Term::func_type_marked(bound, type_.clone());
 
         kept_where_found(context, |context| {
+            let stood = context.universes().state_token();
             let elaborated = context.with_oracle(|context| {
                 elaborate(context, &candidate, Mode::Check(Expectation::own(type_)))
             });
             match elaborated {
                 Ok((value, _)) => {
                     let value = zonk_solved_term_metas(context, &value);
-                    Ok((!value.has_metavar()).then_some(value))
+                    let kept = !value.has_metavar() && self.keeps_the_signature(context, &stood);
+                    Ok(kept.then_some(value))
                 }
                 Err(refusal) if refusal.is_exhausted() => Err(refusal),
                 Err(_) => Ok(None),
@@ -389,7 +427,7 @@ impl Search<'_> {
             } => vec![false_case.clone(), true_case.clone()],
             Cases::Switch { keys, default } => keys.bodies().chain([default]).cloned().collect(),
             Cases::Induct { cases, default, .. } => {
-                let family = match self.from {
+                let family = match self.asking.from {
                     ValueFrom::ArmsFilled => taken_apart(context, head)?,
                     ValueFrom::AtHand | ValueFrom::Arms | ValueFrom::Search => None,
                 };
@@ -447,7 +485,7 @@ impl Search<'_> {
 
     /// What stands for an arm's binder at `domain`, so that what the arm answers names nothing the arm binds: a value of its type where one is put for it ([`ValueFrom::ArmsFilled`]), and a name no answer may hold where none is, where it has none, or where its type is not known.
     fn standing(&mut self, context: &mut Context, domain: Option<&Term>) -> Result<Term, Error> {
-        if self.from == ValueFrom::ArmsFilled
+        if self.asking.from == ValueFrom::ArmsFilled
             && let Some(domain) = domain
             && !self.is_barred(domain)
             && let Some(value) = self.value(context, domain)?
@@ -468,7 +506,7 @@ impl Search<'_> {
                     search.sought(context, answer)
                 })
             }
-            _ if self.from != ValueFrom::AtHand => self.value(context, type_),
+            _ if self.asking.from != ValueFrom::AtHand => self.value(context, type_),
             Subterm::Intrinsic(_) => self.made(context, type_),
             _ => Ok(None),
         }
@@ -753,6 +791,8 @@ impl Search<'_> {
     /// What `build` builds where `compare` holds, which solves what of it the comparison settles. One that waits on a part not built yet, an index that applies one, is asked again at what was built, and what does not hold then is no value.
     ///
     /// **What a comparison waits over is guessed, as a completing term guesses.** `?a + ?b` against `x + y` holds at more values than one, so the comparison answers none; an argument written `_` is read off the pair of operands it stands in, and so is one here ([`hold_spines`]).
+    ///
+    /// Nothing is built where what the comparison settles takes from what the signatures promise ([`Search::keeps_the_signature`]).
     fn fitting<T>(
         &mut self,
         context: &mut Context,
@@ -760,6 +800,7 @@ impl Search<'_> {
         build: impl FnOnce(&mut Self, &mut Context) -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
         kept_where_found(context, |context| {
+            let stood = context.universes().state_token();
             let before = compare(context)?;
             match &before {
                 Outcome::Converts => {}
@@ -772,11 +813,15 @@ impl Search<'_> {
                 }
                 Outcome::Mismatch(_) => return Ok(None),
             }
+            if !self.keeps_the_signature(context, &stood) {
+                return Ok(None);
+            }
             let Some(built) = build(self, context)? else {
                 return Ok(None);
             };
             let holds = matches!(before, Outcome::Converts)
-                || matches!(compare(context)?, Outcome::Converts);
+                || matches!(compare(context)?, Outcome::Converts)
+                    && self.keeps_the_signature(context, &stood);
 
             Ok(holds.then_some(built))
         })

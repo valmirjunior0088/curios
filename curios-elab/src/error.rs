@@ -1354,6 +1354,7 @@ macro_rules! parts {
             Self::NoValue {
                 member,
                 answer,
+                tying,
                 chosen: _,
                 undescended: _,
             } => {
@@ -1361,6 +1362,9 @@ macro_rules! parts {
                     $visit(Part::Term(type_));
                 }
                 $visit(Part::Term(answer));
+                if let Some(tying) = tying {
+                    $visit(Part::Term(tying));
+                }
             }
             Self::BinderOutOfScope {
                 watched,
@@ -1993,6 +1997,8 @@ pub enum Error {
         answer: Box<Reported>,
         /// Whether what it answers names one of the parameters: a type that names none holds nothing a caller chooses, and may be one no caller could hand, so a parameter at it is no advice.
         chosen: bool,
+        /// A value of it that would hold two of the sorts the declaration leaves to a caller one, where none leaves them as they are.
+        tying: Option<Box<Reported>>,
         /// Why the recursion is not shown to end, where the check found why.
         undescended: Option<Box<Undescended>>,
     },

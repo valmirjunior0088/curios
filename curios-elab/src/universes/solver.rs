@@ -8,8 +8,8 @@ mod constraints;
 use constraints::*;
 
 mod qualities;
-pub use qualities::QualityMark;
 use qualities::*;
+pub use qualities::{QualityMark, WrittenSorts};
 
 #[cfg(test)]
 mod test_support;

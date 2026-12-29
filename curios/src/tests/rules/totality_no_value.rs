@@ -781,6 +781,171 @@ fn a_member_takes_no_value_from_one_whose_signature_names_it() {
     .for_no_value("/at");
 }
 
+/// A value that leaves the sorts of a loop to its caller is taken ahead of one that does not: `g(A)` fits `Held(A)` where `A` is a `Type`, or holds its sort and `g`'s one, so `h` is what `spin` is given under either order of its parameters, and it is used at a proposition beside a `g` over types.
+#[test]
+fn a_value_leaves_the_sorts_to_the_caller_where_one_does() {
+    for sort in ["Type", "Sort"] {
+        for (parameters, handed) in [
+            (
+                fill!("h: Held(A), g: (X: ${sort}) -> Held(X), ", sort),
+                "h, g, ",
+            ),
+            (
+                fill!("g: (X: ${sort}) -> Held(X), h: Held(A), ", sort),
+                "g, h, ",
+            ),
+        ] {
+            control(
+                &fill!(
+                    r#"
+                    use /std/{Nat}
+
+                    induct Held(A: Sort): pub Type | held(a: A) end
+                    induct Yes: pub Prop | yes() end
+                    pub def spin(@A: Sort, ${parameters}n: Nat) -> Held(A) => spin(@A, ${handed}n + 1);
+                    pub def used(h: Held(Yes), g: (X: Type) -> Held(X)) -> Held(Yes) => spin(@Yes, ${handed}0);
+
+                    /std/print("held")
+                    "#,
+                    parameters,
+                    handed
+                ),
+                b"held",
+            );
+        }
+    }
+}
+
+/// A value nobody wrote holds no two sorts of a loop one. `g(A)` and `h(A)` are each a `Held(A)` that would hold the sort of `A` and a function's one, and which was taken would go by the order of the parameters: the call of `used` would be refused under one order and accepted under the other. The refusal names one, and an arm that answers `g(A)` is a term of the author's that ties the two, whatever stands beside it, as `once` does.
+#[test]
+fn a_value_that_would_tie_two_sorts_is_written_and_not_found() {
+    for (parameters, handed, given) in [
+        (
+            "g: (X: Sort) -> Held(X), h: (X: Sort) -> Held(X), ",
+            "g, h, ",
+            "p, t, ",
+        ),
+        (
+            "h: (X: Sort) -> Held(X), g: (X: Sort) -> Held(X), ",
+            "h, g, ",
+            "t, p, ",
+        ),
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+
+                induct Held(A: Sort): pub Type | held(a: A) end
+                induct Yes: pub Prop | yes() end
+                pub def once(@A: Sort, g: (X: Sort) -> Held(X)) -> Held(A) => g(A);
+                pub def spin(@A: Sort, ${parameters}n: Nat) -> Held(A) =>
+                    match n == 7 | true => g(A) | false => spin(@A, ${handed}n + 1) end;
+                pub def used(p: (X: Prop) -> Held(X), t: (X: Type) -> Held(X)) -> Held(Yes) => spin(@Yes, ${given}0);
+
+                /std/print("held")
+                "#,
+                parameters,
+                handed,
+                given
+            ),
+            b"held",
+        )
+        .refused(&[("true => g(A)", &fill!("true => spin(@A, ${handed}n)", handed))])
+        .for_no_value("/spin");
+    }
+}
+
+/// What stands in the way of a value is told: one that would hold two sorts one is named with the arm that would answer it, and one that would decide a sort is refused as any definition that decides one is.
+#[test]
+fn a_loop_without_a_value_for_its_sorts_is_told_what_one_would_do() {
+    let spin = |handed: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat}
+
+            induct Held(A: Sort): pub Type | held(a: A) end
+            pub def spin(@A: Sort, g: (X: ${handed}) -> Held(X), n: Nat) -> Held(A) => spin(@A, g, n + 1);
+
+            /std/print("held")
+            "#,
+            handed
+        ))
+    };
+    let tying = spin("Sort");
+    assert!(
+        tying.starts_with("no value\n")
+            && tying.contains(
+                "`g(A)` is a value of the type it answers, `Held(A)`, but makes two of its `Sort`s one"
+            )
+            && tying.contains("an arm that answers `g(A)` would show it, and make them one"),
+        "{tying}"
+    );
+
+    let deciding = spin("Type");
+    assert!(
+        deciding.starts_with("sort decided\n")
+            && deciding.contains("this `Sort` can only be `Type`"),
+        "{deciding}"
+    );
+}
+
+/// The looking that words a refusal decides nothing, so where it spends the budget the loop is refused for what it lacks, and the report says that it was cut short: `g(A)` would hold two sorts one, and the proof beside it is past what is left.
+#[test]
+fn a_refusal_whose_wording_spends_the_budget_says_so() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        def down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => down(k) end;
+        induct Held(A: Sort): pub Type | held(a: A) end
+        struct Ripe: Type { n: Nat, @ok: Holds(down(4000 - n) == 0) }
+        pub def spin(@A: Sort, g: (X: Sort) -> Held(X), n: Nat) -> {Held(A), Ripe} => spin(@A, g, n + 1);
+
+        /std/print("ripe")
+        "#;
+    let told = error(source);
+    assert!(
+        told.starts_with("no value\n") && told.contains("makes two of its `Sort`s one"),
+        "{told}"
+    );
+
+    let report = typecheck_within(20_000, source).expect_err("no value is found");
+    assert!(
+        report.starts_with("no value\n")
+            && report.contains("this report ran out of its budget, and may leave something out"),
+        "{report}"
+    );
+}
+
+/// A value whose levels no assignment meets is none, and the next is tried: `h(ty(g))` fits `K(ty(g))` where `ty(h)` stands beside it only at a level below its own, and `b` fits it as it is, under either order of the two. Handed no `b` the loop has no value, and is told so, not that a type is held in itself.
+#[test]
+fn a_value_no_levels_are_found_for_is_none() {
+    for (parameters, handed) in [
+        ("b: K(ty(g)), h: (Y: Type) -> K(Y), ", "b, h, "),
+        ("h: (Y: Type) -> K(Y), b: K(ty(g)), ", "h, b, "),
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+
+                def ty(@Z: Type, _z: Z) -> Type => Z;
+                pub def spin(@F: (Type) -> Type, @K: (Type) -> Type, g: (X: Type) -> F(X), ${parameters}n: Nat) -> {F(ty(h)), K(ty(g))} =>
+                    spin(@F, @K, g, ${handed}n + 1);
+
+                /std/print("fits")
+                "#,
+                parameters,
+                handed
+            ),
+            b"fits",
+        )
+        .refused(&[("b: K(ty(g)), ", ""), ("b, ", "")])
+        .for_no_value("/spin");
+    }
+}
+
 /// An arm is read before anything is searched for, so no budget goes on a value nobody wrote: `0` is the first number a search builds a `Ripe` of, and the proof it asks counts down from a hundred million. The arm's own is at `0` already.
 #[test]
 fn an_arm_is_read_before_a_value_is_searched_for() {

@@ -293,7 +293,7 @@ impl<'s> Context<'s> {
     }
 
     /// Close the `Sort`s the declaration wrote as its parameters ([`UniverseSolver::generalize_qualities`]), answering how many it leaves to its caller. Refused where the declaration decided one, at the term that decided it where one was recorded and at the written `Sort` otherwise; where it leaves more than a declaration may; and where it formed a record type over two of them.
-    fn generalize_written_sorts(&mut self) -> Result<usize, Error> {
+    pub(crate) fn generalize_written_sorts(&mut self) -> Result<usize, Error> {
         let count = self
             .closing_universes(UniverseSolver::generalize_qualities)
             .map_err(|decided| {

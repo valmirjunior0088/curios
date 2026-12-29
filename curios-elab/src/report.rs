@@ -23,9 +23,9 @@ use {
     curios_analysis::{By, Undescended},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Apply, Bound, Build, Cases, Enter, Entry, Field, Free, FuncType, Global, HeadKey,
-        Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, ReduceError,
-        Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant, Visit,
+        Advance, Apply, Bound, Build, Cases, Enter, Entry, Field, Free, Func, FuncType, Global,
+        HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
+        ReduceError, Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant, Visit,
         instantiate_universes,
     },
     curios_surface::{
@@ -1316,6 +1316,7 @@ pub fn no_value(
     context: &mut Context,
     member: &Global,
     type_: &Term,
+    tying: Option<&Term>,
     undescended: Option<Undescended>,
 ) -> Error {
     let mut parameters = Vec::new();
@@ -1328,6 +1329,7 @@ pub fn no_value(
         let past = cursor.body().expect("a cursor past every entry");
         answer = past;
     }
+    let tying = tying.and_then(|inhabitant| value_stated(inhabitant, &parameters));
 
     Error::NoValue {
         member: member_named(context, member),
@@ -1335,8 +1337,30 @@ pub fn no_value(
             .iter()
             .any(|parameter| answer.mentions_free(parameter)),
         answer: Box::new(answer.into()),
+        tying: tying.map(|value| Box::new(value.into())),
         undescended: undescended.map(Box::new),
     }
+}
+
+/// What `inhabitant` answers past `parameters`, its member's: `None` where it rests on the carrier of an effect, which no arm could name, and where it is a function no lambda of its own takes them in.
+fn value_stated(inhabitant: &Term, parameters: &[Free]) -> Option<Term> {
+    let Subterm::Func(Func { telescope }) = &**inhabitant else {
+        unreachable!("an inhabitant is a function literal over the carriers it rests on");
+    };
+    let mut value = telescope.cursor().body()?;
+    let mut left = parameters;
+    while !left.is_empty() {
+        let Subterm::Func(Func { telescope }) = &*value else {
+            return None;
+        };
+        let (taken, past) = left.split_at_checked(telescope.len())?;
+        let taken = taken.iter().map(Term::free_var).collect::<Vec<_>>();
+        let answered = telescope.open(&taken.iter().collect::<Vec<_>>());
+        value = answered;
+        left = past;
+    }
+
+    Some(value)
 }
 
 /// `beside` with a rejected candidate held as reading the context gives it, so its report shows the solutions that had landed where the mismatch was raised.

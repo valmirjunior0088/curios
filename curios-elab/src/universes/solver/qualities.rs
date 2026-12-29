@@ -31,6 +31,15 @@ pub struct QualityMark {
     solved: usize,
 }
 
+/// What a declaration makes of the sorts it writes ([`UniverseSolver::written_sorts`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrittenSorts {
+    /// How many it leaves to its caller, those it holds one counted once.
+    pub open: usize,
+    /// How many it decides.
+    pub decided: usize,
+}
+
 /// A `Sort` its declaration wrote and then decided: no caller's to state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecidedSort {
@@ -110,6 +119,25 @@ impl UniverseSolver {
                 .is_some_and(|entry| entry.written),
             Quality::Prop | Quality::Type => false,
         }
+    }
+
+    /// What the declaration makes of the sorts it writes, as it stands.
+    pub fn written_sorts(&self) -> WrittenSorts {
+        let mut sorts = WrittenSorts {
+            open: 0,
+            decided: 0,
+        };
+        for (index, entry) in self.qualities.iter().enumerate() {
+            if entry.written {
+                sorts.open += usize::from(entry.solution.is_none());
+                sorts.decided += usize::from(matches!(
+                    self.quality(Quality::Meta(QualityMetaId(index))),
+                    Quality::Prop | Quality::Type
+                ));
+            }
+        }
+
+        sorts
     }
 
     /// Every quality metavariable as far as it is solved, by its index: what a walk over a term reads each sort's quality from. One still unsolved is itself, or `Type` where `settled`, which is what a quality nothing decides closes as and what a report shows of one.

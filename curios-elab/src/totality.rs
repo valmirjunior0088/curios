@@ -9,15 +9,15 @@ mod tests;
 
 use {
     super::{
-        Context, Error, LINT_ALLOWANCE, Opened, SettledPlace, Sighted, ValueFrom, ZonkPass,
-        applied_head, inhabitant, is_proof_in, kept_where_found, no_value, reduce_with,
-        zonk_naming_slots, zonk_solved_term_metas,
+        Context, Error, LINT_ALLOWANCE, Opened, SettledPlace, Sighted, SortsMay, ValueAsked,
+        ValueFrom, ZonkPass, applied_head, inhabitant, is_proof_in, kept_where_found, no_value,
+        reduce_with, zonk_naming_slots, zonk_solved_term_metas,
     },
     curios_analysis::{Graded, codomain, graded},
     curios_common::{Plicity, recurse, strongly_connected},
     curios_core::{
-        Bound, Build, Definition, Enter, Entry, Extent, Free, Func, Global, Instance, Item,
-        MetavarId, Names, RecGroup, RecMember, Subterm, Term, Totality, Traverse, Visit,
+        Bound, Build, Definition, Enter, Entry, Exhaustion, Extent, Free, Func, Global, Instance,
+        Item, MetavarId, Names, RecGroup, RecMember, Subterm, Term, Totality, Traverse, Visit,
     },
     curios_surface::{Lowered, Node, Transient},
     curios_tracing::profile,
@@ -370,8 +370,9 @@ impl<'s> Valuing<'s> {
             if self.found[member].is_some() || !self.may_be_asked(member) {
                 continue;
             }
+            let sorts = SortsMay::Stand;
             let found = kept_where_found(context, |context| {
-                match self.look(context, from, member)? {
+                match self.look(context, ValueAsked { from, sorts }, member)? {
                     Sighted::Value(value) => {
                         let stated = self.stated(context, member, &value);
                         Ok(stated.map(|stated| (value, stated)))
@@ -404,11 +405,11 @@ impl<'s> Valuing<'s> {
             .all(|named| self.found[*named].is_some())
     }
 
-    /// What looking for a value of `member` in `from` comes to.
+    /// What looking for a value of `member` as `asked` comes to.
     fn look(
         &self,
         context: &mut Context,
-        from: ValueFrom,
+        asked: ValueAsked,
         member: usize,
     ) -> Result<Sighted, Error> {
         let barred = (0..self.types.len())
@@ -418,7 +419,7 @@ impl<'s> Valuing<'s> {
 
         inhabitant(
             context,
-            from,
+            asked,
             &barred,
             &self.types[member],
             &self.bodies[member],
@@ -469,6 +470,60 @@ impl<'s> Valuing<'s> {
 
         (!carriers.iter().any(|(_, _, type_)| names_one(type_)))
             .then(|| Term::func_marked(carriers, Term::let_block(bindings, value)))
+    }
+
+    /// Why the group is refused, a member of it having no value.
+    ///
+    /// **A value that a `Sort` stands in the way of is looked for first**, among every member that has none, since what it would do to one is what the author can act on: a pair it would hold one they may hold so by an arm that answers it, and one it would decide is told as any definition's is. The group is refused whatever that comes to, so where it spends the budget the report says that it may leave something out ([`Error::ran_out`]).
+    fn refusal(&self, context: &mut Context, graded: &Graded) -> Result<Error, Error> {
+        let without = (0..self.types.len())
+            .filter(|member| self.found[*member].is_none())
+            .collect::<Vec<_>>();
+        if context.universes().written_sorts().open > 0 {
+            for member in without
+                .iter()
+                .copied()
+                .filter(|one| self.may_be_asked(*one))
+            {
+                for sorts in [SortsMay::BeOne, SortsMay::BeDecided] {
+                    for from in EVERYWHERE {
+                        let value = match self.look(context, ValueAsked { from, sorts }, member) {
+                            Ok(Sighted::Value(value)) => value,
+                            Ok(Sighted::Nothing { .. }) => continue,
+                            Err(error) if error.is_exhausted() => {
+                                let refused = self.no_value(context, graded, without[0], None);
+                                return Ok(refused.ran_out());
+                            }
+                            Err(error) => return Err(error),
+                        };
+                        if sorts == SortsMay::BeDecided {
+                            context.generalize_written_sorts()?;
+                        }
+
+                        return Ok(self.no_value(context, graded, member, Some(&value)));
+                    }
+                }
+            }
+        }
+
+        Ok(self.no_value(context, graded, without[0], None))
+    }
+
+    /// `member` refused for having no value, `tying` one that would hold two of its sorts one.
+    fn no_value(
+        &self,
+        context: &mut Context,
+        graded: &Graded,
+        member: usize,
+        tying: Option<&Term>,
+    ) -> Error {
+        no_value(
+            context,
+            &self.settling.declared[member],
+            &self.types[member],
+            tying,
+            graded.undescended(Some(member)),
+        )
     }
 }
 
@@ -664,21 +719,10 @@ impl Settling {
         let mut valuing = Valuing::of(context, self, bodies);
         valuing.settle(context)?;
 
-        valuing
-            .stated
-            .into_iter()
-            .enumerate()
-            .map(|(member, stated)| {
-                stated.ok_or_else(|| {
-                    no_value(
-                        context,
-                        &self.declared[member],
-                        &valuing.types[member],
-                        graded.undescended(Some(member)),
-                    )
-                })
-            })
-            .collect()
+        match valuing.stated.iter().cloned().collect::<Option<Vec<_>>>() {
+            Some(stated) => Ok(stated),
+            None => Err(valuing.refusal(context, graded)?),
+        }
     }
 
     /// The members `term` names.

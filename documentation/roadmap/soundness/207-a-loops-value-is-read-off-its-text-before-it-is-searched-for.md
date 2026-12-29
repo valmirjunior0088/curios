@@ -1,8 +1,8 @@
 # A loop's value is read off its text before it is searched for
 
-A recursion not shown to end owes a value of what it answers. The compiler searched for one, and read the loop's own branches only where the search found nothing. So a correct loop was refused though a branch of it shows a value. Its branches are read first since stage 1; what is left is a value found that decides what the signature leaves to a caller, and a search whose time doubles. Nothing false is accepted, since the certifier types whatever value is found, and nobody is known to meet any of it.
+A recursion not shown to end owes a value of what it answers. The compiler searched for one, and read the loop's own branches only where the search found nothing. So a correct loop was refused though a branch of it shows a value. Its branches are read first since stage 1, and a value that decides a `Sort` the signature leaves to a caller is none since stage 2; what is left is a search whose time doubles. Nothing false is accepted, since the certifier types whatever value is found, and nobody is known to meet any of it.
 
-**Its next step is stage 2**, a delivery.
+**Its next step is stage 3**, a delivery.
 
 ## The rule
 
@@ -16,12 +16,6 @@ A recursion not shown to end owes a value of what it answers. The compiler searc
 
 Shown by `check` on 2026-12-29 at `c63d7c1af3`, each beside a control that comes out the other way. The search is `curios-elab/src/inhabitant.rs`.
 
-### A value found breaks what the signature promises
-
-- **A sort.** Over `induct Held(A: Sort): pub Type | held(a: A) end`, `def spin(@A: Sort, h: Held(A), g: (X: Type) -> Held(X), n: Nat) -> Held(A) => spin(@A, h, g, n + 1);` is refused, "this `Sort` can only be `Type`". Control: accepted with `h` after `g`.
-- **Two sorts held one.** With `g: (X: Sort) -> Held(X)`, `spin` is accepted, and its use at `Held(Yes)`, for `induct Yes: pub Prop | yes() end`, beside a `g: (X: Type) -> Held(X)` is refused: `g(A)` fitted by holding the two sorts one, and nothing says so of `spin`.
-- **Levels no assignment meets.** Over `def ty(@Z: Type, _z: Z) -> Type => Z;`, a loop over `g: (X: Type) -> F(X)`, `b: K(ty(g))` and `h: (Y: Type) -> K(Y)` that answers `{F(ty(h)), K(ty(g))}` is refused, "type held in itself", though `(g(ty(h)), b)` is a value. Control: accepted with `b` after `h`.
-
 ### The search takes a time that doubles
 
 - **With each level of a type that holds functions.** With `T0` and `U0` each `{ n: Nat, @ok: Holds(n < 0) }`, and at each level both families `| a(f: (Nat) -> T0) | b(f: (Nat) -> U0)` over the one below, a loop at `induct Top: Type | a(x: T14) | c() end` takes 8.2 s, and 0.7, 1.1 and 2.8 s at 8, 10 and 12 levels. What has no value is forgotten under each function (`Search::function`).
@@ -30,7 +24,6 @@ Shown by `check` on 2026-12-29 at `c63d7c1af3`, each beside a control that comes
 
 ## The design
 
-- **What a value may not do is asked as each candidate is compared**, so the search goes on to the next: how many sorts the declaration still leaves to its caller, and whether its levels have a model, which the solver answers already (`consistent`, `curios-elab/src/universes/solver.rs`). It is asked only where the comparison moved the solver.
 - **The search comes to its end.** A type is not looked for on the way to its own first value. What has no value stays without one under a function whose parameters all have one outside, since that value stands for the parameter in whatever is built with it. A parameter's fields are walked once for each type they have.
 - **Nothing the search finds today is given up.** All 87 loops of `/std` and `programs/` have their value from what the type is built of and a parameter as it is; the rest of the search, a field, a function applied, an entry chosen again, serves loops people may write: a server over a monad its caller chooses, a search between two bounds.
 
@@ -50,7 +43,6 @@ Shown by `check` on 2026-12-29 at `c63d7c1af3`, each beside a control that comes
 
 ## Stages
 
-2. **A value keeps what the signature promises.** Check: `spin` with no branch accepted under either order of its parameters, and its use at `Held(Yes)` with it; the loop at `{F(ty(h)), K(ty(g))}` accepted under either order, and without `b` refused for having no value, never as a type held in itself; and `a_value_that_ties_two_levels_ties_them_as_an_arm_answering_it_does` as it is.
 3. **The search comes to its end, and says where it stopped.** Check: sixty levels of functions, `R60` and twenty functions from a type to itself, each in a second or so, and counted at doubled sizes; `f((x) => x)`, and `f(a)` between two bounds, found still; a search that stopped at the choices it may make (`CHOSEN_AGAIN`) told as one that stopped; and a budget spent on the search told with the recursion it was for, and that a branch would show a value.
 
 ## Verification and retirement
