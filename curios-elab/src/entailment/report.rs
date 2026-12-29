@@ -70,7 +70,7 @@ pub struct Refusal {
 pub struct ToldConditions {
     /// The frames the bound was searched on.
     pub frames: HeldFrames,
-    /// What each states, beside the local of the scope it was told of, and `None` where it was told of an arm's fact, which the arm gives.
+    /// What each states, beside the local of the scope it was told of, or of whose proof field, and `None` where it was told of an arm's fact, which the arm gives.
     pub stated: Vec<(Option<Free>, Term)>,
 }
 
@@ -308,15 +308,17 @@ impl Refusal {
         })
     }
 
-    /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read: each was told whole by its conditions, which are hypotheses of their own. Those `conditions` are kept beside it, as they read there too, where any was told: a search told only what the scope's values say of their indices has none.
+    /// This refusal, of a bound asked over hypotheses, as it reads where the bound stands, each term as `outside` answers it, and with none of `told` among what it did not read, nor any of `fields`, which its search reads off their values as well: each was told whole by its conditions, which are hypotheses of their own. Those `conditions` are kept beside it, as they read there too, where any was told: a search told only what the scope's values say of their indices has none.
     pub(super) fn told_of(
         mut self,
         told: &HashSet<Free>,
+        fields: &[&Origin],
         mut conditions: ToldConditions,
         outside: impl Fn(&Term) -> Term,
     ) -> Self {
-        self.unread
-            .retain(|(from, _)| hypothesis(from).is_none_or(|name| !told.contains(&name)));
+        self.unread.retain(|(from, _)| {
+            hypothesis(from).is_none_or(|name| !told.contains(&name)) && !fields.contains(&from)
+        });
         for term in self.terms_mut() {
             term.rewrite(&outside);
         }

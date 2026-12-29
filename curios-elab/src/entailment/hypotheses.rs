@@ -36,18 +36,19 @@
 //!
 //! **What is left of a fact starts again at each call that stands by itself** ([`conditions`]): it is proved from the fact by the conditions before it, and what it joins is told from it, past its own conditions alone. A check of a list leaves one such rest an element, so a condition is proved past what its own step asks, and not past every step before it. A rest is no fact to the search, which reads no more of it than it did of the whole. What is left as the conditions are written, one after another, is no local: read whole at each, it would be the square of them again. A bound the search reads nothing of is compared with it, and proved from the fact where it is that bound.
 //!
-//! A proof a later condition holds is put for a variable, one for every condition that holds a proof of the same proposition: so the condition stands by itself. It is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), and where a proof names it as well. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well.
+//! A proof a later condition holds is put for a variable, one for every condition that holds a proof of the same proposition: so the condition stands by itself. It is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), and where a proof names it as well. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well. So is a proof field of a value the scope holds, one level down, each a hypothesis of the function's own ([`leaning_fields`]).
 //!
 //! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
 //!
-//! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]), or where a guard's conditions were to be told and no function takes the guard ([`leaves_untold`]). What the scope's values say of their indices may rule them out too, so those of the search asked last with it are told where no condition was told ahead of it, and none where one was, neither search having read all there is. Nor is any told where the asking ran out, a search it was still to make having read more. What names a member of the recursion it is asked in leaves the refusal as it was found too, and so does what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
+//! **It answers a proof or leaves the refusal as it was found**, but for the values it names: those of the search that read nothing of a fact are ones the fact may rule out, and are told as the search over its conditions found them, or not at all where that one could not say ([`Refusal::read_again`]), or where the conditions of a guard no function takes, or of a field of a value no local names, were to be told ([`leaves_untold`]). What the scope's values say of their indices may rule them out too, so those of the search asked last with it are told where no condition was told ahead of it, and none where one was, neither search having read all there is. Nor is any told where the asking ran out, a search it was still to make having read more. What names a member of the recursion it is asked in leaves the refusal as it was found too, and so does what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
         Again, Carried, Entailed, Equation, OneArm, Origin, Part, REWRITES, Refusal, Stated,
-        ToldConditions, Trivial, case_of, converted, elaborates, eliminate, entail, equation_of,
-        held_as, holds, judged, leans, one_arm, qed, reflexivity_of, rewritten, said_of_indices,
-        stands, stated, submit, trivially_inhabited, truth_value_of, unfoldings,
+        Statement, ToldConditions, Trivial, case_of, converted, elaborates, eliminate, entail,
+        equation_of, held_as, holds, judged, leans, one_arm, qed, reflexivity_of, rewritten,
+        said_of_indices, stands, stated, statements, submit, trivially_inhabited, truth_value_of,
+        unfoldings,
     },
     crate::{
         Context, Error, HeldFrames, Mode, PartAtType, children, is_prop, reduce_with, refine_case,
@@ -93,13 +94,30 @@ struct Parameter {
     binder: Free,
     type_: Term,
     argument: Term,
+    /// The local whose proof field it is, and that field as the search tells one, where it is one ([`leaning_fields`]).
+    field: Option<(Free, Origin)>,
 }
 
 impl Parameter {
-    /// Whether it is a local of the scope, which is applied to itself, and no proof put for a variable nor fact of an arm.
-    fn is_of_the_scope(&self) -> bool {
-        self.argument == Term::free_var(&self.binder)
+    /// The local of the scope it is, which is applied to itself, or whose field it is. `None` for a proof put for a variable, a fact of an arm and what a value says of its indices.
+    fn local(&self) -> Option<Free> {
+        match &self.field {
+            Some((of, _)) => Some(*of),
+            None => (self.argument == Term::free_var(&self.binder)).then_some(self.binder),
+        }
     }
+}
+
+/// What a value of the scope says, a hypothesis of the function's own beside its locals: what its indices do ([`said_of_indices`]), or a proof field of it ([`leaning_fields`]).
+#[derive(Clone)]
+struct Stating {
+    /// The variable it is assumed as at every asking, as a [`Fact`]'s is.
+    binder: Free,
+    statement: Term,
+    /// Its proof where the bound stands.
+    proof: Term,
+    /// [`Parameter::field`].
+    field: Option<(Free, Origin)>,
 }
 
 /// A proof of `bound` from the facts in force as hypotheses, and from those of the scope the search that ended in `refusal` left unread; or `None`, `refusal` told what asking for one came to. It is told nothing where the bound is not asked: no fact is in force and nothing was left unread, or the bound or its scope waits on a metavariable.
@@ -203,11 +221,14 @@ pub fn from_hypotheses(
                 Err(Left::Unasked) => {}
             }
         }
-        let unread = match unread {
+        let mut unread = match unread {
             Some(unread) => unread,
             None => context.standing_on_nothing(|context| deciding(context, &locals, &facts))?,
         };
+        let fields = leaning_fields(context)?;
+        unread.extend(fields.iter().map(|field| field.binder));
         if !unread.is_empty() {
+            said.replace(fields.clone());
             match bearing_first(context, &facts, &unread)? {
                 Ok(proof) => return Ok(Some(proof)),
                 Err(Left::Refused(refused)) => left = Some(refused),
@@ -220,7 +241,12 @@ pub fn from_hypotheses(
         let mut stating = Vec::new();
         for (statement, proof) in said_of_indices(context, &bound)? {
             if let Some(statement) = read_by_value(context, &statement)? {
-                stating.push((statement, proof));
+                stating.push(Stating {
+                    binder: context.fresh(None),
+                    statement,
+                    proof,
+                    field: None,
+                });
             }
         }
         if !stating.is_empty() {
@@ -241,7 +267,7 @@ pub fn from_hypotheses(
         let ruled_out = left
             .as_mut()
             .map_or(Ok(()), |left| left.leave_what_an_arm_computes(context))
-            .and_then(|()| leaves_untold(context, refusal, &locals));
+            .and_then(|()| leaves_untold(context, refusal, &locals, &fields));
         untold |= match ruled_out {
             Err(error) if error.is_exhausted() => true,
             ruled_out => ruled_out?,
@@ -287,7 +313,7 @@ pub fn from_hypotheses(
     asked
 }
 
-/// Whether a guard that the search ending in `refusal` left unread joins a condition to one asked under it ([`leans`]), and names a local that is none of `locals`, as a member of the recursion being elaborated is none: no function takes it, so its conditions are told to no search, and may rule out the values any of them finds.
+/// Whether something that the search ending in `refusal` left unread joins a condition to one asked under it ([`leans`]) and is told to no search, so that it may rule out the values any of them finds: a guard that names a local that is none of `locals`, as a member of the recursion being elaborated is none, which no function takes, or a proof field that is none of `fields`, as one of a value no local names is none.
 ///
 /// **One that joins nothing so leaves the values named**, as `odd(m)` beside `f(m) < 5` does where nothing is known of `odd`: it had no condition to be told, and the refusal says that it was not read.
 ///
@@ -296,22 +322,34 @@ fn leaves_untold(
     context: &mut Context,
     refusal: &Refusal,
     locals: &[(Free, Term)],
+    fields: &[Stating],
 ) -> Result<bool, Error> {
-    for (from, _) in refusal.unread() {
-        let Origin::Guard {
-            written,
-            case,
-            reduct,
-        } = from
-        else {
-            continue;
+    for (from, statement) in refusal.unread() {
+        let untold = match from {
+            Origin::Guard {
+                written,
+                case,
+                reduct,
+            } => {
+                let taken = context
+                    .certifier_spelling(written.held())
+                    .mentions()
+                    .locals()
+                    .all(|named| locals.iter().any(|(local, _)| local == named));
+
+                !taken && leans(context, reduct.held(), *case)?
+            }
+            Origin::Field(..) => {
+                let told = fields
+                    .iter()
+                    .filter_map(|told| told.field.as_ref())
+                    .any(|(_, field)| field == from);
+
+                !told && states_a_leaning_one(context, statement.held())?
+            }
+            _ => false,
         };
-        let taken = context
-            .certifier_spelling(written.held())
-            .mentions()
-            .locals()
-            .all(|named| locals.iter().any(|(local, _)| local == named));
-        if !taken && leans(context, reduct.held(), *case)? {
+        if untold {
             return Ok(true);
         }
     }
@@ -502,6 +540,64 @@ fn deciding(
     Ok(deciding)
 }
 
+/// Each proof field of a value the scope holds that joins a condition to one asked under it ([`leans`]), as the search reads it, one level down ([`statements`]). It says no more of such a one than of a hypothesis, and a value is no hypothesis whose conditions could be told: the field is held as one of its own, applied to what reads it off the value.
+///
+/// One that joins nothing so is read off its value whole, and is none of these. One of a value no local names is none either, as `made(0).ok` is where nothing binds `made(0)`.
+fn leaning_fields(context: &mut Context) -> Result<Vec<Stating>, Error> {
+    let mut leaning = Vec::new();
+    for (name, type_) in context.locals_past_its_group() {
+        for Statement {
+            stated,
+            proof,
+            origin,
+        } in statements(context, &name, &type_)?
+        {
+            if !matches!(origin, Origin::Field(..)) {
+                continue;
+            }
+            let Some(statement) = read_by_value(context, &stated)? else {
+                continue;
+            };
+            if context.any_unsolved([&statement])
+                || !context
+                    .standing_on_nothing(|context| states_a_leaning_one(context, &statement))?
+            {
+                continue;
+            }
+            if let Some(proof) = submit(context, &proof, &stated)? {
+                leaning.push(Stating {
+                    binder: context.fresh(None),
+                    statement,
+                    proof,
+                    field: Some((name, origin)),
+                });
+            }
+        }
+    }
+
+    Ok(leaning)
+}
+
+/// Whether `statement` states how a decision came out that joins a condition to one asked under it ([`leans`]).
+fn states_a_leaning_one(context: &mut Context, statement: &Term) -> Result<bool, Error> {
+    match came_out(context, statement)? {
+        Some((decision, holds)) => leans(context, &decision, holds),
+        None => Ok(false),
+    }
+}
+
+/// The decision `statement` states, and how it came out, or `None` where it states none.
+fn came_out(context: &mut Context, statement: &Term) -> Result<Option<(Term, bool)>, Error> {
+    let family = Global::Authored(context.syntax().equality.family.qualifier());
+    let reduced = reduce_with(context, statement)?;
+    let Some([_, decision, case]) = equation_of(family, &reduced) else {
+        return Ok(None);
+    };
+    let came = reduce_with(context, case)?.as_bool();
+
+    Ok(came.map(|holds| (decision.clone(), holds)))
+}
+
 /// What an asking that answers no proof leaves ([`Hypotheses::asked`]).
 enum Left {
     /// Nothing: nothing was told, and the bound was not asked.
@@ -514,9 +610,9 @@ enum Left {
 
 /// What the function takes: the locals, each proof put for a variable, and each fact.
 struct Hypotheses<'f> {
-    /// The parameters that are what the scope holds: its locals, and what its values say of their indices.
+    /// The parameters that are what the scope holds: its locals, and what its values say ([`Stating`]).
     held: Vec<Free>,
-    /// Whether its values say anything of their indices, which the search that refused the bound did not read.
+    /// Whether its values say anything the search that refused the bound did not read.
     says: bool,
     /// What was recorded where the asking began: what it elaborates on the way to the function is no part of the program but where the function holds it.
     recorded: usize,
@@ -624,25 +720,32 @@ impl<'f> Hypotheses<'f> {
                 binder: *name,
                 type_,
                 argument: Term::free_var(name),
+                field: None,
             });
         }
 
         Ok(hypotheses)
     }
 
-    /// These, and each of `said`, a statement and its proof where the bound stands, held as the scope's own proofs are.
-    fn saying(mut self, context: &mut Context, said: &[(Term, Term)]) -> Result<Self, Error> {
+    /// These, and each of `said`, held as the scope's own proofs are.
+    fn saying(mut self, context: &mut Context, said: &[Stating]) -> Result<Self, Error> {
         self.says = !said.is_empty();
-        for (statement, proof) in said {
-            let binder = context.fresh(None);
+        for Stating {
+            binder,
+            statement,
+            proof,
+            field,
+        } in said
+        {
             let type_ = self.spelled(context, statement)?;
-            context.assume(&binder, &type_);
+            context.assume(binder, &type_);
             self.parameters.push(Parameter {
-                binder,
+                binder: *binder,
                 type_,
                 argument: proof.clone(),
+                field: field.clone(),
             });
-            self.held.push(binder);
+            self.held.push(*binder);
         }
 
         Ok(self)
@@ -678,8 +781,15 @@ impl<'f> Hypotheses<'f> {
                     true => refusal,
                     false => {
                         let conditions = self.conditions_told();
+                        let fields = self
+                            .parameters
+                            .iter()
+                            .filter(|parameter| whole.contains(&parameter.binder))
+                            .filter_map(|parameter| parameter.field.as_ref())
+                            .map(|(_, field)| field)
+                            .collect::<Vec<_>>();
 
-                        refusal.told_of(&whole, conditions, |term| self.applied_to(term))
+                        refusal.told_of(&whole, &fields, conditions, |term| self.applied_to(term))
                     }
                 });
 
@@ -752,17 +862,14 @@ impl<'f> Hypotheses<'f> {
 
     /// What each condition told states, which the search reads as a fact, for the report of its refusal to look among ([`Refusal::told`]).
     fn conditions_told(&self) -> ToldConditions {
-        let of_the_scope = |name: &Free| {
+        let local = |name: &Free| {
             self.parameters
                 .iter()
-                .any(|parameter| parameter.binder == *name && parameter.is_of_the_scope())
+                .find(|parameter| parameter.binder == *name)
+                .and_then(Parameter::local)
         };
         let stated = self.told.iter().filter_map(|told| match &told.shown {
-            Shown::Past { hypothesis, .. } => {
-                let of = of_the_scope(hypothesis).then_some(*hypothesis);
-
-                Some((of, told.statement.clone()))
-            }
+            Shown::Past { hypothesis, .. } => Some((local(hypothesis), told.statement.clone())),
             Shown::Proof(_) | Shown::Within { .. } => None,
         });
 
@@ -809,7 +916,6 @@ impl<'f> Hypotheses<'f> {
         unread: &HashSet<Free>,
         whole: &mut HashSet<Free>,
     ) -> Result<bool, Error> {
-        let family = Global::Authored(context.syntax().equality.family.qualifier());
         let hypotheses = self
             .parameters
             .iter()
@@ -818,25 +924,14 @@ impl<'f> Hypotheses<'f> {
             .collect::<Vec<_>>();
         let mut told = false;
         for (held, statement) in hypotheses {
-            let reduced = reduce_with(context, &statement)?;
-            let Some([_, decision, case]) = equation_of(family, &reduced) else {
+            let Some((decision, holds)) = came_out(context, &statement)? else {
                 continue;
             };
-            let Some(holds) = reduce_with(context, case)?.as_bool() else {
-                continue;
-            };
-            if !leans(context, decision, holds)? {
+            if !leans(context, &decision, holds)? {
                 continue;
             }
             let mut found = Vec::new();
-            conditions(
-                context,
-                decision.clone(),
-                holds,
-                None,
-                &mut Vec::new(),
-                &mut found,
-            )?;
+            conditions(context, decision, holds, None, &mut Vec::new(), &mut found)?;
             let mut all = true;
             // What came of each, by its place: what a rest joins is told from it, and is not where the rest is not.
             let mut known: Vec<Option<(Free, Term)>> = Vec::with_capacity(found.len());
@@ -1324,6 +1419,7 @@ impl<'f> Hypotheses<'f> {
             binder,
             type_,
             argument,
+            field: None,
         });
     }
 

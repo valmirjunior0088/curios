@@ -6660,6 +6660,43 @@ fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
     );
 }
 
+/// A proof field gives each of its conditions as a hypothesis does, one that needs the condition before it as well: of a parameter, of a value an arm binds and of one a `let` names, and for a bound the search reads nothing of. A bound that no condition says is refused, and the field is then not said to be unread.
+#[test]
+fn a_proof_field_gives_a_condition_that_rests_on_another() {
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Option}
+            use /std/Bool/{Holds}
+            struct Slot: pub Type { xs: List(Nat), i: Nat, @ok: Holds(i < List/length(xs) && List/get(xs, i) != 0) }
+            struct Kept(p: (Nat) -> Bool): pub Type { xs: List(Nat), i: Nat, @ok: Holds(i < List/length(xs) && p(List/get(xs, i))) }
+            def told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            ${declared}
+            /std/print("")
+            "#,
+            declared
+        )
+    };
+
+    for declared in [
+        "def f(s: Slot) -> Nat => 10 / List/get(s.xs, s.i);",
+        "def f(o: Option(Slot)) -> Nat => match o | none() => 0 | some(s) => 10 / List/get(s.xs, s.i) end;",
+        "def f(made: (Nat) -> Slot) -> Nat => let s = made(0); 10 / List/get(s.xs, s.i);",
+        "def f(p: (Nat) -> Bool, s: Kept(p)) -> Nat => told(p(List/get(s.xs, s.i)));",
+    ] {
+        typecheck(&program(declared)).unwrap_or_else(|refusal| panic!("`{declared}`: {refusal}"));
+    }
+    let refusal = error(&program(
+        "def f(s: Slot) -> Nat => told(List/get(s.xs, s.i) != 1);",
+    ));
+    assert!(
+        refusal.contains("undischarged bound")
+            && !refusal.contains("not read")
+            && !refusal.contains("a bug of the compiler's"),
+        "{refusal}"
+    );
+}
+
 /// A condition that computes to what it came out as, by itself or once those before it hold, is passed by, and each condition after it is told as if it were not there: a constant of the program's, one negated, and a disjunction a side of which holds already, written as `&&` and as matches, in a hypothesis and in a guard, for a bound and for a match inside one. One that computes to the other value leaves a fact no value holds at, from which every bound follows.
 #[test]
 fn a_condition_that_those_before_it_decide_is_passed_by() {
