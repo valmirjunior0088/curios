@@ -9,14 +9,15 @@ mod tests;
 
 use {
     super::{
-        Context, Error, LINT_ALLOWANCE, Opened, SettledPlace, ZonkPass, applied_head, inhabitant,
-        is_proof_in, no_value, reduce_with, zonk_naming_slots, zonk_solved_term_metas,
+        Context, Error, LINT_ALLOWANCE, Opened, SettledPlace, Sighted, ValueFrom, ZonkPass,
+        applied_head, inhabitant, is_proof_in, kept_where_found, no_value, reduce_with,
+        zonk_naming_slots, zonk_solved_term_metas,
     },
     curios_analysis::{Graded, codomain, graded},
-    curios_common::{recurse, strongly_connected},
+    curios_common::{Plicity, recurse, strongly_connected},
     curios_core::{
-        Bound, Build, Definition, Enter, Extent, Free, Global, Instance, Item, MetavarId, Names,
-        RecGroup, RecMember, Subterm, Term, Totality, Traverse, Visit,
+        Bound, Build, Definition, Enter, Entry, Extent, Free, Func, Global, Instance, Item,
+        MetavarId, Names, RecGroup, RecMember, Subterm, Term, Totality, Traverse, Visit,
     },
     curios_surface::{Lowered, Node, Transient},
     curios_tracing::profile,
@@ -308,6 +309,188 @@ pub struct Settling {
 /// What computing the calls only elaboration names may spend, all of a group's together, apart from its declaration's budget ([`Settling::filled_in_computed`]): as much as a lint's question, and one run out leaves the call it is at, and those after it, as calls.
 const FILLED_IN_ALLOWANCE: u64 = LINT_ALLOWANCE;
 
+/// Every place a value is had from.
+const EVERYWHERE: [ValueFrom; 4] = [
+    ValueFrom::AtHand,
+    ValueFrom::Arms,
+    ValueFrom::Search,
+    ValueFrom::ArmsFilled,
+];
+
+/// Those that read what a member's body answers, which may be another member.
+const IN_ARMS: [ValueFrom; 2] = [ValueFrom::Arms, ValueFrom::ArmsFilled];
+
+/// The members of a group being given values.
+///
+/// **Each rests on members given a value before it and on no other**, so what a member's arm answers of another is one once that other has one, whatever the two are named, and none goes round to its own. A value is looked for and elaborated once, naming each member it rests on, and what the group states is put together of them ([`Valuing::stated`]).
+struct Valuing<'s> {
+    settling: &'s Settling,
+    bodies: &'s [Term],
+    types: Vec<Term>,
+    /// The members each one's signature names.
+    under: Vec<BTreeSet<usize>>,
+    /// The members each one's body names.
+    read: Vec<BTreeSet<usize>>,
+    /// The value each was given, naming the members it rests on.
+    found: Vec<Option<Term>>,
+    /// What the group states as each one's inhabitant.
+    stated: Vec<Option<Term>>,
+    /// Those that have a value, in the order they were given one.
+    given: Vec<usize>,
+}
+
+impl<'s> Valuing<'s> {
+    fn of(context: &Context, settling: &'s Settling, bodies: &'s [Term]) -> Self {
+        let types = settling
+            .types
+            .iter()
+            .map(|type_| zonk_solved_term_metas(context, type_))
+            .collect::<Vec<_>>();
+        let named_in_each =
+            |terms: &[Term]| terms.iter().map(|term| settling.named_in(term)).collect();
+
+        Self {
+            settling,
+            bodies,
+            under: named_in_each(&types),
+            read: named_in_each(bodies),
+            found: vec![None; types.len()],
+            stated: vec![None; types.len()],
+            given: Vec::new(),
+            types,
+        }
+    }
+
+    /// Give each member a value, where one is found. Every arm of the group is read before anything is searched for ([`ValueFrom`]). A member given one has the arms that name it read again, and one whose signature names it is asked from there on, so a member is asked as often as there are places, and as often again at most for each member it names.
+    fn settle(&mut self, context: &mut Context) -> Result<(), Error> {
+        let mut left = (0..self.types.len())
+            .flat_map(|member| EVERYWHERE.map(|from| (from, member)))
+            .collect::<BTreeSet<_>>();
+        while let Some((from, member)) = left.pop_first() {
+            if self.found[member].is_some() || !self.may_be_asked(member) {
+                continue;
+            }
+            let found = kept_where_found(context, |context| {
+                match self.look(context, from, member)? {
+                    Sighted::Value(value) => {
+                        let stated = self.stated(context, member, &value);
+                        Ok(stated.map(|stated| (value, stated)))
+                    }
+                    Sighted::Nothing => Ok(None),
+                }
+            })?;
+            let Some((value, stated)) = found else {
+                continue;
+            };
+            self.found[member] = Some(value);
+            self.stated[member] = Some(stated);
+            self.given.push(member);
+            for other in (0..self.types.len()).filter(|other| self.found[*other].is_none()) {
+                if self.under[other].contains(&member) {
+                    left.extend(EVERYWHERE.map(|from| (from, other)));
+                } else if self.read[other].contains(&member) {
+                    left.extend(IN_ARMS.map(|from| (from, other)));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Whether each member the signature of `member` names has a value.
+    fn may_be_asked(&self, member: usize) -> bool {
+        self.under[member]
+            .iter()
+            .all(|named| self.found[*named].is_some())
+    }
+
+    /// What looking for a value of `member` in `from` comes to.
+    fn look(
+        &self,
+        context: &mut Context,
+        from: ValueFrom,
+        member: usize,
+    ) -> Result<Sighted, Error> {
+        let barred = (0..self.types.len())
+            .filter(|other| self.found[*other].is_none())
+            .map(|other| self.settling.names[other])
+            .collect::<Vec<_>>();
+
+        inhabitant(
+            context,
+            from,
+            &barred,
+            &self.types[member],
+            &self.bodies[member],
+        )
+    }
+
+    /// What the group states as the inhabitant of `member`, given `value`: that value, over its carriers, with a `let` ahead of it for each member it rests on that stands after its own. The certifier assumes the members in the order they stand, so one ahead is named and one after it is stated, once, however many of the others name it.
+    ///
+    /// `None` where a carrier stands at a type that names one stated so, which is stated within the literal the carrier is a parameter of.
+    fn stated(&self, context: &mut Context, member: usize, value: &Term) -> Option<Term> {
+        let mut rests_on = Vec::<(usize, &Term)>::new();
+        for other in self
+            .given
+            .iter()
+            .rev()
+            .copied()
+            .filter(|other| *other > member)
+        {
+            let name = &self.settling.names[other];
+            if let Some(found) = &self.found[other]
+                && (value.mentions_free(name)
+                    || rests_on.iter().any(|(named, found)| {
+                        found.mentions_free(name) || self.types[*named].mentions_free(name)
+                    }))
+            {
+                rests_on.push((other, found));
+            }
+        }
+        rests_on.reverse();
+
+        let mut carriers = Vec::new();
+        let value = opened_at_carriers(context, value, &mut carriers);
+        let bindings = rests_on
+            .iter()
+            .map(|(other, found)| {
+                (
+                    self.settling.names[*other],
+                    self.types[*other].clone(),
+                    opened_at_carriers(context, found, &mut carriers),
+                )
+            })
+            .collect();
+        let names_one = |type_: &Term| {
+            rests_on
+                .iter()
+                .any(|(other, _)| type_.mentions_free(&self.settling.names[*other]))
+        };
+
+        (!carriers.iter().any(|(_, _, type_)| names_one(type_)))
+            .then(|| Term::func_marked(carriers, Term::let_block(bindings, value)))
+    }
+}
+
+/// The value `inhabitant` states, each carrier it rests on a local of its own, put after `carriers`.
+fn opened_at_carriers(
+    context: &mut Context,
+    inhabitant: &Term,
+    carriers: &mut Vec<(Plicity, Free, Term)>,
+) -> Term {
+    let Subterm::Func(Func { telescope }) = &**inhabitant else {
+        unreachable!("an inhabitant is a function literal over the carriers it rests on");
+    };
+    let mut cursor = telescope.cursor();
+    while let Some(Entry { mark, domain, .. }) = cursor.entry() {
+        let name = context.fresh(None);
+        carriers.push((mark, name, domain));
+        cursor.advance(Term::free_var(&name));
+    }
+
+    cursor.body().expect("a cursor past every entry")
+}
+
 /// What a group closes to ([`Settling::close`]).
 pub struct Closed {
     /// Each member's body, what is solved of it materialized.
@@ -333,7 +516,7 @@ impl Settling {
         self.refuse_evaluation_cycle(context, bodies)
     }
 
-    /// Once what the bodies parked is retried, the bodies the group closes to, and what each member states as its inhabitant ([`inhabitant()`]): none where the group descends, judged again over the bodies as they stand now, since what elaboration filled in may have given a body a call and the answer is the certifier's over the terms the group closes to. Where such a call is all that keeps the group from descending, it is spelled by what it comes to ([`Self::filled_in_computed`]). Of a group that does not, one is found for each, naming the members before its own alone, whose levels close with the rest of the declaration's; the group is refused where a member has none ([`Error::NoValue`]).
+    /// Once what the bodies parked is retried, the bodies the group closes to, and what each member states as its inhabitant ([`inhabitant()`]): none where the group descends, judged again over the bodies as they stand now, since what elaboration filled in may have given a body a call and the answer is the certifier's over the terms the group closes to. Where such a call is all that keeps the group from descending, it is spelled by what it comes to ([`Self::filled_in_computed`]). Of a group that does not, one is found for each ([`Self::inhabited`]), whose levels close with the rest of the declaration's; the group is refused where a member has none ([`Error::NoValue`]).
     pub fn close(&self, context: &mut Context, bodies: &[Term]) -> Result<Closed, Error> {
         let mut graded = self.graded(context, bodies)?;
         let mut closed = bodies
@@ -370,16 +553,11 @@ impl Settling {
                 inhabitants: vec![None; self.names.len()],
             });
         }
-        let inhabitants = (0..self.names.len())
-            .map(|member| {
-                self.inhabited(context, &graded, member, &bodies[member])
-                    .map(Some)
-            })
-            .collect::<Result<_, _>>()?;
+        let inhabitants = self.inhabited(context, &graded, &bodies)?;
 
         Ok(Closed {
             bodies,
-            inhabitants,
+            inhabitants: inhabitants.into_iter().map(Some).collect(),
         })
     }
 
@@ -476,25 +654,38 @@ impl Settling {
         )
     }
 
-    /// The inhabitant of the member at `member` of the group `graded`, the members as they close, which do not descend.
+    /// The inhabitant of each member of the group `graded`, the members as they close, which do not descend ([`Valuing`]).
     fn inhabited(
         &self,
         context: &mut Context,
         graded: &Graded,
-        member: usize,
-        body: &Term,
-    ) -> Result<Term, Error> {
-        let type_ = zonk_solved_term_metas(context, &self.types[member]);
-        if let Some(found) = inhabitant(context, &self.names[member..], &type_, body)? {
-            return Ok(found);
-        }
+        bodies: &[Term],
+    ) -> Result<Vec<Term>, Error> {
+        let mut valuing = Valuing::of(context, self, bodies);
+        valuing.settle(context)?;
 
-        Err(no_value(
-            context,
-            &self.declared[member],
-            &type_,
-            graded.undescended(Some(member)),
-        ))
+        valuing
+            .stated
+            .into_iter()
+            .enumerate()
+            .map(|(member, stated)| {
+                stated.ok_or_else(|| {
+                    no_value(
+                        context,
+                        &self.declared[member],
+                        &valuing.types[member],
+                        graded.undescended(Some(member)),
+                    )
+                })
+            })
+            .collect()
+    }
+
+    /// The members `term` names.
+    fn named_in(&self, term: &Term) -> BTreeSet<usize> {
+        (0..self.names.len())
+            .filter(|member| term.mentions_free(&self.names[*member]))
+            .collect()
     }
 
     /// Refuse members that evaluate one another as they are initialized, each reading the next outside a lambda, where a type or a proof is among them. Erasure computes neither, so it meets no such cycle; one of values alone is left to it (`curios-erase`'s `EvaluationCycle`), which reads what a value's initializer calls and which of them is forced first.

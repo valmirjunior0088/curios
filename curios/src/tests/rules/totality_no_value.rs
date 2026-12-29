@@ -531,6 +531,41 @@ fn a_value_that_ties_two_levels_ties_them_as_an_arm_answering_it_does() {
     }
 }
 
+/// An arm settles which of two levels stands higher. `g(A)` and `h(A)` each hold `A` no higher than what the function ranges over, and `used` hands a type that names its `g`, so only a loop whose value is made by `h` serves it: the arm says so under either order of the two, where a value found goes by the order.
+#[test]
+fn an_arm_settles_which_function_a_level_stands_under() {
+    for (parameters, handed) in [
+        (
+            "g: (X: Type) -> Held(X), h: (X: Type) -> Held(X), ",
+            "g, h, ",
+        ),
+        (
+            "h: (X: Type) -> Held(X), g: (X: Type) -> Held(X), ",
+            "h, g, ",
+        ),
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+
+                induct Held(A: Type): pub Type | held(a: A) end
+                def ty(@Z: Type, _z: Z) -> Type => Z;
+                pub def spin(A: Type, ${parameters}n: Nat) -> Held(A) =>
+                    match n == 7 | true => h(A) | false => spin(A, ${handed}n + 1) end;
+                pub def used(g: (X: Type) -> Held(X), h: (X: Type) -> Held(X)) -> Held(ty(g)) => spin(ty(g), ${handed}0);
+
+                /std/print("held")
+                "#,
+                parameters,
+                handed
+            ),
+            b"held",
+        )
+        .refused(&[("true => h(A)", "true => g(A)")]);
+    }
+}
+
 /// A value is made once for each type and held wherever it is asked, by both checkers: a loop answering a record of sixty levels, each holding the one below twice, is accepted, where one made at each path to it would be made 2⁶⁰ times.
 #[test]
 fn a_value_is_made_once_for_a_type_met_on_many_paths() {
@@ -650,7 +685,7 @@ fn a_search_that_chooses_again_stops_short_of_every_choice() {
     .for_no_value("/f");
 }
 
-// What an arm of a loop answers is a value where the type and the scope give none: `Positive { n = 7 }`, whose bound `0` does not meet, and a list of two, which no search of the type builds. Each is refused with that arm taken out. An answer that holds only under its arm's guard is no value, `n` as a `Positive` where `0 < n`, and neither is one that names the loop.
+// What an arm of a loop answers is a value, one no search builds among them: `Positive { n = 7 }`, whose bound `0` does not meet, and a list of two. Each is refused with that arm taken out. An answer that holds only under its arm's guard is no value, `n` as a `Positive` where `0 < n`, and neither is one that names the loop.
 #[test]
 fn what_an_arm_answers_is_a_value() {
     let positive = "use /std/{Nat}\nuse /std/Bool/{Holds}\nstruct Positive: Type { n: Nat, @ok: Holds(0 < n) }\npub def up(n: Nat) -> Positive =>\n    match n == 7 | true => Positive { n = 7 } | false => up(n + 1) end;\n/std/print(\"up\")\n";
@@ -676,6 +711,8 @@ fn what_an_arm_answers_is_a_value() {
             vec![("Positive { n = 7 }", "Positive { n = up(n).n }")],
             "/up",
         ),
+        // An arm no value reaches is dropped as the loop is elaborated, and shows nothing.
+        (positive, "up", vec![("match n == 7", "match false")], "/up"),
         (
             "use /std/{Nat, List}\npub def settle(n: Nat) -> List/Sized(Nat, 2) =>\n    match n == 7\n    | true => List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()))\n    | false => settle(n + 1)\n    end;\n/std/print(\"settle\")\n",
             "settle",
@@ -699,24 +736,315 @@ fn what_an_arm_answers_is_a_value() {
     }
 }
 
-/// A value may name a member before its own, which has one by then: `one` shows its value in an arm and `other` answers `one`. The members stand in the order of their names, whatever order they are written in. Two that show none each answer the other, and neither is a value.
+/// A value may name a member that has one, whatever the two are named: `atom` shows its value in an arm and `group` answers `atom`, and so does it answer `word`, which its own name stands before. A third, `all`, answers `group`, and has one once `group` does. Members that only answer one another show none, under either name.
 #[test]
-fn a_member_answering_an_earlier_one_has_a_value() {
+fn a_member_answering_one_that_has_a_value_has_it() {
+    for shows in ["atom", "word"] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{Holds}
+
+                struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
+                pub def ${shows}(n: Nat) -> Positive => match n == 7 | true => Positive { n = 7 } | false => all(n + 1) end;
+                pub def group(n: Nat) -> Positive => ${shows}(n + 1);
+                pub def all(n: Nat) -> Positive => group(n + 1);
+
+                /std/print("shown")
+                "#,
+                shows
+            ),
+            b"shown",
+        )
+        .refused(&[("| true => Positive { n = 7 }", "| true => all(n)")])
+        .for_no_value("/all");
+    }
+}
+
+/// A member's value names none whose signature names the member, which stands after it: `kind` is handed a function out of `at(n)`, so what `at` answers of `kind` is no value of `at`, though `kind` has one. `at` is accepted by its other arm, and refused where that one shows none.
+#[test]
+fn a_member_takes_no_value_from_one_whose_signature_names_it() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        pub def at(n: Nat) -> Prop => match n == 7 | true => True | false => kind(n, (_: at(n)) => 0) end;
+        pub def kind(n: Nat, _: (at(n)) -> Nat) -> Prop => match n == 3 | true => True | false => at(n + 1) end;
+
+        /std/print("at")
+        "#,
+        b"at",
+    )
+    .refused(&[("| true => True | false => kind", "| true => at(n + 2) | false => kind")])
+    .for_no_value("/at");
+}
+
+/// An arm is read before anything is searched for, so no budget goes on a value nobody wrote: `0` is the first number a search builds a `Ripe` of, and the proof it asks counts down from a hundred million. The arm's own is at `0` already.
+#[test]
+fn an_arm_is_read_before_a_value_is_searched_for() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        def down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => down(k) end;
+        struct Ripe: Type { n: Nat, @ok: Holds(down(100000000 - n) == 0) }
+        pub def wait(n: Nat) -> Ripe => match n == 7 | true => Ripe { n = 100000000 } | false => wait(n + 1) end;
+
+        /std/print("ripe")
+        "#,
+        b"ripe",
+    );
+}
+
+/// The arm that answers `h` is a value of the loop whatever its parameters' order is, where a search of the scope would take `g(A)` first and decide the `Sort` that `spin` leaves to its caller.
+#[test]
+fn an_arm_answering_a_parameter_is_read_under_any_order_of_them() {
+    for parameters in [
+        "h: Held(A), g: (X: Type) -> Held(X)",
+        "g: (X: Type) -> Held(X), h: Held(A)",
+    ] {
+        let handed = match parameters.starts_with("h") {
+            true => "h, g",
+            false => "g, h",
+        };
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{True}
+
+                induct Held(A: Sort): pub Type | held(a: A) end
+                pub def spin(@A: Sort, ${parameters}, n: Nat) -> Held(A) =>
+                    match n < 100 | true => spin(@A, ${handed}, n + 1) | false => h end;
+
+                /std/print("held")
+                "#,
+                parameters,
+                handed
+            ),
+            b"held",
+        );
+    }
+}
+
+/// What follows a `!` is an arm of the loop: over a monad the caller chooses, `until` answers `Monad/pure` of a value it writes, which no search builds. An answer that names what the `!` binds is a value with one put for it, and one that needs its guard is none.
+#[test]
+fn what_follows_a_bang_is_an_arm() {
+    let until = r#"
+        use /std/{Nat}
+        use /std/ops/{Monad}
+        use /std/Bool/{Holds}
+
+        struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
+        pub def until(@F: (Type) -> Type, use Monad(F), step: () -> F(Nat)) -> F(Positive) =>
+            let n = step()!;
+            match n == 7 | true => Monad/pure(Positive { n = 7 }) | false => until(step) end;
+
+        /std/print("until")
+        "#;
+    control(until, b"until")
+        .refused(&[("Monad/pure(Positive { n = 7 })", "until(step)")])
+        .for_no_value("/until");
+    control(
+        &until.replace("Positive { n = 7 }", "Positive { n = n + 1 }"),
+        b"until",
+    )
+    .refused(&[
+        ("match n == 7", "match 0 < n"),
+        ("Positive { n = n + 1 }", "Positive { n = n }"),
+    ])
+    .for_no_value("/until");
+}
+
+/// A function handed to any other call is an argument of it, and answers what that call makes of it: `(_) => B` is no arm of `spin`, whose value is had of `Type` itself, so nothing holds `spin` to the level of its `B`, and `used` may hand it a type that names `g`. Written as an arm, `B` holds it so.
+#[test]
+fn a_function_handed_to_a_call_is_no_arm() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        def ty(@Z: Type, _z: Z) -> Type => Z;
+        def run(_f: (Nat) -> Type, t: Type) -> Type => t;
+        pub def spin(B: Type, n: Nat) -> Type => run((_) => B, spin(B, n + 1));
+        pub def used(g: (X: Type) -> Nat) -> Nat => g(spin(ty(g), 0));
+
+        /std/print("used")
+        "#,
+        b"used",
+    )
+    .refused(&[(
+        "run((_) => B, spin(B, n + 1))",
+        "match n | 0 => run((_) => B, B) | _ + 1 => spin(B, n) end",
+    )]);
+}
+
+/// An arm that answers a function is read into: the arms under its parameters are the loop's, which answers what they do once it is handed them all. Each is held to what any arm is, `n` as a `Positive` being none where `0 < n` alone says so.
+#[test]
+fn an_arm_that_answers_a_function_is_read_into() {
     control(
         r#"
         use /std/{Nat}
         use /std/Bool/{Holds}
 
         struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
-        pub def one(n: Nat) -> Positive => match n == 7 | true => Positive { n = 7 } | false => other(n + 1) end;
-        pub def other(n: Nat) -> Positive => one(n + 1);
+        pub def up(n: Nat) -> (Nat) -> Positive =>
+            match n
+            | 0 => (m) => match m == 7 | true => Positive { n = 7 } | false => up(1)(m + 1) end
+            | k + 1 => up(k)
+            end;
 
-        /std/print("one")
+        /std/print("up")
         "#,
-        b"one",
+        b"up",
     )
-    .refused(&[("| true => Positive { n = 7 }", "| true => other(n)")])
-    .for_no_value("/one");
+    .refused(&[
+        ("match m == 7", "match 0 < m"),
+        ("Positive { n = 7 }", "Positive { n = m }"),
+    ])
+    .for_no_value("/up");
+}
+
+/// A block an arm answers is read as one, each of what it binds elaborated once: sixty bindings, each naming the one before it three times over a `match`, which put in place of their names would come to three to the sixtieth. The value names the last of them, so it states them all.
+#[test]
+fn what_an_arm_binds_is_elaborated_once() {
+    let bindings = (1..=60)
+        .map(|at| {
+            fill!(
+                "let s${at} = match s${before} < 10 | true => s${before} + 1 | false => s${before} + 2 end;\n",
+                at,
+                before = at - 1
+            )
+        })
+        .collect::<String>();
+    control(
+        &fill!(
+            r#"
+            use /std/{Nat}
+            use /std/Bool/{Holds}
+
+            struct Kept: Type { n: Nat, m: Nat, @ok: Holds(0 < n) }
+            pub def run(n: Nat, s0: Nat) -> Kept =>
+                match n == 7
+                | true =>
+                    ${bindings}
+                    Kept { n = 7, m = s60 }
+                | false => run(n + 1, s0)
+                end;
+
+            /std/print("run")
+            "#,
+            bindings
+        ),
+        b"run",
+    )
+    .refused(&[("Kept { n = 7, m = s60 }", "Kept { n = s0, m = s60 }")]);
+}
+
+/// The carrier of an effect a value rests on outlives the block it was met in, so its type names nothing the block binds, nor do the parameters it is closed over: `act`'s is `(Key(k)) -> Io({})`, and `k` stands for `c + 1`, as where that is written.
+#[test]
+fn a_carrier_met_in_a_block_names_nothing_it_binds() {
+    for taken in ["let k = c + 1; match g(k)", "match g(c + 1)"] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Io, Nat}
+                use /std/Bool/{Holds}
+
+                struct Key(m: Nat): Type { at: Nat }
+                induct Box(m: Nat): Type | box(act: (Key(m)) -> Io({})) end
+                struct Kept: Type { n: Nat, @ok: Holds(0 < n), act: Io({}) }
+                def loop(g: (m: Nat) -> Box(m), n: Nat, c: Nat) -> Kept =>
+                    match n == 7
+                    | true => ${taken} | box(act) => Kept { n = 7, act = act(Key { at = 0 }) } end
+                    | false => loop(g, n + 1, c)
+                    end;
+
+                /std/print("kept")
+                "#,
+                taken
+            ),
+            b"kept",
+        )
+        .refused(&[(
+            "Kept { n = 7, act = act(Key { at = 0 }) }",
+            "loop(g, n + 2, c)",
+        )])
+        .for_no_value("/loop");
+    }
+}
+
+/// An arm ends on what its block binds as on anything it answers: on a name, on a call of one, and past one that rests on the arm's guard, which is no value of the loop where the other arm shows one. Each is refused with a call of the loop where the value stood.
+#[test]
+fn an_arm_ends_on_what_its_block_binds() {
+    for (body, shown, looping) in [
+        (
+            "match n == 7 | true => let seven = 7; let kept = Positive { n = seven }; kept | false => up(n + 1) end",
+            "; kept |",
+            "; up(n + 2) |",
+        ),
+        (
+            "match n == 7 | true => let made = (k: Nat) => Positive { n = k + 1 }; made(n) | false => up(n + 1) end",
+            "; made(n) |",
+            "; up(n + 2) |",
+        ),
+        (
+            "match 0 < n | true => let held = Positive { n = n }; held | false => match n == 0 | true => Positive { n = 7 } | false => up(n + 1) end end",
+            "=> Positive { n = 7 } |",
+            "=> up(n + 2) |",
+        ),
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{Holds}
+
+                struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
+                pub def up(n: Nat) -> Positive => ${body};
+
+                /std/print("up")
+                "#,
+                body
+            ),
+            b"up",
+        )
+        .refused(&[(shown, looping)])
+        .for_no_value("/up");
+    }
+}
+
+/// The value of each member is elaborated once and stated once in another's, however many of the members between name it: thirty rules, each answering the two after it, whose values written out would come to a million.
+#[test]
+fn what_a_member_rests_on_is_stated_once() {
+    let rules = (0..29)
+        .map(|at| {
+            fill!(
+                "pub def r${at}(n: Nat) -> Tree => match n == 7 | true => Tree/node(r${one}(match n < 3 | true => 1 | false => 2 end), r${two}(n + 1)) | false => r00(n + 1) end;\n",
+                at = format!("{at:02}"),
+                one = format!("{:02}", at + 1),
+                two = format!("{:02}", (at + 2).min(29))
+            )
+        })
+        .collect::<String>();
+    control(
+        &fill!(
+            r#"
+            use /std/{Nat}
+            use /std/Bool/{Holds}
+
+            induct Tree: pub Type | leaf(n: Nat, @ok: Holds(0 < n)) | node(l: Tree, r: Tree) end
+            ${rules}
+            pub def r29(n: Nat) -> Tree => match n == 7 | true => Tree/leaf(7) | false => r00(n + 1) end;
+
+            /std/print("rules")
+            "#,
+            rules
+        ),
+        b"rules",
+    );
 }
 
 /// An index that computes with its constructor's arguments is read off the one asked, operand by operand, as an argument written `_` is: `x * 2` and `y` for the `a` and `b` of `a + b`, though a sum is one of many. It is computed first, so an argument it ignores is any value: `0`, and not the `z` that `pick(x, z, y)` hands it. A proof among them is read off as any argument is, where none would be found again. One that no arguments come to has no value.

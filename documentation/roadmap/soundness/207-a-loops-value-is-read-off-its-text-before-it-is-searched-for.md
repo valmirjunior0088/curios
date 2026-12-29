@@ -1,8 +1,8 @@
 # A loop's value is read off its text before it is searched for
 
-A recursion not shown to end owes a value of what it answers. The compiler searches for one, and reads the loop's own branches only where the search finds nothing. So a correct loop is refused though a branch of it shows a value: by a budget spent on a value nobody wrote, by the order of its parameters, or by the name of a function beside it. Nothing false is accepted, since the certifier types whatever value is found, and nobody is known to meet any of it.
+A recursion not shown to end owes a value of what it answers. The compiler searched for one, and read the loop's own branches only where the search found nothing. So a correct loop was refused though a branch of it shows a value. Its branches are read first since stage 1; what is left is a value found that decides what the signature leaves to a caller, and a search whose time doubles. Nothing false is accepted, since the certifier types whatever value is found, and nobody is known to meet any of it.
 
-**Its next step is stage 1**, a delivery.
+**Its next step is stage 2**, a delivery.
 
 ## The rule
 
@@ -16,16 +16,9 @@ A recursion not shown to end owes a value of what it answers. The compiler searc
 
 Shown by `check` on 2026-12-29 at `c63d7c1af3`, each beside a control that comes out the other way. The search is `curios-elab/src/inhabitant.rs`.
 
-### A branch is not read, or read too late
-
-- **The budget goes on a value nobody wrote.** Over `def down(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => down(k) end;` and `struct Ripe: Type { n: Nat, @ok: Holds(down(100000000 - n) == 0) }`, `def wait(n: Nat) -> Ripe => match n == 7 | true => Ripe { n = 100000000 } | false => wait(n + 1) end;` is "budget spent, reducing: `Holds(down(100000000 - 0) == 0)`", the proof for the `0` the search tries.
-- **The value found does not serve, and the branch is never looked at.** Over `induct Held(A: Sort): pub Type | held(a: A) end`, `def spin(@A: Sort, h: Held(A), g: (X: Type) -> Held(X), n: Nat) -> Held(A) => match n < 100 | true => spin(@A, h, g, n + 1) | false => h end;` is refused, "this `Sort` can only be `Type`". Control: accepted with `h` after `g`.
-- **A branch after a `!` is not read.** `def until(@F: (Type) -> Type, use Monad(F), step: () -> F(Bool)) -> F(Positive) => match step()! | true => Monad/pure(Positive { n = 7 }) | false => until(step) end;`, over `struct Positive: Type { n: Nat, @ok: Holds(0 < n) }`, is refused for having no value. Control: accepted where it answers `Monad/pure(a)` of a parameter `a: A`.
-- **The name of a member refuses a recursion.** Over `struct Token: Type { width: Nat, @ok: Holds(0 < width) }`, `def atom(n: Nat) -> Token => match n | 0 => Token { width = 1 } | k + 1 => group(k + 2) end;` beside `def group(n: Nat) -> Token => atom(n + 1);` is accepted, and refused with `atom` renamed `word`: the members stand in the order of their names, and a value names those before it alone (`Settling::close`, `curios-elab/src/totality.rs`).
-
 ### A value found breaks what the signature promises
 
-- **A sort.** The `spin` above with no branch, `=> spin(@A, h, g, n + 1)`, is refused the same way, by the order of its parameters.
+- **A sort.** Over `induct Held(A: Sort): pub Type | held(a: A) end`, `def spin(@A: Sort, h: Held(A), g: (X: Type) -> Held(X), n: Nat) -> Held(A) => spin(@A, h, g, n + 1);` is refused, "this `Sort` can only be `Type`". Control: accepted with `h` after `g`.
 - **Two sorts held one.** With `g: (X: Sort) -> Held(X)`, `spin` is accepted, and its use at `Held(Yes)`, for `induct Yes: pub Prop | yes() end`, beside a `g: (X: Type) -> Held(X)` is refused: `g(A)` fitted by holding the two sorts one, and nothing says so of `spin`.
 - **Levels no assignment meets.** Over `def ty(@Z: Type, _z: Z) -> Type => Z;`, a loop over `g: (X: Type) -> F(X)`, `b: K(ty(g))` and `h: (Y: Type) -> K(Y)` that answers `{F(ty(h)), K(ty(g))}` is refused, "type held in itself", though `(g(ty(h)), b)` is a value. Control: accepted with `b` after `h`.
 
@@ -37,8 +30,6 @@ Shown by `check` on 2026-12-29 at `c63d7c1af3`, each beside a control that comes
 
 ## The design
 
-- **Three readings, over the whole recursion.** What the branches answer, as they are written; then what the search finds, for one member at a time; then what the branches answer with a value put for each thing a branch binds. A member given a value lets the branches that name it be read again, so each is read at most once more for each member its text names.
-- **The finished recursion stands in the order its values rest on one another**, a member after those its signature names, as today, and after those its value names. The certifier reads a recursion in the order it is stated, and is unchanged.
 - **What a value may not do is asked as each candidate is compared**, so the search goes on to the next: how many sorts the declaration still leaves to its caller, and whether its levels have a model, which the solver answers already (`consistent`, `curios-elab/src/universes/solver.rs`). It is asked only where the comparison moved the solver.
 - **The search comes to its end.** A type is not looked for on the way to its own first value. What has no value stays without one under a function whose parameters all have one outside, since that value stands for the parameter in whatever is built with it. A parameter's fields are walked once for each type they have.
 - **Nothing the search finds today is given up.** All 87 loops of `/std` and `programs/` have their value from what the type is built of and a parameter as it is; the rest of the search, a field, a function applied, an entry chosen again, serves loops people may write: a server over a monad its caller chooses, a search between two bounds.
@@ -59,7 +50,6 @@ Shown by `check` on 2026-12-29 at `c63d7c1af3`, each beside a control that comes
 
 ## Stages
 
-1. **A branch is where a loop shows its value.** The three readings over the whole recursion, a branch after a `!`, and the order the finished recursion stands in. Check: `wait`, `spin` with its branch and `until` accepted; `atom` and `group` accepted under either name, and two members that only answer each other refused under either; an answer under a guard it needs, one that names the loop and one in a branch that is never taken, each no value; and forty members in a ring, one of which shows a value, read a number of times that grows as the calls between them do.
 2. **A value keeps what the signature promises.** Check: `spin` with no branch accepted under either order of its parameters, and its use at `Held(Yes)` with it; the loop at `{F(ty(h)), K(ty(g))}` accepted under either order, and without `b` refused for having no value, never as a type held in itself; and `a_value_that_ties_two_levels_ties_them_as_an_arm_answering_it_does` as it is.
 3. **The search comes to its end, and says where it stopped.** Check: sixty levels of functions, `R60` and twenty functions from a type to itself, each in a second or so, and counted at doubled sizes; `f((x) => x)`, and `f(a)` between two bounds, found still; a search that stopped at the choices it may make (`CHOSEN_AGAIN`) told as one that stopped; and a budget spent on the search told with the recursion it was for, and that a branch would show a value.
 

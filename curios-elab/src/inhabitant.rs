@@ -2,6 +2,8 @@
 //!
 //! **A search, and nothing rests on it.** What it finds is elaborated whole at the member's type, as written code is, and typed again by the certifier; one that falls short refuses a program and admits none.
 //!
+//! **An arm is read before anything is searched for** ([`ValueFrom`]), but for a literal of the type and the carrier of an effect, which cost nothing: what an arm answers is written, and typed already where it stands, where a search may spend the budget on a value nobody wrote. Which is found is no part of what a loop is, since nothing runs a value and no reduction opens a loop.
+//!
 //! **It runs before the declaration's levels close, while the members are locals**, so a value that fits only where one level is no higher than another states that of the declaration, as an arm of the member answering it does. What the type's formers build is tried before what the scope gives, so a level is tied to a parameter's only where nothing else is a value.
 
 use {
@@ -13,12 +15,13 @@ use {
     curios_analysis::stopped_at,
     curios_common::{Plicity, recurse},
     curios_core::{
-        Advance, Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, Exhaustion, Free,
-        Func, FuncType, Global, InductType, Intrinsic, Match, Nat, Quality, ReduceError,
-        StructType, Subterm, Telescope, Term, TupleType,
+        Advance, Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, Exhaustion, Field,
+        Free, Func, FuncType, Global, InductType, Intrinsic, Match, Nat, Proj, Quality,
+        ReduceError, StructType, Subterm, Telescope, Term, TupleType, method_labels,
     },
     curios_num::{Binary, Floating},
     curios_surface::embed,
+    curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap},
         mem,
@@ -28,16 +31,41 @@ use {
 /// How often one search chooses an entry again. A proof that rests on several entries is asked at every choice of them together, `n^k` for `k` entries of `n` values each, so a type that has no value would otherwise spend the declaration's budget before it was refused.
 const CHOSEN_AGAIN: usize = 1024;
 
-/// The inhabitant of a member at `type_` of body `body`: a function literal over the carriers of effects its value rests on, elaborated, holding no hole. `None` where none is found. It names none of `barred`, the member's own local and those of the members after it, which have no value yet.
+/// Where a member's value is looked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ValueFrom {
+    /// What stands at its type with nothing looked for: a literal, or the carrier of an effect.
+    AtHand,
+    /// What an arm of its body answers, naming nothing the arm binds.
+    Arms,
+    /// What its type is built of, and what the scope gives.
+    Search,
+    /// What an arm answers, a value put for each thing the arm binds.
+    ArmsFilled,
+}
+
+/// What looking for a member's value came to.
+pub enum Sighted {
+    /// A function literal over the carriers of effects the value rests on, elaborated, holding no hole, and naming each other member it rests on.
+    Value(Term),
+    /// None was found.
+    Nothing,
+}
+
+/// The inhabitant of a member at `type_` of body `body`, looked for in `from`. It names none of `barred`, the member's own local and those of the members with no value it may rest on.
 pub fn inhabitant(
     context: &mut Context,
+    from: ValueFrom,
     barred: &[Free],
     type_: &Term,
     body: &Term,
-) -> Result<Option<Term>, Error> {
+) -> Result<Sighted, Error> {
+    profile!("inhabitant");
     let mut search = Search {
+        from,
         barred,
         opened: Vec::new(),
+        defined: Vec::new(),
         carriers: Vec::new(),
         entered: Vec::new(),
         applying: Vec::new(),
@@ -48,64 +76,26 @@ pub fn inhabitant(
         unmet: Vec::new(),
     };
     // The carriers the search assumes are the literal's own to bind, so none is in scope past it.
-    context.with_frame(|context| {
-        let Some(value) = search.member(context, type_, body)? else {
-            return Ok(None);
+    let found = context.with_frame(|context| {
+        let value = match from {
+            ValueFrom::AtHand | ValueFrom::Search => search.sought(context, type_)?,
+            ValueFrom::Arms | ValueFrom::ArmsFilled => search.answered(context, type_, body)?,
         };
 
-        literal(context, &search.carriers, &value, type_)
-    })
-}
-
-/// The function literal of `value`, a term at `type_`, over each of `carriers` it rests on, one the type of another names among them, elaborated: `None` where `value` is none of `type_`. `carriers` stands in the order each was met, so a type names those before it alone.
-fn literal(
-    context: &mut Context,
-    carriers: &[(Plicity, Free, Term)],
-    value: &Term,
-    type_: &Term,
-) -> Result<Option<Term>, Error> {
-    let mut bound = Vec::<(Plicity, Free, Term)>::new();
-    for carrier in carriers.iter().rev() {
-        let (_, name, _) = carrier;
-        if value.mentions_free(name) || bound.iter().any(|(_, _, type_)| type_.mentions_free(name))
-        {
-            bound.push(carrier.clone());
+        match value {
+            Some(value) => search.literal(context, &value, type_),
+            None => Ok(None),
         }
-    }
-    bound.reverse();
+    })?;
 
-    fitted(
-        context,
-        &Term::func_marked(bound.clone(), value.clone()),
-        &Term::func_type_marked(bound, type_.clone()),
-    )
-}
-
-/// `candidate` elaborated at `type_` as written code is, what that solves kept; `None`, and all of it undone, where it is refused or a hole of it stands open.
-fn fitted(context: &mut Context, candidate: &Term, type_: &Term) -> Result<Option<Term>, Error> {
-    let candidate = embed(&zonk_solved_term_metas(context, candidate));
-
-    kept_where_found(context, |context| {
-        let elaborated = context.with_oracle(|context| {
-            elaborate(
-                context,
-                &candidate,
-                Mode::Check(Expectation::own(type_.clone())),
-            )
-        });
-        match elaborated {
-            Ok((value, _)) => {
-                let value = zonk_solved_term_metas(context, &value);
-                Ok((!value.has_metavar()).then_some(value))
-            }
-            Err(refusal) if refusal.is_exhausted() => Err(refusal),
-            Err(_) => Ok(None),
-        }
+    Ok(match found {
+        Some(value) => Sighted::Value(value),
+        None => Sighted::Nothing,
     })
 }
 
 /// What `find` finds, with what finding it solved: all of that undone where it finds nothing or is refused.
-fn kept_where_found<T>(
+pub fn kept_where_found<T>(
     context: &mut Context,
     find: impl FnOnce(&mut Context) -> Result<Option<T>, Error>,
 ) -> Result<Option<T>, Error> {
@@ -120,10 +110,13 @@ fn kept_where_found<T>(
 }
 
 struct Search<'b> {
+    from: ValueFrom,
     /// The members no value names.
     barred: &'b [Free],
     /// The parameters of the functions being built, outermost first, each at its type: what the scope gives.
     opened: Vec<(Plicity, Free, Term)>,
+    /// What the blocks being read bind, each name at its type and as what it stands for, defined in scope: a value found under one states those it names ([`Search::stating`]).
+    defined: Vec<(Free, Term, Term)>,
     /// Each carrier of an effect a value rests on, as the local standing for it at its type.
     carriers: Vec<(Plicity, Free, Term)>,
     /// The families and structures being built, each by its name and the instance asked, entered where none of them keeps it out ([`kept_out_by`]).
@@ -166,30 +159,61 @@ impl Search<'_> {
             .any(|name| term.mentions_free(name))
     }
 
-    /// A value of what a member at `type_` of body `body` answers under its parameters: one of the type, and failing that one its text shows ([`Search::answered`]).
-    fn member(
-        &mut self,
-        context: &mut Context,
-        type_: &Term,
-        body: &Term,
-    ) -> Result<Option<Term>, Error> {
-        let reduced = reduce_with(context, type_)?;
-        if let Subterm::FuncType(FuncType { telescope }) = &*reduced
-            && let Subterm::Func(Func { telescope: lambda }) = &**body
-            && lambda.len() == telescope.len()
-        {
-            return self.function(context, telescope, |search, context, binders, answer| {
-                search.member(context, answer, &lambda.open(binders))
-            });
-        }
-        if let Some(value) = self.value(context, type_)? {
-            return Ok(Some(value));
+    /// `value` with a `let` ahead of it for each of what the blocks bound since `around` that it names, or that one it names does.
+    fn stating(&self, around: usize, value: Term) -> Term {
+        let mut named = Vec::<&(Free, Term, Term)>::new();
+        for bound in self.defined[around..].iter().rev() {
+            let (name, _, _) = bound;
+            if value.mentions_free(name)
+                || named
+                    .iter()
+                    .any(|(_, type_, stood)| type_.mentions_free(name) || stood.mentions_free(name))
+            {
+                named.push(bound);
+            }
         }
 
-        self.answered(context, type_, body)
+        Term::let_block(named.into_iter().rev().cloned().collect(), value)
     }
 
-    /// The first of what the arms of `body` answer that is a value of `type_`, read past a block's bindings and a lambda applied on the spot to what each stands for.
+    /// The function literal of `value`, a term at `type_`, over each of the carriers it rests on, one the type of another names among them, elaborated as written code is and what that solves kept: `None`, and all of it undone, where `value` is none of `type_` or a hole of it stands open. The carriers stand in the order each was met, so a type names those before it alone.
+    fn literal(
+        &mut self,
+        context: &mut Context,
+        value: &Term,
+        type_: &Term,
+    ) -> Result<Option<Term>, Error> {
+        let value = self.stating(0, value.clone());
+        let mut bound = Vec::<(Plicity, Free, Term)>::new();
+        for carrier in self.carriers.iter().rev() {
+            let (_, name, _) = carrier;
+            if value.mentions_free(name)
+                || bound.iter().any(|(_, _, type_)| type_.mentions_free(name))
+            {
+                bound.push(carrier.clone());
+            }
+        }
+        bound.reverse();
+        let candidate = Term::func_marked(bound.clone(), value);
+        let candidate = embed(&zonk_solved_term_metas(context, &candidate));
+        let type_ = Term::func_type_marked(bound, type_.clone());
+
+        kept_where_found(context, |context| {
+            let elaborated = context.with_oracle(|context| {
+                elaborate(context, &candidate, Mode::Check(Expectation::own(type_)))
+            });
+            match elaborated {
+                Ok((value, _)) => {
+                    let value = zonk_solved_term_metas(context, &value);
+                    Ok((!value.has_metavar()).then_some(value))
+                }
+                Err(refusal) if refusal.is_exhausted() => Err(refusal),
+                Err(_) => Ok(None),
+            }
+        })
+    }
+
+    /// What an arm of `body` answers that is a value of `type_`, the first that is one, read past a block's bindings and a lambda applied on the spot, with what each binds in scope ([`Search::under`]), under the parameters of a lambda, and in what follows a `!` ([`Search::continued`]).
     ///
     /// **An arm's answer is a value only where it is one of the parameters alone.** What the arm's guard establishes holds in the arm, so an answer typed under it and not without it is none.
     fn answered(
@@ -212,43 +236,143 @@ impl Search<'_> {
 
                 found
             }
-            Subterm::Let(block) => {
-                let mut values = Vec::<Term>::new();
-                for binding in block.bindings() {
-                    let value = binding
-                        .value()
-                        .instantiate(&values.iter().collect::<Vec<_>>());
-                    values.push(value);
+            Subterm::Let(block) => self.under(context, |search, context| {
+                let mut names = Vec::with_capacity(block.bindings().len());
+                for (index, binding) in block.bindings().iter().enumerate() {
+                    let before = names.iter().collect::<Vec<_>>();
+                    let type_ = binding.type_().instantiate(&before);
+                    let value = binding.value().instantiate(&before);
+                    names.push(search.bind(context, block.tail().hint(index), type_, value));
                 }
 
-                self.answered(
+                search.answered(
                     context,
                     type_,
-                    &block.tail().open(&values.iter().collect::<Vec<_>>()),
+                    &block.tail().open(&names.iter().collect::<Vec<_>>()),
                 )
-            }
+            }),
             Subterm::Apply(Apply { head, arguments })
                 if let Subterm::Func(Func { telescope }) = &**head
                     && telescope.len() == arguments.len() =>
             {
-                let arguments = arguments
-                    .iter()
-                    .map(|argument| &argument.term)
-                    .collect::<Vec<_>>();
+                self.under(context, |search, context| {
+                    let mut cursor = telescope.cursor();
+                    for argument in arguments {
+                        let entry = cursor.entry().expect("an argument for each parameter");
+                        let hint = entry.hint;
+                        let name = search.bind(context, hint, entry.domain, argument.term.clone());
+                        cursor.advance(name);
+                    }
+                    let applied = cursor.body().expect("a cursor past every entry");
 
-                self.answered(context, type_, &telescope.open(&arguments))
+                    search.answered(context, type_, &applied)
+                })
             }
             _ => {
-                let answer = zonk_solved_term_metas(context, body);
-                match self.is_barred(&answer) {
-                    true => Ok(None),
-                    false => {
-                        let literal = literal(context, &self.carriers, &answer, type_)?;
-                        Ok(literal.map(|_| answer))
+                if let Subterm::Func(Func { telescope: lambda }) = &**body
+                    && let Subterm::FuncType(FuncType { telescope }) =
+                        &*reduce_with(context, type_)?
+                    && lambda.len() == telescope.len()
+                {
+                    let value =
+                        self.function(context, telescope, |search, context, binders, answer| {
+                            search.answered(context, answer, &lambda.open(binders))
+                        })?;
+                    if value.is_some() {
+                        return Ok(value);
                     }
                 }
+                let answer = zonk_solved_term_metas(context, body);
+                if !self.is_barred(&answer) && self.literal(context, &answer, type_)?.is_some() {
+                    return Ok(Some(answer));
+                }
+
+                self.continued(context, type_, &answer)
             }
         })
+    }
+
+    /// What `find` finds with what it binds ([`Search::bind`]) in scope, stating those it names.
+    ///
+    /// **A block is read as one, and none of what it binds is put in place of its name.** Each may name the one before it more than once, so written out the last of a run of them is as large as two to their count.
+    fn under(
+        &mut self,
+        context: &mut Context,
+        find: impl FnOnce(&mut Self, &mut Context) -> Result<Option<Term>, Error>,
+    ) -> Result<Option<Term>, Error> {
+        let (around, unmet, carriers) = (self.defined.len(), self.unmet.len(), self.carriers.len());
+        let found = context.with_frame(|context| {
+            Ok::<_, Error>(
+                find(self, context)?.map(|value| zonk_solved_term_metas(context, &value)),
+            )
+        });
+        let found = found.map(|found| found.map(|value| self.stating(around, value)));
+        self.outlive(context, carriers);
+        let names = self
+            .defined
+            .drain(around..)
+            .map(|(name, _, _)| name)
+            .collect::<Vec<_>>();
+        self.forget(&names);
+        self.unmet.truncate(unmet);
+
+        found
+    }
+
+    /// A name of `hint` in scope at `type_`, standing for `value`: one no answer may hold where what it stands for names what none may.
+    fn bind(
+        &mut self,
+        context: &mut Context,
+        hint: Option<&str>,
+        type_: Term,
+        value: Term,
+    ) -> Term {
+        let name = context.fresh(hint);
+        if self.is_barred(&type_) || self.is_barred(&value) {
+            self.unmet.push(name);
+        }
+        context.define_assuming(&name, &type_, &value);
+        self.defined.push((name, type_, value));
+
+        Term::free_var(&name)
+    }
+
+    /// The carriers met since `around` assumed again past the frame they were met in: each stands at a type that names nothing of that frame.
+    fn outlive(&self, context: &mut Context, around: usize) {
+        for (_, name, type_) in &self.carriers[around..] {
+            context.assume(name, type_);
+        }
+    }
+
+    /// Drop what is held of the types and values that name one of `names`, which are in scope no longer.
+    fn forget(&mut self, names: &[Free]) {
+        let names_one = |term: &Term| names.iter().any(|name| term.mentions_free(name));
+        self.made
+            .retain(|type_, made| !names_one(type_) && !names_one(made));
+        self.barren.retain(|type_, _| !names_one(type_));
+    }
+
+    /// [`Search::answered`] of what follows a `!`, where `call` is one: an arm there is an arm of the loop, as it reads to whoever wrote it, and what it answers is typed at the loop's own type, as any arm's is. A function handed to any other call is an argument, and answers what that call makes of it.
+    fn continued(
+        &mut self,
+        context: &mut Context,
+        type_: &Term,
+        call: &Term,
+    ) -> Result<Option<Term>, Error> {
+        let Some(telescope) = continuation(context, call) else {
+            return Ok(None);
+        };
+        let around = self.unmet.len();
+        let mut cursor = telescope.cursor();
+        while let Some(Entry { domain, .. }) = cursor.entry() {
+            let binder = self.standing(context, Some(&domain))?;
+            cursor.advance(binder);
+        }
+        let answer = cursor.body().expect("a cursor past every entry");
+        let found = self.answered(context, type_, &answer);
+        self.unmet.truncate(around);
+
+        found
     }
 
     /// Each arm of `cases`, a match on `head`, opened at what stands for each of its binders ([`Search::standing`]).
@@ -265,7 +389,10 @@ impl Search<'_> {
             } => vec![false_case.clone(), true_case.clone()],
             Cases::Switch { keys, default } => keys.bodies().chain([default]).cloned().collect(),
             Cases::Induct { cases, default, .. } => {
-                let family = taken_apart(context, head)?;
+                let family = match self.from {
+                    ValueFrom::ArmsFilled => taken_apart(context, head)?,
+                    ValueFrom::AtHand | ValueFrom::Arms | ValueFrom::Search => None,
+                };
                 let mut arms = Vec::new();
                 for (tag, arm) in cases {
                     let payload = family
@@ -318,9 +445,10 @@ impl Search<'_> {
         })
     }
 
-    /// What stands for an arm's binder at `domain`, so that what the arm answers names nothing the arm binds: a value of its type, and a name no answer may hold where it has none or its type is not known.
+    /// What stands for an arm's binder at `domain`, so that what the arm answers names nothing the arm binds: a value of its type where one is put for it ([`ValueFrom::ArmsFilled`]), and a name no answer may hold where none is, where it has none, or where its type is not known.
     fn standing(&mut self, context: &mut Context, domain: Option<&Term>) -> Result<Term, Error> {
-        if let Some(domain) = domain
+        if self.from == ValueFrom::ArmsFilled
+            && let Some(domain) = domain
             && !self.is_barred(domain)
             && let Some(value) = self.value(context, domain)?
         {
@@ -330,6 +458,20 @@ impl Search<'_> {
         self.unmet.push(name);
 
         Ok(Term::free_var(&name))
+    }
+
+    /// A value of what a member at `type_` answers, under its parameters: one that is at hand where that is what is asked ([`ValueFrom::AtHand`]).
+    fn sought(&mut self, context: &mut Context, type_: &Term) -> Result<Option<Term>, Error> {
+        match &*reduce_with(context, type_)? {
+            Subterm::FuncType(FuncType { telescope }) => {
+                self.function(context, telescope, |search, context, _, answer| {
+                    search.sought(context, answer)
+                })
+            }
+            _ if self.from != ValueFrom::AtHand => self.value(context, type_),
+            Subterm::Intrinsic(_) => self.made(context, type_),
+            _ => Ok(None),
+        }
     }
 
     /// A value of `type_`: for a proposition the prover's, then one its formers build, then one the scope gives.
@@ -506,17 +648,25 @@ impl Search<'_> {
     fn carrier(&mut self, context: &mut Context, carrier: &Term) -> Term {
         let name = context.fresh(None);
         let local = Term::free_var(&name);
+        // What a block binds is stated within the literal the carrier is a parameter of, so a type is read by what each stands for, and before it is closed: that may name a parameter ahead of it.
+        let carrier = context.by_value(carrier);
         let (type_, value) = match self.opened.is_empty() {
-            true => (carrier.clone(), local),
-            false => (
-                Term::func_type_marked(self.opened.clone(), carrier.clone()),
-                Term::apply_marked(
-                    local,
-                    self.opened
-                        .iter()
-                        .map(|(mark, binder, _)| (*mark, Term::free_var(binder))),
-                ),
-            ),
+            true => (carrier, local),
+            false => {
+                let parameters = self
+                    .opened
+                    .iter()
+                    .map(|(mark, binder, domain)| (*mark, *binder, context.by_value(domain)))
+                    .collect::<Vec<_>>();
+                let applied = parameters
+                    .iter()
+                    .map(|(mark, binder, _)| (*mark, Term::free_var(binder)))
+                    .collect::<Vec<_>>();
+                (
+                    Term::func_type_marked(parameters, carrier),
+                    Term::apply_marked(local, applied),
+                )
+            }
         };
         context.assume(&name, &type_);
         self.carriers.push((Plicity::Explicit, name, type_));
@@ -1009,6 +1159,31 @@ fn payload_of(
         })
         .expect("a family a type names is declared")
         .map_err(Error::from)
+}
+
+/// What follows a `!`, where `call` is what one is elaborated as: the function that `/std/ops/Monad`'s `bind` is handed last.
+fn continuation(context: &Context, call: &Term) -> Option<Telescope<Term>> {
+    let Subterm::Apply(Apply { head, arguments }) = &**call else {
+        return None;
+    };
+    let Subterm::Proj(Proj {
+        field: Field::Struct(concept, index),
+        ..
+    }) = &**head
+    else {
+        return None;
+    };
+    let bind = context.syntax().monad.bind;
+    if *concept != Global::Authored(bind.concept.authored())
+        || method_labels(context.struct_decl(concept)?).get(*index) != Some(&bind.field)
+    {
+        return None;
+    }
+    let Subterm::Func(Func { telescope }) = &*arguments.last()?.term else {
+        return None;
+    };
+
+    Some(telescope.clone())
 }
 
 /// The instance of its family that `head`, what a match takes apart, stands at: `None` where typing it alone does not say, a name an arm binds among what it holds.
