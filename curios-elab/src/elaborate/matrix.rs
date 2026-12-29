@@ -494,6 +494,16 @@ impl<'m> Run<'m> {
         }
     }
 
+    /// The case of its column this takes whole: the empty one where it holds no element, and the nonempty one where it takes apart neither the first element nor what follows it.
+    fn closes(self) -> Option<Front> {
+        match self.split() {
+            None => Some(Front::Empty),
+            Some((first, after)) => (Shape::of(first).takes_nothing_apart()
+                && after.takes_nothing_apart())
+            .then_some(Front::Cons),
+        }
+    }
+
     /// What a run leaves past an element: its elements after it and its end, or its rest itself where no element is left of an open one.
     fn after(sequence: Sequence, then: &'m [Subpattern], ending: Ending) -> Shape<'m> {
         match (then, ending) {
@@ -2306,7 +2316,7 @@ impl<'m> Compiler<'m> {
         )
     }
 
-    /// Rows grouped by the constructor they name, each group the arm of its case, over the payload's columns and then the columns left. A row that writes a binder joins every group, and where the family has a constructor no row names that inversion leaves possible, the rows that write a binder are the one arm of them all. The arms are elaborated in the order the family declares its constructors, as a match written one level deep has them.
+    /// Rows grouped by the constructor they name, each group the arm of its case, over the payload's columns and then the columns left. A row that writes a binder joins every group, and the one constructor no row names of a family with no index is a case as a named one is, over the rows that write a binder; where more are left, or the family has indices, those rows are the one arm of them all, if inversion leaves one possible. The arms are elaborated in the order the family declares its constructors, as a match written one level deep has them.
     fn variants(
         &mut self,
         context: &mut Context,
@@ -2373,6 +2383,20 @@ impl<'m> Compiler<'m> {
                         .written_as_a_function(context)?
                         .on_its_form(context, &goal, &mode, vacuous)?;
                 }
+                // The one constructor left is a case as a named one is, its arm the rows that write a binder. Several left are one arm, which states none of them.
+                let last = match binders.is_empty() {
+                    true => None,
+                    false => split.one_unnamed(context, tags.values()),
+                };
+                let entered_last = last.is_some();
+                if let Some(tag) = last {
+                    let rows = mem::take(&mut binders);
+                    groups.insert(
+                        tag.as_string(),
+                        rows.into_iter().map(|line| (None, line)).collect(),
+                    );
+                    tags.insert(tag.as_string(), tag);
+                }
                 // Where a row writes a binder it takes every case no row names, so only the named ones are walked. A case no row names is left out where the scrutinee is known to be at another or inversion rules it out, and is otherwise entered and closed by the facts in scope ([`Compiler::unnamed`]): an arm of the match all the same, which the large-elimination guard counts as the certifier does.
                 let cases = split.cases(context, tags.values(), !binders.is_empty());
                 let mut unnamed = BTreeSet::new();
@@ -2408,7 +2432,7 @@ impl<'m> Compiler<'m> {
                     !binders.is_empty() && split.leaves_unnamed(context, tags.values())?;
                 let reached = named
                     .iter()
-                    .map(|&(row, places)| (row, places + usize::from(defaulted)))
+                    .map(|&(row, places)| (row, places + usize::from(defaulted || entered_last)))
                     .collect::<Vec<_>>();
                 self.strayed(&reached);
                 // Where the case the scrutinee is known to be at is among the arms, the match is that arm, and no other is asked for.
@@ -3119,8 +3143,8 @@ impl<'m> Compiler<'m> {
     ) -> Result<(Term, Term), Error> {
         let column = columns.remove(0);
         let rest = columns;
-        // A run's cases are its lengths, which no row closes one at a time here.
-        let reached = self.reached(&rows, |_| None::<()>, usize::MAX);
+        // A run with no element closes the empty case, and one of an element and its rest the nonempty one where it takes neither apart; a longer or a closed run leaves values of the nonempty case to the rows after it.
+        let reached = self.reached(&rows, |run| run.closes(), 2);
         self.strayed(&reached);
 
         // A string pattern takes a `Str` apart by its bytes, and a column a row writes one at holds strings alone: the row that writes the first, where one does.

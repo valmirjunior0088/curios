@@ -483,7 +483,7 @@ const LEFT_OUT: &str =
     "an arm is left to no row only where the scrutinee is known to be at another case";
 
 /// Which of its two cases a number, a list or bytes is at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Front {
     /// `0`, or no element.
     Empty,
@@ -2545,6 +2545,27 @@ impl NominalSplit {
         }
 
         Ok(false)
+    }
+
+    /// The one constructor the arms `named` leave of a family with no index, where they leave one: the case a row that writes a binder is the arm of. `None` over a family with indices, whose arm types the scrutinee at its case's targets: where the unifier leaves an equation of the indices standing, an arm that names no constructor would lose the type the scrutinee was declared at.
+    pub fn one_unnamed<'t>(
+        &self,
+        context: &Context,
+        named: impl IntoIterator<Item = &'t Atom>,
+    ) -> Option<Atom> {
+        if self.indexed() {
+            return None;
+        }
+        let named = named.into_iter().collect::<HashSet<_>>();
+        let mut left = self
+            .family(context)
+            .constructor_order()
+            .filter(|tag| !named.contains(tag));
+
+        match (left.next(), left.next()) {
+            (Some(tag), None) => Some(tag.clone()),
+            _ => None,
+        }
     }
 
     /// Whether the arm for `tag` may be left out.

@@ -203,6 +203,74 @@ fn a_binder_the_arms_before_it_leave_one_case_rests_on_that_case() {
     }
 }
 
+// So it is of a run, whose cases are the empty one and an element ahead of what follows it, and of the one constructor a family without indices is left: past `[]` a binder is not empty, and past `[]` and `[_]` neither is what follows the first element, which a heap kept in a list asks for; past `none()` it is a `some`.
+#[test]
+fn a_binder_rests_on_the_runs_or_the_one_constructor_it_is_left() {
+    let function = r#"
+        induct Way: Type | near() | far() | by(n: Nat) end
+        def first(xs: List(Nat)) -> Nat => match xs | [] => 0 | _ => List/get(xs, 0) end;
+        def named(xs: List(Nat)) -> Nat => match xs | [] => 0 | ys => match ys | [y, .._] => y end end;
+        def second(xs: List(Nat)) -> Nat => match xs | [] => 0 | [_] => 1 | _ => List/get(xs, 1) end;
+        def after(xs: List(Nat)) -> Nat => match xs | [] => 0 | [_] => 1 | [_, ..rest] => List/get(rest, 0) end;
+        def byte(b: Bytes) -> Nat => match b | 0x[] => 0 | c => match c | 0x[_, .._] => Bytes/length(b) - 1 end end;
+        def held(o: Option(Nat)) -> Nat => match o | none() => 0 | p => match p | some(n) => n end end;
+        def last(w: Way) -> Nat => match w | near() => 0 | far() => 1 | v => match v | by(n) => n end end;
+        "#;
+    let calls = [
+        "first([3 + z, 9])",
+        "named([4 + z])",
+        "second([9, 5 + z])",
+        "after([9, 6 + z, 9])",
+        "byte(0x[00, 00])",
+        "held(Option/some(7 + z))",
+        "last(Way/by(8 + z))",
+    ];
+
+    for answer in answers(function, &calls) {
+        assert_eq!(answer, b"8716543");
+    }
+}
+
+// Where more than one case is left it rests on none: a run of one element leaves the empty list and the longer ones, a guarded arm leaves its own case, and one constructor named of three leaves two. And over a family with indices the scrutinee keeps the type it was declared at, which a call written over it may rest on.
+#[test]
+fn a_binder_left_more_than_one_run_or_constructor_rests_on_none() {
+    for (function, value) in [
+        (
+            "def f(xs: List(Nat)) -> Nat => match xs | [_] => 0 | _ => List/get(xs, 0) end;",
+            "`List/length(xs) = 0`",
+        ),
+        (
+            "def f(xs: List(Nat), c: Bool) -> Nat => match xs | [], c => 0 | _ => List/get(xs, 0) end;",
+            "`List/length(xs) = 0`",
+        ),
+        (
+            "induct Way: Type | near() | far() | by(n: Nat) end\ndef f(w: Way) -> Nat => match w | near() => 0 | v => match v | by(n) => n end end;",
+            "no arm matches",
+        ),
+    ] {
+        let error = error(&fill!(
+            "use /std/{Bool, List, Nat}\n${function}\n/std/print(\"\")\n",
+            function
+        ));
+        assert!(error.contains(value), "`{function}`: {error}");
+    }
+
+    typecheck(
+        r#"
+        use /std/{List, Nat}
+        induct Vect: (n: Nat) -> Type
+        | nil(): (0)
+        | cons(@n: Nat, x: Nat, rest: Vect(n)): (n + 1)
+        end
+        use /Vect/{cons, nil}
+        def f(xs: List(Nat), g: (ys: List(Nat), Vect(List/length(ys))) -> Nat, v: Vect(List/length(xs))) -> Nat =>
+            match v | nil() => 0 | _ => g(xs, v) end;
+        /std/print("")
+        "#,
+    )
+    .unwrap_or_else(|refusal| panic!("a family with an index: {refusal}"));
+}
+
 // A row a binder of its own puts under several cases is typed once, resting on none of them: `(_, _)` is reached at `0` beside `false` and at every successor, and `h(n)`, true at each by its own case, holds at neither as `n` stands; reached at the successor alone, the same call is met.
 #[test]
 fn a_binder_reached_at_several_cases_rests_on_none_of_them() {
