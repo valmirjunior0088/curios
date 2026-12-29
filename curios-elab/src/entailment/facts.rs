@@ -3151,8 +3151,11 @@ fn each_stands(
 }
 
 /// Whether the arm `decision` stands outside its match: an arm is elaborated knowing the case it is of, and one that needs it, as `match i < n | true => List/get(xs, i) == x | false => false end` does, states nothing outside it.
+///
+/// **It is asked with what each of its metavariables came to in its place.** A metavariable is asked its type alone, solved or not, and one a bound waited on was solved in the arm: the `n != 0` that `first(v)` needs, given once `v` says its `n`, is `refl` there, which proves it under that case and nowhere else.
 fn stands(context: &mut Context, decision: &Term) -> Result<bool, Error> {
-    let holding = case_of(context, embed(decision), true);
+    let decision = zonk_solved_term_metas(context, decision);
+    let holding = case_of(context, embed(&decision), true);
 
     elaborates(context, &holding)
 }

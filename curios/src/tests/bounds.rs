@@ -5882,6 +5882,52 @@ fn a_hypothesis_gives_a_condition_that_rests_on_another_with_no_arm_around() {
     );
 }
 
+/// A proof given in the arm of a condition once its call says what it is of holds in that arm alone: the `n != 0` that `first(v)` asks for, given where `v` says its `n`, and the `ok(i)` of a `prove()`. A signature that states such a condition is proved what it asks beside it from the whole condition, and is refused where nothing says it.
+#[test]
+fn a_proof_given_in_the_arm_of_a_condition_proves_nothing_outside_it() {
+    let program = |signature: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, prove}
+            use /std/Bool/{Holds}
+            def first(@n: Nat, @ok: Holds(n != 0), v: List/Sized(Nat, n)) -> Nat => List/Sized/get(v, 0);
+            def f(${signature};
+            /std/print("")
+            "#,
+            signature
+        )
+    };
+    let sized = "n: Nat, m: Nat, v: List/Sized(Nat, n), w: List/Sized(Nat, m)";
+    let filled = "held: Holds(match n != 0 | true => first(v) != 0 | false => false end)";
+    let handed = "ok: (Nat) -> Bool, g: (i: Nat, h: Holds(ok(i))) -> Nat, i: Nat, j: Nat";
+    let proved =
+        "held: Holds(ok(i) && match ok(i) | true => g(i, prove()) != 0 | false => false end)";
+
+    for signature in [
+        format!("{sized}, {filled}, k: Holds(first(v) != 1)) -> Nat => 0"),
+        format!("{sized}, {filled}) -> Holds(first(v) != 0) => prove()"),
+        format!("{handed}, {proved}, k: Holds(g(i, prove()) != 1)) -> Nat => 0"),
+        // What asks for no part of the condition again, and what says beforehand what the part needs.
+        format!("{sized}, {filled}) -> Nat => 0"),
+        format!("{sized}, {filled}, k: Holds(n != 0)) -> Nat => 0"),
+        format!("{sized}, a: Holds(n != 0), {filled}, k: Holds(first(v) != 1)) -> Nat => 0"),
+    ] {
+        typecheck(&program(&signature))
+            .unwrap_or_else(|refusal| panic!("`f({signature}`: {refusal}"));
+    }
+    for signature in [
+        format!("{sized}, {filled}, k: Holds(first(w) != 1)) -> Nat => 0"),
+        format!("{sized}, {filled}) -> Holds(first(v) != 1) => prove()"),
+        format!("{handed}, {proved}, k: Holds(g(j, prove()) != 1)) -> Nat => 0"),
+    ] {
+        let refusal = error(&program(&signature));
+        assert!(
+            refusal.contains("undischarged bound") && !refusal.contains("a bug of the compiler's"),
+            "`f({signature}`: {refusal}"
+        );
+    }
+}
+
 /// A condition told is rewritten by the facts beside it as a fact is: `good(o(n), List/get(xs, i))` states nothing of the element until the arm around says that `o(n)` is `some(m)`.
 #[test]
 fn a_condition_told_is_rewritten_by_the_facts_beside_it() {
