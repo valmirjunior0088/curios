@@ -136,18 +136,17 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
     let literal = error(
         r#"
         use /std/{Nat}
-        use /std/Bool/{Holds}
+        use /std/Bool/{Holds, True}
         induct Tag: (Nat) -> Type
         | zero(): (0)
         | other(n: Nat): (n + 1)
         end
-        def needs_zero(n: Nat, @ok: Holds(n == 0)) -> Nat => 7;
-        def w(t: Tag(1)) -> Nat => match t | zero() => needs_zero(1) | other(_) => 0 end;
+        def w(t: Tag(1)) -> Nat => match t | zero() => let _p: Holds(1 == 0) = True/qed(); 0 | other(_) => 0 end;
         /std/print("unreachable")
         "#,
     );
     assert!(
-        literal.contains("the bound `ok` of `needs_zero` was not discharged")
+        literal.contains("type mismatch")
             && literal.contains(
                 "this arm is never taken\n│  its case has type `Tag(0)` and its scrutinee has type `Tag(1)`"
             )
@@ -170,6 +169,31 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
             "this arm is never taken\n│  its case has type `Two(0, 1)` and its scrutinee has type `Two(n, n)`"
         ) && variable.contains("the arm may be left out"),
         "{variable}"
+    );
+
+    // A bound in it is proved, by what the indices say of one another, as one is in an arm whose guards contradict each other.
+    let bound = |arms: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, print}
+        use /std/Bool/{Holds}
+        induct Tag: (Nat) -> Type
+        | zero(): (0)
+        | other(n: Nat): (n + 1)
+        end
+        def needs_zero(n: Nat, @ok: Holds(n == 0)) -> Nat => 7;
+        def w(t: Tag(1)) -> Nat => match t ${arms} end;
+        print("ok")
+        "#,
+            arms
+        )
+    };
+    assert_eq!(
+        typecheck(&bound("| zero() => needs_zero(1) | other(_) => 0")),
+        Ok(())
+    );
+    assert!(
+        error(&bound("| zero() => 0 | other(_) => needs_zero(1)")).contains("undischarged bound")
     );
 }
 

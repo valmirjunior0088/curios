@@ -360,6 +360,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.parked_len()
     }
 
+    /// [`Solutions::awaits_a_proof`](super::Solutions::awaits_a_proof).
+    pub(crate) fn awaits_a_proof(&self, id: MetavarId) -> bool {
+        self.underway.attempt.solutions.awaits_a_proof(id)
+    }
+
     pub(crate) fn has_newly_solved(&self) -> bool {
         self.underway.attempt.solutions.has_newly_solved()
     }

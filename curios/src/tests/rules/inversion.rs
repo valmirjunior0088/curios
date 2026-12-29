@@ -527,9 +527,9 @@ fn a_scrutinee_is_typed_in_its_own_arm_as_its_case_is() {
     });
 }
 
-// The facts read a scrutinee in its own arm at the type it has there, so a bound asked in the arm is proved from a hypothesis that states it, and never from the equation the scrutinee was declared at, a proof the certifier would be handed at another type. The control's second hypothesis states the equation; with it stating nothing, the bound is refused where it is asked.
+// The facts read a scrutinee in its own arm at the type it has there, and the equation it was declared at off the name bound for it above its match, which keeps that type. So a bound asked in the arm is proved from a hypothesis that states it and, with that stating nothing, from the scrutinee's own type, and no proof is handed to the certifier at another type. The refusal claims more than the equation says.
 #[test]
-fn a_bound_in_an_arm_follows_from_no_equation_its_scrutinee_was_declared_at() {
+fn a_bound_in_an_arm_follows_from_the_equation_its_scrutinee_was_declared_at() {
     control(
         r#"
         use /std/{Nat, Eq, Bool, prove}
@@ -541,7 +541,8 @@ fn a_bound_in_an_arm_follows_from_no_equation_its_scrutinee_was_declared_at() {
         "#,
         b"ok",
     )
-    .refused(&[("k: Eq()(g(n), g(m) + 1)", "k: Eq()(n, n)")])
+    .edited(&[("k: Eq()(g(n), g(m) + 1)", "k: Eq()(n, n)")], b"ok")
+    .refused(&[("Bool/Holds(g(m) <= g(n))", "Bool/Holds(g(m) + 2 <= g(n))")])
     .by_elaborator_in("/below", |error| {
         matches!(error, Error::UndischargedBound { .. })
     });

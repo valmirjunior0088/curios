@@ -81,7 +81,7 @@ fn a_local_keeps_the_side_it_was_given_at() {
     .by_elaborator_in("/moved", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// Where the left side is a variable the right one holds, the goal's right side reads the variable, which would otherwise be solved at a value that grows. Turned round, the right side is the variable, and the case solves it as it solves any: the goal's `n` reads `f(n)`.
+// Where the left side is a variable the right one holds, the goal's right side reads the variable, which would otherwise be solved at a value that grows. Turned round it is read so too, the call as the variable. The refusal equates the variable with another call of it, which says nothing of `f`.
 #[test]
 fn a_side_that_holds_the_other_is_read_as_it() {
     control(
@@ -95,7 +95,8 @@ fn a_side_that_holds_the_other_is_read_as_it() {
         "#,
         b"ok",
     )
-    .refused(&[("e: Eq()(n, f(n))", "e: Eq()(f(n), n)")])
+    .edited(&[("e: Eq()(n, f(n))", "e: Eq()(f(n), n)")], b"ok")
+    .refused(&[("e: Eq()(f(n), n)", "e: Eq()(h(n), n)")])
     .by_elaborator_in("/grown", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 

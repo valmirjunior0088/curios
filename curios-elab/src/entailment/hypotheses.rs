@@ -34,25 +34,25 @@
 //!
 //! A proof a later condition holds is proved from the fact in the same way, by the matches up to where it stood ([`in_its_cases`]), so the condition stands by itself. A hypothesis of the scope is told so as an arm's fact is, with no arm around the bound as well.
 //!
-//! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any.
+//! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
 //!
 //! **It answers a proof or leaves the refusal as it was found.** So does what names a member of the recursion it is asked in, and what does not check, which is a mistake of what is written here and is said beside the refusal. It is asked beside the declaration's budget, on an allowance all the declaration's bounds share ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), and one run out is said beside the refusal: it is no evidence that the bound does not follow.
 
 use {
     super::{
         Again, Carried, Entailed, Equation, OneArm, Part, REWRITES, Stated, Trivial, case_of,
-        eliminate, entail, equation_of, holds, one_arm, qed, reflexivity_of, rewritten, stated,
-        submit, submit_inferred, trivially_inhabited, unfoldings,
+        eliminate, entail, equation_of, holds, judged, one_arm, qed, reflexivity_of, rewritten,
+        said_of_indices, stated, submit, trivially_inhabited, unfoldings,
     },
     crate::{
-        Context, Error, HeldFrames, Mode, PartAtType, children, elaborate, is_prop, reduce_with,
+        Context, Error, HeldFrames, Mode, PartAtType, children, is_prop, reduce_with,
         with_parts_at_types, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
-    curios_core::{Atom, Build, Exhaustion, Free, Global, Intrinsic, Probe, Subterm, Term},
+    curios_core::{Atom, Bound, Build, Exhaustion, Free, Global, Intrinsic, Subterm, Term},
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
-    std::{collections::HashSet, mem},
+    std::{cell::RefCell, collections::HashSet, mem},
 };
 
 /// An equation in force, a scrutinee and its case, each as the certifier is handed it.
@@ -92,6 +92,7 @@ pub fn from_hypotheses(
     bound: &Term,
     mut unread: HashSet<Free>,
 ) -> Result<Option<Result<Term, Again>>, Error> {
+    let in_an_arm = context.visible_scrutinee_entries().next().is_some();
     // Asked again for the asking under way, a bound would be read off the same scope.
     if context.is_on_hypotheses() {
         return Ok(None);
@@ -112,13 +113,12 @@ pub fn from_hypotheses(
         let equations = in_force(context);
         let locals = locals(context)?;
         let held = any_equation(context, &locals)?;
-        if !in_an_arm && !held && unread.is_empty() {
-            return Ok(None);
-        }
+        let said = RefCell::new(Vec::new());
         let ask = |context: &mut Context, facts: &[Fact], parts: bool, unread: &HashSet<Free>| {
             let asked = context.standing_on_nothing(|context| {
                 context.with_frame(|context| {
                     Hypotheses::over(context, &locals, &frames, recorded)?
+                        .saying(context, &said.borrow())?
                         .asked(context, facts, &bound, parts, unread)
                 })
             })?;
@@ -170,11 +170,19 @@ pub fn from_hypotheses(
                 Err(left) => unread.extend(left),
             }
         }
-        if unread.is_empty() {
+        if !unread.is_empty()
+            && let Ok(proof) = bearing_first(context, &facts, &unread)?
+        {
+            return Ok(Some(proof));
+        }
+
+        // What the scope's values say of their indices is worked out once all of that has refused the bound: a bound proved without it pays nothing for it, however long one of them is to compute.
+        said.replace(said_of_indices(context, &bound)?);
+        if said.borrow().is_empty() {
             return Ok(None);
         }
 
-        Ok::<_, Error>(bearing_first(context, &facts, &unread)?.ok())
+        Ok::<_, Error>(bearing_first(context, &facts, &HashSet::new())?.ok())
     });
     let asked = match asked {
         Ok(Some(proof)) => Ok(Ok(proof)),
@@ -318,6 +326,14 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
         if by_value {
             continue;
         }
+        // A type that is a match on what an arm is of is that arm's case here, where the arm is in force, and a stuck match where it is a hypothesis.
+        let case = match &*type_ {
+            Subterm::Match(_) | Subterm::Let(_) => {
+                context.within_first_allowance(&type_, |context| reduce_with(context, &type_))?
+            }
+            _ => None,
+        };
+        let type_ = case.unwrap_or(type_);
         let type_ = context.certifier_spelling(&type_);
         if !context.any_unsolved([&type_]) {
             locals.push((name, type_));
@@ -331,8 +347,9 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
 fn any_equation(context: &mut Context, locals: &[(Free, Term)]) -> Result<bool, Error> {
     let family = Global::Authored(context.syntax().equality.family.qualifier());
     for (_, type_) in locals {
-        let reduced = reduce_with(context, type_)?;
-        if equation_of(family, &reduced).is_some() {
+        let reduced =
+            context.within_first_allowance(type_, |context| reduce_with(context, type_))?;
+        if reduced.is_some_and(|reduced| equation_of(family, &reduced).is_some()) {
             return Ok(true);
         }
     }
@@ -342,7 +359,7 @@ fn any_equation(context: &mut Context, locals: &[(Free, Term)]) -> Result<bool, 
 
 /// What the function takes: the locals, each proof put for a variable, and each fact.
 struct Hypotheses<'f> {
-    /// The parameters that are the scope's locals.
+    /// The parameters that are what the scope holds: its locals, and what its values say of their indices.
     held: Vec<Free>,
     /// What was recorded where the asking began: what it elaborates on the way to the function is no part of the program but where the function holds it.
     recorded: usize,
@@ -409,6 +426,24 @@ impl<'f> Hypotheses<'f> {
         }
 
         Ok(hypotheses)
+    }
+
+    /// These, and each of `said`, a statement and its proof where the bound stands, held as the scope's own proofs are.
+    fn saying(mut self, context: &mut Context, said: &[(Term, Term)]) -> Result<Self, Error> {
+        for (statement, proof) in said {
+            let binder = context.fresh(None);
+            let read = context.certifier_spelling(statement);
+            let type_ = self.spelled(context, &read)?;
+            context.assume(&binder, &type_);
+            self.parameters.push(Parameter {
+                binder,
+                type_,
+                argument: proof.clone(),
+            });
+            self.held.push(binder);
+        }
+
+        Ok(self)
     }
 
     /// The function that proves `bound` from `facts`, none of which is in force where the context stands, and with `parts` from what they say of the parts of their values too; or the hypotheses the search read nothing of something in. Those of `unread` are told a condition at a time first, and where that tells nothing the bound is not asked again.
@@ -942,7 +977,7 @@ impl<'f> Hypotheses<'f> {
     ) -> Result<Option<Term>, Error> {
         let proof = zonk_solved_term_metas(context, &proof);
         let ended = context.fresh(None);
-        let mut body = Term::let_(&ended, bound, proof, Term::free_var(&ended));
+        let mut body = Term::let_(&ended, bound.clone(), proof, Term::free_var(&ended));
         for (binder, stated, proof) in self.told.into_iter().chain(self.rewritten).rev() {
             if body.mentions_free(&binder) {
                 body = Term::let_(&binder, stated, proof, body);
@@ -970,14 +1005,29 @@ impl<'f> Hypotheses<'f> {
             return Ok(None);
         }
         context.truncate_checked(self.recorded);
-        let checked = submit_inferred(context, &embed(&function))?;
+        let function = match judged(context, &embed(&function), Mode::Infer)? {
+            Ok(function) => zonk_solved_term_metas(context, &function),
+            Err(checked) => {
+                // Whether each statement the function rests on says anything with no arm in force is a question, and no is an answer: `P(need(w, v))`, whose argument an arm's equation types, says nothing here. Where each does, the function is this module's mistake.
+                for statement in kept
+                    .iter()
+                    .map(|parameter| &parameter.type_)
+                    .chain([&bound])
+                {
+                    if stated(context, &embed(statement))?.is_none() {
+                        return Ok(None);
+                    }
+                }
+                context.note_unchecked(checked);
 
-        Ok(checked.map(|function| {
-            Term::apply(
-                zonk_solved_term_metas(context, &function),
-                kept.into_iter().map(|parameter| parameter.argument),
-            )
-        }))
+                return Ok(None);
+            }
+        };
+
+        Ok(Some(Term::apply(
+            function,
+            kept.into_iter().map(|parameter| parameter.argument),
+        )))
     }
 }
 
@@ -1056,7 +1106,7 @@ fn at_proofs(
 }
 
 /// Whether `statement` equates two proofs, which are one value and rewrite nothing.
-fn equates_proofs(context: &mut Context, statement: &Term) -> Result<bool, Error> {
+pub fn equates_proofs(context: &mut Context, statement: &Term) -> Result<bool, Error> {
     let reduced = reduce_with(context, statement)?;
     let family = Global::Authored(context.syntax().equality.family.qualifier());
     let [carrier, ..] = equation_of(family, &reduced).expect("a part is stated by an equation");

@@ -1009,7 +1009,7 @@ pub fn report_goals(
             .filter(|obligation| obligation.goals.contains(id))
             .map(|obligation| (obligation.this.clone(), obligation.that.clone()))
             .collect::<Vec<_>>();
-        // A local nobody named that stands for a term is read as the term where the goal stands. One the program computes has no line in its scope, and a proof keeps its own, since a bound is proved from it. So does one the question is refused of: a line is left out only where it is known to say nothing.
+        // A local nobody named that stands for a term is read as the term where the goal stands. One the program computes has no line in its scope, nor has one no `_` was written for, a name elaboration binds above a match. A proof bound by a `_` keeps its own, since a bound is proved from it. So does one the question is refused of: a line is left out only where it is known to say nothing.
         let mut ran_out = false;
         let (telescope, unreached, result, solution, held_up) = context.reporting(|context| {
             let read = context.standing_on(&frames, |context| {
@@ -1020,7 +1020,8 @@ pub fn report_goals(
                 for (name, type_) in telescope.iter() {
                     if !name.nameable()
                         && context.definition_body(name).is_some()
-                        && matches!(is_computed(context, type_), Ok(true))
+                        && (context.written_of(name).is_none()
+                            || matches!(is_computed(context, type_), Ok(true)))
                     {
                         computed.insert(*name);
                     }

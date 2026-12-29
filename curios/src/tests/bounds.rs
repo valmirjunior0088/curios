@@ -4948,6 +4948,21 @@ fn equations_nothing_needs_take_nothing_from_a_bound() {
     assert_told_apart(&[&program("Eq()(w, u)")], &[]);
 }
 
+/// A value of an indexed family that is long to compute takes nothing from a bound beside it: what values say of their indices is worked out once everything else has refused the bound, each on an allowance of its own.
+#[test]
+fn a_value_long_to_compute_takes_nothing_from_a_bound() {
+    let program = |steps: &str, claim: &str| {
+        format!(
+            "induct Tag: (Nat) -> pub Type | tag(i: Nat): (i) end\ndef make(n: Nat) -> Tag(0) => match n | 0 => Tag/tag(0) | k + 1 => make(k) end;\ndef f(g: (Nat) -> Two, F: (Two) -> Prop, n: Nat, e: Eq()(g(n), Two/one()), z: F(Two/one())) -> Nat => let t = make({steps}); let _: F({claim}) = prove(); 1;"
+        )
+    };
+
+    for steps in ["3", "100000000"] {
+        assert_told_apart(&[&program(steps, "g(n)")], &[&program(steps, "g(n + 1)")]);
+    }
+    assert!(!error(&over_two(&program("100000000", "g(n + 1)"))).contains("ran out"));
+}
+
 /// A step of a proof that has no statement where it stands is a step not taken, and no mistake of the compiler's: `read(g(n), h)` says nothing of another value in the place of `g(n)`, where `h` is of a type that names `g(n)`, and a part whose type the part beside it decides is read by no function of its own. Each bound is refused as one that nothing discharged.
 #[test]
 fn a_step_that_states_nothing_is_told_as_no_mistake_of_the_compilers() {

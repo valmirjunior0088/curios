@@ -36,7 +36,10 @@ use facts::*;
 
 mod hypotheses;
 use hypotheses::*;
-pub use hypotheses::is_proof_of;
+pub use hypotheses::{equates_proofs, is_proof_of};
+
+mod indexed;
+use indexed::*;
 
 mod rewriting;
 use rewriting::*;
@@ -1795,7 +1798,7 @@ fn over_its_locals(
 }
 
 /// The equation of `this` and `value` as a program states it, and `Eq/refl()` as its proof. `None` where either names what is not in scope, and where the two do not convert.
-fn equal_by_computing(
+pub fn equal_by_computing(
     context: &mut Context,
     this: Lowered,
     value: &Term,
@@ -1820,7 +1823,7 @@ fn equated_to(context: &mut Context, this: Lowered, value: &Term) -> Result<Opti
 }
 
 /// Whether a proof form may apply every name in `names` ([`Context::proof_may_apply`]): a proof form writes only names in scope, which is how a declaration of `/std` the vocabulary reads behaves as it would with no procedure.
-fn in_scope(context: &Context, names: &[SyntaxName]) -> bool {
+pub fn in_scope(context: &Context, names: &[SyntaxName]) -> bool {
     names
         .iter()
         .all(|name| may_apply(context, &Global::Authored(name.qualifier())))

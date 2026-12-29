@@ -1600,6 +1600,16 @@ impl Solutions {
         self.parked.len()
     }
 
+    /// Whether `id` is a hole still open that a proof may fill, reading whatever stands in its scope: a bound yet to be proved, a check yet to be made, which may ask for one, or a slot no sort of which is decided ([`UnsortedSlot`]).
+    pub fn awaits_a_proof(&self, id: MetavarId) -> bool {
+        self.entry(id).is_some_and(|entry| {
+            entry.solution.is_none()
+                && (entry.proposition
+                    || entry.kind == MetaKind::Placeholder
+                    || self.unsorted.iter().any(|unsorted| unsorted.slot == id))
+        })
+    }
+
     pub fn has_newly_solved(&self) -> bool {
         !self.newly_solved.is_empty()
     }

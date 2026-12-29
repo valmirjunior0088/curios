@@ -8,6 +8,7 @@ mod dispatch;
 mod goal;
 mod guard;
 mod headless;
+mod index_equation;
 mod instance;
 mod let_refinement;
 mod literal;

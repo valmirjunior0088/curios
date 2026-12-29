@@ -19,8 +19,8 @@ mod tests;
 
 use {
     super::{
-        BoolSplit, Expectation, Front, Mode, NatSplit, NominalSplit, Scrutinee, SecondName,
-        Sequence, SequenceSplit, SwitchSplit, absurd, elaborate, fields_read_here, payload_fills,
+        BoolSplit, Expectation, Front, Mode, NatSplit, NominalSplit, Scrutinee, Sequence,
+        SequenceSplit, SwitchSplit, absurd, elaborate, fields_read_here, leaving, payload_fills,
         placed_members, plain_labels, projected_over, realize, realize_truth, record_keyword,
         reference, refused_scrutinee,
     },
@@ -28,8 +28,9 @@ use {
         BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, Noted, OpenedBy,
         ParkedWork, Passed, PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached,
         WrittenLiteral, check, entail_again, entail_within, equal_in_its_arm, expect, expect_as,
-        literal_carriers, overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
-        undetermined_type, written_place, zonk_solved_term_metas,
+        literal_carriers, locals_outside_spines, overturned, quality_of, read_by_value,
+        reduce_with, stuck_on_metavar, tuple_literal, undetermined_type, written_place,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -956,8 +957,6 @@ struct Compiler<'m> {
     texts: BTreeSet<usize>,
     /// The registry the match is elaborated under, which a row's pattern is printed under where a report names it ([`Compiler::written`]).
     syntax: SyntaxRegistry,
-    /// How many leaves no arm reaches wait behind a proof of `False` their facts have not given yet ([`Compiler::unreached`]): a dispatch reads it around an arm it closes to tell whether that arm waits.
-    waiting: usize,
     /// The dispatches the compiler stands beneath, outermost first.
     dispatches: Vec<Dispatch>,
     /// Whether the case asked after is one to name beside a case found missing, of which only what the first asking of its guards finds is said ([`Compiler::unreached`]).
@@ -1129,7 +1128,6 @@ impl<'m> Compiler<'m> {
             seen: vec![Seen::Any],
             texts: BTreeSet::new(),
             syntax: context.syntax(),
-            waiting: 0,
             dispatches: Vec::new(),
             naming_beside: false,
             misshapen: cell::Cell::new(false),
@@ -1590,7 +1588,6 @@ impl<'m> Compiler<'m> {
                 },
                 self.term.clone(),
             );
-            self.waiting += 1;
             return absurd(context, hole, reduced, mode, self.term);
         }
 
@@ -2363,176 +2360,217 @@ impl<'m> Compiler<'m> {
         let term = self.term;
         let mode = at.mode();
 
-        context.awaiting(|context| {
-            let vacuous = groups.is_empty() && binders.is_empty();
-            let mut split = NominalSplit::resolve(context, scrutinee, &goal, &mode, vacuous)?;
-            context.opens(split.family_name(), OpenedBy::Matching, term.extent());
-            if moves {
-                split = split.written_as_a_function(context)?;
-            }
-            // Where a row writes a binder it takes every case no row names, so only the named ones are walked. A case no row names is left out where the scrutinee is known to be at another or inversion rules it out, and is otherwise entered and closed by the facts in scope ([`Compiler::unnamed`]): an arm of the match all the same, which the large-elimination guard counts as the certifier does.
-            let cases = split.cases(context, tags.values(), !binders.is_empty());
-            let mut unnamed = BTreeSet::new();
-            for tag in &cases {
-                if !groups.contains_key(&tag.as_string()) && !split.ruled_out(context, tag)? {
-                    unnamed.insert(tag.as_string());
+        let vacuous = groups.is_empty() && binders.is_empty();
+        // What an arm types or answers otherwise is named above the match as it stands here, as an author's `let` names it, for a bound of an arm to read.
+        let (scrutinee, above) = scrutinee.named_above(context)?;
+        let read = |context: &mut Context| {
+            context.awaiting(|context| {
+                let mut split = NominalSplit::resolve(context, scrutinee, &goal, &mode, vacuous)?;
+                context.opens(split.family_name(), OpenedBy::Matching, term.extent());
+                if moves {
+                    split = split
+                        .written_as_a_function(context)?
+                        .on_its_form(context, &goal, &mode, vacuous)?;
                 }
-            }
-            split.learn(context, !unnamed.is_empty())?;
-            let split = Rc::new(split);
-            // Asked where the match stands, ahead of its arm, whose own equation is no reason for the two sides to be one.
-            if matches!(at, At::Top(_))
-                && let [row] = self.rows.as_slice()
-                && refutations(row.pattern()) == 1
-            {
-                self.idle = split.equates_a_term_with_itself(context);
-            }
-            let outermost = self.outermost(&at, split.result_type(), || {
-                stated
-                    .into_iter()
-                    .map(|(row, variant)| (row, Entered::Nominal(Rc::clone(&split), variant)))
-                    .collect()
-            });
-            if matches!(at, At::Top(_))
-                && column.seen == 0
-                && let Some(refused) = self.default_named_as_a_constructor(context, &split)
-            {
-                return Err(refused);
-            }
-
-            // Whether a constructor no row names is left possible, which the rows that write a binder are the one arm of. With no such row each is asked as its turn comes, as a match written one level deep asks.
-            let defaulted = !binders.is_empty() && split.leaves_unnamed(context, tags.values())?;
-            let reached = named
-                .iter()
-                .map(|&(row, places)| (row, places + usize::from(defaulted)))
-                .collect::<Vec<_>>();
-            self.strayed(&reached);
-            // Where the case the scrutinee is known to be at is among the arms, the match is that arm, and no other is asked for.
-            if let Some(known) = split.known_tag().map(Atom::as_string)
-                && (groups.contains_key(&known) || unnamed.contains(&known))
-            {
-                unnamed.retain(|tag| *tag == known);
-            }
-            let undecided =
-                split.admit(context, groups.is_empty() && unnamed.is_empty(), defaulted)?;
-            split.declared(context, tags.values())?;
-
-            // The scrutinee bound once more for the cases no row names, which each such arm's facts read, and bound around the match where a proof names it or may yet: an arm that waits is given its proof once the match has been rebuilt.
-            let second = match unnamed.is_empty() {
-                true => None,
-                false => split.second_name(context),
-            };
-            let mut waited = false;
-            let mut arms = Vec::with_capacity(cases.len());
-            for (place, tag) in cases.iter().enumerate() {
-                // The arm of a named case over the rows that reach it: the ones that name it, and the ones that write a binder where they do. The one row that names a case names a payload it binds by its own binder, as a match written one level deep does; a payload a pattern takes apart, a payload no row writes, and every payload of a case several rows name, is a binder of the compiler's. Each row's patterns meet the payloads by its own marks ([`payload_fills`]), so two rows may write different hidden payloads.
-                if let Some(group) = groups.remove(&tag.as_string()) {
-                    let payload = split.payload(context, tag)?;
-                    let marks = payload.marks();
-                    let places = self.parts(marks.len());
-                    let mut written = Vec::with_capacity(group.len());
-                    for (variant, line) in group {
-                        let cells = match variant {
-                            Some((variant, first)) => {
-                                if let Some(constructor) = split.constructor(tag) {
-                                    context
-                                        .resolved(*variant.at, Resolved::Declaration(constructor));
-                                }
-                                Some(payload_cells(variant, &payload, first)?)
-                            }
-                            None => None,
-                        };
-                        written.push((cells, line));
+                // Where a row writes a binder it takes every case no row names, so only the named ones are walked. A case no row names is left out where the scrutinee is known to be at another or inversion rules it out, and is otherwise entered and closed by the facts in scope ([`Compiler::unnamed`]): an arm of the match all the same, which the large-elimination guard counts as the certifier does.
+                let cases = split.cases(context, tags.values(), !binders.is_empty());
+                let mut unnamed = BTreeSet::new();
+                for tag in &cases {
+                    if !groups.contains_key(&tag.as_string()) && !split.ruled_out(context, tag)? {
+                        unnamed.insert(tag.as_string());
                     }
-                    let (binders, mut columns, lines) = self.case_parts(context, written, &places);
-                    columns.extend(rest.iter().cloned());
+                }
+                split.learn(context, !unnamed.is_empty())?;
+                let split = Rc::new(split);
+                // Asked where the match stands, ahead of its arm, whose own equation is no reason for the two sides to be one.
+                if matches!(at, At::Top(_))
+                    && let [row] = self.rows.as_slice()
+                    && refutations(row.pattern()) == 1
+                {
+                    self.idle = split.equates_a_term_with_itself(context);
+                }
+                let outermost = self.outermost(&at, split.result_type(), || {
+                    stated
+                        .into_iter()
+                        .map(|(row, variant)| (row, Entered::Nominal(Rc::clone(&split), variant)))
+                        .collect()
+                });
+                if matches!(at, At::Top(_))
+                    && column.seen == 0
+                    && let Some(refused) = self.default_named_as_a_constructor(context, &split)
+                {
+                    return Err(refused);
+                }
 
-                    self.seen[column.seen] = Seen::Variant(
-                        tag.as_string(),
-                        places
-                            .iter()
-                            .zip(&marks)
-                            .filter(|(_, mark)| **mark == Plicity::Explicit)
-                            .map(|(place, _)| *place)
-                            .collect(),
-                    );
-                    let arm = split.arm(context, tag, payload, &binders, |context, expected| {
-                        let at = self.beneath(&outermost, expected);
-                        self.case(context, columns, lines, at)
-                    });
-                    self.seen[column.seen] = Seen::Any;
-                    arms.push(arm?);
-                } else if unnamed.contains(&tag.as_string()) {
-                    let waiting = self.waiting;
-                    match self.unnamed(context, &split, tag, &column, second.as_ref()) {
-                        Ok(arm) => arms.push(arm),
-                        // The next few cases no row names are asked as they would have been, so one refusal names those no arm matches either, and the rest are counted and not asked. One a guard too long to compute may rule out is counted with them, since whether an arm is owed for it was not found out. A named case's arm is not read for it.
-                        Err(refused) => {
-                            let later = cases[place + 1..]
+                // Whether a constructor no row names is left possible, which the rows that write a binder are the one arm of. With no such row each is asked as its turn comes, as a match written one level deep asks.
+                let defaulted =
+                    !binders.is_empty() && split.leaves_unnamed(context, tags.values())?;
+                let reached = named
+                    .iter()
+                    .map(|&(row, places)| (row, places + usize::from(defaulted)))
+                    .collect::<Vec<_>>();
+                self.strayed(&reached);
+                // Where the case the scrutinee is known to be at is among the arms, the match is that arm, and no other is asked for.
+                if let Some(known) = split.known_tag().map(Atom::as_string)
+                    && (groups.contains_key(&known) || unnamed.contains(&known))
+                {
+                    unnamed.retain(|tag| *tag == known);
+                }
+                let undecided =
+                    split.admit(context, groups.is_empty() && unnamed.is_empty(), defaulted)?;
+                split.declared(context, tags.values())?;
+
+                let mut arms = Vec::with_capacity(cases.len());
+                for (place, tag) in cases.iter().enumerate() {
+                    // The arm of a named case over the rows that reach it: the ones that name it, and the ones that write a binder where they do. The one row that names a case names a payload it binds by its own binder, as a match written one level deep does; a payload a pattern takes apart, a payload no row writes, and every payload of a case several rows name, is a binder of the compiler's. Each row's patterns meet the payloads by its own marks ([`payload_fills`]), so two rows may write different hidden payloads.
+                    if let Some(group) = groups.remove(&tag.as_string()) {
+                        let payload = split.payload(context, tag)?;
+                        let marks = payload.marks();
+                        let places = self.parts(marks.len());
+                        let mut written = Vec::with_capacity(group.len());
+                        for (variant, line) in group {
+                            let cells = match variant {
+                                Some((variant, first)) => {
+                                    if let Some(constructor) = split.constructor(tag) {
+                                        context.resolved(
+                                            *variant.at,
+                                            Resolved::Declaration(constructor),
+                                        );
+                                    }
+                                    Some(payload_cells(variant, &payload, first)?)
+                                }
+                                None => None,
+                            };
+                            written.push((cells, line));
+                        }
+                        let (binders, mut columns, lines) =
+                            self.case_parts(context, written, &places);
+                        columns.extend(rest.iter().cloned());
+
+                        self.seen[column.seen] = Seen::Variant(
+                            tag.as_string(),
+                            places
                                 .iter()
-                                .filter(|tag| unnamed.contains(&tag.as_string()))
-                                .collect::<Vec<_>>();
-                            let (asked, after) = later.split_at(later.len().min(CASES_BESIDE));
-                            let mut beside = Vec::new();
-                            let mut more = after.len();
-                            self.naming_beside = true;
-                            for tag in asked {
-                                match self.unnamed(context, &split, tag, &column, second.as_ref()) {
-                                    Ok(_) => {}
-                                    Err(other) if other.is_exhausted() => more += 1,
-                                    Err(other) => {
-                                        beside.extend(other.uncovered().map(str::to_string));
+                                .zip(&marks)
+                                .filter(|(_, mark)| **mark == Plicity::Explicit)
+                                .map(|(place, _)| *place)
+                                .collect(),
+                        );
+                        let arm =
+                            split.arm(context, tag, payload, &binders, |context, expected| {
+                                let at = self.beneath(&outermost, expected);
+                                self.case(context, columns, lines, at)
+                            });
+                        self.seen[column.seen] = Seen::Any;
+                        arms.push(arm?);
+                    } else if unnamed.contains(&tag.as_string()) {
+                        match self.unnamed(context, &split, tag, &column) {
+                            Ok(arm) => arms.push(arm),
+                            // The next few cases no row names are asked as they would have been, so one refusal names those no arm matches either, and the rest are counted and not asked. One a guard too long to compute may rule out is counted with them, since whether an arm is owed for it was not found out. A named case's arm is not read for it.
+                            Err(refused) => {
+                                let later = cases[place + 1..]
+                                    .iter()
+                                    .filter(|tag| unnamed.contains(&tag.as_string()))
+                                    .collect::<Vec<_>>();
+                                let (asked, after) = later.split_at(later.len().min(CASES_BESIDE));
+                                let mut beside = Vec::new();
+                                let mut more = after.len();
+                                self.naming_beside = true;
+                                for tag in asked {
+                                    match self.unnamed(context, &split, tag, &column) {
+                                        Ok(_) => {}
+                                        Err(other) if other.is_exhausted() => more += 1,
+                                        Err(other) => {
+                                            beside.extend(other.uncovered().map(str::to_string));
+                                        }
                                     }
                                 }
-                            }
-                            self.naming_beside = false;
+                                self.naming_beside = false;
 
-                            return Err(refused.beside(beside, more));
+                                return Err(refused.beside(beside, more));
+                            }
                         }
                     }
-                    waited |= self.waiting > waiting;
                 }
+
+                let default = match defaulted {
+                    true => Some(split.default(context, |context, expected| {
+                        let at = self.beneath(&outermost, expected);
+                        self.case(context, rest, binders, at)
+                    })?),
+                    false => None,
+                };
+                let (rebuilt, type_) = split.rebuild(context, arms, default, undecided, term)?;
+                self.settled(context, &at, rebuilt, type_)
+            })
+        };
+        if above.read.is_empty() {
+            return read(context);
+        }
+
+        context.with_frame(|context| {
+            let named = above.computed.iter().chain(&above.read);
+            for named in named.clone() {
+                context.define_assuming(&named.binder, &named.type_, &named.value);
+            }
+            let (rebuilt, type_) = read(context)?;
+            let values = named
+                .clone()
+                .map(|named| (named.binder, named.value.clone()))
+                .collect::<Vec<_>>();
+            let type_ = leaving(context, type_, &values);
+            for named in named {
+                let by_value = context.by_value(&Term::free_var(&named.binder));
+                context.record_label(named.binder, by_value);
             }
 
-            let default = match defaulted {
-                true => Some(split.default(context, |context, expected| {
-                    let at = self.beneath(&outermost, expected);
-                    self.case(context, rest, binders, at)
-                })?),
-                false => None,
-            };
-            let (rebuilt, type_) = split.rebuild(context, arms, default, undecided, term)?;
-            let rebuilt = match second {
-                Some(SecondName {
-                    binder,
-                    type_,
-                    value,
-                }) if waited || rebuilt.mentions_free(&binder) => {
-                    Term::let_block(vec![(binder, type_, value)], rebuilt)
+            // A proof alone names one, so one is bound where a proof does or where one is still to be found, and is checked there as a line of the program. What the match reads is asked with its filled holes put in it: a hole's scope names all that stood there, whether or not what filled it reads any.
+            let filled = zonk_solved_term_metas(context, &rebuilt);
+            let read = locals_outside_spines(&filled);
+            let waits = filled
+                .metavars()
+                .into_iter()
+                .any(|id| context.awaits_a_proof(id));
+            let lines = above
+                .read
+                .into_iter()
+                .filter(|named| waits || read.contains(&named.binder))
+                .map(|named| {
+                    let value = embed(&named.value);
+                    context.with_oracle(|context| check(context, &value, named.type_.clone()))?;
+
+                    Ok((named.binder, named.type_, named.value))
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            let rebuilt = match (above.computed, lines.is_empty()) {
+                // With no name beside it the match stands on the scrutinee as it is written, and so does a proof that read what it came to, in a hole's scope as well.
+                (Some(computed), true) => {
+                    read_by_value(rebuilt, &[(computed.binder, computed.value)])
                 }
-                _ => rebuilt,
+                (None, true) => rebuilt,
+                (Some(computed), false) => Term::let_block(
+                    vec![(computed.binder, computed.type_, computed.value)],
+                    Term::let_block(lines, rebuilt),
+                ),
+                (None, false) => Term::let_block(lines, rebuilt),
             };
 
-            self.settled(context, &at, rebuilt, type_)
+            Ok((rebuilt, type_))
         })
     }
 
     /// The arm of `tag`'s case where no row names it and inversion leaves it possible, closed by the contradiction the facts prove where the arm stands ([`Compiler::unreached`]). Its refusal is the arm's, and holds the scrutinee's indices, which inversion alone excuses a case by.
     ///
-    /// **What the scrutinee's own type states is read through a second name.** In its own arm the scrutinee is typed as its case is ([`NominalSplit::arm`]), so the equation of an `Eq` the unifier leaves standing, `g(n) = g(n) + 1`, is stated by no local there. `second`, the scrutinee bound once more at the type it has where the match stands ([`NominalSplit::second_name`]), states it in the arm's scope, as a reader's `let` does, so one search reads both what the arm states and what the scrutinee was declared at.
+    /// **What the scrutinee's own type states is read through its second name** ([`Scrutinee::named_above`]), which stands in the arm's scope beside what the arm states: the equation of an `Eq` the unifier leaves standing, `g(n) = g(n) + 1`, is stated by no other local there.
     fn unnamed(
         &mut self,
         context: &mut Context,
         split: &NominalSplit,
         tag: &Atom,
         column: &Column,
-        second: Option<&SecondName>,
     ) -> Result<(Atom, InductArm), Error> {
         let indices = split.actual_indices().to_vec();
         context.with_frame(|context| {
-            if let Some(second) = second {
-                context.assume(&second.binder, &second.type_);
-            }
             self.entered(context, split, tag, column, |compiler, context, mode| {
                 compiler.unreached(context, mode, |value, uncomputed| Unreached::Uncovered {
                     value,

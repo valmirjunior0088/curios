@@ -202,20 +202,23 @@ fn an_arm_whose_guard_computes_through_a_match_inside_it_says_so() {
     assert_eq!(typecheck(&dead("n: Nat", &under("unproved(n)"))), Ok(()));
 }
 
-/// An error in an arm that contradicts the guard around it says so, and that the arm may be left out, whatever the arm is of: the guard is asked in the arm, where what the arm solved is in force, a constructor's index as much as a scrutinee's case. A bound given up in the arm is told the same.
+/// An error in an arm that contradicts the guard around it says so, and that the arm may be left out, whatever the arm is of: the guard is asked in the arm, where what the arm solved is in force, a constructor's index as much as a scrutinee's case. A bound given up in the arm is told the same, and is proved where the index of the value matched says that the guard fails.
 #[test]
 fn an_error_in_an_arm_that_contradicts_the_guard_around_it_says_so() {
-    for matched in [
-        "match n | 0 => ${body} | _ + 1 => 1 end",
-        "match t | zero() => ${body} | other(_) => 1 end",
-        "match mk(n) | zero() => ${body} | other(_) => 1 end",
+    for (matched, proved) in [
+        ("match n | 0 => ${body} | _ + 1 => 1 end", false),
+        ("match t | zero() => ${body} | other(_) => 1 end", true),
+        ("match mk(n) | zero() => ${body} | other(_) => 1 end", true),
     ] {
         for (body, refusal) in [(WRONG, "type mismatch"), ("nine(1)", "undischarged bound")] {
+            let binders = "n: Nat, t: Tag(n), mk: (k: Nat) -> Tag(k)";
             let matched = fill!(matched, body);
-            let report = told(
-                "n: Nat, t: Tag(n), mk: (k: Nat) -> Tag(k)",
-                &format!("match 0 < n | true => {matched} | false => 2 end"),
-            );
+            let under = format!("match 0 < n | true => {matched} | false => 2 end");
+            if proved && body != WRONG {
+                assert_eq!(typecheck(&dead(binders, &under)), Ok(()), "`{under}`");
+                continue;
+            }
+            let report = told(binders, &under);
 
             assert!(
                 report.contains(refusal)

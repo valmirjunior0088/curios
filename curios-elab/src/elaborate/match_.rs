@@ -5,6 +5,8 @@
 mod convoy;
 use convoy::*;
 
+mod named_above;
+
 mod own_names;
 use own_names::*;
 
@@ -18,13 +20,13 @@ use {
         InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark,
         SortReader, StandingMatch, TypedUse, WrittenAs, check_as, check_is_sort, comes_to,
         contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case,
-        equal_to_value, expect, hold_at_one_instance, hold_prop, holding, is_prop,
+        equal_to_value, expect, hold_at_one_instance, hold_prop, holding, in_scope, is_prop,
         locals_outside_spines, matched_on, may_be_at_one_instance, mismatch, one_once_joined,
         pending, quality_of, read_outside_spines, read_through_unnamed, reduce_with, refine_case,
         refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar, subsume_outcome,
         undetermined_type, zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, constructed, contracted, scrutinee_solution, wholly_pinned},
+    curios_analysis::{Invert, constructed, contracted, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
@@ -2050,7 +2052,7 @@ fn singleton_eliminable(
     Ok(wholly_pinned(&binders, &terminal))
 }
 
-/// A scrutinee bound once more at the type it has where its match stands ([`NominalSplit::second_name`]), as a reader's `let` binds one: its arm types the scrutinee as its case, and this name keeps what the type it was declared at states.
+/// A scrutinee bound once more at the type it has where its match stands ([`Scrutinee::named_above`]), as a reader's `let` binds one: its arm types the scrutinee as its case, and this name keeps what the type it was declared at states.
 pub struct SecondName {
     pub binder: Free,
     /// The type the scrutinee has where the match stands.
@@ -2250,6 +2252,58 @@ impl NominalSplit {
         Ok(self)
     }
 
+    /// The match made of its equation turned round, `Eq/sym(e)` for `e : Eq()(f(n), n)`, where that is written as a function and this one is not ([`NominalSplit::written_as_a_function`]), and this match where it is not so.
+    ///
+    /// The arm reads the right side as the left, which inversion does by solving a variable there, and cannot where the left holds it: `n` is not to be `f(n)`. The other way round the arm reads `f(n)` as `n`, which ends. So a match on an equation has the form the elaborator reads any equation in, what is replaced against what replaces it, wherever the way it is written would teach its arm nothing.
+    ///
+    /// The function is written only where the goal names what it replaces, so a match whose goal names `n` alone stays as it is.
+    pub fn on_its_form(
+        self,
+        context: &mut Context,
+        goal: &Lowered,
+        mode: &Mode,
+        vacuous: bool,
+    ) -> Result<Self, Error> {
+        let equality = context.syntax().equality;
+        if self.convoy.is_some()
+            || self.name != Global::Authored(equality.family.qualifier())
+            || !in_scope(context, &[equality.sym])
+        {
+            return Ok(self);
+        }
+        let [left, right] = self.actual_indices.as_slice() else {
+            unreachable!("an equation has two sides");
+        };
+        let leads_back = match &**right {
+            Subterm::Var(var) => var
+                .as_free()
+                .is_some_and(|name| left != right && left.mentions_free(name)),
+            _ => false,
+        };
+        if !leads_back {
+            return Ok(self);
+        }
+
+        let mark = context.solution_mark();
+        let turned = Lowered::apply(
+            Lowered::written(Global::Authored(equality.sym.qualifier())),
+            [embed(&self.head)],
+        );
+        let scrutinee = Scrutinee::read(context, &turned)?;
+        let turned = NominalSplit::resolve(context, scrutinee, goal, mode, vacuous)?
+            .written_as_a_function(context)?;
+        let stands = turned.convoy.is_none();
+        if stands {
+            context.rollback_solutions(mark);
+        }
+        context.end_solutions(mark);
+
+        Ok(match stands {
+            true => self,
+            false => turned,
+        })
+    }
+
     /// The match's own type: the result at the scrutinee's actual indices and the scrutinee itself.
     pub fn result_type(&self) -> Term {
         self.goal.clone()
@@ -2413,22 +2467,6 @@ impl NominalSplit {
     /// Whether the family is indexed, which is where inversion may excuse an arm left out.
     pub fn indexed(&self) -> bool {
         !self.actual_indices.is_empty()
-    }
-
-    /// The scrutinee bound once more, at the type it has where the match stands, where an arm types it as its case: a local of an indexed family, which [`NominalSplit::arm`] assumes at its case's type. Only there does the type it was declared at state what the arm has lost, so `None` elsewhere: an expression's type is a fact nowhere, and an unindexed family has one type for both.
-    ///
-    /// The binder is the compiler's and no source names it, so a report spells it as the compiler's: the scrutinee's own name is the arm's, at the case's type, and the speller would number this one apart from it as a name a reader could have written.
-    pub fn second_name(&self, context: &mut Context) -> Option<SecondName> {
-        if !self.indexed() {
-            return None;
-        }
-        scrutinee_solution(&*context, &self.head, &self.head)?;
-
-        Some(SecondName {
-            binder: context.fresh(None),
-            type_: self.head_type.clone(),
-            value: self.head.clone(),
-        })
     }
 
     /// The refusal of a match that leaves out the arm for `tag` where nothing rules the case out.
