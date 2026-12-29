@@ -216,7 +216,7 @@ fn an_order_derivation_needs_the_equality_its_concept_requires() {
 
 #[test]
 fn the_standard_library_derives_order_for_ordering() {
-    // `/std/Ordering` carries the one derived `Ord` witness in the prelude, which is what exercises the derivation's scheduler edges: they matter only within a unit, and a program compiled against `/std` is a unit of its own.
+    // `/std/Ordering` carries the one derived `Ord` witness in the prelude, whose body names declarations of its own unit, which an attempt may have to wait for, and a program compiled against `/std` is a unit of its own.
     let source = r#"
         use /std/{Str, Ordering, Show, print} use /std/ops/{Ord}
         def show(a: Ordering, b: Ordering) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");

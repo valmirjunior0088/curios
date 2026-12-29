@@ -18,7 +18,7 @@ The Curios elaborator: bidirectional elaboration and typing, unification and met
 
 **Rationale.** An implicit argument one of these gaps leaves open is one its author has to write; the incompleteness left — arm selection through a flexible scrutinee, refinement-dependent solutions — is deliberate, of the kind imitation staying a guess is.
 
-**Rejected.** Pruning out-of-scope metavariables, which nothing needs once a candidate is materialized before its scope is checked; η-equating metavariable heads, which no program asked for; unifying constructor result indices before payload arguments, which repairs only sites postponement covers; match-match decomposition with a flexible scrutinee and differing arms, the wrong-commit shape.
+**Rejected.** η-equating metavariable heads, which no program asked for; unifying constructor result indices before payload arguments, which repairs only sites postponement covers; match-match decomposition with a flexible scrutinee and differing arms, the wrong-commit shape.
 
 ### A solution is the rigid side as written
 

@@ -237,7 +237,7 @@ fn check_group(
         //
         // A body needs a sibling's value: `val = 3` type-checks only because `T(2)` *reduces* to `Nat`. So once every signature is checked, the group is graded whole (`group_totality`), and from then on, where it ends, a member's local unfolds in reduction to its declaration's name (`Calls::member_value`), held provisionally ([`Certifier::open_recursion`]). It is graded before any body is typed, so a body reads a sibling written after it; a member unfolds before its own body is typed, and the group's acceptance waits on typing it. The locals keep their names, so a call is recorded and kept from the memo as it was, and only a reduct spells the declarations.
         //
-        // Agda type-checks a mutual block reading its siblings' definitions before its termination check runs, and may loop there; the grading is a termination check taken first. Coq forbids the question outright — its `Fix` rule checks each `A_i` in a context without the fixpoint names — which is a language restriction rather than a rule this certifier could adopt while a recursion may be inductive-recursive.
+        // Agda type-checks a mutual block reading its siblings' definitions before its termination check runs, and may loop there; the grading is a termination check taken first. Coq forbids the question outright — its `Fix` rule checks each `A_i` in a context without the fixpoint names — which is a language restriction rather than a rule this certifier could adopt while a member's type may name the members before it.
         let names = (0..group.length())
             .map(|_| certifier.fresh(None))
             .collect::<Vec<_>>();

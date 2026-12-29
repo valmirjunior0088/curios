@@ -657,7 +657,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         )
     }
 
-    /// Lowers a *value* body — a `def`'s body, a witness field, or the entrypoint tail. A value body is a region root; each `!` hoists here (never past a boundary — a lambda body, match arm, or recursive-group member re-roots) and is rewired through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness per site. Type expressions go through [`Self::term`], where an annotation keeps its own expectation.
+    /// Lowers a *value* body — a `def`'s body, a witness field, or the entrypoint tail. A value body is a region root; each `!` hoists here (never past a boundary — a lambda body or a match arm re-roots) and is rewired through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness per site. Type expressions go through [`Self::term`], where an annotation keeps its own expectation.
     pub fn value(&self, term: &Term) -> Result<Lowered, Error> {
         self.region(term)
     }

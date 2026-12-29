@@ -1286,7 +1286,7 @@ impl Outside<'_> {
             .collect()
     }
 
-    /// The solutions committed since `solved_from` and the terms settled since `checked_from`, each [`stored`](Self::stored): what the declaration recorded while its members were locals, which a later zonk, the obligations and the reports read once it has closed. `Eq()(a, a)` in a constructor's payload solves `Eq`'s `@A` to the member's reduct from before its generalization, with no instance, and `Eq()`'s recorded type carries it into the proof-totality check.
+    /// The solutions committed since `solved_from` and the terms settled since `checked_from`, each [`stored`](Self::stored): what the declaration recorded while its members were locals, which a later zonk, the obligations and the reports read once it has closed. `Eq()(a, a)` in a constructor's payload solves `Eq`'s `@A` to the member's reduct from before its generalization, with no instance, and `Eq()`'s recorded type carries it to what its place in the text is said to be of.
     ///
     /// One pass across the solutions and one across the terms, as [`Context::settle_checked`] makes one: a type nested deep is recorded at each of its layers, and restated apart they would cost the sum of their sizes.
     fn restate_recorded(

@@ -43,7 +43,7 @@ use {
     std::{iter, rc::Rc},
 };
 
-/// The roster row for `concept`, if it has one. A row carries the names its body writer applies, so that writer and `curios-lower`'s scheduler read one value rather than two lists obliged to agree.
+/// The roster row for `concept`, if it has one. A row carries the names its body writer applies, so that writer and the unused-declaration lint read one value rather than two lists obliged to agree.
 fn derivation_for<'r>(syntax: &'r SyntaxRegistry, concept: &Global) -> Option<Derivation<'r>> {
     let concept = *concept.qualifier()?;
     syntax

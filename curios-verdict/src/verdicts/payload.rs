@@ -61,7 +61,7 @@ struct Record {
     declares: Option<Vec<String>>,
     /// The engine the payload is machine code for, by its fingerprint, or `None` for a module any browser runs ([`engine`]): a payload compiled on one machine is none on another whose engine differs, which neither the compiler's identity nor any source covers.
     engine: Option<String>,
-    /// The payload's own digest, so a damaged artifact is a miss here rather than a failure to deserialize at run time — or, for a flipped byte inside a function's code, machine code that runs wrong. Its segment of the payload's file is exactly the byte string a bundled executable carries and `curios_native::run_bytes` deserializes.
+    /// The payload's own digest, so a damaged artifact is a miss here rather than a failure to deserialize at run time — or, for a flipped byte inside a function's code, machine code that runs wrong. Its segment of the payload's file is exactly the byte string a bundled executable carries and `curios_native::MachineCode::deserialize` deserializes.
     payload: String,
     /// The `ffi` rows the program imports, which is what a link types its marshalling by and holds each answer to: the standard library's that it reaches, which the host answers, and any of a package's own. Archived on their own, so that their bytes are held to a digest before they are read.
     foreigns: Vec<u8>,
