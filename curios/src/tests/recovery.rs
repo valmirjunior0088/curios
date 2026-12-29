@@ -156,6 +156,95 @@ fn a_call_a_refused_witness_would_have_read_reports_nothing_of_its_own() {
     }
 }
 
+/// The key such a call waits at is read beneath the binders of what a premise is over: under an alias of the type the refused witness is declared at, the call is that witness's dependent as it is under the type's own name.
+#[test]
+fn a_call_waiting_under_an_alias_of_a_refused_witness_reports_nothing_of_its_own() {
+    for over in ["Box", "Held", "(A: Type) => Held(A)"] {
+        let source = |name: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool, print}
+                struct Back(A: Type, S: Type): pub Type { A }
+                struct Box(A: Type): pub Type { A }
+                def Held(A: Type) -> Type => Box(A);
+                concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+                satisfy (@S: Type) -> Hom((A: Type) => Back(A, S), Box) { name = ${name} }
+                def tick() -> Back(Nat, Bool) => Back { 1 };
+                def over(@F: (Type) -> Type, use Hom(F, ${over}), _f: F(Nat)) -> Nat => 1;
+                def _called: Nat = over(tick());
+                print("ok")
+                "#,
+                name,
+                over
+            )
+        };
+
+        assert_eq!(run(&source("1")), b"ok", "{over}");
+        let report = error(&source("true"));
+        assert!(report.contains("name = true"), "{over}: {report}");
+        assert_eq!(report.matches("[error]").count(), 1, "{over}: {report}");
+    }
+}
+
+/// So is a call whose premise is over a function it leaves open beneath a binder, `(X: Type) => G(Bool, X)`: an argument says which type `G` makes, and the refused witness is declared at that one.
+#[test]
+fn a_call_open_beneath_a_binder_under_a_refused_witness_reports_nothing_of_its_own() {
+    let source = |name: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+            struct Back(A: Type, S: Type): pub Type { A }
+            struct Fwd(S: Type, A: Type): pub Type { A }
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Back(A, S), (A: Type) => Fwd(T, A)) { name = ${name} }
+            def tick() -> Back(Nat, Bool) => Back { 1 };
+            def both(@F: (Type) -> Type, @G: (Type, Type) -> Type, use Hom(F, (X: Type) => G(Bool, X)), _f: F(Nat), _g: G(Bool, Nat)) -> Nat => 1;
+            def _called: Nat = both(tick(), Fwd { 1 });
+            print("ok")
+            "#,
+            name
+        )
+    };
+
+    assert_eq!(run(&source("1")), b"ok");
+    let report = error(&source("true"));
+    assert!(report.contains("name = true"), "{report}");
+    assert_eq!(report.matches("[error]").count(), 1, "{report}");
+}
+
+/// A witness the parser could not read withholds what it may have answered and no more: an edge into another package's type is none this module may declare, and an alias the module gives that type is no type of its own.
+#[test]
+fn a_call_under_an_alias_of_anothers_type_is_told_beside_an_unread_witness() {
+    for over in [
+        "Option",
+        "Held",
+        "(A: Type) => Option(A)",
+        "(A: Type) => Held(A)",
+    ] {
+        let report = supplied_error(&fill!(
+            r#"
+use /std/{Nat, Bool, Option, Result, Show}
+use /std/ops/{Monad}
+
+struct One: pub Type { value: Nat }
+def Held(A: Type) -> Type => Option(A);
+satisfy Show(One) { show(x) => }
+def through(@M: (Type) -> Type, use Monad/Lift(M, ${over}), _m: M(Nat)) -> Nat => 1;
+def _called(r: Result(Nat, Bool)) -> Nat => through(r);
+
+/std/print("")
+"#,
+            over
+        ));
+
+        assert!(
+            report.contains("syntax error") && report.contains("`M`"),
+            "{over}: {report}"
+        );
+        assert_eq!(report.matches("[error]").count(), 2, "{over}: {report}");
+    }
+}
+
 /// A refused witness says nothing of a sound one still to come at its key: what is written between them waits for the sound one, and is told its own mismatch as it is below both.
 #[test]
 fn a_user_between_a_refused_witness_and_a_sound_one_is_judged() {

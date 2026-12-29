@@ -869,7 +869,7 @@ impl Context<'_> {
         {
             return Some(SiteClass::Unit);
         }
-        let head = MonadHead::of_whnf(&reduced)?;
+        let head = MonadHead::of(self, &reduced).ok()??;
         if head == MonadHead::Former(HeadKey::Io) {
             return Some(SiteClass::Action);
         }
@@ -880,7 +880,7 @@ impl Context<'_> {
         if let Some(region) = region
             && reduce_with(self, region)
                 .ok()
-                .and_then(|region| MonadHead::of_whnf(&region))
+                .and_then(|region| MonadHead::of(self, &region).ok().flatten())
                 == Some(head)
         {
             return Some(SiteClass::Action);

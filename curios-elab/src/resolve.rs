@@ -219,7 +219,10 @@ fn diagnose_shape(
     let mut wanted = Vec::with_capacity(params.len());
     for (_, param) in keyed(context, &concept_name, &params) {
         let head = reduce_with(context, param).ok()?;
-        wanted.push(HeadKey::of_whnf(&head)?);
+        let KeyedBy::Head(head) = key_beneath(context, &head).ok()? else {
+            return None;
+        };
+        wanted.push(head);
     }
 
     let bare: Vec<HeadKey> = wanted
@@ -318,7 +321,7 @@ fn diagnose_open(context: &mut Reporting, goal: &Term) -> Option<Box<OpenKey>> {
         known.push(match key_beneath(context, &head).ok()? {
             KeyedBy::Head(head) => Some(head),
             KeyedBy::Open(_) => None,
-            KeyedBy::Nothing => return None,
+            KeyedBy::Variable(_) | KeyedBy::Nothing => return None,
         });
     }
     let position = known.iter().position(Option::is_none)?;
@@ -464,10 +467,11 @@ fn diagnose_embedding(
     };
     let source_whnf = reduce_with(context, source).ok()?;
     let target_whnf = reduce_with(context, target).ok()?;
-    let source_key = HeadKey::of_whnf(&source_whnf);
-    let target_key = HeadKey::of_whnf(&target_whnf);
-
-    let heads = [&source_whnf, &target_whnf].map(MonadHead::of_whnf);
+    let [from, to] = [&source_whnf, &target_whnf].map(|monad| MonadHead::of(context, monad));
+    let heads = [from.ok()?, to.ok()?];
+    let [source_key, target_key] = heads
+        .each_ref()
+        .map(|head| head.as_ref().and_then(MonadHead::former));
     // Whether the source is a monad at all, as a `!` asks it ([`has_witness_at`]). A variable is one as far as its type says, and its `Monad` comes with the premise that embeds it.
     let monad_concept = Global::Authored(context.syntax().monad.bind.concept.qualifier());
     let source_is_monad = match &heads[0] {
@@ -484,7 +488,7 @@ fn diagnose_embedding(
         .any(|head| matches!(head, Some(MonadHead::Variable(_))));
 
     let open = context.any_unsolved([&source_whnf, &target_whnf]);
-    let edges = match (&source_key, &target_key) {
+    let edges = match (source_key, target_key) {
         (Some(from), Some(to)) if from != to => {
             declared_edges(context, &concept_name, from, to, open)
         }
@@ -525,7 +529,7 @@ fn diagnose_embedding(
             &concept_name,
             action.as_ref(),
             [&source_whnf, &target_whnf],
-            [source_key.as_ref(), target_key.as_ref()],
+            [source_key, target_key],
         ),
     };
 
@@ -555,9 +559,10 @@ fn offered(
         true => Some(parted_within(context, lift, from, monads)?),
         false => None,
     };
-    let mut taken = passages(context, action, monads, None);
+    let formers = [Some(from), to];
+    let mut taken = passages(context, action, monads, formers, None);
     if taken.is_empty() {
-        taken = passages(context, action, monads, Some(lift));
+        taken = passages(context, action, monads, formers, Some(lift));
     }
 
     Some(Box::new(match within {
@@ -612,7 +617,7 @@ fn parted_within(
     Some([action, region].map(|part| resolved_for_display(context, part).into()))
 }
 
-/// What takes an action of the monad `own` to one a region of the monad `region` sequences, both as functions of their value ([`monad_of`]): each function a unit in scope holds in the module of the action's family ([`Context::in_module_of`]) that the report's reader writes, that takes an action of the family and nothing else its caller writes ([`takes_alone`]), and that answers there an action of `region`, or, with `lift`, of a monad a declared edge of it carries into `region` ([`answered_on`]). `action` is the action's type, and `None` where an embedding written out records none, whose functions are asked of the family at a value of any type and their answers told as functions of it.
+/// What takes an action of the monad `own` to one a region of the monad `region` sequences, both as functions of their value ([`monad_of`]) and `formers` the keys of the two, none for a variable: each function a unit in scope holds in the module of the action's family ([`Context::in_module_of`]) that the report's reader writes, that takes an action of the family and nothing else its caller writes ([`takes_alone`]), and that answers there an action of `region`, or, with `lift`, of a monad a declared edge of it carries into `region` ([`answered_on`]). `action` is the action's type, and `None` where an embedding written out records none, whose functions are asked of the family at a value of any type and their answers told as functions of it.
 ///
 /// **Found by type.** The compiler names the language and no function of a library, so what a library's monad is taken along by is what its own declarations state, whichever library it is.
 ///
@@ -621,12 +626,13 @@ pub fn passages(
     context: &mut Reporting,
     action: Option<&Term>,
     [own, region]: [&Term; 2],
+    [family, into]: [Option<&HeadKey>; 2],
     lift: Option<&Global>,
 ) -> Vec<Passage> {
-    let Some(family) = HeadKey::of_whnf(own) else {
+    let Some(family) = family else {
         return Vec::new();
     };
-    let HeadKey::Nominal(name) = &family else {
+    let HeadKey::Nominal(name) = family else {
         return Vec::new();
     };
     let value = context.fresh(Some("A"));
@@ -647,8 +653,8 @@ pub fn passages(
                 let answer = context.asking(|context| {
                     context.with_frame(|context| {
                         let head = Lowered::written(function);
-                        match takes_alone(context, &head, &family)? {
-                            true => answered_on(context, head, action, region, lift),
+                        match takes_alone(context, &head, family)? {
+                            true => answered_on(context, head, action, region, into, lift),
                             false => Ok(None),
                         }
                     })
@@ -707,12 +713,13 @@ pub fn takes_alone(context: &mut Context, head: &Lowered, family: &HeadKey) -> R
     Ok(HeadKey::of_whnf(&answer).is_some())
 }
 
-/// The type of a call of `head` on an action of type `action`, elaborated as the reader's own call is, where it is an action a region of the monad `region` sequences: of that monad, whatever of it the call left open then settled by it, or, with `lift`, of another a declared edge of it carries there. `None` too where that type names the action, which a report spells by no name.
+/// The type of a call of `head` on an action of type `action`, elaborated as the reader's own call is, where it is an action a region of the monad `region` sequences, `into` its key: of that monad, whatever of it the call left open then settled by it, or, with `lift`, of another a declared edge of it carries there. `None` too where that type names the action, which a report spells by no name.
 fn answered_on(
     context: &mut Context,
     head: Lowered,
     action: &Term,
     region: &Term,
+    into: Option<&HeadKey>,
     lift: Option<&Global>,
 ) -> Result<Option<Term>, Error> {
     let given = context.fresh(None);
@@ -728,10 +735,11 @@ fn answered_on(
     context.assume(&value, &Term::type_ground());
     let [here, there] =
         [&monad, region].map(|monad| Term::apply(monad.clone(), [Term::free_var(&value)]));
+    // The monad's former is the one the type it was read off is of.
     let sequenced = matches!(commit_match(context, &here, &there)?, Probe::Yes)
-        || match (lift, HeadKey::of_whnf(&monad), HeadKey::of_whnf(region)) {
-            (Some(lift), Some(from), Some(to)) if from != to => {
-                context.witness_declared(lift, &WitnessKey::from([from, to]))
+        || match (lift, HeadKey::of_whnf(&reduced), into) {
+            (Some(lift), Some(from), Some(into)) if from != *into => {
+                context.witness_declared(lift, &WitnessKey::from([from, into.clone()]))
             }
             _ => false,
         };
@@ -748,20 +756,20 @@ pub enum MonadHead {
 }
 
 impl MonadHead {
-    /// The head of `whnf`, weak-head normal, a monad or an action of one: `None` where it applies neither a former nor a variable.
-    pub fn of_whnf(whnf: &Term) -> Option<Self> {
-        if let Some(former) = HeadKey::of_whnf(whnf) {
-            return Some(Self::Former(former));
-        }
-        // A variable at all its arguments but the value's is a monad as a function of that value, which [`HeadKey::of_whnf`] reads past for a former.
-        let mut applied = whnf;
-        while let Subterm::Func(func) = &**applied {
-            applied = func.telescope.terminal();
-        }
+    /// The head of `whnf`, weak-head normal: an action's type, or a monad as a function of its value, read beneath its binders ([`key_beneath`]). `None` where it applies neither a former nor a variable of the scope, and where its head is still open.
+    pub fn of(context: &mut Context, whnf: &Term) -> Result<Option<Self>, Error> {
+        Ok(match key_beneath(context, whnf)? {
+            KeyedBy::Head(former) => Some(Self::Former(former)),
+            KeyedBy::Variable(name) => Some(Self::Variable(name)),
+            KeyedBy::Open(_) | KeyedBy::Nothing => None,
+        })
+    }
 
-        match applied.head_name()? {
-            Mention::Local(name) => Some(Self::Variable(name)),
-            Mention::Declaration(_) => None,
+    /// The former, where it is one: what a declared witness is keyed by.
+    pub fn former(&self) -> Option<&HeadKey> {
+        match self {
+            Self::Former(former) => Some(former),
+            Self::Variable(_) => None,
         }
     }
 }
@@ -778,10 +786,7 @@ pub fn has_witness_at(
 ) -> Result<bool, Error> {
     let formers = heads
         .iter()
-        .map(|head| match head {
-            MonadHead::Former(former) => Some(former.clone()),
-            MonadHead::Variable(_) => None,
-        })
+        .map(|head| head.former().cloned())
         .collect::<Option<Vec<_>>>();
     if let Some(formers) = &formers
         && context.witness_declared(concept, &WitnessKey::from(formers.clone()))
@@ -800,7 +805,8 @@ pub fn has_witness_at(
         }
         let mut read = Vec::with_capacity(heads.len());
         for (_, param) in keyed(context, concept, &params) {
-            read.push(MonadHead::of_whnf(&reduce_with(context, param)?));
+            let param = reduce_with(context, param)?;
+            read.push(MonadHead::of(context, &param)?);
         }
 
         Ok(read.iter().map(Option::as_ref).eq(heads.iter().map(Some)))
@@ -815,18 +821,17 @@ pub fn has_witness_at(
     }
 }
 
-/// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`]): where an edge stands between the two ([`has_witness_at`]), or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
+/// Whether `Monad/lift` written out could carry an action of a type of the former `own` to where one of the former `wanted` is expected: where an edge stands between the two ([`has_witness_at`]), or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
 pub fn may_embed(
     context: &mut Context,
     module: Option<&Qualifier>,
-    own: &Term,
-    wanted: &Term,
+    [own, wanted]: [Option<&HeadKey>; 2],
 ) -> Result<bool, Error> {
-    let (Some(own), Some(wanted)) = (HeadKey::of_whnf(own), HeadKey::of_whnf(wanted)) else {
+    let (Some(own), Some(wanted)) = (own, wanted) else {
         return Ok(true);
     };
     let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
-    let heads = [own, wanted];
+    let heads = [own.clone(), wanted.clone()];
     if module.is_some_and(|module| may_declare(context, module, &lift, &heads)) {
         return Ok(true);
     }
@@ -1223,7 +1228,7 @@ pub fn resolve_witness(
         match key_beneath(context, head)? {
             KeyedBy::Head(head) => heads.push(head),
             KeyedBy::Open(_) => open = true,
-            KeyedBy::Nothing => return Ok(Resolution::NoMatch),
+            KeyedBy::Variable(_) | KeyedBy::Nothing => return Ok(Resolution::NoMatch),
         }
     }
     // Open beneath its binder, `(A) => ?F(Bool, A)`, a function has no key until the argument that gives `F` is read, and "none" is no answer meanwhile.
@@ -1285,7 +1290,9 @@ enum KeyedBy {
     Head(HeadKey),
     /// Nothing yet: it is stuck on a metavariable, and what solves that gives it a head. The metavariable is a family's, where it is one that heads what stands there, `?F(Bool, A)`.
     Open(Option<MetavarId>),
-    /// Nothing at all, as a family that is a variable of the scope has no head.
+    /// A variable of the scope, applied or bare, which heads no key: its witnesses are premises.
+    Variable(Free),
+    /// Nothing at all: a function type, a call nothing unfolds, or a function that hands back a value of its own, `(A) => A`.
     Nothing,
 }
 
@@ -1295,7 +1302,7 @@ enum KeyedBy {
 ///
 /// A type of the item being declared is the item's local there, which spells no key, and is keyed as the declaration it will be ([`member_applied`]): a witness declared at it is found unfinished, and the two are told as the cycle they are. A definition of its group is keyed so as well, and no witness is declared at one.
 ///
-/// Asked only where no witness stands at the key the goal spells, so a goal that names its former reads the table and nothing more.
+/// **What reads a monad's head reads it here** ([`MonadHead::of`]), a premise's, an action's and a region's alike, so an alias is taken for what it is a name of wherever a monad is asked for, and two heads compared were read one way. Resolution asks only where no witness stands at the key the goal spells, so a goal that names its former reads the table and nothing more.
 fn key_beneath(context: &mut Context, head: &Term) -> Result<KeyedBy, Error> {
     let Subterm::Func(func) = &**head else {
         let key = HeadKey::of_whnf(head).or_else(|| {
@@ -1305,19 +1312,26 @@ fn key_beneath(context: &mut Context, head: &Term) -> Result<KeyedBy, Error> {
         return Ok(match key {
             Some(key) => KeyedBy::Head(key),
             None if stuck_on_metavar(context, head) => KeyedBy::Open(flex_head(context, head)),
-            None => KeyedBy::Nothing,
+            None => match head.head_name() {
+                Some(Mention::Local(name)) => KeyedBy::Variable(name),
+                Some(Mention::Declaration(_)) | None => KeyedBy::Nothing,
+            },
         });
     };
 
     context.with_frame(|context| {
+        let mut opened = Vec::new();
         let mut cursor = func.telescope.cursor();
         while let Some(Entry { domain, .. }) = cursor.entry() {
-            context.advance_assumed(&mut cursor, &domain);
+            opened.push(context.advance_assumed(&mut cursor, &domain));
         }
         let body = cursor.body().expect("a cursor past every entry");
         let reduced = reduce_with(context, &body)?;
 
-        key_beneath(context, &reduced)
+        Ok(match key_beneath(context, &reduced)? {
+            KeyedBy::Variable(name) if opened.contains(&name) => KeyedBy::Nothing,
+            key => key,
+        })
     })
 }
 
@@ -2039,7 +2053,7 @@ fn withheld_at(context: &Context, concept: &Global, key: &WitnessKey) -> bool {
     context.is_poisoned_witness(concept, key) || may_be_lost(context, concept, key.heads())
 }
 
-/// Whether the witness that would answer `goal` is withheld ([`withheld_at`]), a parameter that is still a hole keyed by the head `given` holds for it. `false` where a parameter has neither.
+/// Whether the witness that would answer `goal` is withheld ([`withheld_at`]), a parameter still open at a hole, itself or beneath its binders, keyed by the head `given` holds for that hole. `false` where a parameter has neither.
 pub fn answer_withheld(
     context: &mut Context,
     goal: &Term,
@@ -2052,9 +2066,10 @@ pub fn answer_withheld(
     let mut heads = Vec::with_capacity(params.len());
     for (_, param) in keyed(context, &concept, &params) {
         let param = reduce_with(context, param)?;
-        let head = match flex_head(context, &param) {
-            Some(hole) => given.get(&hole).cloned(),
-            None => HeadKey::of_whnf(&param),
+        let head = match key_beneath(context, &param)? {
+            KeyedBy::Head(head) => Some(head),
+            KeyedBy::Open(Some(hole)) => given.get(&hole).cloned(),
+            KeyedBy::Open(None) | KeyedBy::Variable(_) | KeyedBy::Nothing => None,
         };
         let Some(head) = head else {
             return Ok(false);

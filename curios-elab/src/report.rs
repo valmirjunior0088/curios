@@ -1928,10 +1928,12 @@ fn unembedded_action(
     if !monads_differ(context, &action, &expected).ok()? {
         return None;
     }
+    let formers = [&this_whnf, &that_whnf].map(HeadKey::of_whnf);
+    let formers = formers.each_ref().map(Option::as_ref);
     let mut taken = Vec::new();
-    if !may_embed(context, module, &action, &expected).ok()? {
-        if HeadKey::of_whnf(&action) != HeadKey::of_whnf(&expected) {
-            taken = passages(context, Some(this), [&action, &expected], None);
+    if !may_embed(context, module, formers).ok()? {
+        if formers[0] != formers[1] {
+            taken = passages(context, Some(this), [&action, &expected], formers, None);
         }
         if taken.is_empty() {
             return None;
@@ -1955,7 +1957,10 @@ fn embedding_premise(
     [action, expected]: [&Term; 2],
 ) -> Option<Term> {
     let region = context.embedding_site(&term.extent()?)?.region.clone();
-    if !matches!(MonadHead::of_whnf(action), Some(MonadHead::Variable(_))) {
+    if !matches!(
+        MonadHead::of(context, action),
+        Ok(Some(MonadHead::Variable(_)))
+    ) {
         return None;
     }
     let written = written_monad(context, &region, expected);

@@ -1,6 +1,6 @@
 //! Keying a witness on an anonymous type — a tuple's shape: what registers, what resolves, and the surprise the key's identity holds. A function type is not keyable, and the refusal that says so closes the file.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // The base case: a tuple type has no name to be headed by, so its shape — the label at each position — is the head. `Tag/tag(z)` reduces the parameter to `{Nat, Bool}`, keys it as `{_, _}`, and finds the entry; the field types were never in the key and are checked by unification after the lookup.
 #[test]
@@ -109,6 +109,35 @@ fn a_constructor_whose_body_is_a_tuple_type_is_keyed() {
         "#;
 
     assert_eq!(run(source), b"Pair");
+}
+
+// A goal missed at a labeled shape is told of the labels whatever names the constructor: its name, an alias of it, or a function that applies it.
+#[test]
+fn a_labeled_constructor_is_told_of_its_labels_through_an_alias() {
+    for named in ["Named", "Also", "(A: Type) => Named(A)"] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat}
+            concept Tag(F: (Type) -> Type): pub Type { tag: Nat }
+            def Bare(A: Type) -> Type => {Nat, A};
+            def Named(A: Type) -> Type => {x: Nat, y: A};
+            def Also(A: Type) -> Type => Named(A);
+            satisfy Tag(Bare) { tag = 1 }
+            def read(@F: (Type) -> Type, use Tag(F)) -> Nat => 1;
+            def _read: Nat = read(@${named});
+            ()
+            "#,
+            named
+        ));
+
+        assert!(
+            report.contains("no witness")
+                && report.contains(
+                    "labels are part of the type\n│  the witness for `{_, _}` does not cover `{x: _, y: _}`"
+                ),
+            "{named}: {report}"
+        );
+    }
 }
 
 // A head that is none of the keyable kinds is refused: a witness over a bare variable has nothing rigid to key on.

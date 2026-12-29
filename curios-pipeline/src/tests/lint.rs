@@ -620,6 +620,33 @@ pub def kept(@M: (Type, Type) -> Type, use Monad((A: Type) => M(Str, A)), m: M(S
     );
 }
 
+/// A premise names the monad a variable is by whatever hands the variable its value, an alias among them.
+#[test]
+fn an_action_of_a_variable_a_premise_names_through_an_alias_is_told_of_the_bang() {
+    for monad in ["M", "(A: Type) => M(A)", "(A: Type) => Via(M, A)"] {
+        let unit = unit_of(&fill!(
+            "use /std/{Nat}
+use /std/ops/{Monad}
+
+pub def Via(M: (Type) -> Type, A: Type) -> Type => M(A);
+
+pub def kept(@M: (Type) -> Type, use Monad(${monad}), m: M(Nat)) -> M(Nat) =>
+    let said = m;
+    m;
+",
+            monad
+        ));
+
+        assert_eq!(
+            lints_of(&unit),
+            [
+                "unused-let: unused let\n  `said` is an action this program never runs\n  run it with `!`, or delete it"
+            ],
+            "{monad}"
+        );
+    }
+}
+
 /// A value at a variable applied is an action where a premise calls the variable a monad. Where none does it is a value like another, whatever else its function takes as a premise.
 #[test]
 fn a_value_at_a_variable_no_premise_calls_a_monad_is_no_action() {

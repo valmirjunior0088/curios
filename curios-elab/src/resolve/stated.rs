@@ -582,7 +582,7 @@ impl FunctionAsked {
                             _ => return Ok(Declared::Undecided),
                         }
                     }
-                    KeyedBy::Nothing => return Ok(Declared::Nothing),
+                    KeyedBy::Variable(_) | KeyedBy::Nothing => return Ok(Declared::Nothing),
                 };
                 heads.insert(position, head);
             }

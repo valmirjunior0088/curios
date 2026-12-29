@@ -313,6 +313,77 @@ fn an_action_whose_monad_is_a_premise_lifts_through_another() {
     );
 }
 
+/// A premise names its monad by whatever computes to it, as a goal does: an alias, an alias of one, a function that applies either, and one that hands an alias a parameter it has beside the value.
+#[test]
+fn a_premise_over_an_alias_of_a_monad_carries_its_action() {
+    for monad in [
+        "Box",
+        "Held",
+        "Twice",
+        "(A: Type) => Box(A)",
+        "(A: Type) => Held(A)",
+        "(A: Type) => Kept(Nat, A)",
+    ] {
+        let program = fill!(
+            r#"
+        use /std/{Io, Nat}
+        use /std/ops/{Monad}
+        struct Box(A: Type): pub Type { A }
+        def Held(A: Type) -> Type => Box(A);
+        def Twice(A: Type) -> Type => Held(A);
+        def Kept(_S: Type, A: Type) -> Type => Box(A);
+        pub def opened(use Monad(${monad}), use Monad/Lift(${monad}, Io), held: Box(Nat)) -> Io(Nat) =>
+            let n = held!;
+            Io/pure(n);
+        Io/pure(())
+        "#,
+            monad
+        );
+
+        assert_eq!(typecheck(&program), Ok(()), "{monad}");
+    }
+}
+
+/// The report on a missing edge reads the monad an alias is a name of, so it says of none that it is no monad: declared, the edge carries the action whichever name the call gives the monad by.
+#[test]
+fn a_missing_edge_of_an_aliased_monad_is_told_of_the_monad_it_names() {
+    let program = |monad: &str, edge: &str| {
+        fill!(
+            r#"
+        use /std/{Io, Nat}
+        use /std/ops/{Monad}
+        struct Box(A: Type): pub Type { A }
+        satisfy Monad(Box) {
+            pure(a) => Box { a },
+            bind(held, next) => next(held.0),
+        }
+        ${edge}
+        def Held(A: Type) -> Type => Box(A);
+        def Twice(A: Type) -> Type => Held(A);
+        def opened(@M: (Type) -> Type, use Monad(M), use Monad/Lift(M, Io), held: M(Nat)) -> Io(Nat) =>
+            let n = held!;
+            Io/pure(n);
+        def _used(held: Box(Nat)) -> Io(Nat) => opened(@${monad}, held);
+        Io/pure(())
+        "#,
+            edge,
+            monad
+        )
+    };
+    let edge = "satisfy Monad/Lift(Box, Io) { lift(held) => Io/pure(held.0) }";
+
+    for monad in ["Held", "Twice", "(A: Type) => Held(A)"] {
+        let refused = typecheck(&program(monad, "")).expect_err("nothing carries the action");
+        assert!(
+            refused.contains("no witness")
+                && refused.contains("a region whose own type is `Box` sequences it")
+                && !refused.contains("is not a monad"),
+            "{monad}: {refused}"
+        );
+        assert_eq!(typecheck(&program(monad, edge)), Ok(()), "{monad}");
+    }
+}
+
 /// No declaration states an edge of a monad that is a variable, so the report names the premise that is one, whichever of the two the variable is, and for a variable of one argument whether or not its `Monad` is a premise already; taken as it is written, it is the way out. A former with no `Monad` is told that it is no monad, and of no premise.
 #[test]
 fn a_missing_edge_of_a_variable_is_told_as_the_premise_to_take() {

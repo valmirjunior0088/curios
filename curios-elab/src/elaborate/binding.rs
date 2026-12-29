@@ -849,7 +849,7 @@ pub fn is_action(context: &mut Context, type_: &Term) -> Result<bool, Error> {
 /// Whether a `!` runs an action of type `type_` in a region of type `region`, as far as the heads of the two say: the region is a monad's, and the action is of that monad or of one an edge embeds in it. It is what [`elaborate_bang`] settles by elaborating the action and resolving its witnesses, for a reader that may do neither ([`has_witness_at`]).
 pub fn bang_runs(context: &mut Context, type_: &Term, region: &Term) -> Result<bool, Error> {
     let region = reduce_with(context, region)?;
-    let Some(here) = MonadHead::of_whnf(&region) else {
+    let Some(here) = MonadHead::of(context, &region)? else {
         return Ok(false);
     };
     let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
@@ -857,7 +857,7 @@ pub fn bang_runs(context: &mut Context, type_: &Term, region: &Term) -> Result<b
         return Ok(false);
     }
     let type_ = reduce_with(context, type_)?;
-    let Some(own) = MonadHead::of_whnf(&type_) else {
+    let Some(own) = MonadHead::of(context, &type_)? else {
         return Ok(false);
     };
     if own == here {
@@ -961,7 +961,7 @@ fn elaborated_action(
     };
     let (elaborated, written_action) = elaborate(context, action, Mode::Infer)?;
     let type_ = reduce_with(context, &written_action)?;
-    let handed = match MonadHead::of_whnf(&type_).is_some() || flexible(context, &type_) {
+    let handed = match MonadHead::of(context, &type_)?.is_some() || flexible(context, &type_) {
         true => context.handed_on(elaborated, written_action.clone()),
         false => held_to_the_region(context, elaborated, &here)?,
     };
