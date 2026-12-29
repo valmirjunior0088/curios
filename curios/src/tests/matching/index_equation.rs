@@ -129,6 +129,36 @@ fn an_outer_arms_equation_is_kept_where_an_inner_case_hides_it() {
     );
 }
 
+/// What an arm says is written again above a match on a value of an indexed family, and a refusal tells it by the arm alone: a guard taken or failed, a key passed and a constructor matched. It names no hypothesis there, where the program has none, as it names none where the match is on a list. A hypothesis under `_` is one the program has, and is told.
+#[test]
+fn a_refusal_names_no_line_a_match_wrote_above_itself() {
+    let arms = [
+        "match v | nil() => 0 | cons(_, _) => told(List/length(xs) < 4) end",
+        "match xs | [] => 0 | [_, .._] => told(List/length(xs) < 4) end",
+    ];
+    for arm in arms {
+        for around in [
+            format!("match List/length(xs) < 5 | true => {arm} | false => 0 end"),
+            format!("match List/length(xs) < 3 | true => 0 | false => {arm} end"),
+            format!("match List/length(xs) | 0 => 0 | 5 => 0 | _ => {arm} end"),
+            format!("match o(List/length(xs)) | some(_) => {arm} | none() => 0 end"),
+        ] {
+            let refusal = |also: &str| {
+                error(&over_families(&format!(
+                    "def f(xs: List(Nat), v: Vect(List/length(xs)), o: (Nat) -> Option(Nat){also}) -> Nat => {around};"
+                )))
+            };
+            let report = refusal("");
+            assert!(
+                report.contains("undischarged bound") && !report.contains("a hypothesis"),
+                "`{around}`: {report}"
+            );
+            let report = refusal(", _: Holds(List/length(xs) < 9)");
+            assert!(report.contains("a hypothesis: `"), "`{around}`: {report}");
+        }
+    }
+}
+
 /// The names `declared` is elaborated with above its matches, each a `let` its author did not write.
 fn names_above(declared: &str) -> usize {
     let text = core_elab(&over_families(declared));

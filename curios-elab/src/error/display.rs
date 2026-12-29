@@ -735,6 +735,7 @@ fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> St
             return keys_said(subject, [key], spelling).concat();
         }
         Origin::Certified
+        | Origin::Repeated
         | Origin::Natural
         | Origin::Definition
         | Origin::Product(..)

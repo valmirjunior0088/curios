@@ -79,8 +79,11 @@ impl Scrutinee {
             if let Some((type_, value)) = equation
                 && !equates_proofs(context, &type_)?
             {
+                // Its author wrote the arm and no such line, so a report names none.
+                let binder = context.fresh(None);
+                context.note_repeating(binder);
                 above.read.push(SecondName {
-                    binder: context.fresh(None),
+                    binder,
                     type_: zonk_solved_term_metas(context, &type_),
                     value: zonk_solved_term_metas(context, &value),
                 });

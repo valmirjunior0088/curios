@@ -61,6 +61,8 @@ pub enum Origin {
     Field(Option<Reported>, String),
     /// A field of a text or a character, which its literal writes and its reader does not: a report names none.
     Certified,
+    /// What an arm around a match says, written again above the match for a case to read (`Scrutinee::named_above`): a line its reader did not write, so a report names none. The arm itself is named where it is a guard.
+    Repeated,
     /// A guard of an arm the hole sits in: as written, the case it took, and the term reduction gives it, which a fact read off the guard as it stands is.
     Guard {
         written: Reported,
@@ -95,6 +97,7 @@ impl Origin {
             Origin::Hypothesis(name) | Origin::Field(name, _) => name.as_ref(),
             Origin::Guard { written: name, .. } | Origin::Key { subject: name, .. } => Some(name),
             Origin::Certified
+            | Origin::Repeated
             | Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
@@ -125,6 +128,7 @@ impl Origin {
                 written, reduct, ..
             } => (Some(written), Some(reduct)),
             Origin::Certified
+            | Origin::Repeated
             | Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
@@ -135,11 +139,12 @@ impl Origin {
         named.into_iter().chain(reduct)
     }
 
-    /// Whether a report names the fact: one a reader can act on, which a natural's sign, an operation's definition, a product of two facts, a rounding's case, the failure of a side of the goal and what a text or a character holds of itself are not.
+    /// Whether a report names the fact: one a reader can act on, which a natural's sign, an operation's definition, a product of two facts, a rounding's case, the failure of a side of the goal, what a text or a character holds of itself and what a match wrote above itself of the arms around it are not.
     pub(super) fn is_reported(&self) -> bool {
         !matches!(
             self,
             Origin::Certified
+                | Origin::Repeated
                 | Origin::Natural
                 | Origin::Definition
                 | Origin::Product(..)
@@ -2216,7 +2221,10 @@ pub fn statements(
             None => vec![Statement {
                 stated: type_.clone(),
                 proof: Lowered::free_var(name),
-                origin: Origin::Hypothesis(Some(subject.into())),
+                origin: match context.is_repeating(name) {
+                    true => Origin::Repeated,
+                    false => Origin::Hypothesis(Some(subject.into())),
+                },
             }],
         },
     )

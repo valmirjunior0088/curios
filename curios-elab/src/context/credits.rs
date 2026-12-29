@@ -22,6 +22,8 @@ struct Credit {
 pub struct Credits {
     /// The written binder each local was opened from, kept while one item elaborates: the declaration it was opened in, and the binder's place among that declaration's written binders. The declaration is read from here rather than from what is current when a proof reads the local, since a group's parked bounds are retried once every member has elaborated. The place is kept here rather than on the local, so a scope rebuilt over the local remembers none: a term that reaches another declaration is credited nothing there.
     opened: BTreeMap<Free, (Option<Global>, u32)>,
+    /// Each local a match wrote above itself for what an arm around it says (`Scrutinee::named_above`), kept as long: its author wrote the arm, and no such line.
+    repeating: BTreeSet<Free>,
     /// The written binders a proof the elaborator wrote reads, each by its declaration and its place among that declaration's written binders, in the order they were credited. A list rather than a set so a rollback truncates it with the solutions it was credited beside.
     credited: Vec<Credit>,
 }
@@ -42,9 +44,20 @@ impl Credits {
             })
     }
 
-    /// Forget where the previous item's locals were opened: a proof is written only while its bound's item elaborates.
+    /// Record that `local` says again what an arm around it does.
+    pub fn repeat(&mut self, local: Free) {
+        self.repeating.insert(local);
+    }
+
+    /// Whether `local` says again what an arm around it does.
+    pub fn is_repeating(&self, local: &Free) -> bool {
+        self.repeating.contains(local)
+    }
+
+    /// Forget where the previous item's locals were opened, and which of them repeated an arm: a proof is written only while its bound's item elaborates.
     pub fn begin_item(&mut self) {
         self.opened.clear();
+        self.repeating.clear();
     }
 
     /// Credit every written binder `proof` reads: a proof the elaborator wrote, which the author did not, reads it where no written name reaches it.
