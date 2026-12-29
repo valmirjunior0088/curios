@@ -646,7 +646,7 @@ pub struct PreparedText {
     /// Who can see each declaration of this unit: decided where it was lowered, or the first time something asks of a restored one, and kept. Never stored, being read off `table` and `public`.
     #[archived_skip]
     audiences: OnceCell<Audiences>,
-    /// The unit's aliases, made the first time an audit asks and kept: a unit lowered over this one that changes no alias holds the same. Never stored, being read off the records.
+    /// The unit's types and aliases, made the first time an audit asks and kept: a unit lowered over this one that changes neither holds the same. Never stored, being read off the records.
     #[archived_skip]
     aliases: OnceCell<Rc<Aliases>>,
     /// Every absolute path this unit gives a global, made the first time a report spells a name over it or a unit lowered over it and kept — see [`PathsCell`]. Never stored, being read off `table`, `public` and `audiences`.
@@ -1327,7 +1327,7 @@ impl PreparedText {
         }))
     }
 
-    /// The unit's aliases. See the field.
+    /// The unit's types and aliases. See the field.
     fn aliases(&self) -> &Rc<Aliases> {
         self.aliases.get_or_init(|| {
             let items = &self.core.items;
@@ -2743,11 +2743,20 @@ fn into_core_unit_within(
             .iter()
             .any(|declared| declared.alias.is_some())
     };
-    let aliases_moved = made.iter().any(|index| alias(facts[*index]))
+    // A name the baseline declared as something else and the unit declares a former of is a type now, which every alias that names it states.
+    let formed = baseline.as_ref().is_some_and(|baseline| {
+        made.iter()
+            .flat_map(|index| flat_items[*index].declared())
+            .filter(|(_, declared)| declared.is_former())
+            .filter_map(|(name, _)| baseline.unit().declared_as(&name))
+            .any(|declared| !declared.is_former())
+    });
+    let aliases_moved = formed
+        || made.iter().any(|index| alias(facts[*index]))
         || gone
             .iter()
             .any(|gone| gone.record.facts().iter().any(alias));
-    // The aliases: the baseline's where no alias was lowered or taken away, those of the unit's items otherwise, read off the unit once it is made over a baseline.
+    // The types and the aliases: the baseline's where none was lowered or taken away, those of the unit's items otherwise, read off the unit once it is made over a baseline.
     let whole_aliases = match (&baseline, aliases_moved) {
         (None, _) => Some(Rc::new(aliases(
             flat_items

@@ -1,4 +1,4 @@
-//! Direct type aliases: the nominal each leads the exposure audit to, and the heads that are no direct alias.
+//! Direct type aliases: the nominal each leads the exposure audit to, and what a type states of the names it writes.
 
 use {crate::into_core::test_support::*, curios_common::fill};
 
@@ -180,33 +180,82 @@ fn direct_type_alias_does_not_expose_an_opaque_nominals_fields() {
     "#);
 }
 
+/// A type no declaration heads states what it names as one a declaration heads does: a tuple type, a function type, and one a parameter, a `let`, a function applied on the spot or a tuple's slot heads, each accepted where the type it names is public.
 #[test]
-fn local_head_is_not_a_direct_type_alias() {
-    run(r#"
-        mod M {
-            struct Hidden : Type { Type }
-            struct Open(A : Type) : pub Type { value : A }
-            pub def Alias(F : (Type) -> Type) -> Type => F(Hidden);
-        }
-        Type
-    "#);
+fn a_type_no_declaration_heads_states_what_it_names() {
+    for written in [
+        "{Hidden, Type}",
+        "(Hidden) -> Type",
+        "(Type) -> {Type, Hidden}",
+        "F(Hidden)",
+        "let G : (Type) -> Type = F; G(Hidden)",
+        "let A : Type = Hidden; F(A)",
+        "((A : Type) => F(A))(Hidden)",
+        "(F, F).0(Hidden)",
+    ] {
+        let source = |hidden: &str| {
+            fill!(
+                r#"
+                mod M {
+                    ${hidden} Hidden : Type { Type }
+                    pub def Alias(F : (Type) -> Type) -> Type => ${written};
+                }
+                Type
+                "#,
+                hidden,
+                written
+            )
+        };
+        let error = run_err(&source("struct"));
+        assert!(
+            error.contains("names the private `Hidden`"),
+            "{written}: {error}"
+        );
+        run(&source("pub struct"));
+    }
 }
 
+/// A `let` ahead of what a type answers leaves it the alias it is: the representation it exposes is audited.
 #[test]
-fn computed_heads_are_not_direct_type_aliases() {
+fn a_type_past_a_let_is_an_alias_of_what_heads_it() {
+    let source = |hidden: &str| {
+        fill!(
+            r#"
+            mod M {
+                ${hidden} Hidden : Type { Type }
+                struct Open(A : Type) : pub Type { hidden : Hidden, value : A }
+                pub def Alias : Type = let A : Type = Type; Open(A);
+            }
+            Type
+            "#,
+            hidden
+        )
+    };
+    let error = run_err(&source("struct"));
+    assert!(
+        error.contains("names the private `Hidden`"),
+        "unexpected error: {error}"
+    );
+    run(&source("pub struct"));
+}
+
+/// A type a `match` answers states none of the names its arms hold, past a `let` as with none.
+#[test]
+fn a_type_a_match_answers_states_no_name_of_its_arms() {
     run(r#"
         mod M {
             struct Hidden : Type { Type }
             struct Open(A : Type) : pub Type { value : A }
-            pub def LetHead : Type =
-                let F : (Type) -> Type = Open;
-                F(Hidden);
-            pub def BetaHead : Type = ((A : Type) => Open(A))(Hidden);
-            pub def ProjectionHead : Type = (Open, Open).0(Hidden);
-            pub def MatchHead : Type =
+            pub def Answered : Type =
                 match true
                 | true => Open(Hidden)
                 | false => Open(Hidden)
+                end;
+            pub def Past : Type =
+                let A : Type = Hidden;
+                match true
+                | true => Open(A)
+                | false => Type
                 end;
         }
         Type

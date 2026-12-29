@@ -256,7 +256,7 @@ impl Error {
             } => {
                 f.text("private item exposed");
                 f.stating(format_args!(
-                    "the public `{item}` names the private `{referent}` in its signature"
+                    "the public `{item}` names the private `{referent}`"
                 ));
                 f.stating(format_args!(
                     "mark `{referent}` `pub`, or make `{item}` private"
@@ -268,9 +268,7 @@ impl Error {
                 behind: Some(module),
             } => {
                 f.text("private item exposed");
-                f.stating(format_args!(
-                    "the public `{item}` names `{referent}` in its signature"
-                ));
+                f.stating(format_args!("the public `{item}` names `{referent}`"));
                 f.stating(format_args!(
                     "`{referent}` is in the private module `{module}`"
                 ));
@@ -284,9 +282,7 @@ impl Error {
                 family,
             } => {
                 f.text("private representation exposed");
-                f.stating(format_args!(
-                    "the public `{item}` names `{constructor}` in its signature"
-                ));
+                f.stating(format_args!("the public `{item}` names `{constructor}`"));
                 f.stating(format_args!(
                     "only the module of `{family}` and those below may see inside it"
                 ));

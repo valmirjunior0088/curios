@@ -592,6 +592,26 @@ fn a_name_made_private_refuses_what_exposes_it() {
     assert_eq!(over, whole);
 }
 
+/// A private definition of no type made a type under its name refuses a public type that writes it, as a whole lowering refuses it, though the public type is not lowered again: it states a type now, and named a value.
+#[test]
+fn a_private_value_made_a_type_refuses_the_public_type_that_writes_it() {
+    let root = written(
+        "formed",
+        "pub struct Other: Type { }\n\ndef hidden: Other = Type;\n\npub def shown: Type = {hidden, Other};\n",
+    );
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+    let (over, whole) = refusals(
+        &root,
+        "a.crs",
+        "pub struct Other: Type { }\n\nstruct hidden: Type { }\n\npub def shown: Type = {hidden, Other};\n",
+        &baseline,
+    );
+
+    assert_eq!(over, whole);
+}
+
 /// A concept, two records and `rest` after them.
 fn witnessed(rest: &str) -> String {
     [

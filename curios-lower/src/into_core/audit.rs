@@ -15,27 +15,33 @@ use {
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 
-/// Follow a chain of bare, transparent type aliases from what a module exports to the underlying nominal registry entry.
-fn exposed_nominal<'a>(
+/// Follow a chain of bare, transparent type aliases from what a module exports: the aliases met, each of which states what its body names, and the nominal registry entry the chain ends at, where it ends at one.
+fn exposed<'a>(
     exported: &Authored,
     aliases: &'a Aliases,
     scope: NominalScope<'_>,
-) -> Option<(curios_core::Global, Vec<&'a AliasEdge>)> {
+) -> (Vec<&'a AliasEdge>, Option<curios_core::Global>) {
     let mut current = curios_core::Global::Authored(*exported);
     let mut seen = HashSet::new();
     let mut traversed = Vec::new();
 
-    loop {
+    let nominal = loop {
         if scope.declares(&current) {
-            return Some((current, traversed));
+            break Some(current);
         }
         if !seen.insert(current) {
-            return None;
+            break None;
         }
-        let edge = aliases.edge(&current)?;
-        current = edge.target;
+        let Some(edge) = aliases.edge(&current) else {
+            break None;
+        };
         traversed.push(edge);
-    }
+        let Some(target) = edge.target else {
+            break None;
+        };
+        current = target;
+    };
+    (traversed, nominal)
 }
 
 /// Every nominal declaration an alias chain can land on: the unit's own, over the ones its predecessors already made visible.
@@ -81,6 +87,17 @@ impl<'a> NominalScope<'a> {
     /// Whether `name` names an `induct` or a `struct` anywhere in scope.
     fn declares(&self, name: &curios_core::Global) -> bool {
         self.induct(name).is_some() || self.struct_(name).is_some()
+    }
+
+    /// Whether `name` is declared as a type: an `induct`, a `struct`, or a definition of a type, by `own` where the unit being lowered declares it and by what an earlier unit declares it as otherwise. That one is asked of the name alone: its table of aliases is a baseline's half, which nothing else compiled after it restores.
+    fn is_type(&self, name: &curios_core::Global, own: &Aliases) -> bool {
+        self.declares(name)
+            || own.edge(name).is_some_and(|edge| edge.is_type)
+            || self
+                .predecessors
+                .iter()
+                .find_map(|unit| unit.declared_as(name))
+                == Some(curios_core::Declared::Type)
     }
 
     fn induct(&self, name: &curios_core::Global) -> Option<&'a curios_core::InductDecl<Lowered>> {
@@ -294,11 +311,9 @@ pub fn audit_public_exposures(
             if reexports.is_some_and(|reexports| !reexports.contains(&item)) {
                 continue;
             }
-            let Some((nominal, traversed)) = exposed_nominal(target, aliases, scope) else {
-                continue;
-            };
+            let (traversed, nominal) = exposed(target, aliases, scope);
             let exposure = audiences.module(&module);
-            let exposed = |unseen: Unseen| {
+            let refusal = |unseen: Unseen| {
                 at(
                     refused(&item, &unseen),
                     named(&curios_core::Global::Authored(item))
@@ -306,23 +321,25 @@ pub fn audit_public_exposures(
                 )
             };
 
+            // An alias states the types it writes, whatever heads it and whatever its chain ends at: `Open(Tag)`, `List(Tag)`, `{Tag, Nat}`, `F(Tag)` over a parameter `F`. What else it names is its module's, a function that computes a proposition or a length, or a proof an argument takes: who reads the alias by its name writes none of that. Asked of a name some reader cannot see alone, in the unit that declares it.
             for alias in traversed {
-                if let Some(dependencies) = &alias.dependencies {
-                    audit_dependencies(
-                        audiences,
-                        aliases,
-                        &exposure,
-                        &item,
-                        dependencies.iter().copied(),
-                    )
-                    .map_err(exposed)?;
+                for name in alias.dependencies.iter().flatten() {
+                    let seen = audit_dependencies(audiences, aliases, &exposure, &item, [*name]);
+                    if let Err(unseen) = seen
+                        && scope.is_type(name, aliases)
+                    {
+                        return Err(refusal(unseen));
+                    }
                 }
             }
 
+            let Some(nominal) = nominal else {
+                continue;
+            };
             if let Some(induct_decl) = scope.induct(&nominal) {
                 let nominal_dependencies = globals(&induct_decl.arity().mentions());
                 audit_dependencies(audiences, aliases, &exposure, &item, nominal_dependencies)
-                    .map_err(exposed)?;
+                    .map_err(refusal)?;
 
                 if induct_decl.rep_public() {
                     audit_dependencies(
@@ -335,7 +352,7 @@ pub fn audit_public_exposures(
                             .iter()
                             .flat_map(|(_, case)| globals(&case.payload().mentions())),
                     )
-                    .map_err(exposed)?;
+                    .map_err(refusal)?;
                 }
             } else if let Some(struct_decl) = scope.struct_(&nominal) {
                 // The parameter domains alone: `arity.mentions()` would reach the fields it terminates in, and the two are audited under different rules — parameters belong to the nominal type's public face, fields to its representation.
@@ -346,7 +363,7 @@ pub fn audit_public_exposures(
                     walk = rest.body();
                 }
                 audit_dependencies(audiences, aliases, &exposure, &item, param_dependencies)
-                    .map_err(exposed)?;
+                    .map_err(refusal)?;
 
                 if struct_decl.rep_public {
                     audit_dependencies(
@@ -356,7 +373,7 @@ pub fn audit_public_exposures(
                         &item,
                         globals(&struct_decl.fields().mentions()),
                     )
-                    .map_err(exposed)?;
+                    .map_err(refusal)?;
                 } else if scope.is_concept(&nominal) {
                     // A sealed concept's methods are called by their paths everywhere, so they are its interface; its superclasses are obligations resolution discharges, and are not.
                     let mut walk = struct_decl.fields();
@@ -368,7 +385,7 @@ pub fn audit_public_exposures(
                         walk = rest.body();
                     }
                     audit_dependencies(audiences, aliases, &exposure, &item, method_dependencies)
-                        .map_err(exposed)?;
+                        .map_err(refusal)?;
                 }
             }
         }

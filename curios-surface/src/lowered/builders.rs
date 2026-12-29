@@ -172,7 +172,7 @@ impl Lowered {
 
     /// Return the declaration a direct type-family alias's head names, as it is written.
     ///
-    /// The declared type must declare a type as written ([`Declared::defined`]): a sort past function-type telescopes alone. The body is then peeled through function literals and application spines, again structurally and without reduction or substitution. Computed heads, local heads, and aliased universe annotations are deliberately excluded.
+    /// The declared type must declare a type as written ([`Declared::defined`]): a sort past function-type telescopes alone. The body is then peeled through function literals, the `let`s it opens with and application spines, again structurally and without reduction or substitution. A computed head and a local one name no declaration, and an aliased universe annotation declares no type.
     pub fn direct_type_alias_target(&self, declared_type: &Lowered) -> Option<Global> {
         fn application_head(mut term: &Lowered) -> Option<Global> {
             loop {
@@ -184,17 +184,29 @@ impl Lowered {
             }
         }
 
-        fn direct_head(mut term: &Lowered) -> Option<Global> {
-            while let Node::Core(Subterm::Func(Func { telescope, .. })) = &**term {
-                term = telescope.terminal();
-            }
-
-            application_head(term)
-        }
-
         matches!(Declared::defined(declared_type), Declared::Type)
-            .then(|| direct_head(self))
+            .then(|| application_head(self.answer()))
             .flatten()
+    }
+
+    /// Whether a `match` answers this value, under its parameters and past the `let`s it opens with: what it comes to is then an arm's, and which one is not written.
+    pub fn is_answered_by_a_match(&self) -> bool {
+        matches!(
+            &**self.answer(),
+            Node::Core(Subterm::Match(_)) | Node::Transient(Transient::Matrix(_))
+        )
+    }
+
+    /// What this value answers, read as it is written: itself under its parameters and past the `let`s it opens with.
+    fn answer(&self) -> &Lowered {
+        let mut term = self;
+        loop {
+            term = match &**term {
+                Node::Core(Subterm::Func(Func { telescope, .. })) => telescope.terminal(),
+                Node::Core(Subterm::Let(block)) => block.tail().body(),
+                _ => return term,
+            };
+        }
     }
 
     /// Return the canonical target when this term is a straightforward transparent alias body: either a declaration's written name or its eta-expanded parameterized form `(xs) => Original(xs)`. The text-stage interface audit uses this after name resolution to follow an alias to the nominal whose representation it exposes; computed bodies are not classified as aliases.

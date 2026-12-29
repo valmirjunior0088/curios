@@ -206,7 +206,7 @@ fn public_signature_naming_an_unexported_subtree_item_is_rejected() {
     "#
         )
         .contains(
-            "names `Helper` in its signature\n  `Helper` is in the private module `/Facade/Impl`\n  mark `/Facade/Impl` `pub`\n  or re-export `Helper` beside `build`\n  or make `build` private"
+            "names `Helper`\n  `Helper` is in the private module `/Facade/Impl`\n  mark `/Facade/Impl` `pub`\n  or re-export `Helper` beside `build`\n  or make `build` private"
         ),
     );
 }

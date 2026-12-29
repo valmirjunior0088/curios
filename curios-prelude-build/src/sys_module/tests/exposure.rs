@@ -18,6 +18,19 @@ fn a_closed_roots_name_shown_only_privately_stays_out_of_a_public_signature() {
     );
 }
 
+/// A type of another unit that a public type writes is one it states, as a type of its own unit is: in a tuple type, and as another type's argument.
+#[test]
+fn a_public_type_states_a_closed_roots_type_shown_only_privately() {
+    for written in ["{Hidden/Handle, Str/Valid}", "/sys/List(Hidden/Handle)"] {
+        let error = prepare_with(&format!("pub def Leak: Type = {written};")).unwrap_err();
+
+        assert!(
+            error.contains("private item exposed") && error.contains("Hidden"),
+            "{written}: {error}"
+        );
+    }
+}
+
 /// The unit that may name an internal root sees what it holds: a private signature names `/sys/Handle` though no export shows it.
 #[test]
 fn a_private_signature_may_name_a_closed_roots_name_no_export_shows() {

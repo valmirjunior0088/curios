@@ -47,7 +47,7 @@ pub struct Declared {
     pub label: Option<curios_core::Extent>,
     /// The top-level definitions its declared type names, in the order a term lists the declarations it references. Taken of a definition written under its own name alone, the only kind the audit asks of.
     pub signature: Vec<curios_core::Global>,
-    /// What it is a bare, transparent alias of, where it is one.
+    /// What it stands for, where it is a type or a bare, transparent alias. A former is neither: its registry entry says what it is.
     pub alias: Option<AliasEdge>,
 }
 
@@ -85,7 +85,7 @@ impl LoweredItem {
             Declared {
                 label: nominal.span.as_ref().and_then(&placed),
                 signature: globals(&former.type_.mentions()),
-                alias: alias_of(&former.type_, &former.body),
+                alias: None,
             }
         });
 
@@ -219,26 +219,35 @@ fn struct_references(
     globals(&struct_decl.arity.mentions()).into_iter().collect()
 }
 
-/// A definition whose body is a bare top-level name: what it stands for and, where it is a type alias written out in full, every top-level name its body mentions.
+/// A definition that is a type or an alias: the declaration it stands for, where one heads its body, and, of a type, every top-level name its body mentions. A tuple type, a function type and a type a parameter heads stand for no declaration; a type a `match` answers stands for none and states none of the names its arms hold.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct AliasEdge {
-    pub target: curios_core::Global,
+    /// Whether the definition is declared as a type, as its own type is written ([`curios_core::Declared::defined`]).
+    pub is_type: bool,
+    pub target: Option<curios_core::Global>,
     pub dependencies: Option<Vec<curios_core::Global>>,
 }
 
-/// The alias a definition of `type_` whose value is `body` is, where `body` is one.
+/// The type or the alias a definition of `type_` whose value is `body` is, where it is either.
 fn alias_of(type_: &Lowered, body: &Lowered) -> Option<AliasEdge> {
-    let direct = body.direct_type_alias_target(type_);
-    let target = direct.or_else(|| body.transparent_alias_target())?;
+    let target = body
+        .direct_type_alias_target(type_)
+        .or_else(|| body.transparent_alias_target());
+    let is_type = matches!(
+        curios_core::Declared::defined(type_),
+        curios_core::Declared::Type
+    );
 
-    Some(AliasEdge {
+    (is_type || target.is_some()).then(|| AliasEdge {
+        is_type,
         target,
-        dependencies: direct.map(|_| globals(&body.mentions())),
+        dependencies: (is_type && !body.is_answered_by_a_match())
+            .then(|| globals(&body.mentions())),
     })
 }
 
-/// Every alias among `items`, by the name that is one, read off the facts taken of each.
+/// Every type and every alias among `items`, by the name that is one, read off the facts taken of each.
 pub fn aliases<'f>(
     items: impl IntoIterator<Item = (Vec<curios_core::Global>, &'f LoweredItem)>,
 ) -> Aliases {
@@ -249,13 +258,15 @@ pub fn aliases<'f>(
         .collect::<BTreeMap<_, _>>();
     let mut sources = BTreeMap::<curios_core::Global, Vec<curios_core::Global>>::new();
     for (name, edge) in &edges {
-        sources.entry(edge.target).or_default().push(*name);
+        if let Some(target) = edge.target {
+            sources.entry(target).or_default().push(*name);
+        }
     }
 
     Aliases { edges, sources }
 }
 
-/// A unit's bare, transparent aliases: what each stands for, and for each name the aliases that stand for it, which the exposure audit reads an audience through. Made once for the unit and kept with it: a unit lowered over a baseline that changed no alias holds the baseline's.
+/// A unit's types and its bare, transparent aliases: what each stands for, and for each name the aliases that stand for it, which the exposure audit reads an audience through. Made once for the unit and kept with it: a unit lowered over a baseline that changed neither holds the baseline's.
 pub struct Aliases {
     edges: BTreeMap<curios_core::Global, AliasEdge>,
     /// The edges read from their targets: for each name, the aliases whose body is that name.
@@ -263,7 +274,7 @@ pub struct Aliases {
 }
 
 impl Aliases {
-    /// What `name` stands for, where it is an alias.
+    /// What `name` stands for, where it is a type or an alias.
     pub fn edge(&self, name: &curios_core::Global) -> Option<&AliasEdge> {
         self.edges.get(name)
     }

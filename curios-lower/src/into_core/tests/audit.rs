@@ -57,7 +57,7 @@ fn a_public_name_in_a_private_module_is_told_of_the_module() {
 
     assert!(
         error.contains(
-            "the public `g` names `T` in its signature\n  `T` is in the private module `/M/Inner`\n  mark `/M/Inner` `pub`\n  or re-export `T` beside `g`\n  or make `g` private"
+            "the public `g` names `T`\n  `T` is in the private module `/M/Inner`\n  mark `/M/Inner` `pub`\n  or re-export `T` beside `g`\n  or make `g` private"
         ),
         "unexpected error: {error}"
     );
@@ -111,7 +111,7 @@ fn a_constructor_of_a_kept_family_is_told_of_its_representation() {
 
     assert!(
         error.contains(
-            "the public `g` names `T/make` in its signature\n  only the module of `T` and those below may see inside it\n  make `g` private\n  or build the value in a function that is seen where `g` is\n  or make the representation public"
+            "the public `g` names `T/make`\n  only the module of `T` and those below may see inside it\n  make `g` private\n  or build the value in a function that is seen where `g` is\n  or make the representation public"
         ),
         "unexpected error: {error}"
     );
@@ -136,7 +136,7 @@ fn a_private_name_in_a_private_module_is_told_to_mark_the_name() {
 
     assert!(
         error.contains(
-            "the public `make` names the private `T` in its signature\n  mark `T` `pub`, or make `make` private"
+            "the public `make` names the private `T`\n  mark `T` `pub`, or make `make` private"
         ),
         "unexpected error: {error}"
     );

@@ -325,7 +325,7 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
                         use /std/{Nat}
 
                         ${hidden} Hidden() -> Type => Nat;
-                        pub def F() -> Type => (Nat) -> Hidden();
+                        pub def F() -> Type => match 0 | 0 => (Nat) -> Hidden() | _ => Nat end;
                         pub def g: F() = (n) => n;
                         "#,
                         hidden,
@@ -350,7 +350,7 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
                 use /std/{Nat}
 
                 ${hidden} Hidden() -> Type => Nat;
-                pub def F() -> Type => (Nat) -> Hidden();
+                pub def F() -> Type => match 0 | 0 => (Nat) -> Hidden() | _ => Nat end;
                 pub def g: F() = (n) => n;
             }
             def y: /std/Str = inner/g(1);
@@ -400,7 +400,7 @@ fn over_spans(inside: &str, outside: &str) -> String {
             end
             pub def make(a: Span) -> Both(a, Span { nanos = 1 }) => Both/both(a, Span { nanos = 1 });
             def Twice(s: Span) -> Type => Both(s, s);
-            pub def Made() -> Type => (s: Span) -> Twice(s);
+            pub def Made() -> Type => match 0 | 0 => (s: Span) -> Twice(s) | _ => Nat end;
             pub def made: Made() = (s) => Both/both(s, s);
             ${inside}
         }

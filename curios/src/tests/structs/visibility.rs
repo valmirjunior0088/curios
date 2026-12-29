@@ -122,7 +122,7 @@ fn pub_signature_exposing_private_child_module_is_rejected() {
 
     let error = error(source);
     assert!(
-        error.contains("names `T` in its signature\n│  `T` is in the private module `/M/Inner`")
+        error.contains("names `T`\n│  `T` is in the private module `/M/Inner`")
             && error.contains(
                 "mark `/M/Inner` `pub`\n│  or re-export `T` beside `g`\n│  or make `g` private"
             ),
@@ -625,7 +625,7 @@ fn a_witness_at_a_type_that_holds_a_private_one_is_asked_for_by_nobody_outside()
                  def Hidden(b: Box) -> Type => /std/List(Tag(b));
                  def Short(b: Box) -> Type => /std/List(Open(b));
                  pub def Named(b: Box) -> Type => Under(b);
-                 pub def Pair(b: Box) -> Type => {Tag(b), Nat};
+                 pub def Pair(b: Box) -> Type => {Under(b), Nat};
                  satisfy (@b: Box, @_: Holds(b.port.number < 10)) -> C(${at}) { c() => 0 }",
                 at
             );
@@ -654,6 +654,61 @@ fn a_witness_at_a_type_that_holds_a_private_one_is_asked_for_by_nobody_outside()
     assert_eq!(typecheck(&source("pub Type")), Ok(()));
     let refused = typecheck(&source("Type")).expect_err("the premise reads a private field");
     assert!(refused.contains("private field exposed"), "{refused}");
+}
+
+/// A public definition that is a type states the type it writes, whatever heads that: a declaration, a type of the language's own, or nothing, as a tuple type and a function's have none, and in a `let` as past it. What else it names is its module's: a function a proposition is computed by, and a proof that an argument of a computed type takes.
+#[test]
+fn a_public_type_states_every_type_it_writes() {
+    let source = |tag: &str, written: &str| {
+        beside_a_box(
+            "pub Type",
+            "port: Nat/Below(10)",
+            &fill!(
+                "${tag} Tag(b: Box): pub Type { n: Nat }
+                 def fits(b: Box) -> /std/Bool => b.port.number < 3;
+                 def count(b: Box) -> Nat => b.port.number;
+                 def fitted(b: Box) -> Holds(b.port.number < 10) => b.port.below;
+                 def Chosen(b: Box, @_: Holds(b.port.number < 10)) -> Type => match b.port.number | 0 => Nat | _ => {} end;
+                 pub def Stated(b: Box) -> ${written};",
+                tag,
+                written
+            ),
+        )
+    };
+    for written in [
+        "Type => Option(Tag(b))",
+        "Type => /std/List(Tag(b))",
+        "Type => {Tag(b), Nat}",
+        "Type => (Tag(b)) -> Nat",
+        "Type => let T: Type = Tag(b); Option(T)",
+    ] {
+        let refused = typecheck(&source("struct", written)).expect_err(written);
+        assert!(
+            refused.contains("private item exposed") && refused.contains("names the private `Tag`"),
+            "{written}: {refused}"
+        );
+        assert_eq!(
+            typecheck(&source("pub struct", written)),
+            Ok(()),
+            "{written}"
+        );
+    }
+
+    for written in [
+        "Prop => Holds(fits(b))",
+        "Type => Chosen(b, @fitted(b))",
+        "Type => /std/List/Sized(Nat, count(b))",
+        "Type => /std/List/Sized(Nat, b.port.number)",
+    ] {
+        assert_eq!(typecheck(&source("struct", written)), Ok(()), "{written}");
+    }
+
+    let refused = typecheck(&source("struct", "Type => Option(Chosen(b, @fitted(b)))"))
+        .expect_err("`Chosen` is a type, computed as it is");
+    assert!(
+        refused.contains("private item exposed") && refused.contains("names the private `Chosen`"),
+        "{refused}"
+    );
 }
 
 /// What a definition's body reads is not what it states: a proposition over a private field is stated by its name, proved in the module and carried by whoever may not read the field.
