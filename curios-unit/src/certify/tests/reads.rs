@@ -1,8 +1,12 @@
 //! What each judged definition's record says it read of other items.
 
 use {
-    super::test_support::*, crate::*, curios_cert::test_support::*, curios_common::Qualifier,
-    curios_core::Global, std::collections::BTreeSet,
+    super::test_support::*,
+    crate::*,
+    curios_cert::{Body, Environment, Signature, test_support::*},
+    curios_common::Qualifier,
+    curios_core::{Build, Global, Term, UniverseContext},
+    std::collections::BTreeSet,
 };
 
 /// `alias : Type = Nat`, `three : alias = 3`, `identity : (Nat) -> Nat = (x) => x`, `five : Nat = identity(5)`, and `four : Nat = 4`.
@@ -134,4 +138,46 @@ end
             name.faithful()
         );
     }
+}
+
+/// A lender of one body, whatever name is asked for.
+struct Unfolding<'a>(Body<'a>);
+
+impl Environment for Unfolding<'_> {
+    fn signature(&self, _: &Global) -> Option<Signature<'_>> {
+        None
+    }
+
+    fn body(&self, _: &Global) -> Option<Body<'_>> {
+        Some(self.0)
+    }
+
+    fn believed(&self, _: &Global) -> bool {
+        false
+    }
+}
+
+/// A body is handed over at an instance that states its scheme whole and at no other, so two apart in how many levels or how many sorts that is are apart to a reader, whatever they unfold to: a read of one stands over neither of the others.
+#[test]
+fn a_body_is_digested_with_the_counts_an_instance_states_it_by() {
+    let value = Term::type_ground();
+    let digests = [(0, 0), (1, 0), (0, 1)].map(|(parameter_count, quality_count)| {
+        let universes = UniverseContext {
+            parameter_count,
+            quality_count,
+            constraints: Vec::new(),
+        };
+        let lender = Unfolding(Body {
+            value: Some(&value),
+            value_sort: None,
+            recursion: None,
+            universes: &universes,
+        });
+
+        lent_digest(&lender, &global("scheme"), true)
+            .expect("a body digests")
+            .expect("the lender lends it")
+    });
+
+    assert_eq!(BTreeSet::from(digests).len(), 3, "each is told apart");
 }

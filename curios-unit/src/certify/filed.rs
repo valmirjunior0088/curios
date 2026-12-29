@@ -16,7 +16,7 @@ use {
     curios_common::{Digest, digest, part_bytes},
     curios_core::{
         Applications, Declarations, Global, InductDecl, InductParts, Item, ItemRun, Places,
-        Polarity, Sharing, StructDecl, Totality, Variance,
+        Polarity, Sharing, StructDecl, Totality, UniverseContext, Variance,
     },
     curios_tracing::profile,
     std::collections::HashMap,
@@ -153,10 +153,23 @@ fn answer_digest(
 ///
 /// **A member's body is its whole recursion.** Whoever is handed a member is handed the recursion it is one of ([`curios_core::Member::recursion`]) under the one name it asked by: two recursions are compared member for member, and a climb of one reads every body. So a read of any member digests the names of them all, which decide the call a stuck form is kept as, and every part each one holds.
 ///
+/// **Every field is decided on here**: the answer is taken apart whole, so one it gains is no part of a digest unread. Of the scheme it is the two counts an instance states it by ([`UniverseContext::stated_by`]), which say whether a body is handed over at an instance at all; its constraints are the signature's, read by whoever instantiates it.
+///
 /// Each term is consed alone (`Sharing`), so it is digested under no position and under its binders' names: two parts that digest alike are one to every judgment, and two that differ in a name alone are judged again, which costs a judgment and admits nothing.
 fn body_digest(body: Body<'_>) -> Result<String, String> {
+    let Body {
+        value,
+        value_sort,
+        recursion,
+        universes:
+            UniverseContext {
+                parameter_count,
+                quality_count,
+                constraints: _,
+            },
+    } = body;
     let sharing = Sharing::new();
-    let recursion = body.recursion.map(|(recursion, index)| {
+    let recursion = recursion.map(|(recursion, index)| {
         let members = recursion
             .members()
             .map(|(name, member)| {
@@ -173,19 +186,33 @@ fn body_digest(body: Body<'_>) -> Result<String, String> {
     });
     // The sort a definition states for its value goes with what it unfolds to, since a read of it is noted as one of the body.
     let unfolds = (
-        body.value.map(|value| sharing.share(value)),
-        body.value_sort.cloned(),
+        value.map(|value| sharing.share(value)),
+        value_sort.cloned(),
         recursion,
+        (*parameter_count as u64, *quality_count as u64),
     );
 
     curios_archive::to_bytes(&unfolds).map(|bytes| digest(&bytes))
 }
 
 /// The digest of what a read of a declaration's signature is answered with: its type, its universe context, the registry entry it carries but for what elaboration alone states of one, the variance vector it carries aside, which no judgment reads, and the certifier's verdict on it, its totality and its entry's vectors. Its terms are digested as [`body_digest`]'s are.
+///
+/// Every field is decided on here, as [`body_digest`] decides on a body's.
 fn signature_digest(signature: Signature<'_>) -> Result<String, String> {
+    let Signature {
+        type_,
+        universes,
+        value_sort,
+        family,
+        record,
+        totality,
+        polarities,
+        variances,
+        applications,
+    } = signature;
     let sharing = Sharing::new();
     // An entry as the certifier reads one: what elaboration alone records is left out.
-    let family = signature.family.map(|declaration| {
+    let family = family.map(|declaration| {
         let shared = declaration.shared(&sharing);
         let InductParts {
             universe_context,
@@ -204,23 +231,23 @@ fn signature_digest(signature: Signature<'_>) -> Result<String, String> {
             false,
         )
     });
-    let record = signature.record.map(|declaration| StructDecl {
+    let record = record.map(|declaration| StructDecl {
         rep_public: false,
         polarities: Vec::new(),
         variances: Vec::new(),
         ..declaration.shared(&sharing)
     });
     let part = (
-        sharing.share(signature.type_),
+        sharing.share(type_),
         // Held by both parts: the publication is read by `sort_of` with nothing run, and a reader's own value sort is stated through it, so a verdict may rest on it whichever read the asking walk recorded, and covering it twice refuses an adoption that would have stood rather than standing on one that would not.
-        signature.value_sort.cloned(),
-        signature.universes.clone(),
+        value_sort.cloned(),
+        universes.clone(),
         family,
         record,
-        signature.totality,
-        signature.polarities.map(<[Polarity]>::to_vec),
-        signature.variances.map(<[Variance]>::to_vec),
-        signature.applications.cloned(),
+        totality,
+        polarities.map(<[Polarity]>::to_vec),
+        variances.map(<[Variance]>::to_vec),
+        applications.cloned(),
     );
 
     curios_archive::to_bytes(&part).map(|bytes| digest(&bytes))
