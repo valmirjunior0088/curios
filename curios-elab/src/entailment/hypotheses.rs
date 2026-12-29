@@ -54,9 +54,9 @@ use {
     super::{
         Again, Carried, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES, Refusal,
         Stated, Statement, ToldConditions, Trivial, case_of, converted, elaborates, eliminate,
-        entail_part, equation_of, field_read, held_as, holds, judged, layout, leans, one_arm, qed,
-        reduces_to_false, reflexivity_of, rewritten, said_of_indices, stands, stated, statements,
-        submit, trivially_inhabited, truth_value_of, unfoldings,
+        entail_part, equation_of, field_read, held_as, holds, judged, layout, leans, literal_of,
+        one_arm, qed, reduces_to_false, reflexivity_of, rewritten, said_of_indices, stands, stated,
+        statements, submit, trivially_inhabited, truth_value_of, unfoldings,
     },
     crate::{
         Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children, is_prop,
@@ -65,8 +65,8 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Atom, Bound, Build, Entry, Exhaustion, Free, Global, Intrinsic, Probe, Proj, Struct,
-        StructType, Subterm, Term, Traverse, Variant, Visit,
+        Atom, Bound, Build, Entry, Exhaustion, Free, Global, Intrinsic, Probe, Proj, Subterm, Term,
+        Traverse, Variant, Visit,
     },
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
@@ -1514,20 +1514,7 @@ impl<'f> Hypotheses<'f> {
             fields.push(field);
         }
 
-        Ok(match structure {
-            Some(StructType {
-                name,
-                universes,
-                params,
-            }) => Subterm::Struct(Struct {
-                name,
-                universes,
-                params,
-                fields,
-            })
-            .into(),
-            None => Term::tuple(fields),
-        })
+        Ok(literal_of(structure, fields))
     }
 
     /// Take apart each of `facts` whose two sides one constructor built ([`Stated::parts`]), once each: its parts, facts of their own, told to `equations` and numbered from `next`. A part whose type names another part is no equation where the two are of two types, two proofs are one value and make none worth stating, and one nothing proves is no fact.

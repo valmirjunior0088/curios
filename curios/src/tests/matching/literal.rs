@@ -125,7 +125,7 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
     }
 }
 
-/// A part of a value nobody named is told by a refused bound through the named value it is part of, whatever left it nameless: that value is told as it is with the part at the key it is none of, or at the number found for it, a statement over it is written over the name, and a fact nobody named is told by what it states. A part that is all a call in a fact comes to is told as that call. The length of a run left blank is told as the length of the run it ends, and of one with a name as that name's. A part taken apart twice is told of a value that holds it, two parts of one value together, a part with a name under that name, and a name a later one hides tells nothing.
+/// A part of a value nobody named is told by a refused bound through the named value it is part of, whatever left it nameless: that value is told as it is with the part at the key it is none of, or at the number found for it, a statement over it is written over the name, and a fact nobody named is told by what it states. A part that is all a call in a fact comes to is told as that call. The length of a run left blank is told as the length of the run it ends, and of one with a name as that name's. A part taken apart twice is told of a value that holds it, a field of a part as a part of its own, two parts of one value together, a part with a name under that name, and a name a later one hides tells nothing.
 #[test]
 fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
     for (declaration, told, never) in [
@@ -178,6 +178,16 @@ fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
         (
             "def f(t: Two, n: Nat, @_: Holds(one(t) + n <= 5), @_: Holds(3 <= other(t))) -> Nat => match t | two(_, _) => told(n < 4) end;",
             &["`t = Two/two(0, 2)`"],
+            "?⁰",
+        ),
+        (
+            "def left(o: Option({Nat, Nat})) -> Nat => match o | some((a, _)) => a + 1 | none() => 0 end; def right(o: Option({Nat, Nat})) -> Nat => match o | some((_, b)) => b + 1 | none() => 0 end; def f(o: Option({Nat, Nat}), n: Nat, @_: Holds(left(o) + n <= 5), @_: Holds(3 <= right(o))) -> Nat => match o | some((_, _)) => told(n < 4) | none() => 0 end;",
+            &["`o = Option/some((0, 2))`"],
+            "?⁰",
+        ),
+        (
+            "def deep(o: Option({{Nat, Nat}, Nat})) -> Nat => match o | some(((_, b), _)) => b + 1 | none() => 0 end; def last(o: Option({{Nat, Nat}, Nat})) -> Nat => match o | some(((a, _), c)) => a + c + 1 | none() => 0 end; def f(o: Option({{Nat, Nat}, Nat}), n: Nat, @_: Holds(last(o) + n <= 5), @_: Holds(3 <= deep(o))) -> Nat => match o | some(_) => told(n < 4) | none() => 0 end;",
+            &["`o = Option/some(((0, 2), 0))`"],
             "?⁰",
         ),
         (

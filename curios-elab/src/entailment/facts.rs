@@ -2828,6 +2828,18 @@ pub fn field_read(value: Term, structure: Option<&StructType>, place: usize) -> 
     }
 }
 
+/// The value `fields` build: a tuple, or the literal of `structure`.
+pub fn literal_of(structure: Option<StructType>, fields: Vec<Term>) -> Term {
+    match structure {
+        Some(StructType {
+            name,
+            universes,
+            params,
+        }) => Term::struct_at(name, universes, params, fields),
+        None => Term::tuple(fields),
+    }
+}
+
 /// The fields of `value`, a tuple or a structure of type `type_`, one level down and in their order, each statement beside the read of `value` that inhabits it and where it came from, `subject` the term a report names `value` by: a hypothesis's, or those of a term a bound names. `None` where `type_` is neither, and no field where the item may not open the structure's representation.
 fn fields(
     context: &mut Context,

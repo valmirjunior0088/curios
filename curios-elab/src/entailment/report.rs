@@ -4,8 +4,9 @@
 
 use {
     super::{
-        CASES, Decision, Facts, Origin, Rational, Relevance, Respelling, Split, Target, check,
-        closed_read, names_beneath, read_decision, says_nothing, truth_value_of,
+        CASES, Decision, Facts, Layout, Origin, Rational, Relevance, Respelling, Split, Target,
+        check, closed_read, field_read, layout, literal_of, names_beneath, read_decision,
+        says_nothing, truth_value_of,
     },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
@@ -17,7 +18,7 @@ use {
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{
-        Build, Carrier, Cases, Field, Free, Global, Intrinsic, Match, Nat, Probe, Proj,
+        Build, Carrier, Cases, Entry, Field, Free, Global, Intrinsic, Match, Nat, Probe, Proj,
         ReduceError, Sequence, Subterm, Term,
     },
     curios_num::{Integer, Natural},
@@ -1401,7 +1402,7 @@ impl Refusal {
             .and(others.map(drop))
     }
 
-    /// Tell each part of a value nobody named, which a match opened or a `_` left blank, through the named value it is part of ([`named_values`]): a statement over what an arm says `n` is as one over `n`, and a number found for the part, or a key it was tested at, as what the named value is with the part at it. Every other part of that value is told with it, at the number found for it among all that were, `valued`, though no fact joins it to the bound. A number found for the length of a run nobody named is told as the length of the named run it ends ([`length_of_the_whole`]). A fact nobody named is told by what it states.
+    /// Tell each part of a value nobody named, which a match opened or a `_` left blank, through the named value it is part of ([`named_values`]): a statement over what an arm says `n` is as one over `n`, and a number found for the part, or a key it was tested at, as what the named value is with the part at it. A field of such a part is a part of its own there ([`opened_by_fields`]). Every other part of that value is told with it, at the number found for it among all that were, `valued`, though no fact joins it to the bound. A number found for the length of a run nobody named is told as the length of the named run it ends ([`length_of_the_whole`]). A fact nobody named is told by what it states.
     ///
     /// A part no name reaches a value of keeps the spelling a report gives it, as does one no literal was found for inside a value told: a counterexample that left it out would say that the others suffice.
     fn tell_through_names(
@@ -1458,9 +1459,21 @@ impl Refusal {
         let Conclusion::Counterexample(values) = &mut self.conclusion else {
             return Ok(());
         };
-        let found = valued
+        let mut found = valued
             .iter()
             .map(|(atom, value)| given(context, atom.held(), value))
+            .collect::<Vec<_>>();
+        let atoms = values.iter_mut().chain(&mut found).map(|(atom, _)| atom);
+        let opened = opened_by_fields(context, &named, atoms.collect())?;
+        let named = named
+            .into_iter()
+            .map(|(value, name)| {
+                let value = opened
+                    .iter()
+                    .fold(value, |value, part| value.substitute(slice::from_ref(part)));
+
+                (value, name)
+            })
             .collect::<Vec<_>>();
         let mut literals = Vec::<(Free, Term)>::new();
         for (atom, value) in values.iter().chain(&found) {
@@ -1859,6 +1872,64 @@ fn of_its_type(
     };
 
     Ok(check(context, written, &type_)?.ok())
+}
+
+/// Each part nobody named that a value of `named` holds and one of `atoms` reads a field off, beside the literal of its fields, each a part of its own that nobody named, and such a read put as that part: with `p.0` and `p.1` found, `some(p)` is told as `some((0, 2))`. They come in the order to put them in, a part ahead of what stands in it. One whose fields the reader may not open is left as it is.
+fn opened_by_fields(
+    context: &mut Context,
+    named: &[(Term, Term)],
+    mut atoms: Vec<&mut Reported>,
+) -> Result<Vec<(Free, Term)>, Error> {
+    let mut held = named
+        .iter()
+        .flat_map(|(value, _)| parts(value))
+        .collect::<HashSet<_>>();
+    let mut opened = Vec::new();
+    while let Some(part) = atoms
+        .iter()
+        .find_map(|atom| read_off_a_part(atom.held()).filter(|part| held.contains(part)))
+    {
+        held.remove(&part);
+        let Some(type_) = context.assumption(&part).cloned() else {
+            continue;
+        };
+        let reduced = reduce_with(context, &type_)?;
+        let Layout::Fields(telescope, structure) = layout(context, &reduced)? else {
+            continue;
+        };
+        let mut fields = Vec::with_capacity(telescope.len());
+        let mut cursor = telescope.cursor();
+        while let Some(Entry { domain, .. }) = cursor.entry() {
+            let field = context.fresh(None);
+            let value = Term::free_var(&field);
+            context.assume(&field, &domain);
+            cursor.advance(value.clone());
+            let read = field_read(Term::free_var(&part), structure.as_ref(), fields.len());
+            for atom in &mut atoms {
+                if read_off_a_part(atom.held()) == Some(part) {
+                    atom.rewrite(|held| held.replace_term(&read, &value));
+                }
+            }
+            held.insert(field);
+            fields.push(value);
+        }
+        opened.push((part, literal_of(structure, fields)));
+    }
+
+    Ok(opened)
+}
+
+/// The part nobody named that `term` is a field of, or a field of a field.
+fn read_off_a_part(term: &Term) -> Option<Free> {
+    let mut read = term;
+    while let Subterm::Proj(Proj { head, .. }) = &**read {
+        if let Some(part) = nameless(head) {
+            return Some(part);
+        }
+        read = head;
+    }
+
+    None
 }
 
 /// The local `term` is, where it is one nobody named.
